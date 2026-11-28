@@ -495,6 +495,7 @@ standing scan disclaimers retain their separate meanings.
 
 ## Other static blind spots
 
+- Python annotations (AD-1176, #2234): a `ForwardRef` method that escapes as a bound method (`evaluate = r._evaluate; evaluate(..)`) is no site. The collector reads the call `x._evaluate(..)`, not the name that holds the method. The owner rated this form attacker-only (P3).
 - Calls are partly resolved. Annotated receivers do not enforce runtime types;
   candidates are not confirmed calls. Unresolved calls feed regression measures.
 - Python literal loaders contribute bounded dependency evidence; unproved bindings,
