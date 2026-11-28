@@ -229,6 +229,9 @@ fn module_forms() -> Forms {
                 "import typing\nf = typing\n",
                 "from typing import *\n",
                 "value = mod.cast(int, item)\n",
+                "import typing\nvalue = typing.__dict__['cast'](int, 1)\n",
+                "import typing\nvalue = typing.__getattribute__('cast')(int, 1)\n",
+                "import typing\nvalue = getattr(typing, 'cast')\n",
                 "def f():\n    from typing import cast as k\n    return k(int, 1)\n",
                 "cast = other\nvalue = cast(int, item)\n",
             ],
@@ -305,4 +308,26 @@ fn a_site_that_a_record_states_is_no_hidden_form_and_a_clean_module_has_no_gap()
             "{source}: {found:?}"
         );
     }
+}
+
+#[test]
+fn a_text_that_runs_hides_each_construct_that_it_can_hold() {
+    // A declared reach of the `eval` site bounds what the text loads, not what it builds.
+    for source in ["value = eval(text)\n", "exec(text)\n", "g = compile\n"] {
+        let found = hidden(source);
+        for construct in Construct::PER_MODULE {
+            if construct != Construct::TypeIgnore {
+                assert!(
+                    found.contains(construct.word()),
+                    "{construct:?}: {source}: {found:?}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn a_plain_attribute_of_typing_is_no_hidden_use_and_a_dunder_attribute_is() {
+    assert!(hidden("import typing\nx: typing.Any = 1\nv = typing.cast(int, 1)\n").is_empty());
+    assert!(hidden("import typing\nv = typing.__dict__\n").contains("cast"));
 }

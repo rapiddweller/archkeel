@@ -561,8 +561,11 @@ impl Walk<'_> {
     fn attribute(&mut self, expr: &Expr, node: &ruff_python_ast::ExprAttribute) {
         if let Expr::Name(base) = &*node.value {
             let id = base.id.as_str();
-            if self.aliases.typing.contains(id) || self.aliases.importlib.contains(id) {
-                // The module is used by its attribute: that is no hidden use of the module name.
+            let namespace = self.aliases.typing.contains(id) || self.aliases.importlib.contains(id);
+            // A plain attribute names one function of the module. A dunder attribute (`__dict__`,
+            // `__getattribute__`) reads the namespace by a name, so the module stays a hidden use.
+            let dunder = node.attr.as_str().starts_with("__") && node.attr.as_str().ends_with("__");
+            if namespace && !dunder {
                 self.consumed.insert(span(&*node.value));
             }
         }
@@ -593,6 +596,8 @@ impl Walk<'_> {
         match text.value.to_str() {
             "__dict__" => self.hide(Construct::DunderDict, expr),
             "builtins" | "__builtins__" => self.hide_builtins(expr),
+            "cast" => self.hide(Construct::Cast, expr),
+            "import_module" | "__import__" => self.hide(Construct::DynamicImport, expr),
             other => {
                 if let Some(construct) = builtin_construct(other) {
                     self.hide(construct, expr);
@@ -642,6 +647,25 @@ impl Walk<'_> {
     /// A form that can hide a site of `construct`. The first one of each construct in a module
     /// is a record: the model reads it as a module in which the absence is not proven (#1537).
     fn hide(&mut self, construct: Construct, node: &impl Ranged) {
+        self.hide_one(construct, node);
+        // A text that runs (`eval`, `exec`) can hold any construct: a declared reach of the site
+        // bounds what it loads, not what it builds. A type comment is no part of such a text.
+        if matches!(construct, Construct::Eval | Construct::Exec) {
+            self.hide_text_contents(node);
+        }
+    }
+
+    /// Each construct but a type comment, hidden by a text that runs.
+    fn hide_text_contents(&mut self, node: &impl Ranged) {
+        let others = Construct::PER_MODULE
+            .into_iter()
+            .filter(|other| *other != Construct::TypeIgnore);
+        for other in others {
+            self.hide_one(other, node);
+        }
+    }
+
+    fn hide_one(&mut self, construct: Construct, node: &impl Ranged) {
         if Construct::PER_MODULE.contains(&construct)
             && self.support.of(construct) == Seen::Supported
         {

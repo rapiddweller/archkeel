@@ -11,12 +11,18 @@ source, and not a module that the rule exempts.
 
 from __future__ import annotations
 
+import json
+import os
+import subprocess
+import sys
 from pathlib import Path
 from typing import Any
 
 import pytest
-from test_cli_native_python_imports import rows
+from test_cli_native_python_imports import project, rows, verdict
+from test_cli_python_gap_effects import FILES, RULES
 from test_cli_python_profile_limits import CONSTRUCT, Plant, scanned
+from test_cli_python_trojan_horse_reach import GIT, TROJAN_HORSE, declaration
 
 PAGE = "src/app/client/page.py"
 
@@ -147,3 +153,101 @@ def test_a_hiding_form_holds_only_the_rule_that_judges_its_module(
 def test_a_site_beside_a_hiding_form_stays_a_fail(release_core: Path, tmp_path: Path) -> None:
     rule = _rule("NO-EVAL", "eval")
     assert _row(release_core, tmp_path, "value = eval(text)\ng = compile\n", rule)[0] == "FAIL"
+
+
+def _cast_calls(source: str) -> int:
+    """How often CPython calls `typing.cast` while it runs `source` (a counter replaces it)."""
+    code = (
+        "import typing\ncalls = []\n"
+        "typing.cast = lambda tp, value: (calls.append(1), value)[1]\n"
+        "exec(compile(open('page.py').read(), 'page.py', 'exec'), {})\nprint(len(calls))\n"
+    )
+    return int(_python(code, source))
+
+
+def _python(code: str, source: str, **env: str) -> str:
+    folder = Path(os.environ.get("TMPDIR", "/tmp"))
+    run = subprocess.run(
+        [sys.executable, "-I", "-c", code],
+        capture_output=True,
+        text=True,
+        check=True,
+        env={**os.environ, **env},
+        cwd=_page(folder, source),
+    )
+    return run.stdout.strip()
+
+
+def _page(folder: Path, source: str) -> Path:
+    import tempfile
+
+    work = Path(tempfile.mkdtemp(dir=folder))
+    (work / "page.py").write_text(source)
+    return work
+
+
+NAMESPACE_ESCAPES = [
+    "import typing\nvalue = typing.__dict__['cast'](int, 1)\n",
+    "import typing\nvalue = typing.__getattribute__('cast')(int, 1)\n",
+    "import typing\nvalue = getattr(typing, 'cast')(int, 1)\n",
+    "import typing\nvalue = vars(typing)['cast'](int, 1)\n",
+]
+
+
+@pytest.mark.parametrize("source", NAMESPACE_ESCAPES)
+def test_a_namespace_access_to_typing_hides_a_cast(
+    release_core: Path, tmp_path: Path, source: str
+) -> None:
+    # CPython: each form really calls `typing.cast`.
+    assert _cast_calls(source) == 1
+    row, why = _row(release_core, tmp_path, source, _rule("NO-CAST", "cast"))
+    assert row in {"UNKNOWN", "FAIL"}, why
+    # A plain attribute of `typing` is no hidden use.
+    clean = "import typing\nx: typing.Any = 1\n"
+    assert _row(release_core, tmp_path / "plain", clean, _rule("NO-CAST", "cast"))[0] == "PASS"
+
+
+@pytest.mark.parametrize("direct", [True, False])
+def test_a_rule_on_a_function_is_held_by_a_form_in_its_module(
+    release_core: Path, tmp_path: Path, direct: bool
+) -> None:
+    body = "return c(int, 1)" if direct else "alias = c\n    return alias(int, 1)"
+    source = f"from typing import cast as c\n\n\ndef f():\n    {body}\n"
+    # CPython: `f` calls `typing.cast` in both forms.
+    assert _cast_calls(source + "f()\n") == 1
+    rule = _rule("NO-CAST-IN-F", "cast", source="app.client.page.f")
+    row, why = _row(release_core, tmp_path, source, rule)
+    # The call is a site (FAIL); the alias is a form that can hide one (UNKNOWN). Never PASS.
+    assert row == ("FAIL" if direct else "UNKNOWN"), why
+
+
+def test_a_declared_eval_site_still_hides_what_the_text_builds(
+    release_core: Path, tmp_path: Path
+) -> None:
+    rules = [
+        *RULES,
+        _rule("NO-DICT", "dunder_dict"),
+        _rule("NO-CAST", "cast"),
+        _rule("NO-EXEC", "exec"),
+    ]
+    project(tmp_path, {**FILES, "src/app/service/model.py": TROJAN_HORSE}, contract_rules=rules)
+    path = tmp_path / "architecture-contract.json"
+    contract = json.loads(path.read_text())
+    contract["schema_version"] = "3.15.0"
+    contract["declarations"] = {"door_reach": [{**declaration(), "door": "eval"}]}
+    contract["declarations"]["door_reach"][0].pop("trojan_horse")
+    path.write_text(json.dumps(contract))
+    subprocess.run(["git", "-C", str(tmp_path), "commit", "-qam", "reach"], check=True, env=GIT)
+    result = verdict(release_core, tmp_path)
+    found = rows(result)
+    # The declaration applies: a rule that only the reach of the site can change passes under it.
+    assert result["frame"].get("assumed"), result["frame"].keys()
+    # The declaration bounds what the text loads: the rules on files and edges pass under it.
+    assert found["NO-DICT"] == found["NO-CAST"] == found["NO-EXEC"] == "UNKNOWN", found
+    # CPython: the text of the site builds a `__dict__` read that no declaration of reach bounds.
+    out = _python(
+        "import sys; sys.path.insert(0, '.'); exec(open('page.py').read())\nprint(VALUE)",
+        "import os\nVALUE = eval(os.environ.get('DOOR', '1'))\n",
+        DOOR="(lambda: 1).__dict__",
+    )
+    assert out == "{}"

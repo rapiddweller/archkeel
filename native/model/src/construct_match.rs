@@ -108,7 +108,7 @@ pub(crate) fn receipt<'a>(
         let mut hidden = inventory
             .unseen
             .iter()
-            .filter(|(owner, hidden)| *hidden == name && judges(model, rule, owner))
+            .filter(|(owner, hidden)| *hidden == name && judges_unseen(model, rule, owner))
             .map(|(owner, _)| owner.as_str())
             .collect::<Vec<_>>();
         hidden.sort_unstable();
@@ -226,6 +226,24 @@ fn owner_in_source(model: &Model, rule: &ForbiddenConstruct, full_owner: &str) -
 
 fn selected(model: &Model, rule: &ForbiddenConstruct, site: &ConstructSite) -> bool {
     judges(model, rule, &site.owner)
+}
+
+/// Whether the rule judges a form that can hide a site in `module`. The uncertainty is module-wide, so
+/// a source that names a symbol of the module overlaps it; an exemption frees it only for the module.
+fn judges_unseen(model: &Model, rule: &ForbiddenConstruct, module: &str) -> bool {
+    let source = rule.source().as_text();
+    let overlaps = in_scope(module, source) || in_scope(source, module);
+    overlaps
+        && model
+            .graph()
+            .modules()
+            .iter()
+            .any(|(id, scanned)| model.holds(id) && in_scope(module, scanned.name()))
+        && !rule
+            .allowed_sources()
+            .iter()
+            .any(|a| in_scope(module, a.as_text()))
+        && !rule.exact_sources().iter().any(|a| a.as_text() == module)
 }
 
 /// Whether the rule judges the code of `full_owner`: it lies in the source and no exemption names it.
