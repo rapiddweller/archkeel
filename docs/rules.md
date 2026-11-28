@@ -435,13 +435,15 @@ named defect and is never applied; without a declaration a trojan horse stays UN
 `trojan_horse_reach[]` and the text list name the `rationale` of each applied declaration, so a reader sees
 the id, the site and the reason next to the verdict.
 
-A record that has a `scope` is anchored by the module, the form or `name`, and the scope (AD-1480); its `line`
-is only a hint. An edit above the site moves the line, and the declaration still applies when the scope holds
-exactly `count` such sites (one by default). When the scope holds more, the line picks among them; if it does not
-pick exactly `count`, the record is `trojan_horse_reach.ambiguous`. A site that moved to another function or class,
-or that was deleted, gives `trojan_horse_reach.unmatched`, and its row lists the sites of the module with that name. A
-record can also state `statement`, the hash that the collector prints for the code of the site (the rows of an unmatched record list it): an edit of the site, not an edit above it, then makes the record `unmatched`. A
-record without `scope` and `statement` still needs the exact `line`. The scope of a module-level site is the empty text.
+A record that names a `scope` must also state `statement`, the hash that the collector prints for the code of the
+site (AD-1480). Without it the record is `trojan_horse_reach.invalid` and never applies: add the hash or drop the
+scope. The record is anchored by the module, the form or `name`, the scope and the hash; its `line` is only a hint,
+so an edit above the site does not stop it, and an edit of the site does. When the scope holds exactly `count` such
+sites (one by default) they are the sites. When it holds more, the line picks among them; if it does not pick exactly
+`count`, the record is `trojan_horse_reach.ambiguous`. A site that moved to another function or class, that changed,
+or that was deleted gives `trojan_horse_reach.unmatched`, and its row lists the sites of the module with that name
+and their hashes. A record with a `line` and no `scope` needs the exact `line`. The scope of a module-level site is
+the empty text.
 
 For a computed TypeScript `import()`, use `loader` and name its module and line. The collector
 does not state the enclosing scope, so a scope selector does not match.

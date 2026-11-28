@@ -23,8 +23,15 @@ const ID: &str = "UNKNOWN-00000000000000dd";
 /// The rules of the fixture contract that read no edge and no code of a module.
 const FILES_ONLY: [&str; 2] = ["LAYOUT", "ASSIGNMENT"];
 
-/// A trojan horse gap `id` of `domain.index` with the trojan horse `site`.
-fn trojan_horse_gap(id: &str, site: Value) -> Value {
+/// The statement hash that a fixture site states, and that a record with a scope must carry.
+const STATEMENT: &str = "aaaaaaaaaaaaaaaa";
+
+/// A trojan horse gap `id` of `domain.index` with the trojan horse `site`. A site states
+/// `STATEMENT` unless it names a `statement` itself (`null` states none).
+fn trojan_horse_gap(id: &str, mut site: Value) -> Value {
+    if site.get("statement").is_none() {
+        site["statement"] = json!(STATEMENT);
+    }
     json!({
         "id": id, "evidence_class": "UNKNOWN", "area": "source",
         "kind": "source_resolution_gap", "title": "site", "subjects": [INDEX],
@@ -68,6 +75,9 @@ fn declared(id: &str, site: Value, loads: &[&str]) -> Value {
                           "rationale": "The text is a formula.", "provenance": ["d.md"]});
     for (key, value) in site.as_object().into_iter().flatten() {
         item[key] = value.clone();
+    }
+    if item.get("scope").is_some() && item.get("statement").is_none() {
+        item["statement"] = json!(STATEMENT);
     }
     item
 }
@@ -426,7 +436,7 @@ fn a_site_that_moved_to_another_function_is_a_named_gap_that_lists_the_sites() {
         [(
             "D-EVAL".to_owned(),
             TrojanHorseProblem::Unmatched(
-                "line 7 scope Calc.run statement (not stated)".to_owned()
+                "line 7 scope Calc.run statement aaaaaaaaaaaaaaaa".to_owned()
             )
         )]
     );
@@ -501,13 +511,40 @@ fn a_statement_hash_ties_the_declaration_to_the_code_of_the_site() {
         [(_, TrojanHorseProblem::Unmatched(near))] if near.contains("statement fedcba9876543210")
     ));
     // A collector that states no hash cannot confirm the code: not applied, and never a PASS.
-    let found = run_with(vec![stated(SAME)], calc_sites(&[7]));
+    let found = run_with(vec![stated(SAME)], |reply: &mut Value| {
+        let site = json!({"form": "eval", "line": 7, "scope": "Calc.run", "statement": null});
+        trojan_horses(
+            reply,
+            vec![trojan_horse_gap("UNKNOWN-00000000000000f1", site)],
+        );
+    });
     assert!(found.applied.is_empty());
     assert!(matches!(
         found.problems.as_slice(),
         [(_, TrojanHorseProblem::Unmatched(_))]
     ));
-    // A record without a hash keeps the match by scope, as before.
-    let plain = declared("D-EVAL", json!({"scope": "Calc.run", "line": 90}), &[]);
+    // A record with a line and no scope keeps the exact-line match, as before.
+    let plain = declared("D-EVAL", json!({"line": 7}), &[]);
     assert_eq!(run_with(vec![plain], stated_site(SAME)).applied, ["D-EVAL"]);
+}
+
+#[test]
+fn a_record_with_a_scope_and_no_statement_is_invalid_and_never_applies() {
+    // AD-1480: a name in a scope does not show that the code is the code that was reviewed.
+    let mut record = declared("D-EVAL", json!({"scope": ""}), &[]);
+    record.as_object_mut().map(|item| item.remove("statement"));
+    let found = run(vec![record]);
+    assert!(found.applied.is_empty());
+    assert_eq!(
+        found.problems,
+        [(
+            "D-EVAL".to_owned(),
+            TrojanHorseProblem::ScopeWithoutStatement
+        )]
+    );
+    assert_eq!(found.problems[0].1.code(), "trojan_horse_reach.invalid");
+    assert!(found.problems[0].1.text().contains("Add the `statement`"));
+    // A record with a line only keeps the exact-line match.
+    let found = run(vec![declared("D-EVAL", json!({"line": 7}), &[])]);
+    assert_eq!(found.applied, ["D-EVAL"], "{:?}", found.problems);
 }

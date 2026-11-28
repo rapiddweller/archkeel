@@ -90,6 +90,9 @@ pub enum TrojanHorseProblem {
     Repeated(Vec<String>),
     /// The word names no form of a trojan horse.
     Form,
+    /// The record names a `scope` and no `statement`: a name in a scope does not show that the code
+    /// of the site is the code that was reviewed (AD-1480).
+    ScopeWithoutStatement,
     /// A `changes` prefix holds no module of the scan.
     ChangesOutside(String),
     /// A `loads` prefix lies in a top package of the scan and holds no module of it.
@@ -110,6 +113,7 @@ impl TrojanHorseProblem {
             TrojanHorseProblem::Ambiguous(_) => "trojan_horse_reach.ambiguous",
             TrojanHorseProblem::Repeated(_) => "trojan_horse_reach.repeated",
             TrojanHorseProblem::Form
+            | TrojanHorseProblem::ScopeWithoutStatement
             | TrojanHorseProblem::ChangesOutside(_)
             | TrojanHorseProblem::LoadsNothing(_)
             | TrojanHorseProblem::Exported(_)
@@ -140,6 +144,7 @@ impl TrojanHorseProblem {
                 "names no form of a trojan horse; the forms are {}; the declaration is not applied",
                 TrojanHorseForm::ALL.map(TrojanHorseForm::word).join(", ")
             ),
+            TrojanHorseProblem::ScopeWithoutStatement => "names a `scope` and no `statement`: a name in a scope does not show that the code of the site is the code that was reviewed. Add the `statement` hash that the collector prints for the site (an unmatched record lists it), or drop the `scope` and name the site by its `line`; the declaration is not applied".to_owned(),
             TrojanHorseProblem::ChangesOutside(prefix) => format!(
                 "changes {prefix}, which holds no module of the scan; a change outside the \
                  scan can change any import; the declaration is not applied"
@@ -220,6 +225,10 @@ pub(crate) fn matched(
             let id = declaration.id().as_text().to_owned();
             found.problems.push((index, id, problem))
         };
+        if declaration.scope().is_some() && declaration.statement().is_none() {
+            problem(&mut found, TrojanHorseProblem::ScopeWithoutStatement);
+            continue;
+        }
         let form = if String::is_empty(declaration.trojan_horse()) {
             None
         } else {

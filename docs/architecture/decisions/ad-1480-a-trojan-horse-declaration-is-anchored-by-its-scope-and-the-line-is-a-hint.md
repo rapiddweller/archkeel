@@ -32,8 +32,9 @@ that holds the site. Whitespace, line breaks and comments do not change it; any 
 state the same `statement` (contract 3.20.0, optional). Then the anchor is module, form or name, scope, statement
 hash and `count`; the line stays a hint. An edit above the site keeps the match. An edit of the site, a deleted
 site with another call added in the same function, and a collector that states no hash give
-`trojan_horse_reach.unmatched`; its row prints the hash of each site of the module. A record without `statement`
-keeps the match by scope or line, so no old contract widens. Fail closed: a site states `scope` and `statement` only where the walk knows them
+`trojan_horse_reach.unmatched`; its row prints the hash of each site of the module. A record that names a `scope` must carry
+`statement`; without it the record is `trojan_horse_reach.invalid` (add the hash or drop the scope) and never
+applies. A record with a `line` only keeps the exact-line match, so no old contract widens. Fail closed: a site states `scope` and `statement` only where the walk knows them
 (`Walk::add`, and the text of an evaluated string). Each other path (`Site::plain`, `hazards_split`,
 `pathscope`, the `reexport_ambiguity` site that has no line, TypeScript) sets `line_only` and no hash: a record
 that names a scope or a hash never applies to it, and a record with an exact `line` and no `scope` still does.

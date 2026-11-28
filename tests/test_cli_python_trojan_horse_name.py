@@ -23,7 +23,7 @@ from typing import Any
 
 from test_cli_native_python_imports import command, rows
 from test_cli_python_gap_effects import ON_FILES
-from test_cli_python_trojan_horse_reach import declaration, scanned
+from test_cli_python_trojan_horse_reach import declaration, scanned, with_statement
 
 VERSION = "3.20.0"
 MODEL = "src/app/service/model.py"
@@ -226,12 +226,21 @@ def kinds(result: dict[str, Any]) -> set[str]:
     return {gap["kind"] for gap in result["gaps"]}
 
 
+def hashed(
+    root: Path, files: dict[str, str], record: dict[str, Any], binary: Path
+) -> dict[str, Any]:
+    """`record` with the statement hash that the collector states for its site."""
+    return with_statement(binary, root, files, record, VERSION)
+
+
 def test_an_edit_above_an_anchored_site_keeps_the_declaration_and_an_old_one_stops(
     release_core: Path, tmp_path: Path
 ) -> None:
-    """The line is a hint when the declaration has a scope; without a scope it must be exact."""
+    """The line is a hint when the record has a scope and a hash; with a line only it is exact."""
+    original = {MODEL: "KEY = '__self__'\n"}
+    record = hashed(tmp_path / "p", original, anchored(), release_core)
     edited = {MODEL: "# one line\n\n\nKEY = '__self__'\n"}
-    moved = run(tmp_path / "a", edited, [anchored()], release_core)
+    moved = run(tmp_path / "a", edited, [record], release_core)
     assert set(rows(moved).values()) == {"PASS"}, moved["gaps"]
     assert "trojan_horse_reach.unmatched" not in kinds(moved)
     (row,) = moved["frame"]["trojan_horse_reach"]
@@ -242,18 +251,39 @@ def test_an_edit_above_an_anchored_site_keeps_the_declaration_and_an_old_one_sto
     assert "PASS" not in {v for k, v in rows(old).items() if k not in ON_FILES}
 
 
+def test_a_record_with_a_scope_and_no_statement_is_invalid_and_never_applies(
+    release_core: Path, tmp_path: Path
+) -> None:
+    """A name in a scope does not show that the code of the site is the code that was reviewed."""
+    original = {MODEL: "def build():\n    return eval('1+1')\n"}
+    edited = {MODEL: "def build():\n    return eval(input())\n"}
+    record = declaration(id="D-EVAL", scope="build", line=2)
+    for case, files in (("a", original), ("b", edited)):
+        result = run(tmp_path / case, files, [record], release_core)
+        assert "trojan_horse_reach.invalid" in kinds(result), case
+        assert result["exit_code"] == 2, case
+        assert "PASS" not in {v for k, v in rows(result).items() if k not in ON_FILES}, case
+        (gap,) = [g for g in result["gaps"] if g["kind"] == "trojan_horse_reach.invalid"]
+        assert "Add the `statement`" in gap["reason"], gap["reason"]
+    # A record with a line only keeps today's exact-line behavior.
+    exact = declaration(id="D-EVAL", line=2)
+    result = run(tmp_path / "c", original, [exact], release_core)
+    assert "trojan_horse_reach.invalid" not in kinds(result), result["gaps"]
+
+
 def test_a_site_in_another_function_is_a_named_gap_and_never_a_pass(
     release_core: Path, tmp_path: Path
 ) -> None:
     files = {MODEL: "def build():\n    return '__self__'\n"}
     # The declaration anchors the module level; the site is in `build`.
-    result = run(tmp_path / "a", files, [anchored()], release_core)
+    result = run(tmp_path / "a", files, [anchored(statement="0" * 16)], release_core)
     assert "trojan_horse_reach.unmatched" in kinds(result) and result["exit_code"] == 2
     assert "PASS" not in {v for k, v in rows(result).items() if k not in ON_FILES}
     (gap,) = [g for g in result["gaps"] if g["kind"] == "trojan_horse_reach.unmatched"]
     assert "scope build" in gap["reason"], gap["reason"]
     # The anchor of the function applies, wherever its line is.
-    again = run(tmp_path / "b", files, [anchored(scope="build", line=40)], release_core)
+    record = hashed(tmp_path / "p", files, anchored(scope="build", line=40), release_core)
+    again = run(tmp_path / "b", files, [record], release_core)
     assert set(rows(again).values()) == {"PASS"}, again["gaps"]
 
 
@@ -264,7 +294,8 @@ def test_two_sites_in_one_scope_need_the_count_and_a_change_of_their_number_is_a
         body = "".join("    '__self__'\n" for _ in range(number))
         return {MODEL: f"def build():\n{body}"}
 
-    declared = [anchored(scope="build", line=90, count=2)]
+    probe = anchored(scope="build", line=90, count=2)
+    declared = [hashed(tmp_path / "p", twin(2), probe, release_core)]
     assert set(rows(run(tmp_path / "a", twin(2), declared, release_core)).values()) == {"PASS"}
     three = run(tmp_path / "b", twin(3), declared, release_core)
     assert "trojan_horse_reach.ambiguous" in kinds(three)
@@ -278,10 +309,9 @@ def test_a_deleted_site_and_a_new_one_elsewhere_do_not_share_a_declaration(
     release_core: Path, tmp_path: Path
 ) -> None:
     """The declared site is gone; another function now holds the same text."""
-    declared = [anchored(scope="build", line=2)]
-    first = run(
-        tmp_path / "a", {MODEL: "def build():\n    return '__self__'\n"}, declared, release_core
-    )
+    original = {MODEL: "def build():\n    return '__self__'\n"}
+    declared = [hashed(tmp_path / "p", original, anchored(scope="build", line=2), release_core)]
+    first = run(tmp_path / "a", original, declared, release_core)
     assert set(rows(first).values()) == {"PASS"}, first["gaps"]
     second = {MODEL: "def other():\n    return '__self__'\n"}
     result = run(tmp_path / "b", second, declared, release_core)
@@ -392,16 +422,11 @@ def test_a_site_that_the_walk_did_not_scope_is_named_by_its_line_only(
 ) -> None:
     """The collector builds some sites without a scope or a statement (review of AD-1480). A record
     that names a scope or a hash never applies to them; a record with an exact line still does."""
-    scoped = [
-        named(name="setattr", scope="", line=9, statement="0" * 16),
-        named(name="setattr", scope="", line=9),
-    ]
+    stated = [named(name="setattr", scope="", line=9, statement="0" * 16)]
     for case, rhs in (("a", "safe"), ("b", "other")):
-        result = run(tmp_path / case, {MODEL: DUNDER.format(rhs)}, scoped[:1], release_core)
+        result = run(tmp_path / case, {MODEL: DUNDER.format(rhs)}, stated, release_core)
         assert "trojan_horse_reach.unmatched" in kinds(result), case
         assert "PASS" not in {v for k, v in rows(result).items() if k not in ON_FILES}, case
-    result = run(tmp_path / "c", {MODEL: DUNDER.format("safe")}, scoped[1:], release_core)
-    assert "trojan_horse_reach.unmatched" in kinds(result)
     exact = [named(name="setattr", line=9)]
     result = run(tmp_path / "d", {MODEL: DUNDER.format("safe")}, exact, release_core)
     assert "trojan_horse_reach.unmatched" not in kinds(result), result["gaps"]
@@ -410,7 +435,7 @@ def test_a_site_that_the_walk_did_not_scope_is_named_by_its_line_only(
 def test_a_computed_attribute_that_moved_between_functions_is_not_matched_by_scope(
     release_core: Path, tmp_path: Path
 ) -> None:
-    declared = [named(name="getattr", scope="", line=2)]
+    declared = [named(name="getattr", scope="", line=2, statement="0" * 16)]
     for case, name in (("a", "safe"), ("b", "other")):
         result = run(tmp_path / case, {MODEL: GETATTR.format(name)}, declared, release_core)
         assert "trojan_horse_reach.unmatched" in kinds(result), case
