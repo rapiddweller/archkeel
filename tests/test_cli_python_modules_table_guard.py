@@ -51,6 +51,25 @@ WRITES = {
     "table-key-of-sys": (
         "import sys\nthere = sys.modules['sys']\nthere.modules[KEY] = 'planted'\n"
     ),
+    "namespace-subscript": (
+        "import sys\ntable = sys.__dict__['modules']\ntable[KEY] = 'planted'\n"
+    ),
+    "namespace-get": ("import sys\ntable = sys.__dict__.get('modules')\ntable[KEY] = 'planted'\n"),
+    "namespace-computed-key": (
+        "import sys\nname = 'mod' + 'ules'\ntable = sys.__dict__[name]\ntable[KEY] = 'planted'\n"
+    ),
+    "vars-subscript": "import sys\nvars(sys)['modules'][KEY] = 'planted'\n",
+    "vars-get": ("import sys\ntable = vars(sys).get('modules')\ntable[KEY] = 'planted'\n"),
+    "namespace-copy": (
+        "import sys\ncopy = sys.__dict__.copy()\ncopy['modules'][KEY] = 'planted'\n"
+    ),
+    "sys-from-the-table": (
+        "import sys\nthere = sys.modules['sys']\nthere.__dict__['modules'][KEY] = 'planted'\n"
+    ),
+    "sys-from-import-module": (
+        "import importlib\nthere = importlib.import_module('sys')\n"
+        "there.__dict__['modules'][KEY] = 'planted'\n"
+    ),
     "call-receiver": (
         "import importlib\nimportlib.import_module('sys').modules[KEY] = 'planted'\n"
     ),

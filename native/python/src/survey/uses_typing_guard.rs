@@ -181,6 +181,68 @@ impl Guard {
         }
     }
 
+    /// True when `expr` is the namespace of `sys`, or of a receiver that cannot be told from it
+    /// (`sys.__dict__`, `vars(sys)`, the same of a call): `modules` is a key of it (#2240).
+    fn sys_namespace(&self, expr: &Expr) -> bool {
+        let base = match expr {
+            Expr::Attribute(node) if node.attr.as_str() == "__dict__" => &*node.value,
+            Expr::Call(call) if matches!(&*call.func, Expr::Name(name) if name.id.as_str() == "vars") => {
+                match call.arguments.args.first() {
+                    Some(arg) => arg,
+                    None => return false,
+                }
+            }
+            _ => return false,
+        };
+        match base {
+            Expr::Name(name) => self.sys.module.contains(name.id.as_str()),
+            _ => true,
+        }
+    }
+
+    /// True when a read of the table out of a mapping can give `modules`: a key that is no literal,
+    /// or the literal `modules`.
+    fn names_table_key(key: Option<&Expr>) -> bool {
+        match key {
+            Some(Expr::StringLiteral(text)) => text.value.to_str() == "modules",
+            _ => true,
+        }
+    }
+
+    /// True when a call returns `sys` (`import_module("sys")`) or reads the table out of the
+    /// namespace of `sys` (`sys.__dict__.get("modules")`, `.items()`, `.values()`, `.copy()`).
+    fn sys_call(&self, call: &ruff_python_ast::ExprCall) -> bool {
+        let first = call.arguments.args.first();
+        let loader = match &*call.func {
+            Expr::Name(name) => name.id.as_str(),
+            Expr::Attribute(node) => node.attr.as_str(),
+            _ => "",
+        };
+        let literal_sys =
+            matches!(first, Some(Expr::StringLiteral(text)) if text.value.to_str() == "sys");
+        if matches!(loader, "import_module" | "__import__") && literal_sys {
+            return true;
+        }
+        let Expr::Attribute(node) = &*call.func else {
+            return false;
+        };
+        self.sys_namespace(&node.value)
+            && match node.attr.as_str() {
+                "items" | "values" | "copy" => true,
+                "get" => Self::names_table_key(first),
+                _ => false,
+            }
+    }
+
+    /// True when a subscript load gives the table or `sys`: `sys.__dict__["modules"]`,
+    /// `vars(sys)[key]`, `sys.modules["sys"]`.
+    fn sys_subscript(&self, node: &ruff_python_ast::ExprSubscript) -> bool {
+        let literal_sys =
+            matches!(&*node.slice, Expr::StringLiteral(text) if text.value.to_str() == "sys");
+        (self.sys_namespace(&node.value) && Self::names_table_key(Some(&node.slice)))
+            || (self.modules_table(&node.value) && literal_sys)
+    }
+
     /// Visit the receiver of `sys.modules`; the plain name `sys` itself is no bare use of the module.
     fn sys_base(&mut self, value: &Expr) {
         let plain = matches!(value, Expr::Name(name) if self.sys.module.contains(name.id.as_str()));
@@ -229,6 +291,7 @@ impl Guard {
     /// A call: the write methods of `sys.modules`, `__setattr__` forms, readers of a mapping.
     fn call<'a>(&mut self, expr: &'a Expr, call: &'a ruff_python_ast::ExprCall) {
         self.hit |= mapping_of(expr);
+        self.hit |= self.sys_call(call);
         if let Expr::Attribute(node) = &*call.func {
             let method = node.attr.as_str();
             if matches!(method, "__setattr__" | "__delattr__") && self.object_setattr(call, node) {
@@ -318,6 +381,7 @@ impl<'a> Visitor<'a> for Guard {
                 self.hit = true;
             }
             Expr::Subscript(node) => {
+                self.hit |= node.ctx == ExprContext::Load && self.sys_subscript(node);
                 if node.ctx != ExprContext::Load && self.modules_table(&node.value) {
                     self.hit |= !literal_other_than_typing(&node.slice);
                 }
