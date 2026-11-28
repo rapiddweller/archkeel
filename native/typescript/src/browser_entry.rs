@@ -245,7 +245,7 @@ impl References {
 fn references_of(parsers: &mut Parsers, file: &Loaded, data: &[u8]) -> References {
     let rel = file.rel.as_str();
     if file.kind == Kind::Page {
-        return page_references(parsers, rel, data);
+        return page_references(rel, data);
     }
     // A script context makes the file code, whatever its name says.
     let code_suffix = classify_file(rel).filter(|suffix| {
@@ -285,6 +285,12 @@ fn nothing() -> References {
 
 /// The text of a string literal without a substitution, or `None`.
 fn literal(node: Node<'_>, data: &[u8]) -> Option<String> {
+    let text = literal_text(node, data)?;
+    // An escape (`\u0077`) can spell another path than the one the reader would look up.
+    (!text.contains('\\')).then_some(text)
+}
+
+fn literal_text(node: Node<'_>, data: &[u8]) -> Option<String> {
     match node.kind() {
         "string" => {
             let text = std::str::from_utf8(data.get(node.byte_range())?).ok()?;
@@ -427,11 +433,11 @@ fn note(out: &mut References, rel: &str, line: usize, what: &str) {
         .get_or_insert_with(|| format!("{rel}:{line} has {what}"));
 }
 
-/// What the elements of a page load and run: `src` of `<script>`, `<iframe>`, `<frame>` and `<embed>`,
-/// `data` of `<object>`, `href` of a modulepreload link, and the code of an inline script, of an `on…`
-/// attribute and of a `javascript:` address, which names more files the same way a script does. A
-/// `<base>`, an import map and an `srcdoc` change or hide what a path means, so they are not read.
-fn page_references(parsers: &mut Parsers, rel: &str, data: &[u8]) -> References {
+/// What the elements of a page load: `src` of `<script>`, `<iframe>`, `<frame>` and `<embed>`, `data`
+/// of `<object>` and `href` of a modulepreload link. Code in the page (an inline script, an `on…`
+/// attribute, a `javascript:` address) is not read, and a `<base>`, an import map and an `srcdoc`
+/// change or hide what a path means: each of them holds the run (AD-1460).
+fn page_references(rel: &str, data: &[u8]) -> References {
     let text = String::from_utf8_lossy(data);
     let mut out = nothing();
     let mut at = 0;
@@ -450,7 +456,6 @@ fn page_references(parsers: &mut Parsers, rel: &str, data: &[u8]) -> References 
             .collect::<String>()
             .to_ascii_lowercase();
         let line = text[..open].matches('\n').count().saturating_add(1);
-        let place = format!("{rel}:{line}");
         let attributes = decoded_attributes(
             tag.get(name.len()..).unwrap_or_default(),
             (rel, line),
@@ -462,7 +467,23 @@ fn page_references(parsers: &mut Parsers, rel: &str, data: &[u8]) -> References 
                 .find(|(key, _)| key == wanted)
                 .map(|(_, value)| value.clone())
         };
-        attribute_code(parsers, &place, &attributes, &mut out);
+        for (key, value) in &attributes {
+            if key.starts_with("on") && !value.trim().is_empty() {
+                note(
+                    &mut out,
+                    rel,
+                    line,
+                    "an event handler that the reader does not follow",
+                );
+            } else if runs_javascript(value) {
+                note(
+                    &mut out,
+                    rel,
+                    line,
+                    "a javascript: address that the reader does not follow",
+                );
+            }
+        }
         match name.as_str() {
             "base" => note(
                 &mut out,
@@ -471,11 +492,7 @@ fn page_references(parsers: &mut Parsers, rel: &str, data: &[u8]) -> References 
                 "a <base> element that changes every path",
             ),
             "script" | "style" => {
-                let closing = format!("</{name}");
-                let body_end = text[end..]
-                    .to_ascii_lowercase()
-                    .find(&closing)
-                    .map_or(text.len(), |offset| offset + end);
+                let body_end = closing_tag(&text, end, &name);
                 at = body_end;
                 // The type is its MIME essence: parameters and case do not count.
                 let kind = attribute("type").map(|kind| {
@@ -498,7 +515,14 @@ fn page_references(parsers: &mut Parsers, rel: &str, data: &[u8]) -> References 
                 } else if let Some(src) = attribute("src") {
                     out.script(src);
                 } else if runs_as_code(kind.as_deref()) {
-                    code(parsers, &place, text[end..body_end].as_bytes(), &mut out);
+                    // The reader does not parse inline code: a browser and the reader could end
+                    // the script or read its text differently (AD-1460).
+                    note(
+                        &mut out,
+                        rel,
+                        line,
+                        "an inline script that the reader does not follow",
+                    );
                 }
             }
             "iframe" if attribute("srcdoc").is_some() => {
@@ -548,31 +572,17 @@ fn decoded_attributes(
     attributes
 }
 
-/// The code in the attributes of a tag: an `on…` handler and a `javascript:` address.
-fn attribute_code(
-    parsers: &mut Parsers,
-    place: &str,
-    attributes: &[(String, String)],
-    out: &mut References,
-) {
-    for (key, value) in attributes {
-        // The address parser removes tab and newline inside the value.
-        let compact: String = value
-            .chars()
-            .filter(|c| !matches!(c, '\t' | '\n' | '\r'))
-            .collect();
-        let address = compact.trim_start_matches(|c: char| c.is_ascii_control() || c == ' ');
-        if key.starts_with("on") && !value.trim().is_empty() {
-            code(parsers, place, value.as_bytes(), out);
-        } else if address.to_ascii_lowercase().starts_with("javascript:") {
-            code(
-                parsers,
-                place,
-                address.as_bytes().get(11..).unwrap_or_default(),
-                out,
-            );
-        }
-    }
+/// Whether a decoded attribute value is a `javascript:` address. The address parser removes tab
+/// and newline inside the value and the control characters and spaces around it.
+fn runs_javascript(value: &str) -> bool {
+    let compact: String = value
+        .chars()
+        .filter(|c| !matches!(c, '\t' | '\n' | '\r'))
+        .collect();
+    compact
+        .trim_start_matches(|c: char| c.is_ascii_control() || c == ' ')
+        .to_ascii_lowercase()
+        .starts_with("javascript:")
 }
 
 /// The value of an attribute with its character references decoded: numeric ones, and the named
@@ -651,6 +661,22 @@ fn decode_references(value: &str) -> Option<String> {
     Some(out)
 }
 
+/// Where the body of a `<script>` or `<style>` element that starts at `from` ends: at `</name`
+/// followed by white space, `/` or `>`, as the HTML tokenizer ends it.
+fn closing_tag(text: &str, from: usize, name: &str) -> usize {
+    let lower = text[from..].to_ascii_lowercase();
+    let closing = format!("</{name}");
+    let mut at = 0;
+    while let Some(found) = lower[at..].find(&closing).map(|offset| offset + at) {
+        let after = lower[found + closing.len()..].chars().next();
+        if after.is_none_or(|c| matches!(c, '\t' | '\n' | '\u{c}' | '\r' | ' ' | '/' | '>')) {
+            return from + found;
+        }
+        at = found + closing.len();
+    }
+    text.len()
+}
+
 /// The tag that starts at `open` (without `<` and `>`) and the place after it. A quoted attribute
 /// value can hold `>`, and a comment holds no tag.
 fn tag_at(text: &str, open: usize) -> (&str, usize) {
@@ -694,21 +720,6 @@ fn runs_as_code(kind: Option<&str>) -> bool {
                 | "text/babel"
         )
     )
-}
-
-/// The references of a piece of code inside a page: an inline script, a handler, an address.
-fn code(parsers: &mut Parsers, place: &str, bytes: &[u8], out: &mut References) {
-    let Some((tree, _)) = parsers.parse(false, bytes) else {
-        out.incomplete
-            .get_or_insert_with(|| format!("{place} has code that cannot be parsed"));
-        return;
-    };
-    if tree.root_node().has_error() {
-        out.incomplete
-            .get_or_insert_with(|| format!("{place} has code that cannot be parsed in full"));
-        return;
-    }
-    walk(tree.root_node(), bytes, place, out);
 }
 
 /// The `name=value` pairs of a tag: a name is lower case, a value may be quoted or bare.

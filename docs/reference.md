@@ -139,16 +139,19 @@ than the platform's thread timeout limit. It changes only how long a collector m
 timeout still exits without a complete observation.
 
 `browser_entry = "web/index.html"` in `[scan]` (TypeScript only, [AD-1460](architecture/decisions/ad-1460-the-browser-scope-of-a-part-is-the-script-closure-of-its-entry-page.md)) names
-the HTML page that the part ships to a browser. The core derives the browser scope from the scripts that the page loads
-(`<script src>`, `<link rel="modulepreload">`, then `import`, `export … from`, `import("…")`, `importScripts` and
-`new Worker` with a literal path, transitively). Only these files, outside the scan roots, can replace a global for the
-part; a fixture, a tool or a second page that no entry loads cannot, and a file that the entry loads stays in. A file that a script context loads is code whatever its name says; a document that is not a page holds the run.
-Without
-`browser_entry`, every script of the repository outside the scan roots counts, and so does every Node preload.
+the HTML page that the part ships to a browser. The core derives the browser scope from the files that the page loads
+(`<script src>`, `<iframe src>`, `<frame>`, `<embed>`, `<object data>`, `<link rel="modulepreload">`, then, in a loaded
+script, `import`, `export … from`, `import("…")`, `importScripts`, `new Worker`, `serviceWorker.register` and `addModule`
+with a literal path, transitively). Only these files, outside the scan roots, can replace a global for the part; a
+fixture, a tool or a second page that no entry loads cannot, and a file that the entry loads stays in. A file that a
+script context loads is code whatever its name says. Without `browser_entry`, every script of the repository outside the
+scan roots counts, and so does every Node preload.
 `browser_assets = ["web", "lib"]` names the folders that serve a path that starts with `/`, in order (default: the folder
 of the page); a relative path is resolved against the URL of the file that names it. A missing entry or folder refuses the
-run. A reference that cannot be followed (a path in no folder, a bare name, a path that is no literal) never narrows the
-scope: no global has a native proof, and the gap names the file and the reference.
+run. The reader holds the run, and the gap names the file and the form, for anything that it does not read exactly: code
+in the page (an inline script that runs, an `on…` attribute, a `javascript:` address), a `<base>`, an import map, an
+`srcdoc`, a document that is not a page, a path in no folder, a bare name, a path that is no plain literal (a variable,
+or a backslash escape), code that does not parse in full.
 
 `rust_type_reach = true` in `[scan]` asks for compiler type-reach facts. Producing them runs `cargo check` on the
 scanned repository, and so its build scripts and procedural macros. The repository cannot allow that for itself:

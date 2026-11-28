@@ -17,10 +17,8 @@ folder name can hide a file that ships.
    of the page). The core derives the browser files: the page, its `<script src>` and modulepreload links, and from each
    loaded script the `import`, `export … from`, `import("…")`, `importScripts("…")`, `new Worker("…")` and
    `serviceWorker.register("…")` and `addModule("…")` with a literal path, transitively. A page names files with
-   `<script src>`, `<iframe src>`, `<frame src>`, `<embed src>`, `<object data>` and modulepreload links, and it runs code
-   that names more files the same way: an inline script, an `on…` attribute and a `javascript:` address. A tag is read
-   as a browser reads it (a quoted attribute can hold `>`; `<` before a space is text; a comment and a `<style>` hold no
-   tag). A path that starts with `/` is searched in each assets folder in order; a relative path
+   `<script src>`, `<iframe src>`, `<frame src>`, `<embed src>`, `<object data>` and modulepreload links. Code in a page
+   (an inline script, an `on…` attribute, a `javascript:` address) is not read and holds the run. A path that starts with `/` is searched in each assets folder in order; a relative path
    is resolved against the URL of the file that names it. A URL outside the repository is code outside the repository,
    which the premise covers.
 2. The guard reads the loaded files outside the scan roots, and nothing else. A loaded file stays in whatever its place.
@@ -33,24 +31,29 @@ folder name can hide a file that ships.
 The collection request carries `resolver.browser` (`entry`, `assets`) only when it is stated, like `bundler`. The frame
 schema is regenerated.
 
-## The closure drops nothing (Codex, rounds 1 and 2)
+## The reader holds what it cannot read exactly (design change after Codex round 3)
 
-Three review rounds found the same class: a way to load a file that the closure did not see, so that a writer fell out of
-the guard. The class has three rules, and each form that the review found is a test of one of them.
+Three review rounds found one class: the reader of the page and of the scripts imitated how a browser reads them, and each
+difference was a way to load a file that the reader did not see (an inline module import, a quoted `>`, `/boot.JS`,
+`type="mod&#117;le"`, one file at two URLs, `./\u0077.js`, `// </script-not>`). A reader that claims to read like a browser
+will keep meeting new forms. The rule is now conservative: **a form that the reader does not read exactly holds the run, and
+nothing is parsed to guess what it loads.**
 
-1. **A file has the kind of its loading context, not of its name.** `<script src>`, `import`, a worker and a worklet load
-   a script: it is read as code whatever its suffix says (`/boot.JS`, `/boot.txt`, `/boot`). `<iframe>`, `<frame>`,
-   `<embed>` and `<object>` load a document: an HTML page is read, a picture holds no code, any other document (an SVG, an
-   unknown kind) holds every global.
-2. **A value is read as the browser reads it.** The character references of an attribute are decoded first (numeric ones and
-   the named ones that spell an address or a type; a named reference that is not in the table holds the run). The `type` is
-   its MIME essence. The address loses the white space and tab and newline around and inside it, `\` is `/`, and `%41` is
-   `A`. `rel` is a list of tokens.
-3. **A visit is keyed by the file, the URL and the kind.** A relative path means what the URL of its file says, so one file
-   that is served at two URLs is read at both.
+1. The reader follows only plain references: `src`, `href` and `data` of the elements listed in the decision, and in a
+   loaded script a `import`, `export … from`, `import()`, `importScripts`, `new Worker`, `serviceWorker.register` and
+   `addModule` whose path is a string or template literal **without a backslash** (an escape can spell another path).
+2. Code in the page is not read. An inline script that runs (its decoded type is JavaScript or a module), an `on…`
+   attribute and a `javascript:` address hold the run. A data script (`application/json`, a template) holds nothing.
+3. The body of a `<script>` or `<style>` ends at `</name` followed by white space, `/` or `>`, as the HTML tokenizer ends it.
+   Nothing in the body is read as a tag.
+4. A file has the kind of its loading context, not of its name: a script context reads the file as code whatever its suffix
+   says (`/boot.JS`, `/boot.txt`); a page context reads HTML by kind, skips a picture, and holds the run for any other
+   document. The character references of an attribute are decoded before it is read (an unknown named reference holds
+   the run). A visit is keyed by file, URL and kind, so one file served at two URLs is read at both.
 
-A reference or a value that none of these rules can read holds every global and says which. Not covered, as a documented
-limit: a JSON or CSS module that a bundler loads is read as a script and holds the run when it does not parse.
+Studio loses nothing: `explorer.html` has script tags only. A page that needs inline code states its scripts as files.
+Not covered, as a documented limit: a JSON or CSS module that a bundler loads is read as a script and holds the run when it
+does not parse.
 
 ## Rejected
 
@@ -68,9 +71,13 @@ limit: a JSON or CSS module that a bundler loads is read as a script and holds t
   (a loaded file can load any file by them); a literal service worker path is followed; `createElement("div")` is no script, and a tag that is no literal is not examined (see "Not done").
 - A `<base>` element, an import map and an `srcdoc` page hold every global. `<iframe src>`, `<frame>`, `<embed>`, `<object data>`
   and an `addModule` path are followed.
-- Code in the page is read like a script (Codex, round 1): `<script type=module>import '/w.js'</script>`, an `onclick`
-  attribute, a `javascript:` address. Quoted `>` in an attribute (`<script data-note=">" src=/w.js>`), `x < y <script …>`,
-  a comment and a `<style>` before the script do not hide it. Code that does not parse in full holds every global.
+- Code in the page holds the run and is never parsed: an inline script (module or classic, also with a spelled type), an
+  `onclick` attribute, a `javascript:` address (also `jav&#x09;ascript:`), `// </script-not>` in a script. A data script
+  (`application/json`, also `appl&#105;cation/json`) holds nothing.
+- Quoted `>` in an attribute (`<script data-note=">" src=/w.js>`), `x < y <script …>`, a comment and a `<style>` before the
+  script do not hide it.
+- A backslash in a path literal (`import('./\\u0077.js')`, a template, a worker, `importScripts`) holds every global.
+- Code of a loaded script that does not parse in full holds every global.
 - A missing entry refuses; assets without an entry, a path with `..` and a non-TypeScript part are invalid.
 
 ## Not done

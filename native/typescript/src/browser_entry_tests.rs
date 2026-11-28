@@ -13,7 +13,6 @@ use archkeel_snapshot::test_tree::Tree;
 
 use crate::collect::collect;
 use crate::collect::tests::{provenance, request};
-use crate::syntax::Parsers;
 
 const A: &str =
     "window.open();\nwindow.close();\nwindow.print();\nexport const m = Math.max(1, 2);\n";
@@ -155,10 +154,13 @@ fn the_page_reads_script_iframe_and_modulepreload_and_not_data_attributes() {
     let page = "<script data-src='/no.js'></script><script SRC=/yes.js defer></script>\
                 <link rel=modulepreload href='/pre.js'><link rel=stylesheet href='/c.css'>\
                 <iframe src=/frame.html></iframe><script>inline()</script>";
-    let found = super::page_references(&mut Parsers::new(), "p.html", page.as_bytes());
+    let found = super::page_references("p.html", page.as_bytes());
     let paths: Vec<&str> = found.found.iter().map(|(path, _)| path.as_str()).collect();
     assert_eq!(paths, ["/yes.js", "/pre.js", "/frame.html"]);
-    assert!(found.incomplete.is_none());
+    // The inline script at the end is code that the reader does not follow.
+    assert!(found
+        .incomplete
+        .is_some_and(|cause| cause.contains("inline script")));
 }
 
 #[test]
@@ -167,7 +169,7 @@ fn a_base_element_and_an_import_map_hold_every_global_because_they_change_what_a
         "<base href=/other/><script src=/boot.js></script>",
         "<script type=importmap>{\"imports\":{}}</script><script src=/boot.js></script>",
     ] {
-        let found = super::page_references(&mut Parsers::new(), "p.html", page.as_bytes());
+        let found = super::page_references("p.html", page.as_bytes());
         assert!(found.incomplete.is_some(), "{page}");
     }
 }
@@ -242,14 +244,10 @@ fn page_withheld(page: &str, outside: &[(&str, &str)]) -> Vec<String> {
 }
 
 #[test]
-fn code_inside_the_page_names_files_like_a_script_does() {
-    // Each form loads `/w.js`, which replaces `open`. A form that the closure did not read would
+fn markup_that_names_a_file_is_read_as_a_browser_reads_it() {
+    // Each page loads `/w.js`, which replaces `open`. A form that the closure did not read would
     // drop the file and its gap: a false native proof.
     for page in [
-        "<script type=module>import '/w.js';</script>",
-        "<script>import('/w.js');</script>",
-        "<button onclick=\"import('/w.js')\">go</button>",
-        "<a href=\"javascript:import('/w.js')\">go</a>",
         "<script data-note=\">\" src=\"/w.js\"></script>",
         "<script data-note='>' src=/w.js></script>",
         "x < y <script src=/w.js></script>",
@@ -259,7 +257,6 @@ fn code_inside_the_page_names_files_like_a_script_does() {
         "<frame src=/w.js>",
         "<embed src=/w.js>",
         "<object data=/w.js></object>",
-        "<script>CSS.paintWorklet.addModule('/w.js');</script>",
     ] {
         let titles = page_withheld(page, &[("web/w.js", WRITES_OPEN)]);
         assert!(holds(&titles, "open"), "{page}: {titles:?}");
@@ -267,25 +264,54 @@ fn code_inside_the_page_names_files_like_a_script_does() {
 }
 
 #[test]
-fn a_page_form_that_cannot_be_followed_holds_every_global() {
+fn a_page_form_that_the_reader_does_not_read_holds_every_global() {
+    // The reader does not parse code in a page: a browser and the reader could read it differently.
     for (page, cause) in [
         (
             "<iframe srcdoc='<script src=/w.js></script>'></iframe>",
             "srcdoc",
         ),
+        ("<script>import('/w.js');</script>", "inline script"),
         (
-            "<script>import(path);</script>",
-            "dynamic import with no literal path",
+            "<script type=module>import '/w.js';</script>",
+            "inline script",
         ),
         (
-            "<button onclick=\"import(x)\">go</button>",
-            "dynamic import with no literal path",
+            "<script type=\"mod&#117;le\">import '/w.js';</script>",
+            "inline script",
         ),
         (
-            "<script>CSS.paintWorklet.addModule(path);</script>",
-            "worklet module path",
+            "<script>// </script-not>\nimport('/w.js')</script>",
+            "inline script",
         ),
-        ("<script>import(</script>", "cannot be parsed"),
+        (
+            "<script>x</script-not><script src=/w.js></script>",
+            "inline script",
+        ),
+        (
+            "<button onclick=\"import('/w.js')\">go</button>",
+            "event handler",
+        ),
+        (
+            "<button onclick=\"import(&#39;/w.js&#39;)\">go</button>",
+            "event handler",
+        ),
+        (
+            "<a href=\"javascript:import('/w.js')\">go</a>",
+            "javascript: address",
+        ),
+        (
+            "<a href=\"jav&#x09;ascript:import('/w.js')\">go</a>",
+            "javascript: address",
+        ),
+        (
+            "<a href=\"jav&Tab;ascript&colon;import('/w.js')\">go</a>",
+            "javascript: address",
+        ),
+        (
+            "<a href=\"  JAVASCRIPT:import('/w.js')\">go</a>",
+            "javascript: address",
+        ),
     ] {
         let titles = page_withheld(page, &[]);
         let held = titles
@@ -363,9 +389,6 @@ fn a_page_context_reads_a_document_by_its_kind_and_holds_what_it_does_not_read()
 fn a_character_reference_is_decoded_before_an_attribute_is_read() {
     // Each page loads `/w.js` once the browser has decoded it.
     for page in [
-        "<script type=\"mod&#117;le\">import '/w.js';</script>",
-        "<script type=\"mod&#x75;le\">import '/w.js';</script>",
-        "<script type=\" TEXT/JavaScript ; charset=x \">import('/w.js');</script>",
         "<script src=\"/w&#46;js\"></script>",
         "<script src=\"&#x2f;w.js\"></script>",
         "<script src=\"&sol;w&period;js\"></script>",
@@ -373,10 +396,6 @@ fn a_character_reference_is_decoded_before_an_attribute_is_read() {
         "<script src=\"\\w.js\"></script>",
         "<script src=/w%2Ejs></script>",
         "<script src=\"/w.js?a=1&b=2\"></script>",
-        "<a href=\"jav&#x09;ascript:import('/w.js')\">go</a>",
-        "<a href=\"jav&Tab;ascript&colon;import('/w.js')\">go</a>",
-        "<a href=\"  JAVASCRIPT:import('/w.js')\">go</a>",
-        "<button onclick=\"import(&#39;/w.js&#39;)\">go</button>",
         "<link rel=\"preload modulepreload\" href=/w.js>",
     ] {
         let titles = page_withheld(page, &[("web/w.js", WRITES_OPEN)]);
@@ -439,4 +458,49 @@ fn one_file_served_at_two_urls_is_read_at_both() {
         holds(&titles, "close"),
         "/boot.js reaches /writer.js: {titles:?}"
     );
+}
+
+#[test]
+fn a_data_script_holds_nothing() {
+    // A script whose type is data is no code, also when a character reference spells the type.
+    for page in [
+        "<script type=application/json>{\"a\":1}</script>",
+        "<script type=\"appl&#105;cation/json\">{\"a\":1}</script>",
+        "<script type=\"text/template\"><b>x</b></script>",
+    ] {
+        let titles = page_withheld(page, &[]);
+        assert!(titles.is_empty(), "{page}: {titles:?}");
+    }
+}
+
+#[test]
+fn a_backslash_in_a_path_literal_holds_the_run_because_it_can_spell_another_path() {
+    for boot in [
+        "import('./\\u0077.js');\n",
+        "import('./w\\x2ejs');\n",
+        "import(`./\\u0077.js`);\n",
+        "new Worker('./\\u0077.js');\n",
+        "importScripts('\\u002fw.js');\n",
+    ] {
+        let titles = page_withheld(PAGE, &[("web/boot.js", boot), ("web/w.js", WRITES_OPEN)]);
+        let held = titles
+            .iter()
+            .find(|title| title.starts_with("Script global Math has no native proof"));
+        assert!(
+            held.is_some_and(|title| title.contains("no literal")),
+            "{boot}: {titles:?}"
+        );
+    }
+}
+
+#[test]
+fn the_body_of_a_script_ends_at_the_end_tag_name_followed_by_a_delimiter() {
+    let text = "<script>a</script-not>b</SCRIPT >c";
+    assert_eq!(
+        super::closing_tag(text, 8, "script"),
+        text.find("</SCRIPT").unwrap_or(0)
+    );
+    assert_eq!(super::closing_tag("<script>a</script/>", 8, "script"), 9);
+    assert_eq!(super::closing_tag("<script>a</script", 8, "script"), 9);
+    assert_eq!(super::closing_tag("<script>a</scriptx", 8, "script"), 18);
 }
