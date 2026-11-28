@@ -64,6 +64,9 @@ pub(super) fn hazard_gap(
             line: u32::try_from(module.location(&site.range).line).unwrap_or(0),
             line_only: false,
             scope: Some(site.scope).filter(|scope| !scope.is_empty()),
+            statement: module
+                .source_of(&site.statement)
+                .map(super::statement::hash),
             binding: site.binding,
             exposed_to: exposed,
         });
@@ -79,6 +82,7 @@ fn unlocated(name: &str) -> archkeel_facts::data::TrojanHorseSite {
         line: 0,
         line_only: false,
         scope: Some(String::new()),
+        statement: None,
         binding: None,
         exposed_to: Vec::new(),
     }

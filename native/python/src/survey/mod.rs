@@ -63,6 +63,7 @@ mod pathscope;
 pub(crate) mod routes;
 mod stable;
 mod standard;
+mod statement;
 pub(crate) mod support;
 mod syspath;
 mod targets;

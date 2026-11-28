@@ -14,6 +14,7 @@ plant: the declared reach must not hide an import that really happens.
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -285,3 +286,56 @@ def test_a_deleted_site_and_a_new_one_elsewhere_do_not_share_a_declaration(
     result = run(tmp_path / "b", second, declared, release_core)
     assert "trojan_horse_reach.unmatched" in kinds(result) and result["exit_code"] == 2
     assert "PASS" not in {v for k, v in rows(result).items() if k not in ON_FILES}
+
+
+FORMULA = "def build():\n    return eval('1+1')\n"
+
+
+def evaluated(**fields: Any) -> dict[str, Any]:
+    """A declaration of the `eval` of `build` that is anchored by its scope (AD-1480)."""
+    return declaration(id="D-EVAL", scope="build", line=2, **fields)
+
+
+def stated(root: Path, files: dict[str, str], binary: Path) -> str:
+    """The hash that the collector states for the `eval` site, read from the unmatched row."""
+    result = run(root, files, [evaluated(statement="0" * 16)], binary)
+    (gap,) = [g for g in result["gaps"] if g["kind"] == "trojan_horse_reach.unmatched"]
+    match = re.search(r"statement ([0-9a-f]{16})", gap["reason"])
+    assert match, gap["reason"]
+    return match.group(1)
+
+
+def test_a_statement_hash_survives_an_edit_above_and_a_blank_edit_of_the_site(
+    release_core: Path, tmp_path: Path
+) -> None:
+    files = {MODEL: FORMULA}
+    hashed = stated(tmp_path / "a", files, release_core)
+    declared = [evaluated(statement=hashed)]
+    assert set(rows(run(tmp_path / "b", files, declared, release_core)).values()) == {"PASS"}
+    above = {MODEL: "# one\n\n\n" + FORMULA}
+    assert set(rows(run(tmp_path / "c", above, declared, release_core)).values()) == {"PASS"}
+    spaced = {MODEL: "def build():\n    return eval(  '1+1'  # same\n    )\n"}
+    assert set(rows(run(tmp_path / "d", spaced, declared, release_core)).values()) == {"PASS"}
+
+
+def test_an_edit_of_the_declared_site_makes_the_declaration_unmatched(
+    release_core: Path, tmp_path: Path
+) -> None:
+    """e2: `eval('1+1')` is declared; the site becomes `eval(input())`. e3: the site is deleted
+    and another `eval(input())` appears in the same function. Neither is a PASS."""
+    hashed = stated(tmp_path / "a", {MODEL: FORMULA}, release_core)
+    declared = [evaluated(statement=hashed)]
+    edited = {
+        "e2": "def build():\n    return eval(input())\n",
+        "e3": "def build():\n    x = 1\n    return eval(input())\n",
+        "args": "def build():\n    return eval('1+2')\n",
+        "moved": "def other():\n    return eval('1+1')\n",
+    }
+    for name, text in edited.items():
+        result = run(tmp_path / name, {MODEL: text}, declared, release_core)
+        assert "trojan_horse_reach.unmatched" in kinds(result), name
+        assert result["exit_code"] == 2, name
+        assert "PASS" not in {v for k, v in rows(result).items() if k not in ON_FILES}, name
+    # A record without a hash keeps the match by scope: nothing widens for an old contract.
+    legacy = run(tmp_path / "old", {MODEL: edited["e2"]}, [evaluated()], release_core)
+    assert "trojan_horse_reach.unmatched" not in kinds(legacy)

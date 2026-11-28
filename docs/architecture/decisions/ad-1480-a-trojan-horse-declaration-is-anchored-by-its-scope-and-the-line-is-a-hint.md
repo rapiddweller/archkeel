@@ -21,11 +21,20 @@ UNKNOWN after 7 sites moved. A consumer had to write its records again on almost
 - A site that moved into a function: unmatched, never PASS, the row names `scope build`.
 - Two identical sites in one function: `count: 2` applies; a third site gives `ambiguous`; one site gives `unmatched`.
 - The declared site is deleted and the same text appears in another function: unmatched.
+- `eval('1+1')` declared; the site becomes `eval(input())`, or `eval('1+2')`, or moves to another function, or is
+  deleted with `eval(input())` added in the same function: unmatched, exit 2, no PASS.
 - A stale line with two sites in the scope and no `count`: `ambiguous`.
 
-**Limit.** The anchor cannot tell the declared statement from a new statement of the same name in the same scope when
-the number of such sites is unchanged (one deleted, one added in that function). The collector gives no text or hash
-of the statement. The review of the diff of the function shows it. A statement hash needs a facts change (not done).
+**Statement hash.** A scope and a name do not show that the code of the site is the code that was reviewed.
+`eval('1+1')` became `eval(input())` and the record still applied. So the Python collector states
+`statement` for each site: 16 hex digits of the SHA-256 of the tokens of the innermost call (or the statement)
+that holds the site. Whitespace, line breaks and comments do not change it; any other token does. A record can
+state the same `statement` (contract 3.20.0, optional). Then the anchor is module, form or name, scope, statement
+hash and `count`; the line stays a hint. An edit above the site keeps the match. An edit of the site, a deleted
+site with another call added in the same function, and a collector that states no hash give
+`trojan_horse_reach.unmatched`; its row prints the hash of each site of the module. A record without `statement`
+keeps the match by scope or line, so no old contract widens. Not done: the TypeScript collector states no hash.
 
 **Tests.** `native/eval/src/trojan_horse_reach_tests.rs` (three tests; a mutation that ignores the scope fails two),
-`tests/test_cli_python_trojan_horse_name.py` (four plants through the release core).
+`tests/test_cli_python_trojan_horse_name.py` (six plants through the release core), the hash test in
+`native/python/src/survey/statement.rs`.

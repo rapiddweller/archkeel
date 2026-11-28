@@ -21,6 +21,8 @@ pub(in crate::survey) struct Site {
     pub kind: &'static str,
     pub detail: String,
     pub range: TextRange,
+    /// The call or the statement that holds the site (AD-1480).
+    pub statement: TextRange,
     pub trojan_horse: Option<archkeel_facts::data::TrojanHorseForm>,
     pub scope: String,
     pub binding: Option<String>,
@@ -34,6 +36,7 @@ impl Site {
             kind,
             detail: detail.to_owned(),
             range,
+            statement: range,
             trojan_horse,
             scope,
             binding,

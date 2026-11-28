@@ -79,6 +79,7 @@ pub(super) fn sites(
         locals: Vec::new(),
         getattr_bound: !Bound::of(&tree.body).unbound("getattr"),
         scope: Vec::new(),
+        calls: Vec::new(),
         code_aliases: reflect::code_aliases(tree),
         reexports,
         annotation: false,
@@ -116,6 +117,8 @@ struct Walk<'r> {
     getattr_bound: bool,
     /// The names of the classes and functions that hold the walk, outermost first.
     scope: Vec<String>,
+    /// The ranges of the calls that hold the walk, outermost first (AD-1480).
+    calls: Vec<TextRange>,
     /// The names that the file assigns from `code` or from an attribute `code` (#1520).
     code_aliases: HashSet<String>,
 }
@@ -156,6 +159,7 @@ impl Walk<'_> {
             kind,
             detail: detail.to_owned(),
             range: node.range(),
+            statement: self.calls.last().copied().unwrap_or_else(|| node.range()),
             trojan_horse,
             scope: self.scope.join("."),
             binding: None,
@@ -462,7 +466,11 @@ impl<'a> Visitor<'a> for Walk<'_> {
         match expr {
             Expr::Lambda(node) => self.lambda(node),
             // The proved call converts the loader use to an import edge.
-            Expr::Call(call) => self.call(expr, call),
+            Expr::Call(call) => {
+                self.calls.push(call.range());
+                self.call(expr, call);
+                self.calls.pop();
+            }
             Expr::Subscript(_) if reflect::code(expr, &self.bound) => {
                 self.push(DYNAMIC, "code", expr);
                 visitor::walk_expr(self, expr);

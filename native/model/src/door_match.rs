@@ -19,6 +19,7 @@ pub(crate) struct TrojanHorse<'f> {
     pub(crate) name: Option<&'f str>,
     pub(crate) line: u32,
     pub(crate) scope: Option<&'f str>,
+    pub(crate) statement: Option<&'f str>,
     pub(crate) exposed: &'f [String],
     pub(crate) effect: &'f GapEffect,
     pub(crate) evidence: Vec<String>,
@@ -38,6 +39,7 @@ pub(crate) fn trojan_horse(
         name: Option::as_deref(&site.site_name),
         exposed: &site.exposed_to,
         line: site.line,
+        statement: site.statement.as_deref(),
         scope: (!site.line_only).then(|| site.scope.as_deref().unwrap_or("")),
         effect: data.effect.as_ref()?,
         evidence: gap
@@ -62,18 +64,24 @@ fn same_site(
         }
 }
 
-/// True when the scope of the declaration, if it has one, is the scope of this trojan horse.
-fn in_scope_of(horse: &TrojanHorse<'_>, declaration: &Declaration) -> bool {
+/// True when the scope and the statement hash of the declaration, if it has them, are those of
+/// this trojan horse. A site without a statement hash never matches a hash (AD-1480).
+fn anchor_is(horse: &TrojanHorse<'_>, declaration: &Declaration) -> bool {
     declaration
         .scope()
         .as_deref()
         .is_none_or(|scope| horse.scope == Some(scope))
+        && declaration
+            .statement()
+            .as_deref()
+            .is_none_or(|hash| horse.statement == Some(hash))
 }
 
-/// The trojan horses that a declaration names (AD-664, AD-1052, AD-1480). With a `scope` the anchor is
-/// the module, the form or name and the scope, and the `line` is a hint: when the scope holds
+/// The trojan horses that a declaration names (AD-664, AD-1052, AD-1480). With a `scope` or a
+/// `statement` the anchor is the module, the form or name, the scope and the statement hash, and the
+/// `line` is a hint: when the scope holds
 /// exactly `count` such sites they are the sites, wherever their lines are. When it holds more,
-/// the line picks among them. Without a `scope` the line must equal the line of the site.
+/// the line picks among them. Without both the line must equal the line of the site.
 pub(crate) fn sites_of<'a, 'f>(
     horses: &'a [TrojanHorse<'f>],
     declaration: &Declaration,
@@ -87,9 +95,9 @@ pub(crate) fn sites_of<'a, 'f>(
     };
     let anchored: Vec<&TrojanHorse<'_>> = horses
         .iter()
-        .filter(|horse| same_site(horse, declaration, form) && in_scope_of(horse, declaration))
+        .filter(|horse| same_site(horse, declaration, form) && anchor_is(horse, declaration))
         .collect();
-    if declaration.scope().is_none() {
+    if declaration.scope().is_none() && declaration.statement().is_none() {
         return anchored.into_iter().filter(line_is).collect();
     }
     if anchored.len() <= count {
@@ -103,29 +111,33 @@ pub(crate) fn sites_of<'a, 'f>(
     }
 }
 
-/// The sites of the module with the name or the form of the declaration, as `line L scope S`, for
+/// The sites of the module with the name or the form of the declaration, as `line L scope S
+/// statement H`, for
 /// the row of a declaration that matches nothing.
 pub(crate) fn near(
     horses: &[TrojanHorse<'_>],
     declaration: &Declaration,
     form: Option<TrojanHorseForm>,
 ) -> String {
-    let mut sites: Vec<(u32, &str)> = horses
+    let mut sites: Vec<(u32, &str, &str)> = horses
         .iter()
         .filter(|horse| same_site(horse, declaration, form))
-        .map(|horse| (horse.line, horse.scope.unwrap_or("(scope not stated)")))
+        .map(|horse| {
+            let scope = horse.scope.unwrap_or("(scope not stated)");
+            (horse.line, scope, horse.statement.unwrap_or("(not stated)"))
+        })
         .collect();
     sites.sort_unstable();
     let shown: Vec<String> = sites
         .iter()
         .take(6)
-        .map(|(line, scope)| {
+        .map(|(line, scope, statement)| {
             let scope = if scope.is_empty() {
                 "(module level)"
             } else {
                 scope
             };
-            format!("line {line} scope {scope}")
+            format!("line {line} scope {scope} statement {statement}")
         })
         .collect();
     let more = sites.len().saturating_sub(shown.len());

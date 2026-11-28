@@ -71,6 +71,7 @@ pub(super) fn settle(
                     kind: IMPORT_SYSTEM,
                     detail: "sys.path".to_owned(),
                     range: site.range,
+                    statement: site.range,
                     trojan_horse: None,
                     scope: String::new(),
                     binding: None,

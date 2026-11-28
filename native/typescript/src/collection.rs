@@ -116,6 +116,7 @@ impl Collection<'_> {
                 line,
                 line_only: true,
                 scope: None,
+                statement: None,
                 binding: None,
                 exposed_to: Vec::new(),
             });

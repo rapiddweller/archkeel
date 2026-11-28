@@ -47,6 +47,10 @@ record!(
         /// module level.
         #[serde(skip_serializing_if = "Option::is_none")]
         scope: Option<String>,
+        /// The hash of the statement that holds the site, as the collector states it (AD-1480).
+        /// The record applies only while the code of the site hashes the same. Contract 3.20.0.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        statement: Option<String>,
         /// The module prefixes that the trojan horse may import.
         #[serde(skip_serializing_if = "Option::is_none")]
         loads: Option<Vec<Package>>,
@@ -80,8 +84,9 @@ record!(
 );
 
 const REQUIRED: [&str; 2] = ["module", "rationale"];
-const OPTIONAL: [&str; 10] = [
+const OPTIONAL: [&str; 11] = [
     "covers",
+    "statement",
     "trojan_horse",
     "door",
     "name",
@@ -155,6 +160,9 @@ fn one(raw: &Json, label: &str, version: ContractVersion) -> Parsed<(TrojanHorse
             "{label} must name the site by line or scope, also when it names it by name"
         )));
     }
+    let statement = field(item, "statement")
+        .map(|raw| statement_hash(raw, &format!("{label}.statement"), version))
+        .transpose()?;
     let loads_from = field(item, "loads_from")
         .map(|raw| constant(raw, label, version))
         .transpose()?;
@@ -188,6 +196,7 @@ fn one(raw: &Json, label: &str, version: ContractVersion) -> Parsed<(TrojanHorse
         site_count: count,
         line,
         scope,
+        statement,
         loads,
         loads_from,
         covers,
@@ -257,6 +266,25 @@ fn constant(raw: &Json, label: &str, version: ContractVersion) -> Parsed<Constan
         template,
         call,
     })
+}
+
+/// The statement hash: 16 lowercase hex digits (AD-1480).
+fn statement_hash(raw: &Json, label: &str, version: ContractVersion) -> Parsed<String> {
+    if !crate::version::supports(version, Feature::TrojanHorseName) {
+        return Err(invalid(format!(
+            "{label} requires contract schema_version 3.20.0"
+        )));
+    }
+    let value = text(raw, label)?;
+    if value.len() == 16
+        && value
+            .bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+    {
+        Ok(value.to_owned())
+    } else {
+        Err(invalid(format!("{label} must be 16 lowercase hex digits")))
+    }
 }
 
 /// The scope: empty text for the module level, else dotted identifiers.

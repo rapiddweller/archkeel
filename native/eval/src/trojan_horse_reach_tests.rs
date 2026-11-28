@@ -425,7 +425,9 @@ fn a_site_that_moved_to_another_function_is_a_named_gap_that_lists_the_sites() {
         found.problems,
         [(
             "D-EVAL".to_owned(),
-            TrojanHorseProblem::Unmatched("line 7 scope Calc.run".to_owned())
+            TrojanHorseProblem::Unmatched(
+                "line 7 scope Calc.run statement (not stated)".to_owned()
+            )
         )]
     );
     assert!(found.run.is_err(), "the site holds the run");
@@ -465,4 +467,47 @@ fn a_scope_that_holds_more_sites_than_declared_needs_the_line_or_the_count() {
         found.problems.as_slice(),
         [(_, TrojanHorseProblem::Unmatched(_))]
     ));
+}
+
+/// One `eval` site of `Calc.run` at line 7 that states the statement hash `hash`.
+fn stated_site(hash: &'static str) -> impl FnOnce(&mut Value) {
+    move |reply: &mut Value| {
+        let site = json!({"form": "eval", "line": 7, "scope": "Calc.run", "statement": hash});
+        trojan_horses(
+            reply,
+            vec![trojan_horse_gap("UNKNOWN-00000000000000f0", site)],
+        );
+    }
+}
+
+#[test]
+fn a_statement_hash_ties_the_declaration_to_the_code_of_the_site() {
+    const SAME: &str = "0123456789abcdef";
+    let stated = |hash: &str| {
+        declared(
+            "D-EVAL",
+            json!({"scope": "Calc.run", "line": 90, "statement": hash}),
+            &[],
+        )
+    };
+    // The hash is the same and the line moved: the declaration applies.
+    let found = run_with(vec![stated(SAME)], stated_site(SAME));
+    assert_eq!(found.applied, ["D-EVAL"], "{:?}", found.problems);
+    // The code of the site changed (AD-1480): same name, same scope, other hash. Not applied.
+    let found = run_with(vec![stated(SAME)], stated_site("fedcba9876543210"));
+    assert!(found.applied.is_empty());
+    assert!(matches!(
+        found.problems.as_slice(),
+        [(_, TrojanHorseProblem::Unmatched(near))] if near.contains("statement fedcba9876543210")
+    ));
+    // A collector that states no hash cannot confirm the code: not applied, and never a PASS.
+    let found = run_with(vec![stated(SAME)], calc_sites(&[7]));
+    assert!(found.applied.is_empty());
+    assert!(matches!(
+        found.problems.as_slice(),
+        [(_, TrojanHorseProblem::Unmatched(_))]
+    ));
+    // A record without a hash keeps the match by scope, as before.
+    let plain = declared("D-EVAL", json!({"scope": "Calc.run", "line": 90}), &[]);
+    assert_eq!(run_with(vec![plain], stated_site(SAME)).applied, ["D-EVAL"]);
 }

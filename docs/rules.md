@@ -440,7 +440,8 @@ is only a hint. An edit above the site moves the line, and the declaration still
 exactly `count` such sites (one by default). When the scope holds more, the line picks among them; if it does not
 pick exactly `count`, the record is `trojan_horse_reach.ambiguous`. A site that moved to another function or class,
 or that was deleted, gives `trojan_horse_reach.unmatched`, and its row lists the sites of the module with that name. A
-record without a `scope` still needs the exact `line`. The scope of a module-level site is the empty text.
+record can also state `statement`, the hash that the collector prints for the code of the site (the rows of an unmatched record list it): an edit of the site, not an edit above it, then makes the record `unmatched`. A
+record without `scope` and `statement` still needs the exact `line`. The scope of a module-level site is the empty text.
 
 For a computed TypeScript `import()`, use `loader` and name its module and line. The collector
 does not state the enclosing scope, so a scope selector does not match.
