@@ -15,6 +15,7 @@ use archkeel_facts::data::{GapEffect, TrojanHorseForm};
 use archkeel_facts::envelope::{Facts, FileFact};
 use archkeel_facts::identity::{stable_id, Part};
 use archkeel_facts::ids::ModuleName;
+use archkeel_facts::vocab::SiteNamespace;
 
 use crate::coverage::data_of;
 use crate::gap_class::EffectGap;
@@ -48,6 +49,8 @@ pub struct Applied {
     pub edges: Vec<(String, String)>,
     /// The declared module prefixes whose names the trojan horse may change.
     pub changes: Vec<String>,
+    /// The site runs user input under the premise `user_code_outside_product` (#2239).
+    pub user_code: bool,
     /// The modules that reach the bound name and that `covers` names (AD-1056).
     pub covered: Vec<String>,
     /// What the gap still leaves unknown under the premise, or `None` for nothing.
@@ -95,6 +98,12 @@ pub enum TrojanHorseProblem {
     Unresolved(usize),
     /// The scanned evidence does not establish a usable constant bound.
     Constant(String),
+    /// A user-code site whose call hands the names of the product to the code that it runs
+    /// (#2239): the class of the names. The premise says the code changes no product module.
+    UserCodeNamespace(SiteNamespace),
+    /// A user-code site whose module changes the import system (`sys.modules`, a hook, a builtin):
+    /// the premise says it does not (#2239).
+    UserCodeImportState,
 }
 
 impl TrojanHorseProblem {
@@ -109,6 +118,8 @@ impl TrojanHorseProblem {
             | TrojanHorseProblem::LoadsNothing(_)
             | TrojanHorseProblem::Exported(_)
             | TrojanHorseProblem::Constant(_)
+            | TrojanHorseProblem::UserCodeNamespace(_)
+            | TrojanHorseProblem::UserCodeImportState
             | TrojanHorseProblem::Unresolved(_) => "trojan_horse_reach.invalid",
         }
     }
@@ -139,6 +150,19 @@ impl TrojanHorseProblem {
             TrojanHorseProblem::Unresolved(n) => format!("names a trojan horse whose gap covers {n} imports that the scan cannot resolve; a declared reach does not resolve them; the declaration is not applied"),
             TrojanHorseProblem::LoadsNothing(p) => format!("loads {p}, which lies in the project and holds no module of the scan; the declaration is not applied"),
             TrojanHorseProblem::Constant(reason) => format!("{reason}; the declaration is not applied"),
+            TrojanHorseProblem::UserCodeNamespace(class) => format!(
+                "states user code, but the call hands {} to the code that it runs; the premise \
+                 user_code_outside_product says that the code changes no product module; the \
+                 declaration is not applied",
+                match class {
+                    SiteNamespace::Default => "the names of its caller",
+                    _ => "the names of the product",
+                }
+            ),
+            TrojanHorseProblem::UserCodeImportState => "states user code, but its module changes the import system (sys.modules, a hook or a \
+                 builtin); the premise user_code_outside_product says that no code changes it; the \
+                 declaration is not applied"
+                .to_owned(),
         }
     }
 }
@@ -187,6 +211,22 @@ pub(crate) fn narrowed(trojan_horses: &TrojanHorses, gaps: Vec<EffectGap>) -> Ve
         .collect()
 }
 
+/// The refusal of a user-code declaration that the facts contradict (#2239): the call hands the
+/// names of the product to the code, or the module of the site changes the import system. A
+/// namespace that is `fresh` or `unknown` stands: the premise is a claim, not a proof.
+fn user_code_refusal(
+    horse: &TrojanHorse<'_>,
+    import_state: &std::collections::HashSet<&str>,
+) -> Option<TrojanHorseProblem> {
+    match horse.namespace {
+        Some(class @ (SiteNamespace::Shared | SiteNamespace::Default)) => {
+            Some(TrojanHorseProblem::UserCodeNamespace(class))
+        }
+        _ if import_state.contains(horse.module) => Some(TrojanHorseProblem::UserCodeImportState),
+        _ => None,
+    }
+}
+
 /// One trojan horse of the reply.
 struct TrojanHorse<'f> {
     gap: &'f str,
@@ -199,6 +239,7 @@ struct TrojanHorse<'f> {
     effect: &'f GapEffect,
     evidence: Vec<String>,
     binding: Option<&'f str>,
+    namespace: Option<SiteNamespace>,
 }
 
 /// Match the declarations to the trojan horses of `facts`.
@@ -250,6 +291,15 @@ pub(crate) fn matched(
         }
     }
     let unresolved = crate::imports::covered(facts);
+    // The modules that change the import system: a user-code premise refuses them (#2239).
+    let import_state: std::collections::HashSet<&str> = facts
+        .coverage
+        .gaps
+        .iter()
+        .map(|gap| data_of(&gap.data))
+        .filter(|data| data.import_system)
+        .filter_map(|data| data.module.as_ref().map(ModuleName::as_str))
+        .collect();
     let files: HashMap<&str, &FileFact> = facts
         .files
         .iter()
@@ -278,6 +328,8 @@ pub(crate) fn matched(
             Some(TrojanHorseProblem::Unresolved(*count))
         } else if !blocking.is_empty() {
             Some(TrojanHorseProblem::Exported(blocking))
+        } else if *declaration.user_code() {
+            user_code_refusal(horse, &import_state)
         } else {
             None
         };
@@ -316,6 +368,7 @@ fn trojan_horse(gap: &archkeel_facts::Record<archkeel_facts::GapFact>) -> Option
             .map(|id| id.as_str().to_owned())
             .collect(),
         binding: site.binding.as_deref(),
+        namespace: data.namespace,
     })
 }
 
@@ -446,6 +499,7 @@ fn apply(
             .map(|p| p.as_text().to_owned())
             .collect(),
         effect: (!changed.is_empty()).then_some(GapEffect::Modules { modules: changed }),
+        user_code: *declaration.user_code(),
         covered: Vec::new(),
         stated: horse.effect.clone(),
     };
