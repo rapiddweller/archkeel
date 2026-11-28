@@ -75,6 +75,13 @@ fn a_read_on_a_receiver_that_can_be_a_module_is_a_site() {
         "from app.base import B\nclass K(B[int]): ...\ndef f():\n    return K().cp\n",
         "from app.mid import alloc\nclass K:\n    from app.mid import alloc as __new__\ndef f():\n    return K().cp\n",
         "class K:\n    class __new__: ...\ndef f():\n    return K().cp\n",
+        // a decorator that is called, rebound or shadowed, and bodies that can bind `__new__`
+        "import dataclasses\n@dataclasses.dataclass(frozen=True)\nclass K: ...\ndef f():\n    return K().cp\n",
+        "from typing import final\n@final(wrap)\nclass K: ...\ndef f():\n    return K().cp\n",
+        "from dataclasses import dataclass\ndataclass = wrap\n@dataclass\nclass K: ...\ndef f():\n    return K().cp\n",
+        "class K:\n    match alloc:\n        case __new__: ...\ndef f():\n    return K().cp\n",
+        "class K:\n    if alloc:\n        pass\ndef f():\n    return K().cp\n",
+        "class K:\n    for __new__ in alloc: ...\ndef f():\n    return K().cp\n",
         "class K: ...\nfrom app.util import *\ndef f():\n    return K().cp\n",
     ] {
         assert!(sites_of(source, &[]) >= 1, "{source}");
@@ -95,7 +102,7 @@ fn a_read_on_a_receiver_that_is_provably_no_module_is_no_site() {
         "from enum import Enum\nclass K(Enum): ...\ndef f():\n    return K().cp\n",
         "from typing import Generic\nclass K(Generic[T]): ...\ndef f():\n    return K().cp\n",
         "from dataclasses import dataclass\n@dataclass\nclass K: ...\ndef f():\n    return K().cp\n",
-        "import dataclasses\n@dataclasses.dataclass(frozen=True)\nclass K: ...\ndef f():\n    return K().cp\n",
+        "import dataclasses\n@dataclasses.dataclass\nclass K: ...\ndef f():\n    return K().cp\n",
     ] {
         assert_eq!(sites_of(source, &[]), 0, "{source}");
     }

@@ -235,29 +235,41 @@ fn facts(
         .arguments
         .iter()
         .any(|arguments| !arguments.keywords.is_empty());
-    // `__new__` can be a function or any value: an assignment of the name is as unsafe as a `def`.
-    let mut writes = NewWrites(false);
-    writes.visit_body(&def.body);
-    let shaped = writes.0;
     Def {
         bases: bases
             .into_iter()
             .map(|base| resolve(base, module, local, (imports, binders)))
             .collect(),
-        plain: !keyword && !shaped && def.type_params.is_none() && decorated(def, imports),
+        plain: !keyword
+            && plain_body(&def.body)
+            && def.type_params.is_none()
+            && decorated(def, (imports, binders)),
     }
 }
 
 /// A class decorator can return any value; these are the ones that return the class. The name must
-/// resolve through the imports: a project function can be named `dataclass`.
-fn decorated(def: &StmtClassDef, imports: &HashMap<String, Vec<String>>) -> bool {
+/// resolve through the imports, and its root name must have no other binder: a project function can
+/// be named `dataclass`, and `dataclass = wrap` replaces the import. A call (`final(wrap)`) is no form.
+fn decorated(
+    def: &StmtClassDef,
+    (imports, binders): (&HashMap<String, Vec<String>>, &Binders),
+) -> bool {
     def.decorator_list.iter().all(|decorator| {
-        let name = match &decorator.expression {
-            Expr::Call(call) => &*call.func,
-            other => other,
-        };
-        qualified(name, imports).is_some_and(|found| CLASS_DECORATORS.contains(&found.as_str()))
+        let name = &decorator.expression;
+        let root = root_name(name).is_some_and(|id| {
+            binders.count_beside_stars(id) == Some(1) && binders.stars.is_empty()
+        });
+        root && qualified(name, imports)
+            .is_some_and(|found| CLASS_DECORATORS.contains(&found.as_str()))
     })
+}
+
+fn root_name(expr: &Expr) -> Option<&str> {
+    match expr {
+        Expr::Name(node) => Some(node.id.as_str()),
+        Expr::Attribute(node) => root_name(&node.value),
+        _ => None,
+    }
 }
 
 /// The qualified name of a name or an attribute chain whose root name has one import origin.
@@ -276,31 +288,23 @@ fn qualified(expr: &Expr, imports: &HashMap<String, Vec<String>>) -> Option<Stri
     }
 }
 
-fn binds_new(alias: &ruff_python_ast::Alias) -> bool {
-    alias.asname.as_ref().unwrap_or(&alias.name).as_str() == "__new__"
-}
-
-/// True when a class body defines, imports or assigns `__new__`, outside the bodies of its methods.
-struct NewWrites(bool);
-
-impl<'a> Visitor<'a> for NewWrites {
-    fn visit_stmt(&mut self, stmt: &'a Stmt) {
-        match stmt {
-            Stmt::FunctionDef(node) => self.0 |= node.name.as_str() == "__new__",
-            Stmt::ClassDef(node) => self.0 |= node.name.as_str() == "__new__",
-            Stmt::Import(node) => self.0 |= node.names.iter().any(binds_new),
-            Stmt::ImportFrom(node) => self.0 |= node.names.iter().any(binds_new),
-            _ => visitor::walk_stmt(self, stmt),
-        }
-    }
-
-    fn visit_expr(&mut self, expr: &'a Expr) {
-        if let Expr::Name(node) = expr {
-            self.0 |=
-                node.id.as_str() == "__new__" && node.ctx != ruff_python_ast::ExprContext::Load;
-        }
-        visitor::walk_expr(self, expr);
-    }
+/// True when the body holds only forms that cannot bind `__new__`: a string or `...`, `pass`, a
+/// method that is not `__new__`, a nested class, an assignment to names other than `__new__`. An
+/// import, a `match`, a loop, an `if`, a `with` or a `try` in a class body gives no proof.
+fn plain_body(body: &[Stmt]) -> bool {
+    let named = |expr: &Expr| matches!(expr, Expr::Name(n) if n.id.as_str() != "__new__");
+    body.iter().all(|stmt| match stmt {
+        Stmt::Pass(_) => true,
+        Stmt::Expr(node) => matches!(
+            &*node.value,
+            Expr::StringLiteral(_) | Expr::EllipsisLiteral(_)
+        ),
+        Stmt::FunctionDef(node) => node.name.as_str() != "__new__",
+        Stmt::ClassDef(node) => node.name.as_str() != "__new__",
+        Stmt::Assign(node) => node.targets.iter().all(named),
+        Stmt::AnnAssign(node) => named(&node.target),
+        _ => false,
+    })
 }
 
 fn resolve(

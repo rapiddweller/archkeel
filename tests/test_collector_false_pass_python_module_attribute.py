@@ -22,6 +22,15 @@ from test_collector_false_pass_python_trojan_attribute import _loads_lib, _root,
 pytestmark = pytest.mark.skipif(shutil.which("python3.12") is None, reason="Python is the oracle")
 
 RUN = "('import app.lib')"
+# `wrap(c)` returns a class whose allocation gives the module `util`.
+FACTORY = (
+    "def wrap(c):\n    class W:\n        def __new__(cls):\n            return util\n"
+    "    return W\n\n\n"
+)
+MATCH = (
+    "\n\ndef alloc(cls):\n    return util\n\n\nclass K:\n    match alloc:\n"
+    "        case __new__:\n            pass\n\n\n"
+)
 UTIL = "import cProfile as cp\n\nvalue = 1\n"
 IMPORT = "from app import util\n"
 # name -> (consumer imports, consumer call, util source, mid source)
@@ -161,6 +170,36 @@ PLANTS = {
         + "\n        f()",
         UTIL,
         "from app import util\n\n\ndef alloc(cls):\n    return util\n",
+    ),
+    "decorator that an import binds and the module binds again": (
+        IMPORT
+        + "from dataclasses import dataclass\n\n\n"
+        + FACTORY
+        + "dataclass = wrap\n\n\n@dataclass\nclass K:\n    pass\n\n\n",
+        "def f():\n            k = K()\n            x = k.cp\n            x.run"
+        + RUN
+        + "\n        f()",
+        UTIL,
+        "",
+    ),
+    "called decorator that returns its argument": (
+        IMPORT
+        + "from typing import final\n\n\n"
+        + FACTORY
+        + "@final(wrap)\nclass K:\n    pass\n\n\n",
+        "def f():\n            k = K()\n            x = k.cp\n            x.run"
+        + RUN
+        + "\n        f()",
+        UTIL,
+        "",
+    ),
+    "allocation hook that a match statement binds": (
+        IMPORT + MATCH,
+        "def f():\n            k = K()\n            x = k.cp\n            x.run"
+        + RUN
+        + "\n        f()",
+        UTIL,
+        "",
     ),
     "module passed as a parameter": (
         IMPORT,
