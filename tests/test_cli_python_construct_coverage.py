@@ -261,3 +261,35 @@ def test_a_type_ignore_comment_holds_the_rule_also_in_a_module_of_comments(
     rule = _rule("NO-TYPE-IGNORE", "type_ignore")
     row, why = _row(release_core, tmp_path, "# type: ignore[attr-defined]\n" + tail, rule)
     assert row == "UNKNOWN", why
+
+
+@pytest.mark.parametrize("source", ["app", "app.client.page"])
+def test_a_callable_that_a_scanned_module_hands_on_hides_its_site_in_the_importer(
+    release_core: Path, tmp_path: Path, source: str
+) -> None:
+    helper = "from typing import cast as c\n"
+    page = "from app.client.aliases import c\n\nvalue = c(int, 1)\n"
+    # CPython: the page calls `typing.cast` through the alias of the helper.
+    work = tmp_path / "run" / "app" / "client"
+    work.mkdir(parents=True)
+    for folder in (work.parent, work):
+        (folder / "__init__.py").write_text("")
+    (work / "aliases.py").write_text(helper)
+    (work / "page.py").write_text(page)
+    code = (
+        "import typing\ncalls = []\n"
+        "typing.cast = lambda tp, value: (calls.append(1), value)[1]\n"
+        "import app.client.page\nprint(len(calls))\n"
+    )
+    done = subprocess.run(
+        [sys.executable, "-I", "-c", f"import sys; sys.path.insert(0, '.'); {code}"],
+        cwd=tmp_path / "run",
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert done.stdout.strip() == "1"
+    rule = _rule("NO-CAST", "cast", source=source)
+    files = {"src/app/client/aliases.py": helper, PAGE: page}
+    result = scanned(release_core, tmp_path / "scan", Plant(files, [rule], [], {}, {}))
+    assert rows(result)["NO-CAST"] == "UNKNOWN", result["frame"]["explained"]["NO-CAST"]

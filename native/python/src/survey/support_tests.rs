@@ -332,3 +332,84 @@ fn a_plain_attribute_of_typing_is_no_hidden_use_and_a_dunder_attribute_is() {
     assert!(hidden("import typing\nx: typing.Any = 1\nv = typing.cast(int, 1)\n").is_empty());
     assert!(hidden("import typing\nv = typing.__dict__\n").contains("cast"));
 }
+
+/// The constructs that an `unseen_form` record names for `module`, in a survey of `files`.
+fn hidden_in(files: &[(&str, &str)], module: &str) -> BTreeSet<&'static str> {
+    let found = surveyed(files);
+    let mut words = BTreeSet::new();
+    for record in &found.constructs {
+        let ConstructFact::UnseenForm(data) = &record.data else {
+            continue;
+        };
+        if data.owner == module {
+            let known = Construct::ALL
+                .iter()
+                .find(|c| c.word() == data.construct)
+                .unwrap();
+            words.insert(known.word());
+        }
+    }
+    words
+}
+
+#[test]
+fn a_callable_that_a_module_hands_to_its_importers_hides_its_site_there() {
+    let init = ("src/app/__init__.py", "");
+    let page = "from app.helper import c\nvalue = c(int, 1)\n";
+    // The helper holds only the import: its importer calls `typing.cast` under the alias.
+    let files = [
+        init,
+        ("src/app/helper.py", "from typing import cast as c\n"),
+        ("src/app/page.py", page),
+    ];
+    assert!(hidden_in(&files, "app.page").contains("cast"));
+    assert!(hidden_in(&files, "app.helper").is_empty());
+    // The chain goes on: the importer binds the name again, so its own importer calls it too.
+    let chain = [
+        init,
+        ("src/app/helper.py", "from typing import cast as c\n"),
+        ("src/app/page.py", page),
+        (
+            "src/app/top.py",
+            "from app.page import c\nvalue = c(int, 2)\n",
+        ),
+    ];
+    assert!(hidden_in(&chain, "app.top").contains("cast"));
+    // A helper that hands on a loader, and one that hides a builtin by its name.
+    let loader = [
+        init,
+        (
+            "src/app/helper.py",
+            "from importlib import import_module as m\n",
+        ),
+        (
+            "src/app/page.py",
+            "from app.helper import m\nvalue = m('x')\n",
+        ),
+    ];
+    assert!(hidden_in(&loader, "app.page").contains("dynamic_import"));
+    let builtin = [
+        init,
+        ("src/app/helper.py", "get = getattr\n"),
+        (
+            "src/app/page.py",
+            "from app.helper import get\nvalue = get(1, 'a')\n",
+        ),
+    ];
+    assert!(hidden_in(&builtin, "app.page").contains("getattr"));
+    // A module that imports nothing from a helper of aliases has no record.
+    // A value that the importer computed is no callable: an integer reaches no cast.
+    let value = [
+        init,
+        ("src/app/helper.py", "from typing import cast as c\n"),
+        ("src/app/page.py", page),
+        ("src/app/top.py", "from app.page import value\n"),
+    ];
+    assert!(hidden_in(&value, "app.top").is_empty());
+    let alone = [
+        init,
+        ("src/app/helper.py", "from typing import cast as c\n"),
+        ("src/app/page.py", "value = 1\n"),
+    ];
+    assert!(hidden_in(&alone, "app.page").is_empty());
+}

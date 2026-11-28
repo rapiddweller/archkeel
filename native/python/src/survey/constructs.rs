@@ -13,7 +13,7 @@ use archkeel_facts::{ConstructFact, ImportFact, Record};
 use ruff_python_ast::visitor::{self, Visitor};
 use ruff_python_ast::{CmpOp, ExceptHandler, Expr, Parameter, Stmt};
 use ruff_text_size::{Ranged, TextRange};
-use std::collections::HashSet;
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 use super::binders::{named_call, Binders};
 use super::class_writes::ClassWrites;
@@ -42,6 +42,7 @@ pub(super) fn collect(
     let mut signals = Vec::new();
     let mut support = Support::start();
     let by_module = declarations::by_module(imports);
+    let mut own: BTreeMap<String, BTreeMap<String, BTreeSet<Construct>>> = BTreeMap::new();
     for (module, binders) in modules.iter().zip(binders) {
         let source_imports = by_module
             .get(module.name.as_str())
@@ -54,8 +55,10 @@ pub(super) fn collect(
         found.support.observe_placeholder(coverage);
         records.extend(found.records);
         signals.extend(found.signals);
+        own.insert(module.name.clone(), found.exports);
         support.meet(&found.support);
     }
+    records.extend(through_imports(own, imports));
     support.settle();
     if !all_inputs_read {
         support.downgrade(Construct::Placeholder);
@@ -65,6 +68,111 @@ pub(super) fn collect(
         signals,
         support,
         protocol_unchanged,
+        exports: BTreeMap::new(),
+    }
+}
+
+/// A module that binds a name to a construct callable hands it to its importers: `from helper import
+/// c` can name `typing.cast` that `helper` imports under another name, and `c(int, 1)` there shows no
+/// form. The names go along the static import chain, and each importer gets the record (#1537). A
+/// value that passes through a call or an object is dynamic code and not followed.
+fn through_imports(
+    mut exports: BTreeMap<String, BTreeMap<String, BTreeSet<Construct>>>,
+    imports: &[Record<ImportFact>],
+) -> Vec<Record<ConstructFact>> {
+    let mut found: BTreeMap<(String, Construct), &Record<ImportFact>> = BTreeMap::new();
+    loop {
+        let mut grown = false;
+        for record in imports {
+            let data = ImportFact::data(&record.data);
+            let (source, target) = (data.source_module.as_str(), data.target_module.as_str());
+            if source == target || !exports.contains_key(source) || !exports.contains_key(target) {
+                continue;
+            }
+            for (bound, constructs) in imported(&exports[target], data) {
+                grown |= bind(&mut exports, source, bound, &constructs);
+                found.extend(
+                    constructs
+                        .into_iter()
+                        .map(|c| ((source.to_owned(), c), record)),
+                );
+            }
+        }
+        if !grown {
+            return found
+                .into_iter()
+                .map(|((module, construct), record)| unseen_by_import(&module, construct, record))
+                .collect();
+        }
+    }
+}
+
+/// The importer binds the name to the constructs, so its own importers get them too. True when the
+/// export of the importer grew.
+fn bind(
+    exports: &mut BTreeMap<String, BTreeMap<String, BTreeSet<Construct>>>,
+    source: &str,
+    bound: Option<String>,
+    constructs: &BTreeSet<Construct>,
+) -> bool {
+    let (Some(name), Some(names)) = (bound, exports.get_mut(source)) else {
+        return false;
+    };
+    let mine = names.entry(name).or_default();
+    let before = mine.len();
+    mine.extend(constructs.iter().copied());
+    mine.len() > before
+}
+
+/// The names that an import binds and the constructs that each stands for. A module import and a star
+/// import take every name of the target.
+fn imported(
+    target: &BTreeMap<String, BTreeSet<Construct>>,
+    data: &archkeel_facts::data::ImportData,
+) -> Vec<(Option<String>, BTreeSet<Construct>)> {
+    match data.symbol.as_deref() {
+        Some("*") => target
+            .iter()
+            .map(|(name, constructs)| (Some(name.clone()), constructs.clone()))
+            .collect(),
+        Some(symbol) => target
+            .get(symbol)
+            .map(|constructs| {
+                let bound = data.binding.clone().unwrap_or_else(|| symbol.to_owned());
+                (Some(bound), constructs.clone())
+            })
+            .into_iter()
+            .collect(),
+        None => vec![(None, target.values().flatten().copied().collect())],
+    }
+}
+
+fn unseen_by_import(
+    module: &str,
+    construct: Construct,
+    import: &Record<ImportFact>,
+) -> Record<ConstructFact> {
+    let word = construct.word();
+    let id = stable_id(
+        "CONSTRUCT",
+        &[
+            Part::Text(module),
+            Part::Text("unseen_form_import"),
+            Part::Text(word),
+        ],
+    );
+    Record {
+        id: FactId::new(id),
+        evidence_class: EvidenceClass::Fact,
+        area: Area::Constructs,
+        title: format!("{module} imports a module in which a form can hide {word}"),
+        subjects: vec![module.to_owned()],
+        evidence_ids: import.evidence_ids.clone(),
+        fact_ids: Vec::new(),
+        data: ConstructFact::UnseenForm(PlainConstructData {
+            construct: word.to_owned(),
+            owner: module.to_owned(),
+        }),
     }
 }
 
@@ -73,6 +181,9 @@ pub(super) struct Findings {
     pub signals: Vec<Record<SignalFact>>,
     pub support: Support,
     pub protocol_unchanged: bool,
+    /// The names that the module binds to a construct callable, for its importers: `c` in
+    /// `from typing import cast as c`, `get` in `get = getattr`.
+    pub exports: BTreeMap<String, BTreeSet<Construct>>,
 }
 
 fn one(
@@ -158,9 +269,11 @@ fn one(
             .map_or_else(|| TextRange::empty(0.into()), Ranged::range);
         walk.hide(Construct::TypeIgnore, &at);
     }
+    let exports = walk.exports();
     Findings {
         records: walk.records,
         signals: walk.signals,
+        exports,
         support: walk.support,
         protocol_unchanged: false,
     }
@@ -625,6 +738,75 @@ impl Walk<'_> {
         });
         for value in values.map(|keyword| &keyword.value) {
             self.lookup(value);
+        }
+    }
+
+    /// The names that this module binds at its top level to a construct callable.
+    fn exports(&self) -> BTreeMap<String, BTreeSet<Construct>> {
+        let mut names: BTreeMap<String, BTreeSet<Construct>> = BTreeMap::new();
+        for name in &self.aliases.cast {
+            names
+                .entry(name.clone())
+                .or_default()
+                .insert(Construct::Cast);
+        }
+        for name in &self.aliases.loaders {
+            names
+                .entry(name.clone())
+                .or_default()
+                .insert(Construct::DynamicImport);
+        }
+        for stmt in &self.module.tree.body {
+            let (target, value) = match stmt {
+                Stmt::Assign(node) => match node.targets.as_slice() {
+                    [Expr::Name(target)] => (target.id.as_str(), &*node.value),
+                    _ => continue,
+                },
+                Stmt::AnnAssign(node) => match (&*node.target, node.value.as_deref()) {
+                    (Expr::Name(target), Some(value)) => (target.id.as_str(), value),
+                    _ => continue,
+                },
+                _ => continue,
+            };
+            let constructs = self.callable_of(value, &names);
+            if !constructs.is_empty() {
+                names
+                    .entry(target.to_owned())
+                    .or_default()
+                    .extend(constructs);
+            }
+        }
+        names
+    }
+
+    /// The constructs that the value of an assignment stands for: a builtin, an alias of this module,
+    /// or `typing.cast` and `importlib.import_module` by attribute.
+    fn callable_of(
+        &self,
+        value: &Expr,
+        names: &BTreeMap<String, BTreeSet<Construct>>,
+    ) -> BTreeSet<Construct> {
+        match value {
+            Expr::Name(name) => {
+                let id = name.id.as_str();
+                let builtin = builtin_construct(id).filter(|_| self.binders.builtin_visible(id));
+                builtin
+                    .into_iter()
+                    .chain(names.get(id).into_iter().flatten().copied())
+                    .collect()
+            }
+            Expr::Attribute(node) => {
+                let base = matches!(&*node.value, Expr::Name(base)
+                    if self.aliases.typing.contains(base.id.as_str()));
+                let importlib = matches!(&*node.value, Expr::Name(base)
+                    if self.aliases.importlib.contains(base.id.as_str()));
+                let cast = (base && node.attr.as_str() == "cast").then_some(Construct::Cast);
+                let load = (importlib
+                    && matches!(node.attr.as_str(), "import_module" | "__import__"))
+                .then_some(Construct::DynamicImport);
+                cast.into_iter().chain(load).collect()
+            }
+            _ => BTreeSet::new(),
         }
     }
 
