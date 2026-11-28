@@ -12,7 +12,7 @@
 
 use crate::error::{invalid, Parsed};
 use crate::json::{field, Json, Object};
-use crate::model::{ItemId, Package};
+use crate::model::{is_false, ItemId, Package};
 use crate::names::{dotted_name, public_entry, qualified_identifier};
 use crate::read::{
     declared_items, flag, listed_strings, nonempty_field, positive, present, record, text,
@@ -57,7 +57,7 @@ record!(
         /// The site runs user input, not a module of the product (contract 3.23.0, #2239). The
         /// premise `user_code_outside_product` must be declared. `loads` is absent and `changes`
         /// is empty: the code adds no product edge and changes no product module.
-        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        #[serde(skip_serializing_if = "is_false")]
         user_code: bool,
         /// Why the reach holds.
         rationale: String,
