@@ -201,6 +201,9 @@ fn assess(
         .map(|p| p.as_text())
         .collect();
     let module = import.target_module();
+    if import.declared() {
+        return declared_module(&public, module);
+    }
     if !import.symbols_known() && import.symbol().is_none() && surface_stated(model) {
         return whole_namespace(&public, module, import);
     }
@@ -245,6 +248,21 @@ fn assess(
         // AD-604: a later hop of a route that the collector proves only in part may be public.
         None if !import.route_complete() => Err(InterfaceGap::PublicationRoute),
         None => Ok(false),
+    }
+}
+
+/// AD-1601: a module that a declared `loads` list names binds no known name; its owner decides it
+/// on the module. It passes when `public` lists the module, and it is a gap when `public` lists
+/// only names of it. Otherwise no name of it is public: the import fails, as for a loaded module
+/// that is not below the interface.
+fn declared_module(public: &[&str], module: &str) -> Result<bool, InterfaceGap> {
+    let prefix = format!("{module}:");
+    if public.contains(&module) {
+        Ok(true)
+    } else if public.iter().any(|entry| entry.starts_with(&prefix)) {
+        Err(InterfaceGap::UnreadBinding)
+    } else {
+        Ok(false)
     }
 }
 
@@ -344,14 +362,14 @@ pub fn withheld_cause(import: &Import) -> Option<(&'static str, Option<&str>)> {
 /// from a module with an opaque surface (`unread_all`, `outside_write` and each escape): the
 /// survey writes no symbol record for such a module (#2089). The import names its own module;
 /// the cause may sit on a module of the route.
-pub(crate) fn opaque_surface(import: &Import) -> Option<(&'static str, Option<&str>)> {
+pub(crate) fn opaque_surface(import: &Import) -> Option<&(RouteWithheld, Option<String>)> {
     use archkeel_facts::vocab::RouteWithheld::{
         AmbiguousReexport, TypeCheckingReexport, UncertainHop,
     };
-    let (cause, at) = import.route_withheld()?;
-    match cause {
+    let withheld = import.route_withheld()?;
+    match withheld.0 {
         AmbiguousReexport | UncertainHop | TypeCheckingReexport => None,
-        _ => Some((cause.as_str(), at.as_deref())),
+        _ => Some(withheld),
     }
 }
 

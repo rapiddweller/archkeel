@@ -168,6 +168,8 @@ closed! {
         PlaceholderBody = "placeholder_body",
         /// A use of `__dict__`.
         DunderDict = "dunder_dict",
+        /// A written form that can hide a site of a construct in its module (#1537).
+        UnseenForm = "unseen_form",
     }
 }
 
@@ -398,6 +400,22 @@ closed! {
         EscapedName = "escaped_name",
         /// The import sits under `TYPE_CHECKING` and passes a re-export.
         TypeCheckingReexport = "type_checking_reexport",
+    }
+}
+
+closed! {
+    /// The names that the call of an `eval`, `exec` or `compile` site hands to the code that it
+    /// runs (#2239).
+    pub enum SiteNamespace {
+        /// A new mapping that the call builds (`{}`, a dict display, `dict(...)`).
+        Fresh = "fresh",
+        /// The names of the product: `globals()`, `locals()`, `vars(...)`, `__dict__`, or an entry
+        /// of `sys.modules`. The code that runs can write them.
+        Shared = "shared",
+        /// No mapping: the code runs in the names of the caller.
+        Default = "default",
+        /// A mapping that the scan does not trace to its origin.
+        Unknown = "unknown",
     }
 }
 

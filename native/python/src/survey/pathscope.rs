@@ -75,6 +75,7 @@ pub(super) fn settle(
                     trojan_horse: None,
                     scope: None,
                     binding: None,
+                    namespace: None,
                 },
             )),
         }

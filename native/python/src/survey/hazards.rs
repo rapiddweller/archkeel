@@ -46,6 +46,8 @@ mod comprehension;
 mod inert;
 #[path = "hazards_modules_get.rs"]
 mod modules_get;
+#[path = "hazards_namespace.rs"]
+mod namespace;
 #[path = "hazards_reexport.rs"]
 mod reexport;
 #[path = "hazards_reflect.rs"]
@@ -97,7 +99,7 @@ pub(super) fn sites(
             None => walk.visit_stmt(stmt),
         }
     }
-    annotation::class::with(walk.found, tree)
+    walk.found
 }
 
 struct Walk<'r> {
@@ -172,6 +174,7 @@ impl Walk<'_> {
             trojan_horse,
             scope: Some(self.scope.join(".")),
             binding: None,
+            namespace: None,
         });
     }
 
@@ -254,6 +257,10 @@ impl Walk<'_> {
     }
 
     fn call<'a>(&mut self, expr: &'a Expr, call: &'a ruff_python_ast::ExprCall) {
+        let evaluates = annotation::evaluation(call, &|id| self.origins(id));
+        evaluates
+            .iter()
+            .for_each(|name| self.push(DYNAMIC, name, expr));
         match self.proof.target(call) {
             Some(target) => {
                 self.push(LITERAL, &target, expr);
@@ -276,7 +283,12 @@ impl Walk<'_> {
                 if bare && call.arguments.is_empty() {
                     self.push(DYNAMIC, "vars", expr);
                 }
+                let first = self.found.len();
                 visitor::walk_expr(self, expr);
+                let class = namespace::of(call, &|name| {
+                    !self.local(name) && !self.bound.contains_key(name)
+                });
+                namespace::attach(&mut self.found[first..], call, class);
             }
         }
     }
