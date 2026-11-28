@@ -4,13 +4,76 @@
 
 use super::*;
 
+fn paths(text: &str) -> Vec<String> {
+    from_ini(text, "pytest").unwrap_or_default()
+}
+
 #[test]
 fn an_ini_value_reads_words_and_continuation_lines() {
     let text = "[pytest]\naddopts = -q\ntestpaths = tests_ce\n    docs/tests ./more/\n[other]\ntestpaths = no\n";
+    assert_eq!(paths(text), vec!["tests_ce", "docs/tests", "more"]);
+}
+
+#[test]
+fn a_header_with_a_comment_still_changes_the_section() {
+    let text = "[pytest]\ntestpaths = checks\n[product] # settings\ntestpaths = scripts\n";
+    assert_eq!(paths(text), vec!["checks"]);
+    assert_eq!(paths("[pytest] ; note\ntestpaths = a\n"), vec!["a"]);
+}
+
+#[test]
+fn a_continuation_belongs_to_the_option_before_it() {
+    let marker = "[pytest]\nmarkers =\n    testpaths: scripts\n";
+    assert!(paths(marker).is_empty());
+    let after = "[pytest]\ntestpaths = a\nmarkers =\n    b\n    c = d\n";
+    assert_eq!(paths(after), vec!["a"]);
+    let own = "[pytest]\ntestpaths =\n    checks\n\n    docs\n";
+    assert_eq!(paths(own), vec!["checks", "docs"]);
+}
+
+#[test]
+fn a_comment_line_is_no_continuation_and_no_option() {
+    let text = "[pytest]\ntestpaths = a\n    # note\n    b\n; testpaths = z\n";
+    assert_eq!(paths(text), vec!["a", "b"]);
+}
+
+#[test]
+fn a_value_is_split_as_shlex_splits_it() {
     assert_eq!(
-        literal(&ini_value(text, "pytest")),
-        vec!["tests_ce", "docs/tests", "more"]
+        shlex_split("checks\\ data"),
+        Some(vec!["checks data".into()])
     );
+    assert_eq!(
+        shlex_split("'a b' \"c d\" e\\\"f"),
+        Some(vec!["a b".into(), "c d".into(), "e\"f".into()])
+    );
+    assert_eq!(
+        shlex_split("\"a\\\\b\" \"a\\nb\""),
+        Some(vec!["a\\b".into(), "a\\nb".into()])
+    );
+    assert_eq!(shlex_split("''"), Some(vec![String::new()]));
+    assert_eq!(shlex_split("a 'b"), None);
+    assert_eq!(shlex_split("a\\"), None);
+    assert_eq!(
+        paths("[pytest]\ntestpaths = checks\\ data\n"),
+        vec!["checks data"]
+    );
+    assert!(paths("[pytest]\ntestpaths = 'unclosed\n").is_empty());
+}
+
+#[test]
+fn an_option_splits_at_equals_unless_the_name_holds_a_colon() {
+    assert_eq!(split_option("a = b: c"), Some(("a".into(), "b: c".into())));
+    assert_eq!(split_option("a: b = c"), Some(("a".into(), "b = c".into())));
+    assert_eq!(split_option("plain"), None);
+}
+
+#[test]
+fn a_file_that_iniconfig_refuses_gives_no_path() {
+    assert!(Ini::parse("[pytest]\na = 1\na = 2\n").is_none());
+    assert!(Ini::parse("[pytest]\n[pytest]\n").is_none());
+    assert!(Ini::parse("[pytest]\nno separator\n").is_none());
+    assert!(Ini::parse("    stray\n").is_none());
 }
 
 #[test]
@@ -33,7 +96,10 @@ fn a_conftest_and_a_testpath_are_test_source_outside_the_roots() {
 }
 
 #[test]
-fn a_section_is_found_by_its_exact_header() {
-    assert!(has_section("[tool:pytest]\nx=1\n", "tool:pytest"));
-    assert!(!has_section("[tool:pytester]\n", "tool:pytest"));
+fn a_section_is_found_by_its_exact_name() {
+    let ini = Ini::parse("[tool:pytest]\nx=1\n").unwrap();
+    assert!(ini.has_section("tool:pytest"));
+    assert!(!Ini::parse("[tool:pytester]\n")
+        .unwrap()
+        .has_section("tool:pytest"));
 }

@@ -71,6 +71,90 @@ def test_a_test_source_writer_keeps_the_proof(
     assert interface(release_core, tree(tmp_path, extra, pyproject)) == "PASS"
 
 
+TOML_SCRIPTS = '[tool.pytest.ini_options]\ntestpaths = ["scripts"]\n'
+# Each row: the files of the repository, the pyproject text and the writer. pytest reads the
+# configuration, so the writer is test source only where pytest would collect it.
+CONFIG_KEEPS = {
+    "dot-pytest-ini-first": ({".pytest.ini": "[pytest]\ntestpaths = checks\n"}, TOML_SCRIPTS),
+    "header-comment": ({"pytest.ini": "[pytest] # note\ntestpaths = checks\n"}, ""),
+    "comment-on-other-header": (
+        {"pytest.ini": "[other] ; c\nx = 1\n[pytest]\ntestpaths = checks\n"},
+        "",
+    ),
+    "quoted-with-space": ({"pytest.ini": "[pytest]\ntestpaths = 'checks data'\n"}, ""),
+    "escaped-space": ({"pytest.ini": "[pytest]\ntestpaths = checks\\ data\n"}, ""),
+    "continuation-list": ({"pytest.ini": "[pytest]\ntestpaths =\n    docs\n    checks\n"}, ""),
+    "tox-ini": ({"tox.ini": "[pytest]\ntestpaths = checks\n"}, ""),
+    "setup-cfg": ({"setup.cfg": "[tool:pytest]\ntestpaths = checks\n"}, ""),
+}
+CONFIG_WITHHOLDS = {
+    "dot-pytest-ini-first": (
+        {".pytest.ini": "[pytest]\ntestpaths = checks\n"},
+        TOML_SCRIPTS,
+        "scripts/patch.py",
+    ),
+    "header-comment": (
+        {"pytest.ini": "[pytest]\ntestpaths = checks\n[product] # settings\ntestpaths = scripts\n"},
+        "",
+        "scripts/patch.py",
+    ),
+    "escaped-space-is-one-path": (
+        {"pytest.ini": "[pytest]\ntestpaths = checks\\ data\n"},
+        "",
+        "data/patch.py",
+    ),
+    "toml-escaped-space": (
+        {},
+        '[tool.pytest.ini_options]\ntestpaths = "checks\\\\ data"\n',
+        "data/patch.py",
+    ),
+    "other-option-continuation": (
+        {"pytest.ini": "[pytest]\nmarkers =\n    testpaths: scripts\n"},
+        "",
+        "scripts/patch.py",
+    ),
+    "unclosed-quote": (
+        {"pytest.ini": "[pytest]\ntestpaths = 'checks\n"},
+        "",
+        "checks/helper.py",
+    ),
+    "duplicate-key": (
+        {"pytest.ini": "[pytest]\ntestpaths = checks\ntestpaths = checks\n"},
+        "",
+        "checks/helper.py",
+    ),
+    "pytest-ini-without-testpaths-wins": (
+        {"pytest.ini": "[pytest]\naddopts = -q\n"},
+        TESTPATHS,
+        "checks/helper.py",
+    ),
+    "tox-ini-loses-to-pyproject-table": (
+        {"tox.ini": "[pytest]\ntestpaths = checks\n"},
+        '[tool.pytest.ini_options]\naddopts = "-q"\n',
+        "checks/helper.py",
+    ),
+}
+
+
+@pytest.mark.parametrize("name", sorted(CONFIG_KEEPS))
+def test_the_configuration_is_read_as_pytest_reads_it(
+    release_core: Path, tmp_path: Path, name: str
+) -> None:
+    files, pyproject = CONFIG_KEEPS[name]
+    spaced = "checks data" if "space" in name or name == "quoted-with-space" else "checks"
+    writer = {f"{spaced}/helper.py": PATCH}
+    assert interface(release_core, tree(tmp_path, {**files, **writer}, pyproject)) == "PASS"
+
+
+@pytest.mark.parametrize("name", sorted(CONFIG_WITHHOLDS))
+def test_a_path_that_pytest_does_not_name_stays_product_code(
+    release_core: Path, tmp_path: Path, name: str
+) -> None:
+    files, pyproject, writer = CONFIG_WITHHOLDS[name]
+    result = interface(release_core, tree(tmp_path, {**files, writer: PATCH}, pyproject))
+    assert result == "UNKNOWN"
+
+
 @pytest.mark.parametrize(
     ("extra", "pyproject"),
     [

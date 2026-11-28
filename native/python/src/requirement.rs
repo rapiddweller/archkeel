@@ -183,18 +183,37 @@ fn pyproject(snapshot: &mut Snapshot) -> Option<Table> {
         .filter(|table| table.values().all(python_values))
 }
 
-/// The `testpaths` of `[tool.pytest.ini_options]`, or `None` when the table is absent (#2240). A
-/// string value is split at white space, as pytest splits an ini value.
-pub(crate) fn pytest_testpaths(snapshot: &mut Snapshot) -> Option<Vec<String>> {
+/// The `testpaths` value of the pytest table of `pyproject.toml` (#2240).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum PytestPaths {
+    /// The pytest table has no `testpaths` key, or a value that is no string and no list of strings.
+    Unset,
+    /// A TOML array of strings: pytest takes the items as they are.
+    List(Vec<String>),
+    /// A TOML string: pytest splits it with `shlex.split`.
+    Text(String),
+}
+
+/// The `testpaths` of `[tool.pytest.ini_options]`, or of the native `[tool.pytest]` table when
+/// `ini_options` is absent, or `None` when `pyproject.toml` has neither table.
+pub(crate) fn pytest_testpaths(snapshot: &mut Snapshot) -> Option<PytestPaths> {
     let table = pyproject(snapshot)?;
-    let options = table.get("tool")?.get("pytest")?.get("ini_options")?;
+    let pytest = table.get("tool")?.get("pytest")?;
+    let options = pytest.get("ini_options").unwrap_or(pytest);
     Some(match options.get("testpaths") {
-        Some(toml::Value::String(text)) => text.split_whitespace().map(str::to_owned).collect(),
-        Some(toml::Value::Array(items)) => items
-            .iter()
-            .filter_map(|item| item.as_str().map(str::to_owned))
-            .collect(),
-        _ => Vec::new(),
+        Some(toml::Value::String(text)) => PytestPaths::Text(text.clone()),
+        Some(toml::Value::Array(items)) => {
+            let strings: Vec<String> = items
+                .iter()
+                .filter_map(|item| item.as_str().map(str::to_owned))
+                .collect();
+            if strings.len() == items.len() {
+                PytestPaths::List(strings)
+            } else {
+                PytestPaths::Unset
+            }
+        }
+        _ => PytestPaths::Unset,
     })
 }
 

@@ -10,22 +10,26 @@
 //! file under `tests/`. A `conftest.py` or a test path inside a scan root is not touched here: the
 //! scan reads it as product code.
 //!
-//! The configuration file is chosen as pytest chooses it: `pytest.ini`, then `pyproject.toml` with
-//! `[tool.pytest.ini_options]`, then `tox.ini` with `[pytest]`, then `setup.cfg` with
-//! `[tool:pytest]`. A glob entry, an absolute entry and an entry with `..` name no path here, so a
-//! file is never left out on a guess.
+//! The configuration is read as pytest reads it (`_pytest.config.findpaths`, `iniconfig`):
+//! - The file is the first of `pytest.ini`, `.pytest.ini` (each wins even when empty),
+//!   `pyproject.toml` with a pytest table, `tox.ini` with `[pytest]`, `setup.cfg` with
+//!   `[tool:pytest]`.
+//! - An ini section header may end in a comment (`[pytest] # note`). A line that starts with a
+//!   space or a tab continues the value of the option before it, whatever that option is; only the
+//!   value of `testpaths` is read. A comment line starts with `#` or `;`.
+//! - The value of `testpaths` is split with `shlex.split` (posix): `checks\ data` is one path.
+//! - A glob entry, an absolute entry and an entry with `..` name no path here. A file that this
+//!   reading cannot parse like pytest (a duplicate section or key, an unclosed quote, a line with no
+//!   `=` or `:`) gives no test path: the files stay product code.
 
 use archkeel_snapshot::Snapshot;
 
 use crate::discover::is_test_source;
-use crate::requirement::pytest_testpaths;
+use crate::requirement::{pytest_testpaths, PytestPaths};
 
 const CONFTEST: &str = "conftest.py";
-const INI_FILES: [(&str, &str); 3] = [
-    ("pytest.ini", "pytest"),
-    ("tox.ini", "pytest"),
-    ("setup.cfg", "tool:pytest"),
-];
+/// The ini files in pytest order after `pyproject.toml`, with their section.
+const LATER_INI: [(&str, &str); 2] = [("tox.ini", "pytest"), ("setup.cfg", "tool:pytest")];
 
 /// The literal `testpaths` entries of the root, as relative paths without a trailing slash.
 pub(super) fn testpaths(snapshot: &mut Snapshot) -> Vec<String> {
@@ -34,16 +38,26 @@ pub(super) fn testpaths(snapshot: &mut Snapshot) -> Vec<String> {
             .read(name)
             .and_then(|raw| String::from_utf8(raw).ok())
     };
-    if let Some(ini) = text(snapshot, "pytest.ini") {
-        return literal(&ini_value(&ini, "pytest"));
-    }
-    if let Some(entries) = pytest_testpaths(snapshot) {
-        return literal(&entries);
-    }
-    for (name, section) in &INI_FILES[1..] {
+    for name in ["pytest.ini", ".pytest.ini"] {
         if let Some(ini) = text(snapshot, name) {
-            if has_section(&ini, section) {
-                return literal(&ini_value(&ini, section));
+            return from_ini(&ini, "pytest").unwrap_or_default();
+        }
+    }
+    if let Some(found) = pytest_testpaths(snapshot) {
+        return match found {
+            PytestPaths::Unset => Vec::new(),
+            PytestPaths::List(items) => literal(&items),
+            PytestPaths::Text(text) => shlex_split(&text).map_or_else(Vec::new, |w| literal(&w)),
+        };
+    }
+    for (name, section) in LATER_INI {
+        if let Some(ini) = text(snapshot, name) {
+            match Ini::parse(&ini) {
+                Some(parsed) if parsed.has_section(section) => {
+                    return parsed.testpaths(section).unwrap_or_default();
+                }
+                Some(_) => {}
+                None => return Vec::new(),
             }
         }
     }
@@ -60,40 +74,187 @@ pub(super) fn is_outside_test_source(rel: &str, testpaths: &[String]) -> bool {
             .any(|path| rel == path || rel.starts_with(&format!("{path}/")))
 }
 
-fn has_section(text: &str, section: &str) -> bool {
-    text.lines()
-        .any(|line| line.trim() == format!("[{section}]"))
+fn from_ini(text: &str, section: &str) -> Option<Vec<String>> {
+    let parsed = Ini::parse(text)?;
+    if !parsed.has_section(section) {
+        return Some(Vec::new());
+    }
+    parsed.testpaths(section)
 }
 
-/// The words of the `testpaths` key in one section of an ini file. A continuation line starts with
-/// a space or a tab.
-fn ini_value(text: &str, section: &str) -> Vec<String> {
-    let mut inside = false;
-    let mut collecting = false;
-    let mut words = Vec::new();
-    for line in text.lines() {
-        let trimmed = line.trim();
-        if trimmed.starts_with('[') && trimmed.ends_with(']') {
-            inside = trimmed == format!("[{section}]");
-            collecting = false;
-            continue;
-        }
-        if !inside || trimmed.starts_with('#') || trimmed.starts_with(';') {
-            continue;
-        }
-        let continued = line.starts_with([' ', '\t']) && collecting;
-        if continued {
-            words.extend(trimmed.split_whitespace().map(str::to_owned));
-        } else if let Some((key, value)) = trimmed.split_once(['=', ':']) {
-            collecting = key.trim() == "testpaths";
-            if collecting {
-                words.extend(value.split_whitespace().map(str::to_owned));
+/// One `name = value` of an ini file, in a section.
+struct Entry {
+    section: String,
+    name: String,
+    value: String,
+}
+
+/// An ini file as `iniconfig` reads it.
+struct Ini {
+    sections: Vec<String>,
+    entries: Vec<Entry>,
+}
+
+fn comment_line(line: &str) -> bool {
+    let start = line.trim_start();
+    start.starts_with('#') || start.starts_with(';')
+}
+
+impl Ini {
+    /// `None` when `iniconfig` raises: pytest then stops with an error.
+    fn parse(text: &str) -> Option<Self> {
+        let mut ini = Self {
+            sections: Vec::new(),
+            entries: Vec::new(),
+        };
+        let mut section = String::new();
+        for raw in text.lines() {
+            let line = if comment_line(raw) {
+                ""
+            } else {
+                raw.trim_end()
+            };
+            if !line.is_empty() {
+                ini.line(line, &mut section)?;
             }
+        }
+        Some(ini)
+    }
+
+    fn line(&mut self, line: &str, section: &mut String) -> Option<()> {
+        if line.starts_with('[') {
+            return match header(line) {
+                Some(name) => self.open(name, section),
+                None => self.continue_value(line.trim()),
+            };
+        }
+        if line.starts_with([' ', '\t']) {
+            return self.continue_value(line.trim());
+        }
+        let (name, value) = split_option(line)?;
+        let twice = self
+            .entries
+            .iter()
+            .any(|entry| entry.section == *section && entry.name == name);
+        if twice {
+            return None;
+        }
+        self.entries.push(Entry {
+            section: section.clone(),
+            name,
+            value,
+        });
+        Some(())
+    }
+
+    fn open(&mut self, name: String, section: &mut String) -> Option<()> {
+        if name.is_empty() || self.sections.contains(&name) {
+            return None;
+        }
+        self.sections.push(name.clone());
+        *section = name;
+        Some(())
+    }
+
+    /// A continuation line belongs to the option before it, whatever the option is.
+    fn continue_value(&mut self, data: &str) -> Option<()> {
+        let last = self.entries.last_mut()?;
+        if last.value.is_empty() {
+            last.value = data.to_owned();
         } else {
-            collecting = false;
+            last.value = format!("{}\n{data}", last.value);
+        }
+        Some(())
+    }
+
+    fn has_section(&self, section: &str) -> bool {
+        self.sections.iter().any(|name| name == section)
+    }
+
+    /// The literal paths of `testpaths` in `section`; `None` when the value cannot be split.
+    fn testpaths(&self, section: &str) -> Option<Vec<String>> {
+        let value = self
+            .entries
+            .iter()
+            .find(|entry| entry.section == section && entry.name == "testpaths");
+        match value {
+            None => Some(Vec::new()),
+            Some(entry) => shlex_split(&entry.value).map(|words| literal(&words)),
         }
     }
-    words
+}
+
+/// The section name of a header line; a comment may follow the closing bracket.
+fn header(line: &str) -> Option<String> {
+    let head = line.split(['#', ';']).next().unwrap_or_default().trim_end();
+    let inner = head.strip_prefix('[')?.strip_suffix(']')?;
+    Some(inner.to_owned())
+}
+
+/// `name = value` or `name: value`, with `=` first unless the name part holds a colon.
+fn split_option(line: &str) -> Option<(String, String)> {
+    if let Some((name, value)) = line.split_once('=') {
+        if !name.contains(':') {
+            return Some((name.trim().to_owned(), value.trim().to_owned()));
+        }
+    }
+    let (name, value) = line.split_once(':')?;
+    Some((name.trim().to_owned(), value.trim().to_owned()))
+}
+
+/// `shlex.split(text)` in posix mode, or `None` where `shlex` raises (an unclosed quote, a trailing
+/// backslash).
+fn shlex_split(text: &str) -> Option<Vec<String>> {
+    let mut words = Vec::new();
+    let mut word = String::new();
+    let mut started = false;
+    let mut chars = text.chars();
+    while let Some(c) = chars.next() {
+        if c.is_whitespace() {
+            if started {
+                words.push(std::mem::take(&mut word));
+                started = false;
+            }
+            continue;
+        }
+        started = true;
+        match c {
+            '\\' => word.push(chars.next()?),
+            '\'' => single_quoted(&mut chars, &mut word)?,
+            '"' => double_quoted(&mut chars, &mut word)?,
+            other => word.push(other),
+        }
+    }
+    if started {
+        words.push(word);
+    }
+    Some(words)
+}
+
+fn single_quoted(chars: &mut std::str::Chars<'_>, word: &mut String) -> Option<()> {
+    loop {
+        match chars.next()? {
+            '\'' => return Some(()),
+            other => word.push(other),
+        }
+    }
+}
+
+/// In double quotes a backslash escapes only `"` and `\`; before any other character it stays.
+fn double_quoted(chars: &mut std::str::Chars<'_>, word: &mut String) -> Option<()> {
+    loop {
+        match chars.next()? {
+            '"' => return Some(()),
+            '\\' => {
+                let next = chars.next()?;
+                if next != '"' && next != '\\' {
+                    word.push('\\');
+                }
+                word.push(next);
+            }
+            other => word.push(other),
+        }
+    }
 }
 
 fn literal(entries: &[String]) -> Vec<String> {
