@@ -180,7 +180,7 @@ fn code_that_makes_a_script_or_registers_a_worker_is_followed_or_holds_every_glo
     for (boot, cause) in [
         (
             "document.createElement('script').src = '/x.js';\n",
-            "script element that code creates",
+            "write of a member that loads",
         ),
         (
             "document.createElementNS(ns, 'script');\n",
@@ -640,4 +640,90 @@ fn writing_markup_holds_the_run_and_reading_it_does_not() {
     ] {
         assert!(hold_cause(boot).is_none(), "{boot}");
     }
+}
+
+// The URL-bearing sinks (AD-1460, round 7): a loaded script that writes a member which carries a URL,
+// changes `location`, opens a window or sets such an attribute can load a file that no entry names.
+fn assert_holds_and_passes(holds: &[&str], passes: &[&str]) {
+    for boot in holds {
+        assert!(hold_cause(&format!("{boot}\n")).is_some(), "{boot}");
+    }
+    for boot in passes {
+        assert!(hold_cause(&format!("{boot}\n")).is_none(), "{boot}");
+    }
+}
+
+#[test]
+fn writing_a_member_that_carries_a_url_holds_the_run_and_reading_it_does_not() {
+    assert_holds_and_passes(
+        &[
+            "preview.src = '/frame.html';",
+            "document.getElementById('preview').src = x;",
+            "el.srcdoc = x;",
+            "el.data = x;",
+            "link.href = x;",
+            "form.action = x;",
+            "button.formAction = x;",
+            "applet.codebase = x;",
+            "el['src'] = x;",
+            "el.href += x;",
+            "el.SRC = x;",
+        ],
+        &[
+            "el.className = x;",
+            "el.title = x;",
+            "const s = el.src; const h = a.href;",
+            "el.dataset.theme = x;",
+        ],
+    );
+}
+
+#[test]
+fn changing_location_or_opening_a_window_holds_the_run_and_reading_location_does_not() {
+    assert_holds_and_passes(
+        &[
+            "location = x;",
+            "location.href = x;",
+            "window.location.hash = x;",
+            "document.location = x;",
+            "location['href'] = x;",
+            "location.assign(x);",
+            "window.location.replace(x);",
+            "window.open(x);",
+            "open(x);",
+            "self.open(x);",
+            "globalThis.open(x);",
+        ],
+        &[
+            "const h = location.href;",
+            "history.replaceState(null, '', u);",
+            "xhr.open('GET', u);",
+            "list.assign(x);",
+            "text.replace(a, b);",
+            "new URL(location.href);",
+        ],
+    );
+}
+
+#[test]
+fn setting_an_attribute_that_loads_or_whose_name_is_no_literal_holds_the_run() {
+    assert_holds_and_passes(
+        &[
+            "el.setAttribute('src', x);",
+            "el.setAttribute('SRCDOC', x);",
+            "el.setAttribute('data', x);",
+            "el.setAttribute('href', x);",
+            "el.setAttribute('action', x);",
+            "el.setAttribute('formaction', x);",
+            "el.setAttributeNS(null, 'href', x);",
+            // A name in a variable can be any of them.
+            "el.setAttribute(name, x);",
+            "el.setAttributeNS(ns, name, x);",
+        ],
+        &[
+            "el.setAttribute('class', x);",
+            "el.setAttribute('aria-hidden', 'true');",
+            "el.setAttributeNS(null, 'viewBox', v);",
+        ],
+    );
 }

@@ -361,7 +361,7 @@ fn walk(node: Node<'_>, data: &[u8], rel: &str, out: &mut References) {
         }
         "call_expression" => call(node, data, rel, line, out),
         "assignment_expression" | "augmented_assignment_expression" => {
-            markup_assignment(node, data, rel, line, out);
+            loading_assignment(node, data, rel, line, out);
         }
         "new_expression" => {
             let named = node
@@ -405,6 +405,9 @@ fn call(node: Node<'_>, data: &[u8], rel: &str, line: usize, out: &mut Reference
             Some(text) => out.script(text),
             None => note(out, rel, line, "a dynamic import with no literal path"),
         },
+        ("identifier" | "member_expression", Some(name)) if is_global_name(name, &["open"]) => {
+            note(out, rel, line, "a window.open call that can load a page");
+        }
         ("identifier" | "member_expression", Some(name))
             if is_global_name(name, &["importScripts"]) =>
         {
@@ -421,9 +424,29 @@ fn call(node: Node<'_>, data: &[u8], rel: &str, line: usize, out: &mut Reference
     }
 }
 
-/// A write to `innerHTML`, `outerHTML` or `srcdoc` makes markup that can name a document or a
-/// script: it holds the run (AD-1460). A read of the property holds nothing.
-fn markup_assignment(node: Node<'_>, data: &[u8], rel: &str, line: usize, out: &mut References) {
+/// The members that carry a URL or markup that a browser loads: a write to one of them in a loaded
+/// script can load a file that no entry names (AD-1460).
+const LOADING_MEMBERS: [&str; 9] = [
+    "innerhtml",
+    "outerhtml",
+    "srcdoc",
+    "src",
+    "data",
+    "href",
+    "action",
+    "formaction",
+    "codebase",
+];
+
+/// Whether `name` is a member that carries a URL or markup (any letter case: an attribute name is
+/// not case sensitive).
+fn is_loading_member(name: &str) -> bool {
+    LOADING_MEMBERS.contains(&name.to_ascii_lowercase().as_str())
+}
+
+/// The write of a member that carries a URL or markup, or of `location`, holds the run: nothing is
+/// followed. A read of the member holds nothing.
+fn loading_assignment(node: Node<'_>, data: &[u8], rel: &str, line: usize, out: &mut References) {
     let Some(left) = node.child_by_field_name("left") else {
         return;
     };
@@ -437,14 +460,36 @@ fn markup_assignment(node: Node<'_>, data: &[u8], rel: &str, line: usize, out: &
             .and_then(|key| literal(key, data)),
         _ => None,
     };
-    if property.is_some_and(|name| matches!(name.as_str(), "innerHTML" | "outerHTML" | "srcdoc")) {
+    if property.is_some_and(|name| is_loading_member(&name)) {
         note(
             out,
             rel,
             line,
-            "a markup write (innerHTML, outerHTML or srcdoc)",
+            "a write of a member that loads (innerHTML, src, srcdoc, data, href, action and the like)",
         );
     }
+    let target = String::from_utf8_lossy(data.get(left.byte_range()).unwrap_or_default());
+    if writes_location(&target) {
+        note(out, rel, line, "a write to location");
+    }
+}
+
+/// Whether the text of a write target is `location` or a member of it, also through a global object
+/// (`window.location.href`, `document.location`).
+fn writes_location(target: &str) -> bool {
+    let stripped = [
+        "window.",
+        "self.",
+        "globalThis.",
+        "top.",
+        "parent.",
+        "frames.",
+        "document.",
+    ]
+    .iter()
+    .find_map(|prefix| target.trim().strip_prefix(prefix))
+    .unwrap_or(target.trim());
+    stripped == "location" || stripped.starts_with("location.") || stripped.starts_with("location[")
 }
 
 /// A call `object.name(…)` that loads code or makes a script: `createElement("script")`,
@@ -497,6 +542,26 @@ fn member_call(
             note(out, rel, line, "a document.write that can load a script");
         }
         "insertAdjacentHTML" => note(out, rel, line, "a markup write (insertAdjacentHTML)"),
+        "assign" | "replace"
+            if text.trim().ends_with("location.assign")
+                || text.trim().ends_with("location.replace") =>
+        {
+            note(out, rel, line, "a location change that can load a page");
+        }
+        "setAttribute" | "setAttributeNS" => {
+            let name = arguments
+                .named_child(usize::from(name == "setAttributeNS"))
+                .and_then(|first| literal(first, data));
+            // A name that is no literal can be any of the members that load.
+            if name.is_none_or(|name| is_loading_member(&name)) {
+                note(
+                    out,
+                    rel,
+                    line,
+                    "a setAttribute of a name that loads or is no literal",
+                );
+            }
+        }
         _ => {}
     }
 }
