@@ -339,3 +339,44 @@ def test_an_edit_of_the_declared_site_makes_the_declaration_unmatched(
     # A record without a hash keeps the match by scope: nothing widens for an old contract.
     legacy = run(tmp_path / "old", {MODEL: edited["e2"]}, [evaluated()], release_core)
     assert "trojan_horse_reach.unmatched" not in kinds(legacy)
+
+
+def test_a_hash_covers_an_annotation_text_and_a_statement_outside_a_call(
+    release_core: Path, tmp_path: Path
+) -> None:
+    """The hash must pin the code of each site, not only of a call (review of AD-1480)."""
+    long_comment = "# " + "x" * 400 + "\n"
+    cases = {
+        "annotation": (
+            long_comment + "def build(x: \"eval('1+1')\"):\n    return x\n",
+            long_comment + 'def build(x: "eval(input())"):\n    return x\n',
+            {"trojan_horse": "eval"},
+            "",
+        ),
+        "assign": (
+            "__path__ = ['safe']\n",
+            "__path__ = ['other']\n",
+            {"name": "__path__"},
+            "",
+        ),
+    }
+    for name, (before, after, key, scope) in cases.items():
+        record = declaration(id="D-X", scope=scope, line=1, **key)
+        if "name" in key:
+            del record["trojan_horse"]
+        probe = run(
+            tmp_path / f"{name}-p",
+            {MODEL: before},
+            [record | {"statement": "0" * 16}],
+            release_core,
+        )
+        found = [g for g in probe["gaps"] if g["kind"] == "trojan_horse_reach.unmatched"]
+        assert found, (name, probe["gaps"])
+        match = re.search(r"statement ([0-9a-f]{16})", found[0]["reason"])
+        assert match, (name, found[0]["reason"])
+        declared = [record | {"statement": match.group(1)}]
+        same = run(tmp_path / f"{name}-s", {MODEL: before}, declared, release_core)
+        assert "trojan_horse_reach.unmatched" not in kinds(same), name
+        edited = run(tmp_path / f"{name}-e", {MODEL: after}, declared, release_core)
+        assert "trojan_horse_reach.unmatched" in kinds(edited), name
+        assert "PASS" not in {v for k, v in rows(edited).items() if k not in ON_FILES}, name

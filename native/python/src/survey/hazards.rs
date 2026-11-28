@@ -80,6 +80,7 @@ pub(super) fn sites(
         getattr_bound: !Bound::of(&tree.body).unbound("getattr"),
         scope: Vec::new(),
         calls: Vec::new(),
+        stmts: Vec::new(),
         code_aliases: reflect::code_aliases(tree),
         reexports,
         annotation: false,
@@ -119,6 +120,8 @@ struct Walk<'r> {
     scope: Vec<String>,
     /// The ranges of the calls that hold the walk, outermost first (AD-1480).
     calls: Vec<TextRange>,
+    /// The ranges of the statements that hold the walk, outermost first (AD-1480).
+    stmts: Vec<TextRange>,
     /// The names that the file assigns from `code` or from an attribute `code` (#1520).
     code_aliases: HashSet<String>,
 }
@@ -159,7 +162,12 @@ impl Walk<'_> {
             kind,
             detail: detail.to_owned(),
             range: node.range(),
-            statement: self.calls.last().copied().unwrap_or_else(|| node.range()),
+            statement: self
+                .calls
+                .last()
+                .or(self.stmts.last())
+                .copied()
+                .unwrap_or_else(|| node.range()),
             trojan_horse,
             scope: self.scope.join("."),
             binding: None,
@@ -288,7 +296,9 @@ impl Walk<'_> {
         }
         (self.proof, self.reads, self.locals) = outer;
         for site in &mut self.found[first..] {
+            // The text is the code of the site: an edit of it changes the hash (AD-1480).
             site.range = string.range();
+            site.statement = string.range();
         }
     }
 
@@ -375,8 +385,12 @@ impl Walk<'_> {
     }
 }
 
-impl<'a> Visitor<'a> for Walk<'_> {
-    fn visit_stmt(&mut self, stmt: &'a Stmt) {
+impl<'r> Walk<'r> {
+    /// The statement walk of `visit_stmt`, apart so that the statement stack stays balanced at each return.
+    fn statement<'a>(&mut self, stmt: &'a Stmt)
+    where
+        Self: Visitor<'a>,
+    {
         if annotation::writes_annotations(stmt) {
             self.push_text(DYNAMIC, "__annotations__", stmt);
         }
@@ -438,6 +452,14 @@ impl<'a> Visitor<'a> for Walk<'_> {
         }
         visitor::walk_stmt(self, stmt);
         self.class_body = previous;
+    }
+}
+
+impl<'a> Visitor<'a> for Walk<'_> {
+    fn visit_stmt(&mut self, stmt: &'a Stmt) {
+        self.stmts.push(stmt.range());
+        self.statement(stmt);
+        self.stmts.pop();
     }
 
     fn visit_annotation(&mut self, expr: &'a Expr) {
