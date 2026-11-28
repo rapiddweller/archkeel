@@ -548,6 +548,7 @@
         }
       ],
       "public": [
+        "native.archkeel_model:AbsentSymbol",
         "native.archkeel_model:Applied",
         "native.archkeel_model:Cause",
         "native.archkeel_model:ComponentId",
@@ -704,6 +705,7 @@
         "native.archkeel_model.ids:id_of",
         "native.archkeel_model.needs:Need",
         "native.archkeel_model.needs:Needs",
+        "native.archkeel_model.reason:AbsentSymbol",
         "native.archkeel_model.reason:Hygiene",
         "native.archkeel_model.reason:Input",
         "native.archkeel_model.reason:Reason",
@@ -2234,6 +2236,7 @@
           "component": "model",
           "rationale": "Copy the Decision of each rule and of the run, and name the slice of a table that is not produced (AD-363).",
           "through": [
+            "native.archkeel_model:AbsentSymbol",
             "native.archkeel_model:Applied",
             "native.archkeel_model:Cause",
             "native.archkeel_model:CoverageGap",
@@ -2712,10 +2715,18 @@
             "native.archkeel_model:Graph",
             "native.archkeel_model:Hygiene",
             "native.archkeel_model:Measures",
+            "native.archkeel_model:Model",
             "native.archkeel_model:ModelTree",
             "native.archkeel_model:Reason",
             "native.archkeel_model:gap_kind",
             "native.archkeel_model:stable"
+          ]
+        },
+        {
+          "component": "model-proof",
+          "rationale": "Ask the scope of a model for every cause of a rule (AD-1330). The call is written as `Model::scope(model, ..)` so that the scan names the callee.",
+          "through": [
+            "native.archkeel_model.scope"
           ]
         },
         {
@@ -4334,7 +4345,6 @@
         "native.archkeel_typescript_collector.scan:scan",
         "native.archkeel_typescript_collector.script_types:Blocker",
         "native.archkeel_typescript_collector.script_types:FactoryMember",
-        "native.archkeel_typescript_collector.script_types:LITERAL_KINDS",
         "native.archkeel_typescript_collector.script_types:Member",
         "native.archkeel_typescript_collector.script_types:Patch",
         "native.archkeel_typescript_collector.script_types:Script",
@@ -4345,6 +4355,7 @@
         "native.archkeel_typescript_collector.script_types:ScriptNamespace",
         "native.archkeel_typescript_collector.script_types:Write",
         "native.archkeel_typescript_collector.script_types:key_form",
+        "native.archkeel_typescript_collector.script_types:no_function",
         "native.archkeel_typescript_collector.walk:Syntax",
         "native.archkeel_typescript_collector.walk:Walk"
       ],
@@ -7088,7 +7099,8 @@
         "native.archkeel_dart_collector.sites.canonical",
         "native.archkeel_dart_collector.cargo_toml",
         "native.archkeel_typescript_collector.script_outside_names",
-        "native.archkeel_typescript_collector.browser_entry"
+        "native.archkeel_typescript_collector.browser_entry",
+        "native.archkeel_typescript_collector.script_types"
       ],
       "rationale": "Only a collector parses source with Tree-sitter; no library crate does.",
       "provenance": [

@@ -467,23 +467,7 @@ fn page_references(rel: &str, data: &[u8]) -> References {
                 .find(|(key, _)| key == wanted)
                 .map(|(_, value)| value.clone())
         };
-        for (key, value) in &attributes {
-            if key.starts_with("on") && !value.trim().is_empty() {
-                note(
-                    &mut out,
-                    rel,
-                    line,
-                    "an event handler that the reader does not follow",
-                );
-            } else if runs_javascript(value) {
-                note(
-                    &mut out,
-                    rel,
-                    line,
-                    "a javascript: address that the reader does not follow",
-                );
-            }
-        }
+        hold_page_code(&attributes, rel, line, &mut out);
         match name.as_str() {
             "base" => note(
                 &mut out,
@@ -659,6 +643,28 @@ fn decode_references(value: &str) -> Option<String> {
     }
     out.push_str(rest);
     Some(out)
+}
+
+/// An `on…` attribute and a `javascript:` address run code that the reader does not parse: they
+/// hold the run.
+fn hold_page_code(attributes: &[(String, String)], rel: &str, line: usize, out: &mut References) {
+    for (key, value) in attributes {
+        if key.starts_with("on") && !value.trim().is_empty() {
+            note(
+                out,
+                rel,
+                line,
+                "an event handler that the reader does not follow",
+            );
+        } else if runs_javascript(value) {
+            note(
+                out,
+                rel,
+                line,
+                "a javascript: address that the reader does not follow",
+            );
+        }
+    }
 }
 
 /// Where the body of a `<script>` or `<style>` element that starts at `from` ends: at `</name`
