@@ -17,6 +17,7 @@ use ruff_python_ast::visitor::{self, Visitor};
 use ruff_python_ast::{Expr, ModModule, Stmt, StmtClassDef};
 
 use crate::module::Module;
+use crate::survey::binders::Binders;
 
 /// The qualified names (`app.models.Foo`) of the proven classes.
 pub(in crate::survey) type Classes = HashSet<String>;
@@ -78,16 +79,20 @@ struct Def {
 pub(in crate::survey) fn instances(
     modules: &[Module],
     imports: &[&HashMap<String, Vec<String>>],
+    binders: &[Binders],
 ) -> Classes {
     let mut defs: HashMap<String, Def> = HashMap::new();
     let mut taken: HashSet<String> = HashSet::new();
-    for (module, imports) in modules.iter().zip(imports) {
+    for ((module, imports), binders) in modules.iter().zip(imports).zip(binders) {
         let local: HashSet<&str> = top_level(&module.tree)
             .map(|def| def.name.as_str())
             .collect();
         for def in top_level(&module.tree) {
             let qualified = format!("{}.{}", module.name, def.name.as_str());
-            let facts = facts(def, &module.name, &local, imports);
+            let mut facts = facts(def, &module.name, &local, (imports, binders));
+            // Another binder of the name (`K = factory`, a star import) replaces the class.
+            let once = binders.count_beside_stars(def.name.as_str()) == Some(1);
+            facts.plain &= once && binders.stars.is_empty();
             if defs.insert(qualified.clone(), facts).is_some() {
                 // The name is bound twice in the module: neither binding is proven.
                 taken.insert(qualified);
@@ -96,7 +101,7 @@ pub(in crate::survey) fn instances(
         // A class that is no statement of the module body: it and its bases get no proof.
         for def in nested(&module.tree) {
             taken.insert(format!("{}.{}", module.name, def.name.as_str()));
-            let bases = facts(def, &module.name, &local, imports).bases;
+            let bases = facts(def, &module.name, &local, (imports, binders)).bases;
             taken.extend(bases.into_iter().filter_map(Base::class));
         }
     }
@@ -210,7 +215,7 @@ fn facts(
     def: &StmtClassDef,
     module: &str,
     local: &HashSet<&str>,
-    imports: &HashMap<String, Vec<String>>,
+    (imports, binders): (&HashMap<String, Vec<String>>, &Binders),
 ) -> Def {
     let bases: Vec<&Expr> = def
         .arguments
@@ -229,7 +234,7 @@ fn facts(
     Def {
         bases: bases
             .into_iter()
-            .map(|base| resolve(base, module, local, imports))
+            .map(|base| resolve(base, module, local, (imports, binders)))
             .collect(),
         plain: !keyword && !shaped && def.type_params.is_none() && decorated(def, imports),
     }
@@ -288,10 +293,15 @@ fn resolve(
     base: &Expr,
     module: &str,
     local: &HashSet<&str>,
-    imports: &HashMap<String, Vec<String>>,
+    (imports, binders): (&HashMap<String, Vec<String>>, &Binders),
 ) -> Base {
     match base {
-        Expr::Subscript(node) => resolve(&node.value, module, local, imports),
+        // `B[int]` calls `B.__class_getitem__`, which can return any class: only a library base,
+        // whose subscription returns the class, keeps its proof.
+        Expr::Subscript(node) => match resolve(&node.value, module, local, (imports, binders)) {
+            Base::Class(name) if PLAIN_QUALIFIED.contains(&name.as_str()) => Base::Class(name),
+            _ => Base::Unknown,
+        },
         Expr::Attribute(_) => qualified(base, imports).map_or(Base::Unknown, Base::Class),
         Expr::Name(node) => {
             let id = node.id.as_str();
@@ -299,7 +309,7 @@ fn resolve(
                 Some([origin]) => Base::Class(origin.clone()),
                 Some(_) => Base::Unknown,
                 None if local.contains(id) => Base::Class(format!("{module}.{id}")),
-                None if BUILTIN_BASES.contains(&id) => Base::Plain,
+                None if BUILTIN_BASES.contains(&id) && binders.builtin_visible(id) => Base::Plain,
                 None => Base::Unknown,
             }
         }

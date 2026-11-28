@@ -69,6 +69,11 @@ fn a_read_on_a_receiver_that_can_be_a_module_is_a_site() {
         // the final name alone is no identity of a base
         "import mid\nclass K(mid.ABC): ...\ndef f():\n    return K().cp\n",
         "from mid import ABC\nclass K(ABC): ...\ndef f():\n    return K().cp\n",
+        // a builtin base that the module binds again, a subscripted project base
+        "Exception = alloc\nclass K(Exception): ...\ndef f():\n    return K().cp\n",
+        "class B: ...\nclass K(B[int]): ...\ndef f():\n    return K().cp\n",
+        "from app.base import B\nclass K(B[int]): ...\ndef f():\n    return K().cp\n",
+        "class K: ...\nfrom app.util import *\ndef f():\n    return K().cp\n",
     ] {
         assert!(sites_of(source, &[]) >= 1, "{source}");
     }
@@ -86,6 +91,7 @@ fn a_read_on_a_receiver_that_is_provably_no_module_is_no_site() {
         "class K(Exception): ...\ndef f():\n    return K().cp\n",
         "import enum\nclass K(enum.Enum): ...\ndef f():\n    return K().cp\n",
         "from enum import Enum\nclass K(Enum): ...\ndef f():\n    return K().cp\n",
+        "from typing import Generic\nclass K(Generic[T]): ...\ndef f():\n    return K().cp\n",
         "from dataclasses import dataclass\n@dataclass\nclass K: ...\ndef f():\n    return K().cp\n",
         "import dataclasses\n@dataclasses.dataclass(frozen=True)\nclass K: ...\ndef f():\n    return K().cp\n",
     ] {
@@ -123,4 +129,10 @@ fn a_class_of_another_module_is_proven_through_its_import() {
     let own =
         "from app.mid import dataclass\n@dataclass\nclass K: ...\ndef f():\n    return K().cp\n";
     assert_eq!(sites_of(own, &[wrap]), 1);
+    // The defining module binds the class name again: the import gets the new value.
+    let rebound = ("app.base", "class K:\n    pass\nK = alloc\n");
+    let consumer = "from app.base import K\ndef f():\n    return K().cp\n";
+    assert_eq!(sites_of(consumer, &[rebound]), 1);
+    let plain = ("app.base", "class K:\n    pass\n");
+    assert_eq!(sites_of(consumer, &[plain]), 0);
 }

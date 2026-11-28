@@ -117,6 +117,34 @@ PLANTS = {
         UTIL,
         "",
     ),
+    "class name that the defining module binds again": (
+        IMPORT + "from app.mid import K\n\n\n",
+        "def f():\n            k = K()\n            x = k.cp\n            x.run"
+        + RUN
+        + "\n        f()",
+        UTIL,
+        "from app import util\n\n\nclass K:\n    pass\n\n\n"
+        "def alloc():\n    return util\n\n\nK = alloc\n",
+    ),
+    "subscripted project base": (
+        IMPORT + "\n\nclass Redirect:\n    def __new__(cls):\n        return util\n\n\n"
+        "class B:\n    def __class_getitem__(cls, item):\n        return Redirect\n\n\n"
+        "class K(B[int]):\n    pass\n\n\n",
+        "def f():\n            k = K()\n            x = k.cp\n            x.run"
+        + RUN
+        + "\n        f()",
+        UTIL,
+        "",
+    ),
+    "builtin base name that the module binds again": (
+        IMPORT + "\n\nclass Alloc:\n    def __new__(cls):\n        return util\n\n\n"
+        "Exception = Alloc\n\n\nclass K(Exception):\n    pass\n\n\n",
+        "def f():\n            k = K()\n            x = k.cp\n            x.run"
+        + RUN
+        + "\n        f()",
+        UTIL,
+        "",
+    ),
     "module passed as a parameter": (
         IMPORT,
         "def f(m):\n            x = m.cp\n            x.run" + RUN + "\n        f(util)",

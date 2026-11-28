@@ -38,6 +38,7 @@ pub(super) fn split(
     let classes = instances(
         modules,
         &items.iter().map(|(_, _, bound)| bound).collect::<Vec<_>>(),
+        binders,
     );
     let proved = proved(&items, &[&BUILTIN_TROJAN_HORSES, &IMPORT_FUNCTIONS]);
     let mut reads = globals_read::inert_reads(modules);

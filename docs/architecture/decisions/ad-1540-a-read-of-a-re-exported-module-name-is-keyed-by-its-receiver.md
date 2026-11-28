@@ -20,13 +20,13 @@ A read `x.name` is no site when `x` is provably no module:
 `self` is no proof. `K.go(util)` calls the method with a module as `self`, and so can `map(K.go, ...)` or
 `getattr(K, 'go')`. No local rule closes these calls.
 
-A proven class is a module-level class, bound once, with no metaclass and no definition or assignment of
+A proven class is a module-level class, bound once in its module (`K = factory` or a star import gives no proof), with no metaclass and no definition or assignment of
 `__new__` in its body (`__new__ = create` is as unsafe as a `def`). A write of the attribute `__new__` or the
 string `"__new__"` anywhere in the scan removes every proof. A class decorator is trusted only when it
 resolves through the imports to `dataclasses.dataclass`, `typing.final`, `typing_extensions.final`,
 `functools.total_ordering` or `enum.unique`; a project function named `dataclass` is not. Each base is a proven
 class of the scan or a plain base: a builtin (`object`, `Exception`, `dict`, ...) or a library class by its
-qualified name (`abc.ABC`, `enum.Enum`, `typing.Generic`, ...). A qualified base such as `mid.ABC` resolves
+qualified name (`abc.ABC`, `enum.Enum`, `typing.Generic`, ...). A builtin base counts only when no binder of the module shadows it. A subscripted base (`B[int]`) calls `__class_getitem__`, which can return any class: only a library base keeps its proof. A qualified base such as `mid.ABC` resolves
 through the imports; the final name alone is no identity. A relative import binds nothing here, so a class
 that it names is unproven. `ModuleType` is no plain base. A class without a proof removes the proof of each
 base of it, also a class that is nested or bound twice.
@@ -53,6 +53,6 @@ needs the annotation (unsound) or a flow rule for a project module that is passe
 - Rust, `hazards_module_value_tests.rs`: 25 receivers that stay a site, 11 that are no site, and the class
   proof through an import. Mutations (any receiver proven, no `__new__` write check, a base by its final name,
   a decorator by its last name) each fail a test.
-- `tests/test_collector_false_pass_python_module_attribute.py`: 11 new plants that run under CPython 3.12 and
+- `tests/test_collector_false_pass_python_module_attribute.py`: 14 new plants that run under CPython 3.12 and
   must stay UNKNOWN or FAIL (among them `K.go(util)`, `__new__ = create`, a base `mid.ABC` with `__new__`,
-  a project decorator named `dataclass`), and 2 controls that must be PASS.
+  a project decorator named `dataclass`, a class name that its module binds again, a subscripted project base, a shadowed builtin base), and 2 controls that must be PASS.
