@@ -181,22 +181,16 @@ impl Guard {
         }
     }
 
-    /// True when `expr` is the namespace of `sys`, or of a receiver that cannot be told from it
-    /// (`sys.__dict__`, `vars(sys)`, the same of a call): `modules` is a key of it (#2240).
+    /// True when `expr` is the namespace of any receiver (`x.__dict__`, `vars(x)`): the receiver can
+    /// be `sys` under a name that this survey does not track, and `modules` is a key of it (#2240).
     fn sys_namespace(&self, expr: &Expr) -> bool {
-        let base = match expr {
-            Expr::Attribute(node) if node.attr.as_str() == "__dict__" => &*node.value,
-            Expr::Call(call) if matches!(&*call.func, Expr::Name(name) if name.id.as_str() == "vars") => {
-                match call.arguments.args.first() {
-                    Some(arg) => arg,
-                    None => return false,
-                }
+        match expr {
+            Expr::Attribute(node) => node.attr.as_str() == "__dict__",
+            Expr::Call(call) => {
+                matches!(&*call.func, Expr::Name(name) if name.id.as_str() == "vars")
+                    && !call.arguments.args.is_empty()
             }
-            _ => return false,
-        };
-        match base {
-            Expr::Name(name) => self.sys.module.contains(name.id.as_str()),
-            _ => true,
+            _ => false,
         }
     }
 

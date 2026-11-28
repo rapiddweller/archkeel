@@ -70,6 +70,13 @@ WRITES = {
         "import importlib\nthere = importlib.import_module('sys')\n"
         "there.__dict__['modules'][KEY] = 'planted'\n"
     ),
+    "untracked-alias": (
+        "from os import sys as there\ntable = there.__dict__['modules']\ntable[KEY] = 'planted'\n"
+    ),
+    "untracked-computed-key": (
+        "from os import sys as there\nname = 'mod' + 'ules'\n"
+        "table = vars(there).get(name)\ntable[KEY] = 'planted'\n"
+    ),
     "call-receiver": (
         "import importlib\nimportlib.import_module('sys').modules[KEY] = 'planted'\n"
     ),
