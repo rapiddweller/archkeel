@@ -67,8 +67,12 @@ fn one(raw: &Json, label: &str) -> Parsed<StringImportSite> {
     let (item, id, provenance) = record(raw, &REQUIRED, &OPTIONAL, label)?;
     let module: Package = nonempty_field(item, "module", label)?;
     let target: Package = nonempty_field(item, "target", label)?;
-    for (key, name) in [("module", &module), ("target", &target)] {
-        if !dotted_name(name.as_text()) {
+    // A target is the literal text of the call: a relative name (`.service`) is one too.
+    for (key, name) in [
+        ("module", module.as_text()),
+        ("target", target.as_text().trim_start_matches('.')),
+    ] {
+        if !dotted_name(name) {
             return Err(invalid(format!(
                 "{label}.{key} must be a dotted module name"
             )));

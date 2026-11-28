@@ -80,6 +80,7 @@ fn declaration_provenance<'a>(declarations: &'a Declarations, lists: &mut Vec<&'
     lists.extend(d.review_scopes.iter().map(|item| &item.provenance));
     lists.extend(d.public_commands.iter().map(|item| &item.provenance));
     lists.extend(d.paths.iter().map(|item| &item.provenance));
+    lists.extend(d.string_imports.iter().map(|item| &item.provenance));
     lists.extend(d.spot_owners.iter().map(|item| &item.provenance));
     lists.extend(d.measurement_budgets.iter().map(|item| &item.provenance));
     lists.extend(

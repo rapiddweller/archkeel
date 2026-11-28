@@ -195,3 +195,25 @@ def test_a_literal_self_import_of_a_lazy_table_function_is_a_site(
     result = scan(release_core, tmp_path, SELF)
     assert result["frame"]["violations"]["STRING-IMPORT"] == 1
     assert status(result) == "FAIL"
+
+
+RELATIVE = (
+    "import importlib\n_T = {'x': ('datetime',)}\n\n"
+    "def __getattr__(name):\n    value = _T.get(name)\n    if value is None:\n"
+    "        raise AttributeError(name)\n"
+    "    return importlib.import_module('.service', package='app')\n"
+)
+
+
+def test_a_relative_literal_is_declared_by_its_text(release_core: Path, tmp_path: Path) -> None:
+    assert status(scan(release_core, tmp_path / "bare", RELATIVE)) == "FAIL"
+    declared = [record(8, ".service")]
+    assert status(scan(release_core, tmp_path / "declared", RELATIVE, declared)) == "PASS"
+
+
+def test_a_declaration_cites_a_document_that_the_run_reads(
+    release_core: Path, tmp_path: Path
+) -> None:
+    result = scan(release_core, tmp_path, LOAD, [record(2, provenance=["missing.md"])])
+    assert result["status"] != "PASS" and result["exit_code"] != 0, result
+    assert "missing.md" in json.dumps(result)
