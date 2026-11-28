@@ -75,6 +75,7 @@ pub(super) fn settle(
                     scope: String::new(),
                     binding: None,
                     typed: false,
+                    namespace: None,
                 },
             )),
         }
