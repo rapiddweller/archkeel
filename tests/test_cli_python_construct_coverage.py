@@ -293,3 +293,68 @@ def test_a_callable_that_a_scanned_module_hands_on_hides_its_site_in_the_importe
     files = {"src/app/client/aliases.py": helper, PAGE: page}
     result = scanned(release_core, tmp_path / "scan", Plant(files, [rule], [], {}, {}))
     assert rows(result)["NO-CAST"] == "UNKNOWN", result["frame"]["explained"]["NO-CAST"]
+
+
+COMPAT = "from typing import cast\n"
+CHAINS = {
+    "plain re-export": (
+        {"compat": COMPAT, "page": "from app.client.compat import cast\n\nvalue = cast(int, 1)\n"},
+        "a plain `from compat import cast` is a name that no alias form shows",
+    ),
+    "two hops": (
+        {
+            "compat": COMPAT,
+            "hop": "from app.client.compat import cast\n",
+            "page": "from app.client.hop import cast\n\nvalue = cast(int, 1)\n",
+        },
+        "the first module re-exports, the page imports from it",
+    ),
+    "renamed on import": (
+        {
+            "compat": COMPAT,
+            "page": "from app.client.compat import cast as c\n\nvalue = c(int, 1)\n",
+        },
+        "the page binds the re-exported name to another name",
+    ),
+    "renamed and two hops": (
+        {
+            "compat": COMPAT,
+            "hop": "from app.client.compat import cast as k\n",
+            "page": "from app.client.hop import k\n\nvalue = k(int, 1)\n",
+        },
+        "the name changes at the first hop and the page imports the new name",
+    ),
+}
+
+
+@pytest.mark.parametrize("name", sorted(CHAINS))
+@pytest.mark.parametrize("source", ["app", "app.client.page"])
+def test_a_plain_re_export_chain_of_cast_is_never_a_pass(
+    release_core: Path, tmp_path: Path, name: str, source: str
+) -> None:
+    modules, _ = CHAINS[name]
+    # CPython: the page calls `typing.cast` through the chain.
+    run = tmp_path / "run"
+    package = run / "app" / "client"
+    package.mkdir(parents=True)
+    for folder in (package.parent, package):
+        (folder / "__init__.py").write_text("")
+    for module, text in modules.items():
+        (package / f"{module}.py").write_text(text)
+    code = (
+        "import typing\ncalls = []\n"
+        "typing.cast = lambda tp, value: (calls.append(1), value)[1]\n"
+        "import app.client.page\nprint(len(calls))\n"
+    )
+    done = subprocess.run(
+        [sys.executable, "-I", "-c", f"import sys; sys.path.insert(0, '.'); {code}"],
+        cwd=run,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert done.stdout.strip() == "1"
+    files = {f"src/app/client/{module}.py": text for module, text in modules.items()}
+    rule = _rule("NO-CAST", "cast", source=source)
+    result = scanned(release_core, tmp_path / "scan", Plant(files, [rule], [], {}, {}))
+    assert rows(result)["NO-CAST"] in {"FAIL", "UNKNOWN"}, result["frame"]["explained"]
