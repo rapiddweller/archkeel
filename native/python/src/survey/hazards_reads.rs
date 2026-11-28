@@ -23,7 +23,7 @@
 use std::collections::HashSet;
 
 use ruff_python_ast::visitor::{self, Visitor};
-use ruff_python_ast::{Expr, ExprCall, Identifier, ModModule, Stmt};
+use ruff_python_ast::{Expr, ExprCall, ExprContext, Identifier, ModModule, Stmt};
 
 use archkeel_facts::identity::is_identifier;
 
@@ -41,6 +41,8 @@ mod tests;
 pub(super) struct Facts {
     pub(super) unique: HashSet<String>,
     pub(super) plain: bool,
+    /// The module stores to an attribute that a typed read names: the callable may be replaced.
+    written: bool,
 }
 
 impl Facts {
@@ -53,12 +55,13 @@ impl Facts {
                 binders.unique()
             },
             plain: !outside && plain_importlib(tree, binders),
+            written: replaces_callable(tree),
         }
     }
 
     /// True when the name is bound once, or is `importlib` bound only by plain imports.
     pub(super) fn trusts(&self, name: &str) -> bool {
-        self.unique.contains(name) || (self.plain && name == "importlib")
+        !self.written && (self.unique.contains(name) || (self.plain && name == "importlib"))
     }
 }
 
@@ -124,6 +127,27 @@ pub(super) fn literal_read(
         }
         _ => None,
     }
+}
+
+/// True when the module stores to or deletes an attribute named like a part of a typed callee
+/// (`importlib.resources.files = f`): the call may then import nothing, or something else.
+fn replaces_callable(tree: &ModModule) -> bool {
+    struct Stores(bool);
+    impl<'a> Visitor<'a> for Stores {
+        fn visit_expr(&mut self, expr: &'a Expr) {
+            if let Expr::Attribute(node) = expr {
+                let part = matches!(
+                    Identifier::as_str(&node.attr),
+                    "files" | "find_spec" | "resources" | "util"
+                );
+                self.0 |= part && !matches!(node.ctx, ExprContext::Load);
+            }
+            visitor::walk_expr(self, expr);
+        }
+    }
+    let mut walk = Stores(false);
+    walk.visit_body(&tree.body);
+    walk.0
 }
 
 /// True when each binding of `importlib` in the module is a plain `import importlib` or

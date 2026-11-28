@@ -150,3 +150,14 @@ fn a_name_that_no_import_binds_is_no_typed_read() {
     );
     assert!(!gaps(source).is_empty());
 }
+
+#[test]
+fn a_replaced_callable_is_no_typed_read() {
+    // The call returns the text: it imports nothing, so no literal edge.
+    let source = "import importlib.resources\nimportlib.resources.files = lambda n: n\nr = importlib.resources.files('a.b')\n";
+    assert!(
+        gaps(source).iter().all(|site| site.0 != LITERAL),
+        "{:?}",
+        gaps(source)
+    );
+}
