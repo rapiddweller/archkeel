@@ -211,6 +211,12 @@ impl Graph {
         self.incomplete
     }
 
+    /// True when the only thing that the reply proves not seen is a set of unresolved imports that
+    /// no gap names: an unknown edge, and no unknown file (AD-1560).
+    pub fn only_unknown_imports(&self) -> bool {
+        matches!(self.incomplete, Some(Incomplete::UnknownImports(_)))
+    }
+
     /// The coverage gaps of the reply, in its order (AD-484).
     pub fn coverage_gaps(&self) -> &[crate::gaps::CoverageGap] {
         &self.gaps
