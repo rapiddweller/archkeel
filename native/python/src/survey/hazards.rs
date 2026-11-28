@@ -162,14 +162,15 @@ impl Walk<'_> {
             kind,
             detail: detail.to_owned(),
             range: node.range(),
-            statement: self
-                .calls
-                .last()
-                .or(self.stmts.last())
-                .copied()
-                .unwrap_or_else(|| node.range()),
+            statement: Some(
+                self.calls
+                    .last()
+                    .or(self.stmts.last())
+                    .copied()
+                    .unwrap_or_else(|| node.range()),
+            ),
             trojan_horse,
-            scope: self.scope.join("."),
+            scope: Some(self.scope.join(".")),
             binding: None,
         });
     }
@@ -298,7 +299,7 @@ impl Walk<'_> {
         for site in &mut self.found[first..] {
             // The text is the code of the site: an edit of it changes the hash (AD-1480).
             site.range = string.range();
-            site.statement = string.range();
+            site.statement = site.statement.map(|_| string.range());
         }
     }
 

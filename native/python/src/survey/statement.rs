@@ -6,16 +6,49 @@
 //! declares this code, not only a name in a scope: an edit of the code makes the declaration
 //! unmatched, and an edit above it does not.
 
+use std::collections::HashMap;
+
 use archkeel_facts::identity::sha256_hex;
+use ruff_text_size::TextRange;
+
+use super::hazards::Site;
+use crate::module::Module;
+
+/// The hashes of the statements of a scan, one for each module and range: a statement with many
+/// sites is lexed once.
+#[derive(Default)]
+pub(super) struct Hashes(HashMap<(usize, TextRange), String>);
+
+impl Hashes {
+    /// The hash of the statement of `site`, when the walk states it and its range holds the site.
+    /// Any other range is no proof of the code of the site: no hash, so no match.
+    pub(super) fn of(&mut self, index: usize, module: &Module, site: &Site) -> Option<String> {
+        let range = site
+            .statement
+            .filter(|range| range.contains_range(site.range))?;
+        let text = module.source_of(&range)?;
+        Some(
+            self.0
+                .entry((index, range))
+                .or_insert_with(|| hash(text))
+                .clone(),
+        )
+    }
+}
 
 /// The first 16 hex digits of the SHA-256 of the tokens of `text`, in one line: whitespace,
 /// line breaks and comments do not change it, and each other token does.
 pub(super) fn hash(text: &str) -> String {
-    let tokens: Vec<&str> = crate::parse::code_tokens(text)
-        .into_iter()
-        .filter_map(|range| text.get(range))
-        .collect();
-    sha256_hex(tokens.join("\u{1f}").as_bytes())[..16].to_owned()
+    let mut joined = String::new();
+    for range in crate::parse::code_tokens(text) {
+        if let Some(token) = text.get(range) {
+            joined.push_str(token);
+            joined.push('\u{1f}');
+        }
+    }
+    let mut digest = sha256_hex(joined.as_bytes());
+    digest.truncate(16);
+    digest
 }
 
 #[cfg(test)]

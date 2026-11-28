@@ -33,7 +33,12 @@ state the same `statement` (contract 3.20.0, optional). Then the anchor is modul
 hash and `count`; the line stays a hint. An edit above the site keeps the match. An edit of the site, a deleted
 site with another call added in the same function, and a collector that states no hash give
 `trojan_horse_reach.unmatched`; its row prints the hash of each site of the module. A record without `statement`
-keeps the match by scope or line, so no old contract widens. Not done: the TypeScript collector states no hash.
+keeps the match by scope or line, so no old contract widens. Fail closed: a site states `scope` and `statement` only where the walk knows them
+(`Walk::add`, and the text of an evaluated string). Each other path (`Site::plain`, `hazards_split`,
+`pathscope`, the `reexport_ambiguity` site that has no line, TypeScript) sets `line_only` and no hash: a record
+that names a scope or a hash never applies to it, and a record with an exact `line` and no `scope` still does.
+A `reexport_ambiguity` site has no line, so it cannot be declared until the collector states one. The collector
+hashes each statement range once for each module.
 
 **Tests.** `native/eval/src/trojan_horse_reach_tests.rs` (three tests; a mutation that ignores the scope fails two),
 `tests/test_cli_python_trojan_horse_name.py` (six plants through the release core), the hash test in

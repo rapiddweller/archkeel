@@ -17,6 +17,7 @@ import json
 import re
 import subprocess
 import sys
+import time
 from pathlib import Path
 from typing import Any
 
@@ -380,3 +381,59 @@ def test_a_hash_covers_an_annotation_text_and_a_statement_outside_a_call(
         edited = run(tmp_path / f"{name}-e", {MODEL: after}, declared, release_core)
         assert "trojan_horse_reach.unmatched" in kinds(edited), name
         assert "PASS" not in {v for k, v in rows(edited).items() if k not in ON_FILES}, name
+
+
+DUNDER = "class C:\n    pass\n\n\ndef safe():\n    pass\n\n\nC.__call__ = {}\n"
+GETATTR = "def {}(obj, key):\n    return getattr(obj, key)\n"
+
+
+def test_a_site_that_the_walk_did_not_scope_is_named_by_its_line_only(
+    release_core: Path, tmp_path: Path
+) -> None:
+    """The collector builds some sites without a scope or a statement (review of AD-1480). A record
+    that names a scope or a hash never applies to them; a record with an exact line still does."""
+    scoped = [
+        named(name="setattr", scope="", line=9, statement="0" * 16),
+        named(name="setattr", scope="", line=9),
+    ]
+    for case, rhs in (("a", "safe"), ("b", "other")):
+        result = run(tmp_path / case, {MODEL: DUNDER.format(rhs)}, scoped[:1], release_core)
+        assert "trojan_horse_reach.unmatched" in kinds(result), case
+        assert "PASS" not in {v for k, v in rows(result).items() if k not in ON_FILES}, case
+    result = run(tmp_path / "c", {MODEL: DUNDER.format("safe")}, scoped[1:], release_core)
+    assert "trojan_horse_reach.unmatched" in kinds(result)
+    exact = [named(name="setattr", line=9)]
+    result = run(tmp_path / "d", {MODEL: DUNDER.format("safe")}, exact, release_core)
+    assert "trojan_horse_reach.unmatched" not in kinds(result), result["gaps"]
+
+
+def test_a_computed_attribute_that_moved_between_functions_is_not_matched_by_scope(
+    release_core: Path, tmp_path: Path
+) -> None:
+    declared = [named(name="getattr", scope="", line=2)]
+    for case, name in (("a", "safe"), ("b", "other")):
+        result = run(tmp_path / case, {MODEL: GETATTR.format(name)}, declared, release_core)
+        assert "trojan_horse_reach.unmatched" in kinds(result), case
+        assert "PASS" not in {v for k, v in rows(result).items() if k not in ON_FILES}, case
+    # The old line still names the site; a move to another line does not.
+    exact = [named(name="getattr", line=2)]
+    moved = {MODEL: "\n\n" + GETATTR.format("other")}
+    assert "trojan_horse_reach.unmatched" not in kinds(
+        run(tmp_path / "c", {MODEL: GETATTR.format("safe")}, exact, release_core)
+    )
+    assert "trojan_horse_reach.unmatched" in kinds(run(tmp_path / "d", moved, exact, release_core))
+
+
+def test_a_statement_with_thousands_of_sites_is_hashed_once(
+    release_core: Path, tmp_path: Path
+) -> None:
+    """Review of AD-1480: 8,000 sites in one statement took 23.5 s, plain strings 0.68 s."""
+    sites = "KEYS = [" + ", ".join(["'__self__'"] * 8000) + "]\n"
+    plain = "KEYS = [" + ", ".join(["'self'"] * 8000) + "]\n"
+    clock = time.monotonic
+    start = clock()
+    run(tmp_path / "plain", {MODEL: plain}, [], release_core)
+    control = clock() - start
+    start = clock()
+    run(tmp_path / "sites", {MODEL: sites}, [], release_core)
+    assert clock() - start < control * 5 + 5

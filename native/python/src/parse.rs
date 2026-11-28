@@ -65,21 +65,20 @@ pub(crate) fn comments(text: &str) -> Vec<std::ops::Range<usize>> {
 /// The byte ranges of the tokens of a source that carry code: no comment, no line break and no
 /// indent (AD-1480).
 pub(crate) fn code_tokens(text: &str) -> Vec<std::ops::Range<usize>> {
-    use ruff_python_ast::token::TokenKind;
     let mut lexer = ruff_python_parser::lexer::lex(text, Mode::Module);
     let mut found = Vec::new();
     loop {
         let kind = lexer.next_token();
-        if kind == TokenKind::EndOfFile {
+        if kind == ruff_python_ast::token::TokenKind::EndOfFile {
             return found;
         }
         let blank = matches!(
             kind,
-            TokenKind::Comment
-                | TokenKind::Newline
-                | TokenKind::NonLogicalNewline
-                | TokenKind::Indent
-                | TokenKind::Dedent
+            ruff_python_ast::token::TokenKind::Comment
+                | ruff_python_ast::token::TokenKind::Newline
+                | ruff_python_ast::token::TokenKind::NonLogicalNewline
+                | ruff_python_ast::token::TokenKind::Indent
+                | ruff_python_ast::token::TokenKind::Dedent
         );
         if !blank {
             let range = lexer.current_range();
