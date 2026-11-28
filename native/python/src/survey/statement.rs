@@ -9,7 +9,6 @@
 use std::collections::HashMap;
 
 use archkeel_facts::identity::sha256_hex;
-use ruff_text_size::TextRange;
 
 use super::hazards::Site;
 use crate::module::Module;
@@ -17,7 +16,7 @@ use crate::module::Module;
 /// The hashes of the statements of a scan, one for each module and range: a statement with many
 /// sites is lexed once.
 #[derive(Default)]
-pub(super) struct Hashes(HashMap<(usize, TextRange), String>);
+pub(super) struct Hashes(HashMap<(usize, usize, usize), String>);
 
 impl Hashes {
     /// The hash of the statement of `site`, when the walk states it and its range holds the site.
@@ -27,12 +26,8 @@ impl Hashes {
             .statement
             .filter(|range| range.contains_range(site.range))?;
         let text = module.source_of(&range)?;
-        Some(
-            self.0
-                .entry((index, range))
-                .or_insert_with(|| hash(text))
-                .clone(),
-        )
+        let key = (index, range.start().to_usize(), range.end().to_usize());
+        Some(self.0.entry(key).or_insert_with(|| hash(text)).clone())
     }
 }
 
