@@ -27,7 +27,7 @@ FILES = {
 }
 
 
-def tree(root: Path, extra: dict[str, str], pyproject: str = "") -> Path:
+def tree(root: Path, extra: dict[str, Any], pyproject: str = "") -> Path:
     rules: list[dict[str, Any]] = [{**RULE, "id": "INTERFACE", "kind": "interface_boundary"}]
     project(root, {**FILES, **extra}, contract_rules=rules)
     pyproject_path = root / "pyproject.toml"
@@ -96,6 +96,8 @@ CONFIG_KEEPS = {
         },
         TOML_SCRIPTS,
     ),
+    "native-pyproject-table": ({}, '[tool.pytest]\ntestpaths = ["checks"]\n'),
+    "legacy-string": ({}, '[tool.pytest.ini_options]\ntestpaths = "checks"\n'),
     "tox-ini": ({"tox.ini": "[pytest]\ntestpaths = checks\n"}, ""),
     "setup-cfg": ({"setup.cfg": "[tool:pytest]\ntestpaths = checks\n"}, ""),
 }
@@ -158,6 +160,35 @@ CONFIG_WITHHOLDS = {
     ),
     "option-before-header": (
         {"pytest.ini": "oops = 1\n[pytest]\ntestpaths = scripts\n"},
+        "",
+        "scripts/patch.py",
+    ),
+    "native-string-is-refused": (
+        {"pytest.toml": '[pytest]\ntestpaths = "scripts"\n'},
+        "",
+        "scripts/patch.py",
+    ),
+    "native-pyproject-string-is-refused": (
+        {},
+        '[tool.pytest]\ntestpaths = "scripts"\n',
+        "scripts/patch.py",
+    ),
+    "native-and-legacy-tables": (
+        {},
+        '[tool.pytest]\ntestpaths = ["checks"]\n'
+        '[tool.pytest.ini_options]\ntestpaths = ["scripts"]\n',
+        "scripts/patch.py",
+    ),
+    "undecodable-pytest-ini-stops": (
+        {"pytest.ini": b"[pytest]\ntestpaths = checks\xff\n"},
+        TOML_SCRIPTS,
+        "scripts/patch.py",
+    ),
+    "undecodable-tox-ini-stops": (
+        {
+            "tox.ini": b"[pytest]\ntestpaths = checks\xff\n",
+            "setup.cfg": "[tool:pytest]\ntestpaths = scripts\n",
+        },
         "",
         "scripts/patch.py",
     ),

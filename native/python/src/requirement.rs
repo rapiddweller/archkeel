@@ -186,55 +186,101 @@ fn pyproject(snapshot: &mut Snapshot) -> Option<Table> {
 /// The `testpaths` value of a pytest TOML table (#2240).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum PytestPaths {
-    /// The pytest table has no `testpaths` key, or a value that is no string and no list of strings.
+    /// The pytest table has no `testpaths` key.
     Unset,
     /// A TOML array of strings: pytest takes the items as they are.
     List(Vec<String>),
-    /// A TOML string: pytest splits it with `shlex.split`.
+    /// A TOML string in `[tool.pytest.ini_options]`: pytest splits it with `shlex.split`.
     Text(String),
 }
 
-fn paths_of(options: &toml::Value) -> PytestPaths {
+/// What pytest finds in one TOML file.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum PytestFile {
+    /// The file does not exist.
+    Absent,
+    /// The file parses and holds no pytest table: pytest goes on to the next file.
+    NoTable,
+    /// The file exists, and pytest stops with an error: it does not decode or parse, the native
+    /// and the legacy table are both set, or `testpaths` has a value pytest refuses.
+    Refused,
+    /// The pytest table, and its `testpaths`.
+    Paths(PytestPaths),
+}
+
+/// The TOML file that carries pytest settings.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum PytestToml {
+    /// `pytest.toml` or `.pytest.toml`: the table `[pytest]`, native settings only.
+    Native,
+    /// `pyproject.toml`: `[tool.pytest.ini_options]` (legacy) or `[tool.pytest]` (native).
+    Pyproject,
+}
+
+fn native_paths(options: &toml::Value) -> PytestFile {
     match options.get("testpaths") {
-        Some(toml::Value::String(text)) => PytestPaths::Text(text.clone()),
+        None => PytestFile::Paths(PytestPaths::Unset),
         Some(toml::Value::Array(items)) => {
             let strings: Vec<String> = items
                 .iter()
                 .filter_map(|item| item.as_str().map(str::to_owned))
                 .collect();
             if strings.len() == items.len() {
-                PytestPaths::List(strings)
+                PytestFile::Paths(PytestPaths::List(strings))
             } else {
-                PytestPaths::Unset
+                PytestFile::Refused
             }
         }
-        _ => PytestPaths::Unset,
+        Some(_) => PytestFile::Refused,
     }
 }
 
-/// The `testpaths` of `[tool.pytest.ini_options]`, or of the native `[tool.pytest]` table when
-/// `ini_options` is absent, or `None` when `pyproject.toml` has neither table.
-pub(crate) fn pytest_testpaths(snapshot: &mut Snapshot) -> Option<PytestPaths> {
-    let table = pyproject(snapshot)?;
-    let pytest = table.get("tool")?.get("pytest")?;
-    Some(paths_of(pytest.get("ini_options").unwrap_or(pytest)))
+fn legacy_paths(options: &toml::Value) -> PytestFile {
+    match options.get("testpaths") {
+        Some(toml::Value::String(text)) => PytestFile::Paths(PytestPaths::Text(text.clone())),
+        other => other.map_or(PytestFile::Paths(PytestPaths::Unset), |_| {
+            native_paths(options)
+        }),
+    }
 }
 
-/// The `testpaths` of `[pytest]` in `pytest.toml` or `.pytest.toml` (pytest 9), or `None` when the
-/// file is absent. A file that exists wins even when it is empty or refused: pytest stops with an
-/// error then, so it names no test path.
-pub(crate) fn pytest_toml_testpaths(snapshot: &mut Snapshot, name: &str) -> Option<PytestPaths> {
-    let raw = snapshot.read(name)?;
-    let table = String::from_utf8(raw)
-        .ok()
+/// What pytest reads from the TOML file `name` (#2240). A file that exists and that pytest cannot
+/// read names no path, and pytest does not go on to a file of lower priority.
+pub(crate) fn pytest_toml_config(
+    snapshot: &mut Snapshot,
+    name: &str,
+    kind: PytestToml,
+) -> PytestFile {
+    if !snapshot.is_file(name) {
+        return PytestFile::Absent;
+    }
+    let table = snapshot
+        .read(name)
+        .and_then(|raw| String::from_utf8(raw).ok())
+        // `tomllib` refuses a byte order mark.
         .filter(|text| !text.starts_with('\u{feff}'))
         .and_then(|text| text.parse::<Table>().ok());
-    Some(
-        table
-            .as_ref()
-            .and_then(|table| table.get("pytest"))
-            .map_or(PytestPaths::Unset, paths_of),
-    )
+    let Some(table) = table else {
+        return PytestFile::Refused;
+    };
+    match kind {
+        PytestToml::Native => table
+            .get("pytest")
+            .map_or(PytestFile::Paths(PytestPaths::Unset), native_paths),
+        PytestToml::Pyproject => {
+            let Some(pytest) = table.get("tool").and_then(|tool| tool.get("pytest")) else {
+                return PytestFile::NoTable;
+            };
+            let native_keys = pytest
+                .as_table()
+                .is_some_and(|keys| keys.keys().any(|key| key != "ini_options"));
+            match (pytest.get("ini_options"), native_keys) {
+                (Some(_), true) => PytestFile::Refused,
+                (Some(legacy), false) => legacy_paths(legacy),
+                (None, _) => native_paths(pytest),
+            }
+        }
+    }
 }
 
 /// The table of `pyproject.toml` that declares a script.

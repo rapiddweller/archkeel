@@ -25,44 +25,65 @@
 use archkeel_snapshot::Snapshot;
 
 use crate::discover::is_test_source;
-use crate::requirement::{pytest_testpaths, pytest_toml_testpaths, PytestPaths};
+use crate::requirement::{pytest_toml_config, PytestFile, PytestPaths, PytestToml};
 
 const CONFTEST: &str = "conftest.py";
-/// The ini files in pytest order after `pyproject.toml`, with their section.
-const LATER_INI: [(&str, &str); 2] = [("tox.ini", "pytest"), ("setup.cfg", "tool:pytest")];
 
-/// The literal `testpaths` entries of the root, as relative paths without a trailing slash.
+/// The literal `testpaths` entries of the root, as relative paths without a trailing slash. The
+/// first file that pytest selects decides; one that exists and that pytest refuses ends the search
+/// with no path.
 pub(super) fn testpaths(snapshot: &mut Snapshot) -> Vec<String> {
-    let text = |snapshot: &mut Snapshot, name: &str| {
-        snapshot
-            .read(name)
-            .and_then(|raw| String::from_utf8(raw).ok())
-    };
     for name in ["pytest.toml", ".pytest.toml"] {
-        if let Some(found) = pytest_toml_testpaths(snapshot, name) {
-            return from_toml(found);
+        if let Some(found) = toml_probe(snapshot, name, PytestToml::Native) {
+            return found;
         }
     }
     for name in ["pytest.ini", ".pytest.ini"] {
-        if let Some(ini) = text(snapshot, name) {
-            return from_ini(&ini, "pytest").unwrap_or_default();
+        if let Some(found) = ini_probe(snapshot, name, "pytest", true) {
+            return found;
         }
     }
-    if let Some(found) = pytest_testpaths(snapshot) {
-        return from_toml(found);
+    if let Some(found) = toml_probe(snapshot, "pyproject.toml", PytestToml::Pyproject) {
+        return found;
     }
-    for (name, section) in LATER_INI {
-        if let Some(ini) = text(snapshot, name) {
-            match Ini::parse(&ini) {
-                Some(parsed) if parsed.has_section(section) => {
-                    return parsed.testpaths(section).unwrap_or_default();
-                }
-                Some(_) => {}
-                None => return Vec::new(),
-            }
-        }
+    ini_probe(snapshot, "tox.ini", "pytest", false)
+        .or_else(|| ini_probe(snapshot, "setup.cfg", "tool:pytest", false))
+        .unwrap_or_default()
+}
+
+/// `None` when pytest goes on to the next file.
+fn toml_probe(snapshot: &mut Snapshot, name: &str, kind: PytestToml) -> Option<Vec<String>> {
+    match pytest_toml_config(snapshot, name, kind) {
+        PytestFile::Absent | PytestFile::NoTable => None,
+        PytestFile::Refused => Some(Vec::new()),
+        PytestFile::Paths(found) => Some(from_toml(found)),
     }
-    Vec::new()
+}
+
+/// `None` when pytest goes on to the next file: the file is absent, or (`tox.ini`, `setup.cfg`)
+/// has no pytest section. A file that does not decode or parse gives no path.
+fn ini_probe(
+    snapshot: &mut Snapshot,
+    name: &str,
+    section: &str,
+    always: bool,
+) -> Option<Vec<String>> {
+    if !snapshot.is_file(name) {
+        return None;
+    }
+    let parsed = snapshot
+        .read(name)
+        .and_then(|raw| String::from_utf8(raw).ok())
+        .and_then(|text| Ini::parse(&text));
+    let Some(parsed) = parsed else {
+        return Some(Vec::new());
+    };
+    if !parsed.has_section(section) {
+        return (!always)
+            .then_some(())
+            .map_or_else(|| Some(Vec::new()), |()| None);
+    }
+    Some(parsed.testpaths(section).unwrap_or_default())
 }
 
 fn from_toml(found: PytestPaths) -> Vec<String> {
@@ -83,14 +104,6 @@ pub(super) fn is_outside_test_source(rel: &str, testpaths: &[String]) -> bool {
         || testpaths
             .iter()
             .any(|path| rel == path || rel.starts_with(&format!("{path}/")))
-}
-
-fn from_ini(text: &str, section: &str) -> Option<Vec<String>> {
-    let parsed = Ini::parse(text)?;
-    if !parsed.has_section(section) {
-        return Some(Vec::new());
-    }
-    parsed.testpaths(section)
 }
 
 /// One `name = value` of an ini file, in a section.

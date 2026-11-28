@@ -5,7 +5,9 @@
 use super::*;
 
 fn paths(text: &str) -> Vec<String> {
-    from_ini(text, "pytest").unwrap_or_default()
+    Ini::parse(text)
+        .and_then(|ini| ini.testpaths("pytest"))
+        .unwrap_or_default()
 }
 
 #[test]
