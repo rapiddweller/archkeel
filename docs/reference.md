@@ -150,7 +150,8 @@ scan roots counts, and so does every Node preload.
 of the page); a relative path is resolved against the URL of the file that names it. A missing entry or folder refuses the
 run. The reader holds the run, and the gap names the file and the form, for anything that it does not read exactly: code
 in the page (an inline script that runs, an `on…` attribute, a `javascript:` address), a `<base>`, an import map, an
-`srcdoc`, a document that is not a page, a path in no folder, a bare name, a path that is no plain literal (a variable,
+`srcdoc`, a loaded script that creates an `iframe`, `script`, `frame`, `object`, `embed` or an element with a tag that
+is no literal, or writes markup (`innerHTML`, `outerHTML`, `srcdoc`, `insertAdjacentHTML`, `document.write`), a document that is not a page, a path in no folder, a bare name, a path that is no plain literal (a variable,
 or a backslash escape), code that does not parse in full.
 
 `rust_type_reach = true` in `[scan]` asks for compiler type-reach facts. Producing them runs `cargo check` on the

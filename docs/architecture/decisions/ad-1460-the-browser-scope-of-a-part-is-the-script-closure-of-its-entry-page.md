@@ -55,6 +55,16 @@ Studio loses nothing: `explorer.html` has script tags only. A page that needs in
 Not covered, as a documented limit: a JSON or CSS module that a bundler loads is read as a script and holds the run when it
 does not parse.
 
+## The class hold: a loaded script that can load or write markup holds the run
+
+A loaded script can load a file that no entry names without any reference the reader can follow: it creates an `iframe`,
+`script`, `frame`, `object` or `embed`, or it writes markup (`innerHTML`, `outerHTML`, `srcdoc`, `insertAdjacentHTML`,
+`document.write`, `document.writeln`). The reader never follows these; **it holds the run**, and so does a `createElement`
+whose tag it cannot read (a variable): that tag can be any of them. A plausible page does not need this in a loaded
+script, and Studio does not: its three helpers (`element`, `svgElement`, and the former `svgStoryNode`) are closed
+factories with one literal `createElement` call per tag, typed by a union, so a new tag is a compile error until it is
+added (`studio/src/studio-dom.ts`).
+
 ## Rejected
 
 - A key that lists the files of the page: a second source of truth for what the page loads.
@@ -68,7 +78,7 @@ does not parse.
 - `./deep.js` is relative to the URL of the file that names it, not to the page.
 - `import("/a" + x)`, a path in no folder, `import "lodash"` and a worker path that is no literal each hold every global.
 - `document.createElement("script")`, `document.write` and a service worker path that is no literal hold every global
-  (a loaded file can load any file by them); a literal service worker path is followed; `createElement("div")` is no script, and a tag that is no literal is not examined (see "Not done").
+  (a loaded file can load any file by them); a literal service worker path is followed; `createElement("div")` is no script.
 - A `<base>` element, an import map and an `srcdoc` page hold every global. `<iframe src>`, `<frame>`, `<embed>`, `<object data>`
   and an `addModule` path are followed.
 - Code in the page holds the run and is never parsed: an inline script (module or classic, also with a spelled type), an
@@ -81,11 +91,6 @@ does not parse.
 - A missing entry refuses; assets without an entry, a path with `..` and a non-TypeScript part are invalid.
 
 ## Not done
-
-A script element whose tag is chosen at run time (`document.createElement(tag)`) is not examined. A helper such as the
-`element(tag)` of `studio-dom.ts` is the plain form of a page, and holding it would keep Studio UNKNOWN for a form that
-no caller uses with `"script"`. A caller that builds a script element through such a helper and loads a repository file
-that no entry names is a false PASS that this record accepts as a documented limit. The owner decides if it is too wide.
 
 A file that a loaded script fetches and runs through `eval` or `Function` is not followed. The guard already holds every
 global for a loaded file outside the scan roots that runs code (`eval`, `Function`); a scanned file keeps the rule of the

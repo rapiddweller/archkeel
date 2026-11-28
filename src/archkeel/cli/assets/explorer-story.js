@@ -1,10 +1,10 @@
 import { api, draftStory } from "./studio-api.js";
-import { breakPath, button, cards, details, element, get, notice, showError, viewport } from "./studio-dom.js";
+import { breakPath, button, cards, details, element, get, notice, showError, svgElement, viewport } from "./studio-dom.js";
 import { state, known } from "./studio-state.js";
 import { drawArrows, label, selectionHeading, showEvidence, showSource } from "./explorer.js";
 import { setMapControls, setStoryLink } from "./explorer-map.js";
 import { showStories, showStory } from "./explorer-story-loading.js";
-import { paintStoryExternal, paintStoryRoutes, storyDirection, storyExternalRail, svgStoryNode } from "./explorer-story-routes.js";
+import { paintStoryExternal, paintStoryRoutes, storyDirection, storyExternalRail } from "./explorer-story-routes.js";
 export const storyView = { saved: null, context: null, timer: null };
 export const proofMarks = {
     proven: ["✓", "Proven"], claim: ["✎", "Claim"], declared: ["◇", "Declared"],
@@ -103,7 +103,7 @@ function paintStory() {
     if (externalRail)
         stage.append(externalRail);
     board.append(stage);
-    svgStoryNode("svg", { class: "story-routes", "aria-hidden": "true" }, timeline);
+    svgElement("svg", { class: "story-routes", "aria-hidden": "true" }, timeline);
     let currentChapter;
     const chapters = new Map((storyView.saved?.chapters ?? []).map(({ id, title }) => [id, title]));
     let row = 1;

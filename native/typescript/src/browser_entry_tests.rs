@@ -206,8 +206,7 @@ fn code_that_makes_a_script_or_registers_a_worker_is_followed_or_holds_every_glo
         );
     }
     // A literal service worker is a loaded file; a div is no script.
-    let boot = "navigator.serviceWorker.register('/sw.js');\ndocument.createElement('div');\n\
-                document.createElement(tag);\n";
+    let boot = "navigator.serviceWorker.register('/sw.js');\ndocument.createElement('div');\n";
     let titles = withheld(&[("web/boot.js", boot), ("web/sw.js", WRITES_OPEN)], true);
     assert!(
         holds(&titles, "open"),
@@ -581,5 +580,64 @@ fn a_loader_that_the_global_object_qualifies_is_read_like_the_bare_one() {
     ] {
         let titles = page_withheld(PAGE, &[("web/boot.js", boot), ("web/w.js", WRITES_OPEN)]);
         assert!(holds(&titles, "open"), "{boot}: {titles:?}");
+    }
+}
+
+/// The cause of the hold for a boot script, or `None` when the run is not held.
+fn hold_cause(boot: &str) -> Option<String> {
+    page_withheld(PAGE, &[("web/boot.js", boot)])
+        .into_iter()
+        .find(|title| title.starts_with("Script global Math has no native proof"))
+}
+
+// The class hold of AD-1460: a loaded script that can create a loading element or write markup can load a
+// file that no entry names. The reader never follows it; it holds the run.
+#[test]
+fn creating_an_element_that_loads_or_whose_tag_the_reader_cannot_read_holds_the_run() {
+    for boot in [
+        "document.createElement('script');\n",
+        "document.createElement('IFRAME');\n",
+        "document.createElement('frame');\n",
+        "document.createElement('object');\n",
+        "document.createElement('embed');\n",
+        "document.createElementNS(ns, 'iframe');\n",
+        // A tag in a variable is a hold: it can be any of the above.
+        "function element(tag) { return document.createElement(tag); }\n",
+        "function svg(name) { return document.createElementNS('http://www.w3.org/2000/svg', name); }\n",
+        "const f = document.createElement('iframe'); f.src = '/frame.html'; document.body.append(f);\n",
+    ] {
+        assert!(hold_cause(boot).is_some(), "{boot}");
+    }
+    for boot in [
+        "document.createElement('div');\n",
+        "document.createElement('wbr');\n",
+        "document.createElementNS('http://www.w3.org/2000/svg', 'path');\n",
+        "const make = { p: () => document.createElement('p') };\n",
+    ] {
+        assert!(hold_cause(boot).is_none(), "{boot}");
+    }
+}
+
+#[test]
+fn writing_markup_holds_the_run_and_reading_it_does_not() {
+    for boot in [
+        "el.innerHTML = x;\n",
+        "el.outerHTML = '<b></b>';\n",
+        "frame.srcdoc = x;\n",
+        "el['innerHTML'] = x;\n",
+        "el.innerHTML += x;\n",
+        "el.insertAdjacentHTML('beforeend', x);\n",
+        "document.write(x);\n",
+        "document.writeln(x);\n",
+    ] {
+        assert!(hold_cause(boot).is_some(), "{boot}");
+    }
+    for boot in [
+        "const html = el.innerHTML;\n",
+        "el.textContent = x;\n",
+        "el.append(x);\n",
+        "el.setAttribute('class', x);\n",
+    ] {
+        assert!(hold_cause(boot).is_none(), "{boot}");
     }
 }

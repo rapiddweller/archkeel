@@ -1,10 +1,10 @@
 import { api, draftStory, type Page } from "./studio-api.js";
-import { breakPath, button, cards, details, element, get, notice, showError, viewport } from "./studio-dom.js";
+import { breakPath, button, cards, details, element, get, notice, showError, svgElement, viewport } from "./studio-dom.js";
 import { state, known } from "./studio-state.js";
 import { drawArrows, label, selectionHeading, showEvidence, showSource } from "./explorer.js";
 import { setMapControls, setStoryLink } from "./explorer-map.js";
 import { showStories, showStory } from "./explorer-story-loading.js";
-import { paintStoryExternal, paintStoryRoutes, storyDirection, storyExternalRail, svgStoryNode } from "./explorer-story-routes.js";
+import { paintStoryExternal, paintStoryRoutes, storyDirection, storyExternalRail } from "./explorer-story-routes.js";
 import type { CheckedStory, StoryDisplayStep, StoryHop, StorySite } from "./explorer-story-types.js";
 import type { StudioEdge } from "./studio-model.js";
 
@@ -110,7 +110,7 @@ function paintStory() {
   const externalRail = storyExternalRail(steps);
   if (externalRail) stage.append(externalRail);
   board.append(stage);
-  svgStoryNode("svg", { class: "story-routes", "aria-hidden": "true" }, timeline);
+  svgElement("svg", { class: "story-routes", "aria-hidden": "true" }, timeline);
 
   let currentChapter: string | undefined;
   const chapters = new Map((storyView.saved?.chapters ?? []).map(({id, title}) => [id, title]));

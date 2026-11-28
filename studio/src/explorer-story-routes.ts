@@ -1,19 +1,10 @@
-import { cards, element } from "./studio-dom.js";
+import { cards, element, svgElement } from "./studio-dom.js";
 import { state } from "./studio-state.js";
 import { proofMarks, reducedStoryMotion, storyStep, storySystemIcon, storyView } from "./explorer-story.js";
 import type { StoryDisplayStep, StoryExternal } from "./explorer-story-types.js";
 
 const transitions: Partial<Record<string, string>> = { return: "return", process_request: "request", process_response: "response" };
 const directions: Partial<Record<string, string>> = { reads: "Reads · static", writes: "Writes · static", reads_writes: "Reads and writes · static" };
-
-export function svgStoryNode<K extends keyof SVGElementTagNameMap>(
-  name: K, attributes: Record<string, string | number>, parent: Element,
-): SVGElementTagNameMap[K] {
-  const node = document.createElementNS("http://www.w3.org/2000/svg", name);
-  for (const [key, value] of Object.entries(attributes)) node.setAttribute(key, String(value));
-  parent.append(node);
-  return node;
-}
 
 export function paintStoryRoutes() {
   const routes = cards.querySelector(".story-routes");
@@ -45,19 +36,19 @@ export function paintStoryRoutes() {
       ? `M${x} ${previous.bottom} V${endY}`
       : `M${x} ${previous.bottom} V${mid - 10} Q${x} ${mid} ${x + direction * 10} ${mid} H${endX}`;
     const current = index === state.storyIndex + Number(!storyView.saved);
-    const line = svgStoryNode("g", {
+    const line = svgElement("g", {
       class: (proofMarks[status] ? status : "unknown") + (current ? " now" : ""),
     }, routes);
-    svgStoryNode("path", { d }, line);
-    svgStoryNode("circle", { cx: endX, cy: endY, r: 3.5 }, line);
+    svgElement("path", { d }, line);
+    svgElement("circle", { cx: endX, cy: endY, r: 3.5 }, line);
     const transition = step.transition && transitions[step.transition];
     if (transition) {
-      svgStoryNode("text", { x: (x + endX) / 2, y: direction === 0 ? (previous.bottom + endY) / 2 : mid - 4,
+      svgElement("text", { x: (x + endX) / 2, y: direction === 0 ? (previous.bottom + endY) / 2 : mid - 4,
         "text-anchor": "middle", class: "story-route-label" }, line).textContent = transition;
     }
     if (current && !reducedStoryMotion()) {
-      const marker = svgStoryNode("circle", { r: 5, class: "story-moving-marker" }, line);
-      svgStoryNode("animateMotion", { path: d, dur: "1.3s", fill: "freeze" }, marker);
+      const marker = svgElement("circle", { r: 5, class: "story-moving-marker" }, line);
+      svgElement("animateMotion", { path: d, dur: "1.3s", fill: "freeze" }, marker);
     }
   });
   paintStoryExternal(true);
@@ -85,20 +76,20 @@ export function paintStoryExternal(animate = false) {
   const middle = (x1 + x2) / 2;
   const reverse = target.direction === "reads" && target.direction_evidence?.length;
   const d = reverse ? `M${x2} ${y2} H${middle} V${y1} H${x1}` : `M${x1} ${y1} H${middle} V${y2} H${x2}`;
-  const svg = svgStoryNode("svg", { class: "story-external-routes", "aria-hidden": "true" }, stage);
+  const svg = svgElement("svg", { class: "story-external-routes", "aria-hidden": "true" }, stage);
   const verifiedDirection = storyDirection(target) !== "Direction unknown";
-  const group = svgStoryNode("g", { class: target.binding === "unknown" || !verifiedDirection ? "unknown" : "observed" }, svg);
-  svgStoryNode("path", { d }, group);
-  svgStoryNode("circle", { cx: reverse ? x1 : x2, cy: reverse ? y1 : y2, r: 3.5 }, group);
-  svgStoryNode("text", { x: middle + 4, y: (y1 + y2) / 2, class: "story-external-label" }, group)
+  const group = svgElement("g", { class: target.binding === "unknown" || !verifiedDirection ? "unknown" : "observed" }, svg);
+  svgElement("path", { d }, group);
+  svgElement("circle", { cx: reverse ? x1 : x2, cy: reverse ? y1 : y2, r: 3.5 }, group);
+  svgElement("text", { x: middle + 4, y: (y1 + y2) / 2, class: "story-external-label" }, group)
     .textContent = storyDirection(target);
   if (animate && verifiedDirection && !reducedStoryMotion()) {
-    const marker = svgStoryNode("circle", { r: 5, class: "story-moving-marker" }, group);
-    svgStoryNode("animateMotion", { path: d, dur: "1.3s", fill: "freeze" }, marker);
+    const marker = svgElement("circle", { r: 5, class: "story-moving-marker" }, group);
+    svgElement("animateMotion", { path: d, dur: "1.3s", fill: "freeze" }, marker);
     if (target.direction === "reads_writes") {
-      const reverseMarker = svgStoryNode("circle", { r: 5, class: "story-moving-marker" }, group);
+      const reverseMarker = svgElement("circle", { r: 5, class: "story-moving-marker" }, group);
       const reversePath = `M${x2} ${y2} H${middle} V${y1} H${x1}`;
-      svgStoryNode("animateMotion", { path: reversePath, dur: "1.3s", fill: "freeze" }, reverseMarker);
+      svgElement("animateMotion", { path: reversePath, dur: "1.3s", fill: "freeze" }, reverseMarker);
     }
   }
 }

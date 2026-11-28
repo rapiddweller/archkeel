@@ -360,6 +360,9 @@ fn walk(node: Node<'_>, data: &[u8], rel: &str, out: &mut References) {
             }
         }
         "call_expression" => call(node, data, rel, line, out),
+        "assignment_expression" | "augmented_assignment_expression" => {
+            markup_assignment(node, data, rel, line, out);
+        }
         "new_expression" => {
             let named = node
                 .child_by_field_name("constructor")
@@ -418,6 +421,32 @@ fn call(node: Node<'_>, data: &[u8], rel: &str, line: usize, out: &mut Reference
     }
 }
 
+/// A write to `innerHTML`, `outerHTML` or `srcdoc` makes markup that can name a document or a
+/// script: it holds the run (AD-1460). A read of the property holds nothing.
+fn markup_assignment(node: Node<'_>, data: &[u8], rel: &str, line: usize, out: &mut References) {
+    let Some(left) = node.child_by_field_name("left") else {
+        return;
+    };
+    let property = match left.kind() {
+        "member_expression" => left
+            .child_by_field_name("property")
+            .and_then(|name| data.get(name.byte_range()))
+            .map(|name| String::from_utf8_lossy(name).into_owned()),
+        "subscript_expression" => left
+            .child_by_field_name("index")
+            .and_then(|key| literal(key, data)),
+        _ => None,
+    };
+    if property.is_some_and(|name| matches!(name.as_str(), "innerHTML" | "outerHTML" | "srcdoc")) {
+        note(
+            out,
+            rel,
+            line,
+            "a markup write (innerHTML, outerHTML or srcdoc)",
+        );
+    }
+}
+
 /// A call `object.name(…)` that loads code or makes a script: `createElement("script")`,
 /// `serviceWorker.register("…")` and `document.write`.
 fn member_call(
@@ -435,10 +464,13 @@ fn member_call(
             let tag = arguments
                 .named_child(usize::from(name == "createElementNS"))
                 .and_then(|first| literal(first, data));
-            // A tag that is no literal is not examined (AD-1460, "Not done"): a helper such as
-            // `element(tag)` is the plain form of a page, and the scan cannot bound its callers.
-            if tag.is_some_and(|tag| tag.eq_ignore_ascii_case("script")) {
-                note(out, rel, line, "a script element that code creates");
+            // A tag that loads something, or that the reader cannot read, holds the run.
+            match tag.as_deref().map(str::to_ascii_lowercase).as_deref() {
+                Some("script") => note(out, rel, line, "a script element that code creates"),
+                Some("iframe" | "frame" | "object" | "embed") | None => {
+                    note(out, rel, line, "a loading element that code can create");
+                }
+                Some(_) => {}
             }
         }
         "register" if text.ends_with("serviceWorker.register") => {
@@ -464,6 +496,7 @@ fn member_call(
         "write" | "writeln" if text.trim() == format!("document.{name}") => {
             note(out, rel, line, "a document.write that can load a script");
         }
+        "insertAdjacentHTML" => note(out, rel, line, "a markup write (insertAdjacentHTML)"),
         _ => {}
     }
 }
