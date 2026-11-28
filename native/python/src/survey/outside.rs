@@ -128,7 +128,7 @@ pub(super) fn gaps(withheld: &[Withheld]) -> Vec<Record<GapFact>> {
 /// The names of the entries beside a file: its directory and the repository root, each name cut at
 /// its first dot (`csv.py`, `csv.pyc` and `csv.cpython-312.so` are all `csv`). The script directory
 /// and the working directory come first on `sys.path`, so such a name can shadow a module
-/// (AD-1211, AD-1540).
+/// (AD-1211, AD-1610).
 fn beside(snapshot: &mut Snapshot, rel: &str) -> HashSet<String> {
     let directory = rel.rsplit_once('/').map_or("", |(directory, _)| directory);
     [directory, "."]

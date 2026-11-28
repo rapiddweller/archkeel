@@ -1,4 +1,4 @@
-# AD-1540: Typed reads of the import machinery with a proven receiver
+# AD-1610: Typed reads of the import machinery with a proven receiver
 
 Status: accepted. Issues #2231 and #2087 (DATAMIMIC CE, release blocker). Refines AD-574 for the
 statement gap, and AD-1211 for the closed grammar. The hold of an outside file stays AD-1211.
@@ -63,18 +63,21 @@ object to a function, and no CE script needs it. Iterating `sys.modules` is not 
 
 ## Measured
 
-CE copy `e1000a6e`, core of main against this change:
+CE ZERO frame of lane F (CE `development` with `CE-ZERO.patch` and the declarations; core of main
+against this change; `designs/lane-f/2088-measure-zero-frame.md`):
 
 | | main | this change |
 |---|---|---|
-| `dynamic_import` gaps | 71 | 65 |
-| left: `importlib` | 6 | 3 (`from importlib import metadata` twice, `find_spec(name)`) |
-| outside gaps (the script is unchanged) | 10 | 10 |
-| rules PASS / UNKNOWN / FAIL | 176 / 99 / 1 | 176 / 99 / 1 |
+| `dynamic_import` gaps | 66 | 55 |
+| `importlib` sites | `importlib.metadata` in `app`, `build`, `determinism`, `project_runner`, `use_cases`; `importlib.resources.files` and `Traversable` in `resources.api`; `importlib.util` in `mcp.cli` | `importlib.util` in `mcp.cli` (a computed `find_spec(name)`: correct) |
+| rules PASS / UNKNOWN | 255 / 21 | 255 / 21 |
+| `RESOURCES-API-TYPES` first cause | `demo_names`: no record (a hazard module) | `demo_names:return`: `external_type collections.abc.Iterator`, the open sites of the standard library premise (#2239) |
+| `AUTHORING-API-TYPES` first cause | `AuthoringApplication`: no record for the entry (a hazard module) | `AuthoringApplication`: `member_no_record`, a class with an imported base (class rules, #2088) |
 
-The rule counts do not move: other causes hold the same rules (13 open sites, the script, the
-`reexport_ambiguity` gaps). With the script patch of lane A (`CE-ZERO.patch`: no `importlib` in the
-script) the outside gaps fall from 10 to 0 on both cores and the rules stay 176 / 99 / 1.
+The two rules do not flip yet: the hazard cause is gone, and the next cause of each is another work item.
+The survey drops the statement before it decides which modules are hazard modules (symbol records exist
+again for `resources.api` and `application.app`). On CE `e1000a6e` without the patch the outside script
+still holds 10 gaps; with the script of lane A (no `importlib`) they are 0 on both cores.
 
 ## Can it enable a PASS? Yes
 

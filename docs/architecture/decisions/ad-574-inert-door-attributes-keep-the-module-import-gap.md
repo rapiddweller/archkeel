@@ -33,7 +33,7 @@ module and that `pickle.loads` can import a module.
 This decision does not prove that an arbitrary replacement for `pickle` is safe.
 Do not remove the import gap without a separate proof of the module binding.
 
-## Amended by AD-1540
+## Amended by AD-1610
 
 The import statement of a typed read (`find_spec("name")`, `files("pkg")`, `importlib.metadata`) is no
 site when no other module of the scan takes the binding. The statement of every other name keeps its gap.

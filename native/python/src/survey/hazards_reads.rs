@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! Typed reads of the import machinery with a proven receiver (#2231, #2087, AD-1540).
+//! Typed reads of the import machinery with a proven receiver (#2231, #2087, AD-1610).
 //!
 //! Three calls of `importlib` read and import nothing that an edge or a gap misses, when the
 //! callee is proven the standard function and the argument is a text written in the source:
@@ -15,7 +15,7 @@
 //!   the inert names of `hazards_names.rs`.
 //!
 //! These forms apply to the files of the scan. A file outside the scan holds nothing only inside the
-//! closed grammar of `outside_grammar.rs` (AD-1211), which has its own typed reads (AD-1540).
+//! closed grammar of `outside_grammar.rs` (AD-1211), which has its own typed reads (AD-1610).
 //!
 //! The callee is proven when each import binding of its root name gives the same qualified origin
 //! and the module binds the name nowhere else. Anything else is no typed read.
@@ -181,7 +181,7 @@ const BOUND: [&str; 3] = [
     "importlib.metadata",
 ];
 
-/// Mark the import statements that a typed read makes redundant (AD-1540). `import importlib.sub`
+/// Mark the import statements that a typed read makes redundant (AD-1610). `import importlib.sub`
 /// binds `importlib`, and each use of the name is read; a `from importlib.resources import files`
 /// (or `find_spec`, or the module `importlib.metadata`) binds a name whose other uses are each a
 /// site of the same name, so a name with no other site has only typed reads. Such a statement is

@@ -188,6 +188,7 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
     imports.sort_by(|a, b| a.id.as_str().cmp(b.id.as_str()));
     let scan = pathscope::Scan::new(modules, &imports, roots, namespace);
     let (mut hazards, listings) = pathscope::settle(hazards, &scan, &mut snapshot);
+    hazards.retain(|(i, site)| !hazards_split::dropped(site, &modules[*i].name, modules, &imports));
     let stdlib: HashSet<&str> = interpreter
         .stdlib_module_names
         .iter()
@@ -267,7 +268,6 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
         &collected.ambiguous,
     );
     let mut sites = resolved.gaps;
-    hazards.retain(|(i, site)| !hazards_split::dropped(site, &modules[*i].name, modules, &imports));
     for (index, site) in hazards {
         let module = &modules[index];
         let id = module.evidence(&mut evidence, &site.range);

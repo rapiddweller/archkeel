@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! The shadow rule of the typed reads of an outside script (AD-1211, AD-1540): nothing beside the
+//! The shadow rule of the typed reads of an outside script (AD-1211, AD-1610): nothing beside the
 //! script can run in place of a module that its imports or its reads run.
 
 use std::collections::HashSet;

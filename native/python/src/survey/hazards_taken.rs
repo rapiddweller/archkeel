@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! Whether another module of the scan takes a name that a module binds (AD-1540).
+//! Whether another module of the scan takes a name that a module binds (AD-1610).
 //!
 //! The import statement of a typed read (`hazards_reads.rs`) is no site when no other module takes
 //! the binding: a module that takes `importlib`, `files` or `find_spec` from it reads the name as a
@@ -160,7 +160,7 @@ fn taken(
     let from_import = all.iter().any(|data| {
         let symbol = data.symbol.as_deref();
         data.source_module.as_str() != home
-            && (symbol == Some(binding)
+            && ((symbol == Some(binding) && data.target_module.as_str() == home)
                 || (symbol == Some("*") && reach.contains(data.target_module.as_str())))
     });
     from_import
@@ -179,7 +179,7 @@ fn taken(
             })
 }
 
-/// True when `site` is the statement of a typed read that no other module takes (AD-1540).
+/// True when `site` is the statement of a typed read that no other module takes (AD-1610).
 pub(in crate::survey) fn dropped(
     site: &Site,
     home: &str,

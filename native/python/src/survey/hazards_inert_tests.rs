@@ -120,7 +120,7 @@ fn direct_metadata_version_reads_keep_the_import_gap() {
 
 #[test]
 fn imported_inert_attribute_keeps_its_import_gap() {
-    // AD-1540: `Traversable` is a class that only types a resource; it is no site.
+    // AD-1610: `Traversable` is a class that only types a resource; it is no site.
     for source in [
         "from importlib.abc import Traversable\ndef f() -> Traversable: pass\n",
         "from importlib.abc import Traversable as T\ndef f() -> T: pass\n",

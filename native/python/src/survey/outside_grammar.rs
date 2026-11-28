@@ -178,7 +178,7 @@ pub(super) fn api_calls(module: &Module, names: &HashSet<String>) -> Vec<ApiCall
 /// `csv`, a sibling `csv.py` runs instead) can run code of the repository (Codex #2144).
 const IMPORTS: [&str; 1] = ["sys"];
 
-/// The submodules of `importlib` that the typed reads need (AD-1540). An import of one is in the
+/// The submodules of `importlib` that the typed reads need (AD-1610). An import of one is in the
 /// grammar only when nothing beside the script can shadow a module that the import runs
 /// (`shadow_free`).
 const TYPED_IMPORTS: [&str; 3] = [
@@ -300,7 +300,7 @@ impl Grammar {
     }
 
     /// `importlib.metadata.version("text")`: the metadata of a distribution is a text, and no module
-    /// is imported (AD-1540).
+    /// is imported (AD-1610).
     fn metadata_version(&self, call: &ExprCall) -> bool {
         chain(&call.func).as_deref() == Some("importlib.metadata.version")
             && self.typed.contains("importlib.metadata")

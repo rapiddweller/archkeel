@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! The typed reads of `hazards_reads.rs` (#2231, AD-1540): the sites of a file of the scan. Each
+//! The typed reads of `hazards_reads.rs` (#2231, AD-1610): the sites of a file of the scan. Each
 //! counter-example keeps its site; a file outside the scan keeps every site (AD-1211).
 
 use std::collections::HashSet;

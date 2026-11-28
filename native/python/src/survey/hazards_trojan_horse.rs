@@ -25,7 +25,7 @@ pub(in crate::survey) struct Site {
     pub scope: String,
     pub binding: Option<String>,
     /// The import statement of a typed read (`hazards_reads.rs`): no site when no other module
-    /// takes its binding (AD-1540).
+    /// takes its binding (AD-1610).
     pub typed: bool,
 }
 

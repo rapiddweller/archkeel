@@ -1,7 +1,7 @@
 # Archkeel
 # Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 # SPDX-License-Identifier: MIT
-"""#2231, #2087, AD-1540: typed reads of the import machinery with a proven receiver.
+"""#2231, #2087, AD-1610: typed reads of the import machinery with a proven receiver.
 
 In the scan, `find_spec("name")` with an undotted name, `files("a.b")` (an import edge) and the
 read of `version` or `Traversable` give no gap. Outside the scan, a script holds nothing only
@@ -184,7 +184,7 @@ def scan_status(release_core: Path, root: Path, source: str) -> dict[str, str]:
 
 
 # A module that takes the binding of another module reads it as a plain name: the statement of the
-# typed read stays a site then, with the gap of the name (AD-574, AD-1540).
+# typed read stays a site then, with the gap of the name (AD-574, AD-1610).
 A_FILES = src("from importlib.resources import files", "from importlib.util import find_spec")
 A_META = src("import importlib.metadata")
 TAKEN = {

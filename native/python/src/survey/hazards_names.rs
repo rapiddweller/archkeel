@@ -16,7 +16,7 @@ pub(in crate::survey) const LITERAL: &str = "literal_import";
 const INERT: [&str; 4] = [
     "importlib.metadata.version",
     "importlib.metadata.PackageNotFoundError",
-    // A class that only types a resource: it imports nothing (#2231, AD-1540).
+    // A class that only types a resource: it imports nothing (#2231, AD-1610).
     "importlib.abc.Traversable",
     "importlib.resources.abc.Traversable",
 ];

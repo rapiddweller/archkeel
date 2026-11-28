@@ -243,7 +243,7 @@ def test_a_script_in_the_closed_grammar_holds_nothing(
 
 # One form outside the grammar keeps the hold of the whole file, with the reads beside it. The
 # import of `importlib.metadata` is a site of AD-770 that names `app.service` through the texts.
-# A plain import of `importlib.metadata` alone is in the grammar since AD-1540 (see
+# A plain import of `importlib.metadata` alone is in the grammar since AD-1610 (see
 # `test_cli_python_typed_reads.py`).
 BASE = "import importlib.metadata\n" + CLOSED["reads"].replace('"app"', '"app.service"')
 OUTSIDE = {
