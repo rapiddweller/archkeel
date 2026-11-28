@@ -99,8 +99,9 @@ absence, and a module with such a form holds only the rules that judge it. A bui
 and not followed. `string_literal_compare` and `any_annotation` stay UNKNOWN for the run.
 A construct callable that crosses scanned modules is followed along plain imports and re-exports, also renamed
 and over several hops. It is not followed through a re-assignment in an intermediate module (`from helper import c`;
-`alias = c`; `from middle import alias` in a third module): a cast rule on the third module reads PASS (#1537, owner
-plausibility rule P3).
+`alias = c`; `from middle import alias` in a third module), and not when the origin takes the callable by a star
+import (`from typing import *` in `helper`, `from helper import cast as c` in the page): a cast rule on the page reads
+PASS (#1537, owner plausibility rule P3).
 For `type_ignore`, a single-line call with a plain or dotted name, assignment to one name,
 annotated name, or return with a value can carry an exact trailing comment. Other unread type comments
 keep the rule UNKNOWN (AD-780, AD-868, AD-872, AD-908, AD-942, AD-990, AD-997). `interface_boundary` and symbol-level
