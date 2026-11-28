@@ -33,6 +33,25 @@ folder name can hide a file that ships.
 The collection request carries `resolver.browser` (`entry`, `assets`) only when it is stated, like `bundler`. The frame
 schema is regenerated.
 
+## The closure drops nothing (Codex, rounds 1 and 2)
+
+Three review rounds found the same class: a way to load a file that the closure did not see, so that a writer fell out of
+the guard. The class has three rules, and each form that the review found is a test of one of them.
+
+1. **A file has the kind of its loading context, not of its name.** `<script src>`, `import`, a worker and a worklet load
+   a script: it is read as code whatever its suffix says (`/boot.JS`, `/boot.txt`, `/boot`). `<iframe>`, `<frame>`,
+   `<embed>` and `<object>` load a document: an HTML page is read, a picture holds no code, any other document (an SVG, an
+   unknown kind) holds every global.
+2. **A value is read as the browser reads it.** The character references of an attribute are decoded first (numeric ones and
+   the named ones that spell an address or a type; a named reference that is not in the table holds the run). The `type` is
+   its MIME essence. The address loses the white space and tab and newline around and inside it, `\` is `/`, and `%41` is
+   `A`. `rel` is a list of tokens.
+3. **A visit is keyed by the file, the URL and the kind.** A relative path means what the URL of its file says, so one file
+   that is served at two URLs is read at both.
+
+A reference or a value that none of these rules can read holds every global and says which. Not covered, as a documented
+limit: a JSON or CSS module that a bundler loads is read as a script and holds the run when it does not parse.
+
 ## Rejected
 
 - A key that lists the files of the page: a second source of truth for what the page loads.

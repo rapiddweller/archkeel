@@ -23,7 +23,7 @@ use tree_sitter::Node;
 
 use crate::script_outside_forms::{writes_of, Found};
 use crate::source::Span;
-use crate::source_input::{classify_file, installed_directory, skipped_directory};
+use crate::source_input::{classify_file, installed_directory, skipped_directory, SourceKind};
 use crate::syntax::Parsers;
 use crate::test_sources::is_test_source;
 
@@ -97,16 +97,18 @@ pub(crate) fn read(
     browser: Option<&BrowserSettings>,
 ) -> Outside {
     let mut found = Outside::default();
+    let mut scripts = std::collections::BTreeSet::new();
     let mut files = match browser {
         // AD-1420: the files that the entry page loads are the browser code of the part.
         Some(browser) => {
             let loaded = crate::browser_entry::closure(snapshot, parsers, browser);
             found.incomplete = loaded.incomplete;
+            scripts = loaded.scripts;
             let inside = |path: &str| roots.iter().any(|root| within(root, path));
             loaded
                 .files
                 .into_iter()
-                .filter(|rel| !inside(rel) && outside_source(rel))
+                .filter(|rel| !inside(rel))
                 .collect()
         }
         None => outside_files(snapshot, roots),
@@ -127,12 +129,20 @@ pub(crate) fn read(
             Vec::push(&mut found.generated, rel);
             continue;
         }
-        let page = classify_file(&rel).is_none();
+        // A file that a script context loads is code, whatever its name says (AD-1420).
+        let loaded_script = scripts.contains(&rel);
+        let page = !loaded_script && classify_file(&rel).is_none();
         let preload = preloads.contains(&rel);
-        for (typescript, module, program) in programs(&rel, &data) {
+        let code_name = classify_file(&rel).is_some_and(|suffix| {
+            matches!(
+                suffix.source_kind(),
+                Some(SourceKind::JavaScript | SourceKind::TypeScript)
+            )
+        });
+        for (typescript, module, program) in programs(&rel, &data, loaded_script && !code_name) {
             // Node loads preloads as modules, not classic scripts.
             let module = module || preload;
-            let named = if page {
+            let named = if page || (loaded_script && !code_name) {
                 format!("{rel}.js")
             } else if preload {
                 format!("{rel}.cjs")
@@ -292,7 +302,10 @@ fn outside_source(rel: &str) -> bool {
 /// its element (`type="module"`), and the bytes. A code file is one program; a page gives one
 /// program for each inline script, each with the other bytes blanked so that the lines stay the
 /// lines of the page.
-fn programs(rel: &str, data: &[u8]) -> Vec<(bool, bool, Vec<u8>)> {
+fn programs(rel: &str, data: &[u8], as_script: bool) -> Vec<(bool, bool, Vec<u8>)> {
+    if as_script {
+        return vec![(false, false, data.to_vec())];
+    }
     match classify_file(rel) {
         Some(suffix) => vec![(suffix.parser_typescript(), false, data.to_vec())],
         None => crate::script_outside_page::inline_scripts(data)

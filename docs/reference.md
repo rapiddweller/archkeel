@@ -142,7 +142,8 @@ timeout still exits without a complete observation.
 the HTML page that the part ships to a browser. The core derives the browser scope from the scripts that the page loads
 (`<script src>`, `<link rel="modulepreload">`, then `import`, `export … from`, `import("…")`, `importScripts` and
 `new Worker` with a literal path, transitively). Only these files, outside the scan roots, can replace a global for the
-part; a fixture, a tool or a second page that no entry loads cannot, and a file that the entry loads stays in. Without
+part; a fixture, a tool or a second page that no entry loads cannot, and a file that the entry loads stays in. A file that a script context loads is code whatever its name says; a document that is not a page holds the run.
+Without
 `browser_entry`, every script of the repository outside the scan roots counts, and so does every Node preload.
 `browser_assets = ["web", "lib"]` names the folders that serve a path that starts with `/`, in order (default: the folder
 of the page); a relative path is resolved against the URL of the file that names it. A missing entry or folder refuses the

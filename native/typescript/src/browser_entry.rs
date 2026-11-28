@@ -18,7 +18,7 @@
 //! A reference that cannot be followed does not narrow the scope: it is the cause of the run
 //! (`Closure::incomplete`), and then no global has a native proof.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashSet};
 
 use archkeel_facts::request::BrowserSettings;
 use archkeel_snapshot::paths::{dirname, join};
@@ -34,39 +34,71 @@ const BUDGET: usize = 2_000;
 /// The files that the entry loads, and why the list may be short.
 #[derive(Default)]
 pub(crate) struct Closure {
-    /// The repository paths of the entry and of each file that it loads, sorted.
+    /// The repository paths of the pages and scripts that the entry loads, sorted.
     pub files: BTreeSet<String>,
+    /// The files that a script context loads (`<script src>`, `import`, a worker). The loading
+    /// context decides that a file is code, not its name: `/boot.JS` and `/boot.txt` are scripts.
+    pub scripts: BTreeSet<String>,
     /// The first reference that the closure could not follow.
     pub incomplete: Option<String>,
 }
 
-/// One file of the closure with the URL that a browser requests it by.
+/// What a loading context makes of a file.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub(crate) enum Kind {
+    /// A document: the entry, `<iframe>`, `<frame>`, `<embed>`, `<object>`.
+    Page,
+    /// A script, a module, a worker or a worklet.
+    Script,
+}
+
+/// One file of the closure with the URL that a browser requests it by, and how it is loaded.
 struct Loaded {
     rel: String,
     url: String,
+    kind: Kind,
 }
 
-/// The files that `browser.entry` loads.
+/// The files that `browser.entry` loads. The closure drops nothing: a file has the kind of its
+/// loading context, a reference that cannot be followed holds the run, and a visit is keyed by
+/// the file and the URL, because a relative path means what the URL of its file says.
 pub(crate) fn closure(
     snapshot: &mut Snapshot,
     parsers: &mut Parsers,
     browser: &BrowserSettings,
 ) -> Closure {
     let mut found = Closure::default();
-    let entry = join(".", &browser.entry);
+    let mut visited: HashSet<(String, String, Kind)> = HashSet::new();
     let mut pending = vec![Loaded {
-        rel: entry,
+        rel: join(".", &browser.entry),
         url: "/".to_owned(),
+        kind: Kind::Page,
     }];
     while let Some(file) = pending.pop() {
-        if !found.files.insert(file.rel.clone()) {
+        if !visited.insert((file.rel.clone(), file.url.clone(), file.kind)) {
             continue;
         }
-        if found.files.len() > BUDGET {
+        if visited.len() > BUDGET {
             found
                 .incomplete
                 .get_or_insert_with(|| format!("the browser entry loads more than {BUDGET} files"));
             break;
+        }
+        if file.kind == Kind::Page {
+            match page_kind(&file.rel) {
+                PageKind::Html => {}
+                PageKind::Media => continue,
+                PageKind::Other => {
+                    found.incomplete.get_or_insert_with(|| {
+                        format!("the page {} is a document that is not read", file.rel)
+                    });
+                    continue;
+                }
+            }
+        }
+        found.files.insert(file.rel.clone());
+        if file.kind == Kind::Script {
+            found.scripts.insert(file.rel.clone());
         }
         let Some(data) = snapshot.read(&file.rel) else {
             found.incomplete.get_or_insert_with(|| {
@@ -77,10 +109,10 @@ pub(crate) fn closure(
             });
             continue;
         };
-        let references = references_of(parsers, &file.rel, &data);
+        let references = references_of(parsers, &file, &data);
         found.incomplete = found.incomplete.take().or(references.incomplete);
-        for reference in references.found {
-            match resolve(snapshot, browser, &file.url, &reference) {
+        for (reference, kind) in references.found {
+            match resolve(snapshot, browser, &file.url, &reference, kind) {
                 Resolved::File(next) => pending.push(next),
                 Resolved::Remote => {}
                 Resolved::Missing(cause) => {
@@ -92,6 +124,25 @@ pub(crate) fn closure(
         }
     }
     found
+}
+
+/// What a document file is: a page to read, a medium that holds no code, or a kind that is not read.
+enum PageKind {
+    Html,
+    Media,
+    Other,
+}
+
+fn page_kind(rel: &str) -> PageKind {
+    let lower = rel.to_ascii_lowercase();
+    let extension = lower
+        .rsplit_once('.')
+        .map_or("", |(_, extension)| extension);
+    match extension {
+        "html" | "htm" | "xhtml" => PageKind::Html,
+        "png" | "jpg" | "jpeg" | "gif" | "webp" | "avif" | "ico" | "bmp" => PageKind::Media,
+        _ => PageKind::Other,
+    }
 }
 
 /// What a reference of a loaded file is.
@@ -109,8 +160,20 @@ fn resolve(
     browser: &BrowserSettings,
     base_url: &str,
     reference: &str,
+    kind: Kind,
 ) -> Resolved {
-    let reference = reference.split(['?', '#']).next().unwrap_or_default();
+    // A browser strips the white space around an address and reads `\` as `/`.
+    let cleaned: String = reference
+        .trim()
+        .chars()
+        .filter(|c| !matches!(c, '\t' | '\n' | '\r'))
+        .map(|c| if c == '\\' { '/' } else { c })
+        .collect();
+    let reference = cleaned.split(['?', '#']).next().unwrap_or_default();
+    let Some(reference) = percent_decoded(reference) else {
+        return Resolved::Missing("an address with a percent escape that is no text");
+    };
+    let reference = reference.as_str();
     if reference.is_empty() {
         return Resolved::Missing("empty");
     }
@@ -133,36 +196,64 @@ fn resolve(
     for folder in &browser.assets {
         let rel = join(folder, served);
         if snapshot.is_file(&rel) {
-            return Resolved::File(Loaded { rel, url });
+            return Resolved::File(Loaded { rel, url, kind });
         }
     }
     Resolved::Missing("in no assets folder")
 }
 
-/// The references of one loaded file, and the first one that has no literal path.
+/// `%41` is `A`: the path that a server looks up. `None` when the escapes are not UTF-8 text.
+fn percent_decoded(text: &str) -> Option<String> {
+    let bytes = text.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut at = 0;
+    while let Some(&byte) = bytes.get(at) {
+        if byte == b'%' {
+            let pair = text.get(at + 1..at + 3)?;
+            out.push(u8::from_str_radix(pair, 16).ok()?);
+            at += 3;
+        } else {
+            out.push(byte);
+            at += 1;
+        }
+    }
+    String::from_utf8(out).ok()
+}
+
+/// The references of one loaded file, each with the kind of file that its context loads, and the
+/// first one that has no literal path.
 struct References {
-    found: Vec<String>,
+    found: Vec<(String, Kind)>,
     incomplete: Option<String>,
 }
 
-fn references_of(parsers: &mut Parsers, rel: &str, data: &[u8]) -> References {
-    let lower = rel.to_ascii_lowercase();
-    if lower.ends_with(".html") || lower.ends_with(".htm") {
+impl References {
+    fn script(&mut self, path: String) {
+        self.found.push((path, Kind::Script));
+    }
+
+    fn page(&mut self, path: Option<String>) {
+        self.found.extend(path.map(|path| (path, Kind::Page)));
+    }
+}
+
+fn references_of(parsers: &mut Parsers, file: &Loaded, data: &[u8]) -> References {
+    let rel = file.rel.as_str();
+    if file.kind == Kind::Page {
         return page_references(parsers, rel, data);
     }
-    let Some(suffix) = classify_file(rel) else {
-        return nothing();
-    };
-    if !matches!(
-        suffix.source_kind(),
-        Some(
-            crate::source_input::SourceKind::JavaScript
-                | crate::source_input::SourceKind::TypeScript
+    // A script context makes the file code, whatever its name says.
+    let code_suffix = classify_file(rel).filter(|suffix| {
+        matches!(
+            suffix.source_kind(),
+            Some(
+                crate::source_input::SourceKind::JavaScript
+                    | crate::source_input::SourceKind::TypeScript
+            )
         )
-    ) {
-        return nothing();
-    }
-    let Some((tree, _)) = parsers.parse(suffix.parser_typescript(), data) else {
+    });
+    let typescript = code_suffix.is_some_and(|suffix| suffix.parser_typescript());
+    let Some((tree, _)) = parsers.parse(typescript, data) else {
         return References {
             found: Vec::new(),
             incomplete: Some(format!("the browser file {rel} cannot be parsed")),
@@ -229,7 +320,7 @@ fn walk(node: Node<'_>, data: &[u8], rel: &str, out: &mut References) {
         "import_statement" | "export_statement" => {
             if let Some(source) = node.child_by_field_name("source") {
                 match literal(source, data) {
-                    Some(text) => out.found.push(text),
+                    Some(text) => out.script(text),
                     None => note(out, rel, line, "a module path that is no literal"),
                 }
             }
@@ -244,7 +335,7 @@ fn walk(node: Node<'_>, data: &[u8], rel: &str, out: &mut References) {
                     .child_by_field_name("arguments")
                     .and_then(|arguments| path_argument(arguments, data))
                 {
-                    Some(text) => out.found.push(text),
+                    Some(text) => out.script(text),
                     None => note(out, rel, line, "a worker path that is no literal"),
                 }
             }
@@ -269,14 +360,14 @@ fn call(node: Node<'_>, data: &[u8], rel: &str, line: usize, out: &mut Reference
             .named_child(0)
             .and_then(|first| literal(first, data))
         {
-            Some(text) => out.found.push(text),
+            Some(text) => out.script(text),
             None => note(out, rel, line, "a dynamic import with no literal path"),
         },
         ("identifier", Some(b"importScripts")) => {
             let mut cursor = arguments.walk();
             for argument in arguments.named_children(&mut cursor) {
                 match literal(argument, data) {
-                    Some(text) => out.found.push(text),
+                    Some(text) => out.script(text),
                     None => note(out, rel, line, "an importScripts path that is no literal"),
                 }
             }
@@ -311,12 +402,12 @@ fn member_call(
         }
         "register" if text.ends_with("serviceWorker.register") => {
             match path_argument(arguments, data) {
-                Some(path) => out.found.push(path),
+                Some(path) => out.script(path),
                 None => note(out, rel, line, "a service worker path that is no literal"),
             }
         }
         "addModule" => match path_argument(arguments, data) {
-            Some(path) => out.found.push(path),
+            Some(path) => out.script(path),
             None => note(out, rel, line, "a worklet module path that is no literal"),
         },
         "write" | "writeln" if text.trim() == format!("document.{name}") => {
@@ -353,24 +444,41 @@ fn page_references(parsers: &mut Parsers, rel: &str, data: &[u8]) -> References 
             .take_while(|c| !c.is_whitespace() && *c != '/')
             .collect::<String>()
             .to_ascii_lowercase();
-        let attributes = attributes(tag.get(name.len()..).unwrap_or_default());
+        let line = text[..open].matches('\n').count().saturating_add(1);
+        let place = format!("{rel}:{line}");
+        // A browser decodes the character references of a value before it reads the value.
+        let mut attributes = attributes(tag.get(name.len()..).unwrap_or_default());
+        for (key, value) in &mut attributes {
+            match decode_references(value) {
+                Some(decoded) => *value = decoded,
+                None => note(
+                    &mut out,
+                    rel,
+                    line,
+                    &format!("a character reference in {key} that the reader does not know"),
+                ),
+            }
+        }
         let attribute = |wanted: &str| {
             attributes
                 .iter()
                 .find(|(key, _)| key == wanted)
                 .map(|(_, value)| value.clone())
         };
-        let line = text[..open].matches('\n').count().saturating_add(1);
-        let place = format!("{rel}:{line}");
         for (key, value) in &attributes {
-            let address = value.trim_start().to_ascii_lowercase();
+            // The address parser removes tab and newline inside the value.
+            let compact: String = value
+                .chars()
+                .filter(|c| !matches!(c, '\t' | '\n' | '\r'))
+                .collect();
+            let address = compact.trim_start_matches(|c: char| c.is_ascii_control() || c == ' ');
             if key.starts_with("on") && !value.trim().is_empty() {
                 code(parsers, &place, value.as_bytes(), &mut out);
-            } else if address.starts_with("javascript:") {
+            } else if address.to_ascii_lowercase().starts_with("javascript:") {
                 code(
                     parsers,
                     &place,
-                    value.trim_start().as_bytes().get(11..).unwrap_or_default(),
+                    address.as_bytes().get(11..).unwrap_or_default(),
                     &mut out,
                 );
             }
@@ -389,7 +497,14 @@ fn page_references(parsers: &mut Parsers, rel: &str, data: &[u8]) -> References 
                     .find(&closing)
                     .map_or(text.len(), |offset| offset + end);
                 at = body_end;
-                let kind = attribute("type").map(|kind| kind.to_ascii_lowercase());
+                // The type is its MIME essence: parameters and case do not count.
+                let kind = attribute("type").map(|kind| {
+                    kind.split(';')
+                        .next()
+                        .unwrap_or_default()
+                        .trim()
+                        .to_ascii_lowercase()
+                });
                 if name == "style" {
                     continue;
                 }
@@ -401,7 +516,7 @@ fn page_references(parsers: &mut Parsers, rel: &str, data: &[u8]) -> References 
                         "an import map that maps names to paths",
                     );
                 } else if let Some(src) = attribute("src") {
-                    out.found.push(src);
+                    out.script(src);
                 } else if runs_as_code(kind.as_deref()) {
                     code(parsers, &place, text[end..body_end].as_bytes(), &mut out);
                 }
@@ -414,18 +529,97 @@ fn page_references(parsers: &mut Parsers, rel: &str, data: &[u8]) -> References 
                     "an iframe whose page is an srcdoc text",
                 );
             }
-            "iframe" | "frame" | "embed" => out.found.extend(attribute("src")),
-            "object" => out.found.extend(attribute("data")),
+            "iframe" | "frame" | "embed" => out.page(attribute("src")),
+            "object" => out.page(attribute("data")),
             "link"
-                if attribute("rel")
-                    .is_some_and(|rel| rel.eq_ignore_ascii_case("modulepreload")) =>
+                if attribute("rel").is_some_and(|rel| {
+                    rel.split_ascii_whitespace()
+                        .any(|token| token.eq_ignore_ascii_case("modulepreload"))
+                }) =>
             {
-                out.found.extend(attribute("href"));
+                out.found
+                    .extend(attribute("href").map(|path| (path, Kind::Script)));
             }
             _ => {}
         }
     }
     out
+}
+
+/// The value of an attribute with its character references decoded: numeric ones, and the named
+/// ones that can spell a script address or type. `None` for a named reference that the reader does
+/// not know, because the browser may read it as any text.
+fn decode_references(value: &str) -> Option<String> {
+    let mut out = String::with_capacity(value.len());
+    let mut rest = value;
+    while let Some(at) = rest.find('&') {
+        out.push_str(&rest[..at]);
+        rest = &rest[at + 1..];
+        if let Some(numeric) = rest.strip_prefix('#') {
+            let (digits, radix) = match numeric.strip_prefix(['x', 'X']) {
+                Some(hex) => (hex, 16),
+                None => (numeric, 10),
+            };
+            let length = digits.chars().take_while(|c| c.is_digit(radix)).count();
+            if length == 0 {
+                out.push_str("&#");
+                rest = numeric;
+                continue;
+            }
+            let code = u32::from_str_radix(&digits[..length], radix).ok();
+            out.push(code.and_then(char::from_u32).unwrap_or('\u{fffd}'));
+            let tail = &digits[length..];
+            rest = tail.strip_prefix(';').unwrap_or(tail);
+            continue;
+        }
+        let length = rest
+            .chars()
+            .take_while(|c| c.is_ascii_alphanumeric())
+            .count();
+        let name = &rest[..length];
+        let after = &rest[length..];
+        let decoded = match name {
+            "amp" | "AMP" => Some('&'),
+            "lt" | "LT" => Some('<'),
+            "gt" | "GT" => Some('>'),
+            "quot" | "QUOT" => Some('"'),
+            "apos" => Some('\''),
+            "nbsp" => Some('\u{a0}'),
+            "colon" => Some(':'),
+            "sol" => Some('/'),
+            "bsol" => Some('\\'),
+            "period" => Some('.'),
+            "comma" => Some(','),
+            "semi" => Some(';'),
+            "equals" => Some('='),
+            "lpar" => Some('('),
+            "rpar" => Some(')'),
+            "Tab" => Some('\t'),
+            "NewLine" => Some('\n'),
+            _ => None,
+        };
+        match (decoded, after.strip_prefix(';')) {
+            (Some(c), Some(tail)) => {
+                out.push(c);
+                rest = tail;
+            }
+            // `&amp` without `;` is a reference too, unless the value goes on with `=` or a letter.
+            (Some(c), None)
+                if matches!(name, "amp" | "lt" | "gt" | "quot" | "nbsp")
+                    && !after.starts_with('=') =>
+            {
+                out.push(c);
+                rest = after;
+            }
+            // A name with `;` that is not in the table can be any text; `&x` without `;` is text.
+            (None, Some(_)) if length > 0 => return None,
+            _ => {
+                out.push('&');
+            }
+        }
+    }
+    out.push_str(rest);
+    Some(out)
 }
 
 /// The tag that starts at `open` (without `<` and `>`) and the place after it. A quoted attribute

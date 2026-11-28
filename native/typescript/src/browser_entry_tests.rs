@@ -156,7 +156,8 @@ fn the_page_reads_script_iframe_and_modulepreload_and_not_data_attributes() {
                 <link rel=modulepreload href='/pre.js'><link rel=stylesheet href='/c.css'>\
                 <iframe src=/frame.html></iframe><script>inline()</script>";
     let found = super::page_references(&mut Parsers::new(), "p.html", page.as_bytes());
-    assert_eq!(found.found, ["/yes.js", "/pre.js", "/frame.html"]);
+    let paths: Vec<&str> = found.found.iter().map(|(path, _)| path.as_str()).collect();
+    assert_eq!(paths, ["/yes.js", "/pre.js", "/frame.html"]);
     assert!(found.incomplete.is_none());
 }
 
@@ -295,4 +296,147 @@ fn a_page_form_that_cannot_be_followed_holds_every_global() {
             "{page}: {titles:?}"
         );
     }
+}
+
+// The class of the closure that drops nothing (Codex, round 2): a file has the kind of its loading
+// context and not of its name, a character reference is decoded before an attribute is read, and
+// a visit is keyed by the file and the URL.
+const IMPORTS_W: &str = "import('/w.js');\n";
+
+#[test]
+fn a_script_context_makes_a_file_code_whatever_its_name_says() {
+    for name in ["boot.JS", "boot.Js", "boot.txt", "boot.mjs", "boot"] {
+        let page = format!("<script src=/{name}></script>");
+        let titles = page_withheld(
+            &page,
+            &[
+                (&format!("web/{name}"), IMPORTS_W),
+                ("web/w.js", WRITES_OPEN),
+            ],
+        );
+        assert!(
+            holds(&titles, "open"),
+            "{name} imports the writer: {titles:?}"
+        );
+        let titles = page_withheld(&page, &[(&format!("web/{name}"), WRITES_OPEN)]);
+        assert!(holds(&titles, "open"), "{name} is the writer: {titles:?}");
+    }
+    // The same for a module that a module imports and for a worker.
+    let page = "<script type=module src=/a.js></script>";
+    let outside = [
+        ("web/a.js", "import './b.TXT';\nnew Worker('/c.data');\n"),
+        ("web/b.TXT", WRITES_OPEN),
+        ("web/c.data", "self.close = () => 1;\n"),
+    ];
+    let titles = page_withheld(page, &outside);
+    assert!(
+        holds(&titles, "open") && holds(&titles, "close"),
+        "{titles:?}"
+    );
+}
+
+#[test]
+fn a_page_context_reads_a_document_by_its_kind_and_holds_what_it_does_not_read() {
+    let writer = [("web/w.js", WRITES_OPEN)];
+    let inner = "<script src=/w.js></script>";
+    for name in ["x.html", "x.HTML", "x.htm"] {
+        let page = format!("<iframe src=/{name}></iframe>");
+        let titles = page_withheld(&page, &[(&format!("web/{name}"), inner), writer[0]]);
+        assert!(holds(&titles, "open"), "{name}: {titles:?}");
+    }
+    let titles = page_withheld("<iframe src=/x.png></iframe>", &[("web/x.png", "not code")]);
+    assert!(titles.is_empty(), "a picture holds no code: {titles:?}");
+    for name in ["x.svg", "x.bin", "x"] {
+        let page = format!("<object data=/{name}></object>");
+        let titles = page_withheld(&page, &[(&format!("web/{name}"), "<svg/>")]);
+        let held = titles
+            .iter()
+            .find(|title| title.contains("document that is not read"));
+        assert!(
+            held.is_some(),
+            "{name} is a document that the reader does not read: {titles:?}"
+        );
+    }
+}
+
+#[test]
+fn a_character_reference_is_decoded_before_an_attribute_is_read() {
+    // Each page loads `/w.js` once the browser has decoded it.
+    for page in [
+        "<script type=\"mod&#117;le\">import '/w.js';</script>",
+        "<script type=\"mod&#x75;le\">import '/w.js';</script>",
+        "<script type=\" TEXT/JavaScript ; charset=x \">import('/w.js');</script>",
+        "<script src=\"/w&#46;js\"></script>",
+        "<script src=\"&#x2f;w.js\"></script>",
+        "<script src=\"&sol;w&period;js\"></script>",
+        "<script src=\" /w.js \n\"></script>",
+        "<script src=\"\\w.js\"></script>",
+        "<script src=/w%2Ejs></script>",
+        "<script src=\"/w.js?a=1&b=2\"></script>",
+        "<a href=\"jav&#x09;ascript:import('/w.js')\">go</a>",
+        "<a href=\"jav&Tab;ascript&colon;import('/w.js')\">go</a>",
+        "<a href=\"  JAVASCRIPT:import('/w.js')\">go</a>",
+        "<button onclick=\"import(&#39;/w.js&#39;)\">go</button>",
+        "<link rel=\"preload modulepreload\" href=/w.js>",
+    ] {
+        let titles = page_withheld(page, &[("web/w.js", WRITES_OPEN)]);
+        assert!(holds(&titles, "open"), "{page}: {titles:?}");
+    }
+    // A named reference that the reader does not know can spell anything: the run is held.
+    for page in [
+        "<script src=\"/w&bogus;js\"></script>",
+        "<script type=\"&bogus;\">import '/w.js';</script>",
+    ] {
+        let titles = page_withheld(page, &[("web/w.js", WRITES_OPEN)]);
+        let held = titles
+            .iter()
+            .find(|title| title.starts_with("Script global Math has no native proof"));
+        assert!(
+            held.is_some_and(|title| title.contains("character reference")),
+            "{page}: {titles:?}"
+        );
+    }
+    let titles = page_withheld("<script src=%ZZ></script>", &[]);
+    assert!(
+        titles.iter().any(|title| title.contains("percent escape")),
+        "{titles:?}"
+    );
+}
+
+#[test]
+fn one_file_served_at_two_urls_is_read_at_both() {
+    // `/shared/boot.js` and `/boot.js` are the same file, but `./writer.js` is not the same path.
+    let page = "<script type=module src=/shared/boot.js></script>\
+                <script type=module src=/boot.js></script>";
+    let outside = [
+        ("web/shared/boot.js", "import './writer.js';\n"),
+        ("web/shared/writer.js", WRITES_OPEN),
+        ("web/writer.js", WRITES_CLOSE),
+    ];
+    let mut files = vec![
+        ("tsconfig.json", "{}"),
+        ("src/a.ts", A),
+        ("web/index.html", page),
+    ];
+    files.extend_from_slice(&outside);
+    let tree = Tree::new(&files);
+    let mut request = request(&tree, true);
+    request.resolver.browser = Some(BrowserSettings {
+        entry: "web/index.html".to_owned(),
+        assets: vec!["web".to_owned(), "web/shared".to_owned()],
+    });
+    let titles: Vec<String> = collect(&request, provenance())
+        .gaps
+        .iter()
+        .filter(|gap| gap.title.starts_with("Script global "))
+        .map(|gap| gap.title.clone())
+        .collect();
+    assert!(
+        holds(&titles, "open"),
+        "/shared/boot.js reaches /shared/writer.js: {titles:?}"
+    );
+    assert!(
+        holds(&titles, "close"),
+        "/boot.js reaches /writer.js: {titles:?}"
+    );
 }
