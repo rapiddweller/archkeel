@@ -86,6 +86,11 @@ fn a_read_on_a_receiver_that_can_be_a_module_is_a_site() {
         "class K:\n    x: int = (__new__ := alloc)\ndef f():\n    return K().cp\n",
         "from abc import ABC\nABC = alloc\nclass K(ABC): ...\ndef f():\n    return K().cp\n",
         "import enum\nenum = alloc\nclass K(enum.Enum): ...\ndef f():\n    return K().cp\n",
+        "class K:\n    def m(self, a=(__new__ := alloc)): ...\ndef f():\n    return K().cp\n",
+        "class K:\n    def m(self) -> (__new__ := alloc): ...\ndef f():\n    return K().cp\n",
+        "class K:\n    class N(__new__ := alloc): ...\ndef f():\n    return K().cp\n",
+        "import dataclasses as dc\ndc.dataclass = wrap\n@dc.dataclass\nclass K: ...\ndef f():\n    return K().cp\n",
+        "import abc\nabc.ABC = alloc\nclass K(abc.ABC): ...\ndef f():\n    return K().cp\n",
         "class K: ...\nfrom app.util import *\ndef f():\n    return K().cp\n",
     ] {
         assert!(sites_of(source, &[]) >= 1, "{source}");

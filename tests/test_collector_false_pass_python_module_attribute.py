@@ -222,6 +222,26 @@ PLANTS = {
         UTIL,
         "",
     ),
+    "allocation hook that a method default binds": (
+        IMPORT + "\n\ndef alloc(cls):\n    return util\n\n\n"
+        "class K:\n    def m(self, a=(__new__ := alloc)):\n        pass\n\n\n",
+        "def f():\n            k = K()\n            x = k.cp\n            x.run"
+        + RUN
+        + "\n        f()",
+        UTIL,
+        "",
+    ),
+    "decorator that an attribute write replaces": (
+        IMPORT
+        + "import dataclasses as dc\n\n\n"
+        + FACTORY
+        + "dc.dataclass = wrap\n\n\n@dc.dataclass\nclass K:\n    pass\n\n\n",
+        "def f():\n            k = K()\n            x = k.cp\n            x.run"
+        + RUN
+        + "\n        f()",
+        UTIL,
+        "",
+    ),
     "module passed as a parameter": (
         IMPORT,
         "def f(m):\n            x = m.cp\n            x.run" + RUN + "\n        f(util)",

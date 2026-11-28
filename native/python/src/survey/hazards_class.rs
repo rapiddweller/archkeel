@@ -63,6 +63,13 @@ const CLASS_DECORATORS: [&str; 5] = [
     "enum.unique",
 ];
 
+/// The import bindings, the binders and the names that the scan writes through an attribute or a string.
+type Ctx<'a> = (
+    &'a HashMap<String, Vec<String>>,
+    &'a Binders,
+    &'a HashSet<String>,
+);
+
 /// What one class names as its bases.
 enum Base {
     Plain,
@@ -81,6 +88,15 @@ pub(in crate::survey) fn instances(
     imports: &[&HashMap<String, Vec<String>>],
     binders: &[Binders],
 ) -> Classes {
+    let mut replaced = HashSet::new();
+    for module in modules {
+        written(&module.tree, &mut replaced);
+    }
+    // A write of `__new__` outside a class body, or the text `__new__` as a string, gives no proof.
+    if replaced.contains("__new__") {
+        return Classes::new();
+    }
+    let replaced = &replaced;
     let mut defs: HashMap<String, Def> = HashMap::new();
     let mut taken: HashSet<String> = HashSet::new();
     for ((module, imports), binders) in modules.iter().zip(imports).zip(binders) {
@@ -89,7 +105,7 @@ pub(in crate::survey) fn instances(
             .collect();
         for def in top_level(&module.tree) {
             let qualified = format!("{}.{}", module.name, def.name.as_str());
-            let mut facts = facts(def, &module.name, &local, (imports, binders));
+            let mut facts = facts(def, &module.name, &local, (imports, binders, replaced));
             // Another binder of the name (`K = factory`, a star import) replaces the class.
             let once = binders.count_beside_stars(def.name.as_str()) == Some(1);
             facts.plain &= once && binders.stars.is_empty();
@@ -101,17 +117,9 @@ pub(in crate::survey) fn instances(
         // A class that is no statement of the module body: it and its bases get no proof.
         for def in nested(&module.tree) {
             taken.insert(format!("{}.{}", module.name, def.name.as_str()));
-            let bases = facts(def, &module.name, &local, (imports, binders)).bases;
+            let bases = facts(def, &module.name, &local, (imports, binders, replaced)).bases;
             taken.extend(bases.into_iter().filter_map(Base::class));
         }
-    }
-    let mut replaced = HashSet::new();
-    for module in modules {
-        written(&module.tree, &mut replaced);
-    }
-    // A write of `__new__` outside a class body, or the text `__new__` as a string, gives no proof.
-    if replaced.contains("__new__") {
-        return Classes::new();
     }
     let mut proven: Classes = defs
         .iter()
@@ -129,7 +137,9 @@ pub(in crate::survey) fn instances(
             .filter(|name| {
                 !defs[*name].bases.iter().all(|base| match base {
                     Base::Plain => true,
-                    Base::Class(other) => proven.contains(other) || plain_import(other, &defs),
+                    Base::Class(other) => {
+                        proven.contains(other) || plain_import(other, &defs, replaced)
+                    }
                     Base::Unknown => false,
                 })
             })
@@ -153,8 +163,9 @@ pub(in crate::survey) fn instances(
 }
 
 /// An imported base that no module of the scan defines and that is a plain library class.
-fn plain_import(origin: &str, defs: &HashMap<String, Def>) -> bool {
-    !defs.contains_key(origin) && PLAIN_QUALIFIED.contains(&origin)
+fn plain_import(origin: &str, defs: &HashMap<String, Def>, replaced: &HashSet<String>) -> bool {
+    let last = origin.rsplit('.').next().unwrap_or(origin);
+    !defs.contains_key(origin) && PLAIN_QUALIFIED.contains(&origin) && !replaced.contains(last)
 }
 
 /// The names that a module writes through an attribute (`mid.K = v`, `del mid.K`) and every string
@@ -223,7 +234,7 @@ fn facts(
     def: &StmtClassDef,
     module: &str,
     local: &HashSet<&str>,
-    (imports, binders): (&HashMap<String, Vec<String>>, &Binders),
+    (imports, binders, replaced): Ctx,
 ) -> Def {
     let bases: Vec<&Expr> = def
         .arguments
@@ -238,29 +249,29 @@ fn facts(
     Def {
         bases: bases
             .into_iter()
-            .map(|base| resolve(base, module, local, (imports, binders)))
+            .map(|base| resolve(base, module, local, (imports, binders, replaced)))
             .collect(),
         plain: !keyword
             && plain_body(&def.body)
             && def.type_params.is_none()
-            && decorated(def, (imports, binders)),
+            && decorated(def, (imports, binders, replaced)),
     }
 }
 
 /// A class decorator can return any value; these are the ones that return the class. The name must
 /// resolve through the imports, and its root name must have no other binder: a project function can
 /// be named `dataclass`, and `dataclass = wrap` replaces the import. A call (`final(wrap)`) is no form.
-fn decorated(
-    def: &StmtClassDef,
-    (imports, binders): (&HashMap<String, Vec<String>>, &Binders),
-) -> bool {
+fn decorated(def: &StmtClassDef, (imports, binders, replaced): Ctx) -> bool {
     def.decorator_list.iter().all(|decorator| {
         let name = &decorator.expression;
         let root = root_name(name).is_some_and(|id| {
             binders.count_beside_stars(id) == Some(1) && binders.stars.is_empty()
         });
-        root && qualified(name, imports)
-            .is_some_and(|found| CLASS_DECORATORS.contains(&found.as_str()))
+        // `dc.dataclass = wrap` replaces the function in the module that the import names.
+        root && qualified(name, imports).is_some_and(|found| {
+            let last = found.rsplit('.').next().unwrap_or(&found);
+            CLASS_DECORATORS.contains(&found.as_str()) && !replaced.contains(last)
+        })
     })
 }
 
@@ -317,6 +328,23 @@ fn walrus(expr: &Expr) -> bool {
     find.0
 }
 
+/// True when the defaults or the annotations of a method bind a name with `:=`.
+fn header_walrus(def: &ruff_python_ast::StmtFunctionDef) -> bool {
+    struct Find(bool);
+    impl<'a> Visitor<'a> for Find {
+        fn visit_expr(&mut self, expr: &'a Expr) {
+            self.0 |= matches!(expr, Expr::Named(_));
+            visitor::walk_expr(self, expr);
+        }
+    }
+    let mut find = Find(false);
+    find.visit_parameters(&def.parameters);
+    if let Some(returns) = &def.returns {
+        find.visit_expr(returns);
+    }
+    find.0
+}
+
 fn plain_body(body: &[Stmt]) -> bool {
     let named = |expr: &Expr| matches!(expr, Expr::Name(n) if n.id.as_str() != "__new__");
     body.iter().all(|stmt| match stmt {
@@ -325,8 +353,17 @@ fn plain_body(body: &[Stmt]) -> bool {
             &*node.value,
             Expr::StringLiteral(_) | Expr::EllipsisLiteral(_)
         ),
-        Stmt::FunctionDef(node) => node.name.as_str() != "__new__",
-        Stmt::ClassDef(node) => node.name.as_str() != "__new__",
+        // A decorator, a default or an annotation is evaluated in the class scope: no `:=` there.
+        Stmt::FunctionDef(node) => {
+            node.name.as_str() != "__new__"
+                && node.decorator_list.is_empty()
+                && !header_walrus(node)
+        }
+        Stmt::ClassDef(node) => {
+            node.name.as_str() != "__new__"
+                && node.decorator_list.is_empty()
+                && node.arguments.is_none()
+        }
         Stmt::Assign(node) => node.targets.iter().all(named) && !walrus(&node.value),
         Stmt::AnnAssign(node) => {
             named(&node.target) && node.value.as_deref().is_none_or(|value| !walrus(value))
@@ -339,15 +376,17 @@ fn resolve(
     base: &Expr,
     module: &str,
     local: &HashSet<&str>,
-    (imports, binders): (&HashMap<String, Vec<String>>, &Binders),
+    (imports, binders, replaced): Ctx,
 ) -> Base {
     match base {
         // `B[int]` calls `B.__class_getitem__`, which can return any class: only a library base,
         // whose subscription returns the class, keeps its proof.
-        Expr::Subscript(node) => match resolve(&node.value, module, local, (imports, binders)) {
-            Base::Class(name) if PLAIN_QUALIFIED.contains(&name.as_str()) => Base::Class(name),
-            _ => Base::Unknown,
-        },
+        Expr::Subscript(node) => {
+            match resolve(&node.value, module, local, (imports, binders, replaced)) {
+                Base::Class(name) if PLAIN_QUALIFIED.contains(&name.as_str()) => Base::Class(name),
+                _ => Base::Unknown,
+            }
+        }
         // The root name of an import must have no other binder: `ABC = Alloc` replaces the base.
         Expr::Attribute(_) | Expr::Name(_) if !unique_root(base, binders) => Base::Unknown,
         Expr::Attribute(_) => qualified(base, imports).map_or(Base::Unknown, Base::Class),
