@@ -91,6 +91,9 @@ pub(in crate::survey) fn instances(
     let mut replaced = HashSet::new();
     for module in modules {
         written(&module.tree, &mut replaced);
+        // A source root that holds `dataclasses.py` shadows the library: its names are not trusted.
+        let root = module.name.split('.').next().unwrap_or(&module.name);
+        replaced.insert(format!("module:{root}"));
     }
     // A write of `__new__` outside a class body, or the text `__new__` as a string, gives no proof.
     if replaced.contains("__new__") {
@@ -163,9 +166,16 @@ pub(in crate::survey) fn instances(
 }
 
 /// An imported base that no module of the scan defines and that is a plain library class.
+/// True when a qualified library name is no name that the scan writes (`dc.dataclass = wrap`) and
+/// its top module is no source root of the scan (a project `dataclasses.py`).
+fn library(name: &str, replaced: &HashSet<String>) -> bool {
+    let last = name.rsplit('.').next().unwrap_or(name);
+    let root = name.split('.').next().unwrap_or(name);
+    !replaced.contains(last) && !replaced.contains(&format!("module:{root}"))
+}
+
 fn plain_import(origin: &str, defs: &HashMap<String, Def>, replaced: &HashSet<String>) -> bool {
-    let last = origin.rsplit('.').next().unwrap_or(origin);
-    !defs.contains_key(origin) && PLAIN_QUALIFIED.contains(&origin) && !replaced.contains(last)
+    !defs.contains_key(origin) && PLAIN_QUALIFIED.contains(&origin) && library(origin, replaced)
 }
 
 /// The names that a module writes through an attribute (`mid.K = v`, `del mid.K`) and every string
@@ -269,8 +279,7 @@ fn decorated(def: &StmtClassDef, (imports, binders, replaced): Ctx) -> bool {
         });
         // `dc.dataclass = wrap` replaces the function in the module that the import names.
         root && qualified(name, imports).is_some_and(|found| {
-            let last = found.rsplit('.').next().unwrap_or(&found);
-            CLASS_DECORATORS.contains(&found.as_str()) && !replaced.contains(last)
+            CLASS_DECORATORS.contains(&found.as_str()) && library(&found, replaced)
         })
     })
 }
@@ -366,7 +375,9 @@ fn plain_body(body: &[Stmt]) -> bool {
         }
         Stmt::Assign(node) => node.targets.iter().all(named) && !walrus(&node.value),
         Stmt::AnnAssign(node) => {
-            named(&node.target) && node.value.as_deref().is_none_or(|value| !walrus(value))
+            named(&node.target)
+                && !walrus(&node.annotation)
+                && node.value.as_deref().is_none_or(|value| !walrus(value))
         }
         _ => false,
     })

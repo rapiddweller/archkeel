@@ -91,6 +91,7 @@ fn a_read_on_a_receiver_that_can_be_a_module_is_a_site() {
         "class K:\n    class N(__new__ := alloc): ...\ndef f():\n    return K().cp\n",
         "import dataclasses as dc\ndc.dataclass = wrap\n@dc.dataclass\nclass K: ...\ndef f():\n    return K().cp\n",
         "import abc\nabc.ABC = alloc\nclass K(abc.ABC): ...\ndef f():\n    return K().cp\n",
+        "class K:\n    x: (__new__ := alloc)\ndef f():\n    return K().cp\n",
         "class K: ...\nfrom app.util import *\ndef f():\n    return K().cp\n",
     ] {
         assert!(sites_of(source, &[]) >= 1, "{source}");
@@ -163,4 +164,9 @@ fn a_class_of_another_module_is_proven_through_its_import() {
         let other = ("app.w", writer.as_str());
         assert_eq!(sites_of(consumer, &[plain, other]), 1, "{write}");
     }
+    // A source root that holds `dataclasses` shadows the library decorator.
+    let shadow = ("dataclasses", "def dataclass(c):\n    return c\n");
+    let decorated = "from dataclasses import dataclass\n@dataclass\nclass K: ...\ndef f():\n    return K().cp\n";
+    assert_eq!(sites_of(decorated, &[shadow]), 1);
+    assert_eq!(sites_of(decorated, &[]), 0);
 }

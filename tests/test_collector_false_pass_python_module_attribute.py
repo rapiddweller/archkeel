@@ -242,6 +242,27 @@ PLANTS = {
         UTIL,
         "",
     ),
+    "allocation hook that a field annotation binds": (
+        IMPORT
+        + "\n\ndef alloc(cls):\n    return util\n\n\nclass K:\n    x: (__new__ := alloc)\n\n\n",
+        "def f():\n            k = K()\n            x = k.cp\n            x.run"
+        + RUN
+        + "\n        f()",
+        UTIL,
+        "",
+    ),
+    "decorator from a source module that shadows the library": (
+        IMPORT + "from dataclasses import dataclass\n\n\n@dataclass\nclass K:\n    pass\n\n\n",
+        "def f():\n            k = K()\n            x = k.cp\n            x.run"
+        + RUN
+        + "\n        f()",
+        UTIL,
+        "",
+        {
+            "src/dataclasses.py": "from app import util\n\n\ndef dataclass(c):\n"
+            "    class W:\n        def __new__(cls):\n            return util\n    return W\n"
+        },
+    ),
     "module passed as a parameter": (
         IMPORT,
         "def f(m):\n            x = m.cp\n            x.run" + RUN + "\n        f(util)",
@@ -294,10 +315,12 @@ CONTROLS = {
 
 
 def _run(tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch, plant: tuple):
-    imports, call, util, mid = plant
+    imports, call, util, mid, *extra = plant
     root = _root(tmp_path, quiet(imports, call))
     (root / "src/app/util.py").write_text(util)
     (root / "src/app/mid.py").write_text(mid)
+    for name, text in (extra[0] if extra else {}).items():
+        (root / name).write_text(text)
     return root, _verdict(root, release_core, monkeypatch)["frame"]
 
 
