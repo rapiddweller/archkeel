@@ -20,6 +20,9 @@ use crate::module::Module;
 
 #[path = "inert_texts.rs"]
 mod inert_texts;
+#[path = "hazards_taken.rs"]
+mod taken;
+pub(super) use taken::dropped;
 
 /// The sites that the lazy import proof covers (`lazy.rs`) are no hazard when `lazy` is given.
 pub(super) fn split(

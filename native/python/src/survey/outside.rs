@@ -54,6 +54,8 @@ use crate::source::{declared_encoding, decode, newlines};
 mod grammar;
 #[path = "outside_native.rs"]
 mod native;
+#[path = "outside_shadow.rs"]
+mod shadow;
 #[path = "outside_sites.rs"]
 mod sites;
 

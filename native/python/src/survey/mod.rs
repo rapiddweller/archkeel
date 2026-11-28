@@ -267,7 +267,7 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
         &collected.ambiguous,
     );
     let mut sites = resolved.gaps;
-    hazards.retain(|(i, site)| !hazards::dropped(site, &modules[*i].name, modules, &imports));
+    hazards.retain(|(i, site)| !hazards_split::dropped(site, &modules[*i].name, modules, &imports));
     for (index, site) in hazards {
         let module = &modules[index];
         let id = module.evidence(&mut evidence, &site.range);

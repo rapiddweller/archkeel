@@ -15,7 +15,7 @@ use std::collections::HashSet;
 
 use ruff_python_ast::visitor::{self, Visitor};
 use ruff_python_ast::{
-    CmpOp, ElifElseClause, Expr, ExprCall, ExprCompare, Identifier, Keyword, Stmt, UnaryOp,
+    Alias, CmpOp, ElifElseClause, Expr, ExprCall, ExprCompare, Identifier, Keyword, Stmt, UnaryOp,
 };
 use ruff_text_size::Ranged;
 
@@ -23,9 +23,6 @@ use super::super::call_count::builtin;
 use super::super::hazards_names::IMPORT_FUNCTIONS;
 use super::sites::{foreign, text_of};
 use crate::module::Module;
-
-#[path = "outside_typed.rs"]
-mod typed;
 
 /// The dotted name of a name or a chain of attributes on a name.
 fn chain(expr: &Expr) -> Option<String> {
@@ -181,6 +178,18 @@ pub(super) fn api_calls(module: &Module, names: &HashSet<String>) -> Vec<ApiCall
 /// `csv`, a sibling `csv.py` runs instead) can run code of the repository (Codex #2144).
 const IMPORTS: [&str; 1] = ["sys"];
 
+/// The submodules of `importlib` that the typed reads need (AD-1540). An import of one is in the
+/// grammar only when nothing beside the script can shadow a module that the import runs
+/// (`shadow_free`).
+const TYPED_IMPORTS: [&str; 3] = [
+    "importlib.metadata",
+    "importlib.resources",
+    "importlib.util",
+];
+
+/// The methods of a resource that only read it. `open` is not one: a path can be opened to write.
+const READS: [&str; 4] = ["read_text", "read_bytes", "is_file", "is_dir"];
+
 /// A name that no assignment may bind: `sys`, a builtin (it can change what `print` or a test
 /// means) and any dunder name. A module binding `__path__`, `__loader__`, `__spec__`, `__all__` or
 /// `__builtins__` changes how Python imports a name below the module (`import tool.sub` loads
@@ -213,7 +222,7 @@ pub(super) fn closed(module: &Module, beside: &HashSet<String>, stdlib: &HashSet
     if !module.tree.body.iter().all(|stmt| grammar.stmt(stmt)) {
         return false;
     }
-    grammar.typed.is_empty() || typed::shadow_free(module, beside, stdlib)
+    grammar.typed.is_empty() || super::shadow::shadow_free(module, beside, stdlib)
 }
 
 impl Grammar {
@@ -277,6 +286,88 @@ impl Grammar {
         }
     }
 
+    /// `import sys`, or a plain `import importlib.metadata`, `.resources` or `.util`.
+    fn import(&mut self, alias: &Alias) -> bool {
+        let name = Identifier::as_str(&alias.name);
+        if alias.asname.is_some() {
+            return false;
+        }
+        if let Some(typed) = TYPED_IMPORTS.iter().find(|typed| **typed == name) {
+            self.typed.insert(typed);
+            return true;
+        }
+        IMPORTS.contains(&name)
+    }
+
+    /// `importlib.metadata.version("text")`: the metadata of a distribution is a text, and no module
+    /// is imported (AD-1540).
+    fn metadata_version(&self, call: &ExprCall) -> bool {
+        chain(&call.func).as_deref() == Some("importlib.metadata.version")
+            && self.typed.contains("importlib.metadata")
+            && texts(call)
+            && call.arguments.args.len() == 1
+    }
+
+    /// `importlib.util.find_spec("name") is None` (or `is not None`) with an undotted name: the
+    /// lookup imports no package above the name, and only the test reads its value.
+    fn spec_test(&self, node: &ExprCompare) -> bool {
+        let ([Expr::Call(call), Expr::NoneLiteral(_)], [CmpOp::Is | CmpOp::IsNot]) =
+            (&*node.operands, &*node.ops)
+        else {
+            return false;
+        };
+        let name = match &*call.arguments.args {
+            [only] if call.arguments.keywords.is_empty() => text_of(only),
+            _ => None,
+        };
+        chain(&call.func).as_deref() == Some("importlib.util.find_spec")
+            && self.typed.contains("importlib.util")
+            && name.is_some_and(|name| archkeel_facts::identity::is_identifier(&name))
+    }
+
+    /// `importlib.resources.files("a.b").joinpath("c")....read_text()` (or another method of
+    /// `READS`): the value is a text, bytes or a bool, and no path of the resource is kept or
+    /// written. The package `a.b` is imported; its code is a module of the scan or its own file.
+    fn resource_read(&self, expr: &Expr) -> bool {
+        let Expr::Call(call) = expr else {
+            return false;
+        };
+        let Expr::Attribute(method) = &*call.func else {
+            return false;
+        };
+        let keywords_ok = call.arguments.keywords.iter().all(|k| {
+            k.arg
+                .as_ref()
+                .is_some_and(|a| matches!(a.as_str(), "encoding" | "errors"))
+        }) && call
+            .arguments
+            .keywords
+            .iter()
+            .all(|k| text_of(&k.value).is_some());
+        let args_ok = call.arguments.args.iter().all(|a| text_of(a).is_some());
+        READS.contains(&Identifier::as_str(&method.attr))
+            && keywords_ok
+            && args_ok
+            && self.resource(&method.value)
+    }
+
+    fn resource(&self, expr: &Expr) -> bool {
+        let Expr::Call(call) = expr else {
+            return false;
+        };
+        if let Expr::Attribute(next) = &*call.func {
+            if Identifier::as_str(&next.attr) == "joinpath" {
+                return texts(call) && self.resource(&next.value);
+            }
+        }
+        chain(&call.func).as_deref() == Some("importlib.resources.files")
+            && self.typed.contains("importlib.resources")
+            && texts(call)
+            && call.arguments.args.len() == 1
+            && text_of(&call.arguments.args[0])
+                .is_some_and(|name| name.split('.').all(archkeel_facts::identity::is_identifier))
+    }
+
     /// `text in sys.modules`, `text not in sys.modules`.
     fn sys_modules_test(node: &ExprCompare) -> bool {
         let ([left, right], [op]) = (&*node.operands, &*node.ops) else {
@@ -289,55 +380,5 @@ impl Grammar {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn closed_text(source: &str) -> bool {
-        closed_beside(source, &[], &[])
-    }
-
-    /// `beside` are the names of the entries beside the file, `stdlib` the standard modules.
-    fn closed_beside(source: &str, beside: &[&str], stdlib: &[&str]) -> bool {
-        let tree = crate::test_tree(source, 12).expect("the probe parses");
-        let module = Module::new(
-            "scripts/t.py".into(),
-            "scripts.t".into(),
-            source.into(),
-            tree,
-        );
-        let beside: HashSet<String> = beside.iter().map(|name| (*name).to_owned()).collect();
-        closed(&module, &beside, &stdlib.iter().copied().collect())
-    }
-
-    #[test]
-    fn a_plain_script_is_closed() {
-        assert!(closed_text(
-            "import sys\nname = 'x'\nprint(name, 'a' in sys.modules)\n"
-        ));
-    }
-
-    #[test]
-    fn no_dunder_name_and_no_builtin_name_is_bound_inside_the_grammar() {
-        for name in [
-            "__path__",
-            "__loader__",
-            "__all__",
-            "__spec__",
-            "__builtins__",
-            "__file__",
-            "__x__",
-            "len",
-            "str",
-            "open",
-            "__import__",
-            "sys",
-            "print",
-        ] {
-            assert!(
-                !closed_text(&format!("import sys\n{name} = 'x'\n")),
-                "{name}"
-            );
-        }
-        assert!(closed_text("import sys\n_x_ = 'x'\n__y = 'x'\nx__ = 'x'\n"));
-    }
-}
+#[path = "outside_grammar_tests.rs"]
+mod tests;

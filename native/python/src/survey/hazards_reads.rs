@@ -29,8 +29,6 @@ use archkeel_facts::identity::is_identifier;
 
 use crate::survey::binders::Binders;
 
-#[path = "hazards_taken.rs"]
-pub(super) mod taken;
 #[cfg(test)]
 #[path = "hazards_reads_tests.rs"]
 mod tests;
@@ -39,7 +37,7 @@ mod tests;
 /// `importlib` has plain bindings only. A star import can bind any name, so a module with one proves
 /// no name. An outside file has no typed read here (AD-1211).
 pub(super) struct Facts {
-    unique: HashSet<String>,
+    pub(super) unique: HashSet<String>,
     pub(super) plain: bool,
 }
 
@@ -57,13 +55,13 @@ impl Facts {
     }
 
     /// True when the name is bound once, or is `importlib` bound only by plain imports.
-    fn trusts(&self, name: &str) -> bool {
+    pub(super) fn trusts(&self, name: &str) -> bool {
         self.unique.contains(name) || (self.plain && name == "importlib")
     }
 }
 
 /// What a typed read gives the survey.
-enum Read {
+pub(super) enum Read {
     /// The call imports this module (and the packages above it): a literal import edge.
     Edge(String),
     /// The call reads and imports nothing.
@@ -111,7 +109,7 @@ fn only_text(call: &ExprCall) -> Option<&str> {
 }
 
 /// The typed read that `call` is, when its callee and its argument are proven.
-fn literal_read(
+pub(super) fn literal_read(
     call: &ExprCall,
     origins: &dyn Fn(&str) -> Vec<String>,
     trusted: &dyn Fn(&str) -> bool,
@@ -147,55 +145,4 @@ pub(super) fn plain_importlib(tree: &ModModule, binders: &Binders) -> bool {
     let mut count = Count::default();
     count.visit_body(&tree.body);
     count.0 > 0 && binders.stars.is_empty() && binders.count("importlib") == Some(count.0)
-}
-
-/// The names that a `from` import or an alias binds for a typed read: the two callables, and the
-/// module `importlib.metadata`, whose inert reads are no site (`hazards_inert.rs`).
-const BOUND: [&str; 3] = [
-    "importlib.resources.files",
-    "importlib.util.find_spec",
-    "importlib.metadata",
-];
-
-impl super::Walk<'_> {
-    /// A typed read (`literal_read`) is its edge, or nothing: true when `call` is one.
-    pub(super) fn typed_read(&mut self, expr: &Expr, call: &ExprCall) -> bool {
-        let trusted = |id: &str| self.typed.trusts(id);
-        match literal_read(call, &|id| self.origins(id), &trusted) {
-            Some(Read::Edge(target)) => {
-                self.push(super::LITERAL, &target, expr);
-                if let Some(kind) = super::module_hazard(&target) {
-                    self.push(kind, &target, expr);
-                }
-                true
-            }
-            Some(Read::Nothing) => true,
-            None => false,
-        }
-    }
-
-    /// Mark the import statements that a typed read makes redundant (AD-1540). `import importlib.sub`
-    /// binds `importlib`, and each use of the name is read; a `from importlib.resources import files`
-    /// (or `find_spec`, or the module `importlib.metadata`) binds a name whose other uses are each a
-    /// site of the same name, so a name with no other site has only typed reads. Such a statement is
-    /// no site when no other module takes its binding (`taken::dropped`, decided by the survey): a
-    /// module that takes the binding reads it as a plain name that no walk of its own knows as a
-    /// hazard, so the statement stays its site then.
-    pub(super) fn mark_typed_imports(&mut self) {
-        for qualified in BOUND {
-            let count = self.found.iter().filter(|s| s.detail == qualified).count();
-            for site in self.found.iter_mut().filter(|s| s.detail == qualified) {
-                let own = site
-                    .binding
-                    .as_ref()
-                    .is_some_and(|n| self.typed.unique.contains(n));
-                site.typed = count == 1 && own;
-            }
-        }
-        for site in &mut self.found {
-            let module = site.detail.starts_with("importlib.")
-                && site.binding.as_deref() == Some("importlib");
-            site.typed |= module && self.typed.plain && site.kind == super::DYNAMIC;
-        }
-    }
 }

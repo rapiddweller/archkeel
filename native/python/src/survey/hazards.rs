@@ -29,7 +29,6 @@ use bind::imported;
 pub(super) use bind::{bindings, exposed};
 pub(super) use comprehension::trojans as comprehension_trojans;
 pub(super) use inert::{cleared, BUILTINS};
-pub(super) use reads::taken::dropped;
 pub(super) use reexport::{table, Reexports};
 pub(super) use reflect::proved;
 pub(super) use trojan_horse::Site;
@@ -46,10 +45,14 @@ mod inert;
 mod modules_get;
 #[path = "hazards_reads.rs"]
 mod reads;
+#[path = "hazards_reads_walk.rs"]
+mod reads_walk;
 #[path = "hazards_reexport.rs"]
 mod reexport;
 #[path = "hazards_reflect.rs"]
 pub(super) mod reflect;
+#[path = "hazards_text.rs"]
+mod text;
 #[path = "hazards_trojan_horse.rs"]
 mod trojan_horse;
 #[path = "hazards_walk.rs"]
