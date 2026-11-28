@@ -33,6 +33,9 @@ pub(super) struct Proof {
     importlib: bool,
     dunder: bool,
     local: HashMap<*const ExprCall, String>,
+    /// The file is outside the scan: the typed reads of `hazards_reads.rs` do not apply, because
+    /// an outside file holds nothing only inside the closed grammar (AD-1211, AD-1540).
+    pub(super) outside: bool,
 }
 
 impl Proof {
@@ -60,6 +63,7 @@ impl Proof {
             importlib: walk.plain > 0 && binders.count("importlib") == Some(walk.plain),
             dunder: binders.count("__import__") == Some(0),
             local: HashMap::new(),
+            outside: false,
         }
     }
 

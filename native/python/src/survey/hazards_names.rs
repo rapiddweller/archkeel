@@ -13,9 +13,12 @@ pub(in crate::survey) const IMPORT_SYSTEM: &str = "import_system_change";
 pub(in crate::survey) const LITERAL: &str = "literal_import";
 
 /// The inert literal import names (AD-472).
-const INERT: [&str; 2] = [
+const INERT: [&str; 4] = [
     "importlib.metadata.version",
     "importlib.metadata.PackageNotFoundError",
+    // A class that only types a resource: it imports nothing (#2231, AD-1540).
+    "importlib.abc.Traversable",
+    "importlib.resources.abc.Traversable",
 ];
 
 /// The gap of a qualified name: a trojan horse, the import state, or a name below one of them.

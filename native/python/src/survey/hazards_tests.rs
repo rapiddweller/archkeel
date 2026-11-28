@@ -96,10 +96,6 @@ fn the_other_ce_dynamic_import_forms_keep_their_named_gap() {
             "from importlib.resources import files\n",
             "importlib.resources.files",
         ),
-        (
-            "from importlib.abc import Traversable\n",
-            "importlib.abc.Traversable",
-        ),
         ("'__builtins__'\n", "__builtins__"),
         ("'__globals__'\n", "__globals__"),
         ("'__import__'\n", "__import__"),

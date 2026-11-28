@@ -1,0 +1,188 @@
+// Archkeel
+// Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
+// SPDX-License-Identifier: MIT
+
+//! Typed reads of the import machinery with a proven receiver (#2231, #2087, AD-1540).
+//!
+//! Three calls of `importlib` read and import nothing that an edge or a gap misses, when the
+//! callee is proven the standard function and the argument is a text written in the source:
+//!
+//! - `importlib.util.find_spec("name")` with an undotted name: it looks the name up in the finders
+//!   and imports no parent. A dotted name imports the package above it, so it keeps its gap.
+//! - `importlib.resources.files("a.b")`: it imports `a.b` and the packages above it, as the literal
+//!   import call of AD-472 does, so it is that edge.
+//! - `importlib.metadata.version(...)` reads the metadata of a distribution and no module; it is in
+//!   the inert names of `hazards_names.rs`.
+//!
+//! These forms apply to the files of the scan. A file outside the scan holds nothing only inside the
+//! closed grammar of `outside_grammar.rs` (AD-1211), which has its own typed reads (AD-1540).
+//!
+//! The callee is proven when each import binding of its root name gives the same qualified origin
+//! and the module binds the name nowhere else. Anything else is no typed read.
+
+use std::collections::HashSet;
+
+use ruff_python_ast::visitor::{self, Visitor};
+use ruff_python_ast::{Expr, ExprCall, Identifier, ModModule, Stmt};
+
+use archkeel_facts::identity::is_identifier;
+
+use crate::survey::binders::Binders;
+
+/// What a typed read gives the survey.
+enum Read {
+    /// The call imports this module (and the packages above it): a literal import edge.
+    Edge(String),
+    /// The call reads and imports nothing.
+    Nothing,
+}
+
+/// The qualified name of a callee that is a chain of attributes on a plain name: the origin of
+/// the name, then the attributes. `None` when an origin differs or the name is not proven.
+fn callee(
+    call: &ExprCall,
+    origins: &dyn Fn(&str) -> Vec<String>,
+    trusted: &dyn Fn(&str) -> bool,
+) -> Option<String> {
+    let mut attributes: Vec<&str> = Vec::new();
+    let mut base: &Expr = &call.func;
+    while let Expr::Attribute(node) = base {
+        attributes.push(Identifier::as_str(&node.attr));
+        base = &node.value;
+    }
+    let Expr::Name(root) = base else {
+        return None;
+    };
+    let root = root.id.as_str();
+    let origins = origins(root);
+    let first = origins.first()?;
+    if !trusted(root) || origins.iter().any(|origin| origin != first) {
+        return None;
+    }
+    attributes.reverse();
+    Some(
+        std::iter::once(first.as_str())
+            .chain(attributes)
+            .collect::<Vec<_>>()
+            .join("."),
+    )
+}
+
+/// The one text written in the source that a call hands to the callee, with no keyword.
+fn only_text(call: &ExprCall) -> Option<&str> {
+    let [Expr::StringLiteral(text)] = &*call.arguments.args else {
+        return None;
+    };
+    (call.arguments.keywords.is_empty() && !text.value.is_implicit_concatenated())
+        .then(|| text.value.to_str())
+}
+
+/// The typed read that `call` is, when its callee and its argument are proven.
+fn literal_read(
+    call: &ExprCall,
+    origins: &dyn Fn(&str) -> Vec<String>,
+    trusted: &dyn Fn(&str) -> bool,
+) -> Option<Read> {
+    let text = only_text(call)?;
+    match callee(call, origins, trusted)?.as_str() {
+        "importlib.util.find_spec" if is_identifier(text) => Some(Read::Nothing),
+        "importlib.resources.files" if text.split('.').all(is_identifier) => {
+            Some(Read::Edge(text.to_owned()))
+        }
+        _ => None,
+    }
+}
+
+/// True when each binding of `importlib` in the module is a plain `import importlib` or
+/// `import importlib.sub` (no alias): such a statement binds the module `importlib` and nothing
+/// else, and imports no name that a use could hide.
+pub(super) fn plain_importlib(tree: &ModModule, binders: &Binders) -> bool {
+    fn plain(alias: &ruff_python_ast::Alias) -> bool {
+        let name = alias.name.as_str();
+        alias.asname.is_none() && (name == "importlib" || name.starts_with("importlib."))
+    }
+    #[derive(Default)]
+    struct Count(usize);
+    impl<'a> Visitor<'a> for Count {
+        fn visit_stmt(&mut self, stmt: &'a Stmt) {
+            if let Stmt::Import(node) = stmt {
+                self.0 += node.names.iter().filter(|a| plain(a)).count();
+            }
+            visitor::walk_stmt(self, stmt);
+        }
+    }
+    let mut count = Count::default();
+    count.visit_body(&tree.body);
+    count.0 > 0 && binders.stars.is_empty() && binders.count("importlib") == Some(count.0)
+}
+
+/// The names that the module binds once. A star import can bind any name, so a module with one
+/// proves no name.
+pub(super) fn proven_names(binders: &Binders) -> HashSet<String> {
+    if binders.stars.is_empty() {
+        binders.unique()
+    } else {
+        HashSet::new()
+    }
+}
+
+/// True when the name is bound once, or is `importlib` bound only by plain imports.
+fn trusted(unique: &HashSet<String>, plain: bool, name: &str) -> bool {
+    unique.contains(name) || (plain && name == "importlib")
+}
+
+impl super::Walk<'_> {
+    /// A typed read (`literal_read`) is its edge, or nothing: true when `call` is one.
+    pub(super) fn typed_read(&mut self, expr: &Expr, call: &ExprCall) -> bool {
+        if self.proof.outside {
+            return false;
+        }
+        let trusted = |id: &str| trusted(&self.unique, self.importlib_plain, id);
+        match literal_read(call, &|id| self.origins(id), &trusted) {
+            Some(Read::Edge(target)) => {
+                self.push(super::LITERAL, &target, expr);
+                if let Some(kind) = super::module_hazard(&target) {
+                    self.push(kind, &target, expr);
+                }
+                true
+            }
+            Some(Read::Nothing) => true,
+            None => false,
+        }
+    }
+}
+
+/// The names that a `from` import or an alias binds for a typed read: the two callables, and the
+/// module `importlib.metadata`, whose inert reads are no site (`hazards_inert.rs`).
+const BOUND: [&str; 3] = [
+    "importlib.resources.files",
+    "importlib.util.find_spec",
+    "importlib.metadata",
+];
+
+/// Mark the import statements that a typed read makes redundant (AD-1540). `import importlib.sub`
+/// binds `importlib`, and each use of the name is read; a `from importlib.resources import files`
+/// (or `find_spec`) binds a name whose other uses are each a site of the same name, so a name with
+/// no other site has only typed reads. Such a statement is no site when no other module takes its
+/// binding (`hazards::exposed`, decided by the survey): a module that takes the binding reads it
+/// as a plain name that no walk of its own knows as a hazard, so the statement stays its site then.
+pub(super) fn mark_typed_imports(
+    found: &mut [super::Site],
+    (unique, plain_importlib): (&HashSet<String>, bool),
+) {
+    for qualified in BOUND {
+        let count = found.iter().filter(|s| s.detail == qualified).count();
+        for site in found.iter_mut().filter(|s| s.detail == qualified) {
+            let own = site
+                .binding
+                .as_ref()
+                .is_some_and(|name| unique.contains(name));
+            site.typed = count == 1 && own;
+        }
+    }
+    for site in found.iter_mut() {
+        let module =
+            site.detail.starts_with("importlib.") && site.binding.as_deref() == Some("importlib");
+        site.typed |= module && plain_importlib && site.kind == super::DYNAMIC;
+    }
+}

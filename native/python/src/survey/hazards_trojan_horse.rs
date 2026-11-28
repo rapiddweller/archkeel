@@ -24,6 +24,9 @@ pub(in crate::survey) struct Site {
     pub trojan_horse: Option<archkeel_facts::data::TrojanHorseForm>,
     pub scope: String,
     pub binding: Option<String>,
+    /// The import statement of a typed read (`hazards_reads.rs`): no site when no other module
+    /// takes its binding (AD-1540).
+    pub typed: bool,
 }
 
 impl Site {
@@ -37,6 +40,7 @@ impl Site {
             trojan_horse,
             scope,
             binding,
+            typed: false,
         }
     }
 }

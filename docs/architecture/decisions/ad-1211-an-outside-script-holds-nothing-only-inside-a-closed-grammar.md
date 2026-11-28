@@ -26,3 +26,5 @@
 
 6. **Dunder and builtin names.** The grammar binds no dunder name (`__x__`) and no builtin name. A module that binds `__path__` makes `import tool.sub` load `h/sub.py`, so a file that is closed in all other ways could hide an import-system change (the verifier of #2144 found it). `__loader__`, `__spec__`, `__all__` and `__builtins__` change the import of a name below the module in the same way. The rule is one class rule, not a list of forms.
 7. **One rule for a cache tag.** The walk of the outside files skips a folder only for a valid `CACHEDIR.TAG` (a regular file that starts with the signature), as the repository walk does. `archkeel_snapshot::paths::is_cache_tag` is the one function of both walks. An empty tag, a wrong tag or a folder of that name skips nothing.
+
+8. **Typed reads (AD-1540).** The grammar also has a plain `import importlib.metadata`, `.resources` and `.util`, and the typed reads `version("text")`, `find_spec("undotted") is None` and a `files("text").joinpath("text")...read_text()` chain, but only when nothing beside the script or in the root can shadow a standard module or a package that a text names.

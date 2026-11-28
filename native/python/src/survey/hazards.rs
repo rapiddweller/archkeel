@@ -34,6 +34,7 @@ pub(super) use comprehension::trojans as comprehension_trojans;
 pub(super) use inert::{cleared, BUILTINS};
 pub(super) use reexport::{table, Reexports};
 pub(super) use reflect::proved;
+pub(super) use taken::taken;
 pub(super) use trojan_horse::Site;
 
 #[path = "hazards_annotation.rs"]
@@ -46,10 +47,14 @@ mod comprehension;
 mod inert;
 #[path = "hazards_modules_get.rs"]
 mod modules_get;
+#[path = "hazards_reads.rs"]
+mod reads;
 #[path = "hazards_reexport.rs"]
 mod reexport;
 #[path = "hazards_reflect.rs"]
 pub(super) mod reflect;
+#[path = "hazards_taken.rs"]
+mod taken;
 #[path = "hazards_trojan_horse.rs"]
 mod trojan_horse;
 #[path = "hazards_walk.rs"]
@@ -64,12 +69,15 @@ pub(super) fn sites(
     reexports: &Reexports,
 ) -> Vec<Site> {
     let bound = bindings(tree);
-    let inert_modules = inert::modules(&bound, &binders.unique(), tree);
+    let importlib_plain = !proof.outside && reads::plain_importlib(tree, binders);
+    let inert_modules = inert::modules(&bound, &binders.unique(), (tree, importlib_plain));
     let code_types = inert::code_types(&bound, &binders.unique());
     let mut walk = Walk {
         found: Vec::new(),
         bound,
         inert_modules,
+        unique: reads::proven_names(binders),
+        importlib_plain,
         code_types,
         isinstance_visible: binders.builtin_visible("isinstance"),
         uncertain_code: Bound::of(&tree.body).opaque || reflect::deleted_code(tree),
@@ -95,6 +103,9 @@ pub(super) fn sites(
             None => walk.visit_stmt(stmt),
         }
     }
+    if !walk.proof.outside {
+        reads::mark_typed_imports(&mut walk.found, (&walk.unique, walk.importlib_plain));
+    }
     annotation::class::with(walk.found, tree)
 }
 
@@ -105,6 +116,9 @@ struct Walk<'r> {
     found: Vec<Site>,
     bound: HashMap<String, Vec<String>>,
     inert_modules: HashMap<String, String>,
+    /// The names bound once, and whether `importlib` has only plain bindings (`reads.rs`).
+    unique: HashSet<String>,
+    importlib_plain: bool,
     code_types: HashSet<String>,
     isinstance_visible: bool,
     uncertain_code: bool,
@@ -159,6 +173,7 @@ impl Walk<'_> {
             trojan_horse,
             scope: self.scope.join("."),
             binding: None,
+            typed: false,
         });
     }
 
@@ -241,6 +256,9 @@ impl Walk<'_> {
     }
 
     fn call<'a>(&mut self, expr: &'a Expr, call: &'a ruff_python_ast::ExprCall) {
+        if self.typed_read(expr, call) {
+            return;
+        }
         match self.proof.target(call) {
             Some(target) => {
                 self.push(LITERAL, &target, expr);
@@ -491,6 +509,9 @@ impl<'a> Visitor<'a> for Walk<'_> {
     }
 }
 
+#[cfg(test)]
+#[path = "hazards_reads_tests.rs"]
+mod reads_tests;
 #[cfg(test)]
 #[path = "hazards_tests.rs"]
 mod tests;

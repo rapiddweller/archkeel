@@ -26,7 +26,7 @@ pub(super) fn split(
     modules: &[Module],
     binders: &[Binders],
     (lazy, replaced): (Option<&[Lazy]>, bool),
-    local_literals: bool,
+    (local_literals, outside): (bool, bool),
 ) -> Split {
     let (mut literals, mut found) = (Vec::new(), Vec::new());
     let items: Vec<_> = modules
@@ -45,6 +45,7 @@ pub(super) fn split(
         let cleared = cleared(&module.tree, &items[index].2, &facts);
         let mut proof = literal::Proof::of(&module.tree, binders).without_replaced_loader(replaced);
         proof.prove_local(&module.tree, local_literals);
+        proof.outside = outside;
         let covered = lazy.map(|all| &all[index]);
         for (range, target) in covered.iter().flat_map(|item| &item.targets) {
             literals.push((index, *range, target.clone()));

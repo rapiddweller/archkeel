@@ -123,6 +123,20 @@ pub(super) fn gaps(withheld: &[Withheld]) -> Vec<Record<GapFact>> {
         .collect()
 }
 
+/// The names of the entries beside a file: its directory and the repository root, each name cut at
+/// its first dot (`csv.py`, `csv.pyc` and `csv.cpython-312.so` are all `csv`). The script directory
+/// and the working directory come first on `sys.path`, so such a name can shadow a module
+/// (AD-1211, AD-1540).
+fn beside(snapshot: &mut Snapshot, rel: &str) -> HashSet<String> {
+    let directory = rel.rsplit_once('/').map_or("", |(directory, _)| directory);
+    [directory, "."]
+        .iter()
+        .filter_map(|at| snapshot.listing(if at.is_empty() { "." } else { at }))
+        .flatten()
+        .map(|(name, _)| name.split('.').next().unwrap_or_default().to_owned())
+        .collect()
+}
+
 /// The files of the repository that the walk reads.
 #[derive(Default)]
 struct Files {
@@ -135,7 +149,7 @@ pub(super) fn written(
     snapshot: &mut Snapshot,
     (scan, selected): (&mut Vec<Module>, &[String]),
     namespace: &str,
-    writes: &mut ClassWrites,
+    (writes, stdlib): (&mut ClassWrites, &HashSet<&str>),
 ) -> (HashSet<String>, Vec<Withheld>) {
     let names: HashSet<String> = scan.iter().map(|module| module.name.clone()).collect();
     let selected: HashSet<&str> = selected.iter().map(String::as_str).collect();
@@ -163,7 +177,8 @@ pub(super) fn written(
         .iter()
         .map(|module| Binders::of(&module.tree))
         .collect();
-    let (literals, hazards) = super::hazards_split::split(&outside, &binders, (None, false), false);
+    let (literals, hazards) =
+        super::hazards_split::split(&outside, &binders, (None, false), (false, true));
     let mut withheld = Vec::new();
     for (index, range, target) in &literals {
         let hit = native::reached(target, &names);
@@ -187,7 +202,10 @@ pub(super) fn written(
         })
         .collect();
     // #1963, AD-1211: a file in the closed grammar of a read-only script holds nothing.
-    let closed: Vec<bool> = outside.iter().map(grammar::closed).collect();
+    let closed: Vec<bool> = outside
+        .iter()
+        .map(|module| grammar::closed(module, &beside(snapshot, &module.rel), stdlib))
+        .collect();
     for (index, site) in &hazards {
         if closed[*index] {
             continue;

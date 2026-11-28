@@ -103,7 +103,7 @@ pub(super) fn code_types(
 pub(super) fn modules(
     bound: &HashMap<String, Vec<String>>,
     unique: &HashSet<String>,
-    tree: &ModModule,
+    (tree, importlib_plain): (&ModModule, bool),
 ) -> HashMap<String, String> {
     let mut modules: HashMap<String, String> = bound
         .iter()
@@ -123,7 +123,7 @@ pub(super) fn modules(
             _ => None,
         })
         .collect();
-    if unique.contains("importlib")
+    if importlib_plain
         && tree.body.iter().any(|stmt| {
             matches!(stmt, Stmt::Import(node)
             if node.names.iter().any(|alias| alias.name.as_str() == "importlib.metadata"
