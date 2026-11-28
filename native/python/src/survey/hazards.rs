@@ -10,10 +10,13 @@
 //! - A module above a hazard name used as a value is a dynamic import too.
 
 use std::collections::{HashMap, HashSet};
+use std::mem::take;
 
 use ruff_python_ast::visitor::{self, Visitor};
 use ruff_python_ast::{Expr, ExprContext, ModModule, Stmt};
 use ruff_text_size::{Ranged, TextRange};
+
+use crate::parse::Unread;
 
 use super::binders::Binders;
 use super::bound::Bound;
@@ -45,14 +48,10 @@ mod inert;
 mod modules_get;
 #[path = "hazards_reads.rs"]
 mod reads;
-#[path = "hazards_reads_walk.rs"]
-mod reads_walk;
 #[path = "hazards_reexport.rs"]
 mod reexport;
 #[path = "hazards_reflect.rs"]
 pub(super) mod reflect;
-#[path = "hazards_text.rs"]
-mod text;
 #[path = "hazards_trojan_horse.rs"]
 mod trojan_horse;
 #[path = "hazards_walk.rs"]
@@ -100,7 +99,7 @@ pub(super) fn sites(
             None => walk.visit_stmt(stmt),
         }
     }
-    walk.mark_typed_imports();
+    reads::mark(&mut walk.found, &walk.typed);
     annotation::class::with(walk.found, tree)
 }
 
@@ -249,16 +248,16 @@ impl Walk<'_> {
     }
 
     fn call<'a>(&mut self, expr: &'a Expr, call: &'a ruff_python_ast::ExprCall) {
-        if self.typed_read(expr, call) {
-            return;
-        }
-        match self.proof.target(call) {
+        let origins = |id: &str| self.origins(id);
+        let typed = reads::edge(call, &origins, &self.typed);
+        match self.proof.target(call).or(typed) {
             Some(target) => {
                 self.push(LITERAL, &target, expr);
                 if let Some(kind) = module_hazard(&target) {
                     self.push(kind, &target, expr);
                 }
             }
+            None if reads::silent(call, &origins, &self.typed) => {}
             None if inert::code_type_check(call, &self.code_types, self.isinstance_visible) => {
                 self.visit_expr(&call.arguments.args[0]);
             }
@@ -276,6 +275,26 @@ impl Walk<'_> {
                 }
                 visitor::walk_expr(self, expr);
             }
+        }
+    }
+
+    fn evaluated(&mut self, string: &ruff_python_ast::ExprStringLiteral) {
+        let first = self.found.len();
+        // The text runs in the global names of its module: no fact of the real tree applies to it.
+        let outer = (
+            take(&mut self.proof),
+            take(&mut self.reads),
+            take(&mut self.locals),
+        );
+        match annotation::parsed(string) {
+            Ok(code) => self.visit_expr(&code),
+            // CPython can evaluate a text that the parser bound refuses: a gap, never nothing.
+            Err(Unread::Bound) => self.push_text(DYNAMIC, "annotation", string),
+            Err(Unread::Syntax) => {}
+        }
+        (self.proof, self.reads, self.locals) = outer;
+        for site in &mut self.found[first..] {
+            site.range = string.range();
         }
     }
 

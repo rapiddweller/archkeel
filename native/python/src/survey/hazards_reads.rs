@@ -28,6 +28,8 @@ use ruff_python_ast::{Expr, ExprCall, Identifier, ModModule, Stmt};
 use archkeel_facts::identity::is_identifier;
 
 use crate::survey::binders::Binders;
+use crate::survey::hazards::trojan_horse::Site;
+use crate::survey::hazards_names::DYNAMIC;
 
 #[cfg(test)]
 #[path = "hazards_reads_tests.rs"]
@@ -145,4 +147,61 @@ pub(super) fn plain_importlib(tree: &ModModule, binders: &Binders) -> bool {
     let mut count = Count::default();
     count.visit_body(&tree.body);
     count.0 > 0 && binders.stars.is_empty() && binders.count("importlib") == Some(count.0)
+}
+
+/// The module that a typed read imports: `files("a.b")` is the literal import edge of AD-472.
+pub(super) fn edge(
+    call: &ExprCall,
+    origins: &dyn Fn(&str) -> Vec<String>,
+    facts: &Facts,
+) -> Option<String> {
+    match literal_read(call, origins, &|id| facts.trusts(id))? {
+        Read::Edge(target) => Some(target),
+        Read::Nothing => None,
+    }
+}
+
+/// True for a typed read that reads and imports nothing (`find_spec("name")` with an undotted name).
+pub(super) fn silent(
+    call: &ExprCall,
+    origins: &dyn Fn(&str) -> Vec<String>,
+    facts: &Facts,
+) -> bool {
+    matches!(
+        literal_read(call, origins, &|id| facts.trusts(id)),
+        Some(Read::Nothing)
+    )
+}
+
+/// The names that a `from` import or an alias binds for a typed read: the two callables, and the
+/// module `importlib.metadata`, whose inert reads are no site (`hazards_inert.rs`).
+const BOUND: [&str; 3] = [
+    "importlib.resources.files",
+    "importlib.util.find_spec",
+    "importlib.metadata",
+];
+
+/// Mark the import statements that a typed read makes redundant (AD-1540). `import importlib.sub`
+/// binds `importlib`, and each use of the name is read; a `from importlib.resources import files`
+/// (or `find_spec`, or the module `importlib.metadata`) binds a name whose other uses are each a
+/// site of the same name, so a name with no other site has only typed reads. Such a statement is
+/// no site when no other module takes its binding (`taken::dropped`, decided by the survey): a
+/// module that takes the binding reads it as a plain name that no walk of its own knows as a
+/// hazard, so the statement stays its site then.
+pub(super) fn mark(found: &mut [Site], facts: &Facts) {
+    for qualified in BOUND {
+        let count = found.iter().filter(|s| s.detail == qualified).count();
+        for site in found.iter_mut().filter(|s| s.detail == qualified) {
+            let own = site
+                .binding
+                .as_ref()
+                .is_some_and(|n| facts.unique.contains(n));
+            site.typed = count == 1 && own;
+        }
+    }
+    for site in found.iter_mut() {
+        let module =
+            site.detail.starts_with("importlib.") && site.binding.as_deref() == Some("importlib");
+        site.typed |= module && facts.plain && site.kind == DYNAMIC;
+    }
 }
