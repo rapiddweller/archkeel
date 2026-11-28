@@ -255,7 +255,8 @@ impl Walk<'_> {
         evaluates
             .iter()
             .for_each(|name| self.push(DYNAMIC, name, expr));
-        let origins = |id: &str| self.origins(id);
+        // Only a name that an import binds can be a typed read: no fallback to the name itself.
+        let origins = |id: &str| self.bound.get(id).cloned().unwrap_or_default();
         let typed = reads::edge(call, &origins, &self.typed);
         match self.proof.target(call).or(typed) {
             Some(target) => {

@@ -222,20 +222,18 @@ fn taken(
             && ((symbol == Some(binding) && data.target_module.as_str() == home)
                 || (symbol == Some("*") && reach.contains(data.target_module.as_str())))
     });
+    // The module itself counts: it can import itself (`from . import home as s`) and read `s.name`.
     from_import
-        || modules
-            .iter()
-            .filter(|other| other.name != home)
-            .any(|other| {
-                let mut walk = Takes {
-                    home,
-                    binding,
-                    bound: resolved(other),
-                    taken: false,
-                };
-                walk.visit_body(&other.tree.body);
-                walk.taken
-            })
+        || modules.iter().any(|other| {
+            let mut walk = Takes {
+                home,
+                binding,
+                bound: resolved(other),
+                taken: false,
+            };
+            walk.visit_body(&other.tree.body);
+            walk.taken
+        })
 }
 
 /// True when `site` is the statement of a typed read that no other module takes (AD-1610).

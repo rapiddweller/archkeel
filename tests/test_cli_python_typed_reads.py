@@ -224,3 +224,18 @@ def test_a_module_that_nobody_takes_from_has_no_statement_gap(
     service = SERVICE + "\n" + A_FILES + A_META
     found = check(release_core, tmp_path, "", {"src/app/service.py": service})
     assert found == dict.fromkeys(found, "PASS"), found
+
+
+def test_a_module_that_reads_the_binding_through_itself_keeps_the_statement_gap(
+    release_core: Path, tmp_path: Path
+) -> None:
+    """`from . import service as s`, then `s.files(name)`: the module takes its own name."""
+    service = SERVICE + src(
+        "from importlib.resources import files",
+        "from . import service as s",
+        "",
+        "def g(name):",
+        "    return s.files(name)",
+    )
+    found = check(release_core, tmp_path, "", {"src/app/service.py": service})
+    assert found["FORBID"] == "UNKNOWN", found

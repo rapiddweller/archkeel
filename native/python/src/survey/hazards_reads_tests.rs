@@ -137,3 +137,16 @@ fn a_file_outside_the_scan_keeps_every_site() {
         assert!(gaps(source).iter().all(|s| s.0 == LITERAL), "{source}");
     }
 }
+
+#[test]
+fn a_name_that_no_import_binds_is_no_typed_read() {
+    // A class of the module called `importlib` is bound once, but it is no import of the library:
+    // `importlib.resources.files("a.b")` is its own method and imports nothing.
+    let source = "class importlib:\n    class resources:\n        @staticmethod\n        def files(x):\n            return x\n\nr = importlib.resources.files('a.b')\n";
+    assert!(
+        gaps(source).iter().all(|site| site.0 != LITERAL),
+        "{:?}",
+        gaps(source)
+    );
+    assert!(!gaps(source).is_empty());
+}
