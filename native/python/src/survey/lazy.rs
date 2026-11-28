@@ -48,7 +48,7 @@ pub(super) fn fixed(
     let table: HashSet<(usize, TextRange)> = lazy
         .iter()
         .enumerate()
-        .flat_map(|(index, item)| item.targets.iter().map(move |(range, _)| (index, *range)))
+        .flat_map(|(index, item)| item.computed.iter().map(move |range| (index, *range)))
         .collect();
     let mut found = vec![HashMap::new(); modules];
     for (index, range, target) in literals {
@@ -110,6 +110,7 @@ impl World<'_> {
         let mut found = Lazy {
             exempt: table.exempt.clone(),
             targets: Vec::new(),
+            computed: Vec::new(),
             sources: self.agreed(index, sources),
         };
         found.exempt.extend(flow.exempt);
@@ -123,6 +124,9 @@ impl World<'_> {
             if !loader {
                 by_name |= call.by_name;
                 found.exempt.push(call.callee);
+            }
+            if !call.literal {
+                found.computed.push(call.range);
             }
             let others = candidates.into_iter().filter(|name| name != &module.name);
             for target in others.filter(|name| self.imports(name)) {

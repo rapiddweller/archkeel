@@ -47,6 +47,8 @@ pub(super) struct Call {
     pub names: Vec<String>,
     pub packages: Option<Vec<String>>,
     pub by_name: bool,
+    /// The name is a string literal of the call, not a value that the table computes (AD-1440).
+    pub literal: bool,
 }
 
 #[derive(Default)]
@@ -379,6 +381,7 @@ impl Calls<'_> {
             names: names.into_iter().collect(),
             packages: packages.map(|set| set.into_iter().collect()),
             by_name,
+            literal: matches!(name, Expr::StringLiteral(_)),
         })
     }
 }

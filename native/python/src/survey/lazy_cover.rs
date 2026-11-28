@@ -26,6 +26,8 @@ pub(crate) enum Source {
 pub(super) struct Lazy {
     pub exempt: Vec<TextRange>,
     pub targets: Vec<(TextRange, String)>,
+    /// The calls whose name the table computes: no fixed string import (AD-1440).
+    pub computed: Vec<TextRange>,
     pub sources: BTreeMap<String, Source>,
 }
 

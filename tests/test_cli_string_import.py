@@ -163,3 +163,20 @@ def test_an_import_root_layout_with_an_empty_namespace_holds_the_rule(
     result = verdict(release_core, root)
     assert status(result) == "FAIL"
     assert result["frame"]["violations"]["STRING-IMPORT"] == 1
+
+
+LAZY = (
+    "import importlib\n_T = {'x': ('datetime',)}\n\n"
+    "def __getattr__(name):\n    value = _T.get(name)\n    if value is None:\n"
+    "        raise AttributeError(name)\n    return importlib.import_module(ARG)\n"
+)
+
+
+def test_a_lazy_table_load_is_no_site_but_a_literal_in_the_same_function_is(
+    release_core: Path, tmp_path: Path
+) -> None:
+    table = scan(release_core, tmp_path / "table", LAZY.replace("ARG", "value[0]"))
+    assert "STRING-IMPORT" not in table["frame"]["violations"], table["frame"]["details"]
+    literal = scan(release_core, tmp_path / "literal", LAZY.replace("ARG", "'datetime'"))
+    assert literal["frame"]["violations"]["STRING-IMPORT"] == 1
+    assert status(literal) == "FAIL"
