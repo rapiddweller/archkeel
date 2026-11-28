@@ -504,3 +504,69 @@ fn the_body_of_a_script_ends_at_the_end_tag_name_followed_by_a_delimiter() {
     assert_eq!(super::closing_tag("<script>a</script", 8, "script"), 9);
     assert_eq!(super::closing_tag("<script>a</scriptx", 8, "script"), 18);
 }
+
+#[test]
+fn only_a_known_data_type_is_no_code_and_every_other_inline_script_holds() {
+    // The browser runs each of these (the JavaScript MIME types, and no type); unknown types hold too.
+    for kind in [
+        "type=application/x-javascript",
+        "type=text/jscript",
+        "type=text/livescript",
+        "type=text/javascript1.2",
+        "type=application/x-ecmascript",
+        "type=text/x-javascript",
+        "type=module",
+        "type=\"\"",
+        "type=foo/bar",
+        "language=javascript",
+        "",
+    ] {
+        let page = format!("<script {kind}>import('/w.js')</script>");
+        let titles = page_withheld(&page, &[("web/w.js", WRITES_OPEN)]);
+        let held = titles
+            .iter()
+            .find(|title| title.starts_with("Script global Math has no native proof"));
+        assert!(
+            held.is_some_and(|title| title.contains("inline script")),
+            "{page}: {titles:?}"
+        );
+    }
+}
+
+#[test]
+fn a_loader_that_resolves_against_the_document_needs_an_absolute_path_or_the_script_url() {
+    // `/js/boot.js` is loaded by `/`: `new Worker('./w.js')` is `/w.js`, not `/js/w.js`.
+    let page = "<script src=/js/boot.js></script>";
+    for boot in [
+        "new Worker('./w.js');\n",
+        "new SharedWorker('w.js');\n",
+        "navigator.serviceWorker.register('./w.js');\n",
+        "CSS.paintWorklet.addModule('../w.js');\n",
+        "new Worker(new URL('./w.js', document.baseURI));\n",
+        "new Worker(new URL('./w.js'));\n",
+    ] {
+        let titles = page_withheld(
+            page,
+            &[("web/js/boot.js", boot), ("web/js/w.js", "export {};\n")],
+        );
+        let held = titles
+            .iter()
+            .find(|title| title.starts_with("Script global Math has no native proof"));
+        assert!(
+            held.is_some_and(|title| title.contains("no literal absolute path")),
+            "{boot}: {titles:?}"
+        );
+    }
+    // Followed: an absolute path, and `new URL(…, import.meta.url)`, which is relative to the script.
+    let boot = "new Worker('/w.js');\nnew Worker(new URL('./v.js', import.meta.url));\n";
+    let outside = [
+        ("web/js/boot.js", boot),
+        ("web/w.js", WRITES_OPEN),
+        ("web/js/v.js", WRITES_CLOSE),
+    ];
+    let titles = page_withheld(page, &outside);
+    assert!(
+        holds(&titles, "open") && holds(&titles, "close"),
+        "{titles:?}"
+    );
+}

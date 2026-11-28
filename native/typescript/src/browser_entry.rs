@@ -307,22 +307,27 @@ fn literal_text(node: Node<'_>, data: &[u8]) -> Option<String> {
     }
 }
 
-/// The first argument as a path: a literal, or `new URL("…", …)`.
-fn path_argument(arguments: Node<'_>, data: &[u8]) -> Option<String> {
+/// The path of a loader that resolves against the document, not against the script (`new Worker`,
+/// `serviceWorker.register`, `addModule`): an absolute path or URL, or `new URL("…", import.meta.url)`,
+/// which resolves against the script. Any other relative path depends on the URL of the page, which
+/// the reader does not track, so it is no path here.
+fn document_path(arguments: Node<'_>, data: &[u8]) -> Option<String> {
     let first = arguments.named_child(0)?;
     if let Some(text) = literal(first, data) {
-        return Some(text);
+        return (text.starts_with('/') || text.contains("://")).then_some(text);
     }
-    if first.kind() == "new_expression" {
-        let name = first.child_by_field_name("constructor")?;
-        if data.get(name.byte_range()) == Some(b"URL".as_slice()) {
-            return literal(
-                first.child_by_field_name("arguments")?.named_child(0)?,
-                data,
-            );
-        }
+    if first.kind() != "new_expression" {
+        return None;
     }
-    None
+    let name = first.child_by_field_name("constructor")?;
+    if data.get(name.byte_range()) != Some(b"URL".as_slice()) {
+        return None;
+    }
+    let inner = first.child_by_field_name("arguments")?;
+    let base = inner.named_child(1)?;
+    (data.get(base.byte_range()) == Some(b"import.meta.url".as_slice()))
+        .then(|| literal(inner.named_child(0)?, data))
+        .flatten()
 }
 
 fn walk(node: Node<'_>, data: &[u8], rel: &str, out: &mut References) {
@@ -344,10 +349,15 @@ fn walk(node: Node<'_>, data: &[u8], rel: &str, out: &mut References) {
             if matches!(named, Some(b"Worker") | Some(b"SharedWorker")) {
                 match node
                     .child_by_field_name("arguments")
-                    .and_then(|arguments| path_argument(arguments, data))
+                    .and_then(|arguments| document_path(arguments, data))
                 {
                     Some(text) => out.script(text),
-                    None => note(out, rel, line, "a worker path that is no literal"),
+                    None => note(
+                        out,
+                        rel,
+                        line,
+                        "a worker path that is no literal absolute path",
+                    ),
                 }
             }
         }
@@ -412,14 +422,24 @@ fn member_call(
             }
         }
         "register" if text.ends_with("serviceWorker.register") => {
-            match path_argument(arguments, data) {
+            match document_path(arguments, data) {
                 Some(path) => out.script(path),
-                None => note(out, rel, line, "a service worker path that is no literal"),
+                None => note(
+                    out,
+                    rel,
+                    line,
+                    "a service worker path that is no literal absolute path",
+                ),
             }
         }
-        "addModule" => match path_argument(arguments, data) {
+        "addModule" => match document_path(arguments, data) {
             Some(path) => out.script(path),
-            None => note(out, rel, line, "a worklet module path that is no literal"),
+            None => note(
+                out,
+                rel,
+                line,
+                "a worklet module path that is no literal absolute path",
+            ),
         },
         "write" | "writeln" if text.trim() == format!("document.{name}") => {
             note(out, rel, line, "a document.write that can load a script");
@@ -498,7 +518,7 @@ fn page_references(rel: &str, data: &[u8]) -> References {
                     );
                 } else if let Some(src) = attribute("src") {
                     out.script(src);
-                } else if runs_as_code(kind.as_deref()) {
+                } else if !is_data_block(kind.as_deref()) {
                     // The reader does not parse inline code: a browser and the reader could end
                     // the script or read its text differently (AD-1460).
                     note(
@@ -712,18 +732,21 @@ fn tag_at(text: &str, open: usize) -> (&str, usize) {
     (&text[open + 1..], text.len())
 }
 
-/// A script type that runs as JavaScript (as in `script_outside_page`).
-fn runs_as_code(kind: Option<&str>) -> bool {
+/// A script type that makes the element a data block, which a browser never runs. Only these
+/// types are known to hold no code: the list of the types that run is long and moves (`text/jscript`,
+/// `application/x-javascript`, `text/livescript` and more), so any other type, and no type, hold.
+fn is_data_block(kind: Option<&str>) -> bool {
     matches!(
         kind,
-        None | Some(
-            "" | "module"
-                | "text/javascript"
-                | "application/javascript"
-                | "text/ecmascript"
-                | "application/ecmascript"
-                | "text/jsx"
-                | "text/babel"
+        Some(
+            "application/json"
+                | "application/ld+json"
+                | "speculationrules"
+                | "text/plain"
+                | "text/html"
+                | "text/template"
+                | "text/x-template"
+                | "text/x-handlebars-template"
         )
     )
 }
