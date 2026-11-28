@@ -195,6 +195,14 @@ TAKEN = {
     "a from-import of the module": ("from app import a", "def g(n):", "    return a.files(n)"),
     "the module as a value": ("import app.a", "OBJECT = app.a"),
     "a literal getattr": ("import app.a", "def g(n):", "    return getattr(app.a, 'files')(n)"),
+    "a relative module alias": ("from . import a as m", "def g(n):", "    return m.files(n)"),
+    "a relative import as a value": ("from . import a as m", "OBJECT = m"),
+    "a relative import handed on": (
+        "from . import a as m",
+        "def g(x):",
+        "    return x.files",
+        "g(m)",
+    ),
     "a star import": ("from app.a import *",),
 }
 

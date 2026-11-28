@@ -27,7 +27,7 @@ use std::collections::{HashMap, HashSet};
 
 use archkeel_facts::{ImportFact, Record};
 use ruff_python_ast::visitor::{self, Visitor};
-use ruff_python_ast::{Expr, ExprContext, Identifier};
+use ruff_python_ast::{Alias, Expr, ExprContext, Identifier, Stmt, StmtImportFrom};
 
 use crate::module::Module;
 use crate::survey::hazards::{bindings, Site};
@@ -66,6 +66,65 @@ fn reaches(all: &[String], home: &str, binding: &str) -> bool {
     let ends = all.len() <= wanted.len() && prefix(all.len());
     let named = all.len() > wanted.len() && prefix(wanted.len()) && all[wanted.len()] == binding;
     ends || named
+}
+
+/// What the imports of a module bind, with the relative ones resolved to absolute names:
+/// `bindings` leaves them out, and `from .. import service as s` hands the module on by `s`.
+fn resolved(module: &Module) -> HashMap<String, Vec<String>> {
+    /// The absolute origins of the names of a relative `from` import.
+    fn absolute(node: &StmtImportFrom, package: &[&str]) -> Vec<(String, String)> {
+        let up = (node.level as usize).saturating_sub(1);
+        if node.level == 0 || up > package.len() {
+            return Vec::new();
+        }
+        let mut base: Vec<&str> = package[..package.len() - up].to_vec();
+        base.extend(node.module.iter().flat_map(|m| m.as_str().split('.')));
+        let name = |alias: &Alias| alias.name.as_str().to_owned();
+        let local = |alias: &Alias| {
+            alias
+                .asname
+                .as_ref()
+                .map_or(name(alias), |a| a.as_str().to_owned())
+        };
+        (node.names.iter())
+            .filter(|alias| alias.name.as_str() != "*")
+            .map(|alias| {
+                (
+                    local(alias),
+                    [base.as_slice(), &[alias.name.as_str()]].concat().join("."),
+                )
+            })
+            .collect()
+    }
+    struct Relative<'m> {
+        package: Vec<&'m str>,
+        found: HashMap<String, Vec<String>>,
+    }
+    impl<'a> Visitor<'a> for Relative<'_> {
+        fn visit_stmt(&mut self, stmt: &'a Stmt) {
+            let pairs = match stmt {
+                Stmt::ImportFrom(node) => absolute(node, &self.package),
+                _ => Vec::new(),
+            };
+            for (local, origin) in pairs {
+                self.found.entry(local).or_default().push(origin);
+            }
+            visitor::walk_stmt(self, stmt);
+        }
+    }
+    let parts: Vec<&str> = module.name.split('.').collect();
+    let is_package = module.rel.ends_with("__init__.py");
+    let package = if is_package {
+        parts
+    } else {
+        parts[..parts.len() - 1].to_vec()
+    };
+    let mut walk = Relative {
+        package,
+        found: bindings(&module.tree),
+    };
+    walk.visit_body(&module.tree.body);
+    walk.found
 }
 
 /// True when `origin` is the module `home` or a package above it.
@@ -171,7 +230,7 @@ fn taken(
                 let mut walk = Takes {
                     home,
                     binding,
-                    bound: bindings(&other.tree),
+                    bound: resolved(other),
                     taken: false,
                 };
                 walk.visit_body(&other.tree.body);
