@@ -8,10 +8,10 @@
 1. `is_test_source` says so (unchanged).
 2. Its name is `conftest.py`.
 3. It lies under a literal path of `testpaths` in the pytest configuration of the root. The configuration is read as pytest reads it (`_pytest.config.findpaths`, `iniconfig`):
-   - The file is the first of `pytest.ini`, `.pytest.ini` (each wins even when empty), `pyproject.toml` with `[tool.pytest.ini_options]` or `[tool.pytest]`, `tox.ini` with `[pytest]`, `setup.cfg` with `[tool:pytest]`.
+   - The file is the first of `pytest.toml`, `.pytest.toml` (pytest 9, `[pytest]`), `pytest.ini`, `.pytest.ini` (each wins even when empty), `pyproject.toml` with `[tool.pytest.ini_options]` or `[tool.pytest]`, `tox.ini` with `[pytest]`, `setup.cfg` with `[tool:pytest]`.
    - An ini header may end in a comment (`[product] # note`) and still opens a section. A line that starts with a space or a tab continues the value of the option before it, whatever that option is (`markers =\n    testpaths: scripts` is a marker). A line that starts with `#` or `;` is a comment. An option splits at the first `=`, or at `:` when the name part holds a colon.
    - The value of `testpaths` is split with `shlex.split`, posix mode: `checks\ data` is one path. A TOML string is split the same way; a TOML array is taken as it is.
-   - Lines break where `str.splitlines` breaks them (also at form feed and NEL). `shlex` separates at space, tab, CR and LF only (a no-break space is part of a word). A continuation line after a section header is refused. Python `isspace` decides what a line starts with and what is trimmed. A glob entry, an absolute entry and an entry with `..` name no path. A file that `iniconfig` refuses (a duplicate section or key, a line with no `=` and no `:`) or a value that `shlex` refuses (an unclosed quote) gives no test path.
+   - Lines break where `str.splitlines` breaks them (also at form feed and NEL). `shlex` separates at space, tab, CR and LF only (a no-break space is part of a word). A continuation line after a section header and an option before the first header are refused. Python `isspace` decides what a line starts with and what is trimmed. A glob entry, an absolute entry and an entry with `..` name no path. A file that `iniconfig` refuses (a duplicate section or key, a line with no `=` and no `:`) or a value that `shlex` refuses (an unclosed quote) gives no test path.
 
 A `conftest.py` or a test path **inside a scan root** is not touched: the scan reads it as product code, and an import of it by the product is an import of product code.
 

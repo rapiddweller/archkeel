@@ -134,3 +134,9 @@ fn a_line_breaks_where_python_splitlines_breaks_it() {
     // A form feed ends the header line: the next text is an option, not a header comment.
     assert!(paths("[pytest]\u{c}testpaths = scripts\n").len() == 1);
 }
+
+#[test]
+fn an_option_before_the_first_header_is_refused() {
+    assert!(Ini::parse("oops = 1\n[pytest]\ntestpaths = scripts\n").is_none());
+    assert!(paths("oops = 1\n[pytest]\ntestpaths = scripts\n").is_empty());
+}

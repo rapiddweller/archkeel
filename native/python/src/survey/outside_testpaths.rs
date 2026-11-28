@@ -25,7 +25,7 @@
 use archkeel_snapshot::Snapshot;
 
 use crate::discover::is_test_source;
-use crate::requirement::{pytest_testpaths, PytestPaths};
+use crate::requirement::{pytest_testpaths, pytest_toml_testpaths, PytestPaths};
 
 const CONFTEST: &str = "conftest.py";
 /// The ini files in pytest order after `pyproject.toml`, with their section.
@@ -38,17 +38,18 @@ pub(super) fn testpaths(snapshot: &mut Snapshot) -> Vec<String> {
             .read(name)
             .and_then(|raw| String::from_utf8(raw).ok())
     };
+    for name in ["pytest.toml", ".pytest.toml"] {
+        if let Some(found) = pytest_toml_testpaths(snapshot, name) {
+            return from_toml(found);
+        }
+    }
     for name in ["pytest.ini", ".pytest.ini"] {
         if let Some(ini) = text(snapshot, name) {
             return from_ini(&ini, "pytest").unwrap_or_default();
         }
     }
     if let Some(found) = pytest_testpaths(snapshot) {
-        return match found {
-            PytestPaths::Unset => Vec::new(),
-            PytestPaths::List(items) => literal(&items),
-            PytestPaths::Text(text) => shlex_split(&text).map_or_else(Vec::new, |w| literal(&w)),
-        };
+        return from_toml(found);
     }
     for (name, section) in LATER_INI {
         if let Some(ini) = text(snapshot, name) {
@@ -62,6 +63,16 @@ pub(super) fn testpaths(snapshot: &mut Snapshot) -> Vec<String> {
         }
     }
     Vec::new()
+}
+
+fn from_toml(found: PytestPaths) -> Vec<String> {
+    match found {
+        PytestPaths::Unset => Vec::new(),
+        PytestPaths::List(items) => literal(&items),
+        PytestPaths::Text(text) => {
+            shlex_split(&text).map_or_else(Vec::new, |words| literal(&words))
+        }
+    }
 }
 
 /// True when `rel` is test source for the walk outside the scan roots.
@@ -142,7 +153,7 @@ impl Ini {
             entries: Vec::new(),
             open: false,
         };
-        let mut section = String::new();
+        let mut section: Option<String> = None;
         for raw in py_lines(text) {
             let line = if comment_line(raw) {
                 ""
@@ -156,7 +167,7 @@ impl Ini {
         Some(ini)
     }
 
-    fn line(&mut self, line: &str, section: &mut String) -> Option<()> {
+    fn line(&mut self, line: &str, section: &mut Option<String>) -> Option<()> {
         if line.starts_with('[') {
             return match header(line) {
                 Some(name) => self.open(name, section),
@@ -167,6 +178,8 @@ impl Ini {
             return self.continue_value(line.trim_matches(py_space));
         }
         let (name, value) = split_option(line)?;
+        // `iniconfig`: "no section header defined".
+        let section = section.as_ref()?;
         let twice = self
             .entries
             .iter()
@@ -183,12 +196,12 @@ impl Ini {
         Some(())
     }
 
-    fn open(&mut self, name: String, section: &mut String) -> Option<()> {
+    fn open(&mut self, name: String, section: &mut Option<String>) -> Option<()> {
         if name.is_empty() || self.sections.contains(&name) {
             return None;
         }
         self.sections.push(name.clone());
-        *section = name;
+        *section = Some(name);
         self.open = false;
         Some(())
     }

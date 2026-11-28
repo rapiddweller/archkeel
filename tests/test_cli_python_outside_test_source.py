@@ -88,6 +88,14 @@ CONFIG_KEEPS = {
         {"pytest.ini": "[pytest]\ntestpaths = checks\u00a0data\n"},
         "",
     ),
+    "pytest-toml": ({"pytest.toml": '[pytest]\ntestpaths = ["checks"]\n'}, ""),
+    "dot-pytest-toml-first": (
+        {
+            ".pytest.toml": '[pytest]\ntestpaths = ["checks"]\n',
+            "pytest.ini": "[pytest]\ntestpaths = scripts\n",
+        },
+        TOML_SCRIPTS,
+    ),
     "tox-ini": ({"tox.ini": "[pytest]\ntestpaths = checks\n"}, ""),
     "setup-cfg": ({"setup.cfg": "[tool:pytest]\ntestpaths = checks\n"}, ""),
 }
@@ -124,6 +132,32 @@ CONFIG_WITHHOLDS = {
     ),
     "no-break-space-is-no-separator": (
         {"pytest.ini": "[pytest]\ntestpaths = checks\u00a0scripts\n"},
+        "",
+        "scripts/patch.py",
+    ),
+    "pytest-toml-before-ini": (
+        {
+            "pytest.toml": '[pytest]\ntestpaths = ["checks"]\n',
+            "pytest.ini": "[pytest]\ntestpaths = scripts\n",
+        },
+        "",
+        "scripts/patch.py",
+    ),
+    "dot-pytest-toml-before-ini": (
+        {
+            ".pytest.toml": '[pytest]\ntestpaths = ["checks"]\n',
+            "pytest.ini": "[pytest]\ntestpaths = scripts\n",
+        },
+        "",
+        "scripts/patch.py",
+    ),
+    "empty-pytest-toml-wins": (
+        {"pytest.toml": "", "pytest.ini": "[pytest]\ntestpaths = checks\n"},
+        "",
+        "checks/helper.py",
+    ),
+    "option-before-header": (
+        {"pytest.ini": "oops = 1\n[pytest]\ntestpaths = scripts\n"},
         "",
         "scripts/patch.py",
     ),

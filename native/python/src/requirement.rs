@@ -183,7 +183,7 @@ fn pyproject(snapshot: &mut Snapshot) -> Option<Table> {
         .filter(|table| table.values().all(python_values))
 }
 
-/// The `testpaths` value of the pytest table of `pyproject.toml` (#2240).
+/// The `testpaths` value of a pytest TOML table (#2240).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum PytestPaths {
     /// The pytest table has no `testpaths` key, or a value that is no string and no list of strings.
@@ -194,13 +194,8 @@ pub(crate) enum PytestPaths {
     Text(String),
 }
 
-/// The `testpaths` of `[tool.pytest.ini_options]`, or of the native `[tool.pytest]` table when
-/// `ini_options` is absent, or `None` when `pyproject.toml` has neither table.
-pub(crate) fn pytest_testpaths(snapshot: &mut Snapshot) -> Option<PytestPaths> {
-    let table = pyproject(snapshot)?;
-    let pytest = table.get("tool")?.get("pytest")?;
-    let options = pytest.get("ini_options").unwrap_or(pytest);
-    Some(match options.get("testpaths") {
+fn paths_of(options: &toml::Value) -> PytestPaths {
+    match options.get("testpaths") {
         Some(toml::Value::String(text)) => PytestPaths::Text(text.clone()),
         Some(toml::Value::Array(items)) => {
             let strings: Vec<String> = items
@@ -214,7 +209,32 @@ pub(crate) fn pytest_testpaths(snapshot: &mut Snapshot) -> Option<PytestPaths> {
             }
         }
         _ => PytestPaths::Unset,
-    })
+    }
+}
+
+/// The `testpaths` of `[tool.pytest.ini_options]`, or of the native `[tool.pytest]` table when
+/// `ini_options` is absent, or `None` when `pyproject.toml` has neither table.
+pub(crate) fn pytest_testpaths(snapshot: &mut Snapshot) -> Option<PytestPaths> {
+    let table = pyproject(snapshot)?;
+    let pytest = table.get("tool")?.get("pytest")?;
+    Some(paths_of(pytest.get("ini_options").unwrap_or(pytest)))
+}
+
+/// The `testpaths` of `[pytest]` in `pytest.toml` or `.pytest.toml` (pytest 9), or `None` when the
+/// file is absent. A file that exists wins even when it is empty or refused: pytest stops with an
+/// error then, so it names no test path.
+pub(crate) fn pytest_toml_testpaths(snapshot: &mut Snapshot, name: &str) -> Option<PytestPaths> {
+    let raw = snapshot.read(name)?;
+    let table = String::from_utf8(raw)
+        .ok()
+        .filter(|text| !text.starts_with('\u{feff}'))
+        .and_then(|text| text.parse::<Table>().ok());
+    Some(
+        table
+            .as_ref()
+            .and_then(|table| table.get("pytest"))
+            .map_or(PytestPaths::Unset, paths_of),
+    )
 }
 
 /// The table of `pyproject.toml` that declares a script.
