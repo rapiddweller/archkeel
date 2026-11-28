@@ -28,7 +28,6 @@
 use archkeel_contract::{Component, Contract, Rule};
 
 use crate::causes::{Cause, Held, Part};
-use crate::coverage::Incomplete;
 use crate::graph::Graph;
 use crate::limits::{self, Limit};
 use crate::observed::Runtime;
@@ -75,11 +74,7 @@ pub(crate) fn layout_state(
     mounts: Option<&[MountFacts<'_>]>,
     scope: &State,
 ) -> State {
-    let unknown_imports = matches!(
-        scope,
-        State::Incomplete(Reason::Incomplete(Incomplete::UnknownImports(_)))
-    );
-    if unknown_imports {
+    if graph.only_unknown_imports() {
         state_with(contract, graph, mounts, true)
     } else {
         scope.clone()
@@ -101,8 +96,7 @@ fn state_with(
         note(&mut unread, Part::MountedTree);
     }
     if let Some(incomplete) = graph.incomplete() {
-        let edges_only = layout && matches!(incomplete, Incomplete::UnknownImports(_));
-        if !edges_only {
+        if !(layout && graph.only_unknown_imports()) {
             return State::Incomplete(Reason::Incomplete(incomplete));
         }
     }
