@@ -73,6 +73,8 @@ fn a_read_on_a_receiver_that_can_be_a_module_is_a_site() {
         "Exception = alloc\nclass K(Exception): ...\ndef f():\n    return K().cp\n",
         "class B: ...\nclass K(B[int]): ...\ndef f():\n    return K().cp\n",
         "from app.base import B\nclass K(B[int]): ...\ndef f():\n    return K().cp\n",
+        "from app.mid import alloc\nclass K:\n    from app.mid import alloc as __new__\ndef f():\n    return K().cp\n",
+        "class K:\n    class __new__: ...\ndef f():\n    return K().cp\n",
         "class K: ...\nfrom app.util import *\ndef f():\n    return K().cp\n",
     ] {
         assert!(sites_of(source, &[]) >= 1, "{source}");
@@ -135,4 +137,14 @@ fn a_class_of_another_module_is_proven_through_its_import() {
     assert_eq!(sites_of(consumer, &[rebound]), 1);
     let plain = ("app.base", "class K:\n    pass\n");
     assert_eq!(sites_of(consumer, &[plain]), 0);
+    // The class is replaced through an alias of its module or by a string name.
+    for write in [
+        "mid.K = alloc",
+        "setattr(mid, 'K', alloc)",
+        "vars(mid)['K'] = alloc",
+    ] {
+        let writer = format!("import app.base as mid\n{write}\n");
+        let other = ("app.w", writer.as_str());
+        assert_eq!(sites_of(consumer, &[plain, other]), 1, "{write}");
+    }
 }

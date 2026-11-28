@@ -145,6 +145,23 @@ PLANTS = {
         UTIL,
         "",
     ),
+    "class replaced through an alias of its module": (
+        IMPORT + "from app import mid\n\n\ndef alloc():\n    return util\n\n\nmid.K = alloc\n"
+        "from app.mid import K\n\n\n",
+        "def f():\n            k = K()\n            x = k.cp\n            x.run"
+        + RUN
+        + "\n        f()",
+        UTIL,
+        "class K:\n    pass\n",
+    ),
+    "allocation hook that a class body imports": (
+        IMPORT + "\n\nclass K:\n    from app.mid import alloc as __new__\n\n\n",
+        "def f():\n            k = K()\n            x = k.cp\n            x.run"
+        + RUN
+        + "\n        f()",
+        UTIL,
+        "from app import util\n\n\ndef alloc(cls):\n    return util\n",
+    ),
     "module passed as a parameter": (
         IMPORT,
         "def f(m):\n            x = m.cp\n            x.run" + RUN + "\n        f(util)",

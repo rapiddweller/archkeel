@@ -105,13 +105,20 @@ pub(in crate::survey) fn instances(
             taken.extend(bases.into_iter().filter_map(Base::class));
         }
     }
+    let mut replaced = HashSet::new();
+    for module in modules {
+        written(&module.tree, &mut replaced);
+    }
     // A write of `__new__` outside a class body, or the text `__new__` as a string, gives no proof.
-    if modules.iter().any(|module| names_new(&module.tree)) {
+    if replaced.contains("__new__") {
         return Classes::new();
     }
     let mut proven: Classes = defs
         .iter()
-        .filter(|(name, def)| def.plain && !taken.contains(*name))
+        .filter(|(name, def)| {
+            let last = name.rsplit('.').next().unwrap_or(name);
+            def.plain && !taken.contains(*name) && !replaced.contains(last)
+        })
         .map(|(name, _)| name.clone())
         .collect();
     // The greatest fixpoint: a class is proven while its bases are, and its subclasses are.
@@ -150,25 +157,26 @@ fn plain_import(origin: &str, defs: &HashMap<String, Def>) -> bool {
     !defs.contains_key(origin) && PLAIN_QUALIFIED.contains(&origin)
 }
 
-/// True when a module writes the attribute `__new__` or holds the string `"__new__"`.
-fn names_new(tree: &ModModule) -> bool {
-    struct Find(bool);
-    impl<'a> Visitor<'a> for Find {
+/// The names that a module writes through an attribute (`mid.K = v`, `del mid.K`) and every string
+/// that it holds (`setattr(mid, 'K', v)`, `vars(mid)['K'] = v`, `globals()['K']`): a class of that
+/// name can be replaced without a second binder in its module.
+fn written(tree: &ModModule, names: &mut HashSet<String>) {
+    struct Find<'n>(&'n mut HashSet<String>);
+    impl<'a> Visitor<'a> for Find<'_> {
         fn visit_expr(&mut self, expr: &'a Expr) {
-            self.0 |= match expr {
-                Expr::StringLiteral(text) => text.value.to_str() == "__new__",
-                Expr::Attribute(node) => {
-                    node.attr.as_str() == "__new__"
-                        && node.ctx != ruff_python_ast::ExprContext::Load
+            match expr {
+                Expr::StringLiteral(text) => {
+                    self.0.insert(text.value.to_str().to_owned());
                 }
-                _ => false,
-            };
+                Expr::Attribute(node) if node.ctx != ruff_python_ast::ExprContext::Load => {
+                    self.0.insert(node.attr.as_str().to_owned());
+                }
+                _ => {}
+            }
             visitor::walk_expr(self, expr);
         }
     }
-    let mut find = Find(false);
-    find.visit_body(&tree.body);
-    find.0
+    Find(names).visit_body(&tree.body);
 }
 
 fn top_level(tree: &ModModule) -> impl Iterator<Item = &StmtClassDef> {
@@ -268,14 +276,20 @@ fn qualified(expr: &Expr, imports: &HashMap<String, Vec<String>>) -> Option<Stri
     }
 }
 
-/// True when a class body defines or assigns `__new__`, outside the bodies of its methods.
+fn binds_new(alias: &ruff_python_ast::Alias) -> bool {
+    alias.asname.as_ref().unwrap_or(&alias.name).as_str() == "__new__"
+}
+
+/// True when a class body defines, imports or assigns `__new__`, outside the bodies of its methods.
 struct NewWrites(bool);
 
 impl<'a> Visitor<'a> for NewWrites {
     fn visit_stmt(&mut self, stmt: &'a Stmt) {
         match stmt {
             Stmt::FunctionDef(node) => self.0 |= node.name.as_str() == "__new__",
-            Stmt::ClassDef(_) => {}
+            Stmt::ClassDef(node) => self.0 |= node.name.as_str() == "__new__",
+            Stmt::Import(node) => self.0 |= node.names.iter().any(binds_new),
+            Stmt::ImportFrom(node) => self.0 |= node.names.iter().any(binds_new),
             _ => visitor::walk_stmt(self, stmt),
         }
     }
