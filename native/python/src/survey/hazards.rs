@@ -10,13 +10,10 @@
 //! - A module above a hazard name used as a value is a dynamic import too.
 
 use std::collections::{HashMap, HashSet};
-use std::mem::take;
 
 use ruff_python_ast::visitor::{self, Visitor};
 use ruff_python_ast::{Expr, ExprContext, ModModule, Stmt};
 use ruff_text_size::{Ranged, TextRange};
-
-use crate::parse::Unread;
 
 use super::binders::Binders;
 use super::bound::Bound;
@@ -32,9 +29,9 @@ use bind::imported;
 pub(super) use bind::{bindings, exposed};
 pub(super) use comprehension::trojans as comprehension_trojans;
 pub(super) use inert::{cleared, BUILTINS};
+pub(super) use reads::taken::dropped;
 pub(super) use reexport::{table, Reexports};
 pub(super) use reflect::proved;
-pub(super) use taken::taken;
 pub(super) use trojan_horse::Site;
 
 #[path = "hazards_annotation.rs"]
@@ -53,8 +50,6 @@ mod reads;
 mod reexport;
 #[path = "hazards_reflect.rs"]
 pub(super) mod reflect;
-#[path = "hazards_taken.rs"]
-mod taken;
 #[path = "hazards_trojan_horse.rs"]
 mod trojan_horse;
 #[path = "hazards_walk.rs"]
@@ -69,15 +64,14 @@ pub(super) fn sites(
     reexports: &Reexports,
 ) -> Vec<Site> {
     let bound = bindings(tree);
-    let importlib_plain = !proof.outside && reads::plain_importlib(tree, binders);
-    let inert_modules = inert::modules(&bound, &binders.unique(), (tree, importlib_plain));
+    let typed = reads::Facts::of(tree, binders, proof.outside);
+    let inert_modules = inert::modules(&bound, &binders.unique(), (tree, typed.plain));
     let code_types = inert::code_types(&bound, &binders.unique());
     let mut walk = Walk {
         found: Vec::new(),
         bound,
         inert_modules,
-        unique: reads::proven_names(binders),
-        importlib_plain,
+        typed,
         code_types,
         isinstance_visible: binders.builtin_visible("isinstance"),
         uncertain_code: Bound::of(&tree.body).opaque || reflect::deleted_code(tree),
@@ -103,9 +97,7 @@ pub(super) fn sites(
             None => walk.visit_stmt(stmt),
         }
     }
-    if !walk.proof.outside {
-        reads::mark_typed_imports(&mut walk.found, (&walk.unique, walk.importlib_plain));
-    }
+    walk.mark_typed_imports();
     annotation::class::with(walk.found, tree)
 }
 
@@ -116,9 +108,7 @@ struct Walk<'r> {
     found: Vec<Site>,
     bound: HashMap<String, Vec<String>>,
     inert_modules: HashMap<String, String>,
-    /// The names bound once, and whether `importlib` has only plain bindings (`reads.rs`).
-    unique: HashSet<String>,
-    importlib_plain: bool,
+    typed: reads::Facts,
     code_types: HashSet<String>,
     isinstance_visible: bool,
     uncertain_code: bool,
@@ -283,26 +273,6 @@ impl Walk<'_> {
                 }
                 visitor::walk_expr(self, expr);
             }
-        }
-    }
-
-    fn evaluated(&mut self, string: &ruff_python_ast::ExprStringLiteral) {
-        let first = self.found.len();
-        // The text runs in the global names of its module: no fact of the real tree applies to it.
-        let outer = (
-            take(&mut self.proof),
-            take(&mut self.reads),
-            take(&mut self.locals),
-        );
-        match annotation::parsed(string) {
-            Ok(code) => self.visit_expr(&code),
-            // CPython can evaluate a text that the parser bound refuses: a gap, never nothing.
-            Err(Unread::Bound) => self.push_text(DYNAMIC, "annotation", string),
-            Err(Unread::Syntax) => {}
-        }
-        (self.proof, self.reads, self.locals) = outer;
-        for site in &mut self.found[first..] {
-            site.range = string.range();
         }
     }
 
@@ -509,9 +479,6 @@ impl<'a> Visitor<'a> for Walk<'_> {
     }
 }
 
-#[cfg(test)]
-#[path = "hazards_reads_tests.rs"]
-mod reads_tests;
 #[cfg(test)]
 #[path = "hazards_tests.rs"]
 mod tests;

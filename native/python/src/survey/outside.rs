@@ -149,8 +149,9 @@ pub(super) fn written(
     snapshot: &mut Snapshot,
     (scan, selected): (&mut Vec<Module>, &[String]),
     namespace: &str,
-    (writes, stdlib): (&mut ClassWrites, &HashSet<&str>),
+    (writes, stdlib): (&mut ClassWrites, &[String]),
 ) -> (HashSet<String>, Vec<Withheld>) {
+    let stdlib: HashSet<&str> = stdlib.iter().map(String::as_str).collect();
     let names: HashSet<String> = scan.iter().map(|module| module.name.clone()).collect();
     let selected: HashSet<&str> = selected.iter().map(String::as_str).collect();
     let mut files = walk(snapshot, &selected);
@@ -177,8 +178,7 @@ pub(super) fn written(
         .iter()
         .map(|module| Binders::of(&module.tree))
         .collect();
-    let (literals, hazards) =
-        super::hazards_split::split(&outside, &binders, (None, false), (false, true));
+    let (literals, hazards) = super::hazards_split::split_outside(&outside, &binders);
     let mut withheld = Vec::new();
     for (index, range, target) in &literals {
         let hit = native::reached(target, &names);
@@ -204,7 +204,7 @@ pub(super) fn written(
     // #1963, AD-1211: a file in the closed grammar of a read-only script holds nothing.
     let closed: Vec<bool> = outside
         .iter()
-        .map(|module| grammar::closed(module, &beside(snapshot, &module.rel), stdlib))
+        .map(|module| grammar::closed(module, &beside(snapshot, &module.rel), &stdlib))
         .collect();
     for (index, site) in &hazards {
         if closed[*index] {

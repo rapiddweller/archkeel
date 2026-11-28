@@ -7,7 +7,8 @@
 
 use std::collections::HashSet;
 
-use super::*;
+use crate::survey::binders::Binders;
+use crate::survey::hazards::{sites, Reexports, Site, LITERAL};
 use crate::survey::literal::Proof;
 
 fn found(source: &str, outside: bool) -> Vec<Site> {

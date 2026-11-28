@@ -128,16 +128,11 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
         uncertain.then_some(crate::inputs::PYPROJECT),
     );
     let mut writes = class_writes::ClassWrites::default();
-    let stdlib_names: HashSet<&str> = interpreter
-        .stdlib_module_names
-        .iter()
-        .map(String::as_str)
-        .collect();
     let (outside, withheld_by) = outside::written(
         &mut snapshot,
         (&mut parsed.modules, &scope.selected),
         namespace,
-        (&mut writes, &stdlib_names),
+        (&mut writes, &interpreter.stdlib_module_names),
     );
     let settings = &request.resolver;
     let lazy_314 = crate::requirement::lazy_annotations(&mut snapshot, settings, minor.number());
@@ -153,12 +148,8 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
     let lazy = lazy::find(modules, &binders, namespace);
     let replaced = module_uses::replaces_literal_loader(modules, &binders);
     let local_literals = parsed.gaps.is_empty() && found.is_empty() && writes.importlib_unchanged();
-    let (literals, mut hazards) = hazards_split::split(
-        modules,
-        &binders,
-        (Some(&lazy), replaced),
-        (local_literals, false),
-    );
+    let (literals, mut hazards) =
+        hazards_split::split(modules, &binders, (Some(&lazy), replaced), local_literals);
     let candidates = hazards.iter().map(|(index, site)| {
         (site.kind == hazards::DYNAMIC && site.detail == "code").then_some((*index, site.range))
     });
@@ -196,7 +187,7 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
     imports.extend(calls);
     imports.sort_by(|a, b| a.id.as_str().cmp(b.id.as_str()));
     let scan = pathscope::Scan::new(modules, &imports, roots, namespace);
-    let (hazards, listings) = pathscope::settle(hazards, &scan, &mut snapshot);
+    let (mut hazards, listings) = pathscope::settle(hazards, &scan, &mut snapshot);
     let stdlib: HashSet<&str> = interpreter
         .stdlib_module_names
         .iter()
@@ -276,13 +267,10 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
         &collected.ambiguous,
     );
     let mut sites = resolved.gaps;
+    hazards.retain(|(i, site)| !hazards::dropped(site, &modules[*i].name, modules, &imports));
     for (index, site) in hazards {
         let module = &modules[index];
         let id = module.evidence(&mut evidence, &site.range);
-        // AD-1540: the statement of a typed read is no site when no other module takes its binding.
-        if site.typed && !hazards::taken(modules, &imports, (&module.name, &site.binding)) {
-            continue;
-        }
         let exposed = hazards::exposed(modules, &imports, (&module.name, &site.binding));
         let (key, gap) = targets::hazard_gap(site, module, (&id, exposed));
         sites.insert(key, gap);

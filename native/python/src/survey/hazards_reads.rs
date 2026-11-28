@@ -29,6 +29,39 @@ use archkeel_facts::identity::is_identifier;
 
 use crate::survey::binders::Binders;
 
+#[path = "hazards_taken.rs"]
+pub(super) mod taken;
+#[cfg(test)]
+#[path = "hazards_reads_tests.rs"]
+mod tests;
+
+/// What the walk knows about the typed reads of one module: the names bound once, and whether
+/// `importlib` has plain bindings only. A star import can bind any name, so a module with one proves
+/// no name. An outside file has no typed read here (AD-1211).
+pub(super) struct Facts {
+    unique: HashSet<String>,
+    pub(super) plain: bool,
+}
+
+impl Facts {
+    pub(super) fn of(tree: &ModModule, binders: &Binders, outside: bool) -> Self {
+        let none = outside || !binders.stars.is_empty();
+        Self {
+            unique: if none {
+                HashSet::new()
+            } else {
+                binders.unique()
+            },
+            plain: !outside && plain_importlib(tree, binders),
+        }
+    }
+
+    /// True when the name is bound once, or is `importlib` bound only by plain imports.
+    fn trusts(&self, name: &str) -> bool {
+        self.unique.contains(name) || (self.plain && name == "importlib")
+    }
+}
+
 /// What a typed read gives the survey.
 enum Read {
     /// The call imports this module (and the packages above it): a literal import edge.
@@ -116,28 +149,18 @@ pub(super) fn plain_importlib(tree: &ModModule, binders: &Binders) -> bool {
     count.0 > 0 && binders.stars.is_empty() && binders.count("importlib") == Some(count.0)
 }
 
-/// The names that the module binds once. A star import can bind any name, so a module with one
-/// proves no name.
-pub(super) fn proven_names(binders: &Binders) -> HashSet<String> {
-    if binders.stars.is_empty() {
-        binders.unique()
-    } else {
-        HashSet::new()
-    }
-}
-
-/// True when the name is bound once, or is `importlib` bound only by plain imports.
-fn trusted(unique: &HashSet<String>, plain: bool, name: &str) -> bool {
-    unique.contains(name) || (plain && name == "importlib")
-}
+/// The names that a `from` import or an alias binds for a typed read: the two callables, and the
+/// module `importlib.metadata`, whose inert reads are no site (`hazards_inert.rs`).
+const BOUND: [&str; 3] = [
+    "importlib.resources.files",
+    "importlib.util.find_spec",
+    "importlib.metadata",
+];
 
 impl super::Walk<'_> {
     /// A typed read (`literal_read`) is its edge, or nothing: true when `call` is one.
     pub(super) fn typed_read(&mut self, expr: &Expr, call: &ExprCall) -> bool {
-        if self.proof.outside {
-            return false;
-        }
-        let trusted = |id: &str| trusted(&self.unique, self.importlib_plain, id);
+        let trusted = |id: &str| self.typed.trusts(id);
         match literal_read(call, &|id| self.origins(id), &trusted) {
             Some(Read::Edge(target)) => {
                 self.push(super::LITERAL, &target, expr);
@@ -150,39 +173,29 @@ impl super::Walk<'_> {
             None => false,
         }
     }
-}
 
-/// The names that a `from` import or an alias binds for a typed read: the two callables, and the
-/// module `importlib.metadata`, whose inert reads are no site (`hazards_inert.rs`).
-const BOUND: [&str; 3] = [
-    "importlib.resources.files",
-    "importlib.util.find_spec",
-    "importlib.metadata",
-];
-
-/// Mark the import statements that a typed read makes redundant (AD-1540). `import importlib.sub`
-/// binds `importlib`, and each use of the name is read; a `from importlib.resources import files`
-/// (or `find_spec`) binds a name whose other uses are each a site of the same name, so a name with
-/// no other site has only typed reads. Such a statement is no site when no other module takes its
-/// binding (`hazards::exposed`, decided by the survey): a module that takes the binding reads it
-/// as a plain name that no walk of its own knows as a hazard, so the statement stays its site then.
-pub(super) fn mark_typed_imports(
-    found: &mut [super::Site],
-    (unique, plain_importlib): (&HashSet<String>, bool),
-) {
-    for qualified in BOUND {
-        let count = found.iter().filter(|s| s.detail == qualified).count();
-        for site in found.iter_mut().filter(|s| s.detail == qualified) {
-            let own = site
-                .binding
-                .as_ref()
-                .is_some_and(|name| unique.contains(name));
-            site.typed = count == 1 && own;
+    /// Mark the import statements that a typed read makes redundant (AD-1540). `import importlib.sub`
+    /// binds `importlib`, and each use of the name is read; a `from importlib.resources import files`
+    /// (or `find_spec`, or the module `importlib.metadata`) binds a name whose other uses are each a
+    /// site of the same name, so a name with no other site has only typed reads. Such a statement is
+    /// no site when no other module takes its binding (`taken::dropped`, decided by the survey): a
+    /// module that takes the binding reads it as a plain name that no walk of its own knows as a
+    /// hazard, so the statement stays its site then.
+    pub(super) fn mark_typed_imports(&mut self) {
+        for qualified in BOUND {
+            let count = self.found.iter().filter(|s| s.detail == qualified).count();
+            for site in self.found.iter_mut().filter(|s| s.detail == qualified) {
+                let own = site
+                    .binding
+                    .as_ref()
+                    .is_some_and(|n| self.typed.unique.contains(n));
+                site.typed = count == 1 && own;
+            }
         }
-    }
-    for site in found.iter_mut() {
-        let module =
-            site.detail.starts_with("importlib.") && site.binding.as_deref() == Some("importlib");
-        site.typed |= module && plain_importlib && site.kind == super::DYNAMIC;
+        for site in &mut self.found {
+            let module = site.detail.starts_with("importlib.")
+                && site.binding.as_deref() == Some("importlib");
+            site.typed |= module && self.typed.plain && site.kind == super::DYNAMIC;
+        }
     }
 }

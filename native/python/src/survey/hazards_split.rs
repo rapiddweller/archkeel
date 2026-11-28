@@ -25,6 +25,20 @@ mod inert_texts;
 pub(super) fn split(
     modules: &[Module],
     binders: &[Binders],
+    lazy: (Option<&[Lazy]>, bool),
+    local_literals: bool,
+) -> Split {
+    split_in(modules, binders, lazy, (local_literals, false))
+}
+
+/// The sites of the files outside the scan: the typed reads of `hazards_reads.rs` do not apply.
+pub(super) fn split_outside(modules: &[Module], binders: &[Binders]) -> Split {
+    split_in(modules, binders, (None, false), (false, true))
+}
+
+fn split_in(
+    modules: &[Module],
+    binders: &[Binders],
     (lazy, replaced): (Option<&[Lazy]>, bool),
     (local_literals, outside): (bool, bool),
 ) -> Split {

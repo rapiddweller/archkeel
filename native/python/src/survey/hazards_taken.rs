@@ -29,8 +29,8 @@ use archkeel_facts::{ImportFact, Record};
 use ruff_python_ast::visitor::{self, Visitor};
 use ruff_python_ast::{Expr, ExprContext, Identifier};
 
-use super::bindings;
 use crate::module::Module;
+use crate::survey::hazards::{bindings, Site};
 
 /// The calls that read an attribute by the name that a text gives.
 const READS_BY_NAME: [&str; 5] = [
@@ -132,7 +132,7 @@ impl<'a> Visitor<'a> for Takes<'_> {
 }
 
 /// True when a module of the scan other than the one that binds `binding` takes it.
-pub(in crate::survey) fn taken(
+fn taken(
     modules: &[Module],
     imports: &[Record<ImportFact>],
     (home, binding): (&str, &Option<String>),
@@ -177,4 +177,14 @@ pub(in crate::survey) fn taken(
                 walk.visit_body(&other.tree.body);
                 walk.taken
             })
+}
+
+/// True when `site` is the statement of a typed read that no other module takes (AD-1540).
+pub(in crate::survey) fn dropped(
+    site: &Site,
+    home: &str,
+    modules: &[Module],
+    imports: &[Record<ImportFact>],
+) -> bool {
+    site.typed && !taken(modules, imports, (home, &site.binding))
 }

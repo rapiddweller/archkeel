@@ -11,6 +11,7 @@ use std::collections::{HashMap, HashSet};
 
 use ruff_python_ast::visitor::{self, Visitor};
 use ruff_python_ast::{Expr, ExprCall, ExprStringLiteral, Identifier, ModModule, Operator, Stmt};
+use ruff_text_size::Ranged;
 
 use crate::parse::Unread;
 
@@ -235,6 +236,30 @@ impl<'a> Visitor<'a> for Strings {
     fn visit_stmt(&mut self, stmt: &'a Stmt) {
         forms::assigned(stmt, |target, value| self.bind(target, value));
         visitor::walk_stmt(self, stmt);
+    }
+}
+
+impl super::Walk<'_> {
+    pub(in crate::survey::hazards) fn evaluated(&mut self, string: &ExprStringLiteral) {
+        let first = self.found.len();
+        // The text runs in the global names of its module: no fact of the real tree applies to it.
+        let outer = (
+            std::mem::take(&mut self.proof),
+            std::mem::take(&mut self.reads),
+            std::mem::take(&mut self.locals),
+        );
+        match parsed(string) {
+            Ok(code) => self.visit_expr(&code),
+            // CPython can evaluate a text that the parser bound refuses: a gap, never nothing.
+            Err(Unread::Bound) => {
+                self.push_text(crate::survey::hazards::DYNAMIC, "annotation", string)
+            }
+            Err(Unread::Syntax) => {}
+        }
+        (self.proof, self.reads, self.locals) = outer;
+        for site in &mut self.found[first..] {
+            site.range = string.range();
+        }
     }
 }
 
