@@ -1,4 +1,4 @@
-# AD-1500 A declared `loads` list is read by the interface rules
+# AD-1601 A declared `loads` list is read by the interface rules
 
 **Status.** Accepted. Fixes #2245. Amends AD-664. Measured by lane L2 in the EE ZERO package.
 

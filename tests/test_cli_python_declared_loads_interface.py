@@ -1,7 +1,7 @@
 # Archkeel
 # Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 # SPDX-License-Identifier: MIT
-"""AD-1500: a declared `loads` list is read by the interface rules, through the release core.
+"""AD-1601: a declared `loads` list is read by the interface rules, through the release core.
 
 Consumer: a CI job that reads the row of an `interface_boundary` rule. A registry that loads its
 tasks by `importlib.import_module(name)` declares the tasks in `loads`. Each loaded module that its

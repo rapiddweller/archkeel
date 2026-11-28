@@ -251,7 +251,7 @@ fn assess(
     }
 }
 
-/// AD-1500: a module that a declared `loads` list names binds no known name; its owner decides it
+/// AD-1601: a module that a declared `loads` list names binds no known name; its owner decides it
 /// on the module. It passes when `public` lists the module, and it is a gap when `public` lists
 /// only names of it. Otherwise no name of it is public: the import fails, as for a loaded module
 /// that is not below the interface.
