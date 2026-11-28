@@ -77,6 +77,22 @@ WRITES = {
         "from os import sys as there\nname = 'mod' + 'ules'\n"
         "table = vars(there).get(name)\ntable[KEY] = 'planted'\n"
     ),
+    "table-get-sys": (
+        "from os import sys as there\nreceiver = there.modules.get('sys')\n"
+        "table = getattr(receiver, 'modules')\ntable[KEY] = 'planted'\n"
+    ),
+    "table-pop-free-sys-name": (
+        "import sys\nreceiver = sys.modules.get('sys')\ntable = getattr(receiver, 'modules')\n"
+        "table[KEY] = 'planted'\n"
+    ),
+    "sys-by-attribute": (
+        "import os\nreceiver = os.sys\ntable = getattr(receiver, 'modules')\n"
+        "table[KEY] = 'planted'\n"
+    ),
+    "sys-bound-by-from-import": (
+        "from os import sys as there\nreceiver = there\ntable = receiver.__dict__['modules']\n"
+        "table[KEY] = 'planted'\n"
+    ),
     "call-receiver": (
         "import importlib\nimportlib.import_module('sys').modules[KEY] = 'planted'\n"
     ),

@@ -117,26 +117,38 @@ impl<'a> Visitor<'a> for ImportWalk<'_> {
                 .names
                 .iter()
                 .filter(|alias| alias.name.as_str() == "sys")
-                .for_each(|alias| {
-                    let bound = alias.asname.as_ref().map_or("sys", |name| name.as_str());
-                    self.0.module.insert(bound.to_owned());
-                }),
-            Stmt::ImportFrom(node) if node.module.as_deref() == Some("sys") && node.level == 0 => {
+                .for_each(|alias| self.0.bind_module(alias)),
+            Stmt::ImportFrom(node) => {
+                // `from os import sys as there` binds the module `sys` under another name.
                 node.names
                     .iter()
-                    // `from sys import *` binds `modules` too.
-                    .filter(|alias| matches!(alias.name.as_str(), "modules" | "*"))
-                    .for_each(|alias| {
-                        let bound = alias
-                            .asname
-                            .as_ref()
-                            .map_or("modules", |name| name.as_str());
-                        self.0.table.insert(bound.to_owned());
-                    });
+                    .filter(|alias| alias.name.as_str() == "sys")
+                    .for_each(|alias| self.0.bind_module(alias));
+                let from_sys = node.module.as_deref() == Some("sys") && node.level == 0;
+                // `from sys import *` binds `modules` too.
+                node.names
+                    .iter()
+                    .filter(|alias| from_sys && matches!(alias.name.as_str(), "modules" | "*"))
+                    .for_each(|alias| self.0.bind_table(alias));
             }
             _ => {}
         }
         visitor::walk_stmt(self, stmt);
+    }
+}
+
+impl SysNames {
+    fn bind_module(&mut self, alias: &ruff_python_ast::Alias) {
+        let bound = alias.asname.as_ref().map_or("sys", |name| name.as_str());
+        self.module.insert(bound.to_owned());
+    }
+
+    fn bind_table(&mut self, alias: &ruff_python_ast::Alias) {
+        let bound = alias
+            .asname
+            .as_ref()
+            .map_or("modules", |name| name.as_str());
+        self.table.insert(bound.to_owned());
     }
 }
 
@@ -217,9 +229,22 @@ impl Guard {
         if matches!(loader, "import_module" | "__import__") && literal_sys {
             return true;
         }
+        // `getattr(x, "modules")` reads the table from any receiver.
+        let getattr_table = matches!(&*call.func, Expr::Name(name) if name.id.as_str() == "getattr")
+            && matches!(call.arguments.args.get(1), Some(Expr::StringLiteral(text)) if text.value.to_str() == "modules");
+        if getattr_table {
+            return true;
+        }
         let Expr::Attribute(node) = &*call.func else {
             return false;
         };
+        // `sys.modules.get("sys")`, `.pop("sys")`: the table gives `sys` itself.
+        if self.modules_table(&node.value)
+            && matches!(node.attr.as_str(), "get" | "pop" | "setdefault")
+            && literal_sys
+        {
+            return true;
+        }
         self.sys_namespace(&node.value)
             && match node.attr.as_str() {
                 "items" | "values" | "copy" => true,
@@ -350,6 +375,10 @@ impl<'a> Visitor<'a> for Guard {
                 }
                 if matches!(attr, "__setattr__" | "__delattr__") {
                     // A call with a name argument is judged in `Expr::Call`; any other use is a write.
+                    self.hit = true;
+                }
+                // An attribute named `sys` (`os.sys`) is the module `sys` held by another module.
+                if attr == "sys" && node.ctx == ExprContext::Load {
                     self.hit = true;
                 }
                 // A read form of the table never reaches here, so this use hands the table on or
