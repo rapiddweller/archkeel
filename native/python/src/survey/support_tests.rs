@@ -239,6 +239,7 @@ fn module_forms() -> Forms {
         (
             Construct::TypeIgnore,
             &[
+                "# type: ignore[attr-defined]\n",
                 "import os  # type: ignore\n",
                 "def f(a):  # type: ignore[arg-type]\n    return a\n",
             ],

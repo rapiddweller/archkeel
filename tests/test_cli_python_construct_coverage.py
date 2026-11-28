@@ -251,3 +251,13 @@ def test_a_declared_eval_site_still_hides_what_the_text_builds(
         DOOR="(lambda: 1).__dict__",
     )
     assert out == "{}"
+
+
+@pytest.mark.parametrize("tail", ["", "value = 1\n"])
+def test_a_type_ignore_comment_holds_the_rule_also_in_a_module_of_comments(
+    release_core: Path, tmp_path: Path, tail: str
+) -> None:
+    # CPython and the type checkers read the comment in both modules.
+    rule = _rule("NO-TYPE-IGNORE", "type_ignore")
+    row, why = _row(release_core, tmp_path, "# type: ignore[attr-defined]\n" + tail, rule)
+    assert row == "UNKNOWN", why

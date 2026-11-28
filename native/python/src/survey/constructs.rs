@@ -150,9 +150,13 @@ fn one(
     walk.hide_by_import();
     walk.visit_body(&module.tree.body);
     if !walk.comments.complete() {
-        if let Some(first) = module.tree.body.first() {
-            walk.hide(Construct::TypeIgnore, first);
-        }
+        // A module of comments only has no statement: the comment range stands for the module.
+        let at = module
+            .tree
+            .body
+            .first()
+            .map_or_else(|| TextRange::empty(0.into()), Ranged::range);
+        walk.hide(Construct::TypeIgnore, &at);
     }
     Findings {
         records: walk.records,
