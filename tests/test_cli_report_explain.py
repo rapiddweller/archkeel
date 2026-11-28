@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+import python_interface_plants as plants
 from core_support import ROOT, run
 from frozen_native import frozen_root as frozen_root
 from planted_cycle import cycle_root as cycle_root
@@ -81,31 +82,23 @@ def test_an_unknown_run_names_the_gaps_of_each_rule_and_the_rules_of_each_gap(
     assert code == 2 and frame["status"] == "UNKNOWN"
     unknown = sorted(rule for rule, row in frame["rules"].items() if row[1] == "UNKNOWN")
     holds = frame["explain"]["holds"]
-    # The five requires rules wait for the gaps. The UML target row has another cause.
+    # The five requires rules wait for the imports. The UML target row has another cause.
     uml = [rule for rule in unknown if rule.startswith("UML-TARGET")]
     gapped = [rule for rule in unknown if rule not in uml]
     assert sorted(holds["rules"]) == unknown and (len(gapped), len(uml)) == (5, 1)
     other = holds["rules"][uml[0]]
-    assert (other["kind"], other["total"], other["gaps"]) == ("other", 0, [])
-    by_gap = {gap["id"]: gap for gap in holds["gaps"]}
+    assert (other["kind"], other["gaps"]) == ("uml_assessments", [])
+    assert other["total"] == other["uml"]["count"] > 0
+    # AD-1560: the 82 gaps are resolution gaps. Each leaves the code of every module unknown, and no
+    # gap names the unresolved imports by their evidence, so the imports are the first cause.
     total = holds["gaps_total"]
-    # The computed import has its own effect. The whole-scope gaps already hold the rules.
-    whole = total - 1
-    assert holds["gaps_holding"] == len(by_gap) == whole > 20
-    assert {gap["reason"] for gap in frame["collection_gaps"]} - {
-        gap["reason"] for gap in by_gap.values()
-    } == {"Computed dynamic_import cannot be resolved"}
+    assert total > 20 and holds["gaps_holding"] == 0 and holds["gaps"] == []
     for rule in gapped:
         held = holds["rules"][rule]
-        assert (held["kind"], held["total"], held["truncated"]) == ("coverage_gaps", whole, True)
-        assert len(held["gaps"]) == 20 and held["cause"] == frame["unknown_kinds"][rule]
-        # Both directions agree: a gap that a rule lists lists that rule.
-        assert all(rule in by_gap[gap]["rules"] for gap in held["gaps"])
-    assert all(sorted(gap["rules"]) == gapped for gap in by_gap.values())
-    assert all(gap["rules_total"] == 5 and not gap["truncated"] for gap in by_gap.values())
-    assert frame["scope"].endswith(
-        f"{total} coverage gaps; {whole} of them leave the whole scope unknown"
-    )
+        assert (held["kind"], held["total"], held["gaps"]) == ("unknown_imports", 0, [])
+        assert held["unnamed_imports"] > 100 and held["cause"] == frame["unknown_kinds"][rule]
+    assert frame["scope"].startswith("incomplete scope: ")
+    assert "imports are not resolved and no gap names them" in frame["scope"]
 
 
 LIB = "mod a;\nmod b;\nmod c;\n"
@@ -188,3 +181,22 @@ def test_a_pair_gap_holds_only_the_rules_that_it_can_change(
     # A rule that no kept gap can change has no hold of this kind.
     passing = {r for r, row in frame["rules"].items() if row[1] == "PASS"}
     assert passing and not passing & set(holds["rules"])
+
+
+def test_a_held_interface_rule_lists_every_held_import(
+    release_core: Path, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """#2244: more than 20 held imports are all in the frame, each with its cause and its place."""
+    names = [f"n{index}" for index in range(25)]
+    library = "".join(f"def {name}(): pass\n" for name in names) + "__all__ = ['n0'] + other\n"
+    consumer = f"from app.lib import {', '.join(names)}\n"
+    plant = plants.Plant("many held imports", consumer, ("app.lib",), {plants.LIB: library})
+    root = plants.build(tmp_path / "many", plant)
+    _, frame = frame_of(release_core, monkeypatch, root, "archkeel.toml")
+    hold = frame["explain"]["holds"]["rules"]["BOUNDARY"]
+    assert hold["kind"] == "interface_imports" and hold["total"] == 25
+    imports = hold["interface"]["imports"]
+    assert {row["name"] for row in imports} == set(names)
+    assert len(imports) == 25 and hold["interface"]["imports_truncated"] is False
+    assert {row["class"] for row in imports} == {"unread_all"}
+    assert hold["interface"]["places"] == [{"class": "unread_all", "at": "app.lib", "count": 25}]
