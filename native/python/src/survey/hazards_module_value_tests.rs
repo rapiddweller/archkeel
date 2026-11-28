@@ -44,25 +44,31 @@ fn a_read_on_a_receiver_that_can_be_a_module_is_a_site() {
         "from app import util\ndef f():\n    return util.cp\n",
         "def f(m):\n    return m.cp\n",
         "def f(g):\n    return g().cp\n",
+        // `self` is no proof: `K.go(util)` calls the method with a module.
+        "class K:\n    def go(self):\n        return self.cp\n",
+        "class K:\n    @property\n    def go(self):\n        return self.cp\n",
         "def f(self):\n    return self.cp\n",
-        "from lib import Base\nclass K(Base):\n    def f(self):\n        return self.cp\n",
-        "import types\nclass K(types.ModuleType):\n    def f(self):\n        return self.cp\n",
-        "class K:\n    def f(self):\n        self = other()\n        return self.cp\n",
-        "class K:\n    def f(self):\n        for self in xs:\n            pass\n        return self.cp\n",
-        "class K:\n    def f(self):\n        def g(self):\n            return self.cp\n        return g\n",
-        "class K:\n    def f(self):\n        return lambda self: self.cp\n",
-        "class K:\n    @staticmethod\n    def f(self):\n        return self.cp\n",
-        "class K:\n    @other\n    def f(self):\n        return self.cp\n",
-        "class K(metaclass=Meta):\n    def f(self):\n        return self.cp\n",
-        "class K:\n    def __new__(cls):\n        return util\n    def f(self):\n        return self.cp\n",
-        "@wrap\nclass K:\n    def f(self):\n        return self.cp\n",
-        "class K:\n    def f(self):\n        return self.cp\nclass M(K, types.ModuleType): ...\n",
-        "class K:\n    def f(self):\n        return self.cp\nclass K: ...\n",
-        "def h():\n    class M(K, types.ModuleType): ...\nclass K:\n    def f(self):\n        return self.cp\n",
         "def f():\n    x = 'a'\n    x = util\n    return x.cp\n",
         "def f(m):\n    x = m\n    return x.cp\n",
         "def f():\n    x = g()\n    return x.cp\n",
         "class K: ...\nK = util\ndef f():\n    k = K()\n    return k.cp\n",
+        // a class that is not proven
+        "from lib import Base\nclass K(Base): ...\ndef f():\n    return K().cp\n",
+        "import types\nclass K(types.ModuleType): ...\ndef f():\n    return K().cp\n",
+        "class K(metaclass=Meta): ...\ndef f():\n    return K().cp\n",
+        "class K:\n    def __new__(cls):\n        return util\ndef f():\n    return K().cp\n",
+        "def create(cls):\n    return util\nclass K:\n    __new__ = create\ndef f():\n    return K().cp\n",
+        "class K:\n    __new__: object = create\ndef f():\n    return K().cp\n",
+        "class K: ...\nK.__new__ = create\ndef f():\n    return K().cp\n",
+        "class K: ...\nsetattr(K, '__new__', create)\ndef f():\n    return K().cp\n",
+        "def dataclass(c):\n    return c\n@dataclass\nclass K: ...\ndef f():\n    return K().cp\n",
+        "@wrap\nclass K: ...\ndef f():\n    return K().cp\n",
+        "class K: ...\nclass M(K, types.ModuleType): ...\ndef f():\n    return K().cp\n",
+        "class K: ...\nclass K: ...\ndef f():\n    return K().cp\n",
+        "def h():\n    class M(K, types.ModuleType): ...\nclass K: ...\ndef f():\n    return K().cp\n",
+        // the final name alone is no identity of a base
+        "import mid\nclass K(mid.ABC): ...\ndef f():\n    return K().cp\n",
+        "from mid import ABC\nclass K(ABC): ...\ndef f():\n    return K().cp\n",
     ] {
         assert!(sites_of(source, &[]) >= 1, "{source}");
     }
@@ -71,18 +77,17 @@ fn a_read_on_a_receiver_that_can_be_a_module_is_a_site() {
 #[test]
 fn a_read_on_a_receiver_that_is_provably_no_module_is_no_site() {
     for source in [
-        "class K:\n    def f(self):\n        return self.cp\n",
-        "class B: ...\nclass K(B):\n    def f(self):\n        return self.cp\n",
-        "from dataclasses import dataclass\n@dataclass\nclass K:\n    def f(self):\n        return self.cp\n",
-        "class K(Exception):\n    def f(self):\n        return self.cp\n",
-        "import enum\nclass K(enum.Enum):\n    def f(self):\n        return self.cp\n",
-        "class K:\n    @property\n    def f(self):\n        return self.cp\n",
-        "class K:\n    def f(self):\n        def g():\n            return self.cp\n        return g\n",
         "def f():\n    x = 'a'\n    return x.cp\n",
         "def f():\n    x = [1]\n    return x.cp\n",
         "class K: ...\ndef f():\n    k = K()\n    return k.cp\n",
         "class K: ...\ndef f():\n    return K().cp\n",
         "def f():\n    return 'a'.cp\n",
+        "class B: ...\nclass K(B): ...\ndef f():\n    return K().cp\n",
+        "class K(Exception): ...\ndef f():\n    return K().cp\n",
+        "import enum\nclass K(enum.Enum): ...\ndef f():\n    return K().cp\n",
+        "from enum import Enum\nclass K(Enum): ...\ndef f():\n    return K().cp\n",
+        "from dataclasses import dataclass\n@dataclass\nclass K: ...\ndef f():\n    return K().cp\n",
+        "import dataclasses\n@dataclasses.dataclass(frozen=True)\nclass K: ...\ndef f():\n    return K().cp\n",
     ] {
         assert_eq!(sites_of(source, &[]), 0, "{source}");
     }
@@ -91,7 +96,7 @@ fn a_read_on_a_receiver_that_is_provably_no_module_is_no_site() {
 #[test]
 fn a_class_of_another_module_is_proven_through_its_import() {
     let base = ("app.base", "class B:\n    pass\n");
-    let proven = "from app.base import B\nclass K(B):\n    def f(self):\n        return self.cp\n";
+    let proven = "from app.base import B\nclass K(B): ...\ndef f():\n    return K().cp\n";
     assert_eq!(sites_of(proven, &[base]), 0);
     let bad = (
         "app.base",
@@ -103,7 +108,19 @@ fn a_class_of_another_module_is_proven_through_its_import() {
         "from app.base import B\nimport types\nclass M(B, types.ModuleType): ...\n",
     );
     assert_eq!(sites_of(proven, &[base, other]), 1);
-    let ctor = "from app.base import B\ndef f():\n    b = B()\n    return b.cp\n";
-    assert_eq!(sites_of(ctor, &[base]), 0);
-    assert_eq!(sites_of(ctor, &[bad]), 1);
+    let qualified = "import app.base\nclass K(app.base.B): ...\ndef f():\n    return K().cp\n";
+    assert_eq!(sites_of(qualified, &[base]), 0);
+    assert_eq!(sites_of(qualified, &[bad]), 1);
+    // A project class named like a library base is the project class.
+    let own = (
+        "app.mid",
+        "class ABC:\n    def __new__(cls):\n        return util\n",
+    );
+    let through = "from app import mid\nclass K(mid.ABC): ...\ndef f():\n    return K().cp\n";
+    assert_eq!(sites_of(through, &[own]), 1);
+    // A decorator named `dataclass` is trusted through its import, not by its name.
+    let wrap = ("app.mid", "def dataclass(c):\n    return c\n");
+    let own =
+        "from app.mid import dataclass\n@dataclass\nclass K: ...\ndef f():\n    return K().cp\n";
+    assert_eq!(sites_of(own, &[wrap]), 1);
 }

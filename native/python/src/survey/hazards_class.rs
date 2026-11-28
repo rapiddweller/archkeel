@@ -21,20 +21,10 @@ use crate::module::Module;
 /// The qualified names (`app.models.Foo`) of the proven classes.
 pub(in crate::survey) type Classes = HashSet<String>;
 
-/// The bases that give an instance no module: the builtins and the common plain library bases.
-const PLAIN_BASES: [&str; 25] = [
+/// The builtin bases that give an instance no module. A name that is not imported and not a class of
+/// the module is read as the builtin.
+const BUILTIN_BASES: [&str; 12] = [
     "object",
-    "ABC",
-    "Generic",
-    "Protocol",
-    "Enum",
-    "IntEnum",
-    "StrEnum",
-    "Flag",
-    "IntFlag",
-    "NamedTuple",
-    "TypedDict",
-    "BaseModel",
     "Exception",
     "BaseException",
     "ValueError",
@@ -46,8 +36,30 @@ const PLAIN_BASES: [&str; 25] = [
     "list",
     "set",
     "tuple",
-    "str",
-    "int",
+];
+
+/// The library bases that give an instance no module, by their qualified name. The final name alone
+/// is no identity: a project class can be named `ABC`.
+const PLAIN_QUALIFIED: [&str; 10] = [
+    "abc.ABC",
+    "enum.Enum",
+    "enum.IntEnum",
+    "enum.StrEnum",
+    "enum.Flag",
+    "enum.IntFlag",
+    "typing.Generic",
+    "typing.Protocol",
+    "typing.NamedTuple",
+    "typing.TypedDict",
+];
+
+/// The decorators that return their class, by their qualified name.
+const CLASS_DECORATORS: [&str; 5] = [
+    "dataclasses.dataclass",
+    "typing.final",
+    "typing_extensions.final",
+    "functools.total_ordering",
+    "enum.unique",
 ];
 
 /// What one class names as its bases.
@@ -88,6 +100,10 @@ pub(in crate::survey) fn instances(
             taken.extend(bases.into_iter().filter_map(Base::class));
         }
     }
+    // A write of `__new__` outside a class body, or the text `__new__` as a string, gives no proof.
+    if modules.iter().any(|module| names_new(&module.tree)) {
+        return Classes::new();
+    }
     let mut proven: Classes = defs
         .iter()
         .filter(|(name, def)| def.plain && !taken.contains(*name))
@@ -124,13 +140,30 @@ pub(in crate::survey) fn instances(
     }
 }
 
-/// An imported base that no module of the scan defines and that has a plain name (`enum.Enum`).
+/// An imported base that no module of the scan defines and that is a plain library class.
 fn plain_import(origin: &str, defs: &HashMap<String, Def>) -> bool {
-    !defs.contains_key(origin)
-        && origin
-            .rsplit('.')
-            .next()
-            .is_some_and(|last| PLAIN_BASES.contains(&last))
+    !defs.contains_key(origin) && PLAIN_QUALIFIED.contains(&origin)
+}
+
+/// True when a module writes the attribute `__new__` or holds the string `"__new__"`.
+fn names_new(tree: &ModModule) -> bool {
+    struct Find(bool);
+    impl<'a> Visitor<'a> for Find {
+        fn visit_expr(&mut self, expr: &'a Expr) {
+            self.0 |= match expr {
+                Expr::StringLiteral(text) => text.value.to_str() == "__new__",
+                Expr::Attribute(node) => {
+                    node.attr.as_str() == "__new__"
+                        && node.ctx != ruff_python_ast::ExprContext::Load
+                }
+                _ => false,
+            };
+            visitor::walk_expr(self, expr);
+        }
+    }
+    let mut find = Find(false);
+    find.visit_body(&tree.body);
+    find.0
 }
 
 fn top_level(tree: &ModModule) -> impl Iterator<Item = &StmtClassDef> {
@@ -189,33 +222,66 @@ fn facts(
         .arguments
         .iter()
         .any(|arguments| !arguments.keywords.is_empty());
-    let shaped = def.body.iter().any(|stmt| match stmt {
-        Stmt::FunctionDef(node) => node.name.as_str() == "__new__",
-        _ => false,
-    });
+    // `__new__` can be a function or any value: an assignment of the name is as unsafe as a `def`.
+    let mut writes = NewWrites(false);
+    writes.visit_body(&def.body);
+    let shaped = writes.0;
     Def {
         bases: bases
             .into_iter()
             .map(|base| resolve(base, module, local, imports))
             .collect(),
-        plain: !keyword && !shaped && def.type_params.is_none() && decorated(def),
+        plain: !keyword && !shaped && def.type_params.is_none() && decorated(def, imports),
     }
 }
 
-/// A class decorator can return any value; these are the ones that return the class.
-fn decorated(def: &StmtClassDef) -> bool {
+/// A class decorator can return any value; these are the ones that return the class. The name must
+/// resolve through the imports: a project function can be named `dataclass`.
+fn decorated(def: &StmtClassDef, imports: &HashMap<String, Vec<String>>) -> bool {
     def.decorator_list.iter().all(|decorator| {
         let name = match &decorator.expression {
             Expr::Call(call) => &*call.func,
             other => other,
         };
-        let last = match name {
-            Expr::Name(node) => node.id.as_str(),
-            Expr::Attribute(node) => node.attr.as_str(),
-            _ => return false,
-        };
-        ["dataclass", "final", "total_ordering", "unique"].contains(&last)
+        qualified(name, imports).is_some_and(|found| CLASS_DECORATORS.contains(&found.as_str()))
     })
+}
+
+/// The qualified name of a name or an attribute chain whose root name has one import origin.
+fn qualified(expr: &Expr, imports: &HashMap<String, Vec<String>>) -> Option<String> {
+    match expr {
+        Expr::Name(node) => match imports.get(node.id.as_str()).map(Vec::as_slice) {
+            Some([origin]) => Some(origin.clone()),
+            _ => None,
+        },
+        Expr::Attribute(node) => Some(format!(
+            "{}.{}",
+            qualified(&node.value, imports)?,
+            node.attr.as_str()
+        )),
+        _ => None,
+    }
+}
+
+/// True when a class body defines or assigns `__new__`, outside the bodies of its methods.
+struct NewWrites(bool);
+
+impl<'a> Visitor<'a> for NewWrites {
+    fn visit_stmt(&mut self, stmt: &'a Stmt) {
+        match stmt {
+            Stmt::FunctionDef(node) => self.0 |= node.name.as_str() == "__new__",
+            Stmt::ClassDef(_) => {}
+            _ => visitor::walk_stmt(self, stmt),
+        }
+    }
+
+    fn visit_expr(&mut self, expr: &'a Expr) {
+        if let Expr::Name(node) = expr {
+            self.0 |=
+                node.id.as_str() == "__new__" && node.ctx != ruff_python_ast::ExprContext::Load;
+        }
+        visitor::walk_expr(self, expr);
+    }
 }
 
 fn resolve(
@@ -226,14 +292,14 @@ fn resolve(
 ) -> Base {
     match base {
         Expr::Subscript(node) => resolve(&node.value, module, local, imports),
-        Expr::Attribute(node) if PLAIN_BASES.contains(&node.attr.as_str()) => Base::Plain,
+        Expr::Attribute(_) => qualified(base, imports).map_or(Base::Unknown, Base::Class),
         Expr::Name(node) => {
             let id = node.id.as_str();
             match imports.get(id).map(Vec::as_slice) {
                 Some([origin]) => Base::Class(origin.clone()),
                 Some(_) => Base::Unknown,
                 None if local.contains(id) => Base::Class(format!("{module}.{id}")),
-                None if PLAIN_BASES.contains(&id) => Base::Plain,
+                None if BUILTIN_BASES.contains(&id) => Base::Plain,
                 None => Base::Unknown,
             }
         }

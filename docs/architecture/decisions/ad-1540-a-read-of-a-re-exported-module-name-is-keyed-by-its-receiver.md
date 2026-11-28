@@ -13,21 +13,23 @@ read of a module of the project.
 
 A read `x.name` is no site when `x` is provably no module:
 
-1. `self` or `cls`, the first parameter of a method of a proven class. The method must not bind the name
-   again: no assignment, loop or `with` target, parameter of a nested function or lambda, import,
-   definition, `except` name, pattern, `global` or `nonlocal`. A method with a decorator that is not
-   `property`, `classmethod`, `abstractmethod` or `cached_property` has no receiver proof. `staticmethod`
-   is one of them.
-2. A local of an outermost function that is bound once in the module, to a literal, a display, a
+1. A local of an outermost function that is bound once in the module, to a literal, a display, a
    comprehension or a call of a proven class.
-3. A literal, a display, a comprehension or a call of a proven class as the receiver itself.
+2. A literal, a display, a comprehension or a call of a proven class as the receiver itself.
 
-A proven class is a module-level class, bound once, with no metaclass and no `__new__`. It has no
-decorator but `dataclass`, `final`, `total_ordering` and `unique`. Its bases are proven classes of the
-scan (resolved through the import bindings) or plain bases (`object`, `ABC`, `Enum`, `Exception`, `dict`,
-...). A relative import binds nothing here, so a class that it names is unproven. `ModuleType` is no plain
-base: `sys.modules[name].__class__ = K` makes a `K` that extends it a module. A class that is not proven
-makes each base of it unproven, also a class that is nested or bound twice.
+`self` is no proof. `K.go(util)` calls the method with a module as `self`, and so can `map(K.go, ...)` or
+`getattr(K, 'go')`. No local rule closes these calls.
+
+A proven class is a module-level class, bound once, with no metaclass and no definition or assignment of
+`__new__` in its body (`__new__ = create` is as unsafe as a `def`). A write of the attribute `__new__` or the
+string `"__new__"` anywhere in the scan removes every proof. A class decorator is trusted only when it
+resolves through the imports to `dataclasses.dataclass`, `typing.final`, `typing_extensions.final`,
+`functools.total_ordering` or `enum.unique`; a project function named `dataclass` is not. Each base is a proven
+class of the scan or a plain base: a builtin (`object`, `Exception`, `dict`, ...) or a library class by its
+qualified name (`abc.ABC`, `enum.Enum`, `typing.Generic`, ...). A qualified base such as `mid.ABC` resolves
+through the imports; the final name alone is no identity. A relative import binds nothing here, so a class
+that it names is unproven. `ModuleType` is no plain base. A class without a proof removes the proof of each
+base of it, also a class that is nested or bound twice.
 
 Everything else stays a site: an import binding, a parameter, an attribute, a call result, a local bound
 twice. A parameter with an annotation is no proof, because a module can be passed as an argument.
@@ -48,8 +50,9 @@ needs the annotation (unsound) or a flow rule for a project module that is passe
 
 ## Tests
 
-- Rust, `hazards_module_value_tests.rs`: 21 receivers that stay a site, 12 that are no site, and the
-  class proof through an import. Five mutations (any receiver proven, no rebind check, no subclass
-  closure, no nested-class taint, no single-binder check) each fail a test.
-- `tests/test_collector_false_pass_python_module_attribute.py`: 7 new plants that run under CPython 3.12
-  and must stay UNKNOWN or FAIL, and 3 controls that must be PASS.
+- Rust, `hazards_module_value_tests.rs`: 25 receivers that stay a site, 11 that are no site, and the class
+  proof through an import. Mutations (any receiver proven, no `__new__` write check, a base by its final name,
+  a decorator by its last name) each fail a test.
+- `tests/test_collector_false_pass_python_module_attribute.py`: 11 new plants that run under CPython 3.12 and
+  must stay UNKNOWN or FAIL (among them `K.go(util)`, `__new__ = create`, a base `mid.ABC` with `__new__`,
+  a project decorator named `dataclass`), and 2 controls that must be PASS.

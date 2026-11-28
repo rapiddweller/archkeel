@@ -387,7 +387,7 @@ impl<'a> Visitor<'a> for Trojans<'_> {
         visitor::walk_stmt(self, stmt);
         self.depth = depth;
         self.scope = outer;
-        self.view.leave(stmt, depth, saved);
+        self.view.leave(depth, saved);
     }
 
     fn visit_expr(&mut self, expr: &'a Expr) {

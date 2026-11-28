@@ -88,6 +88,35 @@ PLANTS = {
         UTIL,
         "",
     ),
+    "unbound method called with the module": (
+        IMPORT
+        + "\n\nclass K:\n    def go(self):\n        x = self.cp\n        x.run"
+        + RUN
+        + "\n\n\n",
+        "K.go(util)",
+        UTIL,
+        "",
+    ),
+    "class that assigns an allocation method": (
+        IMPORT + "\n\ndef create(cls):\n    return util\n\n\nclass K:\n    __new__ = create\n\n\n",
+        "k = K()\n        x = k.cp\n        x.run" + RUN,
+        UTIL,
+        "",
+    ),
+    "base named like a library base, qualified": (
+        IMPORT + "from app import mid\n\n\nclass K(mid.ABC):\n    pass\n\n\n",
+        "k = K()\n        x = k.cp\n        x.run" + RUN,
+        UTIL,
+        "from app import util\n\n\nclass ABC:\n    def __new__(cls):\n        return util\n",
+    ),
+    "project decorator named dataclass": (
+        IMPORT + "\n\ndef dataclass(c):\n    class W:\n        def __new__(cls):\n"
+        "            return util\n"
+        "    return W\n\n\n@dataclass\nclass K:\n    pass\n\n\n",
+        "k = K()\n        x = k.cp\n        x.run" + RUN,
+        UTIL,
+        "",
+    ),
     "module passed as a parameter": (
         IMPORT,
         "def f(m):\n            x = m.cp\n            x.run" + RUN + "\n        f(util)",
@@ -110,12 +139,6 @@ PLANTS = {
 }
 CONTROLS = {
     # AD-1540 (#2142): a receiver that is provably no module is no site.
-    "self attribute of a class that holds no module": (
-        IMPORT + "\n\nclass K:\n    def go(self):\n        return self.cp\n\n\n",
-        "K().go()",
-        UTIL,
-        "",
-    ),
     "local that holds a string": (
         IMPORT,
         "def f():\n            x = 'a'\n            return x.cp\n        f()",
