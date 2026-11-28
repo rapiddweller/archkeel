@@ -24,6 +24,10 @@ pub struct GapData {
     /// The live collector proves that this gap does not hide a written name route.
     #[serde(skip)]
     pub no_name_route: bool,
+    /// The site changes the import system (`sys.modules`, a hook, a builtin): the kind
+    /// `import_system_change` of the collector (#2239). It is not on the wire.
+    #[serde(skip)]
+    pub import_system: bool,
     /// The names that the call of an `eval` or `exec` site hands to the code that it runs (#2239).
     /// It is not on the wire: only the live collector states it.
     #[serde(skip)]

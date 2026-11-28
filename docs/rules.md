@@ -451,9 +451,12 @@ the form is `eval`, `exec` or `compile` (named by form, not by `name`); `loads` 
 is `[]`; and the contract declares the premise `user_code_outside_product` in `declarations.premises`, with
 provenance. The premise says: the code that the site runs is user input, adds no product edge and changes no
 product module, no `sys.modules` entry, no import hook and no builtin. A record that breaks the shape is a
-contract problem and is never applied. Without a record the site stays `every_module`. Until the model step of #2239 the
-model applies the record like a declaration with no `loads` and no `changes` (AD-664): the gap leaves the scope
-and a PASS reads "under N declared reaches"; the user-code words and the two refusals follow.
+contract problem and is never applied. Without a record the site stays `every_module`. The model reads the record (AD-1630): the site's rules are decided, and a PASS that rests on it reads
+"PASS under user-code premise <id>", not "declared reach". The record is refused (not applied, gap
+`trojan_horse_reach.invalid`) when the call hands the names of the product to the code (`eval(text)`,
+`globals()`, `vars()`, `locals()`, `__dict__`, `sys.modules[...]`) or when the module of the site changes the
+import system. A fresh dict stands, and so does a namespace that the scan cannot classify: the premise is a
+claim, not a proof.
 
 `loads` is the existing AD-664 prefix premise. It does not read a target list from source code.
 Contract **3.18.0** adds `loads_from` for a direct Python `importlib.import_module` call
