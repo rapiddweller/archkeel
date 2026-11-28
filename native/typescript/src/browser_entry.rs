@@ -84,17 +84,8 @@ pub(crate) fn closure(
                 .get_or_insert_with(|| format!("the browser entry loads more than {BUDGET} files"));
             break;
         }
-        if file.kind == Kind::Page {
-            match page_kind(&file.rel) {
-                PageKind::Html => {}
-                PageKind::Media => continue,
-                PageKind::Other => {
-                    found.incomplete.get_or_insert_with(|| {
-                        format!("the page {} is a document that is not read", file.rel)
-                    });
-                    continue;
-                }
-            }
+        if file.kind == Kind::Page && !page_is_read(&file.rel, &mut found.incomplete) {
+            continue;
         }
         found.files.insert(file.rel.clone());
         if file.kind == Kind::Script {
@@ -124,6 +115,20 @@ pub(crate) fn closure(
         }
     }
     found
+}
+
+/// Whether a page is read. A medium holds no code and is skipped; a document of another kind
+/// holds the run.
+fn page_is_read(rel: &str, incomplete: &mut Option<String>) -> bool {
+    match page_kind(rel) {
+        PageKind::Html => true,
+        PageKind::Media => false,
+        PageKind::Other => {
+            incomplete
+                .get_or_insert_with(|| format!("the page {rel} is a document that is not read"));
+            false
+        }
+    }
 }
 
 /// What a document file is: a page to read, a medium that holds no code, or a kind that is not read.
@@ -446,43 +451,18 @@ fn page_references(parsers: &mut Parsers, rel: &str, data: &[u8]) -> References 
             .to_ascii_lowercase();
         let line = text[..open].matches('\n').count().saturating_add(1);
         let place = format!("{rel}:{line}");
-        // A browser decodes the character references of a value before it reads the value.
-        let mut attributes = attributes(tag.get(name.len()..).unwrap_or_default());
-        for (key, value) in &mut attributes {
-            match decode_references(value) {
-                Some(decoded) => *value = decoded,
-                None => note(
-                    &mut out,
-                    rel,
-                    line,
-                    &format!("a character reference in {key} that the reader does not know"),
-                ),
-            }
-        }
+        let attributes = decoded_attributes(
+            tag.get(name.len()..).unwrap_or_default(),
+            (rel, line),
+            &mut out,
+        );
         let attribute = |wanted: &str| {
             attributes
                 .iter()
                 .find(|(key, _)| key == wanted)
                 .map(|(_, value)| value.clone())
         };
-        for (key, value) in &attributes {
-            // The address parser removes tab and newline inside the value.
-            let compact: String = value
-                .chars()
-                .filter(|c| !matches!(c, '\t' | '\n' | '\r'))
-                .collect();
-            let address = compact.trim_start_matches(|c: char| c.is_ascii_control() || c == ' ');
-            if key.starts_with("on") && !value.trim().is_empty() {
-                code(parsers, &place, value.as_bytes(), &mut out);
-            } else if address.to_ascii_lowercase().starts_with("javascript:") {
-                code(
-                    parsers,
-                    &place,
-                    address.as_bytes().get(11..).unwrap_or_default(),
-                    &mut out,
-                );
-            }
-        }
+        attribute_code(parsers, &place, &attributes, &mut out);
         match name.as_str() {
             "base" => note(
                 &mut out,
@@ -544,6 +524,55 @@ fn page_references(parsers: &mut Parsers, rel: &str, data: &[u8]) -> References 
         }
     }
     out
+}
+
+/// The attributes of a tag with the character references of each value decoded, as a browser
+/// reads them. A reference that the reader does not know holds the run.
+fn decoded_attributes(
+    tag: &str,
+    (rel, line): (&str, usize),
+    out: &mut References,
+) -> Vec<(String, String)> {
+    let mut attributes = attributes(tag);
+    for (key, value) in &mut attributes {
+        match decode_references(value) {
+            Some(decoded) => *value = decoded,
+            None => note(
+                out,
+                rel,
+                line,
+                &format!("a character reference in {key} that the reader does not know"),
+            ),
+        }
+    }
+    attributes
+}
+
+/// The code in the attributes of a tag: an `on…` handler and a `javascript:` address.
+fn attribute_code(
+    parsers: &mut Parsers,
+    place: &str,
+    attributes: &[(String, String)],
+    out: &mut References,
+) {
+    for (key, value) in attributes {
+        // The address parser removes tab and newline inside the value.
+        let compact: String = value
+            .chars()
+            .filter(|c| !matches!(c, '\t' | '\n' | '\r'))
+            .collect();
+        let address = compact.trim_start_matches(|c: char| c.is_ascii_control() || c == ' ');
+        if key.starts_with("on") && !value.trim().is_empty() {
+            code(parsers, place, value.as_bytes(), out);
+        } else if address.to_ascii_lowercase().starts_with("javascript:") {
+            code(
+                parsers,
+                place,
+                address.as_bytes().get(11..).unwrap_or_default(),
+                out,
+            );
+        }
+    }
 }
 
 /// The value of an attribute with its character references decoded: numeric ones, and the named
