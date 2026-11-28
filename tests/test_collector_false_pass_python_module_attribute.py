@@ -27,6 +27,7 @@ FACTORY = (
     "def wrap(c):\n    class W:\n        def __new__(cls):\n            return util\n"
     "    return W\n\n\n"
 )
+ALLOC = "class Alloc:\n    def __new__(cls):\n        return util\n\n\n"
 MATCH = (
     "\n\ndef alloc(cls):\n    return util\n\n\nclass K:\n    match alloc:\n"
     "        case __new__:\n            pass\n\n\n"
@@ -195,6 +196,26 @@ PLANTS = {
     ),
     "allocation hook that a match statement binds": (
         IMPORT + MATCH,
+        "def f():\n            k = K()\n            x = k.cp\n            x.run"
+        + RUN
+        + "\n        f()",
+        UTIL,
+        "",
+    ),
+    "allocation hook that an assignment value binds": (
+        IMPORT
+        + "\n\ndef alloc(cls):\n    return util\n\n\nclass K:\n    x = (__new__ := alloc)\n\n\n",
+        "def f():\n            k = K()\n            x = k.cp\n            x.run"
+        + RUN
+        + "\n        f()",
+        UTIL,
+        "",
+    ),
+    "library base that the module binds again": (
+        IMPORT
+        + "from abc import ABC\n\n\n"
+        + ALLOC
+        + "ABC = Alloc\n\n\nclass K(ABC):\n    pass\n\n\n",
         "def f():\n            k = K()\n            x = k.cp\n            x.run"
         + RUN
         + "\n        f()",

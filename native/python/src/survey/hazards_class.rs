@@ -264,6 +264,18 @@ fn decorated(
     })
 }
 
+/// True when the root name of a name or a chain is not a builtin or local that others bind.
+fn unique_root(expr: &Expr, binders: &Binders) -> bool {
+    let Some(id) = root_name(expr) else {
+        return false;
+    };
+    // A builtin has no binder; a class or an import has exactly one; a star import hides binders.
+    binders.stars.is_empty()
+        && binders
+            .count_beside_stars(id)
+            .is_some_and(|count| count <= 1)
+}
+
 fn root_name(expr: &Expr) -> Option<&str> {
     match expr {
         Expr::Name(node) => Some(node.id.as_str()),
@@ -291,6 +303,20 @@ fn qualified(expr: &Expr, imports: &HashMap<String, Vec<String>>) -> Option<Stri
 /// True when the body holds only forms that cannot bind `__new__`: a string or `...`, `pass`, a
 /// method that is not `__new__`, a nested class, an assignment to names other than `__new__`. An
 /// import, a `match`, a loop, an `if`, a `with` or a `try` in a class body gives no proof.
+/// True when an expression binds a name with `:=`: `x = (__new__ := alloc)` binds the hook.
+fn walrus(expr: &Expr) -> bool {
+    struct Find(bool);
+    impl<'a> Visitor<'a> for Find {
+        fn visit_expr(&mut self, expr: &'a Expr) {
+            self.0 |= matches!(expr, Expr::Named(_));
+            visitor::walk_expr(self, expr);
+        }
+    }
+    let mut find = Find(false);
+    find.visit_expr(expr);
+    find.0
+}
+
 fn plain_body(body: &[Stmt]) -> bool {
     let named = |expr: &Expr| matches!(expr, Expr::Name(n) if n.id.as_str() != "__new__");
     body.iter().all(|stmt| match stmt {
@@ -301,8 +327,10 @@ fn plain_body(body: &[Stmt]) -> bool {
         ),
         Stmt::FunctionDef(node) => node.name.as_str() != "__new__",
         Stmt::ClassDef(node) => node.name.as_str() != "__new__",
-        Stmt::Assign(node) => node.targets.iter().all(named),
-        Stmt::AnnAssign(node) => named(&node.target),
+        Stmt::Assign(node) => node.targets.iter().all(named) && !walrus(&node.value),
+        Stmt::AnnAssign(node) => {
+            named(&node.target) && node.value.as_deref().is_none_or(|value| !walrus(value))
+        }
         _ => false,
     })
 }
@@ -320,6 +348,8 @@ fn resolve(
             Base::Class(name) if PLAIN_QUALIFIED.contains(&name.as_str()) => Base::Class(name),
             _ => Base::Unknown,
         },
+        // The root name of an import must have no other binder: `ABC = Alloc` replaces the base.
+        Expr::Attribute(_) | Expr::Name(_) if !unique_root(base, binders) => Base::Unknown,
         Expr::Attribute(_) => qualified(base, imports).map_or(Base::Unknown, Base::Class),
         Expr::Name(node) => {
             let id = node.id.as_str();
