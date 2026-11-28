@@ -133,6 +133,11 @@ fn the_reply_declares_only_the_sections_of_the_import_survey() {
             "cast",
             "type_ignore",
             "placeholder_body",
+            "hasattr",
+            "setattr",
+            "delattr",
+            "eval",
+            "exec",
             "string_import"
         ]
     );
@@ -145,13 +150,14 @@ fn the_reply_declares_only_the_sections_of_the_import_survey() {
         capabilities.constructs[6].status,
         archkeel_facts::envelope::ConstructSupport::Partial
     );
+    // #1537: the run states a construct of a module `supported`; the module carries the gap.
     assert_eq!(
         capabilities.constructs[7].status,
-        archkeel_facts::envelope::ConstructSupport::Partial
+        archkeel_facts::envelope::ConstructSupport::Supported
     );
     assert_eq!(
         capabilities.constructs[8].status,
-        archkeel_facts::envelope::ConstructSupport::Partial
+        archkeel_facts::envelope::ConstructSupport::Supported
     );
     assert_eq!(
         capabilities.constructs[9].status,
