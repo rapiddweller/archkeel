@@ -65,6 +65,19 @@ script, and Studio does not: its three helpers (`element`, `svgElement`, and the
 factories with one literal `createElement` call per tag, typed by a union, so a new tag is a compile error until it is
 added (`studio/src/studio-dom.ts`).
 
+## The URL-bearing sinks hold too (round 7)
+
+The same reason covers every way that a loaded script can name a URL: it writes the member `src`, `srcdoc`, `data`, `href`,
+`action`, `formAction`, `codebase`, `innerHTML` or `outerHTML` on any receiver (also `+=`, a literal subscript, any letter
+case); it writes `location` or a member of it, or calls `location.assign`, `location.replace`, `window.open` or `open`; or
+it calls `setAttribute` or `setAttributeNS` with one of these names or a name that is no literal. The reader never follows
+these; it holds the run. A read of the member holds nothing. The reader does not model scope: a project function named `open`
+reads as `window.open`, so Studio renamed its function to `openItem`, and `svgElement` sets its 28 attributes from a closed
+table of literal `setAttribute` calls (`studio/src/studio-dom.ts`).
+
+Open question, tracked in a P2 issue: this is a list of loader sinks, and the list can only grow. The lasting form is an
+allow-list of the members that a loaded script may write.
+
 ## Rejected
 
 - A key that lists the files of the page: a second source of truth for what the page loads.
