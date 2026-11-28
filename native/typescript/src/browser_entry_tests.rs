@@ -570,3 +570,16 @@ fn a_loader_that_resolves_against_the_document_needs_an_absolute_path_or_the_scr
         "{titles:?}"
     );
 }
+
+#[test]
+fn a_loader_that_the_global_object_qualifies_is_read_like_the_bare_one() {
+    for boot in [
+        "new window.Worker('/w.js');\n",
+        "new globalThis.SharedWorker('/w.js');\n",
+        "new self.Worker('/w.js');\n",
+        "self.importScripts('/w.js');\n",
+    ] {
+        let titles = page_withheld(PAGE, &[("web/boot.js", boot), ("web/w.js", WRITES_OPEN)]);
+        assert!(holds(&titles, "open"), "{boot}: {titles:?}");
+    }
+}

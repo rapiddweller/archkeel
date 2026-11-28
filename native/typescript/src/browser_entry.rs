@@ -330,6 +330,24 @@ fn document_path(arguments: Node<'_>, data: &[u8]) -> Option<String> {
         .flatten()
 }
 
+/// Whether `text` names one of `names` as a bare name or as a member of a global object
+/// (`window.Worker`, `self.importScripts`, `globalThis.Worker`).
+fn is_global_name(text: &[u8], names: &[&str]) -> bool {
+    let text = String::from_utf8_lossy(text);
+    let bare = [
+        "window.",
+        "self.",
+        "globalThis.",
+        "top.",
+        "parent.",
+        "frames.",
+    ]
+    .iter()
+    .find_map(|prefix| text.strip_prefix(prefix))
+    .unwrap_or(&text);
+    names.contains(&bare)
+}
+
 fn walk(node: Node<'_>, data: &[u8], rel: &str, out: &mut References) {
     let line = node.start_position().row.saturating_add(1);
     match node.kind() {
@@ -346,7 +364,7 @@ fn walk(node: Node<'_>, data: &[u8], rel: &str, out: &mut References) {
             let named = node
                 .child_by_field_name("constructor")
                 .and_then(|name| data.get(name.byte_range()));
-            if matches!(named, Some(b"Worker") | Some(b"SharedWorker")) {
+            if named.is_some_and(|name| is_global_name(name, &["Worker", "SharedWorker"])) {
                 match node
                     .child_by_field_name("arguments")
                     .and_then(|arguments| document_path(arguments, data))
@@ -384,7 +402,9 @@ fn call(node: Node<'_>, data: &[u8], rel: &str, line: usize, out: &mut Reference
             Some(text) => out.script(text),
             None => note(out, rel, line, "a dynamic import with no literal path"),
         },
-        ("identifier", Some(b"importScripts")) => {
+        ("identifier" | "member_expression", Some(name))
+            if is_global_name(name, &["importScripts"]) =>
+        {
             let mut cursor = arguments.walk();
             for argument in arguments.named_children(&mut cursor) {
                 match literal(argument, data) {
