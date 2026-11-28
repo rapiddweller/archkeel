@@ -28,6 +28,8 @@ pub(super) struct Lazy {
     pub targets: Vec<(TextRange, String)>,
     /// The calls whose name the table computes: no fixed string import (AD-1440).
     pub computed: Vec<TextRange>,
+    /// The calls with a literal name: string imports, whatever edge the table proof keeps (AD-1440).
+    pub fixed: Vec<(TextRange, String)>,
     pub sources: BTreeMap<String, Source>,
 }
 

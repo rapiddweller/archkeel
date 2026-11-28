@@ -180,3 +180,18 @@ def test_a_lazy_table_load_is_no_site_but_a_literal_in_the_same_function_is(
     literal = scan(release_core, tmp_path / "literal", LAZY.replace("ARG", "'datetime'"))
     assert literal["frame"]["violations"]["STRING-IMPORT"] == 1
     assert status(literal) == "FAIL"
+
+
+SELF = (
+    "from importlib import import_module\n_T = {'x': ('datetime',)}\n\n"
+    "def __getattr__(name):\n    value = _T.get(name)\n    if value is None:\n"
+    "        raise AttributeError(name)\n    return import_module('app.client')\n"
+)
+
+
+def test_a_literal_self_import_of_a_lazy_table_function_is_a_site(
+    release_core: Path, tmp_path: Path
+) -> None:
+    result = scan(release_core, tmp_path, SELF)
+    assert result["frame"]["violations"]["STRING-IMPORT"] == 1
+    assert status(result) == "FAIL"

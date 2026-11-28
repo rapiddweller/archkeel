@@ -56,6 +56,9 @@ pub(super) fn fixed(
             found[*index].insert(*range, target.clone());
         }
     }
+    for (index, item) in lazy.iter().enumerate() {
+        found[index].extend(item.fixed.iter().cloned());
+    }
     found
 }
 
@@ -111,11 +114,15 @@ impl World<'_> {
             exempt: table.exempt.clone(),
             targets: Vec::new(),
             computed: Vec::new(),
+            fixed: Vec::new(),
             sources: self.agreed(index, sources),
         };
         found.exempt.extend(flow.exempt);
         let mut by_name = false;
         for call in &flow.calls {
+            if let (true, [name]) = (call.literal, call.names.as_slice()) {
+                found.fixed.push((call.range, name.clone()));
+            }
             let Some((candidates, loader)) = self.candidates(call) else {
                 continue;
             };
