@@ -124,7 +124,8 @@ impl<'a> Visitor<'a> for ImportWalk<'_> {
             Stmt::ImportFrom(node) if node.module.as_deref() == Some("sys") && node.level == 0 => {
                 node.names
                     .iter()
-                    .filter(|alias| alias.name.as_str() == "modules")
+                    // `from sys import *` binds `modules` too.
+                    .filter(|alias| matches!(alias.name.as_str(), "modules" | "*"))
                     .for_each(|alias| {
                         let bound = alias
                             .asname
@@ -168,16 +169,13 @@ fn literal_other_than_typing(expr: &Expr) -> bool {
 }
 
 impl Guard {
-    /// True when `expr` is the import table: `sys.modules` through a name that the module binds to
-    /// `sys`, a name from `from sys import modules`, or `.modules` of a receiver that is no plain
-    /// name (a call, a subscript: it cannot be told from `sys`). A local dict named `modules` is
-    /// none of these (#2240).
+    /// True when `expr` is the import table: `.modules` of any receiver (the receiver can be `sys`
+    /// under another name, `importlib.import_module("sys")` or `sys.modules["sys"]`), or a name
+    /// from `from sys import modules` or `from sys import *`. A local dict that is named
+    /// `modules` is none of these (#2240).
     fn modules_table(&self, expr: &Expr) -> bool {
         match expr {
-            Expr::Attribute(node) if node.attr.as_str() == "modules" => match &*node.value {
-                Expr::Name(name) => self.sys.module.contains(name.id.as_str()),
-                _ => true,
-            },
+            Expr::Attribute(node) => node.attr.as_str() == "modules",
             Expr::Name(name) => self.sys.table.contains(name.id.as_str()),
             _ => false,
         }
@@ -300,6 +298,10 @@ impl<'a> Visitor<'a> for Guard {
                 // A read form of the table never reaches here, so this use hands the table on or
                 // replaces it: `m = sys.modules`, `f(sys.modules)`, `sys.modules = d`.
                 if self.modules_table(expr) {
+                    self.hit = true;
+                }
+                if mapping_of(expr) {
+                    // `sys.__dict__` handed on is the namespace of `sys`, and `modules` is a key.
                     self.hit = true;
                 }
                 if matches!(&*node.value, Expr::Name(name) if self.sys.module.contains(name.id.as_str()))

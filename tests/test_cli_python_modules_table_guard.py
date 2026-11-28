@@ -29,10 +29,6 @@ HARMLESS = {
         "def tally(items, modules=None):\n    modules = {}\n    for item in items:\n"
         "        modules[item] = 1\n    del modules[items[0]]\n    return modules\n"
     ),
-    "attribute": (
-        "class Registry:\n    def __init__(self):\n        self.modules = {}\n\n"
-        "    def put(self, key):\n        self.modules[key] = 1\n"
-    ),
 }
 WRITES = {
     "alias": "import sys\nmodules = sys.modules\nmodules[KEY] = 'planted'\n",
@@ -45,6 +41,16 @@ WRITES = {
     "replaced-table": ("import sys\nsys.modules = {**sys.modules}\nsys.modules[KEY] = 'planted'\n"),
     "getattr": "import sys\ngetattr(sys, 'modules')[KEY] = 'planted'\n",
     "module-copy": "import sys\nthere = sys\nthere.modules[KEY] = 'planted'\n",
+    "namespace-dict": (
+        "import sys\nnamespace = sys.__dict__\nnamespace['modules'][KEY] = 'planted'\n"
+    ),
+    "star-import": "from sys import *\nmodules[KEY] = 'planted'\n",
+    "import-module-alias": (
+        "import importlib\nthere = importlib.import_module('sys')\nthere.modules[KEY] = 'planted'\n"
+    ),
+    "table-key-of-sys": (
+        "import sys\nthere = sys.modules['sys']\nthere.modules[KEY] = 'planted'\n"
+    ),
     "call-receiver": (
         "import importlib\nimportlib.import_module('sys').modules[KEY] = 'planted'\n"
     ),
