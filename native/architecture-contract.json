@@ -7240,6 +7240,7 @@
         "native.archkeel_python_collector.survey.uses_scan",
         "native.archkeel_python_collector.survey.lazy",
         "native.archkeel_python_collector.survey.lazy_binds",
+        "native.archkeel_python_collector.survey.lazy_branch",
         "native.archkeel_python_collector.survey.lazy_flow",
         "native.archkeel_python_collector.survey.lazy_table",
         "native.archkeel_python_collector.survey.lazy_writes",
