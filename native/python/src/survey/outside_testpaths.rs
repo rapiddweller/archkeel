@@ -93,10 +93,44 @@ struct Entry {
 struct Ini {
     sections: Vec<String>,
     entries: Vec<Entry>,
+    /// The option that a continuation line extends: a section header ends it (`iniconfig` refuses
+    /// a continuation after a header).
+    open: bool,
+}
+
+/// Python `str.isspace` for one character: the Unicode white space and U+001C to U+001F.
+fn py_space(c: char) -> bool {
+    c.is_whitespace() || ('\u{1c}'..='\u{1f}').contains(&c)
+}
+
+/// `str.splitlines()`: Python also breaks a line at VT, FF, FS, GS, RS, NEL, LS and PS.
+fn py_lines(text: &str) -> Vec<&str> {
+    let breaks = [
+        '\n', '\r', '\u{b}', '\u{c}', '\u{1c}', '\u{1d}', '\u{1e}', '\u{85}', '\u{2028}',
+        '\u{2029}',
+    ];
+    let mut lines = Vec::new();
+    let mut start = 0;
+    let mut chars = text.char_indices().peekable();
+    while let Some((at, c)) = chars.next() {
+        if !breaks.contains(&c) {
+            continue;
+        }
+        lines.push(&text[start..at]);
+        start = at + c.len_utf8();
+        if c == '\r' && chars.peek().is_some_and(|(_, next)| *next == '\n') {
+            chars.next();
+            start += 1;
+        }
+    }
+    if start < text.len() {
+        lines.push(&text[start..]);
+    }
+    lines
 }
 
 fn comment_line(line: &str) -> bool {
-    let start = line.trim_start();
+    let start = line.trim_start_matches(py_space);
     start.starts_with('#') || start.starts_with(';')
 }
 
@@ -106,9 +140,10 @@ impl Ini {
         let mut ini = Self {
             sections: Vec::new(),
             entries: Vec::new(),
+            open: false,
         };
         let mut section = String::new();
-        for raw in text.lines() {
+        for raw in py_lines(text) {
             let line = if comment_line(raw) {
                 ""
             } else {
@@ -125,11 +160,11 @@ impl Ini {
         if line.starts_with('[') {
             return match header(line) {
                 Some(name) => self.open(name, section),
-                None => self.continue_value(line.trim()),
+                None => self.continue_value(line.trim_matches(py_space)),
             };
         }
-        if line.starts_with([' ', '\t']) {
-            return self.continue_value(line.trim());
+        if line.starts_with(py_space) {
+            return self.continue_value(line.trim_matches(py_space));
         }
         let (name, value) = split_option(line)?;
         let twice = self
@@ -144,6 +179,7 @@ impl Ini {
             name,
             value,
         });
+        self.open = true;
         Some(())
     }
 
@@ -153,11 +189,15 @@ impl Ini {
         }
         self.sections.push(name.clone());
         *section = name;
+        self.open = false;
         Some(())
     }
 
     /// A continuation line belongs to the option before it, whatever the option is.
     fn continue_value(&mut self, data: &str) -> Option<()> {
+        if !self.open {
+            return None;
+        }
         let last = self.entries.last_mut()?;
         if last.value.is_empty() {
             last.value = data.to_owned();
@@ -186,7 +226,11 @@ impl Ini {
 
 /// The section name of a header line; a comment may follow the closing bracket.
 fn header(line: &str) -> Option<String> {
-    let head = line.split(['#', ';']).next().unwrap_or_default().trim_end();
+    let head = line
+        .split(['#', ';'])
+        .next()
+        .unwrap_or_default()
+        .trim_end_matches(py_space);
     let inner = head.strip_prefix('[')?.strip_suffix(']')?;
     Some(inner.to_owned())
 }
@@ -195,11 +239,15 @@ fn header(line: &str) -> Option<String> {
 fn split_option(line: &str) -> Option<(String, String)> {
     if let Some((name, value)) = line.split_once('=') {
         if !name.contains(':') {
-            return Some((name.trim().to_owned(), value.trim().to_owned()));
+            return Some((strip(name), strip(value)));
         }
     }
     let (name, value) = line.split_once(':')?;
-    Some((name.trim().to_owned(), value.trim().to_owned()))
+    Some((strip(name), strip(value)))
+}
+
+fn strip(text: &str) -> String {
+    text.trim_matches(py_space).to_owned()
 }
 
 /// `shlex.split(text)` in posix mode, or `None` where `shlex` raises (an unclosed quote, a trailing
@@ -210,7 +258,8 @@ fn shlex_split(text: &str) -> Option<Vec<String>> {
     let mut started = false;
     let mut chars = text.chars();
     while let Some(c) = chars.next() {
-        if c.is_whitespace() {
+        // `shlex` separates at space, tab, CR and LF only.
+        if matches!(c, ' ' | '\t' | '\r' | '\n') {
             if started {
                 words.push(std::mem::take(&mut word));
                 started = false;

@@ -84,6 +84,10 @@ CONFIG_KEEPS = {
     "quoted-with-space": ({"pytest.ini": "[pytest]\ntestpaths = 'checks data'\n"}, ""),
     "escaped-space": ({"pytest.ini": "[pytest]\ntestpaths = checks\\ data\n"}, ""),
     "continuation-list": ({"pytest.ini": "[pytest]\ntestpaths =\n    docs\n    checks\n"}, ""),
+    "no-break-space-path": (
+        {"pytest.ini": "[pytest]\ntestpaths = checks\u00a0data\n"},
+        "",
+    ),
     "tox-ini": ({"tox.ini": "[pytest]\ntestpaths = checks\n"}, ""),
     "setup-cfg": ({"setup.cfg": "[tool:pytest]\ntestpaths = checks\n"}, ""),
 }
@@ -110,6 +114,16 @@ CONFIG_WITHHOLDS = {
     ),
     "other-option-continuation": (
         {"pytest.ini": "[pytest]\nmarkers =\n    testpaths: scripts\n"},
+        "",
+        "scripts/patch.py",
+    ),
+    "continuation-after-header": (
+        {"pytest.ini": "[pytest]\ntestpaths = checks\n[product]\n    scripts\n"},
+        "",
+        "scripts/patch.py",
+    ),
+    "no-break-space-is-no-separator": (
+        {"pytest.ini": "[pytest]\ntestpaths = checks\u00a0scripts\n"},
         "",
         "scripts/patch.py",
     ),
@@ -141,7 +155,8 @@ def test_the_configuration_is_read_as_pytest_reads_it(
     release_core: Path, tmp_path: Path, name: str
 ) -> None:
     files, pyproject = CONFIG_KEEPS[name]
-    spaced = "checks data" if "space" in name or name == "quoted-with-space" else "checks"
+    spaced = "checks data" if "space" in name else "checks"
+    spaced = "checks\u00a0data" if name == "no-break-space-path" else spaced
     writer = {f"{spaced}/helper.py": PATCH}
     assert interface(release_core, tree(tmp_path, {**files, **writer}, pyproject)) == "PASS"
 

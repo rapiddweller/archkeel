@@ -103,3 +103,34 @@ fn a_section_is_found_by_its_exact_name() {
         .unwrap()
         .has_section("tool:pytest"));
 }
+
+#[test]
+fn a_continuation_after_a_header_is_refused() {
+    assert!(Ini::parse("[pytest]\ntestpaths = checks\n[product]\n    scripts\n").is_none());
+    assert!(Ini::parse("[pytest]\n    scripts\n").is_none());
+}
+
+#[test]
+fn only_space_tab_cr_and_lf_split_a_value_and_python_space_trims_a_line() {
+    assert_eq!(
+        shlex_split("checks\u{a0}scripts"),
+        Some(vec!["checks\u{a0}scripts".to_owned()])
+    );
+    assert_eq!(
+        shlex_split("a\r\nb\tc"),
+        Some(vec!["a".into(), "b".into(), "c".into()])
+    );
+    let text = "[pytest]\ntestpaths = a\n\u{a0}b\n";
+    assert_eq!(paths(text), vec!["a", "b"]);
+}
+
+#[test]
+fn a_line_breaks_where_python_splitlines_breaks_it() {
+    assert_eq!(
+        py_lines("a\r\nb\rc\u{c}d\u{85}e\u{2028}f\n"),
+        vec!["a", "b", "c", "d", "e", "f"]
+    );
+    assert_eq!(py_lines("a\n\nb"), vec!["a", "", "b"]);
+    // A form feed ends the header line: the next text is an option, not a header comment.
+    assert!(paths("[pytest]\u{c}testpaths = scripts\n").len() == 1);
+}

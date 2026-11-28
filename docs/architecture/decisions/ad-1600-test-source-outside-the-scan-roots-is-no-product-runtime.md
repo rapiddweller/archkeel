@@ -11,7 +11,7 @@
    - The file is the first of `pytest.ini`, `.pytest.ini` (each wins even when empty), `pyproject.toml` with `[tool.pytest.ini_options]` or `[tool.pytest]`, `tox.ini` with `[pytest]`, `setup.cfg` with `[tool:pytest]`.
    - An ini header may end in a comment (`[product] # note`) and still opens a section. A line that starts with a space or a tab continues the value of the option before it, whatever that option is (`markers =\n    testpaths: scripts` is a marker). A line that starts with `#` or `;` is a comment. An option splits at the first `=`, or at `:` when the name part holds a colon.
    - The value of `testpaths` is split with `shlex.split`, posix mode: `checks\ data` is one path. A TOML string is split the same way; a TOML array is taken as it is.
-   - A glob entry, an absolute entry and an entry with `..` name no path. A file that `iniconfig` refuses (a duplicate section or key, a line with no `=` and no `:`) or a value that `shlex` refuses (an unclosed quote) gives no test path.
+   - Lines break where `str.splitlines` breaks them (also at form feed and NEL). `shlex` separates at space, tab, CR and LF only (a no-break space is part of a word). A continuation line after a section header is refused. Python `isspace` decides what a line starts with and what is trimmed. A glob entry, an absolute entry and an entry with `..` name no path. A file that `iniconfig` refuses (a duplicate section or key, a line with no `=` and no `:`) or a value that `shlex` refuses (an unclosed quote) gives no test path.
 
 A `conftest.py` or a test path **inside a scan root** is not touched: the scan reads it as product code, and an import of it by the product is an import of product code.
 
