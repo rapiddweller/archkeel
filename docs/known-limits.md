@@ -247,6 +247,7 @@ See the [CLI reference](reference.md) for current commands and baselines.
   `declarations.measurement_budgets` are compared with a baseline of schema 1.4.0 (AD-1090).
 - Source that nests deeper than the parse work limit is the typed refusal `parse_work_limit` (AD-735).
 - A `collector_argv` in `archkeel.toml` is refused. The core starts only its own collectors.
+- `browser_entry` (AD-1460): the reader of the page does not model every form that only a hostile page uses. A `%2f` or `%5c` in a script path, and a comment closed with `--!>`, are not held, so a repository file loaded through them can be missed. A normal page does not use them; the plausible forms (inline code, escapes, unknown types, relative worker paths) hold the run.
 - The survey refuses a root with more than 1 GiB of file bytes or more than 100,000 entries, by name.
   Below a directory with a `CACHEDIR.TAG` file that starts with the standard signature, the survey
   counts the depth but not the file bytes, and it counts the entries against a separate limit of
