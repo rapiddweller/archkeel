@@ -1,7 +1,7 @@
 import { breakPath, button, cards, details, element, get, notice, showError, svgElement } from "./studio-dom.js";
 import type { MapResponse, StudioEdge, StudioItem } from "./studio-model.js";
 import { known, pageTrails, state, system } from "./studio-state.js";
-import { open, relationLabel, select, showAggregates, showEvidence } from "./explorer.js";
+import { openItem, relationLabel, select, showAggregates, showEvidence } from "./explorer.js";
 import { showScope } from "./explorer-navigation.js";
 import { bindMapLayouts, bindMapPanes, inspector, layoutMap, mapPage, mapPosition, mapRoutes, placeMapLabel, showMapLayoutControls, showMapPanes, structure, zoomMap } from "./explorer-map-layout.js";
 import type { MapLayout, MapScene } from "./explorer-map-layout.js";
@@ -168,7 +168,7 @@ export function paintMapScene(layout: MapLayout, response: MapResponse): MapScen
     title.title = group.name;
     title.dataset.element = id;
     title.setAttribute("aria-pressed", String(id === state.selected));
-    title.addEventListener("dblclick", () => open(group).catch(showError));
+    title.addEventListener("dblclick", () => openItem(group).catch(showError));
     title.append(element("small", itemKind(group, mapView.response?.coverage?.observed_only)), element("strong", group.name));
     const unresolved = unknownCalls(group, true);
     if (unresolved) title.append(unresolved);

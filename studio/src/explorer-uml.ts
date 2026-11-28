@@ -3,7 +3,7 @@ import { api } from "./studio-api.js";
 import type { Page } from "./studio-api.js";
 import type { StudioItem } from "./studio-model.js";
 import { known, pageTrails, state, system } from "./studio-state.js";
-import { drawArrows, open, select } from "./explorer.js";
+import { drawArrows, openItem, select } from "./explorer.js";
 
 const umlOrder: Record<string, number> = { component: 0, module: 1, class: 2, property: 3, method: 4, interface: 5, function: 6 };
 const umlNames = new Intl.Collator("en", { numeric: true, sensitivity: "base" });
@@ -120,11 +120,11 @@ export function umlCard(item: StudioItem) {
     card.append(...compartments);
     loadClassCard(item, compartments);
   }
-  card.addEventListener("dblclick", () => open(item).catch(showError));
+  card.addEventListener("dblclick", () => openItem(item).catch(showError));
   card.addEventListener("keydown", (event) => {
     if (event.key !== "Enter") return;
     event.preventDefault();
-    open(item).catch(showError);
+    openItem(item).catch(showError);
   });
   return card;
 }

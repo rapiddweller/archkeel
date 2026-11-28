@@ -168,7 +168,7 @@ export function selectionHeading(title, kind) {
     breakPath(heading, title);
     details.replaceChildren(element("p", kind, "meta"), heading);
 }
-export async function open(item) {
+export async function openItem(item) {
     if (canOpenScope(item)) {
         await showScope(mapParents(item));
     }
@@ -239,7 +239,7 @@ export async function select(item) {
         }
     }
     if (canOpenScope(item)) {
-        details.append(button("Open " + item.kind, () => open(item), "detail-btn"));
+        details.append(button("Open " + item.kind, () => openItem(item), "detail-btn"));
     }
     if (item.source)
         details.append(button("Open source", () => showSource(item.source), "detail-btn"));

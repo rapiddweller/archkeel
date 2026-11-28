@@ -1,7 +1,7 @@
 import { breakPath, button, cards, element, get, showError, svgElement } from "./studio-dom.js";
 import { api } from "./studio-api.js";
 import { known, state } from "./studio-state.js";
-import { open, select } from "./explorer.js";
+import { openItem, select } from "./explorer.js";
 import { derivedMapGroup, mapView } from "./explorer-map.js";
 import { panMapTo } from "./explorer-map-layout.js";
 import { canOpenScope } from "./explorer-uml.js";
@@ -161,7 +161,7 @@ function treeItem(scope, item, byParent) {
     action.setAttribute("aria-describedby", hint.id);
     action.dataset.treeNode = item.id;
     action.setAttribute("aria-pressed", String(state.selected === item.id));
-    action.addEventListener("dblclick", () => open(item).catch(showError));
+    action.addEventListener("dblclick", () => openItem(item).catch(showError));
     treeGlyph(action, outline, "tree-type-glyph type-" + item.kind);
     const nameNode = element("span", "", "tree-node-name");
     breakPath(nameNode, name);

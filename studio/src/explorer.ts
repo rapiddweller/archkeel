@@ -170,7 +170,7 @@ export function selectionHeading(title: string, kind: string) {
 }
 
 
-export async function open(item: StudioItem) {
+export async function openItem(item: StudioItem) {
   if (canOpenScope(item)) {
     await showScope(mapParents(item));
   } else if (item.source) {
@@ -231,7 +231,7 @@ export async function select(item: StudioItem) {
     }
   }
   if (canOpenScope(item)) {
-    details.append(button("Open " + item.kind, () => open(item), "detail-btn"));
+    details.append(button("Open " + item.kind, () => openItem(item), "detail-btn"));
   }
   if (item.source) details.append(button("Open source", () => showSource(item.source!), "detail-btn"));
   appendSelectionNotes(item);

@@ -75,9 +75,51 @@ const svgMakers: { [K in SvgName]: () => SVGElementTagNameMap[K] } = {
   animateMotion: () => document.createElementNS(svgNamespace, "animateMotion"),
 };
 
-export function svgElement<K extends SvgName>(name: K, attributes: Record<string, string | number>, parent: Element) {
+// The attributes that Studio sets on an SVG element, one literal `setAttribute` call each (AD-1460): the browser-entry
+// reader holds a `setAttribute` whose name it cannot read, because a name can be `src` or `href`. A new attribute is a
+// compile error until it is added here.
+const attributeSetters = {
+  class: (item: Element, value: string) => item.setAttribute("class", value),
+  status: (item: Element, value: string) => item.setAttribute("status", value),
+  now: (item: Element, value: string) => item.setAttribute("now", value),
+  cx: (item: Element, value: string) => item.setAttribute("cx", value),
+  cy: (item: Element, value: string) => item.setAttribute("cy", value),
+  r: (item: Element, value: string) => item.setAttribute("r", value),
+  x: (item: Element, value: string) => item.setAttribute("x", value),
+  y: (item: Element, value: string) => item.setAttribute("y", value),
+  "text-anchor": (item: Element, value: string) => item.setAttribute("text-anchor", value),
+  path: (item: Element, value: string) => item.setAttribute("path", value),
+  dur: (item: Element, value: string) => item.setAttribute("dur", value),
+  fill: (item: Element, value: string) => item.setAttribute("fill", value),
+  "aria-hidden": (item: Element, value: string) => item.setAttribute("aria-hidden", value),
+  unknown: (item: Element, value: string) => item.setAttribute("unknown", value),
+  viewBox: (item: Element, value: string) => item.setAttribute("viewBox", value),
+  d: (item: Element, value: string) => item.setAttribute("d", value),
+  width: (item: Element, value: string) => item.setAttribute("width", value),
+  height: (item: Element, value: string) => item.setAttribute("height", value),
+  id: (item: Element, value: string) => item.setAttribute("id", value),
+  refX: (item: Element, value: string) => item.setAttribute("refX", value),
+  refY: (item: Element, value: string) => item.setAttribute("refY", value),
+  markerWidth: (item: Element, value: string) => item.setAttribute("markerWidth", value),
+  markerHeight: (item: Element, value: string) => item.setAttribute("markerHeight", value),
+  markerUnits: (item: Element, value: string) => item.setAttribute("markerUnits", value),
+  orient: (item: Element, value: string) => item.setAttribute("orient", value),
+  "data-map-edge": (item: Element, value: string) => item.setAttribute("data-map-edge", value),
+  "marker-end": (item: Element, value: string) => item.setAttribute("marker-end", value),
+  pathLength: (item: Element, value: string) => item.setAttribute("pathLength", value),
+};
+type SvgAttribute = keyof typeof attributeSetters;
+function isSvgAttribute(key: string): key is SvgAttribute {
+  return Object.hasOwn(attributeSetters, key);
+}
+
+export function svgElement<K extends SvgName>(
+  name: K, attributes: Partial<Record<SvgAttribute, string | number>>, parent: Element,
+) {
   const item = svgMakers[name]();
-  for (const [key, value] of Object.entries(attributes)) item.setAttribute(key, String(value));
+  for (const [key, value] of Object.entries(attributes)) {
+    if (isSvgAttribute(key)) attributeSetters[key](item, String(value));
+  }
   parent.append(item);
   return item;
 }

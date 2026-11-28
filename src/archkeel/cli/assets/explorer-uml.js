@@ -1,7 +1,7 @@
 import { button, cards, element, get, showError } from "./studio-dom.js";
 import { api } from "./studio-api.js";
 import { known, pageTrails, state, system } from "./studio-state.js";
-import { drawArrows, open, select } from "./explorer.js";
+import { drawArrows, openItem, select } from "./explorer.js";
 const umlOrder = { component: 0, module: 1, class: 2, property: 3, method: 4, interface: 5, function: 6 };
 const umlNames = new Intl.Collator("en", { numeric: true, sensitivity: "base" });
 const umlGlyphs = {
@@ -122,12 +122,12 @@ export function umlCard(item) {
         card.append(...compartments);
         loadClassCard(item, compartments);
     }
-    card.addEventListener("dblclick", () => open(item).catch(showError));
+    card.addEventListener("dblclick", () => openItem(item).catch(showError));
     card.addEventListener("keydown", (event) => {
         if (event.key !== "Enter")
             return;
         event.preventDefault();
-        open(item).catch(showError);
+        openItem(item).catch(showError);
     });
     return card;
 }
