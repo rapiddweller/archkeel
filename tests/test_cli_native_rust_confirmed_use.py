@@ -6,7 +6,7 @@
 `a` calls `S::m` of `b` on a value that it never names. The compiler proves the callee, so the
 use of the type `S` is judged against the port of the type: the `public` list of `b` for the
 interface rule, the `through` list of the `requires` entry of `a` for `REQUIRES`. A confirmed use
-without a port is a violation, never a quiet hold. A second type with the same method name stays held.
+without a port is a violation, never a quiet hold. A second type with the same method stays held.
 """
 
 from __future__ import annotations
