@@ -85,6 +85,47 @@ def files_pass(**more: str) -> dict[str, str]:
     return {**dict.fromkeys(ON_FILES, "PASS"), **more}
 
 
+@pytest.mark.parametrize("key", ["'math'", "name"])
+def test_sys_modules_lookup_keeps_the_runtime_window(
+    release_core: Path, tmp_path: Path, key: str
+) -> None:
+    path = "src/app/client.py"
+    source = f"import sys\nvalue = sys.modules.get({key}) is None\n"
+    files = {
+        "src/app/__init__.py": "",
+        path: source,
+        "src/app/service.py": "VALUE = 1\n",
+    }
+    result = verdict(release_core, project(tmp_path, files))
+    assert rows(result)["FORBID"] == "UNKNOWN"
+    frame = result["frame"]
+    sites = [frame["locations"][e] for gap in frame["collection_gaps"] for e in gap["evidence"]]
+    assert {"path": path, "line": 2} in sites
+
+
+@pytest.mark.parametrize(
+    ("source", "expected"),
+    [
+        ("def f():\n    x: eval('1') = 1\n", "PASS"),
+        ("def f():\n    x: int = eval('1')\n", "UNKNOWN"),
+        ("def f(x):\n    x[eval('1')]: int = 1\n", "UNKNOWN"),
+        ("x: eval('1') = 1\n", "UNKNOWN"),
+        ("def f():\n    class C:\n        x: eval('1') = 1\n", "UNKNOWN"),
+    ],
+)
+def test_only_local_variable_annotation_is_not_evaluated(
+    release_core: Path, tmp_path: Path, source: str, expected: str
+) -> None:
+    compile(source, "probe.py", "exec")
+    files = {
+        "src/app/__init__.py": "",
+        "src/app/client.py": source,
+        "src/app/service.py": "VALUE = 1\n",
+    }
+    result = verdict(release_core, project(tmp_path, files))
+    assert rows(result)["FORBID"] == expected
+
+
 def test_a_shadowed_loader_write_keeps_the_forbidden_literal_edge(
     release_core: Path, tmp_path: Path
 ) -> None:

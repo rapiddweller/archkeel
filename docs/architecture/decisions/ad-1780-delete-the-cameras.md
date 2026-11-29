@@ -1,0 +1,35 @@
+# AD-1780: Delete the cameras
+
+**Status.** Accepted.
+
+**Decision.** Keep written imports and runtime window sites. Remove exemptions that treat runtime
+behavior as harmless without a checked premise.
+
+- PY_IMPORTLIB: retain reads of `importlib.metadata` and `importlib.abc` as windows.
+  Keep written imports and fixed-name loader identity.
+- ArchKeel imports its version from a build-generated module instead of reading metadata at runtime.
+- PY_INERT: retain runtime read sites instead of inferring that their values have no effects.
+
+| Case | Decision | Evidence |
+|---|---|---|
+| `unittest.main()` | Window | Command-line names can select test modules. |
+| `unittest.main(verbosity=2)` | Window | The other arguments do not bound command-line names. |
+| `xml.sax.make_parser()` | Window | The parser selection can come from the environment. |
+| Local annotation followed by `isinstance` | Window | The call reads `types.CodeType` at runtime. |
+| `__spec__` read | Window | The module can expose a custom specification. |
+| `globals()` key view | Window | A runtime namespace can change. |
+| `sys.modules` membership | Window | The import state can change at runtime. |
+| `types.CodeType` in `isinstance` | Window | The call reads the runtime attribute. |
+| `CodeType` local annotation | Door | Python does not evaluate a local variable annotation. Its written import keeps its separate gap. |
+| Function `__globals__` read | Window | A runtime namespace can expose code regardless of the lookup form. |
+| Class `code` and `sys.path` reads | Window | A descriptor or mutable import state can affect the runtime value. |
+
+**Reason.** A runtime value can differ from its written import. A metadata read can invoke a
+custom distribution finder. A name or annotation does not establish the runtime value.
+
+**Rejected.** Keep a list of metadata names that appear harmless. That list cannot bound runtime
+effects.
+
+**Limit.** Other camera families remain until their separate changes. A window is not a violation.
+
+**Checked by.** Python collector hazard tests and `tests/test_cli_native_python_imports.py`.

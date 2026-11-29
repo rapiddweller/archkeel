@@ -108,15 +108,15 @@ def test_a_facts_data_dependency_on_sections_fails_the_native_module_rule(
 
 
 @needs_rustc_dev
-def test_a_globals_return_edge_fails_the_native_module_rule(
+def test_a_literal_return_edge_fails_the_native_module_rule(
     tmp_path: Path, frozen_root: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     root = shutil.copytree(frozen_root, tmp_path / "planted")
-    with (root / "native/python/src/survey/globals_uses.rs").open("a", encoding="utf-8") as source:
+    with (root / "native/python/src/survey/literal.rs").open("a", encoding="utf-8") as source:
         source.write(
             "\n#[allow(dead_code)]\n"
-            "fn planted_read(modules: &[crate::module::Module]) {\n"
-            "    drop(super::globals_read::inert_reads(modules));\n"
+            "fn planted_read() -> &'static str {\n"
+            "    super::hazards::DYNAMIC\n"
             "}\n"
         )
     monkeypatch.setattr(core_only, "locate_core", lambda: release_core)
@@ -126,7 +126,7 @@ def test_a_globals_return_edge_fails_the_native_module_rule(
     assert (code, frame["rules"][rule][1]) == (1, "FAIL")
     assert frame["rules"]["NATIVE-NO-COMPONENT-CYCLES"][1] == "PASS"
     prefix = "native.archkeel_python_collector.survey."
-    read, uses = prefix + "globals_read", prefix + "globals_uses"
+    read, uses = prefix + "hazards", prefix + "literal"
     [cycle] = frame["explain"]["cycles"][rule]["items"]
     assert {(step["from"], step["to"]) for step in cycle["path"]} == {(read, uses), (uses, read)}
     assert all(step["evidence"] and not step.get("possible") for step in cycle["path"])

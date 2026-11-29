@@ -112,6 +112,19 @@ def rows(result: dict[str, Any]) -> dict[str, str]:
     return {rule: row[1] for rule, row in result["frame"]["rules"].items()}
 
 
+@pytest.mark.parametrize("member", ["version", "entry_points"])
+def test_metadata_runtime_read_keeps_its_window(
+    release_core: Path, tmp_path: Path, member: str
+) -> None:
+    source = f"import importlib.metadata as metadata\nmetadata.{member}('x')\n"
+    root = project(tmp_path, {**BASE, "src/app/client.py": source})
+    result = verdict(release_core, root)
+    assert rows(result)["FORBID"] == "UNKNOWN"
+    frame = result["frame"]
+    sites = [frame["locations"][e] for gap in frame["collection_gaps"] for e in gap["evidence"]]
+    assert any(site["path"] == "src/app/client.py" and site["line"] == 2 for site in sites)
+
+
 @pytest.mark.parametrize("kind", ["class", "function", "alias"])
 def test_reserved_type_parameter_leaves_a_named_gap(
     release_core: Path, tmp_path: Path, kind: str

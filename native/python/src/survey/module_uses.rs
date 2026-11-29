@@ -281,8 +281,21 @@ impl<'a> Visitor<'a> for Walk<'_, '_> {
     }
 }
 
-/// A visible write to the loader, through an import binding or its alias.
-pub(super) fn replaces_literal_loader(
+/// The loaders that a visible write or module shadow leaves unproven.
+pub(super) fn replaced_loaders(
+    modules: &[Module],
+    binders: &[Binders],
+    shadowed: impl Fn(&str) -> bool,
+) -> Vec<super::literal::Loader> {
+    super::literal::Loader::ALL
+        .into_iter()
+        .filter(|loader| {
+            shadowed(loader.module()) || replaces_literal_loader(modules, binders, *loader)
+        })
+        .collect()
+}
+
+fn replaces_literal_loader(
     modules: &[Module],
     binders: &[Binders],
     loader: super::literal::Loader,

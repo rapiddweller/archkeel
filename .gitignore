@@ -29,3 +29,4 @@ fixtures/D-self/architecture.json
 /tools/rustc-facts/target/
 /native/.digests/
 /src/archkeel/_native/
+/src/archkeel/_version.py

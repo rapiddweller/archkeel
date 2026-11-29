@@ -192,6 +192,11 @@ CONTROLS = {
         "        logging.Handler.__init__(self)\n\n\nx = getattr(logging, 'INFO')\n"
     ),
     "dis.dis": quiet("import dis\n\n\ndef f():\n    return 1\n\n\n", "dis.dis(f)"),
+    "xml.sax.saxutils": "from xml.sax.saxutils import escape\n\nx = escape('a')\n",
+    "project name profile": "def go(profile):\n    return profile.run()\n",
+}
+
+WINDOWS = {
     "unittest.main()": (
         "import unittest\n\n\nclass T(unittest.TestCase):\n    def test(self):\n        pass\n\n\n"
         "if __name__ == '__main__':\n    unittest.main()\n"
@@ -200,6 +205,4 @@ CONTROLS = {
         "import unittest\n\nif __name__ == '__main__':\n    unittest.main(verbosity=2)\n"
     ),
     "xml.sax.make_parser()": "import xml.sax\n\nparser = xml.sax.make_parser()\n",
-    "xml.sax.saxutils": "from xml.sax.saxutils import escape\n\nx = escape('a')\n",
-    "project name profile": "def go(profile):\n    return profile.run()\n",
 }

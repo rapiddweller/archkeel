@@ -53,7 +53,7 @@ const HOOK_WORDS: [&str; 9] = [
 ];
 
 /// The words of a frame write: a local or a global can change between two reads (`f_locals`, a trace
-/// or profile function, `f_trace`). Another proof of a name reads this list too (`inert_texts.rs`).
+/// or profile function, `f_trace`).
 const FRAME_WORDS: [&str; 4] = ["f_locals", "settrace", "setprofile", "f_trace"];
 
 /// The call that binds a copied local: `head(arg)` or `head.attr(arg)`.
@@ -293,11 +293,6 @@ impl<'a> Visitor<'a> for Binds<'a> {
 /// True when the module names a hook word or a frame write (fact 3).
 pub(super) fn names_a_hook(body: &[Stmt]) -> bool {
     names_any(body, &[&HOOK_WORDS, &FRAME_WORDS])
-}
-
-/// True when the module names a frame write: a trace or profile function or a write of a frame.
-pub(super) fn names_a_frame_write(body: &[Stmt]) -> bool {
-    names_any(body, &[&FRAME_WORDS])
 }
 
 fn names_any(body: &[Stmt], words: &[&[&'static str]]) -> bool {

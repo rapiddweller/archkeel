@@ -29,14 +29,13 @@ fn has(source: &str, kind: &str) -> bool {
 }
 
 #[test]
-fn a_call_of_a_function_or_class_of_the_module_with_a_trojan_horse_module_name_is_no_gap() {
+fn a_call_with_a_trojan_horse_module_name_keeps_the_gap() {
     for source in [
         "def inspect(x):\n    return x\ninspect(1)\n",
         "def inspect(x):\n    return x\ndef use():\n    return inspect(1)\n",
         "class inspect:\n    pass\ninspect()\n",
-        "def code(x):\n    return x\ncode(1)\n",
     ] {
-        assert!(kinds_of(source).is_empty(), "{source}");
+        assert!(has_dynamic(source), "{source}");
     }
 }
 
@@ -65,7 +64,7 @@ fn has_dynamic(source: &str) -> bool {
 }
 
 #[test]
-fn a_plain_literal_code_read_of_a_direct_import_has_no_gap() {
+fn a_plain_literal_code_read_of_a_direct_import_keeps_the_gap() {
     let files = [
         ("src/app/__init__.py", ""),
         (
@@ -83,11 +82,11 @@ fn a_plain_literal_code_read_of_a_direct_import_has_no_gap() {
         reasons(&surveyed(&all))
     };
     let plain = "from app.models import Plan\ndef use():\n    return Plan.code, Plan.name\n";
-    assert!(with(plain).is_empty(), "{:?}", with(plain));
+    assert!(!with(plain).is_empty(), "{:?}", with(plain));
     let aliased = "from app.models import Plan as P\nvalue = P.code\n";
-    assert!(with(aliased).is_empty(), "{:?}", with(aliased));
+    assert!(!with(aliased).is_empty(), "{:?}", with(aliased));
     let unrelated = "from app.models import Plan\nobj.other = value\nvalue = Plan.code\n";
-    assert!(with(unrelated).is_empty(), "{:?}", with(unrelated));
+    assert!(!with(unrelated).is_empty(), "{:?}", with(unrelated));
     for source in [
         "import code\ncode.interact()\n",
         "import code as c\nvalue = c.code\n",
@@ -188,7 +187,7 @@ fn a_class_attribute_named_code_keeps_the_dynamic_import_gap() {
 }
 
 #[test]
-fn a_read_of_sys_path_is_no_import_system_change() {
+fn a_read_of_sys_path_keeps_the_import_system_window() {
     for source in [
         "import sys\nx = [p for p in sys.path if p]\n",
         "import sys\nx = {p: 1 for p in sys.path}\n",
@@ -198,7 +197,7 @@ fn a_read_of_sys_path_is_no_import_system_change() {
         "import sys\nx = sys.path[:1]\n",
         "import sys\ndef f():\n    return [p for p in sys.path]\n",
     ] {
-        assert!(!has(source, IMPORT_SYSTEM), "{source}");
+        assert!(has(source, IMPORT_SYSTEM), "{source}");
     }
 }
 

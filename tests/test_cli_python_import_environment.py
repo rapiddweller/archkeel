@@ -39,7 +39,7 @@ def test_literal_membership_comparison_remains_unknown(release_core: Path, tmp_p
     assert result["status"] == "UNKNOWN"
 
 
-def test_issue_1847_plain_reads_pass_validation(release_core: Path, tmp_path: Path) -> None:
+def test_issue_1847_runtime_reads_keep_their_windows(release_core: Path, tmp_path: Path) -> None:
     root = project(
         tmp_path,
         {
@@ -75,11 +75,16 @@ def test_issue_1847_plain_reads_pass_validation(release_core: Path, tmp_path: Pa
     ]
     path.write_text(json.dumps(contract))
     result = verdict(release_core, root)
-    assert result["frame"]["collection_gaps"] == []
-    assert rows(result) == dict.fromkeys(
-        ["ASSIGNMENT-COMPLETE", "COMPONENT-NO-CYCLES", "REQUIRES", "FIXED-RUNTIME-LOAD"], "PASS"
-    )
-    assert (result["status"], result["exit_code"]) == ("PASS", 0)
+    gaps = result["frame"]["collection_gaps"]
+    assert {gap["reason"] for gap in gaps} >= {
+        "dynamic_import: inspect",
+        "dynamic_import: code",
+        "import_system_change: sys.path",
+    }
+    assert all(gap["evidence"] for gap in gaps)
+    assert rows(result)["ASSIGNMENT-COMPLETE"] == "PASS"
+    assert rows(result)["FIXED-RUNTIME-LOAD"] == "PASS"
+    assert (result["status"], result["exit_code"]) == ("UNKNOWN", 2)
 
 
 @pytest.mark.parametrize(

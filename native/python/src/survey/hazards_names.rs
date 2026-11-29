@@ -12,17 +12,8 @@ pub(in crate::survey) const IMPORT_SYSTEM: &str = "import_system_change";
 /// A proven literal import call: a static edge, not a gap (AD-472, `literal.rs`).
 pub(in crate::survey) const LITERAL: &str = "literal_import";
 
-/// The inert literal import names (AD-472).
-const INERT: [&str; 2] = [
-    "importlib.metadata.version",
-    "importlib.metadata.PackageNotFoundError",
-];
-
 /// The gap of a qualified name: a trojan horse, the import state, or a name below one of them.
 pub(in crate::survey) fn hazard(name: &str) -> Option<&'static str> {
-    if INERT.contains(&name) {
-        return None;
-    }
     if let Some(module) = name.strip_suffix(".*") {
         return held_by(module);
     }
@@ -143,27 +134,6 @@ fn importers() -> impl Iterator<Item = &'static str> {
 /// Each trojan horse as one qualified name.
 pub(super) fn trojan_horses() -> impl Iterator<Item = &'static str> {
     TROJAN_HORSES.split_whitespace()
-}
-
-/// The standard library calls that import the module that an argument names, with the parameters
-/// that carry the name. `unittest.main()` reads its names from the command line, which is outside
-/// the scan, and `xml.sax.make_parser()` uses its default parsers.
-const NAMED_BY_ARGUMENT: [(&str, &[&str]); 4] = [
-    ("unittest.main", &["module", "defaultTest", "argv"]),
-    ("unittest.TestProgram", &["module", "defaultTest", "argv"]),
-    (
-        "unittest.main.TestProgram",
-        &["module", "defaultTest", "argv"],
-    ),
-    ("xml.sax.make_parser", &["parser_list"]),
-];
-
-/// The keywords that carry a module name when `qualified` is a call that imports a module only if
-/// an argument names it. `None` for each other name.
-pub(super) fn named_by_argument(qualified: &str) -> Option<&'static [&'static str]> {
-    NAMED_BY_ARGUMENT
-        .iter()
-        .find_map(|(name, keywords)| (*name == qualified).then_some(*keywords))
 }
 
 /// The state of the import system: a reference is an import-system change.

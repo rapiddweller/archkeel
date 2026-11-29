@@ -4,7 +4,7 @@
 
 //! The names that a function binds (AD-530): its parameters, its writes and what it declares.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 
 use ruff_python_ast::visitor::{self, Visitor};
 use ruff_python_ast::{
@@ -15,8 +15,7 @@ use super::binders::{handler_name, pattern_name};
 
 /// The names that a function binds: its parameters, its assignments, and what it declares.
 #[derive(Default)]
-pub(super) struct Locals<'f> {
-    pub(super) names: HashSet<String>,
+pub(super) struct Locals {
     /// The names that the function binds in its own scope: `names` less each comprehension
     /// variable, which binds in the comprehension only (AD-530).
     pub(super) scoped: HashSet<String>,
@@ -24,13 +23,10 @@ pub(super) struct Locals<'f> {
     pub(super) in_target: bool,
     pub(super) declared: HashSet<String>,
     pub(super) globals: HashSet<String>,
-    /// The value of each name that the function writes exactly once by `name = value`.
-    pub(super) assigned: HashMap<String, &'f Expr>,
-    pub(super) stored: HashMap<String, usize>,
 }
 
-impl<'f> Locals<'f> {
-    pub(super) fn of(def: &'f StmtFunctionDef) -> Self {
+impl Locals {
+    pub(super) fn of(def: &StmtFunctionDef) -> Self {
         let mut found = Locals::default();
         found.parameters(&def.parameters);
         found.visit_body(&def.body);
@@ -52,28 +48,20 @@ impl<'f> Locals<'f> {
     }
 
     fn bind(&mut self, name: &str) {
-        self.names.insert(name.to_owned());
         if !self.in_target {
             self.scoped.insert(name.to_owned());
         }
-        *self.stored.entry(name.to_owned()).or_default() += 1;
     }
 
-    fn definition(&mut self, name: &str, decorators: &'f [Decorator]) {
-        self.bind(name);
+    fn definition(&mut self, name: &str, decorators: &[Decorator]) {
         self.bind(name);
         decorators
             .iter()
             .for_each(|item| self.visit_decorator(item));
     }
-
-    /// True when the function writes `name` more than once (a parameter counts as one write).
-    pub(super) fn written(&self, name: &str) -> bool {
-        self.stored.get(name).copied().unwrap_or(0) > 1
-    }
 }
 
-impl Locals<'_> {
+impl Locals {
     /// A name that an expression writes or deletes.
     fn store(&mut self, node: &ruff_python_ast::ExprName) {
         if node.ctx == ExprContext::Load {
@@ -83,7 +71,7 @@ impl Locals<'_> {
     }
 }
 
-impl<'a> Visitor<'a> for Locals<'a> {
+impl<'a> Visitor<'a> for Locals {
     fn visit_stmt(&mut self, stmt: &'a Stmt) {
         match stmt {
             Stmt::Global(node) => {
@@ -107,11 +95,6 @@ impl<'a> Visitor<'a> for Locals<'a> {
                     .iter()
                     .for_each(|item| self.visit_arguments(item));
                 return;
-            }
-            Stmt::Assign(node) => {
-                if let ([Expr::Name(name)], value) = (node.targets.as_slice(), &*node.value) {
-                    self.assigned.insert(name.id.to_string(), value);
-                }
             }
             _ => {}
         }
@@ -155,13 +138,6 @@ impl<'a> Visitor<'a> for Locals<'a> {
             .iter()
             .for_each(|test| self.visit_expr(test));
     }
-}
-
-/// The names that the statements of a module body store at any depth.
-pub(super) fn stores(body: &[Stmt]) -> HashSet<String> {
-    let mut walk = Locals::default();
-    walk.visit_body(body);
-    walk.names
 }
 
 /// The local names of a function for the trojan horse check of `hazards.rs`: each parameter and each

@@ -1,8 +1,7 @@
 # Archkeel
 # Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 # SPDX-License-Identifier: MIT
-"""#2197: a `sys.modules.get("text")` that is only compared by identity is no import-system
-change. A write, a delete, an escape or any other use keeps every rule UNKNOWN.
+"""A `sys.modules.get("text")` read keeps an import-system window.
 
 Each plant that holds runs with Python in the unit tests of the collector. Here the verdict of a
 whole project shows the effect on the rules.
@@ -55,27 +54,33 @@ HELD = {
 }
 
 
-def probe(release_core: Path, root: Path, source: str) -> dict[str, str]:
+def probe(release_core: Path, root: Path, source: str) -> tuple[dict[str, str], bool]:
     tree(root, None)
     client = root / "src/app/client.py"
     client.write_text(client.read_text() + "\n\n" + source)
     who = ["-c", "user.name=t", "-c", "user.email=t@t"]
     for step in (["add", "-A"], [*who, "commit", "-qm", "probe"]):
         subprocess.run(["git", "-C", str(root), *step], check=True, capture_output=True)
-    return statuses(verdict(release_core, root))
+    result = verdict(release_core, root)
+    site = any(
+        gap["reason"] == "import_system_change: sys.modules" and gap["evidence"]
+        for gap in result["frame"]["collection_gaps"]
+    )
+    return statuses(result), site
 
 
 @pytest.mark.parametrize("name", sorted(READ))
-def test_a_lookup_that_is_only_compared_or_tested_holds_nothing(
+def test_a_lookup_that_is_only_compared_or_tested_keeps_the_window(
     release_core: Path, tmp_path: Path, name: str
 ) -> None:
-    found = probe(release_core, tmp_path, READ[name])
-    assert set(found.values()) == {"PASS"}, found
+    found, site = probe(release_core, tmp_path, READ[name])
+    assert "UNKNOWN" in found.values()
+    assert site
 
 
 @pytest.mark.parametrize("name", sorted(HELD))
 def test_each_other_use_of_the_table_keeps_the_hold(
     release_core: Path, tmp_path: Path, name: str
 ) -> None:
-    found = probe(release_core, tmp_path, HELD[name])
+    found, _ = probe(release_core, tmp_path, HELD[name])
     assert "UNKNOWN" in found.values(), found
