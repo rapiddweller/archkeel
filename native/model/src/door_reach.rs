@@ -260,6 +260,18 @@ struct TrojanHorse<'f> {
     namespace: Option<SiteNamespace>,
 }
 
+/// The modules that change the import system: a user-code premise refuses them (#2239).
+fn import_state(facts: &Facts) -> std::collections::HashSet<&str> {
+    facts
+        .coverage
+        .gaps
+        .iter()
+        .map(|gap| data_of(&gap.data))
+        .filter(|data| data.import_system)
+        .filter_map(|data| data.module.as_ref().map(ModuleName::as_str))
+        .collect()
+}
+
 /// Match the declarations to the trojan horses of `facts`.
 pub(crate) fn matched(
     declared: &[Declaration],
@@ -316,15 +328,7 @@ pub(crate) fn matched(
         }
     }
     let unresolved = crate::imports::covered(facts);
-    // The modules that change the import system: a user-code premise refuses them (#2239).
-    let import_state: std::collections::HashSet<&str> = facts
-        .coverage
-        .gaps
-        .iter()
-        .map(|gap| data_of(&gap.data))
-        .filter(|data| data.import_system)
-        .filter_map(|data| data.module.as_ref().map(ModuleName::as_str))
-        .collect();
+    let import_state = import_state(facts);
     let files: HashMap<&str, &FileFact> = facts
         .files
         .iter()
