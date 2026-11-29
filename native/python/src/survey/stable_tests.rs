@@ -36,7 +36,7 @@ fn class_inventory_proof_is_absent_when_a_class_or_namespace_can_be_hidden() {
 fn empty_class_inventory_is_written_on_its_module_file() {
     let survey = crate::survey::targets::tests::surveyed(&[
         ("src/app/empty.py", "def f():\n    return 1\n"),
-        ("src/app/unread.py", "@decorator\nclass A: pass\n"),
+        ("src/app/unread.py", "class A: pass\n"),
     ]);
     let file = |name: &str| {
         survey
