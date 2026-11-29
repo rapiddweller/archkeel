@@ -197,11 +197,12 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
     let read = parsed.gaps.is_empty() && found.is_empty();
     let any_unproven =
         any_proof::unproven((modules, &binders), (&imports, &stdlib), &writes, comments);
+    let any_names = any_proof::any_names((modules, &binders), &imports);
     let constructs = constructs::collect(
         (modules, &binders, &imports),
         (&sole_binders, &ambiguous),
         (&writes, hazards.is_empty(), read),
-        (&stdlib, &any_unproven),
+        (&stdlib, &any_unproven, &any_names),
         &mut evidence,
     );
     let unread_all = binders::unread_all(modules, &binders);

@@ -13,7 +13,7 @@ use archkeel_facts::{ConstructFact, ImportFact, Record};
 use ruff_python_ast::visitor::{self, Visitor};
 use ruff_python_ast::{CmpOp, ExceptHandler, Expr, Parameter, Stmt};
 use ruff_text_size::{Ranged, TextRange};
-use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use super::binders::{named_call, Binders};
 use super::class_writes::ClassWrites;
@@ -30,7 +30,11 @@ pub(super) fn collect(
     (modules, binders, imports): (&[Module], &[Binders], &[Record<ImportFact>]),
     sets: (&HashSet<String>, &HashSet<String>),
     (writes, hazard_free, all_inputs_read): (&ClassWrites, bool, bool),
-    (stdlib, any_unproven): (&HashSet<&str>, &HashSet<String>),
+    (stdlib, any_unproven, any_names): (
+        &HashSet<&str>,
+        &HashSet<String>,
+        &HashMap<String, HashSet<String>>,
+    ),
     evidence: &mut EvidenceMap,
 ) -> Findings {
     // AD-880, AD-1640: no write replaces `typing`. A site that changes the import system or runs a
@@ -56,7 +60,13 @@ pub(super) fn collect(
         let decisions =
             declarations::decisions(module, binders, source_imports, sets, protocol_unchanged);
         let any_hidden = any_unproven.contains(&module.name);
-        let mut found = one(module, binders, (typing_unchanged, any_hidden), evidence);
+        let mut found = one(
+            module,
+            binders,
+            (typing_unchanged, any_hidden),
+            any_names.get(&module.name),
+            evidence,
+        );
         let (placeholders, coverage) = placeholder::collect(module, evidence, &decisions);
         found.records.extend(placeholders);
         found.support.observe_placeholder(coverage);
@@ -200,6 +210,7 @@ fn one(
     module: &Module,
     binders: &Binders,
     (typing_unchanged, any_hidden): (bool, bool),
+    any_names: Option<&HashSet<String>>,
     evidence: &mut EvidenceMap,
 ) -> Findings {
     let unique = binders.unique();
@@ -255,6 +266,7 @@ fn one(
         module,
         binders,
         typing_unchanged,
+        any_names,
         evidence,
         owner: module.name.clone(),
         records: Vec::new(),
@@ -406,6 +418,7 @@ struct Walk<'a> {
     module: &'a Module,
     binders: &'a Binders,
     typing_unchanged: bool,
+    any_names: Option<&'a HashSet<String>>,
     evidence: &'a mut EvidenceMap,
     owner: String,
     records: Vec<Record<ConstructFact>>,
@@ -581,8 +594,38 @@ impl Walk<'_> {
         );
     }
 
+    /// The annotation holds a name that a scanned module binds to `typing.Any` (AD-1650).
+    fn names_project_any(&self, annotation: &Expr) -> bool {
+        struct Names<'n>(&'n Walk<'n>, bool);
+        impl<'a> Visitor<'a> for Names<'_> {
+            fn visit_expr(&mut self, expr: &'a Expr) {
+                self.1 |= self.0.project_any(expr);
+                visitor::walk_expr(self, expr);
+            }
+        }
+        let mut found = Names(self, false);
+        found.visit_expr(annotation);
+        found.1
+    }
+
+    fn project_any(&self, expr: &Expr) -> bool {
+        let Some(set) = self.any_names else {
+            return false;
+        };
+        match expr {
+            Expr::Name(name) => {
+                self.binders.count(name.id.as_str()) == Some(1) && set.contains(name.id.as_str())
+            }
+            Expr::Attribute(node) => matches!(&*node.value, Expr::Name(base)
+                if self.binders.count(base.id.as_str()) == Some(1)
+                    && set.contains(&format!("{}.{}", base.id, node.attr))),
+            _ => false,
+        }
+    }
+
     fn annotation(&mut self, annotation: &Expr) {
-        if !(self.typing_unchanged && self.binders.names_any(annotation)) {
+        let found = self.binders.names_any(annotation) || self.names_project_any(annotation);
+        if !(self.typing_unchanged && found) {
             return;
         }
         let text = &self.module.text()[annotation.start().to_usize()..annotation.end().to_usize()];

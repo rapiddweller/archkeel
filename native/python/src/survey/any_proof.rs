@@ -42,6 +42,8 @@ struct Proof<'a> {
     sources: HashMap<&'a str, Source<'a>>,
     writes: &'a ClassWrites,
     stdlib: &'a HashSet<&'a str>,
+    /// The names that the proof is judging: a name that leads back to itself holds no `Any` of its own.
+    visiting: std::cell::RefCell<HashSet<(String, String)>>,
 }
 
 /// The modules of `modules` whose annotations hold a form that is not proven to be no `Any`.
@@ -51,22 +53,7 @@ pub(super) fn unproven(
     writes: &ClassWrites,
     comments: impl Fn(&str) -> Vec<std::ops::Range<usize>>,
 ) -> HashSet<String> {
-    let mut bound: HashMap<&str, HashMap<&str, Bound<'_>>> = HashMap::new();
-    for record in imports {
-        let data: &ImportData = ImportFact::data(&record.data);
-        if let (true, Some(name)) = (data.module_level_import, data.binding.as_deref()) {
-            bound
-                .entry(ModuleName::as_str(&data.source_module))
-                .or_default()
-                .insert(
-                    name,
-                    (
-                        ModuleName::as_str(&data.target_module),
-                        data.symbol.as_deref(),
-                    ),
-                );
-        }
-    }
+    let mut bound = bound_imports(imports);
     let sources = modules
         .iter()
         .zip(binders)
@@ -79,6 +66,7 @@ pub(super) fn unproven(
         sources,
         writes,
         stdlib,
+        visiting: std::cell::RefCell::default(),
     };
     proof
         .sources
@@ -99,6 +87,124 @@ pub(super) fn unproven(
         })
         .map(|source| source.module.name.clone())
         .collect()
+}
+
+/// The names that the module-level imports of each module bind.
+fn bound_imports(imports: &[Record<ImportFact>]) -> HashMap<&str, HashMap<&str, Bound<'_>>> {
+    let mut bound: HashMap<&str, HashMap<&str, Bound<'_>>> = HashMap::new();
+    for record in imports {
+        let data: &ImportData = ImportFact::data(&record.data);
+        if let (true, Some(name)) = (data.module_level_import, data.binding.as_deref()) {
+            bound
+                .entry(ModuleName::as_str(&data.source_module))
+                .or_default()
+                .insert(
+                    name,
+                    (
+                        ModuleName::as_str(&data.target_module),
+                        data.symbol.as_deref(),
+                    ),
+                );
+        }
+    }
+    bound
+}
+
+/// The names of each module that stand for `typing.Any` through the modules of the scan (AD-1650):
+/// `JSON = Any`, `JSON: TypeAlias = Any`, `type JSON = Any`, `from typing import Any as A`, and
+/// each import or attribute of such a name, along the static chain to its one definition. A chain
+/// that the proof cannot follow exactly (a name bound twice, a conditional alias) adds nothing: the
+/// module that uses it is unproven.
+pub(super) fn any_names(
+    (modules, binders): (&[Module], &[Binders]),
+    imports: &[Record<ImportFact>],
+) -> HashMap<String, HashSet<String>> {
+    let mut bound = bound_imports(imports);
+    let sources: Vec<Source<'_>> = modules
+        .iter()
+        .zip(binders)
+        .map(|(module, binders)| {
+            let imports = bound.remove(module.name.as_str()).unwrap_or_default();
+            Source::of(module, binders, imports)
+        })
+        .collect();
+    let mut names: HashMap<&str, HashSet<String>> = HashMap::new();
+    loop {
+        let mut grown = false;
+        for source in &sources {
+            let found = alias_names(source, &names);
+            let mine = names.entry(source.module.name.as_str()).or_default();
+            for name in found {
+                grown |= mine.insert(name);
+            }
+        }
+        if !grown {
+            return names
+                .into_iter()
+                .map(|(module, set)| (module.to_owned(), set))
+                .collect();
+        }
+    }
+}
+
+/// The names of one module that stand for `Any`, given those of the other modules.
+fn alias_names(source: &Source<'_>, names: &HashMap<&str, HashSet<String>>) -> Vec<String> {
+    let known = |module: &str, name: &str| names.get(module).is_some_and(|set| set.contains(name));
+    let once = |name: &str| Binders::count(source.binders, name) == Some(1);
+    let mut found = Vec::new();
+    for (&name, &(target, symbol)) in &source.imports {
+        if !once(name) {
+            continue;
+        }
+        match symbol {
+            Some("Any") if target == "typing" && name != "Any" => found.push(name.to_owned()),
+            Some(symbol) if known(target, symbol) => found.push(name.to_owned()),
+            None => {
+                let others = names.get(target).into_iter().flatten();
+                found.extend(others.map(|other| format!("{name}.{other}")));
+            }
+            _ => {}
+        }
+    }
+    let is_any = |value: &Expr| match value {
+        Expr::Name(node) => {
+            let id = node.id.as_str();
+            let typing_any = source.imports.get(id) == Some(&("typing", Some("Any")));
+            (typing_any && once(id))
+                || names
+                    .get(source.module.name.as_str())
+                    .is_some_and(|set| set.contains(id))
+                || found.iter().any(|name| name == id)
+        }
+        Expr::Attribute(node) => match &*node.value {
+            Expr::Name(base) => match source.imports.get(base.id.as_str()) {
+                Some(&(target, None)) if once(base.id.as_str()) => {
+                    (target == "typing" && node.attr.as_str() == "Any")
+                        || known(target, node.attr.as_str())
+                }
+                _ => false,
+            },
+            _ => false,
+        },
+        _ => false,
+    };
+    let mut aliases: Vec<String> = source
+        .assigns
+        .iter()
+        .filter(|(_, value)| is_any(value))
+        .map(|(name, _)| (*name).to_owned())
+        .collect();
+    for stmt in &source.module.tree.body {
+        if let Stmt::TypeAlias(node) = stmt {
+            if let Expr::Name(name) = &*node.name {
+                if once(name.id.as_str()) && is_any(&node.value) {
+                    aliases.push(name.id.to_string());
+                }
+            }
+        }
+    }
+    found.extend(aliases);
+    found
 }
 
 impl<'a> Source<'a> {
@@ -160,6 +266,33 @@ const BUILTIN_TYPES: [&str; 17] = [
     "tuple",
     "type",
 ];
+/// The builtin exception classes that an annotation names.
+const BUILTIN_EXCEPTIONS: [&str; 24] = [
+    "ArithmeticError",
+    "AssertionError",
+    "AttributeError",
+    "BaseException",
+    "EOFError",
+    "Exception",
+    "FileNotFoundError",
+    "ImportError",
+    "IndexError",
+    "KeyError",
+    "LookupError",
+    "NameError",
+    "NotImplementedError",
+    "OSError",
+    "OverflowError",
+    "PermissionError",
+    "RuntimeError",
+    "StopIteration",
+    "TimeoutError",
+    "TypeError",
+    "UnicodeError",
+    "ValueError",
+    "Warning",
+    "ZeroDivisionError",
+];
 /// The builtin classes that take a subscript: their `__class_getitem__` is the generic alias.
 const BUILTIN_GENERICS: [&str; 6] = ["dict", "frozenset", "list", "set", "tuple", "type"];
 
@@ -185,7 +318,8 @@ impl Proof<'_> {
         {
             return false;
         }
-        if BUILTIN_TYPES.contains(&name) && Binders::builtin_visible(source.binders, name) {
+        let builtin = BUILTIN_TYPES.contains(&name) || BUILTIN_EXCEPTIONS.contains(&name);
+        if builtin && Binders::builtin_visible(source.binders, name) {
             return true;
         }
         if Binders::count(source.binders, name) != Some(1) {
@@ -203,10 +337,16 @@ impl Proof<'_> {
         if source.classes.contains(name) {
             return true;
         }
-        source
-            .assigns
-            .get(name)
-            .is_some_and(|value| self.alias(source, value, hops + 1))
+        let Some(value) = source.assigns.get(name) else {
+            return false;
+        };
+        let key = (source.module.name.clone(), name.to_owned());
+        if !self.visiting.borrow_mut().insert(key.clone()) {
+            return true;
+        }
+        let found = self.alias(source, value, hops + 1);
+        self.visiting.borrow_mut().remove(&key);
+        found
     }
 
     /// The value of a module-level assignment that a name stands for in an annotation.
@@ -223,30 +363,60 @@ impl Proof<'_> {
         }
     }
 
-    /// An attribute `m.Name` of a module import.
+    /// An attribute chain `m.Name`, `pkg.sub.Name` or `Class.Name`: its base is a name that one
+    /// import binds, or a `ParamSpec` of this module (`P.args`).
     fn attribute(
         &self,
         source: &Source<'_>,
         node: &ruff_python_ast::ExprAttribute,
         hops: usize,
     ) -> bool {
-        let Expr::Name(base) = &*node.value else {
+        let attr = node.attr.as_str();
+        if hops > 32 || attr.contains("__") || attr == "Any" {
+            return false;
+        }
+        let mut base = &*node.value;
+        let mut path = Vec::new();
+        while let Expr::Attribute(inner) = base {
+            path.push(inner.attr.as_str());
+            base = &inner.value;
+        }
+        let Expr::Name(root) = base else {
             return false;
         };
-        let attr = node.attr.as_str();
-        if hops > 32
-            || attr.contains("__")
-            || Binders::count(source.binders, base.id.as_str()) != Some(1)
+        let root = root.id.as_str();
+        if path
+            .iter()
+            .any(|part| part.contains("__") || *part == "Any")
+            || Binders::count(source.binders, root) != Some(1)
         {
             return false;
         }
-        let Some(&(target, None)) = source.imports.get(base.id.as_str()) else {
+        if path.is_empty() && matches!(attr, "args" | "kwargs") {
+            if let Some(value) = source
+                .assigns
+                .get(root)
+                .filter(|value| is_param_spec(value))
+            {
+                return self.alias(source, value, hops + 1);
+            }
+        }
+        let Some(&(target, symbol)) = source.imports.get(root) else {
             return false;
         };
-        match self.sources.get(target) {
-            Some(next) => self.name(next, attr, hops + 1),
-            None => self.outside_is_no_any(target, attr),
+        // The module that the base names: the import itself, or its symbol when that is a module.
+        let module = match symbol {
+            None => target.to_owned(),
+            Some(symbol) => format!("{target}.{symbol}"),
+        };
+        if self.sources.contains_key(module.as_str()) && path.is_empty() {
+            return self.name(&self.sources[module.as_str()], attr, hops + 1);
         }
+        if self.sources.contains_key(target) {
+            // A name of a scanned module, or a class of it: not followed.
+            return false;
+        }
+        !ClassWrites::shadows(self.writes, target.split('.').next().unwrap_or(target))
     }
 
     /// The symbol that a name or attribute imports from a module outside the scan, with the module.
@@ -346,6 +516,12 @@ impl Proof<'_> {
     }
 }
 
+/// `ParamSpec("P")`: the attributes `args` and `kwargs` of its name are annotations.
+fn is_param_spec(value: &Expr) -> bool {
+    matches!(value, Expr::Call(call)
+        if matches!(&*call.func, Expr::Name(name) if name.id.as_str() == "ParamSpec"))
+}
+
 struct Walk<'a> {
     proof: &'a Proof<'a>,
     source: &'a Source<'a>,
@@ -376,6 +552,7 @@ impl<'a> Visitor<'a> for Walk<'_> {
     }
 
     fn visit_alias(&mut self, alias: &'a Alias) {
-        self.complete &= !matches!(alias.name.as_str(), "Any" | "*");
+        // The import of `Any` is no use of it; each use is read as an annotation or a name.
+        self.complete &= alias.name.as_str() != "*";
     }
 }

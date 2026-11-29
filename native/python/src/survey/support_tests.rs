@@ -524,3 +524,81 @@ fn an_aliased_any_is_a_found_use_and_a_module_with_a_star_import_is_unproven() {
     ])
     .contains("app.page"));
 }
+
+/// How many annotations of a survey of `files` are recorded as an `Any`, and the modules that the
+/// `any_annotation` records hide.
+fn any_uses(files: &[(&str, &str)]) -> (usize, BTreeSet<String>) {
+    let found = surveyed(files);
+    let uses = found
+        .signals
+        .iter()
+        .filter(|record| record.kind().construct() == Some("any_annotation"))
+        .count();
+    (uses, any_hidden_in(files))
+}
+
+#[test]
+fn an_any_alias_through_the_project_is_a_found_use_and_an_unfollowable_chain_is_unproven() {
+    let init = ("src/app/__init__.py", "");
+    let types = |text: &'static str| ("src/app/types.py", text);
+    let page = |text: &'static str| ("src/app/page.py", text);
+    let found_uses = [
+        (
+            "from typing import Any\nJSON = Any\n",
+            "from app.types import JSON\nx: JSON = 1\n",
+        ),
+        (
+            "from typing import Any, TypeAlias\nJSON: TypeAlias = Any\n",
+            "from app.types import JSON\ndef f(x: JSON) -> None: ...\n",
+        ),
+        (
+            "from typing import Any\ntype JSON = Any\n",
+            "from app.types import JSON\nx: JSON = 1\n",
+        ),
+        (
+            "from typing import Any as A\n",
+            "from app.types import A\nx: A = 1\n",
+        ),
+        (
+            "from typing import Any\nJSON = Any\n",
+            "from typing import Optional\nfrom app.types import JSON\nx: Optional[JSON] = None\n",
+        ),
+        (
+            "from typing import Any\nJSON = Any\n",
+            "from app.types import JSON\nx: dict[str, JSON] = {}\n",
+        ),
+        (
+            "import typing\nJSON = typing.Any\n",
+            "import app.types as t\nx: t.JSON = 1\n",
+        ),
+    ];
+    for (definition, user) in found_uses {
+        let (uses, _) = any_uses(&[init, types(definition), page(user)]);
+        assert_eq!(uses, 1, "{definition} | {user}");
+    }
+    // Through two modules: `types` defines, `compat` re-exports, `page` uses.
+    let chain = [
+        init,
+        types("from typing import Any\nJSON = Any\n"),
+        ("src/app/compat.py", "from app.types import JSON as Json\n"),
+        page("from app.compat import Json\nx: Json = 1\n"),
+    ];
+    assert_eq!(any_uses(&chain).0, 1);
+    // A conditional alias cannot be followed exactly: no found use, the user is unproven.
+    let conditional = [
+        init,
+        types("from typing import Any\nif FLAG:\n    JSON = Any\nelse:\n    JSON = int\n"),
+        page("from app.types import JSON\nx: JSON = 1\n"),
+    ];
+    let (uses, hidden) = any_uses(&conditional);
+    assert_eq!(uses, 0);
+    assert!(hidden.contains("app.page"), "{hidden:?}");
+    // A plain project alias of a class is proven, not hidden.
+    let plain = [
+        init,
+        types("JSON = dict\n"),
+        page("from app.types import JSON\nx: JSON = {}\n"),
+    ];
+    let (uses, hidden) = any_uses(&plain);
+    assert_eq!((uses, hidden.contains("app.page")), (0, false));
+}
