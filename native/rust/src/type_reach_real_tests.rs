@@ -7,9 +7,11 @@
 // runs them.
 
 use super::read_descriptor;
+use crate::type_reach_facts::Facts;
 use crate::type_reach_filter::Filter;
 use archkeel_facts::identity::sha256_hex;
-use std::collections::{BTreeMap, BTreeSet};
+use archkeel_snapshot::Snapshot;
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 /// The facts of the producer, or the reason why the test cannot run.
@@ -35,6 +37,18 @@ fn scan_rust_files(root: &Path, dir: &Path, found: &mut BTreeMap<String, String>
             found.insert(relative, sha256_hex(&std::fs::read(&path).unwrap()));
         }
     }
+}
+
+fn filter<'a>(root: &Path, loaded: &'a [Facts]) -> Filter<'a> {
+    let mut snapshot = Snapshot::new(root.to_str().unwrap());
+    let (files, _) = crate::source::walk(&mut snapshot, "");
+    let workspace = crate::crates::discover(&mut snapshot, &files, "native");
+    let walked = crate::tree::walk(&mut snapshot, &workspace, false);
+    let index = crate::modules::index(&workspace, &walked.modules);
+    let ordinary = index.ordinary_modules(&walked.modules);
+    Filter::new(loaded, &ordinary, |target, path, file| {
+        index.binary_owner(target, path, file)
+    })
 }
 
 #[test]
@@ -138,11 +152,7 @@ fn each_hole_keeps_its_real_dispatch_pair_and_each_control_is_excluded() {
         .iter()
         .map(|c| (c, true))
         .chain(CONTROLS.iter().map(|c| (c, false)));
-    let known: BTreeSet<String> = cases
-        .clone()
-        .flat_map(|(c, _)| ["a", "b", "g"].map(|s| format!("native.fx.{c}_{s}")))
-        .collect();
-    let filter = Filter::new(&loaded, &known, |_, _, _| None);
+    let filter = filter(&root, &loaded);
     let mut wrong: Vec<String> = Vec::new();
     for (case, kept) in cases {
         // `cgen`: the generic function that the closure calls is the code that dispatches.
@@ -182,11 +192,7 @@ fn a_vendored_crate_with_the_name_of_a_member_is_foreign_and_a_renamed_member_is
     let cases = [
         "mcoll", "mcollhy", "mrenamed", "mhyph", "mshared", "msymlink",
     ];
-    let known: BTreeSet<String> = cases
-        .iter()
-        .flat_map(|c| ["a", "b"].map(|s| format!("native.fx.{c}_{s}")))
-        .collect();
-    let filter = Filter::new(&loaded, &known, |_, _, _| None);
+    let filter = filter(&root, &loaded);
     let mut dropped = Vec::new();
     for case in cases {
         assert_eq!(truth[case], 1, "the run decides the truth of {case}");

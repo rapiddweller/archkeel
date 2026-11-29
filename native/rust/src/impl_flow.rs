@@ -147,10 +147,10 @@ pub(super) fn settle(
     let ordinary = index.ordinary_modules(modules);
     let binary_owner = |root: &str, path: &str, file: &str| index.binary_owner(root, path, file);
     let filter = (!facts.is_empty()).then(|| Filter::new(&facts, &ordinary, binary_owner));
-    if filter.as_ref().is_some_and(|f| f.matched() == 0) {
+    if filter.as_ref().is_some_and(|f| Filter::matched(f) == 0) {
         builder.gap(Filter::no_module(), None, "");
     }
-    builder.reach_used = filter.as_ref().is_some_and(|f| f.matched() > 0);
+    builder.reach_used = filter.as_ref().is_some_and(|f| Filter::matched(f) > 0);
     let mut open = std::mem::take(&mut pool.items);
     // A settled named doubt leaves the named pairs. An argument that can run code of the target keeps its
     // execution doubt as a candidate of its own (AD-1550).
