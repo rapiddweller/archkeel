@@ -107,7 +107,7 @@ impl Bound {
             .get(name)
             .filter(|_| !self.opaque && !self.globals.contains(name))?;
         match sites.as_slice() {
-            [only] if only.plain => Some(only.kind),
+            [only] if only.plain && !only.overload => Some(only.kind),
             // `@overload` signatures followed by the one real `def`: the last statement binds the
             // name, and an `overload` that returns anything is overwritten by it (#2240).
             [signatures @ .., last]
