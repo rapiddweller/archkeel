@@ -179,7 +179,7 @@ impl Shaper<'_> {
         })
     }
 
-    fn shape(&self, expr: &Expr, hidden: &Hidden<'_>, depth: u32) -> TypeShape {
+    pub(super) fn shape(&self, expr: &Expr, hidden: &Hidden<'_>, depth: u32) -> TypeShape {
         if depth > MAX_DEPTH {
             return unreadable(String::new(), Unreadable::TooDeep);
         }

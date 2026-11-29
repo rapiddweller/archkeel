@@ -155,6 +155,18 @@ impl Judged {
     }
 }
 
+/// What one judged position has walked: the names on the current path (a cycle stops there) and
+/// the number of alias bodies read, so that a few aliases that repeat each other cannot cost an
+/// exponential walk.
+#[derive(Default)]
+pub(crate) struct Walk {
+    paths: HashSet<String>,
+    aliases: u32,
+}
+
+/// The most alias bodies that one position reads before the rest is a gap.
+const ALIAS_BUDGET: u32 = 256;
+
 /// The words of a gap that the premise `standard_library_unchanged` would close (AD-782).
 pub(crate) const NEEDS_PREMISE: &str =
     "it counts only under the contract premise standard_library_unchanged";
@@ -175,7 +187,7 @@ pub(crate) struct Surface<'a> {
 /// counts only under the premise `standard_library_unchanged` and while the repository leaves the
 /// name unchanged (#1718); otherwise the position is a gap that names why.
 pub(crate) fn judge_position(shape: &TypeShape, surface: &Surface<'_>, key: &str) -> Judged {
-    judge_position_seen(shape, surface, key, &mut HashSet::new())
+    judge_position_seen(shape, surface, key, &mut Walk::default())
 }
 
 /// Judge a position while preserving the dataclass path for recursive field types.
@@ -183,7 +195,7 @@ fn judge_position_seen(
     shape: &TypeShape,
     surface: &Surface<'_>,
     key: &str,
-    seen: &mut HashSet<String>,
+    seen: &mut Walk,
 ) -> Judged {
     let mut assumed = false;
     for name in positions_of(surface.facts, key).into_iter().flatten() {
@@ -199,12 +211,7 @@ fn judge_position_seen(
 }
 
 /// Judge a shape while keeping the dataclass types on the current field path.
-fn judge_seen(
-    shape: &TypeShape,
-    surface: &Surface<'_>,
-    depth: u32,
-    seen: &mut HashSet<String>,
-) -> Judged {
+fn judge_seen(shape: &TypeShape, surface: &Surface<'_>, depth: u32, seen: &mut Walk) -> Judged {
     match shape {
         TypeShape::Unannotated {} => Judged::gap(GapCause::MissingAnnotation, ""),
         TypeShape::Nothing {} | TypeShape::Primitive { .. } => Judged::default(),
@@ -239,7 +246,7 @@ fn judge_seen(
             }
         }
         TypeShape::Annotated { inner, .. } => judge_seen(inner, surface, depth, seen),
-        TypeShape::Named { text, binding } => named(text, binding, surface, seen),
+        TypeShape::Named { text, binding } => named(text, binding, (surface, depth), seen),
         // The head is a type that this reading does not model (`Callable`, a user generic): what
         // it holds is not read, so no leaf of it is a violation either.
         TypeShape::Applied { text, .. } => Judged::gap(GapCause::Generic, text),
@@ -264,8 +271,8 @@ fn broad(text: &str, why: &str, depth: u32) -> Judged {
 fn named(
     text: &str,
     binding: &Binding,
-    surface: &Surface<'_>,
-    seen: &mut HashSet<String>,
+    (surface, depth): (&Surface<'_>, u32),
+    seen: &mut Walk,
 ) -> Judged {
     match binding {
         Binding::Unproven { cause } => Judged::gap(
@@ -282,13 +289,18 @@ fn named(
         ),
         Binding::Builtin { .. } => Judged::gap(GapCause::Other, text),
         Binding::Defined { target } | Binding::Imported { target } => {
-            reached(text, target, surface, seen)
+            reached(text, target, (surface, depth), seen)
         }
     }
 }
 
 /// The verdict of a name that one plain binder gives to the qualified name `target`.
-fn reached(text: &str, target: &str, surface: &Surface<'_>, seen: &mut HashSet<String>) -> Judged {
+fn reached(
+    text: &str,
+    target: &str,
+    (surface, depth): (&Surface<'_>, u32),
+    seen: &mut Walk,
+) -> Judged {
     match surface.facts.origin_of(target) {
         Origin::Defined(name, Entry::Class(class)) => {
             if class.kind == Some(ClassKind::Enum) {
@@ -300,7 +312,11 @@ fn reached(text: &str, target: &str, surface: &Surface<'_>, seen: &mut HashSet<S
                 undeclared_class(text, false)
             }
         }
-        Origin::Defined(_, Entry::Value) => Judged::gap(GapCause::Alias, text),
+        // An explicit alias with a plain body also has a symbol record: its form is read the same.
+        Origin::Defined(name, Entry::Value) => match wrapped_of(surface.facts, name) {
+            Some(Wrapped::Alias { shape }) => alias(text, (name, shape), (surface, depth), seen),
+            _ => Judged::gap(GapCause::Alias, text),
+        },
         Origin::Defined(_, Entry::Callable(_)) | Origin::Module => {
             Judged::gap(GapCause::Other, text)
         }
@@ -311,6 +327,9 @@ fn reached(text: &str, target: &str, surface: &Surface<'_>, seen: &mut HashSet<S
             match wrapped_of(surface.facts, &qualified) {
                 Some(Wrapped::Unread(reason)) => {
                     Judged::gap(GapCause::UnresolvedName, &format!("{text}: {reason}"))
+                }
+                Some(Wrapped::Alias { shape }) => {
+                    alias(text, (&qualified, shape), (surface, depth), seen)
                 }
                 Some(Wrapped::Class { .. }) if surface.premise => {
                     if surface.declared.contains(&qualified) {
@@ -328,6 +347,46 @@ fn reached(text: &str, target: &str, surface: &Surface<'_>, seen: &mut HashSet<S
             }
         }
     }
+}
+
+/// The verdict of a name that one plain statement binds to a type alias: the verdict of its body,
+/// read where the alias is written, at the depth of the name. The standard library names that the
+/// body reads count under the premise, as in a signature. An alias that reaches itself is a gap.
+fn alias(
+    text: &str,
+    (name, body): (&str, &TypeShape),
+    (surface, depth): (&Surface<'_>, u32),
+    seen: &mut Walk,
+) -> Judged {
+    seen.aliases += 1;
+    if seen.aliases > ALIAS_BUDGET {
+        return Judged::gap(
+            GapCause::Alias,
+            &format!("{text}: too many alias bodies to read"),
+        );
+    }
+    let key = format!("alias {name}");
+    if !seen.paths.insert(key.clone()) {
+        return Judged::gap(
+            GapCause::Alias,
+            &format!("{text}: the alias reaches itself"),
+        );
+    }
+    let mut found = Judged::default();
+    for read in positions_of(surface.facts, &format!("{name}:alias"))
+        .into_iter()
+        .flatten()
+    {
+        let gate = standard(read, read, surface);
+        found.assumed |= gate.assumed;
+        if !Vec::is_empty(&gate.gaps) {
+            seen.paths.remove(&key);
+            return gate;
+        }
+    }
+    found.merge(judge_seen(body, surface, depth, seen));
+    seen.paths.remove(&key);
+    found
 }
 
 /// A repository class that no component declares is a violation, also under the premise.
@@ -349,7 +408,7 @@ fn dataclass_fields(
     text: &str,
     target: &str,
     surface: &Surface<'_>,
-    seen: &mut HashSet<String>,
+    seen: &mut Walk,
 ) -> Option<Judged> {
     if !surface.premise {
         return None;
@@ -371,7 +430,7 @@ fn dataclass_fields(
     {
         return None;
     }
-    if !seen.insert(target.to_owned()) {
+    if !seen.paths.insert(target.to_owned()) {
         return Some(Judged::gap(
             GapCause::FieldWalk,
             &format!("{text}: recursive dataclass field walk"),
@@ -388,6 +447,9 @@ fn dataclass_fields(
             let mut judged = judge_position_seen(shape, surface, &key, seen);
             for leaf in &mut judged.leaves {
                 leaf.text = format!("{field_text}: {}", leaf.text);
+                // A field leaf restarts its depth at 0 and an exception reads no `field_path`:
+                // no exact exception of the position can cover it.
+                leaf.broad = false;
             }
             for (_, detail) in &mut judged.gaps {
                 *detail = format!("{field_text}: {detail}");
@@ -398,7 +460,7 @@ fn dataclass_fields(
         };
         found.merge(judged);
     }
-    seen.remove(target);
+    seen.paths.remove(target);
     Some(found)
 }
 
