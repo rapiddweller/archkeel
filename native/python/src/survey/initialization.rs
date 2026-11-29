@@ -13,7 +13,17 @@ use super::bound_kind::scalar_literal;
 use super::class_writes::{future_annotations, may_write, ClassWrites};
 use crate::module::Module;
 
-pub(super) fn closed(module: &Module, binders: &Binders, writes: &ClassWrites) -> bool {
+pub(super) enum Scope {
+    Written,
+    Executed,
+}
+
+pub(super) fn closed(
+    module: &Module,
+    binders: &Binders,
+    writes: &ClassWrites,
+    scope: &Scope,
+) -> bool {
     // A from-import can run user code in a module with a dynamic attribute provider.
     if binders.count("__getattr__") != Some(0) {
         return false;
@@ -25,6 +35,7 @@ pub(super) fn closed(module: &Module, binders: &Binders, writes: &ClassWrites) -
         string_annotations: future_annotations(&module.tree),
         standard_classes: writes.annotation_classes_unchanged(),
         bases: HashSet::new(),
+        scope,
     };
     module.tree.body.iter().all(|stmt| {
         if let Stmt::ClassDef(class) = stmt {
@@ -47,6 +58,7 @@ struct Init<'a> {
     string_annotations: bool,
     standard_classes: bool,
     bases: HashSet<&'a str>,
+    scope: &'a Scope,
 }
 
 impl<'a> Init<'a> {
@@ -124,7 +136,12 @@ impl<'a> Init<'a> {
                 .map(|clause| (clause.test.as_ref(), &clause.body)),
         );
         branches.all(|(test, body)| {
-            (!in_class && test.is_some_and(|expr| self.standard(expr, "typing", "TYPE_CHECKING")))
+            // A literal false branch cannot change a binding, even when its written body is unread.
+            (!in_class
+                && matches!(self.scope, Scope::Executed)
+                && matches!(test, Some(Expr::BooleanLiteral(node)) if !node.value))
+                || (!in_class
+                    && test.is_some_and(|expr| self.standard(expr, "typing", "TYPE_CHECKING")))
                 || (test.is_none_or(constant) && body.iter().all(|stmt| self.plain(stmt, in_class)))
         })
     }

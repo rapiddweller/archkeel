@@ -336,7 +336,8 @@ fn read_protocol(
         })
         .collect();
     let mut rows = Vec::new();
-    let mut complete = !modules.is_empty()
+    let mut complete = standard.protocol_initialization_closed
+        && !modules.is_empty()
         && selected.len() == modules.len()
         && IntoIterator::into_iter(Vec::as_slice(&selected)).all(|(closed, _)| *closed);
     for selector in rule.selectors() {

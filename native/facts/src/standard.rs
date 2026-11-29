@@ -27,6 +27,8 @@ pub struct StandardFacts {
     pub any_annotation_under_premise: bool,
     /// The repository leaves the standard Protocol constructor unchanged.
     pub protocol_unchanged: bool,
+    /// The written initialization is complete for a Protocol declaration PASS.
+    pub protocol_initialization_closed: bool,
     /// The linked member inventory and whether every class body was read, by module.
     pub protocol_members: BTreeMap<String, (bool, ProtocolMembers)>,
     /// Each type of the standard library that the collector names by its qualified name: a value

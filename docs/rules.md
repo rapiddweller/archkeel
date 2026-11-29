@@ -269,7 +269,10 @@ Selectors require that exact Protocol; set `optional: true` only when exactly
 `Protocol | None` or `Optional[Protocol]` is allowed. Other union arms fail.
 Statically proven single-name `TypeAlias` chains resolve to their target; unsupported
 alias shapes, including union-valued aliases, are UNKNOWN. Missing annotations,
-`object` and `Any` fail; ambiguous or unresolved aliases are UNKNOWN. This checks
+`object` and `Any` fail when their bindings are proven. Ambiguous or unresolved
+aliases give UNKNOWN. A live initializer that can change a required binding also
+gives UNKNOWN. An unread position does not erase a proven violation at another
+position. This checks
 declaration identity only; MyPy checks assignability and #356 owns structural
 conformance. See [AD-254](architecture/decisions/ad-254-canonical-protocol-declarations.md).
 Static re-exports of a proven stdlib overload group expose every declared signature,
