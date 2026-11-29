@@ -87,14 +87,102 @@ fn a_glob_an_absolute_entry_and_a_parent_entry_name_no_path() {
     assert_eq!(literal(&entries), vec!["ok"]);
 }
 
+fn tests(paths: &[&str], patterns: Option<&[&str]>, imported: &[&str], roots: &[&str]) -> Tests {
+    let own = |items: &[&str]| {
+        items
+            .iter()
+            .map(|item| (*item).to_owned())
+            .collect::<Vec<_>>()
+    };
+    let mut names = Imports(HashSet::new());
+    imported.iter().for_each(|name| names.add(name));
+    Tests {
+        config: Config {
+            paths: own(paths),
+            patterns: patterns.map(own),
+        },
+        imported: names.0,
+        roots: own(roots),
+    }
+}
+
 #[test]
-fn a_conftest_and_a_testpath_are_test_source_outside_the_roots() {
-    let paths = vec!["tests_ce".to_owned()];
-    assert!(is_outside_test_source("tests_ce/helpers.py", &paths));
-    assert!(is_outside_test_source("elsewhere/conftest.py", &paths));
-    assert!(is_outside_test_source("tests/a.py", &paths));
-    assert!(!is_outside_test_source("tests_ce_other/a.py", &paths));
-    assert!(!is_outside_test_source("scripts/patch.py", &paths));
+fn a_conftest_and_a_collected_file_are_test_source_outside_the_roots() {
+    let found = tests(&["tests_ce"], None, &[], &[]);
+    assert!(found.is_test_source("tests_ce/test_helpers.py"));
+    assert!(found.is_test_source("tests_ce/helpers_test.py"));
+    assert!(found.is_test_source("tests_ce/conftest.py"));
+    assert!(found.is_test_source("elsewhere/conftest.py"));
+    assert!(found.is_test_source("tests/a.py"));
+    assert!(!found.is_test_source("tests_ce_other/a.py"));
+    assert!(!found.is_test_source("scripts/patch.py"));
+}
+
+#[test]
+fn a_testpath_does_not_make_each_file_there_a_test() {
+    // `src/` is read as `src`.
+    assert_eq!(literal(&["src/".to_owned()]), vec!["src"]);
+    let found = tests(&["src"], None, &[], &["src/app"]);
+    assert!(!found.is_test_source("src/shim.py"));
+    assert!(found.is_test_source("src/test_shim.py"));
+    assert!(found.is_test_source("src/conftest.py"));
+    assert!(!found.is_test_source("src/app/conftest.py"));
+    assert!(!found.is_test_source("src/app/mod.py"));
+    assert!(!tests(&["src"], None, &[], &[]).is_test_source("src/shim.py"));
+}
+
+#[test]
+fn python_files_replaces_the_default_patterns() {
+    let found = tests(&["checks"], Some(&["check_*.py"]), &[], &[]);
+    assert!(found.is_test_source("checks/check_a.py"));
+    assert!(!found.is_test_source("checks/helper.py"));
+    let all = tests(&["checks"], Some(&["*.py"]), &[], &[]);
+    assert!(all.is_test_source("checks/helper.py"));
+    assert!(!tests(&["checks"], Some(&[]), &[], &[]).is_test_source("checks/helper.py"));
+    assert!(!tests(&["checks"], Some(&["[ab].py"]), &[], &[]).is_test_source("checks/a.py"));
+}
+
+#[test]
+fn a_file_that_production_imports_is_never_test_source() {
+    let found = tests(
+        &["src"],
+        Some(&["*.py"]),
+        &["shim", "pkg.sub.mod"],
+        &["src/app"],
+    );
+    assert!(!found.is_test_source("src/shim.py"));
+    assert!(!found.is_test_source("src/pkg/__init__.py"));
+    assert!(!found.is_test_source("src/pkg/sub/mod.py"));
+    assert!(!found.is_test_source("tests/shim.py"));
+    assert!(found.is_test_source("src/other.py"));
+}
+
+#[test]
+fn a_testpath_that_holds_a_root_classifies_no_file_in_it() {
+    let found = tests(&["src/app"], Some(&["*.py"]), &[], &["src/app"]);
+    assert!(!found.is_test_source("src/app/conftest.py"));
+    assert!(!found.is_test_source("src/app/helper.py"));
+    assert!(!tests(&["."], None, &[], &["."]).is_test_source("anything/conftest.py"));
+}
+
+#[test]
+fn fnmatch_reads_star_and_question_mark() {
+    assert!(fnmatch("test_*.py", "test_a.py"));
+    assert!(fnmatch("*_test.py", "a_test.py"));
+    assert!(fnmatch("t?.py", "ta.py"));
+    assert!(!fnmatch("test_*.py", "atest_a.py"));
+    assert!(!fnmatch("*.py", "a.pyc"));
+    assert!(fnmatch("*", "x"));
+}
+
+#[test]
+fn python_files_is_read_from_an_ini_file() {
+    let ini = Ini::parse("[pytest]\npython_files = check_*.py 'a b.py'\n").unwrap();
+    assert_eq!(
+        ini.option_words("pytest", "python_files"),
+        Some(vec!["check_*.py".into(), "a b.py".into()])
+    );
+    assert_eq!(ini.option_words("pytest", "other"), None);
 }
 
 #[test]

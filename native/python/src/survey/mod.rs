@@ -132,6 +132,7 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
         &mut snapshot,
         (&mut parsed.modules, &scope.selected),
         namespace,
+        roots,
         &mut writes,
     );
     let settings = &request.resolver;

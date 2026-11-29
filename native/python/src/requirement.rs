@@ -217,8 +217,8 @@ pub(crate) enum PytestToml {
     Pyproject,
 }
 
-fn native_paths(options: &toml::Value) -> PytestFile {
-    match options.get("testpaths") {
+fn native_paths(options: &toml::Value, key: &str) -> PytestFile {
+    match options.get(key) {
         None => PytestFile::Paths(PytestPaths::Unset),
         Some(toml::Value::Array(items)) => {
             let strings: Vec<String> = items
@@ -235,21 +235,23 @@ fn native_paths(options: &toml::Value) -> PytestFile {
     }
 }
 
-fn legacy_paths(options: &toml::Value) -> PytestFile {
-    match options.get("testpaths") {
+fn legacy_paths(options: &toml::Value, key: &str) -> PytestFile {
+    match options.get(key) {
         Some(toml::Value::String(text)) => PytestFile::Paths(PytestPaths::Text(text.clone())),
         other => other.map_or(PytestFile::Paths(PytestPaths::Unset), |_| {
-            native_paths(options)
+            native_paths(options, key)
         }),
     }
 }
 
-/// What pytest reads from the TOML file `name` (#2240). A file that exists and that pytest cannot
-/// read names no path, and pytest does not go on to a file of lower priority.
+/// What pytest reads from the TOML file `name` for the option `key` (`testpaths`, `python_files`;
+/// #2240). A file that exists and that pytest cannot read names no path, and pytest does not go
+/// on to a file of lower priority.
 pub(crate) fn pytest_toml_config(
     snapshot: &mut Snapshot,
     name: &str,
     kind: PytestToml,
+    key: &str,
 ) -> PytestFile {
     if !snapshot.is_file(name) {
         return PytestFile::Absent;
@@ -266,7 +268,9 @@ pub(crate) fn pytest_toml_config(
     match kind {
         PytestToml::Native => table
             .get("pytest")
-            .map_or(PytestFile::Paths(PytestPaths::Unset), native_paths),
+            .map_or(PytestFile::Paths(PytestPaths::Unset), |table| {
+                native_paths(table, key)
+            }),
         PytestToml::Pyproject => {
             let Some(pytest) = table.get("tool").and_then(|tool| tool.get("pytest")) else {
                 return PytestFile::NoTable;
@@ -276,8 +280,8 @@ pub(crate) fn pytest_toml_config(
                 .is_some_and(|keys| keys.keys().any(|key| key != "ini_options"));
             match (pytest.get("ini_options"), native_keys) {
                 (Some(_), true) => PytestFile::Refused,
-                (Some(legacy), false) => legacy_paths(legacy),
-                (None, _) => native_paths(pytest),
+                (Some(legacy), false) => legacy_paths(legacy, key),
+                (None, _) => native_paths(pytest, key),
             }
         }
     }

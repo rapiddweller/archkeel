@@ -136,11 +136,13 @@ pub(super) fn written(
     snapshot: &mut Snapshot,
     (scan, selected): (&mut Vec<Module>, &[String]),
     namespace: &str,
+    roots: &[String],
     writes: &mut ClassWrites,
 ) -> (HashSet<String>, Vec<Withheld>) {
     let names: HashSet<String> = scan.iter().map(|module| module.name.clone()).collect();
     let selected: HashSet<&str> = selected.iter().map(String::as_str).collect();
-    let mut files = walk(snapshot, &selected);
+    let tests = testpaths::Tests::read(snapshot, scan, roots);
+    let mut files = walk(snapshot, &selected, &tests);
     let roots = import_roots(scan);
     let paths = selected
         .iter()
@@ -403,8 +405,7 @@ fn has_cache_tag(snapshot: &mut Snapshot, names: &HashMap<&str, Entry>, director
 }
 
 /// The Python files and the extension files of the snapshot outside the scan modules.
-fn walk(snapshot: &mut Snapshot, selected: &HashSet<&str>) -> Files {
-    let tests = testpaths::testpaths(snapshot);
+fn walk(snapshot: &mut Snapshot, selected: &HashSet<&str>, tests: &testpaths::Tests) -> Files {
     let mut files = Files::default();
     let mut pending = vec![String::new()];
     while let Some(directory) = pending.pop() {
@@ -429,8 +430,7 @@ fn walk(snapshot: &mut Snapshot, selected: &HashSet<&str>) -> Files {
             match entry {
                 Entry::Directory if !SKIPPED.contains(&String::as_str(name)) => pending.push(rel),
                 Entry::File
-                    if !selected.contains(String::as_str(&rel))
-                        && !testpaths::is_outside_test_source(&rel, &tests) =>
+                    if !selected.contains(String::as_str(&rel)) && !tests.is_test_source(&rel) =>
                 {
                     files.add(rel);
                 }

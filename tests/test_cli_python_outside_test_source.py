@@ -12,6 +12,7 @@ product runtime.
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 from pathlib import Path
 from typing import Any
@@ -27,7 +28,26 @@ FILES = {
 }
 
 
-def tree(root: Path, extra: dict[str, Any], pyproject: str = "") -> Path:
+def collect_all(text: str, toml: bool) -> str:
+    """Add `python_files = *.py` before the first `testpaths` option.
+
+    A testpath tells pytest where to look; only a file that matches `python_files` is collected.
+    The default patterns equal the name rule that already applies, so a row that checks the reading
+    of the configuration needs a pattern that takes the writer `helper.py`.
+    """
+    value = '["*.py"]' if toml else "*.py"
+    return re.sub(r"(?m)^testpaths = ", f"python_files = {value}\ntestpaths = ", text, count=1)
+
+
+def tree(
+    root: Path, extra: dict[str, Any], pyproject: str = "", *, collected: bool = False
+) -> Path:
+    if collected:
+        extra = {
+            name: collect_all(text, name.endswith(".toml")) if isinstance(text, str) else text
+            for name, text in extra.items()
+        }
+        pyproject = collect_all(pyproject, toml=True)
     rules: list[dict[str, Any]] = [{**RULE, "id": "INTERFACE", "kind": "interface_boundary"}]
     project(root, {**FILES, **extra}, contract_rules=rules)
     pyproject_path = root / "pyproject.toml"
@@ -68,7 +88,7 @@ def test_without_a_writer_the_instance_is_proven(release_core: Path, tmp_path: P
 def test_a_test_source_writer_keeps_the_proof(
     release_core: Path, tmp_path: Path, extra: dict[str, str], pyproject: str
 ) -> None:
-    assert interface(release_core, tree(tmp_path, extra, pyproject)) == "PASS"
+    assert interface(release_core, tree(tmp_path, extra, pyproject, collected=True)) == "PASS"
 
 
 TOML_SCRIPTS = '[tool.pytest.ini_options]\ntestpaths = ["scripts"]\n'
@@ -223,7 +243,10 @@ def test_the_configuration_is_read_as_pytest_reads_it(
     spaced = "checks data" if "space" in name else "checks"
     spaced = "checks\u00a0data" if name == "no-break-space-path" else spaced
     writer = {f"{spaced}/helper.py": PATCH}
-    assert interface(release_core, tree(tmp_path, {**files, **writer}, pyproject)) == "PASS"
+    assert (
+        interface(release_core, tree(tmp_path, {**files, **writer}, pyproject, collected=True))
+        == "PASS"
+    )
 
 
 @pytest.mark.parametrize("name", sorted(CONFIG_WITHHOLDS))
@@ -231,7 +254,9 @@ def test_a_path_that_pytest_does_not_name_stays_product_code(
     release_core: Path, tmp_path: Path, name: str
 ) -> None:
     files, pyproject, writer = CONFIG_WITHHOLDS[name]
-    result = interface(release_core, tree(tmp_path, {**files, writer: PATCH}, pyproject))
+    result = interface(
+        release_core, tree(tmp_path, {**files, writer: PATCH}, pyproject, collected=True)
+    )
     assert result == "UNKNOWN"
 
 
@@ -267,4 +292,75 @@ def test_a_path_that_pytest_does_not_name_stays_product_code(
 def test_a_product_writer_still_withholds_the_proof(
     release_core: Path, tmp_path: Path, extra: dict[str, str], pyproject: str
 ) -> None:
+    assert interface(release_core, tree(tmp_path, extra, pyproject, collected=True)) == "UNKNOWN"
+
+
+# #2240, the verification of PR 2255: `testpaths = ["src"]` with `roots = ["src/app"]` (a doctest
+# setup). `src/shim.py` is outside the root and production imports it. A testpath tells pytest
+# where to look; it does not make each file there a test.
+SHIM = "import app.service\n\nsetattr(app.service.Box, 'extra', 1)\n"
+IMPORTS_SHIM = "import shim\nfrom app.service import BOX\n\nprint(BOX)\n"
+
+
+def paths(*entries: str, files: str = "") -> str:
+    items = ", ".join(f'"{entry}"' for entry in entries)
+    return f"[tool.pytest.ini_options]\ntestpaths = [{items}]\n{files}"
+
+
+@pytest.mark.parametrize(
+    ("extra", "pyproject"),
+    [
+        ({"src/shim.py": SHIM, "src/app/client.py": IMPORTS_SHIM}, paths("src")),
+        ({"src/shim.py": SHIM, "src/app/client.py": IMPORTS_SHIM}, paths("src/")),
+        ({"src/shim.py": SHIM}, paths("src")),
+        ({"src/shim.py": SHIM}, paths("src/")),
+        ({"src/shim.py": SHIM}, paths(".")),
+        ({"shim.py": SHIM, "src/app/client.py": IMPORTS_SHIM}, paths(".")),
+        ({"src/app/shim.py": SHIM, "src/app/client.py": IMPORTS_SHIM}, paths("src/app")),
+        ({"src/app/helper.py": SHIM}, paths("src/app", files='python_files = ["*.py"]\n')),
+        (
+            {"src/shim.py": SHIM, "src/app/client.py": IMPORTS_SHIM},
+            paths("src", files='python_files = ["*.py"]\n'),
+        ),
+        (
+            {"src/shim.py": SHIM, "src/app/client.py": IMPORTS_SHIM},
+            paths("src", files='python_files = ["check_*.py"]\n'),
+        ),
+        ({"src/helper.py": SHIM}, paths("src", files='python_files = ["check_*.py"]\n')),
+        ({"src/helper.py": SHIM}, paths("src", files="python_files = []\n")),
+    ],
+    ids=[
+        "src-imported",
+        "src-slash-imported",
+        "src",
+        "src-slash",
+        "dot",
+        "dot-imported",
+        "testpath-equals-root",
+        "testpath-equals-root-collected",
+        "src-collects-all-imported",
+        "src-pattern-imported",
+        "src-pattern-other-name",
+        "src-no-pattern",
+    ],
+)
+def test_a_testpath_does_not_make_each_file_there_a_test(
+    release_core: Path, tmp_path: Path, extra: dict[str, str], pyproject: str
+) -> None:
     assert interface(release_core, tree(tmp_path, extra, pyproject)) == "UNKNOWN"
+
+
+@pytest.mark.parametrize(
+    ("extra", "pyproject"),
+    [
+        ({"src/conftest.py": SHIM}, paths("src")),
+        ({"src/test_shim.py": SHIM}, paths("src")),
+        ({"src/tool.py": SHIM}, paths("src", files='python_files = ["*.py"]\n')),
+        ({"src/check_tool.py": SHIM}, paths("src", files='python_files = ["check_*.py"]\n')),
+    ],
+    ids=["conftest", "default-pattern", "all-files", "pattern"],
+)
+def test_a_collected_file_under_a_testpath_is_test_source(
+    release_core: Path, tmp_path: Path, extra: dict[str, str], pyproject: str
+) -> None:
+    assert interface(release_core, tree(tmp_path, extra, pyproject)) == "PASS"
