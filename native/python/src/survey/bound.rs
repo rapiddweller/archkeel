@@ -25,7 +25,7 @@ use super::binders::{
 };
 use super::bound_kind::{scalar_literal, value_kind, Kind};
 use super::copy_local::{self, CopyWrites};
-use super::value::{attribute_root, value_deps, Deps};
+use super::value::{attribute_chain, value_deps, Deps};
 use crate::module::plain_name;
 
 /// One statement that binds a name at module scope.
@@ -298,8 +298,9 @@ impl Walk {
             deps = value.and_then(value_deps);
             if deps.is_none() && declared_alias {
                 // `X: TypeAlias = lib.Class`: the author declares a type.
-                deps = value.and_then(attribute_root).map(|root| Deps {
+                deps = value.and_then(attribute_chain).map(|(root, attrs)| Deps {
                     external_roots: vec![root],
+                    external_attrs: attrs,
                     ..Deps::default()
                 });
             }

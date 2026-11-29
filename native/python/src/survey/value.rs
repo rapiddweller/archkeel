@@ -29,6 +29,8 @@ pub(super) struct Deps {
     /// The root names of an attribute chain that a `TypeAlias` declares: each must be an import
     /// of a module outside the scan.
     pub external_roots: Vec<String>,
+    /// The attribute names of that chain: the scan must store to none of them.
+    pub external_attrs: Vec<String>,
 }
 
 /// What `value` reads, or `None` when it can hold a module that it does not name.
@@ -85,15 +87,18 @@ fn slice(value: &Expr, deps: &mut Deps) -> bool {
     }
 }
 
-/// The root name of a chain `a.b` or `a.b.c` of attribute loads.
-pub(super) fn attribute_root(value: &Expr) -> Option<String> {
+/// The root name and the attribute names of a chain `a.b` or `a.b.c` of attribute loads.
+pub(super) fn attribute_chain(value: &Expr) -> Option<(String, Vec<String>)> {
     let Expr::Attribute(outer) = value else {
         return None;
     };
     match &*outer.value {
-        Expr::Name(name) => Some(name.id.to_string()),
+        Expr::Name(name) => Some((name.id.to_string(), vec![outer.attr.to_string()])),
         Expr::Attribute(inner) => match &*inner.value {
-            Expr::Name(name) => Some(name.id.to_string()),
+            Expr::Name(name) => Some((
+                name.id.to_string(),
+                vec![inner.attr.to_string(), outer.attr.to_string()],
+            )),
             _ => None,
         },
         _ => None,

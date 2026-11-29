@@ -94,6 +94,13 @@ HOOKS = {
         "from app.lib import hook as __or__\n\n\nclass Pair:\n    pass\n\n\n"
         "Pair.__or__ = __or__\nPAIR = Pair()\nAlias = PAIR | None\n"
     ),
+    "external-attribute-store": (
+        "import os\nfrom app import extra\n\nos.alias = extra\nAlias: TypeAlias = os.alias\n"
+    ),
+    "external-setattr-text": (
+        "import os\nfrom app import extra\n\nsetattr(os, 'alias', extra)\n"
+        "Alias: TypeAlias = os.alias\n"
+    ),
     "annotation-reflection": (
         "def hook(cls, key):\n    import app.lib\n\n    return app.lib\n\n\n"
         "def take(handler: Callable) -> None:\n    pass\n\n\n"

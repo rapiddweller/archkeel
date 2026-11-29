@@ -36,6 +36,8 @@ pub(super) struct Scan<'m> {
     /// A statement of the scan defines or stores `__or__` or `__ror__` (#2240): `A | B` can then
     /// give any object.
     pub(super) operator_hook: bool,
+    /// The attribute names that a statement of the scan stores or deletes (#2240).
+    pub(super) stored_attrs: HashSet<String>,
     /// A module of the scan names a copy hook, or is `copy` or `copyreg` (`copy_local.rs`).
     pub(super) copy_hook: bool,
     /// The imports of each module by bound name: (target module, symbol).
@@ -109,7 +111,11 @@ impl Scan<'_> {
                     Some([(target, _)]) if !self.modules.contains(target)
                 )
         });
-        subscripts && joins && guarded && roots
+        let unwritten = deps
+            .external_attrs
+            .iter()
+            .all(|attr| !self.stored_attrs.contains(attr));
+        subscripts && joins && guarded && roots && unwritten
     }
 
     /// True when `name` is a typing alias whose factory nothing replaces or hands on (AD-568).
@@ -328,6 +334,46 @@ impl OperatorWatch {
                     .is_some_and(|name| operator_name(name.as_str()));
         }
     }
+}
+
+/// The names of the attributes that a statement of the scan stores or deletes, also through
+/// `setattr`, `delattr` or `object.__setattr__` with a text name (a computed name is the guard).
+struct StoreWatch(HashSet<String>);
+
+impl StoreWatch {
+    /// The text name argument of `setattr(o, "name", v)`, `delattr` and `__setattr__`.
+    fn call(&mut self, call: &ruff_python_ast::ExprCall) {
+        let by_name =
+            matches!(&*call.func, Expr::Name(n) if matches!(n.id.as_str(), "setattr" | "delattr"));
+        let by_method = matches!(&*call.func, Expr::Attribute(a) if matches!(a.attr.as_str(), "__setattr__" | "__delattr__"));
+        if let (true, Some(Expr::StringLiteral(text))) =
+            (by_name || by_method, call.arguments.args.get(1))
+        {
+            self.0.insert(text.value.to_str().to_owned());
+        }
+    }
+}
+
+impl<'a> Visitor<'a> for StoreWatch {
+    fn visit_expr(&mut self, expr: &'a Expr) {
+        match expr {
+            Expr::Attribute(node) if node.ctx != ExprContext::Load => {
+                self.0.insert(node.attr.to_string());
+            }
+            Expr::Call(call) => self.call(call),
+            _ => {}
+        }
+        visitor::walk_expr(self, expr);
+    }
+}
+
+/// The stored attribute names of the scan.
+pub(super) fn stored_attrs(modules: &[Module]) -> HashSet<String> {
+    let mut watch = StoreWatch(HashSet::new());
+    modules
+        .iter()
+        .for_each(|module| watch.visit_body(&module.tree.body));
+    watch.0
 }
 
 /// True when the scan mentions `__or__` or `__ror__` in any form (`OperatorWatch`).

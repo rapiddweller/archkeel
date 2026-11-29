@@ -37,7 +37,7 @@ use ruff_python_ast::{Expr, Stmt};
 use super::bound::Bound;
 use super::bound_kind::Kind;
 use super::lazy_cover::{view, Sources};
-use super::uses_scan::{class_patch, operator_hook, Scan};
+use super::uses_scan::{class_patch, operator_hook, stored_attrs, Scan};
 use super::uses_typing_guard::generic_alias;
 pub(crate) use visit::Escapes;
 use visit::{Binding, Uses, NAMESPACE};
@@ -90,6 +90,7 @@ fn escaped_with(modules: &[Module], imports: &[Record<ImportFact>], sources: &So
         typing_values: HashSet::new(),
         class_patch: false,
         operator_hook: false,
+        stored_attrs: HashSet::new(),
         copy_hook: false,
         bounds: modules
             .iter()
@@ -136,6 +137,7 @@ fn escaped_with(modules: &[Module], imports: &[Record<ImportFact>], sources: &So
     }
     scan.class_patch = class_patch(&scan, modules);
     scan.operator_hook = operator_hook(modules);
+    scan.stored_attrs = stored_attrs(modules);
     scan.copy_hook = scan.bounds.values().any(|bound| bound.copy_hook)
         || ["copy", "copyreg"]
             .iter()
