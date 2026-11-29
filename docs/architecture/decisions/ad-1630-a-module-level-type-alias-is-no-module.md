@@ -1,4 +1,4 @@
-# AD-1620 A module-level type alias is no module
+# AD-1630 A module-level type alias is no module
 
 **Status.** Accepted. Issue #2240 (cause 3 of 5). It extends [AD-530](ad-530-a-value-that-reads-only-inert-names-is-inert.md) and [AD-568](ad-568-narrow-the-typing-factory-proof-to-the-statements-that-can-replace-a-factory.md).
 
