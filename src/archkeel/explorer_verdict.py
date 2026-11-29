@@ -80,6 +80,7 @@ class RuleRow:
     kind: str
     status: str
     windows: int
+    premise_ids: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -129,6 +130,7 @@ def _store(connection: sqlite3.Connection, rows: VerdictRows | None) -> None:
                 row.id,
                 json.dumps(
                     {"rule": row.id, "kind": row.kind, "status": row.status, "windows": row.windows}
+                    | ({"premise_ids": row.premise_ids} if row.premise_ids else {})
                 ),
             )
             for row in rows.rules

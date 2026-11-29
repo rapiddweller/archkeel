@@ -138,7 +138,12 @@ impl Model {
 
         let graph = self.graph();
         if let Some(open) = crate::gap_class::Scoped::of(
-            graph.windows().keys().cloned().collect(),
+            graph
+                .windows()
+                .values()
+                .filter(|window| window.premise_id.is_none())
+                .map(|window| window.id.clone())
+                .collect(),
             vec![crate::gap_class::Doubt::RuntimeEffect],
         ) {
             return Decision::unknown(Cause::ScopedGaps(open).into());

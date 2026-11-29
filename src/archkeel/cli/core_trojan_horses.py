@@ -54,6 +54,12 @@ class Premises:
     #: The notes of the run (code, text): facts that change no verdict (AD-1054).
     notes: tuple[tuple[str, str], ...] = ()
 
+    def approved(self, rule: str) -> tuple[str, ...]:
+        """The IDs of independently approved assumptions on this rule."""
+        return tuple(
+            subject for kind, subject in self.rules.get(rule, ()) if kind == "approved_window"
+        )
+
 
 def read_premises(frame: Mapping[str, object], passing: set[str]) -> Premises:
     """The premises of each PASS rule and the words of the run (#1549)."""
@@ -235,7 +241,13 @@ def trojan_horse_lines(
     for rule in listed:
         # The number of the header is for the whole run; each rule names its own premises.
         names = {subject.split(" ")[0] for _, subject in premises.rules[rule]}
-        lines.append(f"  {rule}: under {', '.join(sorted(names))}")
+        approved = premises.approved(rule)
+        words = (
+            f"PASS under assumption {', '.join(approved)}"
+            if approved
+            else f"under {', '.join(sorted(names))}"
+        )
+        lines.append(f"  {rule}: {words}")
     if not show_all and len(rules) > shown:
         lines.append(f"  and {len(rules) - shown} more rules")
     return lines

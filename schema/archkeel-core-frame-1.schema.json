@@ -394,6 +394,23 @@
           ],
           "format": "int64",
           "description": "The line of that site, if available."
+        },
+        "premise_id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The declaration ID of an accepted window."
+        },
+        "approval": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ApprovalSite"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
@@ -406,6 +423,78 @@
       ],
       "description": "A runtime effect that the scan cannot bound.",
       "additionalProperties": false
+    },
+    "ApprovalSite": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "entry_digest": {
+          "type": "string"
+        },
+        "contract_path": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/TrojanHorseForm"
+        },
+        "source_digest": {
+          "type": "string"
+        },
+        "commit": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "entry_digest",
+        "contract_path",
+        "path",
+        "kind",
+        "source_digest",
+        "commit"
+      ]
+    },
+    "TrojanHorseForm": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "eval",
+          "description": "A reference to the builtin that evaluates a text as an expression."
+        },
+        {
+          "type": "string",
+          "const": "exec",
+          "description": "A reference to the builtin that runs a text as statements."
+        },
+        {
+          "type": "string",
+          "const": "compile",
+          "description": "A reference to the builtin that compiles a text to code."
+        },
+        {
+          "type": "string",
+          "const": "unpickle",
+          "description": "A function that loads objects from bytes and imports the module that the bytes name."
+        },
+        {
+          "type": "string",
+          "const": "loader",
+          "description": "A loader function that imports the module of a name that the scan does not know."
+        },
+        {
+          "type": "string",
+          "const": "dunder_import",
+          "description": "A reference to the builtin import function."
+        },
+        {
+          "type": "string",
+          "const": "computed_key",
+          "description": "A call through a key that the scan does not know and that can name the constructor."
+        }
+      ],
+      "description": "The form of a trojan horse whose reach a contract can declare. A site of another form has no trojan horse\nrecord: its gap stays as it is."
     },
     "RuleWindows": {
       "type": "object",

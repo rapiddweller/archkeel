@@ -21,7 +21,6 @@ use archkeel_facts::identity::{stable_id, Part};
 use archkeel_facts::ids::ModuleName;
 use archkeel_facts::vocab::SiteNamespace;
 
-use crate::coverage::data_of;
 use crate::door_match::{near, sites_of, trojan_horse, TrojanHorse};
 use crate::gap_class::EffectGap;
 use crate::imports::{Import, Published, Resolved};
@@ -61,6 +60,7 @@ pub struct Applied {
     /// What the gap still leaves unknown under the premise, or `None` for nothing.
     pub(crate) effect: Option<GapEffect>,
     pub(crate) stated: GapEffect,
+    pub(crate) approval: Option<crate::window_approval::ApprovalSite>,
 }
 
 impl Applied {
@@ -342,14 +342,7 @@ pub(crate) fn matched(
     }
     let unresolved = crate::imports::covered(facts);
     // The modules that change the import system: a user-code premise refuses them (#2239).
-    let import_state: std::collections::HashSet<&str> = facts
-        .coverage
-        .gaps
-        .iter()
-        .map(|gap| data_of(&gap.data))
-        .filter(|data| data.import_system)
-        .filter_map(|data| data.module.as_ref().map(ModuleName::as_str))
-        .collect();
+    let import_state = crate::door_match::import_state(facts);
     let files: HashMap<&str, &FileFact> = facts
         .files
         .iter()
@@ -386,6 +379,14 @@ pub(crate) fn matched(
         match refused.map_or_else(|| apply(declaration, horse, &files, settings), Err) {
             Ok((mut applied, imports)) => {
                 applied.covered = covered;
+                applied.approval = crate::window_approval::ApprovalSite::of(
+                    declaration,
+                    horse,
+                    &trojan_horses,
+                    &facts.source,
+                    files.get(horse.module).map(|file| file.rel_path.as_str()),
+                    settings.approval_contract(),
+                );
                 found.applied.push(applied);
                 found.imports.extend(imports);
             }
@@ -502,6 +503,7 @@ fn apply(
         user_code: *declaration.user_code(),
         covered: Vec::new(),
         stated: horse.effect.clone(),
+        approval: None,
     };
     Ok((applied, imports))
 }

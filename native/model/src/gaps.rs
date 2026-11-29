@@ -68,12 +68,19 @@ pub struct Window {
     pub file: Option<String>,
     /// The line of that site, if available.
     pub line: Option<i64>,
+    /// The declaration ID of an accepted window.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub premise_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    approval: Option<crate::window_approval::ApprovalSite>,
 }
 
 pub(crate) fn windows(
     facts: &Facts,
     classes: &[Class],
     observed: impl Fn(&str) -> bool,
+    trojan_horses: &crate::door_reach::TrojanHorses,
+    settings: &crate::settings::Settings,
 ) -> BTreeMap<String, Window> {
     let coverage = facts
         .coverage
@@ -92,7 +99,20 @@ pub(crate) fn windows(
         })
         .flatten()
         .filter(|gap| matches!(gap.data, GapFact::DynamicImportLimit(_)) && has_site(gap));
-    coverage.chain(dynamic).map(window).collect()
+    let mut windows: BTreeMap<_, _> = coverage.chain(dynamic).map(window).collect();
+    for applied in trojan_horses.applied() {
+        let (Some(found), Some(site)) = (windows.get_mut(&applied.gap), &applied.approval) else {
+            continue;
+        };
+        found.approval = Some(site.clone());
+        if settings.approvals().accepts(site) {
+            found.premise_id = Some(applied.id.clone());
+            found.action = "Accepted under an independent approval.";
+        } else {
+            found.action = "Entry not approved: supply the matching independent approval.";
+        }
+    }
+    windows
 }
 
 fn window(gap: &Record<GapFact>) -> (String, Window) {
@@ -109,6 +129,8 @@ fn window(gap: &Record<GapFact>) -> (String, Window) {
             .collect(),
         file: data.file.clone(),
         line: data.line,
+        premise_id: None,
+        approval: None,
     };
     (id, found)
 }

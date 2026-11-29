@@ -222,8 +222,8 @@ pub fn rule_with_edge_links(
     for model in decided.into_iter().flat_map(ModelTree::models) {
         for (rule, outcome) in model.contract().rules().iter().zip(evaluate(model)) {
             rows.explain.rule(&outcome, model);
-            rows.link_windows(outcome.rule(), Model::rule_windows(model, rule));
             rows.add(&outcome, model, named.hold.as_ref(), &mut gaps)?;
+            rows.link_windows(outcome.rule(), model, Model::rule_windows(model, rule));
             if keep_links {
                 crate::edge_links::add(&mut edge_links, &outcome);
             }

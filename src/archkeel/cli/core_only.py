@@ -148,8 +148,6 @@ def _request(options: Options, project: ProjectRoot) -> dict[str, object]:
     }
     if (claim := identity(project.path)) is not None:
         request["git_head"], request["dirty"] = claim
-    # AD-496: the page draws the architecture, so the core also builds the topology for it. The
-    # section is transport for the page: stdout shows it only when the user asked for it.
     page = options.output is not None and options.format == "html"
     if options.topology or page:
         request["topology"] = True
@@ -166,6 +164,11 @@ def _request(options: Options, project: ProjectRoot) -> dict[str, object]:
         request["baseline"] = options.baseline
     if options.write_baseline is not None:
         request["write_baseline"] = True
+    if options.window_approvals is not None:
+        request["approvals"] = {
+            "path": str(options.window_approvals.absolute()),
+            "sha256": options.window_approvals_sha256,
+        }
     if options.timings is not None:
         request["timings"] = True
     return request

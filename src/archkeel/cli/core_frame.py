@@ -463,7 +463,8 @@ def read_frame(
         raise CoreError(f"the core exits with {exit_code} for a frame that names {len(gaps)} parts")
     windows = read_windows(frame.get("windows", {}))
     for rule, findings in windows.items():
-        if rule not in rules or (findings and rules[rule].status is not RuleStatus.UNKNOWN):
+        open_windows = any(window.premise_id is None for window in findings)
+        if rule not in rules or (open_windows and rules[rule].status is not RuleStatus.UNKNOWN):
             raise CoreError(f"the core frame has inconsistent windows for {rule}")
     return CoreFrame(
         engine=engine,

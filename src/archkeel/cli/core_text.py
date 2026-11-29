@@ -281,10 +281,18 @@ def _waiting_lines(frame: CoreFrame, show_all: bool) -> list[str]:
 def _window_lines(frame: CoreFrame, show_all: bool) -> list[str]:
     lines: list[str] = []
     for rule, windows in frame.windows.items():
-        lines.append(f"{rule}: {frame.rules[rule].status}, windows: {len(windows)}")
+        count = sum(window.premise_id is None for window in windows)
+        approved = frame.premises.approved(rule)
+        label = (
+            f"PASS under assumption {', '.join(approved)}" if approved else frame.rules[rule].status
+        )
+        lines.append(f"{rule}: {label}, windows: {count}")
         for window in windows if show_all else windows[:SHOWN]:
             at = window.at(frame.locations) or window.id
-            lines.append(f"  {at}: {window.cause}. {window.action}")
+            action = (
+                f"PASS under assumption {window.premise_id}" if window.premise_id else window.action
+            )
+            lines.append(f"  {at}: {window.cause}. {action}")
         if more := rest(len(windows), SHOWN, show_all):
             lines.append(f"  {more.strip()}")
     for rule, count in frame.window_counts.items():

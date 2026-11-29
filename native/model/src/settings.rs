@@ -35,6 +35,7 @@ use archkeel_facts::type_reach::Config;
 
 use crate::ownership::in_scope;
 use crate::reason::Refusal;
+use crate::window_approval::WindowApprovals;
 
 /// The largest number of standard library names that a request can carry.
 const STANDARD_LIBRARY_LIMIT: usize = 1024;
@@ -51,6 +52,7 @@ pub struct Settings {
     contract_source: Option<ContractSource>,
     roots: Option<Vec<String>>,
     door_rules: bool,
+    approvals: WindowApprovals,
     /// The declared budgets that a checked baseline compares in this run: each has a value in the file and in the run.
     compared_budgets: Vec<BudgetName>,
 }
@@ -60,6 +62,7 @@ pub struct Settings {
 struct ContractSource {
     evidence: String,
     digest: String,
+    path: String,
 }
 
 /// Who produced the reply, as the host decides it (`cli/observe.py` `observer_for`).
@@ -84,6 +87,7 @@ impl Settings {
             contract_source: None,
             roots: None,
             door_rules: false,
+            approvals: WindowApprovals::default(),
             compared_budgets: Vec::new(),
         }
     }
@@ -108,6 +112,21 @@ impl Settings {
 
     pub(crate) fn door_rules(&self) -> bool {
         self.door_rules && self.producer == Producer::Trusted
+    }
+
+    /// The checked approval input of this linked scan.
+    pub fn with_window_approvals(self, approvals: WindowApprovals) -> Self {
+        Self { approvals, ..self }
+    }
+
+    pub(crate) fn approvals(&self) -> &WindowApprovals {
+        &self.approvals
+    }
+
+    pub(crate) fn approval_contract(&self) -> Option<(&str, &str)> {
+        let source = self.contract_source.as_ref()?;
+        self.door_rules()
+            .then_some((source.path.as_str(), source.digest.as_str()))
     }
 
     /// The same settings with the scan roots of the configuration, in their order.
@@ -154,7 +173,11 @@ impl Settings {
         let (line, end) = if blank { (0, 0) } else { (1, 1) };
         let evidence = archkeel_facts::identity::evidence_id(path, line, end, 0);
         let digest = archkeel_facts::identity::sha256_hex(bytes);
-        let contract_source = Some(ContractSource { evidence, digest });
+        let contract_source = Some(ContractSource {
+            evidence,
+            digest,
+            path: path.to_owned(),
+        });
         Settings {
             contract_source,
             ..self

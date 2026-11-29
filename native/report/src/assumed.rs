@@ -21,9 +21,9 @@ use serde::Serialize;
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, schemars::JsonSchema)]
 pub(crate) struct Premise {
     /// `trojan_horse_reach`, `external_user`, or the name of a declared premise (AD-764).
-    kind: String,
+    pub(super) kind: String,
     /// The site, the item or the scope that the premise covers.
-    subject: String,
+    pub(super) subject: String,
 }
 
 /// The premises on which the PASS of the rule `id` of `model` rests.

@@ -498,7 +498,8 @@
             "native.archkeel_model.published_items",
             "native.archkeel_model.settings",
             "native.archkeel_model.symbols",
-            "native.archkeel_model.topology"
+            "native.archkeel_model.topology",
+            "native.archkeel_model.window_approval:WindowApprovals"
           ]
         },
         {
@@ -611,6 +612,7 @@
         "native.archkeel_model:UsedPremise",
         "native.archkeel_model:Verdict",
         "native.archkeel_model:Window",
+        "native.archkeel_model:WindowApprovals",
         "native.archkeel_model:boundary_reading",
         "native.archkeel_model:call_owner_violations",
         "native.archkeel_model:claims",
@@ -764,11 +766,13 @@
         "native.archkeel_model.symbol_table",
         "native.archkeel_model.symbol_values",
         "native.archkeel_model.symbols",
-        "native.archkeel_model.topology"
+        "native.archkeel_model.topology",
+        "native.archkeel_model.window_approval"
       ],
       "responsibilities": [
         "Derive what the reply and the settings give without a rule: the modules, owners, imports, edges, ranks, cycles, measures, constructs and symbols (slices S1 to S3).",
-        "Match the declared reach of each trojan horse site of the root contract to the trojan horses of the reply, add the declared imports as edges and name each declaration that does not apply (AD-664)."
+        "Match the declared reach of each trojan horse site of the root contract to the trojan horses of the reply, add the declared imports as edges and name each declaration that does not apply (AD-664).",
+        "Bind independent approval to the observed site and exact scan inputs (AD-1810)."
       ],
       "forbidden_responsibilities": [
         "Reading a rule of the contract and proving a scope.",
@@ -899,7 +903,8 @@
         "native.archkeel_model.symbols:Entity",
         "native.archkeel_model.symbols:Signature",
         "native.archkeel_model.symbols:Symbols",
-        "native.archkeel_model.symbols:module_id"
+        "native.archkeel_model.symbols:module_id",
+        "native.archkeel_model.window_approval:WindowApprovals"
       ],
       "decided_by": "architect"
     },
@@ -3176,11 +3181,13 @@
         "native.archkeel_core.check",
         "native.archkeel_core.refusal",
         "native.archkeel_core.scan",
+        "native.archkeel_core.scan_trust",
         "native.archkeel_core.system",
         "native.archkeel_core.system_topology"
       ],
       "responsibilities": [
-        "Serve the request kinds of the shell: the scan request that runs the collector in the process, the check request with its base, and the typed refusal (AD-390, AD-399, AD-406, AD-420)."
+        "Serve the request kinds of the shell: the scan request that runs the collector in the process, the check request with its base, and the typed refusal (AD-390, AD-399, AD-406, AD-420).",
+        "Read the explicit approval input of the scan (AD-1810)."
       ],
       "forbidden_responsibilities": [
         "Deciding a rule and reading a file that the scan does not own."
@@ -3200,10 +3207,11 @@
         },
         {
           "component": "model",
-          "rationale": "Derive the model of the run and ask it for each section (AD-363).",
+          "rationale": "Configure the model with the checked approval input and the scan settings (AD-363, AD-1810).",
           "through": [
             "native.archkeel_model:Producer",
-            "native.archkeel_model:Settings"
+            "native.archkeel_model:Settings",
+            "native.archkeel_model:WindowApprovals"
           ]
         },
         {

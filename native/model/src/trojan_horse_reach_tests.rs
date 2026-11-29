@@ -82,6 +82,7 @@ fn an_applied_declaration_names_its_site() {
         covered: Vec::new(),
         effect: None,
         stated: GapEffect::EveryModule,
+        approval: None,
     };
     assert_eq!(applied.site(), "D-1 (p.a:12 loader)");
 }

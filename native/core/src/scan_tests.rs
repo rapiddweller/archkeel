@@ -8,11 +8,10 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use serde_json::json;
-
-use archkeel_store::Ingested;
-
 use super::*;
+use crate::{dual_run::CODE_DIGEST, scan_trust::PRODUCER_NOT_VERIFIED};
+use archkeel_store::Ingested;
+use serde_json::json;
 
 fn answer(input: &[u8]) -> Result<Answered, crate::refusal::Error> {
     crate::scan_answer(input)
@@ -413,7 +412,8 @@ fn ours(value: &mut Value) {
 
 #[test]
 fn the_in_process_trust_needs_the_profile_the_adapter_and_the_digest_of_this_build() {
-    let trust = |profile, reply: &Ingested| in_process(profile)("shop".to_owned(), Some(reply));
+    let trust =
+        |profile, reply: &Ingested| in_process(profile, None)("shop".to_owned(), Some(reply));
     assert_eq!(
         trust("archkeel-typescript-imports", &ingested(ours)).gap,
         None
@@ -494,6 +494,7 @@ fn the_in_process_trust_refuses_a_reply_of_another_profile_with_the_adapter_of_t
         foreign.reply().facts.adapter.name,
         "archkeel-typescript-imports"
     );
-    let gap = in_process("archkeel-typescript-imports")("shop".to_owned(), Some(&foreign)).gap;
+    let gap =
+        in_process("archkeel-typescript-imports", None)("shop".to_owned(), Some(&foreign)).gap;
     assert!(gap.is_some_and(|gap| gap.starts_with(PRODUCER_NOT_VERIFIED)));
 }

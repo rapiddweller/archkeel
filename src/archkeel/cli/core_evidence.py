@@ -64,6 +64,7 @@ class Window:
     evidence: tuple[str, ...]
     file: str | None
     line: int | None
+    premise_id: str | None = None
 
     def at(self, locations: Mapping[str, Location]) -> str | None:
         """Read the observed site, with the direct file first when present."""
@@ -92,6 +93,7 @@ def _window(value: object) -> Window:
         _strings(row["evidence"], "window.evidence"),
         None if row["file"] is None else as_text(row["file"], "window.file"),
         None if row["line"] is None else as_count(row["line"], "window.line"),
+        as_text(row["premise_id"], "window.premise_id") if "premise_id" in row else None,
     )
 
 

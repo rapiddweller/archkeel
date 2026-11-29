@@ -124,7 +124,17 @@ pub(crate) fn reads_layout_only(model: &Model, rule: &Rule) -> bool {
 
 /// Each gap with an effect: with one, the scope of the whole run is not complete.
 pub(crate) fn every(model: &Model) -> Option<Scoped> {
-    scoped(model, |_| true, |_| ReadSet::ALL)
+    scoped(
+        model,
+        |id| {
+            model
+                .graph()
+                .windows()
+                .get(id)
+                .is_none_or(|window| window.premise_id.is_none())
+        },
+        |_| ReadSet::ALL,
+    )
 }
 
 fn scoped(

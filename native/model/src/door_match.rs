@@ -8,6 +8,8 @@
 
 use archkeel_contract::TrojanHorseReach as Declaration;
 use archkeel_facts::data::{GapEffect, TrojanHorseForm};
+use archkeel_facts::envelope::Facts;
+use archkeel_facts::ids::ModuleName;
 use archkeel_facts::vocab::SiteNamespace;
 
 use crate::coverage::data_of;
@@ -113,6 +115,31 @@ pub(crate) fn sites_of<'a, 'f>(
     } else {
         anchored
     }
+}
+
+pub(crate) fn unique_anchor(
+    horses: &[TrojanHorse<'_>],
+    declaration: &Declaration,
+    form: TrojanHorseForm,
+) -> bool {
+    horses
+        .iter()
+        .filter(|horse| same_site(horse, declaration, Some(form)) && anchor_is(horse, declaration))
+        .take(2)
+        .count()
+        == 1
+}
+
+/// The modules whose writes contradict the user-code premise.
+pub(crate) fn import_state(facts: &Facts) -> std::collections::HashSet<&str> {
+    facts
+        .coverage
+        .gaps
+        .iter()
+        .map(|gap| data_of(&gap.data))
+        .filter(|data| data.import_system)
+        .filter_map(|data| data.module.as_ref().map(ModuleName::as_str))
+        .collect()
 }
 
 /// The sites of the module with the name or the form of the declaration, as `line L scope S

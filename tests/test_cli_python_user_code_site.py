@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import subprocess
+from hashlib import sha256
 from pathlib import Path
 from typing import Any
 
@@ -21,7 +22,11 @@ from core_support import runtime_statuses
 from test_cli_core_only_scan import command
 from test_cli_native_python_imports import project, rows, verdict
 from test_cli_python_gap_effects import FILES, ON_FILES, RULES
-from test_cli_python_trojan_horse_reach import GIT, assert_doors_pass_with_open_windows
+from test_cli_python_trojan_horse_reach import (
+    GIT,
+    assert_doors_pass_with_open_windows,
+    with_statement,
+)
 
 PREMISE = {
     "id": "P-USER",
@@ -60,6 +65,117 @@ def scanned(binary: Path, root: Path, source: str, *, line: int = 2) -> dict[str
 
 def site(namespace: str) -> str:
     return f"def run(text, scope):\n    return eval(text{namespace})\n"
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        "approved",
+        "missing",
+        "self",
+        "stale",
+        "widened",
+        "duplicate",
+        "duplicate-entry",
+        "contradicted",
+        "open",
+        "pin",
+        "kind",
+    ],
+)
+def test_only_exact_independent_approval_closes_a_window(
+    release_core: Path, tmp_path: Path, case: str
+) -> None:
+    path = "src/app/service/model.py"
+    source = site(", {}")
+    files = {path: source}
+    if case == "open":
+        files[path] += "\ndef load(name):\n    return __import__(name)\n"
+    other_path = "src/app/service/other.py"
+    if case == "contradicted":
+        files[other_path] = source
+    compile(files[path], path, "exec")
+    anchor = RECORD | {"user_code": False, "loads": [], "scope": "run"}
+    found = with_statement(release_core, tmp_path / "anchor", files, anchor, version="3.23.0")
+    entry = RECORD | {"scope": found["scope"], "statement": found["statement"]}
+    entries = [entry]
+    if case == "contradicted":
+        entries.append(entry | {"id": "U-OTHER", "module": "app.service.other"})
+    root = tmp_path / "project"
+    stated(root, files, entries, [PREMISE])
+    waiting = verdict(release_core, root)
+    acceptance = "WINDOWS-ACCEPTED"
+    [candidate] = [
+        w
+        for w in waiting["frame"]["windows"][acceptance]
+        if w.get("approval", {}).get("path") == path
+    ]
+    assert candidate["action"].startswith("Entry not approved")
+    assert waiting["exit_code"] == 2
+    approval = {"site": candidate["approval"], "pr": 1, "author": 1, "reviewer": 2}
+    if case == "self":
+        approval["reviewer"] = approval["author"]
+    if case == "stale":
+        approval["site"] = approval["site"] | {"entry_digest": "0" * 64}
+    if case == "kind":
+        approval["site"] = approval["site"] | {"kind": "exec"}
+    if case in {"widened", "duplicate-entry"}:
+        contract_path = root / "architecture-contract.json"
+        contract = json.loads(contract_path.read_text())
+        changed = contract["declarations"]["trojan_horse_reach"]
+        if case == "widened":
+            del changed[0]["scope"]
+        else:
+            changed.append(entry | {"id": "U-REPEATED"})
+        contract_path.write_text(json.dumps(contract))
+        commit(root)
+    if case == "contradicted":
+        source = "import sys\nsys.modules['unrelated'] = sys\n" + source
+        (root / path).write_text(source)
+        commit(root)
+        current = verdict(release_core, root)["frame"]["windows"][acceptance]
+        [other] = [w["approval"] for w in current if "approval" in w]
+        assert other["path"] == other_path
+        approval["site"] = approval["site"] | {
+            "commit": other["commit"],
+            "source_digest": other["source_digest"],
+        }
+    approvals = tmp_path / "approvals.json"
+    records = [approval, approval] if case == "duplicate" else [approval]
+    data = json.dumps({"approvals": records}).encode()
+    approvals.write_bytes(data)
+    digest = "0" * 64 if case == "pin" else sha256(data).hexdigest()
+    args = ("--window-approvals", str(approvals), "--window-approvals-sha256", digest)
+    result = verdict(release_core, root, "validate", *(args if case != "missing" else ()))
+    frame = result["frame"]
+    closed = {w["premise_id"] for w in frame["windows"][acceptance] if "premise_id" in w}
+    if case in {"approved", "open"}:
+        assert closed == {entry["id"]}, frame["windows"]
+        assert frame["premises"]["CLIENT-NO-SECRET"] == [
+            {"kind": "approved_window", "subject": entry["id"]}
+        ]
+    else:
+        assert not closed
+    if case == "approved":
+        assert rows(result)[acceptance] == "PASS"
+        assert (result["status"], result["exit_code"]) == ("PASS", 0)
+        assert frame["premises"][acceptance] == frame["premises"]["CLIENT-NO-SECRET"]
+        text = command(release_core, root, "--text", *args).stdout
+        assert "WINDOWS-ACCEPTED: PASS under assumption U-EVAL" in text
+        assert "CLIENT-NO-SECRET: PASS under assumption U-EVAL" in text
+    else:
+        assert rows(result)[acceptance] == "UNKNOWN"
+        assert (result["status"], result["exit_code"]) == ("UNKNOWN", 2)
+    if case == "contradicted":
+        assert any("import system" in gap["reason"] for gap in result["gaps"])
+    if case == "widened":
+        assert not any("approval" in window for window in frame["windows"][acceptance])
+    if case == "duplicate-entry":
+        assert any(gap["kind"] == "trojan_horse_reach.repeated" for gap in result["gaps"])
+
+
+def commit(root: Path) -> None:
+    subprocess.run(["git", "-C", str(root), "commit", "-qam", "change input"], check=True, env=GIT)
 
 
 @pytest.mark.parametrize("namespace", [", {}", ", scope"])
