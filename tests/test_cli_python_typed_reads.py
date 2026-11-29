@@ -267,3 +267,16 @@ def test_a_repository_importlib_withholds_the_typed_reads(
         {"src/app/service.py": service, "src/importlib.py": "resources = None\n"},
     )
     assert found["FORBID"] != "FAIL", found
+
+
+def test_a_literal_loader_that_returns_the_module_keeps_the_statement_gap(
+    release_core: Path, tmp_path: Path
+) -> None:
+    service = SERVICE + src(
+        "from importlib.resources import files",
+        "",
+        "def h(name):",
+        "    return __import__('app.service').service.files(name)",
+    )
+    found = check(release_core, tmp_path, "", {"src/app/service.py": service})
+    assert found["FORBID"] == "UNKNOWN", found

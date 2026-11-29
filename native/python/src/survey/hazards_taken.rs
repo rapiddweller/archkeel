@@ -218,8 +218,12 @@ fn taken(
     }
     let from_import = all.iter().any(|data| {
         let symbol = data.symbol.as_deref();
+        // A record with no binding is a literal loader call (`__import__("a.b")`): it returns the
+        // module or a package above it, and an attribute of the result can be the name.
+        let loader = data.binding.is_none() && symbol.is_none();
         (symbol == Some(binding) && data.target_module.as_str() == home)
             || (symbol == Some("*") && reach.contains(data.target_module.as_str()))
+            || (loader && origin_above(data.target_module.as_str(), home))
     });
     // The module itself counts: it can import itself (`from . import home as s`) and read `s.name`.
     from_import
