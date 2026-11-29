@@ -150,18 +150,40 @@ impl Scan<'_> {
             return false;
         };
         match bound.kind(name) {
-            Some(Kind::Callable) => bound.bare_class(name).is_some_and(|decorators| {
+            Some(Kind::Callable) => bound.based_class(name).is_some_and(|(bases, decorators)| {
                 decorators.iter().all(|decorator| {
                     decorator
                         .as_deref()
                         .is_some_and(|d| self.dataclass(module, d))
-                })
+                }) && bases
+                    .iter()
+                    .all(|base| self.plain_base(module, base, depth + 1))
             }),
             Some(Kind::Import) => match self.imports.get(&(module, name)).map(Vec::as_slice) {
                 Some([(target, Some(symbol))]) if self.stdlib_value(target, symbol) => true,
                 Some([(target, Some(symbol))]) => self.constructs(target, symbol, depth + 1),
                 _ => false,
             },
+            _ => false,
+        }
+    }
+
+    /// True when the base `name` of a class of `module` adds no constructor: `object`, an import
+    /// from outside the scan (the stated premise of AD-530), or a class of the scan that
+    /// `constructs` itself (#2240).
+    fn plain_base(&self, module: &str, name: &str, depth: usize) -> bool {
+        let Some(bound) = self.bounds.get(module) else {
+            return false;
+        };
+        if bound.unbound(name) {
+            return name == "object";
+        }
+        match bound.kind(name) {
+            Some(Kind::Import) => match self.imports.get(&(module, name)).map(Vec::as_slice) {
+                Some([(target, _)]) if !self.modules.contains(target) => true,
+                _ => self.constructs(module, name, depth),
+            },
+            Some(Kind::Callable) => self.constructs(module, name, depth),
             _ => false,
         }
     }

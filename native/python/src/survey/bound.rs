@@ -35,6 +35,8 @@ struct Site {
     plain: bool,
     start: TextSize,
     kind: Kind,
+    /// The statement is a `def` that carries a decorator named `overload` (#2240).
+    overload: bool,
 }
 
 /// The module-scope binders of one module body.
@@ -66,8 +68,8 @@ pub(super) struct Bound {
 
 /// What a `class` statement of the module scope says about the call of its name.
 struct Class {
-    /// No base class and no keyword: the metaclass is `type`.
-    bare: bool,
+    /// The plain name of each base, when no base is another form and no keyword is given (#2240).
+    bases: Option<Vec<String>>,
     /// The class body binds `__new__`, which may return any object.
     new: bool,
     /// The plain name of each decorator, or `None` for any other decorator form.
@@ -106,6 +108,17 @@ impl Bound {
             .filter(|_| !self.opaque && !self.globals.contains(name))?;
         match sites.as_slice() {
             [only] if only.plain => Some(only.kind),
+            // `@overload` signatures followed by the one real `def`: the last statement binds the
+            // name, and an `overload` that returns anything is overwritten by it (#2240).
+            [signatures @ .., last]
+                if !signatures.is_empty()
+                    && signatures.iter().all(|site| site.overload && site.plain)
+                    && last.plain
+                    && !last.overload
+                    && last.kind == Kind::Callable =>
+            {
+                Some(Kind::Callable)
+            }
             _ => None,
         }
     }
@@ -117,12 +130,13 @@ impl Bound {
             .flatten()
     }
 
-    /// The decorator names of the class that `name` is, when a call of it makes an instance of
-    /// it: no base, no keyword, no `__new__`. A decorator that is not a plain name is `None`.
-    pub(super) fn bare_class(&self, name: &str) -> Option<&[Option<String>]> {
+    /// The plain base names and the decorator names of the class that `name` is, when it has no
+    /// keyword (no metaclass) and no `__new__` (#2240). A base of another form gives `None`.
+    pub(super) fn based_class(&self, name: &str) -> Option<(&[String], &[Option<String>])> {
         let class = self.classes.get(name)?;
-        (self.kind(name) == Some(Kind::Callable) && class.bare && !class.new)
-            .then_some(class.decorators.as_slice())
+        let bases = class.bases.as_deref()?;
+        (self.kind(name) == Some(Kind::Callable) && !class.new)
+            .then_some((bases, class.decorators.as_slice()))
     }
 
     /// What the value of the sole plain binder of `name` reads, when that binder is `Derived`.
@@ -176,6 +190,8 @@ pub(super) fn plain_from(node: &StmtImportFrom) -> impl Iterator<Item = (&str, T
 
 #[derive(Default)]
 struct Walk {
+    /// The next `site` call is the `def` of an `@overload` signature.
+    overload: bool,
     bound: Bound,
     /// The depth of function and class definitions: only depth 0 binds a module name.
     scope: usize,
@@ -195,7 +211,13 @@ impl Walk {
                 self.bound.getattr = true;
             }
             let plain = plain && self.depth == 0;
-            let site = Site { plain, start, kind };
+            let overload = std::mem::take(&mut self.overload);
+            let site = Site {
+                plain,
+                start,
+                kind,
+                overload,
+            };
             self.bound
                 .sites
                 .entry(name.to_owned())
@@ -227,10 +249,17 @@ impl Walk {
         if self.scope != 0 {
             return;
         }
-        let bare = node
+        let bases = node
             .arguments
             .as_ref()
-            .is_none_or(|arguments| arguments.args.is_empty() && arguments.keywords.is_empty());
+            .map_or(Some(Vec::new()), |arguments| {
+                let names: Option<Vec<String>> = arguments
+                    .args
+                    .iter()
+                    .map(|base| plain_name(base).map(str::to_owned))
+                    .collect();
+                names.filter(|_| arguments.keywords.is_empty())
+            });
         let mut news = NewWatch(false);
         news.visit_body(&node.body);
         let decorators = node
@@ -243,7 +272,7 @@ impl Walk {
             .map(|name| name.map(str::to_owned))
             .collect();
         let class = Class {
-            bare,
+            bases,
             new: news.0,
             decorators,
         };
@@ -300,7 +329,12 @@ impl<'a> Visitor<'a> for Walk {
         let start = stmt.range().start();
         match stmt {
             Stmt::FunctionDef(node) => {
+                self.overload = node
+                    .decorator_list
+                    .iter()
+                    .any(|item| plain_name(&item.expression) == Some("overload"));
                 self.definition(node.name.as_str(), start);
+                self.overload = false;
                 // The decorators, the defaults, the annotations run in the enclosing scope.
                 node.decorator_list
                     .iter()
