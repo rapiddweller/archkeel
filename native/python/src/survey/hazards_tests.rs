@@ -29,6 +29,18 @@ fn has(source: &str, kind: &str) -> bool {
 }
 
 #[test]
+fn local_variable_annotations_are_not_evaluated_but_values_are() {
+    assert!(!has("def f():\n    x: eval('code') = 1\n", DYNAMIC));
+    assert!(has("def f():\n    x: int = eval('code')\n", DYNAMIC));
+    assert!(has("def f(x):\n    x[eval('code')]: int = 1\n", DYNAMIC));
+    assert!(has("x: eval('code') = 1\n", DYNAMIC));
+    assert!(has(
+        "def f():\n    class C:\n        x: eval('code') = 1\n",
+        DYNAMIC
+    ));
+}
+
+#[test]
 fn runtime_attribute_loads_keep_their_extra_gap() {
     for (source, import) in [
         (

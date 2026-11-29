@@ -305,7 +305,7 @@ fn a_code_type_in_an_annotation_keeps_the_site() {
         "def f():\n    x: list[CodeType] = []\n    y: tuple[CodeType, int]\n",
     ] {
         let source = format!("{import}{body}");
-        assert!(clear_count(&source, "types.CodeType") >= 2, "{source}");
+        assert_eq!(clear_count(&source, "types.CodeType"), 1, "{source}");
     }
     // Each other annotation is stored in `__annotations__`, where code can read the class back
     // and call it (`H.__annotations__['code'](...)`): it keeps its site.
@@ -334,10 +334,10 @@ fn a_code_type_in_an_annotation_keeps_the_site() {
     for source in [
         "import types\ndef f():\n    c: types.CodeType\n    d: types.FunctionType = None\n",
         "import types as t\ndef f():\n    c: t.CodeType | None = None\n",
-        "import types\nok = isinstance(x, types.CodeType)\n",
     ] {
-        assert!(!clear_details(source).is_empty(), "{source}");
+        assert!(clear_details(source).is_empty(), "{source}");
     }
+    assert!(!clear_details("import types\nok = isinstance(x, types.CodeType)\n").is_empty());
     for source in [
         "import types\ndef f(c: types.CodeType): ...\n",
         "import types\nx: types.FunctionType = None\n",

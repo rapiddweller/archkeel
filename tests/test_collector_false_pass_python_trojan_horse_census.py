@@ -252,7 +252,7 @@ def test_a_name_that_still_reaches_an_import_is_never_pass(
     assert verdict in {"FAIL", "UNKNOWN"}, name
 
 
-# Each control does the same harmless thing, imports nothing and loses the gap of its form.
+# Each control imports nothing in this run. Runtime reads still leave windows.
 S2_CLEAR = {
     "sys.modules": (
         "import sys\nok = 'numpy' in sys.modules\nmissing = 'pandas' not in sys.modules\n"
@@ -277,17 +277,33 @@ S2_CLEAR = {
 }
 
 
-@pytest.mark.parametrize("detail", sorted(S2_CLEAR))
-def test_a_proven_inert_form_loses_its_gap(
-    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch, detail: str
+@pytest.mark.parametrize(
+    ("detail", "expected"),
+    [
+        ("sys.modules", ("sys.modules", 2)),
+        ("globals", ("globals", 2)),
+        ("__spec__", ("__spec__", 3)),
+        ("types.CodeType attribute", ("types.CodeType", 4)),
+    ],
+)
+def test_a_runtime_read_keeps_its_gap(
+    tmp_path: Path,
+    release_core: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    detail: str,
+    expected: tuple[str, int],
 ) -> None:
     verdict, gaps = _dependency(tmp_path, release_core, monkeypatch, S2_CLEAR[detail], False)
-    first = S2_CLEAR[detail].splitlines()
-    detail = detail.split(" ")[0]
+    assert verdict == "UNKNOWN", gaps
+    assert expected in gaps
 
-    # `from types import CodeType` and `import pkgutil` keep their own gap (AD-574).
-    assert not {line for found, line in gaps if found == detail and first[line - 1][:4] != "from"}
-    if detail in {"sys.modules", "globals", "types.CodeType"} and "import types" in first[0]:
-        assert verdict == "PASS", gaps
-    if detail in {"sys.modules", "globals"}:
-        assert verdict == "PASS", gaps
+
+def test_a_local_annotation_is_not_a_runtime_read(
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    verdict, gaps = _dependency(
+        tmp_path, release_core, monkeypatch, S2_CLEAR["types.CodeType"], False
+    )
+    assert verdict == "UNKNOWN", gaps
+    assert ("types.CodeType", 1) in gaps
+    assert not any(found == "types.CodeType" and line > 1 for found, line in gaps)

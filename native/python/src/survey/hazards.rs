@@ -438,6 +438,13 @@ impl<'r> Walk<'r> {
             self.class_body = previous;
             return;
         }
+        if let Stmt::AnnAssign(node) = stmt {
+            if !self.class_body && !self.locals.is_empty() {
+                self.visit_expr(&node.target);
+                node.value.iter().for_each(|value| self.visit_expr(value));
+                return;
+            }
+        }
         visitor::walk_stmt(self, stmt);
         self.class_body = previous;
     }
