@@ -754,11 +754,13 @@
         "Match the declared reach of each trojan horse site of the root contract to the trojan horses of the reply, add the declared imports as edges and name each declaration that does not apply (AD-664)."
       ],
       "forbidden_responsibilities": [
-        "Reading a rule of the contract and proving a scope."
+        "Reading a rule of the contract and proving a scope.",
+        "Admitting a symbol candidate as a proven fact: only model-admit does that (AD-1720)."
       ],
       "provenance": [
         "docs/architecture/decisions/ad-588-the-self-contract-states-layers-parts-and-crossings.md",
-        "docs/architecture/decisions/ad-363-a-pass-needs-a-scope-proof-that-only-the-model-can-make.md"
+        "docs/architecture/decisions/ad-363-a-pass-needs-a-scope-proof-that-only-the-model-can-make.md",
+        "docs/architecture/decisions/ad-1720-the-self-contract-states-the-evidence-first-target.md"
       ],
       "requires": [
         {
@@ -1099,7 +1101,8 @@
       ],
       "provenance": [
         "docs/architecture/decisions/ad-588-the-self-contract-states-layers-parts-and-crossings.md",
-        "docs/architecture/decisions/ad-363-a-pass-needs-a-scope-proof-that-only-the-model-can-make.md"
+        "docs/architecture/decisions/ad-363-a-pass-needs-a-scope-proof-that-only-the-model-can-make.md",
+        "docs/architecture/decisions/ad-1720-the-self-contract-states-the-evidence-first-target.md"
       ],
       "requires": [
         {
@@ -1176,6 +1179,16 @@
           "through": [
             "native.archkeel_model.model"
           ]
+        },
+        {
+          "component": "model-admit",
+          "rationale": "Use a symbol of the reply only after model-admit proves it for this use (AD-1720).",
+          "through": [
+            "native.archkeel_model.admit:admit_scalar",
+            "native.archkeel_model.admit:Admission",
+            "native.archkeel_model.admit:CertifiedScalar",
+            "native.archkeel_model.admit:Blocker"
+          ]
         }
       ],
       "public": [
@@ -1216,6 +1229,57 @@
         "native.archkeel_model.published:receipt",
         "native.archkeel_model.published:stated_users",
         "native.archkeel_model.published:unused"
+      ],
+      "decided_by": "architect"
+    },
+    {
+      "id": "COMP-NATIVE-MODEL-ADMIT",
+      "label": "model-admit",
+      "role": "component",
+      "layer": "model",
+      "packages": [
+        "native.archkeel_model.admit"
+      ],
+      "responsibilities": [
+        "Admit one fact of the reply for one use only through a closed, positive proof form. An operation that no proof form bounds keeps a wide effect. A failed proof gives a typed blocker with its site, cause and remedy (AD-1720)."
+      ],
+      "forbidden_responsibilities": [
+        "Writing a violation, making a PASS, reading a rule of the contract, and admitting a fact because no hazard was found."
+      ],
+      "provenance": [
+        "docs/architecture/decisions/ad-1720-the-self-contract-states-the-evidence-first-target.md"
+      ],
+      "requires": [
+        {
+          "component": "facts",
+          "rationale": "Read the candidates, bindings, routes and blockers that the reply states.",
+          "through": [
+            "native.archkeel_facts.data",
+            "native.archkeel_facts.envelope"
+          ]
+        },
+        {
+          "component": "model-terms",
+          "rationale": "Name the cause of a blocker.",
+          "through": [
+            "native.archkeel_model.causes"
+          ]
+        },
+        {
+          "component": "model-graph",
+          "rationale": "Read the import routes and the effects that remain after the declarations apply.",
+          "through": [
+            "native.archkeel_model.boundary_facts",
+            "native.archkeel_model.door_reach",
+            "native.archkeel_model.graph"
+          ]
+        }
+      ],
+      "public": [
+        "native.archkeel_model.admit:admit_scalar",
+        "native.archkeel_model.admit:Admission",
+        "native.archkeel_model.admit:CertifiedScalar",
+        "native.archkeel_model.admit:Blocker"
       ],
       "decided_by": "architect"
     },
@@ -6200,13 +6264,16 @@
         "native.archkeel_python_collector.survey"
       ],
       "responsibilities": [
-        "The import survey of a Python scan as the Python collector writes it: the parsed modules, their static imports, their file facts with the stable bindings, and the evidence of both (AD-334), and the symbol declarations that a module binds once (AD-518)."
+        "The import survey of a Python scan as the Python collector writes it: the parsed modules, their static imports, their file facts with the stable bindings, and the evidence of both (AD-334), and the symbol declarations that a module binds once (AD-518).",
+        "Write each observed definition, binding and import as evidence, also in a module with a hazard, and name each blocker that stops a proof with its site (AD-1720)."
       ],
       "forbidden_responsibilities": [
-        "Finding the selected files and naming modules."
+        "Finding the selected files and naming modules.",
+        "Withholding an observed definition, binding or import to express doubt, and using an empty hazard list as evidence that a fact holds (AD-1720)."
       ],
       "provenance": [
-        "docs/architecture/decisions/ad-334-the-native-python-collector-reads-the-interpreter-from-the-request.md"
+        "docs/architecture/decisions/ad-334-the-native-python-collector-reads-the-interpreter-from-the-request.md",
+        "docs/architecture/decisions/ad-1720-the-self-contract-states-the-evidence-first-target.md"
       ],
       "requires": [
         {
