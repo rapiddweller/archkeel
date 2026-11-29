@@ -152,7 +152,11 @@ def test_a_symbol_public_interface_releases_no_actual_gap(built: Path) -> None:
         contract["rules"] = [r for r in contract["rules"] if r["id"] in kept]
         path.write_text(json.dumps(contract))
         before = scan(built, root)
-        assert before["rules"] == {"DOMAIN-NO-DATA": "PASS", "REQUIRES": "PASS"}, before
+        assert before["rules"] == {
+            "DOMAIN-NO-DATA": "PASS",
+            "REQUIRES": "PASS",
+            "FIXED-RUNTIME-LOAD": "PASS",
+        }, before
         assert before["status"] == "PASS", before
         source = root / "src/domain/order.ts"
         source.write_text(source.read_text() + '\nimport(globalThis["forbiddenModule"]);\n')

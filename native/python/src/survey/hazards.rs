@@ -13,13 +13,13 @@ use std::mem::take;
 
 use ruff_python_ast::visitor::{self, Visitor};
 use ruff_python_ast::{Expr, ExprContext, ModModule, Stmt};
-use ruff_text_size::{Ranged, TextRange};
+use ruff_text_size::{Ranged, TextRange, TextSize};
 
 use crate::parse::Unread;
 
 use super::binders::Binders;
 use super::bound::Bound;
-use super::literal::Proof;
+use super::literal::{Loader, Proof};
 use super::syspath;
 
 use super::hazards_names::{
@@ -73,14 +73,21 @@ pub(super) fn sites(
     reexports: &Reexports,
 ) -> Vec<Site> {
     let bound = bindings(tree);
+    let module_bindings = Bound::of(&tree.body);
     let mut walk = Walk {
         found: Vec::new(),
         bound,
-        uncertain_code: Bound::of(&tree.body).opaque || reflect::deleted_code(tree),
+        uncertain_code: module_bindings.opaque || reflect::deleted_code(tree),
         class_body: false,
         proof,
         locals: Vec::new(),
-        getattr_bound: !Bound::of(&tree.body).unbound("getattr"),
+        getattr_bound: !module_bindings.unbound("getattr"),
+        rebound_loaders: Loader::ALL.map(|loader| {
+            (
+                loader,
+                module_bindings.local_callable_end(&tree.body, loader.member()),
+            )
+        }),
         scope: Vec::new(),
         calls: Vec::new(),
         stmts: Vec::new(),
@@ -113,6 +120,7 @@ struct Walk<'r> {
     // Class namespaces are skipped by nested function and comprehension lookups.
     locals: Vec<(HashSet<String>, HashSet<String>, bool)>,
     getattr_bound: bool,
+    rebound_loaders: [(Loader, Option<TextSize>); Loader::ALL.len()],
     /// The names of the classes and functions that hold the walk, outermost first.
     scope: Vec<String>,
     /// The ranges of the calls that hold the walk, outermost first (AD-1480).
@@ -205,18 +213,32 @@ impl Walk<'_> {
     fn literal_getattr(&mut self, call: &ruff_python_ast::ExprCall) -> bool {
         let args = &call.arguments.args;
         let named = matches!(&*call.func, Expr::Name(f) if f.id.as_str() == "getattr");
-        let (Some(Expr::Name(root)), Some(Expr::StringLiteral(attr))) = (args.first(), args.get(1))
-        else {
+        let (Some(Expr::Name(root)), Some(attribute)) = (args.first(), args.get(1)) else {
             return false;
         };
-        let literal = !TROJAN_HORSE_STRINGS.contains(&attr.value.to_str())
-            && !comprehension::reflective(attr.value.to_str());
-        let plain = named && literal && (2..=3).contains(&args.len());
-        if !plain
+        if !named
+            || !(2..=3).contains(&args.len())
             || !call.arguments.keywords.is_empty()
             || self.local("getattr")
             || self.getattr_bound
             || self.bound.contains_key("getattr")
+        {
+            return false;
+        }
+        let loader = Loader::ALL
+            .into_iter()
+            .find(|loader| self.loader_module(root.id.as_str(), *loader));
+        let Expr::StringLiteral(attr) = attribute else {
+            if let Some(loader) = loader {
+                let qualified = format!("{}.{}", loader.module(), loader.member());
+                self.push(DYNAMIC, &qualified, call);
+            }
+            return false;
+        };
+        let attribute = attr.value.to_str();
+        let named_loader = loader.is_some_and(|loader| attribute == loader.member());
+        if !named_loader
+            && (TROJAN_HORSE_STRINGS.contains(&attribute) || comprehension::reflective(attribute))
         {
             return false;
         }
@@ -231,12 +253,32 @@ impl Walk<'_> {
         true
     }
 
+    fn loader_module(&self, name: &str, loader: Loader) -> bool {
+        !self.local(name)
+            && self.origins(name).iter().any(|origin| {
+                origin == loader.module()
+                    || (loader == Loader::DunderImport && origin == "__builtins__")
+            })
+    }
+
+    fn loader_attribute_without_origin(&self, base: &Expr, attribute: &str) -> bool {
+        Loader::ALL.into_iter().any(|loader| {
+            attribute == loader.member()
+                && !matches!(base, Expr::Name(root) if self.loader_module(root.id.as_str(), loader))
+        })
+    }
+
     /// A plain name that is not the base of an attribute.
     fn name(&mut self, id: &str, expr: &Expr) {
         if self.local(id) {
             return;
         }
         if BUILTIN_TROJAN_HORSES.contains(&id) || IMPORT_FUNCTIONS.contains(&id) {
+            if self.rebound_loaders.iter().any(|(loader, end)| {
+                id == loader.member() && end.is_some_and(|end| expr.range().start() >= end)
+            }) {
+                return self.push_text(DYNAMIC, id, expr);
+            }
             return self.push(DYNAMIC, id, expr);
         }
         for origin in self.origins(id) {
@@ -329,7 +371,10 @@ impl Walk<'_> {
                 DYNAMIC
             };
             if *name != "__path__" || store {
-                return self.push(kind, name, expr);
+                let form = (!self.loader_attribute_without_origin(base, name))
+                    .then(|| trojan_horse::form(kind, name))
+                    .flatten();
+                return self.add(kind, name, expr, form);
             }
         }
         if attributes.contains(&"code") && reflect::module(base, &self.bound) {
@@ -520,4 +565,4 @@ mod tests;
 mod inert_tests;
 
 /// Proven imports and hazards, each keyed by its module index.
-pub(super) type Split = (Vec<(usize, TextRange, String)>, Vec<(usize, Site)>);
+pub(super) type Split = (Vec<(usize, super::lazy_cover::Load)>, Vec<(usize, Site)>);

@@ -1,8 +1,9 @@
 # Python dynamic dependency evidence
 
 Existing dependency rules consume proven literal `importlib.import_module` and
-builtin `__import__` calls. Import aliases, keyword `name`, and relative importlib
-names with a literal `package` are supported. Python code is parsed, never imported.
+builtin `__import__` calls. [AD-1770](decisions/ad-1770-proven-fixed-runtime-loads-fail-every-contract-scan.md)
+lists the native loader forms and the evidence that they need. The collector parses
+the source without running it.
 The call site and source evidence back each added import fact.
 Call IDs distinguish nested calls even when their source evidence spans coincide.
 The native collector withholds the direct `importlib.import_module` edge when it
@@ -32,7 +33,10 @@ unproved relative builtin levels remain UNKNOWN.
 Affected forbidden-dependency, requires, interface, sibling, external and cycle
 rules lose their complete evaluator receipt. Existing source selectors, exact
 allowances and applicable type-checking exclusions still apply. A witnessed
-violation remains FAIL beside this uncertainty. No dynamic-import ban is added.
+violation remains FAIL beside this uncertainty. The mandatory `FIXED-RUNTIME-LOAD`
+rule fails a proven fixed target and keeps the dependency evidence. An unresolved
+loader site holds this rule UNKNOWN. A reach declaration bounds dependencies; it
+does not prove how a call gets its target.
 
 This does not certify runtime execution, arbitrary Python reflection, function
 assignment alias calls or public value binding. Non-Python profiles retain their

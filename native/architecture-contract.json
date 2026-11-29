@@ -374,6 +374,7 @@
         "native.archkeel_contract:ForbiddenCallArgument",
         "native.archkeel_contract:ForbiddenConstruct",
         "native.archkeel_contract:ForbiddenDependency",
+        "native.archkeel_contract.fixed_runtime_load",
         "native.archkeel_contract:InterfaceBoundary",
         "native.archkeel_contract:LayerOrder",
         "native.archkeel_contract:Lifecycle",
@@ -566,6 +567,7 @@
         "native.archkeel_model:Decision",
         "native.archkeel_model:Edge",
         "native.archkeel_model:ExactCall",
+        "native.archkeel_model:FixedRuntimeLoad",
         "native.archkeel_model:Graph",
         "native.archkeel_model:Hygiene",
         "native.archkeel_model:Import",
@@ -867,6 +869,7 @@
         "native.archkeel_model.graph:CallInventory",
         "native.archkeel_model.graph:ExactCall",
         "native.archkeel_model.graph:Graph",
+        "native.archkeel_model.imports:FixedRuntimeLoad",
         "native.archkeel_model.imports:Import",
         "native.archkeel_model.imports:Resolved",
         "native.archkeel_model.measures:Measures",
@@ -1282,6 +1285,7 @@
             "native.archkeel_contract:assumption_words",
             "native.archkeel_contract:declared_premises",
             "native.archkeel_contract:head_of",
+            "native.archkeel_contract.fixed_runtime_load",
             "native.archkeel_contract:kind_of",
             "native.archkeel_contract:premise_word"
           ]
@@ -1316,6 +1320,7 @@
             "native.archkeel_model.boundary_facts:BoundaryFacts",
             "native.archkeel_model.door_reach",
             "native.archkeel_model.graph",
+            "native.archkeel_model.imports:FixedRuntimeLoad",
             "native.archkeel_model.modules",
             "native.archkeel_model.ownership",
             "native.archkeel_model.published_items",
@@ -2263,6 +2268,7 @@
             "native.archkeel_model:Cause",
             "native.archkeel_model:CoverageGap",
             "native.archkeel_model:Decision",
+            "native.archkeel_model:FixedRuntimeLoad",
             "native.archkeel_model:Incomplete",
             "native.archkeel_model:InterfaceGap",
             "native.archkeel_model:InterfaceHold",
@@ -2303,8 +2309,9 @@
         },
         {
           "component": "contract",
-          "rationale": "Write the contract word of each rule kind with an exhaustive match (AD-381).",
+          "rationale": "Write rule kinds and the typed identity of the mandatory runtime load rule (AD-1770).",
           "through": [
+            "native.archkeel_contract.fixed_runtime_load",
             "native.archkeel_contract:Rule",
             "native.archkeel_contract:head_of"
           ]
@@ -2762,7 +2769,7 @@
         },
         {
           "component": "contract",
-          "rationale": "Parse the contract bytes that the shell sends (AD-359).",
+          "rationale": "Read the budgets of the contract.",
           "through": [
             "native.archkeel_contract.policy",
             "native.archkeel_contract:BudgetName",
@@ -3006,8 +3013,9 @@
         },
         {
           "component": "contract",
-          "rationale": "Parse the contract bytes that the shell sends (AD-359).",
+          "rationale": "Name the kinds and the typed identity of the mandatory rule in the scan frame (AD-1770).",
           "through": [
+            "native.archkeel_contract.fixed_runtime_load",
             "native.archkeel_contract:RuleKind"
           ]
         },
@@ -3191,8 +3199,9 @@
         },
         {
           "component": "contract",
-          "rationale": "Parse the contract bytes that the shell sends (AD-359).",
+          "rationale": "Read the scan policy and qualify the reserved rule ID before evaluation (AD-1770).",
           "through": [
+            "native.archkeel_contract.fixed_runtime_load",
             "native.archkeel_contract.policy"
           ]
         },

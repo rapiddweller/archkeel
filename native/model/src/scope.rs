@@ -53,6 +53,7 @@
 
 use std::marker::PhantomData;
 
+use archkeel_contract::fixed_runtime_load::FixedRuntimeLoadRule;
 use archkeel_contract::{head_of, Rule};
 
 use crate::causes::{Cause, Held};
@@ -84,6 +85,33 @@ impl Model {
             model: self,
             _brand: PhantomData,
         })
+    }
+    /// Decide the fixed runtime load rule and return the observed calls that fail it.
+    pub fn fixed_runtime_load(
+        &self,
+        rule: &FixedRuntimeLoadRule,
+    ) -> (Decision, &[crate::imports::FixedRuntimeLoad]) {
+        let loads = self.graph().fixed_runtime_loads();
+        if !loads.is_empty() {
+            return (Decision::fail(), loads);
+        }
+        if let Some(held) = crate::gap_class::Scoped::of(
+            self.graph().observed().runtime_load_gaps.clone(),
+            vec![crate::gap_class::Doubt::RuntimeLoad],
+        ) {
+            return (Decision::unknown(Cause::ScopedGaps(held).into()), loads);
+        }
+        let decision = match self.layout_state() {
+            crate::proof::State::Complete => self.scope(|scope| {
+                scope.pass(ScopeComplete {
+                    brand: PhantomData,
+                    rule: rule.id(),
+                })
+            }),
+            crate::proof::State::Incomplete(reason) => Decision::unknown(reason.clone()),
+            crate::proof::State::Unread(part) => Decision::unknown(part.clone().into()),
+        };
+        (decision, loads)
     }
 }
 

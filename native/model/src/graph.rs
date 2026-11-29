@@ -25,7 +25,7 @@ use crate::door_reach::{self, TrojanHorses};
 use crate::edges::{self, Edge, Level};
 use crate::gap_class::{self, Class};
 use crate::ids::{Id, ModuleId, PackageId, Table};
-use crate::imports::{self, Import};
+use crate::imports::{self, FixedRuntimeLoad, Import};
 use crate::modules::{self, Module, Package};
 use crate::needs::Needs;
 use crate::observed::{self, Observed};
@@ -42,6 +42,7 @@ pub struct Graph {
     gaps: Vec<crate::gaps::CoverageGap>,
     settings: Settings,
     imports: Vec<Import>,
+    fixed_runtime_loads: Vec<FixedRuntimeLoad>,
     /// The names that the records of the reply bind or declare (AD-668, AD-1048).
     names: crate::imports::Names,
     /// The source and target module of each resolved macro body (AD-670).
@@ -159,6 +160,7 @@ impl Graph {
             gaps,
             settings,
             imports: split.imports,
+            fixed_runtime_loads: split.fixed_runtime_loads,
             names: split.names,
             macro_bodies: split
                 .macro_bodies
@@ -230,6 +232,11 @@ impl Graph {
     /// The resolved imports that are not macro bodies, in the order of the reply.
     pub fn imports(&self) -> &[Import] {
         &self.imports
+    }
+
+    /// Fixed targets from the linked collector, before dependency resolution or declarations.
+    pub fn fixed_runtime_loads(&self) -> &[FixedRuntimeLoad] {
+        &self.fixed_runtime_loads
     }
 
     pub(crate) fn imports_for_symbol_rule(

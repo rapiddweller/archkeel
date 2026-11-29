@@ -63,7 +63,7 @@ RULES = [
     {**RULE, "id": "REQUIRES", "kind": "complete_requires"},
 ]
 # The rules on the files and their names: no stated effect reaches them.
-ON_FILES = ("ASSIGN", "LAYOUT")
+ON_FILES = ("ASSIGN", "LAYOUT", "FIXED-RUNTIME-LOAD")
 # The text that the trojan horse of a plant runs: it gives the name `app.service.model` another
 # module.
 SWAP = "import sys, app.service.secret as s; sys.modules['app.service.model'] = s"
@@ -216,6 +216,9 @@ def test_a_gap_holds_the_rules_that_read_its_effect_and_no_other_rule(
     plant = PLANTS[name]
     result = scanned(release_core, tmp_path, plant)
     expected = {rule["id"]: plant.decided.get(rule["id"], "UNKNOWN") for rule in RULES}
+    expected["FIXED-RUNTIME-LOAD"] = (
+        "FAIL" if name == "loader" else "UNKNOWN" if name == "no effect" else "PASS"
+    )
     assert rows(result) == expected, result
     statuses = set(expected.values())
     status = "FAIL" if "FAIL" in statuses else "UNKNOWN" if "UNKNOWN" in statuses else "PASS"
@@ -249,4 +252,4 @@ def test_the_report_names_for_each_held_rule_the_gaps_that_hold_it(
     assert sorted(gap["rules"]) == sorted(held)
     assert gap["id"] == holds["rules"]["CLIENT-NO-SECRET"]["gaps"][0]
     # A PASS beside the gap is a PASS beyond the reference engine, and the frame says so.
-    assert set(frame["beyond"]) == {"SERVICE-NO-CLIENT", *ON_FILES}
+    assert set(frame["beyond"]) == {"SERVICE-NO-CLIENT", "ASSIGN", "LAYOUT"}

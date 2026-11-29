@@ -26,6 +26,7 @@ fn a_direct_unaliased_literal_call_is_a_static_edge_and_no_hazard() {
         "import importlib\nload = lambda: importlib.import_module('app.service')\n",
         "import importlib\ndef later():\n    importlib.import_module('app.service')\n",
         "import importlib\nimport importlib\nimportlib.import_module('app.service')\n",
+        "import importlib\nimportlib.import_module('.service', 'app')\n",
         "__import__('app.service')\n",
     ] {
         assert_eq!(
@@ -42,14 +43,11 @@ fn each_neighbour_form_stays_a_dynamic_import() {
         "import importlib\nimportlib.import_module(name)\n",
         "import importlib\nimportlib.import_module(f'app.{name}')\n",
         "import importlib\nimportlib.import_module('app.' 'service')\n",
-        "import importlib\nimportlib.import_module('.service', 'app')\n",
         "import importlib\nimportlib.import_module('.service')\n",
         "import importlib\nimportlib.import_module('app.service', package='app')\n",
         "import importlib\nimportlib.import_module('app service')\n",
         "__import__('app.service', globals(), None, ['x'])\n",
-        "import importlib as il\nil.import_module('app.service')\n",
         "import importlib.util\nimportlib.import_module('app.service')\n",
-        "from importlib import import_module\nimport_module('app.service')\n",
         "import importlib\nimportlib = other\nimportlib.import_module('app.service')\n",
         "import importlib\ndef f(importlib):\n    importlib.import_module('app.service')\n",
         "import importlib\nfor importlib in items:\n    importlib.import_module('app.service')\n",

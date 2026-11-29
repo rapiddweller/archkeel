@@ -28,11 +28,12 @@ use super::hazards;
 use super::lazy_agree::{agrees, import_values};
 use super::lazy_branch;
 pub(super) use super::lazy_cover::Lazy;
-use super::lazy_cover::Source;
+use super::lazy_cover::{Load, Source};
 use super::lazy_flow::{self as flow, Call, Callee};
 use super::lazy_return;
 use super::lazy_table as table;
 use super::literal;
+use super::literal::resolve_relative as resolve;
 use crate::module::Module;
 
 #[cfg(test)]
@@ -40,7 +41,12 @@ use crate::module::Module;
 mod tests;
 
 /// The proof of each module, in the order of `modules`.
-pub(super) fn find(modules: &[Module], binders: &[Binders], namespace: &str) -> Vec<Lazy> {
+pub(super) fn find(
+    modules: &[Module],
+    binders: &[Binders],
+    namespace: &str,
+    loader_replaced: bool,
+) -> Vec<Lazy> {
     let known: HashMap<&str, usize> = modules
         .iter()
         .enumerate()
@@ -53,7 +59,7 @@ pub(super) fn find(modules: &[Module], binders: &[Binders], namespace: &str) -> 
         project: first_part(namespace),
     };
     (0..modules.len())
-        .map(|index| world.of(index).unwrap_or_default())
+        .map(|index| world.of(index, loader_replaced).unwrap_or_default())
         .collect()
 }
 
@@ -65,7 +71,7 @@ struct World<'a> {
 }
 
 impl World<'_> {
-    fn of(&self, index: usize) -> Option<Lazy> {
+    fn of(&self, index: usize, loader_replaced: bool) -> Option<Lazy> {
         let module = &self.modules[index];
         let count = |name: &str| self.count(index, name);
         let function = getattr(module, &count)?;
@@ -98,19 +104,31 @@ impl World<'_> {
         found.exempt.extend(flow.exempt);
         let mut by_name = false;
         for call in &flow.calls {
+            if call.fixed && loader_replaced {
+                continue;
+            }
             let Some((candidates, loader)) = self.candidates(call) else {
                 continue;
             };
+            if call.fixed && candidates.is_empty() {
+                continue;
+            }
             // A loader candidate (`pdb.main`) can reach more than the table names, so the call stays
             // a site. The proven edges of the other candidates stay edges (#2025).
             if !loader {
                 by_name |= call.by_name;
                 found.exempt.push(call.callee);
             }
-            let others = candidates.into_iter().filter(|name| name != &module.name);
-            for target in others.filter(|name| self.imports(name)) {
-                found.targets.push((call.range, target));
-            }
+            found.targets.extend(
+                candidates
+                    .into_iter()
+                    .filter(|target| call.fixed || (target != &module.name && self.imports(target)))
+                    .map(|target| Load {
+                        range: call.range,
+                        target,
+                        fixed: call.fixed,
+                    }),
+            );
         }
         if by_name {
             found.exempt.extend(callee.1);
@@ -319,9 +337,10 @@ impl World<'_> {
         {
             return None;
         }
-        let before = out.len();
-        out.retain(|name| hazards::hazard(name).is_none());
-        let loader = out.len() != before;
+        let loader = out.iter().any(|name| hazards::hazard(name).is_some());
+        if loader && !call.fixed {
+            out.retain(|name| hazards::hazard(name).is_none());
+        }
         Some((out, loader))
     }
 
@@ -350,21 +369,6 @@ impl World<'_> {
 
 /// The re-exports that a lazy export follows to its definition (`pkg.__init__` of a package).
 const REEXPORTS: usize = 4;
-
-/// `importlib.util.resolve_name` for a relative name and a package.
-fn resolve(name: &str, package: &str) -> Option<String> {
-    let level = name.chars().take_while(|char| *char == '.').count();
-    let rest = &name[level..];
-    if package.matches('.').count() + 1 < level {
-        return None;
-    }
-    let base = package.rsplitn(level, '.').last()?;
-    Some(if rest.is_empty() {
-        base.to_owned()
-    } else {
-        format!("{base}.{rest}")
-    })
-}
 
 /// The module-level `def __getattr__(name)`, bound once, plain.
 fn getattr<'a>(

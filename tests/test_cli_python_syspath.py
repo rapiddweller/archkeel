@@ -21,7 +21,7 @@ from test_cli_native_python_imports import RULE, project, rows, rules, verdict
 
 PLANTS = plants()
 DECIDED = [*rules(), {**RULE, "id": "REQUIRES", "kind": "complete_requires"}]
-NAMES = ["FORBID", "ASSIGN", "CYCLES", "EXTERNAL", "REQUIRES"]
+NAMES = ["FORBID", "ASSIGN", "CYCLES", "EXTERNAL", "REQUIRES", "FIXED-RUNTIME-LOAD"]
 
 
 def tree(root: Path, plant: Plant) -> Path:

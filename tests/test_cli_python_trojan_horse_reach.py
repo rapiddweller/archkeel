@@ -132,6 +132,7 @@ def test_an_undeclared_trojan_horse_keeps_each_rule_but_the_files_unknown(
 ) -> None:
     result = scanned(release_core, tmp_path, {"src/app/service/model.py": TROJAN_HORSE}, [])
     expected = {rule["id"]: "PASS" if rule["id"] in ON_FILES else "UNKNOWN" for rule in RULES}
+    expected["FIXED-RUNTIME-LOAD"] = "PASS"
     assert rows(result) == expected, result
     assert "assumed" not in result["frame"] and "trojan_horse_reach" not in result["frame"]
     # The trojan horse is real: the text gives the client the secret module.
@@ -163,7 +164,7 @@ def test_a_matched_declaration_passes_each_rule_only_as_an_assumption(
     ]
     assert result["status"] == "PASS" and result["exit_code"] == 0
     text = command(release_core, tmp_path, "--text").stdout
-    assert "all 7 rules pass; 5 pass under 1 declared reach" in text, text
+    assert "all 8 rules pass; 5 pass under 1 declared reach" in text, text
     assert "D-EVAL: app.service.model:2 (eval) loads nothing; changes nothing" in text, text
     assert "Reason: The text is a formula of numbers." in text, text
     # The premise is the claim of the contract, not a proof: the same trojan horse can break it.
@@ -194,6 +195,7 @@ def test_a_declaration_that_matches_no_trojan_horse_is_reported_and_applies_noth
         release_core, tmp_path, {"src/app/service/model.py": TROJAN_HORSE}, [declaration(line=3)]
     )
     expected = {rule["id"]: "PASS" if rule["id"] in ON_FILES else "UNKNOWN" for rule in RULES}
+    expected["FIXED-RUNTIME-LOAD"] = "PASS"
     assert rows(result) == expected, result
     assert "assumed" not in result["frame"] and "trojan_horse_reach" not in result["frame"]
     kinds = {gap["kind"] for gap in result["gaps"]}
@@ -219,10 +221,9 @@ def test_a_loader_needs_a_declaration_of_its_binding_and_of_its_call(
     only_call = scanned(release_core, tmp_path / "a", files, [call], version="3.20.0")
     assert rows(only_call)["CYCLES"] == "UNKNOWN", only_call
     both = scanned(release_core, tmp_path / "b", files, [binding, call], version="3.20.0")
-    assert set(rows(both).values()) == {"PASS"}, (
-        rows(both),
-        [(g["kind"], g["reason"][:300]) for g in both["gaps"]],
-    )
+    words = rows(both)
+    assert words.pop("FIXED-RUNTIME-LOAD") == "UNKNOWN"
+    assert set(words.values()) == {"PASS"}, (words, both["gaps"])
     assert {trojan_horse["id"] for trojan_horse in both["frame"]["trojan_horse_reach"]} == {
         "D-BIND",
         "D-CALL",

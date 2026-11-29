@@ -96,6 +96,8 @@ struct Packet {
     coverage_dispatch: Vec<u32>,
     coverage_name_free: Vec<u32>,
     inferred_receivers: BTreeSet<FactId>,
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    fixed_runtime_loads: BTreeSet<FactId>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     route_blockers: BTreeMap<FactId, (RouteWithheld, Option<String>)>,
     excluded_sources: Vec<String>,
@@ -165,6 +167,7 @@ impl Packet {
             )
         };
         let mut inferred_receivers = BTreeSet::new();
+        let mut fixed_runtime_loads = BTreeSet::new();
         let mut route_blockers = BTreeMap::new();
         let imports = reply
             .facts
@@ -178,6 +181,9 @@ impl Packet {
             let data = record.data.data();
             if data.inferred_receiver {
                 inferred_receivers.insert(record.id.clone());
+            }
+            if data.fixed_runtime_load {
+                fixed_runtime_loads.insert(record.id.clone());
             }
             if let Some(blocker) = data.withheld() {
                 route_blockers.insert(record.id.clone(), blocker);
@@ -203,6 +209,7 @@ impl Packet {
             coverage_dispatch,
             coverage_name_free,
             inferred_receivers,
+            fixed_runtime_loads,
             route_blockers,
             excluded_sources,
             type_reach,
@@ -221,6 +228,7 @@ impl Packet {
             coverage_dispatch,
             coverage_name_free,
             mut inferred_receivers,
+            mut fixed_runtime_loads,
             mut route_blockers,
             excluded_sources,
             type_reach,
@@ -232,6 +240,7 @@ impl Packet {
                 Section::Imports(imports) => imports.iter_mut().for_each(|record| {
                     let data = record.data.data_mut();
                     data.inferred_receiver = inferred_receivers.remove(&record.id);
+                    data.fixed_runtime_load = fixed_runtime_loads.remove(&record.id);
                     (data.route_withheld, data.route_withheld_at) = route_blockers
                         .remove(&record.id)
                         .map_or((None, None), |(cause, at)| (Some(cause), at));
@@ -254,6 +263,9 @@ impl Packet {
         }
         if !inferred_receivers.is_empty() {
             return Err("unbound worker receiver".into());
+        }
+        if !fixed_runtime_loads.is_empty() {
+            return Err("unbound worker fixed runtime load".into());
         }
         if !route_blockers.is_empty() {
             return Err("unbound worker route blocker".into());

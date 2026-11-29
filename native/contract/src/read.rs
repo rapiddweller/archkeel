@@ -206,6 +206,9 @@ pub(crate) fn rule_record<'a>(
     let mut all = required.to_vec();
     all.extend(["kind", "rationale", "decided_by"]);
     let (item, id, provenance) = record(raw, &all, optional, label)?;
+    if crate::fixed_runtime_load::FixedRuntimeLoadRule::reserves(id.as_text()) {
+        return Err(invalid(format!("{label}.id is reserved: {}", id.as_text())));
+    }
     let decided = present(item, "decided_by", label)?;
     let head = RuleHead {
         id,

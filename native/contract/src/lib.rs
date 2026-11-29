@@ -27,6 +27,7 @@ mod declarations;
 mod dependency;
 mod document;
 mod error;
+pub mod fixed_runtime_load;
 mod graph;
 mod graph_check;
 mod graph_link;

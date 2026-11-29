@@ -227,6 +227,7 @@ fn cause_entries(cause: &Cause) -> Vec<Stable> {
         Cause::OutsideNamespace(reference) => ("outside_namespace", Some(reference.as_str())),
         Cause::OwnedFileOwner(path) => ("owned_file_owner", Some(path.as_str())),
         Cause::ClassSite(site) => ("class_site", Some(site.as_str())),
+        Cause::ContractHold(_) => ("contract_hold", None),
         Cause::ItemRoute(held) => (
             "item_route",
             held.cause.as_ref().map(|(cause, _)| cause.as_str()),

@@ -11,6 +11,14 @@ use archkeel_facts::ids::ModuleName;
 use archkeel_facts::{ImportFact, Record};
 use ruff_text_size::TextRange;
 
+/// A proven target of a runtime import call. A finite table can give targets without a fixed call.
+#[derive(Clone)]
+pub(super) struct Load {
+    pub range: TextRange,
+    pub target: String,
+    pub fixed: bool,
+}
+
 /// The value that `__getattr__` returns for a key of its table (AD-654).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Source {
@@ -25,7 +33,7 @@ pub(crate) enum Source {
 #[derive(Default)]
 pub(super) struct Lazy {
     pub exempt: Vec<TextRange>,
-    pub targets: Vec<(TextRange, String)>,
+    pub targets: Vec<Load>,
     pub sources: BTreeMap<String, Source>,
 }
 

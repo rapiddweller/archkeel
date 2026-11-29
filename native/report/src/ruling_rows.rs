@@ -1,0 +1,251 @@
+// Archkeel
+// Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
+// SPDX-License-Identifier: MIT
+
+//! Convert each model verdict to one explained rule row.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use archkeel_contract::fixed_runtime_load::FixedRuntimeLoadRule;
+use archkeel_eval::Outcome;
+use archkeel_model::{
+    Cause, Decision, Model, ModelTree, Reason, UmlGap, UmlOutcome, UmlTarget,
+    Verdict as ModelVerdict,
+};
+
+use crate::{
+    build_error::BuildError, head::RuleVerdict, status::Unexplained,
+    violation_detail::ViolationDetail, why::WhyUnknown,
+};
+
+#[path = "explain.rs"]
+pub(super) mod explain;
+
+#[derive(Default)]
+pub(super) struct Rows {
+    seen: BTreeSet<String>,
+    pub(super) rules: BTreeMap<String, (String, RuleVerdict)>,
+    pub(super) explained: BTreeMap<String, String>,
+    pub(super) violations: BTreeMap<String, usize>,
+    pub(super) details: BTreeMap<String, Vec<ViolationDetail>>,
+    pub(super) unknown_kinds: BTreeMap<String, WhyUnknown>,
+    pub(super) causes: BTreeMap<String, Reason>,
+    pub(super) beyond: BTreeMap<String, String>,
+    pub(super) premises: BTreeMap<String, Vec<crate::assumed::Premise>>,
+    pub(super) decisions: Vec<(String, Option<Decision>)>,
+    pub(super) explain: explain::Collected,
+}
+
+impl Rows {
+    /// A PASS needs a decision of its own rule. Each other verdict needs its explanation.
+    pub(super) fn add(
+        &mut self,
+        outcome: &Outcome,
+        model: &Model,
+        hold: Option<&Reason>,
+        gaps: &mut BTreeMap<String, Reason>,
+    ) -> Result<(), BuildError> {
+        let id = outcome.rule().to_owned();
+        if !self.seen.insert(id.clone()) {
+            return Err(BuildError::DuplicateRule { rule: id });
+        }
+        let count = outcome.violations().len();
+        let verdict = match outcome.decision() {
+            None if model.declares(&id) => RuleVerdict::Declaration,
+            None => return Err(BuildError::ForeignDeclaration { rule: id }),
+            Some(decision) => match (decision.verdict(), decision.reason()) {
+                (_, Some(reason @ Reason::Unsupported(_))) => {
+                    gaps.insert(id, reason.clone());
+                    return Ok(());
+                }
+                (ModelVerdict::Pass(_), _) if !decision.passes(model, &id) => {
+                    return Err(BuildError::ForeignPass { rule: id });
+                }
+                // AD-379: a root rule of a mounted tree never passes.
+                (ModelVerdict::Pass(_), _) => match hold {
+                    Some(reason) => {
+                        gaps.insert(id, reason.clone());
+                        return Ok(());
+                    }
+                    None => {
+                        if let Some(why) = crate::beyond::reason(model) {
+                            self.beyond.insert(id.clone(), why);
+                        }
+                        let premises = crate::assumed::of(model, &id);
+                        if !premises.is_empty() {
+                            self.premises.insert(id.clone(), premises);
+                        }
+                        RuleVerdict::Pass
+                    }
+                },
+                (ModelVerdict::Fail, _) => RuleVerdict::Fail,
+                (ModelVerdict::Unknown, reason) => {
+                    let reason = reason.ok_or_else(|| {
+                        BuildError::Unexplained(vec![Unexplained::UnknownWithoutRow])
+                    })?;
+                    self.unknown(&id, reason)?;
+                    RuleVerdict::Unknown
+                }
+            },
+        };
+        fits(verdict, count, &id)?;
+        if verdict == RuleVerdict::Fail {
+            self.violations.insert(id.clone(), count);
+            self.details.insert(
+                id.clone(),
+                outcome
+                    .violations()
+                    .iter()
+                    .map(ViolationDetail::of)
+                    .collect(),
+            );
+        }
+        let kind = crate::kind::word(outcome.kind()).to_owned();
+        self.rules.insert(id.clone(), (kind, verdict));
+        self.decisions.push((id, outcome.decision().cloned()));
+        Ok(())
+    }
+
+    /// The mandatory row reads the linked scan even when another rule has no scope proof.
+    pub(super) fn fixed_runtime_load(
+        &mut self,
+        rule: Option<FixedRuntimeLoadRule>,
+        models: Result<&ModelTree, &Reason>,
+        hold: Option<&str>,
+    ) -> Result<Option<RuleVerdict>, BuildError> {
+        let Some(rule) = rule else { return Ok(None) };
+        let id = rule.id();
+        if !self.seen.insert(id.clone()) {
+            return Err(BuildError::DuplicateRule { rule: id });
+        }
+        let (decision, loads) = match models {
+            Ok(tree) => tree.root().fixed_runtime_load(&rule),
+            Err(reason) => (Decision::unknown(reason.clone()), &[][..]),
+        };
+        self.explain
+            .fixed_runtime_load(&id, FixedRuntimeLoadRule::KIND);
+        let verdict = match decision.verdict() {
+            ModelVerdict::Pass(_) if models.is_ok_and(|tree| decision.passes(tree.root(), &id)) => {
+                match hold {
+                    None => RuleVerdict::Pass,
+                    Some(why) => {
+                        self.unknown(&id, &Cause::ContractHold(why.to_owned()).into())?;
+                        RuleVerdict::Unknown
+                    }
+                }
+            }
+            ModelVerdict::Pass(_) => return Err(BuildError::ForeignPass { rule: id }),
+            ModelVerdict::Fail => {
+                self.violations.insert(id.clone(), loads.len());
+                self.details.insert(
+                    id.clone(),
+                    loads
+                        .iter()
+                        .map(ViolationDetail::fixed_runtime_load)
+                        .collect(),
+                );
+                RuleVerdict::Fail
+            }
+            ModelVerdict::Unknown => {
+                let reason = decision
+                    .reason()
+                    .ok_or_else(|| BuildError::Unexplained(vec![Unexplained::UnknownWithoutRow]))?;
+                self.unknown(&id, reason)?;
+                RuleVerdict::Unknown
+            }
+        };
+        self.rules
+            .insert(id, (FixedRuntimeLoadRule::KIND.to_owned(), verdict));
+        Ok(Some(verdict))
+    }
+
+    fn unknown(&mut self, id: &str, reason: &Reason) -> Result<(), BuildError> {
+        let why = reason.to_string();
+        if why.is_empty() {
+            return Err(BuildError::Unexplained(vec![
+                Unexplained::UnknownWithoutRow,
+            ]));
+        }
+        self.explained.insert(id.to_owned(), why);
+        self.explain.unknown(id, reason);
+        self.unknown_kinds
+            .insert(id.to_owned(), WhyUnknown::of(reason));
+        self.causes.insert(id.to_owned(), reason.clone());
+        Ok(())
+    }
+
+    /// The UML row reads the root model. It never enters `decisions` (AD-470, AD-494).
+    pub(super) fn uml(
+        &mut self,
+        target: Option<(String, UmlTarget)>,
+        decided: Option<&ModelTree>,
+        run: Option<&Reason>,
+        gaps: &mut BTreeMap<String, Reason>,
+    ) -> Result<bool, BuildError> {
+        let Some((id, target)) = target else {
+            return Ok(false);
+        };
+        if !self.seen.insert(id.clone()) {
+            return Err(BuildError::DuplicateRule { rule: id });
+        }
+        let Some(tree) = decided else {
+            let gap = match target {
+                UmlTarget::Gap(gap) => gap,
+                UmlTarget::Compare(found) => {
+                    let (entities, relationships, scopes) = found.counts();
+                    UmlGap::NotCompared {
+                        entities,
+                        relationships,
+                        scopes,
+                    }
+                }
+            };
+            gaps.insert(id, run.cloned().unwrap_or(Reason::Uml(gap)));
+            return Ok(false);
+        };
+        let outcome = match target {
+            UmlTarget::Gap(gap) => UmlOutcome::Unknown(gap),
+            UmlTarget::Compare(found) => archkeel_model::compare_uml_tree(tree, &found, &id),
+        };
+        let verdict = match outcome {
+            UmlOutcome::Pass(decision) if decision.passes(tree.root(), &id) => RuleVerdict::Pass,
+            UmlOutcome::Pass(_) => {
+                return Err(BuildError::Unexplained(vec![
+                    Unexplained::UnknownWithoutRow,
+                ]))
+            }
+            UmlOutcome::Fail(diffs) => {
+                self.violations.insert(id.clone(), diffs.len());
+                self.details
+                    .insert(id.clone(), diffs.iter().map(ViolationDetail::uml).collect());
+                RuleVerdict::Fail
+            }
+            UmlOutcome::Unknown(gap) => {
+                let reason = Reason::Uml(gap);
+                self.explain.unknown(&id, &reason);
+                self.explained.insert(id.clone(), reason.to_string());
+                self.unknown_kinds
+                    .insert(id.clone(), WhyUnknown::of(&reason));
+                self.causes.insert(id.clone(), reason);
+                RuleVerdict::Unknown
+            }
+        };
+        self.rules.insert(id, ("uml_target".to_owned(), verdict));
+        Ok(true)
+    }
+}
+
+pub(super) fn fits(verdict: RuleVerdict, count: usize, id: &str) -> Result<(), BuildError> {
+    match (verdict, count) {
+        (RuleVerdict::Fail, 0) => Err(BuildError::Unexplained(vec![
+            Unexplained::FailWithoutViolation,
+        ])),
+        (RuleVerdict::Fail, _)
+        | (RuleVerdict::Pass | RuleVerdict::Unknown | RuleVerdict::Declaration, 0) => Ok(()),
+        (RuleVerdict::Pass | RuleVerdict::Unknown | RuleVerdict::Declaration, _) => {
+            Err(BuildError::ReasonMismatch {
+                rule: id.to_owned(),
+            })
+        }
+    }
+}

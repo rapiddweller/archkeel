@@ -240,7 +240,9 @@ def test_computed_imports_use_declared_possible_targets(
     if case in {"allowed", "system"}:
         assert frame["assumed"]["NO-SECRET"] == [f"D-IMPORT ({ONE}:1 loader)"]
         assert frame["topology"]["requires"][0]["imports"] == 0
-        assert result["status"] == "PASS", result
+        fixed = "FIXED-RUNTIME-LOAD/web" if case == "system" else "FIXED-RUNTIME-LOAD"
+        assert frame["rules"][fixed] == ["fixed_runtime_load", "UNKNOWN"]
+        assert result["status"] == "UNKNOWN", result
     if case == "system":
         assert frame["system"]["parts"][0]["id"] == "web"
         assert frame["premises"]["NO-SECRET"][0]["kind"] == "trojan_horse_reach"
@@ -321,6 +323,60 @@ def test_a_lazy_import_meets_a_declared_edge_as_release_4_0_1_does(
     result = json.loads(command(release_core, project(tmp_path, plant), "--json").stdout)
     assert "refusal" not in result, result
     assert result["frame"]["rules"][ROW] == ["uml_target", "PASS"], result["frame"].get("explained")
+    assert result["frame"]["rules"]["FIXED-RUNTIME-LOAD"] == ["fixed_runtime_load", "FAIL"]
+
+
+@pytest.mark.parametrize("shadowed", [False, True])
+def test_commonjs_require_needs_the_loader_binding(
+    release_core: Path, tmp_path: Path, shadowed: bool
+) -> None:
+    call = "require('../b/t')"
+    source = f"export function load(require: (name: string) => unknown) {{ return {call}; }}\n"
+    if not shadowed:
+        source = f"export const one = {call};\n"
+    files = {
+        "src/a/one.ts": source,
+        "tsconfig.json": json.dumps(
+            {"compilerOptions": {"module": "CommonJS", "moduleResolution": "Node10"}}
+        ),
+    }
+    plant = ts(TS_MODULES, [imports("one", "t")], files=files)
+    result = json.loads(
+        command(
+            release_core, project(tmp_path, plant), "--json", "--topology", verb="report"
+        ).stdout
+    )
+    frame = result["frame"]
+    if shadowed:
+        assert frame["rules"]["FIXED-RUNTIME-LOAD"][1] != "FAIL"
+        assert "Unproven or shadowed require call" in json.dumps(frame["collection_gaps"])
+    else:
+        assert frame["rules"]["FIXED-RUNTIME-LOAD"] == ["fixed_runtime_load", "FAIL"]
+        assert any(
+            edge["source"] == ONE and edge["target"] == T for edge in frame["topology"]["edges"]
+        )
+
+
+@pytest.mark.parametrize("loader", ["import", "require"])
+def test_a_computed_runtime_loader_holds_the_fixed_rule(
+    release_core: Path, tmp_path: Path, loader: str
+) -> None:
+    plant = ts(
+        TS_MODULES,
+        [],
+        files={
+            "src/a/one.ts": f"export function one(name: string) {{ return {loader}(name); }}\n",
+            "tsconfig.json": json.dumps(
+                {"compilerOptions": {"module": "CommonJS", "moduleResolution": "Node10"}}
+            ),
+        },
+    )
+    result = json.loads(command(release_core, project(tmp_path, plant), "--json").stdout)
+    frame = result["frame"]
+    fixed = "FIXED-RUNTIME-LOAD"
+    assert frame["rules"][fixed] == ["fixed_runtime_load", "UNKNOWN"]
+    holds = frame["explain"]["holds"]
+    assert any(fixed in gap["rules"] and "Computed" in gap["reason"] for gap in holds["gaps"])
 
 
 @pytest.mark.parametrize("name", sorted(TYPES))
@@ -337,6 +393,7 @@ def test_a_type_import_without_a_name_proves_no_use_of_a_public_entry(
     done = command(release_core, project(tmp_path, plant, [*RULE, BOUNDARY]), "--json")
     result = json.loads(done.stdout)
     assert "refusal" not in result, result
+    assert result["frame"]["rules"]["FIXED-RUNTIME-LOAD"][1] != "FAIL"
     seen = json.dumps(result["frame"]["unsupported"])
     for entry in unknown:
         assert (

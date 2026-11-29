@@ -8,7 +8,7 @@
 use archkeel_model::{Input, Reason, UmlGap, UmlTarget, Unsupported};
 use serde_json::{json, Value};
 
-use super::{fits, rule, Named, RuleReasons};
+use super::{rows::fits, rule, Named, RuleReasons};
 use crate::run_tests::{allow, contract, model, model_of, parsed, reply_with, undeclared_import};
 use crate::{BuildError, FrameError, RuleVerdict, Status, Unexplained};
 
@@ -190,15 +190,12 @@ fn a_fail_rule_writes_its_violations_and_a_gap_does_not_hide_it() {
     let reply = reply_with(undeclared_import);
     let model = model_of(&contract(&["EXTERNAL-COMPLETE"]), &reply, true);
     let named = Named {
-        contract: None,
-        contract_kind: None,
         rules: [(
             "inside/R".to_owned(),
             Reason::Unsupported(Unsupported::InsideRule),
         )]
         .into(),
-        hold: None,
-        uml: None,
+        ..Named::default()
     };
     let value = frame(&rule(Ok(&model), named).unwrap());
     assert_eq!(value["status"], "FAIL");

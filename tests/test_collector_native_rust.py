@@ -49,7 +49,12 @@ def _verdict(
 def test_a_declared_crate_edge_passes(tmp_path: Path, core_binary: Path, capsys: Capsys) -> None:
     result = _verdict(tmp_path, core_binary, capsys)
 
-    assert statuses(result) == {"ASSIGNED": "PASS", "REQUIRES": "PASS", "NO-CYCLES": "PASS"}
+    assert statuses(result) == {
+        "ASSIGNED": "PASS",
+        "REQUIRES": "PASS",
+        "NO-CYCLES": "PASS",
+        "FIXED-RUNTIME-LOAD": "PASS",
+    }
     assert claims(result) == []
     assert result["exit_code"] == 0
 
@@ -176,7 +181,8 @@ def test_what_the_scan_cannot_read_is_unknown_with_its_reason(
     result = _verdict(tmp_path, core_binary, capsys, {"crates/app/src/lib.rs": source})
 
     assert result["status"] == "UNKNOWN"
-    assert set(statuses(result).values()) == {"UNKNOWN"}
+    found = statuses(result)
+    assert {found[str(item["id"])] for item in CRATE_RULES} == {"UNKNOWN"}
     assert any(reason in claim for claim in claims(result)), claims(result)
 
 
@@ -448,6 +454,7 @@ def test_a_contract_inside_a_component_decides_its_own_requires(
         "REQUIRES": "PASS",
         "NO-CYCLES": "PASS",
         "app:INNER-REQUIRES": "FAIL",
+        "FIXED-RUNTIME-LOAD": "PASS",
     }
     assert claims(result) == [
         "app:INNER-REQUIRES: native.app.a -> native.app.b: undeclared component dependency"

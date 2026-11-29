@@ -84,15 +84,18 @@ def test_an_unknown_run_names_the_gaps_of_each_rule_and_the_rules_of_each_gap(
     holds = frame["explain"]["holds"]
     # The five requires rules wait for the imports. The UML target row has another cause.
     uml = [rule for rule in unknown if rule.startswith("UML-TARGET")]
-    gapped = [rule for rule in unknown if rule not in uml]
+    fixed = "FIXED-RUNTIME-LOAD"
+    gapped = [rule for rule in unknown if rule not in uml and rule != fixed]
     assert sorted(holds["rules"]) == unknown and (len(gapped), len(uml)) == (5, 1)
     other = holds["rules"][uml[0]]
     assert (other["kind"], other["gaps"]) == ("uml_assessments", [])
     assert other["total"] == other["uml"]["count"] > 0
-    # AD-1560: the 82 gaps are resolution gaps. Each leaves the code of every module unknown, and no
-    # gap names the unresolved imports by their evidence, so the imports are the first cause.
+    # The fixed-load rule names the computed import. The other rules still need unresolved edges.
     total = holds["gaps_total"]
-    assert total > 20 and holds["gaps_holding"] == 0 and holds["gaps"] == []
+    assert total > 20 and holds["gaps_holding"] == 1
+    [gap] = holds["gaps"]
+    assert gap["rules"] == [fixed] and "Computed dynamic_import" in gap["reason"]
+    assert holds["rules"][fixed]["gaps"] == [gap["id"]]
     for rule in gapped:
         held = holds["rules"][rule]
         assert (held["kind"], held["total"], held["gaps"]) == ("unknown_imports", 0, [])

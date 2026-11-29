@@ -63,6 +63,8 @@ pub enum Cause {
     ClassSite(String),
     /// The missing hop of an item route that the rule needs.
     ItemRoute(Box<HeldImport>),
+    /// An input or scope hold that applies to the whole contract.
+    ContractHold(String),
 }
 
 /// The module pairs that hold a rule: the first ones as `a -> b`, the number of distinct pairs and
@@ -248,6 +250,7 @@ impl fmt::Display for Cause {
                 write!(formatter, "the rule left {count} imports undecided")
             }
             Cause::ItemRoute(held) => formatter.write_str(&held.line()),
+            Cause::ContractHold(why) => formatter.write_str(why),
             Cause::Receipt(why) => {
                 write!(formatter, "the receipt of the rule is not complete: {why}")
             }

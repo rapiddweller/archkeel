@@ -83,6 +83,7 @@ def test_issue_1847_runtime_reads_keep_their_windows(release_core: Path, tmp_pat
     }
     assert all(gap["evidence"] for gap in gaps)
     assert rows(result)["ASSIGNMENT-COMPLETE"] == "PASS"
+    assert rows(result)["FIXED-RUNTIME-LOAD"] == "PASS"
     assert (result["status"], result["exit_code"]) == ("UNKNOWN", 2)
 
 

@@ -178,7 +178,7 @@ def test_a_clean_project_passes_each_import_rule(
     # AD-466: `complete_requires` decides each pair; 4.0.1 names open decisions without it.
     decided = [*rules(), {**RULE, "id": "REQUIRES", "kind": "complete_requires"}]
     result = verdict(release_core, project(tmp_path, BASE, contract_rules=decided), verb)
-    names = ["FORBID", "ASSIGN", "CYCLES", "EXTERNAL", "REQUIRES"]
+    names = ["FORBID", "ASSIGN", "CYCLES", "EXTERNAL", "REQUIRES", "FIXED-RUNTIME-LOAD"]
     assert rows(result) == dict.fromkeys(names, "PASS")
     assert result["status"] == "PASS" and result["exit_code"] == 0
 
@@ -271,7 +271,7 @@ def test_an_external_dependency_matches_by_module_scope(
     }
     files = {**BASE, "src/app/client.py": source}
     result = verdict(release_core, project(tmp_path, files, contract_rules=[rule]))
-    assert rows(result) == {"SCOPE": "FAIL"}, result
+    assert rows(result) == {"SCOPE": "FAIL", "FIXED-RUNTIME-LOAD": "PASS"}, result
 
 
 GAPS = {
@@ -305,7 +305,7 @@ GAPS = {
     "duplicate_module": {"lib/app/service.py": "VALUE = 2\n"},
     "duplicate_module#package": {"lib/app/service/__init__.py": "VALUE = 2\n"},
     "module_outside_layout": {"src/app/inner/app/deep.py": ""},
-    # Proof review of #1141: each plant must stay UNKNOWN.
+    # Review controls: preserve each window unless a fixed load is proven.
     "dynamic_import#alias": {
         "src/app/client.py": "from importlib import import_module as load\nload('app.service')\n"
     },
@@ -361,16 +361,34 @@ STATED = (
 
 
 @pytest.mark.parametrize("gap", sorted(GAPS))
-def test_each_named_gap_gives_unknown(release_core: Path, tmp_path: Path, gap: str) -> None:
+def test_each_named_gap_keeps_its_evidence(release_core: Path, tmp_path: Path, gap: str) -> None:
     roots = '["src", "lib"]' if gap.startswith("duplicate_module") else '["src"]'
     if gap.startswith("module_outside_layout"):
         roots = '["src/app/inner"]'
     result = verdict(release_core, project(tmp_path, {**BASE, **GAPS[gap]}, roots=roots))
     kind = gap.split("#")[0].strip()
     files = "PASS" if kind in STATED else "UNKNOWN"
-    expected = {"FORBID": "UNKNOWN", "ASSIGN": files, "CYCLES": "UNKNOWN", "EXTERNAL": "UNKNOWN"}
+    fixed = {
+        "dynamic_import#from": "FAIL",
+        "dynamic_import#alias": "FAIL",
+        "dynamic_import": "UNKNOWN",
+        "dynamic_import ": "UNKNOWN",
+        "dynamic_import#submodule": "UNKNOWN",
+        "dynamic_import#computed": "UNKNOWN",
+        "dynamic_import#value": "UNKNOWN",
+        "dynamic_import#getattr": "UNKNOWN",
+        "dynamic_import#dunder": "UNKNOWN",
+    }.get(gap, files)
+    expected = {
+        "FORBID": "FAIL" if fixed == "FAIL" else "UNKNOWN",
+        "ASSIGN": files,
+        "CYCLES": "UNKNOWN",
+        "EXTERNAL": "UNKNOWN",
+        "FIXED-RUNTIME-LOAD": fixed,
+    }
     assert rows(result) == expected, result
-    assert result["status"] == "UNKNOWN" and result["exit_code"] == 2
+    expected_exit = ("FAIL", 1) if fixed == "FAIL" else ("UNKNOWN", 2)
+    assert (result["status"], result["exit_code"]) == expected_exit
     assert kind in json.dumps(result["frame"]), result
 
 
@@ -459,16 +477,8 @@ def test_a_component_outside_the_namespace_gives_no_pass(
     assert "outside the namespace" in result["frame"]["scope"], result
 
 
-@pytest.mark.parametrize(
-    "files",
-    [
-        {"src/app/client.py": "import importlib\nimportlib.import_module('app')\n"},
-        {"src/app/client.pyi": "VALUE: int\n", "src/app/__init__.pyi": ""},
-    ],
-)
-def test_a_proven_literal_call_or_a_stub_beside_its_source_passes(
-    release_core: Path, tmp_path: Path, files: dict[str, str]
-) -> None:
+def test_a_stub_beside_its_source_passes(release_core: Path, tmp_path: Path) -> None:
+    files = {"src/app/client.pyi": "__import__('app.service')\n", "src/app/__init__.pyi": ""}
     result = verdict(release_core, project(tmp_path, {**BASE, **files}))
     assert set(rows(result).values()) == {"PASS"}, result
 

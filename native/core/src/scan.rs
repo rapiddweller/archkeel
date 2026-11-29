@@ -4,19 +4,12 @@
 
 //! The scan request of the shell: the core selects and runs the collector (AD-406, AD-881).
 //!
-//! The request carries only the scan identity: the repository root, the location of the
-//! configuration, and the Git head and dirty state that the shell read. It has no reply, digest,
-//! profile, root list or trust field: `deny_unknown_fields` refuses a request that names one
-//! (exit 2), so no caller can give this kind facts. `archkeel-collect` reads the configuration
-//! and the contract, derives the request, runs the collector and gives the store its typed
-//! reply. The core then reads the inside contracts through the same reader, in the rounds of the
-//! shell (AD-379), and sends the run through the one engine path (`dual_run::run`).
+//! The shell sends the repository and config paths with the Git state. The request cannot
+//! supply collector facts or trust. After collection, the core reads the inside contracts
+//! in rounds (AD-379) and sends the typed reply to `dual_run::run`.
 //!
-//! Trust: `Producer::Trusted` requires that the core ran the collector and verified its provenance
-//! (`in_process`). It is not `check::stage_one_shell_trust`, which stays the only trust path of the
-//! check request. A part that `archkeel-collect` cannot run (another profile, a configured
-//! collector, a hostile repository over the work budget) is a frame that names it (exit 3), and
-//! the shell gives UNKNOWN without a fallback.
+//! `Producer::Trusted` requires a collector run with verified provenance. If the core cannot
+//! run a collector, the frame gives the reason and the shell gives UNKNOWN without a fallback.
 
 use std::time::Duration;
 
@@ -25,6 +18,7 @@ use serde::Deserialize;
 use serde_json::Value;
 
 use archkeel_collect::{Identity, Over, Refusal, RefusalKind, Scanned};
+use archkeel_contract::fixed_runtime_load::FixedRuntimeLoadRule;
 use archkeel_facts::envelope::validation::library_family;
 use archkeel_model::{Producer, Settings};
 use archkeel_store::Ingested;
@@ -124,7 +118,7 @@ fn of_request(
         Ok(None) => {}
         Err(refusal) => return refused(&refusal, request.html).map_err(Into::into),
     }
-    one(request, &identity, clock)
+    one(request, &identity, None, clock)
 }
 
 /// The run of a system document (AD-616): one scan for each part, joined into one frame. A part
@@ -154,7 +148,7 @@ fn system_run(
             config: &part.config,
             ..*identity
         };
-        let answered = one(&part_request, &part_identity, clock)?;
+        let answered = one(&part_request, &part_identity, Some(&part.id), clock)?;
         names_a_gap |= answered.names_a_gap;
         timings = timings
             .zip(answered.timings)
@@ -213,6 +207,7 @@ fn part_of(asked: &PartOfRequest, identity: &Identity<'_>) -> Result<dual_run::P
 fn one(
     request: &ScanRequest,
     identity: &Identity<'_>,
+    system_part: Option<&str>,
     clock: Option<&dyn Fn() -> Duration>,
 ) -> Result<Answered, crate::refusal::Error> {
     let part_of = match (&request.part_of, request.html) {
@@ -251,7 +246,7 @@ fn one(
             let accept = baseline_input(&scanned, request.baseline.clone(), request.write_baseline);
             let (prepared, collected, validated) =
                 (scanned.prepared, scanned.collected, scanned.validated);
-            let answered = decide(scanned, request, accept, part_of, clock)?;
+            let answered = decide(scanned, request, accept, part_of, system_part, clock)?;
             Ok(Answered {
                 timings: answered.timings.map(|phases| Phases {
                     prepare: phases.prepare + prepared,
@@ -275,6 +270,7 @@ fn decide(
     options: &ScanRequest,
     accept: Option<baseline_frame::Input>,
     part_of: Option<dual_run::PartOf>,
+    system_part: Option<&str>,
     clock: Option<&dyn Fn() -> Duration>,
 ) -> Result<Answered, String> {
     let reading = clock.map(|now| now());
@@ -324,6 +320,10 @@ fn decide(
             report: false,
             html: options.html,
             part_of,
+            fixed_runtime_load: Some(match system_part {
+                Some(part) => FixedRuntimeLoadRule::SystemPart(part.to_owned()),
+                None => FixedRuntimeLoadRule::Standalone,
+            }),
             topology: options.topology,
             explorer: options.explorer,
             base: None,

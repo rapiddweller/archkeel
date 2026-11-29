@@ -113,6 +113,7 @@ def test_a_profile_limit_holds_only_what_reads_it(
     frame = result["frame"]
     decided = [rule["id"] for rule in [*RULES, *plant.extra]]
     expected = {rule: plant.open.get(rule, "PASS") for rule in decided}
+    expected["FIXED-RUNTIME-LOAD"] = "PASS"
     assert rows(result) == expected, frame["explained"]
     for rule, text in plant.why.items():
         assert text in frame["explained"][rule], frame["explained"][rule]

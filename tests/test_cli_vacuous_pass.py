@@ -85,7 +85,7 @@ def test_an_external_package_that_no_import_names_is_not_pass(
     release_core: Path, tmp_path: Path, files: dict, dependency: str, word: str
 ) -> None:
     result = verdict(release_core, project(tmp_path, files, contract_rules=[external(dependency)]))
-    assert rows(result) == {"R": word}, result["frame"]
+    assert rows(result) == {"R": word, "FIXED-RUNTIME-LOAD": "PASS"}, result["frame"]
     if word == "UNKNOWN":
         assert "the named package matches no import" in str(result), result["frame"]
 
@@ -95,7 +95,7 @@ def test_an_external_package_that_an_allowed_source_imports_keeps_pass(
 ) -> None:
     rule = external("requests", allowed="app.client")
     result = verdict(release_core, project(tmp_path, REQUESTS, contract_rules=[rule]))
-    assert rows(result) == {"R": "PASS"}, result["frame"]
+    assert rows(result) == {"R": "PASS", "FIXED-RUNTIME-LOAD": "PASS"}, result["frame"]
 
 
 @pytest.mark.parametrize(
@@ -108,7 +108,7 @@ def test_a_target_symbol_that_no_import_names_is_not_pass(
 ) -> None:
     root = amend(project(tmp_path, SYMBOL, contract_rules=[symbol(name)]), newer)
     result = verdict(release_core, root)
-    assert rows(result) == {"R": word}, result["frame"]
+    assert rows(result) == {"R": word, "FIXED-RUNTIME-LOAD": "PASS"}, result["frame"]
     if word == "UNKNOWN":
         assert "the target symbol is named by no import and declared in no target module" in str(
             result
@@ -121,7 +121,7 @@ def test_a_target_symbol_that_the_source_imports_still_fails(
     files = {**SYMBOL, "src/app/client.py": "from app.service import g\n"}
     root = amend(project(tmp_path, files, contract_rules=[symbol("g")]), newer)
     result = verdict(release_core, root)
-    assert rows(result) == {"R": "FAIL"}, result["frame"]
+    assert rows(result) == {"R": "FAIL", "FIXED-RUNTIME-LOAD": "PASS"}, result["frame"]
 
 
 def test_an_interface_boundary_without_a_public_entry_is_not_pass(
@@ -130,5 +130,5 @@ def test_an_interface_boundary_without_a_public_entry_is_not_pass(
     rule = {**RULE, "id": "R", "kind": "interface_boundary"}
     files = {**BASE, "src/app/client.py": "import app.service\n"}
     result = verdict(release_core, project(tmp_path, files, contract_rules=[rule]))
-    assert rows(result) == {"R": "UNKNOWN"}, result["frame"]
+    assert rows(result) == {"R": "UNKNOWN", "FIXED-RUNTIME-LOAD": "PASS"}, result["frame"]
     assert "no component declares a public interface" in str(result), result["frame"]

@@ -146,11 +146,16 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
         .map(|module| Binders::of(&module.tree))
         .collect();
     let mut evidence = EvidenceMap::new();
-    let lazy = lazy::find(modules, &binders, namespace);
-    let replaced = module_uses::replaces_literal_loader(modules, &binders);
+    let replaced = module_uses::replaced_loaders(modules, &binders, |name| writes.shadows(name));
+    let lazy = lazy::find(
+        modules,
+        &binders,
+        namespace,
+        replaced.contains(&literal::Loader::ImportModule),
+    );
     let local_literals = parsed.gaps.is_empty() && found.is_empty() && writes.importlib_unchanged();
     let (literals, hazards) =
-        hazards_split::split(modules, &binders, (Some(&lazy), replaced), local_literals);
+        hazards_split::split(modules, &binders, (Some(&lazy), &replaced), local_literals);
     let names = modules.iter().map(|module| module.name.as_str());
     let mut sources = lazy_cover::by_module(names, &lazy);
     for (index, _) in &hazards {

@@ -370,7 +370,11 @@ def test_source_roots_enforce_a_forbidden_sibling_import(
     path.write_text(json.dumps(contract), encoding="utf-8")
     prepare_disposable_git(root)
     result = verdict(release_core, root)
-    assert rows(result) == {"FORBID": "FAIL", "EXTERNAL": "FAIL"}, result
+    assert rows(result) == {
+        "FORBID": "FAIL",
+        "EXTERNAL": "FAIL",
+        "FIXED-RUNTIME-LOAD": "PASS",
+    }, result
 
 
 @pytest.mark.parametrize(

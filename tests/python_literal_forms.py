@@ -4,7 +4,7 @@
 """The forms of a Python import call for the table "4.0.1 against the core" (AD-536, #880).
 
 Each form is the source of `app/a/one.py`, which declares the edge `one -> t` of the UML target.
-`proven` is true when the call is one of the two proven literal forms of AD-472. `four` is the
+`proven` is true when the callable edge has no additional binding gap. `four` is the
 row of the UML target of release 4.0.1 (`rule_assessments` of one `validate` on the same tree; it
 reads statements only, so it never sees the call). `core` is the row of the core: FAIL for a
 proven literal call (the edge is a call, not a statement), UNKNOWN for each form that the survey
@@ -64,7 +64,7 @@ FORMS = [
     Form(
         "relative name with package",
         "import importlib\nt = importlib.import_module('.b.t', package='app')\n",
-        False,
+        True,
     ),
     Form(
         "package as second argument",

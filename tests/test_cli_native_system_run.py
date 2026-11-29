@@ -108,8 +108,12 @@ def test_the_system_status_is_the_status_rule_over_its_parts(
     for name, part_rules in parts.items():
         assert rows[name]["profile"] == "rust"
         assert rows[name]["config"] == f"{name}.toml"
-        assert rows[name]["rules"] == sorted(r["id"] for r in part_rules)
-    assert set(frame["rules"]) == {r["id"] for rules in parts.values() for r in rules}
+        assert rows[name]["rules"] == sorted(
+            [f"FIXED-RUNTIME-LOAD/{name}", *(r["id"] for r in part_rules)]
+        )
+    assert set(frame["rules"]) == {r["id"] for rules in parts.values() for r in rules} | {
+        f"FIXED-RUNTIME-LOAD/{name}" for name in parts
+    }
     if "two" in parts:
         assert rows["two"]["status"] == "FAIL"
         assert rows["one"]["status"] == "PASS"

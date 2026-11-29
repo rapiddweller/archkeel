@@ -77,6 +77,15 @@ fn detail(
 }
 
 impl ViolationDetail {
+    pub(crate) fn fixed_runtime_load(load: &archkeel_model::FixedRuntimeLoad) -> Self {
+        detail(
+            load.source.clone(),
+            Some(load.target.clone()),
+            "write a plain import",
+            &load.evidence,
+        )
+    }
+
     pub(crate) fn source(&self) -> &str {
         &self.source
     }
