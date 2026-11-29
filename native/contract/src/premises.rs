@@ -27,12 +27,17 @@ pub enum PremiseName {
     StandardLibraryUnchanged,
     /// The compiler type-reach facts of the pinned toolchain prove that no body can run an impl (AD-1047).
     RustTypeReach,
+    /// The code that a declared user-code site runs is user input, not a module of the product: it
+    /// adds no product edge and changes no product module, no `sys.modules` entry, no import hook
+    /// and no builtin (#2239, AD-1620).
+    UserCodeOutsideProduct,
 }
 
 /// Each premise name, in the order of the frame.
-pub const PREMISE_NAMES: [PremiseName; 2] = [
+pub const PREMISE_NAMES: [PremiseName; 3] = [
     PremiseName::StandardLibraryUnchanged,
     PremiseName::RustTypeReach,
+    PremiseName::UserCodeOutsideProduct,
 ];
 
 /// The word of a premise in the contract and in the frame.
@@ -40,6 +45,7 @@ pub fn premise_word(name: PremiseName) -> &'static str {
     match name {
         PremiseName::StandardLibraryUnchanged => "standard_library_unchanged",
         PremiseName::RustTypeReach => "rust_type_reach",
+        PremiseName::UserCodeOutsideProduct => "user_code_outside_product",
     }
 }
 
@@ -48,6 +54,11 @@ pub fn assumption_words(name: PremiseName) -> &'static str {
     match name {
         PremiseName::StandardLibraryUnchanged => {
             "the premise that outside code leaves the standard library unchanged"
+        }
+        PremiseName::UserCodeOutsideProduct => {
+            "user_code_outside_product: the code that a declared user-code site runs is user input, \
+             not a module of the product; it adds no product edge and changes no product module, \
+             no sys.modules entry, no import hook and no builtin"
         }
         PremiseName::RustTypeReach => {
             "rust_type_reach: the compiler type reach of the pinned rustc holds: the facts are of these files, this Cargo.lock and this target, in the dev profile and the feature matrix (default, none, all, each alone), the workspace is the whole program (a library function that only a downstream crate calls is not seen, and state that a dependency holds for the workspace is not charged), and the scanned repository is trusted to build"
@@ -126,6 +137,11 @@ fn one(raw: &Json, version: ContractVersion, label: &str) -> Parsed<DeclaredPrem
     if name == PremiseName::RustTypeReach && !supports(version, Feature::RustTypeReach) {
         return Err(invalid(format!(
             "{label}.name rust_type_reach requires contract schema_version 3.22.0"
+        )));
+    }
+    if name == PremiseName::UserCodeOutsideProduct && !supports(version, Feature::UserCode) {
+        return Err(invalid(format!(
+            "{label}.name user_code_outside_product requires contract schema_version 3.23.0"
         )));
     }
     Ok(DeclaredPremise {
