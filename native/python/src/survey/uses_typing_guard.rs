@@ -57,6 +57,66 @@ pub(super) fn stdlib_value(module: &str, symbol: &str) -> bool {
         .any(|(name, symbols)| *name == module && symbols.contains(&symbol))
 }
 
+/// The generic aliases whose subscript gives an alias object (#2240): `Callable[[Path], str]` is a
+/// value when nothing replaces the name. `Annotated`, `Optional`, `Union` and `Literal` keep their own
+/// proof (AD-568).
+const FACTORIES: &[(&str, &[&str])] = &[
+    (
+        "typing",
+        &[
+            "Callable",
+            "Dict",
+            "FrozenSet",
+            "Iterable",
+            "Iterator",
+            "List",
+            "Mapping",
+            "MutableMapping",
+            "MutableSequence",
+            "Sequence",
+            "Set",
+            "Tuple",
+            "Type",
+            "Awaitable",
+            "Coroutine",
+            "Collection",
+            "Generator",
+            "AsyncIterator",
+            "AsyncIterable",
+            "Final",
+            "ClassVar",
+        ],
+    ),
+    ("typing_extensions", &["Callable", "Final"]),
+    (
+        "collections.abc",
+        &[
+            "Callable",
+            "Iterable",
+            "Iterator",
+            "Mapping",
+            "MutableMapping",
+            "MutableSequence",
+            "MutableSet",
+            "Sequence",
+            "Set",
+            "Awaitable",
+            "Coroutine",
+            "Collection",
+            "Generator",
+            "AsyncIterator",
+            "AsyncIterable",
+        ],
+    ),
+];
+
+/// Whether `symbol` is a generic alias that `FACTORIES` names for any of its modules.
+pub(super) fn generic_alias(symbol: &str) -> bool {
+    FACTORIES
+        .iter()
+        .any(|(_, symbols)| symbols.contains(&symbol))
+}
+
 /// The typing forms that a store must not name.
 const TYPING_FORMS: [&str; 6] = [
     "Annotated",
@@ -159,7 +219,8 @@ struct Guard {
 }
 
 fn named(name: &str) -> bool {
-    TYPING_FORMS.contains(&name)
+    generic_alias(name)
+        || TYPING_FORMS.contains(&name)
         || SPECIAL.contains(&name)
         || STDLIB_VALUES
             .iter()

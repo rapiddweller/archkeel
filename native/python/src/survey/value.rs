@@ -13,7 +13,7 @@
 //! operator, a comprehension, a starred item) is no value of this kind.
 
 use crate::module::builtin_roles::{self, Role};
-use ruff_python_ast::{Expr, ExprCall, Stmt};
+use ruff_python_ast::{Expr, ExprCall, Operator, Stmt};
 
 /// The names and the builtins that a value reads.
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
@@ -22,6 +22,13 @@ pub(super) struct Deps {
     pub names: Vec<String>,
     /// Builtin functions that the value calls: the module must not bind them.
     pub builtins: Vec<&'static str>,
+    /// The value joins types with `|`: no class of the scan may define `__or__` or `__ror__` (#2240).
+    pub operator: bool,
+    /// The names that the value subscripts: each must be a builtin generic or a typing generic.
+    pub factories: Vec<String>,
+    /// The root names of an attribute chain that a `TypeAlias` declares: each must be an import
+    /// of a module outside the scan.
+    pub external_roots: Vec<String>,
 }
 
 /// What `value` reads, or `None` when it can hold a module that it does not name.
@@ -52,7 +59,44 @@ fn read(value: &Expr, deps: &mut Deps) -> bool {
             item.key.as_ref().is_some_and(|key| read(key, deps)) && read(&item.value, deps)
         }),
         Expr::Call(call) => call_value(call, deps),
+        // A type expression (#2240): `A | B` and `generic[...]`. The slice holds names, constants,
+        // lists and tuples of them, and nested type expressions; no call.
+        Expr::BinOp(node) if node.op == Operator::BitOr => {
+            deps.operator = true;
+            read(&node.left, deps) && read(&node.right, deps)
+        }
+        Expr::Subscript(node) => {
+            let Expr::Name(base) = &*node.value else {
+                return false;
+            };
+            deps.factories.push(base.id.to_string());
+            slice(&node.slice, deps)
+        }
         _ => false,
+    }
+}
+
+fn slice(value: &Expr, deps: &mut Deps) -> bool {
+    match value {
+        Expr::Tuple(node) => node.elts.iter().all(|item| slice(item, deps)),
+        Expr::List(node) => node.elts.iter().all(|item| slice(item, deps)),
+        Expr::Call(_) | Expr::Lambda(_) | Expr::Dict(_) | Expr::Set(_) => false,
+        other => read(other, deps),
+    }
+}
+
+/// The root name of a chain `a.b` or `a.b.c` of attribute loads.
+pub(super) fn attribute_root(value: &Expr) -> Option<String> {
+    let Expr::Attribute(outer) = value else {
+        return None;
+    };
+    match &*outer.value {
+        Expr::Name(name) => Some(name.id.to_string()),
+        Expr::Attribute(inner) => match &*inner.value {
+            Expr::Name(name) => Some(name.id.to_string()),
+            _ => None,
+        },
+        _ => None,
     }
 }
 
