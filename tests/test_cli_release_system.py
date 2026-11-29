@@ -178,23 +178,67 @@ def test_a_different_checkout_commit_never_starts_the_wheel(evidence, monkeypatc
     assert len(commands) == 1
 
 
-def test_candidate_run_keeps_the_frame_and_uses_an_isolated_install(evidence, monkeypatch):
+@pytest.mark.parametrize("allow_build", [True, False], ids=["with-facts", "no-permission"])
+def test_candidate_run_keeps_the_frame_and_uses_an_isolated_install(
+    evidence, monkeypatch, capsys, allow_build
+):
     root, wheel, result = evidence
     monkeypatch.chdir(root)
+    monkeypatch.delenv("ARCHKEEL_ALLOW_BUILD", raising=False)
+    if allow_build:
+        monkeypatch.setenv("ARCHKEEL_ALLOW_BUILD", "1")
+        result["frame"]["premises"]["one"].append(
+            {"kind": "rust_type_reach", "subject": "type reach"}
+        )
+    else:
+        result["frame"]["rules"]["one"][1] = "UNKNOWN"
+        result["frame"]["collection_gaps"] = [
+            {
+                "reason": "The compiler type-reach facts are unavailable: "
+                "type reach not allowed by the operator."
+            }
+        ]
+    pin = root / "tools/rustc-facts/rust-toolchain.toml"
+    pin.parent.mkdir(parents=True)
+    pin.write_text('[toolchain]\nchannel = "1.97.0"\n')
     commands = []
+    rustc = "rustc 1.97.0\nhost: x86_64-unknown-linux-gnu"
 
     def run(command, **kwargs):
         commands.append((command, kwargs))
         if command[0] == "git":
             return subprocess.CompletedProcess(command, 0, stdout="a" * 40)
+        if command[0] == "rustup":
+            assert command == ["rustup", "run", "1.97.0", "rustc", "-vV"]
+            return subprocess.CompletedProcess(command, 0, stdout=rustc)
         return subprocess.CompletedProcess(command, 0, stdout=json.dumps(result))
 
     monkeypatch.setattr(release_system.subprocess, "run", run)
     monkeypatch.setattr(release_system, "SYSTEM", "system.json")
-    assert release_system.main(wheel, "a" * 40) == 0
-    assert json.loads((root / "test-artifacts/release-system.json").read_text()) == result
-    command, options = commands[1]
+    assert release_system.main(wheel, "a" * 40) == (0 if allow_build else 2)
+    saved = json.loads((root / "test-artifacts/release-system.json").read_text())
+    facts = (
+        "compiler facts used"
+        if allow_build
+        else "compiler facts unavailable: type reach not allowed by the operator"
+    )
+    assert saved.pop("release") == {
+        "commit": "a" * 40,
+        "wheel_sha256": hashlib.sha256(wheel.read_bytes()).hexdigest(),
+        "core_sha256": hashlib.sha256(b"core").hexdigest(),
+        "rustc": rustc,
+        "compiler_facts": facts,
+    }
+    assert saved == result
+    output = capsys.readouterr()
+    assert facts in output.out
+    if not allow_build:
+        assert "rules not PASS: ['one']" in output.err
+    command, options = next(
+        (command, options) for command, options in commands if command[0] == "uv"
+    )
     assert command[:5] == ["uv", "run", "--isolated", "--no-project", "--with"]
     assert command[5] == str(wheel)
     assert options["cwd"] != str(root)
     assert "PYTHONPATH" not in options["env"]
+    assert options["env"].get("ARCHKEEL_ALLOW_BUILD") == ("1" if allow_build else None)
