@@ -170,6 +170,16 @@ pub(crate) fn later_records(object: &Object, version: ContractVersion) -> Parsed
     let (trojan_horse_reach, deprecated) =
         crate::trojan_horse_reach::trojan_horse_reach(object, version)?;
     let premises = crate::premises::premises(object, version)?;
+    let user_code = trojan_horse_reach.iter().any(|item| item.user_code);
+    if user_code
+        && !premises
+            .iter()
+            .any(|item| item.name == crate::premises::PremiseName::UserCodeOutsideProduct)
+    {
+        return Err(invalid(
+            "a trojan_horse_reach record with user_code requires the premise user_code_outside_product in contract.declarations.premises",
+        ));
+    }
     Ok(Records {
         review_scopes,
         public_commands,

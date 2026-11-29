@@ -97,10 +97,22 @@ fn run(declarations: Vec<Value>) -> Found {
 }
 
 fn run_with(declarations: Vec<Value>, reply_change: impl FnOnce(&mut Value)) -> Found {
+    run_in(("3.20.0", json!([])), declarations, reply_change)
+}
+
+/// `run_with` for the contract `version`, with the premises `premises`.
+fn run_in(
+    (version, premises): (&'static str, Value),
+    declarations: Vec<Value>,
+    reply_change: impl FnOnce(&mut Value),
+) -> Found {
     let declarations_of = declarations.clone();
     let contract = contract(move |value: &mut Value| {
-        value["schema_version"] = json!("3.20.0");
+        value["schema_version"] = json!(version);
         value["declarations"] = json!({"trojan_horse_reach": declarations_of});
+        if premises != json!([]) {
+            value["declarations"]["premises"] = premises;
+        }
     })
     .expect("the contract parses");
     let reply = reply(reply_change).expect("the reply");
@@ -564,6 +576,50 @@ fn a_record_with_a_line_and_a_statement_but_no_scope_keeps_the_exact_line() {
     assert!(found.applied.is_empty());
     assert!(matches!(
         found.problems.as_slice(),
+        [(_, TrojanHorseProblem::Unmatched(_))]
+    ));
+}
+
+/// A `user_code` record of the `eval` of `Calc.run` (AD-1620), contract 3.23.0.
+fn user_code(extra: Value) -> Value {
+    let mut item = json!({"id": "U-1", "module": INDEX, "trojan_horse": "eval", "changes": [],
+        "user_code": true, "rationale": "The text is user input.", "provenance": ["d.md"]});
+    for (key, value) in extra.as_object().into_iter().flatten() {
+        item[key] = value.clone();
+    }
+    item
+}
+
+fn user_premise() -> (&'static str, Value) {
+    let premise = json!({"id": "P-USER", "name": "user_code_outside_product",
+        "rationale": "The expression text is user input.", "provenance": ["d.md"]});
+    ("3.23.0", json!([premise]))
+}
+
+#[test]
+fn a_user_code_record_with_a_scope_and_no_statement_is_invalid_and_never_applies() {
+    let record = user_code(json!({"scope": "Calc.run", "line": 7}));
+    let found = run_in(user_premise(), vec![record], calc_sites(&[7]));
+    assert!(found.applied.is_empty());
+    assert_eq!(
+        found.problems,
+        [("U-1".to_owned(), TrojanHorseProblem::ScopeWithoutStatement)]
+    );
+}
+
+#[test]
+fn a_user_code_record_with_a_statement_is_unmatched_when_the_eval_argument_changes() {
+    let record = user_code(json!({"scope": "Calc.run", "line": 7, "statement": STATEMENT}));
+    let same = run_in(user_premise(), vec![record.clone()], stated_site(STATEMENT));
+    assert_eq!(same.applied, ["U-1"], "{:?}", same.problems);
+    let changed = run_in(
+        user_premise(),
+        vec![record],
+        stated_site("bbbbbbbbbbbbbbbb"),
+    );
+    assert!(changed.applied.is_empty());
+    assert!(matches!(
+        changed.problems.as_slice(),
         [(_, TrojanHorseProblem::Unmatched(_))]
     ));
 }
