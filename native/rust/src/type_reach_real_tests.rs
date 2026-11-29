@@ -142,7 +142,7 @@ fn each_hole_keeps_its_real_dispatch_pair_and_each_control_is_excluded() {
         .clone()
         .flat_map(|(c, _)| ["a", "b", "g"].map(|s| format!("native.fx.{c}_{s}")))
         .collect();
-    let filter = Filter::new(&loaded, &known);
+    let filter = Filter::new(&loaded, &known, |_, _, _| None);
     let mut wrong: Vec<String> = Vec::new();
     for (case, kept) in cases {
         // `cgen`: the generic function that the closure calls is the code that dispatches.
@@ -186,7 +186,7 @@ fn a_vendored_crate_with_the_name_of_a_member_is_foreign_and_a_renamed_member_is
         .iter()
         .flat_map(|c| ["a", "b"].map(|s| format!("native.fx.{c}_{s}")))
         .collect();
-    let filter = Filter::new(&loaded, &known);
+    let filter = Filter::new(&loaded, &known, |_, _, _| None);
     let mut dropped = Vec::new();
     for case in cases {
         assert_eq!(truth[case], 1, "the run decides the truth of {case}");

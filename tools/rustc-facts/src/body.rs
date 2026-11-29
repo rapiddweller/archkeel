@@ -326,9 +326,15 @@ impl<'a, 'tcx> Visitor<'tcx> for Walk<'a, 'tcx> {
 /// Take the facts of one body. The compiler calls this when the query `mir_built` makes the MIR.
 pub(crate) fn visit<'tcx>(st: &mut State, tcx: TyCtxt<'tcx>, d: LocalDefId, body: &Body<'tcx>) {
     let did = d.to_def_id();
-    let module_def = tcx.parent_module_from_def_id(d).to_def_id();
-    let module = st.names.def(tcx, module_def);
-    let file = crate::items::file(tcx, st, module_def);
+    let module_def = tcx.parent_module_from_def_id(d);
+    let module = st.names.def(tcx, module_def.to_def_id());
+    let file = if st.names.binary_root.is_some() {
+        // An out-of-line module's definition span names the declaration, not its body.
+        let (hir, _, _) = tcx.hir_get_module(module_def);
+        crate::items::span_file(tcx, st, hir.spans.inner_span)
+    } else {
+        crate::items::file(tcx, st, module_def.to_def_id())
+    };
     st.modules.entry(module).or_insert_with(|| Module {
         file,
         mentions: BTreeSet::new(),

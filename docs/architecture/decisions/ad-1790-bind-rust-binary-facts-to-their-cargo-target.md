@@ -1,0 +1,21 @@
+# AD-1790: Bind Rust binary facts to their Cargo target
+
+**Status.** Accepted.
+
+**Decision.** Bind compiler facts for a binary to the target file that Cargo names. Use that file to
+distinguish the binary's compiler definitions from definitions in a library with the same crate name.
+Join the binary's module path to the syntax tree of that target. The compiler and the syntax tree
+must name the same module body file. The existing reach and selection rules decide the result.
+
+**Reason.** Rustc can give a library and a binary the same crate name. A name-only join then gives
+the library facts from the binary and leaves the binary caller without facts (#2133).
+
+**Rejected.** Do not add a `bin_` name rule or guess from `main.rs`. A package can name its binary
+and its target file independently. The syntax collector already names each written target.
+
+**Limit.** Test units can add possible reach. They cannot supply the binary body binding. A missing
+or competing binding gives no proof. Missing configurations still hold a pair.
+
+**Checked by.** A real same-name library and binary build checks that a compiler-selected method
+closes a cycle in the binary. The same scan without the facts stays UNKNOWN.
+`type_reach_model_tests.rs` checks a body that is missing in one configuration.

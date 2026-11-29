@@ -29,15 +29,24 @@ pub(crate) struct Index<'a> {
     /// A module or inline module, by its dotted id, to the module id of its file.
     pub(super) lexical: BTreeMap<String, &'a str>,
     pub(super) frames: BTreeMap<&'a str, Frame<'a>>,
+    binary_roots: BTreeMap<&'a str, Option<&'a str>>,
     /// The names that `extern crate self as name;` binds to a crate root.
     pub(super) aliases: Aliases,
 }
 
 pub(crate) fn index<'a>(workspace: &'a Workspace, modules: &'a [Module]) -> Index<'a> {
+    let mut binary_roots = BTreeMap::new();
+    for root in workspace.crates.iter().flat_map(|krate| &krate.roots) {
+        binary_roots
+            .entry(root.rel.as_str())
+            .and_modify(|name| *name = None)
+            .or_insert(root.binary.then_some(root.module.as_str()));
+    }
     let mut built = Index {
         workspace,
         lexical: BTreeMap::new(),
         frames: BTreeMap::new(),
+        binary_roots,
         aliases: Aliases::default(),
     };
     for module in modules {
@@ -81,6 +90,20 @@ pub(crate) fn index<'a>(workspace: &'a Workspace, modules: &'a [Module]) -> Inde
         built.frames.insert(&module.module, frame);
     }
     built
+}
+
+impl Index<'_> {
+    /// A compiler bin module needs one written target, the exact module path and the same body file.
+    pub(crate) fn binary_owner(&self, root: &str, path: &str, file: &str) -> Option<String> {
+        let target = (*self.binary_roots.get(root)?)?;
+        let lexical = match path.split_once("::") {
+            Some((_, suffix)) => format!("{target}.{}", suffix.replace("::", ".")),
+            None => target.to_owned(),
+        };
+        let owner = self.lexical.get(&lexical)?;
+        let module = self.frames.get(owner)?.module;
+        (module.target == target && module.rel == file).then(|| (*owner).to_owned())
+    }
 }
 
 pub(super) fn lexical(frame: &Frame<'_>, scope: &[String]) -> String {

@@ -43,7 +43,11 @@ pub struct Reach<'f> {
 
 impl<'f> Reach<'f> {
     /// Fold the instances of the generic functions, the coercions and the impls of one configuration.
-    pub fn new(facts: &'f Facts, known: &BTreeSet<String>) -> Reach<'f> {
+    pub fn new(
+        facts: &'f Facts,
+        known: &BTreeSet<String>,
+        binary_owner: impl Fn(&str, &str, &str) -> Option<String>,
+    ) -> Reach<'f> {
         // Each scan module is `<namespace>.<crate>.<module>`; the facts name `<crate>::<module>`.
         let namespace = known
             .iter()
@@ -58,6 +62,16 @@ impl<'f> Reach<'f> {
             .chain(facts.fns.values().map(|(module, _)| module))
             .chain(facts.selected.iter().flat_map(|s| [&s.from, &s.to]));
         for path in paths {
+            if let Some((root, module)) = path.split_once('\0') {
+                // Unmatched binary identities never fall back to the same-named library.
+                let binding = facts
+                    .binary_files
+                    .get(path)
+                    .and_then(|files| (files.len() == 1).then(|| files.first()).flatten());
+                let name = binding.and_then(|file| binary_owner(root, module, file));
+                owner.insert(path.clone(), name.unwrap_or_else(|| path.clone()));
+                continue;
+            }
             let mut name = format!("{namespace}.{}", path.replace("::", "."));
             while !known.contains(&name) && name.contains('.') {
                 name.truncate(name.rfind('.').unwrap_or(0));
@@ -98,7 +112,11 @@ impl<'f> Reach<'f> {
             .map(|s| SelectedFacts {
                 from: owner[&s.from].clone(),
                 to: owner[&s.to].clone(),
-                imp: s.imp.clone(),
+                imp: s
+                    .imp
+                    .split_once('\0')
+                    .map_or(s.imp.as_str(), |(_, item)| item)
+                    .to_owned(),
                 file: s.file.clone(),
                 impl_file: s.impl_file.clone(),
                 line: s.line,

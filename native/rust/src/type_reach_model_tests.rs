@@ -63,7 +63,7 @@ pub(super) fn known() -> BTreeSet<String> {
 }
 
 pub(super) fn verdict(facts: &Facts, mode: &Mode) -> &'static str {
-    let reach = Reach::new(facts, &known());
+    let reach = Reach::new(facts, &known(), |_, _, _| None);
     match reach.decide(("native.k.a", "native.k.b"), mode, &mut BTreeMap::new()) {
         Verdict::Excluded => "excluded",
         Verdict::Kept(Cause::Reached) => "kept",
@@ -75,6 +75,26 @@ pub(super) fn verdict(facts: &Facts, mode: &Mode) -> &'static str {
 
 pub(super) fn target() -> Value {
     imp("k::b", None, &["k::b::X"], &[])
+}
+
+#[test]
+fn a_binary_body_missing_in_one_configuration_keeps_its_pair() {
+    let mut caller = module("src/main.rs\0k::a", &[], &[], &[]);
+    caller["file"] = json!("src/a.rs");
+    caller["binary_body"] = json!(true);
+    let covered = facts(&[caller.clone(), target()]);
+    caller["binary_body"] = json!(false);
+    let test_only = facts(&[caller, target(), module("k::a", &[], &[], &[])]);
+    let source = "native.k.bin_k.a";
+    let mut modules = known();
+    modules.insert(source.to_owned());
+    let bind = |root: &str, module: &str, file: &str| {
+        (root == "src/main.rs" && module == "k::a" && file == "src/a.rs").then(|| source.to_owned())
+    };
+    assert!(
+        Filter::new(std::slice::from_ref(&covered), &modules, bind).excluded(source, "native.k.b")
+    );
+    assert!(!Filter::new(&[covered, test_only], &modules, bind).excluded(source, "native.k.b"));
 }
 
 #[test]
@@ -318,9 +338,9 @@ fn the_filter_gives_the_same_answers_whatever_the_order_of_the_questions() {
         ("native.k.c", "native.k.b"),
         ("native.k.b", "native.k.a"),
     ];
-    let forward = Filter::new(&loaded, &known);
+    let forward = Filter::new(&loaded, &known, |_, _, _| None);
     let answers: Vec<bool> = pairs.iter().map(|(a, b)| forward.excluded(a, b)).collect();
-    let backward = Filter::new(&loaded, &known);
+    let backward = Filter::new(&loaded, &known, |_, _, _| None);
     let mut reversed: Vec<bool> = pairs
         .iter()
         .rev()
@@ -329,5 +349,5 @@ fn the_filter_gives_the_same_answers_whatever_the_order_of_the_questions() {
     reversed.reverse();
     assert_eq!(answers, reversed);
     assert_eq!(answers, [false, true, false]);
-    assert!(!Filter::new(&[], &known).excluded("native.k.a", "native.k.b"));
+    assert!(!Filter::new(&[], &known, |_, _, _| None).excluded("native.k.a", "native.k.b"));
 }

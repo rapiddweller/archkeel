@@ -22,13 +22,30 @@ pub(crate) struct Members {
     pub(crate) manifests: BTreeSet<String>,
     /// For each member, its canonical manifest directory and the canonical root source files of its targets.
     /// A member run of the driver must match one pair: the directory and a root file of the same member.
-    pub(crate) roots: BTreeMap<String, BTreeSet<String>>,
+    pub(crate) roots: BTreeMap<String, BTreeMap<String, TargetRole>>,
     /// The directory of each member, relative to the scan root, with a closing slash.
     pub(crate) dirs: Vec<String>,
     /// The features of the members, `default` excluded: each one alone is a configuration.
     features: Vec<(String, String)>,
     /// The package name of each member.
     pub(crate) names: BTreeSet<String>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum TargetRole {
+    Binary,
+    Other,
+    Ambiguous,
+}
+
+impl TargetRole {
+    fn word(self) -> &'static str {
+        match self {
+            Self::Binary => "bin",
+            Self::Other => "other",
+            Self::Ambiguous => "ambiguous",
+        }
+    }
 }
 
 /// The members of a workspace, from the JSON that `cargo metadata --no-deps` printed.
@@ -87,12 +104,29 @@ pub(crate) fn members(metadata: &[u8], scan_root: &Path) -> Result<Members, Unav
             .into_iter()
             .flatten()
         {
-            let src = text(target, "src_path").and_then(|p| std::fs::canonicalize(p).ok());
+            let Some(src) = text(target, "src_path").and_then(|p| std::fs::canonicalize(p).ok())
+            else {
+                continue;
+            };
+            let role = if target["kind"]
+                .as_array()
+                .is_some_and(|kinds| kinds.iter().any(|kind| kind == "bin"))
+            {
+                TargetRole::Binary
+            } else {
+                TargetRole::Other
+            };
             found
                 .roots
                 .entry(real_dir.clone())
                 .or_default()
-                .extend(src.map(|p| p.to_string_lossy().replace('\\', "/")));
+                .entry(src.to_string_lossy().replace('\\', "/"))
+                .and_modify(|known| {
+                    if *known != role {
+                        *known = TargetRole::Ambiguous;
+                    }
+                })
+                .or_insert(role);
         }
         let features = package.get("features").and_then(Value::as_object);
         for feature in features
@@ -151,11 +185,15 @@ pub(crate) fn set_driver_vars(
 ) -> Option<()> {
     let list = base.join("members.tsv");
     let pairs: Vec<String> = (members.roots.iter())
-        .flat_map(|(dir, roots)| roots.iter().map(move |root| format!("{dir}\t{root}")))
+        .flat_map(|(dir, roots)| {
+            roots
+                .iter()
+                .map(move |(root, role)| format!("{dir}\t{root}\t{}", role.word()))
+        })
         .collect();
     if pairs
         .iter()
-        .any(|pair| pair.matches('\t').count() != 1 || pair.contains('\n'))
+        .any(|pair| pair.matches('\t').count() != 2 || pair.contains('\n'))
     {
         return None;
     }
@@ -312,7 +350,7 @@ fn outside_of(
     };
     let dirs: BTreeMap<String, BTreeSet<String>> = (all.roots.iter())
         .filter(|(dir, _)| below(dir))
-        .map(|(dir, files)| (dir.clone(), files.clone()))
+        .map(|(dir, files)| (dir.clone(), files.keys().cloned().collect()))
         .collect();
     dependents(&meta, &ids, &dirs, &all.names, &runs)
 }

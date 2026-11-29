@@ -19,12 +19,15 @@ pub(crate) fn file(tcx: TyCtxt<'_>, st: &mut State, d: DefId) -> u32 {
     if let Some(id) = st.files.get(&d) {
         return *id;
     }
-    let sm = tcx.sess.source_map();
-    let name = sm.span_to_filename(tcx.def_span(d).source_callsite());
-    let text = relative(&st.root, &name.prefer_local_unconditionally().to_string());
-    let id = st.names.text(&text);
+    let id = span_file(tcx, st, tcx.def_span(d).source_callsite());
     st.files.insert(d, id);
     id
+}
+
+pub(crate) fn span_file(tcx: TyCtxt<'_>, st: &mut State, span: rustc_span::Span) -> u32 {
+    let name = tcx.sess.source_map().span_to_filename(span);
+    let text = relative(&st.root, &name.prefer_local_unconditionally().to_string());
+    st.names.text(&text)
 }
 
 /// The working directory of this process. Cargo runs rustc in the workspace, with relative paths.

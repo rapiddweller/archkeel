@@ -75,6 +75,7 @@ pub(crate) type Parts = BTreeMap<String, (Vec<String>, Vec<String>, Vec<usize>)>
 /// The facts of one configuration, with the ids of each file resolved to text and all units unioned.
 pub struct Facts {
     pub(crate) mods: BTreeMap<String, Held>,
+    pub(crate) binary_files: BTreeMap<String, Names>,
     pub(crate) fns: BTreeMap<String, (String, Option<String>)>,
     /// Type arguments (ADTs, `dyn` traits) that a call outside a generic function passes to a function.
     pub(crate) seeds: BTreeMap<String, (Names, Names)>,
@@ -128,6 +129,7 @@ impl Facts {
     pub fn empty() -> Facts {
         Facts {
             mods: blank(),
+            binary_files: blank(),
             fns: blank(),
             seeds: blank(),
             edges: blank(),
@@ -240,13 +242,20 @@ impl Facts {
         let (one, many) = (|k: &str| one(v, k, names), |k: &str| many(v, k, names));
         match kind {
             "mod" => {
-                let entry = self.mods.entry(one("m")?).or_insert_with(Held::new);
+                let module = one("m")?;
+                if v.get("binary_body").and_then(Value::as_bool) == Some(true) {
+                    self.binary_files
+                        .entry(module.clone())
+                        .or_default()
+                        .insert(one("file")?);
+                }
+                let entry = self.mods.entry(module.clone()).or_insert_with(Held::new);
                 entry.adts.extend(many("mentions"));
                 entry
                     .dyns
                     .extend(many("dyn").into_iter().chain(many("dyn_in")));
                 entry.opaques.extend(many("opaque"));
-                self.erased.0.extend(one("m").filter(|_| erased_flag(v)));
+                self.erased.0.extend(erased_flag(v).then_some(module));
             }
             "fn" => {
                 self.fns.insert(one("f")?, (one("m")?, one("implements")));
