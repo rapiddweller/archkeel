@@ -18,6 +18,8 @@ from typing import Any
 
 SYSTEM = "docs/architecture/architecture-system.json"
 MEMBER = "archkeel/_native/archkeel-core"
+FACTS_TOOLCHAIN = "tools/rustc-facts/rust-toolchain.toml"
+ALLOW_BUILD = "ARCHKEEL_ALLOW_BUILD"
 
 
 def require(condition: bool, message: str) -> None:
@@ -105,6 +107,32 @@ def check(result: object, root: Path, document: str, wheel: Path, commit: str) -
         return [str(error) or f"invalid system evidence: {type(error).__name__}"]
 
 
+def rustc_version(root: Path) -> str | None:
+    """Read the compiler version from the same pin that the facts producer uses."""
+    pin = tomllib.loads((root / FACTS_TOOLCHAIN).read_text())["toolchain"]["channel"]
+    try:
+        run = subprocess.run(
+            ["rustup", "run", pin, "rustc", "-vV"], capture_output=True, text=True, check=False
+        )
+    except FileNotFoundError:
+        return None
+    return run.stdout.strip() if run.returncode == 0 else None
+
+
+def compiler_facts(frame: object, allow_build: bool) -> str:
+    if not allow_build:
+        return "compiler facts unavailable: type reach not allowed by the operator"
+    premises = frame.get("premises") if isinstance(frame, dict) else None
+    if isinstance(premises, dict) and any(
+        isinstance(premise, dict) and premise.get("kind") == "rust_type_reach"
+        for rows in premises.values()
+        if isinstance(rows, list)
+        for premise in rows
+    ):
+        return "compiler facts used"
+    return "compiler facts not confirmed by the frame"
+
+
 def main(wheel: Path, commit: str) -> int:
     root = Path.cwd().resolve()
     head = subprocess.run(
@@ -113,9 +141,8 @@ def main(wheel: Path, commit: str) -> int:
     if head != commit:
         print("release refused: checkout commit differs from release commit", file=sys.stderr)
         return 2
-    print(
-        f"release commit: {commit}; wheel sha256: {hashlib.sha256(wheel.read_bytes()).hexdigest()}"
-    )
+    wheel_sha256 = hashlib.sha256(wheel.read_bytes()).hexdigest()
+    print(f"release commit: {commit}; wheel sha256: {wheel_sha256}")
     command = [
         "uv",
         "run",
@@ -142,9 +169,21 @@ def main(wheel: Path, commit: str) -> int:
         result = loads(run.stdout)
         evidence = root / "test-artifacts" / "release-system.json"
         evidence.parent.mkdir(parents=True, exist_ok=True)
-        evidence.write_text(run.stdout)
-        if isinstance(result, dict) and isinstance(result.get("frame"), dict):
-            frame = result["frame"]
+        frame = result.get("frame") if isinstance(result, dict) else None
+        facts = compiler_facts(frame, env.get(ALLOW_BUILD) == "1")
+        print(facts)
+        if isinstance(result, dict):
+            with zipfile.ZipFile(wheel) as archive:
+                core_sha256 = hashlib.sha256(archive.read(MEMBER)).hexdigest()
+            result["release"] = {
+                "commit": commit,
+                "wheel_sha256": wheel_sha256,
+                "core_sha256": core_sha256,
+                "rustc": rustc_version(root),
+                "compiler_facts": facts,
+            }
+        evidence.write_text(json.dumps(result))
+        if isinstance(frame, dict):
             print(
                 json.dumps(
                     {
@@ -160,7 +199,7 @@ def main(wheel: Path, commit: str) -> int:
                 )
             )
         problems = check(result, root, SYSTEM, wheel, commit)
-    except (OSError, ValueError) as error:
+    except (KeyError, OSError, ValueError, zipfile.BadZipFile) as error:
         problems = [str(error)]
     for problem in problems:
         print(f"release refused: {problem}", file=sys.stderr)

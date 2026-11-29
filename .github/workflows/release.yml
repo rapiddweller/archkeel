@@ -80,7 +80,8 @@ jobs:
           RELEASE_COMMIT: ${{ github.sha }}
         run: |
           if [[ "${RELEASE_TAG#v}" == "5.0.0" ]]; then
-            python3 -m tools.release_system dist/archkeel-*-py3-none-manylinux_2_17_x86_64.whl "$RELEASE_COMMIT"
+            make type-reach-setup
+            ARCHKEEL_ALLOW_BUILD=1 python3 -m tools.release_system dist/archkeel-*-py3-none-manylinux_2_17_x86_64.whl "$RELEASE_COMMIT"
           fi
 
       - name: Keep the final 5.0 system frame
