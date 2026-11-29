@@ -41,7 +41,7 @@ def declared(loads: list[str]) -> dict[str, Any]:
         "id": "D-LOAD",
         "module": "app.registry",
         "name": "import_module",
-        "scope": "load",
+        "line": 5,
         "loads": loads,
         "rationale": "The registry loads the task modules.",
         "provenance": ["docs/target.md"],

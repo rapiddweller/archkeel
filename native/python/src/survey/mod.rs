@@ -63,6 +63,7 @@ mod pathscope;
 pub(crate) mod routes;
 mod stable;
 mod standard;
+mod statement;
 pub(crate) mod support;
 mod syspath;
 mod targets;
@@ -263,11 +264,13 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
         &collected.ambiguous,
     );
     let mut sites = resolved.gaps;
+    let mut hashes = statement::Hashes::default();
     for (index, site) in hazards {
         let module = &modules[index];
         let id = module.evidence(&mut evidence, &site.range);
         let exposed = hazards::exposed(modules, &imports, (&module.name, &site.binding));
-        let (key, gap) = targets::hazard_gap(site, module, (&id, exposed));
+        let stated = hashes.of(index, module, &site);
+        let (key, gap) = targets::hazard_gap(site, module, (&id, exposed, stated));
         sites.insert(key, gap);
     }
     for (index, range, target) in external_loader::find(modules, &stdlib, &project) {

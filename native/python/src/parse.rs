@@ -62,6 +62,31 @@ pub(crate) fn comments(text: &str) -> Vec<std::ops::Range<usize>> {
     }
 }
 
+/// The byte ranges of the tokens of a source that carry code: no comment, no line break and no
+/// indent (AD-1480).
+pub(crate) fn code_tokens(text: &str) -> Vec<std::ops::Range<usize>> {
+    let mut lexer = ruff_python_parser::lexer::lex(text, Mode::Module);
+    let mut found = Vec::new();
+    loop {
+        let kind = lexer.next_token();
+        if kind == ruff_python_ast::token::TokenKind::EndOfFile {
+            return found;
+        }
+        let blank = matches!(
+            kind,
+            ruff_python_ast::token::TokenKind::Comment
+                | ruff_python_ast::token::TokenKind::Newline
+                | ruff_python_ast::token::TokenKind::NonLogicalNewline
+                | ruff_python_ast::token::TokenKind::Indent
+                | ruff_python_ast::token::TokenKind::Dedent
+        );
+        if !blank {
+            let range = lexer.current_range();
+            found.push(range.start().to_usize()..range.end().to_usize());
+        }
+    }
+}
+
 /// Why `expression` has no tree for a text.
 pub(crate) enum Unread {
     /// The text is no expression: CPython raises a `SyntaxError` and evaluates nothing.

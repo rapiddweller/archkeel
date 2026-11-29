@@ -1027,3 +1027,5 @@ Only explicit `inside` mounts evaluate child contracts. Invalid mounts prevent
 complete observations and baseline/graph writes. Child public interfaces govern
 siblings, not the parent's outward API. Unmapped scope prevents proof. Use
 [reference](reference.md) for path and gate semantics.
+
+The `statement` hash of a `trojan_horse_reach` record covers the call or statement at the site, not values that flow into it from elsewhere (`TEXT = ...; eval(TEXT)`): the premise of a declaration must hold for the data too ([AD-1480](architecture/decisions/ad-1480-a-trojan-horse-declaration-is-anchored-by-its-scope-and-the-line-is-a-hint.md)).
