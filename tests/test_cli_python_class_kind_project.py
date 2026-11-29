@@ -3,12 +3,13 @@
 # SPDX-License-Identifier: MIT
 """#2129: a class gets a kind from a base in another module only when each step is proven.
 
-A facade `app.api` exports `Derived` of `app/derived.py`. When the base has a proven kind, `Derived`
-has a record with its members withheld (a hook of the base, `__init_subclass__`, can change them),
-and `boundary_types` names that gap (`member_no_record`). When any step is not proven, `Derived`
-has no record: the gap is `no_record`. Both answers are UNKNOWN; the cause tells which one the
-survey took. Each plant runs under CPython: the output shows what the class really is, so a plant
-that must keep `no_record` is a real hazard.
+A facade `app.api` exports `Derived` of `app/derived.py`. When the base has a proven kind and no
+hook, `Derived` has a record with its members (AD-1671) and `boundary_types` names the next gap
+(`inherited_surface`). When the base or one of its bases binds `__init_subclass__`, the members are
+withheld, because the hook can change them (`member_no_record`). When any step is not proven,
+`Derived` has no record: the gap is `no_record`. Each answer is UNKNOWN; the cause tells which
+one the survey took. Each plant runs under CPython: the output shows what the class really is,
+so a plant that must keep `no_record` is a real hazard.
 """
 
 from __future__ import annotations
@@ -33,19 +34,20 @@ OTHER = "class Other:\n    marker = 1\n"
 
 # name: (extra files, the Python check that prints the truth, the text that it must print)
 KIND = "member_no_record"
+SURFACE = "inherited_surface"
 OPEN = "no_record"
 PLANTS: dict[str, tuple[dict[str, str], str, str, str]] = {
     "plain-base": (
         {"base.py": PLAIN, "derived.py": DERIVED},
         "import app.derived as d",
         "Base type None",
-        KIND,
+        SURFACE,
     ),
     "abc-base": (
         {"base.py": "from abc import ABC\n\n\nclass Base(ABC):\n    pass\n", "derived.py": DERIVED},
         "import app.derived as d",
         "Base ABCMeta None",
-        KIND,
+        SURFACE,
     ),
     "reexport-chain": (
         {
@@ -55,7 +57,7 @@ PLANTS: dict[str, tuple[dict[str, str], str, str, str]] = {
         },
         "import app.derived as d",
         "Base type None",
-        KIND,
+        SURFACE,
     ),
     "diamond": (
         {
@@ -69,7 +71,7 @@ PLANTS: dict[str, tuple[dict[str, str], str, str, str]] = {
         },
         "import app.derived as d",
         "Base type None",
-        KIND,
+        SURFACE,
     ),
     # A hook of the base changes the class after its statement: the members are withheld.
     "init-subclass-deletes-a-member": (

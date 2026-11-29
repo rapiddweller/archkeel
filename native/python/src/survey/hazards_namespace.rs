@@ -95,28 +95,40 @@ fn is_sys_modules(expression: &Expr) -> bool {
             && matches!(&*node.value, Expr::Name(base) if base.id.as_str() == "sys"))
 }
 
+/// The sites that read or serialize and cannot write a name of their module (AD-1670): the
+/// metadata and the data files of a package, the signature of a callable, a code type, a value
+/// that is named like a module, and the writing half of `pickle`. Any other site can write a name
+/// of the module (`globals`, `setattr`, `__dict__`, `eval`) or run code from outside (`pickle.loads`),
+/// so the module keeps no record, as before.
+const READS: [&str; 7] = [
+    "importlib.metadata",
+    "importlib.resources",
+    "inspect.signature",
+    "types.CodeType",
+    "module_value",
+    "pickle.dumps",
+    "pickle.dump",
+];
+
 /// The modules that get no symbol records because of a site (AD-1670). A module whose sites all
-/// read or load keeps its records; the model holds each rule while a site is undeclared, and
-/// narrows it to "PASS under" the declared reach. Two kinds of site stay a block: a change of the
-/// import system, and an `eval` or `exec` that can write the names of the product (a `shared` or
-/// `unknown` mapping, or a call that the scan did not classify).
+/// read keeps its records; the model holds each rule while a site is undeclared and reads "PASS
+/// under" for a declared one.
 pub(in crate::survey) fn blocked_modules(
     hazards: &[(usize, Site)],
 ) -> std::collections::HashSet<usize> {
-    let writes = |site: &Site| {
-        let code = matches!(
-            site.trojan_horse,
-            Some(TrojanHorseForm::Eval | TrojanHorseForm::Exec)
-        );
-        let own = matches!(
-            site.namespace,
-            Some(SiteNamespace::Fresh | SiteNamespace::Default)
-        );
-        site.kind != super::DYNAMIC || (code && !own)
+    let reads = |site: &Site| {
+        let under = |entry: &&str| {
+            site.detail == *entry
+                || site
+                    .detail
+                    .strip_prefix(*entry)
+                    .is_some_and(|rest| rest.starts_with('.'))
+        };
+        site.kind == super::DYNAMIC && READS.iter().any(under)
     };
     hazards
         .iter()
-        .filter(|(_, site)| writes(site))
+        .filter(|(_, site)| !reads(site))
         .map(|(index, _)| *index)
         .collect()
 }

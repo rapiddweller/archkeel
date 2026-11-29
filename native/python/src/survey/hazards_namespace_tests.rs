@@ -124,22 +124,25 @@ fn recorded(source: &str) -> Vec<String> {
 }
 
 #[test]
-fn a_module_with_a_site_that_cannot_write_its_names_keeps_its_records() {
+fn a_module_whose_sites_only_read_keeps_its_records() {
     for source in [
-        "import pickle\ndef f() -> int:\n    return len(pickle.dumps(1))\n",
-        "def f(text) -> int:\n    return eval(text, {})\n",
-        "def f(text) -> int:\n    return eval(text)\n",
+        "import inspect\ndef f() -> int:\n    return len(inspect.signature(len).parameters)\n",
+        "import importlib.metadata\ndef f() -> str:\n    return importlib.metadata.metadata('x')['Name']\n",
+        "from importlib.resources import files\ndef f() -> str:\n    return files('app').name\n",
     ] {
         assert_eq!(recorded(source), ["app.calc.f"], "{source}");
     }
 }
 
 #[test]
-fn a_module_with_an_eval_that_can_write_its_names_has_no_records() {
+fn a_module_with_a_site_that_can_write_its_names_has_no_records() {
     for source in [
+        "def f(text) -> int:\n    return eval(text, {})\n",
+        "def f(text) -> int:\n    return eval(text)\n",
         "def f(text) -> int:\n    return eval(text, globals())\n",
         "def f(text, mapping) -> int:\n    return eval(text, mapping)\n",
-        "def f(text) -> int:\n    return exec(text, vars())\n",
+        "def f() -> int:\n    globals()['f'] = 1\n    return 1\n",
+        "import pickle\ndef f(data) -> int:\n    return pickle.loads(data)\n",
     ] {
         assert_eq!(recorded(source), Vec::<String>::new(), "{source}");
     }
