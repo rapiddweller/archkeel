@@ -39,6 +39,8 @@ pub(super) struct Facts<'n> {
     pub(super) classes: &'n Classes,
     pub(super) module: &'n str,
     pub(super) imports: HashMap<String, Vec<String>>,
+    /// The names that an import statement binds itself, without alias propagation.
+    pub(super) direct: HashMap<String, Vec<String>>,
     pub(super) single: &'n HashSet<String>,
     pub(super) taken: HashSet<String>,
 }
@@ -106,7 +108,7 @@ impl Facts<'_> {
         };
         let id = Name::as_str(&node.id);
         let once = !self.taken.contains(id) && self.single.contains(id);
-        once && match self.imports.get(id).map(Vec::as_slice) {
+        once && match self.direct.get(id).map(Vec::as_slice) {
             Some([origin]) => self.classes.contains(origin),
             Some(_) => false,
             None => self.classes.contains(&format!("{}.{id}", self.module)),

@@ -169,4 +169,8 @@ fn a_class_of_another_module_is_proven_through_its_import() {
     let decorated = "from dataclasses import dataclass\n@dataclass\nclass K: ...\ndef f():\n    return K().cp\n";
     assert_eq!(sites_of(decorated, &[shadow]), 1);
     assert_eq!(sites_of(decorated, &[]), 0);
+    // An alias of a rebound import carries no identity.
+    let mid = ("app.mid", "class K:\n    pass\n");
+    let alias = "from app.mid import K\nK = alloc\nAlias = K\ndef f():\n    return Alias().cp\n";
+    assert_eq!(sites_of(alias, &[mid]), 1);
 }

@@ -25,7 +25,7 @@ and an assignment to names other than `__new__` whose value has no `:=`; an impo
 no proof, because each can bind `__new__`. A write of the attribute `__new__` or the string `"__new__"` anywhere in
 the scan removes every proof. A class decorator is trusted only as a bare name that resolves through the imports to
 `dataclasses.dataclass`, `typing.final`, `typing_extensions.final`, `functools.total_ordering` or `enum.unique`,
-whose root name has no other binder (`dataclass = wrap` replaces the import). A decorator or a base whose last name the scan writes through an attribute (`dc.dataclass = wrap`) or names as a string is not trusted. A library name is not trusted when a source root of the scan has the same top module (a project `dataclasses.py`). A method with a decorator, or a default or annotation with `:=`, and a field annotation with `:=`, and a nested class with a decorator or a base, give no proof. A call (`@final(wrap)`,
+whose root name has no other binder (`dataclass = wrap` replaces the import). A decorator or a base whose last name the scan writes through an attribute (`dc.dataclass = wrap`) or names as a string is not trusted. Identity of a class, base or decorator reads only the names that an import statement binds itself, never an alias (`Alias = K` after `K = alloc`). A library name is not trusted when a source root of the scan has the same top module (a project `dataclasses.py`). A method with a decorator, or a default or annotation with `:=`, and a field annotation with `:=`, and a nested class with a decorator or a base, give no proof. A call (`@final(wrap)`,
 `@dataclass(frozen=True)`) is no form. A project function named `dataclass` is not trusted. Each base is a proven
 class of the scan or a plain base: a builtin (`object`, `Exception`, `dict`, ...) or a library class by its
 qualified name (`abc.ABC`, `enum.Enum`, `typing.Generic`, ...). A builtin base counts only when no binder of the module shadows it. A subscripted base (`B[int]`) calls `__class_getitem__`, which can return any class: only a library base keeps its proof. The root name of a base needs no other binder (`ABC = Alloc` after `from abc import ABC` gives no proof). A qualified base such as `mid.ABC` resolves
@@ -55,6 +55,6 @@ needs the annotation (unsound) or a flow rule for a project module that is passe
 - Rust, `hazards_module_value_tests.rs`: 25 receivers that stay a site, 11 that are no site, and the class
   proof through an import. Mutations (any receiver proven, no `__new__` write check, a base by its final name,
   a decorator by its last name) each fail a test.
-- `tests/test_collector_false_pass_python_module_attribute.py`: 25 new plants that run under CPython 3.12 and
+- `tests/test_collector_false_pass_python_module_attribute.py`: 26 new plants that run under CPython 3.12 and
   must stay UNKNOWN or FAIL (among them `K.go(util)`, `__new__ = create`, a base `mid.ABC` with `__new__`,
   a project decorator named `dataclass`, a class name that its module binds again, a subscripted project base, a shadowed builtin base, a class replaced through a module alias, a `__new__` imported or matched in a class body, a rebound or called decorator, a `:=` hook, a rebound library base), and 2 controls that must be PASS.

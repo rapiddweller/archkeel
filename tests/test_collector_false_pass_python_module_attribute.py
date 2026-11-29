@@ -263,6 +263,15 @@ PLANTS = {
             "    class W:\n        def __new__(cls):\n            return util\n    return W\n"
         },
     ),
+    "alias of an import that the module binds again": (
+        IMPORT
+        + "from app.mid import K\n\n\ndef alloc():\n    return util\n\n\nK = alloc\nAlias = K\n\n\n",
+        "def f():\n            k = Alias()\n            x = k.cp\n            x.run"
+        + RUN
+        + "\n        f()",
+        UTIL,
+        "class K:\n    pass\n",
+    ),
     "module passed as a parameter": (
         IMPORT,
         "def f(m):\n            x = m.cp\n            x.run" + RUN + "\n        f(util)",

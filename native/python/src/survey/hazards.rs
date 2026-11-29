@@ -29,7 +29,7 @@ use super::hazards_names::{
 };
 pub(super) use super::hazards_names::{hazard, DYNAMIC, IMPORT_SYSTEM, LITERAL};
 use bind::imported;
-pub(super) use bind::{bindings, exposed};
+pub(super) use bind::{bindings, direct, exposed};
 pub(super) use comprehension::{instances, trojans as comprehension_trojans};
 pub(super) use inert::{cleared, BUILTINS};
 pub(super) use reexport::{table, Reexports};

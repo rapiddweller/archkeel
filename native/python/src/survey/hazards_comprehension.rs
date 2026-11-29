@@ -129,6 +129,7 @@ pub(in crate::survey) fn trojans(
             classes,
             module,
             imports: super::bind::bindings(tree),
+            direct: super::bind::direct(tree),
             single,
             taken: HashSet::new(),
         },

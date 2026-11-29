@@ -10,7 +10,7 @@ use std::collections::HashSet;
 use super::binders::Binders;
 use super::globals_read;
 use super::hazards::{
-    bindings, cleared, comprehension_trojans, instances, proved, sites, table, Site, Split,
+    bindings, cleared, comprehension_trojans, direct, instances, proved, sites, table, Site, Split,
     BUILTINS, DYNAMIC, IMPORT_SYSTEM, LITERAL,
 };
 use super::hazards_names::{BUILTIN_TROJAN_HORSES, IMPORT_FUNCTIONS};
@@ -35,11 +35,8 @@ pub(super) fn split(
         .map(|(m, b)| (&m.tree, b.unique(), bindings(&m.tree)))
         .collect();
     let reexports = table(items.iter().map(|(_, _, bound)| bound));
-    let classes = instances(
-        modules,
-        &items.iter().map(|(_, _, bound)| bound).collect::<Vec<_>>(),
-        binders,
-    );
+    let direct_imports: Vec<_> = modules.iter().map(|m| direct(&m.tree)).collect();
+    let classes = instances(modules, &direct_imports.iter().collect::<Vec<_>>(), binders);
     let proved = proved(&items, &[&BUILTIN_TROJAN_HORSES, &IMPORT_FUNCTIONS]);
     let mut reads = globals_read::inert_reads(modules);
     for (found, texts) in reads.iter_mut().zip(inert_texts::ranges(modules, binders)) {

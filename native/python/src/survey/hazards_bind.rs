@@ -19,6 +19,14 @@ use crate::survey::hazards_names::star;
 
 /// The qualified names that the import statements of a module bind, in any scope.
 pub(in crate::survey) fn bindings(tree: &ModModule) -> HashMap<String, Vec<String>> {
+    let mut found = direct(tree);
+    reflect::aliases(tree, &mut found);
+    found
+}
+
+/// The names that an import statement binds itself. An alias (`Alias = K`) is no import: its source
+/// can be bound again, so a proof of identity (AD-1540) reads only these.
+pub(in crate::survey) fn direct(tree: &ModModule) -> HashMap<String, Vec<String>> {
     struct Imports(HashMap<String, Vec<String>>);
     impl<'a> Visitor<'a> for Imports {
         fn visit_stmt(&mut self, stmt: &'a Stmt) {
@@ -30,7 +38,6 @@ pub(in crate::survey) fn bindings(tree: &ModModule) -> HashMap<String, Vec<Strin
     }
     let mut walk = Imports(HashMap::new());
     walk.visit_body(&tree.body);
-    reflect::aliases(tree, &mut walk.0);
     walk.0
 }
 
