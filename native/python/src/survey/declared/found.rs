@@ -7,7 +7,7 @@
 use std::collections::HashSet;
 
 use archkeel_facts::{Record, SymbolFact};
-use ruff_python_ast::StmtFunctionDef;
+use ruff_python_ast::{Expr, StmtFunctionDef};
 
 use crate::module::definition::Def;
 
@@ -37,6 +37,15 @@ pub(crate) struct Decorated<'m> {
     pub evidence: String,
 }
 
+/// The body of a module-level alias. It has no symbol record: the shape reader writes its form
+/// beside the forms of the decorated definitions.
+pub(crate) struct AliasSource<'m> {
+    pub qualname: String,
+    pub expr: &'m Expr,
+    /// A plain assignment (`NAME = ...`): it counts only when the body reads as a type.
+    pub plain: bool,
+}
+
 /// What one module declares: its records, the sources of its sites and the top-level classes
 /// that `A()` constructs.
 #[derive(Default)]
@@ -48,4 +57,6 @@ pub(crate) struct Found<'m> {
     pub constructible: HashSet<String>,
     /// The definitions that a decorator may replace (AD-782).
     pub decorated: Vec<Decorated<'m>>,
+    /// The alias bodies of the module.
+    pub aliases: Vec<AliasSource<'m>>,
 }

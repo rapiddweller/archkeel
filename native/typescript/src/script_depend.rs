@@ -441,6 +441,7 @@ fn key_trojan_horse(form: &str, line: i64) -> Option<TrojanHorseSite> {
         line: u32::try_from(line).unwrap_or(0),
         line_only: false,
         scope: None,
+        statement: None,
         binding: None,
         exposed_to: Vec::new(),
     })
