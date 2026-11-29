@@ -548,3 +548,22 @@ fn a_record_with_a_scope_and_no_statement_is_invalid_and_never_applies() {
     let found = run(vec![declared("D-EVAL", json!({"line": 7}), &[])]);
     assert_eq!(found.applied, ["D-EVAL"], "{:?}", found.problems);
 }
+
+#[test]
+fn a_record_with_a_line_and_a_statement_but_no_scope_keeps_the_exact_line() {
+    // Review of AD-1480: the hash is an extra condition, never a reason to drop the line.
+    let stated = |line: u64| {
+        declared(
+            "D-EVAL",
+            json!({"line": line, "statement": "aaaaaaaaaaaaaaaa"}),
+            &[],
+        )
+    };
+    assert_eq!(run(vec![stated(7)]).applied, ["D-EVAL"]);
+    let found = run(vec![stated(9)]);
+    assert!(found.applied.is_empty());
+    assert!(matches!(
+        found.problems.as_slice(),
+        [(_, TrojanHorseProblem::Unmatched(_))]
+    ));
+}

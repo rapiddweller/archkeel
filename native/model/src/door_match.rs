@@ -81,7 +81,8 @@ fn anchor_is(horse: &TrojanHorse<'_>, declaration: &Declaration) -> bool {
 /// `statement` the anchor is the module, the form or name, the scope and the statement hash, and the
 /// `line` is a hint: when the scope holds
 /// exactly `count` such sites they are the sites, wherever their lines are. When it holds more,
-/// the line picks among them. Without both the line must equal the line of the site.
+/// the line picks among them. Without a `scope` the line must equal the line of the site, and a `statement` is an extra
+/// condition.
 pub(crate) fn sites_of<'a, 'f>(
     horses: &'a [TrojanHorse<'f>],
     declaration: &Declaration,
@@ -97,7 +98,7 @@ pub(crate) fn sites_of<'a, 'f>(
         .iter()
         .filter(|horse| same_site(horse, declaration, form) && anchor_is(horse, declaration))
         .collect();
-    if declaration.scope().is_none() && declaration.statement().is_none() {
+    if declaration.scope().is_none() {
         return anchored.into_iter().filter(line_is).collect();
     }
     if anchored.len() <= count {
