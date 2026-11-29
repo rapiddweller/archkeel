@@ -435,7 +435,7 @@ impl Reader<'_> {
     }
 
     /// Apply the exceptions of the contract that name this position and its exact text: a plain one
-    /// allows the one broad leaf that is the position itself. True when an exception names more
+    /// allows the one broad leaf at its `container_depth` (0 when absent). True when an exception names more
     /// (a depth, a field, an alias, a mapping) than syntax reads.
     fn exceptions(
         &mut self,
@@ -457,9 +457,15 @@ impl Reader<'_> {
                 unread = true;
                 continue;
             }
-            let roots = broad.iter().filter(|leaf| leaf.depth == 0).count();
-            if roots == 1 {
-                broad.retain(|leaf| leaf.depth != 0);
+            // A depth that does not fit `u32` names no leaf. Two broad leaves at one depth are
+            // ambiguous, so neither is allowed.
+            let Some(depth) = item.container_depth().map_or(Some(0), |d| u32::try_from(d).ok())
+            else {
+                continue;
+            };
+            let at = broad.iter().filter(|leaf| leaf.depth == depth).count();
+            if at == 1 {
+                broad.retain(|leaf| leaf.depth != depth);
             }
         }
         unread
@@ -482,10 +488,9 @@ impl Reader<'_> {
     }
 }
 
-/// An exception that names only the position and its exact text.
+/// An exception that names the position, its exact text and at most a container depth.
 fn exact(item: &BoundaryAllowance) -> bool {
     item.field_path().is_empty()
-        && item.container_depth().is_none()
         && item.mapping_depth().is_none()
         && item.alias_body().is_none()
         && item.key_alias_body().is_none()

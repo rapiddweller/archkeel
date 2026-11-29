@@ -388,6 +388,9 @@ fn dataclass_fields(
             let mut judged = judge_position_seen(shape, surface, &key, seen);
             for leaf in &mut judged.leaves {
                 leaf.text = format!("{field_text}: {}", leaf.text);
+                // A field leaf restarts its depth at 0 and an exception reads no `field_path`:
+                // no exact exception of the position can cover it.
+                leaf.broad = false;
             }
             for (_, detail) in &mut judged.gaps {
                 *detail = format!("{field_text}: {detail}");
