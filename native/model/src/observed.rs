@@ -23,8 +23,8 @@ use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
 
 use archkeel_facts::envelope::{
-    ConstructSupport, Dirty, Facts, ProfileLimits, RequirementState, Role, Runtime as RuntimeFact,
-    TargetSource,
+    ConstructSupport, Dirty, Facts, LimitSupport, ProfileLimits, RequirementState, Role,
+    Runtime as RuntimeFact, TargetSource,
 };
 use archkeel_facts::profile_traits::AnalysisCapabilities;
 use archkeel_facts::vocab::{Kind, ResolutionDimension};
@@ -87,6 +87,14 @@ pub(crate) struct Observed {
     pub(crate) scope_receipt: bool,
     /// Each file without a module of its own: its path, the module of its path and its owner.
     pub(crate) owned_files: Vec<(String, String, String)>,
+}
+
+impl Observed {
+    /// A profile judges symbol ports only with the symbol feature (`check/evaluation/evaluate.py:1061`).
+    pub(crate) fn judges_symbols(&self) -> bool {
+        let stated = |limits: &ProfileLimits| limits.dependency_symbols == LimitSupport::Supported;
+        self.symbol_feature || self.profile_limits.as_ref().is_some_and(stated)
+    }
 }
 
 /// One dynamic import limit of the `unknowns` section (`dynamic_dependency_limits`).

@@ -16,6 +16,7 @@ use std::collections::HashMap;
 use archkeel_contract::Component;
 
 use crate::ids::{ComponentId, ModuleId, Table};
+use crate::imports::Import;
 use crate::modules::Module;
 
 /// True when `name` is `scope` or a dotted descendant of it (no partial segment).
@@ -161,4 +162,23 @@ pub(crate) fn source_modules(
         })
         .map(|(id, _)| id)
         .collect()
+}
+
+/// True when a hop of the publication route of the type of a member use lies in another component than `source`,
+/// and `covers` accepts it: the use is judged through the type, not through the module of the member (AD-1660).
+pub(crate) fn member_published<'m>(
+    import: &'m Import,
+    (components, source): (&Table<ComponentId, Component>, &Component),
+    owner: &mut impl FnMut(&'m str) -> Option<ComponentId>,
+    covers: impl Fn(&Component, &str, &str) -> bool,
+) -> bool {
+    let hops = import
+        .reexport_chain()
+        .iter()
+        .filter_map(|hop| hop.rsplit_once('.'));
+    import.inferred_receiver
+        && hops.into_iter().any(|(hop, name)| {
+            let at = owner(hop).and_then(|id| components.get(id));
+            at.is_some_and(|at| at.label() != source.label() && covers(at, hop, name))
+        })
 }

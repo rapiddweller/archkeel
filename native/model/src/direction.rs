@@ -9,23 +9,19 @@
 //! undecided position. One matcher serves both, as `_forbidden_dependency_verdicts` and
 //! `_requires_import_verdicts` serve the violations and `symbol_limits` in the reference engine.
 //!
-//! Reference engine: `check/evaluation/rule_support.py:98` `_forbidden_dependency_verdicts`,
-//! `ir/dependency.py:111` `DependencySelector.select`, `check/evaluation/rules.py:1387`
-//! `_sibling_violations`, `rules.py:1827` `_requires_import_verdicts` and `ir/model.py:318`
-//! `requires_covers`, `:340` `_required_port_assessment`, `:356` `requires_import_assessment`.
+//! Reference engine: `check/evaluation/rules.py`, `rule_support.py`, `ir/dependency.py` and `ir/model.py` (AD-380).
 
 use std::collections::{BTreeMap, HashMap};
 
 use archkeel_contract::{
     CompleteRequires, Component, ExternalDependencyScope, ForbiddenDependency, SiblingIsolation,
 };
-use archkeel_facts::envelope::LimitSupport;
 
 use crate::causes::Cause;
 use crate::ids::ComponentId;
 use crate::imports::{Import, Resolved};
 use crate::model::Model;
-use crate::ownership::{in_scope, may_publish, owner_of, symbol_port};
+use crate::ownership::{in_scope, may_publish, member_published, owner_of, symbol_port};
 use crate::reason::Reason;
 use crate::selection::{
     dependency_sides, unused_by_module, unused_entries, Selection, UnusedAllowance,
@@ -374,13 +370,7 @@ pub fn crossings<'m>(model: &'m Model, rule: &CompleteRequires) -> Vec<Crossing<
     let reexports: Vec<_> = all
         .map(|i| (i.source_module(), i.target_module()))
         .collect();
-    // `dependency_symbols`: a profile judges symbol ports only with the symbol feature
-    // (`check/evaluation/evaluate.py:1061`).
-    let observed = model.graph().observed();
-    let symbols = observed.symbol_feature
-        || observed
-            .profile_limits
-            .is_some_and(|limits| limits.dependency_symbols == LimitSupport::Supported);
+    let symbols = model.graph().observed().judges_symbols();
     let mut owners: HashMap<&str, Option<ComponentId>> = HashMap::new();
     let mut owner = |module: &'m str| {
         *owners
@@ -408,13 +398,22 @@ pub fn crossings<'m>(model: &'m Model, rule: &CompleteRequires) -> Vec<Crossing<
             && (!import.under_type_checking() || import.symbol().is_none())
             && import.symbol() != Some("*");
         let (module, symbol) = (import.target_module(), import.symbol());
-        let mut judged = assessment(source, target, module, symbol, named);
-        if judged == Judged::Fail
-            && import.selected_impl()
-            && may_publish(source, target, module, (components, &reexports))
-        {
-            judged = Judged::Undecided;
-        }
+        let covers = |at: &Component, hop: &str, name: &str| {
+            assessment(source, at, hop, Some(name), true) == Judged::Pass
+        };
+        // A selected impl may be published by a facade; a member is used through its type (AD-1136, AD-1660).
+        let judged = match assessment(source, target, module, symbol, named) {
+            Judged::Fail
+                if import.selected_impl()
+                    && may_publish(source, target, module, (components, &reexports)) =>
+            {
+                Judged::Undecided
+            }
+            Judged::Fail if member_published(import, (components, source), &mut owner, covers) => {
+                Judged::Pass
+            }
+            judged => judged,
+        };
         found.push(Crossing {
             import,
             source,
