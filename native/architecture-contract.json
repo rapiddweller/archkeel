@@ -114,6 +114,7 @@
         "native.archkeel_facts.protocol:Version",
         "native.archkeel_facts.protocol:reply_version",
         "native.archkeel_facts.pyminor:PyMinor",
+        "native.archkeel_facts.pyminor:PythonVersion",
         "native.archkeel_facts.pyrepr:printable",
         "native.archkeel_facts.pyrepr:string",
         "native.archkeel_facts.pyrepr:string_with",
@@ -794,6 +795,7 @@
           "through": [
             "native.archkeel_facts.data",
             "native.archkeel_facts.envelope",
+            "native.archkeel_facts.envelope_vocab:Profile",
             "native.archkeel_facts.identity",
             "native.archkeel_facts.ids",
             "native.archkeel_facts.nested",
@@ -864,6 +866,7 @@
         "native.archkeel_model.ownership:claims",
         "native.archkeel_model.ownership:in_scope",
         "native.archkeel_model.ownership:may_publish",
+        "native.archkeel_model.ownership:member_published",
         "native.archkeel_model.ownership:owner_of",
         "native.archkeel_model.ownership:owners",
         "native.archkeel_model.ownership:source_modules",
@@ -950,6 +953,7 @@
           "through": [
             "native.archkeel_model.graph",
             "native.archkeel_model.imports",
+            "native.archkeel_model.modules:Module",
             "native.archkeel_model.observed",
             "native.archkeel_model.ownership"
           ]
@@ -1046,6 +1050,7 @@
           "through": [
             "native.archkeel_model.constructs",
             "native.archkeel_model.graph",
+            "native.archkeel_model.modules:Module",
             "native.archkeel_model.observed",
             "native.archkeel_model.ownership",
             "native.archkeel_model.settings"
@@ -1154,6 +1159,7 @@
             "native.archkeel_model.graph",
             "native.archkeel_model.imports",
             "native.archkeel_model.modules",
+            "native.archkeel_model.observed:Observed",
             "native.archkeel_model.ownership",
             "native.archkeel_model.placement_facts",
             "native.archkeel_model.published_items"
@@ -1299,6 +1305,7 @@
             "native.archkeel_model.door_reach",
             "native.archkeel_model.graph",
             "native.archkeel_model.modules",
+            "native.archkeel_model.observed:Dynamic",
             "native.archkeel_model.ownership",
             "native.archkeel_model.published_items",
             "native.archkeel_model.settings"
@@ -1415,6 +1422,7 @@
           "component": "model-terms",
           "rationale": "Name an id, a section, a coverage fact or the reason that a part has no result.",
           "through": [
+            "native.archkeel_model.ids:Table",
             "native.archkeel_model.reason"
           ]
         },
@@ -1731,6 +1739,8 @@
             "native.archkeel_model.cycles",
             "native.archkeel_model.graph",
             "native.archkeel_model.imports",
+            "native.archkeel_model.modules:Module",
+            "native.archkeel_model.modules:Package",
             "native.archkeel_model.settings"
           ]
         },
@@ -1747,6 +1757,20 @@
           "through": [
             "native.archkeel_eval.placement_row",
             "native.archkeel_eval.violation"
+          ]
+        },
+        {
+          "component": "model-match",
+          "rationale": "Call the methods of ComponentCycle of model-match: the compiler resolves each call to the inherent member (AD-1660).",
+          "through": [
+            "native.archkeel_model.component_cycles:ComponentCycle"
+          ]
+        },
+        {
+          "component": "model-terms",
+          "rationale": "Call the methods of Table of model-terms: the compiler resolves each call to the inherent member (AD-1660).",
+          "through": [
+            "native.archkeel_model.ids:Table"
           ]
         }
       ],
@@ -2351,6 +2375,28 @@
           "through": [
             "native.archkeel_facts.vocab:RouteWithheld"
           ]
+        },
+        {
+          "component": "model-uml",
+          "rationale": "Call the methods of UmlDeclared of model-uml: the compiler resolves each call to the inherent member (AD-1660).",
+          "through": [
+            "native.archkeel_model.uml_declared:UmlDeclared"
+          ]
+        },
+        {
+          "component": "model-terms",
+          "rationale": "Call the methods of Held, Scoped of model-terms: the compiler resolves each call to the inherent member (AD-1660).",
+          "through": [
+            "native.archkeel_model.causes:Held",
+            "native.archkeel_model.gap_class:Scoped"
+          ]
+        },
+        {
+          "component": "model-selection",
+          "rationale": "Call the methods of Direction of model-selection: the compiler resolves each call to the inherent member (AD-1660).",
+          "through": [
+            "native.archkeel_model.sides:Direction"
+          ]
         }
       ],
       "public": [
@@ -2671,7 +2717,16 @@
           "rationale": "Read the modules and the imports of the model graph, with their resolution and evidence, for the topology projection (AD-804).",
           "through": [
             "native.archkeel_model.graph",
-            "native.archkeel_model.imports"
+            "native.archkeel_model.imports",
+            "native.archkeel_model.modules:Module",
+            "native.archkeel_model.modules:Package"
+          ]
+        },
+        {
+          "component": "model-terms",
+          "rationale": "Call the methods of Table of model-terms: the compiler resolves each call to the inherent member (AD-1660).",
+          "through": [
+            "native.archkeel_model.ids:Table"
           ]
         }
       ],
@@ -2769,7 +2824,8 @@
           "rationale": "Read the modules, the imports, the graph and the cycles of the model: the baseline counts the internal edges of each cycle (#953, AD-804).",
           "through": [
             "native.archkeel_model.cycles",
-            "native.archkeel_model.graph"
+            "native.archkeel_model.graph",
+            "native.archkeel_model.imports:Import"
           ]
         },
         {
@@ -2894,7 +2950,8 @@
           "through": [
             "native.archkeel_model.door_reach",
             "native.archkeel_model.graph",
-            "native.archkeel_model.imports"
+            "native.archkeel_model.imports",
+            "native.archkeel_model.modules:Module"
           ]
         },
         {
@@ -2916,7 +2973,15 @@
           "component": "model-terms",
           "rationale": "Name the action that a hygiene defect asks for (#1963).",
           "through": [
+            "native.archkeel_model.ids:Table",
             "native.archkeel_model.reason:Hygiene"
+          ]
+        },
+        {
+          "component": "model-match",
+          "rationale": "Call the methods of GapRow of model-match: the compiler resolves each call to the inherent member (AD-1660).",
+          "through": [
+            "native.archkeel_model.boundary_judge:GapRow"
           ]
         }
       ],
@@ -3016,6 +3081,7 @@
             "native.archkeel_facts.nested:MemberInventory",
             "native.archkeel_facts.nullable:Nullable",
             "native.archkeel_facts.request",
+            "native.archkeel_facts.sections:GapFact",
             "native.archkeel_facts.vocab:EvidenceClass",
             "native.archkeel_facts.vocab:InventoryStatus",
             "native.archkeel_facts.vocab:MemberKind",
@@ -3067,6 +3133,21 @@
           "rationale": "Hand the budgets that the baseline compares to the settings of the run, which the model reads for its scope proof (AD-1231).",
           "through": [
             "native.archkeel_model.settings"
+          ]
+        },
+        {
+          "component": "report-ruling",
+          "rationale": "Call the methods of RuleReasons, Ruling of report-ruling: the compiler resolves each call to the inherent member (AD-1660).",
+          "through": [
+            "native.archkeel_report.ruling:RuleReasons",
+            "native.archkeel_report.ruling:Ruling"
+          ]
+        },
+        {
+          "component": "report-frame",
+          "rationale": "Call the methods of EngineFrame of report-frame: the compiler resolves each call to the inherent member (AD-1660).",
+          "through": [
+            "native.archkeel_report.engine_frame:EngineFrame"
           ]
         }
       ],
@@ -3191,6 +3272,7 @@
           "rationale": "Link frame locations to validated evidence and the root contract source identity without another verdict (AD-422); read the standard library key that the reply names (AD-688).",
           "through": [
             "native.archkeel_facts.envelope.validation",
+            "native.archkeel_facts.envelope_vocab:Profile",
             "native.archkeel_facts.identity"
           ]
         },
@@ -4759,6 +4841,7 @@
             "native.archkeel_typescript_collector.site_names",
             "native.archkeel_typescript_collector.site_paths",
             "native.archkeel_typescript_collector.site_syntax",
+            "native.archkeel_typescript_collector.site_types:SiteKind",
             "native.archkeel_typescript_collector.sites"
           ]
         },
@@ -4775,7 +4858,8 @@
           "through": [
             "native.archkeel_typescript_collector.file_mode",
             "native.archkeel_typescript_collector.references",
-            "native.archkeel_typescript_collector.script_types"
+            "native.archkeel_typescript_collector.script_types",
+            "native.archkeel_typescript_collector.walk:Syntax"
           ]
         }
       ],
@@ -4865,6 +4949,8 @@
           "component": "ts-sites",
           "rationale": "Read the use sites of a file.",
           "through": [
+            "native.archkeel_typescript_collector.site_names:NameIndex",
+            "native.archkeel_typescript_collector.site_paths:Paths",
             "native.archkeel_typescript_collector.sites"
           ]
         },
@@ -5298,9 +5384,11 @@
         "native.archkeel_rust_collector.definitions:Step",
         "native.archkeel_rust_collector.definitions:TraitImpl",
         "native.archkeel_rust_collector.definitions:Written",
+        "native.archkeel_rust_collector.macro_items:ItemLevel",
         "native.archkeel_rust_collector.macro_items:published",
         "native.archkeel_rust_collector.nesting:MAX_NESTING",
         "native.archkeel_rust_collector.nesting:too_deep",
+        "native.archkeel_rust_collector.scan.state:Local",
         "native.archkeel_rust_collector.scan:Child",
         "native.archkeel_rust_collector.scan:Concern",
         "native.archkeel_rust_collector.scan:MacroCall",
@@ -5362,7 +5450,9 @@
         "native.archkeel_rust_collector.crates:discover",
         "native.archkeel_rust_collector.crates:unproven_members",
         "native.archkeel_rust_collector.manifest:Kind",
+        "native.archkeel_rust_collector.manifest:Manifest",
         "native.archkeel_rust_collector.manifest:ident",
+        "native.archkeel_rust_collector.manifest_lines:LineIndex",
         "native.archkeel_rust_collector.paths:normalize",
         "native.archkeel_rust_collector.registry:Registry",
         "native.archkeel_rust_collector.registry_overrides:Cited",
@@ -5428,6 +5518,7 @@
           "rationale": "Read the crates and the manifests of the workspace.",
           "through": [
             "native.archkeel_rust_collector.crates",
+            "native.archkeel_rust_collector.manifest:Manifest",
             "native.archkeel_rust_collector.paths",
             "native.archkeel_rust_collector.registry_overrides",
             "native.archkeel_rust_collector.source",
@@ -5573,6 +5664,7 @@
             "native.archkeel_facts.ids",
             "native.archkeel_facts.nested",
             "native.archkeel_facts.nullable",
+            "native.archkeel_facts.sections:GapFact",
             "native.archkeel_facts.vocab",
             "native.archkeel_facts:CallFact",
             "native.archkeel_facts:ImportFact",
@@ -5595,6 +5687,7 @@
           "through": [
             "native.archkeel_rust_collector.attrs.model",
             "native.archkeel_rust_collector.definitions",
+            "native.archkeel_rust_collector.macro_items:ItemLevel",
             "native.archkeel_rust_collector.macro_items:published",
             "native.archkeel_rust_collector.plant",
             "native.archkeel_rust_collector.scan",
@@ -5609,6 +5702,7 @@
           "through": [
             "native.archkeel_rust_collector.crates",
             "native.archkeel_rust_collector.manifest",
+            "native.archkeel_rust_collector.manifest_lines:LineIndex",
             "native.archkeel_rust_collector.registry_overrides"
           ]
         },
@@ -6332,6 +6426,7 @@
           "through": [
             "native.archkeel_facts.envelope",
             "native.archkeel_facts.envelope_vocab",
+            "native.archkeel_facts.pyminor:PythonVersion",
             "native.archkeel_facts.request",
             "native.archkeel_facts.sections:SignalFact",
             "native.archkeel_facts.surveys",
