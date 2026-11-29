@@ -18,7 +18,7 @@ The table form (`import_module` over a literal table) was proven in AD-560 and A
 1. The function is read only when it is exactly: one plain positional parameter; a list of branches `if <parameter> == "<key>": from <module> import <name> [as <alias>]; return <alias>` with no `else` and no other statement; one final `raise AttributeError(...)` with the builtin class and arguments that are texts, the parameter or `__name__`. Any other statement, test, return or call can run code or return another value, so the whole function is unproven.
 2. A branch names a module (`from . import x`, a star import, two names) is no key.
 3. A key is proven when the target module is a module of the scan and the name is bound once there, by one of:
-   - an undecorated class or function (a class object or a function is never a module);
+   - an undecorated function (never a module), or a plain class: no decorator, base, keyword or type parameter, so no metaclass (own or inherited) can make its creation return a module (Codex P1 on #2268);
    - a call of an undecorated class of the same module that has no base, keyword (no metaclass) and no type parameter: an instance of a plain class;
    - a re-export by one `from` statement of such a name, followed up to 4 times.
    The identity is the binding and the definition, never the spelling of a name or a decorator: a project decorator called `dataclass` that returns a module, a metaclass `__call__` that returns a module and a call of a function all keep the hold.

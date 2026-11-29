@@ -171,20 +171,19 @@ impl World<'_> {
         {
             return self.object_of(module, next, depth + 1);
         }
+        // A plain class has no decorator, base, keyword or type parameter: no metaclass, own or
+        // inherited, can make its creation or its call return a module.
+        let plain = |node: &ruff_python_ast::StmtClassDef| {
+            node.decorator_list.is_empty() && node.arguments.is_none() && node.type_params.is_none()
+        };
         let plain_class = |class: &str| {
             self.binders[at].count(class) == Some(1)
-                && body.iter().any(|stmt| {
-                    matches!(stmt, Stmt::ClassDef(node)
-                    if node.name.as_str() == class
-                        && node.decorator_list.is_empty()
-                        && node.arguments.is_none()
-                        && node.type_params.is_none())
-                })
+                && body
+                    .iter()
+                    .any(|stmt| matches!(stmt, Stmt::ClassDef(node) if node.name.as_str() == class && plain(node)))
         };
         body.iter().any(|stmt| match stmt {
-            Stmt::ClassDef(node) => {
-                node.name.as_str() == name && node.decorator_list.is_empty()
-            }
+            Stmt::ClassDef(node) => node.name.as_str() == name && plain(node),
             Stmt::FunctionDef(node) => {
                 node.name.as_str() == name && node.decorator_list.is_empty()
             }

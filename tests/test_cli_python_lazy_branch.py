@@ -71,6 +71,20 @@ HELD = {
         "src/app/cli/_app.py": "from ._impl import app\n",
         "src/app/cli/_impl.py": "import json as app\n",
     },
+    "the target is a class with a metaclass that returns a module": {
+        "src/app/cli/_app.py": (
+            "import json\n\n\nclass Meta(type):\n    def __new__(mcs, name, bases, ns):\n"
+            "        return json\n\n\nclass app(metaclass=Meta):\n    pass\n"
+        )
+    },
+    "the target is a class with an inherited metaclass": {
+        "src/app/cli/_app.py": (
+            "import json\n\n\nclass Meta(type):\n    def __new__(mcs, name, bases, ns):\n"
+            "        return json if bases else super().__new__(mcs, name, bases, ns)\n\n\n"
+            "class Base(metaclass=Meta):\n    pass\n\n\n"
+            "class app(Base):\n    pass\n"
+        )
+    },
     "the target is a call of a function": {
         "src/app/cli/_app.py": "import json\n\n\ndef build():\n    return json\n\n\napp = build()\n"
     },
@@ -149,6 +163,8 @@ def test_a_lazy_export_that_is_not_proven_keeps_the_hold(
         "the target is a decorated function",
         "the target is an instance of a class with a metaclass",
         "the target is a re-export of a module",
+        "the target is a class with a metaclass that returns a module",
+        "the target is a class with an inherited metaclass",
         "the target is a call of a function",
     ],
 )
