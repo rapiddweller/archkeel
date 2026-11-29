@@ -4811,7 +4811,6 @@
       "role": "component",
       "layer": "collector",
       "packages": [
-        "native.archkeel_typescript_collector.browser_entry",
         "native.archkeel_typescript_collector.script_depend",
         "native.archkeel_typescript_collector.script_deps",
         "native.archkeel_typescript_collector.script_global",
@@ -4911,6 +4910,14 @@
           "through": [
             "native.archkeel_pytext:splitlines"
           ]
+        },
+        {
+          "component": "ts-browser",
+          "through": [
+            "native.archkeel_typescript_collector.browser_entry:Closure",
+            "native.archkeel_typescript_collector.browser_entry:closure"
+          ],
+          "rationale": "Ask which files outside the scan roots the entry page of a browser part loads (AD-1460)."
         }
       ],
       "provenance": [
@@ -4924,6 +4931,63 @@
         "native.archkeel_typescript_collector.script_state:Run",
         "native.archkeel_typescript_collector.script_vendor:Setting",
         "native.archkeel_typescript_collector.script_vendor:read"
+      ],
+      "decided_by": "architect"
+    },
+    {
+      "id": "COMP-NATIVE-TS-BROWSER",
+      "label": "ts-browser",
+      "role": "component",
+      "layer": "collector",
+      "packages": [
+        "native.archkeel_typescript_collector.browser_entry"
+      ],
+      "responsibilities": [
+        "Derive the files that the entry page of a browser part loads, and hold the run for a form that it cannot read exactly (AD-1460)."
+      ],
+      "forbidden_responsibilities": [
+        "Writing the reply or a gap.",
+        "Reading a file outside the declared assets folders and the entry page.",
+        "Deciding a verdict or reading the contract."
+      ],
+      "requires": [
+        {
+          "component": "facts",
+          "through": [
+            "native.archkeel_facts.request:BrowserSettings"
+          ],
+          "rationale": "Read the typed entry and assets folders of the request."
+        },
+        {
+          "component": "snapshot",
+          "through": [
+            "native.archkeel_snapshot.paths",
+            "native.archkeel_snapshot.snapshot",
+            "native.archkeel_snapshot:Snapshot"
+          ],
+          "rationale": "Read the page and the scripts through the one owner of paths and limits."
+        },
+        {
+          "component": "ts-input",
+          "through": [
+            "native.archkeel_typescript_collector.source_input"
+          ],
+          "rationale": "Tell a script from a document by the loading context and the recognised source suffixes."
+        },
+        {
+          "component": "ts-parse",
+          "through": [
+            "native.archkeel_typescript_collector.syntax:Parsers"
+          ],
+          "rationale": "Parse a loaded script to read its import and loader calls."
+        }
+      ],
+      "provenance": [
+        "docs/architecture/decisions/ad-1460-the-browser-scope-of-a-part-is-the-script-closure-of-its-entry-page.md"
+      ],
+      "public": [
+        "native.archkeel_typescript_collector.browser_entry:Closure",
+        "native.archkeel_typescript_collector.browser_entry:closure"
       ],
       "decided_by": "architect"
     },
