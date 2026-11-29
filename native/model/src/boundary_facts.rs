@@ -11,7 +11,8 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
-use archkeel_facts::envelope::Facts;
+use archkeel_facts::data::ImportData;
+use archkeel_facts::envelope::{Evidence, Facts};
 use archkeel_facts::standard::{StandardFacts, Wrapped};
 use archkeel_facts::type_shape::{Binding, TypeShape};
 use archkeel_facts::vocab::{ClassKind, MethodKind};
@@ -100,16 +101,59 @@ fn entry_of(fact: &SymbolFact, evidence: Vec<String>) -> Entry {
 
 /// The one plain import that binds a name of a module.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Route {
-    pub(crate) target_module: String,
-    pub(crate) symbol: Option<String>,
+struct Route {
+    target_module: String,
+    symbol: Option<String>,
+}
+
+impl Route {
+    fn from_import(data: &ImportData) -> Result<Self, RouteBlock> {
+        if data.under_type_checking {
+            return Err(RouteBlock::TypeCheckingImport);
+        }
+        if !data.module_level_import {
+            return Err(RouteBlock::NonModuleImport);
+        }
+        if data.source_binding_unique != Some(true) {
+            return Err(RouteBlock::SourceBindingNotUnique);
+        }
+        Ok(Self {
+            target_module: data.target_module.as_str().to_owned(),
+            symbol: data.symbol.clone().filter(|symbol| !symbol.is_empty()),
+        })
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct ObservedImport {
+    route: Result<Route, RouteBlock>,
+    sites: Vec<String>,
+}
+
+impl ObservedImport {
+    fn mark_multiple(&mut self, site: impl FnOnce() -> Option<String>) {
+        self.route = Err(RouteBlock::MultipleImports);
+        if self.sites.len() < 2 {
+            self.sites.extend(site());
+        }
+    }
+}
+
+/// What stopped the route, based on the import records or the walk limit.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum RouteBlock {
+    SourceBindingNotUnique,
+    MultipleImports,
+    NonModuleImport,
+    TypeCheckingImport,
+    HopLimit,
 }
 
 /// The records of one reply that the rule reads.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct BoundaryFacts {
     entries: HashMap<String, Entry>,
-    routes: HashMap<(String, String), Route>,
+    imports: HashMap<(String, String), ObservedImport>,
     /// What the collector states about the standard library (AD-782): read only under the premise.
     standard: StandardFacts,
 }
@@ -128,9 +172,12 @@ pub(crate) enum Origin<'a> {
     Defined(&'a str, &'a Entry),
     /// A whole module: a name of an `import m`.
     Module,
-    /// A definition that the collector did not write: the module that holds no record, and the
-    /// qualified name that the routes reach.
-    Missing { module: String, qualified: String },
+    /// The last name the walk reached, with any observed block and its import sites.
+    Missing {
+        module: String,
+        qualified: String,
+        blocked: Option<(RouteBlock, &'a [String])>,
+    },
 }
 
 impl BoundaryFacts {
@@ -143,7 +190,7 @@ impl BoundaryFacts {
         for section in &facts.sections {
             match section {
                 Section::Symbols(records) => table.symbols(records),
-                Section::Imports(records) => table.imports(records),
+                Section::Imports(records) => table.imports(records, &facts.evidence),
                 _ => {}
             }
         }
@@ -174,31 +221,35 @@ impl BoundaryFacts {
         }
     }
 
-    fn imports(&mut self, records: &[Record<ImportFact>]) {
-        // A name that two imports bind has no route, and neither has an import that is not at
-        // module level, is under a type check or is not the one binder of its name.
-        let mut seen: HashMap<(String, String), (usize, Option<Route>)> = HashMap::new();
+    fn imports(&mut self, records: &[Record<ImportFact>], evidence: &[Evidence]) {
+        use std::collections::hash_map::Entry::{Occupied, Vacant};
+
+        let by_id: HashMap<_, _> = evidence.iter().map(|site| (&site.id, site)).collect();
+        let mut seen = HashMap::new();
         for record in records {
             let data = record.data.data();
             let Some(binding) = &data.binding else {
                 continue;
             };
             let key = (data.source_module.as_str().to_owned(), binding.clone());
-            let proven = data.module_level_import
-                && !data.under_type_checking
-                && data.source_binding_unique == Some(true);
-            let found = seen.entry(key).or_default();
-            found.0 += 1;
-            found.1 = proven.then(|| Route {
-                target_module: data.target_module.as_str().to_owned(),
-                symbol: data.symbol.clone().filter(|symbol| !symbol.is_empty()),
-            });
+            let site = || {
+                record
+                    .evidence_ids
+                    .iter()
+                    .find_map(|id| by_id.get(id))
+                    .map(|site| format!("{}:{}", site.file, site.line))
+            };
+            match seen.entry(key) {
+                Occupied(mut entry) => ObservedImport::mark_multiple(entry.get_mut(), site),
+                Vacant(entry) => {
+                    entry.insert(ObservedImport {
+                        route: Route::from_import(data),
+                        sites: site().into_iter().collect(),
+                    });
+                }
+            }
         }
-        self.routes = seen
-            .into_iter()
-            .filter(|(_, (count, _))| *count == 1)
-            .filter_map(|(key, (_, route))| Some((key, route?)))
-            .collect();
+        self.imports = seen;
     }
 
     pub(crate) fn canonical_protocol(&self, target: &str) -> bool {
@@ -246,21 +297,41 @@ impl BoundaryFacts {
     /// followed through at most eight hops. `Missing` names the module that holds no record.
     pub(crate) fn origin<'a>(&'a self, module: &str, name: &str) -> Origin<'a> {
         let (mut module, mut name) = (module.to_owned(), name.to_owned());
+        let mut last_sites: &[String] = &[];
         for _ in 0..8 {
             let qualified = format!("{module}.{name}");
             if let Some((key, entry)) = self.entries.get_key_value(&qualified) {
                 return Origin::Defined(key.as_str(), entry);
             }
-            let Some(route) = self.routes.get(&(module.clone(), name.clone())) else {
-                return Origin::Missing { module, qualified };
+            let Some(import) = self.imports.get(&(module.clone(), name.clone())) else {
+                return Origin::Missing {
+                    module,
+                    qualified,
+                    blocked: None,
+                };
+            };
+            let route = match &import.route {
+                Ok(route) => route,
+                Err(cause) => {
+                    return Origin::Missing {
+                        module,
+                        qualified,
+                        blocked: Some((*cause, &import.sites)),
+                    };
+                }
             };
             match &route.symbol {
                 Some(symbol) => (module, name) = (route.target_module.clone(), symbol.clone()),
                 None => return Origin::Module,
             }
+            last_sites = &import.sites;
         }
         let qualified = format!("{module}.{name}");
-        Origin::Missing { module, qualified }
+        Origin::Missing {
+            module,
+            qualified,
+            blocked: Some((RouteBlock::HopLimit, last_sites)),
+        }
     }
 
     /// The origin of a qualified name `module.name`.
@@ -270,6 +341,7 @@ impl BoundaryFacts {
             None => Origin::Missing {
                 module: String::new(),
                 qualified: qualified.to_owned(),
+                blocked: None,
             },
         }
     }

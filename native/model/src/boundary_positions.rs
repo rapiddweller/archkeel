@@ -20,7 +20,7 @@ use archkeel_facts::type_shape::TypeShape;
 use archkeel_facts::vocab::{ClassKind, MethodKind};
 
 use crate::boundary_facts::{
-    slots_of, standard_of, wrapped_of, Callable, Class, Entry, Origin, Slot, Standard,
+    slots_of, standard_of, wrapped_of, Callable, Class, Entry, Origin, RouteBlock, Slot, Standard,
 };
 use crate::boundary_judge::{judge_position, GapCause, GapRow, Leaf, Surface, NEEDS_PREMISE};
 use crate::boundary_surface::{declared, entries, names, PublicEntry};
@@ -181,13 +181,23 @@ impl Reader<'_> {
                 self.class(qualified, &facade, class)
             }
             Origin::Defined(_, Entry::Value) | Origin::Module => {}
-            Origin::Missing { module, qualified } => self.missing(entry, name, &module, &qualified),
+            Origin::Missing {
+                module,
+                qualified,
+                blocked,
+            } => self.missing(entry, name, &module, &qualified, blocked),
         }
     }
 
-    /// A covered name whose definition has no record: a name outside the scan, or a definition of
-    /// the scan that a decorator replaces.
-    fn missing(&mut self, entry: &PublicEntry, name: &str, module: &str, qualified: &str) {
+    /// Keep the same evidence checks before giving the reason that the route stops.
+    fn missing(
+        &mut self,
+        entry: &PublicEntry,
+        name: &str,
+        module: &str,
+        qualified: &str,
+        blocked: Option<(RouteBlock, &[String])>,
+    ) {
         let subject = format!("{}:{name}", entry.module);
         if !self.surface.scanned.contains(module) {
             return self.outside(subject, qualified);
@@ -196,15 +206,20 @@ impl Reader<'_> {
         if self.wrapped(qualified, (&facade, &subject), GapCause::NoRecord) {
             return;
         }
-        if entry.name.is_some() {
-            return self.gap(
-                subject,
-                GapCause::UnresolvedFacadeEntry,
-                "no record for the entry",
+        let (cause, text) = if let Some(blocked) = blocked {
+            GapCause::blocked(qualified, blocked)
+        } else {
+            let cause = if entry.name.is_some() {
+                GapCause::UnresolvedFacadeEntry
+            } else {
+                GapCause::NoRecord
+            };
+            let text = format!(
+                "{qualified}: no import or definition record. Check the export name and its definition."
             );
-        }
-        let text = "no record: a decorated, conditional or unread definition";
-        self.gap(subject, GapCause::NoRecord, text);
+            (cause, text)
+        };
+        self.gap(subject, cause, &text);
     }
 
     /// A covered name of a module outside the scan: a type of the standard library that the
