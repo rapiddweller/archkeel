@@ -25,7 +25,7 @@ mod inert_texts;
 pub(super) fn split(
     modules: &[Module],
     binders: &[Binders],
-    (lazy, replaced): (Option<&[Lazy]>, bool),
+    (lazy, replaced): (Option<&[Lazy]>, &[literal::Loader]),
     local_literals: bool,
 ) -> Split {
     let (mut literals, mut found) = (Vec::new(), Vec::new());
@@ -43,7 +43,7 @@ pub(super) fn split(
     for (index, (module, binders)) in modules.iter().zip(binders).enumerate() {
         let facts = binders.proof_facts(&BUILTINS);
         let cleared = cleared(&module.tree, &items[index].2, &facts);
-        let mut proof = literal::Proof::of(&module.tree, binders).without_replaced_loader(replaced);
+        let mut proof = literal::Proof::of(&module.tree, binders).without_replacements(replaced);
         proof.prove_local(&module.tree, local_literals);
         let covered = lazy.map(|all| &all[index]);
         let start = literals.len();

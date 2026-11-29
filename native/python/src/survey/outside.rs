@@ -163,7 +163,7 @@ pub(super) fn written(
         .iter()
         .map(|module| Binders::of(&module.tree))
         .collect();
-    let (literals, hazards) = super::hazards_split::split(&outside, &binders, (None, false), false);
+    let (literals, hazards) = super::hazards_split::split(&outside, &binders, (None, &[]), false);
     let mut withheld = Vec::new();
     for (index, load) in &literals {
         let hit = native::reached(&load.target, &names);

@@ -34,7 +34,9 @@ Affected forbidden-dependency, requires, interface, sibling, external and cycle
 rules lose their complete evaluator receipt. Existing source selectors, exact
 allowances and applicable type-checking exclusions still apply. A witnessed
 violation remains FAIL beside this uncertainty. The mandatory `FIXED-RUNTIME-LOAD`
-rule fails a proven fixed target and keeps the dependency evidence.
+rule fails a proven fixed target and keeps the dependency evidence. An unresolved
+loader site holds this rule UNKNOWN. A reach declaration bounds dependencies; it
+does not prove how a call gets its target.
 
 This does not certify runtime execution, arbitrary Python reflection, function
 assignment alias calls or public value binding. Non-Python profiles retain their

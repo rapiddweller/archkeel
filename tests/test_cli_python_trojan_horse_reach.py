@@ -221,10 +221,9 @@ def test_a_loader_needs_a_declaration_of_its_binding_and_of_its_call(
     only_call = scanned(release_core, tmp_path / "a", files, [call], version="3.20.0")
     assert rows(only_call)["CYCLES"] == "UNKNOWN", only_call
     both = scanned(release_core, tmp_path / "b", files, [binding, call], version="3.20.0")
-    assert set(rows(both).values()) == {"PASS"}, (
-        rows(both),
-        [(g["kind"], g["reason"][:300]) for g in both["gaps"]],
-    )
+    words = rows(both)
+    assert words.pop("FIXED-RUNTIME-LOAD") == "UNKNOWN"
+    assert set(words.values()) == {"PASS"}, (words, both["gaps"])
     assert {trojan_horse["id"] for trojan_horse in both["frame"]["trojan_horse_reach"]} == {
         "D-BIND",
         "D-CALL",

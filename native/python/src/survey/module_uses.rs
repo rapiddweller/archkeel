@@ -281,10 +281,14 @@ impl<'a> Visitor<'a> for Walk<'_, '_> {
     }
 }
 
-/// A visible write to `importlib.import_module`, through an import binding or its alias.
-pub(super) fn replaces_literal_loader(modules: &[Module], binders: &[Binders]) -> bool {
+/// A visible write to the loader, through an import binding or its alias.
+pub(super) fn replaces_literal_loader(
+    modules: &[Module],
+    binders: &[Binders],
+    loader: super::literal::Loader,
+) -> bool {
     modules.iter().zip(binders).any(|(module, binders)| {
-        if !binders.imports_importlib {
+        if loader == super::literal::Loader::ImportModule && !binders.imports_importlib {
             return false;
         }
         let tree = &module.tree;
@@ -292,6 +296,7 @@ pub(super) fn replaces_literal_loader(modules: &[Module], binders: &[Binders]) -
             binders,
             scopes: vec![Scope::of(Kind::Module, &tree.body, None)],
             found: false,
+            loader,
         };
         walk.visit_body(&tree.body);
         walk.found
@@ -302,11 +307,22 @@ struct LoaderWrites<'a> {
     binders: &'a Binders,
     scopes: Vec<Scope>,
     found: bool,
+    loader: super::literal::Loader,
 }
 
 impl LoaderWrites<'_> {
+    fn key(&self, expr: &Expr) -> bool {
+        matches!(expr, Expr::StringLiteral(node) if node.value.to_str() == self.loader.member())
+    }
+
     fn imported(&self, expr: &Expr, origin: &str) -> bool {
         matches!(expr, Expr::Name(name) if may_read_import(&self.scopes, name.id.as_str(), origin))
+    }
+
+    fn receiver(&self, expr: &Expr) -> bool {
+        self.imported(expr, self.loader.module())
+            || (self.loader == super::literal::Loader::DunderImport
+                && self.builtin(expr, "__builtins__"))
     }
 
     fn builtin(&self, expr: &Expr, name: &str) -> bool {
@@ -324,8 +340,8 @@ impl LoaderWrites<'_> {
             Expr::Attribute(attr)
                 if matches!(attr.attr.as_str(), "__setattr__" | "__delattr__") =>
             {
-                if self.imported(&attr.value, "importlib") {
-                    return loader_key(first);
+                if self.receiver(&attr.value) {
+                    return self.key(first);
                 }
                 self.builtin(&attr.value, "object")
             }
@@ -340,17 +356,18 @@ impl LoaderWrites<'_> {
                     || self.imported(func, "builtins.delattr")
             }
         };
-        bound_writer && self.imported(first, "importlib") && rest.first().is_some_and(loader_key)
+        bound_writer && self.receiver(first) && rest.first().is_some_and(|key| self.key(key))
     }
 
     fn dictionary(&self, expr: &Expr) -> bool {
         match expr {
-            Expr::Attribute(attr) => {
-                attr.attr.as_str() == "__dict__" && self.imported(&attr.value, "importlib")
-            }
+            Expr::Attribute(attr) => attr.attr.as_str() == "__dict__" && self.receiver(&attr.value),
             Expr::Call(call) => {
                 self.builtin(&call.func, "vars")
-                    && matches!(&*call.arguments.args, [module] if self.imported(module, "importlib"))
+                    && matches!(&*call.arguments.args, [module] if self.receiver(module))
+            }
+            Expr::Name(_) if self.loader == super::literal::Loader::DunderImport => {
+                self.builtin(expr, "__builtins__")
             }
             _ => false,
         }
@@ -405,12 +422,12 @@ impl<'a> Visitor<'a> for LoaderWrites<'_> {
         self.found |= match expr {
             Expr::Attribute(node) => {
                 node.ctx != ExprContext::Load
-                    && node.attr.as_str() == "import_module"
-                    && self.imported(&node.value, "importlib")
+                    && node.attr.as_str() == self.loader.member()
+                    && self.receiver(&node.value)
             }
             Expr::Subscript(node) => {
                 node.ctx != ExprContext::Load
-                    && loader_key(&node.slice)
+                    && self.key(&node.slice)
                     && self.dictionary(&node.value)
             }
             Expr::Call(node) => self.call(node),
@@ -436,10 +453,6 @@ impl<'a> Visitor<'a> for LoaderWrites<'_> {
             _ => visitor::walk_expr(self, expr),
         }
     }
-}
-
-fn loader_key(expr: &Expr) -> bool {
-    matches!(expr, Expr::StringLiteral(node) if node.value.to_str() == "import_module")
 }
 
 #[cfg(test)]

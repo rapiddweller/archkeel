@@ -95,6 +95,12 @@ impl Model {
         if !loads.is_empty() {
             return (Decision::fail(), loads);
         }
+        if let Some(held) = crate::gap_class::Scoped::of(
+            self.graph().observed().runtime_load_gaps.clone(),
+            vec![crate::gap_class::Doubt::RuntimeLoad],
+        ) {
+            return (Decision::unknown(Cause::ScopedGaps(held).into()), loads);
+        }
         let decision = match self.layout_state() {
             crate::proof::State::Complete => self.scope(|scope| {
                 scope.pass(ScopeComplete {

@@ -148,12 +148,22 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
         .map(|module| Binders::of(&module.tree))
         .collect();
     let mut evidence = EvidenceMap::new();
-    let replaced =
-        writes.shadows("importlib") || module_uses::replaces_literal_loader(modules, &binders);
-    let lazy = lazy::find(modules, &binders, namespace, replaced);
+    let replaced: Vec<_> = literal::Loader::ALL
+        .into_iter()
+        .filter(|loader| {
+            writes.shadows(loader.module())
+                || module_uses::replaces_literal_loader(modules, &binders, *loader)
+        })
+        .collect();
+    let lazy = lazy::find(
+        modules,
+        &binders,
+        namespace,
+        replaced.contains(&literal::Loader::ImportModule),
+    );
     let local_literals = parsed.gaps.is_empty() && found.is_empty() && writes.importlib_unchanged();
     let (literals, mut hazards) =
-        hazards_split::split(modules, &binders, (Some(&lazy), replaced), local_literals);
+        hazards_split::split(modules, &binders, (Some(&lazy), &replaced), local_literals);
     let candidates = hazards.iter().map(|(index, site)| {
         (site.kind == hazards::DYNAMIC && site.detail == "code").then_some((*index, site.range))
     });

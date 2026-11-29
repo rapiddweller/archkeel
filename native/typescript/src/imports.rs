@@ -18,6 +18,13 @@ use crate::references::{Form, Reference};
 use crate::resolve::format_of;
 use crate::source_input::{classify_file, classify_specifier, ModuleFormat, SourceKind};
 
+fn runtime_gap(reference: &Reference, shadowed: bool) -> GapKind {
+    match (reference.form, u32::try_from(reference.span.line), shadowed) {
+        (Form::DynamicImport | Form::Require, Ok(line), false) => GapKind::ComputedImport(line),
+        _ => GapKind::Resolution,
+    }
+}
+
 impl Collection<'_> {
     /// Parse a file, report what it cannot prove, and record each of its references.
     pub(super) fn references(&mut self, rel: &str, module: &str, file_evidence: &str, text: &str) {
@@ -78,14 +85,16 @@ impl Collection<'_> {
             let evidence = self.cite(rel, &reference.span);
             if reference.form == Form::Require && (!cjs || parsed.shadows_require) {
                 let reason = "Unproven or shadowed require call";
-                self.gap(reason, Some(&evidence), module, GapKind::Resolution);
+                let kind = runtime_gap(reference, parsed.shadows_require);
+                self.gap(reason, Some(&evidence), module, kind);
             } else if reference.specifier.is_none() {
                 let reason = format!("Computed {} cannot be resolved", reference.form.as_str());
-                let kind = match (reference.form, u32::try_from(reference.span.line)) {
-                    (Form::DynamicImport, Ok(line)) => GapKind::ComputedImport(line),
-                    _ => GapKind::Resolution,
-                };
-                self.gap(&reason, Some(&evidence), module, kind);
+                self.gap(
+                    &reason,
+                    Some(&evidence),
+                    module,
+                    runtime_gap(reference, false),
+                );
             } else {
                 self.import(rel, module, reference, &evidence, &format);
             }

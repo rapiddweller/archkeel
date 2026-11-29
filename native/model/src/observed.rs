@@ -22,6 +22,7 @@ use std::cmp::Ordering;
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use archkeel_facts::data::TrojanHorseForm;
 use archkeel_facts::envelope::{
     ConstructSupport, Dirty, Facts, ProfileLimits, RequirementState, Role, Runtime as RuntimeFact,
     TargetSource,
@@ -72,6 +73,8 @@ pub(crate) struct Observed {
     /// Each dynamic import limit: its source module (`None` when the record names none) and its
     /// `under_type_checking` flag (`None` when the record has none).
     pub(crate) dynamic_imports: Vec<Dynamic>,
+    /// The loader sites that the scan could not decide, before declared reach.
+    pub(crate) runtime_load_gaps: Vec<String>,
     /// The construct kinds that the collector examines (any status but `unsupported`).
     pub(crate) constructs: Vec<String>,
     /// The collector explicitly supports a complete inventory of nominal construct selectors.
@@ -165,6 +168,21 @@ pub(crate) fn observed(
             || matches!(facts.source.dirty, Dirty::Unknown(_)),
         runtime: reply_runtime(&facts.runtime, live_target),
         dynamic_imports,
+        runtime_load_gaps: facts
+            .coverage
+            .gaps
+            .iter()
+            .filter(|gap| {
+                matches!(
+                    data_of(&gap.data)
+                        .trojan_horse
+                        .as_ref()
+                        .and_then(|site| site.form),
+                    Some(TrojanHorseForm::Loader | TrojanHorseForm::DunderImport)
+                )
+            })
+            .map(|gap| gap.id.as_str().to_owned())
+            .collect(),
         constructs: facts
             .capabilities
             .constructs

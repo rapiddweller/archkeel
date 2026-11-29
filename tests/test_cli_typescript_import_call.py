@@ -240,7 +240,9 @@ def test_computed_imports_use_declared_possible_targets(
     if case in {"allowed", "system"}:
         assert frame["assumed"]["NO-SECRET"] == [f"D-IMPORT ({ONE}:1 loader)"]
         assert frame["topology"]["requires"][0]["imports"] == 0
-        assert result["status"] == "PASS", result
+        fixed = "FIXED-RUNTIME-LOAD/web" if case == "system" else "FIXED-RUNTIME-LOAD"
+        assert frame["rules"][fixed] == ["fixed_runtime_load", "UNKNOWN"]
+        assert result["status"] == "UNKNOWN", result
     if case == "system":
         assert frame["system"]["parts"][0]["id"] == "web"
         assert frame["premises"]["NO-SECRET"][0]["kind"] == "trojan_horse_reach"
@@ -353,6 +355,28 @@ def test_commonjs_require_needs_the_loader_binding(
         assert any(
             edge["source"] == ONE and edge["target"] == T for edge in frame["topology"]["edges"]
         )
+
+
+@pytest.mark.parametrize("loader", ["import", "require"])
+def test_a_computed_runtime_loader_holds_the_fixed_rule(
+    release_core: Path, tmp_path: Path, loader: str
+) -> None:
+    plant = ts(
+        TS_MODULES,
+        [],
+        files={
+            "src/a/one.ts": f"export function one(name: string) {{ return {loader}(name); }}\n",
+            "tsconfig.json": json.dumps(
+                {"compilerOptions": {"module": "CommonJS", "moduleResolution": "Node10"}}
+            ),
+        },
+    )
+    result = json.loads(command(release_core, project(tmp_path, plant), "--json").stdout)
+    frame = result["frame"]
+    fixed = "FIXED-RUNTIME-LOAD"
+    assert frame["rules"][fixed] == ["fixed_runtime_load", "UNKNOWN"]
+    holds = frame["explain"]["holds"]
+    assert any(fixed in gap["rules"] and "Computed" in gap["reason"] for gap in holds["gaps"])
 
 
 @pytest.mark.parametrize("name", sorted(TYPES))

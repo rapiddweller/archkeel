@@ -26,6 +26,11 @@ FIXED = "FIXED-RUNTIME-LOAD"
         ("def load():\n    return __import__('app')\n", "app", 2),
         ("import importlib\nimportlib.import_module('.service', 'app')\n", "app.service", 2),
         ("import importlib\nimportlib.import_module('.', package='app')\n", "app", 2),
+        ("import importlib as il\nil.import_module('app')\n", "app", 2),
+        ("from importlib import import_module\nimport_module('app')\n", "app", 2),
+        ("from importlib import import_module as load\nload('app')\n", "app", 2),
+        ("import builtins as b\nb.__import__('app')\n", "app", 2),
+        ("from builtins import __import__ as load\nload('app')\n", "app", 2),
     ],
 )
 def test_fixed_python_target(release_core: Path, tmp_path: Path, source, target, line):
@@ -62,6 +67,59 @@ def test_fixed_load_with_an_unresolved_import(release_core: Path, tmp_path: Path
     [detail] = result["frame"]["details"][FIXED]
     assert detail["target"] == "app.missing"
     assert "project_module_not_found" in json.dumps(result["frame"]["collection_gaps"])
+
+
+@pytest.mark.parametrize(
+    ("source", "line"),
+    [
+        ("import importlib\nimportlib.import_module(f'app')\n", 2),
+        ("import importlib\nimportlib.import_module(name)\n", 2),
+        ("import importlib as il\nil.import_module(name)\n", 2),
+        ("from importlib import import_module as load\nload(name)\n", 2),
+        ("import importlib\nimportlib.import_module(name='app')\n", 2),
+        ("import importlib\ngetattr(importlib, 'import_module')('app')\n", 2),
+        ("def load(name):\n    return __import__(name)\n", 2),
+        ("import builtins as b\nb.__import__ = print\nb.__import__('app')\n", 3),
+        ("import builtins\nbuiltins.__import__ = lambda name: 17\n__import__('app')\n", 3),
+        ("__builtins__['__import__'] = lambda name: 17\n__import__('app')\n", 2),
+    ],
+)
+def test_an_open_python_loader_holds_the_row(
+    release_core: Path, tmp_path: Path, source: str, line: int
+) -> None:
+    root = project(tmp_path, {**BASE, "src/app/client.py": source}, contract_rules=[])
+    result = verdict(release_core, root, "report")
+    assert rows(result)[FIXED] == "UNKNOWN"
+    frame = result["frame"]
+    holds = frame["explain"]["holds"]
+    held = {gap["reason"] for gap in holds["gaps"] if FIXED in gap["rules"]}
+    assert holds["rules"][FIXED]["gaps"]
+    sites = {
+        (frame["locations"][e]["path"], frame["locations"][e]["line"])
+        for gap in frame["collection_gaps"]
+        if gap["reason"] in held
+        for e in gap["evidence"]
+    }
+    assert ("src/app/client.py", line) in sites
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "def load(import_module):\n    return import_module('app')\n",
+        "def import_module(name):\n    return name\nimport_module('app')\n",
+        "class Project:\n    def import_module(self, name): return name\n"
+        "Project().import_module('app')\n",
+        "__import__ = print\n__import__('app')\n",
+        "'import_module'\n",
+        "import app.service\n",
+    ],
+)
+def test_spelling_without_a_runtime_loader_does_not_hold_the_row(
+    release_core: Path, tmp_path: Path, source: str
+) -> None:
+    root = project(tmp_path, {**BASE, "src/app/client.py": source}, contract_rules=[])
+    assert rows(verdict(release_core, root))[FIXED] == "PASS"
 
 
 @pytest.mark.parametrize("observed", [False, True])

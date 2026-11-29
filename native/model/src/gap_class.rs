@@ -117,6 +117,8 @@ pub enum Doubt {
     Symbols(String),
     /// The file and the place in the layout of this module.
     Layout(String),
+    /// A runtime loader site has no proven fixed target.
+    RuntimeLoad,
 }
 
 impl Doubt {
@@ -136,6 +138,7 @@ impl Doubt {
             Doubt::EveryModule => ("every_module", "the code of every module", None),
             Doubt::Symbols(module) => ("symbols", "the symbol records of", Some(module)),
             Doubt::Layout(module) => ("layout", "the file and the layout of", Some(module)),
+            Doubt::RuntimeLoad => ("runtime_load", "the target of a runtime loader", None),
         }
     }
 }

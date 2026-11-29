@@ -87,6 +87,26 @@ impl Bound {
         walk.bound
     }
 
+    /// The end of a sole direct binding to a callable that is not a loader.
+    pub(super) fn local_callable_end(&self, body: &[Stmt], name: &str) -> Option<TextSize> {
+        body.iter().find_map(|stmt| {
+            let range = stmt.range();
+            if !self.sole(name, range.start()) {
+                return None;
+            }
+            let ordinary = match stmt {
+                Stmt::FunctionDef(node) => node.decorator_list.is_empty(),
+                Stmt::Assign(node) => match node.value.as_ref() {
+                    Expr::Lambda(_) => true,
+                    Expr::Name(value) => value.id.as_str() == "print" && self.unbound("print"),
+                    _ => false,
+                },
+                _ => false,
+            };
+            ordinary.then(|| range.end())
+        })
+    }
+
     /// True when `start` is the one statement that binds `name`, it is a plain statement of the
     /// module body, and nothing else can bind the name.
     pub(super) fn sole(&self, name: &str, start: TextSize) -> bool {
