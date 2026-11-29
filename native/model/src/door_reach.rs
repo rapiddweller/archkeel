@@ -260,16 +260,10 @@ struct TrojanHorse<'f> {
     namespace: Option<SiteNamespace>,
 }
 
-/// The modules that change the import system: a user-code premise refuses them (#2239).
-fn import_state(facts: &Facts) -> std::collections::HashSet<&str> {
-    facts
-        .coverage
-        .gaps
-        .iter()
-        .map(|gap| data_of(&gap.data))
-        .filter(|data| data.import_system)
-        .filter_map(|data| data.module.as_ref().map(ModuleName::as_str))
-        .collect()
+/// The number of gaps that name a trojan horse site.
+fn site_count(horses: &[TrojanHorse<'_>]) -> usize {
+    let gaps: std::collections::BTreeSet<&str> = horses.iter().map(|horse| horse.gap).collect();
+    gaps.len()
 }
 
 /// Match the declarations to the trojan horses of `facts`.
@@ -285,11 +279,7 @@ pub(crate) fn matched(
         .filter_map(trojan_horse)
         .collect();
     let mut found = TrojanHorses {
-        sites: trojan_horses
-            .iter()
-            .map(|horse| horse.gap)
-            .collect::<std::collections::BTreeSet<_>>()
-            .len(),
+        sites: site_count(&trojan_horses),
         ..TrojanHorses::default()
     };
     let mut by_gap: BTreeMap<&str, Vec<usize>> = BTreeMap::new();
@@ -328,7 +318,15 @@ pub(crate) fn matched(
         }
     }
     let unresolved = crate::imports::covered(facts);
-    let import_state = import_state(facts);
+    // The modules that change the import system: a user-code premise refuses them (#2239).
+    let import_state: std::collections::HashSet<&str> = facts
+        .coverage
+        .gaps
+        .iter()
+        .map(|gap| data_of(&gap.data))
+        .filter(|data| data.import_system)
+        .filter_map(|data| data.module.as_ref().map(ModuleName::as_str))
+        .collect();
     let files: HashMap<&str, &FileFact> = facts
         .files
         .iter()
