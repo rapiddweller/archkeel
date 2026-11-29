@@ -223,9 +223,7 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
     let withheld: HashSet<&str> = modules
         .iter()
         .enumerate()
-        .filter(|(index, module)| {
-            blocked.contains(index) || opaque_surface.contains(&module.name)
-        })
+        .filter(|(index, module)| blocked.contains(index) || opaque_surface.contains(&module.name))
         .map(|(_, module)| module.name.as_str())
         .collect();
     for record in &mut imports {

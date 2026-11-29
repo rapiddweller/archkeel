@@ -100,7 +100,9 @@ fn is_sys_modules(expression: &Expr) -> bool {
 /// narrows it to "PASS under" the declared reach. Two kinds of site stay a block: a change of the
 /// import system, and an `eval` or `exec` that can write the names of the product (a `shared` or
 /// `unknown` mapping, or a call that the scan did not classify).
-pub(in crate::survey) fn blocked_modules(hazards: &[(usize, Site)]) -> std::collections::HashSet<usize> {
+pub(in crate::survey) fn blocked_modules(
+    hazards: &[(usize, Site)],
+) -> std::collections::HashSet<usize> {
     let writes = |site: &Site| {
         let code = matches!(
             site.trojan_horse,
