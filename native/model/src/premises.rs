@@ -197,7 +197,10 @@ pub fn premise_words(trojan_horses: usize, used: &[(PremiseKind, &str)]) -> Opti
     // "premise user_code_outside_product (user-code site A, B)": the ids of the declared user-code sites that the PASS rests on.
     let user_code_words = (!user_code.is_empty()).then(|| {
         let ids: Vec<&str> = user_code.into_iter().collect();
-        format!("premise user_code_outside_product (user-code site {})", ids.join(", "))
+        format!(
+            "premise user_code_outside_product (user-code site {})",
+            ids.join(", ")
+        )
     });
     let parts: Vec<String> = trojan_horse_words
         .into_iter()
