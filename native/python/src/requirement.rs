@@ -183,6 +183,110 @@ fn pyproject(snapshot: &mut Snapshot) -> Option<Table> {
         .filter(|table| table.values().all(python_values))
 }
 
+/// The `testpaths` value of a pytest TOML table (#2240).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum PytestPaths {
+    /// The pytest table has no `testpaths` key.
+    Unset,
+    /// A TOML array of strings: pytest takes the items as they are.
+    List(Vec<String>),
+    /// A TOML string in `[tool.pytest.ini_options]`: pytest splits it with `shlex.split`.
+    Text(String),
+}
+
+/// What pytest finds in one TOML file.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum PytestFile {
+    /// The file does not exist.
+    Absent,
+    /// The file parses and holds no pytest table: pytest goes on to the next file.
+    NoTable,
+    /// The file exists, and pytest stops with an error: it does not decode or parse, the native
+    /// and the legacy table are both set, or `testpaths` has a value pytest refuses.
+    Refused,
+    /// The pytest table, and its `testpaths`.
+    Paths(PytestPaths),
+}
+
+/// The TOML file that carries pytest settings.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum PytestToml {
+    /// `pytest.toml` or `.pytest.toml`: the table `[pytest]`, native settings only.
+    Native,
+    /// `pyproject.toml`: `[tool.pytest.ini_options]` (legacy) or `[tool.pytest]` (native).
+    Pyproject,
+}
+
+fn native_paths(options: &toml::Value, key: &str) -> PytestFile {
+    match options.get(key) {
+        None => PytestFile::Paths(PytestPaths::Unset),
+        Some(toml::Value::Array(items)) => {
+            let strings: Vec<String> = items
+                .iter()
+                .filter_map(|item| item.as_str().map(str::to_owned))
+                .collect();
+            if strings.len() == items.len() {
+                PytestFile::Paths(PytestPaths::List(strings))
+            } else {
+                PytestFile::Refused
+            }
+        }
+        Some(_) => PytestFile::Refused,
+    }
+}
+
+fn legacy_paths(options: &toml::Value, key: &str) -> PytestFile {
+    match options.get(key) {
+        Some(toml::Value::String(text)) => PytestFile::Paths(PytestPaths::Text(text.clone())),
+        other => other.map_or(PytestFile::Paths(PytestPaths::Unset), |_| {
+            native_paths(options, key)
+        }),
+    }
+}
+
+/// What pytest reads from the TOML file `name` for the option `key` (`testpaths`, `python_files`;
+/// #2240). A file that exists and that pytest cannot read names no path, and pytest does not go
+/// on to a file of lower priority.
+pub(crate) fn pytest_toml_config(
+    snapshot: &mut Snapshot,
+    name: &str,
+    kind: PytestToml,
+    key: &str,
+) -> PytestFile {
+    if !snapshot.is_file(name) {
+        return PytestFile::Absent;
+    }
+    let table = snapshot
+        .read(name)
+        .and_then(|raw| String::from_utf8(raw).ok())
+        // `tomllib` refuses a byte order mark.
+        .filter(|text| !text.starts_with('\u{feff}'))
+        .and_then(|text| text.parse::<Table>().ok());
+    let Some(table) = table else {
+        return PytestFile::Refused;
+    };
+    match kind {
+        PytestToml::Native => table
+            .get("pytest")
+            .map_or(PytestFile::Paths(PytestPaths::Unset), |table| {
+                native_paths(table, key)
+            }),
+        PytestToml::Pyproject => {
+            let Some(pytest) = table.get("tool").and_then(|tool| tool.get("pytest")) else {
+                return PytestFile::NoTable;
+            };
+            let native_keys = pytest
+                .as_table()
+                .is_some_and(|keys| keys.keys().any(|key| key != "ini_options"));
+            match (pytest.get("ini_options"), native_keys) {
+                (Some(_), true) => PytestFile::Refused,
+                (Some(legacy), false) => legacy_paths(legacy, key),
+                (None, _) => native_paths(pytest, key),
+            }
+        }
+    }
+}
+
 /// The table of `pyproject.toml` that declares a script.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ScriptTable {
