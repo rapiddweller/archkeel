@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from test_cli_core_only_scan import command
 from test_cli_native_python_imports import project, rows, verdict
 from test_cli_python_gap_effects import FILES, ON_FILES, RULES
 from test_cli_python_trojan_horse_reach import GIT
@@ -69,6 +70,9 @@ def test_a_fresh_or_unknown_namespace_passes_under_the_user_code_premise(
     assuming = result["frame"]["assuming"]
     assert assuming == "premise user_code_outside_product (user-code site U-EVAL)", assuming
     assert not any(gap["kind"] == "trojan_horse_reach.invalid" for gap in result["gaps"])
+    text = command(release_core, tmp_path, "--text").stdout
+    assert "premise user_code_outside_product (user-code site U-EVAL)" in text, text
+    assert "declared reach" not in text, text
 
 
 @pytest.mark.parametrize("namespace", ["", ", globals()", ", vars()", ", locals()"])
