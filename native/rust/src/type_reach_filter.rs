@@ -20,6 +20,8 @@ pub struct Filter<'f> {
     reaches: RefCell<Vec<BTreeMap<String, Option<Names>>>>,
     memo: RefCell<BTreeMap<(String, String), bool>>,
     matched: usize,
+    /// The first segment of the scan modules: a rustc path `app::b::S` is the lexical module `<namespace>.app.b`.
+    namespace: String,
 }
 
 impl<'f> Filter<'f> {
@@ -32,7 +34,12 @@ impl<'f> Filter<'f> {
         let models: Vec<Reach<'f>> = facts.iter().map(|f| Reach::new(f, known)).collect();
         let reaches = RefCell::new(models.iter().map(|_| BTreeMap::new()).collect());
         let matched = models.iter().map(|m| m.matched(known)).sum();
+        let namespace = (known.iter().next())
+            .and_then(|name| name.split('.').next())
+            .unwrap_or_default()
+            .to_owned();
         Filter {
+            namespace,
             models,
             reaches,
             memo: RefCell::new(BTreeMap::new()),
@@ -76,15 +83,12 @@ impl<'f> Filter<'f> {
         kept.filter(|s| seen.insert(key(s))).collect()
     }
 
-    /// The compiler resolved the method call at `(file, line, column)` to a function that another file than
-    /// `target` holds, in a library unit of every configuration with the same callee (AD-1185). The named doubt
-    /// of the call is then settled: `Some(runs)`. `runs` is the execution doubt: a type argument of the call is
-    /// open, is defined in `target`, or carries an impl from it, so code of `target` can still run (AD-1550).
-    pub(crate) fn resolved_elsewhere(
-        reach: Option<&Filter<'_>>,
-        target: &str,
+    /// The places of one call, when the compiler resolved it to one callee file that every configuration holds in a
+    /// library unit: all places, and the callee.
+    fn uniform<'s>(
+        reach: Option<&'s Filter<'_>>,
         (file, line, column): (&str, i64, i64),
-    ) -> Option<bool> {
+    ) -> Option<(Vec<&'s Place>, Option<&'s str>)> {
         let this = reach?;
         let key = (file.to_owned(), line, column);
         let mut places = this
@@ -101,8 +105,45 @@ impl<'f> Filter<'f> {
         };
         let all: Vec<Option<&Place>> = std::iter::once(Some(first)).chain(places).collect();
         let held = all.iter().copied().all(same);
+        held.then(|| (all.into_iter().flatten().collect(), callee.as_deref()))
+    }
+
+    /// The compiler resolved the method call at `(file, line, column)` to a function that another file than
+    /// `target` holds, in a library unit of every configuration with the same callee (AD-1185). The named doubt
+    /// of the call is then settled: `Some(runs)`. `runs` is the execution doubt: a type argument of the call is
+    /// open, is defined in `target`, or carries an impl from it, so code of `target` can still run (AD-1550).
+    pub(crate) fn resolved_elsewhere(
+        reach: Option<&Filter<'_>>,
+        target: &str,
+        at: (&str, i64, i64),
+    ) -> Option<bool> {
+        let (places, callee) = Self::uniform(reach, at)?;
         let runs = |p: &Place| p.open || p.touch.contains(target);
-        (held && callee.as_deref() != Some(target)).then(|| all.iter().flatten().any(|p| runs(p)))
+        (callee != Some(target)).then(|| places.iter().any(|p| runs(p)))
+    }
+
+    /// The compiler confirmed that the method call at the place is the inherent member of the type `(lexical, ty)`,
+    /// which lies in the file `target`, in every configuration (AD-1660). The use of the member is the named use:
+    /// what an argument can run is the doubt of another pair, so it is not read here.
+    pub(crate) fn confirmed(
+        reach: Option<&Filter<'_>>,
+        target: &str,
+        at: (&str, i64, i64),
+        (lexical, ty): (&str, &str),
+    ) -> bool {
+        let (Some((places, callee)), Some(this)) = (Self::uniform(reach, at), reach) else {
+            return false;
+        };
+        let named = |p: &Place| {
+            let mut one = p.types.iter();
+            let (Some(Some(path)), None) = (one.next(), one.next()) else {
+                return false;
+            };
+            path.rsplit_once("::").is_some_and(|(module, name)| {
+                name == ty && format!("{}.{}", this.namespace, module.replace("::", ".")) == lexical
+            })
+        };
+        callee == Some(target) && places.iter().all(|p| named(p))
     }
 
     /// True when no body of `a` can hold the self type of an impl of `b` that runs code.

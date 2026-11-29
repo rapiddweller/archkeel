@@ -9,7 +9,7 @@
 //! names `S`, and that code has an edge into `c` (or is `c`). Each gap that this adds is a new step
 //! of the graph, so the check runs until no candidate changes.
 
-use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
+use std::collections::{BTreeSet, HashSet, VecDeque};
 
 use archkeel_facts::vocab::ResolutionDimension;
 
@@ -18,99 +18,12 @@ use crate::crates::Workspace;
 use crate::definitions::MethodCall;
 pub(super) use crate::impl_globs::Foreign;
 use crate::impl_globs::{build_ancestors, build_ingress, names_type, once_gap, visible, BitSet};
-use crate::modules::Index;
-use crate::site::Site;
+use crate::modules::{Edge, Index, TypeOf};
+use crate::scan::{Reference, Via};
 use crate::tree::Module;
 use crate::type_reach_filter::Filter;
 
-pub(super) use super::orphans::{LazyHome, LazyHomes};
-
-/// Compact pending candidate waiting for value-flow settlement (#1942).
-pub(super) struct Pending {
-    pub(super) source: u32,
-    pub(super) site: u32,
-    pub(super) target: u32,
-    pub(super) reason: u32,
-    pub(super) erased: bool,
-    pub(super) execution: bool,
-    pub(super) no_name_route: bool,
-    /// The site of the target that a settled named candidate keeps as its execution doubt (AD-1550).
-    pub(super) home: Option<u32>,
-}
-
-/// Interned candidate pool sharing `Builder`'s string table (#1942).
-pub(super) struct PendingPool {
-    pub(super) sites: Vec<(u32, Site)>,
-    site_index: HashMap<(u32, i64, i64, i64), u32>,
-    pub(super) items: Vec<Pending>,
-}
-
-impl PendingPool {
-    pub(super) fn new() -> Self {
-        Self {
-            sites: Vec::new(),
-            site_index: HashMap::new(),
-            items: Vec::new(),
-        }
-    }
-
-    fn intern_site(&mut self, builder: &mut Builder, rel: &str, site: &Site) -> u32 {
-        let rel_id = builder.intern_text(rel);
-        let key = (rel_id, site.line, site.end_line, site.column);
-        if let Some(&id) = self.site_index.get(&key) {
-            return id;
-        }
-        let id = u32::try_from(Vec::len(&self.sites)).unwrap_or(u32::MAX);
-        self.sites.push((rel_id, site.clone()));
-        self.site_index.insert(key, id);
-        id
-    }
-
-    pub(super) fn push(
-        &mut self,
-        builder: &mut Builder,
-        (source, target): (&str, &str),
-        (rel, site): (&str, &Site),
-        reason: &str,
-        (erased, execution, no_name_route): (bool, bool, bool),
-        home: Option<(&str, &Site)>,
-    ) {
-        let home = home.map(|(rel, site)| self.intern_site(builder, rel, site));
-        let site = self.intern_site(builder, rel, site);
-        self.items.push(Pending {
-            source: builder.intern_text(source),
-            site,
-            target: builder.intern_text(target),
-            reason: builder.intern_text(reason),
-            erased,
-            execution,
-            no_name_route,
-            home,
-        });
-    }
-
-    /// The compiler resolved the written call of a named candidate to another module (AD-1185): the named doubt
-    /// is settled. `Some(runs)` says whether an argument of the call can still run code of the target (AD-1550).
-    pub(super) fn elsewhere(
-        &self,
-        (builder, index): (&Builder, &Index<'_>),
-        reach: Option<&Filter<'_>>,
-        pending: &Pending,
-    ) -> Option<bool> {
-        if pending.execution {
-            return None;
-        }
-        let (rel, site) = self.site_of(pending.site)?;
-        let target = index.rel(builder.interned_text(pending.target))?;
-        let at = (builder.interned_text(rel), site.line, site.column);
-        Filter::resolved_elsewhere(reach, target, at)
-    }
-
-    pub(super) fn site_of(&self, id: u32) -> Option<(u32, &Site)> {
-        let (rel, site) = self.sites.get(usize::try_from(id).ok()?)?;
-        Some((*rel, site))
-    }
-}
+pub(super) use super::orphans::{LazyHome, LazyHomes, Pending, PendingPool};
 
 struct CallerEntry {
     id: u32,
@@ -151,6 +64,15 @@ pub(super) fn settle(
     }
     builder.reach_used = filter.as_ref().is_some_and(|f| f.matched() > 0);
     let mut open = std::mem::take(&mut pool.items);
+    // A call that the compiler confirmed is a named use of the type of the member: an import that the interface
+    // rule judges (AD-1660). The candidate is no doubt any more.
+    let (confirmed, rest): (Vec<_>, Vec<_>) = open
+        .into_iter()
+        .partition(|p| pool.confirmed((builder, index), filter.as_ref(), p));
+    open = rest;
+    for p in &confirmed {
+        builder.confirmed_member((index, modules), &pool, p);
+    }
     // A settled named doubt leaves the named pairs. An argument that can run code of the target keeps its
     // execution doubt as a candidate of its own (AD-1550).
     open.retain_mut(
@@ -377,7 +299,17 @@ pub(super) fn push_own_candidates(
             (&module.rel, &call.site),
             &reason,
             (false, false, no_name_route),
-            Some((&block.module.rel, block.site)),
+            (
+                Some((&block.module.rel, block.site)),
+                match &block.ty {
+                    TypeOf::Known(lexical, ty) => Some((
+                        &block.lexical[..],
+                        (&lexical[..], &ty[..]),
+                        &block.member.name[..],
+                    )),
+                    _ => None,
+                },
+            ),
         );
     }
 }
@@ -492,6 +424,44 @@ impl Graph {
 
 fn crate_reaches(deps: &[Vec<bool>], from: usize, to: usize) -> bool {
     from == to || deps.get(from).and_then(|row| row.get(to)).copied() == Some(true)
+}
+
+impl Builder {
+    /// The named use of a member that the compiler confirmed (AD-1660): the same import as `member_edge`, from the
+    /// pooled candidate. The receiver is not written here, so the path is `.m`.
+    fn confirmed_member(
+        &mut self,
+        (index, modules): (&Index<'_>, &[Module]),
+        pool: &PendingPool,
+        pending: &Pending,
+    ) {
+        let (Some(member), Some((_, site))) = (&pending.member, pool.site_of(pending.site)) else {
+            return;
+        };
+        let caller = self.interned_text(pending.source);
+        let Some(module) = modules.iter().find(|m| m.module == caller) else {
+            return;
+        };
+        let name = self.interned_text(member.name).to_owned();
+        let reference = Reference {
+            path: format!(".{name}"),
+            site: site.clone(),
+            names: vec![name.clone()],
+            via: Via::Method,
+            ..Reference::default()
+        };
+        let edge = Edge {
+            module: self.interned_text(pending.target).to_owned(),
+            lexical: self.interned_text(member.lexical).to_owned(),
+            symbol: Some(name),
+            level: 0,
+            member_of: Some((
+                self.interned_text(member.ty.0).to_owned(),
+                self.interned_text(member.ty.1).to_owned(),
+            )),
+        };
+        self.module_import(index, module, &reference, &edge);
+    }
 }
 
 #[cfg(test)]

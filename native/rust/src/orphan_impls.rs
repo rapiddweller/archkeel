@@ -22,7 +22,7 @@
 //! trait impl that runs code: a block with an item other than an associated type, or a derive
 //! other than `Copy`.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use crate::attrs::model::Proof;
 use crate::builder::Builder;
@@ -32,6 +32,7 @@ use crate::impl_globs::{depends, once_gap};
 use crate::modules::{Index, TypeOf};
 use crate::site::Site;
 use crate::tree::Module;
+use crate::type_reach_filter::Filter;
 
 /// One trait or `Drop` home settled lazily without `homes x callers` materialization (#1942).
 pub(super) struct LazyHome {
@@ -47,6 +48,137 @@ pub(super) struct LazyHomes {
     pub(super) trait_homes: Vec<LazyHome>,
     pub(super) drop_homes: Vec<LazyHome>,
     pub(super) crate_deps: Vec<Vec<bool>>,
+}
+
+/// The inherent member that a named candidate stands for: the lexical module of its block, the type and the name (AD-1660).
+pub(super) struct Member {
+    pub(super) lexical: u32,
+    pub(super) ty: (u32, u32),
+    pub(super) name: u32,
+}
+
+/// The block lexical module, the type `(module, name)` and the name of a member (see `Member`).
+pub(super) type Named<'a> = (&'a str, (&'a str, &'a str), &'a str);
+
+/// Compact pending candidate waiting for value-flow settlement (#1942).
+pub(super) struct Pending {
+    pub(super) source: u32,
+    pub(super) site: u32,
+    pub(super) target: u32,
+    pub(super) reason: u32,
+    pub(super) erased: bool,
+    pub(super) execution: bool,
+    pub(super) no_name_route: bool,
+    /// The site of the target that a settled named candidate keeps as its execution doubt (AD-1550).
+    pub(super) home: Option<u32>,
+    /// The member of the candidate, when the type of its block is known: the compiler can confirm the call.
+    pub(super) member: Option<Member>,
+}
+
+/// Interned candidate pool sharing `Builder`'s string table (#1942).
+pub(super) struct PendingPool {
+    pub(super) sites: Vec<(u32, Site)>,
+    site_index: HashMap<(u32, i64, i64, i64), u32>,
+    pub(super) items: Vec<Pending>,
+}
+
+impl PendingPool {
+    pub(super) fn new() -> Self {
+        Self {
+            sites: Vec::new(),
+            site_index: HashMap::new(),
+            items: Vec::new(),
+        }
+    }
+
+    fn intern_site(&mut self, builder: &mut Builder, rel: &str, site: &Site) -> u32 {
+        let rel_id = builder.intern_text(rel);
+        let key = (rel_id, site.line, site.end_line, site.column);
+        if let Some(&id) = self.site_index.get(&key) {
+            return id;
+        }
+        let id = u32::try_from(Vec::len(&self.sites)).unwrap_or(u32::MAX);
+        self.sites.push((rel_id, site.clone()));
+        self.site_index.insert(key, id);
+        id
+    }
+
+    pub(super) fn push(
+        &mut self,
+        builder: &mut Builder,
+        (source, target): (&str, &str),
+        (rel, site): (&str, &Site),
+        reason: &str,
+        (erased, execution, no_name_route): (bool, bool, bool),
+        (home, member): (Option<(&str, &Site)>, Option<Named<'_>>),
+    ) {
+        let member = member.map(|(lexical, (ty_lexical, ty), name)| Member {
+            lexical: builder.intern_text(lexical),
+            ty: (builder.intern_text(ty_lexical), builder.intern_text(ty)),
+            name: builder.intern_text(name),
+        });
+        let home = home.map(|(rel, site)| self.intern_site(builder, rel, site));
+        let site = self.intern_site(builder, rel, site);
+        self.items.push(Pending {
+            source: builder.intern_text(source),
+            site,
+            target: builder.intern_text(target),
+            reason: builder.intern_text(reason),
+            erased,
+            execution,
+            no_name_route,
+            home,
+            member,
+        });
+    }
+
+    /// The compiler resolved the written call of a named candidate to another module (AD-1185): the named doubt
+    /// is settled. `Some(runs)` says whether an argument of the call can still run code of the target (AD-1550).
+    pub(super) fn elsewhere(
+        &self,
+        (builder, index): (&Builder, &Index<'_>),
+        reach: Option<&Filter<'_>>,
+        pending: &Pending,
+    ) -> Option<bool> {
+        if pending.execution {
+            return None;
+        }
+        let (rel, site) = self.site_of(pending.site)?;
+        let target = index.rel(builder.interned_text(pending.target))?;
+        let at = (builder.interned_text(rel), site.line, site.column);
+        Filter::resolved_elsewhere(reach, target, at)
+    }
+
+    /// The compiler confirmed that the written call of a named candidate is the inherent member that it stands for
+    /// (AD-1660): the call is a named use of the type in the module of the candidate.
+    pub(super) fn confirmed(
+        &self,
+        (builder, index): (&Builder, &Index<'_>),
+        reach: Option<&Filter<'_>>,
+        pending: &Pending,
+    ) -> bool {
+        let (Some(member), false, Some((rel, site))) = (
+            &pending.member,
+            pending.execution,
+            self.site_of(pending.site),
+        ) else {
+            return false;
+        };
+        let Some(target) = index.rel(builder.interned_text(pending.target)) else {
+            return false;
+        };
+        let at = (builder.interned_text(rel), site.line, site.column);
+        let ty = (
+            builder.interned_text(member.ty.0),
+            builder.interned_text(member.ty.1),
+        );
+        Filter::confirmed(reach, target, at, ty)
+    }
+
+    pub(super) fn site_of(&self, id: u32) -> Option<(u32, &Site)> {
+        let (rel, site) = self.sites.get(usize::try_from(id).ok()?)?;
+        Some((*rel, site))
+    }
 }
 
 /// What the blocks around an impl say of its self type: `Some(anchored)` when they decide it,

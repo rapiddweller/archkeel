@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 use super::*;
+use crate::site::Site;
 
 fn proofs(causes: &[bool], erased: bool) -> (Option<ResolutionDimension>, bool) {
     let mut builder = Builder::default();
@@ -15,7 +16,7 @@ fn proofs(causes: &[bool], erased: bool) -> (Option<ResolutionDimension>, bool) 
             ("src.rs", &Site::default()),
             &format!("candidate {execution}"),
             (erased && execution, execution, execution),
-            None,
+            (None, None),
         );
     }
     let root = archkeel_snapshot::test_tree::Tree::new(&[]);

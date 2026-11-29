@@ -9,6 +9,7 @@ use archkeel_facts::ids::ModuleName;
 use archkeel_facts::{GapFact, ImportFact, Record};
 
 use super::super::*;
+use crate::site::Site;
 
 // --- Differential refinement oracle (naive cartesian String BFS vs lazy u32 BitSet settle) ---
 
@@ -292,7 +293,7 @@ fn run_optimized(scenario: &Scenario) -> (Vec<Record<GapFact>>, Vec<Record<GapFa
             (&p.rel, &p.site),
             &p.reason,
             (p.erased, p.execution, p.no_name_route),
-            None,
+            (None, None),
         );
     }
     let to_lazy = |list: &[RefHome], b: &mut Builder| -> Vec<LazyHome> {
