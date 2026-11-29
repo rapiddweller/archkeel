@@ -42,6 +42,7 @@ mod hazards;
 mod hazards_names;
 mod hazards_split;
 mod imports;
+mod initialization;
 mod layout;
 mod lazy;
 mod lazy_agree;
@@ -198,10 +199,17 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
         .map(String::as_str)
         .collect();
     let read = parsed.gaps.is_empty() && found.is_empty();
+    let closed_initialization = hazards.is_empty()
+        && read
+        && scope.selected.len() == modules.len()
+        && modules
+            .iter()
+            .zip(&binders)
+            .all(|(module, binders)| initialization::closed(module, binders, &writes));
     let constructs = constructs::collect(
         (modules, &binders, &imports),
         (&sole_binders, &ambiguous),
-        (&writes, hazards.is_empty(), read),
+        (&writes, closed_initialization, read),
         &stdlib,
         &mut evidence,
     );
@@ -215,11 +223,7 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
         (modules, &binders),
         (&viewed, &imports),
         (&sole_binders, &ambiguous),
-        (
-            &writes,
-            lazy_314,
-            hazards.is_empty() && read && scope.selected.len() == modules.len(),
-        ),
+        (&writes, lazy_314, closed_initialization),
         &mut evidence,
         |index, module| {
             !hazards.iter().any(|(site, _)| *site == index)
@@ -242,7 +246,7 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
     let class_namespace_safe = modules
         .iter()
         .all(|module| stable::class_inventory::namespace_safe(&module.tree))
-        && hazards.is_empty()
+        && closed_initialization
         && opaque_surface.is_empty();
     let files: Vec<FileFact> = modules
         .iter()
