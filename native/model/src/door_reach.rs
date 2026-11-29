@@ -260,6 +260,12 @@ struct TrojanHorse<'f> {
     namespace: Option<SiteNamespace>,
 }
 
+/// The number of gaps that name a trojan horse site.
+fn site_count(horses: &[TrojanHorse<'_>]) -> usize {
+    let gaps: std::collections::BTreeSet<&str> = horses.iter().map(|horse| horse.gap).collect();
+    gaps.len()
+}
+
 /// Match the declarations to the trojan horses of `facts`.
 pub(crate) fn matched(
     declared: &[Declaration],
@@ -273,11 +279,7 @@ pub(crate) fn matched(
         .filter_map(trojan_horse)
         .collect();
     let mut found = TrojanHorses {
-        sites: trojan_horses
-            .iter()
-            .map(|horse| horse.gap)
-            .collect::<std::collections::BTreeSet<_>>()
-            .len(),
+        sites: site_count(&trojan_horses),
         ..TrojanHorses::default()
     };
     let mut by_gap: BTreeMap<&str, Vec<usize>> = BTreeMap::new();
