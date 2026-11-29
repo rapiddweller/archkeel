@@ -327,50 +327,170 @@ pub(super) fn text_of(expr: &Expr) -> Option<String> {
         _ => None,
     }
 }
-/// Each dotted name that a module imports, and each prefix of it.
-pub(super) fn imported(scan: &[Module]) -> HashSet<String> {
-    let mut imports = Imports(HashSet::new());
-    for module in scan {
-        imports.visit_body(&module.tree.body);
-    }
-    imports.0
+/// What a module imports (AD-1600): each dotted name and each prefix of it, and each import that
+/// the walk cannot resolve exactly, as `(line, form)`.
+#[derive(Default)]
+pub(super) struct Imported {
+    pub names: HashSet<String>,
+    pub unresolved: Vec<(i64, &'static str)>,
 }
 
-/// The dotted names that the import statements of a module give.
-struct Imports(HashSet<String>);
+/// The calls that load code from a path or a loader, so no name tells what they load.
+const LOADERS: [&str; 7] = [
+    "spec_from_file_location",
+    "spec_from_loader",
+    "SourceFileLoader",
+    "SourcelessFileLoader",
+    "load_module",
+    "exec_module",
+    "addsitedir",
+];
 
-impl Imports {
+/// The imports of the modules of the scan, for the names only.
+pub(super) fn imported(scan: &[Module]) -> HashSet<String> {
+    scan.iter()
+        .flat_map(|module| imports_of(module).names)
+        .collect()
+}
+
+/// The imports of one module. A relative import is resolved against the package of its file.
+pub(super) fn imports_of(module: &Module) -> Imported {
+    let package: Vec<&str> = module.rel.split('/').collect();
+    let mut found = Imports {
+        module,
+        package: package[..package.len() - 1].to_vec(),
+        into: Imported::default(),
+    };
+    found.visit_body(&module.tree.body);
+    found.into
+}
+
+struct Imports<'m> {
+    module: &'m Module,
+    package: Vec<&'m str>,
+    into: Imported,
+}
+
+impl Imports<'_> {
     fn add(&mut self, dotted: &str) {
         let mut name = String::new();
-        for part in dotted.split('.') {
+        for part in dotted.split('.').filter(|part| !part.is_empty()) {
             if !name.is_empty() {
                 name.push('.');
             }
             name.push_str(part);
-            self.0.insert(name.clone());
+            self.into.names.insert(name.clone());
+        }
+    }
+
+    fn refuse(&mut self, node: &impl Ranged, form: &'static str) {
+        let line = self.module.location(node).line;
+        self.into.unresolved.push((line, form));
+    }
+
+    fn from(&mut self, from: &ruff_python_ast::StmtImportFrom) {
+        let up = usize::try_from(from.level.saturating_sub(1)).unwrap_or(usize::MAX);
+        let Some(keep) = self.package.len().checked_sub(up) else {
+            return self.refuse(from, "relative import above the repository");
+        };
+        let mut base = self.package[..keep].join(".");
+        if let Some(module) = &from.module {
+            if !base.is_empty() {
+                base.push('.');
+            }
+            base.push_str(module.as_str());
+        }
+        self.add(&base);
+        for alias in &from.names {
+            if alias.name.as_str() == "*" && from.level > 0 {
+                self.refuse(from, "relative star import");
+            }
+            self.add(&format!("{base}.{}", alias.name));
+        }
+        if from.module.as_ref().is_some_and(|m| m.as_str() == "runpy") {
+            self.refuse(from, "runpy");
+        }
+        let sys = from.module.as_ref().is_some_and(|m| m.as_str() == "sys");
+        if sys && from.names.iter().any(|alias| alias.name.as_str() == "path") {
+            self.refuse(from, "sys.path");
+        }
+    }
+
+    fn call(&mut self, call: &ExprCall) {
+        let last = match &*call.func {
+            Expr::Name(name) => name.id.as_str(),
+            Expr::Attribute(attr) => attr.attr.as_str(),
+            _ => return,
+        };
+        if LOADERS.contains(&last) {
+            return self.refuse(call, "file or loader import");
+        }
+        if let Expr::Attribute(attr) = &*call.func {
+            if sys_path(&attr.value) {
+                return self.refuse(call, "sys.path");
+            }
+        }
+        if last != "import_module" && last != "__import__" {
+            return;
+        }
+        let name = call.arguments.args.first().or_else(|| {
+            call.arguments.keywords.iter().find_map(|key| {
+                (key.arg.as_ref().map(Identifier::as_str) == Some("name")).then_some(&key.value)
+            })
+        });
+        match name.and_then(text_of) {
+            Some(text) if !text.starts_with('.') && !text.is_empty() => self.add(&text),
+            _ => self.refuse(call, "computed import call"),
         }
     }
 }
 
-impl<'a> Visitor<'a> for Imports {
+/// True for `sys.path`.
+fn sys_path(expr: &Expr) -> bool {
+    matches!(expr, Expr::Attribute(attr)
+        if attr.attr.as_str() == "path"
+            && matches!(&*attr.value, Expr::Name(name) if name.id.as_str() == "sys"))
+}
+
+/// True when a target writes `sys.path`, or one of its items or slices.
+fn writes_sys_path(target: &Expr) -> bool {
+    sys_path(target) || matches!(target, Expr::Subscript(node) if sys_path(&node.value))
+}
+
+impl<'a> Visitor<'a> for Imports<'_> {
     fn visit_stmt(&mut self, stmt: &'a Stmt) {
         match stmt {
             Stmt::Import(import) => {
-                for alias in &import.names {
-                    self.add(alias.name.as_str());
+                import
+                    .names
+                    .iter()
+                    .for_each(|alias| self.add(alias.name.as_str()));
+                if import
+                    .names
+                    .iter()
+                    .any(|alias| alias.name.as_str() == "runpy")
+                {
+                    self.refuse(import, "runpy");
                 }
             }
-            // A relative import names a module of the scan.
-            Stmt::ImportFrom(from) if from.level == 0 => {
-                if let Some(module) = &from.module {
-                    self.add(module.as_str());
-                    from.names
-                        .iter()
-                        .for_each(|alias| self.add(&format!("{module}.{}", alias.name)));
-                }
+            Stmt::ImportFrom(from) => self.from(from),
+            Stmt::Assign(node) if node.targets.iter().any(writes_sys_path) => {
+                self.refuse(node, "sys.path");
+            }
+            Stmt::AugAssign(node) if writes_sys_path(&node.target) => self.refuse(node, "sys.path"),
+            Stmt::AnnAssign(node) if writes_sys_path(&node.target) => self.refuse(node, "sys.path"),
+            Stmt::Delete(node) if node.targets.iter().any(writes_sys_path) => {
+                self.refuse(node, "sys.path");
             }
             _ => {}
         }
         visitor::walk_stmt(self, stmt);
+    }
+
+    fn visit_expr(&mut self, expr: &'a Expr) {
+        if let Expr::Call(call) = expr {
+            self.call(call);
+        }
+        visitor::walk_expr(self, expr);
     }
 }

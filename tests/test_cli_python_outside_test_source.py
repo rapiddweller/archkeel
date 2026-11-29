@@ -399,3 +399,89 @@ def test_a_shim_that_imports_no_test_source_keeps_the_proof(
 ) -> None:
     extra = {"shim.py": "import os\n", "conftest.py": SHIM, "src/app/client.py": IMPORTS_SHIM}
     assert interface(release_core, tree(tmp_path, extra, roots=CHAIN_ROOTS)) == "PASS"
+
+
+# Codex on PR 2255, second round, and the fail-closed rule: an import that the walk cannot resolve
+# exactly in a retained outside file reads the test source near it.
+PACKAGE = {"shim/conftest.py": SHIM}
+RELATIVE = {**PACKAGE, "shim/__init__.py": "from . import conftest\n"}
+LITERAL = {
+    **PACKAGE,
+    "shim/__init__.py": 'import importlib\n\nimportlib.import_module("shim.conftest")\n',
+}
+DUNDER = {**PACKAGE, "shim/__init__.py": '__import__("shim.conftest")\n'}
+UNRESOLVED = {
+    "computed-import-module": (
+        'import importlib\n\nNAME = "conf" + "test"\nimportlib.import_module("shim." + NAME)\n'
+    ),
+    "computed-dunder-import": 'NAME = "conf" + "test"\n__import__("shim." + NAME)\n',
+    "relative-star": "from .sub import *\n",
+    "relative-literal": 'import importlib\n\nimportlib.import_module(".conftest", "shim")\n',
+    "spec-from-file": (
+        'import importlib.util\n\nimportlib.util.spec_from_file_location("c", "shim/conftest.py")\n'
+    ),
+    "runpy": 'import runpy\n\nrunpy.run_path("shim/conftest.py")\n',
+    "sys-path-insert": 'import sys\n\nsys.path.insert(0, "shim")\n',
+    "sys-path-assign": 'import sys\n\nsys.path = ["shim"]\n',
+    "sys-path-augment": 'import sys\n\nsys.path += ["shim"]\n',
+    "from-sys-path": "from sys import path\n",
+}
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [RELATIVE, LITERAL, DUNDER, {**PACKAGE, "shim/__init__.py": "from .. import conftest\n"}],
+    ids=["relative-import", "literal-import-call", "literal-dunder-import", "relative-above"],
+)
+def test_the_imports_of_a_retained_outside_package_are_resolved(
+    release_core: Path, tmp_path: Path, extra: dict[str, str]
+) -> None:
+    extra = {**extra, "conftest.py": SHIM, "src/app/client.py": IMPORTS_SHIM}
+    assert interface(release_core, tree(tmp_path, extra, roots=CHAIN_ROOTS)) == "UNKNOWN"
+
+
+@pytest.mark.parametrize("form", sorted(UNRESOLVED))
+def test_an_unresolved_import_reads_the_test_source_near_it(
+    release_core: Path, tmp_path: Path, form: str
+) -> None:
+    extra = {
+        **PACKAGE,
+        "shim/__init__.py": UNRESOLVED[form],
+        "shim/sub.py": "X = 1\n",
+        "src/app/client.py": IMPORTS_SHIM,
+    }
+    assert interface(release_core, tree(tmp_path, extra, roots=CHAIN_ROOTS)) == "UNKNOWN"
+
+
+def test_an_unresolved_import_reads_the_test_source_under_the_same_testpath(
+    release_core: Path, tmp_path: Path
+) -> None:
+    extra = {
+        "checks/run.py": UNRESOLVED["sys-path-insert"],
+        "checks/deep/check_a.py": SHIM,
+        "src/app/client.py": IMPORTS_SHIM,
+    }
+    config = paths("checks", files='python_files = ["check_*.py"]\n')
+    assert interface(release_core, tree(tmp_path, extra, config, roots=CHAIN_ROOTS)) == "UNKNOWN"
+
+
+def test_a_root_script_with_sys_path_reads_the_conftest_beside_it(
+    release_core: Path, tmp_path: Path
+) -> None:
+    extra = {"run.py": UNRESOLVED["sys-path-insert"], "conftest.py": SHIM}
+    assert interface(release_core, tree(tmp_path, extra, roots=CHAIN_ROOTS)) == "UNKNOWN"
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [
+        {"tools/run.py": UNRESOLVED["sys-path-insert"], "conftest.py": SHIM},
+        {"tools/run.py": UNRESOLVED["sys-path-insert"], "tests/helper.py": SHIM},
+        {"run.py": UNRESOLVED["sys-path-insert"], "deep/conftest.py": SHIM},
+    ],
+    ids=["other-directory", "other-tests-directory", "root-script-deep-conftest"],
+)
+def test_an_unresolved_import_far_from_the_test_source_keeps_the_proof(
+    release_core: Path, tmp_path: Path, extra: dict[str, str]
+) -> None:
+    assert interface(release_core, tree(tmp_path, extra, roots=CHAIN_ROOTS)) == "PASS"

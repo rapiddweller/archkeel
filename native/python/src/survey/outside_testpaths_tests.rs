@@ -235,3 +235,15 @@ fn an_option_before_the_first_header_is_refused() {
     assert!(Ini::parse("oops = 1\n[pytest]\ntestpaths = scripts\n").is_none());
     assert!(paths("oops = 1\n[pytest]\ntestpaths = scripts\n").is_empty());
 }
+
+#[test]
+fn test_source_near_a_retained_file_is_the_package_and_the_testpath() {
+    let found = tests(&["checks"], None, &[], &[]);
+    assert!(found.near("shim/__init__.py", "shim/conftest.py"));
+    assert!(found.near("shim/__init__.py", "shim/deep/conftest.py"));
+    assert!(!found.near("shim/__init__.py", "other/conftest.py"));
+    assert!(found.near("run.py", "conftest.py"));
+    assert!(!found.near("run.py", "deep/conftest.py"));
+    assert!(found.near("checks/run.py", "checks/deep/a.py"));
+    assert!(!found.near("tools/run.py", "checks/a.py"));
+}

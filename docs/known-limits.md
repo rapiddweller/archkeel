@@ -1020,3 +1020,5 @@ Only explicit `inside` mounts evaluate child contracts. Invalid mounts prevent
 complete observations and baseline/graph writes. Child public interfaces govern
 siblings, not the parent's outward API. Unmapped scope prevents proof. Use
 [reference](reference.md) for path and gate semantics.
+
+**Test source and imports (AD-1600).** The walk follows import statements and literal `import_module` and `__import__` names through retained outside files. It does not follow a name that a variable holds (`f = importlib.import_module; f("x")`), `pkgutil` and `__path__` changes, or a `.pth` file. A file with an import it cannot resolve reads only the test source near it, not the whole repository.

@@ -140,7 +140,7 @@ pub(super) fn written(
     let selected: HashSet<&str> = selected.iter().map(String::as_str).collect();
     let mut tests = testpaths::Tests::read(snapshot, scan, roots);
     let mut files = walk(snapshot, &selected, &tests);
-    release_imported(snapshot, &mut files, &mut tests);
+    let mut withheld = release_imported(snapshot, &mut files, &mut tests, &names);
     let roots = import_roots(scan);
     let paths = selected
         .iter()
@@ -165,7 +165,6 @@ pub(super) fn written(
         .map(|module| Binders::of(&module.tree))
         .collect();
     let (literals, hazards) = super::hazards_split::split(&outside, &binders, (None, false), false);
-    let mut withheld = Vec::new();
     for (index, range, target) in &literals {
         let hit = native::reached(target, &names);
         let module = &outside[*index];
@@ -262,18 +261,36 @@ fn import_roots(modules: &[Module]) -> HashSet<String> {
     roots
 }
 
-/// Production runs what a retained outside file imports, so a held file that such a file imports is
-/// read after all. The chain goes on until no held file is released. A retained file that the
-/// collector cannot read can import any held file: all are released.
-fn release_imported(snapshot: &mut Snapshot, files: &mut Files, tests: &mut testpaths::Tests) {
-    let mut pending = files.python.clone();
+/// Production runs what a retained outside file imports, so a held file that it imports is read
+/// after all, until no held file is released. A file with an import that the walk cannot resolve
+/// (`sites::Imported`) releases each held file near it (`Tests::near`), and a gap names the import.
+/// A retained file that the collector cannot read releases all held files.
+fn release_imported(
+    snapshot: &mut Snapshot,
+    files: &mut Files,
+    tests: &mut testpaths::Tests,
+    names: &HashSet<String>,
+) -> Vec<Withheld> {
+    let (mut pending, mut gaps) = (files.python.clone(), Vec::new());
     while let Some(rel) = pending.pop() {
         let released = match read(snapshot, &rel, 0) {
             Read::Module(module) => {
-                tests.import_more(sites::imported(&[*module]));
+                let found = sites::imports_of(&module);
+                tests.import_more(found.names);
                 let held = std::mem::take(&mut files.held);
-                let (now, rest) = held.into_iter().partition(|held| tests.imports(held));
+                let near = |held: &String| !found.unresolved.is_empty() && tests.near(&rel, held);
+                let (now, rest): (Vec<String>, Vec<String>) =
+                    held.into_iter().partition(|h| tests.imports(h) || near(h));
                 files.held = rest;
+                for (line, form) in found.unresolved.iter().filter(|_| !now.is_empty()) {
+                    let site = format!("unresolved import ({form}), test source near it is read");
+                    gaps.extend(site_of(
+                        &module,
+                        &site,
+                        *line,
+                        &names.iter().cloned().collect::<Vec<_>>(),
+                    ));
+                }
                 now
             }
             Read::Silent => Vec::new(),
@@ -283,6 +300,7 @@ fn release_imported(snapshot: &mut Snapshot, files: &mut Files, tests: &mut test
         files.python.extend(released);
     }
     files.python.sort();
+    gaps
 }
 
 /// What the read of one Python file gives.

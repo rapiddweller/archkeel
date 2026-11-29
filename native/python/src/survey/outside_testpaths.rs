@@ -114,6 +114,21 @@ impl Tests {
     }
 
     /// True when a module of the scan can import the Python file: its path ends in an imported name.
+    /// True when `held` is in the directory of the retained file `rel`, or below it unless that is
+    /// the root, or under a testpath that holds `rel`.
+    pub(super) fn near(&self, rel: &str, held: &str) -> bool {
+        let dir = rel.rsplit_once('/').map_or("", |(dir, _)| dir);
+        let beside = if dir.is_empty() {
+            !held.contains('/')
+        } else {
+            held.starts_with(&format!("{dir}/"))
+        };
+        let under = |path: &String| {
+            rel.starts_with(&format!("{path}/")) && held.starts_with(&format!("{path}/"))
+        };
+        beside || self.config.paths.iter().any(under)
+    }
+
     pub(super) fn imports(&self, rel: &str) -> bool {
         let Some(stem) = rel
             .strip_suffix("/__init__.py")
