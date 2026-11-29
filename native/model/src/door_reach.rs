@@ -264,6 +264,27 @@ fn user_code_refusal(
     }
 }
 
+/// The number of gaps that name a trojan horse site.
+fn site_count(horses: &[TrojanHorse<'_>]) -> usize {
+    let gaps: std::collections::BTreeSet<&str> = horses.iter().map(|horse| horse.gap).collect();
+    gaps.len()
+}
+
+/// The form that a declaration names (none when it names its site by `name`), or why the record
+/// is refused before it is matched: a scope without a statement hash (AD-1480), or a word that
+/// names no form.
+fn site_form(declaration: &Declaration) -> Result<Option<TrojanHorseForm>, TrojanHorseProblem> {
+    if declaration.scope().is_some() && declaration.statement().is_none() {
+        return Err(TrojanHorseProblem::ScopeWithoutStatement);
+    }
+    if String::is_empty(declaration.trojan_horse()) {
+        return Ok(None);
+    }
+    TrojanHorseForm::of_word(declaration.trojan_horse())
+        .map(Some)
+        .ok_or(TrojanHorseProblem::Form)
+}
+
 /// Match the declarations to the trojan horses of `facts`.
 pub(crate) fn matched(
     declared: &[Declaration],
@@ -277,11 +298,7 @@ pub(crate) fn matched(
         .filter_map(trojan_horse)
         .collect();
     let mut found = TrojanHorses {
-        sites: trojan_horses
-            .iter()
-            .map(|horse| horse.gap)
-            .collect::<std::collections::BTreeSet<_>>()
-            .len(),
+        sites: site_count(&trojan_horses),
         ..TrojanHorses::default()
     };
     let mut by_gap: BTreeMap<&str, Vec<usize>> = BTreeMap::new();
@@ -291,18 +308,12 @@ pub(crate) fn matched(
             let id = declaration.id().as_text().to_owned();
             found.problems.push((index, id, problem))
         };
-        if declaration.scope().is_some() && declaration.statement().is_none() {
-            problem(&mut found, TrojanHorseProblem::ScopeWithoutStatement);
-            continue;
-        }
-        let form = if String::is_empty(declaration.trojan_horse()) {
-            None
-        } else {
-            let Some(form) = TrojanHorseForm::of_word(declaration.trojan_horse()) else {
-                problem(&mut found, TrojanHorseProblem::Form);
+        let form = match site_form(declaration) {
+            Ok(form) => form,
+            Err(refusal) => {
+                problem(&mut found, refusal);
                 continue;
-            };
-            Some(form)
+            }
         };
         let count = (*declaration.site_count()).map_or(1, |n| usize::try_from(n).unwrap_or(0));
         let sites = sites_of(&trojan_horses, declaration, form, count);
