@@ -50,6 +50,7 @@ pub struct Settings {
     producer: Producer,
     contract_source: Option<ContractSource>,
     roots: Option<Vec<String>>,
+    door_rules: bool,
     /// The declared budgets that a checked baseline compares in this run: each has a value in the file and in the run.
     compared_budgets: Vec<BudgetName>,
 }
@@ -82,6 +83,7 @@ impl Settings {
             producer: Producer::External,
             contract_source: None,
             roots: None,
+            door_rules: false,
             compared_budgets: Vec::new(),
         }
     }
@@ -97,6 +99,15 @@ impl Settings {
 
     pub(crate) fn compared_budgets(&self) -> &[BudgetName] {
         &self.compared_budgets
+    }
+
+    /// The linked scan reports windows separately from the door verdict of each rule.
+    pub fn with_door_rules(self, door_rules: bool) -> Self {
+        Self { door_rules, ..self }
+    }
+
+    pub(crate) fn door_rules(&self) -> bool {
+        self.door_rules && self.producer == Producer::Trusted
     }
 
     /// The same settings with the scan roots of the configuration, in their order.

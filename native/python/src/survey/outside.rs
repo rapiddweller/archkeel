@@ -112,6 +112,7 @@ pub(super) fn gaps(withheld: &[Withheld]) -> Vec<Record<GapFact>> {
             );
             let mut data = GapData::at(&reason, "");
             data.resolution_dimension = Some(ResolutionDimension::Imports);
+            data.runtime_hazard = true;
             data.file = Some(file.to_owned());
             data.line = line;
             data.effect = Some(GapEffect::Symbols {

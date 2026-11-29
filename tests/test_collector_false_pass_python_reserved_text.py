@@ -15,6 +15,7 @@ import shutil
 from pathlib import Path
 
 import pytest
+from core_support import runtime_status
 from python_stdlib_importer_plants import quiet
 from test_collector_false_pass_python_trojan_attribute import _loads_lib, _root, _verdict
 
@@ -239,7 +240,7 @@ def test_a_reserved_name_that_is_only_tested_keeps_the_window(
     root, frame = _run(tmp_path, release_core, monkeypatch, CONTROLS[name])
 
     assert not _loads_lib(root), "CPython must leave app.lib unloaded: the control is clean"
-    assert frame["rules"]["NO-LIB"][1] == "UNKNOWN", frame
+    assert runtime_status(frame, "NO-LIB") == "UNKNOWN", frame
     assert any(
         gap["reason"].startswith("dynamic_import:") and gap["evidence"]
         for gap in frame["collection_gaps"]
@@ -253,4 +254,4 @@ def test_a_reserved_name_that_reaches_a_lookup_is_never_pass(
     root, frame = _run(tmp_path, release_core, monkeypatch, PLANTS[name])
 
     assert _loads_lib(root), "CPython must import app.lib: the plant is real"
-    assert frame["rules"]["NO-LIB"][1] in {"FAIL", "UNKNOWN"}, frame
+    assert runtime_status(frame, "NO-LIB") in {"FAIL", "UNKNOWN"}, frame

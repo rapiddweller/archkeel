@@ -24,6 +24,7 @@ impl GapData {
             no_name_route: false,
             namespace: None,
             import_system: false,
+            runtime_hazard: false,
             reason: Some(reason.to_owned()),
             module: Some(ModuleName::new(module)),
             resolution_dimension: None,

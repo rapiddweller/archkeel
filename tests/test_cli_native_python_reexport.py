@@ -18,9 +18,10 @@ import sys
 from pathlib import Path
 
 import pytest
+from core_support import runtime_status
 from python_reexport_plants import Plant
 from python_setattr_plants import ALL as PLANTS
-from test_cli_native_python_imports import RULE, project, rows, verdict
+from test_cli_native_python_imports import RULE, project, verdict
 
 FORBID = [
     {
@@ -92,7 +93,7 @@ def truth(root: Path, plant: Plant) -> str:
 def test_the_core_row_is_the_pinned_row(release_core: Path, tmp_path: Path, name: str) -> None:
     plant = PLANTS[name]
     result = verdict(release_core, write(tmp_path, plant))
-    assert rows(result)["FORBID"] == plant.after, result["frame"].get("explained")
+    assert runtime_status(result["frame"], "FORBID") == plant.after
     gaps = [gap["reason"] for gap in result["frame"].get("collection_gaps", [])]
     assert bool(gaps) == (plant.after == "UNKNOWN"), gaps
 

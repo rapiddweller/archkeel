@@ -156,10 +156,11 @@ def test_a_symbol_public_interface_releases_no_actual_gap(built: Path) -> None:
             "DOMAIN-NO-DATA": "PASS",
             "REQUIRES": "PASS",
             "FIXED-RUNTIME-LOAD": "PASS",
+            "WINDOWS-ACCEPTED": "PASS",
         }, before
         assert before["status"] == "PASS", before
         source = root / "src/domain/order.ts"
         source.write_text(source.read_text() + '\nimport(globalThis["forbiddenModule"]);\n')
         planted = scan(built, root)
-    assert planted["rules"]["DOMAIN-NO-DATA"] in {"UNKNOWN", "FAIL"}, planted
+    assert planted["rules"]["WINDOWS-ACCEPTED"] == "UNKNOWN", planted
     assert planted["status"] != "PASS"

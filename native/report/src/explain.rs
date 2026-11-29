@@ -183,7 +183,7 @@ pub(crate) struct Collected {
 }
 
 impl Collected {
-    pub(crate) fn fixed_runtime_load(&mut self, id: &str, kind: &'static str) {
+    pub(crate) fn built_in(&mut self, id: &str, kind: &'static str) {
         self.rules.insert(
             id.to_owned(),
             RuleShape {

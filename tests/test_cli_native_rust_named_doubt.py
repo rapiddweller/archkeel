@@ -111,9 +111,11 @@ def test_an_argument_that_runs_b_keeps_its_execution_hold_when_a_does_not_import
     root, frame = _interface_scan(tmp_path, release_core, monkeypatch, A_CLOSURE_B)
     assert _cargo_run(root) == "1 0", "the closure of `b` runs"
     assert frame["rules"]["BOUNDARY"][1] == "PASS", frame["explain"]["holds"]
-    assert frame["rules"]["REQUIRES"][1] == "UNKNOWN", "code of `b` can still run"
-    held = frame["explain"]["holds"]["rules"]["REQUIRES"]["pairs"]
-    assert [(p["source"], p["target"]) for p in held] == [("native.app.a", "native.app.b")]
+    assert frame["rules"]["REQUIRES"][1] == "PASS"
+    assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "UNKNOWN"
+    [held] = frame["rule_windows"]["REQUIRES"]["ids"]
+    window = next(row for row in frame["windows"]["WINDOWS-ACCEPTED"] if row["id"] == held)
+    assert window["evidence"]
 
 
 def test_an_argument_that_runs_nothing_of_b_closes_the_pair(

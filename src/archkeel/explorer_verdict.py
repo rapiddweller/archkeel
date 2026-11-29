@@ -23,6 +23,7 @@ _SCHEMA = (
     "CREATE TABLE verdict(status TEXT,exit_code INTEGER,rules_violated INTEGER,unknown INTEGER,"
     "contract_digest TEXT)",
     "CREATE TABLE rationale(rule TEXT PRIMARY KEY,text TEXT)",
+    "CREATE TABLE rule_verdict(id TEXT PRIMARY KEY,body TEXT)",
     "CREATE TABLE violation(id TEXT PRIMARY KEY,rule TEXT,body TEXT)",
     "CREATE INDEX violation_rule ON violation(rule,id)",
     "CREATE TABLE gap(id TEXT PRIMARY KEY,kind TEXT,body TEXT)",
@@ -68,6 +69,17 @@ class Unknown:
     subject: str
     reason: str
     at: str | None
+    action: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class RuleRow:
+    """One rule decision and its open window count."""
+
+    id: str
+    kind: str
+    status: str
+    windows: int
 
 
 @dataclass(frozen=True, slots=True)
@@ -86,6 +98,7 @@ class VerdictRows:
     sources: Mapping[str, str]
     # The paths that the scan left out as test sources (AD-1119).
     excluded: tuple[str, ...] = ()
+    rules: tuple[RuleRow, ...] = ()
 
 
 def _located(at: str | None) -> Row:
@@ -109,6 +122,18 @@ def _store(connection: sqlite3.Connection, rows: VerdictRows | None) -> None:
         ),
     )
     connection.executemany("INSERT INTO rationale VALUES (?,?)", sorted(rows.rationales.items()))
+    connection.executemany(
+        "INSERT INTO rule_verdict VALUES (?,?)",
+        [
+            (
+                row.id,
+                json.dumps(
+                    {"rule": row.id, "kind": row.kind, "status": row.status, "windows": row.windows}
+                ),
+            )
+            for row in rows.rules
+        ],
+    )
     connection.executemany("INSERT INTO source VALUES (?,?)", sorted(rows.sources.items()))
     connection.executemany(
         "INSERT INTO excluded VALUES (?)", [(p,) for p in sorted(set(rows.excluded))]
@@ -140,6 +165,8 @@ def _store(connection: sqlite3.Connection, rows: VerdictRows | None) -> None:
             # The snapshot scan reads no baseline file, so no baseline accepts a gap here.
             "accepted_by_baseline": False,
         }
+        if unknown.action is not None:
+            body["action"] = unknown.action
         connection.execute(
             "INSERT INTO gap VALUES (?,?,?)", (f"{number:08d}", unknown.kind, json.dumps(body))
         )
@@ -293,8 +320,17 @@ def _unknowns(db: sqlite3.Connection, root: Path, args: Row, snapshot: str) -> R
     return _page(db, root, args, snapshot, "gap", (condition, params), shape)
 
 
+def _rules(db: sqlite3.Connection, root: Path, args: Row, snapshot: str) -> Row:
+    if db.execute("SELECT 1 FROM sqlite_schema WHERE name='rule_verdict'").fetchone() is None:
+        raise ValueError("this snapshot holds no rule rows; scan again with a contract")
+    return _page(
+        db, root, args, snapshot, "rule_verdict", ("1=1", ()), lambda items: {"items": items}
+    )
+
+
 _ANSWERS: Mapping[str, Callable[[sqlite3.Connection, Path, Row, str], Row]] = {
     "verdict": _verdict,
     "findings": _findings,
     "unknowns": _unknowns,
+    "rules": _rules,
 }

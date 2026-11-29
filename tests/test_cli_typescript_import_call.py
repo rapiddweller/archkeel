@@ -17,6 +17,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from core_support import runtime_status
 from test_cli_core_only_scan import command
 from test_cli_core_uml_review import (
     ONE,
@@ -219,8 +220,10 @@ def test_computed_imports_use_declared_possible_targets(
     result = json.loads(done.stdout)
     assert "frame" in result, result
     frame = result["frame"]
-    assert frame["rules"]["NO-SECRET"] == ["forbidden_dependency", status], result
-    assert frame["rules"]["NO-CYCLE"] == ["no_component_cycles", status], result
+    for rule, kind in (("NO-SECRET", "forbidden_dependency"), ("NO-CYCLE", "no_component_cycles")):
+        assert frame["rules"][rule][0] == kind
+        actual = runtime_status(frame, rule) if status == "UNKNOWN" else frame["rules"][rule][1]
+        assert actual == status, result
     assert not [edge for edge in frame["topology"]["edges"] if edge["source"] == ONE]
     problems = {
         "missing": "trojan_horse_reach.invalid",
@@ -241,7 +244,8 @@ def test_computed_imports_use_declared_possible_targets(
         assert frame["assumed"]["NO-SECRET"] == [f"D-IMPORT ({ONE}:1 loader)"]
         assert frame["topology"]["requires"][0]["imports"] == 0
         fixed = "FIXED-RUNTIME-LOAD/web" if case == "system" else "FIXED-RUNTIME-LOAD"
-        assert frame["rules"][fixed] == ["fixed_runtime_load", "UNKNOWN"]
+        assert frame["rules"][fixed] == ["fixed_runtime_load", "PASS"]
+        assert runtime_status(frame, fixed) == "UNKNOWN"
         assert result["status"] == "UNKNOWN", result
     if case == "system":
         assert frame["system"]["parts"][0]["id"] == "web"
@@ -254,7 +258,9 @@ def test_computed_imports_use_declared_possible_targets(
         assert "PASS UNDER 1 DECLARED REACH" in target.read_text()
     if case == "system-open":
         assert result["status"] == "UNKNOWN", result
-        assert frame["rules"]["OPEN-NO-SECRET"] == ["forbidden_dependency", "UNKNOWN"]
+        assert runtime_status(frame, "OPEN-NO-SECRET") == "UNKNOWN"
+        assert set(frame["windows"]) == {"WINDOWS-ACCEPTED/web", "WINDOWS-ACCEPTED/open"}
+        assert all(frame["rules"][rule][1] == "UNKNOWN" for rule in frame["windows"])
         assert "OPEN-NO-SECRET" not in frame["premises"]
         assert frame["assumed"]["NO-SECRET"] == [f"D-IMPORT ({ONE}:1 loader)"]
         assert len(frame["trojan_horse_reach"]) == 1
@@ -310,7 +316,10 @@ console.log(JSON.stringify([Boolean(await a.load(mode)), Boolean(await b.load(mo
                     text=True,
                 )
                 assert json.loads(ran.stdout) == expected
-    if status == "UNKNOWN":
+    if case == "open":
+        assert frame["assumed"]["NO-SECRET"] == [f"D-IMPORT ({ONE}:1 loader)"]
+        assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "UNKNOWN"
+    elif status == "UNKNOWN":
         assert "NO-SECRET" not in frame.get("assumed", {})
 
 
@@ -358,7 +367,7 @@ def test_commonjs_require_needs_the_loader_binding(
 
 
 @pytest.mark.parametrize("loader", ["import", "require"])
-def test_a_computed_runtime_loader_holds_the_fixed_rule(
+def test_a_computed_runtime_loader_is_a_window_of_the_fixed_rule(
     release_core: Path, tmp_path: Path, loader: str
 ) -> None:
     plant = ts(
@@ -374,9 +383,9 @@ def test_a_computed_runtime_loader_holds_the_fixed_rule(
     result = json.loads(command(release_core, project(tmp_path, plant), "--json").stdout)
     frame = result["frame"]
     fixed = "FIXED-RUNTIME-LOAD"
-    assert frame["rules"][fixed] == ["fixed_runtime_load", "UNKNOWN"]
-    holds = frame["explain"]["holds"]
-    assert any(fixed in gap["rules"] and "Computed" in gap["reason"] for gap in holds["gaps"])
+    assert frame["rules"][fixed] == ["fixed_runtime_load", "PASS"]
+    assert runtime_status(frame, fixed) == "UNKNOWN"
+    assert any("Computed" in window["cause"] for window in frame["windows"]["WINDOWS-ACCEPTED"])
 
 
 @pytest.mark.parametrize("name", sorted(TYPES))

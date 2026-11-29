@@ -84,18 +84,19 @@ def test_an_unknown_run_names_the_gaps_of_each_rule_and_the_rules_of_each_gap(
     holds = frame["explain"]["holds"]
     # The five requires rules wait for the imports. The UML target row has another cause.
     uml = [rule for rule in unknown if rule.startswith("UML-TARGET")]
-    fixed = "FIXED-RUNTIME-LOAD"
-    gapped = [rule for rule in unknown if rule not in uml and rule != fixed]
+    acceptance = "WINDOWS-ACCEPTED"
+    gapped = [rule for rule in unknown if rule not in uml and rule != acceptance]
     assert sorted(holds["rules"]) == unknown and (len(gapped), len(uml)) == (5, 1)
     other = holds["rules"][uml[0]]
     assert (other["kind"], other["gaps"]) == ("uml_assessments", [])
     assert other["total"] == other["uml"]["count"] > 0
-    # The fixed-load rule names the computed import. The other rules still need unresolved edges.
+    # The computed import is a window. The other rules still need unresolved written edges.
     total = holds["gaps_total"]
     assert total > 20 and holds["gaps_holding"] == 1
     [gap] = holds["gaps"]
-    assert gap["rules"] == [fixed] and "Computed dynamic_import" in gap["reason"]
-    assert holds["rules"][fixed]["gaps"] == [gap["id"]]
+    assert gap["rules"] == [acceptance] and "Computed dynamic_import" in gap["reason"]
+    assert holds["rules"][acceptance]["gaps"] == [gap["id"]]
+    assert frame["rule_windows"]["FIXED-RUNTIME-LOAD"]["ids"] == [gap["id"]]
     for rule in gapped:
         held = holds["rules"][rule]
         assert (held["kind"], held["total"], held["gaps"]) == ("unknown_imports", 0, [])

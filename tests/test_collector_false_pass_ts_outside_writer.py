@@ -1,13 +1,12 @@
 # Archkeel
 # Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 # SPDX-License-Identifier: MIT
-"""A repository file outside the scan roots that replaces a global holds the rule (#1546, AD-788).
+"""A repository file outside the scan roots that replaces a global opens a window.
 
 `boot.ts` sits at the root of the repository, outside the scan root `src`. It writes
 `window.open = hidden`, where `hidden` is code of component `b`. Component `a` calls
-`window.open()`. With the file in the repository the rule is UNKNOWN, and the gap names the file
-and the line. Without it the rule passes under the printed assumption, which now says that code
-outside the scan roots replaces no global.
+`window.open()`. The frame stays UNKNOWN and the window names the file and line. Without the writer,
+the rule passes under the assumption that code outside the scan roots replaces no global.
 """
 
 from __future__ import annotations
@@ -15,7 +14,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
-from core_support import run
+from core_support import run, runtime_status
 from corpus_support import commit_tree
 from test_collector_false_pass_sources import BASE
 
@@ -47,13 +46,16 @@ def _validate(tmp_path: Path, release_core: Path, extra: dict[str, str]) -> dict
         return run("validate", "--root", str(root))[1]
 
 
-def test_an_outside_writer_in_the_repository_holds_the_rule(
+def test_an_outside_writer_in_the_repository_opens_a_window(
     tmp_path: Path, release_core: Path
 ) -> None:
     document = _validate(tmp_path, release_core, {"boot.ts": BOOT})
     assert "refusal" not in document, document
     frame = document["frame"]
-    assert frame["rules"]["REQUIRES"][1] in {"FAIL", "UNKNOWN"}, frame["rules"]
+    assert frame["rules"]["REQUIRES"][1] == "PASS"
+    assert runtime_status(frame, "REQUIRES") == "UNKNOWN"
+    [window] = frame["windows"]["WINDOWS-ACCEPTED"]
+    assert (window["file"], window["line"]) == ("boot.ts", 2)
     held = [
         gap
         for gap in frame["collection_gaps"]
@@ -75,6 +77,7 @@ def test_without_the_outside_writer_the_rule_passes_under_the_printed_assumption
     document = _validate(tmp_path, release_core, {})
     frame = document["frame"]
     assert frame["rules"]["REQUIRES"][1] == "PASS", frame["rules"]
+    assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "PASS"
     assert frame["premise"] == PREMISE
 
 
@@ -100,10 +103,10 @@ def test_each_write_form_of_audit_2_holds_the_rule(
     boot = "import {hidden} from './src/b/b';\n" + AUDIT_FORMS[name]
     document = _validate(tmp_path, release_core, {"boot.ts": boot})
     assert "refusal" not in document, document
-    assert document["frame"]["rules"]["REQUIRES"][1] in {"FAIL", "UNKNOWN"}, name
+    assert runtime_status(document["frame"], "REQUIRES") in {"FAIL", "UNKNOWN"}, name
 
 
 def test_a_hidden_folder_is_read(tmp_path: Path, release_core: Path) -> None:
     files = {".vitepress/theme/index.ts": BOOT.replace("./src/b/b", "../../src/b/b")}
     document = _validate(tmp_path, release_core, files)
-    assert document["frame"]["rules"]["REQUIRES"][1] in {"FAIL", "UNKNOWN"}
+    assert runtime_status(document["frame"], "REQUIRES") in {"FAIL", "UNKNOWN"}

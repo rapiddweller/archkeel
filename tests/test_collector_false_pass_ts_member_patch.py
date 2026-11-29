@@ -14,7 +14,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
-from core_support import run
+from core_support import run, runtime_status
 from corpus_support import commit_tree
 from test_collector_false_pass_sources import BASE
 
@@ -54,7 +54,7 @@ def test_a_member_patch_of_a_standard_global_cannot_pass(
 ) -> None:
     document = _validate(tmp_path, release_core, extra)
     assert "refusal" not in document, document
-    assert document["frame"]["rules"]["REQUIRES"][1] in {"FAIL", "UNKNOWN"}, document["frame"]
+    assert runtime_status(document["frame"], "REQUIRES") in {"FAIL", "UNKNOWN"}
 
 
 def test_a_literal_member_write_keeps_the_pass(tmp_path: Path, release_core: Path) -> None:

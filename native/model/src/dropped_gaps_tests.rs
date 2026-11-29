@@ -37,6 +37,7 @@ fn rule(kind_and_fields: &str) -> Option<Contract> {
 
 fn gap(observed: bool, external: bool) -> PairGap {
     PairGap {
+        id: String::new(),
         source: "x.a.m".to_owned(),
         target: "x.b.n".to_owned(),
         observed,

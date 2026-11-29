@@ -15,6 +15,7 @@ import shutil
 from pathlib import Path
 
 import pytest
+from core_support import runtime_status
 from test_collector_false_pass_python_annotation_routes import _counter
 from test_collector_false_pass_python_trojan_attribute import _root, _verdict
 
@@ -159,7 +160,7 @@ def test_a_form_that_puts_a_string_into_an_annotation_is_never_pass(
     assert _counter(root) == 1, "CPython must load app.lib once: the plant is real"
     frame = _verdict(root, release_core, monkeypatch)["frame"]
 
-    assert frame["rules"]["NO-LIB"][1] in {"FAIL", "UNKNOWN"}, frame
+    assert runtime_status(frame, "NO-LIB") in {"FAIL", "UNKNOWN"}, frame
 
 
 @pytest.mark.parametrize("name", sorted(CONTROLS))
@@ -172,4 +173,4 @@ def test_a_module_with_plain_annotations_holds_the_evaluation_site(
 
     # AD-1176: the call that evaluates the annotations is one site; a declaration gives PASS.
     expected = "UNKNOWN" if "get_type_hints" in str(CONTROLS[name]) else "PASS"
-    assert frame["rules"]["NO-LIB"][1] == expected, frame
+    assert runtime_status(frame, "NO-LIB") == expected, frame

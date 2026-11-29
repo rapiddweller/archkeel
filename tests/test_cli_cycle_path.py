@@ -61,7 +61,11 @@ def test_the_json_detail_of_a_cycle_gives_its_closed_path_and_its_sorted_members
     release_core: Path, tmp_path: Path
 ) -> None:
     result = verdict(release_core, plant(tmp_path))
-    assert rows(result) == {"CYCLES": "FAIL", "FIXED-RUNTIME-LOAD": "PASS"}
+    assert rows(result) == {
+        "CYCLES": "FAIL",
+        "FIXED-RUNTIME-LOAD": "PASS",
+        "WINDOWS-ACCEPTED": "PASS",
+    }
     [detail] = result["frame"]["details"]["CYCLES"]
     assert detail["members"] == ["argument_markers", "build_tools", "root", "tools"]
     path = detail["path"]

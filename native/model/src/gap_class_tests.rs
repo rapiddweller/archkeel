@@ -5,10 +5,11 @@
 //! The class of a gap and the stable key of the cause (AD-564).
 
 use archkeel_facts::data::{GapData, GapEffect};
-use archkeel_facts::ids::ModuleName;
-use archkeel_facts::GapFact;
+use archkeel_facts::ids::{FactId, ModuleName};
+use archkeel_facts::vocab::ResolutionDimension;
+use archkeel_facts::{GapFact, Record};
 
-use super::{class, effect_of, Class, Doubt, Scoped};
+use super::{class, effect_of, nature, Class, Doubt, Nature, Scoped};
 use crate::causes::Cause;
 use crate::reason::Reason;
 use crate::reason_key::stable;
@@ -96,6 +97,32 @@ fn a_resolution_gap_without_an_effect_leaves_the_code_unknown_and_not_the_layout
         modules: names(&["shop.a"]),
     });
     assert_eq!(effect_of(&resolution(gap(None, layout.clone()))), layout);
+}
+
+#[test]
+fn only_a_cited_runtime_effect_with_observed_endpoints_is_a_window() {
+    let observed = |name: &str| name == "shop.a" || name == "shop.b";
+    let mut written = gap(None, Some(GapEffect::EveryModule));
+    let unresolved = GapFact::SourceResolutionGap(written.clone());
+    written.runtime_hazard = true;
+    let runtime = GapFact::SourceResolutionGap(written);
+    let mut dispatch = gap(Some("shop.b"), None);
+    dispatch.dispatch = true;
+    dispatch.resolution_dimension = Some(ResolutionDimension::RuntimeEffects);
+    let internal = GapFact::CollectionGap(dispatch.clone());
+    dispatch.source_module = Some(ModuleName::new("shop.unobserved"));
+    let unobserved = GapFact::CollectionGap(dispatch);
+    for (fact, site, expected) in [
+        (unresolved, Some("E1"), Nature::MissingInput),
+        (runtime.clone(), Some("E1"), Nature::Window),
+        (runtime, None, Nature::MissingInput),
+        (internal, Some("E1"), Nature::Window),
+        (unobserved, Some("E1"), Nature::MissingInput),
+    ] {
+        let class = class(&fact, &observed);
+        let record = Record::unknown(FactId::new("G"), "ambiguous text", site, "shop.a", fact);
+        assert_eq!(nature(&record, class, &observed), expected);
+    }
 }
 
 fn scoped(ids: &[&str], doubts: Vec<Doubt>) -> Scoped {

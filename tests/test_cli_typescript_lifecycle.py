@@ -15,6 +15,7 @@ import re
 from pathlib import Path
 
 import pytest
+from core_support import runtime_status
 from corpus_support import commit_tree
 from test_cli_native_python_imports import command, verdict
 
@@ -108,9 +109,10 @@ def test_requires_with_typescript_import_limits(
     release_core: Path, tmp_path: Path, source: str, expected: str
 ) -> None:
     result = verdict(release_core, tree(tmp_path, source, requires_only=True))
-    assert result["frame"]["rules"]["REQUIRES"][1] == expected
+    frame = result["frame"]
+    assert runtime_status(frame, "REQUIRES") == expected
     if expected == "UNKNOWN":
-        assert result["frame"]["explained"]["REQUIRES"]
+        assert frame["explained"].get("REQUIRES") or frame["rule_windows"]["REQUIRES"]["ids"]
     else:
         assert result["status"] == "PASS"
 

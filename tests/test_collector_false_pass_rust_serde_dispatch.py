@@ -12,7 +12,8 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from rust_repository import APP, BASE, component, repository, rule, statuses, validate
+from core_support import runtime_statuses as statuses
+from rust_repository import APP, BASE, assert_open_pair, component, repository, rule, validate
 
 pytestmark = pytest.mark.skipif(shutil.which("cargo") is None, reason="Rust runs the fixtures")
 
@@ -69,14 +70,13 @@ def _check(result: dict[str, Any], selects_impl: bool, allow_callback: bool) -> 
     elif selects_impl:
         assert verdict in {"UNKNOWN", "FAIL"}, frame["rules"]
         if verdict == "UNKNOWN":
-            holds = frame["explain"]["holds"]["rules"]["REQUIRES"]
-            assert {"source": PRODUCER, "target": SKIP} in holds["pairs"], holds
+            assert_open_pair(frame, "REQUIRES", PRODUCER, SKIP)
         else:
             rows = frame["details"]["REQUIRES"]
             assert any(row["source"] == PRODUCER and row["target"] == SKIP for row in rows), rows
     else:
         assert verdict in {"PASS", "UNKNOWN"}, frame["rules"]
-        if verdict == "UNKNOWN":
+        if frame["rules"]["REQUIRES"][1] == "UNKNOWN":
             hold = frame["explain"]["holds"]["rules"]["REQUIRES"]
             assert hold["kind"] == "pair_gaps" and hold["pairs"], hold
 

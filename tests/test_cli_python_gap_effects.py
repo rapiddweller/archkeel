@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Any, NamedTuple
 
 import pytest
+from core_support import runtime_status, runtime_statuses
 from test_cli_native_python_imports import RULE, project, rows, verdict
 
 # The cited page: the component graph that each plant has (AD-466).
@@ -97,7 +98,7 @@ def test_sys_modules_lookup_keeps_the_runtime_window(
         "src/app/service.py": "VALUE = 1\n",
     }
     result = verdict(release_core, project(tmp_path, files))
-    assert rows(result)["FORBID"] == "UNKNOWN"
+    assert runtime_status(result["frame"], "FORBID") == "UNKNOWN"
     frame = result["frame"]
     sites = [frame["locations"][e] for gap in frame["collection_gaps"] for e in gap["evidence"]]
     assert {"path": path, "line": 2} in sites
@@ -123,7 +124,7 @@ def test_only_local_variable_annotation_is_not_evaluated(
         "src/app/service.py": "VALUE = 1\n",
     }
     result = verdict(release_core, project(tmp_path, files))
-    assert rows(result)["FORBID"] == expected
+    assert runtime_status(result["frame"], "FORBID") == expected
 
 
 def test_a_shadowed_loader_write_keeps_the_forbidden_literal_edge(
@@ -219,7 +220,10 @@ def test_a_gap_holds_the_rules_that_read_its_effect_and_no_other_rule(
     expected["FIXED-RUNTIME-LOAD"] = (
         "FAIL" if name == "loader" else "UNKNOWN" if name == "no effect" else "PASS"
     )
-    assert rows(result) == expected, result
+    expected["WINDOWS-ACCEPTED"] = (
+        "UNKNOWN" if name in {"no effect", "exec", "loader", "seen"} else "PASS"
+    )
+    assert runtime_statuses(result) == expected, result
     statuses = set(expected.values())
     status = "FAIL" if "FAIL" in statuses else "UNKNOWN" if "UNKNOWN" in statuses else "PASS"
     assert result["status"] == status, result

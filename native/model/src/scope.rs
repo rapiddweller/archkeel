@@ -51,6 +51,7 @@
 //! }
 //! ```
 
+use std::collections::BTreeSet;
 use std::marker::PhantomData;
 
 use archkeel_contract::fixed_runtime_load::FixedRuntimeLoadRule;
@@ -96,7 +97,13 @@ impl Model {
             return (Decision::fail(), loads);
         }
         if let Some(held) = crate::gap_class::Scoped::of(
-            self.graph().observed().runtime_load_gaps.clone(),
+            self.graph()
+                .observed()
+                .runtime_load_gaps
+                .iter()
+                .filter(|id| !self.graph().windows().contains_key(*id))
+                .cloned()
+                .collect(),
             vec![crate::gap_class::Doubt::RuntimeLoad],
         ) {
             return (Decision::unknown(Cause::ScopedGaps(held).into()), loads);
@@ -112,6 +119,69 @@ impl Model {
             crate::proof::State::Unread(part) => Decision::unknown(part.clone().into()),
         };
         (decision, loads)
+    }
+
+    /// The runtime loader windows that the mandatory fixed-load rule reads.
+    pub fn runtime_load_windows(&self) -> Vec<String> {
+        self.graph()
+            .observed()
+            .runtime_load_gaps
+            .iter()
+            .filter(|id| self.graph().windows().contains_key(*id))
+            .cloned()
+            .collect()
+    }
+
+    /// Decide whether the scan has any open runtime effects.
+    pub fn windows_accepted(&self, rule: &FixedRuntimeLoadRule) -> Decision {
+        use crate::proof::State;
+
+        let graph = self.graph();
+        if let Some(open) = crate::gap_class::Scoped::of(
+            graph.windows().keys().cloned().collect(),
+            vec![crate::gap_class::Doubt::RuntimeEffect],
+        ) {
+            return Decision::unknown(Cause::ScopedGaps(open).into());
+        }
+        match self.layout_state() {
+            State::Incomplete(reason) => Decision::unknown(reason.clone()),
+            State::Unread(part) => Decision::unknown(part.clone().into()),
+            State::Complete if !graph.observed().inventory_complete => Decision::unknown(
+                Cause::Receipt("the collector did not read and parse each selected file").into(),
+            ),
+            State::Complete => self.scope(|scope| {
+                scope.pass(ScopeComplete {
+                    brand: PhantomData,
+                    rule: rule.windows_id(),
+                })
+            }),
+        }
+    }
+
+    /// Each window that intersects the rule's read set.
+    pub fn rule_windows(&self, rule: &Rule) -> Vec<String> {
+        if self.graph().windows().is_empty() || matches!(rule, Rule::AllowedDependency(_)) {
+            return Vec::new();
+        }
+        let reading =
+            crate::pair_gaps::reads(rule, self.contract().components(), self.contract().rules());
+        let pairs = self.pairs();
+        let pair_ids = pairs
+            .kept
+            .iter()
+            .chain(&pairs.dropped)
+            .filter(|gap| self.selects(&gap.source) && gap.holds(&reading))
+            .map(|gap| gap.id.as_str());
+        crate::gap_effects::window_ids(self, rule)
+            .chain(
+                pair_ids
+                    .chain(crate::scope_receipt::dynamic_imports(self, rule))
+                    .filter(|id| self.graph().windows().contains_key(*id)),
+            )
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .map(str::to_owned)
+            .collect()
     }
 }
 

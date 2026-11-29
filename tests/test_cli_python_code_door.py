@@ -17,6 +17,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from core_support import runtime_status
 from test_cli_native_python_imports import RULE, component, project, rows, verdict
 from test_cli_vacuous_pass import amend
 
@@ -121,7 +122,7 @@ def test_a_rewritten_code_object_is_never_pass(
     root = build(tmp_path, PLANTS[name])
     assert loads_lib(root), "CPython must import app.lib: the plant is real"
     result = verdict(release_core, root)
-    assert rows(result)["NO-LIB"] in {"FAIL", "UNKNOWN"}, result["frame"]
+    assert runtime_status(result["frame"], "NO-LIB") in {"FAIL", "UNKNOWN"}
 
 
 @pytest.mark.parametrize("name", sorted(CONTROLS))
@@ -143,4 +144,4 @@ def test_a_computed_name_that_reaches_a_code_object_is_never_pass(
     root = build(tmp_path, source)
     assert loads_lib(root), "CPython must import app.lib: the plant is real"
     result = verdict(release_core, root)
-    assert rows(result)["NO-LIB"] in {"FAIL", "UNKNOWN"}, result["frame"]
+    assert runtime_status(result["frame"], "NO-LIB") in {"FAIL", "UNKNOWN"}

@@ -29,12 +29,14 @@ use crate::coverage::PairOrigin;
 use crate::graph::Graph;
 use crate::ids::{ComponentId, Table};
 use crate::imports::Resolved;
+use crate::observed::ObservedPairGap;
 use crate::ownership::{claims, in_scope, owner_of};
 use crate::selection::{dependency_sides, Selection};
 
 /// One pair gap and the facts of its two ends that a reading needs.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct PairGap {
+    pub(crate) id: String,
     pub(crate) source: String,
     pub(crate) target: String,
     /// Both ends are modules of the reply.
@@ -195,7 +197,15 @@ pub(crate) fn pairs(
     // `drop_allowed_pair_gaps` drops only for a profile whose host drops (`pair_gaps.py:66`).
     let drops = graph.observed().analysis.pair_gap_drop == PairGapDrop::Allowed;
     let mut found = Pairs::default();
-    for (source, target, dispatch, execution, no_name_route) in gaps {
+    for ObservedPairGap {
+        source,
+        target,
+        dispatch,
+        execution,
+        no_name_route,
+        id,
+    } in gaps
+    {
         let ends = [owner(source), owner(target)];
         let pair = (source.as_str(), target.as_str());
         let component_pair = ends[0].zip(ends[1]).filter(|(from, to)| from != to);
@@ -212,6 +222,7 @@ pub(crate) fn pairs(
             _ => false,
         };
         let gap = PairGap {
+            id: id.clone(),
             source: source.clone(),
             target: target.clone(),
             observed: modules.contains(source.as_str()) && modules.contains(target.as_str()),
@@ -251,7 +262,7 @@ impl<'g> Cyclic<'g> {
         contract: &'g Contract,
         components: &Table<ComponentId, Component>,
         graph: &'g Graph,
-        gaps: &'g [(String, String, bool, bool, bool)],
+        gaps: &'g [ObservedPairGap],
     ) -> Self {
         let mut module_rules = Vec::new();
         let mut component_rules = Vec::new();
@@ -269,10 +280,13 @@ impl<'g> Cyclic<'g> {
             .iter()
             .map(|import| (import.source_module(), import.target_module()))
             .collect();
-        edges.extend(gaps.iter().map(|(a, b, _, _, _)| (a.as_str(), b.as_str())));
+        edges.extend(
+            gaps.iter()
+                .map(|gap| (gap.source.as_str(), gap.target.as_str())),
+        );
         let module = CycleScope::of(
             &edges,
-            gaps.iter().map(|(_, b, _, _, _)| b.as_str()).collect(),
+            gaps.iter().map(|gap| gap.target.as_str()).collect(),
             module_rules,
             |labels| {
                 let selected: Vec<_> = components
@@ -295,7 +309,7 @@ impl<'g> Cyclic<'g> {
                 .filter_map(|(s, t)| Some((owner(s)?, owner(t)?)))
                 .filter(|(source, target)| source != target)
                 .collect();
-            let starts = gaps.iter().filter_map(|(_, b, _, _, _)| owner(b)).collect();
+            let starts = gaps.iter().filter_map(|gap| owner(&gap.target)).collect();
             CycleScope::of(&parts, starts, component_rules, |labels| {
                 components
                     .iter()

@@ -273,7 +273,10 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
         let module = &modules[index];
         let id = module.evidence(&mut evidence, &range);
         let kind = external_loader::EXTERNAL_LOADER;
-        let (key, gap) = targets::site_gap(kind, &target, &module.name, &id);
+        let (key, mut gap) = targets::site_gap(kind, &target, &module.name, &id);
+        if let archkeel_facts::GapFact::SourceResolutionGap(data) = &mut gap.data {
+            data.runtime_hazard = true;
+        }
         sites.insert(key, gap);
     }
     let unambiguous_layout = found.is_empty();

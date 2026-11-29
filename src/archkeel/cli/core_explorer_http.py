@@ -53,6 +53,8 @@ _OPERATIONS = frozenset(
         "story",
         "map",
         "call_resolution",
+        "rules",
+        "unknowns",
     }
 )
 _CSP = (

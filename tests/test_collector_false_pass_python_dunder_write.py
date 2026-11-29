@@ -17,6 +17,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from core_support import runtime_status
 from test_collector_false_pass_python_trojan_attribute import _root, _verdict
 
 pytestmark = pytest.mark.skipif(shutil.which("python3.12") is None, reason="Python is the oracle")
@@ -66,7 +67,7 @@ def test_a_write_of_a_literal_dunder_is_never_pass(
     assert _runs_hook(root), "CPython must run the hook: the write changes the later call"
     frame = _verdict(root, release_core, monkeypatch)["frame"]
 
-    assert frame["rules"]["NO-LIB"][1] in {"FAIL", "UNKNOWN"}, frame
+    assert runtime_status(frame, "NO-LIB") in {"FAIL", "UNKNOWN"}, frame
 
 
 @pytest.mark.parametrize("name", sorted(CONTROLS))

@@ -75,7 +75,27 @@ impl ReadSet {
 
 /// The gaps with an effect that hold `rule` in `model`, if any.
 pub(crate) fn held(model: &Model, rule: &Rule) -> Option<Scoped> {
-    scoped(model, |module| reads(model, rule, module))
+    scoped(
+        model,
+        |id| !model.graph().windows().contains_key(id),
+        |module| reads(model, rule, module),
+    )
+}
+
+pub(crate) fn window_ids<'m, 'r>(
+    model: &'m Model,
+    rule: &'r Rule,
+) -> impl Iterator<Item = &'m str> + use<'m, 'r> {
+    let reads = move |module: Option<&str>| reads(model, rule, module);
+    model
+        .graph()
+        .observed()
+        .effect_gaps
+        .iter()
+        .filter(move |gap| {
+            model.graph().windows().contains_key(&gap.id) && !met(&gap.effect, &reads).is_empty()
+        })
+        .map(|gap| gap.id.as_str())
 }
 
 /// The applied trojan horse declarations whose stated effect meets what `rule` reads (AD-664): a PASS of
@@ -104,13 +124,23 @@ pub(crate) fn reads_layout_only(model: &Model, rule: &Rule) -> bool {
 
 /// Each gap with an effect: with one, the scope of the whole run is not complete.
 pub(crate) fn every(model: &Model) -> Option<Scoped> {
-    scoped(model, |_| ReadSet::ALL)
+    scoped(model, |_| true, |_| ReadSet::ALL)
 }
 
-fn scoped(model: &Model, reads: impl Fn(Option<&str>) -> ReadSet) -> Option<Scoped> {
+fn scoped(
+    model: &Model,
+    include: impl Fn(&str) -> bool,
+    reads: impl Fn(Option<&str>) -> ReadSet,
+) -> Option<Scoped> {
     let mut ids = Vec::new();
     let mut doubts = BTreeSet::new();
-    for gap in &model.graph().observed().effect_gaps {
+    for gap in model
+        .graph()
+        .observed()
+        .effect_gaps
+        .iter()
+        .filter(|gap| include(&gap.id))
+    {
         let met = met(&gap.effect, &reads);
         if !met.is_empty() {
             ids.push(gap.id.clone());

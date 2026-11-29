@@ -6,6 +6,7 @@
 from pathlib import Path
 
 import pytest
+from core_support import runtime_status
 from test_collector_false_pass_ts_preload import _node, _preload, _scripts, _validate
 
 CONFIG = '{"compilerOptions":{"module":"commonjs","lib":["ES2022"]},"include":["src"]}'
@@ -53,7 +54,12 @@ def test_node_process_needs_host_evidence(
     frame = _validate(
         tmp_path, release_core, {"tsconfig.json": CONFIG, "src/a/a.ts": USES, **NODE_TYPES, **files}
     )["frame"]
-    assert frame["rules"]["REQUIRES"][1] == status, frame["collection_gaps"]
+    actual = (
+        runtime_status(frame, "REQUIRES")
+        if "package.json" in files
+        else frame["rules"]["REQUIRES"][1]
+    )
+    assert actual == status, frame["collection_gaps"]
     if status == "PASS":
         assert (
             "the runtime supplies any host global proved by a project declaration"

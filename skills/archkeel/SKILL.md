@@ -16,6 +16,8 @@ run `make core` to build the core binary first.
 
 - `archkeel validate [--root PATH] [--config PATH] [--json | --text]` checks the contract.
   PASS exits 0, FAIL exits 1, UNKNOWN and a refusal exit 2.
+  A rule can pass its written structure and still list open runtime windows. Read
+  `WINDOWS-ACCEPTED` for each frame. An open window keeps the frame UNKNOWN unless a rule fails.
 - `archkeel report` prints the same frame with the same exit codes. Add `--topology` for the bounded
   topology. `--output PATH` writes one static HTML page; `--output PATH --format json` writes the
   frame instead: `archkeel report --output report.json --format json`. Without `--output`, the

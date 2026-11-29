@@ -60,8 +60,8 @@ pub(crate) struct Observed {
     /// The provenance of the type-reach facts that the scan used, checked by `admitted` (AD-1116).
     pub(crate) type_reach: Option<archkeel_facts::envelope::TypeReach>,
     pub(crate) excluded_sources: Vec<String>,
-    /// Each pair's source, target, dispatch flag and the two scope proofs.
-    pub(crate) pair_gaps: Vec<(String, String, bool, bool, bool)>,
+    /// Each pair's source, target, dispatch flag, two scope proofs and gap identity.
+    pub(crate) pair_gaps: Vec<ObservedPairGap>,
     /// Whether every separate site for a pair leaves no written route open.
     pub(crate) named_sites: BTreeMap<(String, String), bool>,
     /// Each gap that states its effect (AD-564).
@@ -92,9 +92,20 @@ pub(crate) struct Observed {
     pub(crate) owned_files: Vec<(String, String, String)>,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct ObservedPairGap {
+    pub(crate) source: String,
+    pub(crate) target: String,
+    pub(crate) dispatch: bool,
+    pub(crate) execution: bool,
+    pub(crate) no_name_route: bool,
+    pub(crate) id: String,
+}
+
 /// One dynamic import limit of the `unknowns` section (`dynamic_dependency_limits`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Dynamic {
+    pub(crate) id: String,
     pub(crate) source: Option<String>,
     pub(crate) type_checking: Option<bool>,
 }
@@ -124,13 +135,14 @@ pub(crate) fn observed(
         .filter(|(_, class)| **class == Class::Pair)
         .filter_map(|(gap, _)| {
             let data = data_of(&gap.data);
-            Some((
-                data.source_module.as_ref()?.as_str().to_owned(),
-                data.module.as_ref()?.as_str().to_owned(),
-                data.dispatch,
-                execution_only(&gap.data),
-                data.no_name_route,
-            ))
+            Some(ObservedPairGap {
+                source: data.source_module.as_ref()?.as_str().to_owned(),
+                target: data.module.as_ref()?.as_str().to_owned(),
+                dispatch: data.dispatch,
+                execution: execution_only(&gap.data),
+                no_name_route: data.no_name_route,
+                id: gap.id.as_str().to_owned(),
+            })
         })
         .collect();
     let unknowns = || {
@@ -146,6 +158,7 @@ pub(crate) fn observed(
     let dynamic_imports = unknowns()
         .filter_map(|record| match &record.data {
             GapFact::DynamicImportLimit(data) => Some(Dynamic {
+                id: record.id.as_str().to_owned(),
                 source: data.source_module.as_ref().map(|m| m.as_str().to_owned()),
                 type_checking: data.under_type_checking,
             }),

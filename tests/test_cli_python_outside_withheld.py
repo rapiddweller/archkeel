@@ -54,7 +54,9 @@ def statuses(result: dict[str, Any]) -> dict[str, str]:
 
 def test_without_a_script_each_rule_passes(release_core: Path, tmp_path: Path) -> None:
     found = statuses(verdict(release_core, tree(tmp_path, None)))
-    assert found == dict.fromkeys((*EDGE_RULES, "INTERFACE", "FIXED-RUNTIME-LOAD"), "PASS")
+    assert found == dict.fromkeys(
+        (*EDGE_RULES, "INTERFACE", "FIXED-RUNTIME-LOAD", "WINDOWS-ACCEPTED"), "PASS"
+    )
 
 
 @pytest.mark.parametrize(

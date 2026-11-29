@@ -22,8 +22,9 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from core_support import runtime_status
 from corpus_support import commit_tree
-from test_cli_native_python_imports import rows, verdict
+from test_cli_native_python_imports import verdict
 
 GRAPH = "# Target\n\n<!-- archkeel-component-graph -->\n```mermaid\ngraph TD\n    a --> b\n```\n"
 CYCLE_GRAPH = GRAPH.replace("a --> b\n", "a --> b\n    b --> a\n")
@@ -115,7 +116,7 @@ INTERFACE = {**RULE, "id": "BOUNDARY", "kind": "interface_boundary"}
 
 def never_pass(root: Path, release_core: Path, rule_id: str) -> str:
     """The verdict of one rule; the caller asserts the verdict that the real program shows."""
-    return rows(verdict(release_core, root))[rule_id]
+    return runtime_status(verdict(release_core, root)["frame"], rule_id)
 
 
 def node(root: Path, entry: str) -> str:

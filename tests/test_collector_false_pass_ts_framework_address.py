@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from core_support import run
+from core_support import run, runtime_status
 from corpus_support import commit_tree
 from test_collector_false_pass_sources import BASE
 
@@ -97,7 +97,7 @@ def test_a_code_address_in_the_scan_holds_the_rule(
     document = _validate(tmp_path, release_core, files)
     assert "refusal" not in document, document
     frame = document["frame"]
-    assert frame["rules"]["REQUIRES"][1] in {"FAIL", "UNKNOWN"}, (name, frame["rules"])
+    assert runtime_status(frame, "REQUIRES") in {"FAIL", "UNKNOWN"}, name
     assert place in _places(frame), (name, frame["collection_gaps"])
 
 

@@ -52,6 +52,8 @@ def evidence(tmp_path):
             "two": ["test", "PASS"],
             "FIXED-RUNTIME-LOAD/one": ["fixed_runtime_load", "PASS"],
             "FIXED-RUNTIME-LOAD/two": ["fixed_runtime_load", "PASS"],
+            "WINDOWS-ACCEPTED/one": ["windows_accepted", "PASS"],
+            "WINDOWS-ACCEPTED/two": ["windows_accepted", "PASS"],
         },
         "system": {
             "document": "system.json",
@@ -59,7 +61,11 @@ def evidence(tmp_path):
                 {
                     "id": part["id"],
                     "config": part["config"],
-                    "rules": [part["id"], f"FIXED-RUNTIME-LOAD/{part['id']}"],
+                    "rules": [
+                        part["id"],
+                        f"FIXED-RUNTIME-LOAD/{part['id']}",
+                        f"WINDOWS-ACCEPTED/{part['id']}",
+                    ],
                 }
                 for part in document["parts"]
             ],
@@ -131,6 +137,8 @@ def test_a_real_dirty_checkout_is_refused(evidence):
         "missing_builtin",
         "failed_builtin",
         "wrong_builtin_kind",
+        "missing_windows",
+        "open_windows",
         "commit",
         "dirty",
         "contract",
@@ -158,6 +166,11 @@ def test_bad_evidence_is_refused(evidence, change):
         frame["rules"]["FIXED-RUNTIME-LOAD/one"][1] = "FAIL"
     elif change == "wrong_builtin_kind":
         frame["rules"]["FIXED-RUNTIME-LOAD/one"][0] = "test"
+    elif change == "missing_windows":
+        del frame["rules"]["WINDOWS-ACCEPTED/one"]
+        frame["system"]["parts"][0]["rules"].remove("WINDOWS-ACCEPTED/one")
+    elif change == "open_windows":
+        frame["rules"]["WINDOWS-ACCEPTED/one"][1] = "UNKNOWN"
     elif change == "commit":
         frame["self_test"]["collect"]["request"]["snapshot"]["git_head"] = "b" * 40
     elif change == "dirty":

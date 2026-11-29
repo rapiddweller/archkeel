@@ -7,6 +7,7 @@ import json
 from pathlib import Path
 
 import pytest
+from core_support import runtime_status
 from test_cli_native_python_imports import BASE, command, project, rows, verdict
 from test_cli_python_trojan_horse_reach import declaration
 
@@ -84,21 +85,21 @@ def test_fixed_load_with_an_unresolved_import(release_core: Path, tmp_path: Path
         ("__builtins__['__import__'] = lambda name: 17\n__import__('app')\n", 2),
     ],
 )
-def test_an_open_python_loader_holds_the_row(
+def test_an_open_python_loader_is_listed_as_a_window(
     release_core: Path, tmp_path: Path, source: str, line: int
 ) -> None:
     root = project(tmp_path, {**BASE, "src/app/client.py": source}, contract_rules=[])
     result = verdict(release_core, root, "report")
-    assert rows(result)[FIXED] == "UNKNOWN"
+    assert rows(result)[FIXED] == "PASS"
+    assert rows(result)["WINDOWS-ACCEPTED"] == "UNKNOWN"
+    assert result["exit_code"] == 2
     frame = result["frame"]
-    holds = frame["explain"]["holds"]
-    held = {gap["reason"] for gap in holds["gaps"] if FIXED in gap["rules"]}
-    assert holds["rules"][FIXED]["gaps"]
+    held = set(frame["rule_windows"][FIXED]["ids"])
     sites = {
         (frame["locations"][e]["path"], frame["locations"][e]["line"])
-        for gap in frame["collection_gaps"]
-        if gap["reason"] in held
-        for e in gap["evidence"]
+        for window in frame["windows"]["WINDOWS-ACCEPTED"]
+        if window["id"] in held
+        for e in window["evidence"]
     }
     assert ("src/app/client.py", line) in sites
 
@@ -231,12 +232,19 @@ def test_unproved_python_targets_do_not_fail(
     result = verdict(release_core, root)
     assert rows(result)[FIXED] != "FAIL"
     if window:
-        assert rows(result)["FORBID"] == "UNKNOWN"
+        assert runtime_status(result["frame"], "FORBID") == "UNKNOWN"
 
 
 @pytest.mark.parametrize(
     ("collision", "broken"),
-    [(None, False), (None, True), (FIXED, False), (f"{FIXED}/right", False)],
+    [
+        (None, False),
+        (None, True),
+        (FIXED, False),
+        (f"{FIXED}/right", False),
+        ("WINDOWS-ACCEPTED", False),
+        ("WINDOWS-ACCEPTED/right", False),
+    ],
 )
 def test_two_parts_qualify_the_fixed_load_before_explaining_it(
     release_core: Path, tmp_path: Path, collision: str | None, broken: bool
