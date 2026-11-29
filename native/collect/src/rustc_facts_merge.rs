@@ -58,13 +58,12 @@ pub(super) fn load(text: &str) -> Option<(String, Vec<String>)> {
 pub(super) fn merge(base: &str, extras: &[&str]) -> Option<String> {
     let (build, mut all) = load(base)?;
     for extra in extras {
-        // A call in a test unit is test code. Only the library unit keeps its `sel` records (AD-1136). A resolved
-        // method call of a test unit stays, marked `test`: it can only veto a decision (AD-1185).
+        // Calls and impls of a test unit can retain a doubt, but do not supply production proof.
         for record in load(extra)?.1 {
             let mut value: Value = serde_json::from_str(&record).ok()?;
             match value["k"].as_str() {
                 Some("sel") => continue,
-                Some("call") => value["test"] = Value::Bool(true),
+                Some("call" | "impl") => value["test"] = Value::Bool(true),
                 _ => {}
             }
             all.push(value.to_string());

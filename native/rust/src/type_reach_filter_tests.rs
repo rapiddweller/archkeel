@@ -20,7 +20,11 @@ fn filter_of(calls: &[&str]) -> Filter<'static> {
     ];
     lines.extend(calls.iter().map(|call| (*call).to_owned()));
     facts.absorb(&lines.join("\n")).unwrap();
-    Filter::new(Box::leak(Box::new(vec![facts])), &BTreeSet::new())
+    Filter::new(
+        Box::leak(Box::new(vec![facts])),
+        &BTreeSet::new(),
+        |_, _, _| Err(Vec::new()),
+    )
 }
 
 #[test]

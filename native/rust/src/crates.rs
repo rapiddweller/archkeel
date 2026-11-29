@@ -40,9 +40,10 @@ pub(crate) struct Problem {
 pub(crate) struct Root {
     pub module: String,
     pub rel: String,
-    /// A `tests/`, `benches/` or `examples/` target: Cargo builds it for tests only. A build
-    /// script stays production scope.
+    /// A `tests/`, `benches/` or `examples/` target: Cargo builds it for tests only.
     pub test: bool,
+    /// A Cargo binary target can have the same compiler crate name as its library.
+    pub binary: bool,
 }
 
 pub(crate) struct Crate {
@@ -292,6 +293,7 @@ impl Workspace {
                 module: format!("{namespace}.{name}"),
                 rel,
                 test: target.kind.is_test(),
+                binary: bin,
             };
             if main {
                 primary = Some(root.clone());

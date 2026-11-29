@@ -17,6 +17,7 @@ AREAS: dict[str, tuple[str, ...]] = {
     ),
     "CLI and core": (
         "test_cli*.py",
+        "test_collector_false_pass_rust_bin_reach.py",  # Needs the compiler type-reach components.
         "test_core_guide.py",
         "test_explorer_*.py",
         "test_native_interface_boundary.py",

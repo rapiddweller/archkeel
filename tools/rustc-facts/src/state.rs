@@ -116,6 +116,8 @@ pub(crate) struct State {
     pub(crate) coroutines: BTreeMap<u32, Hidden>,
     pub(crate) names: Names,
     pub(crate) modules: BTreeMap<u32, Module>,
+    /// The source file of each binary module that supplies a body or an impl.
+    pub(crate) binary_modules: BTreeMap<u32, u32>,
     pub(crate) fns: BTreeMap<u32, GenericFn>,
     /// Type arguments that a non-generic body passes to a generic callee.
     pub(crate) seeds: BTreeMap<u32, Flow>,
@@ -154,6 +156,7 @@ static STATE: LazyLock<Mutex<State>> = LazyLock::new(|| {
         coroutines: BTreeMap::new(),
         names: Names::new(),
         modules: BTreeMap::new(),
+        binary_modules: BTreeMap::new(),
         fns: BTreeMap::new(),
         seeds: BTreeMap::new(),
         edges: BTreeMap::new(),

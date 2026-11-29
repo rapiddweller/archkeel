@@ -9,6 +9,7 @@
 use crate::type_reach_facts::{Facts, Names, SelectedFacts};
 use crate::type_reach_fold::{Place, Reach};
 use crate::type_reach_model::{Mode, Verdict};
+use std::borrow::Cow;
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -27,11 +28,18 @@ impl<'f> Filter<'f> {
     pub fn no_module() -> &'static str {
         "The compiler type-reach facts name no module of this scan: the namespace or the crate names differ. Each trait-impl, destructor and receiver gap stays (AD-1047)."
     }
-    /// One model for each configuration; `known` names the modules of the scan.
-    pub fn new(facts: &'f [Facts], known: &BTreeSet<String>) -> Filter<'f> {
-        let models: Vec<Reach<'f>> = facts.iter().map(|f| Reach::new(f, known)).collect();
+    /// One model for each configuration; `ordinary` names the non-binary modules of the scan.
+    pub fn new(
+        facts: &'f [Facts],
+        ordinary: &BTreeSet<String>,
+        binary_owner: impl Fn(&str, &str, Option<&str>) -> Result<String, Vec<String>>,
+    ) -> Filter<'f> {
+        let models: Vec<Reach<'f>> = facts
+            .iter()
+            .map(|f| Reach::new(f, ordinary, &binary_owner))
+            .collect();
         let reaches = RefCell::new(models.iter().map(|_| BTreeMap::new()).collect());
-        let matched = models.iter().map(|m| m.matched(known)).sum();
+        let matched = models.iter().map(Reach::matched).sum();
         Filter {
             models,
             reaches,
@@ -103,6 +111,23 @@ impl<'f> Filter<'f> {
         let held = all.iter().copied().all(same);
         let runs = |p: &Place| p.open || p.touch.contains(target);
         (held && callee.as_deref() != Some(target)).then(|| all.iter().flatten().any(|p| runs(p)))
+    }
+
+    pub(crate) fn note_incomplete<'a>(
+        reach: Option<&Filter<'_>>,
+        pair: (&str, &str),
+        reason: &'a str,
+    ) -> Cow<'a, str> {
+        let missing = reach.and_then(|filter| {
+            filter
+                .models
+                .iter()
+                .find_map(|m| Reach::incompleteness(m, pair))
+        });
+        match missing {
+            Some(site) => Cow::Owned(format!("{reason}; compiler facts incomplete: {site}")),
+            None => Cow::Borrowed(reason),
+        }
     }
 
     /// True when no body of `a` can hold the self type of an impl of `b` that runs code.

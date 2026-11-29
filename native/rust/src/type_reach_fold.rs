@@ -19,8 +19,8 @@ pub(crate) struct Place {
 
 type Callees = BTreeMap<(String, i64, i64), Place>;
 
-/// The reach model of one configuration. `known` names the modules that the scan uses: a rustc module
-/// belongs to the longest of these that is a prefix of its path (an inline `mod tests` joins its file).
+/// The reach model of one configuration. A plain compiler path uses its longest written
+/// non-binary prefix. A binary module needs an exact target and body binding.
 pub struct Reach<'f> {
     pub(crate) facts: &'f Facts,
     /// For each generic function: the ADTs and the `dyn` traits that it can be instantiated with.
@@ -33,6 +33,8 @@ pub struct Reach<'f> {
     pub(crate) coerced_opaque: BTreeMap<String, Names>,
     /// For each scan module: its rustc modules, its generic functions and the indexes of its impls.
     pub(crate) parts: Parts,
+    /// The first unbound compiler module that can affect each written module.
+    pub(crate) incomplete: BTreeMap<String, String>,
     /// The selected impls whose two ends are scan modules, with the scan names (AD-1136).
     pub(crate) selected: Vec<SelectedFacts>,
     /// The file that holds the callee of each resolved method call at a place (file, line, column): `None` for a
@@ -41,70 +43,118 @@ pub struct Reach<'f> {
     pub(crate) callees: Callees,
 }
 
+fn owners(
+    facts: &Facts,
+    ordinary: &BTreeSet<String>,
+    binary_owner: impl Fn(&str, &str, Option<&str>) -> Result<String, Vec<String>>,
+) -> (BTreeMap<String, String>, BTreeMap<String, String>) {
+    let namespace = ordinary
+        .iter()
+        .next()
+        .and_then(|name| name.split('.').next())
+        .unwrap_or_default();
+    let paths: BTreeSet<_> = facts
+        .mods
+        .keys()
+        .chain(facts.binary_files.keys())
+        .chain(facts.impls.iter().filter(|i| i.run).map(|i| &i.module))
+        .chain(facts.fns.values().map(|(module, _)| module))
+        .chain(facts.selected.iter().flat_map(|s| [&s.from, &s.to]))
+        .collect();
+    let mut owner = BTreeMap::new();
+    let mut incomplete = BTreeMap::new();
+    for path in paths {
+        if let Some((root, module)) = path.split_once('\0') {
+            // Unmatched binary identities never fall back to the same-named library.
+            let file = facts
+                .binary_files
+                .get(path)
+                .filter(|files| files.len() == 1)
+                .and_then(|files| files.first())
+                .map(String::as_str);
+            let affected = match binary_owner(root, module, file) {
+                Ok(name) => {
+                    owner.insert(path.clone(), name);
+                    continue;
+                }
+                Err(affected) => affected,
+            };
+            let file = file.unwrap_or(root);
+            for name in affected {
+                incomplete
+                    .entry(name)
+                    .or_insert_with(|| format!("module {module} at {file}"));
+            }
+            continue;
+        }
+        let full = format!("{namespace}.{}", path.replace("::", "."));
+        let mut name = full.as_str();
+        loop {
+            if ordinary.contains(name) {
+                owner.insert(path.clone(), name.to_owned());
+                break;
+            }
+            let Some((parent, _)) = name.rsplit_once('.') else {
+                break;
+            };
+            name = parent;
+        }
+    }
+    (owner, incomplete)
+}
+
 impl<'f> Reach<'f> {
     /// Fold the instances of the generic functions, the coercions and the impls of one configuration.
-    pub fn new(facts: &'f Facts, known: &BTreeSet<String>) -> Reach<'f> {
-        // Each scan module is `<namespace>.<crate>.<module>`; the facts name `<crate>::<module>`.
-        let namespace = known
-            .iter()
-            .next()
-            .and_then(|name| name.split('.').next())
-            .unwrap_or_default();
-        let mut owner = BTreeMap::new();
-        let paths = facts
-            .mods
-            .keys()
-            .chain(facts.impls.iter().map(|i| &i.module))
-            .chain(facts.fns.values().map(|(module, _)| module))
-            .chain(facts.selected.iter().flat_map(|s| [&s.from, &s.to]));
-        for path in paths {
-            let mut name = format!("{namespace}.{}", path.replace("::", "."));
-            while !known.contains(&name) && name.contains('.') {
-                name.truncate(name.rfind('.').unwrap_or(0));
-            }
-            let kept = if known.contains(&name) {
-                name
-            } else {
-                format!("{namespace}.{}", path.replace("::", "."))
-            };
-            owner.insert(path.clone(), kept);
-        }
+    pub fn new(
+        facts: &'f Facts,
+        ordinary: &BTreeSet<String>,
+        binary_owner: impl Fn(&str, &str, Option<&str>) -> Result<String, Vec<String>>,
+    ) -> Reach<'f> {
+        let (owner, incomplete) = owners(facts, ordinary, binary_owner);
         let anywhere = facts
             .mods
             .values()
             .flat_map(|m| m.adts.iter().cloned())
             .collect();
         let mut parts: Parts = BTreeMap::new();
-        for m in facts.mods.keys() {
-            parts.entry(owner[m].clone()).or_default().0.push(m.clone());
+        for m in facts
+            .mods
+            .keys()
+            .filter(|m| !m.contains('\0') || facts.binary_bodies.contains(*m))
+        {
+            if let Some(name) = owner.get(m) {
+                parts.entry(name.clone()).or_default().0.push(m.clone());
+            }
         }
         for (id, (module, _)) in &facts.fns {
-            parts
-                .entry(owner[module].clone())
-                .or_default()
-                .1
-                .push(id.clone());
+            if let Some(name) = owner.get(module) {
+                parts.entry(name.clone()).or_default().1.push(id.clone());
+            }
         }
         for (at, imp) in facts.impls.iter().enumerate().filter(|(_, i)| i.run) {
-            parts
-                .entry(owner[&imp.module].clone())
-                .or_default()
-                .2
-                .push(at);
+            if let Some(name) = owner.get(&imp.module) {
+                parts.entry(name.clone()).or_default().2.push(at);
+            }
         }
         let selected = facts
             .selected
             .iter()
-            .map(|s| SelectedFacts {
-                from: owner[&s.from].clone(),
-                to: owner[&s.to].clone(),
-                imp: s.imp.clone(),
-                file: s.file.clone(),
-                impl_file: s.impl_file.clone(),
-                line: s.line,
-                column: s.column,
+            .filter_map(|s| {
+                Some(SelectedFacts {
+                    from: owner.get(&s.from)?.clone(),
+                    to: owner.get(&s.to)?.clone(),
+                    imp: s
+                        .imp
+                        .split_once('\0')
+                        .map_or(s.imp.as_str(), |(_, item)| item)
+                        .to_owned(),
+                    file: s.file.clone(),
+                    impl_file: s.impl_file.clone(),
+                    line: s.line,
+                    column: s.column,
+                })
             })
-            .filter(|s| s.from != s.to && known.contains(&s.from) && known.contains(&s.to))
+            .filter(|s| s.from != s.to)
             .collect();
         let mut callees = Callees::new();
         for c in &facts.calls {
@@ -130,6 +180,7 @@ impl<'f> Reach<'f> {
             anywhere,
             coerced_opaque: facts.coerce_opaque.clone(),
             parts,
+            incomplete,
         };
         Reach::fold_instances(&mut reach);
         Reach::fold_coercions(&mut reach);
