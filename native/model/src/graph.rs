@@ -40,6 +40,7 @@ pub struct Graph {
     packages: Table<PackageId, Package>,
     incomplete: Option<Incomplete>,
     gaps: Vec<crate::gaps::CoverageGap>,
+    windows: std::collections::BTreeMap<String, crate::gaps::Window>,
     settings: Settings,
     imports: Vec<Import>,
     fixed_runtime_loads: Vec<FixedRuntimeLoad>,
@@ -148,7 +149,14 @@ impl Graph {
             Producer::Trusted | Producer::External => None,
         };
         let mut observed = observed::observed(facts, analysis, &classes, live_target);
-        observed.effect_gaps = door_reach::narrowed(&trojan_horses, observed.effect_gaps);
+        let windows = if settings.door_rules() {
+            crate::gaps::windows(facts, &classes, |name| names.contains(name))
+        } else {
+            std::collections::BTreeMap::new()
+        };
+        observed.effect_gaps = door_reach::narrowed(&trojan_horses, observed.effect_gaps, |id| {
+            windows.contains_key(id)
+        });
         let gaps = crate::gaps::coverage_gaps(&facts.coverage, &classes);
         drop(names);
         let constructs = Constructs::derive(facts, settings.producer() == Producer::Trusted)?;
@@ -158,6 +166,7 @@ impl Graph {
             packages,
             incomplete: coverage::incomplete(&facts.coverage, whole, split.unknown),
             gaps,
+            windows,
             settings,
             imports: split.imports,
             fixed_runtime_loads: split.fixed_runtime_loads,
@@ -222,6 +231,11 @@ impl Graph {
     /// The coverage gaps of the reply, in its order (AD-484).
     pub fn coverage_gaps(&self) -> &[crate::gaps::CoverageGap] {
         &self.gaps
+    }
+
+    /// The windows of this linked scan, by gap ID.
+    pub fn windows(&self) -> &std::collections::BTreeMap<String, crate::gaps::Window> {
+        &self.windows
     }
 
     /// The settings of the shell: the namespace and the standard library of the profile.

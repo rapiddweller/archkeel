@@ -6,10 +6,14 @@
 //! the two modules of a pair gap. `whole` is the answer of the scope proof itself: the same
 //! class as `coverage::incomplete` counts (`gap_class::Class`), so a page never recomputes it.
 
-use archkeel_facts::envelope::Coverage;
+use std::collections::BTreeMap;
+
+use archkeel_facts::envelope::{Coverage, Facts};
+use archkeel_facts::{GapFact, Record, Section};
+use serde::Serialize;
 
 use crate::coverage::data_of;
-use crate::gap_class::Class;
+use crate::gap_class::{has_site, Class, Nature};
 
 /// One coverage gap of the reply.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -47,4 +51,64 @@ pub(crate) fn coverage_gaps(coverage: &Coverage, classes: &[Class]) -> Vec<Cover
             }
         })
         .collect()
+}
+
+/// A runtime effect that the scan cannot bound.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+pub struct Window {
+    /// The gap identity, also used by the rules that read its effect.
+    pub id: String,
+    /// The cause that the collector observed.
+    pub cause: String,
+    /// The first action to bound the effect.
+    pub action: &'static str,
+    /// The location IDs of the gap, with the primary site first.
+    pub evidence: Vec<String>,
+    /// The file when the collector reports a site without a location ID.
+    pub file: Option<String>,
+    /// The line of that site, if available.
+    pub line: Option<i64>,
+}
+
+pub(crate) fn windows(
+    facts: &Facts,
+    classes: &[Class],
+    observed: impl Fn(&str) -> bool,
+) -> BTreeMap<String, Window> {
+    let coverage = facts
+        .coverage
+        .gaps
+        .iter()
+        .zip(classes)
+        .filter_map(|(gap, class)| {
+            (crate::gap_class::nature(gap, *class, &observed) == Nature::Window).then_some(gap)
+        });
+    let dynamic = facts
+        .sections
+        .iter()
+        .filter_map(|section| match section {
+            Section::Unknowns(records) => Some(records),
+            _ => None,
+        })
+        .flatten()
+        .filter(|gap| matches!(gap.data, GapFact::DynamicImportLimit(_)) && has_site(gap));
+    coverage.chain(dynamic).map(window).collect()
+}
+
+fn window(gap: &Record<GapFact>) -> (String, Window) {
+    let data = data_of(&gap.data);
+    let id = gap.id.as_str().to_owned();
+    let found = Window {
+        id: id.clone(),
+        cause: gap.title.clone(),
+        action: "Make it a door: replace the runtime effect with written structure.",
+        evidence: gap
+            .evidence_ids
+            .iter()
+            .map(|id| id.as_str().to_owned())
+            .collect(),
+        file: data.file.clone(),
+        line: data.line,
+    };
+    (id, found)
 }

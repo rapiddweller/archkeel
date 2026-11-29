@@ -49,6 +49,29 @@ HONEST = "probe/sources-test-an-honest-project-gives-pass-in-both-producers-hone
 EMPTY_GRAPH = "# Provenance\n\n<!-- archkeel-component-graph -->\n```mermaid\nflowchart LR\n```\n"
 
 
+def runtime_status(frame: dict[str, Any], rule: str) -> str:
+    """Check a runtime probe on both the door row and the window findings."""
+    kind, status = frame["rules"][rule]
+    links = frame.get("rule_windows", {}).get(rule, {}).get("ids", ())
+    if status != "PASS" or not links:
+        return status
+    assert kind != "windows_accepted" and frame["status"] != "PASS", frame
+    known = {
+        window["id"]
+        for acceptance, windows in frame["windows"].items()
+        if frame["rules"][acceptance] == ["windows_accepted", "UNKNOWN"]
+        for window in windows
+    }
+    assert known.issuperset(links), frame
+    return "UNKNOWN"
+
+
+def runtime_statuses(result: dict[str, Any]) -> dict[str, str]:
+    """Read the door and window decision for all rules of a runtime probe."""
+    frame = result.get("frame", {})
+    return {rule: runtime_status(frame, rule) for rule in frame.get("rules", {})}
+
+
 def copy_cited(root: Path, source: Path, contract: str) -> None:
     """Copy each document that the contract `contract` of `source` cites as provenance.
 

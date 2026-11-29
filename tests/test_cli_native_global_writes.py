@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from core_support import run
+from core_support import run, runtime_status
 from corpus_support import commit_tree
 from test_collector_false_pass_sources import BASE
 
@@ -181,8 +181,8 @@ def _verdict(root: Path, binary: Path) -> tuple[int, dict[str, Any]]:
 
 
 def _requires(document: dict[str, Any]) -> str | None:
-    row = document.get("frame", {}).get("rules", {}).get("REQUIRES")
-    return row[1] if row else None
+    frame = document.get("frame", {})
+    return runtime_status(frame, "REQUIRES") if "REQUIRES" in frame.get("rules", {}) else None
 
 
 def test_an_honest_project_gives_pass(tmp_path: Path, release_core: Path) -> None:

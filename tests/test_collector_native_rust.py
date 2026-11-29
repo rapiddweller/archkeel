@@ -54,6 +54,7 @@ def test_a_declared_crate_edge_passes(tmp_path: Path, core_binary: Path, capsys:
         "REQUIRES": "PASS",
         "NO-CYCLES": "PASS",
         "FIXED-RUNTIME-LOAD": "PASS",
+        "WINDOWS-ACCEPTED": "PASS",
     }
     assert claims(result) == []
     assert result["exit_code"] == 0
@@ -455,6 +456,7 @@ def test_a_contract_inside_a_component_decides_its_own_requires(
         "NO-CYCLES": "PASS",
         "app:INNER-REQUIRES": "FAIL",
         "FIXED-RUNTIME-LOAD": "PASS",
+        "WINDOWS-ACCEPTED": "PASS",
     }
     assert claims(result) == [
         "app:INNER-REQUIRES: native.app.a -> native.app.b: undeclared component dependency"

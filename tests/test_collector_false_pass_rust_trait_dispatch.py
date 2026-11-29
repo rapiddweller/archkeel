@@ -21,9 +21,19 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from core_support import runtime_statuses as statuses
 from corpus_support import commit_tree
 from rust_orphan_plants import OPEN_TRAIT_FORMS, OPEN_VALUE_FORMS
-from rust_repository import APP, BASE, CRATE_RULES, component, repository, rule, statuses, validate
+from rust_repository import (
+    APP,
+    BASE,
+    CRATE_RULES,
+    assert_open_pair,
+    component,
+    repository,
+    rule,
+    validate,
+)
 
 pytestmark = pytest.mark.skipif(shutil.which("cargo") is None, reason="rustc is the oracle")
 
@@ -167,8 +177,7 @@ def test_a_value_from_shared_state_can_run_its_destructor(
     for name in ("NO-A-TO-B", "MODULE-CYCLE", "NO-CYCLES"):
         assert actual[name] == ("UNKNOWN" if destructor else "PASS")
         if destructor:
-            holds = result["frame"]["explain"]["holds"]["rules"]
-            assert {"source": "native.app.a", "target": "native.app.b"} in holds[name]["pairs"]
+            assert_open_pair(result["frame"], name, "native.app.a", "native.app.b")
 
 
 LIB = "mod a;\nmod b;\nmod c;\n"

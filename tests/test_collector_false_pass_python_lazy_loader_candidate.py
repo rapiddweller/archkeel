@@ -18,7 +18,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
-from core_support import run
+from core_support import run, runtime_status
 from python_interface_plants import Plant, build
 from rust_repository import rule
 
@@ -91,7 +91,7 @@ def test_a_table_with_loader_candidates_only_stays_unknown(
 ) -> None:
     frame = _frame(_root(tmp_path, LOADERS_ONLY), release_core, monkeypatch)
 
-    assert frame["rules"]["NO-LIB"][1] == "UNKNOWN", frame["collection_gaps"]
+    assert runtime_status(frame, "NO-LIB") == "UNKNOWN", frame["collection_gaps"]
 
 
 def test_a_table_without_a_loader_candidate_is_unchanged(

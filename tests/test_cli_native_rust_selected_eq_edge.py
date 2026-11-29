@@ -20,7 +20,8 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from rust_repository import CRATE_RULES, component, repository, rule, statuses, validate
+from core_support import runtime_statuses as statuses
+from rust_repository import CRATE_RULES, component, repository, rule, validate
 from rustc_dev_support import needs_rustc_dev
 
 pytestmark = [
@@ -189,7 +190,7 @@ def test_a_contract_that_allows_the_edge_passes(
     tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     _, result = _scan(tmp_path, release_core, monkeypatch, a_needs=("c", "b", "d"))
-    assert statuses(result)["REQUIRES"] == "PASS", result["frame"]["collection_gaps"]
+    assert result["frame"]["rules"]["REQUIRES"][1] == "PASS"
 
 
 def test_a_rule_that_counts_written_names_ignores_the_compiler_edge(
@@ -232,7 +233,7 @@ def test_a_module_port_that_covers_the_impl_passes(
 ) -> None:
     ports = {"b": ["native.app.b"], "d": ["native.app.d"]}
     _, result = _scan(tmp_path, release_core, monkeypatch, a_needs=("c", "b", "d"), ports=ports)
-    assert statuses(result)["REQUIRES"] == "PASS"
+    assert result["frame"]["rules"]["REQUIRES"][1] == "PASS"
 
 
 def test_a_site_that_the_compiler_did_not_resolve_stays_unknown(

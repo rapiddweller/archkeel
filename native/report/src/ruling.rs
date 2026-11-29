@@ -25,7 +25,7 @@ use serde::Serialize;
 #[path = "ruling_rows.rs"]
 mod rows;
 pub use explain::Explain;
-use rows::{explain, Rows};
+use rows::{explain, Rows, RuleWindows};
 
 use crate::{
     build_error::BuildError,
@@ -91,6 +91,10 @@ pub struct Ruling {
     status: Status,
     /// The kind word and the verdict of each decided rule.
     rules: BTreeMap<String, (String, RuleVerdict)>,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    windows: BTreeMap<String, Vec<archkeel_model::Window>>,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    rule_windows: BTreeMap<String, RuleWindows>,
     #[serde(skip)]
     fixed_runtime_load: Option<RuleVerdict>,
     /// The reason of each UNKNOWN rule.
@@ -205,15 +209,9 @@ pub fn rule_with_edge_links(
     named: Named,
     keep_links: bool,
 ) -> Result<(Ruling, BTreeMap<String, BTreeSet<String>>), BuildError> {
-    let scope = match models {
-        Ok(models) => models
-            .models()
-            .find_map(|checked: &Model| checked.scope(|scope| scope.run()).err()),
-        Err(reason) => Some(reason.clone()),
-    };
     let observed = models.ok();
     let premise = observed.and_then(|tree| tree.models().find_map(Model::scope_premise));
-    let scope = scope.map_or(RunScope::Complete, RunScope::Open);
+    let scope = run_scope(models);
     let mut rows = Rows::default();
     let mut edge_links = crate::edge_links::Links::new();
     let mut reasons: BTreeMap<String, String> = BTreeMap::new();
@@ -222,8 +220,9 @@ pub fn rule_with_edge_links(
     // leaves no row.
     let decided = models.ok().filter(|_| named.contract.is_none());
     for model in decided.into_iter().flat_map(ModelTree::models) {
-        for outcome in evaluate(model) {
+        for (rule, outcome) in model.contract().rules().iter().zip(evaluate(model)) {
             rows.explain.rule(&outcome, model);
+            rows.link_windows(outcome.rule(), Model::rule_windows(model, rule));
             rows.add(&outcome, model, named.hold.as_ref(), &mut gaps)?;
             if keep_links {
                 crate::edge_links::add(&mut edge_links, &outcome);
@@ -231,6 +230,9 @@ pub fn rule_with_edge_links(
         }
     }
     let uml = rows.uml(named.uml, decided, models.err(), &mut gaps)?;
+    if let Some(rule) = &named.fixed_runtime_load {
+        rows.windows_accepted(rule, models, named.contract.as_deref())?;
+    }
     let fixed_runtime_load =
         rows.fixed_runtime_load(named.fixed_runtime_load, models, named.contract.as_deref())?;
     for (id, reason) in gaps {
@@ -290,6 +292,8 @@ pub fn rule_with_edge_links(
         },
         status,
         rules: rows.rules,
+        windows: rows.windows,
+        rule_windows: rows.rule_windows,
         fixed_runtime_load,
         explained: rows.explained,
         violations: rows.violations,
@@ -306,6 +310,16 @@ pub fn rule_with_edge_links(
         explain: rows.explain,
     };
     Ok((ruling, edge_links))
+}
+
+fn run_scope(models: Result<&ModelTree, &Reason>) -> RunScope {
+    let open = match models {
+        Ok(models) => models
+            .models()
+            .find_map(|model| model.scope(|scope| scope.run()).err()),
+        Err(reason) => Some(reason.clone()),
+    };
+    open.map_or(RunScope::Complete, RunScope::Open)
 }
 
 /// The run proof of the model over the decided rules (L-35b): a PASS needs it.

@@ -115,7 +115,9 @@ def test_module_cycle_demo_explains_its_rule(
         assert "from app import b\n" in (root / "app/a.py").read_text()
         _, envelope = run("report", "--root", str(root))
     frame = envelope["frame"]
-    assert frame["rules"]["NO-MODULE-CYCLES"][1] == status
+    rule = "NO-MODULE-CYCLES"
+    assert frame["status"] == status
+    assert frame["rules"][rule][1] == ("PASS" if status == "UNKNOWN" else status)
     if status == "FAIL":
         [cycle] = frame["explain"]["cycles"]["NO-MODULE-CYCLES"]["items"]
         assert {(step["from"], step["to"]) for step in cycle["path"]} == {
@@ -133,11 +135,13 @@ def test_module_cycle_demo_explains_its_rule(
             }
             assert expected[step["from"], step["to"]] in sites
     if status == "UNKNOWN":
-        hold = frame["explain"]["holds"]["rules"]["NO-MODULE-CYCLES"]
-        assert hold["kind"] == "scoped_gaps" and hold["pairs"] == []
+        assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "UNKNOWN"
+        [window] = frame["windows"]["WINDOWS-ACCEPTED"]
+        assert frame["rule_windows"][rule] == {"count": 1, "ids": [window["id"]]}
         [gap] = frame["collection_gaps"]
         assert gap["subjects"] == ["app.b"]
         assert gap["reason"] == "dynamic_import: __import__"
+        assert window["evidence"] == gap["evidence"]
         assert {
             (frame["locations"][evidence]["path"], frame["locations"][evidence]["line"])
             for evidence in gap["evidence"]

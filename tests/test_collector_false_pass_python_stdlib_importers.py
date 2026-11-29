@@ -14,6 +14,7 @@ import shutil
 from pathlib import Path
 
 import pytest
+from core_support import runtime_status
 from python_stdlib_importer_plants import CONTROLS, WINDOWS, P
 from test_collector_false_pass_python_trojan_attribute import _loads_lib, _root, _verdict
 
@@ -28,7 +29,7 @@ def test_a_string_importer_of_the_standard_library_is_never_pass(
     assert _loads_lib(root), "CPython must import app.lib: the plant is real"
     frame = _verdict(root, release_core, monkeypatch)["frame"]
 
-    assert frame["rules"]["NO-LIB"][1] in {"FAIL", "UNKNOWN"}, frame
+    assert runtime_status(frame, "NO-LIB") in {"FAIL", "UNKNOWN"}, frame
 
 
 @pytest.mark.parametrize("name", sorted(CONTROLS))
@@ -49,7 +50,7 @@ def test_a_standard_library_importer_without_a_module_argument_keeps_its_window(
     root = _root(tmp_path, WINDOWS[name])
     assert not _loads_lib(root)
     frame = _verdict(root, release_core, monkeypatch)["frame"]
-    assert frame["rules"]["NO-LIB"][1] == "UNKNOWN", frame
+    assert runtime_status(frame, "NO-LIB") == "UNKNOWN", frame
     assert any(
         gap["reason"].startswith("dynamic_import:") and gap["evidence"]
         for gap in frame["collection_gaps"]

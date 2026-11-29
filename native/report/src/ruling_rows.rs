@@ -10,7 +10,7 @@ use archkeel_contract::fixed_runtime_load::FixedRuntimeLoadRule;
 use archkeel_eval::Outcome;
 use archkeel_model::{
     Cause, Decision, Model, ModelTree, Reason, UmlGap, UmlOutcome, UmlTarget,
-    Verdict as ModelVerdict,
+    Verdict as ModelVerdict, Window,
 };
 
 use crate::{
@@ -34,9 +34,29 @@ pub(super) struct Rows {
     pub(super) premises: BTreeMap<String, Vec<crate::assumed::Premise>>,
     pub(super) decisions: Vec<(String, Option<Decision>)>,
     pub(super) explain: explain::Collected,
+    pub(super) windows: BTreeMap<String, Vec<Window>>,
+    pub(super) rule_windows: BTreeMap<String, RuleWindows>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, schemars::JsonSchema)]
+pub(super) struct RuleWindows {
+    count: usize,
+    ids: Vec<String>,
 }
 
 impl Rows {
+    pub(super) fn link_windows(&mut self, rule: &str, ids: Vec<String>) {
+        if !ids.is_empty() {
+            self.rule_windows.insert(
+                rule.to_owned(),
+                RuleWindows {
+                    count: ids.len(),
+                    ids,
+                },
+            );
+        }
+    }
+
     /// A PASS needs a decision of its own rule. Each other verdict needs its explanation.
     pub(super) fn add(
         &mut self,
@@ -119,11 +139,13 @@ impl Rows {
             return Err(BuildError::DuplicateRule { rule: id });
         }
         let (decision, loads) = match models {
-            Ok(tree) => tree.root().fixed_runtime_load(&rule),
+            Ok(tree) => {
+                self.link_windows(&id, Model::runtime_load_windows(tree.root()));
+                tree.root().fixed_runtime_load(&rule)
+            }
             Err(reason) => (Decision::unknown(reason.clone()), &[][..]),
         };
-        self.explain
-            .fixed_runtime_load(&id, FixedRuntimeLoadRule::KIND);
+        self.explain.built_in(&id, FixedRuntimeLoadRule::KIND);
         let verdict = match decision.verdict() {
             ModelVerdict::Pass(_) if models.is_ok_and(|tree| decision.passes(tree.root(), &id)) => {
                 match hold {
@@ -157,6 +179,53 @@ impl Rows {
         self.rules
             .insert(id, (FixedRuntimeLoadRule::KIND.to_owned(), verdict));
         Ok(Some(verdict))
+    }
+
+    pub(super) fn windows_accepted(
+        &mut self,
+        rule: &FixedRuntimeLoadRule,
+        models: Result<&ModelTree, &Reason>,
+        hold: Option<&str>,
+    ) -> Result<(), BuildError> {
+        let id = rule.windows_id();
+        if !self.seen.insert(id.clone()) {
+            return Err(BuildError::DuplicateRule { rule: id });
+        }
+        let kind = FixedRuntimeLoadRule::WINDOWS_KIND;
+        self.explain.built_in(&id, kind);
+        let decision = match models {
+            Ok(tree) => {
+                self.windows.insert(
+                    id.clone(),
+                    tree.root().graph().windows().values().cloned().collect(),
+                );
+                Model::windows_accepted(tree.root(), rule)
+            }
+            Err(reason) => Decision::unknown(reason.clone()),
+        };
+        let verdict = match (decision.verdict(), decision.reason(), hold) {
+            (ModelVerdict::Pass(_), _, _)
+                if !models.is_ok_and(|tree| decision.passes(tree.root(), &id)) =>
+            {
+                return Err(BuildError::ForeignPass { rule: id });
+            }
+            (ModelVerdict::Pass(_), _, None) => RuleVerdict::Pass,
+            (ModelVerdict::Pass(_), _, Some(why)) => {
+                self.unknown(&id, &Cause::ContractHold(why.to_owned()).into())?;
+                RuleVerdict::Unknown
+            }
+            (ModelVerdict::Unknown, Some(why), _) => {
+                self.unknown(&id, why)?;
+                RuleVerdict::Unknown
+            }
+            _ => {
+                return Err(BuildError::Unexplained(vec![
+                    Unexplained::UnknownWithoutRow,
+                ]))
+            }
+        };
+        self.rules.insert(id, (kind.to_owned(), verdict));
+        Ok(())
     }
 
     fn unknown(&mut self, id: &str, reason: &Reason) -> Result<(), BuildError> {

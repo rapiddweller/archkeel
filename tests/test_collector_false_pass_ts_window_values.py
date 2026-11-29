@@ -15,7 +15,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
-from core_support import run
+from core_support import run, runtime_status
 from corpus_support import commit_tree
 from test_collector_false_pass_sources import BASE
 
@@ -73,7 +73,7 @@ def test_a_write_through_a_window_value_cannot_pass(
 ) -> None:
     document = _validate(tmp_path, release_core, PLANTS[name])
     assert "refusal" not in document, document
-    assert document["frame"]["rules"]["REQUIRES"][1] in {"FAIL", "UNKNOWN"}, name
+    assert runtime_status(document["frame"], "REQUIRES") in {"FAIL", "UNKNOWN"}, name
 
 
 def test_a_write_into_a_value_that_the_file_makes_keeps_its_pass(

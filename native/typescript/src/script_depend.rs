@@ -197,8 +197,8 @@ impl<'a, 'p> Run<'a, 'p> {
             }
             return target;
         }
-        if let Some((reason, site)) = patched.or_else(|| self.withheld(first)) {
-            return self.withheld_target(&module, identity, first, evidence, &reason, site);
+        if let Some(found) = patched.or_else(|| self.withheld(first)) {
+            return self.withheld_target(&module, identity, first, evidence, found);
         }
         let reason = format!("Script global {first}{UNPUBLISHED}");
         self.sink.targets.push(Target::Unresolved {
@@ -246,6 +246,7 @@ impl<'a, 'p> Run<'a, 'p> {
             let node = self.sink.cite(rel, span);
             let mut fact = GapFact::resolution(&reason, &module);
             if let GapFact::SourceResolutionGap(data) = &mut fact {
+                data.runtime_hazard = true;
                 data.message = Some(blocker_message(&detail, form));
                 // AD-564: the form can write any global, so no module proves that a free name
                 // is the standard one: the code of every module is unknown, its files are not.
@@ -329,10 +330,11 @@ impl<'a, 'p> Run<'a, 'p> {
     /// the global in a scanned file (#1674).
     fn withheld(&self, name: &str) -> Option<Withheld> {
         if let Some(cause) = Option::as_ref(&self.outside.incomplete) {
-            return Some((
-                format!("Script global {name} has no native proof: {cause}"),
-                None,
-            ));
+            return Some(Withheld {
+                reason: format!("Script global {name} has no native proof: {cause}"),
+                site: None,
+                observed_write: false,
+            });
         }
         if let Some((rel, span)) = crate::script_outside::Outside::withholds(&self.outside, name) {
             let named = crate::script_outside::Outside::named(&self.outside, name);
@@ -343,7 +345,11 @@ impl<'a, 'p> Run<'a, 'p> {
             } else {
                 format!("Script global {name} {verb} replaced by a file outside the scan roots")
             };
-            return Some((reason, Some((rel.clone(), span.clone()))));
+            return Some(Withheld {
+                reason,
+                site: Some((rel.clone(), span.clone())),
+                observed_write: self.outside.observed_writer(name),
+            });
         }
         None
     }
@@ -369,7 +375,11 @@ impl<'a, 'p> Run<'a, 'p> {
         for (patch_rel, patch) in scanned.iter().filter(|_| !written) {
             if touches(&patch.path) {
                 let reason = format!("Script global {first} is patched by a member write");
-                return Some((reason, Some(((*patch_rel).to_owned(), patch.span.clone()))));
+                return Some(Withheld {
+                    reason,
+                    site: Some(((*patch_rel).to_owned(), patch.span.clone())),
+                    observed_write: true,
+                });
             }
         }
         let outside = BTreeMap::get(&self.outside.patches, first.as_str());
@@ -377,7 +387,11 @@ impl<'a, 'p> Run<'a, 'p> {
             if touches(member) {
                 let reason =
                     format!("Script global {first} is patched by a file outside the scan roots");
-                return Some((reason, Some(site.clone())));
+                return Some(Withheld {
+                    reason,
+                    site: Some(site.clone()),
+                    observed_write: true,
+                });
             }
         }
         None
@@ -391,19 +405,26 @@ impl<'a, 'p> Run<'a, 'p> {
         identity: String,
         name: &str,
         evidence: String,
-        reason: &str,
-        site: Option<(String, Span)>,
+        found: Withheld,
     ) -> String {
         self.sink.targets.push(Target::Unresolved {
             import_id: FactId::new(identity),
             specifier: name.to_owned(),
-            reason: reason.to_owned(),
+            reason: found.reason.clone(),
         });
-        let fact = GapFact::resolution(reason, module);
-        let (id, mut record) = GapRecord::unknown_gap(reason, Some(&evidence), module, fact);
-        if let Some((rel, span)) = site {
+        let mut fact = GapFact::resolution(&found.reason, module);
+        let runtime = found.observed_write && self.outside.incomplete.is_none();
+        if let GapFact::SourceResolutionGap(data) = &mut fact {
+            data.runtime_hazard = runtime;
+        }
+        let (id, mut record) = GapRecord::unknown_gap(&found.reason, Some(&evidence), module, fact);
+        if let Some((rel, span)) = found.site {
             let write = self.sink.cite(&rel, &span);
             Vec::push(&mut record.evidence_ids, EvidenceId::new(&write));
+            if let (true, GapFact::SourceResolutionGap(data)) = (runtime, &mut record.data) {
+                data.file = Some(rel);
+                data.line = Some(span.line);
+            }
         }
         Vec::push(&mut self.sink.gaps, (id, record));
         name.to_owned()
@@ -411,7 +432,11 @@ impl<'a, 'p> Run<'a, 'p> {
 }
 
 /// Why a use has no native proof, and the write that withholds it, if the write is citable.
-type Withheld = (String, Option<(String, Span)>);
+struct Withheld {
+    reason: String,
+    site: Option<(String, Span)>,
+    observed_write: bool,
+}
 
 /// A member that the file declares: its local name and where.
 pub(crate) type LocalMember<'a> = (String, &'a crate::source::Span);

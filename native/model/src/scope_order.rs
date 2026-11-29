@@ -18,7 +18,7 @@ use crate::pair_gaps::reads;
 use crate::proof::State;
 use crate::reason::Reason;
 use crate::receipts::{self, GapScope};
-use crate::scope_receipt::{dynamic_import, gap_scope, receipt, rescued, scan_proof};
+use crate::scope_receipt::{dynamic_imports, gap_scope, receipt, rescued, scan_proof};
 
 /// What a scope proof is for: one rule of the contract, or the whole run.
 #[derive(Clone, Copy)]
@@ -287,7 +287,9 @@ fn dropped(model: &Model, subject: Subject<'_>) -> Result<(), Reason> {
 
 fn dynamic(model: &Model, subject: Subject<'_>) -> Result<(), Reason> {
     match subject {
-        Subject::Rule(rule) if dynamic_import(model, rule) => {
+        Subject::Rule(rule)
+            if dynamic_imports(model, rule).any(|id| !model.graph().windows().contains_key(id)) =>
+        {
             Err(Reason::NotComplete(Cause::DynamicImport))
         }
         Subject::Rule(_) | Subject::Run => Ok(()),

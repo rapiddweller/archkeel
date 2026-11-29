@@ -54,6 +54,79 @@ class CollectionGap:
     detail: str | None = None
 
 
+@dataclass(frozen=True, slots=True)
+class Window:
+    """An open runtime effect and its first action."""
+
+    id: str
+    cause: str
+    action: str
+    evidence: tuple[str, ...]
+    file: str | None
+    line: int | None
+
+    def at(self, locations: Mapping[str, Location]) -> str | None:
+        """Read the observed site, with the direct file first when present."""
+        if self.file is not None:
+            return self.file if self.line is None else f"{self.file}:{self.line}"
+        return next(
+            (f"{site.path}:{site.line}" for key in self.evidence if (site := locations.get(key))),
+            None,
+        )
+
+
+def read_windows(value: object) -> dict[str, tuple[Window, ...]]:
+    """Read the findings of each window acceptance rule."""
+    return {
+        rule: tuple(_window(row) for row in _list(rows, f"windows.{rule}"))
+        for rule, rows in as_object(value, "windows").items()
+    }
+
+
+def _window(value: object) -> Window:
+    row = as_object(value, "window")
+    return Window(
+        as_text(row["id"], "window.id"),
+        as_text(row["cause"], "window.cause"),
+        as_text(row["action"], "window.action"),
+        _strings(row["evidence"], "window.evidence"),
+        None if row["file"] is None else as_text(row["file"], "window.file"),
+        None if row["line"] is None else as_count(row["line"], "window.line"),
+    )
+
+
+def read_window_counts(value: object, windows: Mapping[str, tuple[Window, ...]]) -> dict[str, int]:
+    """Read window counts and check that each counted link names a window."""
+    known = {window.id for rows in windows.values() for window in rows}
+    counts: dict[str, int] = {}
+    for rule, item in as_object(value, "rule_windows").items():
+        row = as_object(item, f"rule_windows.{rule}")
+        count = as_count(row["count"], "rule_windows.count")
+        ids = _strings(row["ids"], "rule_windows.ids")
+        if len(ids) != count or len(set(ids)) != count or not known.issuperset(ids):
+            raise CoreError(f"invalid window links for {rule}")
+        counts[rule] = count
+    return counts
+
+
+def check_rows(
+    require_protocol: bool,
+    unknown_kinds: Mapping[str, object],
+    explained: Mapping[str, object],
+    violations: Mapping[str, int],
+    details: Mapping[str, Sequence[ViolationDetail]],
+) -> None:
+    """Check that the typed causes and violation details agree with the rule rows."""
+    if require_protocol:
+        if unknown_kinds.keys() != explained.keys():
+            raise CoreError("the core frame UNKNOWN rules lack their typed cause kinds")
+        for rule, count in violations.items():
+            if len(details.get(rule, ())) != count:
+                raise CoreError(f"the core frame FAIL rule {rule} lacks its violation details")
+    if not details.keys() <= violations.keys():
+        raise CoreError("the core frame gives violation details to a rule without violations")
+
+
 def _list(value: object, where: str) -> list[object]:
     if not isinstance(value, list):
         raise CoreError(f"the core frame field {where} is not a list")

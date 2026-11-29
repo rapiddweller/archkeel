@@ -278,6 +278,23 @@ def _waiting_lines(frame: CoreFrame, show_all: bool) -> list[str]:
     return lines
 
 
+def _window_lines(frame: CoreFrame, show_all: bool) -> list[str]:
+    lines: list[str] = []
+    for rule, windows in frame.windows.items():
+        lines.append(f"{rule}: {frame.rules[rule].status}, windows: {len(windows)}")
+        for window in windows if show_all else windows[:SHOWN]:
+            at = window.at(frame.locations) or window.id
+            lines.append(f"  {at}: {window.cause}. {window.action}")
+        if more := rest(len(windows), SHOWN, show_all):
+            lines.append(f"  {more.strip()}")
+    for rule, count in frame.window_counts.items():
+        verdict = frame.rules.get(rule)
+        if verdict is not None:
+            label = "PASS (doors)" if verdict.status is RuleStatus.PASS else verdict.status
+            lines.append(f"  {rule}: {label}, windows: {count}")
+    return lines
+
+
 def _named_lines(frame: CoreFrame, show_all: bool) -> tuple[list[str], list[tuple[str, int]]]:
     """The parts that the core names and does not decide, one group for each kind."""
     groups: dict[str, list[tuple[str, str]]] = {}
@@ -387,6 +404,7 @@ def render(
     if system:
         out.extend(_system(system))
     out.extend(_violation_lines(frame, show_all))
+    out.extend(_window_lines(frame, show_all))
     out.extend(_cycle_note(frame, drafted))
     out.extend(_waiting_lines(frame, show_all))
     if gap_lines:

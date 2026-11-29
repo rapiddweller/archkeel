@@ -148,6 +148,18 @@ def test_unknowns_name_the_dynamic_import_with_its_place(dynamic: Scan) -> None:
     assert dynamic.ask("verdict")["gaps"] == dynamic.ask("unknowns", limit=100)["total"]
 
 
+def test_rules_and_windows_use_the_core_frame(dynamic: Scan) -> None:
+    rows = {row["rule"]: row for row in dynamic.ask("rules", limit=100)["items"]}
+    acceptance = rows["WINDOWS-ACCEPTED"]
+    assert acceptance["status"] == "UNKNOWN"
+    assert rows["DEP-MODEL-NO-STORE"]["status"] == "PASS"
+    assert rows["DEP-MODEL-NO-STORE"]["windows"] == acceptance["windows"] == 1
+    [window] = dynamic.ask("unknowns", kind="window")["items"]
+    assert window["subject"] == "WINDOWS-ACCEPTED"
+    assert window["at"].startswith(f"{ENTITIES}:")
+    assert "Make it a door" in window["action"]
+
+
 def test_a_changed_scanned_file_makes_the_verdict_stale(broken: Scan) -> None:  # item 4
     path = broken.root / ENTITIES
     original = path.read_text(encoding="utf-8")

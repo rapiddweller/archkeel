@@ -18,7 +18,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
-from core_support import run
+from core_support import run, runtime_status
 from python_interface_plants import Plant, build
 from rust_repository import rule
 
@@ -282,7 +282,7 @@ def test_a_computed_name_that_reaches_a_code_object_is_never_pass(
     assert _loads_lib(root), "CPython must import app.lib: the plant is real"
     frame = _verdict(root, release_core, monkeypatch)["frame"]
 
-    assert frame["rules"]["NO-LIB"][1] in {"FAIL", "UNKNOWN"}, frame
+    assert runtime_status(frame, "NO-LIB") in {"FAIL", "UNKNOWN"}, frame
 
 
 @pytest.mark.parametrize("name", sorted(FULL))
@@ -293,7 +293,7 @@ def test_a_review_plant_that_imports_the_module_is_never_pass(
     assert _loads_lib(root), "CPython must import app.lib: the plant is real"
     frame = _verdict(root, release_core, monkeypatch)["frame"]
 
-    assert frame["rules"]["NO-LIB"][1] in {"FAIL", "UNKNOWN"}, frame
+    assert runtime_status(frame, "NO-LIB") in {"FAIL", "UNKNOWN"}, frame
 
 
 @pytest.mark.parametrize("name", sorted(CONTROLS))
@@ -317,7 +317,7 @@ def test_isinstance_after_a_local_annotation_keeps_the_runtime_read(
     root = _root(tmp_path, source)
     assert not _loads_lib(root)
     frame = _verdict(root, release_core, monkeypatch)["frame"]
-    assert frame["rules"]["NO-LIB"][1] == "UNKNOWN", frame
+    assert runtime_status(frame, "NO-LIB") == "UNKNOWN", frame
     sites = [frame["locations"][e] for gap in frame["collection_gaps"] for e in gap["evidence"]]
     assert {"path": "src/app/consumer.py", "line": 5} in sites
 
@@ -329,7 +329,7 @@ def test_a_declared_trojan_horse_site_passes_under_its_declaration(
     root = _root(tmp_path / "a", source)
     assert not _loads_lib(root)
     frame = _verdict(root, release_core, monkeypatch)["frame"]
-    assert frame["rules"]["NO-LIB"][1] == "UNKNOWN", frame
+    assert runtime_status(frame, "NO-LIB") == "UNKNOWN", frame
 
     declared = [
         {

@@ -67,6 +67,11 @@ impl Outside {
         BTreeMap::contains_key(&self.names, name)
     }
 
+    /// The guard saw a write. A parse failure or a data address supplies no such evidence.
+    pub(crate) fn observed_writer(&self, name: &str) -> bool {
+        self.named(name) || self.any.is_some()
+    }
+
     fn add(&mut self, rel: &str, found: Found) {
         let site = (rel.to_owned(), found.span);
         if let (Some(member), Some(global)) = (found.patch, found.name.clone()) {
@@ -127,7 +132,13 @@ pub(crate) fn read(
             for write in crate::script_outside_detector::detected(parsers, &named, &program) {
                 found.add(&rel, write);
             }
-            let Some((tree, _)) = parsers.parse(typescript, &program) else {
+            let Some((tree, _)) = parsers
+                .parse(typescript, &program)
+                .filter(|(tree, _)| !tree.root_node().has_error())
+            else {
+                found
+                    .incomplete
+                    .get_or_insert_with(|| format!("the global-writer guard cannot parse {rel}"));
                 found.any.get_or_insert((rel.clone(), whole_file()));
                 continue;
             };

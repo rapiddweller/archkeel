@@ -14,6 +14,7 @@ import shutil
 from pathlib import Path
 
 import pytest
+from core_support import runtime_status
 from python_stdlib_importer_plants import BUILD, CODE, guarded, quiet
 from test_collector_false_pass_python_trojan_attribute import _loads_lib, _root, _verdict
 
@@ -82,7 +83,7 @@ def test_a_module_value_or_entry_point_of_a_trojan_horse_is_never_pass(
     assert _loads_lib(root), "CPython must import app.lib: the plant is real"
     frame = _verdict(root, release_core, monkeypatch)["frame"]
 
-    assert frame["rules"]["NO-LIB"][1] in {"FAIL", "UNKNOWN"}, frame
+    assert runtime_status(frame, "NO-LIB") in {"FAIL", "UNKNOWN"}, frame
 
 
 @pytest.mark.parametrize("name", sorted(CONTROLS))

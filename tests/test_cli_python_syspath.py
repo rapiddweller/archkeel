@@ -16,12 +16,21 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from core_support import runtime_status, runtime_statuses
 from python_syspath_plants import CONTROL, Plant, plants
 from test_cli_native_python_imports import RULE, project, rows, rules, verdict
 
 PLANTS = plants()
 DECIDED = [*rules(), {**RULE, "id": "REQUIRES", "kind": "complete_requires"}]
-NAMES = ["FORBID", "ASSIGN", "CYCLES", "EXTERNAL", "REQUIRES", "FIXED-RUNTIME-LOAD"]
+NAMES = [
+    "FORBID",
+    "ASSIGN",
+    "CYCLES",
+    "EXTERNAL",
+    "REQUIRES",
+    "FIXED-RUNTIME-LOAD",
+    "WINDOWS-ACCEPTED",
+]
 
 
 def tree(root: Path, plant: Plant) -> Path:
@@ -44,7 +53,7 @@ def tree(root: Path, plant: Plant) -> Path:
 def test_the_form_of_k_keeps_the_path_write_window(release_core: Path, tmp_path: Path) -> None:
     control = Plant("control", CONTROL)
     result = verdict(release_core, tree(tmp_path, control))
-    assert rows(result)["FORBID"] == "UNKNOWN", result["frame"]["explained"]
+    assert runtime_status(result["frame"], "FORBID") == "UNKNOWN"
     assert (result["status"], result["exit_code"]) == ("UNKNOWN", 2)
     assert any(
         gap["reason"] == "import_system_change: sys.path" and gap["evidence"]
@@ -150,10 +159,8 @@ def test_each_other_write_keeps_the_gap_of_the_whole_run(
     release_core: Path, tmp_path: Path, plant: Plant
 ) -> None:
     result = verdict(release_core, tree(tmp_path, plant))
-    found = rows(result)
-    # A plant that imports an external name has the row EXTERNAL FAIL. The gap leaves the code of
-    # every module unknown (AD-564, `every_module`), so it holds each rule that reads an import;
-    # the rule on the files decides, because a write to `sys.path` adds no file to the scan.
+    found = runtime_statuses(result)
+    # A write to `sys.path` can affect every import. It adds no file to the scan.
     assert result["status"] != "PASS" and result["exit_code"] != 0, (plant.name, found)
     assert "import_system_change" in json.dumps(result), plant.name
     assert {found[name] for name in ("CYCLES", "FORBID")} == {"UNKNOWN"}, (plant.name, found)

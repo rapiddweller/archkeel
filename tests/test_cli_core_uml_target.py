@@ -68,7 +68,7 @@ def _entity(contract: dict[str, Any], identity: str) -> dict[str, Any]:
 @pytest.mark.parametrize(
     ("name", "passes", "undecided", "gaps"),
     # AD-1070: the one exception entry of EXTERNAL-SHOP names no import, as the rule does not.
-    [("H-typescript", 9, 7, ["unused_allowance"]), ("H-uml-typescript", 1, 3, [])],
+    [("H-typescript", 10, 7, ["unused_allowance"]), ("H-uml-typescript", 2, 3, [])],
 )
 def test_the_uml_target_is_an_unknown_row_with_its_reason_and_not_a_gap(
     tmp_path: Path, name: str, passes: int, undecided: int, gaps: list[str]
@@ -99,6 +99,7 @@ def test_the_report_file_holds_the_same_unknown_uml_row(tmp_path: Path) -> None:
     assert written["rules"] == {
         ROW: ["uml_target", "UNKNOWN"],
         "FIXED-RUNTIME-LOAD": ["fixed_runtime_load", "PASS"],
+        "WINDOWS-ACCEPTED": ["windows_accepted", "PASS"],
     }
     assert written["status"] == "UNKNOWN"
     assert written["unsupported"] == {"rules": {}, "sections": {}, "report": None}
@@ -184,6 +185,7 @@ def test_an_empty_uml_target_names_that_it_declares_nothing(tmp_path: Path) -> N
     assert _rows(envelope) == {
         ROW: ["uml_target", "UNKNOWN"],
         "FIXED-RUNTIME-LOAD": ["fixed_runtime_load", "PASS"],
+        "WINDOWS-ACCEPTED": ["windows_accepted", "PASS"],
     }
     reason = "the UML target: it declares no entity, relationship or scope"
     assert envelope["frame"]["explained"][ROW] == reason
@@ -260,6 +262,7 @@ def test_the_python_uml_fixture_decides_the_annotation(tmp_path: Path) -> None:
     assert _rows(envelope) == {
         ROW: ["uml_target", "PASS"],
         "FIXED-RUNTIME-LOAD": ["fixed_runtime_load", "PASS"],
+        "WINDOWS-ACCEPTED": ["windows_accepted", "PASS"],
     }
     assert ROW not in envelope["frame"]["explained"]
     assert envelope["gaps"] == []

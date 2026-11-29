@@ -23,7 +23,7 @@ from archkeel.explorer_store import (
     publish_snapshot,
     repository_writer,
 )
-from archkeel.explorer_verdict import Basis, Finding, Unknown, VerdictRows
+from archkeel.explorer_verdict import Basis, Finding, RuleRow, Unknown, VerdictRows
 
 from .core_arguments import Options, OutputMode
 from .core_binding import ProjectRoot
@@ -131,6 +131,11 @@ def _verdict_rows(
             Unknown(gap.kind, ", ".join(gap.subjects), gap.reason, place(gap.evidence))
             for gap in frame.collection_gaps
         ),
+        *(
+            Unknown("window", rule, window.cause, window.at(frame.locations), window.action)
+            for rule, windows in frame.windows.items()
+            for window in windows
+        ),
     )
     digest = document.get("contract_digest")
     return VerdictRows(
@@ -144,6 +149,17 @@ def _verdict_rows(
         unknowns,
         {name: digests[name] for name in sorted(set(assessed)) if len(digests.get(name, "")) == 64},
         frame.excluded_sources,
+        tuple(
+            RuleRow(
+                rule,
+                verdict.kind,
+                verdict.status.value,
+                len(frame.windows[rule])
+                if rule in frame.windows
+                else frame.window_counts.get(rule, 0),
+            )
+            for rule, verdict in frame.rules.items()
+        ),
     )
 
 

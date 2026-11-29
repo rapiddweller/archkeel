@@ -21,6 +21,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from core_support import runtime_statuses as statuses
 from rust_orphan_plants import OPEN_TRAIT_FORMS, OPEN_VALUE_FORMS, SELF_TYPE_PLANTS
 from rust_repository import (
     CRATE_RULES,
@@ -29,7 +30,6 @@ from rust_repository import (
     component,
     repository,
     rule,
-    statuses,
     validate,
 )
 

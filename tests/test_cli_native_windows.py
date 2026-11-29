@@ -1,0 +1,68 @@
+# Archkeel
+# Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
+# SPDX-License-Identifier: MIT
+"""The door verdict and the frame verdict have different proof obligations."""
+
+from pathlib import Path
+
+import pytest
+from test_cli_native_python_imports import BASE, command, component, project, rows, verdict
+from test_cli_vacuous_pass import amend
+
+WINDOWS = "WINDOWS-ACCEPTED"
+
+
+def _project(root: Path, source: str) -> Path:
+    root = project(root, {**BASE, "src/app/client.py": source})
+    return amend(root, lambda contract: contract.update(components=[component("app", ["app"])]))
+
+
+@pytest.mark.parametrize("violation", [False, True])
+def test_open_loader_and_written_import(release_core: Path, tmp_path: Path, violation: bool):
+    written = "import app.service\n" if violation else "import os\n"
+    source = written + "def load(name):\n    return __import__(name)\n"
+    compile(source, "client.py", "exec")
+    root = _project(tmp_path, source)
+    result = verdict(release_core, root)
+    frame = result["frame"]
+    assert rows(result)["FORBID"] == ("FAIL" if violation else "PASS")
+    assert rows(result)[WINDOWS] == "UNKNOWN"
+    assert result["exit_code"] == (1 if violation else 2)
+    assert frame["status"] == ("FAIL" if violation else "UNKNOWN")
+    [window] = frame["windows"][WINDOWS]
+    assert frame["rule_windows"]["FORBID"] == {"count": 1, "ids": [window["id"]]}
+    [site] = window["evidence"]
+    assert frame["locations"][site]["path"] == "src/app/client.py"
+    assert frame["locations"][site]["line"] == 3
+    assert window["cause"] and window["action"]
+    if not violation:
+        text = command(release_core, root, "--text").stdout
+        assert "FORBID: PASS (doors), windows: 1" in text
+        assert "src/app/client.py:3" in text
+
+
+def test_missing_input_does_not_pass_the_door(release_core: Path, tmp_path: Path):
+    root = _project(tmp_path, "import app.missing\n")
+    result = verdict(release_core, root)
+    assert rows(result)["FORBID"] == "UNKNOWN"
+    assert result["exit_code"] == 2
+    assert result["frame"]["windows"][WINDOWS] == []
+    assert "FORBID" not in result["frame"].get("rule_windows", {})
+
+
+def test_a_window_does_not_displace_a_missing_input(release_core: Path, tmp_path: Path):
+    root = _project(tmp_path, "import app.missing\ndef load(name):\n    return __import__(name)\n")
+    result = verdict(release_core, root)
+    frame = result["frame"]
+    assert rows(result)["FORBID"] == rows(result)[WINDOWS] == "UNKNOWN"
+    assert "the code of every module" in frame["explained"]["FORBID"]
+    assert frame["rule_windows"]["FORBID"]["count"] == 1
+    assert result["exit_code"] == 2
+
+
+def test_no_open_window_passes(release_core: Path, tmp_path: Path):
+    root = _project(tmp_path, "import os\n")
+    result = verdict(release_core, root)
+    assert rows(result)[WINDOWS] == "PASS"
+    assert result["frame"]["windows"][WINDOWS] == []
+    assert result["exit_code"] == 0

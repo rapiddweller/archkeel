@@ -21,9 +21,15 @@ import time
 from pathlib import Path
 from typing import Any
 
+from core_support import runtime_status, runtime_statuses
 from test_cli_native_python_imports import command, rows
 from test_cli_python_gap_effects import ON_FILES
-from test_cli_python_trojan_horse_reach import declaration, scanned, with_statement
+from test_cli_python_trojan_horse_reach import (
+    assert_doors_pass_with_open_windows,
+    declaration,
+    scanned,
+    with_statement,
+)
 
 VERSION = "3.20.0"
 MODEL = "src/app/service/model.py"
@@ -67,11 +73,11 @@ def test_a_trojan_horse_string_is_declared_by_name_and_the_pass_says_so(
     assert "UNKNOWN" in set(rows(undeclared).values()), undeclared
 
     result = run(tmp_path / "b", files, [named()], release_core)
-    assert set(rows(result).values()) == {"PASS"}, result
+    assert_doors_pass_with_open_windows(result)
     (row,) = result["frame"]["trojan_horse_reach"]
     assert row["trojan_horse"] == "__self__" and row["rationale"], row
     text = command(release_core, tmp_path / "b", "--text").stdout
-    assert "pass under 1 declared reach" in text, text
+    assert "PASS under 1 declared reach" in text, text
 
 
 def test_a_moved_site_is_unmatched_and_a_twin_needs_a_count(
@@ -80,13 +86,13 @@ def test_a_moved_site_is_unmatched_and_a_twin_needs_a_count(
     moved = run(tmp_path / "a", {MODEL: "KEY = '__self__'\n"}, [named(line=2)], release_core)
     kinds = {gap["kind"] for gap in moved["gaps"]}
     assert "trojan_horse_reach.unmatched" in kinds and moved["exit_code"] == 2, moved["gaps"]
-    assert "PASS" not in {v for k, v in rows(moved).items() if k not in ON_FILES}
+    assert "PASS" not in {v for k, v in runtime_statuses(moved).items() if k not in ON_FILES}
 
     twin = {MODEL: "KEY = ('__self__', '__self__')\n"}
     one = run(tmp_path / "b", twin, [named()], release_core)
     assert "trojan_horse_reach.ambiguous" in {gap["kind"] for gap in one["gaps"]}, one["gaps"]
     two = run(tmp_path / "c", twin, [named(count=2)], release_core)
-    assert set(rows(two).values()) == {"PASS"}, two
+    assert_doors_pass_with_open_windows(two)
     three = run(tmp_path / "d", twin, [named(count=3)], release_core)
     assert "trojan_horse_reach.unmatched" in {gap["kind"] for gap in three["gaps"]}, three["gaps"]
 
@@ -104,7 +110,7 @@ def test_a_declared_import_that_another_module_reaches_by_attribute_applies_noth
         result = run(root, {MODEL: "import pickle\n", PAGE: use}, declared, release_core)
         # Python imports the forbidden module through the declared name.
         assert imports_secret(root)
-        assert rows(result)["CLIENT-NO-SECRET"] != "PASS", (name, result)
+        assert runtime_status(result["frame"], "CLIENT-NO-SECRET") != "PASS", name
         kinds = {gap["kind"] for gap in result["gaps"]}
         assert "trojan_horse_reach.invalid" in kinds, (name, result["gaps"])
 
@@ -116,7 +122,7 @@ def test_a_declared_import_that_no_module_reaches_applies(
     page = "import app.service.model as model\nVALUE = model.VALUE\n"
     files = {MODEL: "import pickle\nVALUE = 1\n", PAGE: page}
     result = run(tmp_path, files, declared, release_core)
-    assert set(rows(result).values()) == {"PASS"}, result
+    assert_doors_pass_with_open_windows(result)
 
 
 def test_a_fail_that_rests_on_a_declared_load_says_so_and_an_observed_one_does_not(
@@ -146,7 +152,7 @@ def test_a_covers_list_clears_the_exposure_of_the_modules_it_names_and_no_other(
         tmp_path / "covered", {MODEL: "import pickle\n", PAGE: harmless}, declared, release_core
     )
     assert not imports_secret(tmp_path / "covered"), "the covered use really loads nothing"
-    assert set(rows(covered).values()) == {"PASS"}, covered
+    assert_doors_pass_with_open_windows(covered)
     (row,) = covered["frame"]["trojan_horse_reach"]
     assert row["covered"] == ["app.client.page"] and row["covered_count"] == 1, row
     text = command(release_core, tmp_path / "covered", "--text").stdout
@@ -159,7 +165,7 @@ def test_a_covers_list_clears_the_exposure_of_the_modules_it_names_and_no_other(
     root = tmp_path / "uncovered"
     refused = run(root, {MODEL: "import pickle\n", PAGE: attribute}, other, release_core)
     assert imports_secret(root)
-    assert rows(refused)["CLIENT-NO-SECRET"] != "PASS", refused
+    assert runtime_status(refused["frame"], "CLIENT-NO-SECRET") != "PASS", refused
     assert "trojan_horse_reach.invalid" in {gap["kind"] for gap in refused["gaps"]}, refused["gaps"]
     assert "covered" not in json.dumps(refused["frame"].get("trojan_horse_reach", [])), refused
 
@@ -184,7 +190,7 @@ def test_a_module_that_reads_any_attribute_by_a_computed_name_is_exposed(
         root = tmp_path / name
         result = run(root, {MODEL: "import pickle\n", PAGE: use}, declared, release_core)
         assert imports_secret(root), name
-        assert rows(result)["CLIENT-NO-SECRET"] != "PASS", (name, result)
+        assert runtime_status(result["frame"], "CLIENT-NO-SECRET") != "PASS", name
         assert "trojan_horse_reach.invalid" in {gap["kind"] for gap in result["gaps"]}, name
         assert "assuming" not in result["frame"], (name, result["frame"])
 
@@ -199,7 +205,7 @@ def test_a_plain_import_of_the_same_name_elsewhere_is_no_use_of_the_binding(
     files = {MODEL: "import pickle\n", other: "import pickle\nSIZE = 1\n"}
     result = run(tmp_path, files, [first, second], release_core)
 
-    assert set(rows(result).values()) == {"PASS"}, result
+    assert_doors_pass_with_open_windows(result)
     assert {row["id"] for row in result["frame"]["trojan_horse_reach"]} == {"D-PICKLE", "D-OTHER"}
 
 
@@ -241,14 +247,14 @@ def test_an_edit_above_an_anchored_site_keeps_the_declaration_and_an_old_one_sto
     record = hashed(tmp_path / "p", original, anchored(), release_core)
     edited = {MODEL: "# one line\n\n\nKEY = '__self__'\n"}
     moved = run(tmp_path / "a", edited, [record], release_core)
-    assert set(rows(moved).values()) == {"PASS"}, moved["gaps"]
+    assert_doors_pass_with_open_windows(moved)
     assert "trojan_horse_reach.unmatched" not in kinds(moved)
     (row,) = moved["frame"]["trojan_horse_reach"]
     assert row["id"] == "D-NAME"
 
     old = run(tmp_path / "b", edited, [named(line=1)], release_core)
     assert "trojan_horse_reach.unmatched" in kinds(old) and old["exit_code"] == 2
-    assert "PASS" not in {v for k, v in rows(old).items() if k not in ON_FILES}
+    assert "PASS" not in {v for k, v in runtime_statuses(old).items() if k not in ON_FILES}
 
 
 def test_a_record_with_a_scope_and_no_statement_is_invalid_and_never_applies(
@@ -262,7 +268,9 @@ def test_a_record_with_a_scope_and_no_statement_is_invalid_and_never_applies(
         result = run(tmp_path / case, files, [record], release_core)
         assert "trojan_horse_reach.invalid" in kinds(result), case
         assert result["exit_code"] == 2, case
-        assert "PASS" not in {v for k, v in rows(result).items() if k not in ON_FILES}, case
+        assert "PASS" not in {
+            v for k, v in runtime_statuses(result).items() if k not in ON_FILES
+        }, case
         (gap,) = [g for g in result["gaps"] if g["kind"] == "trojan_horse_reach.invalid"]
         assert "Add the `statement`" in gap["reason"], gap["reason"]
     # A record with a line only keeps today's exact-line behavior.
@@ -278,13 +286,13 @@ def test_a_site_in_another_function_is_a_named_gap_and_never_a_pass(
     # The declaration anchors the module level; the site is in `build`.
     result = run(tmp_path / "a", files, [anchored(statement="0" * 16)], release_core)
     assert "trojan_horse_reach.unmatched" in kinds(result) and result["exit_code"] == 2
-    assert "PASS" not in {v for k, v in rows(result).items() if k not in ON_FILES}
+    assert "PASS" not in {v for k, v in runtime_statuses(result).items() if k not in ON_FILES}
     (gap,) = [g for g in result["gaps"] if g["kind"] == "trojan_horse_reach.unmatched"]
     assert "scope build" in gap["reason"], gap["reason"]
     # The anchor of the function applies, wherever its line is.
     record = hashed(tmp_path / "p", files, anchored(scope="build", line=40), release_core)
     again = run(tmp_path / "b", files, [record], release_core)
-    assert set(rows(again).values()) == {"PASS"}, again["gaps"]
+    assert_doors_pass_with_open_windows(again)
 
 
 def test_two_sites_in_one_scope_need_the_count_and_a_change_of_their_number_is_a_gap(
@@ -296,13 +304,13 @@ def test_two_sites_in_one_scope_need_the_count_and_a_change_of_their_number_is_a
 
     probe = anchored(scope="build", line=90, count=2)
     declared = [hashed(tmp_path / "p", twin(2), probe, release_core)]
-    assert set(rows(run(tmp_path / "a", twin(2), declared, release_core)).values()) == {"PASS"}
+    assert_doors_pass_with_open_windows(run(tmp_path / "a", twin(2), declared, release_core))
     three = run(tmp_path / "b", twin(3), declared, release_core)
     assert "trojan_horse_reach.ambiguous" in kinds(three)
     one = run(tmp_path / "c", twin(1), declared, release_core)
     assert "trojan_horse_reach.unmatched" in kinds(one)
     for result in (three, one):
-        assert "PASS" not in {v for k, v in rows(result).items() if k not in ON_FILES}
+        assert "PASS" not in {v for k, v in runtime_statuses(result).items() if k not in ON_FILES}
 
 
 def test_a_deleted_site_and_a_new_one_elsewhere_do_not_share_a_declaration(
@@ -312,11 +320,11 @@ def test_a_deleted_site_and_a_new_one_elsewhere_do_not_share_a_declaration(
     original = {MODEL: "def build():\n    return '__self__'\n"}
     declared = [hashed(tmp_path / "p", original, anchored(scope="build", line=2), release_core)]
     first = run(tmp_path / "a", original, declared, release_core)
-    assert set(rows(first).values()) == {"PASS"}, first["gaps"]
+    assert_doors_pass_with_open_windows(first)
     second = {MODEL: "def other():\n    return '__self__'\n"}
     result = run(tmp_path / "b", second, declared, release_core)
     assert "trojan_horse_reach.unmatched" in kinds(result) and result["exit_code"] == 2
-    assert "PASS" not in {v for k, v in rows(result).items() if k not in ON_FILES}
+    assert "PASS" not in {v for k, v in runtime_statuses(result).items() if k not in ON_FILES}
 
 
 FORMULA = "def build():\n    return eval('1+1')\n"
@@ -342,11 +350,11 @@ def test_a_statement_hash_survives_an_edit_above_and_a_blank_edit_of_the_site(
     files = {MODEL: FORMULA}
     hashed = stated(tmp_path / "a", files, release_core)
     declared = [evaluated(statement=hashed)]
-    assert set(rows(run(tmp_path / "b", files, declared, release_core)).values()) == {"PASS"}
+    assert_doors_pass_with_open_windows(run(tmp_path / "b", files, declared, release_core))
     above = {MODEL: "# one\n\n\n" + FORMULA}
-    assert set(rows(run(tmp_path / "c", above, declared, release_core)).values()) == {"PASS"}
+    assert_doors_pass_with_open_windows(run(tmp_path / "c", above, declared, release_core))
     spaced = {MODEL: "def build():\n    return eval(  '1+1'  # same\n    )\n"}
-    assert set(rows(run(tmp_path / "d", spaced, declared, release_core)).values()) == {"PASS"}
+    assert_doors_pass_with_open_windows(run(tmp_path / "d", spaced, declared, release_core))
 
 
 def test_an_edit_of_the_declared_site_makes_the_declaration_unmatched(
@@ -366,7 +374,9 @@ def test_an_edit_of_the_declared_site_makes_the_declaration_unmatched(
         result = run(tmp_path / name, {MODEL: text}, declared, release_core)
         assert "trojan_horse_reach.unmatched" in kinds(result), name
         assert result["exit_code"] == 2, name
-        assert "PASS" not in {v for k, v in rows(result).items() if k not in ON_FILES}, name
+        assert "PASS" not in {
+            v for k, v in runtime_statuses(result).items() if k not in ON_FILES
+        }, name
     # A record without a hash keeps the match by scope: nothing widens for an old contract.
     legacy = run(tmp_path / "old", {MODEL: edited["e2"]}, [evaluated()], release_core)
     assert "trojan_horse_reach.unmatched" not in kinds(legacy)
@@ -410,7 +420,9 @@ def test_a_hash_covers_an_annotation_text_and_a_statement_outside_a_call(
         assert "trojan_horse_reach.unmatched" not in kinds(same), name
         edited = run(tmp_path / f"{name}-e", {MODEL: after}, declared, release_core)
         assert "trojan_horse_reach.unmatched" in kinds(edited), name
-        assert "PASS" not in {v for k, v in rows(edited).items() if k not in ON_FILES}, name
+        assert "PASS" not in {
+            v for k, v in runtime_statuses(edited).items() if k not in ON_FILES
+        }, name
 
 
 DUNDER = "class C:\n    pass\n\n\ndef safe():\n    pass\n\n\nC.__call__ = {}\n"
@@ -426,7 +438,9 @@ def test_a_site_that_the_walk_did_not_scope_is_named_by_its_line_only(
     for case, rhs in (("a", "safe"), ("b", "other")):
         result = run(tmp_path / case, {MODEL: DUNDER.format(rhs)}, stated, release_core)
         assert "trojan_horse_reach.unmatched" in kinds(result), case
-        assert "PASS" not in {v for k, v in rows(result).items() if k not in ON_FILES}, case
+        assert "PASS" not in {
+            v for k, v in runtime_statuses(result).items() if k not in ON_FILES
+        }, case
     exact = [named(name="setattr", line=9)]
     result = run(tmp_path / "d", {MODEL: DUNDER.format("safe")}, exact, release_core)
     assert "trojan_horse_reach.unmatched" not in kinds(result), result["gaps"]
@@ -439,7 +453,9 @@ def test_a_computed_attribute_that_moved_between_functions_is_not_matched_by_sco
     for case, name in (("a", "safe"), ("b", "other")):
         result = run(tmp_path / case, {MODEL: GETATTR.format(name)}, declared, release_core)
         assert "trojan_horse_reach.unmatched" in kinds(result), case
-        assert "PASS" not in {v for k, v in rows(result).items() if k not in ON_FILES}, case
+        assert "PASS" not in {
+            v for k, v in runtime_statuses(result).items() if k not in ON_FILES
+        }, case
     # The old line still names the site; a move to another line does not.
     exact = [named(name="getattr", line=2)]
     moved = {MODEL: "\n\n" + GETATTR.format("other")}

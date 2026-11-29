@@ -15,6 +15,7 @@ import shutil
 from pathlib import Path
 
 import pytest
+from core_support import runtime_status
 from test_collector_false_pass_python_trojan_attribute import _loads_lib, _root, _verdict
 
 pytestmark = pytest.mark.skipif(shutil.which("python3.12") is None, reason="Python is the oracle")
@@ -68,7 +69,7 @@ def test_a_string_annotation_that_imports_a_module_is_never_pass(
     assert _loads_lib(root), "CPython must import app.lib: the plant is real"
     frame = _verdict(root, release_core, monkeypatch)["frame"]
 
-    assert frame["rules"]["NO-LIB"][1] in {"FAIL", "UNKNOWN"}, frame
+    assert runtime_status(frame, "NO-LIB") in {"FAIL", "UNKNOWN"}, frame
 
 
 @pytest.mark.parametrize("name", sorted(CONTROLS))
@@ -81,4 +82,4 @@ def test_a_string_annotation_without_a_hazard_holds_the_evaluation_site(
 
     # AD-1176: the call that evaluates the annotations is one site; a declaration gives PASS.
     expected = "UNKNOWN" if "get_type_hints" in str(CONTROLS[name]) else "PASS"
-    assert frame["rules"]["NO-LIB"][1] == expected, frame
+    assert runtime_status(frame, "NO-LIB") == expected, frame

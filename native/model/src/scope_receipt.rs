@@ -43,9 +43,11 @@ pub(crate) fn gap_scope<'id>(model: &Model, rule: &Rule) -> Result<GapScope<'id>
         _ => false,
     };
     let reads_pair = |observed, dispatch| !(users_proven && observed && dispatch);
+    let missing = |id: &str| !model.graph().windows().contains_key(id);
     let held = pairs
         .kept
         .iter()
+        .filter(|gap| missing(&gap.id))
         .filter(|gap| reads_pair(gap.observed, gap.dispatch))
         .filter(|gap| {
             if !matches!(rule, Rule::CompleteRequires(_)) || !gap.observed {
@@ -81,6 +83,7 @@ pub(crate) fn gap_scope<'id>(model: &Model, rule: &Rule) -> Result<GapScope<'id>
     let dropped = pairs
         .dropped
         .iter()
+        .filter(|gap| missing(&gap.id))
         .filter(|gap| reads_pair(gap.observed, gap.dispatch))
         .filter(|gap| dropped_gaps::holds(gap, rule, &reading))
         .map(|gap| (gap.source.as_str(), gap.target.as_str()));
@@ -361,11 +364,12 @@ fn undecided(count: usize) -> Result<(), Reason> {
     }
 }
 
-/// True when an unresolved dynamic import reaches the rule (`dynamic_dependency_limits`): the
-/// reference engine leaves the rule without its receipt. A limit without a source module stops
-/// the reference engine, so it reaches each rule.
-pub(crate) fn dynamic_import(model: &Model, rule: &Rule) -> bool {
-    let reaches = |source: Source<'_>| match rule {
+/// The unresolved dynamic imports that reach the rule (`dynamic_dependency_limits`).
+pub(crate) fn dynamic_imports<'m, 'r>(
+    model: &'m Model,
+    rule: &'r Rule,
+) -> impl Iterator<Item = &'m str> + use<'m, 'r> {
+    let reaches = move |source: Source<'_>| match rule {
         Rule::ExternalDependencyScope(rule) => {
             !(rule
                 .exact_sources()
@@ -433,7 +437,7 @@ pub(crate) fn dynamic_import(model: &Model, rule: &Rule) -> bool {
         .observed()
         .dynamic_imports
         .iter()
-        .any(|limit| {
+        .filter(move |limit| {
             // `dynamic_dependency_limits(source_modules=...)`: a mount reads only the limits of
             // its domain. A limit without a source module stops the reference engine.
             limit.source.as_deref().is_none_or(|module| {
@@ -444,6 +448,7 @@ pub(crate) fn dynamic_import(model: &Model, rule: &Rule) -> bool {
                     })
             })
         })
+        .map(|limit| limit.id.as_str())
 }
 
 /// The source module of a dynamic import limit and its type-only flag.

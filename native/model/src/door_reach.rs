@@ -236,10 +236,15 @@ impl TrojanHorses {
 
 /// The gaps with an effect under the applied declarations: a declared gap keeps what its premise
 /// leaves unknown, and leaves the list when that is nothing.
-pub(crate) fn narrowed(trojan_horses: &TrojanHorses, gaps: Vec<EffectGap>) -> Vec<EffectGap> {
+pub(crate) fn narrowed(
+    trojan_horses: &TrojanHorses,
+    gaps: Vec<EffectGap>,
+    window: impl Fn(&str) -> bool,
+) -> Vec<EffectGap> {
     gaps.into_iter()
         .filter_map(|gap| match trojan_horses.of_gap(&gap.id) {
             None => Some(gap),
+            Some(_) if window(&gap.id) => Some(gap),
             Some(applied) => applied
                 .effect
                 .clone()

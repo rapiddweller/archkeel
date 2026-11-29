@@ -183,6 +183,7 @@ impl Gaps {
         let (id, mut record) = gap(rel, line, name.exception(), &text, cited);
         if let GapFact::ExceptionGap { data, .. } = &mut record.data {
             data.effect = name.effect(module);
+            data.runtime_hazard = matches!(name, GapName::Mirrors | GapName::Isolate);
         }
         record.evidence_ids.extend(
             related.map(|(source, span)| EvidenceId::new(cite(&mut self.evidence, source, span))),

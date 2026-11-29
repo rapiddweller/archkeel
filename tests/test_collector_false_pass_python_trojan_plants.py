@@ -19,7 +19,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
-from core_support import run
+from core_support import run, runtime_status
 from python_interface_plants import Plant, build
 from rust_repository import rule
 
@@ -67,7 +67,7 @@ def test_a_plant_that_imports_the_module_is_never_pass(
     monkeypatch.setattr(core_only, "locate_core", lambda: release_core)
     frame = run("validate", "--root", str(root))[1]["frame"]
 
-    assert not (imports and frame["rules"]["NO-LIB"][1] == "PASS"), (name, frame)
+    assert not (imports and runtime_status(frame, "NO-LIB") == "PASS"), (name, frame)
 
 
 DECLARED = list(importlib.import_module("python_trojan_declared_plants").cases.items())
@@ -78,7 +78,7 @@ def test_a_declared_import_that_the_secret_reaches_is_never_pass(
     tmp_path: Path, release_core: Path, name: str, case: tuple
 ) -> None:
     """A declaration on `import pickle` must not clear a rule while Python imports the secret."""
-    from test_cli_python_trojan_horse_name import imports_secret, rows
+    from test_cli_python_trojan_horse_name import imports_secret
     from test_cli_python_trojan_horse_name import run as run_declared
 
     files, declared = case
@@ -88,7 +88,10 @@ def test_a_declared_import_that_the_secret_reaches_is_never_pass(
     except subprocess.CalledProcessError:
         secret = False  # the plant fails in Python: a bogus control
 
-    assert not (secret and rows(result)["CLIENT-NO-SECRET"] == "PASS"), (name, result["frame"])
+    assert not (secret and runtime_status(result["frame"], "CLIENT-NO-SECRET") == "PASS"), (
+        name,
+        result["frame"],
+    )
     if name[0] in "YZBW":
         # B8 of the third review: the escape of the module value refuses the declaration.
         assert "trojan_horse_reach.invalid" in {gap["kind"] for gap in result["gaps"]}, name

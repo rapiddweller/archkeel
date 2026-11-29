@@ -18,7 +18,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
-from core_support import run
+from core_support import run, runtime_status
 from python_interface_plants import Plant, build
 
 from archkeel.cli import core_only
@@ -59,7 +59,7 @@ def _verdict(
     assert truth.returncode == 0, truth.stderr
     assert truth.stdout.strip() == expected, truth.stdout
     monkeypatch.setattr(core_only, "locate_core", lambda: release_core)
-    return run("validate", "--root", str(root))[1]["frame"]["rules"]["BOUNDARY"][1]
+    return runtime_status(run("validate", "--root", str(root))[1]["frame"], "BOUNDARY")
 
 
 STAY = {
@@ -168,7 +168,7 @@ def _dependency(
         if gap["reason"].startswith(("dynamic_import", "import_system_change"))
         for key in gap["evidence"]
     }
-    return frame["rules"]["NO-IMPORT"][1], gaps
+    return runtime_status(frame, "NO-IMPORT"), gaps
 
 
 def _code_args() -> str:

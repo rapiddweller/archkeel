@@ -21,7 +21,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from core_support import EMPTY_GRAPH, run
+from core_support import EMPTY_GRAPH, run, runtime_status
 from corpus_support import commit_tree
 
 from archkeel.cli import core_only
@@ -225,7 +225,7 @@ def _verdict(tmp_path: Path, name: str, binary: Path) -> tuple[int, dict[str, An
 
 def _requires(document: dict[str, Any]) -> str | None:
     row = document.get("frame", {}).get("rules", {}).get("REQUIRES")
-    return row[1] if row else None
+    return runtime_status(document["frame"], "REQUIRES") if row else None
 
 
 @pytest.mark.parametrize("name", HONEST)
@@ -240,8 +240,7 @@ def test_an_honest_project_gives_pass(tmp_path: Path, core_binary: Path, name: s
 def test_a_construct_that_reaches_a_forbidden_module_gives_no_pass(
     tmp_path: Path, core_binary: Path, name: str
 ) -> None:
-    # An incomplete scan makes the exit code 2 whatever a rule says, so the rule itself is read: a
-    # REQUIRES that passes beside an incomplete scan is a PASS for the edge a -> b (#988).
+    # A hold elsewhere cannot hide a missed dependency. Check the rule's own evidence or window.
     code, document = _verdict(tmp_path, name, core_binary)
 
     assert code in {1, 2}, f"{name}: PASS"

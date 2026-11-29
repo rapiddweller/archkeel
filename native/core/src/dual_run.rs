@@ -248,7 +248,8 @@ pub(crate) fn run(run: Run, clock: Option<&dyn Fn() -> Duration>) -> Result<Answ
         run.explorer && trust.gap.is_none(),
         run.entry_points,
     );
-    let settings = settings_of(trust.settings, &input, run.roots);
+    let settings = settings_of(trust.settings, &input, run.roots)
+        .with_door_rules(run.fixed_runtime_load.is_some());
     let locations = frame_parts::locations(engine.reply(), &input.path, &input.bytes, &settings);
     let (collection_gaps, measures) = frame_parts::collection_metadata(engine.reply());
     let contract_digest = archkeel_facts::identity::sha256_hex(&input.bytes);

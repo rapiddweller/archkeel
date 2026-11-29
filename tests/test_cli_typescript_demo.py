@@ -48,6 +48,7 @@ def test_checkout_keeps_http_types_out_of_the_domain(
         rule: ["forbidden_dependency", status],
         "CHECKOUT-HTTP-USES-DOMAIN": ["allowed_dependency", "DECLARATION"],
         "FIXED-RUNTIME-LOAD": ["fixed_runtime_load", "PASS"],
+        "WINDOWS-ACCEPTED": ["windows_accepted", "PASS"],
     }
     if plant:
         [detail] = frame["details"][rule]
