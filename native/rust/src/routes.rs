@@ -23,20 +23,39 @@ use crate::modules::{binds_nothing, Frame, Index, Outcome, MAX_HOPS};
 use crate::resolve::{classify, Found, Named};
 use crate::scan::{Reference, Via};
 
-/// The hops of a route, and whether the scan proves each step to its end.
+/// The hops of a route and where the walk stopped.
 pub(crate) struct Route {
     pub hops: Vec<String>,
-    pub complete: bool,
+    pub end: RouteEnd,
     /// This package can publish an item that a different package defines.
     pub external_package: Option<String>,
 }
 
+pub(crate) enum RouteEnd {
+    NoItem,
+    ReachedEnd,
+    BlockedAt(String),
+}
+
 impl Route {
-    /// No route: the import names no item, or names it where no hop can stand.
+    /// No route: the import names no single item.
     pub(crate) fn none() -> Self {
         Route {
             hops: Vec::new(),
-            complete: true,
+            end: RouteEnd::NoItem,
+            external_package: None,
+        }
+    }
+
+    pub(crate) fn walked(hops: Vec<String>, complete: bool, at: &str, name: &str) -> Self {
+        let end = if complete {
+            RouteEnd::ReachedEnd
+        } else {
+            RouteEnd::BlockedAt(format!("{at}.{name}"))
+        };
+        Self {
+            hops,
+            end,
             external_package: None,
         }
     }
@@ -68,12 +87,8 @@ fn type_route(index: &Index<'_>, at: &str, name: &str) -> Route {
 fn route_in(index: &Index<'_>, at: &str, name: &str, of_type: bool) -> Route {
     let mut hops = Vec::new();
     let (mut at, mut name) = (at.to_owned(), name.to_owned());
-    let stop = |hops: Vec<String>, complete: bool| Route {
-        hops,
-        complete,
-        external_package: None,
-    };
     loop {
+        let stop = |hops, complete| Route::walked(hops, complete, &at, &name);
         let Some(frame) = index.file_of(&at).and_then(|file| index.frame(file)) else {
             return stop(hops, false);
         };
@@ -116,9 +131,8 @@ fn route_in(index: &Index<'_>, at: &str, name: &str, of_type: bool) -> Route {
             Some(Next::Sysroot) => return stop(hops, true),
             Some(Next::External { package, registry }) => {
                 return Route {
-                    hops,
-                    complete: registry,
                     external_package: Some(package),
+                    ..stop(hops, registry)
                 }
             }
             None => return stop(hops, false),
@@ -260,11 +274,7 @@ impl Publications {
         let mut hops = vec![format!("{block}.{name}")];
         let frame = index.file_of(at).and_then(|file| index.frame(file));
         let Some(frame) = frame.filter(|frame| frame.module.module == at) else {
-            return Route {
-                hops,
-                complete: false,
-                external_package: None,
-            };
+            return Route::walked(hops, false, at, name);
         };
         let root = frame.root();
         let published = self
@@ -282,11 +292,7 @@ impl Publications {
         hops.push(definition);
         let mut seen = BTreeSet::new();
         hops.retain(|hop| seen.insert(hop.clone()));
-        Route {
-            hops,
-            complete: !published.partial,
-            external_package: None,
-        }
+        Route::walked(hops, !published.partial, root, name)
     }
 }
 
@@ -309,9 +315,9 @@ fn published(index: &Index<'_>, root: &str) -> Published {
         if scan.restricted_bindings.contains(name) || frame.lexical_at(&leaf.scope) != root {
             continue;
         }
-        let Route { hops, complete, .. } = type_route(index, root, name);
+        let Route { hops, end, .. } = type_route(index, root, name);
         match hops.last() {
-            Some(last) if complete => {
+            Some(last) if matches!(end, RouteEnd::ReachedEnd) => {
                 let entry = found.by_definition.entry(last.clone()).or_default();
                 entry.push(format!("{root}.{name}"));
             }
@@ -353,7 +359,7 @@ mod tests {
                     && data.target_module.as_str() == "ns.app.b"
             })
             .expect("expected method-call edge from a to b");
-        call_edge.route_complete != Some(false)
+        call_edge.route_complete == Some(true)
     }
 
     #[test]

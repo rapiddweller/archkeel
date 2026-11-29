@@ -5557,6 +5557,7 @@
         "native.archkeel_rust_collector.resolve:linked",
         "native.archkeel_rust_collector.routes:Publications",
         "native.archkeel_rust_collector.routes:Route",
+        "native.archkeel_rust_collector.routes:RouteEnd",
         "native.archkeel_rust_collector.routes:route",
         "native.archkeel_rust_collector.tree:Module",
         "native.archkeel_rust_collector.tree:Walked",

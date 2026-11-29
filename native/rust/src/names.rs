@@ -6,10 +6,11 @@
 //! whole module, the publication route of the item, and the name that a re-export publishes
 //! outside its crate. `module_edges.rs` and `edges.rs` write the records; this file names them.
 
+use archkeel_facts::vocab::RouteWithheld;
 use archkeel_facts::{ImportFact, Record};
 
 use crate::modules::{Edge, Index};
-use crate::routes::{route, Publications, Route};
+use crate::routes::{route, Publications, Route, RouteEnd};
 use crate::scan::{Reference, Via};
 
 /// What an import names (AD-604): the item, the type of a member, a glob (`*`) or a whole module
@@ -56,7 +57,7 @@ pub(crate) fn named(
         let route = if edge.lexical == edge.module {
             roots.member(index, &edge.module, at, ty)
         } else {
-            Route::none()
+            Route::walked(Vec::new(), false, at, ty)
         };
         return ImportName {
             symbol: Some(ty.clone()),
@@ -124,8 +125,16 @@ pub(crate) fn with_name(mut record: Record<ImportFact>, named: ImportName) -> Re
     let data = record.data.data_mut();
     data.symbol = named.symbol;
     data.symbols_known = true;
-    let Route { hops, complete, .. } = named.route;
-    data.route_complete = (!hops.is_empty() && !complete).then_some(false);
+    let Route { hops, end, .. } = named.route;
+    data.route_complete = match end {
+        RouteEnd::NoItem => None,
+        RouteEnd::ReachedEnd => Some(true),
+        RouteEnd::BlockedAt(at) => {
+            data.route_withheld = Some(RouteWithheld::UncertainHop);
+            data.route_withheld_at = Some(at);
+            Some(false)
+        }
+    };
     data.reexport_chain = (!hops.is_empty()).then_some(hops);
     record
 }

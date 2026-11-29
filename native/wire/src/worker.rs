@@ -7,12 +7,13 @@
 use archkeel_facts::envelope::{ProfileLimits, Reply, TypeReach};
 use archkeel_facts::ids::FactId;
 use archkeel_facts::request::Request;
+use archkeel_facts::vocab::RouteWithheld;
 use archkeel_facts::{GapFact, Record, Section};
 use flate2::read::ZlibDecoder;
 use flate2::write::ZlibEncoder;
 use flate2::Compression;
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::{self, BufRead, Read, Write};
 use std::process::ExitCode;
 
@@ -95,6 +96,8 @@ struct Packet {
     coverage_dispatch: Vec<u32>,
     coverage_name_free: Vec<u32>,
     inferred_receivers: BTreeSet<FactId>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    route_blockers: BTreeMap<FactId, (RouteWithheld, Option<String>)>,
     excluded_sources: Vec<String>,
     type_reach: Option<TypeReach>,
 }
@@ -161,18 +164,25 @@ impl Packet {
                 flag_slots(gaps.iter(), |g| g.data.data().no_name_route)?,
             )
         };
-        let inferred_receivers = reply
+        let mut inferred_receivers = BTreeSet::new();
+        let mut route_blockers = BTreeMap::new();
+        let imports = reply
             .facts
             .sections
             .iter()
             .filter_map(|section| match section {
                 Section::Imports(imports) => Some(imports),
                 _ => None,
-            })
-            .flatten()
-            .filter(|record| record.data.data().inferred_receiver)
-            .map(|record| record.id.clone())
-            .collect();
+            });
+        for record in imports.flatten() {
+            let data = record.data.data();
+            if data.inferred_receiver {
+                inferred_receivers.insert(record.id.clone());
+            }
+            if let Some(blocker) = data.withheld() {
+                route_blockers.insert(record.id.clone(), blocker);
+            }
+        }
         let excluded_sources = std::mem::take(&mut reply.facts.excluded_sources);
         let type_reach = reply.facts.type_reach.take();
         Ok(Self {
@@ -193,6 +203,7 @@ impl Packet {
             coverage_dispatch,
             coverage_name_free,
             inferred_receivers,
+            route_blockers,
             excluded_sources,
             type_reach,
         })
@@ -210,6 +221,7 @@ impl Packet {
             coverage_dispatch,
             coverage_name_free,
             mut inferred_receivers,
+            mut route_blockers,
             excluded_sources,
             type_reach,
         } = self;
@@ -217,10 +229,13 @@ impl Packet {
         for section in &mut reply.facts.sections {
             match section {
                 Section::Unknowns(gaps) => unknowns.extend(gaps.iter_mut()),
-                Section::Imports(imports) => imports
-                    .iter_mut()
-                    .filter(|record| inferred_receivers.remove(&record.id))
-                    .for_each(|record| record.data.data_mut().inferred_receiver = true),
+                Section::Imports(imports) => imports.iter_mut().for_each(|record| {
+                    let data = record.data.data_mut();
+                    data.inferred_receiver = inferred_receivers.remove(&record.id);
+                    (data.route_withheld, data.route_withheld_at) = route_blockers
+                        .remove(&record.id)
+                        .map_or((None, None), |(cause, at)| (Some(cause), at));
+                }),
                 _ => {}
             }
         }
@@ -239,6 +254,9 @@ impl Packet {
         }
         if !inferred_receivers.is_empty() {
             return Err("unbound worker receiver".into());
+        }
+        if !route_blockers.is_empty() {
+            return Err("unbound worker route blocker".into());
         }
         reply.facts.profile_limits = Some(limits);
         reply.facts.scope_premise = Some(premise);

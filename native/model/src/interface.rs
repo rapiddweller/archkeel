@@ -10,7 +10,7 @@ use std::collections::HashSet;
 use archkeel_contract::{Component, InterfaceBoundary, Rule};
 use archkeel_facts::envelope::LimitSupport;
 
-use crate::causes::{HeldImport, InterfaceGap, InterfaceHold};
+use crate::causes::{InterfaceGap, InterfaceHold};
 use crate::direction::{Crossing, Judged};
 use crate::imports::Import;
 use crate::model::Model;
@@ -158,14 +158,9 @@ pub(crate) fn receipt(model: &Model, rule: &InterfaceBoundary) -> Result<(), Rea
             undecided.push((gap, publication.import, Some(publication.name)));
         }
     }
-    let listed = undecided.iter().map(|(gap, import, name)| HeldImport {
-        gap: *gap,
-        source: import.source_module().to_owned(),
-        target: import.target_module().to_owned(),
-        name: name.map(str::to_owned),
-        cause: import.route_withheld().cloned(),
-        evidence: import.evidence().to_vec(),
-    });
+    let listed = undecided
+        .iter()
+        .map(|(gap, import, name)| crate::direction::held_import(import, *gap, *name));
     if let Some(hold) = InterfaceHold::of(listed) {
         return Err(Reason::Interface(hold));
     }
@@ -370,12 +365,5 @@ pub(crate) fn opaque_surface(import: &Import) -> Option<&(RouteWithheld, Option<
     match withheld.0 {
         AmbiguousReexport | UncertainHop | TypeCheckingReexport => None,
         _ => Some(withheld),
-    }
-}
-
-impl Import {
-    /// Why the collector withholds the route of this import, when it states a cause (#2086).
-    pub fn route_withheld(&self) -> Option<&(RouteWithheld, Option<String>)> {
-        self.published.withheld.as_ref()
     }
 }

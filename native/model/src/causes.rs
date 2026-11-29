@@ -61,6 +61,8 @@ pub enum Cause {
     /// A call that can create a class at run time leaves the placement of that class unproven
     /// (#1713): the site, as `path:line (callee)`.
     ClassSite(String),
+    /// The missing hop of an item route that the rule needs.
+    ItemRoute(Box<HeldImport>),
 }
 
 /// The module pairs that hold a rule: the first ones as `a -> b`, the number of distinct pairs and
@@ -245,6 +247,7 @@ impl fmt::Display for Cause {
             Cause::Undecided(count) => {
                 write!(formatter, "the rule left {count} imports undecided")
             }
+            Cause::ItemRoute(held) => formatter.write_str(&held.line()),
             Cause::Receipt(why) => {
                 write!(formatter, "the receipt of the rule is not complete: {why}")
             }

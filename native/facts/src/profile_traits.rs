@@ -62,6 +62,8 @@ pub struct AnalysisCapabilities {
     pub type_shapes: bool,
     /// Whether a use through a module binding gets a separate row.
     pub namespace_uses: bool,
+    /// Whether an item route must state its end explicitly.
+    pub explicit_item_route_end: bool,
     /// The policy for an allowed pair gap.
     pub pair_gap_drop: PairGapDrop,
     /// How the model reads the target marks of import records.
@@ -83,6 +85,7 @@ impl crate::envelope::Facts {
             symbol_sites: profile.symbol_sites(),
             type_shapes: profile.type_shapes(),
             namespace_uses: profile.namespace_uses_recorded(),
+            explicit_item_route_end: profile == Profile::Rust,
             pair_gap_drop: profile.pair_gap_drop(),
             target_marks: profile.target_marks(),
         }
