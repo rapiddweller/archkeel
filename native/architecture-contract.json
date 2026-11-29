@@ -1158,6 +1158,7 @@
             "native.archkeel_model.boundary_facts",
             "native.archkeel_model.condensation",
             "native.archkeel_model.constructs",
+            "native.archkeel_model.door_reach",
             "native.archkeel_model.graph",
             "native.archkeel_model.imports",
             "native.archkeel_model.modules",

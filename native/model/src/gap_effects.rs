@@ -83,6 +83,12 @@ pub(crate) fn held(model: &Model, rule: &Rule) -> Option<Scoped> {
 pub(crate) fn assumed<'m>(model: &'m Model, rule: &Rule) -> Vec<&'m Applied> {
     let reads = |module: Option<&str>| reads(model, rule, module);
     let applied = model.graph().trojan_horses().applied().iter();
+    // The identity of `typing.Any` rests on every declared site, wherever it is (AD-1640).
+    if matches!(rule, Rule::ForbiddenConstruct(rule)
+        if rule.constructs().iter().any(|c| crate::limits::word(c) == "any_annotation"))
+    {
+        return applied.collect();
+    }
     applied
         .filter(|trojan_horse| !met(&trojan_horse.stated, &reads).is_empty())
         .collect()
