@@ -1060,3 +1060,5 @@ forms below stay held. None of them ships as PASS.
 - [AD-1770](architecture/decisions/ad-1770-proven-fixed-runtime-loads-fail-every-contract-scan.md)
   supersedes #2235. The core qualifies the built-in rule in the part report and
   reports a proven dot-only relative target. The rule has no declaration.
+- `FIXED-RUNTIME-LOAD` gives a false PASS for `import importlib; items = [importlib]; items[0].import_module('app')`; tracked in [#2309](https://github.com/rapiddweller/archkeel/issues/2309).
+- `FIXED-RUNTIME-LOAD` gives a false FAIL for `import importlib; key = 'import_module'; setattr(importlib, key, lambda name: 17); importlib.import_module('app')`; tracked in [#2309](https://github.com/rapiddweller/archkeel/issues/2309).
