@@ -41,6 +41,48 @@ pub struct Reach<'f> {
     pub(crate) callees: Callees,
 }
 
+fn owners(
+    facts: &Facts,
+    known: &BTreeSet<String>,
+    binary_owner: impl Fn(&str, &str, &str) -> Option<String>,
+) -> BTreeMap<String, String> {
+    let namespace = known
+        .iter()
+        .next()
+        .and_then(|name| name.split('.').next())
+        .unwrap_or_default();
+    let paths = facts
+        .mods
+        .keys()
+        .chain(facts.impls.iter().map(|i| &i.module))
+        .chain(facts.fns.values().map(|(module, _)| module))
+        .chain(facts.selected.iter().flat_map(|s| [&s.from, &s.to]));
+    let mut owner = BTreeMap::new();
+    for path in paths {
+        if let Some((root, module)) = path.split_once('\0') {
+            // Unmatched binary identities never fall back to the same-named library.
+            let file = facts
+                .binary_files
+                .get(path)
+                .and_then(|files| (files.len() == 1).then(|| files.first()).flatten());
+            let name = file.and_then(|file| binary_owner(root, module, file));
+            owner.insert(path.clone(), name.unwrap_or_else(|| path.clone()));
+            continue;
+        }
+        let full = format!("{namespace}.{}", path.replace("::", "."));
+        let mut name = full.as_str();
+        while !known.contains(name) {
+            let Some((parent, _)) = name.rsplit_once('.') else {
+                name = &full;
+                break;
+            };
+            name = parent;
+        }
+        owner.insert(path.clone(), name.to_owned());
+    }
+    owner
+}
+
 impl<'f> Reach<'f> {
     /// Fold the instances of the generic functions, the coercions and the impls of one configuration.
     pub fn new(
@@ -48,41 +90,7 @@ impl<'f> Reach<'f> {
         known: &BTreeSet<String>,
         binary_owner: impl Fn(&str, &str, &str) -> Option<String>,
     ) -> Reach<'f> {
-        // Each scan module is `<namespace>.<crate>.<module>`; the facts name `<crate>::<module>`.
-        let namespace = known
-            .iter()
-            .next()
-            .and_then(|name| name.split('.').next())
-            .unwrap_or_default();
-        let mut owner = BTreeMap::new();
-        let paths = facts
-            .mods
-            .keys()
-            .chain(facts.impls.iter().map(|i| &i.module))
-            .chain(facts.fns.values().map(|(module, _)| module))
-            .chain(facts.selected.iter().flat_map(|s| [&s.from, &s.to]));
-        for path in paths {
-            if let Some((root, module)) = path.split_once('\0') {
-                // Unmatched binary identities never fall back to the same-named library.
-                let binding = facts
-                    .binary_files
-                    .get(path)
-                    .and_then(|files| (files.len() == 1).then(|| files.first()).flatten());
-                let name = binding.and_then(|file| binary_owner(root, module, file));
-                owner.insert(path.clone(), name.unwrap_or_else(|| path.clone()));
-                continue;
-            }
-            let mut name = format!("{namespace}.{}", path.replace("::", "."));
-            while !known.contains(&name) && name.contains('.') {
-                name.truncate(name.rfind('.').unwrap_or(0));
-            }
-            let kept = if known.contains(&name) {
-                name
-            } else {
-                format!("{namespace}.{}", path.replace("::", "."))
-            };
-            owner.insert(path.clone(), kept);
-        }
+        let owner = owners(facts, known, binary_owner);
         let anywhere = facts
             .mods
             .values()

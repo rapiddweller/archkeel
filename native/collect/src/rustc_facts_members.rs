@@ -39,6 +39,12 @@ pub(crate) enum TargetRole {
 }
 
 impl TargetRole {
+    fn observe(&mut self, role: Self) {
+        if *self != role {
+            *self = Self::Ambiguous;
+        }
+    }
+
     fn word(self) -> &'static str {
         match self {
             Self::Binary => "bin",
@@ -121,11 +127,7 @@ pub(crate) fn members(metadata: &[u8], scan_root: &Path) -> Result<Members, Unav
                 .entry(real_dir.clone())
                 .or_default()
                 .entry(src.to_string_lossy().replace('\\', "/"))
-                .and_modify(|known| {
-                    if *known != role {
-                        *known = TargetRole::Ambiguous;
-                    }
-                })
+                .and_modify(|known| known.observe(role))
                 .or_insert(role);
         }
         let features = package.get("features").and_then(Value::as_object);
