@@ -36,11 +36,12 @@ impl<'f> Filter<'f> {
     pub fn new(
         facts: &'f [Facts],
         ordinary: &BTreeSet<String>,
+        exclude_tests: bool,
         binary_owner: impl Fn(&str, &str, Option<&str>) -> Result<String, Vec<String>>,
     ) -> Filter<'f> {
         let models: Vec<Reach<'f>> = facts
             .iter()
-            .map(|f| Reach::new(f, ordinary, &binary_owner))
+            .map(|f| Reach::new(f, ordinary, exclude_tests, &binary_owner))
             .collect();
         let reaches = RefCell::new(models.iter().map(|_| BTreeMap::new()).collect());
         let matched = models.iter().map(Reach::matched).sum();
