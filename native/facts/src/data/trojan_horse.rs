@@ -99,6 +99,10 @@ pub struct TrojanHorseSite {
     /// module level has none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scope: Option<String>,
+    /// A short hash of the statement that holds the site, whitespace- and comment-insensitive
+    /// (AD-1480). A contract that states it applies only while the code of the site is the same.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub statement: Option<String>,
     /// The name that an import statement binds to the trojan horse in its module, when the site is such
     /// a statement. Another module can import that name, so the model checks that none does.
     #[serde(default, skip_serializing_if = "Option::is_none")]

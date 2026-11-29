@@ -7,6 +7,10 @@
 //! or by name, and the prefixes that it may load or change. A declaration that matches its sites
 //! with a valid reach is applied; each other one is a problem and applies nothing. It reads
 //! collector metadata, not source code.
+//!
+//! AD-1480: a declaration with a `scope` is anchored by module, name or form, and scope; its `line`
+//! is a hint. An edit above the site moves the line and the declaration still applies. Without a
+//! `scope` the line must equal the line of the site, as before.
 
 use std::collections::{BTreeMap, HashMap};
 
@@ -18,6 +22,7 @@ use archkeel_facts::ids::ModuleName;
 use archkeel_facts::vocab::SiteNamespace;
 
 use crate::coverage::data_of;
+use crate::door_match::{near, sites_of, trojan_horse, TrojanHorse};
 use crate::gap_class::EffectGap;
 use crate::imports::{Import, Published, Resolved};
 use crate::ownership::in_scope;
@@ -80,14 +85,18 @@ impl Applied {
 /// Why one declaration is not applied.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum TrojanHorseProblem {
-    /// No trojan horse of the reply has this site: it moved, changed its form or is gone.
-    Unmatched,
+    /// No trojan horse of the reply has this site: it moved to another scope, changed its form or
+    /// is gone. The text lists the sites of the module with this name or form (may be empty).
+    Unmatched(String),
     /// More than one trojan horse has this site: their number.
     Ambiguous(usize),
     /// The site has more than one declaration: the ids of the others.
     Repeated(Vec<String>),
     /// The word names no form of a trojan horse.
     Form,
+    /// The record names a `scope` and no `statement`: a name in a scope does not show that the code
+    /// of the site is the code that was reviewed (AD-1480).
+    ScopeWithoutStatement,
     /// A `changes` prefix holds no module of the scan.
     ChangesOutside(String),
     /// A `loads` prefix lies in a top package of the scan and holds no module of it.
@@ -110,10 +119,11 @@ impl TrojanHorseProblem {
     /// The stable code of the problem, for its row.
     pub fn code(&self) -> &'static str {
         match self {
-            TrojanHorseProblem::Unmatched => "trojan_horse_reach.unmatched",
+            TrojanHorseProblem::Unmatched(_) => "trojan_horse_reach.unmatched",
             TrojanHorseProblem::Ambiguous(_) => "trojan_horse_reach.ambiguous",
             TrojanHorseProblem::Repeated(_) => "trojan_horse_reach.repeated",
             TrojanHorseProblem::Form
+            | TrojanHorseProblem::ScopeWithoutStatement
             | TrojanHorseProblem::ChangesOutside(_)
             | TrojanHorseProblem::LoadsNothing(_)
             | TrojanHorseProblem::Exported(_)
@@ -127,17 +137,26 @@ impl TrojanHorseProblem {
     /// What the problem is, for a reader.
     pub fn text(&self) -> String {
         match self {
-            TrojanHorseProblem::Unmatched => "matches no trojan horse of the scan: no site of the module has this name, line \
-                 and scope. A name is the text that the collector prints for the site \
-                 (`importlib.util`, `pickle.loads`), not the name that an import binds (`iu`); the \
-                 site can also have moved or be gone; the declaration is not applied"
-                .to_owned(),
-            TrojanHorseProblem::Ambiguous(n) => format!("matches {n} trojan horses; name the site by its line; the declaration is not applied"),
+            TrojanHorseProblem::Unmatched(near) => {
+                let base = "matches no trojan horse of the scan: no site of the module has this name \
+                     and scope (a `line` is only a hint when the declaration has a `scope`). A name \
+                     is the text that the collector prints for the site (`importlib.util`, \
+                     `pickle.loads`), not the name that an import binds (`iu`); the site can also \
+                     have moved to another function or class, or be gone; the declaration is not \
+                     applied";
+                if near.is_empty() {
+                    base.to_owned()
+                } else {
+                    format!("{base}. The module has: {near}")
+                }
+            }
+            TrojanHorseProblem::Ambiguous(n) => format!("matches {n} trojan horses; name the site by its scope and its line, or state `count`; the declaration is not applied"),
             TrojanHorseProblem::Repeated(o) => format!("names a trojan horse that {} also name; the declarations of the trojan horse are not applied", o.join(", ")),
             TrojanHorseProblem::Form => format!(
                 "names no form of a trojan horse; the forms are {}; the declaration is not applied",
                 TrojanHorseForm::ALL.map(TrojanHorseForm::word).join(", ")
             ),
+            TrojanHorseProblem::ScopeWithoutStatement => "names a `scope` and no `statement`: a name in a scope does not show that the code of the site is the code that was reviewed. Add the `statement` hash that the collector prints for the site (an unmatched record lists it), or drop the `scope` and name the site by its `line`; the declaration is not applied".to_owned(),
             TrojanHorseProblem::ChangesOutside(prefix) => format!(
                 "changes {prefix}, which holds no module of the scan; a change outside the \
                  scan can change any import; the declaration is not applied"
@@ -245,19 +264,25 @@ fn user_code_refusal(
     }
 }
 
-/// One trojan horse of the reply.
-struct TrojanHorse<'f> {
-    gap: &'f str,
-    module: &'f str,
-    form: Option<TrojanHorseForm>,
-    name: Option<&'f str>,
-    line: u32,
-    scope: Option<&'f str>,
-    exposed: &'f [String],
-    effect: &'f GapEffect,
-    evidence: Vec<String>,
-    binding: Option<&'f str>,
-    namespace: Option<SiteNamespace>,
+/// The number of gaps that name a trojan horse site.
+fn site_count(horses: &[TrojanHorse<'_>]) -> usize {
+    let gaps: std::collections::BTreeSet<&str> = horses.iter().map(|horse| horse.gap).collect();
+    gaps.len()
+}
+
+/// The form that a declaration names (none when it names its site by `name`), or why the record
+/// is refused before it is matched: a scope without a statement hash (AD-1480), or a word that
+/// names no form.
+fn site_form(declaration: &Declaration) -> Result<Option<TrojanHorseForm>, TrojanHorseProblem> {
+    if declaration.scope().is_some() && declaration.statement().is_none() {
+        return Err(TrojanHorseProblem::ScopeWithoutStatement);
+    }
+    if String::is_empty(declaration.trojan_horse()) {
+        return Ok(None);
+    }
+    TrojanHorseForm::of_word(declaration.trojan_horse())
+        .map(Some)
+        .ok_or(TrojanHorseProblem::Form)
 }
 
 /// Match the declarations to the trojan horses of `facts`.
@@ -273,11 +298,7 @@ pub(crate) fn matched(
         .filter_map(trojan_horse)
         .collect();
     let mut found = TrojanHorses {
-        sites: trojan_horses
-            .iter()
-            .map(|horse| horse.gap)
-            .collect::<std::collections::BTreeSet<_>>()
-            .len(),
+        sites: site_count(&trojan_horses),
         ..TrojanHorses::default()
     };
     let mut by_gap: BTreeMap<&str, Vec<usize>> = BTreeMap::new();
@@ -287,31 +308,30 @@ pub(crate) fn matched(
             let id = declaration.id().as_text().to_owned();
             found.problems.push((index, id, problem))
         };
-        let sites: Vec<&TrojanHorse<'_>> = if String::is_empty(declaration.trojan_horse()) {
-            trojan_horses
-                .iter()
-                .filter(|horse| named(horse, declaration))
-                .collect()
-        } else {
-            let Some(form) = TrojanHorseForm::of_word(declaration.trojan_horse()) else {
-                problem(&mut found, TrojanHorseProblem::Form);
+        let form = match site_form(declaration) {
+            Ok(form) => form,
+            Err(refusal) => {
+                problem(&mut found, refusal);
                 continue;
-            };
-            trojan_horses
-                .iter()
-                .filter(|horse| at(horse, declaration, form))
-                .collect()
+            }
         };
         let count = (*declaration.site_count()).map_or(1, |n| usize::try_from(n).unwrap_or(0));
+        let sites = sites_of(&trojan_horses, declaration, form, count);
         match sites.as_slice() {
-            [] => problem(&mut found, TrojanHorseProblem::Unmatched),
+            [] => problem(
+                &mut found,
+                TrojanHorseProblem::Unmatched(near(&trojan_horses, declaration, form)),
+            ),
             many if many.len() == count => {
                 for horse in many {
                     by_gap.entry(horse.gap).or_default().push(index);
                     matches.push((index, horse));
                 }
             }
-            many if many.len() < count => problem(&mut found, TrojanHorseProblem::Unmatched),
+            many if many.len() < count => problem(
+                &mut found,
+                TrojanHorseProblem::Unmatched(near(&trojan_horses, declaration, form)),
+            ),
             many => problem(&mut found, TrojanHorseProblem::Ambiguous(many.len())),
         }
     }
@@ -372,56 +392,6 @@ pub(crate) fn matched(
     found.imports.sort_by(|a, b| a.id.cmp(&b.id));
     found.imports.dedup_by(|a, b| a.id == b.id);
     found
-}
-
-/// The trojan horse of a gap, when the collector marks one and names its module and its effect.
-fn trojan_horse(gap: &archkeel_facts::Record<archkeel_facts::GapFact>) -> Option<TrojanHorse<'_>> {
-    let data = data_of(&gap.data);
-    let site = data.trojan_horse.as_ref()?;
-    Some(TrojanHorse {
-        gap: gap.id.as_str(),
-        module: data.module.as_ref()?.as_str(),
-        form: site.form,
-        name: Option::as_deref(&site.site_name),
-        exposed: &site.exposed_to,
-        line: site.line,
-        scope: (!site.line_only).then(|| site.scope.as_deref().unwrap_or("")),
-        effect: data.effect.as_ref()?,
-        evidence: gap
-            .evidence_ids
-            .iter()
-            .map(|id| id.as_str().to_owned())
-            .collect(),
-        binding: site.binding.as_deref(),
-        namespace: data.namespace,
-    })
-}
-
-/// True when the declaration names this trojan horse by form, line and scope.
-fn at(horse: &TrojanHorse<'_>, declaration: &Declaration, form: TrojanHorseForm) -> bool {
-    horse.module == declaration.module().as_text()
-        && horse.form == Some(form)
-        && declaration
-            .line()
-            .is_none_or(|line| u64::from(horse.line) == line)
-        && declaration
-            .scope()
-            .as_deref()
-            .is_none_or(|scope| horse.scope == Some(scope))
-}
-
-/// True when the declaration names this trojan horse by name, line and scope (AD-1052).
-fn named(horse: &TrojanHorse<'_>, declaration: &Declaration) -> bool {
-    let name: &Option<String> = declaration.site_name();
-    horse.module == declaration.module().as_text()
-        && horse.name == Option::as_deref(name)
-        && declaration
-            .line()
-            .is_none_or(|line| u64::from(horse.line) == line)
-        && declaration
-            .scope()
-            .as_deref()
-            .is_none_or(|scope| horse.scope == Some(scope))
 }
 
 /// The applied declaration and its declared imports, or the problem of its reach.
