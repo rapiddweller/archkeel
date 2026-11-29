@@ -19,6 +19,7 @@ use binders::Binders;
 use excluded::Excluded;
 use parse_files::parse_unshadowed;
 use std::collections::HashSet;
+mod any_proof;
 pub(crate) mod binders;
 pub(crate) mod bound;
 pub(crate) mod bound_kind;
@@ -194,11 +195,13 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
         .map(String::as_str)
         .collect();
     let read = parsed.gaps.is_empty() && found.is_empty();
+    let any_unproven =
+        any_proof::unproven((modules, &binders), (&imports, &stdlib), &writes, comments);
     let constructs = constructs::collect(
         (modules, &binders, &imports),
         (&sole_binders, &ambiguous),
         (&writes, hazards.is_empty(), read),
-        &stdlib,
+        (&stdlib, &any_unproven),
         &mut evidence,
     );
     let unread_all = binders::unread_all(modules, &binders);
@@ -320,10 +323,6 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
             })
             .collect(),
     );
-    let any_annotation_under_premise = constructs.protocol_if_declared
-        && coverage.full_scope
-        && opaque_surface.is_empty()
-        && typing_count::any_complete((modules, &binders), &writes, comments);
     let source_call_candidates = if prepared.navigation && !uncertain && unambiguous_layout {
         call_navigation::collect(
             modules,
@@ -362,7 +361,7 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
             .filter(|input| selected.contains(input.path.as_str()))
             .collect(),
         standard: archkeel_facts::standard::StandardFacts {
-            any_annotation_under_premise,
+            any_annotation_under_premise: false,
             protocol_unchanged: constructs.protocol_unchanged,
             protocol_members: symbols.protocol_members,
             ..standard::facts(

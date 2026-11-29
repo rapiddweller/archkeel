@@ -15,7 +15,8 @@ use crate::survey::targets::tests::surveyed;
 
 /// The constructs whose support depends on the code: the run states them `supported` and each
 /// module with a hiding form carries a gap (#1537), except `string_literal_compare`.
-const PER_MODULE: [Construct; 12] = [
+const PER_MODULE: [Construct; 13] = [
+    Construct::AnyAnnotation,
     Construct::BroadExcept,
     Construct::DunderDict,
     Construct::Vars,
@@ -34,7 +35,6 @@ const PER_MODULE: [Construct; 12] = [
 fn downgrade_and_meet_keep_the_worse_support_of_each_construct() {
     let start = Support::start();
     assert_eq!(start.of(Construct::Assert), Seen::Supported);
-    assert_eq!(start.of(Construct::AnyAnnotation), Seen::Partial);
     for construct in PER_MODULE
         .into_iter()
         .chain([Construct::StringLiteralCompare])
@@ -136,7 +136,10 @@ fn hidden(source: &str) -> BTreeSet<&'static str> {
             .iter()
             .find(|c| c.word() == data.construct)
             .unwrap();
-        words.insert(known.word());
+        // `any_annotation` has its own tests: an annotation that no rule proves hides it.
+        if *known != Construct::AnyAnnotation {
+            words.insert(known.word());
+        }
     }
     words
 }
@@ -317,7 +320,7 @@ fn a_text_that_runs_hides_each_construct_that_it_can_hold() {
     for source in ["value = eval(text)\n", "exec(text)\n", "g = compile\n"] {
         let found = hidden(source);
         for construct in Construct::PER_MODULE {
-            if construct != Construct::TypeIgnore {
+            if !matches!(construct, Construct::TypeIgnore | Construct::AnyAnnotation) {
                 assert!(
                     found.contains(construct.word()),
                     "{construct:?}: {source}: {found:?}"
@@ -412,4 +415,112 @@ fn a_callable_that_a_module_hands_to_its_importers_hides_its_site_there() {
         ("src/app/page.py", "value = 1\n"),
     ];
     assert!(hidden_in(&alone, "app.page").is_empty());
+}
+
+/// The modules that the `any_annotation` records of a survey of `files` name.
+fn any_hidden_in(files: &[(&str, &str)]) -> BTreeSet<String> {
+    let found = surveyed(files);
+    let mut modules = BTreeSet::new();
+    for record in &found.constructs {
+        if let ConstructFact::UnseenForm(data) = &record.data {
+            if data.construct == "any_annotation" {
+                modules.insert(data.owner.clone());
+            }
+        }
+    }
+    modules
+}
+
+#[test]
+fn any_annotation_is_decided_for_each_module_and_a_clean_module_is_proven() {
+    let init = ("src/app/__init__.py", "");
+    let files = |page: &'static str| {
+        vec![
+            init,
+            (
+                "src/app/clean.py",
+                "def f(a: int, b: list[str]) -> None:\n    return None\n",
+            ),
+            ("src/app/page.py", page),
+        ]
+    };
+    // A module whose annotations hold a subscript of a package class is not proven: that class can
+    // define `__class_getitem__`. Its neighbour is judged alone.
+    let found = any_hidden_in(&files("from other import Thing\nx: Thing[int] = None\n"));
+    assert_eq!(found, BTreeSet::from(["app.page".to_owned()]));
+    for proven in [
+        "x: int = 1\n",
+        "from other import Thing\nx: Thing = None\n",
+        "import os.path\nfrom pathlib import Path\nx: Path | None = None\n",
+        "from typing import Optional\nx: Optional[list[str]] = None\n",
+        "from typing import Literal\nx: Literal['a', 'b'] = 'a'\n",
+        "class Local: ...\nx: 'Local | None' = None\n",
+        "from typing import TypeVar\nT = TypeVar('T')\ndef f(a: T) -> T:\n    return a\n",
+    ] {
+        assert!(any_hidden_in(&files(proven)).is_empty(), "{proven}");
+    }
+    // The run states `any_annotation` supported: a module holds it, not the run.
+    assert_eq!(
+        surveyed(&files("from other import Thing\nx: Thing[int] = None\n"))
+            .support
+            .of(Construct::AnyAnnotation),
+        Seen::Supported
+    );
+}
+
+#[test]
+fn a_name_that_leads_to_any_or_that_the_proof_cannot_read_is_unproven() {
+    let init = ("src/app/__init__.py", "");
+    let helper = (
+        "src/app/helper.py",
+        "from typing import Any as Alias\nBox = Alias\n",
+    );
+    for page in [
+        "from app.helper import Alias\nx: Alias = None\n",
+        "from app.helper import Box\nx: Box = None\n",
+        "Box = int\nBox = str\nx: Box = None\n",
+        "def make(): ...\nx: make() = None\n",
+        "x: 'not a ( type' = None\n",
+        "from typing import *\nx: Foo = None\n",
+    ] {
+        let found = any_hidden_in(&[init, helper, ("src/app/page.py", page)]);
+        assert!(found.contains("app.page"), "{page}: {found:?}");
+    }
+}
+
+#[test]
+fn an_aliased_any_is_a_found_use_and_a_module_with_a_star_import_is_unproven() {
+    let init = ("src/app/__init__.py", "");
+    for source in [
+        "from typing import Any as A\nx: A = None\n",
+        "from typing import Any\nx: Any = None\n",
+    ] {
+        let found = surveyed(&[init, ("src/app/page.py", source)]);
+        let signals = found
+            .signals
+            .iter()
+            .filter(|record| record.kind().construct() == Some("any_annotation"));
+        assert_eq!(signals.count(), 1, "{source}");
+    }
+    // A second binder of the alias is no proof: the name can be another object.
+    let found = surveyed(&[
+        init,
+        (
+            "src/app/page.py",
+            "from typing import Any as A\nA = int\nx: A = None\n",
+        ),
+    ]);
+    assert_eq!(
+        found
+            .signals
+            .iter()
+            .filter(|record| record.kind().construct() == Some("any_annotation"))
+            .count(),
+        0
+    );
+    assert!(any_hidden_in(&[
+        init,
+        ("src/app/page.py", "from os.path import *\nx: Foo = 1\n")
+    ])
+    .contains("app.page"));
 }

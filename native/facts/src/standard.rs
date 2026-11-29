@@ -23,7 +23,7 @@ pub type ProtocolMembers = Vec<(String, String, TypeShape, String)>;
 pub struct StandardFacts {
     /// True when the linked placeholder survey needs an unchanged standard library.
     pub placeholder_under_premise: bool,
-    /// True when the linked Any inventory needs an unchanged standard library.
+    /// Unused since AD-1650: the survey decides `any_annotation` for each module.
     pub any_annotation_under_premise: bool,
     /// The repository leaves the standard Protocol constructor unchanged.
     pub protocol_unchanged: bool,

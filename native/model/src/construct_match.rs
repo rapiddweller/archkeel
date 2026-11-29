@@ -82,6 +82,13 @@ pub(crate) fn receipt<'a>(
         let signal = archkeel_facts::vocab::Signal::ALL
             .iter()
             .any(|s| s.construct() == Some(String::as_str(&name)));
+        // AD-1650: `typing.Any` can be replaced by a site that no declared reach bounds.
+        if name == "any_annotation" && !model.graph().trojan_horses().change_nothing() {
+            return Err(Cause::Receipt(
+                "typing.Any can be replaced by a trojan horse site that no declared reach bounds",
+            )
+            .into());
+        }
         let measured = if signal {
             inventory.signals_measured
         } else {
@@ -101,11 +108,6 @@ pub(crate) fn receipt<'a>(
         ) {
             let conditional = match name.as_str() {
                 "placeholder_body" => inventory.placeholder_under_premise,
-                // AD-1640: the survey takes each trojan horse site as bounded; the contract must do it.
-                "any_annotation" => {
-                    inventory.any_annotation_under_premise
-                        && model.graph().trojan_horses().change_nothing()
-                }
                 _ => false,
             };
             if !conditional {

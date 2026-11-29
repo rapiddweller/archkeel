@@ -30,16 +30,20 @@ pub(super) fn collect(
     (modules, binders, imports): (&[Module], &[Binders], &[Record<ImportFact>]),
     sets: (&HashSet<String>, &HashSet<String>),
     (writes, hazard_free, all_inputs_read): (&ClassWrites, bool, bool),
-    stdlib: &HashSet<&str>,
+    (stdlib, any_unproven): (&HashSet<&str>, &HashSet<String>),
     evidence: &mut EvidenceMap,
 ) -> Findings {
     // AD-880, AD-1640: no write replaces `typing`. A site that changes the import system or runs a
     // trojan horse is no part of this fact: the model reads `any_annotation` as supported only when
     // each such site has a declared reach that changes nothing, and a site without one holds the rule.
     let typing_unchanged = writes.typing_unchanged();
-    let protocol_if_declared =
-        all_inputs_read && declarations::standard_protocol(modules, imports, stdlib, writes);
-    let protocol_unchanged = hazard_free && protocol_if_declared;
+    // AD-1650: `any_annotation` is decided for each module when `typing` and the class forms that
+    // the inventory admits are unchanged and every input is read. Else no module is proven.
+    let any_decided =
+        all_inputs_read && writes.typing_unchanged() && writes.annotation_classes_unchanged();
+    let protocol_unchanged = hazard_free
+        && all_inputs_read
+        && declarations::standard_protocol(modules, imports, stdlib, writes);
     let mut records = Vec::new();
     let mut signals = Vec::new();
     let mut support = Support::start();
@@ -51,7 +55,8 @@ pub(super) fn collect(
             .map_or(&[][..], Vec::as_slice);
         let decisions =
             declarations::decisions(module, binders, source_imports, sets, protocol_unchanged);
-        let mut found = one(module, binders, typing_unchanged, evidence);
+        let any_hidden = any_unproven.contains(&module.name);
+        let mut found = one(module, binders, (typing_unchanged, any_hidden), evidence);
         let (placeholders, coverage) = placeholder::collect(module, evidence, &decisions);
         found.records.extend(placeholders);
         found.support.observe_placeholder(coverage);
@@ -62,6 +67,9 @@ pub(super) fn collect(
     }
     records.extend(through_imports(own, imports));
     support.settle();
+    if !any_decided {
+        support.downgrade(Construct::AnyAnnotation);
+    }
     if !all_inputs_read {
         support.downgrade(Construct::Placeholder);
     }
@@ -70,7 +78,6 @@ pub(super) fn collect(
         signals,
         support,
         protocol_unchanged,
-        protocol_if_declared,
         exports: BTreeMap::new(),
     }
 }
@@ -184,8 +191,6 @@ pub(super) struct Findings {
     pub signals: Vec<Record<SignalFact>>,
     pub support: Support,
     pub protocol_unchanged: bool,
-    /// The same, with each trojan horse site taken as bounded by a declaration (AD-1640).
-    pub protocol_if_declared: bool,
     /// The names that the module binds to a construct callable, for its importers: `c` in
     /// `from typing import cast as c`, `get` in `get = getattr`.
     pub exports: BTreeMap<String, BTreeSet<Construct>>,
@@ -194,7 +199,7 @@ pub(super) struct Findings {
 fn one(
     module: &Module,
     binders: &Binders,
-    typing_unchanged: bool,
+    (typing_unchanged, any_hidden): (bool, bool),
     evidence: &mut EvidenceMap,
 ) -> Findings {
     let unique = binders.unique();
@@ -265,6 +270,15 @@ fn one(
     };
     walk.hide_by_import();
     walk.visit_body(&module.tree.body);
+    if any_hidden {
+        // The annotations of this module hold a type that no rule proves is not `Any` (AD-1650).
+        let at = module
+            .tree
+            .body
+            .first()
+            .map_or_else(|| TextRange::empty(0.into()), Ranged::range);
+        walk.hide(Construct::AnyAnnotation, &at);
+    }
     if !walk.comments.complete() {
         // A module of comments only has no statement: the comment range stands for the module.
         let at = module
@@ -281,7 +295,6 @@ fn one(
         exports,
         support: walk.support,
         protocol_unchanged: false,
-        protocol_if_declared: false,
     }
 }
 
@@ -851,7 +864,7 @@ impl Walk<'_> {
     fn hide_text_contents(&mut self, node: &impl Ranged) {
         let others = Construct::PER_MODULE
             .into_iter()
-            .filter(|other| *other != Construct::TypeIgnore);
+            .filter(|other| !matches!(other, Construct::TypeIgnore | Construct::AnyAnnotation));
         for other in others {
             self.hide_one(other, node);
         }

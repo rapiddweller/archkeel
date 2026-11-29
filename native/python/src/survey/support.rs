@@ -59,7 +59,7 @@ impl Construct {
     /// only a rule that judges that module is held. The others are
     /// run-wide: `string_literal_compare` needs the type of an operand, `any_annotation` needs the
     /// premise that `typing` is unchanged, and `placeholder_body` has its own coverage.
-    pub(crate) const PER_MODULE: [Construct; 13] = [
+    pub(crate) const PER_MODULE: [Construct; 14] = [
         Construct::Assert,
         Construct::BroadExcept,
         Construct::DunderDict,
@@ -73,6 +73,7 @@ impl Construct {
         Construct::Delattr,
         Construct::Eval,
         Construct::Exec,
+        Construct::AnyAnnotation,
     ];
 
     /// The word of the construct in the reply and in the contract.
@@ -137,14 +138,10 @@ pub(crate) enum PlaceholderCoverage {
 pub(crate) struct Support(BTreeMap<Construct, Seen>, bool);
 
 impl Support {
-    /// The support before a module is read. A typing signal is never seen completely: an
-    /// annotation can name `Any` through an alias or a string, and an import call can be built
-    /// from any text, so these two start partial.
+    /// The support before a module is read: each construct is supported, and a form that can hide
+    /// a site downgrades it.
     pub(crate) fn start() -> Support {
-        let seen = |c: Construct| match c {
-            Construct::AnyAnnotation => Seen::Partial,
-            _ => Seen::Supported,
-        };
+        let seen = |_: Construct| Seen::Supported;
         Support(
             Construct::ALL.iter().map(|c| (*c, seen(*c))).collect(),
             false,

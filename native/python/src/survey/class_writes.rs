@@ -232,9 +232,9 @@ impl Walk<'_> {
                 self.read(&node.value);
                 self.visit_expr(&node.slice);
             }
-            // `eval` and `exec` on a fresh namespace store no name of the repository: the site is a
-            // trojan horse that a declaration must bound (#2239, AD-1640).
-            Expr::Call(node) if fresh_runner(node) => self.visit_arguments(node),
+            // A runner on a namespace of its own stores no name of the repository: the site is a
+            // trojan horse that a declaration must bound (#2239, AD-1640, AD-1650).
+            Expr::Call(node) if runner_call(node) => self.visit_arguments(node),
             // `f(**o.__dict__)` and `{**o.__dict__}` read a namespace into a new mapping.
             Expr::Call(node) if splats_a_namespace(&node.arguments.keywords) => {
                 self.visit_expr(&node.func);
@@ -378,22 +378,34 @@ fn read_of_namespace(func: &Expr) -> bool {
     }
 }
 
-/// `eval` or `exec` whose mappings are dict displays without a spread: the code gets no name of the
-/// repository (the class `fresh` of #2239, stricter: a `**` can copy the names of a module).
-fn fresh_runner(call: &ExprCall) -> bool {
+/// A call of `eval`, `exec` or `compile` by its name whose code gets no namespace of the repository
+/// (AD-1650): a dict display, or a mapping that the survey cannot name (`unknown`), or `compile`, which
+/// runs nothing. The site is a trojan horse that the contract must declare, as a reach that changes
+/// nothing or as user code, before an `Any` counts. A shared or default namespace (`globals()`, the
+/// caller's own) is a change: the code can rebind the names that an annotation reads.
+fn runner_call(call: &ExprCall) -> bool {
     use archkeel_facts::vocab::SiteNamespace;
-    let named = matches!(&*call.func, Expr::Name(name)
-        if matches!(Name::as_str(&name.id), "eval" | "exec"));
+    let Expr::Name(name) = &*call.func else {
+        return false;
+    };
     let spread = |expr: &Expr| matches!(expr, Expr::Dict(node) if node.items.iter().any(|item| item.key.is_none()));
-    let mappings = call
+    let spreads = call
         .arguments
         .args
         .iter()
         .skip(1)
-        .chain(call.arguments.keywords.iter().map(|keyword| &keyword.value));
-    named
-        && super::hazards::namespace_of(call, &|_| true) == SiteNamespace::Fresh
-        && !{ mappings }.any(spread)
+        .chain(call.arguments.keywords.iter().map(|keyword| &keyword.value))
+        .any(spread);
+    match Name::as_str(&name.id) {
+        "compile" => true,
+        // A `**` in the display can copy the names of a module into the code.
+        "eval" | "exec" if spreads => false,
+        "eval" | "exec" => matches!(
+            super::hazards::namespace_of(call, &|_| true),
+            SiteNamespace::Fresh | SiteNamespace::Unknown
+        ),
+        _ => false,
+    }
 }
 
 /// A keyword `**x` whose value is a namespace.

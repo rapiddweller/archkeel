@@ -46,6 +46,8 @@ pub(crate) struct Binders {
     typing_any: usize,
     /// How many imports of the module `typing` bind each name.
     typing_modules: HashMap<String, usize>,
+    /// How many imports `from typing import Any as X` bind each other name `X` (AD-1650).
+    typing_any_aliases: HashMap<String, usize>,
     /// A star import or a type parameter list anywhere: no name is unique.
     opaque: bool,
     /// A type parameter list anywhere: the binders of a name are unknown (`count_beside_stars`).
@@ -83,6 +85,7 @@ impl Binders {
             counts: walk.counts,
             typing_any: walk.typing_any,
             typing_modules: walk.typing_modules,
+            typing_any_aliases: walk.typing_any_aliases,
             direct,
             opaque: walk.opaque,
             typed: walk.typed,
@@ -131,6 +134,16 @@ impl Binders {
                         && bound == self.typing_any
                         && (bound > 0 || !self.stars.is_empty())
                 })
+            }
+            // `from typing import Any as A`: `A` is the `Any` of typing when each binder of `A` is
+            // such an import and no star import can bind it (AD-1650).
+            Expr::Name(name) if self.typing_any_aliases.contains_key(name.id.as_str()) => {
+                self.stars.is_empty()
+                    && self
+                        .count_beside_stars(name.id.as_str())
+                        .is_some_and(|bound| {
+                            self.typing_any_aliases.get(name.id.as_str()) == Some(&bound)
+                        })
             }
             Expr::Attribute(attr) if attr.attr.as_str() == "Any" => {
                 matches!(&*attr.value, Expr::Name(base) if self.count(base.id.as_str())
@@ -184,6 +197,7 @@ pub(crate) use crate::module::{first_part, import_bindings};
 struct Walk {
     counts: HashMap<String, usize>,
     typing_any: usize,
+    typing_any_aliases: HashMap<String, usize>,
     typing_modules: HashMap<String, usize>,
     opaque: bool,
     typed: bool,
@@ -235,6 +249,9 @@ impl<'a> Visitor<'a> for Walk {
                     self.stars.push((node.level, module.to_owned()));
                 }
                 self.typing_any += typing_any_imports(node);
+                for name in typing_any_alias_names(node) {
+                    *self.typing_any_aliases.entry(name).or_default() += 1;
+                }
                 self.imports(&node.names, stmt);
             }
             Stmt::Global(_) | Stmt::Nonlocal(_) => {
@@ -333,6 +350,24 @@ pub(super) fn pattern_name(pattern: &Pattern) -> Option<&str> {
         _ => None,
     };
     name.map(Identifier::as_str)
+}
+
+/// The names that `from typing import Any as X` binds, other than `Any`.
+fn typing_any_alias_names(node: &StmtImportFrom) -> Vec<String> {
+    let typing = node
+        .module
+        .as_ref()
+        .is_some_and(|name| name.as_str() == "typing");
+    if node.level != 0 || !typing {
+        return Vec::new();
+    }
+    node.names
+        .iter()
+        .filter(|alias| alias.name.as_str() == "Any")
+        .filter_map(|alias| alias.asname.as_ref())
+        .filter(|name| name.as_str() != "Any")
+        .map(|name| name.as_str().to_owned())
+        .collect()
 }
 
 /// How many names of `from typing import ...` bind `Any` as `Any`.

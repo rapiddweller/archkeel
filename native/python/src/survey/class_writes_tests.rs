@@ -67,11 +67,14 @@ fn a_store_with_a_computed_key_or_a_mutator_stays_a_change() {
 }
 
 #[test]
-fn eval_and_exec_on_a_fresh_namespace_store_nothing_and_a_shared_one_does() {
+fn a_runner_on_a_namespace_of_its_own_stores_nothing_and_a_shared_one_does() {
+    // AD-1650: a mapping that the survey cannot name is the contract's claim (a declared site).
     for source in [
         "exec(code, {})\n",
         "value = eval(text, {'x': 1}, {})\n",
         "exec(code, globals={})\n",
+        "value = eval(code, single_namespace(local))\n",
+        "value = compile(text, 'f', 'eval')\n",
     ] {
         assert!(holds(source), "{source}");
     }
@@ -79,7 +82,6 @@ fn eval_and_exec_on_a_fresh_namespace_store_nothing_and_a_shared_one_does() {
         "exec(code, globals())\n",
         "exec(code)\n",
         "exec(code, {**globals()})\n",
-        "exec(code, namespace)\n",
         "value = eval(text)\n",
         "g = compile\n",
         "run = exec\n",
