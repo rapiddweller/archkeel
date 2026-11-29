@@ -12,6 +12,8 @@ use std::collections::{BTreeMap, BTreeSet};
 /// that the type arguments can run, whether an argument is open, and whether a library unit holds the place. A plain value.
 pub(crate) struct Place {
     pub(crate) callees: BTreeSet<Option<String>>,
+    /// The ADTs of the inherent callees (`None`: a trait method, a function or a foreign callee).
+    pub(crate) types: BTreeSet<Option<String>>,
     pub(crate) touch: BTreeSet<String>,
     pub(crate) open: bool,
     pub(crate) library: bool,
@@ -111,11 +113,13 @@ impl<'f> Reach<'f> {
             let key = (c.file.clone(), c.line, c.column);
             let entry = callees.entry(key).or_insert_with(|| Place {
                 callees: BTreeSet::new(),
+                types: BTreeSet::new(),
                 touch: BTreeSet::new(),
                 open: false,
                 library: false,
             });
             entry.callees.insert(c.callee_file.clone());
+            entry.types.insert(c.callee_ty.clone());
             entry.touch.extend(c.touch.iter().cloned());
             entry.open |= c.open;
             entry.library |= !c.test;

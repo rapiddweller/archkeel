@@ -40,6 +40,8 @@ pub(crate) struct SelectedFacts {
 /// (a binary target has other module names). A plain value, like `SelectedFacts`.
 pub(crate) struct CallFacts {
     pub(crate) callee_file: Option<String>,
+    /// The compiler path of the ADT that an inherent callee belongs to (`app::b::S`).
+    pub(crate) callee_ty: Option<String>,
     /// The call is in a unit of test code: it can only veto.
     pub(crate) test: bool,
     /// The files that the type arguments of the call can run (their types, closures and impls).
@@ -223,6 +225,7 @@ impl Facts {
         }
         self.calls.push(CallFacts {
             callee_file: one(v, "callee_file", names),
+            callee_ty: one(v, "callee_ty", names),
             test: test_unit,
             touch: many(v, "touch", names).into_iter().collect(),
             // `open` names the first type that made an argument unknown, or is `null`.

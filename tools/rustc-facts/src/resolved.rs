@@ -319,6 +319,7 @@ fn unresolved(st: &mut State, tcx: TyCtxt<'_>, caller: u32, fn_span: Span) {
         callee,
         file,
         callee_file: None,
+        callee_ty: None,
         touch: BTreeSet::new(),
         open: Some(st.names.text("<unresolved>")),
         line,
@@ -390,12 +391,19 @@ pub(crate) fn method_site<'tcx>(
         st.names.def(tcx, module)
     });
     let callee_file = inside.then(|| crate::items::file(tcx, st, callee));
+    let callee_ty = tcx.inherent_impl_of_assoc(callee).and_then(|imp| {
+        match tcx.type_of(imp).instantiate_identity().skip_norm_wip().kind() {
+            ty::Adt(def, _) => Some(st.names.def(tcx, def.did())),
+            _ => None,
+        }
+    });
     st.calls.insert(Resolved {
         from: caller,
         to,
         callee: callee_id,
         file,
         callee_file,
+        callee_ty,
         touch,
         open: why,
         line,
