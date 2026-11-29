@@ -245,6 +245,9 @@ impl Reader<'_> {
             self.gap(subject.to_owned(), cause, reason);
             return true;
         }
+        if matches!(found, Wrapped::Alias { .. }) {
+            return true;
+        }
         if !self.surface.premise {
             let text = format!("a definition with a standard decorator; {NEEDS_PREMISE}");
             self.gap(subject.to_owned(), cause, &text);
@@ -304,7 +307,7 @@ impl Reader<'_> {
                 let own = format!("{qualified}.__init__");
                 self.callable(&own, &format!("{facade}.__init__"), &constructor);
             }
-            Wrapped::Unread(_) => {}
+            Wrapped::Unread(_) | Wrapped::Alias { .. } => {}
         }
         self.assuming = was;
         true
@@ -411,7 +414,6 @@ impl Reader<'_> {
         let unread = self.exceptions(facade, position, &text, &mut broad);
         let mut gaps = judged.gaps;
         if unread && !broad.is_empty() {
-            // The exception names a depth, a field, an alias or a mapping that syntax does not read.
             gaps.push((GapCause::AllowanceNotRead, text.clone()));
             broad.clear();
         }
@@ -434,9 +436,9 @@ impl Reader<'_> {
         }
     }
 
-    /// Apply the exceptions of the contract that name this position and its exact text: a plain one
-    /// allows the one broad leaf at its `container_depth` (0 when absent). True when an exception names more
-    /// (a depth, a field, an alias, a mapping) than syntax reads.
+    /// Apply the exceptions that name this position and its exact text: one allows the one broad
+    /// leaf at its `container_depth` (0 when absent); two broad leaves at one depth are ambiguous
+    /// and stay. True when an exception names more than syntax reads.
     fn exceptions(
         &mut self,
         facade: &str,
@@ -457,22 +459,21 @@ impl Reader<'_> {
                 unread = true;
                 continue;
             }
-            // A depth that does not fit `u32` names no leaf. Two broad leaves at one depth are
-            // ambiguous, so neither is allowed.
-            let Some(depth) = item.container_depth().map_or(Some(0), |d| u32::try_from(d).ok())
-            else {
-                continue;
-            };
-            let at = broad.iter().filter(|leaf| leaf.depth == depth).count();
+            let depth = item
+                .container_depth()
+                .map_or(Some(0), |d| u32::try_from(d).ok());
+            let at = broad
+                .iter()
+                .filter(|leaf| Some(leaf.depth) == depth)
+                .count();
             if at == 1 {
-                broad.retain(|leaf| leaf.depth != depth);
+                broad.retain(|leaf| Some(leaf.depth) != depth);
             }
         }
         unread
     }
 
-    /// An exception that matches no position is stale, when the surface has no gap that could hide
-    /// the position.
+    /// An exception that matches no position is stale, when no gap could hide the position.
     fn finish(&mut self) {
         if !self.reading.gaps.is_empty() {
             return;
@@ -488,7 +489,7 @@ impl Reader<'_> {
     }
 }
 
-/// An exception that names the position, its exact text and at most a container depth.
+/// An exception of the position, its exact text and at most a depth.
 fn exact(item: &BoundaryAllowance) -> bool {
     item.field_path().is_empty()
         && item.mapping_depth().is_none()

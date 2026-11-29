@@ -239,7 +239,7 @@ fn judge_seen(
             }
         }
         TypeShape::Annotated { inner, .. } => judge_seen(inner, surface, depth, seen),
-        TypeShape::Named { text, binding } => named(text, binding, surface, seen),
+        TypeShape::Named { text, binding } => named(text, binding, (surface, depth), seen),
         // The head is a type that this reading does not model (`Callable`, a user generic): what
         // it holds is not read, so no leaf of it is a violation either.
         TypeShape::Applied { text, .. } => Judged::gap(GapCause::Generic, text),
@@ -264,7 +264,7 @@ fn broad(text: &str, why: &str, depth: u32) -> Judged {
 fn named(
     text: &str,
     binding: &Binding,
-    surface: &Surface<'_>,
+    (surface, depth): (&Surface<'_>, u32),
     seen: &mut HashSet<String>,
 ) -> Judged {
     match binding {
@@ -282,13 +282,18 @@ fn named(
         ),
         Binding::Builtin { .. } => Judged::gap(GapCause::Other, text),
         Binding::Defined { target } | Binding::Imported { target } => {
-            reached(text, target, surface, seen)
+            reached(text, target, (surface, depth), seen)
         }
     }
 }
 
 /// The verdict of a name that one plain binder gives to the qualified name `target`.
-fn reached(text: &str, target: &str, surface: &Surface<'_>, seen: &mut HashSet<String>) -> Judged {
+fn reached(
+    text: &str,
+    target: &str,
+    (surface, depth): (&Surface<'_>, u32),
+    seen: &mut HashSet<String>,
+) -> Judged {
     match surface.facts.origin_of(target) {
         Origin::Defined(name, Entry::Class(class)) => {
             if class.kind == Some(ClassKind::Enum) {
@@ -312,6 +317,9 @@ fn reached(text: &str, target: &str, surface: &Surface<'_>, seen: &mut HashSet<S
                 Some(Wrapped::Unread(reason)) => {
                     Judged::gap(GapCause::UnresolvedName, &format!("{text}: {reason}"))
                 }
+                Some(Wrapped::Alias { shape }) => {
+                    alias(text, (&qualified, shape), (surface, depth), seen)
+                }
                 Some(Wrapped::Class { .. }) if surface.premise => {
                     if surface.declared.contains(&qualified) {
                         dataclass_fields(text, &qualified, surface, seen)
@@ -328,6 +336,39 @@ fn reached(text: &str, target: &str, surface: &Surface<'_>, seen: &mut HashSet<S
             }
         }
     }
+}
+
+/// The verdict of a name that one plain statement binds to a type alias: the verdict of its body,
+/// read where the alias is written, at the depth of the name. The standard library names that the
+/// body reads count under the premise, as in a signature. An alias that reaches itself is a gap.
+fn alias(
+    text: &str,
+    (name, body): (&str, &TypeShape),
+    (surface, depth): (&Surface<'_>, u32),
+    seen: &mut HashSet<String>,
+) -> Judged {
+    let key = format!("alias {name}");
+    if !seen.insert(key.clone()) {
+        return Judged::gap(
+            GapCause::Alias,
+            &format!("{text}: the alias reaches itself"),
+        );
+    }
+    let mut found = Judged::default();
+    for read in positions_of(surface.facts, &format!("{name}:alias"))
+        .into_iter()
+        .flatten()
+    {
+        let gate = standard(read, read, surface);
+        found.assumed |= gate.assumed;
+        if !Vec::is_empty(&gate.gaps) {
+            seen.remove(&key);
+            return gate;
+        }
+    }
+    found.merge(judge_seen(body, surface, depth, seen));
+    seen.remove(&key);
+    found
 }
 
 /// A repository class that no component declares is a violation, also under the premise.
