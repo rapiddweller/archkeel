@@ -58,6 +58,27 @@ struct Origin {
     wide: bool,
 }
 
+/// An imported name follows its re-exports to the class: each name on the way escapes. A module
+/// object that it reaches joins the closure.
+fn follow<'a>(
+    foreign: &'a HashMap<&str, HashMap<String, Origin>>,
+    origin: &'a Origin,
+    (named, pending): (&mut HashSet<String>, &mut Vec<&'a str>),
+) {
+    let (mut module, mut symbol) = (origin.module.as_str(), origin.symbol.as_deref());
+    for _ in 0..HOPS {
+        let Some(name) = symbol else {
+            pending.push(module);
+            return;
+        };
+        named.insert(name.to_owned());
+        let Some(next) = foreign.get(module).and_then(|bound| bound.get(name)) else {
+            return;
+        };
+        (module, symbol) = (next.module.as_str(), next.symbol.as_deref());
+    }
+}
+
 /// The escapes of each module of the scan, in the order of `modules`: its own, and the ones that
 /// the other modules cause through their imports.
 pub(in crate::survey) fn all(
@@ -129,19 +150,7 @@ pub(in crate::survey) fn all(
         }
         opened |= lazy(name);
         for origin in foreign.get(name).into_iter().flat_map(HashMap::values) {
-            // An imported name follows its re-exports to the class: each name on the way escapes.
-            let (mut module, mut symbol) = (origin.module.as_str(), origin.symbol.as_deref());
-            for _ in 0..HOPS {
-                let Some(name) = symbol else {
-                    pending.push(module);
-                    break;
-                };
-                named.insert(name.to_owned());
-                let Some(next) = foreign.get(module).and_then(|bound| bound.get(name)) else {
-                    break;
-                };
-                (module, symbol) = (next.module.as_str(), next.symbol.as_deref());
-            }
+            follow(&foreign, origin, (&mut named, &mut pending));
         }
     }
     for (escapes, module) in found.iter_mut().zip(modules) {
