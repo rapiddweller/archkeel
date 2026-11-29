@@ -1,4 +1,4 @@
-# AD-1690 A lazy export in a branch of `__getattr__` is no module escape when its target is proven an object
+# AD-1700 A lazy export in a branch of `__getattr__` is no module escape when its target is proven an object
 
 **Status.** Accepted. Part of #2232. It extends [AD-560](ad-560-a-lazy-import-table-bounds-the-import-calls-of-a-module-getattr.md) and AD-654 (the table form) to the branch form.
 
