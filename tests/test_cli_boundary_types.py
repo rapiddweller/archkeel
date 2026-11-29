@@ -259,6 +259,86 @@ def test_every_plant_has_a_pinned_row() -> None:
 
 
 @pytest.mark.parametrize(
+    ("imports", "cause", "detail", "sites", "target"),
+    [
+        ("from app.values import VALUE\n", None, None, (), "app.api.VALUE"),
+        (
+            "from app.values import VALUE\nif __debug__:\n    VALUE = lambda: 1\n",
+            "source_binding_not_unique",
+            "source binding not proved unique",
+            ("app/api.py:1",),
+            "app.api.VALUE",
+        ),
+        (
+            "from app.values import VALUE\nfrom app.values import OTHER as VALUE\n",
+            "multiple_imports",
+            "more than one import for this name",
+            ("app/api.py:1", "app/api.py:2"),
+            "app.api.VALUE",
+        ),
+        (
+            "def load() -> None:\n    from app.values import VALUE\n",
+            "import_scope",
+            "import is outside module level",
+            ("app/api.py:2",),
+            "app.api.VALUE",
+        ),
+        (
+            "from typing import TYPE_CHECKING\n"
+            "if TYPE_CHECKING:\n    from app.values import VALUE\n",
+            "import_scope",
+            "import is under TYPE_CHECKING",
+            ("app/api.py:3",),
+            "app.api.VALUE",
+        ),
+        (
+            "from app.hop0 import VALUE\n",
+            "route_hop_limit",
+            "the import route reached the hop limit",
+            ("app/hop6.py:1",),
+            "app.hop7.VALUE",
+        ),
+        ("", "no_record", "no import or definition record", (), "app.api.VALUE"),
+    ],
+    ids=["plain", "rebound", "duplicate", "nested", "type-checking", "hop-limit", "missing"],
+)
+def test_facade_route_gap_keeps_the_cause_and_import_sites(
+    release_core: Path,
+    tmp_path: Path,
+    imports: str,
+    cause: str | None,
+    detail: str | None,
+    sites: tuple[str, ...],
+    target: str,
+) -> None:
+    files = {
+        **{f"hop{i}.py": f"from app.hop{i + 1} import VALUE\n" for i in range(7)},
+        "hop7.py": "VALUE = 1\n",
+        "values.py": "VALUE = 1\nOTHER = 2\n",
+    }
+    # The function gives the rule a position to check in the plain case.
+    plant = Plant(facade("def f() -> int:\n    return 1\n", "'VALUE', 'f'", imports), "OPEN", files)
+    root = project(tmp_path / "p", plant)
+    result = json.loads(command(release_core, root, "--json").stdout)
+    assert result["frame"]["rules"][RULE] == ["boundary_types", "UNKNOWN" if cause else "PASS"]
+    rows = [
+        row["reason"]
+        for row in result["gaps"]
+        if row["kind"] == "boundary_type_position" and row["subject"].endswith(":app.api:VALUE")
+    ]
+    if cause is None:
+        assert not rows
+        return
+    (reason,) = rows
+    match = CAUSE.search(reason)
+    assert match is not None and match.group(1) == cause, reason
+    assert target in reason
+    assert detail is not None and detail in reason
+    for site in sites:
+        assert site in reason
+
+
+@pytest.mark.parametrize(
     ("imports", "annotation"),
     [("from pathlib import Path\n", "Path"), ("import pathlib\n", "pathlib.Path")],
 )
