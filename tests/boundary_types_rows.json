@@ -51,8 +51,8 @@
  ],
  "allowance-with-a-depth": [
   "PASS",
-  "UNKNOWN",
-  "allowance_not_read"
+  "PASS",
+  ""
  ],
  "allowance-with-a-field-path": [
   "PASS",
