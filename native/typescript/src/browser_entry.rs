@@ -68,9 +68,21 @@ pub(crate) fn closure(
     browser: &BrowserSettings,
 ) -> Closure {
     let mut found = Closure::default();
+    // The entry is served at `/`. That holds only when it sits at the top of an assets folder: a
+    // page in a subfolder is served at another URL, and its relative paths mean something else.
+    let entry = join(".", &browser.entry);
+    let at_top = browser
+        .assets
+        .iter()
+        .any(|folder| join(".", folder) == join(".", dirname(&entry)));
+    if !at_top {
+        found.incomplete = Some(format!(
+            "the browser entry {entry} is not at the top of an assets folder, so its URL is not known"
+        ));
+    }
     let mut visited: HashSet<(String, String, Kind)> = HashSet::new();
     let mut pending = vec![Loaded {
-        rel: join(".", &browser.entry),
+        rel: entry,
         url: "/".to_owned(),
         kind: Kind::Page,
     }];
@@ -578,6 +590,18 @@ fn note(out: &mut References, rel: &str, line: usize, what: &str) {
 fn page_references(rel: &str, data: &[u8]) -> References {
     let text = String::from_utf8_lossy(data);
     let mut out = nothing();
+    // A browser decodes a page by its BOM; the reader reads UTF-8 only. A BOM other than UTF-8 and a
+    // NUL byte (UTF-16 and UTF-32 text has them) mean that the reader would find no tag.
+    let other_bom = data.starts_with(&[0xFF, 0xFE]) || data.starts_with(&[0xFE, 0xFF]);
+    if other_bom || data.contains(&0) {
+        note(
+            &mut out,
+            rel,
+            1,
+            "a page whose encoding the reader cannot read (a BOM that is not UTF-8, or a NUL byte)",
+        );
+        return out;
+    }
     let mut at = 0;
     while let Some(open) = text[at..].find('<').map(|offset| offset + at) {
         // `<` starts a tag only before a letter, `/` or `!`; elsewhere it is text.

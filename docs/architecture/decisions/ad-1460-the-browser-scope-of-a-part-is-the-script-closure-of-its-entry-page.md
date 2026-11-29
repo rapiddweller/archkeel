@@ -78,6 +78,13 @@ table of literal `setAttribute` calls (`studio/src/studio-dom.ts`).
 Open question, tracked in a P2 issue: this is a list of loader sinks, and the list can only grow. The lasting form is an
 allow-list of the members that a loaded script may write.
 
+## The entry and the encoding (round 9)
+
+The reader assumes that the entry is served at `/`. That holds only when the entry sits at the top of an assets folder, so an
+entry in a subfolder of every assets folder holds the run (it does not derive the served URL). A page that starts with a BOM
+other than UTF-8, or has a NUL byte, holds the run: the reader reads UTF-8 only. Studio is unchanged (`explorer.html` is at the
+top of `src/archkeel/cli/assets`).
+
 ## Rejected
 
 - A key that lists the files of the page: a second source of truth for what the page loads.

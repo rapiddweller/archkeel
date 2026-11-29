@@ -727,3 +727,77 @@ fn setting_an_attribute_that_loads_or_whose_name_is_no_literal_holds_the_run() {
         ],
     );
 }
+
+#[test]
+fn an_entry_that_is_not_at_the_top_of_an_assets_folder_holds_the_run() {
+    // `web/pages/index.html` is served at `/pages/index.html` with assets `web`: `./boot.js` is
+    // `web/pages/boot.js`, not `web/boot.js`. The reader does not derive that URL: it holds.
+    let tree = Tree::new(&[
+        ("tsconfig.json", "{}"),
+        ("src/a.ts", A),
+        ("web/pages/index.html", "<script src=./boot.js></script>"),
+        ("web/boot.js", "export {};\n"),
+        ("web/pages/boot.js", WRITES_OPEN),
+    ]);
+    let mut request = request(&tree, true);
+    request.resolver.browser = Some(BrowserSettings {
+        entry: "web/pages/index.html".to_owned(),
+        assets: vec!["web".to_owned()],
+    });
+    let titles: Vec<String> = collect(&request, provenance())
+        .gaps
+        .iter()
+        .filter(|gap| gap.title.starts_with("Script global "))
+        .map(|gap| gap.title.clone())
+        .collect();
+    assert!(
+        titles
+            .iter()
+            .any(|t| t.contains("not at the top of an assets folder")),
+        "{titles:?}"
+    );
+    // The same page with its own folder as the assets folder is at the top and is read.
+    request.resolver.browser = Some(BrowserSettings {
+        entry: "web/pages/index.html".to_owned(),
+        assets: vec!["web/pages".to_owned()],
+    });
+    let titles: Vec<String> = collect(&request, provenance())
+        .gaps
+        .iter()
+        .map(|gap| gap.title.clone())
+        .collect();
+    assert!(
+        titles.iter().any(|t| t.starts_with("Script global open ")),
+        "{titles:?}"
+    );
+    assert!(
+        !titles.iter().any(|t| t.contains("not at the top")),
+        "{titles:?}"
+    );
+}
+
+#[test]
+fn a_page_with_a_bom_that_is_not_utf8_or_a_nul_byte_holds_the_run() {
+    let utf16: Vec<u8> = [
+        &[0xFF_u8, 0xFE][..],
+        &"<script src=/w.js></script>"
+            .encode_utf16()
+            .flat_map(u16::to_le_bytes)
+            .collect::<Vec<u8>>(),
+    ]
+    .concat();
+    let utf16_be: Vec<u8> = [0xFE_u8, 0xFF, 0, b'<'].to_vec();
+    let nul = b"<script src=/w.js></script>\0".to_vec();
+    for bytes in [utf16, utf16_be, nul] {
+        let found = super::page_references("p.html", &bytes);
+        assert!(
+            found.incomplete.is_some_and(|c| c.contains("encoding")),
+            "{bytes:?}"
+        );
+    }
+    // A UTF-8 BOM is read as UTF-8.
+    let mut bom = vec![0xEF_u8, 0xBB, 0xBF];
+    bom.extend_from_slice(b"<script src=/w.js></script>");
+    let found = super::page_references("p.html", &bom);
+    assert!(found.incomplete.is_none() && found.found.len() == 1);
+}

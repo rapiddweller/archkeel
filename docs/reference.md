@@ -153,7 +153,7 @@ in the page (an inline script that runs, an `on…` attribute, a `javascript:` a
 `srcdoc`, a loaded script that creates an `iframe`, `script`, `frame`, `object`, `embed` or an element with a tag that
 is no literal, or writes markup (`innerHTML`, `outerHTML`, `srcdoc`, `insertAdjacentHTML`, `document.write`), a member that
 carries a URL (`src`, `data`, `href`, `action`, `formAction`, `codebase`), `location`, `window.open`, or `setAttribute` with such a
-name or a name that is no literal, a document that is not a page, a path in no folder, a bare name, a path that is no plain literal (a variable,
+name or a name that is no literal, a document that is not a page, an entry that is not at the top of an assets folder, a page with a BOM that is not UTF-8 or a NUL byte, a path in no folder, a bare name, a path that is no plain literal (a variable,
 or a backslash escape), code that does not parse in full.
 
 `rust_type_reach = true` in `[scan]` asks for compiler type-reach facts. Producing them runs `cargo check` on the
