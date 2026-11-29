@@ -2948,6 +2948,11 @@
           "type": "integer",
           "minimum": 1
         },
+        "statement": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{16}$",
+          "description": "The hash of the statement that holds the site, as the collector states it (AD-1480). The record applies only while the code of the site hashes the same."
+        },
         "line": {
           "type": "integer",
           "minimum": 1

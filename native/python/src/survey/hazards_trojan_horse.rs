@@ -21,8 +21,12 @@ pub(in crate::survey) struct Site {
     pub kind: &'static str,
     pub detail: String,
     pub range: TextRange,
+    /// The call or the statement that holds the site, where the walk knows it (AD-1480).
+    pub statement: Option<TextRange>,
     pub trojan_horse: Option<archkeel_facts::data::TrojanHorseForm>,
-    pub scope: String,
+    /// The scope that holds the site, where the walk knows it. A site built elsewhere has none, and
+    /// a contract can name it by its line only (AD-1480).
+    pub scope: Option<String>,
     pub binding: Option<String>,
     /// The names that the call hands to the code that it runs (`eval`, `exec`; #2239).
     pub namespace: Option<archkeel_facts::vocab::SiteNamespace>,
@@ -31,11 +35,12 @@ pub(in crate::survey) struct Site {
 impl Site {
     /// A site of a name that carries no scope and no binding.
     pub(in crate::survey) fn plain(kind: &'static str, detail: &str, range: TextRange) -> Self {
-        let (trojan_horse, scope, binding) = (None, String::new(), None);
+        let (trojan_horse, scope, binding) = (None, None, None);
         Self {
             kind,
             detail: detail.to_owned(),
             range,
+            statement: None,
             trojan_horse,
             scope,
             binding,
