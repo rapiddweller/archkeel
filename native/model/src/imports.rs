@@ -17,7 +17,7 @@
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
-use archkeel_facts::data::{GapEffect, TrojanHorseForm};
+use archkeel_facts::data::{GapEffect, ImportData, TrojanHorseForm};
 use archkeel_facts::envelope::{Facts, FileFact, Target};
 use archkeel_facts::profile_traits::TargetMarks;
 use archkeel_facts::vocab::{ResolutionDimension, RouteWithheld};
@@ -41,6 +41,7 @@ pub enum Resolved {
 pub(crate) struct Published {
     pub(crate) chain: Vec<String>,
     pub(crate) complete: bool,
+    pub(crate) needs_item_route_end: bool,
     pub(crate) outside: Option<String>,
     pub(crate) other_crate: bool,
     pub(crate) withheld: Option<(RouteWithheld, Option<String>)>,
@@ -48,6 +49,27 @@ pub(crate) struct Published {
 }
 
 impl Published {
+    fn of(data: &ImportData, explicit_end: bool) -> Self {
+        let needs_item_route_end =
+            explicit_end && data.symbol.as_deref().is_some_and(|name| name != "*");
+        let chain = data.reexport_chain.clone().unwrap_or_default();
+        let withheld = data.withheld();
+        let complete = if needs_item_route_end {
+            data.route_complete == Some(true) && !chain.is_empty() && withheld.is_none()
+        } else {
+            data.route_complete != Some(false)
+        };
+        Self {
+            chain,
+            complete,
+            needs_item_route_end,
+            outside: data.published_as.clone(),
+            other_crate: data.other_crate == Some(true),
+            withheld,
+            hops: data.route_withheld_hops.clone().unwrap_or_default(),
+        }
+    }
+
     /// A complete route with no name: the import of a declared reach.
     pub(crate) fn complete() -> Self {
         Self {
@@ -162,10 +184,19 @@ impl Import {
         &self.published.chain
     }
 
-    /// False when the collector proves only the first hops of the route: a later hop may follow,
-    /// so a route with no public hop proves no violation (AD-604).
+    /// False when the route of an item has no proven end. An unread hop can follow the recorded
+    /// hops, including when the record has no hops (AD-604).
     pub fn route_complete(&self) -> bool {
         self.published.complete
+    }
+
+    /// The blocked hop or module that the collector states, when available (#2086).
+    pub fn route_withheld(&self) -> Option<&(RouteWithheld, Option<String>)> {
+        self.published.withheld.as_ref()
+    }
+
+    pub(crate) fn incomplete_item_route(&self) -> bool {
+        self.published.needs_item_route_end && !self.route_complete()
     }
 
     /// The name that the record publishes outside the package of its module, when it is a
@@ -306,6 +337,7 @@ pub(crate) fn split(facts: &Facts, marks: TargetMarks, declared: impl Fn(&str) -
         .collect();
     // A profile without marks reads every resolved target by its module (AD-450).
     let typed = marks == TargetMarks::Typed;
+    let explicit_end = facts.analysis_capabilities().explicit_item_route_end;
     let mut found = Split::default();
     for record in facts.sections.iter().flat_map(records) {
         let data = record.data.data();
@@ -354,14 +386,7 @@ pub(crate) fn split(facts: &Facts, marks: TargetMarks, declared: impl Fn(&str) -
                 && data.binding.is_none(),
             selected_impl: matches!(record.data, ImportFact::SelectedImpl(_)),
             reexport: matches!(record.data, ImportFact::Reexport(_)) || data.reexport,
-            published: Published {
-                chain: data.reexport_chain.clone().unwrap_or_default(),
-                complete: data.route_complete != Some(false),
-                outside: data.published_as.clone(),
-                other_crate: data.other_crate == Some(true),
-                withheld: data.withheld(),
-                hops: data.route_withheld_hops.clone().unwrap_or_default(),
-            },
+            published: Published::of(data, explicit_end),
             relative: data.relative_level != 0,
             resolved,
             evidence: sorted(evidence(record)),

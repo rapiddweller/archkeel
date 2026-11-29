@@ -21,7 +21,7 @@ use archkeel_contract::{
 };
 use archkeel_facts::envelope::LimitSupport;
 
-use crate::causes::Cause;
+use crate::causes::{Cause, HeldImport, InterfaceGap};
 use crate::ids::ComponentId;
 use crate::imports::{Import, Resolved};
 use crate::model::Model;
@@ -282,13 +282,23 @@ pub(crate) fn dependency_named(model: &Model, dependency: &str) -> Result<(), Re
     }
 }
 
-/// A PASS of a `target_symbol` rule needs a proof that the symbol exists in the target: an import
-/// of the target that may name it, or a module-level declaration of it in the target. Else the
-/// symbol can be a typo, and no import of it can break the rule (AD-1048).
+/// A `target_symbol` receipt needs each selected import to be decidable. An import or declaration
+/// must also name the symbol in the target, so a typo cannot give PASS (AD-1048).
 pub(crate) fn symbol_named(model: &Model, rule: &ForbiddenDependency) -> Result<(), Reason> {
     let Some(symbol) = rule.target_symbol() else {
         return Ok(());
     };
+    let pairs = forbidden(model, rule);
+    if let Some((import, _)) = pairs
+        .iter()
+        .find(|(import, judged)| *judged == Judged::Undecided && import.incomplete_item_route())
+    {
+        return Err(item_route_hold(import));
+    }
+    let waiting = undecided(pairs.into_iter().map(|(_, judged)| judged));
+    if waiting != 0 {
+        return Err(Cause::Undecided(waiting).into());
+    }
     let [_, targets] = dependency_sides(rule, model.contract().components());
     let renamed = model.graph().renamed(symbol);
     let imported = model.graph().imports().iter().any(|import| {
@@ -305,6 +315,26 @@ pub(crate) fn symbol_named(model: &Model, rule: &ForbiddenDependency) -> Result<
         Err(Reason::NotComplete(Cause::Receipt(
             "the target symbol is named by no import and declared in no target module",
         )))
+    }
+}
+
+pub(super) fn item_route_hold(import: &Import) -> Reason {
+    Cause::ItemRoute(Box::new(held_import(
+        import,
+        InterfaceGap::PublicationRoute,
+        import.symbol(),
+    )))
+    .into()
+}
+
+pub(super) fn held_import(import: &Import, gap: InterfaceGap, name: Option<&str>) -> HeldImport {
+    HeldImport {
+        gap,
+        source: import.source_module().to_owned(),
+        target: import.target_module().to_owned(),
+        name: name.map(str::to_owned),
+        cause: import.route_withheld().cloned(),
+        evidence: import.evidence().to_vec(),
     }
 }
 
