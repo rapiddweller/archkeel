@@ -30,6 +30,8 @@ facts_data! {
         [wire skip] specifier: Option<String>,
         /// True for an import that only types use.
         [wire skip] type_only: Option<bool>,
+        /// The linked collector proves a runtime loader and one fixed target.
+        [live never] fixed_runtime_load: bool,
         /// The number of leading dots of a relative import.
         [read] relative_level: i64,
         /// True when the import sits under `TYPE_CHECKING`.
@@ -122,6 +124,7 @@ impl ImportData {
             symbols_known: false,
             specifier: Some(String::new()),
             type_only: Some(false),
+            fixed_runtime_load: false,
             relative_level: 0,
             under_type_checking: false,
             reexport: false,

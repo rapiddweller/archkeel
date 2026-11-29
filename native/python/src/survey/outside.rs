@@ -165,13 +165,13 @@ pub(super) fn written(
         .collect();
     let (literals, hazards) = super::hazards_split::split(&outside, &binders, (None, false), false);
     let mut withheld = Vec::new();
-    for (index, range, target) in &literals {
-        let hit = native::reached(target, &names);
+    for (index, load) in &literals {
+        let hit = native::reached(&load.target, &names);
         let module = &outside[*index];
         withheld.extend(site_of(
             module,
             "import call",
-            module.location(range).line,
+            module.location(&load.range).line,
             &hit,
         ));
         found.extend(hit);

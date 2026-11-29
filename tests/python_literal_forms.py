@@ -64,7 +64,7 @@ FORMS = [
     Form(
         "relative name with package",
         "import importlib\nt = importlib.import_module('.b.t', package='app')\n",
-        False,
+        True,
     ),
     Form(
         "package as second argument",

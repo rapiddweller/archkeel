@@ -190,6 +190,18 @@ pub(crate) struct Collected {
 }
 
 impl Collected {
+    pub(crate) fn fixed_runtime_load(&mut self, id: &str, kind: &'static str) {
+        self.rules.insert(
+            id.to_owned(),
+            RuleShape {
+                kind,
+                direction: "none",
+                source: Vec::new(),
+                target: Vec::new(),
+            },
+        );
+    }
+
     /// The declared (importer, imported) pairs of each row of each rule, and for each rule with a
     /// cycle the ids of the declarations that supply a step of a cycle. The join of a cycle is by
     /// the id of the declared import (AD-1057), not by module names.

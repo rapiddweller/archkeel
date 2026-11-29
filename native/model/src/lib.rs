@@ -130,7 +130,7 @@ pub use cycles::Cycle;
 pub use edges::{Edge, Level};
 pub use graph::{ExactCall, Graph};
 pub use ids::{ComponentId, ModuleId};
-pub use imports::{Import, Resolved};
+pub use imports::{FixedRuntimeLoad, Import, Resolved};
 pub use model::Model;
 pub use modules::Module;
 pub use ownership::{claims, in_scope};

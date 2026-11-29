@@ -136,7 +136,7 @@ def test_the_lazy_export_of_an_object_has_the_verdict_of_the_eager_export(
 ) -> None:
     eager = check(release_core, tmp_path / "eager", {"src/app/cli/__init__.py": EAGER})
     lazy = check(release_core, tmp_path / "lazy", {})
-    assert lazy == eager == {"ASSIGN": "PASS", "INTERFACE": "PASS"}
+    assert lazy == eager == {"ASSIGN": "PASS", "INTERFACE": "PASS", "FIXED-RUNTIME-LOAD": "PASS"}
 
 
 def test_a_lazy_export_of_a_re_exported_object_has_the_verdict_of_the_eager_export(
@@ -144,7 +144,7 @@ def test_a_lazy_export_of_a_re_exported_object_has_the_verdict_of_the_eager_expo
 ) -> None:
     eager = check(release_core, tmp_path / "eager", {**CHAIN, "src/app/cli/__init__.py": EAGER})
     lazy = check(release_core, tmp_path / "lazy", CHAIN)
-    assert lazy == eager == {"ASSIGN": "PASS", "INTERFACE": "PASS"}
+    assert lazy == eager == {"ASSIGN": "PASS", "INTERFACE": "PASS", "FIXED-RUNTIME-LOAD": "PASS"}
 
 
 @pytest.mark.parametrize("name", sorted(HELD))

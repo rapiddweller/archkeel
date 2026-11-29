@@ -1057,6 +1057,6 @@ forms below stay held. None of them ships as PASS.
   URL resolves against the worker base. A self-closing script in an XHTML page
   served as XML is missed. A line-wrapped `serviceWorker.register(...)` call
   is missed. These forms stay held.
-- STRING-IMPORT declarations (#2235, AD-1440). In a multi-part report the
-  nested explanation maps keep the unqualified rule key. A checked site with
-  target `.` is refused.
+- [AD-1770](architecture/decisions/ad-1770-proven-fixed-runtime-loads-fail-every-contract-scan.md)
+  supersedes #2235. The core qualifies the built-in rule in the part report and
+  reports a proven dot-only relative target. The rule has no declaration.

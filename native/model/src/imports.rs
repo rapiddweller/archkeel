@@ -256,12 +256,24 @@ impl MacroBody {
 pub(crate) struct Split {
     /// The resolved imports that are not macro bodies, in the order of the reply.
     pub(crate) imports: Vec<Import>,
+    pub(crate) fixed_runtime_loads: Vec<FixedRuntimeLoad>,
     /// The resolved macro bodies, in the order of the reply.
     pub(crate) macro_bodies: Vec<MacroBody>,
     /// The unresolved imports that no collector gap names (each is a coverage failure).
     pub(crate) unknown: usize,
     /// The names that the records of the reply bind or declare.
     pub(crate) names: Names,
+}
+
+/// One fixed runtime load, whether or not its target resolves to a graph edge.
+#[derive(Debug)]
+pub struct FixedRuntimeLoad {
+    /// The module with the call.
+    pub source: String,
+    /// The resolved module name or the literal specifier when no module resolves.
+    pub target: String,
+    /// The evidence of the call.
+    pub evidence: Vec<String>,
 }
 
 /// The names of a reply that the `target_symbol` judgement reads.
@@ -341,6 +353,13 @@ pub(crate) fn split(facts: &Facts, marks: TargetMarks, declared: impl Fn(&str) -
     let mut found = Split::default();
     for record in facts.sections.iter().flat_map(records) {
         let data = record.data.data();
+        if data.fixed_runtime_load {
+            found.fixed_runtime_loads.push(FixedRuntimeLoad {
+                source: data.source_module.as_str().to_owned(),
+                target: data.target_module.as_str().to_owned(),
+                evidence: sorted(evidence(record)),
+            });
+        }
         if let (Some(symbol), Some(binding)) = (&data.symbol, &data.binding) {
             if symbol != binding {
                 found.names.renamed.insert(symbol.clone());

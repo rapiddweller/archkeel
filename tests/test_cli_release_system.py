@@ -47,11 +47,20 @@ def evidence(tmp_path):
     frame = {
         "engine": "archkeel-core 1",
         "contract_digest": files["system.json"],
-        "rules": {"one": ["test", "PASS"], "two": ["test", "PASS"]},
+        "rules": {
+            "one": ["test", "PASS"],
+            "two": ["test", "PASS"],
+            "FIXED-RUNTIME-LOAD/one": ["fixed_runtime_load", "PASS"],
+            "FIXED-RUNTIME-LOAD/two": ["fixed_runtime_load", "PASS"],
+        },
         "system": {
             "document": "system.json",
             "parts": [
-                {"id": part["id"], "config": part["config"], "rules": [part["id"]]}
+                {
+                    "id": part["id"],
+                    "config": part["config"],
+                    "rules": [part["id"], f"FIXED-RUNTIME-LOAD/{part['id']}"],
+                }
                 for part in document["parts"]
             ],
         },
@@ -119,6 +128,9 @@ def test_a_real_dirty_checkout_is_refused(evidence):
         "wrong_part",
         "unknown",
         "fail",
+        "missing_builtin",
+        "failed_builtin",
+        "wrong_builtin_kind",
         "commit",
         "dirty",
         "contract",
@@ -139,6 +151,13 @@ def test_bad_evidence_is_refused(evidence, change):
         frame["system"]["parts"][0]["rules"] = ["two"]
     elif change in ("unknown", "fail"):
         frame["rules"]["one"][1] = change.upper()
+    elif change == "missing_builtin":
+        del frame["rules"]["FIXED-RUNTIME-LOAD/one"]
+        frame["system"]["parts"][0]["rules"].remove("FIXED-RUNTIME-LOAD/one")
+    elif change == "failed_builtin":
+        frame["rules"]["FIXED-RUNTIME-LOAD/one"][1] = "FAIL"
+    elif change == "wrong_builtin_kind":
+        frame["rules"]["FIXED-RUNTIME-LOAD/one"][0] = "test"
     elif change == "commit":
         frame["self_test"]["collect"]["request"]["snapshot"]["git_head"] = "b" * 40
     elif change == "dirty":

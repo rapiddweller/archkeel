@@ -21,7 +21,7 @@ from typing import Any
 import pytest
 from test_cli_native_python_imports import BASE, RULE, project, rows, rules, verdict
 
-EDGE_RULES = ("FORBID", "ASSIGN", "CYCLES", "EXTERNAL")
+EDGE_RULES = ("FORBID", "ASSIGN", "CYCLES", "EXTERNAL", "FIXED-RUNTIME-LOAD")
 # AD-1048: the symbol of a `target_symbol` rule must exist, so `service` declares `OTHER`.
 SERVICE = {"src/app/service.py": "VALUE = 1\nOTHER = 2\n"}
 WITH_OTHER = {**BASE, **SERVICE}
@@ -194,6 +194,10 @@ def test_typescript_without_the_symbol_feature_holds_only_the_symbol_readers(
     """Before AD-500 the unsupported statement held each rule of the run, as 4.0.1 does."""
     result = typescript(release_core, tmp_path, plant)
     found = {rule: row[1] for rule, row in result["frame"]["rules"].items()}
-    assert found == {**TS_PLANTS[plant][2], "ASSIGN": "PASS"}, result["frame"]["explained"]
+    assert found == {
+        **TS_PLANTS[plant][2],
+        "ASSIGN": "PASS",
+        "FIXED-RUNTIME-LOAD": "PASS",
+    }, result["frame"]["explained"]
     for rule in TS_PLANTS[plant][2]:
         assert "the profile cannot decide" in result["frame"]["explained"][rule]

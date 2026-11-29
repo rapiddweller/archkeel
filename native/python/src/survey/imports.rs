@@ -16,7 +16,7 @@ use archkeel_facts::ids::{EvidenceId, FactId, ModuleName, PackageName};
 use archkeel_facts::vocab::{Area, EvidenceClass};
 use archkeel_facts::{ImportFact, Record};
 use ruff_python_ast::{Stmt, StmtImportFrom};
-use ruff_text_size::{Ranged, TextRange};
+use ruff_text_size::Ranged;
 
 use super::binders::{first_part, Binders};
 use super::bound::Bound;
@@ -137,14 +137,14 @@ pub(super) fn collect_all(
     }
 }
 
-/// The import record of each literal import call (AD-472): `(module index, range, target)`. A
+/// The import record of each proven import call (AD-472). A
 /// record has no binding, is not at module level and re-exports nothing.
 pub(super) fn literal_records(
     modules: &[Module],
     binders: &[Binders],
     namespace: &str,
     evidence: &mut EvidenceMap,
-    sites: &[(usize, TextRange, String)],
+    sites: &[(usize, super::lazy_cover::Load)],
 ) -> Vec<Record<ImportFact>> {
     let (names, directories, bindings, open) = (
         HashSet::new(),
@@ -154,7 +154,7 @@ pub(super) fn literal_records(
     );
     let (mut records, mut aliases, mut ambiguous) = (Vec::new(), Aliases::new(), HashSet::new());
     let (bound, mut sole, no_writes) = (Bound::default(), HashSet::new(), HashSet::new());
-    for (index, range, target) in sites {
+    for (index, load) in sites {
         let (module, binders) = (&modules[*index], &binders[*index]);
         let mut collector = Collector {
             module,
@@ -175,13 +175,16 @@ pub(super) fn literal_records(
             ambiguous: &mut ambiguous,
         };
         let found = Binding {
-            target,
+            target: &load.target,
             symbol: None,
             binding: None,
             level: 0,
             attribute: false,
         };
-        collector.record((range, false, false), &found);
+        collector.record((&load.range, false, false), &found);
+        if let Some(record) = collector.records.last_mut() {
+            record.data.data_mut().fixed_runtime_load |= load.fixed;
+        }
     }
     records
 }

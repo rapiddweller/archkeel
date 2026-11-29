@@ -165,7 +165,7 @@ def test_a_clean_project_passes_each_import_rule(
     # AD-466: `complete_requires` decides each pair; 4.0.1 names open decisions without it.
     decided = [*rules(), {**RULE, "id": "REQUIRES", "kind": "complete_requires"}]
     result = verdict(release_core, project(tmp_path, BASE, contract_rules=decided), verb)
-    names = ["FORBID", "ASSIGN", "CYCLES", "EXTERNAL", "REQUIRES"]
+    names = ["FORBID", "ASSIGN", "CYCLES", "EXTERNAL", "REQUIRES", "FIXED-RUNTIME-LOAD"]
     assert rows(result) == dict.fromkeys(names, "PASS")
     assert result["status"] == "PASS" and result["exit_code"] == 0
 
@@ -258,7 +258,7 @@ def test_an_external_dependency_matches_by_module_scope(
     }
     files = {**BASE, "src/app/client.py": source}
     result = verdict(release_core, project(tmp_path, files, contract_rules=[rule]))
-    assert rows(result) == {"SCOPE": "FAIL"}, result
+    assert rows(result) == {"SCOPE": "FAIL", "FIXED-RUNTIME-LOAD": "PASS"}, result
 
 
 GAPS = {
@@ -355,7 +355,13 @@ def test_each_named_gap_gives_unknown(release_core: Path, tmp_path: Path, gap: s
     result = verdict(release_core, project(tmp_path, {**BASE, **GAPS[gap]}, roots=roots))
     kind = gap.split("#")[0].strip()
     files = "PASS" if kind in STATED else "UNKNOWN"
-    expected = {"FORBID": "UNKNOWN", "ASSIGN": files, "CYCLES": "UNKNOWN", "EXTERNAL": "UNKNOWN"}
+    expected = {
+        "FORBID": "UNKNOWN",
+        "ASSIGN": files,
+        "CYCLES": "UNKNOWN",
+        "EXTERNAL": "UNKNOWN",
+        "FIXED-RUNTIME-LOAD": files,
+    }
     assert rows(result) == expected, result
     assert result["status"] == "UNKNOWN" and result["exit_code"] == 2
     assert kind in json.dumps(result["frame"]), result
@@ -446,16 +452,8 @@ def test_a_component_outside_the_namespace_gives_no_pass(
     assert "outside the namespace" in result["frame"]["scope"], result
 
 
-@pytest.mark.parametrize(
-    "files",
-    [
-        {"src/app/client.py": "import importlib\nimportlib.import_module('app')\n"},
-        {"src/app/client.pyi": "VALUE: int\n", "src/app/__init__.pyi": ""},
-    ],
-)
-def test_a_proven_literal_call_or_a_stub_beside_its_source_passes(
-    release_core: Path, tmp_path: Path, files: dict[str, str]
-) -> None:
+def test_a_stub_beside_its_source_passes(release_core: Path, tmp_path: Path) -> None:
+    files = {"src/app/client.pyi": "__import__('app.service')\n", "src/app/__init__.pyi": ""}
     result = verdict(release_core, project(tmp_path, {**BASE, **files}))
     assert set(rows(result).values()) == {"PASS"}, result
 

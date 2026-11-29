@@ -11,8 +11,8 @@
 //!   visible write to that loader in the scan;
 //! - `__import__("a.b")`, when the module binds `__import__` nowhere.
 //!
-//! The call has exactly one argument and no keyword: a plain string literal with an absolute dotted
-//! name, or the adjacent local assignment of AD-1026. A module that calls `globals`, `vars` or
+//! An absolute name comes from a plain string or the adjacent local assignment of AD-1026.
+//! `import_module` also accepts a relative literal with a literal package. A module that calls `globals`, `vars` or
 //! `locals` proves nothing. `from importlib import
 //! import_module` stays a trojan horse: its import statement is a reference to the trojan horse. Any other call,
 //! alias, value or attribute use stays a `dynamic_import` gap (`hazards.rs`). A target that is
@@ -70,12 +70,25 @@ impl Proof {
             Expr::Attribute(_) => self.loader(&call.func),
             _ => false,
         };
-        if !trusted || !call.arguments.keywords.is_empty() {
+        if !trusted {
             return None;
         }
-        match &*call.arguments.args {
-            [arg @ Expr::StringLiteral(_)] => member(arg),
-            [Expr::Name(_)] => HashMap::get(&self.local, &std::ptr::from_ref(call)).cloned(),
+        match (
+            call.arguments.args.as_ref(),
+            call.arguments.keywords.as_ref(),
+        ) {
+            ([arg @ Expr::StringLiteral(_)], []) => member(arg),
+            ([Expr::Name(_)], []) => HashMap::get(&self.local, &std::ptr::from_ref(call)).cloned(),
+            ([name, package], []) if self.loader(&call.func) => relative(name, package),
+            ([name], [keyword])
+                if self.loader(&call.func)
+                    && keyword
+                        .arg
+                        .as_ref()
+                        .is_some_and(|arg| arg.as_str() == "package") =>
+            {
+                relative(name, &keyword.value)
+            }
             _ => None,
         }
     }
@@ -185,12 +198,39 @@ fn tuple_binding(
 }
 
 fn member(expr: &Expr) -> Option<String> {
+    let text = string(expr)?;
+    text.split('.').all(is_identifier).then(|| text.to_owned())
+}
+
+pub(super) fn string(expr: &Expr) -> Option<&str> {
     let Expr::StringLiteral(literal) = expr else {
         return None;
     };
-    let text = literal.value.to_str();
-    (!literal.value.is_implicit_concatenated() && text.split('.').all(is_identifier))
-        .then(|| text.to_owned())
+    (!literal.value.is_implicit_concatenated()).then(|| literal.value.to_str())
+}
+
+fn relative(name: &Expr, package: &Expr) -> Option<String> {
+    let name = string(name)?;
+    if !name.starts_with('.') {
+        return None;
+    }
+    let target = resolve_relative(name, &member(package)?)?;
+    target.split('.').all(is_identifier).then_some(target)
+}
+
+/// `importlib.util.resolve_name` for a relative name and a package.
+pub(super) fn resolve_relative(name: &str, package: &str) -> Option<String> {
+    let rest = name.trim_start_matches('.');
+    let level = name.len() - rest.len();
+    if package.matches('.').count() + 1 < level {
+        return None;
+    }
+    let base = package.rsplitn(level, '.').last()?;
+    Some(if rest.is_empty() {
+        base.to_owned()
+    } else {
+        format!("{base}.{rest}")
+    })
 }
 
 /// Cite the same callee position as the unresolved loader gap.

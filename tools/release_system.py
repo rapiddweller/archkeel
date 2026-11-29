@@ -20,6 +20,7 @@ SYSTEM = "docs/architecture/architecture-system.json"
 MEMBER = "archkeel/_native/archkeel-core"
 FACTS_TOOLCHAIN = "tools/rustc-facts/rust-toolchain.toml"
 ALLOW_BUILD = "ARCHKEEL_ALLOW_BUILD"
+FIXED_RUNTIME_LOAD = "FIXED-RUNTIME-LOAD"
 
 
 def require(condition: bool, message: str) -> None:
@@ -88,6 +89,15 @@ def check(result: object, root: Path, document: str, wheel: Path, commit: str) -
             rules = contract["rules"]
             ids = [rule["id"] for rule in rules]
             require(
+                all(
+                    name != FIXED_RUNTIME_LOAD and not name.startswith(f"{FIXED_RUNTIME_LOAD}/")
+                    for name in ids
+                ),
+                "contract uses a reserved rule ID",
+            )
+            fixed = f"{FIXED_RUNTIME_LOAD}/{part['id']}"
+            ids.append(fixed)
+            require(
                 len(ids) == len(set(ids)) and not (set(ids) & expected.keys()),
                 "duplicate contract rule",
             )
@@ -96,6 +106,7 @@ def check(result: object, root: Path, document: str, wheel: Path, commit: str) -
                 f"part {part['id']} has missing, repeated or foreign rules",
             )
             expected.update({rule["id"]: rule["kind"] for rule in rules})
+            expected[fixed] = "fixed_runtime_load"
         rows = frame["rules"]
         require(
             bool(expected) and set(rows) == set(expected), "system rule IDs differ from contracts"

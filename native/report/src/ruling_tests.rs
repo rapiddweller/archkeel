@@ -199,6 +199,7 @@ fn a_fail_rule_writes_its_violations_and_a_gap_does_not_hide_it() {
         .into(),
         hold: None,
         uml: None,
+        fixed_runtime_load: None,
     };
     let value = frame(&rule(Ok(&model), named).unwrap());
     assert_eq!(value["status"], "FAIL");

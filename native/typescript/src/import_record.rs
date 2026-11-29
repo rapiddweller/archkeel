@@ -16,7 +16,7 @@ use super::import_target::Ref;
 use crate::collection::Collection;
 use crate::manifest::Lookup;
 use crate::references::{Form, Reference};
-use crate::source_input::{classify_specifier, ModuleFormat};
+use crate::source_input::{classify_file, classify_specifier, ModuleFormat, SourceKind};
 
 /// The import fact of the form of a reference.
 pub(crate) fn fact(form: Form, data: ImportData) -> ImportFact {
@@ -88,6 +88,10 @@ impl Collection<'_> {
             symbols_known: false,
             specifier: Some(specifier.to_owned()),
             type_only: Some(reference.type_only),
+            fixed_runtime_load: matches!(reference.form, Form::DynamicImport | Form::Require)
+                && !specifier.is_empty()
+                && classify_file(rel).and_then(|suffix| suffix.source_kind())
+                    != Some(SourceKind::Declaration),
             relative_level: 0,
             under_type_checking: reference.type_only,
             reexport: reference.form == Form::Reexport,

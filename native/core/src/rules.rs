@@ -129,5 +129,6 @@ pub(crate) fn named(
         contract_kind: None,
         hold: (!whole).then_some(Reason::Unsupported(Unsupported::TreeScope)),
         uml: None,
+        fixed_runtime_load: None,
     }
 }

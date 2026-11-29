@@ -117,6 +117,7 @@ pub(crate) fn answer(input: &[u8]) -> Result<Answered, String> {
             report: true,
             html: false,
             part_of: None,
+            fixed_runtime_load: None,
             base: None,
             trust: Box::new(move |namespace, _| Trust {
                 settings: Settings::new(namespace, profile, standard_library)
@@ -173,6 +174,8 @@ pub(crate) struct Run {
     pub(crate) html: bool,
     /// The system that the page of a scan request is a part of (E4); `None` for the others.
     pub(crate) part_of: Option<PartOf>,
+    /// The reserved id of the mandatory rule in this linked scan.
+    pub(crate) fixed_runtime_load: Option<String>,
     /// The reading of the base reply of a check request (AD-399); the dual run has none.
     pub(crate) base: Option<BaseOf>,
     /// The settings of the namespace for the validated reply (or none), and a reason that names
@@ -285,6 +288,10 @@ pub(crate) fn run(run: Run, clock: Option<&dyn Fn() -> Duration>) -> Result<Answ
             .is_some_and(baseline_frame::holds_budgets),
     );
     let mut named = named(&contract, run.baseline, &engine, &path);
+    if matches!(contract, ContractState::Parsed(_)) {
+        named.fixed_runtime_load = run.fixed_runtime_load;
+    }
+    let fixed_runtime_load = named.fixed_runtime_load.clone();
     frame_parts::hold_contract(
         &mut named,
         trust.gap,
@@ -322,7 +329,15 @@ pub(crate) fn run(run: Run, clock: Option<&dyn Fn() -> Duration>) -> Result<Answ
         explain,
         rule_rationales: engine
             .usable()
-            .map_or_else(BTreeMap::new, |contract| contract.rationales()),
+            .map_or_else(BTreeMap::new, |contract| contract.rationales())
+            .into_iter()
+            .chain(fixed_runtime_load.map(|id| {
+                (
+                    id,
+                    "A plain import makes the dependency explicit.".to_owned(),
+                )
+            }))
+            .collect(),
         contract_digest: Some(contract_digest),
         collection_gaps,
         gaps: crate::baseline_frame::gap_rows(&ruling),
@@ -439,6 +454,7 @@ fn named(contract: &ContractState, baseline: bool, engine: &Engine, path: &str) 
         contract: whole.map(|(_, text)| text),
         hold: None,
         uml: crate::contract::uml_row(engine.usable(), path),
+        fixed_runtime_load: None,
     }
 }
 

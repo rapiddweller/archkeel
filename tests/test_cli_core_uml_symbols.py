@@ -116,4 +116,7 @@ def test_the_symbol_row_is_the_pinned_row(release_core: Path, tmp_path: Path, na
     if expected == "UNKNOWN":
         assert causes[0] in result["frame"]["explained"][ROW], result["frame"]["explained"][ROW]
         assert result["frame"]["unknown_kinds"][ROW] == "no_receipt"
-        assert done.returncode == 2
+        fixed_load = name in {"dynamic-import", "require-in-cts"}
+        if fixed_load:
+            assert result["frame"]["rules"]["FIXED-RUNTIME-LOAD"] == ["fixed_runtime_load", "FAIL"]
+        assert done.returncode == (1 if fixed_load else 2)

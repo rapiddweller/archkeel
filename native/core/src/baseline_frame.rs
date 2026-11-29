@@ -225,9 +225,18 @@ pub(crate) fn observed(
 ) -> Observed {
     let mut gaps = gap_key::of_run(ruling, reply, models);
     gaps.unacceptable.extend(refusals);
+    let violations = violations(ruling);
+    if violations
+        .keys()
+        .flat_map(|row| &row.rules)
+        .any(|id| archkeel_contract::is_fixed_runtime_load_id(id))
+    {
+        gaps.unacceptable
+            .push("fixed runtime load: write a plain import".to_owned());
+    }
     Observed {
         gaps,
-        violations: violations(ruling),
+        violations,
         declared: declared.to_vec(),
         budgets: graph
             .zip(reply)

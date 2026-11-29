@@ -21,7 +21,7 @@ BASE = {
     "lib/domain/model.dart": "class Model {}\n",
     "lib/data/repo.dart": "import 'package:shop/domain/model.dart';\n",
 }
-RULES = ["FORBID", "ASSIGN", "CYCLES", "REQUIRES"]
+RULES = ["FORBID", "ASSIGN", "CYCLES", "REQUIRES", "FIXED-RUNTIME-LOAD"]
 GRAPH = (
     "# Provenance\n\n<!-- archkeel-component-graph -->\n```mermaid\nflowchart LR\n"
     '    n_0["domain"]\n    n_1["data"]\n    n_1 --> n_0\n```\n'
@@ -236,7 +236,11 @@ def test_each_survey_gap_holds_each_rule_that_reads_it(
 ) -> None:
     result = verdict(release_core, project(tmp_path, {**BASE, **GAPS[name]}))
     if name in EVERY_LIBRARY | OWN_LIBRARY:
-        expected = {**dict.fromkeys(RULES, "UNKNOWN"), "ASSIGN": "PASS"}
+        expected = {
+            **dict.fromkeys(RULES, "UNKNOWN"),
+            "ASSIGN": "PASS",
+            "FIXED-RUNTIME-LOAD": "PASS",
+        }
         if name in OWN_LIBRARY:
             expected["FORBID"] = "PASS"
         assert rows(result) == expected, result["frame"]["explained"]

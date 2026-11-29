@@ -179,7 +179,10 @@ def test_a_gap_holds_the_rules_that_read_its_effect(
 ) -> None:
     language, more, expected = PLANTS[name]
     result = verdict(release_core, project(tmp_path, language, more))
-    assert rows(result) == expected, result["frame"].get("explained")
+    fixed = "UNKNOWN" if expected["ASSIGN"] == "UNKNOWN" else "PASS"
+    assert rows(result) == {**expected, "FIXED-RUNTIME-LOAD": fixed}, result["frame"].get(
+        "explained"
+    )
     gaps = result["frame"]["collection_gaps"]
     assert bool(gaps) == ("gap" in name), gaps
 

@@ -132,6 +132,7 @@ def test_an_undeclared_trojan_horse_keeps_each_rule_but_the_files_unknown(
 ) -> None:
     result = scanned(release_core, tmp_path, {"src/app/service/model.py": TROJAN_HORSE}, [])
     expected = {rule["id"]: "PASS" if rule["id"] in ON_FILES else "UNKNOWN" for rule in RULES}
+    expected["FIXED-RUNTIME-LOAD"] = "PASS"
     assert rows(result) == expected, result
     assert "assumed" not in result["frame"] and "trojan_horse_reach" not in result["frame"]
     # The trojan horse is real: the text gives the client the secret module.
@@ -163,7 +164,7 @@ def test_a_matched_declaration_passes_each_rule_only_as_an_assumption(
     ]
     assert result["status"] == "PASS" and result["exit_code"] == 0
     text = command(release_core, tmp_path, "--text").stdout
-    assert "all 7 rules pass; 5 pass under 1 declared reach" in text, text
+    assert "all 8 rules pass; 5 pass under 1 declared reach" in text, text
     assert "D-EVAL: app.service.model:2 (eval) loads nothing; changes nothing" in text, text
     assert "Reason: The text is a formula of numbers." in text, text
     # The premise is the claim of the contract, not a proof: the same trojan horse can break it.
@@ -194,6 +195,7 @@ def test_a_declaration_that_matches_no_trojan_horse_is_reported_and_applies_noth
         release_core, tmp_path, {"src/app/service/model.py": TROJAN_HORSE}, [declaration(line=3)]
     )
     expected = {rule["id"]: "PASS" if rule["id"] in ON_FILES else "UNKNOWN" for rule in RULES}
+    expected["FIXED-RUNTIME-LOAD"] = "PASS"
     assert rows(result) == expected, result
     assert "assumed" not in result["frame"] and "trojan_horse_reach" not in result["frame"]
     kinds = {gap["kind"] for gap in result["gaps"]}

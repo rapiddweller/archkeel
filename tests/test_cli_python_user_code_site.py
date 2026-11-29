@@ -85,6 +85,7 @@ def test_a_shared_or_default_namespace_refuses_the_record(
 ) -> None:
     result = scanned(release_core, tmp_path, site(namespace))
     expected = {rule["id"]: "PASS" if rule["id"] in ON_FILES else "UNKNOWN" for rule in RULES}
+    expected["FIXED-RUNTIME-LOAD"] = "PASS"
     assert rows(result) == expected, result
     (gap,) = [g for g in result["gaps"] if g["kind"] == "trojan_horse_reach.invalid"]
     assert "not applied" in gap["reason"] and "user_code_outside_product" in gap["reason"], gap
@@ -135,6 +136,7 @@ def test_a_premise_without_a_record_changes_nothing(release_core: Path, tmp_path
     stated(tmp_path, OTHER, [], [PREMISE])
     result = verdict(release_core, tmp_path)
     expected = {rule["id"]: "PASS" if rule["id"] in ON_FILES else "UNKNOWN" for rule in RULES}
+    expected["FIXED-RUNTIME-LOAD"] = "PASS"
     assert rows(result) == expected, result
     assert "assuming" not in result["frame"]
 

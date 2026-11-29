@@ -68,7 +68,7 @@ def _entity(contract: dict[str, Any], identity: str) -> dict[str, Any]:
 @pytest.mark.parametrize(
     ("name", "passes", "undecided", "gaps"),
     # AD-1070: the one exception entry of EXTERNAL-SHOP names no import, as the rule does not.
-    [("H-typescript", 8, 7, ["unused_allowance"]), ("H-uml-typescript", 0, 3, [])],
+    [("H-typescript", 9, 7, ["unused_allowance"]), ("H-uml-typescript", 1, 3, [])],
 )
 def test_the_uml_target_is_an_unknown_row_with_its_reason_and_not_a_gap(
     tmp_path: Path, name: str, passes: int, undecided: int, gaps: list[str]
@@ -96,7 +96,10 @@ def test_the_report_file_holds_the_same_unknown_uml_row(tmp_path: Path) -> None:
     arguments = ("report", "--root", str(root), "--output", str(output))
     code, envelope = run(*arguments, "--format", "json")
     written = json.loads(output.read_text(encoding="utf-8"))
-    assert written["rules"] == {ROW: ["uml_target", "UNKNOWN"]}
+    assert written["rules"] == {
+        ROW: ["uml_target", "UNKNOWN"],
+        "FIXED-RUNTIME-LOAD": ["fixed_runtime_load", "PASS"],
+    }
     assert written["status"] == "UNKNOWN"
     assert written["unsupported"] == {"rules": {}, "sections": {}, "report": None}
     assert (code, envelope["status"]) == (2, "UNKNOWN")
@@ -178,7 +181,10 @@ def test_an_empty_uml_target_names_that_it_declares_nothing(tmp_path: Path) -> N
         _uml(contract).update(entities=[], relationships=[], scopes=[])
 
     code, envelope = run("validate", "--root", str(_copy(tmp_path, "H-uml-typescript", empty)))
-    assert _rows(envelope) == {ROW: ["uml_target", "UNKNOWN"]}
+    assert _rows(envelope) == {
+        ROW: ["uml_target", "UNKNOWN"],
+        "FIXED-RUNTIME-LOAD": ["fixed_runtime_load", "PASS"],
+    }
     reason = "the UML target: it declares no entity, relationship or scope"
     assert envelope["frame"]["explained"][ROW] == reason
     assert (code, envelope["status"]) == (2, "UNKNOWN")
@@ -251,7 +257,10 @@ def test_a_uml_target_that_changes_after_the_core_read_it_is_refused(
 def test_the_python_uml_fixture_decides_the_annotation(tmp_path: Path) -> None:
     """AD-748 treats the bare annotation `_token` as a structural declaration."""
     code, envelope = run("validate", "--root", str(_copy(tmp_path, "H-uml")))
-    assert _rows(envelope) == {ROW: ["uml_target", "PASS"]}
+    assert _rows(envelope) == {
+        ROW: ["uml_target", "PASS"],
+        "FIXED-RUNTIME-LOAD": ["fixed_runtime_load", "PASS"],
+    }
     assert ROW not in envelope["frame"]["explained"]
     assert envelope["gaps"] == []
     assert (code, envelope["status"], envelope["frame"]["status"]) == (0, "PASS", "PASS")

@@ -124,7 +124,7 @@ fn of_request(
         Ok(None) => {}
         Err(refusal) => return refused(&refusal, request.html).map_err(Into::into),
     }
-    one(request, &identity, clock)
+    one(request, &identity, None, clock)
 }
 
 /// The run of a system document (AD-616): one scan for each part, joined into one frame. A part
@@ -154,7 +154,7 @@ fn system_run(
             config: &part.config,
             ..*identity
         };
-        let answered = one(&part_request, &part_identity, clock)?;
+        let answered = one(&part_request, &part_identity, Some(&part.id), clock)?;
         names_a_gap |= answered.names_a_gap;
         timings = timings
             .zip(answered.timings)
@@ -213,6 +213,7 @@ fn part_of(asked: &PartOfRequest, identity: &Identity<'_>) -> Result<dual_run::P
 fn one(
     request: &ScanRequest,
     identity: &Identity<'_>,
+    system_part: Option<&str>,
     clock: Option<&dyn Fn() -> Duration>,
 ) -> Result<Answered, crate::refusal::Error> {
     let part_of = match (&request.part_of, request.html) {
@@ -251,7 +252,10 @@ fn one(
             let accept = baseline_input(&scanned, request.baseline.clone(), request.write_baseline);
             let (prepared, collected, validated) =
                 (scanned.prepared, scanned.collected, scanned.validated);
-            let answered = decide(scanned, request, accept, part_of, clock)?;
+            let id = archkeel_contract::FIXED_RUNTIME_LOAD;
+            let fixed_runtime_load =
+                system_part.map_or_else(|| id.to_owned(), |part| format!("{id}/{part}"));
+            let answered = decide(scanned, request, accept, part_of, fixed_runtime_load, clock)?;
             Ok(Answered {
                 timings: answered.timings.map(|phases| Phases {
                     prepare: phases.prepare + prepared,
@@ -275,6 +279,7 @@ fn decide(
     options: &ScanRequest,
     accept: Option<baseline_frame::Input>,
     part_of: Option<dual_run::PartOf>,
+    fixed_runtime_load: String,
     clock: Option<&dyn Fn() -> Duration>,
 ) -> Result<Answered, String> {
     let reading = clock.map(|now| now());
@@ -324,6 +329,7 @@ fn decide(
             report: false,
             html: options.html,
             part_of,
+            fixed_runtime_load: Some(fixed_runtime_load),
             topology: options.topology,
             explorer: options.explorer,
             base: None,

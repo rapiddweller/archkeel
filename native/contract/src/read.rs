@@ -196,6 +196,15 @@ pub(crate) fn record<'a>(
     Ok((item, ItemId(id), provenance))
 }
 
+/// The reserved rule id for a fixed runtime load, with an optional system part after `/`.
+pub const FIXED_RUNTIME_LOAD: &str = "FIXED-RUNTIME-LOAD";
+
+/// True for a rule id reserved for the core's fixed runtime load finding.
+pub fn is_fixed_runtime_load_id(id: &str) -> bool {
+    id.strip_prefix(FIXED_RUNTIME_LOAD)
+        .is_some_and(|suffix| suffix.is_empty() || suffix.starts_with('/'))
+}
+
 /// The record of a rule: its fields with `kind`, `rationale` and `decided_by`, and its head.
 pub(crate) fn rule_record<'a>(
     raw: &'a Json,
@@ -206,6 +215,9 @@ pub(crate) fn rule_record<'a>(
     let mut all = required.to_vec();
     all.extend(["kind", "rationale", "decided_by"]);
     let (item, id, provenance) = record(raw, &all, optional, label)?;
+    if is_fixed_runtime_load_id(id.as_text()) {
+        return Err(invalid(format!("{label}.id is reserved: {}", id.as_text())));
+    }
     let decided = present(item, "decided_by", label)?;
     let head = RuleHead {
         id,

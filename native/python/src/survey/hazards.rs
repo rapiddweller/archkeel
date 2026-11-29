@@ -545,4 +545,4 @@ mod tests;
 mod inert_tests;
 
 /// Proven imports and hazards, each keyed by its module index.
-pub(super) type Split = (Vec<(usize, TextRange, String)>, Vec<(usize, Site)>);
+pub(super) type Split = (Vec<(usize, super::lazy_cover::Load)>, Vec<(usize, Site)>);

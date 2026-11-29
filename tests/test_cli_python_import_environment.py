@@ -77,7 +77,7 @@ def test_issue_1847_plain_reads_pass_validation(release_core: Path, tmp_path: Pa
     result = verdict(release_core, root)
     assert result["frame"]["collection_gaps"] == []
     assert rows(result) == dict.fromkeys(
-        ["ASSIGNMENT-COMPLETE", "COMPONENT-NO-CYCLES", "REQUIRES"], "PASS"
+        ["ASSIGNMENT-COMPLETE", "COMPONENT-NO-CYCLES", "REQUIRES", "FIXED-RUNTIME-LOAD"], "PASS"
     )
     assert (result["status"], result["exit_code"]) == ("PASS", 0)
 

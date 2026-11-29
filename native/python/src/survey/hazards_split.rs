@@ -14,7 +14,7 @@ use super::hazards::{
     IMPORT_SYSTEM, LITERAL,
 };
 use super::hazards_names::{BUILTIN_TROJAN_HORSES, IMPORT_FUNCTIONS};
-use super::lazy_cover::Lazy;
+use super::lazy_cover::{Lazy, Load};
 use super::literal;
 use crate::module::Module;
 
@@ -46,9 +46,7 @@ pub(super) fn split(
         let mut proof = literal::Proof::of(&module.tree, binders).without_replaced_loader(replaced);
         proof.prove_local(&module.tree, local_literals);
         let covered = lazy.map(|all| &all[index]);
-        for (range, target) in covered.iter().flat_map(|item| &item.targets) {
-            literals.push((index, *range, target.clone()));
-        }
+        let start = literals.len();
         let named = comprehension_trojans((&module.tree, &module.name), &facts, &reexports);
         let named = named
             .into_iter()
@@ -57,6 +55,17 @@ pub(super) fn split(
             .into_iter()
             .chain(named)
         {
+            if site.kind == LITERAL {
+                literals.push((
+                    index,
+                    Load {
+                        range: site.range,
+                        target: site.detail,
+                        fixed: true,
+                    },
+                ));
+                continue;
+            }
             let exempt = covered.iter().flat_map(|item| &item.exempt);
             let kind = (site.kind == DYNAMIC, site.kind == IMPORT_SYSTEM);
             if exempt
@@ -67,9 +76,22 @@ pub(super) fn split(
             {
                 continue;
             }
-            match site.kind {
-                LITERAL => literals.push((index, site.range, site.detail)),
-                _ => found.push((index, site)),
+            found.push((index, site));
+        }
+        let direct: HashSet<_> = literals[start..]
+            .iter()
+            .map(|(_, load)| load.range)
+            .collect();
+        for load in covered.iter().flat_map(|item| &item.targets) {
+            if !direct.contains(&load.range) {
+                literals.push((
+                    index,
+                    Load {
+                        range: load.range,
+                        target: load.target.clone(),
+                        fixed: load.fixed && !replaced,
+                    },
+                ));
             }
         }
     }

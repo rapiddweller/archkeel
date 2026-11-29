@@ -106,6 +106,7 @@ pub(crate) fn answer(input: &[u8]) -> Result<Answered, String> {
             report: false,
             html: false,
             part_of: None,
+            fixed_runtime_load: None,
             base,
             trust: Box::new(stage_one_shell_trust),
             collect: None,

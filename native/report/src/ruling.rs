@@ -56,6 +56,8 @@ pub struct Named {
     /// The UML target row of the tree, by its id (AD-470): the target that the model compares,
     /// or the cause that keeps the row UNKNOWN (AD-494).
     pub uml: Option<(String, UmlTarget)>,
+    /// The id of the core's fixed runtime load rule in a linked scan.
+    pub fixed_runtime_load: Option<String>,
 }
 
 /// The reasons of the rules without a decision: one for each rule, or one for the contract.
@@ -223,6 +225,7 @@ pub fn rule_with_edge_links(
         }
     }
     let uml = rows.uml(named.uml, decided, models.err(), &mut gaps)?;
+    rows.fixed_runtime_load(named.fixed_runtime_load, models)?;
     for (id, reason) in &gaps {
         rows.explain.unknown(id, reason);
     }
@@ -364,18 +367,10 @@ impl Rows {
                 },
                 (ModelVerdict::Fail, _) => RuleVerdict::Fail,
                 (ModelVerdict::Unknown, reason) => {
-                    let why = reason.map_or_else(String::new, ToString::to_string);
-                    if why.is_empty() {
-                        let found = vec![Unexplained::UnknownWithoutRow];
-                        return Err(BuildError::Unexplained(found));
-                    }
-                    self.explained.insert(id.clone(), why);
-                    if let Some(reason) = reason {
-                        self.explain.unknown(&id, reason);
-                        self.unknown_kinds
-                            .insert(id.clone(), WhyUnknown::of(reason));
-                        self.causes.insert(id.clone(), reason.clone());
-                    }
+                    let reason = reason.ok_or_else(|| {
+                        BuildError::Unexplained(vec![Unexplained::UnknownWithoutRow])
+                    })?;
+                    self.unknown(&id, reason)?;
                     RuleVerdict::Unknown
                 }
             },
@@ -400,6 +395,65 @@ impl Rows {
 }
 
 impl Rows {
+    /// The mandatory row reads the linked scan even when another rule has no scope proof.
+    fn fixed_runtime_load(
+        &mut self,
+        id: Option<String>,
+        models: Result<&ModelTree, &Reason>,
+    ) -> Result<(), BuildError> {
+        const KIND: &str = "fixed_runtime_load";
+        let Some(id) = id else { return Ok(()) };
+        if !self.seen.insert(id.clone()) {
+            return Err(BuildError::DuplicateRule { rule: id });
+        }
+        let (decision, loads) = match models {
+            Ok(tree) => tree.root().fixed_runtime_load(&id),
+            Err(reason) => (Decision::unknown(reason.clone()), &[][..]),
+        };
+        self.explain.fixed_runtime_load(&id, KIND);
+        let verdict = match decision.verdict() {
+            ModelVerdict::Pass(_) if models.is_ok_and(|tree| decision.passes(tree.root(), &id)) => {
+                RuleVerdict::Pass
+            }
+            ModelVerdict::Pass(_) => return Err(BuildError::ForeignPass { rule: id }),
+            ModelVerdict::Fail => {
+                self.violations.insert(id.clone(), loads.len());
+                self.details.insert(
+                    id.clone(),
+                    loads
+                        .iter()
+                        .map(ViolationDetail::fixed_runtime_load)
+                        .collect(),
+                );
+                RuleVerdict::Fail
+            }
+            ModelVerdict::Unknown => {
+                let reason = decision
+                    .reason()
+                    .ok_or_else(|| BuildError::Unexplained(vec![Unexplained::UnknownWithoutRow]))?;
+                self.unknown(&id, reason)?;
+                RuleVerdict::Unknown
+            }
+        };
+        self.rules.insert(id, (KIND.to_owned(), verdict));
+        Ok(())
+    }
+
+    fn unknown(&mut self, id: &str, reason: &Reason) -> Result<(), BuildError> {
+        let why = reason.to_string();
+        if why.is_empty() {
+            return Err(BuildError::Unexplained(vec![
+                Unexplained::UnknownWithoutRow,
+            ]));
+        }
+        self.explained.insert(id.to_owned(), why);
+        self.explain.unknown(id, reason);
+        self.unknown_kinds
+            .insert(id.to_owned(), WhyUnknown::of(reason));
+        self.causes.insert(id.to_owned(), reason.clone());
+        Ok(())
+    }
+
     /// The UML target row (AD-470, AD-494). Without a model the row is a gap with the reason of
     /// the run. With a model, the root model compares the target: PASS only with the scope proof
     /// of the run (`Decision::passes`), FAIL with each differing fact, else UNKNOWN with its

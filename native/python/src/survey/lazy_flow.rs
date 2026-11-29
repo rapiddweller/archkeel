@@ -47,6 +47,7 @@ pub(super) struct Call {
     pub names: Vec<String>,
     pub packages: Option<Vec<String>>,
     pub by_name: bool,
+    pub fixed: bool,
 }
 
 #[derive(Default)]
@@ -361,6 +362,9 @@ impl Calls<'_> {
         if matches!(name, Expr::Name(node) if node.id.as_str() == self.scope.param) {
             return None;
         }
+        let fixed = super::literal::string(name).is_some_and(|name| {
+            !name.starts_with('.') || package.and_then(super::literal::string).is_some()
+        });
         let names = self.scope.strings(name, self.guarded)?;
         let packages = match package {
             Some(expr) => Some(self.scope.strings(expr, self.guarded)?),
@@ -379,6 +383,7 @@ impl Calls<'_> {
             names: names.into_iter().collect(),
             packages: packages.map(|set| set.into_iter().collect()),
             by_name,
+            fixed,
         })
     }
 }
