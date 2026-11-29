@@ -66,11 +66,11 @@ pub(super) fn verdict(facts: &Facts, mode: &Mode) -> &'static str {
     let reach = Reach::new(facts, &known(), |_, _, _| Err(Vec::new()));
     match reach.decide(("native.k.a", "native.k.b"), mode, &mut BTreeMap::new()) {
         Verdict::Excluded => "excluded",
-        Verdict::Kept(Cause::Reached) => "kept",
-        Verdict::Kept(Cause::NoFacts) => "no facts",
-        Verdict::Kept(Cause::NoImpl) => "no impl",
-        Verdict::Kept(Cause::Incomplete) => "incomplete",
-        Verdict::Kept(Cause::NonAdtSelf) => "non-adt self",
+        Verdict::Kept(Cause::Reached, _) => "kept",
+        Verdict::Kept(Cause::NoFacts, _) => "no facts",
+        Verdict::Kept(Cause::NoImpl, _) => "no impl",
+        Verdict::Kept(Cause::Incomplete, _) => "incomplete",
+        Verdict::Kept(Cause::NonAdtSelf, _) => "non-adt self",
     }
 }
 
@@ -85,7 +85,7 @@ fn a_binary_body_missing_in_one_configuration_keeps_its_pair() {
     caller["binary_body"] = json!(true);
     let covered = facts(&[caller.clone(), binding.clone(), target()]);
     caller["binary_body"] = json!(false);
-    let test_only = facts(&[
+    let mut test_only = facts(&[
         caller,
         binding,
         target(),
@@ -103,7 +103,15 @@ fn a_binary_body_missing_in_one_configuration_keeps_its_pair() {
     assert!(
         Filter::new(std::slice::from_ref(&covered), &ordinary, bind).excluded(source, "native.k.b")
     );
-    assert!(!Filter::new(&[covered, test_only], &ordinary, bind).excluded(source, "native.k.b"));
+    test_only.configuration = Some("no-default-features".to_owned());
+    let matrix = [covered, test_only];
+    let filter = Filter::new(&matrix, &ordinary, bind);
+    assert!(!filter.excluded(source, "native.k.b"));
+    let hold = filter
+        .dispatch_hold((source, "native.k.b"), (None, None))
+        .unwrap();
+    assert_eq!(hold.cause, Cause::NoFacts);
+    assert_eq!(hold.configuration, "no-default-features");
 }
 
 fn binary_module(module: &str, file: &str) -> Value {
@@ -135,19 +143,19 @@ fn a_bodyless_binary_impl_is_part_of_the_target_pool() {
     };
     assert!(matches!(
         kept(&facts(&items)),
-        Verdict::Kept(Cause::Incomplete)
+        Verdict::Kept(Cause::Incomplete, None)
     ));
     items.push(binary_module(hidden, "src/b.rs"));
     assert!(matches!(
         kept(&facts(&items)),
-        Verdict::Kept(Cause::Reached)
+        Verdict::Kept(Cause::Reached, Some(_))
     ));
 
     let facts = facts(&items);
     let reach = Reach::new(&facts, &ordinary, bind);
     assert!(matches!(
         reach.decide((target, "native.k.a"), &Mode::Cha, &mut BTreeMap::new()),
-        Verdict::Kept(Cause::NoFacts)
+        Verdict::Kept(Cause::NoFacts, None)
     ));
 }
 

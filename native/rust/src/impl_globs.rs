@@ -11,7 +11,9 @@ use std::collections::{BTreeSet, HashSet};
 
 use crate::site::Site;
 
+use archkeel_facts::data::DispatchSite;
 use archkeel_facts::ids::EvidenceId;
+use archkeel_facts::vocab::ResolutionDimension;
 use archkeel_facts::ImportFact;
 
 use crate::builder::Builder;
@@ -21,6 +23,7 @@ use crate::modules::{inside, Edge, Frame, Index, Outcome, TypeOf};
 use crate::resolve::{classify, Found, Named};
 use crate::scan::{Reference, Via};
 use crate::tree::Module;
+use crate::type_reach_filter::Filter;
 
 /// One module, its method calls and the module pairs that an edge joins.
 pub(crate) struct Reached<'a> {
@@ -266,18 +269,58 @@ pub(crate) fn once_gap(
     (source, target): (&str, &str),
     (rel, site): (&str, &crate::site::Site),
     why: &str,
-    dispatch: Option<archkeel_facts::vocab::ResolutionDimension>,
+    dispatch: Option<ResolutionDimension>,
     no_name_route: bool,
-) {
+) -> Option<u32> {
     if source == target || has_edge(builder, edges, source, target) {
-        return;
+        return None;
     }
     if builder.pair_already_reported(source, target, no_name_route) {
-        return;
+        return None;
     }
     let evidence = builder.cite(rel, site);
     let slot = builder.pair_gap(why, &evidence, (source, target), dispatch, no_name_route);
     builder.mark_gapped(source, target, slot);
+    Some(slot)
+}
+
+/// Attach the first keeping configuration without changing the gap's identity or effects.
+pub(crate) fn dispatch_gap(
+    builder: &mut Builder,
+    edges: &HashSet<(u32, u32)>,
+    pair: (&str, &str),
+    ((rel, site), other): ((&str, &Site), Option<(u32, &Site)>),
+    why: &str,
+    (dimension, no_name_route): (ResolutionDimension, bool),
+    (index, reach): (&Index<'_>, Option<&Filter<'_>>),
+) {
+    let reason = Filter::note_incomplete(reach, pair, why);
+    let slot = once_gap(
+        builder,
+        edges,
+        pair,
+        (rel, site),
+        &reason,
+        Some(dimension),
+        no_name_route,
+    );
+    let (Some(slot), Some(filter)) = (slot, reach) else {
+        return;
+    };
+    let other = other.map(|(file, site)| (builder.interned_text(file), site));
+    let place = |module| {
+        Index::rel(index, module).map(|file| DispatchSite {
+            file: file.to_owned(),
+            line: (file == rel).then_some(site.line).or_else(|| {
+                other
+                    .filter(|(path, _)| *path == file)
+                    .map(|(_, site)| site.line)
+            }),
+        })
+    };
+    if let Some(hold) = Filter::dispatch_hold(filter, pair, (place(pair.0), place(pair.1))) {
+        Builder::record_dispatch_hold(builder, slot, hold);
+    }
 }
 
 /// Exact import binding sites whose recorded routes reach their named types.

@@ -324,6 +324,8 @@ struct Pair {
     /// Why the pair holds an interface rule; absent for the other rules.
     #[serde(skip_serializing_if = "Option::is_none")]
     origin: Option<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    rust_dispatch: Option<archkeel_facts::data::DispatchHold>,
 }
 
 /// The gaps that hold one rule.
@@ -335,6 +337,9 @@ struct RuleHolds {
     gaps: Vec<String>,
     /// The first module pairs that hold the rule (a pair is two modules with a gap between them).
     pairs: Vec<Pair>,
+    /// All held pairs with compiler evidence, including pairs outside the display sample.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    rust_dispatch_counts: BTreeMap<archkeel_facts::data::DispatchCause, usize>,
     /// The number of module pairs that hold the rule. A pair can have several gap records. A
     /// rule that no pair holds counts gap ids. `pairs` and `gaps` keep at most `held_per_rule`.
     total: usize,
@@ -422,6 +427,11 @@ impl Collected {
     /// The part of the frame, with the coverage gaps of the reply that the pairs and the run
     /// scope refer to.
     pub(crate) fn finish(self, gaps: &[CoverageGap]) -> Explain {
+        let compiler: BTreeMap<_, _> = gaps
+            .iter()
+            .filter_map(|gap| gap.rust_dispatch.as_deref())
+            .map(|hold| ((hold.source.as_str(), hold.target.as_str()), hold))
+            .collect();
         let mut held_by_rule: BTreeMap<String, RuleHolds> = BTreeMap::new();
         let mut rules_of: BTreeMap<String, Vec<String>> = BTreeMap::new();
         for (rule, held) in &self.held {
@@ -439,6 +449,13 @@ impl Collected {
                 | HoldKind::NoSourceFiles
                 | HoldKind::Other => ids.len(),
             };
+            let mut rust_dispatch_counts = BTreeMap::new();
+            let dispatches = held.pairs.iter().filter_map(|(source, target, _)| {
+                compiler.get(&(source.as_str(), target.as_str()))
+            });
+            for hold in dispatches {
+                *rust_dispatch_counts.entry(hold.cause).or_insert(0) += 1;
+            }
             held_by_rule.insert(
                 rule.clone(),
                 RuleHolds {
@@ -454,8 +471,12 @@ impl Collected {
                             source: source.clone(),
                             target: target.clone(),
                             origin: origin.map(PairOrigin::word),
+                            rust_dispatch: compiler
+                                .get(&(source.as_str(), target.as_str()))
+                                .map(|hold| (*hold).clone()),
                         })
                         .collect(),
+                    rust_dispatch_counts,
                     total,
                     truncated: total > MAX_HELD,
                     unnamed_imports: held.unnamed_imports,

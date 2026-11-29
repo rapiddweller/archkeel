@@ -153,9 +153,20 @@ def test_a_generated_binary_body_keeps_the_caller_pair(
     assert run.stdout.strip() == "reached b"
     frame = validate(root)["frame"]
     assert frame["rules"]["A-TO-B"][1] == "UNKNOWN", frame["explained"]
-    assert {"source": "native.app.bin_app.a", "target": "native.app.bin_app.b"} in frame["explain"][
-        "holds"
-    ]["rules"]["A-TO-B"]["pairs"]
     assert "compiler facts incomplete: module app::a::hidden at crates/app/src/a.rs" in json.dumps(
         frame["explain"]["holds"]["gaps"]
     )
+    pair = next(
+        pair
+        for pair in frame["explain"]["holds"]["rules"]["A-TO-B"]["pairs"]
+        if pair["source"] == "native.app.bin_app.a" and pair["target"] == "native.app.bin_app.b"
+    )
+    compiler = pair["rust_dispatch"]
+    counts = frame["explain"]["holds"]["rules"]["A-TO-B"]["rust_dispatch_counts"]
+    assert counts == {"Incomplete": 1}
+    assert compiler["cause"] == "Incomplete"
+    assert compiler["configuration"] == "default"
+    assert compiler["detail"] == "module app::a::hidden at crates/app/src/a.rs"
+    assert compiler["caller"]["file"] == "crates/app/src/a.rs"
+    assert compiler["implementation"]["file"] == "crates/app/src/b.rs"
+    assert any(gap.get("rust_dispatch") == compiler for gap in frame["collection_gaps"])

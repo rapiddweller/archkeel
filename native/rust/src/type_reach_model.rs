@@ -34,23 +34,11 @@ pub enum Mode {
 pub enum Verdict {
     /// Excluded in every configuration.
     Excluded,
-    /// Kept, with the first cause.
-    Kept(Cause),
+    /// Kept, with the first cause and the index of the impl when it has one.
+    Kept(Cause, Option<usize>),
 }
 
-/// Why a pair stays.
-pub enum Cause {
-    /// One of the two modules has compiler facts that do not join to the syntax index.
-    Incomplete,
-    /// A configuration has no facts for `a` (unbuilt, cfg-only, a build script).
-    NoFacts,
-    /// The facts do not prove a complete pool of code-running impls for `b`.
-    NoImpl,
-    /// An impl of `b` has a self type without an ADT (blanket, primitive): it can run for any type.
-    NonAdtSelf,
-    /// A self type of an impl of `b` is in the type reach of `a`.
-    Reached,
-}
+pub use archkeel_facts::data::DispatchCause as Cause;
 
 impl<'f> Reach<'f> {
     /// The ADTs that a body of the scan module `a` can hold; `None` when `a` has no facts. `mode` says how a `dyn`
@@ -203,32 +191,32 @@ impl<'f> Reach<'f> {
         cache: &mut BTreeMap<String, Option<Names>>,
     ) -> Verdict {
         if Reach::incompleteness(self, (a, b)).is_some() {
-            return Verdict::Kept(Cause::Incomplete);
+            return Verdict::Kept(Cause::Incomplete, None);
         }
         let Some(reach) = cache
             .entry(a.to_string())
             .or_insert_with(|| self.reach_of(a, mode))
             .clone()
         else {
-            return Verdict::Kept(Cause::NoFacts);
+            return Verdict::Kept(Cause::NoFacts, None);
         };
         let at = self
             .parts
             .get(b)
             .map(|p| p.2.as_slice())
             .unwrap_or_default();
-        let pool: Vec<&ImplFacts> = at.iter().map(|i| &self.facts.impls[*i]).collect();
-        if pool.iter().all(|imp| imp.test && imp.module.contains('\0')) {
-            return Verdict::Kept(Cause::NoImpl);
-        }
-        if pool.iter().any(|i| i.adts.is_empty()) {
-            return Verdict::Kept(Cause::NonAdtSelf);
-        }
+        let mut pool = at.iter().map(|&i| (i, &self.facts.impls[i]));
         if pool
-            .iter()
-            .any(|i| i.adts.iter().any(|x| reach.contains(x)))
+            .clone()
+            .all(|(_, imp)| imp.test && imp.module.contains('\0'))
         {
-            return Verdict::Kept(Cause::Reached);
+            return Verdict::Kept(Cause::NoImpl, None);
+        }
+        if let Some((i, _)) = pool.clone().find(|(_, imp)| imp.adts.is_empty()) {
+            return Verdict::Kept(Cause::NonAdtSelf, Some(i));
+        }
+        if let Some((i, _)) = pool.find(|(_, imp)| imp.adts.iter().any(|x| reach.contains(x))) {
+            return Verdict::Kept(Cause::Reached, Some(i));
         }
         Verdict::Excluded
     }

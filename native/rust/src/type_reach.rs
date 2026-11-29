@@ -336,10 +336,10 @@ fn read_descriptor(
         names.push(config.cfg_name());
         want.verify_dir(Path::new(&dir), scanned)
             .map_err(|e| e.describe())?;
-        all.push(
-            Facts::load_dir(Path::new(&dir))
-                .ok_or_else(|| "the facts cannot be read".to_string())?,
-        );
+        let mut facts = Facts::load_dir(Path::new(&dir))
+            .ok_or_else(|| "the facts cannot be read".to_string())?;
+        facts.configuration = Some(config.cfg_name());
+        all.push(facts);
     }
     if all.is_empty() {
         return Err("the descriptor names no configuration".to_string());

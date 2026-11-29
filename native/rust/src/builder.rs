@@ -7,7 +7,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
-use archkeel_facts::data::{GapData, GapEffect};
+use archkeel_facts::data::{DispatchHold, GapData, GapEffect};
 use archkeel_facts::envelope::Target;
 use archkeel_facts::envelope::{Evidence, FileFact};
 use archkeel_facts::ids::{EvidenceId, FactId, ModuleName, PackageName};
@@ -52,6 +52,7 @@ struct CompactPairGap {
     dispatch: bool,
     runtime_effects: bool,
     no_name_route: bool,
+    rust_dispatch: Option<Box<DispatchHold>>,
 }
 
 impl CompactPairGap {
@@ -63,6 +64,7 @@ impl CompactPairGap {
             strings,
             (self.source, self.target, self.reason, self.evidence),
             (self.dispatch, dimension, self.no_name_route, false),
+            self.rust_dispatch.clone(),
         )
     }
 }
@@ -87,6 +89,7 @@ impl CompactNamedSite {
                 self.no_name_route,
                 true,
             ),
+            None,
         )
     }
 }
@@ -100,6 +103,7 @@ fn compact_gap_record(
         bool,
         bool,
     ),
+    rust_dispatch: Option<Box<DispatchHold>>,
 ) -> Record<GapFact> {
     let source = pool_str(strings, source);
     let target = pool_str(strings, target);
@@ -110,6 +114,7 @@ fn compact_gap_record(
     data.dispatch = dispatch;
     data.no_name_route = no_name_route;
     data.resolution_dimension = resolution_dimension;
+    data.rust_dispatch = rust_dispatch;
     let fact = if source_resolution {
         GapFact::SourceResolutionGap(data)
     } else {
@@ -394,10 +399,20 @@ impl Builder {
             dispatch: dispatch.is_some(),
             runtime_effects: dispatch == Some(ResolutionDimension::RuntimeEffects),
             no_name_route,
+            rust_dispatch: None,
         });
         self.pair_gap_index
             .insert((reason_id, evidence_id, source_id), slot);
         slot
+    }
+
+    pub(crate) fn record_dispatch_hold(&mut self, slot: u32, hold: DispatchHold) {
+        if let Some(gap) = usize::try_from(slot)
+            .ok()
+            .and_then(|i| self.pair_gaps.get_mut(i))
+        {
+            gap.rust_dispatch = Some(Box::new(hold));
+        }
     }
 
     /// A known edge does not prove which name a separate call uses.
