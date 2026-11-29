@@ -430,8 +430,27 @@ UNRESOLVED = {
 
 @pytest.mark.parametrize(
     "extra",
-    [RELATIVE, LITERAL, DUNDER, {**PACKAGE, "shim/__init__.py": "from .. import conftest\n"}],
-    ids=["relative-import", "literal-import-call", "literal-dunder-import", "relative-above"],
+    [
+        RELATIVE,
+        LITERAL,
+        DUNDER,
+        {**PACKAGE, "shim/__init__.py": "from .. import conftest\n"},
+        {**PACKAGE, "shim/__init__.py": "from shim import conftest\n"},
+        {**PACKAGE, "shim/__init__.py": "from shim.conftest import Box\n"},
+        {
+            "other/conftest.py": SHIM,
+            "shim/__init__.py": "from other import conftest\n",
+        },
+    ],
+    ids=[
+        "relative-import",
+        "literal-import-call",
+        "literal-dunder-import",
+        "relative-above",
+        "absolute-from-import",
+        "absolute-from-module",
+        "absolute-sibling-package",
+    ],
 )
 def test_the_imports_of_a_retained_outside_package_are_resolved(
     release_core: Path, tmp_path: Path, extra: dict[str, str]

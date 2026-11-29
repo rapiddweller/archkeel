@@ -393,7 +393,12 @@ impl Imports<'_> {
         let Some(keep) = self.package.len().checked_sub(up) else {
             return self.refuse(from, "relative import above the repository");
         };
-        let mut base = self.package[..keep].join(".");
+        // Only a relative import starts at the package of its file.
+        let mut base = if from.level > 0 {
+            self.package[..keep].join(".")
+        } else {
+            String::new()
+        };
         if let Some(module) = &from.module {
             if !base.is_empty() {
                 base.push('.');
