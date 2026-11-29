@@ -155,6 +155,18 @@ impl Judged {
     }
 }
 
+/// What one judged position has walked: the names on the current path (a cycle stops there) and
+/// the number of alias bodies read, so that a few aliases that repeat each other cannot cost an
+/// exponential walk.
+#[derive(Default)]
+pub(crate) struct Walk {
+    paths: HashSet<String>,
+    aliases: u32,
+}
+
+/// The most alias bodies that one position reads before the rest is a gap.
+const ALIAS_BUDGET: u32 = 256;
+
 /// The words of a gap that the premise `standard_library_unchanged` would close (AD-782).
 pub(crate) const NEEDS_PREMISE: &str =
     "it counts only under the contract premise standard_library_unchanged";
@@ -175,7 +187,7 @@ pub(crate) struct Surface<'a> {
 /// counts only under the premise `standard_library_unchanged` and while the repository leaves the
 /// name unchanged (#1718); otherwise the position is a gap that names why.
 pub(crate) fn judge_position(shape: &TypeShape, surface: &Surface<'_>, key: &str) -> Judged {
-    judge_position_seen(shape, surface, key, &mut HashSet::new())
+    judge_position_seen(shape, surface, key, &mut Walk::default())
 }
 
 /// Judge a position while preserving the dataclass path for recursive field types.
@@ -183,7 +195,7 @@ fn judge_position_seen(
     shape: &TypeShape,
     surface: &Surface<'_>,
     key: &str,
-    seen: &mut HashSet<String>,
+    seen: &mut Walk,
 ) -> Judged {
     let mut assumed = false;
     for name in positions_of(surface.facts, key).into_iter().flatten() {
@@ -199,12 +211,7 @@ fn judge_position_seen(
 }
 
 /// Judge a shape while keeping the dataclass types on the current field path.
-fn judge_seen(
-    shape: &TypeShape,
-    surface: &Surface<'_>,
-    depth: u32,
-    seen: &mut HashSet<String>,
-) -> Judged {
+fn judge_seen(shape: &TypeShape, surface: &Surface<'_>, depth: u32, seen: &mut Walk) -> Judged {
     match shape {
         TypeShape::Unannotated {} => Judged::gap(GapCause::MissingAnnotation, ""),
         TypeShape::Nothing {} | TypeShape::Primitive { .. } => Judged::default(),
@@ -265,7 +272,7 @@ fn named(
     text: &str,
     binding: &Binding,
     (surface, depth): (&Surface<'_>, u32),
-    seen: &mut HashSet<String>,
+    seen: &mut Walk,
 ) -> Judged {
     match binding {
         Binding::Unproven { cause } => Judged::gap(
@@ -292,7 +299,7 @@ fn reached(
     text: &str,
     target: &str,
     (surface, depth): (&Surface<'_>, u32),
-    seen: &mut HashSet<String>,
+    seen: &mut Walk,
 ) -> Judged {
     match surface.facts.origin_of(target) {
         Origin::Defined(name, Entry::Class(class)) => {
@@ -345,10 +352,17 @@ fn alias(
     text: &str,
     (name, body): (&str, &TypeShape),
     (surface, depth): (&Surface<'_>, u32),
-    seen: &mut HashSet<String>,
+    seen: &mut Walk,
 ) -> Judged {
+    seen.aliases += 1;
+    if seen.aliases > ALIAS_BUDGET {
+        return Judged::gap(
+            GapCause::Alias,
+            &format!("{text}: too many alias bodies to read"),
+        );
+    }
     let key = format!("alias {name}");
-    if !seen.insert(key.clone()) {
+    if !seen.paths.insert(key.clone()) {
         return Judged::gap(
             GapCause::Alias,
             &format!("{text}: the alias reaches itself"),
@@ -362,12 +376,12 @@ fn alias(
         let gate = standard(read, read, surface);
         found.assumed |= gate.assumed;
         if !Vec::is_empty(&gate.gaps) {
-            seen.remove(&key);
+            seen.paths.remove(&key);
             return gate;
         }
     }
     found.merge(judge_seen(body, surface, depth, seen));
-    seen.remove(&key);
+    seen.paths.remove(&key);
     found
 }
 
@@ -390,7 +404,7 @@ fn dataclass_fields(
     text: &str,
     target: &str,
     surface: &Surface<'_>,
-    seen: &mut HashSet<String>,
+    seen: &mut Walk,
 ) -> Option<Judged> {
     if !surface.premise {
         return None;
@@ -412,7 +426,7 @@ fn dataclass_fields(
     {
         return None;
     }
-    if !seen.insert(target.to_owned()) {
+    if !seen.paths.insert(target.to_owned()) {
         return Some(Judged::gap(
             GapCause::FieldWalk,
             &format!("{text}: recursive dataclass field walk"),
@@ -442,7 +456,7 @@ fn dataclass_fields(
         };
         found.merge(judged);
     }
-    seen.remove(target);
+    seen.paths.remove(target);
     Some(found)
 }
 

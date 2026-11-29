@@ -247,3 +247,12 @@ def test_an_alias_body_that_reads_typing_by_name_needs_the_premise(
         "Row = Dict[str, object]\n", *selectors(1, 2), imports="from typing import Dict\n"
     )
     assert verdict(release_core, tmp_path, plant, premise=premise) == expected
+
+
+def test_aliases_that_repeat_each_other_are_bounded(release_core: Path, tmp_path: Path) -> None:
+    """Each alias names the one before it twice: a full walk costs 2**24 reads."""
+    lines = ["A0 = tuple[int, int]"]
+    lines += [f"A{i} = tuple[A{i - 1}, A{i - 1}]" for i in range(1, 25)]
+    body = "\n".join(lines) + "\n\n\ndef f(a: A24) -> int:\n    return 1\n"
+    plant = Plant(facade(body, "'f'"), "OPEN")
+    assert verdict(release_core, tmp_path, plant) == "UNKNOWN"
