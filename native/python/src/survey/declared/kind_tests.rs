@@ -24,7 +24,7 @@ fn module(name: &str, text: &str) -> Module {
 fn targets(files: &[(&str, &str)], name: &str) -> Vec<(String, Vec<String>)> {
     let modules: Vec<Module> = files.iter().map(|(n, t)| module(n, t)).collect();
     let binders: Vec<Binders> = modules.iter().map(|m| Binders::of(&m.tree)).collect();
-    let table = project(&modules, &binders, |_, _| true);
+    let table = project(&modules, &binders, |_, _| true, |_, _| false);
     let at = modules.iter().position(|m| m.name == name).unwrap();
     let escapes = escapes::all(&modules, &binders, &[]).remove(at);
     let found = records(
@@ -89,7 +89,7 @@ fn a_class_with_a_base_of_another_module_keeps_no_member() {
         .map(|(n, t)| module(n, t))
         .collect();
     let binders: Vec<Binders> = modules.iter().map(|m| Binders::of(&m.tree)).collect();
-    let table = project(&modules, &binders, |_, _| true);
+    let table = project(&modules, &binders, |_, _| true, |_, _| false);
     let escapes = escapes::all(&modules, &binders, &[]).remove(1);
     let found = records(
         &modules[1],
@@ -117,7 +117,7 @@ fn a_local_subclass_of_a_class_with_a_foreign_base_keeps_no_member() {
         .map(|(n, t)| module(n, t))
         .collect();
     let binders: Vec<Binders> = modules.iter().map(|m| Binders::of(&m.tree)).collect();
-    let table = project(&modules, &binders, |_, _| true);
+    let table = project(&modules, &binders, |_, _| true, |_, _| false);
     let escapes = escapes::all(&modules, &binders, &[]).remove(1);
     let found = records(
         &modules[1],
@@ -180,9 +180,14 @@ fn a_name_that_two_statements_bind_in_the_facade_gives_no_kind() {
 fn a_module_that_is_not_admitted_gives_no_kind() {
     let modules: Vec<Module> = [BASE, DERIVED].iter().map(|(n, t)| module(n, t)).collect();
     let binders: Vec<Binders> = modules.iter().map(|m| Binders::of(&m.tree)).collect();
-    let table = project(&modules, &binders, |_, m| m.name != "app.base");
+    let table = project(
+        &modules,
+        &binders,
+        |_, m| m.name != "app.base",
+        |_, _| false,
+    );
     assert!(table.class("app.base", "Base").is_none());
-    assert!(project(&modules, &binders, |_, _| true)
+    assert!(project(&modules, &binders, |_, _| true, |_, _| false)
         .class("app.base", "Base")
         .is_some());
 }

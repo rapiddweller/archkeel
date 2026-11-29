@@ -123,6 +123,7 @@ pub(crate) fn project(
     modules: &[Module],
     binders: &[Binders],
     admitted: impl Fn(usize, &Module) -> bool,
+    held: impl Fn(usize, &str) -> bool,
 ) -> Project {
     let mut table = Project::empty();
     let names: HashSet<&str> = modules
@@ -147,11 +148,20 @@ pub(crate) fn project(
     {
         table.routes.extend(plain_imports(module, bound, &names));
     }
+    // A write or an escape can bind a hook on a base from another module: its subclasses are open.
+    let held = |index: usize, name: &str| held(index, name);
     for _ in 0..ROUNDS {
         let mut grew = false;
-        let each = modules.iter().zip(binders).zip(&bounds);
-        for ((module, binders), bound) in each.filter_map(|(m, b)| Some((m, b.as_ref()?))) {
-            grew |= add_classes(&mut table, (module, binders), bound);
+        let each = modules.iter().zip(binders).zip(&bounds).enumerate();
+        for (index, ((module, binders), bound)) in each {
+            let Some(bound) = bound.as_ref() else {
+                continue;
+            };
+            grew |= add_classes(
+                &mut table,
+                (module, binders),
+                (bound, &|name| held(index, name)),
+            );
         }
         if !grew {
             break;
@@ -197,7 +207,11 @@ fn plain_imports(
 }
 
 /// The classes of one module body with a kind, given the table so far. True when one is new.
-fn add_classes(table: &mut Project, (module, binders): (&Module, &Binders), bound: &Bound) -> bool {
+fn add_classes(
+    table: &mut Project,
+    (module, binders): (&Module, &Binders),
+    (bound, held): (&Bound, &dyn Fn(&str) -> bool),
+) -> bool {
     let body = &module.tree.body;
     let mut local: HashMap<String, Local> = HashMap::new();
     let mut grew = false;
@@ -212,7 +226,7 @@ fn add_classes(table: &mut Project, (module, binders): (&Module, &Binders), boun
         let Some(class) = found else {
             continue;
         };
-        let hooked = class.foreign || binds_hook(node);
+        let hooked = class.foreign || binds_hook(node) || held(name);
         let (kind, constructible) = (class.kind, class.constructible);
         local.insert(
             name.to_owned(),

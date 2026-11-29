@@ -395,8 +395,13 @@ fn declarations(
     evidence: &mut EvidenceMap,
     admitted: impl Fn(usize, &Module) -> bool,
 ) -> Symbols {
-    let (mut found, kinds) = (Vec::new(), declared::project(modules, binders, &admitted));
-    let mut escapes = declared::scan_escapes(modules, binders, imports).into_iter();
+    let all = declared::scan_escapes(modules, binders, imports);
+    let held = |index: usize, name: &str| all[index].open || all[index].escaped.contains(name);
+    let (mut found, kinds) = (
+        Vec::new(),
+        declared::project(modules, binders, &admitted, held),
+    );
+    let mut escapes = all.into_iter();
     for (index, (module, binders)) in modules.iter().zip(binders).enumerate() {
         let own = escapes.next().unwrap_or_default();
         if admitted(index, module) {

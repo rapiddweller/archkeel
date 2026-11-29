@@ -179,6 +179,11 @@ fn scan_module(
         binders,
         imported,
         scan,
+        sole: imported
+            .keys()
+            .filter(|name| Binders::count(binders, name) == Some(1))
+            .cloned()
+            .collect(),
         found: Escapes::default(),
         cross: Cross::default(),
         instance: None,
@@ -215,6 +220,8 @@ struct Walk<'a> {
     imported: &'a HashMap<String, Origin>,
     /// The modules of the scan.
     scan: &'a HashSet<&'a str>,
+    /// The imported names that no other statement of the module binds again.
+    sole: HashSet<String>,
     found: Escapes,
     cross: Cross,
     /// The first parameter of the method that the walk is in: a proven instance.
@@ -373,31 +380,33 @@ impl Walk<'_> {
         let mut names = Names::default();
         names.visit_expr(expr);
         for name in &names.found {
-            match self.imported.get(name.as_str()) {
-                Some(Origin {
-                    symbol: None,
-                    wide: false,
-                    module,
-                }) => {
-                    self.cross.modules.insert(module.clone());
+            let Some(origin) = self.imported.get(name.as_str()) else {
+                continue;
+            };
+            match self.module_of(name, origin) {
+                Some(module) => {
+                    self.cross.modules.insert(module);
                 }
-                Some(_) => self.cross.opened = true,
-                None => {}
+                None => self.cross.opened = true,
             }
         }
+    }
+
+    /// The module that an imported name stands for, when one statement binds it and it names a
+    /// module: an alias that another statement binds again, an unaliased dotted import and a
+    /// class name have none (AD-1691).
+    fn module_of(&self, name: &str, origin: &Origin) -> Option<String> {
+        let sole = self.sole.contains(name);
+        (origin.symbol.is_none() && !origin.wide && sole).then(|| origin.module.clone())
     }
 
     /// The module whose attribute `expr` reads, and whether `expr` names that module itself.
     fn resolve(&self, expr: &Expr) -> Option<(String, bool)> {
         match expr {
-            Expr::Name(name) => match self.imported.get(name.id.as_str()) {
-                Some(Origin {
-                    symbol: None,
-                    wide: false,
-                    module,
-                }) => Some((module.clone(), true)),
-                _ => None,
-            },
+            Expr::Name(name) => {
+                let origin = self.imported.get(name.id.as_str())?;
+                Some((self.module_of(name.id.as_str(), origin)?, true))
+            }
             Expr::Attribute(node) => {
                 let (module, exact) = self.resolve(&node.value)?;
                 let child = format!("{module}.{}", node.attr);
@@ -505,14 +514,12 @@ impl<'a> Visitor<'a> for Walk<'_> {
                     }) => {
                         self.cross.escaped.insert(symbol.clone());
                     }
-                    Some(Origin {
-                        wide: false,
-                        module,
-                        ..
-                    }) => {
-                        self.cross.modules.insert(module.clone());
-                    }
-                    Some(_) => self.cross.opened = true,
+                    Some(origin) => match self.module_of(name, origin) {
+                        Some(module) => {
+                            self.cross.modules.insert(module);
+                        }
+                        None => self.cross.opened = true,
+                    },
                     None => {}
                 }
             }

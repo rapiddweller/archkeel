@@ -6,9 +6,9 @@
 
 **Decision.**
 1. **A module object opens what it reaches.** A use of an imported module as a value, or a path below it, adds that module to a set. The set is closed over the names that each module imports. An imported class name escapes (the name-based rule that an imported class already has), and the escape follows each re-export to the class, through an alias too (`A as B`, then `B as C`). A module that it imports as an object joins the set. A module of the set opens. No other module does.
-2. **The whole scan still opens** for a write through an imported class, for a path whose root the scan cannot resolve, for an unaliased dotted import (`import a.b` binds the package `a`, and `import a.c` binds the same name), and when the closure holds a module that can export a name by a function (`__getattr__`, a star import, or an opaque body).
+2. **The whole scan still opens** for a write through an imported class, for a path whose root the scan cannot resolve, for an unaliased dotted import (`import a.b` binds the package `a`, and `import a.c` binds the same name), for a module alias that another statement binds again, and when the closure holds a module that can export a name by a function (`__getattr__`, a star import, or an opaque body).
 3. **A write call has a target.** For `setattr`, `delattr`, `vars` and `__setattr__`, the receiver and the first argument are the target. A value that the call stores escapes by its own use, as any passed class does.
-4. **A hook is what opens a subclass.** A class with a base of another module keeps its members unless that base, or one of its bases, binds `__init_subclass__`. The hook runs after the class statement and can bind names in it. A metaclass or a class decorator already gives the base no record, so no kind.
+4. **A hook is what opens a subclass.** A class with a base of another module keeps its members unless that base, or one of its bases, binds `__init_subclass__`, or a write or an escape in the scan can bind one (its module is open, or its name escapes). The hook runs after the class statement and can bind names in it. A metaclass or a class decorator already gives the base no record, so no kind.
 
 **Rejected.**
 - A closure over each import of a reached module. It held 411 of 539 modules on CE.
@@ -16,7 +16,7 @@
 - A rule for `isinstance` and `issubclass`. It is a separate escape rule.
 
 **Limit.**
-- A class that a tuple, a dict or an argument stores keeps no member. On CE this holds 23 `member_no_record` classes of `domains.api`.
+- A class that a tuple, a dict or an argument stores keeps no member. On CE this holds 22 `member_no_record` classes of `domains.api`.
 - The path `a.b.C.x` opens the module that holds `C` as far as the scan resolves submodules, and the whole scan for an unresolved root.
 - No verdict of CE changes by this record alone: the positions of these classes now name their next cause (a type, a facade, an escape).
 

@@ -58,9 +58,17 @@ fn a_base_that_binds_init_subclass_withholds_the_members_of_each_subclass() {
 }
 
 #[test]
-fn a_constant_read_through_a_module_path_withholds_nothing() {
-    let other = "import app.base as b\nX = b.NAME\n";
-    assert_eq!(model_with(other), Some(vec!["value".to_owned()]));
+fn a_constant_read_through_a_module_path_withholds_only_that_module() {
+    let base = ("src/app/base.py", BASE);
+    let model = ("src/app/model.py", MODEL);
+    let consts = ("src/app/consts.py", "NAME = 'x'\n");
+    let read = ("src/app/other.py", "import app.consts as c\nX = c.NAME\n");
+    assert_eq!(
+        members(&[base, model, consts, read]),
+        Some(vec!["value".to_owned()])
+    );
+    // The module of the base is reached: the base is open, so its subclass keeps no member.
+    assert_eq!(model_with("import app.base as b\nX = b.NAME\n"), None);
 }
 
 #[test]
@@ -102,7 +110,7 @@ fn a_module_that_can_export_by_a_function_opens_the_scan_when_it_is_reached() {
 fn a_value_that_a_write_stores_escapes_but_only_the_target_opens() {
     let store = "from app.model import A\ndef f(t):\n    object.__setattr__(t, 'k', A)\n";
     assert_eq!(model_with(store), None, "the stored class escapes by name");
-    let unrelated = "from app.base import Base\ndef f(t):\n    object.__setattr__(t, 'k', Base)\n";
+    let unrelated = "class Other:\n    pass\ndef f(t):\n    object.__setattr__(t, 'k', Other)\n";
     assert_eq!(model_with(unrelated), Some(vec!["value".to_owned()]));
     let target = "from app.base import Base\ndef f():\n    setattr(Base, 'x', 1)\n";
     assert_eq!(
@@ -140,4 +148,20 @@ fn two_unaliased_dotted_imports_of_one_package_do_not_name_one_module() {
 fn a_call_through_an_unaliased_dotted_import_withholds_nothing() {
     let other = "import app.base\nimport app.model\nitem = app.model.A()\n";
     assert_eq!(model_with(other), Some(vec!["value".to_owned()]));
+}
+
+#[test]
+fn an_alias_that_another_statement_binds_again_names_no_module() {
+    let other = "import app.model as m\nm.A.value = 1\nimport app.base as m\n";
+    assert_eq!(model_with(other), None);
+}
+
+#[test]
+fn a_base_that_a_write_or_an_escape_can_hook_opens_its_subclasses() {
+    for other in [
+        "import app.base as b\nb.Base.__init_subclass__ = classmethod(lambda cls: None)\n",
+        "from app.base import Base\nREGISTRY = [Base]\n",
+    ] {
+        assert_eq!(model_with(other), None, "{other}");
+    }
 }
