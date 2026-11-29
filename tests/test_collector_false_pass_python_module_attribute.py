@@ -264,8 +264,8 @@ PLANTS = {
         },
     ),
     "alias of an import that the module binds again": (
-        IMPORT
-        + "from app.mid import K\n\n\ndef alloc():\n    return util\n\n\nK = alloc\nAlias = K\n\n\n",
+        IMPORT + "from app.mid import K\n\n\ndef alloc():\n    return util\n\n\n"
+        "K = alloc\nAlias = K\n\n\n",
         "def f():\n            k = Alias()\n            x = k.cp\n            x.run"
         + RUN
         + "\n        f()",
