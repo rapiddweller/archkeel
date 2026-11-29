@@ -136,7 +136,7 @@ pub(super) fn written(
     (scan, selected): (&mut Vec<Module>, &[String]),
     namespace: &str,
     writes: &mut ClassWrites,
-) -> (HashSet<String>, Vec<Withheld>) {
+) -> (HashSet<String>, Vec<Withheld>, Option<String>) {
     let names: HashSet<String> = scan.iter().map(|module| module.name.clone()).collect();
     let selected: HashSet<&str> = selected.iter().map(String::as_str).collect();
     let mut files = walk(snapshot, &selected);
@@ -147,11 +147,17 @@ pub(super) fn written(
         .chain(files.python.iter().chain(&files.native).map(String::as_str));
     paths.for_each(|rel| writes.add_path(&roots, rel));
     let mut outside = Vec::new();
+    let mut open = files.native.first().cloned();
     for rel in &files.python {
         match read(snapshot, rel, Vec::len(&outside)) {
             Read::Module(module) => outside.push(*module),
-            Read::Silent => {}
-            Read::Opaque => files.native.push(rel.clone()),
+            Read::Silent => {
+                open.get_or_insert_with(|| rel.clone());
+            }
+            Read::Opaque => {
+                open.get_or_insert_with(|| rel.clone());
+                files.native.push(rel.clone());
+            }
         }
     }
     let mut found = native::named(snapshot, &files.native, &names);
@@ -188,6 +194,12 @@ pub(super) fn written(
         .collect();
     // #1963, AD-1211: a file in the closed grammar of a read-only script holds nothing.
     let closed: Vec<bool> = outside.iter().map(grammar::closed).collect();
+    let open = open.or_else(|| {
+        outside
+            .iter()
+            .zip(&closed)
+            .find_map(|(module, closed)| (!closed).then(|| module.rel.clone()))
+    });
     for (index, site) in &hazards {
         if closed[*index] {
             continue;
@@ -222,7 +234,7 @@ pub(super) fn written(
     let (names_used, uses) = escaped(scan, outside, namespace);
     found.extend(names_used);
     withheld.extend(uses);
-    (found, withheld)
+    (found, withheld, open)
 }
 
 /// The site of `module` that names `hit`, or `None` when it names no module of the scan.

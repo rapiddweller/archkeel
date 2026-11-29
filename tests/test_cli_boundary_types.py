@@ -312,8 +312,8 @@ def test_facade_route_gap_keeps_the_cause_and_import_sites(
     target: str,
 ) -> None:
     files = {
-        **{f"hop{i}.py": f"from app.hop{i + 1} import VALUE\n" for i in range(7)},
-        "hop7.py": "VALUE = 1\n",
+        **{f"hop{i}.py": f"from app.hop{i + 1} import VALUE\n" for i in range(8)},
+        "hop8.py": "VALUE = 1\n",
         "values.py": "VALUE = 1\nOTHER = 2\n",
     }
     # The function gives the rule a position to check in the plain case.

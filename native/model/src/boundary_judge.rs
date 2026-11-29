@@ -20,6 +20,7 @@ use archkeel_facts::vocab::ClassKind;
 use crate::boundary_facts::{
     positions_of, standard_of, wrapped_of, BoundaryFacts, Entry, Origin, RouteBlock, Standard,
 };
+use crate::causes::ScalarBlockCause;
 
 /// Why a position or an entry of a facade is not decided by syntax. The causes are closed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -61,6 +62,8 @@ pub enum GapCause {
     ImportScope,
     /// A route that reaches the hop limit.
     RouteHopLimit,
+    /// A candidate does not meet the closed scalar proof.
+    Scalar(ScalarBlockCause),
     /// An entry of a facade that does not resolve.
     UnresolvedFacadeEntry,
     /// A facade whose exports are computed at run time.
@@ -93,6 +96,7 @@ impl GapCause {
             GapCause::MultipleImports => "multiple_imports",
             GapCause::ImportScope => "import_scope",
             GapCause::RouteHopLimit => "route_hop_limit",
+            GapCause::Scalar(cause) => cause.word(),
             GapCause::UnresolvedFacadeEntry => "unresolved_facade_entry",
             GapCause::DynamicExports => "dynamic_exports",
             GapCause::ShapesNotWritten => "shapes_not_written",

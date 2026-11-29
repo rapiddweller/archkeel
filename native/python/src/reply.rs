@@ -149,6 +149,7 @@ pub(crate) fn typed(
         survey.coverage.full_scope && survey.support.placeholder_under_premise();
     let excluded_sources = std::mem::take(&mut survey.excluded_sources);
     let candidates = std::mem::take(&mut survey.source_call_candidates);
+    let scalar_evidence = std::mem::take(&mut survey.scalar_evidence);
     let direct_calls = if survey.coverage.full_scope {
         std::mem::take(&mut survey.sites.direct)
     } else {
@@ -172,6 +173,7 @@ pub(crate) fn typed(
     reply.facts.direct_calls = Some(direct_calls);
     reply.facts.constructed_calls = constructed_calls;
     reply.facts.source_call_candidates = candidates;
+    reply.facts.scalar_evidence = Some(scalar_evidence);
     reply.facts.function_call_counts = Some(function_call_counts);
     let features = &mut reply.facts.capabilities.resolution_features;
     features.push(ROUTES_FEATURE.to_owned());

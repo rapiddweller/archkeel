@@ -19,11 +19,13 @@ use archkeel_facts::standard::Wrapped;
 use archkeel_facts::type_shape::TypeShape;
 use archkeel_facts::vocab::{ClassKind, MethodKind};
 
+use crate::admit::{admit_scalar, Admission, Blocker, CertifiedScalar};
 use crate::boundary_facts::{
     slots_of, standard_of, wrapped_of, Callable, Class, Entry, Origin, RouteBlock, Slot, Standard,
 };
 use crate::boundary_judge::{judge_position, GapCause, GapRow, Leaf, Surface, NEEDS_PREMISE};
 use crate::boundary_surface::{declared, entries, names, PublicEntry};
+use crate::graph::Graph;
 use crate::model::Model;
 use crate::reason::{Hygiene, Reason, Unsupported};
 
@@ -58,6 +60,7 @@ pub struct Stale {
 pub struct Reading {
     /// The number of positions that the rule read.
     pub positions: usize,
+    certified_scalars: usize,
     /// The positions that break the rule.
     pub violations: Vec<Position>,
     /// The positions and entries that syntax does not decide.
@@ -84,6 +87,7 @@ pub fn read(model: &Model, rule: &BoundaryTypes) -> Result<Reading, Reason> {
     let scanned: HashSet<&str> = graph.modules().iter().map(|(_, m)| m.name()).collect();
     let declared = declared(model, facts);
     let mut reader = Reader {
+        graph,
         surface: Surface {
             facts,
             declared: &declared,
@@ -119,7 +123,7 @@ pub(crate) fn receipt(model: &Model, rule: &BoundaryTypes) -> Result<(), Reason>
     let reading = read(model, rule)?;
     let Some(first) = reading.gaps.first() else {
         // A rule that reads no position proves nothing: the surface may be a typo of the contract.
-        return if reading.positions == 0 {
+        return if reading.positions == 0 && reading.certified_scalars == 0 {
             Err(Reason::NoSubjects)
         } else {
             Ok(())
@@ -138,6 +142,7 @@ pub(crate) fn receipt(model: &Model, rule: &BoundaryTypes) -> Result<(), Reason>
 }
 
 struct Reader<'a> {
+    graph: &'a Graph,
     surface: Surface<'a>,
     /// True while the reader reads a form that a standard decorator gives (AD-782).
     assuming: bool,
@@ -168,6 +173,15 @@ impl Reader<'_> {
     /// One covered name: the rule names a position by the name that the facade gives
     /// (`facade_module.name`), as the exceptions of a contract do, not by the defining module.
     fn name(&mut self, entry: &PublicEntry, name: &str) {
+        if let Some(found) = admit_scalar(self.graph, &entry.module, name) {
+            match found {
+                Admission::Certified(value) => self.certified_scalar(value),
+                Admission::Blocked(blocker) => {
+                    self.scalar_gap(format!("{}:{name}", entry.module), blocker);
+                }
+            }
+            return;
+        }
         let facade = format!("{}.{name}", entry.module);
         if self.surface.scanned.contains(facade.as_str()) {
             return;
@@ -187,6 +201,22 @@ impl Reader<'_> {
                 blocked,
             } => self.missing(entry, name, &module, &qualified, blocked),
         }
+    }
+
+    fn certified_scalar(&mut self, _value: CertifiedScalar<'_>) {
+        self.reading.certified_scalars += 1;
+    }
+
+    fn scalar_gap(&mut self, subject: String, blocker: Blocker) {
+        let (cause, detail) = match blocker {
+            Blocker::Route { cause, name, sites } => GapCause::blocked(&name, (cause, &sites)),
+            Blocker::Scalar {
+                cause,
+                site,
+                remedy,
+            } => (GapCause::Scalar(cause), format!("{site}. {remedy}")),
+        };
+        self.gap(subject, cause, &detail);
     }
 
     /// Keep the same evidence checks before giving the reason that the route stops.

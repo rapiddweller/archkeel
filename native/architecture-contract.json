@@ -73,6 +73,11 @@
         "native.archkeel_facts.envelope:RequirementState",
         "native.archkeel_facts.envelope:Role",
         "native.archkeel_facts.envelope:Runtime",
+        "native.archkeel_facts.envelope:ScalarBinding",
+        "native.archkeel_facts.envelope:ScalarCandidate",
+        "native.archkeel_facts.envelope:ScalarEvidenceV1",
+        "native.archkeel_facts.envelope:ScalarKind",
+        "native.archkeel_facts.envelope:ScalarObstacle",
         "native.archkeel_facts.envelope:SectionName",
         "native.archkeel_facts.envelope:Source",
         "native.archkeel_facts.envelope:SourceCallCandidate",
@@ -693,6 +698,7 @@
         "native.archkeel_model.causes:InterfaceGap",
         "native.archkeel_model.causes:InterfaceHold",
         "native.archkeel_model.causes:Part",
+        "native.archkeel_model.causes:ScalarBlockCause",
         "native.archkeel_model.coverage:Incomplete",
         "native.archkeel_model.coverage:PairOrigin",
         "native.archkeel_model.coverage:data_of",
@@ -7639,6 +7645,18 @@
       "provenance": [
         "docs/architecture/decisions/ad-359-the-rust-core-after-the-collector-crates-and-boundaries.md",
         "docs/architecture/decisions/ad-382-the-self-contract-pins-the-crate-chain-and-the-external-homes.md"
+      ],
+      "decided_by": "architect"
+    },
+    {
+      "id": "NATIVE-GRAPH-NO-ADMIT",
+      "kind": "forbidden_dependency",
+      "source": "native.archkeel_model.boundary_facts",
+      "target": "native.archkeel_model.admit",
+      "include_type_checking": true,
+      "rationale": "model-admit reads the graph; the graph must not read model-admit, so the admission keeps one direction (AD-1720).",
+      "provenance": [
+        "docs/architecture/decisions/ad-1720-the-self-contract-states-the-evidence-first-target.md"
       ],
       "decided_by": "architect"
     },

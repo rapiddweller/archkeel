@@ -85,6 +85,7 @@ pub fn assemble(
             excluded_sources: Vec::new(),
             owned_files: Vec::new(),
             standard: None,
+            scalar_evidence: None,
             type_reach: None,
             adapter: provenance.adapter,
             runtime: provenance.runtime,

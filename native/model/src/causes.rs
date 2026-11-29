@@ -13,6 +13,55 @@ use archkeel_facts::vocab::RouteWithheld;
 
 use crate::coverage::PairOrigin;
 
+/// Why a scalar export candidate does not have a complete proof.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum ScalarBlockCause {
+    /// The definition has no binding evidence.
+    MissingBinding,
+    /// An attribute write can reach the binding.
+    AttributeWrite,
+    /// A namespace write can reach the binding.
+    NamespaceWrite,
+    /// A module on the route has a `__getattr__` binding.
+    ModuleGetattr,
+    /// A child module can bind the same name.
+    ChildModule,
+    /// The import target is not proved local.
+    ImportTarget,
+    /// An effect still reaches the route after declaration matching.
+    ResidualEffect,
+    /// An operation does not have a bound effect.
+    OpaqueCode,
+}
+
+impl ScalarBlockCause {
+    pub(crate) fn word(self) -> &'static str {
+        match self {
+            Self::MissingBinding => "scalar_missing_binding_evidence",
+            Self::AttributeWrite => "scalar_attribute_write",
+            Self::NamespaceWrite => "scalar_namespace_write",
+            Self::ModuleGetattr => "scalar_module_getattr",
+            Self::ChildModule => "scalar_child_module",
+            Self::ImportTarget => "scalar_import_target_unproved",
+            Self::ResidualEffect => "scalar_residual_effect",
+            Self::OpaqueCode => "scalar_opaque_code",
+        }
+    }
+
+    pub(crate) fn remedy(self) -> &'static str {
+        match self {
+            Self::MissingBinding => "Scan the definition and its binding together.",
+            Self::AttributeWrite => "Remove the attribute write or use a different binding.",
+            Self::NamespaceWrite => "Remove the write through the namespace.",
+            Self::ModuleGetattr => "Use an explicit re-export in a module without __getattr__.",
+            Self::ChildModule => "Give the binding and the child module different names.",
+            Self::ImportTarget => "Use a direct import from a scanned module with a known path.",
+            Self::ResidualEffect => "Bound the effect at this site or remove it.",
+            Self::OpaqueCode => "Use operations whose effects the scan can bound.",
+        }
+    }
+}
+
 /// A cause that holds a rule or makes the scope of a run incomplete.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Cause {

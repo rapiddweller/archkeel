@@ -108,6 +108,9 @@ object! {
         /// The linked producer's facts for `standard_library_unchanged` (AD-782).
         #[serde(skip)]
         pub standard: Option<StandardFacts>,
+        /// Candidate evidence for the linked scalar export proof, version 1 (AD-1730).
+        #[serde(skip)]
+        pub scalar_evidence: Option<ScalarEvidenceV1>,
         /// The provenance of the type-reach facts that the linked Rust worker used (AD-1116).
         #[serde(skip)]
         pub type_reach: Option<TypeReach>,
@@ -192,6 +195,8 @@ mod target_source;
 pub use target_source::TargetSource;
 mod limits;
 pub use limits::{LimitSupport, ProfileLimits, TypeReach};
+mod scalar;
+pub use scalar::{ScalarBinding, ScalarCandidate, ScalarEvidenceV1, ScalarKind, ScalarObstacle};
 pub mod validation;
 pub use validation::Validation;
 

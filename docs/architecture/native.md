@@ -22,7 +22,8 @@ The old layer file and its test are removed (AD-327): a declared
 Cargo dependency that no module uses is a crate edge, and the contract rejects it.
 
 Four crates of the decision side have parts by responsibility too (AD-588). No code moved for this:
-- `model`: `model-terms`, `model-graph`, `model-selection`, `model-run`, `model-match`, `model-proof`, `model-uml`.
+- `model`: `model-terms`, `model-graph`, `model-selection`, `model-run`, `model-match`, `model-admit`,
+  `model-proof`, `model-uml`.
 - `eval`: `eval-violation`, `eval-rules`, `eval-decide`.
 - `report`: `report-payload`, `report-check`, `report-build`, `report-page`, `report-frame`, `report-ruling`.
 - `core`: `core-contract`, `core-decode`, `core-engine`, `core-baseline`, `core-hygiene`, `core-frame`, `core-requests`.
@@ -530,6 +531,11 @@ flowchart LR
     n_64["eval-violation"]
     n_65["model-graph"]
     n_66["model-match"]
+    n_80["model-admit"]
+    n_66 --> n_80
+    n_80 --> n_4
+    n_80 --> n_65
+    n_80 --> n_70
     n_67["model-proof"]
     n_68["model-run"]
     n_69["model-selection"]

@@ -8,7 +8,8 @@ use crate::module::{EvidenceMap, Module};
 use crate::parse::comments;
 use crate::requirement::Prepared;
 use archkeel_facts::envelope::{
-    ConstructedCalls, Coverage, Evidence, FileFact, Input, Role, Target,
+    ConstructedCalls, Coverage, Evidence, FileFact, Input, Role, ScalarEvidenceV1, ScalarObstacle,
+    Target,
 };
 use archkeel_facts::pyminor::PyMinor;
 use archkeel_facts::request::PythonRequest;
@@ -94,6 +95,7 @@ pub(crate) struct Survey {
     pub ambiguous: HashSet<String>,
     pub parsed: Vec<Input>,
     pub standard: archkeel_facts::standard::StandardFacts,
+    pub scalar_evidence: ScalarEvidenceV1,
     pub symbols: Vec<Record<SymbolFact>>,
     pub sites: declared::Sites,
     pub constructed: ConstructedCalls,
@@ -130,7 +132,7 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
         uncertain.then_some(crate::inputs::PYPROJECT),
     );
     let mut writes = class_writes::ClassWrites::default();
-    let (outside, withheld_by) = outside::written(
+    let (outside, withheld_by, outside_open) = outside::written(
         &mut snapshot,
         (&mut parsed.modules, &scope.selected),
         namespace,
@@ -289,6 +291,17 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
     unknowns.extend(found.into_iter().chain(outside::gaps(&withheld_by)));
     unknowns.extend(sites.into_values());
     unknowns.extend(layout::problems(&snapshot.problems));
+    let mut scalar_evidence = bound::scalar::observe(
+        modules,
+        (&imports, &resolved.targets),
+        (&sole_binders, &ambiguous),
+        &unknowns,
+    );
+    if let Some(file) = outside_open {
+        scalar_evidence
+            .obstacles
+            .push((ScalarObstacle::OpaqueCode, file));
+    }
     let selected: HashSet<&str> = scope.selected.iter().map(String::as_str).collect();
     let count_context = call_count::Context::new(
         &viewed,
@@ -341,6 +354,7 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
         Vec::new()
     };
     Ok(Survey {
+        scalar_evidence,
         source_call_candidates,
         function_call_counts,
         excluded_sources: scope.excluded,

@@ -12,7 +12,9 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use archkeel_facts::data::ImportData;
-use archkeel_facts::envelope::{Evidence, Facts};
+use archkeel_facts::envelope::{
+    Evidence, Facts, ScalarBinding, ScalarCandidate, ScalarEvidenceV1, ScalarObstacle,
+};
 use archkeel_facts::standard::{StandardFacts, Wrapped};
 use archkeel_facts::type_shape::{Binding, TypeShape};
 use archkeel_facts::vocab::{ClassKind, MethodKind};
@@ -108,14 +110,8 @@ struct Route {
 
 impl Route {
     fn from_import(data: &ImportData) -> Result<Self, RouteBlock> {
-        if data.under_type_checking {
-            return Err(RouteBlock::TypeCheckingImport);
-        }
-        if !data.module_level_import {
-            return Err(RouteBlock::NonModuleImport);
-        }
-        if data.source_binding_unique != Some(true) {
-            return Err(RouteBlock::SourceBindingNotUnique);
+        if let Some(blocked) = RouteBlock::import(data, data.source_binding_unique == Some(true)) {
+            return Err(blocked);
         }
         Ok(Self {
             target_module: data.target_module.as_str().to_owned(),
@@ -128,14 +124,43 @@ impl Route {
 struct ObservedImport {
     route: Result<Route, RouteBlock>,
     sites: Vec<String>,
+    scalar: Option<ScalarHop>,
 }
 
 impl ObservedImport {
-    fn mark_multiple(&mut self, site: impl FnOnce() -> Option<String>) {
+    fn mark_multiple(&mut self, site: impl FnOnce() -> Option<String>, scalar: Option<ScalarHop>) {
         self.route = Err(RouteBlock::MultipleImports);
         if self.sites.len() < 2 {
             self.sites.extend(site());
         }
+        self.scalar = self.scalar.take().or(scalar);
+        if let Some(hop) = &mut self.scalar {
+            hop.blocked = Some(RouteBlock::MultipleImports);
+        }
+    }
+}
+
+/// An observed `from` hop before the old module withholding filter.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct ScalarHop {
+    pub(crate) module: String,
+    pub(crate) symbol: String,
+    pub(crate) blocked: Option<RouteBlock>,
+    pub(crate) local: bool,
+}
+
+impl ScalarHop {
+    fn of(record: &Record<ImportFact>, evidence: Option<&ScalarEvidenceV1>) -> Option<Self> {
+        let evidence = evidence?;
+        let data = record.data.data();
+        let symbol = data.symbol.as_ref().filter(|s| !s.is_empty())?;
+        let sole = evidence.sole_imports.get(&record.id);
+        Some(Self {
+            module: data.target_module.as_str().to_owned(),
+            symbol: symbol.clone(),
+            blocked: RouteBlock::import(data, sole.is_some()),
+            local: sole == Some(&true),
+        })
     }
 }
 
@@ -149,13 +174,76 @@ pub(crate) enum RouteBlock {
     HopLimit,
 }
 
+impl RouteBlock {
+    fn import(data: &ImportData, sole: bool) -> Option<Self> {
+        if data.under_type_checking {
+            Some(Self::TypeCheckingImport)
+        } else if !data.module_level_import {
+            Some(Self::NonModuleImport)
+        } else if !sole {
+            Some(Self::SourceBindingNotUnique)
+        } else {
+            None
+        }
+    }
+}
+
 /// The records of one reply that the rule reads.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct BoundaryFacts {
     entries: HashMap<String, Entry>,
     imports: HashMap<(String, String), ObservedImport>,
+    scalar: Option<ScalarIndex>,
     /// What the collector states about the standard library (AD-782): read only under the premise.
     standard: StandardFacts,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+struct ScalarIndex {
+    candidates: HashMap<(String, String), ScalarCandidate>,
+    obstacles: Vec<(ScalarObstacle, String)>,
+    module_getattr: std::collections::BTreeMap<String, String>,
+    gap_sites: HashMap<String, String>,
+}
+
+impl ScalarIndex {
+    fn record(&mut self, candidate: &ScalarCandidate) {
+        let key = (candidate.module.clone(), candidate.name.clone());
+        self.candidates
+            .entry(key)
+            .and_modify(|stored| {
+                if candidate.site < stored.site {
+                    *stored = candidate.clone();
+                }
+                stored.binding = Some(ScalarBinding::NotSole);
+            })
+            .or_insert_with(|| candidate.clone());
+    }
+
+    fn of(scalar: &ScalarEvidenceV1, facts: &Facts) -> Self {
+        let evidence: HashMap<_, _> = facts.evidence.iter().map(|site| (&site.id, site)).collect();
+        let gap_sites = facts.coverage.gaps.iter().map(|gap| {
+            let site = gap
+                .evidence_ids
+                .iter()
+                .find_map(|id| evidence.get(id))
+                .map_or_else(
+                    || gap.title.clone(),
+                    |site| format!("{}:{}", site.file, site.line),
+                );
+            (gap.id.as_str().to_owned(), site)
+        });
+        let mut index = Self {
+            candidates: HashMap::new(),
+            obstacles: scalar.obstacles.clone(),
+            module_getattr: scalar.module_getattr.clone(),
+            gap_sites: gap_sites.collect(),
+        };
+        for candidate in &scalar.candidates {
+            index.record(candidate);
+        }
+        index
+    }
 }
 
 /// What the collector states about one name of the standard library (AD-782).
@@ -182,15 +270,17 @@ pub(crate) enum Origin<'a> {
 
 impl BoundaryFacts {
     /// The table of the symbol and import records of a reply.
-    pub(crate) fn derive(facts: &Facts) -> Self {
+    pub(crate) fn derive(facts: &Facts, live: bool) -> Self {
+        let scalar = facts.scalar_evidence.as_ref().filter(|_| live);
         let mut table = BoundaryFacts {
             standard: facts.standard.clone().unwrap_or_default(),
+            scalar: scalar.map(|scalar| ScalarIndex::of(scalar, facts)),
             ..BoundaryFacts::default()
         };
         for section in &facts.sections {
             match section {
                 Section::Symbols(records) => table.symbols(records),
-                Section::Imports(records) => table.imports(records, &facts.evidence),
+                Section::Imports(records) => table.imports(records, &facts.evidence, scalar),
                 _ => {}
             }
         }
@@ -221,7 +311,12 @@ impl BoundaryFacts {
         }
     }
 
-    fn imports(&mut self, records: &[Record<ImportFact>], evidence: &[Evidence]) {
+    fn imports(
+        &mut self,
+        records: &[Record<ImportFact>],
+        evidence: &[Evidence],
+        scalar: Option<&ScalarEvidenceV1>,
+    ) {
         use std::collections::hash_map::Entry::{Occupied, Vacant};
 
         let by_id: HashMap<_, _> = evidence.iter().map(|site| (&site.id, site)).collect();
@@ -239,17 +334,47 @@ impl BoundaryFacts {
                     .find_map(|id| by_id.get(id))
                     .map(|site| format!("{}:{}", site.file, site.line))
             };
+            let scalar = ScalarHop::of(record, scalar);
             match seen.entry(key) {
-                Occupied(mut entry) => ObservedImport::mark_multiple(entry.get_mut(), site),
+                Occupied(mut entry) => ObservedImport::mark_multiple(entry.get_mut(), site, scalar),
                 Vacant(entry) => {
                     entry.insert(ObservedImport {
                         route: Route::from_import(data),
                         sites: site().into_iter().collect(),
+                        scalar,
                     });
                 }
             }
         }
         self.imports = seen;
+    }
+
+    pub(crate) fn scalar_hop(&self, module: &str, name: &str) -> Option<(&ScalarHop, &[String])> {
+        let import = self.imports.get(&(module.to_owned(), name.to_owned()))?;
+        Some((import.scalar.as_ref()?, import.sites.as_slice()))
+    }
+
+    pub(crate) fn scalar_candidate(&self, module: &str, name: &str) -> Option<&ScalarCandidate> {
+        self.scalar
+            .as_ref()?
+            .candidates
+            .get(&(module.to_owned(), name.to_owned()))
+    }
+
+    pub(crate) fn scalar_module_getattr(&self, module: &str) -> Option<&str> {
+        self.scalar
+            .as_ref()?
+            .module_getattr
+            .get(module)
+            .map(String::as_str)
+    }
+
+    pub(crate) fn scalar_obstacles(&self) -> Option<&[(ScalarObstacle, String)]> {
+        Some(self.scalar.as_ref()?.obstacles.as_slice())
+    }
+
+    pub(crate) fn scalar_gap_site(&self, id: &str) -> Option<&str> {
+        self.scalar.as_ref()?.gap_sites.get(id).map(String::as_str)
     }
 
     pub(crate) fn canonical_protocol(&self, target: &str) -> bool {
@@ -377,4 +502,40 @@ pub(crate) fn positions_of<'a>(
     key: &str,
 ) -> Option<&'a BTreeSet<String>> {
     BTreeMap::get(&facts.standard.positions, key)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use archkeel_facts::envelope::ScalarKind;
+
+    #[test]
+    fn a_second_candidate_blocks_even_if_both_claim_a_sole_binder() {
+        let first = ScalarCandidate {
+            module: "app.constants".to_owned(),
+            name: "VALUE".to_owned(),
+            kind: ScalarKind::Integer,
+            literal: "1".to_owned(),
+            site: "app/constants.py:1".to_owned(),
+            binding: Some(ScalarBinding::Sole),
+        };
+        let second = ScalarCandidate {
+            literal: "2".to_owned(),
+            site: "app/constants.py:2".to_owned(),
+            ..first.clone()
+        };
+        for order in [[&first, &second], [&second, &first]] {
+            let mut index = ScalarIndex::default();
+            for candidate in order {
+                index.record(candidate);
+            }
+            let key = (first.module.clone(), first.name.clone());
+            let stored = index
+                .candidates
+                .get(&key)
+                .expect("the candidate is retained");
+            assert_eq!(stored.binding, Some(ScalarBinding::NotSole));
+            assert_eq!(stored.site, first.site);
+        }
+    }
 }

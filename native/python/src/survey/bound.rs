@@ -18,7 +18,7 @@ use ruff_python_ast::visitor::{self, Visitor};
 use ruff_python_ast::{
     ExceptHandler, Expr, ExprContext, Parameter, Pattern, Stmt, StmtClassDef, StmtImportFrom,
 };
-use ruff_text_size::{Ranged, TextSize};
+use ruff_text_size::{Ranged, TextRange, TextSize};
 
 use super::binders::{
     bind_handler, bind_handler_and_pattern, bind_pattern, declared, import_bindings, Bind,
@@ -27,6 +27,8 @@ use super::bound_kind::{scalar_literal, value_kind, Kind};
 use super::copy_local::{self, CopyWrites};
 use super::value::{value_deps, Deps};
 use crate::module::plain_name;
+
+pub(super) mod scalar;
 
 /// One statement that binds a name at module scope.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -138,6 +140,14 @@ impl Bound {
 
     pub(super) fn unbound(&self, name: &str) -> bool {
         !self.opaque && !self.globals.contains(name) && !self.sites.contains_key(name)
+    }
+
+    /// The first observed binder of a name, even if it is not the sole binder.
+    pub(super) fn first_binding(&self, name: &str) -> Option<TextRange> {
+        self.sites
+            .get(name)?
+            .first()
+            .map(|site| TextRange::empty(site.start))
     }
 
     pub(super) fn inert_typing_arg(&self, expr: &Expr) -> bool {

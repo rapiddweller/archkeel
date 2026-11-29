@@ -12,6 +12,7 @@
 
 use std::collections::{HashMap, HashSet};
 
+use archkeel_facts::data::GapEffect;
 use archkeel_facts::envelope::{Facts, Target};
 use archkeel_facts::ids::{EvidenceId, FactId, ModuleName};
 use archkeel_facts::profile_traits::AnalysisCapabilities;
@@ -101,7 +102,7 @@ impl Graph {
             graph.published = Some(crate::published_items::items(facts));
         }
         if needs.boundary() && graph.observed.analysis.type_shapes {
-            graph.boundary = Some(crate::boundary_facts::BoundaryFacts::derive(facts));
+            graph.boundary = Some(crate::boundary_facts::BoundaryFacts::derive(facts, live));
         }
         if needs.placement() && graph.observed.analysis.symbol_facts {
             graph.placement = Some(crate::placement_facts::classes(facts));
@@ -302,6 +303,34 @@ impl Graph {
     /// The records that `boundary_types` reads, when the run has them (AD-550).
     pub(crate) fn boundary(&self) -> Option<&crate::boundary_facts::BoundaryFacts> {
         self.boundary.as_ref()
+    }
+
+    /// The first coverage gap that leaves the route's code or import resolution unknown.
+    pub(crate) fn scalar_effect(&self, route: &[&str]) -> Option<&str> {
+        if let Some(gap) = self.gaps.iter().find(|gap| gap.whole) {
+            return Some(gap.id.as_str());
+        }
+        self.observed
+            .effect_gaps
+            .iter()
+            .find(|gap| match &gap.effect {
+                GapEffect::EveryModule => true,
+                GapEffect::Symbols { modules }
+                | GapEffect::Modules { modules }
+                | GapEffect::Layout { modules }
+                | GapEffect::Edges { sources: modules } => modules
+                    .iter()
+                    .any(|module| route.contains(&module.as_str())),
+            })
+            .map(|gap| gap.id.as_str())
+    }
+
+    /// True when Python can set `module.name` as a side effect of loading a child module.
+    pub(crate) fn has_child_module(&self, module: &str, name: &str) -> bool {
+        let child = format!("{module}.{name}");
+        self.modules
+            .iter()
+            .any(|(_, module)| module.name() == child)
     }
 
     pub(crate) fn placement(&self) -> Option<&[crate::placement_facts::Class]> {

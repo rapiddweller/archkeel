@@ -54,6 +54,7 @@ mod construct_tests;
 #[cfg(test)]
 mod construct_replay_tests;
 
+mod admit;
 mod boundary_facts;
 mod boundary_judge;
 mod boundary_positions;
