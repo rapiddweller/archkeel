@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! `declarations.string_imports` (contract 3.22.0, AD-1440): a string import that the team checked.
+//! `declarations.string_imports` (contract 3.23.0, AD-1440): a string import that the team checked.
 //!
 //! A call that imports a module by a fixed string (`importlib.import_module("app.x")`) is brittle code and a
 //! violation of the built-in rule `STRING-IMPORT` in every contract. A record names one site by its
@@ -51,7 +51,7 @@ pub(crate) fn string_imports(
         object,
         "string_imports",
         (version, Feature::StringImports),
-        "string_imports declarations require contract schema_version 3.22.0",
+        "string_imports declarations require contract schema_version 3.23.0",
     )?
     else {
         return Ok(Vec::new());

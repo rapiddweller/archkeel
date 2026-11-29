@@ -35,7 +35,7 @@ def scan(
     path = project(root, {**BASE, "src/app/client.py": source}, contract_rules=rules)
     if declared is not None:
         contract = json.loads((path / "architecture-contract.json").read_text())
-        contract["schema_version"] = "3.22.0"
+        contract["schema_version"] = "3.23.0"
         contract["declarations"] = {"string_imports": declared}
         (path / "architecture-contract.json").write_text(json.dumps(contract))
     return verdict(core, path)

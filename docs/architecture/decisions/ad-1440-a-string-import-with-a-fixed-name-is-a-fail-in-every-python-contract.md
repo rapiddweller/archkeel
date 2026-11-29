@@ -22,7 +22,7 @@ cannot prove stays UNKNOWN.
 3. Each undeclared site is a violation: FAIL, exit 1, with the evidence of the call. A computed name, `eval`, `exec`, an
    alias and a stored loader are no fixed name: they are the existing gaps and hold the rule UNKNOWN as for any
    `forbidden_construct`. A found site is a FAIL in an incomplete scan too.
-4. `declarations.string_imports` (contract 3.22.0): `{id, module, line, target, count?, rationale, provenance}`. A record
+4. `declarations.string_imports` (contract 3.23.0): `{id, module, line, target, count?, rationale, provenance}`. A record
    applies to the sites of that module, line and target when the count (default 1) is their number. The rule then reads
    PASS under its premise: the run says "N declared string imports" and names `module:line`. A record with another target,
    line or count applies to nothing: the site stays a FAIL, and the hygiene row `string_imports.unmatched` names it. Only

@@ -386,7 +386,7 @@ A call that imports a module by a fixed string (`importlib.import_module("app.x"
 code. Every Python contract holds the built-in rule `STRING-IMPORT`: it is not in the file, it has no switch, and it
 reads FAIL for each such call in the scan. A computed name, `eval` and `exec` stay UNKNOWN. The id is reserved.
 
-Declare a call that the team checked in the root contract (3.22.0):
+Declare a call that the team checked in the root contract (3.23.0):
 
 ```json
 "string_imports": [{
@@ -464,6 +464,16 @@ The cycle rule checks the contract graph. A graph cycle does not show that its i
 If two sites match the same line, the declaration applies to neither and the gap stays open.
 
 Contract 3.20.0 adds `covers` (AD-1056): module prefixes whose use of the bound name the contract accepts. A module that can reach the name and lies below no prefix refuses the declaration. The row lists the covered modules in `covered`.
+
+Contract **3.23.0** adds `user_code: true` on a `trojan_horse_reach` record (#2239, AD-1620): the site runs
+user input, such as the text of an expression or a plugin, not a module of the product. Rules for the record:
+the form is `eval`, `exec` or `compile` (named by form, not by `name`); `loads` and `loads_from` are absent; `changes`
+is `[]`; and the contract declares the premise `user_code_outside_product` in `declarations.premises`, with
+provenance. The premise says: the code that the site runs is user input, adds no product edge and changes no
+product module, no `sys.modules` entry, no import hook and no builtin. A record that breaks the shape is a
+contract problem and is never applied. Without a record the site stays `every_module`. Until the model step of #2239 the
+model applies the record like a declaration with no `loads` and no `changes` (AD-664): the gap leaves the scope
+and a PASS reads "under N declared reaches"; the user-code words and the two refusals follow.
 
 `loads` is the existing AD-664 prefix premise. It does not read a target list from source code.
 Contract **3.18.0** adds `loads_from` for a direct Python `importlib.import_module` call
