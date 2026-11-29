@@ -12,17 +12,8 @@ pub(in crate::survey) const IMPORT_SYSTEM: &str = "import_system_change";
 /// A proven literal import call: a static edge, not a gap (AD-472, `literal.rs`).
 pub(in crate::survey) const LITERAL: &str = "literal_import";
 
-/// The inert literal import names (AD-472).
-const INERT: [&str; 2] = [
-    "importlib.metadata.version",
-    "importlib.metadata.PackageNotFoundError",
-];
-
 /// The gap of a qualified name: a trojan horse, the import state, or a name below one of them.
 pub(in crate::survey) fn hazard(name: &str) -> Option<&'static str> {
-    if INERT.contains(&name) {
-        return None;
-    }
     if let Some(module) = name.strip_suffix(".*") {
         return held_by(module);
     }

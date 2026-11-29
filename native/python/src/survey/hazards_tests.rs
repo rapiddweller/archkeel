@@ -41,14 +41,6 @@ fn only_stable_direct_inert_attribute_loads_lose_their_extra_gap() {
         ),
         ("import pickle\nraise pickle.PickleError('bad')\n", "pickle"),
         ("import pickle\nx = pickle.HIGHEST_PROTOCOL\n", "pickle"),
-        (
-            "import importlib.metadata as m\nx = m.PackageNotFoundError\n",
-            "importlib.metadata",
-        ),
-        (
-            "import importlib.abc as a\nx = a.Traversable\n",
-            "importlib.abc",
-        ),
     ] {
         let tree = crate::test_tree(source, 14).expect("valid probe");
         let found = sites_of(&tree, Proof::default(), &Binders::of(&tree));
@@ -60,6 +52,8 @@ fn only_stable_direct_inert_attribute_loads_lose_their_extra_gap() {
         );
     }
     for source in [
+        "import importlib.metadata as m\nx = m.PackageNotFoundError\n",
+        "import importlib.abc as a\nx = a.Traversable\n",
         "import pickle\ndef f(pickle): return pickle.UnpicklingError\n",
         "import pickle\npickle = other\npickle.UnpicklingError\n",
         "if flag:\n    import pickle\npickle.UnpicklingError\n",
@@ -438,10 +432,13 @@ fn module_and_class_loop_targets_keep_the_conservative_gap() {
 }
 
 #[test]
-fn only_the_inert_names_of_importlib_metadata_are_no_site() {
+fn importlib_metadata_reads_keep_their_sites() {
     let inert = "from importlib.metadata import PackageNotFoundError, version\ntry:\n    v = version('x')\nexcept PackageNotFoundError:\n    v = None\n";
-    assert!(kinds(inert).is_empty(), "{:?}", kinds(inert));
-    assert!(kinds("from importlib.metadata import version as v\nv('x')\n").is_empty());
+    assert!(has(inert, DYNAMIC), "{:?}", kinds(inert));
+    assert!(has(
+        "from importlib.metadata import version as v\nv('x')\n",
+        DYNAMIC
+    ));
     for source in [
         "from importlib.metadata import entry_points\n",
         "from importlib.metadata import distribution\n",

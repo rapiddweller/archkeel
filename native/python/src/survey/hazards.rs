@@ -68,7 +68,7 @@ pub(super) fn sites(
     reexports: &Reexports,
 ) -> Vec<Site> {
     let bound = bindings(tree);
-    let inert_modules = inert::modules(&bound, &binders.unique(), tree);
+    let inert_modules = inert::modules(&bound, &binders.unique());
     let code_types = inert::code_types(&bound, &binders.unique());
     let mut walk = Walk {
         found: Vec::new(),
