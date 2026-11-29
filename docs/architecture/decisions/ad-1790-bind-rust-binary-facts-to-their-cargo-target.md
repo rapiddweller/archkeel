@@ -13,8 +13,10 @@ the library facts from the binary and leaves the binary caller without facts (#2
 **Rejected.** Do not add a `bin_` name rule or guess from `main.rs`. A package can name its binary
 and its target file independently. The syntax collector already names each written target.
 
-**Limit.** Test units can add possible reach. They cannot supply the binary body binding. A missing
-or competing binding gives no proof. Missing configurations still hold a pair.
+**Limit.** Test units can add possible reach. They cannot prove a production body or impl pool.
+The driver binds the module of an impl even if it inherits all methods. A runnable impl with no
+matching binding keeps the pair if it can belong to the target file. Missing configurations still
+hold a pair.
 
 **Checked by.** A real same-name library and binary build checks that a compiler-selected method
 closes a cycle in the binary. The same scan without the facts stays UNKNOWN.

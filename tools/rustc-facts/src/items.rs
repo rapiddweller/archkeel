@@ -8,7 +8,7 @@ use crate::json;
 use crate::reach::{scan, Found};
 use crate::state::State;
 use rustc_hir::def::DefKind;
-use rustc_hir::def_id::{DefId, LOCAL_CRATE};
+use rustc_hir::def_id::{DefId, LocalModDefId, LOCAL_CRATE};
 use rustc_hir::ItemKind;
 use rustc_hir::LangItem;
 use rustc_middle::ty::{self, TyCtxt, TyKind};
@@ -24,10 +24,26 @@ pub(crate) fn file(tcx: TyCtxt<'_>, st: &mut State, d: DefId) -> u32 {
     id
 }
 
-pub(crate) fn span_file(tcx: TyCtxt<'_>, st: &mut State, span: rustc_span::Span) -> u32 {
+fn span_file(tcx: TyCtxt<'_>, st: &mut State, span: rustc_span::Span) -> u32 {
     let name = tcx.sess.source_map().span_to_filename(span);
     let text = relative(&st.root, &name.prefer_local_unconditionally().to_string());
     st.names.text(&text)
+}
+
+/// Bind a binary module even if an impl in it inherits all its methods.
+pub(crate) fn module(tcx: TyCtxt<'_>, st: &mut State, def: LocalModDefId) -> (u32, u32) {
+    let id = st.names.def(tcx, def.to_def_id());
+    if st.names.binary_root.is_none() {
+        return (id, file(tcx, st, def.to_def_id()));
+    }
+    if let Some(&file) = st.binary_modules.get(&id) {
+        return (id, file);
+    }
+    // An out-of-line module's definition span names the declaration, not its body.
+    let (hir, _, _) = tcx.hir_get_module(def);
+    let file = span_file(tcx, st, hir.spans.inner_span);
+    st.binary_modules.insert(id, file);
+    (id, file)
 }
 
 /// The working directory of this process. Cargo runs rustc in the workspace, with relative paths.
@@ -219,14 +235,8 @@ fn imp(tcx: TyCtxt<'_>, st: &mut State, did: DefId, out: &mut Vec<String>) {
         .iter()
         .map(|i| st.names.text(tcx.item_name(*i).as_str()))
         .collect();
-    let (m, fl) = (
-        st.names.def(
-            tcx,
-            tcx.parent_module_from_def_id(did.expect_local())
-                .to_def_id(),
-        ),
-        file(tcx, st, did),
-    );
+    let (m, _) = module(tcx, st, tcx.parent_module_from_def_id(did.expect_local()));
+    let fl = file(tcx, st, did);
     let trait_s = tr.map_or("null".to_string(), |t| st.names.def(tcx, t).to_string());
     let self_s = self_adt.map_or("null".to_string(), |a| a.to_string());
     out.push(format!(

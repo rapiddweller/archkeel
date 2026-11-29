@@ -36,7 +36,7 @@ fn file(records: &[Value]) -> String {
         }
         lines.push(record.to_string());
     }
-    lines[0] = "{\"k\":\"build\"}".to_string();
+    lines[0] = "{\"k\":\"build\",\"test\":false}".to_string();
     lines[1] = json!({"k": "str", "v": names}).to_string();
     lines.join("\n")
 }
@@ -80,11 +80,16 @@ pub(super) fn target() -> Value {
 #[test]
 fn a_binary_body_missing_in_one_configuration_keeps_its_pair() {
     let mut caller = module("src/main.rs\0k::a", &[], &[], &[]);
-    caller["file"] = json!("src/a.rs");
+    let binding = binary_module("src/main.rs\0k::a", "src/a.rs");
     caller["binary_body"] = json!(true);
-    let covered = facts(&[caller.clone(), target()]);
+    let covered = facts(&[caller.clone(), binding.clone(), target()]);
     caller["binary_body"] = json!(false);
-    let test_only = facts(&[caller, target(), module("k::bin_k::a", &[], &[], &[])]);
+    let test_only = facts(&[
+        caller,
+        binding,
+        target(),
+        module("k::bin_k::a", &[], &[], &[]),
+    ]);
     let source = "native.k.bin_k.a";
     let ordinary = known();
     let bind = |root: &str, module: &str, file: &str| {
@@ -94,6 +99,44 @@ fn a_binary_body_missing_in_one_configuration_keeps_its_pair() {
         Filter::new(std::slice::from_ref(&covered), &ordinary, bind).excluded(source, "native.k.b")
     );
     assert!(!Filter::new(&[covered, test_only], &ordinary, bind).excluded(source, "native.k.b"));
+}
+
+fn binary_module(module: &str, file: &str) -> Value {
+    json!({"k": "binary_module", "m": module, "file": file})
+}
+
+#[test]
+fn a_bodyless_binary_impl_is_part_of_the_target_pool() {
+    let target = "native.k.bin_k.b";
+    let visible = "src/main.rs\0k::b";
+    let hidden = "src/main.rs\0k::b::hidden";
+    let mut items = vec![
+        module("k::a", &["k::Value"], &[], &[]),
+        binary_module(visible, "src/b.rs"),
+        imp(visible, None, &["k::Spare"], &[]),
+        imp(hidden, Some("k::Trait"), &["k::Value"], &[]),
+    ];
+    let bind = |_: &str, path: &str, file: &str| {
+        (matches!(path, "k::b" | "k::b::hidden") && file == "src/b.rs").then(|| target.to_owned())
+    };
+    let ordinary = known();
+    let kept = |facts: &Facts| {
+        let reach = Reach::new(facts, &ordinary, bind);
+        reach.decide(("native.k.a", target), &Mode::Cha, &mut BTreeMap::new())
+    };
+    assert!(matches!(kept(&facts(&items)), Verdict::Kept(Cause::NoImpl)));
+    items.push(binary_module(hidden, "src/b.rs"));
+    assert!(matches!(
+        kept(&facts(&items)),
+        Verdict::Kept(Cause::Reached)
+    ));
+
+    let facts = facts(&items);
+    let reach = Reach::new(&facts, &ordinary, bind);
+    assert!(matches!(
+        reach.decide((target, "native.k.a"), &Mode::Cha, &mut BTreeMap::new()),
+        Verdict::Kept(Cause::NoFacts)
+    ));
 }
 
 #[test]

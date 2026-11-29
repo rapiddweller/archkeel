@@ -3,6 +3,7 @@
 # SPDX-License-Identifier: MIT
 """A selected method in a binary target can close a real cycle (AD-1790)."""
 
+import json
 import subprocess
 from pathlib import Path
 
@@ -47,3 +48,51 @@ def test_a_binary_cycle_needs_the_facts_of_the_binary(
     assert statuses(validate(root, allow_build=False))["CYCLE"] == "UNKNOWN"
     result = validate(root)
     assert statuses(result)["CYCLE"] == "FAIL", result["frame"]["explained"]
+
+
+@needs_rustc_dev
+def test_an_impl_with_only_inherited_methods_keeps_the_binary_pair(
+    release_core: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    cache = tmp_path / "facts"
+    monkeypatch.setenv("ARCHKEEL_FACTS_CACHE", str(cache))
+    root = repository(
+        tmp_path / "repo",
+        release_core,
+        files={
+            "crates/app/src/main.rs": (
+                "mod caller;\nmod worker;\nmod types;\nfn main() { caller::run(); }\n"
+            ),
+            "crates/app/src/types.rs": (
+                "pub struct Value;\npub struct Spare;\npub trait Listen { fn step(&self) {} }\n"
+            ),
+            "crates/app/src/caller.rs": (
+                "use crate::types::{Listen, Value};\npub fn run() { Value.step(); }\n"
+                "pub fn back() {}\n"
+            ),
+            "crates/app/src/worker.rs": (
+                "use crate::caller::back;\nuse crate::types::{Listen, Spare};\n"
+                "impl Listen for Spare { fn step(&self) { back(); } }\n"
+                "mod hidden { use crate::types::{Listen, Value}; impl Listen for Value {} }\n"
+            ),
+        },
+        rules=(rule("CYCLE", "no_component_cycles", level="module"),),
+        type_reach=True,
+    )
+    frame = validate(root)["frame"]
+    assert frame["rules"]["CYCLE"][1] == "UNKNOWN", frame["explained"]
+    assert {"source": "native.app.bin_app.caller", "target": "native.app.bin_app.worker"} in frame[
+        "explain"
+    ]["holds"]["rules"]["CYCLE"]["pairs"]
+    units = (
+        [json.loads(line) for line in path.read_text().splitlines()]
+        for path in cache.glob("work/*/default/raw/app-*.jsonl")
+    )
+    [unit] = [rows for rows in units if rows[0]["crate_types"] == ["bin"]]
+    names = unit[1]["v"]
+    hidden = names.index("crates/app/src/main.rs\0app::worker::hidden")
+    records = [record for record in unit[2:] if record.get("m") == hidden]
+    assert any(record["k"] == "impl" and record["run"] for record in records)
+    assert not any(record["k"] == "mod" for record in records)
+    [binding] = [record for record in records if record["k"] == "binary_module"]
+    assert names[binding["file"]] == "crates/app/src/worker.rs"

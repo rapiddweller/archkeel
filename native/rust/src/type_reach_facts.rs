@@ -16,6 +16,7 @@ pub(crate) struct ImplFacts {
     /// The `dyn` traits of the associated types.
     pub(crate) assoc_dyns: Vec<String>,
     pub(crate) run: bool,
+    pub(crate) test: bool,
 }
 
 /// A call of `PartialEq::eq` in module `from` that the compiler resolved to the `eq` of an impl in module `to`
@@ -76,6 +77,7 @@ pub(crate) type Parts = BTreeMap<String, (Vec<String>, Vec<String>, Vec<usize>)>
 pub struct Facts {
     pub(crate) mods: BTreeMap<String, Held>,
     pub(crate) binary_files: BTreeMap<String, Names>,
+    pub(crate) binary_bodies: Names,
     pub(crate) fns: BTreeMap<String, (String, Option<String>)>,
     /// Type arguments (ADTs, `dyn` traits) that a call outside a generic function passes to a function.
     pub(crate) seeds: BTreeMap<String, (Names, Names)>,
@@ -130,6 +132,7 @@ impl Facts {
         Facts {
             mods: blank(),
             binary_files: blank(),
+            binary_bodies: blank(),
             fns: blank(),
             seeds: blank(),
             edges: blank(),
@@ -199,7 +202,7 @@ impl Facts {
                 self.call(&v, &names, test_unit)?;
                 continue;
             }
-            self.record(&v, &names)?;
+            self.record(&v, &names, test_unit)?;
         }
         Some(())
     }
@@ -237,17 +240,14 @@ impl Facts {
     }
 
     /// The facts of the code and of the generic flow: modules, functions, calls, casts, hidden types.
-    fn record(&mut self, v: &Value, names: &[String]) -> Option<()> {
+    fn record(&mut self, v: &Value, names: &[String], test_unit: bool) -> Option<()> {
         let kind = v.get("k")?.as_str()?;
         let (one, many) = (|k: &str| one(v, k, names), |k: &str| many(v, k, names));
         match kind {
             "mod" => {
                 let module = one("m")?;
                 if v.get("binary_body").and_then(Value::as_bool) == Some(true) {
-                    self.binary_files
-                        .entry(module.clone())
-                        .or_default()
-                        .insert(one("file")?);
+                    self.binary_bodies.insert(module.clone());
                 }
                 let entry = self.mods.entry(module.clone()).or_insert_with(Held::new);
                 entry.adts.extend(many("mentions"));
@@ -256,6 +256,12 @@ impl Facts {
                     .extend(many("dyn").into_iter().chain(many("dyn_in")));
                 entry.opaques.extend(many("opaque"));
                 self.erased.0.extend(erased_flag(v).then_some(module));
+            }
+            "binary_module" => {
+                self.binary_files
+                    .entry(one("m")?)
+                    .or_default()
+                    .insert(one("file")?);
             }
             "fn" => {
                 self.fns.insert(one("f")?, (one("m")?, one("implements")));
@@ -287,13 +293,13 @@ impl Facts {
                 h.dyns.extend(many("dyn"));
                 h.opaques.extend(many("opaque"));
             }
-            _ => return self.item(v, names),
+            _ => return self.item(v, names, test_unit),
         }
         Some(())
     }
 
     /// The facts of types and traits: ADTs, impls, supertraits, open traits, hidden pointers.
-    fn item(&mut self, v: &Value, names: &[String]) -> Option<()> {
+    fn item(&mut self, v: &Value, names: &[String], test_unit: bool) -> Option<()> {
         let (one, many) = (|k: &str| one(v, k, names), |k: &str| many(v, k, names));
         match v.get("k")?.as_str()? {
             "adt" => {
@@ -309,6 +315,7 @@ impl Facts {
                 assoc: many("assoc").into_iter().collect(),
                 assoc_dyns: many("assoc_dyn").into_iter().collect(),
                 run: v.get("run").and_then(Value::as_bool).unwrap_or(true),
+                test: test_unit || v.get("test").and_then(Value::as_bool) == Some(true),
             }),
             "super" => {
                 let sups = self.supers.entry(one("tr")?).or_default();

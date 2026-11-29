@@ -33,6 +33,7 @@ pub struct Reach<'f> {
     pub(crate) coerced_opaque: BTreeMap<String, Names>,
     /// For each scan module: its rustc modules, its generic functions and the indexes of its impls.
     pub(crate) parts: Parts,
+    pub(crate) unbound_binary_impls: Vec<usize>,
     /// The selected impls whose two ends are scan modules, with the scan names (AD-1136).
     pub(crate) selected: Vec<SelectedFacts>,
     /// The file that holds the callee of each resolved method call at a place (file, line, column): `None` for a
@@ -100,7 +101,11 @@ impl<'f> Reach<'f> {
             .flat_map(|m| m.adts.iter().cloned())
             .collect();
         let mut parts: Parts = BTreeMap::new();
-        for m in facts.mods.keys() {
+        for m in facts
+            .mods
+            .keys()
+            .filter(|m| !m.contains('\0') || facts.binary_bodies.contains(*m))
+        {
             if let Some(name) = owner.get(m) {
                 parts.entry(name.clone()).or_default().0.push(m.clone());
             }
@@ -110,9 +115,12 @@ impl<'f> Reach<'f> {
                 parts.entry(name.clone()).or_default().1.push(id.clone());
             }
         }
+        let mut unbound_binary_impls = Vec::new();
         for (at, imp) in facts.impls.iter().enumerate().filter(|(_, i)| i.run) {
             if let Some(name) = owner.get(&imp.module) {
                 parts.entry(name.clone()).or_default().2.push(at);
+            } else if imp.module.contains('\0') {
+                unbound_binary_impls.push(at);
             }
         }
         let selected = facts
@@ -159,6 +167,7 @@ impl<'f> Reach<'f> {
             anywhere,
             coerced_opaque: facts.coerce_opaque.clone(),
             parts,
+            unbound_binary_impls,
         };
         Reach::fold_instances(&mut reach);
         Reach::fold_coercions(&mut reach);

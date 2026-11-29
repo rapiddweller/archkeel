@@ -12,8 +12,9 @@
 //!   `[[path, sha256]]` for each source file that rustc read, with the hash that rustc made.
 //! - `str`: `v`, the string table. `end`: `lines`, the number of lines before it; always the last line.
 //! - `mod`: `m`, `file`, `mentions`, `dyn`, `opaque`, `dyn_in`: the type reach of one module.
-//!   A binary definition ID starts with its Cargo target file and a NUL. `binary_body` binds the
-//!   module to its body file only in a non-test unit (AD-1790).
+//!   A binary definition ID starts with its Cargo target file and a NUL. `binary_body` marks the
+//!   reach of a binary body in a non-test unit (AD-1790).
+//! - `binary_module`: `m`, `file`: the source file of a binary module, even without a MIR body.
 //! - `fn`: `f`, `m`, `implements`: a generic function, with the bodies of its closures.
 //! - `seed`: `to`, `args`; `edge`: `from`, `to`, `args`: type arguments of calls to a generic callee.
 //! - `coerce`: `tr`, `src`, `src_dyn`, `param_in`: the source types of unsize casts to the `dyn` trait `tr`.
@@ -236,6 +237,11 @@ pub(crate) fn write(u: &Unit, tcx: TyCtxt<'_>, st: &mut State) {
                 json::ids(&flow.dyns)
             ));
         }
+    }
+    for (m, file) in &st.binary_modules {
+        lines.push(format!(
+            "{{\"k\":\"binary_module\",\"m\":{m},\"file\":{file}}}"
+        ));
     }
     for (m, f) in &st.modules {
         let binary_body = st.names.binary_root.is_some() && !u.test;
