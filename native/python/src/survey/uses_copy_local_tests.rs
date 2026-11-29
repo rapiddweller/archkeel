@@ -2,28 +2,23 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-// Consumer: a `setattr` or `delattr` on a copied local writes no module of the scan (AD-530,
-// decision 5, `copy_local.rs`); each other first argument keeps the escape.
+// A copied value can be supplied by a runtime hook and can name a scanned module.
 
 use crate::survey::targets::tests::surveyed;
 
-/// AD-530, decision 5: a `setattr` or `delattr` on a local whose one binding is `copy.copy` or
-/// `copy.deepcopy` of one argument is no write to a module of the scan (`copy_local.rs`). Any other
-/// first argument keeps the escape: a parameter, an attribute or a subscript of a local, a local
-/// with another binding or a second binding, and a copier that is not the one import of `copy`.
 #[test]
-fn a_setattr_on_a_copied_local_keeps_the_names_of_its_module_inert() {
+fn a_setattr_on_a_copied_local_keeps_the_escape() {
     let copied = "from copy import copy\ndef f(): pass\ndef g(x):\n    v = copy(x)\n";
     for (source, escaped) in [
-        (format!("{copied}    setattr(v, 'a', 1)\n"), false),
-        (format!("{copied}    delattr(v, 'a')\n"), false),
+        (format!("{copied}    setattr(v, 'a', 1)\n"), true),
+        (format!("{copied}    delattr(v, 'a')\n"), true),
         (
             "import copy\ndef f(): pass\ndef g(x):\n    v = copy.deepcopy(x)\n    setattr(v, 'a', 1)\n".to_owned(),
-            false,
+            true,
         ),
         (
             "from copy import deepcopy as dc\ndef f(): pass\ndef g(x):\n    v = dc(x)\n    setattr(v, 'a', 1)\n".to_owned(),
-            false,
+            true,
         ),
         // A parameter, an attribute or a subscript of a copy: a copy keeps the attributes.
         ("def f(): pass\ndef g(obj, v):\n    setattr(obj, 'a', v)\n".to_owned(), true),
@@ -75,13 +70,11 @@ fn a_setattr_on_a_copied_local_keeps_the_names_of_its_module_inert() {
     }
 }
 
-/// A word of a copy hook in any module of the scan, or a module `copy` of the scan, withholds the
-/// proof of a copied local (`copy_local.rs`, fact 3).
 #[test]
-fn a_copy_hook_anywhere_in_the_scan_withholds_the_copied_local() {
+fn a_copied_local_keeps_the_escape_with_or_without_a_hook() {
     let lib = "from copy import copy\ndef f(): pass\ndef g(x):\n    v = copy(x)\n    setattr(v, 'a', 1)\n";
     for (path, text, escaped) in [
-        ("src/app/other.py", "VALUE = 1\n", false),
+        ("src/app/other.py", "VALUE = 1\n", true),
         (
             "src/app/other.py",
             "class K:\n    def __copy__(self):\n        return self\n",

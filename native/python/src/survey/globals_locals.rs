@@ -140,12 +140,6 @@ impl<'a> Visitor<'a> for Locals {
     }
 }
 
-/// The local names of a function for the trojan horse check of `hazards.rs`: each parameter and each
-/// written name, less a name that a `global` or `nonlocal` line declares.
-pub(super) fn local_names(def: &StmtFunctionDef) -> HashSet<String> {
-    local_scope(def).0
-}
-
 /// The local and explicitly global names of a function.
 pub(super) fn local_scope(def: &StmtFunctionDef) -> (HashSet<String>, HashSet<String>) {
     let found = Locals::of(def);
