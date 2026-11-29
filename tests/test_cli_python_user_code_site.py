@@ -3,10 +3,10 @@
 # SPDX-License-Identifier: MIT
 """#2239, AD-1680: a user-code site under the premise `user_code_outside_product`.
 
-Runs through the release core. Consumer: a CI job of a data generator that evaluates user text by
-design. The contract states the site and the premise. A fresh or unknown namespace stands and the PASS
-names the premise `user_code_outside_product`. A shared or default namespace, and a module that changes
-the import system, refuse the record (not applied).
+Runs through the release core. Consumer: a CI job of a data generator that evaluates user text
+by design. The contract states the site and the premise. A fresh or unknown namespace stands and
+the PASS names the premise `user_code_outside_product`. A shared or default namespace, and a
+module that changes the import system, refuse the record (not applied).
 """
 
 from __future__ import annotations
