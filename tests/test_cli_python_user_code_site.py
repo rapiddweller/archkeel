@@ -1,10 +1,10 @@
 # Archkeel
 # Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 # SPDX-License-Identifier: MIT
-"""#2239, AD-1630: a user-code site under the premise `user_code_outside_product`, through the release core.
+"""#2239, AD-1680: a user-code site under the premise `user_code_outside_product`, through the release core.
 
 Consumer: a CI job of a data generator that evaluates user text by design. The contract states the site
-and the premise. A fresh or unknown namespace stands and the PASS reads "user-code premise"; a shared
+and the premise. A fresh or unknown namespace stands and the PASS reads "premise user_code_outside_product"; a shared
 or default namespace, and a module that changes the import system, refuse the record (not applied).
 """
 
@@ -67,7 +67,7 @@ def test_a_fresh_or_unknown_namespace_passes_under_the_user_code_premise(
     result = scanned(release_core, tmp_path, site(namespace))
     assert decided(result), result
     assuming = result["frame"]["assuming"]
-    assert assuming == "user-code premise U-EVAL", assuming
+    assert assuming == "premise user_code_outside_product (user-code site U-EVAL)", assuming
     assert not any(gap["kind"] == "trojan_horse_reach.invalid" for gap in result["gaps"])
 
 

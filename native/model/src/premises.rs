@@ -161,7 +161,7 @@ impl Model {
 }
 
 /// The premises of a run in words, or `None` without one: `N declared reaches`,
-/// `user-code premise A, B`, `N stated external users`, then the words of each declared premise, joined by `and`. `trojan_horses`
+/// `premise user_code_outside_product (user-code site A, B)`, `N stated external users`, then the words of each declared premise, joined by `and`. `trojan_horses`
 /// is the number of applied trojan horse declarations; `used` is each premise of each PASS rule. The one
 /// place of these words.
 pub fn premise_words(trojan_horses: usize, used: &[(PremiseKind, &str)]) -> Option<String> {
@@ -194,10 +194,10 @@ pub fn premise_words(trojan_horses: usize, used: &[(PremiseKind, &str)]) -> Opti
     let declared_words = declared
         .into_iter()
         .map(|name| archkeel_contract::assumption_words(name).to_owned());
-    // "user-code premise A, B": the ids of the declared user-code sites that the PASS rests on.
+    // "premise user_code_outside_product (user-code site A, B)": the ids of the declared user-code sites that the PASS rests on.
     let user_code_words = (!user_code.is_empty()).then(|| {
         let ids: Vec<&str> = user_code.into_iter().collect();
-        format!("user-code premise {}", ids.join(", "))
+        format!("premise user_code_outside_product (user-code site {})", ids.join(", "))
     });
     let parts: Vec<String> = trojan_horse_words
         .into_iter()
@@ -266,11 +266,11 @@ mod tests {
         ];
         assert_eq!(
             premise_words(0, &used).as_deref(),
-            Some("user-code premise EVAL-A, EVAL-B")
+            Some("premise user_code_outside_product (user-code site EVAL-A, EVAL-B)")
         );
         assert_eq!(
             premise_words(1, &used).as_deref(),
-            Some("1 declared reach and user-code premise EVAL-A, EVAL-B")
+            Some("1 declared reach and premise user_code_outside_product (user-code site EVAL-A, EVAL-B)")
         );
     }
 

@@ -452,8 +452,8 @@ the form is `eval`, `exec` or `compile` (named by form, not by `name`); `loads` 
 is `[]`; and the contract declares the premise `user_code_outside_product` in `declarations.premises`, with
 provenance. The premise says: the code that the site runs is user input, adds no product edge and changes no
 product module, no `sys.modules` entry, no import hook and no builtin. A record that breaks the shape is a
-contract problem and is never applied. Without a record the site stays `every_module`. The model reads the record (AD-1630): the site's rules are decided, and a PASS that rests on it reads
-"PASS under user-code premise <id>", not "declared reach". The record is refused (not applied, gap
+contract problem and is never applied. Without a record the site stays `every_module`. The model reads the record (AD-1680): the site's rules are decided, and a PASS that rests on it reads
+"PASS under premise user_code_outside_product (user-code site <id>)", not "declared reach". The record is refused (not applied, gap
 `trojan_horse_reach.invalid`) when the call hands the names of the product to the code (`eval(text)`,
 `globals()`, `vars()`, `locals()`, `__dict__`, `sys.modules[...]`) or when the module of the site changes the
 import system. A fresh dict stands, and so does a namespace that the scan cannot classify: the premise is a
