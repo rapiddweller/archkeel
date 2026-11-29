@@ -6,6 +6,7 @@ Status: accepted. The owner approved this workflow change on 2026-11-29.
 
 The final 5.0.0 wheel check uses `make type-reach-setup`, as the dev gate does.
 This installs the pinned Rust channel and its components and fetches dependencies for the offline scan.
+Restore the compiler facts work from the main cache, as Full verification does.
 Grant build permission only to the command that scans the trusted release checkout.
 
 Keep the existing release artifact. Add the wheel and core hashes, commit, compiler version and facts status.
@@ -16,6 +17,7 @@ Report compiler facts as used only when the frame records `rust_type_reach` for 
 
 The dev gate grants build permission. Without it, the candidate wheel cannot collect the requested compiler facts.
 Installing the toolchain alone does not grant permission. Granting permission to the whole job is unnecessary.
+Reuse the main cache because a cold compiler facts run can exceed the core deadline.
 
 ## Limits and checks
 

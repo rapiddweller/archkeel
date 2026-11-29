@@ -74,6 +74,15 @@ jobs:
       - name: Refuse wheels that do not carry a core that decides
         run: python3 -m tools.release_core dist dist/archkeel-*-py3-none-manylinux_2_17_x86_64.whl
 
+      - name: Restore the compiler facts work of main
+        if: ${{ github.ref_name == '5.0.0' || github.ref_name == 'v5.0.0' }}
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/archkeel/rustc-facts
+          key: rustc-facts-main-${{ runner.os }}-${{ hashFiles('native/Cargo.lock', 'native/rust-toolchain.toml', 'tools/rustc-facts/**', '!tools/rustc-facts/target/**') }}
+          restore-keys: |
+            rustc-facts-main-${{ runner.os }}-
+
       - name: Check the final 5.0 system with the candidate wheel
         env:
           RELEASE_TAG: ${{ github.ref_name }}
