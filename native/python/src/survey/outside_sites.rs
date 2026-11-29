@@ -8,6 +8,9 @@
 //! in a string, so each module that a string of the file names escapes (`named`). A name that the
 //! file does not spell comes from data or from other code: the stated premise of the run covers it.
 //!
+//! `imported` lists the dotted names that the modules of the scan import. The test-source rule
+//! (`outside_testpaths.rs`) never calls an imported file test source (AD-1600).
+//!
 //! Three forms give no module of the scan (`harmless`):
 //! - `import_module(name)` or `__import__(name)` where each value that `name` can have is a text,
 //!   or starts with a text, that is not a module of the scan, no package above one, and no prefix
@@ -322,5 +325,52 @@ pub(super) fn text_of(expr: &Expr) -> Option<String> {
             Some(text)
         }
         _ => None,
+    }
+}
+/// Each dotted name that a module imports, and each prefix of it.
+pub(super) fn imported(scan: &[Module]) -> HashSet<String> {
+    let mut imports = Imports(HashSet::new());
+    for module in scan {
+        imports.visit_body(&module.tree.body);
+    }
+    imports.0
+}
+
+/// The dotted names that the import statements of a module give.
+struct Imports(HashSet<String>);
+
+impl Imports {
+    fn add(&mut self, dotted: &str) {
+        let mut name = String::new();
+        for part in dotted.split('.') {
+            if !name.is_empty() {
+                name.push('.');
+            }
+            name.push_str(part);
+            self.0.insert(name.clone());
+        }
+    }
+}
+
+impl<'a> Visitor<'a> for Imports {
+    fn visit_stmt(&mut self, stmt: &'a Stmt) {
+        match stmt {
+            Stmt::Import(import) => {
+                for alias in &import.names {
+                    self.add(alias.name.as_str());
+                }
+            }
+            // A relative import names a module of the scan.
+            Stmt::ImportFrom(from) if from.level == 0 => {
+                if let Some(module) = &from.module {
+                    self.add(module.as_str());
+                    from.names
+                        .iter()
+                        .for_each(|alias| self.add(&format!("{module}.{}", alias.name)));
+                }
+            }
+            _ => {}
+        }
+        visitor::walk_stmt(self, stmt);
     }
 }

@@ -28,8 +28,6 @@
 use std::collections::HashSet;
 
 use archkeel_snapshot::Snapshot;
-use ruff_python_ast::visitor::{self, Visitor};
-use ruff_python_ast::Stmt;
 
 use crate::discover::is_test_source;
 use crate::module::Module;
@@ -60,13 +58,9 @@ pub(super) struct Tests {
 
 impl Tests {
     pub(super) fn read(snapshot: &mut Snapshot, scan: &[Module], roots: &[String]) -> Self {
-        let mut imports = Imports(HashSet::new());
-        for module in scan {
-            imports.visit_body(&module.tree.body);
-        }
         Self {
             config: config(snapshot),
-            imported: imports.0,
+            imported: super::sites::imported(scan),
             roots: roots
                 .iter()
                 .map(|root| root.trim_end_matches('/').to_owned())
@@ -125,45 +119,6 @@ impl Tests {
         };
         let parts: Vec<&str> = stem.split('/').collect();
         (0..parts.len()).any(|from| self.imported.contains(&parts[from..].join(".")))
-    }
-}
-
-/// The dotted names that the import statements of a module give.
-struct Imports(HashSet<String>);
-
-impl Imports {
-    fn add(&mut self, dotted: &str) {
-        let mut name = String::new();
-        for part in dotted.split('.') {
-            if !name.is_empty() {
-                name.push('.');
-            }
-            name.push_str(part);
-            self.0.insert(name.clone());
-        }
-    }
-}
-
-impl<'a> Visitor<'a> for Imports {
-    fn visit_stmt(&mut self, stmt: &'a Stmt) {
-        match stmt {
-            Stmt::Import(import) => {
-                for alias in &import.names {
-                    self.add(alias.name.as_str());
-                }
-            }
-            // A relative import names a module of the scan.
-            Stmt::ImportFrom(from) if from.level == 0 => {
-                if let Some(module) = &from.module {
-                    self.add(module.as_str());
-                    from.names
-                        .iter()
-                        .for_each(|alias| self.add(&format!("{module}.{}", alias.name)));
-                }
-            }
-            _ => {}
-        }
-        visitor::walk_stmt(self, stmt);
     }
 }
 

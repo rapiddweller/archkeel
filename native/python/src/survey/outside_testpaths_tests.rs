@@ -94,14 +94,19 @@ fn tests(paths: &[&str], patterns: Option<&[&str]>, imported: &[&str], roots: &[
             .map(|item| (*item).to_owned())
             .collect::<Vec<_>>()
     };
-    let mut names = Imports(HashSet::new());
-    imported.iter().for_each(|name| names.add(name));
+    let mut names = HashSet::new();
+    for name in imported {
+        for (at, _) in name.match_indices('.') {
+            names.insert(name[..at].to_owned());
+        }
+        names.insert((*name).to_owned());
+    }
     Tests {
         config: Config {
             paths: own(paths),
             patterns: patterns.map(own),
         },
-        imported: names.0,
+        imported: names,
         roots: own(roots),
     }
 }
