@@ -552,6 +552,10 @@
             "type": "string"
           },
           "description": "The declared module prefixes whose names the trojan horse may change."
+        },
+        "user_code": {
+          "type": "boolean",
+          "description": "The site runs user input under the premise `user_code_outside_product` (#2239)."
         }
       },
       "required": [
