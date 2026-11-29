@@ -69,7 +69,6 @@ pub(super) fn collect(
         records,
         signals,
         support,
-        protocol_unchanged,
         protocol_if_declared,
         exports: BTreeMap::new(),
     }
@@ -183,8 +182,7 @@ pub(super) struct Findings {
     pub records: Vec<Record<ConstructFact>>,
     pub signals: Vec<Record<SignalFact>>,
     pub support: Support,
-    pub protocol_unchanged: bool,
-    /// The same, with each trojan horse site taken as bounded by a declaration (AD-1640).
+    /// The standard Protocol checks before the caller accounts for initialization.
     pub protocol_if_declared: bool,
     /// The names that the module binds to a construct callable, for its importers: `c` in
     /// `from typing import cast as c`, `get` in `get = getattr`.
@@ -280,7 +278,6 @@ fn one(
         signals: walk.signals,
         exports,
         support: walk.support,
-        protocol_unchanged: false,
         protocol_if_declared: false,
     }
 }

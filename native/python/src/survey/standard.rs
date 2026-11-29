@@ -90,6 +90,7 @@ pub(super) fn facts(
         any_annotation_under_premise: false,
         placeholder_under_premise: false,
         protocol_unchanged: false,
+        protocol_initialization_closed: false,
         protocol_members: BTreeMap::new(),
         types,
         changed: changes,

@@ -197,13 +197,16 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
         .map(String::as_str)
         .collect();
     let read = parsed.gaps.is_empty() && found.is_empty();
-    let closed_initialization = hazards.is_empty()
-        && read
-        && scope.selected.len() == modules.len()
-        && modules
-            .iter()
-            .zip(&binders)
-            .all(|(module, binders)| initialization::closed(module, binders, &writes));
+    let initialization_closed = |coverage| {
+        hazards.is_empty()
+            && read
+            && scope.selected.len() == modules.len()
+            && modules
+                .iter()
+                .zip(&binders)
+                .all(|(module, binders)| initialization::closed(module, binders, &writes, coverage))
+    };
+    let closed_initialization = initialization_closed(&initialization::Scope::Written);
     let constructs = constructs::collect(
         (modules, &binders, &imports),
         (&sole_binders, &ambiguous),
@@ -211,6 +214,8 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
         &stdlib,
         &mut evidence,
     );
+    let protocol_unchanged = constructs.protocol_if_declared
+        && (closed_initialization || initialization_closed(&initialization::Scope::Executed));
     let unread_all = binders::unread_all(modules, &binders);
     let mut opaque_surface = unread_all.clone();
     opaque_surface.extend(written);
@@ -371,7 +376,8 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
             .collect(),
         standard: archkeel_facts::standard::StandardFacts {
             any_annotation_under_premise,
-            protocol_unchanged: constructs.protocol_unchanged,
+            protocol_unchanged,
+            protocol_initialization_closed: closed_initialization,
             protocol_members: symbols.protocol_members,
             ..standard::facts(
                 &writes,
