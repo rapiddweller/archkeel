@@ -48,8 +48,10 @@ pub(crate) struct Closure {
 pub(crate) enum Kind {
     /// A document: the entry, `<iframe>`, `<frame>`, `<embed>`, `<object>`.
     Page,
-    /// A script, a module, a worker or a worklet.
+    /// A script, a module or a worklet: it runs in the document of the page that loads it.
     Script,
+    /// A script that a worker or service worker runs: its own URL is the base of its paths.
+    Worker,
 }
 
 /// How a loader reads the text of a path (AD-1460).
@@ -122,7 +124,7 @@ pub(crate) fn closure(
             continue;
         }
         found.files.insert(file.rel.clone());
-        if file.kind == Kind::Script {
+        if file.kind != Kind::Page {
             found.scripts.insert(file.rel.clone());
         }
         let Some(data) = snapshot.read(&file.rel) else {
@@ -242,7 +244,8 @@ fn resolve(
     for folder in &browser.assets {
         let rel = join(folder, served);
         if snapshot.is_file(&rel) {
-            let document = if kind == Kind::Page {
+            // A page and a worker script are their own document: a worker's base is its own URL.
+            let document = if kind == Kind::Page || kind == Kind::Worker {
                 url.clone()
             } else {
                 from.document.clone()
@@ -286,6 +289,10 @@ struct References {
 impl References {
     fn script(&mut self, path: String, form: Form) {
         self.found.push((path, Kind::Script, form));
+    }
+
+    fn worker(&mut self, path: String, form: Form) {
+        self.found.push((path, Kind::Worker, form));
     }
 
     fn page(&mut self, path: Option<String>) {
@@ -424,7 +431,7 @@ fn walk(node: Node<'_>, data: &[u8], rel: &str, out: &mut References) {
                     .child_by_field_name("arguments")
                     .and_then(|arguments| document_path(arguments, data))
                 {
-                    Some((text, form)) => out.script(text, form),
+                    Some((text, form)) => out.worker(text, form),
                     None => note(
                         out,
                         rel,
@@ -572,7 +579,7 @@ fn member_call(
         }
         "register" if text.ends_with("serviceWorker.register") => {
             match document_path(arguments, data) {
-                Some((path, form)) => out.script(path, form),
+                Some((path, form)) => out.worker(path, form),
                 None => note(
                     out,
                     rel,

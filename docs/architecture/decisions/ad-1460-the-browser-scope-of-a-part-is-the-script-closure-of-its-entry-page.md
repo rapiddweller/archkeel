@@ -97,6 +97,9 @@ A name such as `a.js` is not one thing. The reader gives each loader the form th
 - **Module specifier** (`import`, `export … from`, `import()`): a bare name is a package name that an import map would map,
   and the reader does not read import maps, so it holds. `./a.js` and `/a.js` are followed.
 
+A script that a `Worker`, `SharedWorker` or `serviceWorker.register` runs is its own document: its own URL is the base of its
+paths (a worker's `new Worker('./child.js')` is next to the worker, not next to the page).
+
 A visit is keyed by file, URL, kind and document URL, because the same script run in two documents reads a Worker path
 differently.
 

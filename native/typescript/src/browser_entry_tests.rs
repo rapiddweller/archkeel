@@ -679,6 +679,37 @@ fn a_loader_that_resolves_against_the_document_reads_a_name_against_the_page_wit
     ];
     let titles = page_withheld("<iframe src=/sub/p.html></iframe>", &outside);
     assert!(holds(&titles, "close"), "{titles:?}");
+    // A worker is its own document: `/js/main.js` run as a worker reads `new Worker('./child.js')` as
+    // `/js/child.js`, not `/child.js`; a service worker too.
+    for boot in [
+        "new Worker('/js/main.js');\n",
+        "navigator.serviceWorker.register('/js/main.js');\n",
+    ] {
+        let near = [
+            ("web/js/boot.js", boot),
+            ("web/js/main.js", "new Worker('./child.js');\n"),
+            ("web/js/child.js", "export {};\n"),
+        ];
+        assert!(path_hold(page, &near).is_none(), "{boot}");
+        let far = [
+            ("web/js/boot.js", boot),
+            ("web/js/main.js", "new Worker('./child.js');\n"),
+            ("web/child.js", "export {};\n"),
+        ];
+        let cause = path_hold(page, &far);
+        assert!(
+            cause.is_some_and(|c| c.contains("in no assets folder")),
+            "{boot}"
+        );
+    }
+    // The same through `new URL(…, import.meta.url)`: the child is a worker too.
+    let boot = "new Worker(new URL('./main.js', import.meta.url));\n";
+    let outside = [
+        ("web/js/boot.js", boot),
+        ("web/js/main.js", "new Worker('child.js');\n"),
+        ("web/js/child.js", "export {};\n"),
+    ];
+    assert!(path_hold(page, &outside).is_none());
     // A worker script reads `importScripts('x.js')` against its own URL: `/js/x.js`, not `/x.js`.
     let boot = "new Worker('/js/wk.js');\n";
     let wk = "importScripts('x.js');\n";
