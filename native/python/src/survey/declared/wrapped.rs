@@ -26,6 +26,7 @@
 use std::collections::{BTreeMap, HashSet};
 
 use archkeel_facts::standard::Wrapped;
+use archkeel_facts::type_shape::TypeShape;
 use archkeel_facts::{ImportFact, Record};
 
 use super::dataclass::class;
@@ -52,7 +53,10 @@ pub(crate) fn forms(
 ) -> BTreeMap<String, Wrapped> {
     let by_module = imports_by_module(imports);
     let mut out = BTreeMap::new();
-    for item in found.iter().filter(|item| !Vec::is_empty(&item.decorated)) {
+    for item in found
+        .iter()
+        .filter(|item| !Vec::is_empty(&item.decorated) || !Vec::is_empty(&item.aliases))
+    {
         let module = &modules[item.index];
         let names = module_names(module, &binders[item.index], &by_module, sets);
         let shaper = Shaper::of(&names, lazy, module);
@@ -68,8 +72,33 @@ pub(crate) fn forms(
             let found = form(&reader, decorated, &mut out);
             out.insert(decorated.qualname.clone(), found);
         }
+        for alias in &item.aliases {
+            let hidden = Hidden {
+                names: HashSet::new(),
+                lazy: None,
+            };
+            let shape = shaper.shape(alias.expr, &hidden, 0);
+            if alias.plain && !names_a_type(&shape) {
+                continue;
+            }
+            let key = (alias.qualname.as_str(), "alias");
+            super::shape_standard::record(&names, key, Some(alias.expr), &hidden, positions);
+            out.insert(alias.qualname.clone(), Wrapped::Alias { shape });
+        }
     }
     out
+}
+
+/// True when the body of `NAME = <expr>` reads as a type: a collection with its arguments, or a
+/// union of readable arms. Any other body may be a value (`NAME = table[0]`).
+fn names_a_type(shape: &TypeShape) -> bool {
+    match shape {
+        TypeShape::Collection { .. } => true,
+        TypeShape::Union { arms, .. } => arms
+            .iter()
+            .all(|arm| !matches!(arm, TypeShape::Unreadable { .. })),
+        _ => false,
+    }
 }
 
 /// The standard library names of the positions of the form of a decorated definition (#1718):

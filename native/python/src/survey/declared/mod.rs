@@ -28,6 +28,7 @@ use super::class_writes::ClassWrites;
 use crate::declare::{definition_id, signature};
 use crate::module::definition::Def;
 use crate::module::{EvidenceMap, Module};
+use found::AliasSource;
 use kind::{keep, nested, BaseSite, Frame, Kind, Local, Reading};
 pub(crate) use kind::{project, Project};
 use members::inventory;
@@ -83,6 +84,7 @@ pub(crate) fn records<'m>(
         sources: Vec::new(),
         constructible: HashSet::new(),
         decorated: Vec::new(),
+        aliases: Vec::new(),
     };
     let done = writer.run();
     let Writer {
@@ -90,6 +92,7 @@ pub(crate) fn records<'m>(
         sources,
         constructible,
         decorated,
+        aliases,
         ..
     } = writer;
     if done.is_err() {
@@ -103,6 +106,7 @@ pub(crate) fn records<'m>(
         sources,
         constructible,
         decorated,
+        aliases,
     }
 }
 
@@ -116,6 +120,7 @@ struct Writer<'m, 'b> {
     sources: Vec<Source<'m>>,
     constructible: HashSet<String>,
     decorated: Vec<Decorated<'m>>,
+    aliases: Vec<AliasSource<'m>>,
 }
 
 impl<'m> Writer<'m, '_> {
@@ -142,7 +147,7 @@ impl<'m> Writer<'m, '_> {
                     let found = self.class(node, &reading, None)?;
                     keep(found, node.name.as_str(), &mut local, &mut pending);
                 }
-                Stmt::Assign(_) | Stmt::AnnAssign(_) => {
+                Stmt::Assign(_) | Stmt::AnnAssign(_) | Stmt::TypeAlias(_) => {
                     let reading = Reading::top(
                         (&module.name, body),
                         &bound,
@@ -151,6 +156,12 @@ impl<'m> Writer<'m, '_> {
                     );
                     let found = values::records(&mut self.scan, statement, &bound, &reading);
                     self.out.extend(found);
+                    self.aliases.extend(values::aliases(
+                        &self.scan.module.name,
+                        statement,
+                        &bound,
+                        &reading,
+                    ));
                 }
                 _ => {}
             }
