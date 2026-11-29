@@ -29,15 +29,24 @@ pub(crate) struct Index<'a> {
     /// A module or inline module, by its dotted id, to the module id of its file.
     pub(super) lexical: BTreeMap<String, &'a str>,
     pub(super) frames: BTreeMap<&'a str, Frame<'a>>,
+    binary_roots: BTreeMap<&'a str, Option<&'a str>>,
     /// The names that `extern crate self as name;` binds to a crate root.
     pub(super) aliases: Aliases,
 }
 
 pub(crate) fn index<'a>(workspace: &'a Workspace, modules: &'a [Module]) -> Index<'a> {
+    let mut binary_roots = BTreeMap::new();
+    for root in workspace.crates.iter().flat_map(|krate| &krate.roots) {
+        binary_roots
+            .entry(root.rel.as_str())
+            .and_modify(|name| *name = None)
+            .or_insert(root.binary.then_some(root.module.as_str()));
+    }
     let mut built = Index {
         workspace,
         lexical: BTreeMap::new(),
         frames: BTreeMap::new(),
+        binary_roots,
         aliases: Aliases::default(),
     };
     for module in modules {
@@ -81,6 +90,82 @@ pub(crate) fn index<'a>(workspace: &'a Workspace, modules: &'a [Module]) -> Inde
         built.frames.insert(&module.module, frame);
     }
     built
+}
+
+impl Index<'_> {
+    /// Only non-binary modules can use the unqualified compiler crate path.
+    pub(crate) fn ordinary_modules(&self, modules: &[Module]) -> BTreeSet<String> {
+        let binary_targets: BTreeSet<&str> = self
+            .workspace
+            .crates
+            .iter()
+            .flat_map(|krate| &krate.roots)
+            .filter(|root| root.binary)
+            .map(|root| root.module.as_str())
+            .collect();
+        modules
+            .iter()
+            .filter(|module| !binary_targets.contains(module.target.as_str()))
+            .map(|module| module.module.clone())
+            .collect()
+    }
+
+    /// An exact join supplies an owner. A failed join supplies the written modules it can affect.
+    pub(crate) fn binary_owner(
+        &self,
+        root: &str,
+        path: &str,
+        file: Option<&str>,
+    ) -> Result<String, Vec<String>> {
+        let Some(target) = self.binary_roots.get(root).copied().flatten() else {
+            let targets: BTreeSet<_> = self
+                .workspace
+                .crates
+                .iter()
+                .flat_map(|krate| &krate.roots)
+                .filter(|target| target.binary && target.rel == root)
+                .map(|target| target.module.as_str())
+                .collect();
+            return Err(self
+                .frames
+                .values()
+                .filter(|frame| targets.contains(frame.module.target.as_str()))
+                .map(|frame| frame.module.module.clone())
+                .collect());
+        };
+        let lexical = match path.split_once("::") {
+            Some((_, suffix)) => format!("{target}.{}", suffix.replace("::", ".")),
+            None => target.to_owned(),
+        };
+        let written = self
+            .lexical
+            .get(&lexical)
+            .and_then(|owner| self.frames.get(owner))
+            .filter(|frame| frame.module.target == target);
+        if let Some(frame) = written.filter(|frame| file == Some(frame.module.rel.as_str())) {
+            return Ok(frame.module.module.clone());
+        }
+        let members = self
+            .frames
+            .values()
+            .filter(|frame| frame.module.target == target);
+        let mut affected: Vec<_> = members
+            .clone()
+            .filter(|frame| file == Some(frame.module.rel.as_str()))
+            .map(|frame| frame.module.module.clone())
+            .collect();
+        if affected.is_empty() {
+            return Err(members.map(|frame| frame.module.module.clone()).collect());
+        }
+        // Expansion may put the compiler span in a different file than the written module.
+        let mut prefixes = std::iter::successors(Some(lexical.as_str()), |name| {
+            name.rsplit_once('.').map(|(parent, _)| parent)
+        });
+        if let Some(owner) = prefixes.find_map(|name| self.lexical.get(name)) {
+            affected.push((*owner).to_owned());
+        }
+        Err(affected)
+    }
 }
 
 pub(super) fn lexical(frame: &Frame<'_>, scope: &[String]) -> String {

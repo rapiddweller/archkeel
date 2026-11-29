@@ -32,8 +32,6 @@ pub(super) struct Scan<'m> {
     pub(super) typing_values: HashSet<(String, String)>,
     /// A statement of the scan can change the class of a class or its `__new__` (AD-566).
     pub(super) class_patch: bool,
-    /// A module of the scan names a copy hook, or is `copy` or `copyreg` (`copy_local.rs`).
-    pub(super) copy_hook: bool,
     /// The imports of each module by bound name: (target module, symbol).
     pub(super) imports: HashMap<(&'m str, &'m str), Vec<Origin<'m>>>,
 }
@@ -96,8 +94,7 @@ impl Scan<'_> {
         self.bounds.get(module).filter(|bound| {
             depth < 8
                 && !bound.getattr
-                && !bound.foreign_write
-                && !(bound.copy_write && self.copy_hook)
+                && bound.foreign_writes.is_empty()
                 && !self.hazardous.contains(module)
                 && !self.modules.contains(format!("{module}.{name}").as_str())
         })

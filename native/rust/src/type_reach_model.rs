@@ -16,7 +16,7 @@
 
 use crate::type_reach_facts::{ImplFacts, Names};
 use crate::type_reach_fold::Reach;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 /// How a `dyn` trait in reach is read.
 pub enum Mode {
@@ -40,9 +40,11 @@ pub enum Verdict {
 
 /// Why a pair stays.
 pub enum Cause {
+    /// One of the two modules has compiler facts that do not join to the syntax index.
+    Incomplete,
     /// A configuration has no facts for `a` (unbuilt, cfg-only, a build script).
     NoFacts,
-    /// `b` has no impl that runs code in the facts.
+    /// The facts do not prove a complete pool of code-running impls for `b`.
     NoImpl,
     /// An impl of `b` has a self type without an ADT (blanket, primitive): it can run for any type.
     NonAdtSelf,
@@ -182,11 +184,15 @@ impl<'f> Reach<'f> {
     }
 
     /// How many scan modules have facts in this configuration.
-    pub fn matched(&self, known: &BTreeSet<String>) -> usize {
-        self.parts
-            .keys()
-            .filter(|name| known.contains(*name))
-            .count()
+    pub fn matched(&self) -> usize {
+        self.parts.len()
+    }
+
+    pub(crate) fn incompleteness(&self, (source, target): (&str, &str)) -> Option<&str> {
+        self.incomplete
+            .get(source)
+            .or_else(|| self.incomplete.get(target))
+            .map(String::as_str)
     }
 
     /// The verdict of one configuration for the pair `(a, b)`. `cache` keeps the reach of each module.
@@ -196,6 +202,9 @@ impl<'f> Reach<'f> {
         mode: &Mode,
         cache: &mut BTreeMap<String, Option<Names>>,
     ) -> Verdict {
+        if Reach::incompleteness(self, (a, b)).is_some() {
+            return Verdict::Kept(Cause::Incomplete);
+        }
         let Some(reach) = cache
             .entry(a.to_string())
             .or_insert_with(|| self.reach_of(a, mode))
@@ -209,7 +218,7 @@ impl<'f> Reach<'f> {
             .map(|p| p.2.as_slice())
             .unwrap_or_default();
         let pool: Vec<&ImplFacts> = at.iter().map(|i| &self.facts.impls[*i]).collect();
-        if pool.is_empty() {
+        if pool.iter().all(|imp| imp.test && imp.module.contains('\0')) {
             return Verdict::Kept(Cause::NoImpl);
         }
         if pool.iter().any(|i| i.adts.is_empty()) {

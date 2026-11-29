@@ -144,15 +144,16 @@ pub(super) fn settle(
         })
         .collect();
     let facts = std::mem::take(&mut builder.type_reach);
-    let known: BTreeSet<String> = modules.iter().map(|m| m.module.clone()).collect();
-    let filter = (!facts.is_empty()).then(|| Filter::new(&facts, &known));
-    if filter.as_ref().is_some_and(|f| f.matched() == 0) {
+    let ordinary = index.ordinary_modules(modules);
+    let binary_owner =
+        |root: &str, path: &str, file: Option<&str>| index.binary_owner(root, path, file);
+    let filter = (!facts.is_empty()).then(|| Filter::new(&facts, &ordinary, binary_owner));
+    if filter.as_ref().is_some_and(|f| Filter::matched(f) == 0) {
         builder.gap(Filter::no_module(), None, "");
     }
-    builder.reach_used = filter.as_ref().is_some_and(|f| f.matched() > 0);
+    builder.reach_used = filter.as_ref().is_some_and(|f| Filter::matched(f) > 0);
     let mut open = std::mem::take(&mut pool.items);
-    // A settled named doubt leaves the named pairs. An argument that can run code of the target keeps its
-    // execution doubt as a candidate of its own (AD-1550).
+    // A named doubt that the compiler settles can leave an execution doubt (AD-1550).
     open.retain_mut(
         |p| match pool.elsewhere((builder, index), filter.as_ref(), p) {
             None => true,
@@ -290,7 +291,7 @@ fn emit_pending(builder: &mut Builder, pending: &Pending, ctx: &FlowContext<'_>)
         &ctx.edges,
         (&source, &target),
         (&rel, site),
-        &reason,
+        &Filter::note_incomplete(ctx.reach, (&source, &target), &reason),
         Some(dimension),
         pending.no_name_route,
     );
@@ -341,7 +342,7 @@ fn settle_caller_homes(
             &ctx.edges,
             (&source, &target),
             (&home.rel, &home.site),
-            &home.reason,
+            &Filter::note_incomplete(ctx.reach, (&source, &target), &home.reason),
             Some(dimension),
             true,
         );

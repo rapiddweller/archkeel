@@ -12,6 +12,9 @@
 //!   `[[path, sha256]]` for each source file that rustc read, with the hash that rustc made.
 //! - `str`: `v`, the string table. `end`: `lines`, the number of lines before it; always the last line.
 //! - `mod`: `m`, `file`, `mentions`, `dyn`, `opaque`, `dyn_in`: the type reach of one module.
+//!   A binary definition ID starts with its Cargo target file and a NUL. `binary_body` marks the
+//!   reach of a binary body in a non-test unit (AD-1790).
+//! - `binary_module`: `m`, `file`: the source file of a binary module, even without a MIR body.
 //! - `fn`: `f`, `m`, `implements`: a generic function, with the bodies of its closures.
 //! - `seed`: `to`, `args`; `edge`: `from`, `to`, `args`: type arguments of calls to a generic callee.
 //! - `coerce`: `tr`, `src`, `src_dyn`, `param_in`: the source types of unsize casts to the `dyn` trait `tr`.
@@ -29,6 +32,7 @@
 use crate::state::State;
 use crate::{items, json};
 use rustc_middle::ty::TyCtxt;
+use std::collections::BTreeMap;
 use std::io::Write;
 
 /// The schema number. The reader refuses any other number.
@@ -49,7 +53,7 @@ pub(crate) struct Unit {
     lock_sha256: String,
     cfg: String,
     /// The directory of the members' manifests with the root source files of their targets (`AK_FACTS_MEMBERS`).
-    members: std::collections::BTreeMap<String, std::collections::BTreeSet<String>>,
+    members: BTreeMap<String, BTreeMap<String, TargetRole>>,
     /// The directory where each verified member run registers its crate id (`AK_FACTS_REGISTRY`).
     pub(crate) registry: String,
 }
@@ -76,17 +80,24 @@ fn canonical_root(root: &str) -> String {
     format!("{}/", real.replace('\\', "/").trim_end_matches('/'))
 }
 
-/// One line for each root source file of a member: the canonical manifest directory, a tab, the file.
-fn member_pairs(
-    text: &str,
-) -> std::collections::BTreeMap<String, std::collections::BTreeSet<String>> {
-    let mut found: std::collections::BTreeMap<String, std::collections::BTreeSet<String>> =
-        std::collections::BTreeMap::new();
-    for (dir, file) in text.lines().filter_map(|l| l.split_once('\t')) {
+enum TargetRole {
+    Binary,
+    Other,
+}
+
+fn member_targets(text: &str) -> BTreeMap<String, BTreeMap<String, TargetRole>> {
+    let mut found: BTreeMap<String, BTreeMap<String, TargetRole>> = BTreeMap::new();
+    for line in text.lines() {
+        let fields: Vec<&str> = line.split('\t').collect();
+        let (dir, file, role) = match fields.as_slice() {
+            [dir, file, "bin"] => (dir, file, TargetRole::Binary),
+            [dir, file, "other"] => (dir, file, TargetRole::Other),
+            _ => continue,
+        };
         found
-            .entry(dir.to_string())
+            .entry((*dir).to_owned())
             .or_default()
-            .insert(file.to_string());
+            .insert((*file).to_owned(), role);
     }
     found
 }
@@ -94,21 +105,20 @@ fn member_pairs(
 impl Unit {
     /// This run is a verified member: its `CARGO_MANIFEST_DIR` is the manifest directory of a workspace member,
     /// and its root source file is a root file of that same member. Nothing else makes a crate workspace code.
-    pub(crate) fn is_member(&self, root_file: &str) -> bool {
+    pub(crate) fn bind_member(&self, root_file: &str, st: &mut State) -> Option<()> {
         let real = |text: &str| {
             std::fs::canonicalize(text)
                 .map(|p| p.to_string_lossy().replace('\\', "/"))
                 .ok()
         };
-        let dir = env("CARGO_MANIFEST_DIR").and_then(|d| real(&d));
-        let file = real(&items::absolute(root_file));
-        match (dir, file) {
-            (Some(dir), Some(file)) => self
-                .members
-                .get(&dir)
-                .is_some_and(|roots| roots.contains(&file)),
-            _ => false,
+        let dir = env("CARGO_MANIFEST_DIR").and_then(|d| real(&d))?;
+        let file = real(&items::absolute(root_file))?;
+        let role = self.members.get(&dir)?.get(&file)?;
+        if matches!(role, TargetRole::Binary) {
+            let relative = file.strip_prefix(&self.root)?;
+            st.names.binary_root = Some(relative.to_owned());
         }
+        Some(())
     }
 }
 
@@ -156,7 +166,7 @@ impl Unit {
             driver_sha256: env("AK_FACTS_DRIVER_SHA256")?,
             lock_sha256: env("AK_FACTS_LOCK_SHA256")?,
             cfg: env("AK_FACTS_CFG")?,
-            members: member_pairs(&std::fs::read_to_string(env("AK_FACTS_MEMBERS")?).ok()?),
+            members: member_targets(&std::fs::read_to_string(env("AK_FACTS_MEMBERS")?).ok()?),
             registry: env("AK_FACTS_REGISTRY")?,
         })
     }
@@ -228,9 +238,15 @@ pub(crate) fn write(u: &Unit, tcx: TyCtxt<'_>, st: &mut State) {
             ));
         }
     }
-    for (m, f) in &st.modules {
+    for (m, file) in &st.binary_modules {
         lines.push(format!(
-            "{{\"k\":\"mod\",\"m\":{m},\"file\":{},\"mentions\":{},\"dyn\":{},\"opaque\":{},\"dyn_in\":{},\"erased\":{}}}",
+            "{{\"k\":\"binary_module\",\"m\":{m},\"file\":{file}}}"
+        ));
+    }
+    for (m, f) in &st.modules {
+        let binary_body = st.names.binary_root.is_some() && !u.test;
+        lines.push(format!(
+            "{{\"k\":\"mod\",\"m\":{m},\"file\":{},\"mentions\":{},\"dyn\":{},\"opaque\":{},\"dyn_in\":{},\"erased\":{},\"binary_body\":{binary_body}}}",
             f.file, json::ids(&f.mentions), json::ids(&f.dyns), json::ids(&f.opaques), json::ids(&f.dyn_in), f.erased
         ));
     }

@@ -9,7 +9,7 @@
 //! and a gap names it. A standard name is builtin. Each other name is an external package.
 //! A site whose edge the survey cannot know is a gap too: a star import of a project module,
 //! a `from pkg import name` that can give an attribute or a module, and a relative import above
-//! the top package. Each gap cites the evidence of its import, so the model finds its site.
+//! the top package. An ambiguous import also cites the writes that can change its package.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
@@ -91,6 +91,38 @@ fn unlocated(name: &str) -> archkeel_facts::data::TrojanHorseSite {
     }
 }
 
+/// Attribute writes in the package and modules that its written imports reach.
+fn write_evidence(
+    anchor: Option<&str>,
+    modules: &[crate::module::Module],
+    imports: &[Record<ImportFact>],
+    written: &HashSet<String>,
+    evidence: &mut crate::module::EvidenceMap,
+) -> Vec<archkeel_facts::ids::EvidenceId> {
+    let Some(anchor) = anchor.filter(|name| written.contains(*name)) else {
+        return Vec::new();
+    };
+    let mut pending = vec![anchor];
+    let mut seen = HashSet::new();
+    let mut found = Vec::new();
+    while let Some(name) = pending.pop() {
+        if !seen.insert(name) {
+            continue;
+        }
+        if let Some(module) = modules.iter().find(|item| item.name == name) {
+            for range in super::bound::Bound::of(&module.tree.body).foreign_writes {
+                let site = module.evidence(evidence, &range);
+                found.push(archkeel_facts::ids::EvidenceId::new(site));
+            }
+            pending.extend(imports.iter().filter_map(|record| {
+                let data = record.data.data();
+                (data.source_module.as_str() == name).then_some(data.target_module.as_str())
+            }));
+        }
+    }
+    found
+}
+
 /// `collect._import_targets` with the classification of AD-450, and the gaps of the sites.
 pub(super) fn resolve(
     imports: &[Record<ImportFact>],
@@ -98,6 +130,11 @@ pub(super) fn resolve(
     stdlib: &HashSet<&str>,
     (project, root_relative, uncertain): (&HashSet<String>, bool, bool),
     ambiguous: &HashSet<String>,
+    (modules, written, evidence_map): (
+        &[crate::module::Module],
+        &HashSet<String>,
+        &mut crate::module::EvidenceMap,
+    ),
 ) -> Resolved {
     let by_module: HashMap<&str, &str> = files
         .iter()
@@ -116,15 +153,23 @@ pub(super) fn resolve(
         let module = data.target_module.as_str();
         let source = data.source_module.as_str();
         let evidence = import.evidence_ids.first().map_or("", |id| id.as_str());
+        let symbol = data.symbol.as_deref();
+        let anchor = if symbol.is_some() {
+            Some(module)
+        } else {
+            module.rsplit_once('.').map(|(parent, _)| parent)
+        };
         let mut gap = |kind: &str, detail: &str| {
             let (id, mut record) = site_gap(kind, detail, source, evidence);
             if let (AMBIGUOUS, GapFact::SourceResolutionGap(data)) = (kind, &mut record.data) {
                 // No line: the name of the submodule is the key of the site (AD-1052).
                 data.trojan_horse = Some(unlocated(detail));
+                let mut writes = write_evidence(anchor, modules, imports, written, evidence_map);
+                writes.append(&mut record.evidence_ids);
+                record.evidence_ids = writes;
             }
             found.gaps.insert(id, record);
         };
-        let symbol = data.symbol.as_deref();
         if ambiguous.contains(import.id.as_str()) {
             // The record names the package and the symbol, or the submodule (`imports.rs`).
             let name = symbol.map_or_else(|| module.to_owned(), |name| format!("{module}.{name}"));

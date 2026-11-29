@@ -13,6 +13,8 @@ pub(crate) struct Names {
     ids: HashMap<String, u32>,
     list: Vec<String>,
     defs: HashMap<DefId, u32>,
+    /// Cargo can give a library and a binary the same rustc crate name.
+    pub(crate) binary_root: Option<String>,
     /// The ADTs of other crates that a type walk met: the facts need their fields too, because a
     /// foreign ADT can hold a `dyn` value without any type argument (`io::Error`).
     pub(crate) foreign: HashSet<DefId>,
@@ -35,6 +37,7 @@ impl Names {
             ids: HashMap::new(),
             list: Vec::new(),
             defs: HashMap::new(),
+            binary_root: None,
             foreign: HashSet::new(),
             dyn_traits: HashSet::new(),
         }
@@ -56,7 +59,12 @@ impl Names {
         if let Some(id) = self.defs.get(&d) {
             return *id;
         }
-        let id = self.text(&path(tcx, d));
+        let path = path(tcx, d);
+        let key = match &self.binary_root {
+            Some(root) if d.is_local() => format!("{root}\0{path}"),
+            _ => path,
+        };
+        let id = self.text(&key);
         self.defs.insert(d, id);
         id
     }

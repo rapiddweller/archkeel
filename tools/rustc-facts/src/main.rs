@@ -135,13 +135,17 @@ fn main() {
         std::process::exit(2);
     }
     // The wrapper runs for workspace members only. A run that is no verified member makes no facts.
-    let verified = main_file.is_some_and(|file| unit.is_member(file));
-    if !verified {
-        eprintln!("archkeel-rustc-facts: this crate is no workspace member of the producer");
-        std::process::exit(2);
-    }
     {
         let mut state = state::lock();
+        if main_file
+            .and_then(|file| unit.bind_member(file, &mut state))
+            .is_none()
+        {
+            eprintln!(
+                "archkeel-rustc-facts: this crate has no unambiguous target in a workspace member"
+            );
+            std::process::exit(2);
+        }
         state.root = unit.root.clone();
         state.registry = unit.registry.clone();
     }
