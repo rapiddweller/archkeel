@@ -202,6 +202,61 @@ CASES = {
     "typing-extensions-attribute": Case(
         page("import typing_extensions as te\nx: te.Any = None\n"), UNKNOWN, True
     ),
+    # AD-1640: what changes `typing`. A store of `Any`, a replaced module and code that runs on a
+    # shared or an unproved namespace are changes. A computed key can write any name.
+    "assign-any": Case(
+        page("import typing as t\nt.Any = object\nx: t.Any = None\n"), UNKNOWN, False
+    ),
+    "set-attribute": Case(
+        page("import typing as t\nsetattr(t, 'Any', object)\nx: t.Any = None\n"), UNKNOWN, False
+    ),
+    "namespace-store": Case(
+        page("import typing as t\nvars(t)['Any'] = object\nx: t.Any = None\n"), UNKNOWN, False
+    ),
+    "namespace-computed-key": Case(
+        page("import typing as t\nkey = 'A' + 'ny'\nvars(t)[key] = object\nx: t.Any = None\n"),
+        UNKNOWN,
+        False,
+    ),
+    "sys-modules-literal-key": Case(
+        page(
+            "import sys\nimport types\nfake = types.ModuleType('typing')\nfake.Any = int\n"
+            "sys.modules['typing'] = fake\nimport typing as t\nx: t.Any = None\n"
+        ),
+        UNKNOWN,
+        False,
+    ),
+    "exec-on-the-module-globals": Case(
+        page(
+            "import typing as t\ncode = 'import typing; typing.Any = int'\n"
+            "exec(code, globals())\nx: t.Any = None\n"
+        ),
+        UNKNOWN,
+        False,
+    ),
+    # Not a change, but a trojan horse site that no declaration bounds: no found use either.
+    "exec-on-a-fresh-namespace": Case(
+        page("from typing import Any\nexec('value = 1', {})\nx: Any = None\n"),
+        UNKNOWN,
+        True,
+    ),
+    "sys-modules-store-of-another-name": Case(
+        page(
+            "import sys\nsys.modules['cx_Oracle'] = object()\n"
+            "from typing import Any\nx: Any = None\n"
+        ),
+        UNKNOWN,
+        True,
+    ),
+    # A read of a namespace is no change, but its site is a trojan horse that a declaration bounds.
+    "dict-splat-read": Case(
+        page(
+            "from typing import Any\nclass O:\n    def __init__(self):\n        self.a = 1\n"
+            "value = dict(**O().__dict__)\nx: Any = None\n"
+        ),
+        UNKNOWN,
+        True,
+    ),
 }
 
 
@@ -234,7 +289,8 @@ def test_any_annotation_needs_the_proof(release_core: Path, tmp_path: Path, name
     assert status == case.expected, result["frame"]["explained"]
     assert status != FAIL or case.is_typing_any
     premise = result["frame"]["premise"]
-    assert ("typing.Any unchanged" in premise) is (status == FAIL), premise
+    # The scan states the premise whenever it records an `Any`; a FAIL needs it.
+    assert status != FAIL or "typing.Any unchanged" in premise, premise
 
 
 def test_a_name_without_a_binder_is_unknown(release_core: Path, tmp_path: Path) -> None:

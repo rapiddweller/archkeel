@@ -94,7 +94,15 @@ A re-export of a package is read through its uses: a name of a package that anot
 uses as a value escapes the package, unless its origin cannot be a module of the scan (AD-530). A
 read of `__globals__` is no gap when the dict only feeds a lookup of a literal key; library code
 that gives the dict back is not seen (AD-530).
-Python construct rules stay UNKNOWN when the collector cannot prove that it sees every site.
+Python construct rules are decided for each module (AD-1496): a module with no form that can hide a site proves the
+absence, and a module with such a form holds only the rules that judge it. A builtin that a variable names is dynamic code
+and not followed. `string_literal_compare` and `any_annotation` stay UNKNOWN for the run.
+`typing.Any` is proven unchanged when no store writes `Any` or `typing`, a store with a computed key writes nothing, a namespace is only read, and each `eval` or `exec` runs on a dict display (AD-1640). A trojan horse site needs a declared reach that changes nothing before an `Any` counts; the five runner sites of CE (shared or unproved namespace) wait for the user-code premise of #2239.
+A construct callable that crosses scanned modules is followed along plain imports and re-exports, also renamed
+and over several hops. It is not followed through a re-assignment in an intermediate module (`from helper import c`;
+`alias = c`; `from middle import alias` in a third module), and not when the origin takes the callable by a star
+import (`from typing import *` in `helper`, `from helper import cast as c` in the page): a cast rule on the page reads
+PASS (#1537, owner plausibility rule P3).
 For `type_ignore`, a single-line call with a plain or dotted name, assignment to one name,
 annotated name, or return with a value can carry an exact trailing comment. Other unread type comments
 keep the rule UNKNOWN (AD-780, AD-868, AD-872, AD-908, AD-942, AD-990, AD-997). `interface_boundary` and symbol-level
