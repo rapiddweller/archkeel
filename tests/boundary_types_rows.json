@@ -212,7 +212,7 @@
  "module-attribute-written-elsewhere": [
   "FAIL",
   "UNKNOWN",
-  "no_record"
+  "source_binding_not_unique"
  ],
  "optional-and-union": [
   "PASS",
