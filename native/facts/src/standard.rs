@@ -86,6 +86,11 @@ pub enum Wrapped {
         /// The evidence of the definition.
         evidence: Vec<String>,
     },
+    /// A type alias that one plain statement of a module body binds. It has no symbol record.
+    Alias {
+        /// The written type of the body, read where the alias is written.
+        shape: TypeShape,
+    },
     /// A decorator that the collector does not model for this definition, with the reason.
     Unread(String),
 }

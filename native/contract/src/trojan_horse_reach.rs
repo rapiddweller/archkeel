@@ -35,17 +35,22 @@ record!(
         /// `__self__`). Contract 3.20.0 (AD-1052).
         #[serde(rename = "name", skip_serializing_if = "Option::is_none")]
         site_name: Option<String>,
-        /// How many sites the module has with this name, line and scope; the declaration
-        /// applies to all of them or to none. Contract 3.20.0.
+        /// How many sites the module has with this name and scope (and line, when the record has no
+        /// scope); the declaration applies to all of them or to none. Contract 3.20.0.
         #[serde(rename = "count", skip_serializing_if = "Option::is_none")]
         site_count: Option<u64>,
-        /// The line of the site, counted from 1.
+        /// The line of the site, counted from 1. With a `scope` it is only a hint (AD-1480): the site
+        /// is named by its module, form or name, and scope.
         #[serde(skip_serializing_if = "Option::is_none")]
         line: Option<u64>,
         /// The dotted names of the classes and functions that hold the site; empty text is the
         /// module level.
         #[serde(skip_serializing_if = "Option::is_none")]
         scope: Option<String>,
+        /// The hash of the statement that holds the site, as the collector states it (AD-1480).
+        /// The record applies only while the code of the site hashes the same. Contract 3.20.0.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        statement: Option<String>,
         /// The module prefixes that the trojan horse may import.
         #[serde(skip_serializing_if = "Option::is_none")]
         loads: Option<Vec<Package>>,
@@ -84,8 +89,9 @@ record!(
 );
 
 const REQUIRED: [&str; 2] = ["module", "rationale"];
-const OPTIONAL: [&str; 11] = [
+const OPTIONAL: [&str; 12] = [
     "covers",
+    "statement",
     "user_code",
     "trojan_horse",
     "door",
@@ -160,6 +166,9 @@ fn one(raw: &Json, label: &str, version: ContractVersion) -> Parsed<(TrojanHorse
             "{label} must name the site by line or scope, also when it names it by name"
         )));
     }
+    let statement = field(item, "statement")
+        .map(|raw| statement_hash(raw, &format!("{label}.statement"), version))
+        .transpose()?;
     let user_code = flag(item, "user_code", false, label)?;
     if user_code {
         user_code_shape(item, label, version, &trojan_horse, name_given(item))?;
@@ -199,6 +208,7 @@ fn one(raw: &Json, label: &str, version: ContractVersion) -> Parsed<(TrojanHorse
         site_count: count,
         line,
         scope,
+        statement,
         loads,
         loads_from,
         covers,
@@ -307,6 +317,25 @@ fn constant(raw: &Json, label: &str, version: ContractVersion) -> Parsed<Constan
         template,
         call,
     })
+}
+
+/// The statement hash: 16 lowercase hex digits (AD-1480).
+fn statement_hash(raw: &Json, label: &str, version: ContractVersion) -> Parsed<String> {
+    if !crate::version::supports(version, Feature::TrojanHorseName) {
+        return Err(invalid(format!(
+            "{label} requires contract schema_version 3.20.0"
+        )));
+    }
+    let value = text(raw, label)?;
+    if value.len() == 16
+        && value
+            .bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+    {
+        Ok(value.to_owned())
+    } else {
+        Err(invalid(format!("{label} must be 16 lowercase hex digits")))
+    }
 }
 
 /// The scope: empty text for the module level, else dotted identifiers.

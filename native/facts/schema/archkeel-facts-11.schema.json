@@ -5874,6 +5874,13 @@
           ],
           "description": "The dotted names of the classes and functions that hold the site, outermost first. The\nmodule level has none."
         },
+        "statement": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "A short hash of the statement that holds the site, whitespace- and comment-insensitive\n(AD-1480). A contract that states it applies only while the code of the site is the same."
+        },
         "binding": {
           "type": [
             "string",

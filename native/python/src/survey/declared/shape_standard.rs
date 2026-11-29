@@ -114,7 +114,7 @@ pub(super) fn fields(
 }
 
 /// File the names of one annotation under `<qualname>:<position>`, when it reads any.
-fn record(
+pub(super) fn record(
     names: &Names<'_>,
     (qualname, position): (&str, &str),
     annotation: Option<&Expr>,

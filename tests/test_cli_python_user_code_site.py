@@ -40,17 +40,20 @@ RECORD = {
 }
 
 
-def scanned(binary: Path, root: Path, source: str, *, line: int = 2) -> dict[str, Any]:
-    project(root, {**FILES, "src/app/service/model.py": source}, contract_rules=RULES)
+def stated(
+    root: Path, files: dict[str, str], records: list[dict[str, Any]], premises: list[Any]
+) -> None:
+    project(root, {**FILES, **files}, contract_rules=RULES)
     path = root / "architecture-contract.json"
     contract = json.loads(path.read_text())
     contract["schema_version"] = "3.23.0"
-    contract["declarations"] = {
-        "trojan_horse_reach": [{**RECORD, "line": line}],
-        "premises": [PREMISE],
-    }
+    contract["declarations"] = {"trojan_horse_reach": records, "premises": premises}
     path.write_text(json.dumps(contract))
     subprocess.run(["git", "-C", str(root), "commit", "-qam", "user"], check=True, env=GIT)
+
+
+def scanned(binary: Path, root: Path, source: str, *, line: int = 2) -> dict[str, Any]:
+    stated(root, {"src/app/service/model.py": source}, [{**RECORD, "line": line}], [PREMISE])
     return verdict(binary, root)
 
 
@@ -95,3 +98,63 @@ def test_a_module_that_changes_the_import_system_refuses_the_record(
     gaps = [g for g in result["gaps"] if g["kind"] == "trojan_horse_reach.invalid"]
     assert gaps and "import system" in gaps[0]["reason"], result["gaps"]
     assert not decided(result)
+
+
+# Counter-probes of the design (#2239): the site lives in a module that no rule path reaches.
+OTHER = {"src/app/service/other.py": site(", {}")}
+OTHER_RECORD = {**RECORD, "module": "app.service.other"}
+
+
+def test_a_rule_between_modules_that_do_not_reach_the_site_still_reads_the_premise(
+    release_core: Path, tmp_path: Path
+) -> None:
+    # Counter-probe 1: user code could poison `sys.modules` for any module, so no PASS is plain.
+    stated(tmp_path, OTHER, [OTHER_RECORD], [PREMISE])
+    result = verdict(release_core, tmp_path)
+    assert decided(result), result
+    assert result["frame"]["assuming"] == (
+        "premise user_code_outside_product (user-code site U-EVAL)"
+    )
+    # The rules that read no code stay plain.
+    assert set(result["frame"]["premises"]) == {r["id"] for r in RULES} - set(ON_FILES)
+
+
+def test_a_real_forbidden_edge_stays_a_fail_beside_a_user_code_record(
+    release_core: Path, tmp_path: Path
+) -> None:
+    files = {**OTHER, "src/app/client/page.py": "import app.service.secret\n"}
+    stated(tmp_path, files, [OTHER_RECORD], [PREMISE])
+    done = command(release_core, tmp_path, "--json", verb="validate")
+    result = json.loads(done.stdout)
+    assert rows(result)["CLIENT-NO-SECRET"] == "FAIL", result
+    assert done.returncode == 1
+
+
+def test_a_premise_without_a_record_changes_nothing(release_core: Path, tmp_path: Path) -> None:
+    # Counter-probe 3: no record, so the site keeps holding every graph rule.
+    stated(tmp_path, OTHER, [], [PREMISE])
+    result = verdict(release_core, tmp_path)
+    expected = {rule["id"]: "PASS" if rule["id"] in ON_FILES else "UNKNOWN" for rule in RULES}
+    assert rows(result) == expected, result
+    assert "assuming" not in result["frame"]
+
+
+def test_a_record_that_names_loads_is_refused_by_the_contract(
+    release_core: Path, tmp_path: Path
+) -> None:
+    # Counter-probe 5: the record supplies no declared import, so user code adds no product edge.
+    stated(tmp_path, OTHER, [{**OTHER_RECORD, "loads": ["app.service.secret"]}], [PREMISE])
+    done = command(release_core, tmp_path, "--json", verb="validate")
+    assert "cannot name loads" in done.stdout + done.stderr, done.stdout[:600]
+    assert done.returncode != 0
+
+
+@pytest.mark.parametrize("namespace", [", sys.modules", ", app.__dict__"])
+def test_a_product_namespace_refuses_the_record(
+    release_core: Path, tmp_path: Path, namespace: str
+) -> None:
+    # Counter-probe 4: the namespace is the product's own, so the premise is contradicted.
+    source = "import sys, app\n" + site(namespace)
+    result = scanned(release_core, tmp_path, source, line=3)
+    assert not decided(result), result
+    assert any(g["kind"] == "trojan_horse_reach.invalid" for g in result["gaps"]), result["gaps"]

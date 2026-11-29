@@ -54,7 +54,7 @@ pub(super) fn site_gap(
 pub(super) fn hazard_gap(
     site: super::hazards::Site,
     module: &crate::module::Module,
-    (id, exposed): (&str, Vec<String>),
+    (id, exposed, statement): (&str, Vec<String>, Option<String>),
 ) -> (String, Record<GapFact>) {
     let (key, mut gap) = site_gap(site.kind, &site.detail, &module.name, id);
     if let GapFact::SourceResolutionGap(data) = &mut gap.data {
@@ -64,8 +64,10 @@ pub(super) fn hazard_gap(
             form: site.trojan_horse,
             site_name: Some(site.detail),
             line: u32::try_from(module.location(&site.range).line).unwrap_or(0),
-            line_only: false,
-            scope: Some(site.scope).filter(|scope| !scope.is_empty()),
+            // A site that the walk did not scope is named by its line only (AD-1480).
+            line_only: site.scope.is_none(),
+            scope: site.scope.filter(|scope| !scope.is_empty()),
+            statement,
             binding: site.binding,
             exposed_to: exposed,
         });
@@ -73,14 +75,16 @@ pub(super) fn hazard_gap(
     (key, gap)
 }
 
-/// The trojan horse of a site that has a name and no line: it lies at the module level.
+/// The trojan horse of a site that has a name and no line. It states no scope, and has no line to
+/// name it by: no declaration applies (AD-1480).
 fn unlocated(name: &str) -> archkeel_facts::data::TrojanHorseSite {
     archkeel_facts::data::TrojanHorseSite {
         form: None,
         site_name: Some(name.to_owned()),
         line: 0,
-        line_only: false,
-        scope: Some(String::new()),
+        line_only: true,
+        scope: None,
+        statement: None,
         binding: None,
         exposed_to: Vec::new(),
     }

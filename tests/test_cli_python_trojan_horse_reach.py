@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -85,6 +86,32 @@ def scanned(
     path.write_text(json.dumps(contract))
     subprocess.run(["git", "-C", str(root), "commit", "-qam", "reach"], check=True, env=GIT)
     return verdict(binary, root)
+
+
+def with_statement(
+    binary: Path,
+    root: Path,
+    files: dict[str, str],
+    record: dict[str, Any],
+    version: str = "3.20.0",
+) -> dict[str, Any]:
+    """`record` with the `statement` hash that the collector states for its site (AD-1480).
+
+    The hash is read from the row of the unmatched record that carries a wrong hash, as a person
+    who drafts the record reads it.
+    """
+    probe = scanned(binary, root, files, [record | {"statement": "0" * 16}], version=version)
+    rows_ = [g for g in probe["gaps"] if g["kind"] == "trojan_horse_reach.unmatched"]
+    assert rows_, probe["gaps"]
+    # The row lists each site of the module with the name or the form: take the one in the scope.
+    scope = record.get("scope", "")
+    label = scope or "(module level)"
+    sites = re.findall(
+        r"scope (.+?) statement ([0-9a-f]{16})", rows_[0]["reason"].split("The module has: ")[-1]
+    )
+    match = next(((s, h) for s, h in sites if s == label), None)
+    assert match, rows_[0]["reason"]
+    return record | {"statement": match[1]}
 
 
 def truth(root: Path, trojan_horse: str, code: str) -> str:
@@ -188,10 +215,14 @@ def test_a_loader_needs_a_declaration_of_its_binding_and_of_its_call(
     binding = declaration(id="D-BIND", trojan_horse="loader", line=1, loads=["app.service"])
     call = declaration(id="D-CALL", trojan_horse="loader", scope="load", loads=["app.service"])
     del call["line"]
-    only_call = scanned(release_core, tmp_path / "a", files, [call])
+    call = with_statement(release_core, tmp_path / "p", files, call)
+    only_call = scanned(release_core, tmp_path / "a", files, [call], version="3.20.0")
     assert rows(only_call)["CYCLES"] == "UNKNOWN", only_call
-    both = scanned(release_core, tmp_path / "b", files, [binding, call])
-    assert set(rows(both).values()) == {"PASS"}, both
+    both = scanned(release_core, tmp_path / "b", files, [binding, call], version="3.20.0")
+    assert set(rows(both).values()) == {"PASS"}, (
+        rows(both),
+        [(g["kind"], g["reason"][:300]) for g in both["gaps"]],
+    )
     assert {trojan_horse["id"] for trojan_horse in both["frame"]["trojan_horse_reach"]} == {
         "D-BIND",
         "D-CALL",
@@ -199,7 +230,7 @@ def test_a_loader_needs_a_declaration_of_its_binding_and_of_its_call(
     # A module that imports the bound trojan horse runs it outside its module: the binding is
     # refused.
     files["src/app/service/other.py"] = "from app.service.model import import_module as f\n"
-    refused = scanned(release_core, tmp_path / "c", files, [binding, call])
+    refused = scanned(release_core, tmp_path / "c", files, [binding, call], version="3.20.0")
     kinds = {gap["kind"] for gap in refused["gaps"]}
     assert "trojan_horse_reach.invalid" in kinds, refused["gaps"]
     assert rows(refused)["CYCLES"] == "UNKNOWN", refused

@@ -224,7 +224,7 @@ def test_computed_imports_use_declared_possible_targets(
     assert not [edge for edge in frame["topology"]["edges"] if edge["source"] == ONE]
     problems = {
         "missing": "trojan_horse_reach.invalid",
-        "scope": "trojan_horse_reach.unmatched",
+        "scope": "trojan_horse_reach.invalid",
         "same-line": "trojan_horse_reach.ambiguous",
         "include": "trojan_horse_reach.invalid",
         "inside": "trojan_horse_reach.inside",

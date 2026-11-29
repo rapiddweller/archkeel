@@ -23,8 +23,15 @@ const ID: &str = "UNKNOWN-00000000000000dd";
 /// The rules of the fixture contract that read no edge and no code of a module.
 const FILES_ONLY: [&str; 2] = ["LAYOUT", "ASSIGNMENT"];
 
-/// A trojan horse gap `id` of `domain.index` with the trojan horse `site`.
-fn trojan_horse_gap(id: &str, site: Value) -> Value {
+/// The statement hash that a fixture site states, and that a record with a scope must carry.
+const STATEMENT: &str = "aaaaaaaaaaaaaaaa";
+
+/// A trojan horse gap `id` of `domain.index` with the trojan horse `site`. A site states
+/// `STATEMENT` unless it names a `statement` itself (`null` states none).
+fn trojan_horse_gap(id: &str, mut site: Value) -> Value {
+    if site.get("statement").is_none() {
+        site["statement"] = json!(STATEMENT);
+    }
     json!({
         "id": id, "evidence_class": "UNKNOWN", "area": "source",
         "kind": "source_resolution_gap", "title": "site", "subjects": [INDEX],
@@ -49,12 +56,28 @@ fn trojan_horse(reply: &mut Value) {
     );
 }
 
+/// The problems with the list of the sites of an unmatched declaration left out.
+fn plain(problems: &[(String, TrojanHorseProblem)]) -> Vec<(String, TrojanHorseProblem)> {
+    problems
+        .iter()
+        .map(|(id, problem)| match problem {
+            TrojanHorseProblem::Unmatched(_) => {
+                (id.clone(), TrojanHorseProblem::Unmatched(String::new()))
+            }
+            other => (id.clone(), other.clone()),
+        })
+        .collect()
+}
+
 /// A declaration of the trojan horse at `site` (extra fields) that loads `loads`.
 fn declared(id: &str, site: Value, loads: &[&str]) -> Value {
     let mut item = json!({"id": id, "module": INDEX, "trojan_horse": "eval", "loads": loads,
                           "rationale": "The text is a formula.", "provenance": ["d.md"]});
     for (key, value) in site.as_object().into_iter().flatten() {
         item[key] = value.clone();
+    }
+    if item.get("scope").is_some() && item.get("statement").is_none() {
+        item["statement"] = json!(STATEMENT);
     }
     item
 }
@@ -74,10 +97,22 @@ fn run(declarations: Vec<Value>) -> Found {
 }
 
 fn run_with(declarations: Vec<Value>, reply_change: impl FnOnce(&mut Value)) -> Found {
+    run_in(("3.20.0", json!([])), declarations, reply_change)
+}
+
+/// `run_with` for the contract `version`, with the premises `premises`.
+fn run_in(
+    (version, premises): (&'static str, Value),
+    declarations: Vec<Value>,
+    reply_change: impl FnOnce(&mut Value),
+) -> Found {
     let declarations_of = declarations.clone();
     let contract = contract(move |value: &mut Value| {
-        value["schema_version"] = json!("3.15.0");
+        value["schema_version"] = json!(version);
         value["declarations"] = json!({"trojan_horse_reach": declarations_of});
+        if premises != json!([]) {
+            value["declarations"]["premises"] = premises;
+        }
     })
     .expect("the contract parses");
     let reply = reply(reply_change).expect("the reply");
@@ -225,11 +260,11 @@ fn a_declaration_that_matches_no_trojan_horse_is_a_problem_and_changes_nothing()
     let stale = [
         (
             declared("D-MOVED", json!({"line": 8}), &[]),
-            TrojanHorseProblem::Unmatched,
+            TrojanHorseProblem::Unmatched(String::new()),
         ),
         (
             declared("D-SCOPE", json!({"scope": "Other.run"}), &[]),
-            TrojanHorseProblem::Unmatched,
+            TrojanHorseProblem::Unmatched(String::new()),
         ),
         (
             {
@@ -237,7 +272,7 @@ fn a_declaration_that_matches_no_trojan_horse_is_a_problem_and_changes_nothing()
                 item["trojan_horse"] = json!("exec");
                 item
             },
-            TrojanHorseProblem::Unmatched,
+            TrojanHorseProblem::Unmatched(String::new()),
         ),
         (
             {
@@ -263,7 +298,7 @@ fn a_declaration_that_matches_no_trojan_horse_is_a_problem_and_changes_nothing()
     for (item, problem) in stale {
         let id = item["id"].as_str().unwrap_or_default().to_owned();
         let found = run(vec![item]);
-        assert_eq!(found.problems, [(id.clone(), problem)], "{id}");
+        assert_eq!(plain(&found.problems), [(id.clone(), problem)], "{id}");
         assert!(found.applied.is_empty(), "{id}");
         assert_held_by_trojan_horse(&found);
     }
@@ -363,4 +398,228 @@ fn a_trojan_horse_binding_that_another_module_imports_is_not_applied() {
         trojan_horses(reply, vec![trojan_horse_gap(ID, site)]);
     };
     assert_eq!(run_with(vec![item], free).applied, ["D-LOAD"]);
+}
+
+/// Two `eval` sites of `Calc.run` at the lines 7 and 9, or `lines`.
+fn calc_sites(lines: &'static [u32]) -> impl FnOnce(&mut Value) {
+    move |reply: &mut Value| {
+        let gaps = lines
+            .iter()
+            .enumerate()
+            .map(|(index, line)| {
+                let site = json!({"form": "eval", "line": line, "scope": "Calc.run"});
+                trojan_horse_gap(&format!("UNKNOWN-00000000000000e{index}"), site)
+            })
+            .collect();
+        trojan_horses(reply, gaps);
+    }
+}
+
+#[test]
+fn an_edit_above_the_site_moves_the_line_and_a_declaration_with_a_scope_still_applies() {
+    // AD-1480: the site is at line 7 of the module level; the hint says 99, as after an edit.
+    let found = run(vec![declared(
+        "D-EVAL",
+        json!({"scope": "", "line": 99}),
+        &[],
+    )]);
+    assert_eq!(found.applied, ["D-EVAL"], "{:?}", found.problems);
+    assert!(found.problems.is_empty());
+    assert_eq!(word(&found, "DOMAIN-NO-DATA"), "PASS");
+    // Without a scope the line must still be exact: the old declaration does not apply.
+    let strict = run(vec![declared("D-EVAL", json!({"line": 99}), &[])]);
+    assert!(strict.applied.is_empty());
+    assert_held_by_trojan_horse(&strict);
+}
+
+#[test]
+fn a_site_that_moved_to_another_function_is_a_named_gap_that_lists_the_sites() {
+    let found = run_with(
+        vec![declared(
+            "D-EVAL",
+            json!({"scope": "Calc.other", "line": 7}),
+            &[],
+        )],
+        calc_sites(&[7]),
+    );
+    assert!(found.applied.is_empty());
+    assert_eq!(
+        found.problems,
+        [(
+            "D-EVAL".to_owned(),
+            TrojanHorseProblem::Unmatched(
+                "line 7 scope Calc.run statement aaaaaaaaaaaaaaaa".to_owned()
+            )
+        )]
+    );
+    assert!(found.run.is_err(), "the site holds the run");
+}
+
+#[test]
+fn a_scope_that_holds_more_sites_than_declared_needs_the_line_or_the_count() {
+    let stale_hint = declared("D-EVAL", json!({"scope": "Calc.run", "line": 50}), &[]);
+    let found = run_with(vec![stale_hint.clone()], calc_sites(&[7, 9]));
+    assert!(found.applied.is_empty());
+    assert_eq!(
+        found.problems,
+        [("D-EVAL".to_owned(), TrojanHorseProblem::Ambiguous(2))]
+    );
+    // The line picks one of them.
+    let by_line = declared("D-EVAL", json!({"scope": "Calc.run", "line": 9}), &[]);
+    assert_eq!(
+        run_with(vec![by_line], calc_sites(&[7, 9])).applied,
+        ["D-EVAL"]
+    );
+    // The count says that the declaration holds for both, wherever they are.
+    let mut counted = stale_hint;
+    counted["count"] = json!(2);
+    let found = run_with(vec![counted.clone()], calc_sites(&[7, 9]));
+    assert_eq!(found.applied.len(), 2, "{:?}", found.problems);
+    // A third site in the scope makes the number differ: the declaration is reviewed again.
+    let found = run_with(vec![counted.clone()], calc_sites(&[7, 9, 11]));
+    assert!(found.applied.is_empty());
+    assert_eq!(
+        found.problems,
+        [("D-EVAL".to_owned(), TrojanHorseProblem::Ambiguous(3))]
+    );
+    // A deleted site makes the number smaller: no match, no silent PASS.
+    let found = run_with(vec![counted], calc_sites(&[7]));
+    assert!(found.applied.is_empty());
+    assert!(matches!(
+        found.problems.as_slice(),
+        [(_, TrojanHorseProblem::Unmatched(_))]
+    ));
+}
+
+/// One `eval` site of `Calc.run` at line 7 that states the statement hash `hash`.
+fn stated_site(hash: &'static str) -> impl FnOnce(&mut Value) {
+    move |reply: &mut Value| {
+        let site = json!({"form": "eval", "line": 7, "scope": "Calc.run", "statement": hash});
+        trojan_horses(
+            reply,
+            vec![trojan_horse_gap("UNKNOWN-00000000000000f0", site)],
+        );
+    }
+}
+
+#[test]
+fn a_statement_hash_ties_the_declaration_to_the_code_of_the_site() {
+    const SAME: &str = "0123456789abcdef";
+    let stated = |hash: &str| {
+        declared(
+            "D-EVAL",
+            json!({"scope": "Calc.run", "line": 90, "statement": hash}),
+            &[],
+        )
+    };
+    // The hash is the same and the line moved: the declaration applies.
+    let found = run_with(vec![stated(SAME)], stated_site(SAME));
+    assert_eq!(found.applied, ["D-EVAL"], "{:?}", found.problems);
+    // The code of the site changed (AD-1480): same name, same scope, other hash. Not applied.
+    let found = run_with(vec![stated(SAME)], stated_site("fedcba9876543210"));
+    assert!(found.applied.is_empty());
+    assert!(matches!(
+        found.problems.as_slice(),
+        [(_, TrojanHorseProblem::Unmatched(near))] if near.contains("statement fedcba9876543210")
+    ));
+    // A collector that states no hash cannot confirm the code: not applied, and never a PASS.
+    let found = run_with(vec![stated(SAME)], |reply: &mut Value| {
+        let site = json!({"form": "eval", "line": 7, "scope": "Calc.run", "statement": null});
+        trojan_horses(
+            reply,
+            vec![trojan_horse_gap("UNKNOWN-00000000000000f1", site)],
+        );
+    });
+    assert!(found.applied.is_empty());
+    assert!(matches!(
+        found.problems.as_slice(),
+        [(_, TrojanHorseProblem::Unmatched(_))]
+    ));
+    // A record with a line and no scope keeps the exact-line match, as before.
+    let plain = declared("D-EVAL", json!({"line": 7}), &[]);
+    assert_eq!(run_with(vec![plain], stated_site(SAME)).applied, ["D-EVAL"]);
+}
+
+#[test]
+fn a_record_with_a_scope_and_no_statement_is_invalid_and_never_applies() {
+    // AD-1480: a name in a scope does not show that the code is the code that was reviewed.
+    let mut record = declared("D-EVAL", json!({"scope": ""}), &[]);
+    record.as_object_mut().map(|item| item.remove("statement"));
+    let found = run(vec![record]);
+    assert!(found.applied.is_empty());
+    assert_eq!(
+        found.problems,
+        [(
+            "D-EVAL".to_owned(),
+            TrojanHorseProblem::ScopeWithoutStatement
+        )]
+    );
+    assert_eq!(found.problems[0].1.code(), "trojan_horse_reach.invalid");
+    assert!(found.problems[0].1.text().contains("Add the `statement`"));
+    // A record with a line only keeps the exact-line match.
+    let found = run(vec![declared("D-EVAL", json!({"line": 7}), &[])]);
+    assert_eq!(found.applied, ["D-EVAL"], "{:?}", found.problems);
+}
+
+#[test]
+fn a_record_with_a_line_and_a_statement_but_no_scope_keeps_the_exact_line() {
+    // Review of AD-1480: the hash is an extra condition, never a reason to drop the line.
+    let stated = |line: u64| {
+        declared(
+            "D-EVAL",
+            json!({"line": line, "statement": "aaaaaaaaaaaaaaaa"}),
+            &[],
+        )
+    };
+    assert_eq!(run(vec![stated(7)]).applied, ["D-EVAL"]);
+    let found = run(vec![stated(9)]);
+    assert!(found.applied.is_empty());
+    assert!(matches!(
+        found.problems.as_slice(),
+        [(_, TrojanHorseProblem::Unmatched(_))]
+    ));
+}
+
+/// A `user_code` record of the `eval` of `Calc.run` (AD-1620), contract 3.23.0.
+fn user_code(extra: Value) -> Value {
+    let mut item = json!({"id": "U-1", "module": INDEX, "trojan_horse": "eval", "changes": [],
+        "user_code": true, "rationale": "The text is user input.", "provenance": ["d.md"]});
+    for (key, value) in extra.as_object().into_iter().flatten() {
+        item[key] = value.clone();
+    }
+    item
+}
+
+fn user_premise() -> (&'static str, Value) {
+    let premise = json!({"id": "P-USER", "name": "user_code_outside_product",
+        "rationale": "The expression text is user input.", "provenance": ["d.md"]});
+    ("3.23.0", json!([premise]))
+}
+
+#[test]
+fn a_user_code_record_with_a_scope_and_no_statement_is_invalid_and_never_applies() {
+    let record = user_code(json!({"scope": "Calc.run", "line": 7}));
+    let found = run_in(user_premise(), vec![record], calc_sites(&[7]));
+    assert!(found.applied.is_empty());
+    assert_eq!(
+        found.problems,
+        [("U-1".to_owned(), TrojanHorseProblem::ScopeWithoutStatement)]
+    );
+}
+
+#[test]
+fn a_user_code_record_with_a_statement_is_unmatched_when_the_eval_argument_changes() {
+    let record = user_code(json!({"scope": "Calc.run", "line": 7, "statement": STATEMENT}));
+    let same = run_in(user_premise(), vec![record.clone()], stated_site(STATEMENT));
+    assert_eq!(same.applied, ["U-1"], "{:?}", same.problems);
+    let changed = run_in(
+        user_premise(),
+        vec![record],
+        stated_site("bbbbbbbbbbbbbbbb"),
+    );
+    assert!(changed.applied.is_empty());
+    assert!(matches!(
+        changed.problems.as_slice(),
+        [(_, TrojanHorseProblem::Unmatched(_))]
+    ));
 }
