@@ -320,3 +320,16 @@ def test_a_re_exported_module_value_keeps_the_statement_gap(
         },
     )
     assert found["FORBID"] == "UNKNOWN", found
+
+
+def test_a_resource_edge_of_the_same_root_does_not_take_the_binding(
+    release_core: Path, tmp_path: Path
+) -> None:
+    client = src("from importlib.resources import files", "ROOT = files('app')")
+    found = check(
+        release_core,
+        tmp_path,
+        "",
+        {"src/app/service.py": SERVICE + A_FILES, "src/app/client.py": client},
+    )
+    assert found == dict.fromkeys(found, "PASS"), found

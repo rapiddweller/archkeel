@@ -140,6 +140,14 @@ fn origin_above(origin: &str, home: &str) -> bool {
             .is_some_and(|rest| rest.starts_with('.'))
 }
 
+/// True when the first argument of a loader call is a text under the root package of `home`.
+fn loads_under_root(call: &ruff_python_ast::ExprCall, home: &str) -> bool {
+    match call.arguments.args.first() {
+        Some(Expr::StringLiteral(text)) => root(text.value.to_str()) == root(home),
+        _ => false,
+    }
+}
+
 /// The reads of one other module that can take the name.
 struct Takes<'a> {
     home: &'a str,
@@ -184,6 +192,11 @@ impl<'a> Visitor<'a> for Takes<'_> {
                     Expr::Attribute(node) => Identifier::as_str(&node.attr),
                     _ => "",
                 };
+                // A loader call returns the root package (`__import__("a.b")` gives `a`) or the module:
+                // a chain of attributes from it can reach any module under that root.
+                if matches!(callee, "__import__" | "import_module") {
+                    self.taken |= loads_under_root(call, self.home);
+                }
                 if READS_BY_NAME.contains(&callee) {
                     let named = |arg: &Expr| matches!(arg, Expr::StringLiteral(text) if text.value.to_str() == self.binding);
                     self.taken |= call.arguments.args.iter().any(named);
@@ -223,16 +236,9 @@ fn taken(
     }
     let from_import = all.iter().any(|data| {
         let symbol = data.symbol.as_deref();
-        // A record with no binding is a literal loader call (`__import__("a.b.c")`): it returns the
-        // root package `a` (or the module), and a chain of attributes from it can reach any
-        // module under that root, so each loader call under the root of `home` takes the name.
-        let loader = data.binding.is_none() && symbol.is_none();
-        // A record with no symbol that targets the module hands the module object to its source
-        // (`import a.b`, `from a import b`, a loader call): a re-export or a call can pass it on.
         (symbol.is_none() && data.target_module.as_str() == home)
             || (symbol == Some(binding) && data.target_module.as_str() == home)
             || (symbol == Some("*") && reach.contains(data.target_module.as_str()))
-            || (loader && root(data.target_module.as_str()) == root(home))
     });
     // The module itself counts: it can import itself (`from . import home as s`) and read `s.name`.
     from_import
