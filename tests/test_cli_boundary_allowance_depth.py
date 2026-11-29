@@ -256,3 +256,36 @@ def test_aliases_that_repeat_each_other_are_bounded(release_core: Path, tmp_path
     body = "\n".join(lines) + "\n\n\ndef f(a: A24) -> int:\n    return 1\n"
     plant = Plant(facade(body, "'f'"), "OPEN")
     assert verdict(release_core, tmp_path, plant) == "UNKNOWN"
+
+
+@pytest.mark.parametrize(
+    ("alias", "allowed", "expected"),
+    [
+        ("from typing import TypeAlias\nRow: TypeAlias = object\n", [("Row", None)], "PASS"),
+        ("from typing import TypeAlias\nRow: TypeAlias = object\n", [], "FAIL"),
+        ("from typing import TypeAlias\nRow: TypeAlias = int\n", [], "PASS"),
+        (
+            "from typing import TypeAlias\nBase: TypeAlias = object\nRow: TypeAlias = Base\n",
+            [("Row", None)],
+            "PASS",
+        ),
+        ("from typing import TypeAlias\nRow: TypeAlias = object\n", [("Row", 1)], "FAIL"),
+    ],
+)
+def test_an_alias_with_a_plain_body_and_a_symbol_record_is_read(
+    release_core: Path,
+    tmp_path: Path,
+    alias: str,
+    allowed: list[tuple[str, int | None]],
+    expected: str,
+) -> None:
+    contracts = (
+        f"from typing import Protocol\n{alias}\n\nclass Reader(Protocol):\n"
+        "    def read(self) -> Row: ...\n"
+    )
+    entries = tuple(
+        allow("Reader.read", "return", name, **({} if d is None else {"container_depth": d}))
+        for name, d in allowed
+    )
+    plant = Plant(FACADE, "OPEN", {"contracts.py": contracts}, entries)
+    assert verdict(release_core, tmp_path, plant) == expected

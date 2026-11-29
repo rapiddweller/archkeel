@@ -312,7 +312,11 @@ fn reached(
                 undeclared_class(text, false)
             }
         }
-        Origin::Defined(_, Entry::Value) => Judged::gap(GapCause::Alias, text),
+        // An explicit alias with a plain body also has a symbol record: its form is read the same.
+        Origin::Defined(name, Entry::Value) => match wrapped_of(surface.facts, name) {
+            Some(Wrapped::Alias { shape }) => alias(text, (name, shape), (surface, depth), seen),
+            _ => Judged::gap(GapCause::Alias, text),
+        },
         Origin::Defined(_, Entry::Callable(_)) | Origin::Module => {
             Judged::gap(GapCause::Other, text)
         }
