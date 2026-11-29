@@ -45,6 +45,7 @@ mod layout;
 mod lazy;
 mod lazy_agree;
 mod lazy_binds;
+mod lazy_branch;
 mod lazy_cover;
 mod lazy_flow;
 mod lazy_return;
