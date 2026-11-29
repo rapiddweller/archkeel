@@ -30,8 +30,9 @@ pub(super) fn split(
     binders: &[Binders],
     lazy: (Option<&[Lazy]>, bool),
     local_literals: bool,
+    shadowed: bool,
 ) -> Split {
-    split_in(modules, binders, lazy, (local_literals, false))
+    split_in(modules, binders, lazy, (local_literals, shadowed))
 }
 
 /// The sites of the files outside the scan: the typed reads of `hazards_reads.rs` do not apply.

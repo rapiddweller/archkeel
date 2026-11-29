@@ -33,8 +33,9 @@ pub(super) struct Proof {
     importlib: bool,
     dunder: bool,
     local: HashMap<*const ExprCall, String>,
-    /// The file is outside the scan: the typed reads of `hazards_reads.rs` do not apply, because
-    /// an outside file holds nothing only inside the closed grammar (AD-1211, AD-1610).
+    /// The typed reads of `hazards_reads.rs` do not apply: the file is outside the scan (it holds
+    /// nothing only inside the closed grammar, AD-1211), or a repository file shadows `importlib`
+    /// (AD-1610).
     pub(super) outside: bool,
 }
 

@@ -78,7 +78,7 @@ fn escaped_with(modules: &[Module], imports: &[Record<ImportFact>], sources: &So
         .iter()
         .map(|module| super::binders::Binders::of(&module.tree))
         .collect();
-    let (_, sites) = super::hazards_split::split(modules, &binders, (None, false), false);
+    let (_, sites) = super::hazards_split::split(modules, &binders, (None, false), false, false);
     let mut scan = Scan {
         modules: modules.iter().map(|module| module.name.as_str()).collect(),
         hazardous: sites

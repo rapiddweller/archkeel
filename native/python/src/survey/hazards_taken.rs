@@ -218,9 +218,8 @@ fn taken(
     }
     let from_import = all.iter().any(|data| {
         let symbol = data.symbol.as_deref();
-        data.source_module.as_str() != home
-            && ((symbol == Some(binding) && data.target_module.as_str() == home)
-                || (symbol == Some("*") && reach.contains(data.target_module.as_str())))
+        (symbol == Some(binding) && data.target_module.as_str() == home)
+            || (symbol == Some("*") && reach.contains(data.target_module.as_str()))
     });
     // The module itself counts: it can import itself (`from . import home as s`) and read `s.name`.
     from_import

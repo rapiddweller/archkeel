@@ -239,3 +239,31 @@ def test_a_module_that_reads_the_binding_through_itself_keeps_the_statement_gap(
     )
     found = check(release_core, tmp_path, "", {"src/app/service.py": service})
     assert found["FORBID"] == "UNKNOWN", found
+
+
+def test_a_module_that_imports_its_own_binding_keeps_the_statement_gap(
+    release_core: Path, tmp_path: Path
+) -> None:
+    service = SERVICE + src(
+        "from importlib.resources import files",
+        "from .service import files as g",
+        "",
+        "def h(name):",
+        "    return g(name)",
+    )
+    found = check(release_core, tmp_path, "", {"src/app/service.py": service})
+    assert found["FORBID"] == "UNKNOWN", found
+
+
+def test_a_repository_importlib_withholds_the_typed_reads(
+    release_core: Path, tmp_path: Path
+) -> None:
+    """`src/importlib.py` can replace the library: the typed read gives no literal edge."""
+    service = SERVICE + src(RES, "ROOT = importlib.resources.files('app.client')")
+    found = check(
+        release_core,
+        tmp_path,
+        "",
+        {"src/app/service.py": service, "src/importlib.py": "resources = None\n"},
+    )
+    assert found["FORBID"] != "FAIL", found
