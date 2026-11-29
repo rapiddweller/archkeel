@@ -12,6 +12,7 @@ use archkeel_facts::{ImportFact, Record};
 use ruff_text_size::TextRange;
 
 /// A proven target of a runtime import call. A finite table can give targets without a fixed call.
+#[derive(Clone)]
 pub(super) struct Load {
     pub range: TextRange,
     pub target: String,

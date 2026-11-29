@@ -374,7 +374,7 @@
         "native.archkeel_contract:ForbiddenCallArgument",
         "native.archkeel_contract:ForbiddenConstruct",
         "native.archkeel_contract:ForbiddenDependency",
-        "native.archkeel_contract:FIXED_RUNTIME_LOAD",
+        "native.archkeel_contract.fixed_runtime_load",
         "native.archkeel_contract:InterfaceBoundary",
         "native.archkeel_contract:LayerOrder",
         "native.archkeel_contract:Lifecycle",
@@ -416,7 +416,6 @@
         "native.archkeel_contract:canonical_bytes",
         "native.archkeel_contract:declared_premises",
         "native.archkeel_contract:head_of",
-        "native.archkeel_contract:is_fixed_runtime_load_id",
         "native.archkeel_contract:kind_of",
         "native.archkeel_contract:merge_targets",
         "native.archkeel_contract:parse",
@@ -1286,7 +1285,7 @@
             "native.archkeel_contract:assumption_words",
             "native.archkeel_contract:declared_premises",
             "native.archkeel_contract:head_of",
-            "native.archkeel_contract:is_fixed_runtime_load_id",
+            "native.archkeel_contract.fixed_runtime_load",
             "native.archkeel_contract:kind_of",
             "native.archkeel_contract:premise_word"
           ]
@@ -2310,8 +2309,9 @@
         },
         {
           "component": "contract",
-          "rationale": "Write the contract word of each rule kind with an exhaustive match (AD-381).",
+          "rationale": "Write rule kinds and the typed identity of the mandatory runtime load rule (AD-1770).",
           "through": [
+            "native.archkeel_contract.fixed_runtime_load",
             "native.archkeel_contract:Rule",
             "native.archkeel_contract:head_of"
           ]
@@ -2769,12 +2769,11 @@
         },
         {
           "component": "contract",
-          "rationale": "Read the budgets of the contract and the reserved ID that a baseline cannot accept (AD-1770).",
+          "rationale": "Read the budgets of the contract.",
           "through": [
             "native.archkeel_contract.policy",
             "native.archkeel_contract:BudgetName",
-            "native.archkeel_contract:head_of",
-            "native.archkeel_contract:is_fixed_runtime_load_id"
+            "native.archkeel_contract:head_of"
           ]
         },
         {
@@ -3014,8 +3013,9 @@
         },
         {
           "component": "contract",
-          "rationale": "Parse the contract bytes that the shell sends (AD-359).",
+          "rationale": "Name the kinds and the typed identity of the mandatory rule in the scan frame (AD-1770).",
           "through": [
+            "native.archkeel_contract.fixed_runtime_load",
             "native.archkeel_contract:RuleKind"
           ]
         },
@@ -3201,7 +3201,7 @@
           "component": "contract",
           "rationale": "Read the scan policy and qualify the reserved rule ID before evaluation (AD-1770).",
           "through": [
-            "native.archkeel_contract:FIXED_RUNTIME_LOAD",
+            "native.archkeel_contract.fixed_runtime_load",
             "native.archkeel_contract.policy"
           ]
         },

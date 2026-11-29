@@ -84,14 +84,7 @@ pub(super) fn split(
             .collect();
         for load in covered.iter().flat_map(|item| &item.targets) {
             if !direct.contains(&load.range) {
-                literals.push((
-                    index,
-                    Load {
-                        range: load.range,
-                        target: load.target.clone(),
-                        fixed: load.fixed && !replaced,
-                    },
-                ));
+                literals.push((index, load.clone()));
             }
         }
     }

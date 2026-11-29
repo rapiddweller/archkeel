@@ -53,9 +53,10 @@
 
 use std::marker::PhantomData;
 
+use archkeel_contract::fixed_runtime_load::FixedRuntimeLoadRule;
 use archkeel_contract::{head_of, Rule};
 
-use crate::causes::{Cause, Held, Part};
+use crate::causes::{Cause, Held};
 use crate::model::Model;
 use crate::reason::Reason;
 use crate::receipts::{GapScope, ScanProof};
@@ -86,10 +87,10 @@ impl Model {
         })
     }
     /// Decide the fixed runtime load rule and return the observed calls that fail it.
-    pub fn fixed_runtime_load(&self, id: &str) -> (Decision, &[crate::imports::FixedRuntimeLoad]) {
-        if !archkeel_contract::is_fixed_runtime_load_id(id) {
-            return (Decision::unknown(Part::ForeignRule.into()), &[]);
-        }
+    pub fn fixed_runtime_load(
+        &self,
+        rule: &FixedRuntimeLoadRule,
+    ) -> (Decision, &[crate::imports::FixedRuntimeLoad]) {
         let loads = self.graph().fixed_runtime_loads();
         if !loads.is_empty() {
             return (Decision::fail(), loads);
@@ -98,7 +99,7 @@ impl Model {
             crate::proof::State::Complete => self.scope(|scope| {
                 scope.pass(ScopeComplete {
                     brand: PhantomData,
-                    rule: id.to_owned(),
+                    rule: rule.id(),
                 })
             }),
             crate::proof::State::Incomplete(reason) => Decision::unknown(reason.clone()),

@@ -10,6 +10,11 @@ import pytest
 from test_cli_native_python_imports import BASE, command, project, rows, verdict
 from test_cli_python_trojan_horse_reach import declaration
 
+from archkeel.cli import core_only
+from archkeel.cli.core_arguments import Options
+from archkeel.cli.core_binding import ProjectRoot
+from archkeel.cli.core_frame import CoreCommand, RuleStatus
+
 FIXED = "FIXED-RUNTIME-LOAD"
 
 
@@ -59,6 +64,26 @@ def test_fixed_load_with_an_unresolved_import(release_core: Path, tmp_path: Path
     assert "project_module_not_found" in json.dumps(result["frame"]["collection_gaps"])
 
 
+@pytest.mark.parametrize("observed", [False, True])
+def test_implicit_explorer_scope_holds_pass_but_keeps_fail(
+    release_core: Path, tmp_path: Path, observed: bool
+) -> None:
+    load = "__import__('app')\n"
+    files = {**BASE, "src/app/test_client.py": load}
+    if observed:
+        files["src/app/client.py"] = load
+    root = project(tmp_path, files, contract_rules=[])
+    assert rows(verdict(release_core, root))[FIXED] == "FAIL"
+    target = ProjectRoot.of(root, None)
+    options = Options(
+        command=CoreCommand.REPORT, config=target.config, topology=True, explorer=True
+    )
+    _, frame = core_only._exchange_scan(options, target, release_core, [])
+    assert frame.rules[FIXED].status is (RuleStatus.FAIL if observed else RuleStatus.UNKNOWN)
+    if not observed:
+        assert "src/app/test_client.py" in frame.explained[FIXED]
+
+
 def test_fixed_load_cannot_be_declared_or_written_to_a_baseline(release_core: Path, tmp_path: Path):
     source = "import importlib\nimportlib.import_module('app')\n"
     root = project(tmp_path, {**BASE, "src/app/client.py": source})
@@ -97,7 +122,8 @@ def test_fixed_load_cannot_be_declared_or_written_to_a_baseline(release_core: Pa
     assert compared["baseline"]["state"] == "not_compared"
 
 
-def test_lazy_table_does_not_hide_a_fixed_self_load(release_core: Path, tmp_path: Path):
+@pytest.mark.parametrize("replaced", [False, True])
+def test_lazy_table_needs_a_proven_loader(release_core: Path, tmp_path: Path, replaced: bool):
     init = (
         "from importlib import import_module\n"
         "T = {'self_ref': ('app', '.')}\n"
@@ -107,8 +133,23 @@ def test_lazy_table_does_not_hide_a_fixed_self_load(release_core: Path, tmp_path
         "        raise AttributeError(name)\n"
         "    return import_module('.', package='app')\n"
     )
-    root = project(tmp_path, {**BASE, "src/app/__init__.py": init})
-    frame = verdict(release_core, root)["frame"]
+    files = {**BASE, "src/app/__init__.py": init}
+    if replaced:
+        files["src/app/__init__.py"] = "from app import replacement\n" + init
+        files["src/app/replacement.py"] = (
+            "import importlib\nimportlib.import_module = lambda *args, **kwargs: 17\n"
+        )
+    root = project(tmp_path, files)
+    result = verdict(release_core, root)
+    frame = result["frame"]
+    if replaced:
+        assert rows(result)[FIXED] != "FAIL"
+        assert any(
+            gap["reason"].startswith("dynamic_import")
+            and any(frame["locations"][e]["line"] == 8 for e in gap["evidence"])
+            for gap in frame["collection_gaps"]
+        )
+        return
     [row] = frame["details"][FIXED]
     assert row["source"] == row["target"] == "app"
     assert frame["locations"][row["evidence"][0]]["line"] == 7

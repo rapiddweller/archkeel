@@ -41,7 +41,12 @@ use crate::module::Module;
 mod tests;
 
 /// The proof of each module, in the order of `modules`.
-pub(super) fn find(modules: &[Module], binders: &[Binders], namespace: &str) -> Vec<Lazy> {
+pub(super) fn find(
+    modules: &[Module],
+    binders: &[Binders],
+    namespace: &str,
+    loader_replaced: bool,
+) -> Vec<Lazy> {
     let known: HashMap<&str, usize> = modules
         .iter()
         .enumerate()
@@ -54,7 +59,7 @@ pub(super) fn find(modules: &[Module], binders: &[Binders], namespace: &str) -> 
         project: first_part(namespace),
     };
     (0..modules.len())
-        .map(|index| world.of(index).unwrap_or_default())
+        .map(|index| world.of(index, loader_replaced).unwrap_or_default())
         .collect()
 }
 
@@ -66,7 +71,7 @@ struct World<'a> {
 }
 
 impl World<'_> {
-    fn of(&self, index: usize) -> Option<Lazy> {
+    fn of(&self, index: usize, loader_replaced: bool) -> Option<Lazy> {
         let module = &self.modules[index];
         let count = |name: &str| self.count(index, name);
         let function = getattr(module, &count)?;
@@ -99,9 +104,15 @@ impl World<'_> {
         found.exempt.extend(flow.exempt);
         let mut by_name = false;
         for call in &flow.calls {
+            if call.fixed && loader_replaced {
+                continue;
+            }
             let Some((candidates, loader)) = self.candidates(call) else {
                 continue;
             };
+            if call.fixed && candidates.is_empty() {
+                continue;
+            }
             // A loader candidate (`pdb.main`) can reach more than the table names, so the call stays
             // a site. The proven edges of the other candidates stay edges (#2025).
             if !loader {

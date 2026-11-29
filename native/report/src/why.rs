@@ -99,6 +99,7 @@ fn not_complete(cause: &Cause) -> WhyUnknown {
         | Cause::InsideSourceDomain(_)
         | Cause::OutsideNamespace(_)
         | Cause::DependencyScopeUnproven
+        | Cause::ContractHold(_)
         // A file whose owner has another component than its path (AD-468).
         | Cause::OwnedFileOwner(_) => WhyUnknown::ScopeIncomplete,
     }

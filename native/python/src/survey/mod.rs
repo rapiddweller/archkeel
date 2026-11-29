@@ -148,9 +148,9 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
         .map(|module| Binders::of(&module.tree))
         .collect();
     let mut evidence = EvidenceMap::new();
-    let lazy = lazy::find(modules, &binders, namespace);
     let replaced =
         writes.shadows("importlib") || module_uses::replaces_literal_loader(modules, &binders);
+    let lazy = lazy::find(modules, &binders, namespace, replaced);
     let local_literals = parsed.gaps.is_empty() && found.is_empty() && writes.importlib_unchanged();
     let (literals, mut hazards) =
         hazards_split::split(modules, &binders, (Some(&lazy), replaced), local_literals);

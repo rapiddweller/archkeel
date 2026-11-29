@@ -303,7 +303,7 @@ fn unproved_derive_targets_hold_every_otherwise_pass_row_of_a_fixture() {
         for id in ["ASSIGNED", "NO-CYCLES", "NO-HIDDEN"] {
             assert_eq!(rows[id][1], status, "{found}");
         }
-        assert_eq!(rows[archkeel_contract::FIXED_RUNTIME_LOAD][1], "PASS");
+        assert_eq!(rows[&FixedRuntimeLoadRule::Standalone.id()][1], "PASS");
         assert_eq!(found["status"], status, "{found}");
         if status == "UNKNOWN" {
             assert!(

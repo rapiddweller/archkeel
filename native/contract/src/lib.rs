@@ -27,6 +27,7 @@ mod declarations;
 mod dependency;
 mod document;
 mod error;
+pub mod fixed_runtime_load;
 mod graph;
 mod graph_check;
 mod graph_link;
@@ -77,7 +78,6 @@ pub use model_uml::{
     VisibilityKind,
 };
 pub use premises::{assumption_words, premise_word, PremiseName, PREMISE_NAMES};
-pub use read::{is_fixed_runtime_load_id, FIXED_RUNTIME_LOAD};
 pub use rule::{head_of, kind_of, Rule};
 pub use trojan_horse_reach::TrojanHorseReach;
 pub use uml_merge::merge_targets;

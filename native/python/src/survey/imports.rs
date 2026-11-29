@@ -2,11 +2,7 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! The static imports of the selected modules (`imports.ImportCollector`, `collect_imports`).
-//!
-//! An import inside a function or a class is a record too; only a statement outside of each
-//! definition is a module-level import. The body of `if <guard>:` (`guard.rs`: a `TYPE_CHECKING`
-//! bound only by an import from `typing`) marks its imports `under_type_checking`.
+//! Import records keep the form, scope and guard of the import.
 
 use std::collections::{HashMap, HashSet};
 
@@ -137,8 +133,7 @@ pub(super) fn collect_all(
     }
 }
 
-/// The import record of each proven import call (AD-472). A
-/// record has no binding, is not at module level and re-exports nothing.
+/// The import record of each proven import call (AD-472).
 pub(super) fn literal_records(
     modules: &[Module],
     binders: &[Binders],
@@ -181,10 +176,7 @@ pub(super) fn literal_records(
             level: 0,
             attribute: false,
         };
-        collector.record((&load.range, false, false), &found);
-        if let Some(record) = collector.records.last_mut() {
-            record.data.data_mut().fixed_runtime_load |= load.fixed;
-        }
+        collector.record((&load.range, false, false), &found, load.fixed);
     }
     records
 }
@@ -308,7 +300,7 @@ impl Collector<'_, '_> {
                         attribute: false,
                     };
                     self.bind(level, binding, import_target(alias).to_owned(), true);
-                    self.record(place, &found);
+                    self.record(place, &found, false);
                 }
             }
             Stmt::ImportFrom(node) => self.import_from(node, place),
@@ -334,7 +326,7 @@ impl Collector<'_, '_> {
                     level: node.level,
                     attribute: false,
                 };
-                self.record(place, &found);
+                self.record(place, &found, false);
                 continue;
             }
             let (submodule, local, ambiguous) = resolve(self, &anchor, name);
@@ -352,7 +344,7 @@ impl Collector<'_, '_> {
                 level: node.level,
                 attribute: false,
             };
-            self.record(place, &found);
+            self.record(place, &found, false);
             let last = self.records.last().filter(|_| ambiguous);
             self.ambiguous
                 .extend(last.map(|record| record.id.as_str().to_owned()));
@@ -367,7 +359,12 @@ impl Collector<'_, '_> {
         }
     }
 
-    fn record<N: Ranged>(&mut self, (node, module_level, guarded): (&N, bool, bool), b: &Binding) {
+    fn record<N: Ranged>(
+        &mut self,
+        (node, module_level, guarded): (&N, bool, bool),
+        b: &Binding,
+        fixed_runtime_load: bool,
+    ) {
         let module = self.module;
         let evidence_id = module.evidence(self.evidence, node);
         let Location { line, column, .. } = module.location(node);
@@ -390,8 +387,6 @@ impl Collector<'_, '_> {
             symbol,
             b.binding.map_or(Part::Nothing, Part::Text),
         ];
-        // A literal import call and a use through a module binding bind no name and re-export
-        // nothing (AD-472, AD-708).
         let init = module.is_init() && b.binding.is_some();
         let exported = b
             .binding
@@ -412,6 +407,7 @@ impl Collector<'_, '_> {
             under_type_checking: guarded,
             reexport: init || (exported && literal_unique),
             module_level_import: module_level,
+            fixed_runtime_load,
             // AD-550: no other statement of the module binds the name, so `boundary_types` can
             // follow the import from this module to the definition.
             source_binding_unique: b.binding.map(|name| self.unique.contains(name)),
@@ -492,7 +488,7 @@ fn attribute(c: &mut Collector<'_, '_>, found: &crate::survey::module_uses::Use)
         level: 0,
         attribute: true,
     };
-    c.record((&found.range, false, found.guarded), &binding);
+    c.record((&found.range, false, found.guarded), &binding, false);
     let last = c.records.last().filter(|_| ambiguous);
     c.ambiguous
         .extend(last.map(|record| record.id.as_str().to_owned()));

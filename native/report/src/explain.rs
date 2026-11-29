@@ -2,15 +2,8 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! The `explain` part of the engine frame (AD-484): what a page needs to draw a rule, a cycle and
-//! a gap without parsing text. It copies what the model and the evaluator state. It decides
-//! nothing, it changes no verdict and it recomputes no hold: a rule holds the gaps that its own
-//! reason names.
-//!
-//! - `rules`: the kind, the direction and the component ids of the two sides of each rule.
-//! - `cycles`: for each FAIL cycle rule, one ordered closed path for each cycle.
-//! - `holds`: for each rule without a verdict, the gaps that hold it; for each coverage gap that
-//!   holds a rule, the rules that it holds.
+//! The `explain` part gives the shape of each rule, each cycle path and the gap links (AD-484).
+//! It copies the reason of each rule without changing the verdict or computing a new hold.
 //!
 //! Each list has a budget. A list over its budget keeps the first rows, sets `truncated` and keeps
 //! the exact `total`: a short list never hides its size.

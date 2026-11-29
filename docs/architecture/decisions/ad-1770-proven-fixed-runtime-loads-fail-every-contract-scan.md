@@ -17,9 +17,9 @@ Use this closed set:
 
 The collectors mark the import record. The TypeScript worker carries that mark on its private channel. The model reads the mark before it filters unresolved imports or adds declared reach. No declaration or baseline can accept the finding. An unmatched reach declaration remains visible.
 
-Use `FIXED-RUNTIME-LOAD/<part>` in a system run. Set the ID before the part writes any report data. Reserve the base ID and its qualified forms in contract rule declarations. The contract digest still identifies the original bytes. The release check requires the built-in row of each part to be PASS.
+Carry the rule as a typed standalone rule or a system part rule. A baseline reads its verdict directly. Use `FIXED-RUNTIME-LOAD/<part>` before the part writes report data. Reserve the ID family in contract rule declarations. The contract digest still identifies the original bytes. The release check requires the built-in row of each part to be PASS.
 
-**Limit.** PASS covers only the closed set in the selected source. Missing coverage keeps the rule UNKNOWN. This rule does not prove runtime execution or resolve computed targets.
+**Limit.** PASS covers only the closed set in the selected source. Missing coverage keeps the rule UNKNOWN. An implicit test exclusion in Explorer also holds PASS; it does not hide an observed FAIL. This rule does not prove runtime execution or resolve computed targets.
 
 **Rejected.** A configurable rule leaves an opt-out. Checking resolved edges alone misses unresolved targets and self-imports. Rewriting IDs after the report is built misses explanation references, as in #2235.
 
