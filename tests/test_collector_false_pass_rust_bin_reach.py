@@ -96,3 +96,66 @@ def test_an_impl_with_only_inherited_methods_keeps_the_binary_pair(
     assert not any(record["k"] == "mod" for record in records)
     [binding] = [record for record in records if record["k"] == "binary_module"]
     assert names[binding["file"]] == "crates/app/src/worker.rs"
+
+
+@needs_rustc_dev
+def test_a_generated_binary_body_keeps_the_caller_pair(
+    release_core: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("ARCHKEEL_FACTS_CACHE", str(tmp_path / "facts"))
+    root = repository(
+        tmp_path / "repo",
+        release_core,
+        files={
+            "crates/app/src/main.rs": "mod a;\nmod b;\nmod types;\nfn main() { a::run(); }\n",
+            "crates/app/src/types.rs": "use crate::b::Value;\npub fn make() -> Value { Value }\n",
+            "crates/app/src/a.rs": (
+                "macro_rules! make_hidden { () => {\n"
+                "    mod hidden {\n"
+                "        pub fn run() { drop(crate::types::make()); }\n"
+                "    }\n"
+                "} }\n"
+                "make_hidden!();\n"
+                "pub fn run() { hidden::run(); }\n"
+            ),
+            "crates/app/src/b.rs": (
+                "pub struct Value;\n"
+                'impl Drop for Value { fn drop(&mut self) { println!("reached b"); } }\n'
+            ),
+        },
+        rules=(
+            rule(
+                "A-TO-B",
+                "forbidden_dependency",
+                source="native.app.bin_app.a",
+                target="native.app.bin_app.b",
+                include_type_checking=True,
+            ),
+        ),
+        type_reach=True,
+    )
+    run = subprocess.run(
+        [
+            "cargo",
+            "run",
+            "--offline",
+            "--locked",
+            "-p",
+            "app",
+            "--target-dir",
+            str(tmp_path / "run"),
+        ],
+        cwd=root / "crates",
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert run.stdout.strip() == "reached b"
+    frame = validate(root)["frame"]
+    assert frame["rules"]["A-TO-B"][1] == "UNKNOWN", frame["explained"]
+    assert {"source": "native.app.bin_app.a", "target": "native.app.bin_app.b"} in frame["explain"][
+        "holds"
+    ]["rules"]["A-TO-B"]["pairs"]
+    assert "compiler facts incomplete: module app::a::hidden at crates/app/src/a.rs" in json.dumps(
+        frame["explain"]["holds"]["gaps"]
+    )

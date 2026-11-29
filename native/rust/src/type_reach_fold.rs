@@ -33,7 +33,8 @@ pub struct Reach<'f> {
     pub(crate) coerced_opaque: BTreeMap<String, Names>,
     /// For each scan module: its rustc modules, its generic functions and the indexes of its impls.
     pub(crate) parts: Parts,
-    pub(crate) unbound_binary_impls: Vec<usize>,
+    /// The first unbound compiler module that can affect each written module.
+    pub(crate) incomplete: BTreeMap<String, String>,
     /// The selected impls whose two ends are scan modules, with the scan names (AD-1136).
     pub(crate) selected: Vec<SelectedFacts>,
     /// The file that holds the callee of each resolved method call at a place (file, line, column): `None` for a
@@ -45,29 +46,44 @@ pub struct Reach<'f> {
 fn owners(
     facts: &Facts,
     ordinary: &BTreeSet<String>,
-    binary_owner: impl Fn(&str, &str, &str) -> Option<String>,
-) -> BTreeMap<String, String> {
+    binary_owner: impl Fn(&str, &str, Option<&str>) -> Result<String, Vec<String>>,
+) -> (BTreeMap<String, String>, BTreeMap<String, String>) {
     let namespace = ordinary
         .iter()
         .next()
         .and_then(|name| name.split('.').next())
         .unwrap_or_default();
-    let paths = facts
+    let paths: BTreeSet<_> = facts
         .mods
         .keys()
-        .chain(facts.impls.iter().map(|i| &i.module))
+        .chain(facts.binary_files.keys())
+        .chain(facts.impls.iter().filter(|i| i.run).map(|i| &i.module))
         .chain(facts.fns.values().map(|(module, _)| module))
-        .chain(facts.selected.iter().flat_map(|s| [&s.from, &s.to]));
+        .chain(facts.selected.iter().flat_map(|s| [&s.from, &s.to]))
+        .collect();
     let mut owner = BTreeMap::new();
+    let mut incomplete = BTreeMap::new();
     for path in paths {
         if let Some((root, module)) = path.split_once('\0') {
             // Unmatched binary identities never fall back to the same-named library.
             let file = facts
                 .binary_files
                 .get(path)
-                .and_then(|files| (files.len() == 1).then(|| files.first()).flatten());
-            if let Some(name) = file.and_then(|file| binary_owner(root, module, file)) {
-                owner.insert(path.clone(), name);
+                .filter(|files| files.len() == 1)
+                .and_then(|files| files.first())
+                .map(String::as_str);
+            let affected = match binary_owner(root, module, file) {
+                Ok(name) => {
+                    owner.insert(path.clone(), name);
+                    continue;
+                }
+                Err(affected) => affected,
+            };
+            let file = file.unwrap_or(root);
+            for name in affected {
+                incomplete
+                    .entry(name)
+                    .or_insert_with(|| format!("module {module} at {file}"));
             }
             continue;
         }
@@ -84,7 +100,7 @@ fn owners(
             name = parent;
         }
     }
-    owner
+    (owner, incomplete)
 }
 
 impl<'f> Reach<'f> {
@@ -92,9 +108,9 @@ impl<'f> Reach<'f> {
     pub fn new(
         facts: &'f Facts,
         ordinary: &BTreeSet<String>,
-        binary_owner: impl Fn(&str, &str, &str) -> Option<String>,
+        binary_owner: impl Fn(&str, &str, Option<&str>) -> Result<String, Vec<String>>,
     ) -> Reach<'f> {
-        let owner = owners(facts, ordinary, binary_owner);
+        let (owner, incomplete) = owners(facts, ordinary, binary_owner);
         let anywhere = facts
             .mods
             .values()
@@ -115,12 +131,9 @@ impl<'f> Reach<'f> {
                 parts.entry(name.clone()).or_default().1.push(id.clone());
             }
         }
-        let mut unbound_binary_impls = Vec::new();
         for (at, imp) in facts.impls.iter().enumerate().filter(|(_, i)| i.run) {
             if let Some(name) = owner.get(&imp.module) {
                 parts.entry(name.clone()).or_default().2.push(at);
-            } else if imp.module.contains('\0') {
-                unbound_binary_impls.push(at);
             }
         }
         let selected = facts
@@ -167,7 +180,7 @@ impl<'f> Reach<'f> {
             anywhere,
             coerced_opaque: facts.coerce_opaque.clone(),
             parts,
-            unbound_binary_impls,
+            incomplete,
         };
         Reach::fold_instances(&mut reach);
         Reach::fold_coercions(&mut reach);

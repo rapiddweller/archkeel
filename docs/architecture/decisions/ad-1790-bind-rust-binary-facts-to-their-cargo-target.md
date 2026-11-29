@@ -14,10 +14,13 @@ the library facts from the binary and leaves the binary caller without facts (#2
 and its target file independently. The syntax collector already names each written target.
 
 **Limit.** Test units can add possible reach. They cannot prove a production body or impl pool.
-The driver binds the module of an impl even if it inherits all methods. A runnable impl with no
-matching binding keeps the pair if it can belong to the target file. Missing configurations still
-hold a pair.
+The driver binds the module of an impl even if it inherits all methods. An unbound compiler module
+makes the facts incomplete for its possible owners. The check retains pairs with an incomplete
+caller or target in any configuration. If the file does not identify a written module, the check
+retains the pairs in that binary target. A selected edge still needs an exact join.
 
 **Checked by.** A real same-name library and binary build checks that a compiler-selected method
 closes a cycle in the binary. The same scan without the facts stays UNKNOWN.
-`type_reach_model_tests.rs` checks a body that is missing in one configuration.
+`type_reach_model_tests.rs` checks a body that is missing in one configuration and an impl with no
+binding. A compiled macro adds a body that the syntax scan cannot place. The caller pair stays
+UNKNOWN and names the unbound compiler module.

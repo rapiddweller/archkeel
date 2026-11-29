@@ -40,6 +40,8 @@ pub enum Verdict {
 
 /// Why a pair stays.
 pub enum Cause {
+    /// One of the two modules has compiler facts that do not join to the syntax index.
+    Incomplete,
     /// A configuration has no facts for `a` (unbuilt, cfg-only, a build script).
     NoFacts,
     /// The facts do not prove a complete pool of code-running impls for `b`.
@@ -186,18 +188,11 @@ impl<'f> Reach<'f> {
         self.parts.len()
     }
 
-    fn may_share_binary_file(&self, bound: &ImplFacts, unbound: &ImplFacts) -> bool {
-        let roots = bound
-            .module
-            .split_once('\0')
-            .zip(unbound.module.split_once('\0'));
-        roots.is_some_and(|((bound, _), (unbound, _))| bound == unbound)
-            && !self
-                .facts
-                .binary_files
-                .get(&bound.module)
-                .zip(self.facts.binary_files.get(&unbound.module))
-                .is_some_and(|(a, b)| a.is_disjoint(b))
+    pub(crate) fn incompleteness(&self, (source, target): (&str, &str)) -> Option<&str> {
+        self.incomplete
+            .get(source)
+            .or_else(|| self.incomplete.get(target))
+            .map(String::as_str)
     }
 
     /// The verdict of one configuration for the pair `(a, b)`. `cache` keeps the reach of each module.
@@ -207,6 +202,9 @@ impl<'f> Reach<'f> {
         mode: &Mode,
         cache: &mut BTreeMap<String, Option<Names>>,
     ) -> Verdict {
+        if Reach::incompleteness(self, (a, b)).is_some() {
+            return Verdict::Kept(Cause::Incomplete);
+        }
         let Some(reach) = cache
             .entry(a.to_string())
             .or_insert_with(|| self.reach_of(a, mode))
@@ -231,16 +229,6 @@ impl<'f> Reach<'f> {
             .any(|i| i.adts.iter().any(|x| reach.contains(x)))
         {
             return Verdict::Kept(Cause::Reached);
-        }
-        // An unmatched impl of the same binary could belong to the target's file.
-        if pool.iter().any(|imp| {
-            imp.module.contains('\0')
-                && self
-                    .unbound_binary_impls
-                    .iter()
-                    .any(|at| self.may_share_binary_file(imp, &self.facts.impls[*at]))
-        }) {
-            return Verdict::Kept(Cause::NoImpl);
         }
         Verdict::Excluded
     }

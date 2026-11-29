@@ -63,12 +63,13 @@ pub(super) fn known() -> BTreeSet<String> {
 }
 
 pub(super) fn verdict(facts: &Facts, mode: &Mode) -> &'static str {
-    let reach = Reach::new(facts, &known(), |_, _, _| None);
+    let reach = Reach::new(facts, &known(), |_, _, _| Err(Vec::new()));
     match reach.decide(("native.k.a", "native.k.b"), mode, &mut BTreeMap::new()) {
         Verdict::Excluded => "excluded",
         Verdict::Kept(Cause::Reached) => "kept",
         Verdict::Kept(Cause::NoFacts) => "no facts",
         Verdict::Kept(Cause::NoImpl) => "no impl",
+        Verdict::Kept(Cause::Incomplete) => "incomplete",
         Verdict::Kept(Cause::NonAdtSelf) => "non-adt self",
     }
 }
@@ -92,8 +93,12 @@ fn a_binary_body_missing_in_one_configuration_keeps_its_pair() {
     ]);
     let source = "native.k.bin_k.a";
     let ordinary = known();
-    let bind = |root: &str, module: &str, file: &str| {
-        (root == "src/main.rs" && module == "k::a" && file == "src/a.rs").then(|| source.to_owned())
+    let bind = |root: &str, module: &str, file: Option<&str>| {
+        assert_eq!(
+            (root, module, file),
+            ("src/main.rs", "k::a", Some("src/a.rs"))
+        );
+        Ok(source.to_owned())
     };
     assert!(
         Filter::new(std::slice::from_ref(&covered), &ordinary, bind).excluded(source, "native.k.b")
@@ -116,15 +121,22 @@ fn a_bodyless_binary_impl_is_part_of_the_target_pool() {
         imp(visible, None, &["k::Spare"], &[]),
         imp(hidden, Some("k::Trait"), &["k::Value"], &[]),
     ];
-    let bind = |_: &str, path: &str, file: &str| {
-        (matches!(path, "k::b" | "k::b::hidden") && file == "src/b.rs").then(|| target.to_owned())
+    let bind = |_: &str, path: &str, file: Option<&str>| {
+        if matches!(path, "k::b" | "k::b::hidden") && file == Some("src/b.rs") {
+            Ok(target.to_owned())
+        } else {
+            Err(vec![target.to_owned()])
+        }
     };
     let ordinary = known();
     let kept = |facts: &Facts| {
         let reach = Reach::new(facts, &ordinary, bind);
         reach.decide(("native.k.a", target), &Mode::Cha, &mut BTreeMap::new())
     };
-    assert!(matches!(kept(&facts(&items)), Verdict::Kept(Cause::NoImpl)));
+    assert!(matches!(
+        kept(&facts(&items)),
+        Verdict::Kept(Cause::Incomplete)
+    ));
     items.push(binary_module(hidden, "src/b.rs"));
     assert!(matches!(
         kept(&facts(&items)),
@@ -380,9 +392,9 @@ fn the_filter_gives_the_same_answers_whatever_the_order_of_the_questions() {
         ("native.k.c", "native.k.b"),
         ("native.k.b", "native.k.a"),
     ];
-    let forward = Filter::new(&loaded, &known, |_, _, _| None);
+    let forward = Filter::new(&loaded, &known, |_, _, _| Err(Vec::new()));
     let answers: Vec<bool> = pairs.iter().map(|(a, b)| forward.excluded(a, b)).collect();
-    let backward = Filter::new(&loaded, &known, |_, _, _| None);
+    let backward = Filter::new(&loaded, &known, |_, _, _| Err(Vec::new()));
     let mut reversed: Vec<bool> = pairs
         .iter()
         .rev()
@@ -391,5 +403,7 @@ fn the_filter_gives_the_same_answers_whatever_the_order_of_the_questions() {
     reversed.reverse();
     assert_eq!(answers, reversed);
     assert_eq!(answers, [false, true, false]);
-    assert!(!Filter::new(&[], &known, |_, _, _| None).excluded("native.k.a", "native.k.b"));
+    assert!(
+        !Filter::new(&[], &known, |_, _, _| Err(Vec::new())).excluded("native.k.a", "native.k.b")
+    );
 }

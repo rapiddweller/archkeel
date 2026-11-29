@@ -110,16 +110,61 @@ impl Index<'_> {
             .collect()
     }
 
-    /// A compiler bin module needs one written target, the exact module path and the same body file.
-    pub(crate) fn binary_owner(&self, root: &str, path: &str, file: &str) -> Option<String> {
-        let target = (*self.binary_roots.get(root)?)?;
+    /// An exact join supplies an owner. A failed join supplies the written modules it can affect.
+    pub(crate) fn binary_owner(
+        &self,
+        root: &str,
+        path: &str,
+        file: Option<&str>,
+    ) -> Result<String, Vec<String>> {
+        let Some(target) = self.binary_roots.get(root).copied().flatten() else {
+            let targets: BTreeSet<_> = self
+                .workspace
+                .crates
+                .iter()
+                .flat_map(|krate| &krate.roots)
+                .filter(|target| target.binary && target.rel == root)
+                .map(|target| target.module.as_str())
+                .collect();
+            return Err(self
+                .frames
+                .values()
+                .filter(|frame| targets.contains(frame.module.target.as_str()))
+                .map(|frame| frame.module.module.clone())
+                .collect());
+        };
         let lexical = match path.split_once("::") {
             Some((_, suffix)) => format!("{target}.{}", suffix.replace("::", ".")),
             None => target.to_owned(),
         };
-        let owner = self.lexical.get(&lexical)?;
-        let module = self.frames.get(owner)?.module;
-        (module.target == target && module.rel == file).then(|| (*owner).to_owned())
+        let written = self
+            .lexical
+            .get(&lexical)
+            .and_then(|owner| self.frames.get(owner))
+            .filter(|frame| frame.module.target == target);
+        if let Some(frame) = written.filter(|frame| file == Some(frame.module.rel.as_str())) {
+            return Ok(frame.module.module.clone());
+        }
+        let members = self
+            .frames
+            .values()
+            .filter(|frame| frame.module.target == target);
+        let mut affected: Vec<_> = members
+            .clone()
+            .filter(|frame| file == Some(frame.module.rel.as_str()))
+            .map(|frame| frame.module.module.clone())
+            .collect();
+        if affected.is_empty() {
+            return Err(members.map(|frame| frame.module.module.clone()).collect());
+        }
+        // Expansion may put the compiler span in a different file than the written module.
+        let mut prefixes = std::iter::successors(Some(lexical.as_str()), |name| {
+            name.rsplit_once('.').map(|(parent, _)| parent)
+        });
+        if let Some(owner) = prefixes.find_map(|name| self.lexical.get(name)) {
+            affected.push((*owner).to_owned());
+        }
+        Err(affected)
     }
 }
 
