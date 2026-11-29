@@ -184,7 +184,8 @@
         "native.archkeel_facts:SymbolFact",
         "native.archkeel_facts:native_provenance"
       ],
-      "decided_by": "architect"
+      "decided_by": "architect",
+      "requires": []
     },
     {
       "id": "COMP-NATIVE-SNAPSHOT",
@@ -222,7 +223,8 @@
         "native.archkeel_snapshot:RootCheck",
         "native.archkeel_snapshot:Snapshot"
       ],
-      "decided_by": "architect"
+      "decided_by": "architect",
+      "requires": []
     },
     {
       "id": "COMP-NATIVE-WIRE",
@@ -419,7 +421,8 @@
         "native.archkeel_contract:premise_word",
         "native.archkeel_contract:uml_target_id"
       ],
-      "decided_by": "architect"
+      "decided_by": "architect",
+      "requires": []
     },
     {
       "id": "COMP-NATIVE-MODEL",
@@ -761,7 +764,7 @@
       ],
       "forbidden_responsibilities": [
         "Reading a rule of the contract and proving a scope.",
-        "Admitting a binding, route, signature or type candidate as a proven fact: only model-admit does that (AD-1720)."
+        "Admitting a binding, route, signature or type candidate as proven for a use without positive evidence (AD-1720)."
       ],
       "provenance": [
         "docs/architecture/decisions/ad-588-the-self-contract-states-layers-parts-and-crossings.md",
@@ -1186,16 +1189,6 @@
           "through": [
             "native.archkeel_model.model"
           ]
-        },
-        {
-          "component": "model-admit",
-          "rationale": "Use a symbol of the reply only after model-admit proves it for this use (AD-1720).",
-          "through": [
-            "native.archkeel_model.admit:admit_scalar",
-            "native.archkeel_model.admit:Admission",
-            "native.archkeel_model.admit:CertifiedScalar",
-            "native.archkeel_model.admit:Blocker"
-          ]
         }
       ],
       "public": [
@@ -1236,58 +1229,6 @@
         "native.archkeel_model.published:receipt",
         "native.archkeel_model.published:stated_users",
         "native.archkeel_model.published:unused"
-      ],
-      "decided_by": "architect"
-    },
-    {
-      "id": "COMP-NATIVE-MODEL-ADMIT",
-      "label": "model-admit",
-      "role": "component",
-      "layer": "model",
-      "packages": [
-        "native.archkeel_model.admit"
-      ],
-      "responsibilities": [
-        "Admit one fact of the reply for one use only through a closed, positive proof form. An operation that no proof form bounds keeps a wide effect. A failed proof gives a typed blocker with its site, cause and remedy (AD-1720).",
-        "Apply each positive proof form to the observations of any collector, and return a certificate for one use or a blocker (AD-1720)."
-      ],
-      "forbidden_responsibilities": [
-        "Writing a violation, making a PASS, reading a rule of the contract, and admitting a fact because no hazard was found."
-      ],
-      "provenance": [
-        "docs/architecture/decisions/ad-1720-the-self-contract-states-the-evidence-first-target.md"
-      ],
-      "requires": [
-        {
-          "component": "facts",
-          "rationale": "Read the candidates, bindings, routes and blockers that the reply states.",
-          "through": [
-            "native.archkeel_facts.data",
-            "native.archkeel_facts.envelope"
-          ]
-        },
-        {
-          "component": "model-terms",
-          "rationale": "Name the cause of a blocker.",
-          "through": [
-            "native.archkeel_model.causes"
-          ]
-        },
-        {
-          "component": "model-graph",
-          "rationale": "Read the import routes and the effects that remain after the declarations apply.",
-          "through": [
-            "native.archkeel_model.boundary_facts",
-            "native.archkeel_model.door_reach",
-            "native.archkeel_model.graph"
-          ]
-        }
-      ],
-      "public": [
-        "native.archkeel_model.admit:admit_scalar",
-        "native.archkeel_model.admit:Admission",
-        "native.archkeel_model.admit:CertifiedScalar",
-        "native.archkeel_model.admit:Blocker"
       ],
       "decided_by": "architect"
     },
@@ -2071,7 +2012,8 @@
         "native.archkeel_report.head:RuleVerdict",
         "native.archkeel_report.head:Status"
       ],
-      "decided_by": "architect"
+      "decided_by": "architect",
+      "requires": []
     },
     {
       "id": "COMP-NATIVE-REPORT-CHECK",
@@ -3449,7 +3391,8 @@
       "public": [
         "native.archkeel_build_support:emit"
       ],
-      "decided_by": "architect"
+      "decided_by": "architect",
+      "requires": []
     },
     {
       "id": "COMP-NATIVE-PYTEXT",
@@ -3472,7 +3415,8 @@
         "native.archkeel_pytext:rstrip",
         "native.archkeel_pytext:splitlines"
       ],
-      "decided_by": "architect"
+      "decided_by": "architect",
+      "requires": []
     },
     {
       "id": "COMP-NATIVE-DART-GRAMMAR",
@@ -3494,7 +3438,8 @@
       "public": [
         "native.archkeel_dart_grammar:LANGUAGE"
       ],
-      "decided_by": "architect"
+      "decided_by": "architect",
+      "requires": []
     },
     {
       "id": "COMP-NATIVE-DART-TEXT",
@@ -4144,7 +4089,8 @@
         "native.archkeel_typescript_collector.source_input:skipped_directory",
         "native.archkeel_typescript_collector.source_input:split_file"
       ],
-      "decided_by": "architect"
+      "decided_by": "architect",
+      "requires": []
     },
     {
       "id": "COMP-NATIVE-TS-TREE",
@@ -5415,7 +5361,8 @@
         "native.archkeel_rust_collector.std_macros:has",
         "native.archkeel_rust_collector.tokens:NAME_FROM_CALL"
       ],
-      "decided_by": "architect"
+      "decided_by": "architect",
+      "requires": []
     },
     {
       "id": "COMP-NATIVE-RS-WORKSPACE",
@@ -6140,7 +6087,8 @@
         "native.archkeel_python_collector.source:decode",
         "native.archkeel_python_collector.source:newlines"
       ],
-      "decided_by": "architect"
+      "decided_by": "architect",
+      "requires": []
     },
     {
       "id": "COMP-NATIVE-PY-PARSE",
