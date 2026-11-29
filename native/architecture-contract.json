@@ -6235,7 +6235,6 @@
       "public": [
         "native.archkeel_python_collector.inputs:PYPROJECT",
         "native.archkeel_python_collector.inputs:inputs",
-        "native.archkeel_python_collector.inputs:with_listings",
         "native.archkeel_python_collector.requirement:Prepared",
         "native.archkeel_python_collector.requirement:Script",
         "native.archkeel_python_collector.requirement:ScriptTable",

@@ -2,37 +2,13 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! A `sys.path.append` of a directory of the snapshot that adds no name the scan imports (AD-538).
-//!
-//! A write to `sys.path` is an `import_system_change` gap of the whole run (AD-450). One write is
-//! no gap: `sys.path.append(str(Path(__file__).resolve().parents[k]))`, an expression statement
-//! of the module body, when the directory `P` that it names lies in the snapshot and holds no
-//! module-like entry named like a first segment that the scan imports. An entry that is not
-//! imported cannot change what an import finds. Every other form keeps the gap.
-//!
-//! The refusals, each proven by a plant (the deleted `tests/python_syspath_trees.py`):
-//!
-//! - R1 `append` only: `insert` at any index puts `P` before the standard library and the project.
-//! - R2 the conflict set holds the first segment of each import target, of the scan namespace and
-//!   of each literal import call, also when no absolute import names it (a relative import
-//!   through a namespace portion).
-//! - R3 the entry of the namespace is exempt only when `P/n` is itself a scan root, the namespace
-//!   is `n`, `P/n/__init__.py` exists and no other entry of `P` is named `n`.
-//! - R4 a module-like entry is any directory or link, and each file `n.py`, `n.pyc`, `n.pyw`,
-//!   `n.so`, `n.pyd`, `n.<tag>.so`, `n.<tag>.pyd`, compared without case. A listing that has a
-//!   problem or a hidden entry refuses.
-//! - R5 the expression, the binders of `sys`, `pathlib`, `Path`, `str` and `__file__`, a file path
-//!   without a link and a directory inside the snapshot.
+//! Recognize the written `sys.path.append` form whose whole statement is an import-system window.
 
 use ruff_python_ast::visitor::{self, Visitor};
 use ruff_python_ast::{Expr, ExprCall, ModModule, Number, Stmt};
 
 use super::binders::Binders;
 use crate::module::plain_name;
-
-/// The kind of a site that is a candidate: the write form that the module body proves. It never
-/// reaches a gap: `settle` drops it or turns it into `import_system_change`.
-pub(super) const PATH_WRITE: &str = "path_write";
 
 /// The directory that `sys.path.append` of a statement names, as the number of path components to
 /// strip from the module file: `Path(__file__).resolve().parents[k]` is `k + 1`, `.parent` is 1.

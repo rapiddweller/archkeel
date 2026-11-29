@@ -61,7 +61,6 @@ mod namespace;
 mod outside;
 mod package_body;
 mod parse_files;
-mod pathscope;
 pub(crate) mod routes;
 mod stable;
 mod standard;
@@ -87,7 +86,6 @@ pub(crate) struct Survey {
     pub opaque_surface: HashSet<String>,
     /// Why a module is opaque (`routes`).
     pub surface: routes::SurfaceCauses,
-    pub listings: Vec<pathscope::Listing>,
     pub sole_binders: HashSet<String>,
     pub sources: lazy_cover::Sources,
     /// The ids of each `from pkg import name` where `pkg` binds `name` or can give it (AD-450):
@@ -170,8 +168,6 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
     let calls = imports::literal_records(modules, &binders, namespace, &mut evidence, &literals);
     imports.extend(calls);
     imports.sort_by(|a, b| a.id.as_str().cmp(b.id.as_str()));
-    let scan = pathscope::Scan::new(modules, &imports, roots, namespace);
-    let (hazards, listings) = pathscope::settle(hazards, &scan, &mut snapshot);
     let stdlib: HashSet<&str> = interpreter
         .stdlib_module_names
         .iter()
@@ -342,7 +338,6 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
         evidence: evidence.into_values().collect(),
         opaque_surface,
         surface: routes::SurfaceCauses::of(unread_all, outside, escapes),
-        listings,
         sole_binders,
         sources,
         ambiguous,

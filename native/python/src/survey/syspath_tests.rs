@@ -2,9 +2,7 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-// Consumer: a write to `sys.path` is a gap of the whole run unless it provably adds no name that
-// the scan imports (AD-538). The control is the form of K-python-realworld; each other form keeps
-// the gap.
+// A write to `sys.path` keeps a gap even when the scan-time directory listing is clean.
 
 use crate::survey::targets::tests::{reasons, surveyed_in};
 
@@ -27,13 +25,12 @@ fn gap(writer: &str, extra: &[(&str, &str)]) -> bool {
 }
 
 #[test]
-fn the_form_of_k_adds_no_imported_name_and_is_no_gap() {
-    assert!(!gap(K, &[]));
-    // A parent that is the same directory, counted with `.parent`.
+fn the_form_of_k_keeps_the_gap() {
+    assert!(gap(K, &[]));
     let parent = K.replace("parents[3]", "parent.parent.parent.parent");
-    assert!(!gap(&parent, &[]));
+    assert!(gap(&parent, &[]));
     let named = "from pathlib import Path\nimport sys\n\nsys.path.append(str(Path(__file__).resolve().parents[3]))\n";
-    assert!(!gap(named, &[]));
+    assert!(gap(named, &[]));
 }
 
 #[test]
@@ -85,8 +82,7 @@ fn a_name_that_the_scan_imports_and_the_directory_holds_keeps_the_gap() {
     ] {
         assert!(gap(K, &[importer, entry]), "{entry:?}");
     }
-    // A name that nothing imports is harmless.
-    assert!(!gap(
+    assert!(gap(
         K,
         &[
             ("app/db/use.py", "import colorsys\n"),
@@ -108,7 +104,7 @@ fn a_literal_import_call_and_a_function_import_count() {
 }
 
 #[test]
-fn the_namespace_entry_is_exempt_only_as_the_scan_root_itself() {
+fn namespace_entries_keep_the_gap() {
     // CE3: `app.py` beside the package `app/`.
     assert!(gap(K, &[("app.py", "")]));
     // Another module-like entry of the same name beside the package.

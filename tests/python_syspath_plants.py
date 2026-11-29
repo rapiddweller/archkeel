@@ -5,8 +5,8 @@
 
 Each plant is the tree of the project of `test_cli_native_python_imports` (scan root `app`,
 namespace `app`) with extra files, and the source of `app/client.py`, which writes to `sys.path`.
-The control is the form of K-python-realworld: `append` of the repository root. Every other plant
-keeps the gap `import_system_change`. `source_note` says what Python does (observed with Python
+The control is the form of K-python-realworld: `append` of the repository root. Every plant
+keeps the gap `import_system_change`. `note` says what Python does (observed with Python
 3.12 by the proof review; `python3` truth runs are in the review directory of the owner).
 """
 

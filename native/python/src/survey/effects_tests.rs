@@ -13,7 +13,7 @@ use archkeel_facts::Record;
 use super::{of, AMBIGUOUS, BEYOND_TOP, NOT_FOUND, STAR};
 use crate::survey::targets::tests::{reason, surveyed};
 use crate::survey::Survey;
-use crate::survey::{hazards, layout, syspath, targets};
+use crate::survey::{hazards, layout, targets};
 
 const CLIENT: &str = "app.client";
 
@@ -33,7 +33,6 @@ fn each_kind_of_site_states_its_effect_and_an_unnamed_kind_states_none() {
         (BEYOND_TOP, Some(GapEffect::EveryModule)),
         (NOT_FOUND, Some(GapEffect::EveryModule)),
         (hazards::LITERAL, None),
-        (syspath::PATH_WRITE, None),
         (layout::OUTSIDE_LAYOUT, None),
         (layout::DUPLICATE, None),
         ("a_new_kind", None),

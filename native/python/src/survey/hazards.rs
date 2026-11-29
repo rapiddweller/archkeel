@@ -90,11 +90,9 @@ pub(super) fn sites(
         strings: annotation::Strings::of(tree),
     };
     for stmt in &tree.body {
-        // AD-538: an expression statement of the module body that appends a directory of the
-        // snapshot to `sys.path` is a candidate; the survey settles it with the whole scan.
         match syspath::levels(stmt, tree, binders) {
-            Some(count) => {
-                let site = Site::plain(syspath::PATH_WRITE, &count.to_string(), stmt.range());
+            Some(_) => {
+                let site = Site::plain(IMPORT_SYSTEM, "sys.path", stmt.range());
                 walk.found.push(site);
             }
             None => walk.visit_stmt(stmt),
