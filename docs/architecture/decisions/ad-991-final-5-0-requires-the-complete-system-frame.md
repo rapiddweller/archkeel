@@ -18,6 +18,26 @@ They show UNKNOWN and do not require every rule to pass.
 The fixture smoke test does not prove the system verdict.
 The exit code and badge do not prove the complete set of rule decisions.
 
+## Amendment 2026-11-29: two frames, doors and windows (owner decision D3)
+
+This amendment states the release condition. It replaces "each rule must have a PASS decision" for the
+final 5.0.0 tag once the gate in plan step M5.2 enforces it. Until that gate lands, the text above stands.
+
+ArchKeel 5.0 releases when, on the pinned frames **ArchKeel self** and **DATAMIMIC CE**, run with the
+candidate Linux wheel:
+
+1. 0 FAIL and 0 refusal.
+2. Every rule decides its doors (written imports, published names, written types and constructs), as
+   AD-1720 defines them.
+3. Every window has an approved contract entry, shown as PASS under assumption with its premise id, or a
+   code change removed it. The built-in rule `WINDOWS-ACCEPTED` is PASS in both frames.
+4. Every premise has a valid approval: a code owner other than its author approved the change that added or
+   widened it, and the approval is bound to the claim contents and inputs.
+5. No new window compared with the trusted base: a fixed window does not pay for a new one.
+6. The wheel hash, commit, contract digest and rule rows match the published artifact.
+
+DATAMIMIC EE is not a release frame for 5.0.
+
 ## Limits
 
 GitHub runs the workflow from the tagged commit. A tag at an older commit can use the old
