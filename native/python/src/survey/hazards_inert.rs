@@ -103,36 +103,23 @@ pub(super) fn code_types(
 pub(super) fn modules(
     bound: &HashMap<String, Vec<String>>,
     unique: &HashSet<String>,
-    tree: &ModModule,
 ) -> HashMap<String, String> {
-    let mut modules: HashMap<String, String> = bound
+    bound
         .iter()
         .filter_map(|(name, origins)| match origins.as_slice() {
             [origin]
                 if unique.contains(name)
-                    && (matches!(
-                        origin.as_str(),
-                        "pickle" | "dill" | "importlib.metadata" | "importlib.abc"
-                    ) || crate::survey::hazards_names::hazard(origin).is_some()
-                        && origin
-                            .rsplit_once('.')
-                            .is_some_and(|(module, attr)| attribute(module, attr))) =>
+                    && (matches!(origin.as_str(), "pickle" | "dill")
+                        || crate::survey::hazards_names::hazard(origin).is_some()
+                            && origin
+                                .rsplit_once('.')
+                                .is_some_and(|(module, attr)| attribute(module, attr))) =>
             {
                 Some((name.clone(), origin.clone()))
             }
             _ => None,
         })
-        .collect();
-    if unique.contains("importlib")
-        && tree.body.iter().any(|stmt| {
-            matches!(stmt, Stmt::Import(node)
-            if node.names.iter().any(|alias| alias.name.as_str() == "importlib.metadata"
-                && alias.asname.is_none()))
-        })
-    {
-        modules.insert("importlib".to_owned(), "importlib".to_owned());
-    }
-    modules
+        .collect()
 }
 
 pub(super) fn read(modules: &HashMap<String, String>, name: &str, attrs: &[&str]) -> bool {
@@ -141,7 +128,6 @@ pub(super) fn read(modules: &HashMap<String, String>, name: &str, attrs: &[&str]
         [] => module
             .rsplit_once('.')
             .is_some_and(|(parent, attr)| attribute(parent, attr)),
-        ["metadata", attr] if module == "importlib" => attribute("importlib.metadata", attr),
         _ => false,
     })
 }
@@ -152,11 +138,7 @@ fn attribute(module: &str, attr: &str) -> bool {
         (
             "pickle",
             "UnpicklingError" | "PickleError" | "HIGHEST_PROTOCOL"
-        ) | (
-            "importlib.metadata",
-            "PackageNotFoundError" | "version" | "distribution" | "distributions"
-        ) | ("importlib.abc", "Traversable")
-            | ("dill", "settings")
+        ) | ("dill", "settings")
     )
 }
 
