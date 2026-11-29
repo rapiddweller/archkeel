@@ -35,6 +35,11 @@ pub fn matches<'a>(
         if !selected(model, rule, site) {
             continue;
         }
+        // The survey states an `Any` only under a `typing` that nothing replaces; a site without a
+        // declared reach that changes nothing leaves that open, so it is no found use (AD-1640).
+        if site.construct == "any_annotation" && !model.graph().trojan_horses().change_nothing() {
+            continue;
+        }
         if let Some(known) = matching(rule, site) {
             found.push(ConstructMatch { site, known });
         }
@@ -96,7 +101,11 @@ pub(crate) fn receipt<'a>(
         ) {
             let conditional = match name.as_str() {
                 "placeholder_body" => inventory.placeholder_under_premise,
-                "any_annotation" => inventory.any_annotation_under_premise,
+                // AD-1640: the survey takes each trojan horse site as bounded; the contract must do it.
+                "any_annotation" => {
+                    inventory.any_annotation_under_premise
+                        && model.graph().trojan_horses().change_nothing()
+                }
                 _ => false,
             };
             if !conditional {

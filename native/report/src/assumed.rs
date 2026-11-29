@@ -121,7 +121,12 @@ impl Premises {
             }
         }
         // Each kind word comes from `PremiseKind::kind_word` in `of`, so it reads back.
-        let assuming = words(Vec::len(&trojan_horse_reach), pairs.into_iter()).unwrap_or_default();
+        // A user-code site is no declared reach: its premise has its own words.
+        let reaches = trojan_horse_reach
+            .iter()
+            .filter(|row| !row.user_code)
+            .count();
+        let assuming = words(reaches, pairs.into_iter()).unwrap_or_default();
         Premises {
             assumed,
             notes,
@@ -179,6 +184,9 @@ pub(crate) struct TrojanHorseRow {
     covered_count: usize,
     /// The declared module prefixes whose names the trojan horse may change.
     changes: Vec<String>,
+    /// The site runs user input under the premise `user_code_outside_product` (#2239).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    user_code: bool,
 }
 
 /// True for a count of zero, which the frame leaves out.
@@ -230,6 +238,7 @@ fn row(trojan_horse: &Applied) -> TrojanHorseRow {
         covered: trojan_horse.covered.clone(),
         covered_count: trojan_horse.covered.len(),
         changes: trojan_horse.changes.clone(),
+        user_code: trojan_horse.user_code,
     }
 }
 
