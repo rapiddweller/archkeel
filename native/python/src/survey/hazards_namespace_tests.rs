@@ -5,7 +5,7 @@
 //! The class of the names that an `eval` or `exec` call hands on (#2239). One call in one module.
 
 use archkeel_facts::vocab::SiteNamespace;
-use archkeel_facts::GapFact;
+use archkeel_facts::{FactData, GapFact};
 
 use crate::survey::targets::tests::surveyed;
 
@@ -111,4 +111,36 @@ fn compile_and_other_sites_state_no_class() {
         None
     );
     assert_eq!(one("import pickle\n"), None);
+}
+
+/// The qualified names of the symbol records of `app.calc` (AD-1670).
+fn recorded(source: &str) -> Vec<String> {
+    let files = [("src/app/__init__.py", ""), ("src/app/calc.py", source)];
+    surveyed(&files)
+        .symbols
+        .iter()
+        .filter_map(|record| record.data.fields().qualified_name.map(str::to_owned))
+        .collect()
+}
+
+#[test]
+fn a_module_with_a_site_that_cannot_write_its_names_keeps_its_records() {
+    for source in [
+        "import pickle\ndef f() -> int:\n    return len(pickle.dumps(1))\n",
+        "def f(text) -> int:\n    return eval(text, {})\n",
+        "def f(text) -> int:\n    return eval(text)\n",
+    ] {
+        assert_eq!(recorded(source), ["app.calc.f"], "{source}");
+    }
+}
+
+#[test]
+fn a_module_with_an_eval_that_can_write_its_names_has_no_records() {
+    for source in [
+        "def f(text) -> int:\n    return eval(text, globals())\n",
+        "def f(text, mapping) -> int:\n    return eval(text, mapping)\n",
+        "def f(text) -> int:\n    return exec(text, vars())\n",
+    ] {
+        assert_eq!(recorded(source), Vec::<String>::new(), "{source}");
+    }
 }

@@ -207,6 +207,7 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
     let escapes = uses::settled_sites(modules, &imports, &mut sources);
     opaque_surface.extend(escapes.keys().cloned());
     let viewed = lazy_cover::viewed(&imports, &sources);
+    let blocked = hazards::blocked_modules(&hazards);
     let symbols = declarations(
         (modules, &binders),
         (&viewed, &imports),
@@ -217,16 +218,13 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
             hazards.is_empty() && read && scope.selected.len() == modules.len(),
         ),
         &mut evidence,
-        |index, module| {
-            !hazards.iter().any(|(site, _)| *site == index)
-                && !opaque_surface.contains(&module.name)
-        },
+        |index, module| !blocked.contains(&index) && !opaque_surface.contains(&module.name),
     );
     let withheld: HashSet<&str> = modules
         .iter()
         .enumerate()
         .filter(|(index, module)| {
-            hazards.iter().any(|(site, _)| site == index) || opaque_surface.contains(&module.name)
+            blocked.contains(index) || opaque_surface.contains(&module.name)
         })
         .map(|(_, module)| module.name.as_str())
         .collect();

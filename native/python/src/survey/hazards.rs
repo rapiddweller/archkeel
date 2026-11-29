@@ -32,6 +32,7 @@ use bind::imported;
 pub(super) use bind::{bindings, exposed};
 pub(super) use comprehension::trojans as comprehension_trojans;
 pub(super) use inert::{cleared, BUILTINS};
+pub(super) use namespace::blocked_modules;
 pub(super) use reexport::{table, Reexports};
 pub(super) use reflect::proved;
 pub(super) use trojan_horse::Site;

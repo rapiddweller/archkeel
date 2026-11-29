@@ -95,6 +95,30 @@ fn is_sys_modules(expression: &Expr) -> bool {
             && matches!(&*node.value, Expr::Name(base) if base.id.as_str() == "sys"))
 }
 
+/// The modules that get no symbol records because of a site (AD-1670). A module whose sites all
+/// read or load keeps its records; the model holds each rule while a site is undeclared, and
+/// narrows it to "PASS under" the declared reach. Two kinds of site stay a block: a change of the
+/// import system, and an `eval` or `exec` that can write the names of the product (a `shared` or
+/// `unknown` mapping, or a call that the scan did not classify).
+pub(in crate::survey) fn blocked_modules(hazards: &[(usize, Site)]) -> std::collections::HashSet<usize> {
+    let writes = |site: &Site| {
+        let code = matches!(
+            site.trojan_horse,
+            Some(TrojanHorseForm::Eval | TrojanHorseForm::Exec)
+        );
+        let own = matches!(
+            site.namespace,
+            Some(SiteNamespace::Fresh | SiteNamespace::Default)
+        );
+        site.kind != super::DYNAMIC || (code && !own)
+    };
+    hazards
+        .iter()
+        .filter(|(_, site)| writes(site))
+        .map(|(index, _)| *index)
+        .collect()
+}
+
 #[cfg(test)]
 #[path = "hazards_namespace_tests.rs"]
 mod tests;

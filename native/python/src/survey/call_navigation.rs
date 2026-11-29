@@ -270,7 +270,7 @@ mod tests {
         let tree = Tree::new(&[
             ("src/pkg/__init__.py", ""),
             ("src/pkg/api.py", "class Output: pass\ndef parse(): pass\n"),
-            ("src/pkg/client.py", "from .api import Output as Result\nfrom .api import parse\ndef helper(): pass\ndef run():\n    helper(); Result()\n    parse(); parse()\neval(payload)\n"),
+            ("src/pkg/client.py", "from .api import Output as Result\nfrom .api import parse\ndef helper(): pass\ndef run():\n    helper(); Result()\n    parse(); parse()\neval(payload, globals())\n"),
             ("src/pkg/clean.py", "def target(): pass\ndef caller(): return target()\n"),
             ("src/pkg/shadow.py", "from .api import parse\ndef f(parse):\n    parse()\n"),
             ("src/pkg/other.py", "from .api import Output as Result\nResult = fake\nResult()\n"),
