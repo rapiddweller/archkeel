@@ -251,7 +251,7 @@ GLOBALS: dict[str, Plant] = {
         tree("def f(fn):\n    return getattr(fn, '__globals__', {}).get('__file__')\n"),
         "PASS",
         "UNKNOWN",
-        "PASS",
+        "UNKNOWN",
         "-",
     ),
     "globals-in-a-local-passed-to-a-lookup": Plant(
@@ -261,7 +261,7 @@ GLOBALS: dict[str, Plant] = {
         ),
         "PASS",
         "UNKNOWN",
-        "PASS",
+        "UNKNOWN",
         "-",
     ),
     "globals-passed-to-an-external-call": Plant(
@@ -272,7 +272,7 @@ GLOBALS: dict[str, Plant] = {
         ),
         "PASS",
         "UNKNOWN",
-        "PASS",
+        "UNKNOWN",
         "-",
     ),
     "globals-given-to-eval": Plant(

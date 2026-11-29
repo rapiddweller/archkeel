@@ -9,7 +9,7 @@ use super::*;
 
 /// The sites of a tree with no name that another module re-exports.
 fn sites_of(tree: &ModModule, proof: Proof, binders: &Binders) -> Vec<Site> {
-    sites(tree, proof, binders, &HashSet::new(), &Reexports::new())
+    sites(tree, proof, binders, &Reexports::new())
 }
 
 fn kinds(source: &str) -> Vec<&'static str> {
@@ -29,7 +29,19 @@ fn has(source: &str, kind: &str) -> bool {
 }
 
 #[test]
-fn only_stable_direct_inert_attribute_loads_lose_their_extra_gap() {
+fn local_variable_annotations_are_not_evaluated_but_values_are() {
+    assert!(!has("def f():\n    x: eval('code') = 1\n", DYNAMIC));
+    assert!(has("def f():\n    x: int = eval('code')\n", DYNAMIC));
+    assert!(has("def f(x):\n    x[eval('code')]: int = 1\n", DYNAMIC));
+    assert!(has("x: eval('code') = 1\n", DYNAMIC));
+    assert!(has(
+        "def f():\n    class C:\n        x: eval('code') = 1\n",
+        DYNAMIC
+    ));
+}
+
+#[test]
+fn runtime_attribute_loads_keep_their_extra_gap() {
     for (source, import) in [
         (
             "import pickle\nraise pickle.UnpicklingError('bad')\n",
@@ -47,7 +59,7 @@ fn only_stable_direct_inert_attribute_loads_lose_their_extra_gap() {
         assert!(found.iter().any(|site| site.detail == import), "{source}");
         assert_eq!(
             found.iter().filter(|site| site.kind == DYNAMIC).count(),
-            1,
+            2,
             "{source}"
         );
     }
@@ -129,7 +141,7 @@ fn the_survey_keeps_the_pickle_import_gap_after_the_exception_read() {
     assert!(reasons
         .iter()
         .any(|reason| reason == "dynamic_import: pickle"));
-    assert!(!reasons
+    assert!(reasons
         .iter()
         .any(|reason| reason == "dynamic_import: pickle.UnpicklingError"));
 }

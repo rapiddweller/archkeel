@@ -236,10 +236,6 @@ FULL |= ANNOTATED
 CONTROLS = {
     "literal-name": "def f():\n    return 1\n\nNAME = getattr(f, '__name__')\n",
     "local-literal": "def f():\n    n = '__name__'\n    return getattr(f, n)\n",
-    "local-annotation": (
-        "import types\n\ndef f(x):\n    code: types.CodeType = x\n"
-        "    return isinstance(x, types.CodeType)\n"
-    ),
 }
 SITES = {"builtins": "import builtins\n\ndef read(n):\n    return getattr(builtins, n)\n"}
 
@@ -309,6 +305,21 @@ def test_a_receiver_or_name_that_the_scan_proves_clears(
     frame = _verdict(root, release_core, monkeypatch)["frame"]
 
     assert frame["rules"]["NO-LIB"][1] == "PASS", frame
+
+
+def test_isinstance_after_a_local_annotation_keeps_the_runtime_read(
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    source = (
+        "import types\n\ndef f(x):\n    code: types.CodeType = x\n"
+        "    return isinstance(x, types.CodeType)\n"
+    )
+    root = _root(tmp_path, source)
+    assert not _loads_lib(root)
+    frame = _verdict(root, release_core, monkeypatch)["frame"]
+    assert frame["rules"]["NO-LIB"][1] == "UNKNOWN", frame
+    sites = [frame["locations"][e] for gap in frame["collection_gaps"] for e in gap["evidence"]]
+    assert {"path": "src/app/consumer.py", "line": 5} in sites
 
 
 def test_a_declared_trojan_horse_site_passes_under_its_declaration(

@@ -136,27 +136,6 @@ pub(super) fn trojan_horses() -> impl Iterator<Item = &'static str> {
     TROJAN_HORSES.split_whitespace()
 }
 
-/// The standard library calls that import the module that an argument names, with the parameters
-/// that carry the name. `unittest.main()` reads its names from the command line, which is outside
-/// the scan, and `xml.sax.make_parser()` uses its default parsers.
-const NAMED_BY_ARGUMENT: [(&str, &[&str]); 4] = [
-    ("unittest.main", &["module", "defaultTest", "argv"]),
-    ("unittest.TestProgram", &["module", "defaultTest", "argv"]),
-    (
-        "unittest.main.TestProgram",
-        &["module", "defaultTest", "argv"],
-    ),
-    ("xml.sax.make_parser", &["parser_list"]),
-];
-
-/// The keywords that carry a module name when `qualified` is a call that imports a module only if
-/// an argument names it. `None` for each other name.
-pub(super) fn named_by_argument(qualified: &str) -> Option<&'static [&'static str]> {
-    NAMED_BY_ARGUMENT
-        .iter()
-        .find_map(|(name, keywords)| (*name == qualified).then_some(*keywords))
-}
-
 /// The state of the import system: a reference is an import-system change.
 pub(super) const STATE: [&str; 6] = [
     "site",

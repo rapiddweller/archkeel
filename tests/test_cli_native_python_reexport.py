@@ -37,9 +37,6 @@ MOVED = {
     "constant-of-the-package-is-no-escape",
     "tuple-of-the-package-is-no-escape",
     "name-of-an-external-origin-is-no-escape",
-    "globals-read-with-a-literal-key",
-    "globals-in-a-local-passed-to-a-lookup",
-    "globals-passed-to-an-external-call",
     "parameter-named-like-a-door-module",
     "literal-getattr-of-a-module-attribute",
     "setattr-on-a-copied-local",
@@ -98,6 +95,22 @@ def test_the_core_row_is_the_pinned_row(release_core: Path, tmp_path: Path, name
     assert rows(result)["FORBID"] == plant.after, result["frame"].get("explained")
     gaps = [gap["reason"] for gap in result["frame"].get("collection_gaps", [])]
     assert bool(gaps) == (plant.after == "UNKNOWN"), gaps
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "globals-read-with-a-literal-key",
+        "globals-in-a-local-passed-to-a-lookup",
+        "globals-passed-to-an-external-call",
+    ],
+)
+def test_globals_read_keeps_its_site(release_core: Path, tmp_path: Path, name: str) -> None:
+    result = verdict(release_core, write(tmp_path, PLANTS[name]))
+    assert any(
+        gap["reason"] == "dynamic_import: __globals__" and gap["evidence"]
+        for gap in result["frame"]["collection_gaps"]
+    )
 
 
 @pytest.mark.parametrize("name", sorted(PLANTS))

@@ -33,9 +33,9 @@ mod excluded;
 mod external_loader;
 mod failures;
 mod globals_locals;
-mod globals_project;
-mod globals_read;
-mod globals_uses;
+#[cfg(test)]
+#[path = "globals_read_tests.rs"]
+mod globals_read_tests;
 mod guard;
 mod hazards;
 mod hazards_names;
@@ -151,27 +151,8 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
     let lazy = lazy::find(modules, &binders, namespace);
     let replaced = module_uses::replaces_literal_loader(modules, &binders);
     let local_literals = parsed.gaps.is_empty() && found.is_empty() && writes.importlib_unchanged();
-    let (literals, mut hazards) =
+    let (literals, hazards) =
         hazards_split::split(modules, &binders, (Some(&lazy), replaced), local_literals);
-    let candidates = hazards.iter().map(|(index, site)| {
-        (site.kind == hazards::DYNAMIC && site.detail == "code").then_some((*index, site.range))
-    });
-    let class_inputs = modules.iter().zip(&binders).map(|(module, binders)| {
-        let exports = !Module::is_init(module) && Binders::count(binders, "__getattr__") == Some(0);
-        (
-            String::as_str(&module.name),
-            &module.tree,
-            Binders::unique(binders),
-            exports,
-        )
-    });
-    let stable = |name: &str| !class_writes::may_write(&writes, name);
-    if parsed.gaps.is_empty()
-        && found.is_empty()
-        && hazards::reflect::only_class_data_reads(candidates, class_inputs, &outside, stable)
-    {
-        hazards.clear();
-    }
     let names = modules.iter().map(|module| module.name.as_str());
     let mut sources = lazy_cover::by_module(names, &lazy);
     for (index, _) in &hazards {
