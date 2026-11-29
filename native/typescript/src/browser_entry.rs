@@ -52,11 +52,27 @@ pub(crate) enum Kind {
     Script,
 }
 
-/// One file of the closure with the URL that a browser requests it by, and how it is loaded.
+/// How a loader reads the text of a path (AD-1460).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Form {
+    /// A URL: `src`, `href`, `importScripts`, `new URL(path, import.meta.url)`. A name such as `a.js` is
+    /// relative to the URL of the file that holds it.
+    Url,
+    /// An ES module specifier (`import`, `export … from`, `import()`). A bare name such as `a.js` is a
+    /// package name, which an import map would map: the reader cannot read it.
+    Specifier,
+    /// A loader that resolves against the document, not the script (`new Worker`,
+    /// `serviceWorker.register`, `addModule`).
+    Document,
+}
+
+/// One file of the closure with the URL that a browser requests it by, how it is loaded, and the URL
+/// of the document that it runs in.
 struct Loaded {
     rel: String,
     url: String,
     kind: Kind,
+    document: String,
 }
 
 /// The files that `browser.entry` loads. The closure drops nothing: a file has the kind of its
@@ -80,14 +96,20 @@ pub(crate) fn closure(
             "the browser entry {entry} is not at the top of an assets folder, so its URL is not known"
         ));
     }
-    let mut visited: HashSet<(String, String, Kind)> = HashSet::new();
+    let mut visited: HashSet<(String, String, Kind, String)> = HashSet::new();
     let mut pending = vec![Loaded {
         rel: entry,
         url: "/".to_owned(),
         kind: Kind::Page,
+        document: "/".to_owned(),
     }];
     while let Some(file) = pending.pop() {
-        if !visited.insert((file.rel.clone(), file.url.clone(), file.kind)) {
+        if !visited.insert((
+            file.rel.clone(),
+            file.url.clone(),
+            file.kind,
+            file.document.clone(),
+        )) {
             continue;
         }
         if visited.len() > BUDGET {
@@ -114,8 +136,8 @@ pub(crate) fn closure(
         };
         let references = references_of(parsers, &file, &data);
         found.incomplete = found.incomplete.take().or(references.incomplete);
-        for (reference, kind) in references.found {
-            match resolve(snapshot, browser, &file.url, &reference, kind) {
+        for (reference, kind, form) in references.found {
+            match resolve(snapshot, browser, &file, &reference, (kind, form)) {
                 Resolved::File(next) => pending.push(next),
                 Resolved::Remote => {}
                 Resolved::Missing(cause) => {
@@ -175,9 +197,9 @@ enum Resolved {
 fn resolve(
     snapshot: &mut Snapshot,
     browser: &BrowserSettings,
-    base_url: &str,
+    from: &Loaded,
     reference: &str,
-    kind: Kind,
+    (kind, form): (Kind, Form),
 ) -> Resolved {
     // A browser strips the white space around an address and reads `\` as `/`.
     let cleaned: String = reference
@@ -197,14 +219,21 @@ fn resolve(
     if reference.starts_with("//") || reference.contains("://") || reference.starts_with("data:") {
         return Resolved::Remote;
     }
+    // A bare name is a URL relative to its file, except as a module specifier: there it is a package
+    // name that an import map would map, and the reader does not read import maps.
     let relative_start = reference.starts_with("./") || reference.starts_with("../");
-    if !reference.starts_with('/') && !relative_start {
-        return Resolved::Missing("a bare name that the page does not map");
+    if form == Form::Specifier && !reference.starts_with('/') && !relative_start {
+        return Resolved::Missing("a bare module specifier that the page does not map");
     }
+    let base = if form == Form::Document {
+        &from.document
+    } else {
+        &from.url
+    };
     let url = if reference.starts_with('/') {
         join("/", reference)
     } else {
-        join(dirname(base_url), reference)
+        join(dirname(base), reference)
     };
     let served = url.trim_start_matches('/');
     if served.is_empty() {
@@ -213,7 +242,17 @@ fn resolve(
     for folder in &browser.assets {
         let rel = join(folder, served);
         if snapshot.is_file(&rel) {
-            return Resolved::File(Loaded { rel, url, kind });
+            let document = if kind == Kind::Page {
+                url.clone()
+            } else {
+                from.document.clone()
+            };
+            return Resolved::File(Loaded {
+                rel,
+                url,
+                kind,
+                document,
+            });
         }
     }
     Resolved::Missing("in no assets folder")
@@ -240,17 +279,18 @@ fn percent_decoded(text: &str) -> Option<String> {
 /// The references of one loaded file, each with the kind of file that its context loads, and the
 /// first one that has no literal path.
 struct References {
-    found: Vec<(String, Kind)>,
+    found: Vec<(String, Kind, Form)>,
     incomplete: Option<String>,
 }
 
 impl References {
-    fn script(&mut self, path: String) {
-        self.found.push((path, Kind::Script));
+    fn script(&mut self, path: String, form: Form) {
+        self.found.push((path, Kind::Script, form));
     }
 
     fn page(&mut self, path: Option<String>) {
-        self.found.extend(path.map(|path| (path, Kind::Page)));
+        self.found
+            .extend(path.map(|path| (path, Kind::Page, Form::Url)));
     }
 }
 
@@ -319,14 +359,13 @@ fn literal_text(node: Node<'_>, data: &[u8]) -> Option<String> {
     }
 }
 
-/// The path of a loader that resolves against the document, not against the script (`new Worker`,
-/// `serviceWorker.register`, `addModule`): an absolute path or URL, or `new URL("…", import.meta.url)`,
-/// which resolves against the script. Any other relative path depends on the URL of the page, which
-/// the reader does not track, so it is no path here.
-fn document_path(arguments: Node<'_>, data: &[u8]) -> Option<String> {
+/// The path of a loader that resolves against the document (`new Worker`, `serviceWorker.register`,
+/// `addModule`): a literal, which is read against the document, or `new URL("…", import.meta.url)`,
+/// which is read against the script. Any other value is no path here.
+fn document_path(arguments: Node<'_>, data: &[u8]) -> Option<(String, Form)> {
     let first = arguments.named_child(0)?;
     if let Some(text) = literal(first, data) {
-        return (text.starts_with('/') || text.contains("://")).then_some(text);
+        return Some((text, Form::Document));
     }
     if first.kind() != "new_expression" {
         return None;
@@ -340,6 +379,7 @@ fn document_path(arguments: Node<'_>, data: &[u8]) -> Option<String> {
     (data.get(base.byte_range()) == Some(b"import.meta.url".as_slice()))
         .then(|| literal(inner.named_child(0)?, data))
         .flatten()
+        .map(|text| (text, Form::Url))
 }
 
 /// Whether `text` names one of `names` as a bare name or as a member of a global object
@@ -366,7 +406,7 @@ fn walk(node: Node<'_>, data: &[u8], rel: &str, out: &mut References) {
         "import_statement" | "export_statement" => {
             if let Some(source) = node.child_by_field_name("source") {
                 match literal(source, data) {
-                    Some(text) => out.script(text),
+                    Some(text) => out.script(text, Form::Specifier),
                     None => note(out, rel, line, "a module path that is no literal"),
                 }
             }
@@ -384,7 +424,7 @@ fn walk(node: Node<'_>, data: &[u8], rel: &str, out: &mut References) {
                     .child_by_field_name("arguments")
                     .and_then(|arguments| document_path(arguments, data))
                 {
-                    Some(text) => out.script(text),
+                    Some((text, form)) => out.script(text, form),
                     None => note(
                         out,
                         rel,
@@ -414,7 +454,7 @@ fn call(node: Node<'_>, data: &[u8], rel: &str, line: usize, out: &mut Reference
             .named_child(0)
             .and_then(|first| literal(first, data))
         {
-            Some(text) => out.script(text),
+            Some(text) => out.script(text, Form::Specifier),
             None => note(out, rel, line, "a dynamic import with no literal path"),
         },
         ("identifier" | "member_expression", Some(name)) if is_global_name(name, &["open"]) => {
@@ -426,7 +466,7 @@ fn call(node: Node<'_>, data: &[u8], rel: &str, line: usize, out: &mut Reference
             let mut cursor = arguments.walk();
             for argument in arguments.named_children(&mut cursor) {
                 match literal(argument, data) {
-                    Some(text) => out.script(text),
+                    Some(text) => out.script(text, Form::Url),
                     None => note(out, rel, line, "an importScripts path that is no literal"),
                 }
             }
@@ -532,7 +572,7 @@ fn member_call(
         }
         "register" if text.ends_with("serviceWorker.register") => {
             match document_path(arguments, data) {
-                Some(path) => out.script(path),
+                Some((path, form)) => out.script(path, form),
                 None => note(
                     out,
                     rel,
@@ -542,7 +582,7 @@ fn member_call(
             }
         }
         "addModule" => match document_path(arguments, data) {
-            Some(path) => out.script(path),
+            Some((path, form)) => out.script(path, form),
             None => note(
                 out,
                 rel,
@@ -659,7 +699,7 @@ fn page_references(rel: &str, data: &[u8]) -> References {
                         "an import map that maps names to paths",
                     );
                 } else if let Some(src) = attribute("src") {
-                    out.script(src);
+                    out.script(src, Form::Url);
                 } else if !is_data_block(kind.as_deref()) {
                     // The reader does not parse inline code: a browser and the reader could end
                     // the script or read its text differently (AD-1460).
@@ -688,7 +728,7 @@ fn page_references(rel: &str, data: &[u8]) -> References {
                 }) =>
             {
                 out.found
-                    .extend(attribute("href").map(|path| (path, Kind::Script)));
+                    .extend(attribute("href").map(|path| (path, Kind::Script, Form::Url)));
             }
             _ => {}
         }

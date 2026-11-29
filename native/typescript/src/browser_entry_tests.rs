@@ -116,7 +116,7 @@ fn a_reference_that_cannot_be_followed_holds_every_global_and_never_narrows() {
     for (boot, cause) in [
         ("import '/missing.js';\n", "missing.js"),
         ("import('/a' + x);\n", "dynamic import with no literal path"),
-        ("import 'lodash';\n", "bare name"),
+        ("import 'lodash';\n", "bare module specifier"),
         ("import '../../escape.js';\n", "in no assets folder"),
     ] {
         let titles = withheld(&[("web/boot.js", boot)], true);
@@ -155,7 +155,11 @@ fn the_page_reads_script_iframe_and_modulepreload_and_not_data_attributes() {
                 <link rel=modulepreload href='/pre.js'><link rel=stylesheet href='/c.css'>\
                 <iframe src=/frame.html></iframe><script>inline()</script>";
     let found = super::page_references("p.html", page.as_bytes());
-    let paths: Vec<&str> = found.found.iter().map(|(path, _)| path.as_str()).collect();
+    let paths: Vec<&str> = found
+        .found
+        .iter()
+        .map(|(path, _, _)| path.as_str())
+        .collect();
     assert_eq!(paths, ["/yes.js", "/pre.js", "/frame.html"]);
     // The inline script at the end is code that the reader does not follow.
     assert!(found
@@ -532,42 +536,168 @@ fn only_a_known_data_type_is_no_code_and_every_other_inline_script_holds() {
     }
 }
 
+/// Whether the run is held because a path cannot be read: the cause of the hold, if any.
+fn path_hold(page: &str, outside: &[(&str, &str)]) -> Option<String> {
+    page_withheld(page, outside)
+        .into_iter()
+        .find(|title| title.starts_with("Script global Math has no native proof"))
+}
+
 #[test]
-fn a_loader_that_resolves_against_the_document_needs_an_absolute_path_or_the_script_url() {
-    // `/js/boot.js` is loaded by `/`: `new Worker('./w.js')` is `/w.js`, not `/js/w.js`.
+fn a_url_in_an_attribute_is_relative_to_its_page_with_or_without_a_dot() {
+    // `a.js` in `src` is a URL, not a package name: it is `/a.js` for the entry page.
+    for page in [
+        "<script src=a.js></script>",
+        "<script src=./a.js></script>",
+        "<script src=\"/a.js\"></script>",
+        "<link rel=modulepreload href=a.js>",
+        "<link rel=modulepreload href=./a.js>",
+    ] {
+        let titles = page_withheld(page, &[("web/a.js", WRITES_OPEN)]);
+        assert!(
+            path_hold(page, &[("web/a.js", WRITES_OPEN)]).is_none(),
+            "{page}: {titles:?}"
+        );
+        assert!(holds(&titles, "open"), "{page}: {titles:?}");
+    }
+    for page in [
+        "<iframe src=f.html></iframe>",
+        "<iframe src=./f.html></iframe>",
+    ] {
+        let outside = [
+            ("web/f.html", "<script src=/a.js></script>"),
+            ("web/a.js", WRITES_OPEN),
+        ];
+        let titles = page_withheld(page, &outside);
+        assert!(
+            holds(&titles, "open") && path_hold(page, &outside).is_none(),
+            "{page}: {titles:?}"
+        );
+    }
+    // The page's own folder: `a.js` next to `/sub/p.html` is `/sub/a.js`.
+    let outside = [
+        ("web/sub/p.html", "<script src=a.js></script>"),
+        ("web/sub/a.js", WRITES_OPEN),
+        ("web/a.js", WRITES_CLOSE),
+    ];
+    let titles = page_withheld("<iframe src=sub/p.html></iframe>", &outside);
+    assert!(
+        holds(&titles, "open") && !holds(&titles, "close"),
+        "{titles:?}"
+    );
+}
+
+#[test]
+fn a_module_specifier_that_is_a_bare_name_is_still_held_and_a_relative_one_is_followed() {
+    let page = "<script type=module src=/m.js></script>";
+    for boot in [
+        "import 'a.js';\n",
+        "import x from 'a.js';\n",
+        "export * from 'a.js';\n",
+        "export { y } from 'a.js';\n",
+        "import('a.js');\n",
+    ] {
+        let cause = path_hold(page, &[("web/m.js", boot), ("web/a.js", WRITES_OPEN)]);
+        assert!(
+            cause.is_some_and(|c| c.contains("bare module specifier")),
+            "{boot}"
+        );
+    }
+    for boot in [
+        "import './a.js';\n",
+        "export * from './a.js';\n",
+        "import('./a.js');\n",
+        "import '/a.js';\n",
+    ] {
+        let outside = [("web/m.js", boot), ("web/a.js", WRITES_OPEN)];
+        assert!(path_hold(page, &outside).is_none(), "{boot}");
+        assert!(holds(&page_withheld(page, &outside), "open"), "{boot}");
+    }
+}
+
+#[test]
+fn new_url_with_import_meta_url_is_relative_to_the_module_with_or_without_a_dot() {
+    // `/js/boot.js` loads `new URL(path, import.meta.url)`: the path is relative to `/js/`.
+    let page = "<script src=/js/boot.js></script>";
+    for url in ["'v.js'", "'./v.js'"] {
+        for ctor in ["Worker", "SharedWorker"] {
+            let boot = format!("new {ctor}(new URL({url}, import.meta.url));\n");
+            let outside = [
+                ("web/js/boot.js", boot.as_str()),
+                ("web/js/v.js", WRITES_CLOSE),
+                ("web/v.js", WRITES_OPEN),
+            ];
+            let titles = page_withheld(page, &outside);
+            assert!(path_hold(page, &outside).is_none(), "{boot}: {titles:?}");
+            assert!(
+                holds(&titles, "close") && !holds(&titles, "open"),
+                "{boot}: {titles:?}"
+            );
+        }
+    }
+    // A base that is not `import.meta.url` holds.
+    for boot in [
+        "new Worker(new URL('v.js', document.baseURI));\n",
+        "new Worker(new URL('v.js'));\n",
+    ] {
+        let cause = path_hold(page, &[("web/js/boot.js", boot)]);
+        assert!(cause.is_some_and(|c| c.contains("worker path")), "{boot}");
+    }
+}
+
+#[test]
+fn a_loader_that_resolves_against_the_document_reads_a_name_against_the_page_with_or_without_a_dot()
+{
+    // `/js/boot.js` is loaded by the entry `/`: `new Worker('w.js')` is `/w.js`, not `/js/w.js`.
     let page = "<script src=/js/boot.js></script>";
     for boot in [
+        "new Worker('w.js');\n",
         "new Worker('./w.js');\n",
         "new SharedWorker('w.js');\n",
         "navigator.serviceWorker.register('./w.js');\n",
-        "CSS.paintWorklet.addModule('../w.js');\n",
-        "new Worker(new URL('./w.js', document.baseURI));\n",
-        "new Worker(new URL('./w.js'));\n",
+        "navigator.serviceWorker.register('w.js');\n",
+        "CSS.paintWorklet.addModule('w.js');\n",
+        "CSS.paintWorklet.addModule('./w.js');\n",
     ] {
-        let titles = page_withheld(
-            page,
-            &[("web/js/boot.js", boot), ("web/js/w.js", "export {};\n")],
-        );
-        let held = titles
-            .iter()
-            .find(|title| title.starts_with("Script global Math has no native proof"));
+        let outside = [
+            ("web/js/boot.js", boot),
+            ("web/w.js", WRITES_OPEN),
+            ("web/js/w.js", WRITES_CLOSE),
+        ];
+        let titles = page_withheld(page, &outside);
+        assert!(path_hold(page, &outside).is_none(), "{boot}: {titles:?}");
         assert!(
-            held.is_some_and(|title| title.contains("no literal absolute path")),
+            holds(&titles, "open") && !holds(&titles, "close"),
             "{boot}: {titles:?}"
         );
     }
-    // Followed: an absolute path, and `new URL(…, import.meta.url)`, which is relative to the script.
-    let boot = "new Worker('/w.js');\nnew Worker(new URL('./v.js', import.meta.url));\n";
+    // The document is the page that loads the script: an iframe at `/sub/` runs the same script.
     let outside = [
-        ("web/js/boot.js", boot),
-        ("web/w.js", WRITES_OPEN),
-        ("web/js/v.js", WRITES_CLOSE),
+        ("web/sub/p.html", "<script src=/js/boot.js></script>"),
+        ("web/js/boot.js", "new Worker('w.js');\n"),
+        ("web/sub/w.js", WRITES_CLOSE),
     ];
-    let titles = page_withheld(page, &outside);
-    assert!(
-        holds(&titles, "open") && holds(&titles, "close"),
-        "{titles:?}"
-    );
+    let titles = page_withheld("<iframe src=/sub/p.html></iframe>", &outside);
+    assert!(holds(&titles, "close"), "{titles:?}");
+    // A worker script reads `importScripts('x.js')` against its own URL: `/js/x.js`, not `/x.js`.
+    let boot = "new Worker('/js/wk.js');\n";
+    let wk = "importScripts('x.js');\n";
+    let near = [
+        ("web/js/boot.js", boot),
+        ("web/js/wk.js", wk),
+        ("web/js/x.js", "export {};\n"),
+    ];
+    assert!(path_hold(page, &near).is_none());
+    let far = [
+        ("web/js/boot.js", boot),
+        ("web/js/wk.js", wk),
+        ("web/x.js", "export {};\n"),
+    ];
+    let cause = path_hold(page, &far);
+    assert!(cause.is_some_and(|c| c.contains("in no assets folder")));
+    // `<base>` still holds.
+    let cause = path_hold("<base href=/x/><script src=a.js></script>", &[]);
+    assert!(cause.is_some_and(|c| c.contains("base")));
 }
 
 #[test]

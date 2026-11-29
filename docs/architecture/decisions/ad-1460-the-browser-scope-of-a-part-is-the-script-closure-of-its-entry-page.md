@@ -85,6 +85,21 @@ entry in a subfolder of every assets folder holds the run (it does not derive th
 other than UTF-8, or has a NUL byte, holds the run: the reader reads UTF-8 only. Studio is unchanged (`explorer.html` is at the
 top of `src/archkeel/cli/assets`).
 
+## How a loader reads a path (round 11, from the verification run)
+
+A name such as `a.js` is not one thing. The reader gives each loader the form that a browser gives it:
+
+- **URL** (`src`, `href`, `data`, `importScripts`, `new URL(path, import.meta.url)`): `a.js` is a URL relative to the
+  file that holds it, with or without `./`.
+- **Document** (`new Worker`, `SharedWorker`, `serviceWorker.register`, `addModule`): `w.js` is relative to the URL of the
+  document that runs the script (the page that loads it; the entry is at the top of its assets folder, so for the entry
+  it is `/`). `<base>` still holds the run.
+- **Module specifier** (`import`, `export … from`, `import()`): a bare name is a package name that an import map would map,
+  and the reader does not read import maps, so it holds. `./a.js` and `/a.js` are followed.
+
+A visit is keyed by file, URL, kind and document URL, because the same script run in two documents reads a Worker path
+differently.
+
 ## Rejected
 
 - A key that lists the files of the page: a second source of truth for what the page loads.
