@@ -19,6 +19,7 @@ use std::collections::{HashMap, HashSet};
 use super::bound::Bound;
 use super::bound_kind::Kind;
 use super::uses_typing_guard::{stdlib_value, withheld};
+use super::value::Deps;
 use crate::module::Module;
 
 /// The module and the symbol that an import names.
@@ -32,6 +33,9 @@ pub(super) struct Scan<'m> {
     pub(super) typing_values: HashSet<(String, String)>,
     /// A statement of the scan can change the class of a class or its `__new__` (AD-566).
     pub(super) class_patch: bool,
+    /// A statement of the scan defines or stores `__or__` or `__ror__` (#2240): `A | B` can then
+    /// give any object.
+    pub(super) operator_hook: bool,
     /// A module of the scan names a copy hook, or is `copy` or `copyreg` (`copy_local.rs`).
     pub(super) copy_hook: bool,
     /// The imports of each module by bound name: (target module, symbol).
@@ -55,12 +59,14 @@ impl Scan<'_> {
             }
             Some(Kind::Callable | Kind::Value) => true,
             // A name or a builtin call that reads only inert names (AD-530).
+            Some(Kind::Derived) if self.typing_alias(module, name) => true,
             Some(Kind::Derived) => bound.deps(name).is_some_and(|deps| {
                 deps.builtins.iter().all(|builtin| bound.unbound(builtin))
                     && deps.names.iter().all(|read| {
                         // A name that the module does not bind is a builtin or an error.
                         bound.unbound(read) || self.callable(module, read, depth + 1)
                     })
+                    && self.type_form(module, bound, deps)
             }),
             Some(Kind::BuiltinGeneric(builtin)) => bound.unbound(builtin),
             Some(Kind::Other)
@@ -79,6 +85,37 @@ impl Scan<'_> {
             },
             _ => false,
         }
+    }
+
+    /// True when the type expression of a value holds no hook of the scan (#2240): `A | B` needs
+    /// no `__or__` or `__ror__` in the scan, `base[...]` needs a builtin generic (a typing generic
+    /// is judged by `typing_values`), and an attribute chain of a `TypeAlias` needs a root that is
+    /// an import of a module outside the scan.
+    fn type_form(&self, module: &str, bound: &Bound, deps: &Deps) -> bool {
+        let subscripts = deps.factories.iter().all(|base| {
+            bound.unbound(base)
+                && matches!(
+                    base.as_str(),
+                    "list" | "dict" | "tuple" | "set" | "frozenset" | "type"
+                )
+        });
+        let joins = !deps.operator || !self.operator_hook;
+        let typed = deps.operator || !deps.factories.is_empty();
+        let guarded = !typed || !self.class_patch;
+        let roots = deps.external_roots.iter().all(|root| {
+            bound.kind(root) == Some(Kind::Import)
+                && matches!(
+                    self.imports.get(&(module, root.as_str())).map(Vec::as_slice),
+                    Some([(target, _)]) if !self.modules.contains(target)
+                )
+        });
+        subscripts && joins && guarded && roots
+    }
+
+    /// True when `name` is a typing alias whose factory nothing replaces or hands on (AD-568).
+    fn typing_alias(&self, module: &str, name: &str) -> bool {
+        self.typing_values
+            .contains(&(module.to_owned(), name.to_owned()))
     }
 
     /// The module and each module below it.
@@ -161,6 +198,48 @@ impl<'a> Visitor<'a> for PatchWatch {
         }
         visitor::walk_expr(self, expr);
     }
+}
+
+/// A definition, an assignment or a store of `__or__` or `__ror__`.
+struct OperatorWatch(bool);
+
+fn operator_name(name: &str) -> bool {
+    matches!(name, "__or__" | "__ror__")
+}
+
+impl<'a> Visitor<'a> for OperatorWatch {
+    fn visit_stmt(&mut self, stmt: &'a ruff_python_ast::Stmt) {
+        match stmt {
+            ruff_python_ast::Stmt::FunctionDef(node) => self.0 |= operator_name(node.name.as_str()),
+            ruff_python_ast::Stmt::Assign(node) => {
+                for target in &node.targets {
+                    self.0 |= matches!(target, Expr::Name(name) if operator_name(name.id.as_str()));
+                }
+            }
+            ruff_python_ast::Stmt::AnnAssign(node) => {
+                self.0 |=
+                    matches!(&*node.target, Expr::Name(name) if operator_name(name.id.as_str()));
+            }
+            _ => {}
+        }
+        visitor::walk_stmt(self, stmt);
+    }
+
+    fn visit_expr(&mut self, expr: &'a Expr) {
+        if let Expr::Attribute(node) = expr {
+            self.0 |= node.ctx != ExprContext::Load && operator_name(node.attr.as_str());
+        }
+        visitor::walk_expr(self, expr);
+    }
+}
+
+/// True when a statement of the scan defines or stores `__or__` or `__ror__`.
+pub(super) fn operator_hook(modules: &[Module]) -> bool {
+    let mut watch = OperatorWatch(false);
+    modules
+        .iter()
+        .for_each(|module| watch.visit_body(&module.tree.body));
+    watch.0
 }
 
 /// True when a statement of the scan can give a class another constructor or metaclass.

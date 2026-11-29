@@ -25,7 +25,7 @@ use super::binders::{
 };
 use super::bound_kind::{scalar_literal, value_kind, Kind};
 use super::copy_local::{self, CopyWrites};
-use super::value::{value_deps, Deps};
+use super::value::{attribute_root, value_deps, Deps};
 use crate::module::plain_name;
 
 /// One statement that binds a name at module scope.
@@ -254,14 +254,26 @@ impl Walk {
         self.site(name, start, true, Kind::Callable);
     }
 
-    fn assignment_target<'a>(&mut self, target: &'a Expr, start: TextSize, value: Option<&Expr>)
-    where
+    fn assignment_target<'a>(
+        &mut self,
+        target: &'a Expr,
+        start: TextSize,
+        value: Option<&Expr>,
+        declared_alias: bool,
+    ) where
         Self: Visitor<'a>,
     {
         let (mut kind, callee) = value.map_or((Kind::Other, None), value_kind);
         let mut deps = None;
         if kind == Kind::Other {
             deps = value.and_then(value_deps);
+            if deps.is_none() && declared_alias {
+                // `X: TypeAlias = lib.Class`: the author declares a type.
+                deps = value.and_then(attribute_root).map(|root| Deps {
+                    external_roots: vec![root],
+                    ..Deps::default()
+                });
+            }
             if deps.is_some() {
                 kind = Kind::Derived;
             }
@@ -338,12 +350,13 @@ impl<'a> Visitor<'a> for Walk {
             }
             Stmt::Assign(node) => {
                 for target in &node.targets {
-                    self.assignment_target(target, start, Some(&node.value));
+                    self.assignment_target(target, start, Some(&node.value), false);
                 }
                 self.visit_expr(&node.value);
             }
             Stmt::AnnAssign(node) => {
-                self.assignment_target(&node.target, start, node.value.as_deref());
+                let alias = type_alias(&node.annotation);
+                self.assignment_target(&node.target, start, node.value.as_deref(), alias);
                 self.visit_expr(&node.annotation);
                 node.value.iter().for_each(|value| self.visit_expr(value));
             }
@@ -418,6 +431,15 @@ impl<'a> Visitor<'a> for NewWatch {
             self.0 = true;
         }
         visitor::walk_expr(self, expr);
+    }
+}
+
+/// True for the annotation `TypeAlias` or `typing.TypeAlias`.
+fn type_alias(annotation: &Expr) -> bool {
+    match annotation {
+        Expr::Name(name) => name.id.as_str() == "TypeAlias",
+        Expr::Attribute(node) => node.attr.as_str() == "TypeAlias",
+        _ => false,
     }
 }
 

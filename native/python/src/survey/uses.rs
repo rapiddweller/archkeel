@@ -37,7 +37,8 @@ use ruff_python_ast::{Expr, Stmt};
 use super::bound::Bound;
 use super::bound_kind::Kind;
 use super::lazy_cover::{view, Sources};
-use super::uses_scan::{class_patch, Scan};
+use super::uses_scan::{class_patch, operator_hook, Scan};
+use super::uses_typing_guard::generic_alias;
 pub(crate) use visit::Escapes;
 use visit::{Binding, Uses, NAMESPACE};
 
@@ -88,6 +89,7 @@ fn escaped_with(modules: &[Module], imports: &[Record<ImportFact>], sources: &So
             .collect(),
         typing_values: HashSet::new(),
         class_patch: false,
+        operator_hook: false,
         copy_hook: false,
         bounds: modules
             .iter()
@@ -133,6 +135,7 @@ fn escaped_with(modules: &[Module], imports: &[Record<ImportFact>], sources: &So
             .push(kind);
     }
     scan.class_patch = class_patch(&scan, modules);
+    scan.operator_hook = operator_hook(modules);
     scan.copy_hook = scan.bounds.values().any(|bound| bound.copy_hook)
         || ["copy", "copyreg"]
             .iter()
@@ -185,7 +188,9 @@ fn typing_factory(scan: &Scan<'_>, module: &str, name: &str, depth: usize) -> Op
     let [(target, Some(symbol))] = scan.imports.get(&(module, name))?.as_slice() else {
         return None;
     };
-    if matches!(*target, "typing" | "typing_extensions") && factory_form(symbol).is_some() {
+    if matches!(*target, "typing" | "typing_extensions" | "collections.abc")
+        && factory_form(symbol).is_some()
+    {
         return Some(((*target).to_owned(), (*symbol).to_owned()));
     }
     typing_factory(scan, target, symbol, depth + 1)
@@ -195,13 +200,14 @@ fn typing_factory(scan: &Scan<'_>, module: &str, name: &str, depth: usize) -> Op
 /// always, `Optional[X]` is `Union[X, None]` and `Literal[...]` keeps its values. `Union[X]` is
 /// `X` and `Union[X, X]` is `X`, so `Union` needs literal arguments.
 fn any_argument(name: &str) -> bool {
-    matches!(name, "Annotated" | "Optional" | "Literal")
+    matches!(name, "Annotated" | "Optional" | "Literal") || generic_alias(name)
 }
 
 fn factory_form(name: &str) -> Option<bool> {
     match name {
         "Annotated" | "Union" | "Optional" | "Literal" => Some(true),
         "TypeVar" | "NewType" => Some(false),
+        _ if generic_alias(name) => Some(true),
         _ => None,
     }
 }
@@ -219,7 +225,7 @@ fn typing_values(
     for record in imports {
         let data = record.data.data();
         let target = data.target_module.as_str();
-        if !matches!(target, "typing" | "typing_extensions") {
+        if !matches!(target, "typing" | "typing_extensions" | "collections.abc") {
             continue;
         }
         if data.symbol.as_deref().is_none_or(|symbol| symbol == "*") {
@@ -255,6 +261,7 @@ fn typing_values(
         let mut watch = TypingWatch {
             names,
             blocked: &mut blocked,
+            annotation: false,
         };
         watch.visit_body(&module.tree.body);
     }
@@ -330,9 +337,17 @@ fn typing_candidates<'a>(stmt: &'a Stmt, bound: &Bound) -> Vec<Candidate<'a>> {
 struct TypingWatch<'a> {
     names: HashMap<&'a str, &'a Factory>,
     blocked: &'a mut HashSet<Factory>,
+    /// The walk is inside an annotation: a bare factory name there is a read, not a hand-on (#2240).
+    annotation: bool,
 }
 
 impl<'a> Visitor<'a> for TypingWatch<'_> {
+    fn visit_annotation(&mut self, expr: &'a Expr) {
+        let before = std::mem::replace(&mut self.annotation, true);
+        self.visit_expr(expr);
+        self.annotation = before;
+    }
+
     fn visit_expr(&mut self, expr: &'a Expr) {
         match expr {
             Expr::Subscript(node) if self.factory(&node.value, true) => {
@@ -343,7 +358,7 @@ impl<'a> Visitor<'a> for TypingWatch<'_> {
                 self.visit_arguments(&node.arguments);
                 return;
             }
-            Expr::Name(name) => {
+            Expr::Name(name) if !self.annotation => {
                 if let Some(factory) = self.names.get(name.id.as_str()) {
                     self.blocked.insert((*factory).clone());
                 }
