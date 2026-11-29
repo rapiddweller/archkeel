@@ -1030,3 +1030,5 @@ siblings, not the parent's outward API. Unmapped scope prevents proof. Use
 [reference](reference.md) for path and gate semantics.
 
 **Test source and imports (AD-1600).** The walk follows import statements and literal `import_module` and `__import__` names through retained outside files. It does not follow a name that a variable holds (`f = importlib.import_module; f("x")`), `pkgutil` and `__path__` changes, or a `.pth` file. A file with an import it cannot resolve reads only the test source near it, not the whole repository.
+
+The `statement` hash of a `trojan_horse_reach` record covers the call or statement at the site, not values that flow into it from elsewhere (`TEXT = ...; eval(TEXT)`): the premise of a declaration must hold for the data too ([AD-1480](architecture/decisions/ad-1480-a-trojan-horse-declaration-is-anchored-by-its-scope-and-the-line-is-a-hint.md)).
