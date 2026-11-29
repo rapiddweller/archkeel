@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! AD-1671: which classes keep their members. A base that binds `__init_subclass__` and a write
+//! AD-1691: which classes keep their members. A base that binds `__init_subclass__` and a write
 //! or an escape through an import withhold them; a module object opens only what it reaches.
 
 use archkeel_facts::SymbolFact;

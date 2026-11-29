@@ -55,7 +55,7 @@ fn targets(files: &[(&str, &str)], name: &str) -> Vec<(String, Vec<String>)> {
     all
 }
 
-/// A base that binds `__init_subclass__`: its subclasses keep no member (AD-1671).
+/// A base that binds `__init_subclass__`: its subclasses keep no member (AD-1691).
 const HOOKED: (&str, &str) = (
     "app.base",
     "class Base:

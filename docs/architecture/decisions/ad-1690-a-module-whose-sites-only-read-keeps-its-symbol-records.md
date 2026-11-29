@@ -1,4 +1,4 @@
-# AD-1670 A module whose sites only read keeps its symbol records
+# AD-1690 A module whose sites only read keeps its symbol records
 
 **Status.** Accepted. Issue #2088, part of #1919. It amends [AD-518](ad-518-the-python-collector-writes-the-symbol-declarations-that-it-binds-once.md) item 4 (the module gate).
 

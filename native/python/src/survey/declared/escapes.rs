@@ -107,7 +107,7 @@ pub(in crate::survey) fn all(
     // (a re-export), so it holds for each module: the stricter form.
     // A module object that is written through, or escapes, reaches the classes of that module and
     // the classes that it imports by name, and the classes of the modules that it imports as
-    // objects. Those names escape and that closure opens; no other module does (AD-1671). A module
+    // objects. Those names escape and that closure opens; no other module does (AD-1691). A module
     // that can export a name by a function or a star import has no closure: the whole scan opens.
     let lazy = |name: &str| {
         let position = modules.iter().position(|module| module.name == name);
@@ -177,7 +177,7 @@ fn scan_module(
 struct Cross {
     /// A write through an imported class: the scan cannot tie it to one module.
     opened: bool,
-    /// The modules of the scan whose classes a module object or a path below it can write (AD-1671).
+    /// The modules of the scan whose classes a module object or a path below it can write (AD-1691).
     modules: HashSet<String>,
     escaped: HashSet<String>,
 }

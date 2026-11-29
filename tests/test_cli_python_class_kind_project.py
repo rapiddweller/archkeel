@@ -4,7 +4,7 @@
 """#2129: a class gets a kind from a base in another module only when each step is proven.
 
 A facade `app.api` exports `Derived` of `app/derived.py`. When the base has a proven kind and no
-hook, `Derived` has a record with its members (AD-1671) and `boundary_types` names the next gap
+hook, `Derived` has a record with its members (AD-1691) and `boundary_types` names the next gap
 (`inherited_surface`). When the base or one of its bases binds `__init_subclass__`, the members are
 withheld, because the hook can change them (`member_no_record`). When any step is not proven,
 `Derived` has no record: the gap is `no_record`. Each answer is UNKNOWN; the cause tells which

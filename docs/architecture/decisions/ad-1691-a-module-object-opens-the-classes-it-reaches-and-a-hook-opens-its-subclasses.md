@@ -1,4 +1,4 @@
-# AD-1671 A module object opens the classes it reaches, and a hook opens its subclasses
+# AD-1691 A module object opens the classes it reaches, and a hook opens its subclasses
 
 **Status.** Accepted. Issue #2088, part of #1919. It amends [AD-518](ad-518-the-python-collector-writes-the-symbol-declarations-that-it-binds-once.md) (rules 7 and 8, the members of a class) and #2129 (a base of another module).
 

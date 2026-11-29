@@ -113,7 +113,7 @@ fn compile_and_other_sites_state_no_class() {
     assert_eq!(one("import pickle\n"), None);
 }
 
-/// The qualified names of the symbol records of `app.calc` (AD-1670).
+/// The qualified names of the symbol records of `app.calc` (AD-1690).
 fn recorded(source: &str) -> Vec<String> {
     let files = [("src/app/__init__.py", ""), ("src/app/calc.py", source)];
     surveyed(&files)

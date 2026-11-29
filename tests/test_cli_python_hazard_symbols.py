@@ -1,7 +1,7 @@
 # Archkeel
 # Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 # SPDX-License-Identifier: MIT
-"""AD-1670: a module whose sites only read keeps its symbol records for `boundary_types`.
+"""AD-1690: a module whose sites only read keeps its symbol records for `boundary_types`.
 
 The facade module below reads the data files of a package (`importlib.resources.files`, two sites).
 Without a declaration the rule stays UNKNOWN (`scope_incomplete`). Each site that a contract

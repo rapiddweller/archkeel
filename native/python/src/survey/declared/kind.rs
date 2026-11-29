@@ -82,7 +82,7 @@ pub(super) struct Class<'a> {
 /// twice or builds with a keyword is not in it, and neither is a module that a hazard or an escape
 /// withholds. A module that is no admitted module of the scan has no entry: its name gives no kind.
 pub(crate) struct Project {
-    /// The kind of each class, and whether it or an ancestor binds `__init_subclass__` (AD-1671).
+    /// The kind of each class, and whether it or an ancestor binds `__init_subclass__` (AD-1691).
     classes: HashMap<(String, String), (Kind, bool)>,
     routes: HashMap<(String, String), (String, String)>,
 }
@@ -161,7 +161,7 @@ pub(crate) fn project(
 }
 
 /// True when the class body binds `__init_subclass__`: the hook runs for each subclass after its
-/// statement and can bind names in it (AD-1671).
+/// statement and can bind names in it (AD-1691).
 pub(super) fn binds_hook(node: &StmtClassDef) -> bool {
     Bound::of(&node.body).names().contains("__init_subclass__")
 }

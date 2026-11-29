@@ -95,7 +95,7 @@ fn is_sys_modules(expression: &Expr) -> bool {
             && matches!(&*node.value, Expr::Name(base) if base.id.as_str() == "sys"))
 }
 
-/// The sites that read or serialize and cannot write a name of their module (AD-1670): the
+/// The sites that read or serialize and cannot write a name of their module (AD-1690): the
 /// metadata and the data files of a package, the signature of a callable, a code type, a value
 /// that is named like a module, and the writing half of `pickle`. Any other site can write a name
 /// of the module (`globals`, `setattr`, `__dict__`, `eval`) or run code from outside (`pickle.loads`),
@@ -110,7 +110,7 @@ const READS: [&str; 7] = [
     "pickle.dump",
 ];
 
-/// The modules that get no symbol records because of a site (AD-1670). A module whose sites all
+/// The modules that get no symbol records because of a site (AD-1690). A module whose sites all
 /// read keeps its records; the model holds each rule while a site is undeclared and reads "PASS
 /// under" for a declared one.
 pub(in crate::survey) fn blocked_modules(
@@ -124,7 +124,7 @@ pub(in crate::survey) fn blocked_modules(
                     .strip_prefix(*entry)
                     .is_some_and(|rest| rest.starts_with('.'))
         };
-        site.kind == super::DYNAMIC && READS.iter().any(under)
+        site.kind == crate::survey::hazards_names::DYNAMIC && READS.iter().any(under)
     };
     hazards
         .iter()
