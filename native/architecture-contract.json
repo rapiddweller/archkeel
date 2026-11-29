@@ -11,13 +11,16 @@
         "native.archkeel_facts"
       ],
       "responsibilities": [
-        "The typed facts, defined once: closed kinds, newtype ids, reason codes, the protocol 9 wire and the generated schema (AD-345)."
+        "The typed facts, defined once: closed kinds, newtype ids, reason codes, the protocol 9 wire and the generated schema (AD-345).",
+        "Define the typed observations, evidence references, coverage and blockers once (AD-1720)."
       ],
       "forbidden_responsibilities": [
-        "Reading a snapshot, parsing source and storing facts."
+        "Reading a snapshot, parsing source and storing facts.",
+        "Representing the admission of a fact for a model use as a field that a collector sets (AD-1720)."
       ],
       "provenance": [
-        "docs/architecture/decisions/ad-345-collector-facts-have-one-typed-definition-in-archkeel-facts.md"
+        "docs/architecture/decisions/ad-345-collector-facts-have-one-typed-definition-in-archkeel-facts.md",
+        "docs/architecture/decisions/ad-1720-the-self-contract-states-the-evidence-first-target.md"
       ],
       "public": [
         "native.archkeel_facts.data.entry_points:EntryBasis",
@@ -276,13 +279,16 @@
         "native.archkeel_store"
       ],
       "responsibilities": [
-        "Validate one collector reply once and keep its typed facts, and hold the pinned standard library of each profile (AD-346)."
+        "Validate one collector reply once and keep its typed facts, and hold the pinned standard library of each profile (AD-346).",
+        "Validate the shape, references and witness consistency of a reply (AD-1720)."
       ],
       "forbidden_responsibilities": [
-        "Parsing source and reading a snapshot."
+        "Parsing source and reading a snapshot.",
+        "Turning a valid reply into a certificate for a model use (AD-1720)."
       ],
       "provenance": [
-        "docs/architecture/decisions/ad-346-the-rust-store-validates-a-reply-once-and-writes-architecture-json.md"
+        "docs/architecture/decisions/ad-346-the-rust-store-validates-a-reply-once-and-writes-architecture-json.md",
+        "docs/architecture/decisions/ad-1720-the-self-contract-states-the-evidence-first-target.md"
       ],
       "requires": [
         {
@@ -755,7 +761,7 @@
       ],
       "forbidden_responsibilities": [
         "Reading a rule of the contract and proving a scope.",
-        "Admitting a symbol candidate as a proven fact: only model-admit does that (AD-1720)."
+        "Admitting a binding, route, signature or type candidate as a proven fact: only model-admit does that (AD-1720)."
       ],
       "provenance": [
         "docs/architecture/decisions/ad-588-the-self-contract-states-layers-parts-and-crossings.md",
@@ -1097,7 +1103,8 @@
         "Match the facts of the model with one rule: the direction kinds, the interface, the constructs, the boundary types and the component cycles (AD-380, AD-408, AD-428, AD-550)."
       ],
       "forbidden_responsibilities": [
-        "Writing a violation and making a PASS."
+        "Writing a violation and making a PASS.",
+        "Using a raw candidate or a collector completeness flag in place of the admission that a use needs (AD-1720)."
       ],
       "provenance": [
         "docs/architecture/decisions/ad-588-the-self-contract-states-layers-parts-and-crossings.md",
@@ -1241,7 +1248,8 @@
         "native.archkeel_model.admit"
       ],
       "responsibilities": [
-        "Admit one fact of the reply for one use only through a closed, positive proof form. An operation that no proof form bounds keeps a wide effect. A failed proof gives a typed blocker with its site, cause and remedy (AD-1720)."
+        "Admit one fact of the reply for one use only through a closed, positive proof form. An operation that no proof form bounds keeps a wide effect. A failed proof gives a typed blocker with its site, cause and remedy (AD-1720).",
+        "Apply each positive proof form to the observations of any collector, and return a certificate for one use or a blocker (AD-1720)."
       ],
       "forbidden_responsibilities": [
         "Writing a violation, making a PASS, reading a rule of the contract, and admitting a fact because no hazard was found."
@@ -1302,11 +1310,13 @@
         "Prove that a rule and a run saw their whole scope, and make the only PASS: the scope, the receipts, the verdict and the run proof (AD-363, AD-378, AD-384)."
       ],
       "forbidden_responsibilities": [
-        "Writing a violation and reading a record of the reply that the model did not derive."
+        "Writing a violation and reading a record of the reply that the model did not derive.",
+        "Using a raw candidate or a collector completeness flag in place of the admission that a use needs (AD-1720)."
       ],
       "provenance": [
         "docs/architecture/decisions/ad-588-the-self-contract-states-layers-parts-and-crossings.md",
-        "docs/architecture/decisions/ad-363-a-pass-needs-a-scope-proof-that-only-the-model-can-make.md"
+        "docs/architecture/decisions/ad-363-a-pass-needs-a-scope-proof-that-only-the-model-can-make.md",
+        "docs/architecture/decisions/ad-1720-the-self-contract-states-the-evidence-first-target.md"
       ],
       "requires": [
         {
@@ -1449,11 +1459,13 @@
         "Compare a UML target with the facts of the model (AD-494, AD-512, AD-526)."
       ],
       "forbidden_responsibilities": [
-        "Deciding a rule of the contract."
+        "Deciding a rule of the contract.",
+        "Using a raw candidate or a collector completeness flag in place of the admission that a use needs (AD-1720)."
       ],
       "provenance": [
         "docs/architecture/decisions/ad-588-the-self-contract-states-layers-parts-and-crossings.md",
-        "docs/architecture/decisions/ad-363-a-pass-needs-a-scope-proof-that-only-the-model-can-make.md"
+        "docs/architecture/decisions/ad-363-a-pass-needs-a-scope-proof-that-only-the-model-can-make.md",
+        "docs/architecture/decisions/ad-1720-the-self-contract-states-the-evidence-first-target.md"
       ],
       "requires": [
         {
@@ -3621,14 +3633,17 @@
         "native.archkeel_dart_collector.tree"
       ],
       "responsibilities": [
-        "Parse one Dart source with the vendored grammar into its syntax, as analyzer/dart/parse.py does: the definitions, the directives, the sites with their scopes, the concerns, the first error and the language version (AD-369, AD-376)."
+        "Parse one Dart source with the vendored grammar into its syntax, as analyzer/dart/parse.py does: the definitions, the directives, the sites with their scopes, the concerns, the first error and the language version (AD-369, AD-376).",
+        "Return the observed language form, its location and the limit of the read to the record writer (AD-1720)."
       ],
       "forbidden_responsibilities": [
-        "Reading the snapshot, resolving a name or a URI, and building facts."
+        "Reading the snapshot, resolving a name or a URI, and building facts.",
+        "Deciding whether an observation satisfies a model use (AD-1720)."
       ],
       "provenance": [
         "docs/architecture/decisions/ad-369-the-native-dart-syntax-equals-the-python-parse-file-by-file.md",
-        "docs/architecture/decisions/ad-376-the-native-dart-sites-equal-the-python-sites-within-a-work-limit.md"
+        "docs/architecture/decisions/ad-376-the-native-dart-sites-equal-the-python-sites-within-a-work-limit.md",
+        "docs/architecture/decisions/ad-1720-the-self-contract-states-the-evidence-first-target.md"
       ],
       "requires": [
         {
@@ -3684,17 +3699,20 @@
         "native.archkeel_dart_collector.work"
       ],
       "responsibilities": [
-        "Build the discovery, parse and declaration records. Check SDK support (AD-387). Assemble declarations from typed parameter resolutions (AD-392). Assemble imports, bases, sites and final metadata from typed resolver answers (AD-400)."
+        "Build the discovery, parse and declaration records. Check SDK support (AD-387). Assemble declarations from typed parameter resolutions (AD-392). Assemble imports, bases, sites and final metadata from typed resolver answers (AD-400).",
+        "Retain each observed candidate and its source evidence, and report competing candidates, unread inputs and effects with their sites (AD-1720)."
       ],
       "forbidden_responsibilities": [
-        "Reading the snapshot and parsing source."
+        "Reading the snapshot and parsing source.",
+        "Dropping an observed candidate to express doubt, or admitting it for a model use from a flag or an empty detector (AD-1720)."
       ],
       "provenance": [
         "docs/architecture/decisions/ad-365-the-native-dart-discovery-equals-the-python-one-and-waits-for-a-dart-request.md",
         "docs/architecture/decisions/ad-369-the-native-dart-syntax-equals-the-python-parse-file-by-file.md",
         "docs/architecture/decisions/ad-387-the-native-dart-collector-checks-sdk-support-before-record-assembly.md",
         "docs/architecture/decisions/ad-392-the-native-dart-declaration-layer-keeps-the-python-records.md",
-        "docs/architecture/decisions/ad-400-the-native-dart-collection-assembles-records-from-typed-resolver-results.md"
+        "docs/architecture/decisions/ad-400-the-native-dart-collection-assembles-records-from-typed-resolver-results.md",
+        "docs/architecture/decisions/ad-1720-the-self-contract-states-the-evidence-first-target.md"
       ],
       "requires": [
         {
@@ -3811,13 +3829,16 @@
         "native.archkeel_dart_collector.symbol_survey"
       ],
       "responsibilities": [
-        "The survey of one Dart package (AD-454, AD-796): resolve each directive URI, find the owner of each part, write the import records with their targets, resolve the names of each library and write its symbol records, name each case that it does not prove as a gap, and assemble the typed reply with the sections imports, unknowns and symbols."
+        "The survey of one Dart package (AD-454, AD-796): resolve each directive URI, find the owner of each part, write the import records with their targets, resolve the names of each library and write its symbol records, name each case that it does not prove as a gap, and assemble the typed reply with the sections imports, unknowns and symbols.",
+        "Retain each observed candidate and its source evidence, and report competing candidates, unread inputs and effects with their sites (AD-1720)."
       ],
       "forbidden_responsibilities": [
-        "Selecting one branch of a conditional import, reading a package outside the snapshot root, and writing a reply on stdout."
+        "Selecting one branch of a conditional import, reading a package outside the snapshot root, and writing a reply on stdout.",
+        "Dropping an observed candidate to express doubt, or admitting it for a model use from a flag or an empty detector (AD-1720)."
       ],
       "provenance": [
-        "docs/architecture/decisions/ad-454-the-native-dart-import-survey-resolves-one-package-and-names-each-gap.md"
+        "docs/architecture/decisions/ad-454-the-native-dart-import-survey-resolves-one-package-and-names-each-gap.md",
+        "docs/architecture/decisions/ad-1720-the-self-contract-states-the-evidence-first-target.md"
       ],
       "requires": [
         {
@@ -4195,13 +4216,16 @@
         "native.archkeel_typescript_collector.scope"
       ],
       "responsibilities": [
-        "Find the declarations of one file: definitions, exports, scopes, import bindings, class members, constructors and the file layout."
+        "Find the declarations of one file: definitions, exports, scopes, import bindings, class members, constructors and the file layout.",
+        "Return the observed language form, its location and the limit of the read to the record writer (AD-1720)."
       ],
       "forbidden_responsibilities": [
-        "Walking a whole file, resolving a path and building facts."
+        "Walking a whole file, resolving a path and building facts.",
+        "Deciding whether an observation satisfies a model use (AD-1720)."
       ],
       "provenance": [
-        "docs/architecture/decisions/ad-327-rust-architecture-rules-are-measured-in-the-gate.md"
+        "docs/architecture/decisions/ad-327-rust-architecture-rules-are-measured-in-the-gate.md",
+        "docs/architecture/decisions/ad-1720-the-self-contract-states-the-evidence-first-target.md"
       ],
       "requires": [
         {
@@ -4757,13 +4781,16 @@
         "native.archkeel_typescript_collector.symbols"
       ],
       "responsibilities": [
-        "Build the records of the TypeScript collector: symbols, import and site records, the symbol table and the citations."
+        "Build the records of the TypeScript collector: symbols, import and site records, the symbol table and the citations.",
+        "Retain each observed candidate and its source evidence, and report competing candidates, unread inputs and effects with their sites (AD-1720)."
       ],
       "forbidden_responsibilities": [
-        "Reading the snapshot, resolving a path and walking a file."
+        "Reading the snapshot, resolving a path and walking a file.",
+        "Dropping an observed candidate to express doubt, or admitting it for a model use from a flag or an empty detector (AD-1720)."
       ],
       "provenance": [
-        "docs/architecture/decisions/ad-327-rust-architecture-rules-are-measured-in-the-gate.md"
+        "docs/architecture/decisions/ad-327-rust-architecture-rules-are-measured-in-the-gate.md",
+        "docs/architecture/decisions/ad-1720-the-self-contract-states-the-evidence-first-target.md"
       ],
       "requires": [
         {
@@ -4892,10 +4919,12 @@
         "native.archkeel_typescript_collector.script_vendor"
       ],
       "responsibilities": [
-        "Find what each global script of the project depends on: the script that publishes a global, a standard library, a declaration or a vendored library, with the records that prove it."
+        "Find what each global script of the project depends on: the script that publishes a global, a standard library, a declaration or a vendored library, with the records that prove it.",
+        "Retain each observed candidate and its source evidence, and report competing candidates, unread inputs and effects with their sites (AD-1720)."
       ],
       "forbidden_responsibilities": [
-        "Walking a file, resolving an import and writing the reply."
+        "Walking a file, resolving an import and writing the reply.",
+        "Dropping an observed candidate to express doubt, or admitting it for a model use from a flag or an empty detector (AD-1720)."
       ],
       "requires": [
         {
@@ -4978,7 +5007,8 @@
         }
       ],
       "provenance": [
-        "docs/architecture/decisions/ad-352-the-native-typescript-collector-equals-the-python-one-and-is-bundled.md"
+        "docs/architecture/decisions/ad-352-the-native-typescript-collector-equals-the-python-one-and-is-bundled.md",
+        "docs/architecture/decisions/ad-1720-the-self-contract-states-the-evidence-first-target.md"
       ],
       "public": [
         "native.archkeel_typescript_collector.script_outside:read",
@@ -5009,13 +5039,16 @@
         "native.archkeel_typescript_collector.collection"
       ],
       "responsibilities": [
-        "Orchestrate one collection: select the files, parse them, resolve the imports and write the reply."
+        "Orchestrate one collection: select the files, parse them, resolve the imports and write the reply.",
+        "Pass the observed inputs and their blockers to the record writer (AD-1720)."
       ],
       "forbidden_responsibilities": [
-        "Holding a rule of a language construct."
+        "Holding a rule of a language construct.",
+        "Treating an unreported loader or parser effect as proof of stability (AD-1720)."
       ],
       "provenance": [
-        "docs/architecture/decisions/ad-327-rust-architecture-rules-are-measured-in-the-gate.md"
+        "docs/architecture/decisions/ad-327-rust-architecture-rules-are-measured-in-the-gate.md",
+        "docs/architecture/decisions/ad-1720-the-self-contract-states-the-evidence-first-target.md"
       ],
       "requires": [
         {
@@ -5458,13 +5491,16 @@
         "native.archkeel_rust_collector.tree"
       ],
       "responsibilities": [
-        "Build the module tree of a crate and resolve a path to a module."
+        "Build the module tree of a crate and resolve a path to a module.",
+        "Return the observed language form, its location and the limit of the read to the record writer (AD-1720)."
       ],
       "forbidden_responsibilities": [
-        "Building facts and reading the snapshot."
+        "Building facts and reading the snapshot.",
+        "Deciding whether an observation satisfies a model use (AD-1720)."
       ],
       "provenance": [
-        "docs/architecture/decisions/ad-327-rust-architecture-rules-are-measured-in-the-gate.md"
+        "docs/architecture/decisions/ad-327-rust-architecture-rules-are-measured-in-the-gate.md",
+        "docs/architecture/decisions/ad-1720-the-self-contract-states-the-evidence-first-target.md"
       ],
       "requires": [
         {
@@ -5621,13 +5657,16 @@
         "native.archkeel_rust_collector.symbols"
       ],
       "responsibilities": [
-        "Write the import edges between crates and modules, the declared dependencies and the symbol records of the definitions."
+        "Write the import edges between crates and modules, the declared dependencies and the symbol records of the definitions.",
+        "Retain each observed candidate and its source evidence, and report competing candidates, unread inputs and effects with their sites (AD-1720)."
       ],
       "forbidden_responsibilities": [
-        "Reading the snapshot and parsing source."
+        "Reading the snapshot and parsing source.",
+        "Dropping an observed candidate to express doubt, or admitting it for a model use from a flag or an empty detector (AD-1720)."
       ],
       "provenance": [
-        "docs/architecture/decisions/ad-327-rust-architecture-rules-are-measured-in-the-gate.md"
+        "docs/architecture/decisions/ad-327-rust-architecture-rules-are-measured-in-the-gate.md",
+        "docs/architecture/decisions/ad-1720-the-self-contract-states-the-evidence-first-target.md"
       ],
       "requires": [
         {
@@ -5840,13 +5879,16 @@
         "native.archkeel_rust_collector.collect"
       ],
       "responsibilities": [
-        "Orchestrate one collection of the Rust collector."
+        "Orchestrate one collection of the Rust collector.",
+        "Pass the observed inputs and their blockers to the record writer (AD-1720)."
       ],
       "forbidden_responsibilities": [
-        "Holding a rule of Rust syntax."
+        "Holding a rule of Rust syntax.",
+        "Treating an unreported loader or parser effect as proof of stability (AD-1720)."
       ],
       "provenance": [
-        "docs/architecture/decisions/ad-327-rust-architecture-rules-are-measured-in-the-gate.md"
+        "docs/architecture/decisions/ad-327-rust-architecture-rules-are-measured-in-the-gate.md",
+        "docs/architecture/decisions/ad-1720-the-self-contract-states-the-evidence-first-target.md"
       ],
       "requires": [
         {
@@ -6554,13 +6596,16 @@
         "native.archkeel_python_collector.symbols"
       ],
       "responsibilities": [
-        "The definition table, its lexical binding inputs, unused-binding records and import-local proofs, or a named gap (AD-377, AD-396, AD-404)."
+        "The definition table, its lexical binding inputs, unused-binding records and import-local proofs, or a named gap (AD-377, AD-396, AD-404).",
+        "Retain each observed candidate and its source evidence, and report competing candidates, unread inputs and effects with their sites (AD-1720)."
       ],
       "forbidden_responsibilities": [
-        "Reading the snapshot, resolving another module and writing the reply."
+        "Reading the snapshot, resolving another module and writing the reply.",
+        "Dropping an observed candidate to express doubt, or admitting it for a model use from a flag or an empty detector (AD-1720)."
       ],
       "provenance": [
-        "docs/architecture/decisions/ad-377-the-native-python-collector-reads-the-cpython-tree-and-writes-the-definition-table.md"
+        "docs/architecture/decisions/ad-377-the-native-python-collector-reads-the-cpython-tree-and-writes-the-definition-table.md",
+        "docs/architecture/decisions/ad-1720-the-self-contract-states-the-evidence-first-target.md"
       ],
       "requires": [
         {
