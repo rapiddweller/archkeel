@@ -18,13 +18,12 @@ use ruff_python_ast::visitor::{self, Visitor};
 use ruff_python_ast::{
     ExceptHandler, Expr, ExprContext, Parameter, Pattern, Stmt, StmtClassDef, StmtImportFrom,
 };
-use ruff_text_size::{Ranged, TextSize};
+use ruff_text_size::{Ranged, TextRange, TextSize};
 
 use super::binders::{
     bind_handler, bind_handler_and_pattern, bind_pattern, declared, import_bindings, Bind,
 };
 use super::bound_kind::{scalar_literal, value_kind, Kind};
-use super::copy_local::{self, CopyWrites};
 use super::value::{value_deps, Deps};
 use crate::module::plain_name;
 
@@ -51,13 +50,8 @@ pub(super) struct Bound {
     pub(super) getattr: bool,
     /// A namespace write through a runtime attribute helper can change a binding.
     pub(super) attribute_write: bool,
-    /// `setattr` or `delattr` on an object that is no copied local (`copy_local.rs`): it can
-    /// write a module of the scan (AD-530, decision 5).
-    pub(super) foreign_write: bool,
-    /// `setattr` or `delattr` on a copied local: no write to a module while the scan names no hook.
-    pub(super) copy_write: bool,
-    /// The module names a word of a copy hook (`copy_local::names_a_hook`).
-    pub(super) copy_hook: bool,
+    /// Attribute writes that can change a module of the scan.
+    pub(super) foreign_writes: Vec<TextRange>,
     /// The callee of `name = callee(...)`, for the names whose kind is `Kind::Call`.
     callees: HashMap<String, String>,
     /// The class statements of the module scope (AD-566).
@@ -78,12 +72,6 @@ impl Bound {
     pub(super) fn of(body: &[Stmt]) -> Self {
         let mut walk = Walk::default();
         walk.visit_body(body);
-        let (proven, any) = walk
-            .copy
-            .resolved(|name, start| walk.bound.sole(name, start));
-        walk.bound.foreign_write |= !proven;
-        walk.bound.copy_write = proven && any;
-        walk.bound.copy_hook = copy_local::names_a_hook(body);
         walk.bound
     }
 
@@ -181,10 +169,6 @@ struct Walk {
     scope: usize,
     /// The depth of compound statements at module scope.
     depth: usize,
-    /// The local names of each enclosing function, the innermost last (AD-530).
-    locals: Vec<HashSet<String>>,
-    /// The `setattr` and `delattr` calls on copied locals (`copy_local.rs`).
-    copy: CopyWrites,
 }
 
 impl Walk {
@@ -295,11 +279,7 @@ impl<'a> Visitor<'a> for Walk {
                     .for_each(|item| self.visit_decorator(item));
                 self.visit_parameters(&node.parameters);
                 node.returns.iter().for_each(|item| self.visit_expr(item));
-                self.locals.push(super::globals_locals::local_names(node));
-                self.copy.enter(node);
                 self.body_scope(&node.body);
-                self.copy.leave();
-                self.locals.pop();
             }
             Stmt::ClassDef(node) => {
                 self.definition(node.name.as_str(), start);
@@ -315,9 +295,6 @@ impl<'a> Visitor<'a> for Walk {
             }
             Stmt::Import(_) | Stmt::ImportFrom(_) => {
                 self.star(stmt);
-                if self.scope == 0 {
-                    self.copy.import(stmt, start);
-                }
                 for name in import_bindings(stmt) {
                     self.site(&name, start, true, Kind::Import);
                 }
@@ -370,12 +347,9 @@ impl<'a> Visitor<'a> for Walk {
             };
             let helper = matches!(name, Some("setattr" | "delattr"));
             self.bound.attribute_write |= helper;
-            // A method named `setattr` (`monkeypatch.setattr("app.lib.f", 1)`) can take a path.
-            let builtin = matches!(&*call.func, Expr::Name(_));
-            let first = call.arguments.args.first();
-            let first = first.filter(|_| helper && builtin);
-            let copied = first.is_some_and(|expr| self.copy.write(expr, &self.locals));
-            self.bound.foreign_write |= helper && !copied;
+            if helper {
+                self.bound.foreign_writes.push(expr.range());
+            }
         }
         if let Expr::Name(node) = expr {
             if matches!(node.ctx, ExprContext::Store | ExprContext::Del) {

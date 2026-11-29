@@ -10,6 +10,8 @@ behavior as harmless without a checked premise.
 - ArchKeel imports its version from a build-generated module instead of reading metadata at runtime.
 - PY_INERT: retain runtime read sites instead of inferring that their values have no effects.
 - PY_PATH: a directory listing cannot close a runtime `sys.path` write.
+- PY_COPY: a copied local can be a module returned by runtime code. Keep the attribute write as a
+  window and cite the write in the affected import gap.
 
 | Case | Decision | Evidence |
 |---|---|---|
@@ -27,6 +29,7 @@ behavior as harmless without a checked premise.
 | `sys.path.append` of a clean directory | Window | A camera-backed FAIL becomes an honest window: the listing does not prove the runtime `typing.Any` identity. |
 | Unimported directory entries | Window | Their scan-time names do not close the runtime path write. |
 | `typing.Any` without a path write | Door | The written import and unchanged import environment prove the identity used by the FAIL. |
+| `setattr` or `delattr` on a copied local | Window | Runtime copy hooks can return a scanned module. The gap cites the write. |
 
 **Reason.** A runtime value can differ from its written import. A metadata read can invoke a
 custom distribution finder. A name or annotation does not establish the runtime value.

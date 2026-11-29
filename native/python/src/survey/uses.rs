@@ -88,7 +88,6 @@ fn escaped_with(modules: &[Module], imports: &[Record<ImportFact>], sources: &So
             .collect(),
         typing_values: HashSet::new(),
         class_patch: false,
-        copy_hook: false,
         bounds: modules
             .iter()
             .map(|module| (module.name.as_str(), Bound::of(&module.tree.body)))
@@ -133,10 +132,6 @@ fn escaped_with(modules: &[Module], imports: &[Record<ImportFact>], sources: &So
             .push(kind);
     }
     scan.class_patch = class_patch(&scan, modules);
-    scan.copy_hook = scan.bounds.values().any(|bound| bound.copy_hook)
-        || ["copy", "copyreg"]
-            .iter()
-            .any(|name| scan.modules.contains(name));
     scan.typing_values = typing_values(modules, imports, &scan);
     for module in modules {
         let mut walk = Uses {

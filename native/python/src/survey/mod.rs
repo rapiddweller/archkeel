@@ -26,7 +26,6 @@ mod call_count;
 mod call_navigation;
 mod class_writes;
 mod constructs;
-mod copy_local;
 mod declared;
 mod effects;
 mod excluded;
@@ -195,7 +194,7 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
         && (closed_initialization || initialization_closed(&initialization::Scope::Executed));
     let unread_all = binders::unread_all(modules, &binders);
     let mut opaque_surface = unread_all.clone();
-    opaque_surface.extend(written);
+    opaque_surface.extend(written.iter().cloned());
     let escapes = uses::settled_sites(modules, &imports, &mut sources);
     opaque_surface.extend(escapes.keys().cloned());
     let viewed = lazy_cover::viewed(&imports, &sources);
@@ -253,6 +252,7 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
         &stdlib,
         (&project, namespace.is_empty(), uncertain),
         &collected.ambiguous,
+        (modules, &written, &mut evidence),
     );
     let mut sites = resolved.gaps;
     let mut hashes = statement::Hashes::default();

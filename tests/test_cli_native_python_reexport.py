@@ -39,15 +39,53 @@ MOVED = {
     "name-of-an-external-origin-is-no-escape",
     "parameter-named-like-a-door-module",
     "literal-getattr-of-a-module-attribute",
-    "setattr-on-a-copied-local",
-    "setattr-on-a-deepcopy-of-the-copy-module",
 }
 # The plants where the core is stricter than main was: a frame namespace is a door now.
 STRICTER = {
+    "setattr-on-a-copied-local",
+    "setattr-on-a-deepcopy-of-the-copy-module",
     "frame-globals-write-at-import",
     # AD-762 (#1520): a runner of `code` on the name `code` is a gap whatever binds the name.
     "comprehension-variable-does-not-bind-outside",
 }
+
+
+@pytest.mark.parametrize("delete", [False, True], ids=["setattr", "delattr"])
+@pytest.mark.parametrize(
+    "name", ["setattr-on-a-copied-local", "setattr-on-a-deepcopy-of-the-copy-module"]
+)
+def test_copy_write_is_cited(release_core: Path, tmp_path: Path, name: str, delete: bool) -> None:
+    plant = PLANTS[name]
+    if delete:
+        path = "src/app/pkg/__init__.py"
+        files = dict(plant.files)
+        files[path] = files[path].replace("setattr(new, 'sub', value)", "delattr(new, 'sub')")
+        plant = plant._replace(files=files)
+    frame = verdict(release_core, write(tmp_path, plant))["frame"]
+    sites = [
+        frame["locations"][evidence]
+        for gap in frame["collection_gaps"]
+        if gap["reason"] == "reexport_ambiguity: app.pkg.sub"
+        for evidence in gap["evidence"]
+    ]
+    assert sites[0]["path"] == "src/app/pkg/__init__.py" and sites[0]["line"] == 4
+
+
+def test_reexported_copy_write_is_cited(release_core: Path, tmp_path: Path) -> None:
+    plant = PLANTS["setattr-on-a-copied-local"]
+    files = dict(plant.files)
+    files["src/app/helpers.py"] = files["src/app/pkg/__init__.py"]
+    files["src/app/pkg/__init__.py"] = "from app.helpers import make\n"
+    frame = verdict(release_core, write(tmp_path, plant._replace(files=files)))["frame"]
+    sites = [
+        frame["locations"][evidence]
+        for gap in frame["collection_gaps"]
+        if gap["reason"] == "reexport_ambiguity: app.pkg.sub"
+        for evidence in gap["evidence"]
+    ]
+    assert sites[0]["path"] == "src/app/helpers.py" and sites[0]["line"] == 4
+
+
 # How CPython runs an inert read: the call, and the modules that it imports (none).
 CALLS = {
     "globals-read-with-a-literal-key": "c.f(c.f)",

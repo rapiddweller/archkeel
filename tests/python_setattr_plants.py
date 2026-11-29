@@ -3,9 +3,8 @@
 # SPDX-License-Identifier: MIT
 """The plants of AD-530, decision 5: a `setattr` or `delattr` that can write a module of the scan.
 
-A write on a local whose one binding is `copy.copy` or `copy.deepcopy` of one argument writes no
-module (`copy_local.rs`): CPython refuses to copy a module, and only a hook can give one. Each other
-first argument keeps the gap. `truth` of a plant runs the writer, so a plant that can write the
+A copy hook can return a module, so writes through copied locals keep the gap. `truth` of a plant
+runs the writer, so a plant that can write the
 package shows `type:int` for `sub` in `client`.
 """
 
@@ -29,7 +28,7 @@ SETATTR: dict[str, Plant] = {
         tree(IMPORT_SUB, pkg=make("new = copy(obj)"), writer=CALL_WITH_A_BOX),
         "PASS",
         "UNKNOWN",
-        "PASS",
+        "UNKNOWN",
         "app.pkg.sub",
     ),
     "setattr-on-a-deepcopy-of-the-copy-module": Plant(
@@ -40,7 +39,7 @@ SETATTR: dict[str, Plant] = {
         ),
         "PASS",
         "UNKNOWN",
-        "PASS",
+        "UNKNOWN",
         "app.pkg.sub",
     ),
     # CPython refuses to copy the package; the hand-over itself is an escape of the package.
