@@ -25,9 +25,10 @@ The model uses the gap kind and typed observations. It never reads reason text t
 | Collection gap without the runtime-only dispatch evidence above | Missing input |
 | Source resolution gap without specific runtime evidence, including unresolved written imports, names or types | Missing input |
 | Private attribute access limit without a typed runtime effect and site | Missing input |
-| Other exception, invalid effect, unobserved endpoint, unavailable compiler facts, exhausted budget or contract scope gap | Missing input |
+| Other exception, invalid effect, unobserved endpoint, missing compiler facts for written structure, exhausted budget or contract scope gap | Missing input |
 
 The effect limits which rules read a gap. An effect alone does not classify a gap as a window.
+If a generated Rust body prevents the compiler from ruling out a runtime-only pair, the runtime window keeps that cause.
 
 ## Limits
 

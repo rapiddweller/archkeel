@@ -8,7 +8,8 @@ import subprocess
 from pathlib import Path
 
 import pytest
-from rust_repository import repository, rule, statuses, validate
+from core_support import runtime_status
+from rust_repository import assert_open_pair, repository, rule, statuses, validate
 from rustc_dev_support import needs_rustc_dev
 
 
@@ -152,10 +153,9 @@ def test_a_generated_binary_body_keeps_the_caller_pair(
     )
     assert run.stdout.strip() == "reached b"
     frame = validate(root)["frame"]
-    assert frame["rules"]["A-TO-B"][1] == "UNKNOWN", frame["explained"]
-    assert {"source": "native.app.bin_app.a", "target": "native.app.bin_app.b"} in frame["explain"][
-        "holds"
-    ]["rules"]["A-TO-B"]["pairs"]
-    assert "compiler facts incomplete: module app::a::hidden at crates/app/src/a.rs" in json.dumps(
-        frame["explain"]["holds"]["gaps"]
+    assert runtime_status(frame, "A-TO-B") == "UNKNOWN"
+    assert_open_pair(frame, "A-TO-B", "native.app.bin_app.a", "native.app.bin_app.b")
+    [window] = frame["windows"]["WINDOWS-ACCEPTED"]
+    assert (
+        "compiler facts incomplete: module app::a::hidden at crates/app/src/a.rs" in window["cause"]
     )
