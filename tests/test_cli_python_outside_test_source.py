@@ -504,3 +504,19 @@ def test_an_unresolved_import_far_from_the_test_source_keeps_the_proof(
     release_core: Path, tmp_path: Path, extra: dict[str, str]
 ) -> None:
     assert interface(release_core, tree(tmp_path, extra, roots=CHAIN_ROOTS)) == "PASS"
+
+
+@pytest.mark.parametrize(
+    ("held", "expected"),
+    [("AREAS = {}\n", "PASS"), (SHIM, "UNKNOWN")],
+    ids=["no-write", "write-to-a-class-of-the-scan"],
+)
+def test_a_literal_name_does_not_gap_the_far_test_file_it_reads(
+    release_core: Path, tmp_path: Path, held: str, expected: str
+) -> None:
+    extra = {
+        "tools/run.py": 'import sys\n\nsys.path.insert(0, ".")\nfrom areas import AREAS\n',
+        "tests/areas.py": held,
+        "src/app/client.py": IMPORTS_SHIM,
+    }
+    assert interface(release_core, tree(tmp_path, extra, roots=CHAIN_ROOTS)) == expected

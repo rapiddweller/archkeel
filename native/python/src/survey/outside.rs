@@ -278,11 +278,14 @@ fn release_imported(
                 let found = sites::imports_of(&module);
                 tests.import_more(found.names);
                 let held = std::mem::take(&mut files.held);
-                let near = |held: &String| !found.unresolved.is_empty() && tests.near(&rel, held);
-                let (now, rest): (Vec<String>, Vec<String>) =
-                    held.into_iter().partition(|h| tests.imports(h) || near(h));
+                let near = |held: &String| tests.near(&rel, held);
+                let (now, rest): (Vec<String>, Vec<String>) = held.into_iter().partition(|h| {
+                    tests.imports(h) || (!found.unresolved.is_empty() && near(h))
+                });
                 files.held = rest;
-                for (line, form) in found.unresolved.iter().filter(|_| !now.is_empty()) {
+                // Only an unresolved import that reads a near file leaves code unproven.
+                let near_read = !found.unresolved.is_empty() && now.iter().any(|h| near(h));
+                for (line, form) in found.unresolved.iter().filter(|_| near_read) {
                     let site = format!("unresolved import ({form}), test source near it is read");
                     gaps.extend(site_of(
                         &module,
