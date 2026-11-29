@@ -29,7 +29,7 @@ mod placeholder;
 pub(super) fn collect(
     (modules, binders, imports): (&[Module], &[Binders], &[Record<ImportFact>]),
     sets: (&HashSet<String>, &HashSet<String>),
-    (writes, hazard_free, all_inputs_read): (&ClassWrites, bool, bool),
+    (writes, closed_initialization, all_inputs_read): (&ClassWrites, bool, bool),
     stdlib: &HashSet<&str>,
     evidence: &mut EvidenceMap,
 ) -> Findings {
@@ -39,7 +39,7 @@ pub(super) fn collect(
     let typing_unchanged = writes.typing_unchanged();
     let protocol_if_declared =
         all_inputs_read && declarations::standard_protocol(modules, imports, stdlib, writes);
-    let protocol_unchanged = hazard_free && protocol_if_declared;
+    let protocol_unchanged = closed_initialization && protocol_if_declared;
     let mut records = Vec::new();
     let mut signals = Vec::new();
     let mut support = Support::start();
