@@ -9,6 +9,7 @@ behavior as harmless without a checked premise.
   Keep written imports and fixed-name loader identity.
 - ArchKeel imports its version from a build-generated module instead of reading metadata at runtime.
 - PY_INERT: retain runtime read sites instead of inferring that their values have no effects.
+- PY_PATH: a directory listing cannot close a runtime `sys.path` write.
 
 | Case | Decision | Evidence |
 |---|---|---|
@@ -23,6 +24,9 @@ behavior as harmless without a checked premise.
 | `CodeType` local annotation | Door | Python does not evaluate a local variable annotation. Its written import keeps its separate gap. |
 | Function `__globals__` read | Window | A runtime namespace can expose code regardless of the lookup form. |
 | Class `code` and `sys.path` reads | Window | A descriptor or mutable import state can affect the runtime value. |
+| `sys.path.append` of a clean directory | Window | A camera-backed FAIL becomes an honest window: the listing does not prove the runtime `typing.Any` identity. |
+| Unimported directory entries | Window | Their scan-time names do not close the runtime path write. |
+| `typing.Any` without a path write | Door | The written import and unchanged import environment prove the identity used by the FAIL. |
 
 **Reason.** A runtime value can differ from its written import. A metadata read can invoke a
 custom distribution finder. A name or annotation does not establish the runtime value.

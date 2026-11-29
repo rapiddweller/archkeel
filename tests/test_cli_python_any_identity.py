@@ -166,7 +166,7 @@ CASES = {
         UNKNOWN,
         False,
     ),
-    # Safe controls: no site of the scan touches the import system.
+    # A path write leaves the import identity open.
     "unrelated-sys-use": Case(
         page("import sys\nARGS = sys.argv\nfrom typing import Any\nx: Any = None\n"), FAIL, True
     ),
@@ -176,6 +176,11 @@ CASES = {
             "sys.path.append(str(Path(__file__).resolve().parents[1]))\n"
             "from typing import Any\nx: Any = None\n"
         ),
+        UNKNOWN,
+        True,
+    ),
+    "no-path-append": Case(
+        page("import sys\nfrom pathlib import Path\nfrom typing import Any\nx: Any = None\n"),
         FAIL,
         True,
     ),
@@ -287,6 +292,15 @@ def test_any_annotation_needs_the_proof(release_core: Path, tmp_path: Path, name
     result = scanned(release_core, tmp_path, Plant(case.files, [rule], [], {}, {}))
     status = rows(result)["NO-ANY"]
     assert status == case.expected, result["frame"]["explained"]
+    if name == "path-append-of-a-clean-directory":
+        frame = result["frame"]
+        sites = [
+            frame["locations"][evidence]
+            for gap in frame["collection_gaps"]
+            if gap["reason"] == "import_system_change: sys.path"
+            for evidence in gap["evidence"]
+        ]
+        assert any(site["path"] == PAGE and site["line"] == 3 for site in sites)
     assert status != FAIL or case.is_typing_any
     premise = result["frame"]["premise"]
     # The scan states the premise whenever it records an `Any`; a FAIL needs it.

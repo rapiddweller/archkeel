@@ -1,13 +1,11 @@
 # Archkeel
 # Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 # SPDX-License-Identifier: MIT
-"""AD-538: a `sys.path.append` that adds no imported name is no gap; each other write is.
+"""A `sys.path.append` keeps an import-system gap, even for a clean directory.
 
 Consumer: a CI job that reads `archkeel validate` on a Python project with a Poetry/Alembic style
-`sys.path.append(str(Path(__file__).resolve().parents[k]))`. The control gives each rule PASS (the
-gap of the whole run is gone). Every plant of `python_syspath_plants.py` keeps the gap: the rules
-are UNKNOWN and the reason is `import_system_change`. Release 4.0.1 reads no `sys.path` write, so
-it gives PASS for all of them; the core is stricter, never weaker.
+`sys.path.append(str(Path(__file__).resolve().parents[k]))`. The control and every plant of
+`python_syspath_plants.py` keep the gap: the reason is `import_system_change`.
 """
 
 from __future__ import annotations
@@ -43,11 +41,15 @@ def tree(root: Path, plant: Plant) -> Path:
     return made
 
 
-def test_the_form_of_k_is_no_gap_and_each_rule_passes(release_core: Path, tmp_path: Path) -> None:
+def test_the_form_of_k_keeps_the_path_write_window(release_core: Path, tmp_path: Path) -> None:
     control = Plant("control", CONTROL)
     result = verdict(release_core, tree(tmp_path, control))
-    assert rows(result) == dict.fromkeys(NAMES, "PASS"), result["frame"]["explained"]
-    assert (result["status"], result["exit_code"]) == ("PASS", 0)
+    assert rows(result)["FORBID"] == "UNKNOWN", result["frame"]["explained"]
+    assert (result["status"], result["exit_code"]) == ("UNKNOWN", 2)
+    assert any(
+        gap["reason"] == "import_system_change: sys.path" and gap["evidence"]
+        for gap in result["frame"]["collection_gaps"]
+    )
 
 
 def test_comprehension_local_has_no_import_gap_but_site_module_does(
@@ -171,5 +173,5 @@ def test_a_writer_below_a_linked_directory_keeps_the_gap(
     (root / "app").mkdir()
     (root / "app" / "link").symlink_to("../shared")
     result = verdict(release_core, tree(root, Plant("link", CONTROL)))
-    # The link is a gap of its own (a linked directory below a root); the control alone passes.
+    # The linked directory and the path write each keep their own gap.
     assert result["status"] == "UNKNOWN" and result["exit_code"] == 2

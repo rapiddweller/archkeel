@@ -230,12 +230,7 @@ fn parts(
     let request = &prepared.request;
     let mut snapshot = Snapshot::new(&request.snapshot.root);
     let selected = survey.coverage.selected_files.clone();
-    let listings: Vec<(String, String)> = survey
-        .listings
-        .iter()
-        .map(|listing| (listing.path.clone(), listing.text.clone()))
-        .collect();
-    let (inputs, source_digest) = inputs::with_listings(&mut snapshot, &selected, &listings);
+    let (inputs, source_digest) = inputs::inputs(&mut snapshot, &selected);
     same_inputs(&inputs, &survey.parsed)?;
     let provenance = provenance(prepared, &mut snapshot, build)?;
     let validation = validation(&provenance.runtime.version);
