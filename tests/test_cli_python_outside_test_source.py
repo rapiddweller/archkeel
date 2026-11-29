@@ -370,3 +370,32 @@ def test_a_collected_file_under_a_testpath_is_test_source(
     release_core: Path, tmp_path: Path, extra: dict[str, str], pyproject: str
 ) -> None:
     assert interface(release_core, tree(tmp_path, extra, pyproject, roots=DOCTEST)) == "PASS"
+
+
+# Codex on PR 2255: production runs what a retained outside file imports. A shim that production
+# imports can import `conftest.py` or a test helper, and Python then runs the writer.
+CHAIN_ROOTS = '["src/app"]'
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [
+        {"shim.py": "import conftest\n", "conftest.py": SHIM},
+        {"shim.py": "import tests.helper\n", "tests/helper.py": SHIM},
+        {"shim.py": "import middle\n", "middle.py": "import conftest\n", "conftest.py": SHIM},
+        {"shim.py": "from tests import helper\n", "tests/helper.py": SHIM},
+    ],
+    ids=["conftest", "tests-helper", "two-steps", "from-import"],
+)
+def test_a_test_source_that_a_retained_outside_file_imports_is_product_code(
+    release_core: Path, tmp_path: Path, extra: dict[str, str]
+) -> None:
+    extra = {**extra, "src/app/client.py": IMPORTS_SHIM}
+    assert interface(release_core, tree(tmp_path, extra, roots=CHAIN_ROOTS)) == "UNKNOWN"
+
+
+def test_a_shim_that_imports_no_test_source_keeps_the_proof(
+    release_core: Path, tmp_path: Path
+) -> None:
+    extra = {"shim.py": "import os\n", "conftest.py": SHIM, "src/app/client.py": IMPORTS_SHIM}
+    assert interface(release_core, tree(tmp_path, extra, roots=CHAIN_ROOTS)) == "PASS"

@@ -102,6 +102,29 @@ impl Tests {
         under && patterns.iter().any(|pattern| fnmatch(pattern, name))
     }
 
+    /// Production runs what a retained outside file imports, so a held file that such a file
+    /// imports is read after all. The walk follows the chain until no held file is released. A
+    /// retained file that the collector cannot read can import any held file: all are released.
+    pub(super) fn release_imported(&mut self, snapshot: &mut Snapshot, files: &mut super::Files) {
+        let mut pending = files.python.clone();
+        while let Some(rel) = pending.pop() {
+            let released = match super::read(snapshot, &rel, 0) {
+                super::Read::Module(module) => {
+                    self.imported.extend(super::sites::imported(&[*module]));
+                    let (now, rest): (Vec<String>, Vec<String>) =
+                        files.held.drain(..).partition(|held| self.imports(held));
+                    files.held = rest;
+                    now
+                }
+                super::Read::Silent => Vec::new(),
+                super::Read::Opaque => files.held.drain(..).collect(),
+            };
+            pending.extend(released.iter().cloned());
+            files.python.extend(released);
+        }
+        files.python.sort();
+    }
+
     fn in_root(&self, rel: &str) -> bool {
         self.roots.iter().any(|root| {
             root == "." || root.is_empty() || rel == root || rel.starts_with(&format!("{root}/"))

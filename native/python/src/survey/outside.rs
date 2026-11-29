@@ -62,16 +62,10 @@ mod testpaths;
 /// name, so it can be the name of no module of the scan.
 const OUTSIDE: &str = "<outside>";
 
-/// The directories that the walk does not enter by their name. Each file below a test directory
-/// is a test source (`is_test_source`).
-const SKIPPED: [&str; 6] = [
-    ".git",
-    "__pycache__",
-    "node_modules",
-    "test",
-    "tests",
-    "__tests__",
-];
+/// The directories that the walk does not enter by their name. A test directory is entered: each
+/// file below it is a test source (`is_test_source`) that the walk holds, and an import from a
+/// file that is read can release it.
+const SKIPPED: [&str; 3] = [".git", "__pycache__", "node_modules"];
 
 /// The files that prove a directory as build output or as installed packages.
 const VENV_MARKER: &str = "pyvenv.cfg";
@@ -129,6 +123,9 @@ pub(super) fn gaps(withheld: &[Withheld]) -> Vec<Record<GapFact>> {
 struct Files {
     python: Vec<String>,
     native: Vec<String>,
+    /// The Python files that the walk does not read because they are test source. An import from a
+    /// file that is read can still make one of them product code (`testpaths.rs`).
+    held: Vec<String>,
 }
 
 /// The modules of `scan` that code of the repository outside the scan can write.
@@ -141,8 +138,9 @@ pub(super) fn written(
 ) -> (HashSet<String>, Vec<Withheld>) {
     let names: HashSet<String> = scan.iter().map(|module| module.name.clone()).collect();
     let selected: HashSet<&str> = selected.iter().map(String::as_str).collect();
-    let tests = testpaths::Tests::read(snapshot, scan, roots);
+    let mut tests = testpaths::Tests::read(snapshot, scan, roots);
     let mut files = walk(snapshot, &selected, &tests);
+    tests.release_imported(snapshot, &mut files);
     let roots = import_roots(scan);
     let paths = selected
         .iter()
@@ -429,10 +427,8 @@ fn walk(snapshot: &mut Snapshot, selected: &HashSet<&str>, tests: &testpaths::Te
             let rel = join(&directory, name);
             match entry {
                 Entry::Directory if !SKIPPED.contains(&String::as_str(name)) => pending.push(rel),
-                Entry::File
-                    if !selected.contains(String::as_str(&rel)) && !tests.is_test_source(&rel) =>
-                {
-                    files.add(rel);
+                Entry::File if !selected.contains(String::as_str(&rel)) => {
+                    files.add(rel, tests);
                 }
                 _ => {}
             }
@@ -444,8 +440,13 @@ fn walk(snapshot: &mut Snapshot, selected: &HashSet<&str>, tests: &testpaths::Te
 }
 
 impl Files {
-    fn add(&mut self, rel: String) {
-        if rel.ends_with(".py") || rel.ends_with(".pyw") {
+    fn add(&mut self, rel: String, tests: &testpaths::Tests) {
+        let python = rel.ends_with(".py") || rel.ends_with(".pyw");
+        if tests.is_test_source(&rel) {
+            if python {
+                self.held.push(rel);
+            }
+        } else if python {
             self.python.push(rel);
         } else if native::extension(&rel) {
             self.native.push(rel);
