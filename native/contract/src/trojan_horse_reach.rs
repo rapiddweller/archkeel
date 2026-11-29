@@ -12,10 +12,10 @@
 
 use crate::error::{invalid, Parsed};
 use crate::json::{field, Json, Object};
-use crate::model::{ItemId, Package};
+use crate::model::{is_false, ItemId, Package};
 use crate::names::{dotted_name, public_entry, qualified_identifier};
 use crate::read::{
-    declared_items, listed_strings, nonempty_field, positive, present, record, text,
+    declared_items, flag, listed_strings, nonempty_field, positive, present, record, text,
 };
 use crate::version::{ContractVersion, Feature};
 
@@ -54,6 +54,11 @@ record!(
         loads_from: Option<ConstantLoad>,
         /// The module prefixes whose names the trojan horse may change.
         changes: Vec<Package>,
+        /// The site runs user input, not a module of the product (contract 3.23.0, #2239). The
+        /// premise `user_code_outside_product` must be declared. `loads` is absent and `changes`
+        /// is empty: the code adds no product edge and changes no product module.
+        #[serde(skip_serializing_if = "is_false")]
+        user_code: bool,
         /// Why the reach holds.
         rationale: String,
         /// The module prefixes whose modules may reach the name that the site binds. Without it, a
@@ -79,8 +84,9 @@ record!(
 );
 
 const REQUIRED: [&str; 2] = ["module", "rationale"];
-const OPTIONAL: [&str; 10] = [
+const OPTIONAL: [&str; 11] = [
     "covers",
+    "user_code",
     "trojan_horse",
     "door",
     "name",
@@ -154,10 +160,16 @@ fn one(raw: &Json, label: &str, version: ContractVersion) -> Parsed<(TrojanHorse
             "{label} must name the site by line or scope, also when it names it by name"
         )));
     }
+    let user_code = flag(item, "user_code", false, label)?;
+    if user_code {
+        user_code_shape(item, label, version, &trojan_horse, name_given(item))?;
+    }
     let loads_from = field(item, "loads_from")
         .map(|raw| constant(raw, label, version))
         .transpose()?;
-    if loads_from.is_some() {
+    if user_code {
+        // The shape is checked above: no `loads`, no `loads_from`.
+    } else if loads_from.is_some() {
         if field(item, "loads").is_some() || line.is_none() {
             return Err(invalid(format!(
                 "{label}.loads_from requires a line and cannot be used with loads"
@@ -191,10 +203,49 @@ fn one(raw: &Json, label: &str, version: ContractVersion) -> Parsed<(TrojanHorse
         loads_from,
         covers,
         changes,
+        user_code,
         rationale: nonempty_field(item, "rationale", label)?,
         provenance,
     };
     Ok((record, alias))
+}
+
+/// The shape of a user-code record: the forms that run a text, no load, no change, the premise
+/// read by the contract (#2239). A record that breaks it is a contract problem, never applied.
+fn user_code_shape(
+    item: &Object,
+    label: &str,
+    version: ContractVersion,
+    form: &str,
+    named: bool,
+) -> Parsed<()> {
+    if !crate::version::supports(version, Feature::UserCode) {
+        return Err(invalid(format!(
+            "{label}.user_code requires contract schema_version 3.23.0"
+        )));
+    }
+    if named || !matches!(form, "eval" | "exec" | "compile") {
+        return Err(invalid(format!(
+            "{label}.user_code is for a site named by the form eval, exec or compile"
+        )));
+    }
+    if field(item, "loads").is_some() || field(item, "loads_from").is_some() {
+        return Err(invalid(format!(
+            "{label}.user_code cannot name loads: user code adds no product edge"
+        )));
+    }
+    let changes = field(item, "changes");
+    if !matches!(changes, Some(Json::Array(list)) if list.is_empty()) {
+        return Err(invalid(format!(
+            "{label}.user_code requires changes to be an empty list: user code changes no product module"
+        )));
+    }
+    Ok(())
+}
+
+/// True when the record names its site by `name` or `count` instead of by form.
+fn name_given(item: &Object) -> bool {
+    field(item, "name").is_some() || field(item, "count").is_some()
 }
 
 /// The form, the name and the count of a record: one of form and name, and a count of 1 or more.
@@ -284,3 +335,7 @@ fn prefixes(item: &Object, key: &str, label: &str) -> Parsed<Vec<Package>> {
 #[cfg(test)]
 #[path = "trojan_horse_reach_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "user_code_tests.rs"]
+mod user_code_tests;

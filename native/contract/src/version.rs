@@ -93,6 +93,9 @@ pub enum ContractVersion {
     /// Contract schema 3.22.0.
     #[serde(rename = "3.22.0")]
     V3_22,
+    /// Contract schema 3.23.0.
+    #[serde(rename = "3.23.0")]
+    V3_23,
 }
 
 /// The version of its spelling, or `None` for an unknown spelling.
@@ -130,6 +133,7 @@ pub(crate) enum Feature {
     TrojanHorseName,
     IndirectDependency,
     RustTypeReach,
+    UserCode,
 }
 
 /// The first version that holds the feature (`_FEATURE_START`).
@@ -157,6 +161,7 @@ fn start(feature: Feature) -> ContractVersion {
         Feature::TrojanHorseName => ContractVersion::V3_20,
         Feature::IndirectDependency => ContractVersion::V3_21,
         Feature::RustTypeReach => ContractVersion::V3_22,
+        Feature::UserCode => ContractVersion::V3_23,
     }
 }
 

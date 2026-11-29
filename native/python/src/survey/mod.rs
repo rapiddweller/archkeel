@@ -326,7 +326,7 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
             })
             .collect(),
     );
-    let any_annotation_under_premise = constructs.protocol_unchanged
+    let any_annotation_under_premise = constructs.protocol_if_declared
         && coverage.full_scope
         && opaque_surface.is_empty()
         && typing_count::any_complete((modules, &binders), &writes, comments);

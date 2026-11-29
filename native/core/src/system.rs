@@ -175,7 +175,11 @@ fn join_premises(
         .iter()
         .flat_map(|part| list(part, "trojan_horse_reach"))
         .collect();
-    let trojan_horse_count = trojan_horses.len();
+    // A user-code row is no declared reach: its premise has its own words (#2239).
+    let trojan_horse_count = trojan_horses
+        .iter()
+        .filter(|row| row["user_code"] != Value::Bool(true))
+        .count();
     if !trojan_horses.is_empty() {
         frame.insert("trojan_horse_reach".to_owned(), Value::Array(trojan_horses));
     }

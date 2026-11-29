@@ -354,7 +354,8 @@ module/package or an observed class, function or method by qualified name. Named
 owners require actual symbol evidence from the rule's scanned module scope; a
 missing owner or an owner outside an `inside` mount remains UNKNOWN. Owner receipts
 cite those symbols and do not extend the rule to the containing module. Incomplete
-source coverage still prevents PASS. Aliases/shadowing are limits. Exact type-ignore
+source coverage still prevents PASS. On Python, each module is decided on its own: a form that can hide a site
+(`f = hasattr`, `import builtins`) holds only the rules that judge that module (AD-1496). Aliases/shadowing are limits. Exact type-ignore
 allowances bind scope, line, AST statement and tag; moving or changing them needs
 review.
 
@@ -444,6 +445,19 @@ The cycle rule checks the contract graph. A graph cycle does not show that its i
 If two sites match the same line, the declaration applies to neither and the gap stays open.
 
 Contract 3.20.0 adds `covers` (AD-1056): module prefixes whose use of the bound name the contract accepts. A module that can reach the name and lies below no prefix refuses the declaration. The row lists the covered modules in `covered`.
+
+Contract **3.23.0** adds `user_code: true` on a `trojan_horse_reach` record (#2239, AD-1620): the site runs
+user input, such as the text of an expression or a plugin, not a module of the product. Rules for the record:
+the form is `eval`, `exec` or `compile` (named by form, not by `name`); `loads` and `loads_from` are absent; `changes`
+is `[]`; and the contract declares the premise `user_code_outside_product` in `declarations.premises`, with
+provenance. The premise says: the code that the site runs is user input, adds no product edge and changes no
+product module, no `sys.modules` entry, no import hook and no builtin. A record that breaks the shape is a
+contract problem and is never applied. Without a record the site stays `every_module`. The model reads the record (AD-1680): the site's rules are decided, and a PASS that rests on it reads
+"PASS under premise user_code_outside_product (user-code site <id>)", not "declared reach". The record is refused (not applied, gap
+`trojan_horse_reach.invalid`) when the call hands the names of the product to the code (`eval(text)`,
+`globals()`, `vars()`, `locals()`, `__dict__`, `sys.modules[...]`) or when the module of the site changes the
+import system. A fresh dict stands, and so does a namespace that the scan cannot classify: the premise is a
+claim, not a proof.
 
 `loads` is the existing AD-664 prefix premise. It does not read a target list from source code.
 Contract **3.18.0** adds `loads_from` for a direct Python `importlib.import_module` call
