@@ -207,7 +207,7 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
     let escapes = uses::settled_sites(modules, &imports, &mut sources);
     opaque_surface.extend(escapes.keys().cloned());
     let viewed = lazy_cover::viewed(&imports, &sources);
-    let blocked = hazards::blocked_modules(&hazards);
+    let blocked = hazards::namespace::blocked_modules(&hazards);
     let symbols = declarations(
         (modules, &binders),
         (&viewed, &imports),

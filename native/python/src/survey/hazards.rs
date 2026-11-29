@@ -32,7 +32,6 @@ use bind::imported;
 pub(super) use bind::{bindings, exposed};
 pub(super) use comprehension::trojans as comprehension_trojans;
 pub(super) use inert::{cleared, BUILTINS};
-pub(super) use namespace::blocked_modules;
 pub(super) use reexport::{table, Reexports};
 pub(super) use reflect::proved;
 pub(super) use trojan_horse::Site;
@@ -48,7 +47,7 @@ mod inert;
 #[path = "hazards_modules_get.rs"]
 mod modules_get;
 #[path = "hazards_namespace.rs"]
-mod namespace;
+pub(super) mod namespace;
 #[path = "hazards_reexport.rs"]
 mod reexport;
 #[path = "hazards_reflect.rs"]
