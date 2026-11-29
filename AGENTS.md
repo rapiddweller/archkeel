@@ -21,6 +21,23 @@ Guidance for coding agents that change Archkeel. People and agents follow the sa
   Write no wrapper that only renames another structure. A comment says why, never what.
 - Measure first, guess never. The core decides with evidence. A guess is an UNKNOWN, never a PASS.
   The agent explains and asks. It does not decide a verdict.
+- Doors and windows ([AD-1720](docs/architecture/decisions/ad-1720-the-self-contract-states-the-evidence-first-target.md)).
+  A door is written structure: an import, a published name. A rule over doors gives PASS or FAIL.
+  A fixed-name dynamic import is a door and a FAIL in every contract, with no waiver.
+  A window is code whose effect the scan cannot bound: `exec`, reflection, a plugin, an unseen dispatch, an
+  `Any` type, a string-driven branch. A window is always UNKNOWN with its site, cause and first action.
+  Only two actions close a window: a declaration that a person other than its author approves (it reads
+  "PASS under assumption" with its premise id), or a code change that turns the window into a door.
+- Never build a workaround that hides a window. Do not add a proof form, an exemption, an allow-list
+  entry or a default that makes a window read as PASS. Do not read an absent value or an empty detector
+  result as proof. Replace a proven input with an opaque one: the result must not get stronger.
+  A change that only makes a count smaller, without evidence, is rejected.
+- Quality criteria, for ArchKeel's own code and for every contract it checks:
+  one source of truth for each piece of logic (SPOT); separation of concerns (each file belongs to one
+  component and holds none of its `forbidden_responsibilities`); at most 500 lines in each file
+  (`tools/file_size.py`); explicit interfaces and typed data. `Any`, `object` as a data type, `cast`,
+  `type: ignore`, `getattr`/`setattr`/`hasattr` with a computed name, string-shaped types and string-driven
+  control flow are windows: make them visible, then make them doors or put them under an approved contract.
 - Run ArchKeel on the change before you open the PR (`make self-check`). For a new feature, also run it on
   a real repository and write the command and its result in the PR text. A unit test alone is not enough.
 - A change that can enable a PASS lists the counter-examples that it tried, and the review adds its own.
