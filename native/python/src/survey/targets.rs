@@ -59,6 +59,7 @@ pub(super) fn hazard_gap(
     let (key, mut gap) = site_gap(site.kind, &site.detail, &module.name, id);
     if let GapFact::SourceResolutionGap(data) = &mut gap.data {
         data.namespace = site.namespace;
+        data.import_system = site.kind == super::hazards_names::IMPORT_SYSTEM;
         data.trojan_horse = Some(archkeel_facts::data::TrojanHorseSite {
             form: site.trojan_horse,
             site_name: Some(site.detail),

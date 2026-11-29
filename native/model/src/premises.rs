@@ -68,9 +68,19 @@ pub struct UsedPremise {
 /// stated external users, then the declared premises.
 pub fn rule_premises(model: &Model, rule: &Rule) -> Vec<UsedPremise> {
     let trojan_horses: Vec<&Applied> = crate::gap_effects::assumed(model, rule);
-    let trojan_horses = trojan_horses.into_iter().map(|trojan_horse| UsedPremise {
-        kind: PremiseKind::TrojanHorseReach,
-        subject: Applied::site(trojan_horse),
+    // A user-code site rests on the premise `user_code_outside_product`, named by its id (#2239).
+    let trojan_horses = trojan_horses.into_iter().map(|trojan_horse| {
+        if trojan_horse.user_code {
+            UsedPremise {
+                kind: PremiseKind::Declared(PremiseName::UserCodeOutsideProduct),
+                subject: trojan_horse.id.clone(),
+            }
+        } else {
+            UsedPremise {
+                kind: PremiseKind::TrojanHorseReach,
+                subject: Applied::site(trojan_horse),
+            }
+        }
     });
     let items: Vec<&PublicItem> = match rule {
         Rule::UnusedPublic(unused) => crate::published::stated_users(model, unused),
@@ -151,17 +161,21 @@ impl Model {
 }
 
 /// The premises of a run in words, or `None` without one: `N declared reaches`,
-/// `N stated external users`, then the words of each declared premise, joined by `and`. `trojan_horses`
+/// `premise user_code_outside_product (user-code site A, B)`, `N stated external users`, then the words of each declared premise, joined by `and`. `trojan_horses`
 /// is the number of applied trojan horse declarations; `used` is each premise of each PASS rule. The one
 /// place of these words.
 pub fn premise_words(trojan_horses: usize, used: &[(PremiseKind, &str)]) -> Option<String> {
     let plural = |n: usize| if n == 1 { "" } else { "s" };
     let mut users: BTreeSet<&str> = BTreeSet::new();
     let mut declared: BTreeSet<PremiseName> = BTreeSet::new();
+    let mut user_code: BTreeSet<&str> = BTreeSet::new();
     for (kind, subject) in used {
         match kind {
             PremiseKind::ExternalUser => {
                 users.insert(subject);
+            }
+            PremiseKind::Declared(PremiseName::UserCodeOutsideProduct) => {
+                user_code.insert(subject);
             }
             PremiseKind::Declared(name) => {
                 declared.insert(*name);
@@ -180,8 +194,17 @@ pub fn premise_words(trojan_horses: usize, used: &[(PremiseKind, &str)]) -> Opti
     let declared_words = declared
         .into_iter()
         .map(|name| archkeel_contract::assumption_words(name).to_owned());
+    // "premise user_code_outside_product (user-code site A, B)": the ids of the declared user-code sites that the PASS rests on.
+    let user_code_words = (!user_code.is_empty()).then(|| {
+        let ids: Vec<&str> = user_code.into_iter().collect();
+        format!(
+            "premise user_code_outside_product (user-code site {})",
+            ids.join(", ")
+        )
+    });
     let parts: Vec<String> = trojan_horse_words
         .into_iter()
+        .chain(user_code_words)
         .chain(user_words)
         .chain(declared_words)
         .collect();
@@ -225,6 +248,32 @@ mod tests {
                 "2 declared reaches and 2 stated external users and the premise that \
                  outside code leaves the standard library unchanged"
             )
+        );
+    }
+
+    #[test]
+    fn a_user_code_site_has_its_own_words_and_is_no_declared_reach() {
+        let used = [
+            (
+                PremiseKind::Declared(PremiseName::UserCodeOutsideProduct),
+                "EVAL-B",
+            ),
+            (
+                PremiseKind::Declared(PremiseName::UserCodeOutsideProduct),
+                "EVAL-A",
+            ),
+            (
+                PremiseKind::Declared(PremiseName::UserCodeOutsideProduct),
+                "EVAL-A",
+            ),
+        ];
+        assert_eq!(
+            premise_words(0, &used).as_deref(),
+            Some("premise user_code_outside_product (user-code site EVAL-A, EVAL-B)")
+        );
+        assert_eq!(
+            premise_words(1, &used).as_deref(),
+            Some("1 declared reach and premise user_code_outside_product (user-code site EVAL-A, EVAL-B)")
         );
     }
 

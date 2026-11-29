@@ -8,6 +8,7 @@
 
 use archkeel_contract::TrojanHorseReach as Declaration;
 use archkeel_facts::data::{GapEffect, TrojanHorseForm};
+use archkeel_facts::vocab::SiteNamespace;
 
 use crate::coverage::data_of;
 
@@ -24,6 +25,7 @@ pub(crate) struct TrojanHorse<'f> {
     pub(crate) effect: &'f GapEffect,
     pub(crate) evidence: Vec<String>,
     pub(crate) binding: Option<&'f str>,
+    pub(crate) namespace: Option<SiteNamespace>,
 }
 
 /// The trojan horse of a gap, when the collector marks one and names its module and its effect.
@@ -48,6 +50,7 @@ pub(crate) fn trojan_horse(
             .map(|id| id.as_str().to_owned())
             .collect(),
         binding: site.binding.as_deref(),
+        namespace: data.namespace,
     })
 }
 
