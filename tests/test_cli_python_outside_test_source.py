@@ -36,11 +36,16 @@ def collect_all(text: str, toml: bool) -> str:
     of the configuration needs a pattern that takes the writer `helper.py`.
     """
     value = '["*.py"]' if toml else "*.py"
-    return re.sub(r"(?m)^testpaths = ", f"python_files = {value}\ntestpaths = ", text, count=1)
+    return re.sub(r"(?m)^testpaths =", f"python_files = {value}\ntestpaths =", text, count=1)
 
 
 def tree(
-    root: Path, extra: dict[str, Any], pyproject: str = "", *, collected: bool = False
+    root: Path,
+    extra: dict[str, Any],
+    pyproject: str = "",
+    *,
+    collected: bool = False,
+    roots: str = '["src"]',
 ) -> Path:
     if collected:
         extra = {
@@ -49,7 +54,7 @@ def tree(
         }
         pyproject = collect_all(pyproject, toml=True)
     rules: list[dict[str, Any]] = [{**RULE, "id": "INTERFACE", "kind": "interface_boundary"}]
-    project(root, {**FILES, **extra}, contract_rules=rules)
+    project(root, {**FILES, **extra}, contract_rules=rules, roots=roots)
     pyproject_path = root / "pyproject.toml"
     pyproject_path.write_text(pyproject_path.read_text() + pyproject)
     path = root / "architecture-contract.json"
@@ -298,6 +303,7 @@ def test_a_product_writer_still_withholds_the_proof(
 # #2240, the verification of PR 2255: `testpaths = ["src"]` with `roots = ["src/app"]` (a doctest
 # setup). `src/shim.py` is outside the root and production imports it. A testpath tells pytest
 # where to look; it does not make each file there a test.
+DOCTEST = '["src/app"]'
 SHIM = "import app.service\n\nsetattr(app.service.Box, 'extra', 1)\n"
 IMPORTS_SHIM = "import shim\nfrom app.service import BOX\n\nprint(BOX)\n"
 
@@ -347,7 +353,7 @@ def paths(*entries: str, files: str = "") -> str:
 def test_a_testpath_does_not_make_each_file_there_a_test(
     release_core: Path, tmp_path: Path, extra: dict[str, str], pyproject: str
 ) -> None:
-    assert interface(release_core, tree(tmp_path, extra, pyproject)) == "UNKNOWN"
+    assert interface(release_core, tree(tmp_path, extra, pyproject, roots=DOCTEST)) == "UNKNOWN"
 
 
 @pytest.mark.parametrize(
@@ -363,4 +369,4 @@ def test_a_testpath_does_not_make_each_file_there_a_test(
 def test_a_collected_file_under_a_testpath_is_test_source(
     release_core: Path, tmp_path: Path, extra: dict[str, str], pyproject: str
 ) -> None:
-    assert interface(release_core, tree(tmp_path, extra, pyproject)) == "PASS"
+    assert interface(release_core, tree(tmp_path, extra, pyproject, roots=DOCTEST)) == "PASS"
