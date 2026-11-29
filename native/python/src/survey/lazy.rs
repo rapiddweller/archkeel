@@ -26,6 +26,7 @@ use ruff_text_size::{Ranged, TextRange};
 use super::binders::{first_part, Binders};
 use super::hazards;
 use super::lazy_agree::{agrees, import_values};
+use super::lazy_branch;
 pub(super) use super::lazy_cover::Lazy;
 use super::lazy_cover::Source;
 use super::lazy_flow::{self as flow, Call, Callee};
@@ -69,7 +70,9 @@ impl World<'_> {
         let count = |name: &str| self.count(index, name);
         let function = getattr(module, &count)?;
         let used = names(function);
-        let table = table::find(module, &count, &used)?;
+        let Some(table) = table::find(module, &count, &used) else {
+            return self.branch(index, function);
+        };
         let elsewhere = self.modules.iter().enumerate();
         if elsewhere
             .into_iter()
@@ -113,6 +116,87 @@ impl World<'_> {
             found.exempt.extend(callee.1);
         }
         Some(found)
+    }
+
+    /// The lazy `__getattr__` that names each export in a branch (#2232, `lazy_branch.rs`): a key
+    /// is proven when its `from` statement names a class, a function or an instance of a plain
+    /// class of a module of the scan. A name that can be a module, or a binding that another
+    /// statement of the target changes, proves nothing and the use stays held.
+    fn branch(&self, index: usize, function: &StmtFunctionDef) -> Option<Lazy> {
+        let module = &self.modules[index];
+        let free = |name: &str| self.count(index, name) == Some(0);
+        let package = table::parent(module);
+        let sources = lazy_branch::branches(function, &free)?
+            .into_iter()
+            .filter_map(|branch| {
+                let target = match branch.level {
+                    0 => branch.module.clone(),
+                    level => resolve(
+                        &format!("{}{}", ".".repeat(level as usize), branch.module),
+                        &package,
+                    )?,
+                };
+                let proven = self.object_of(&target, &branch.name, 0);
+                proven.then_some((branch.key, Source::Attr(target, branch.name)))
+            })
+            .collect();
+        Some(Lazy {
+            exempt: Vec::new(),
+            targets: Vec::new(),
+            sources: self.agreed(index, sources),
+        })
+    }
+
+    /// True when `name` is bound once in the module `target` of the scan, by a re-export of such a
+    /// name, or by a plain class or
+    /// function (no decorator, so nothing can replace the object), or by a call of a plain class of
+    /// that module: a class object, a function or an instance of a class that no base, keyword or
+    /// decorator changes is never a module.
+    fn object_of(&self, target: &str, name: &str, depth: usize) -> bool {
+        let Some(at) = self.known.get(target).copied() else {
+            return false;
+        };
+        if self.binders[at].count(name) != Some(1) || depth > REEXPORTS {
+            return false;
+        }
+        let body = &self.modules[at].tree.body;
+        // A name that one `from` statement binds is the name of another module: follow it.
+        let package = table::parent(&self.modules[at]);
+        let imported = import_values(body, &package);
+        if let [(_, Source::Attr(module, next))] = imported
+            .iter()
+            .filter(|(bound, _)| bound == name)
+            .collect::<Vec<_>>()
+            .as_slice()
+        {
+            return self.object_of(module, next, depth + 1);
+        }
+        // A plain class has no decorator, base, keyword or type parameter: no metaclass, own or
+        // inherited, can make its creation or its call return a module.
+        let plain = |node: &ruff_python_ast::StmtClassDef| {
+            node.decorator_list.is_empty() && node.arguments.is_none() && node.type_params.is_none()
+        };
+        let plain_class = |class: &str| {
+            self.binders[at].count(class) == Some(1)
+                && body
+                    .iter()
+                    .any(|stmt| matches!(stmt, Stmt::ClassDef(node) if node.name.as_str() == class && plain(node)))
+        };
+        body.iter().any(|stmt| match stmt {
+            Stmt::ClassDef(node) => node.name.as_str() == name && plain(node),
+            Stmt::FunctionDef(node) => {
+                node.name.as_str() == name && node.decorator_list.is_empty()
+            }
+            Stmt::Assign(node) => {
+                let [Expr::Name(target)] = node.targets.as_slice() else {
+                    return false;
+                };
+                matches!(&*node.value, Expr::Call(call)
+                    if target.id.as_str() == name
+                        && matches!(&*call.func, Expr::Name(class) if plain_class(class.id.as_str())))
+            }
+            _ => false,
+        })
     }
 
     /// The module that `import_module(name, package)` names, when it is a module name and no trojan horse.
@@ -263,6 +347,9 @@ impl World<'_> {
         true
     }
 }
+
+/// The re-exports that a lazy export follows to its definition (`pkg.__init__` of a package).
+const REEXPORTS: usize = 4;
 
 /// `importlib.util.resolve_name` for a relative name and a package.
 fn resolve(name: &str, package: &str) -> Option<String> {
