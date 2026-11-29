@@ -3638,7 +3638,7 @@
       ],
       "forbidden_responsibilities": [
         "Reading the snapshot, resolving a name or a URI, and building facts.",
-        "Deciding whether an observation satisfies a model use (AD-1720)."
+        "Deciding whether an observed form satisfies a model use (AD-1720)."
       ],
       "provenance": [
         "docs/architecture/decisions/ad-369-the-native-dart-syntax-equals-the-python-parse-file-by-file.md",
@@ -4221,7 +4221,7 @@
       ],
       "forbidden_responsibilities": [
         "Walking a whole file, resolving a path and building facts.",
-        "Deciding whether an observation satisfies a model use (AD-1720)."
+        "Deciding whether an observed form satisfies a model use (AD-1720)."
       ],
       "provenance": [
         "docs/architecture/decisions/ad-327-rust-architecture-rules-are-measured-in-the-gate.md",
@@ -5496,7 +5496,7 @@
       ],
       "forbidden_responsibilities": [
         "Building facts and reading the snapshot.",
-        "Deciding whether an observation satisfies a model use (AD-1720)."
+        "Deciding whether an observed form satisfies a model use (AD-1720)."
       ],
       "provenance": [
         "docs/architecture/decisions/ad-327-rust-architecture-rules-are-measured-in-the-gate.md",
