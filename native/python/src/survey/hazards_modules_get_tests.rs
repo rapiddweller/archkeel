@@ -2,15 +2,14 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! #2197: a `sys.modules.get("text")` that is only compared by identity is no import-system
-//! change. Each other use keeps the site, also a truth test (Codex #2200: it runs `__bool__`).
+//! A `sys.modules.get("text")` read keeps its import-system window.
 
 use super::clear_count;
 
 const SITE: &str = "sys.modules";
 
 #[test]
-fn a_lookup_that_is_only_compared_or_tested_is_no_site() {
+fn a_lookup_that_is_only_compared_or_tested_keeps_the_site() {
     for source in [
         // The issue.
         "import sys\n\ndef is_math(value):\n    found = sys.modules.get(\"math\")\n    return found is not None and value is found\n",
@@ -19,7 +18,7 @@ fn a_lookup_that_is_only_compared_or_tested_is_no_site() {
         "import sys\nok = sys.modules.get(\"x\") is not None\n",
         "import sys as s\nok = s.modules.get(\"x\") is None\n",
     ] {
-        assert_eq!(clear_count(source, SITE), 0, "{source}");
+        assert!(clear_count(source, SITE) >= 1, "{source}");
     }
 }
 

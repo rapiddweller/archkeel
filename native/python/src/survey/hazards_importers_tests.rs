@@ -64,12 +64,16 @@ fn a_standard_library_importer_by_a_string_is_a_site_in_each_binding_form() {
 }
 
 #[test]
-fn a_call_that_names_no_module_and_a_project_name_are_no_site() {
+fn importer_calls_keep_a_site_even_without_a_named_module() {
     for source in [
         "import unittest\nunittest.main()\n",
         "import unittest\nunittest.main(verbosity=2, exit=False)\n",
         "import unittest as u\nu.main(failfast=True)\n",
         "import xml.sax\nxml.sax.make_parser()\n",
+    ] {
+        assert!(!details(source).is_empty(), "{source}");
+    }
+    for source in [
         "import logging\nlogging.getLogger('x').info('y')\n",
         "import logging.handlers\nh = logging.handlers.RotatingFileHandler\n",
         "import dis\ndis.dis(f)\ndis.opname[1]\n",

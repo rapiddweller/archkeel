@@ -2,9 +2,7 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-// Consumer: a read of `__globals__` is a dynamic import unless the dict is used only to look up a
-// literal key (AD-530). A missed case is a false PASS, so each form that reaches `__builtins__` or
-// leaves the survey has a case, and each inert neighbour too.
+// A read of `__globals__` remains a dynamic import window.
 
 use crate::survey::targets::tests::{reasons, surveyed};
 
@@ -31,7 +29,7 @@ fn holds(source: &str) -> bool {
 }
 
 #[test]
-fn a_lookup_of_a_literal_key_reads_a_value_and_imports_nothing() {
+fn a_lookup_of_a_literal_key_keeps_the_window() {
     for source in [
         "def f(fn):\n    return getattr(fn, '__globals__', {}).get('__file__')\n",
         "def f(fn):\n    return fn.__globals__.get('__file__', None)\n",
@@ -39,7 +37,7 @@ fn a_lookup_of_a_literal_key_reads_a_value_and_imports_nothing() {
         "def f(fn):\n    return '__file__' in fn.__globals__\n",
         "def f(fn):\n    g = fn.__globals__\n    return g.get('a'), g['b'], 'c' in g\n",
     ] {
-        assert!(clean(source), "{source}");
+        assert!(holds(source), "{source}");
     }
 }
 
@@ -86,12 +84,12 @@ fn a_dict_given_to_code_runner_or_an_unknown_callee_stays_a_gap() {
 }
 
 #[test]
-fn a_dict_given_to_a_call_outside_the_scan_is_inert() {
+fn a_dict_given_to_a_call_outside_the_scan_keeps_the_window() {
     for source in [
         "def f(fn):\n    return len(fn.__globals__)\n",
         "def f(fn):\n    return isinstance(fn.__globals__, dict)\n",
     ] {
-        assert!(clean(source), "{source}");
+        assert!(holds(source), "{source}");
     }
 }
 
@@ -105,8 +103,8 @@ fn a_dict_given_to_a_function_of_the_scan_follows_the_parameter() {
         let tail = call.replace("{callee}", callee).replace("{rest}", rest);
         holds(&format!("{defs}{tail}"))
     };
-    assert!(!case(lookup, "look", ", 'x'"));
-    assert!(!case(&format!("{lookup}{relay}"), "relay", ""));
+    assert!(case(lookup, "look", ", 'x'"));
+    assert!(case(&format!("{lookup}{relay}"), "relay", ""));
     assert!(case(walk, "walk", ""));
     // A parameter that the callee writes again is not the dict.
     assert!(case(
@@ -130,10 +128,10 @@ fn a_dict_given_to_a_function_of_the_scan_follows_the_parameter() {
 #[test]
 fn a_function_of_another_module_is_followed_through_its_import() {
     let user = "from app.n import look\ndef f(fn):\n    g = fn.__globals__\n    return look(g)\n";
-    assert!(gaps(user, "def look(g):\n    return g.get('__file__')\n").is_empty());
+    assert!(!gaps(user, "def look(g):\n    return g.get('__file__')\n").is_empty());
     assert!(!gaps(user, "def look(g):\n    return list(g)\n").is_empty());
     let relative = "from .n import look\ndef f(fn):\n    return look(fn.__globals__)\n";
-    assert!(gaps(relative, "def look(g):\n    return g.get('x')\n").is_empty());
+    assert!(!gaps(relative, "def look(g):\n    return g.get('x')\n").is_empty());
 }
 
 #[test]
@@ -187,8 +185,7 @@ fn a_getattr_with_a_literal_attribute_reads_that_attribute_only() {
     }
 }
 
-/// The namespace of a frame is read like the namespace of a function (AD-530): a lookup of a
-/// literal key is inert; a write, an iteration and a computed key are not.
+/// A frame namespace read keeps its window.
 #[test]
 fn a_frame_namespace_follows_the_rules_of_a_function_namespace() {
     for source in [
@@ -196,7 +193,7 @@ fn a_frame_namespace_follows_the_rules_of_a_function_namespace() {
         "def f(frame):\n    return frame.f_globals['__name__']\n",
         "def f(frame):\n    return '__name__' in frame.f_globals\n",
     ] {
-        assert!(clean(source), "{source}");
+        assert!(!clean(source), "{source}");
     }
     for source in [
         "def f(frame):\n    frame.f_globals['sub'] = 1\n",

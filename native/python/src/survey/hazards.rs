@@ -2,8 +2,7 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! The sites that can import a module that no `import` statement names (AD-450). A proven inert
-//! read keeps its import gap (AD-574). Unproved names remain gaps (AD-539).
+//! The sites that can import a module that no `import` statement names (AD-450).
 //! - A dynamic import is a reference to a trojan horse, builtin or import function, or a computed
 //!   attribute name on an unproved receiver (#1967).
 //! - An import-system change is a reference to `STATE` or a write to a package `__path__`.
@@ -31,10 +30,23 @@ pub(super) use super::hazards_names::{hazard, DYNAMIC, IMPORT_SYSTEM, LITERAL};
 use bind::imported;
 pub(super) use bind::{bindings, exposed};
 pub(super) use comprehension::trojans as comprehension_trojans;
-pub(super) use inert::{cleared, BUILTINS};
 pub(super) use reexport::{table, Reexports};
-pub(super) use reflect::proved;
 pub(super) use trojan_horse::Site;
+
+pub(super) const BUILTINS: [&str; 12] = [
+    "isinstance",
+    "globals",
+    "getattr",
+    "setattr",
+    "delattr",
+    "vars",
+    "set",
+    "sorted",
+    "list",
+    "tuple",
+    "frozenset",
+    "len",
+];
 
 #[path = "hazards_annotation.rs"]
 mod annotation;
@@ -42,10 +54,6 @@ mod annotation;
 mod bind;
 #[path = "hazards_comprehension.rs"]
 mod comprehension;
-#[path = "hazards_inert.rs"]
-mod inert;
-#[path = "hazards_modules_get.rs"]
-mod modules_get;
 #[path = "hazards_namespace.rs"]
 mod namespace;
 /// The class of the names that an `eval` or `exec` call hands to its code (#2239), for `class_writes`.
@@ -56,30 +64,21 @@ mod reexport;
 pub(super) mod reflect;
 #[path = "hazards_trojan_horse.rs"]
 mod trojan_horse;
-#[path = "hazards_walk.rs"]
-mod walk;
 
 /// The sites of a module, in source order.
 pub(super) fn sites(
     tree: &ModModule,
     proof: Proof,
     binders: &Binders,
-    reads: &HashSet<TextRange>,
     reexports: &Reexports,
 ) -> Vec<Site> {
     let bound = bindings(tree);
-    let inert_modules = inert::modules(&bound, &binders.unique());
-    let code_types = inert::code_types(&bound, &binders.unique());
     let mut walk = Walk {
         found: Vec::new(),
         bound,
-        inert_modules,
-        code_types,
-        isinstance_visible: binders.builtin_visible("isinstance"),
         uncertain_code: Bound::of(&tree.body).opaque || reflect::deleted_code(tree),
         class_body: false,
         proof,
-        reads: reads.clone(),
         locals: Vec::new(),
         getattr_bound: !Bound::of(&tree.body).unbound("getattr"),
         scope: Vec::new(),
@@ -110,13 +109,9 @@ struct Walk<'r> {
     strings: annotation::Strings,
     found: Vec<Site>,
     bound: HashMap<String, Vec<String>>,
-    inert_modules: HashMap<String, String>,
-    code_types: HashSet<String>,
-    isinstance_visible: bool,
     uncertain_code: bool,
     class_body: bool,
     proof: Proof,
-    reads: HashSet<TextRange>,
     // Class namespaces are skipped by nested function and comprehension lookups.
     locals: Vec<(HashSet<String>, HashSet<String>, bool)>,
     getattr_bound: bool,
@@ -240,8 +235,7 @@ impl Walk<'_> {
 
     /// A plain name that is not the base of an attribute.
     fn name(&mut self, id: &str, expr: &Expr) {
-        let load = matches!(expr, Expr::Name(node) if node.ctx == ExprContext::Load);
-        if self.local(id) || (load && inert::read(&self.inert_modules, id, &[])) {
+        if self.local(id) {
             return;
         }
         if BUILTIN_TROJAN_HORSES.contains(&id) || IMPORT_FUNCTIONS.contains(&id) {
@@ -270,13 +264,7 @@ impl Walk<'_> {
                     self.push(kind, &target, expr);
                 }
             }
-            None if inert::code_type_check(call, &self.code_types, self.isinstance_visible) => {
-                self.visit_expr(&call.arguments.args[0]);
-            }
             None if !reflect::code(expr, &self.bound) && self.literal_getattr(call) => {}
-            None if inert::names_no_module(call, &|id| self.origins(id)) => {
-                visitor::walk_arguments(self, &call.arguments);
-            }
             None => {
                 if reflect::code(expr, &self.bound) {
                     self.push(DYNAMIC, "code", expr);
@@ -298,18 +286,14 @@ impl Walk<'_> {
     fn evaluated(&mut self, string: &ruff_python_ast::ExprStringLiteral) {
         let first = self.found.len();
         // The text runs in the global names of its module: no fact of the real tree applies to it.
-        let outer = (
-            take(&mut self.proof),
-            take(&mut self.reads),
-            take(&mut self.locals),
-        );
+        let outer = (take(&mut self.proof), take(&mut self.locals));
         match annotation::parsed(string) {
             Ok(code) => self.visit_expr(&code),
             // CPython can evaluate a text that the parser bound refuses: a gap, never nothing.
             Err(Unread::Bound) => self.push_text(DYNAMIC, "annotation", string),
             Err(Unread::Syntax) => {}
         }
-        (self.proof, self.reads, self.locals) = outer;
+        (self.proof, self.locals) = outer;
         for site in &mut self.found[first..] {
             // The text is the code of the site: an edit of it changes the hash (AD-1480).
             site.range = string.range();
@@ -328,28 +312,17 @@ impl Walk<'_> {
     /// the value of the whole chain.
     fn chain(&mut self, expr: &Expr) {
         let mut attributes = Vec::new();
-        let mut ranges = Vec::new();
         let mut base = expr;
         while let Expr::Attribute(node) = base {
             attributes.push(node.attr.as_str());
-            ranges.push(node.range());
             base = &node.value;
         }
         attributes.reverse();
-        ranges.reverse();
         let store = matches!(expr, Expr::Attribute(node) if node.ctx != ExprContext::Load);
-        if !store
-            && matches!(base, Expr::Name(name) if inert::read(&self.inert_modules, name.id.as_str(), &attributes))
-        {
-            return;
-        }
-        let reads = |at: usize, a: &str| {
-            matches!(a, "__globals__" | "f_globals") && self.reads.contains(&ranges[at])
-        };
         let trojan_horse_at = attributes
             .iter()
             .enumerate()
-            .find(|(at, a)| attribute_trojan_horse(&attributes, *at) && !reads(*at, a));
+            .find(|(at, _)| attribute_trojan_horse(&attributes, *at));
         if let Some((_, name)) = trojan_horse_at {
             let state = ["meta_path", "path_hooks", "path_importer_cache", "__path__"];
             let kind = if state.contains(name) {
@@ -519,10 +492,7 @@ impl<'a> Visitor<'a> for Walk<'_> {
                 self.visit_expr(&node.slice);
                 self.annotation = true;
             }
-            Expr::StringLiteral(node)
-                if TROJAN_HORSE_STRINGS.contains(&node.value.to_str())
-                    && !self.reads.contains(&node.range()) =>
-            {
+            Expr::StringLiteral(node) if TROJAN_HORSE_STRINGS.contains(&node.value.to_str()) => {
                 self.push_text(DYNAMIC, node.value.to_str(), expr);
             }
             Expr::Name(node) if node.id.as_str() == "__path__" => {
