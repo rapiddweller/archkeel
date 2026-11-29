@@ -254,6 +254,8 @@ signature can establish use. Unbuilt interfaces belong in `planned`; built but
 unreached entries remain target work. Reached entries need promotion to public.
 Publication does not establish cohesion or runtime access control.
 
+On the native core an allowance selects one broad leaf by `container_depth` (absent: 0), also
+inside a statically proven type alias; see [AD-1670](architecture/decisions/ad-1670-an-exact-boundary-allowance-reads-a-container-depth-and-a-proven-alias.md).
 `boundary_types` inspects declared facade signatures and supported model fields,
 not every helper. Types published by their actual owner, builtins, enums and
 Pydantic models qualify. Broad maps and native `object` need reviewed exact
