@@ -55,6 +55,14 @@ fn targets(files: &[(&str, &str)], name: &str) -> Vec<(String, Vec<String>)> {
     all
 }
 
+/// A base that binds `__init_subclass__`: its subclasses keep no member (AD-1671).
+const HOOKED: (&str, &str) = (
+    "app.base",
+    "class Base:
+    def __init_subclass__(cls):
+        pass
+",
+);
 const BASE: (&str, &str) = ("app.base", "class Base:\n    pass\n");
 const DERIVED: (&str, &str) = (
     "app.derived",
@@ -76,7 +84,10 @@ fn a_class_with_a_base_of_another_module_keeps_no_member() {
         "app.derived",
         "from app.base import Base\n\n\nclass D(Base):\n    x: int\n\n    def m(self, a: int) -> int:\n        return a\n",
     );
-    let modules: Vec<Module> = [BASE, derived].iter().map(|(n, t)| module(n, t)).collect();
+    let modules: Vec<Module> = [HOOKED, derived]
+        .iter()
+        .map(|(n, t)| module(n, t))
+        .collect();
     let binders: Vec<Binders> = modules.iter().map(|m| Binders::of(&m.tree)).collect();
     let table = project(&modules, &binders, |_, _| true);
     let escapes = escapes::all(&modules, &binders, &[]).remove(1);
@@ -101,7 +112,10 @@ fn a_local_subclass_of_a_class_with_a_foreign_base_keeps_no_member() {
         "app.derived",
         "from app.base import Base\n\n\nclass Middle(Base):\n    pass\n\n\nclass D(Middle):\n    def m(self, a: int) -> int:\n        return a\n",
     );
-    let modules: Vec<Module> = [BASE, derived].iter().map(|(n, t)| module(n, t)).collect();
+    let modules: Vec<Module> = [HOOKED, derived]
+        .iter()
+        .map(|(n, t)| module(n, t))
+        .collect();
     let binders: Vec<Binders> = modules.iter().map(|m| Binders::of(&m.tree)).collect();
     let table = project(&modules, &binders, |_, _| true);
     let escapes = escapes::all(&modules, &binders, &[]).remove(1);

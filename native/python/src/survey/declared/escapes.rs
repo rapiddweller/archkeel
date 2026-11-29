@@ -91,20 +91,46 @@ pub(in crate::survey) fn all(
         }
     }
     let mut opened = false;
+    let mut reached: HashSet<String> = HashSet::new();
     let mut named: HashSet<String> = HashSet::new();
     let mut found: Vec<Escapes> = Vec::new();
     let empty = HashMap::new();
     for (module, binders) in modules.iter().zip(binders) {
         let imported = foreign.get(module.name.as_str()).unwrap_or(&empty);
-        let (own, cross) = scan_module(&module.tree.body, binders, imported);
+        let (own, cross) = scan_module(&module.tree.body, binders, (imported, &scan));
         found.push(own);
         opened |= cross.opened;
+        reached.extend(cross.modules);
         named.extend(cross.escaped);
     }
-    // A write or an escape through an import reaches a class by a name that the scan cannot tie to
-    // one module (a re-export), so it holds for each module: the stricter form.
-    for escapes in &mut found {
-        escapes.open |= opened;
+    // A write through an imported class reaches it by a name that the scan cannot tie to one module
+    // (a re-export), so it holds for each module: the stricter form.
+    // A module object that is written through, or escapes, reaches the classes of that module and
+    // the classes that it imports by name, and the classes of the modules that it imports as
+    // objects. Those names escape and that closure opens; no other module does (AD-1671). A module
+    // that can export a name by a function or a star import has no closure: the whole scan opens.
+    let lazy = |name: &str| {
+        let position = modules.iter().position(|module| module.name == name);
+        position.is_none_or(|at| Binders::count(&binders[at], "__getattr__") != Some(0))
+    };
+    let mut closure: HashSet<&str> = HashSet::new();
+    let mut pending: Vec<&str> = reached.iter().map(String::as_str).collect();
+    while let Some(name) = pending.pop() {
+        if !closure.insert(name) {
+            continue;
+        }
+        opened |= lazy(name);
+        for origin in foreign.get(name).into_iter().flat_map(HashMap::values) {
+            match &origin.symbol {
+                Some(symbol) => {
+                    named.insert(symbol.clone());
+                }
+                None => pending.push(origin.module.as_str()),
+            }
+        }
+    }
+    for (escapes, module) in found.iter_mut().zip(modules) {
+        escapes.open |= opened || closure.contains(module.name.as_str());
         escapes.escaped.extend(named.iter().cloned());
     }
     found
@@ -114,7 +140,7 @@ pub(in crate::survey) fn all(
 fn scan_module(
     body: &[Stmt],
     binders: &Binders,
-    imported: &HashMap<String, Origin>,
+    (imported, scan): (&HashMap<String, Origin>, &HashSet<&str>),
 ) -> (Escapes, Cross) {
     let classes: HashSet<&str> = body
         .iter()
@@ -128,6 +154,7 @@ fn scan_module(
         plain: HashSet::new(),
         binders,
         imported,
+        scan,
         found: Escapes::default(),
         cross: Cross::default(),
         instance: None,
@@ -148,7 +175,10 @@ fn scan_module(
 /// the imported classes that escape in it.
 #[derive(Default)]
 struct Cross {
+    /// A write through an imported class: the scan cannot tie it to one module.
     opened: bool,
+    /// The modules of the scan whose classes a module object or a path below it can write (AD-1671).
+    modules: HashSet<String>,
     escaped: HashSet<String>,
 }
 
@@ -159,6 +189,8 @@ struct Walk<'a> {
     plain: HashSet<String>,
     binders: &'a Binders,
     imported: &'a HashMap<String, Origin>,
+    /// The modules of the scan.
+    scan: &'a HashSet<&'a str>,
     found: Escapes,
     cross: Cross,
     /// The first parameter of the method that the walk is in: a proven instance.
@@ -261,11 +293,15 @@ impl Walk<'_> {
             _ => false,
         };
         if writer {
+            // The target of the write: the receiver, or the first argument. A value that the call
+            // stores is no target; it escapes by its own use below.
             self.found.open = true;
             self.reach(&call.func);
-            for argument in &call.arguments.args {
-                self.reach(argument);
-            }
+            call.arguments
+                .args
+                .first()
+                .iter()
+                .for_each(|target| self.reach(target));
         }
         match &*call.func {
             callee if self.known(callee) => {}
@@ -312,11 +348,40 @@ impl Walk<'_> {
     fn reach(&mut self, expr: &Expr) {
         let mut names = Names::default();
         names.visit_expr(expr);
-        let reached = names
-            .found
-            .iter()
-            .any(|name| self.imported.contains_key(name.as_str()));
-        self.cross.opened |= reached;
+        for name in &names.found {
+            match self.imported.get(name.as_str()) {
+                Some(Origin {
+                    symbol: None,
+                    module,
+                }) => {
+                    self.cross.modules.insert(module.clone());
+                }
+                Some(_) => self.cross.opened = true,
+                None => {}
+            }
+        }
+    }
+
+    /// The module whose attribute `expr` reads, and whether `expr` names that module itself.
+    fn resolve(&self, expr: &Expr) -> Option<(String, bool)> {
+        match expr {
+            Expr::Name(name) => match self.imported.get(name.id.as_str()) {
+                Some(Origin {
+                    symbol: None,
+                    module,
+                }) => Some((module.clone(), true)),
+                _ => None,
+            },
+            Expr::Attribute(node) => {
+                let (module, exact) = self.resolve(&node.value)?;
+                let child = format!("{module}.{}", node.attr);
+                match exact && self.scan.contains(child.as_str()) {
+                    true => Some((child, true)),
+                    false => Some((module, false)),
+                }
+            }
+            _ => None,
+        }
     }
 
     fn base_is_instance(&self, base: &Expr) -> bool {
@@ -337,7 +402,14 @@ impl Walk<'_> {
         }
         // A path below an imported module that is no call, base or attribute load reaches its
         // class: the module opens.
-        self.cross.opened |= !self.annotation && self.module_path(&node.value);
+        if !self.annotation && self.module_path(&node.value) {
+            match self.resolve(&node.value) {
+                Some((module, _)) => {
+                    self.cross.modules.insert(module);
+                }
+                None => self.cross.opened = true,
+            }
+        }
         // An attribute load on a class is no escape of the class.
         match &*node.value {
             base if self.known(base) => {}
@@ -407,7 +479,9 @@ impl<'a> Visitor<'a> for Walk<'_> {
                     }) => {
                         self.cross.escaped.insert(symbol.clone());
                     }
-                    Some(_) => self.cross.opened = true,
+                    Some(Origin { module, .. }) => {
+                        self.cross.modules.insert(module.clone());
+                    }
                     None => {}
                 }
             }

@@ -82,7 +82,8 @@ pub(super) struct Class<'a> {
 /// twice or builds with a keyword is not in it, and neither is a module that a hazard or an escape
 /// withholds. A module that is no admitted module of the scan has no entry: its name gives no kind.
 pub(crate) struct Project {
-    classes: HashMap<(String, String), Kind>,
+    /// The kind of each class, and whether it or an ancestor binds `__init_subclass__` (AD-1671).
+    classes: HashMap<(String, String), (Kind, bool)>,
     routes: HashMap<(String, String), (String, String)>,
 }
 
@@ -102,12 +103,12 @@ impl Project {
 
     /// The module that defines `name` of `module`, and the kind of the class, when each hop is a
     /// plain import of an admitted module and the last one is a class with a proven kind.
-    pub(super) fn class(&self, module: &str, name: &str) -> Option<(String, String, Kind)> {
+    pub(super) fn class(&self, module: &str, name: &str) -> Option<(String, String, Kind, bool)> {
         let (mut module, mut name) = (module.to_owned(), name.to_owned());
         for _ in 0..HOPS {
             let key = (module, name);
-            if let Some(kind) = self.classes.get(&key) {
-                return Some((key.0, key.1, *kind));
+            if let Some((kind, hooked)) = self.classes.get(&key) {
+                return Some((key.0, key.1, *kind, *hooked));
             }
             (module, name) = self.routes.get(&key)?.clone();
         }
@@ -159,6 +160,12 @@ pub(crate) fn project(
     table
 }
 
+/// True when the class body binds `__init_subclass__`: the hook runs for each subclass after its
+/// statement and can bind names in it (AD-1671).
+pub(super) fn binds_hook(node: &StmtClassDef) -> bool {
+    Bound::of(&node.body).names().contains("__init_subclass__")
+}
+
 /// The `from m import a` statements of the module body that bind their name once, with `m` an
 /// admitted module of the scan: `(module, binding)` is `(m, a)`.
 fn plain_imports(
@@ -205,18 +212,19 @@ fn add_classes(table: &mut Project, (module, binders): (&Module, &Binders), boun
         let Some(class) = found else {
             continue;
         };
-        let (kind, constructible, foreign) = (class.kind, class.constructible, class.foreign);
+        let hooked = class.foreign || binds_hook(node);
+        let (kind, constructible) = (class.kind, class.constructible);
         local.insert(
             name.to_owned(),
             Local {
                 kind,
                 constructible,
-                foreign,
+                foreign: hooked,
             },
         );
         grew |= table
             .classes
-            .insert((module.name.clone(), name.to_owned()), kind)
+            .insert((module.name.clone(), name.to_owned()), (kind, hooked))
             .is_none();
     }
     grew
@@ -400,7 +408,7 @@ fn classify(base: &Expr, reading: &Reading<'_>) -> Option<Found> {
         }
     }
     let (module, symbol) = imported(base, reading)?;
-    if let Some((defined, class, kind)) = reading.project.class(&module, &symbol) {
+    if let Some((defined, class, kind, hooked)) = reading.project.class(&module, &symbol) {
         // The class of another module: no `__new__` is known for it, so no `A()` instance is claimed.
         return Some(Found {
             is: match kind {
@@ -410,7 +418,7 @@ fn classify(base: &Expr, reading: &Reading<'_>) -> Option<Found> {
             target: format!("{defined}.{class}"),
             protocol: kind == Kind::Protocol,
             constructible: false,
-            foreign: true,
+            foreign: hooked,
         });
     }
     let is = match (module.as_str(), symbol.as_str()) {

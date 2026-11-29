@@ -335,7 +335,7 @@ impl<'m> Writer<'m, '_> {
         let local = Local {
             kind: class_kind,
             constructible,
-            foreign: found.foreign,
+            foreign: found.foreign || kind::binds_hook(node),
         };
         Ok(Some((frame, local)))
     }
@@ -475,3 +475,7 @@ impl<'m> Writer<'m, '_> {
 #[cfg(test)]
 #[path = "declared_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "hooks_tests.rs"]
+mod hooks_tests;
