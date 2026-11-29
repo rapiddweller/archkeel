@@ -14,6 +14,7 @@
 //! - a glob, a whole-module import or a macro body of another component that can take the item
 //!   without its name (the module of the item is open, or an open module takes the item);
 //! - an import of another component with the name of the item whose route is not proven;
+//! - an incomplete Rust route when an observed binding renames the item;
 //! - a type (a class, an alias or a macro) in a language whose public signatures need public
 //!   types: a signature of a used item may need it, and no collector states resolved signature
 //!   types. Where the visibility is a name convention, such a type is judged by its name like any
@@ -26,6 +27,7 @@ use std::collections::{HashMap, HashSet};
 
 use archkeel_contract::{PublicItemKind, UnusedPublic};
 
+use crate::imports::Import;
 use crate::model::Model;
 use crate::ownership::{in_scope, owner_of};
 use crate::published_items::PublicItem;
@@ -33,15 +35,17 @@ use crate::reason::{Hygiene, Reason};
 
 /// How the rule judges one public item that no other component is proven to use.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Unused {
+pub enum Unused<'a> {
     /// No user, and the facts show every way a user could take it: a violation.
     Fail,
     /// No proven user, but a use may exist that the facts do not show.
     Undecided(&'static str),
+    /// A crossing may use this item under another name.
+    UnprovenRoute(&'a Import),
 }
 
 /// The items of one rule that no other component is proven to use, in reply order.
-pub fn unused<'m>(model: &'m Model, rule: &UnusedPublic) -> Vec<(&'m PublicItem, Unused)> {
+pub fn unused<'m>(model: &'m Model, rule: &UnusedPublic) -> Vec<(&'m PublicItem, Unused<'m>)> {
     judged(model, rule, false)
 }
 
@@ -61,7 +65,7 @@ fn judged<'m>(
     model: &'m Model,
     rule: &UnusedPublic,
     stated: bool,
-) -> Vec<(&'m PublicItem, Unused)> {
+) -> Vec<(&'m PublicItem, Unused<'m>)> {
     let Some(items) = model.graph().published() else {
         return Vec::new();
     };
@@ -83,20 +87,25 @@ fn judged<'m>(
                     || (!item.named && item.kind == PublicItemKind::DynamicBinding))
                 && exempt.contains(format!("{}:{}", item.module, item.name).as_str()) == stated
         })
-        .filter_map(|item| users.judge(item).map(|judged| (item, judged)))
+        .filter_map(|item| {
+            users
+                .judge(item, model.graph().renamed(&item.name))
+                .map(|judged| (item, judged))
+        })
         .collect()
 }
 
 /// The receipt of the rule: no item is undecided, and whether the rule selects a module. An
 /// undecided item holds back a PASS and decides nothing; a violation stays FAIL.
 pub(crate) fn receipt(model: &Model, rule: &UnusedPublic) -> Result<bool, Reason> {
-    let undecided: Vec<(&PublicItem, &str)> = unused(model, rule)
-        .into_iter()
-        .filter_map(|(item, judged)| match judged {
-            Unused::Undecided(why) => Some((item, why)),
-            Unused::Fail => None,
-        })
-        .collect();
+    let mut undecided = Vec::new();
+    for (item, judged) in unused(model, rule) {
+        match judged {
+            Unused::UnprovenRoute(import) => return Err(crate::direction::item_route_hold(import)),
+            Unused::Undecided(why) => undecided.push((item, why)),
+            Unused::Fail => {}
+        }
+    }
     let Some((first, why)) = undecided.first() else {
         return Ok(!model.source_modules(rule.source().as_text()).is_empty());
     };
@@ -114,7 +123,7 @@ pub(crate) fn receipt(model: &Model, rule: &UnusedPublic) -> Result<bool, Reason
 }
 
 /// The uses that cross a component, read once for all items of a rule.
-struct Users {
+struct Users<'a> {
     /// Each `module.name` that an import of another component names.
     named: HashSet<String>,
     /// The modules whose names another component may take without naming them: the target of a
@@ -126,13 +135,15 @@ struct Users {
     reached: HashSet<String>,
     /// Each name that an import of another component names through a route it does not prove.
     unproven: HashSet<String>,
+    /// A Rust route without an end can reach an item under its original name.
+    unproven_rename: Option<&'a Import>,
     /// A public signature of the language needs public types, so a used signature may need a type
     /// that no other component names (AD-670).
     signatures: bool,
 }
 
-impl Users {
-    fn of(model: &Model) -> Self {
+impl<'a> Users<'a> {
+    fn of(model: &'a Model) -> Self {
         let components = model.components();
         let mut owners = HashMap::new();
         let mut owner = |module: &str| {
@@ -172,7 +183,7 @@ impl Users {
     }
 
     /// Record the use that one import makes of its target.
-    fn note(&mut self, import: &crate::imports::Import, namespace_uses: bool) {
+    fn note(&mut self, import: &'a Import, namespace_uses: bool) {
         let target = import.target_module();
         match import.symbol() {
             Some("*") => drop(self.open.insert(target.to_owned())),
@@ -185,6 +196,9 @@ impl Users {
                 self.named.extend(import.reexport_chain().iter().cloned());
                 if !import.route_complete() || !import.symbols_known() {
                     self.unproven.insert(name.to_owned());
+                }
+                if import.incomplete_item_route() {
+                    self.unproven_rename.get_or_insert(import);
                 }
             }
         }
@@ -210,6 +224,7 @@ impl Users {
             open: HashSet::new(),
             reached: HashSet::new(),
             unproven: HashSet::new(),
+            unproven_rename: None,
             signatures,
         }
     }
@@ -232,7 +247,7 @@ impl Users {
         }
     }
 
-    fn judge(&self, item: &PublicItem) -> Option<Unused> {
+    fn judge(&self, item: &PublicItem, renamed: bool) -> Option<Unused<'a>> {
         if !item.named {
             return Some(Unused::Undecided(
                 "a macro call gives its name, which the collector does not read",
@@ -241,6 +256,9 @@ impl Users {
         let key = format!("{}.{}", item.module, item.name);
         if self.named.contains(&key) {
             return None;
+        }
+        if let Some(import) = self.unproven_rename.filter(|_| renamed) {
+            return Some(Unused::UnprovenRoute(import));
         }
         Some(
             if self.open.contains(&item.module) || self.reached.contains(&key) {

@@ -407,11 +407,11 @@ fn a_route_follows_each_reexport_and_ends_at_a_macro_that_writes_no_import() {
         routes(&files),
         [
             ("*".to_owned(), Vec::new(), None),
-            ("Made".to_owned(), hops(&[".d.Made"]), None),
+            ("Made".to_owned(), hops(&[".d.Made"]), Some(true)),
             (
                 "Shape".to_owned(),
                 hops(&[".Shape", ".b.Shape", ".c.Shape"]),
-                None
+                Some(true)
             ),
             ("Shape".to_owned(), hops(&[".e.Shape"]), Some(false)),
         ]
@@ -441,9 +441,9 @@ fn the_route_of_a_member_carries_each_root_name_of_its_type() {
     assert_eq!(
         routes(&files),
         [
-            ("T".to_owned(), hops(&[".t.T"]), None),
-            ("T".to_owned(), hops(&[".t.T"]), None),
-            ("T".to_owned(), hops(&[".x.T", ".T", ".t.T"]), None),
+            ("T".to_owned(), hops(&[".t.T"]), Some(true)),
+            ("T".to_owned(), hops(&[".t.T"]), Some(true)),
+            ("T".to_owned(), hops(&[".x.T", ".T", ".t.T"]), Some(true)),
         ]
     );
 }

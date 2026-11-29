@@ -178,10 +178,6 @@ pub(crate) fn receipt(model: &Model, rule: &Rule) -> Result<(), Reason> {
         // Slice S5 (AD-380), `_rule_evaluation_facts_for_rule`.
         // An undecided position (`symbol_limits`) withholds the receipt as well.
         Rule::ForbiddenDependency(rule) => {
-            let judged = direction::forbidden(model, rule)
-                .into_iter()
-                .map(|(_, j)| j);
-            undecided(direction::undecided(judged))?;
             direction::symbol_named(model, rule)?;
             direction::chains_readable(model, rule)?;
             let [sources, _] = selection::dependency_sides(rule, model.contract().components());

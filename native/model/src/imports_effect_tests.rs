@@ -6,12 +6,13 @@
 // when its effect leaves the code of the source unknown: else the import keeps the whole scope
 // unknown, because a re-export through it can be a route that no effect covers.
 
-use archkeel_facts::data::{GapData, GapEffect};
+use archkeel_facts::data::{GapData, GapEffect, ImportData};
+use archkeel_facts::envelope::Profile;
 use archkeel_facts::ids::{EvidenceId, FactId, ModuleName};
 use archkeel_facts::vocab::ResolutionDimension;
 use archkeel_facts::{GapFact, Record};
 
-use super::split;
+use super::{split, Published};
 use crate::edges::tests::unresolved;
 
 /// A gap of the imports at `module` that cites `evidence`, with `effect`.
@@ -108,4 +109,30 @@ fn a_gap_with_an_effect_names_an_unresolved_import_only_when_the_effect_covers_i
             site.data
         );
     }
+}
+
+#[test]
+fn old_route_flags_do_not_prove_the_end_of_a_rust_item_route() {
+    let mut data = ImportData::statement();
+    data.symbol = Some("alias".to_owned());
+    data.reexport_chain = Some(vec!["base.alias".to_owned()]);
+    let wire = serde_json::to_value(&data).expect("an old reply without the flag");
+    assert!(wire.get("route_complete").is_none());
+    let mut old: ImportData = serde_json::from_value(wire).expect("read the old reply");
+    let (mut reply, ..) = unresolved().expect("the golden reply");
+    reply.facts.profile = Profile::Rust;
+    let rust = reply.facts.analysis_capabilities().explicit_item_route_end;
+    reply.facts.profile = Profile::Dart;
+    let dart = reply.facts.analysis_capabilities().explicit_item_route_end;
+    assert!(!Published::of(&old, rust).complete);
+    assert!(Published::of(&old, dart).complete);
+    old.route_complete = Some(false);
+    assert!(!Published::of(&old, dart).complete);
+    old.route_complete = Some(true);
+    assert!(Published::of(&old, rust).complete);
+    old.reexport_chain = None;
+    assert!(!Published::of(&old, rust).complete);
+    old.symbol = None;
+    old.route_complete = None;
+    assert!(Published::of(&old, rust).complete);
 }
