@@ -222,40 +222,115 @@ impl<'a> Visitor<'a> for PatchWatch {
     }
 }
 
-/// A definition, an assignment or a store of `__or__` or `__ror__`.
+/// Any mention of `__or__` or `__ror__` in the scan: a name, an attribute, a binder of any form
+/// (a tuple target, a loop target, `import ... as`, a parameter, an `except` or `match` name, a
+/// `global` list), a keyword name, a text that holds the word (a dict key, `setattr`, `exec`), or a
+/// three-argument `type(...)` that makes a class from a dict. One class rule: a union hook can be
+/// bound in more forms than a list can name (#2240). CE and EE name neither word.
 struct OperatorWatch(bool);
 
 fn operator_name(name: &str) -> bool {
-    matches!(name, "__or__" | "__ror__")
+    name.contains("__or__") || name.contains("__ror__")
 }
 
 impl<'a> Visitor<'a> for OperatorWatch {
     fn visit_stmt(&mut self, stmt: &'a ruff_python_ast::Stmt) {
+        use ruff_python_ast::Stmt;
         match stmt {
-            ruff_python_ast::Stmt::FunctionDef(node) => self.0 |= operator_name(node.name.as_str()),
-            ruff_python_ast::Stmt::Assign(node) => {
-                for target in &node.targets {
-                    self.0 |= matches!(target, Expr::Name(name) if operator_name(name.id.as_str()));
-                }
-            }
-            ruff_python_ast::Stmt::AnnAssign(node) => {
-                self.0 |=
-                    matches!(&*node.target, Expr::Name(name) if operator_name(name.id.as_str()));
-            }
+            Stmt::FunctionDef(node) => self.0 |= operator_name(node.name.as_str()),
+            Stmt::ClassDef(node) => self.0 |= operator_name(node.name.as_str()),
+            Stmt::Global(node) => self.0 |= node.names.iter().any(|n| operator_name(n.as_str())),
+            Stmt::Nonlocal(node) => self.0 |= node.names.iter().any(|n| operator_name(n.as_str())),
+            Stmt::Import(node) => self.alias_names(&node.names),
+            Stmt::ImportFrom(node) => self.alias_names(&node.names),
             _ => {}
         }
         visitor::walk_stmt(self, stmt);
     }
 
+    fn visit_parameter(&mut self, parameter: &'a ruff_python_ast::Parameter) {
+        self.0 |= operator_name(parameter.name.as_str());
+        visitor::walk_parameter(self, parameter);
+    }
+
+    fn visit_except_handler(&mut self, handler: &'a ruff_python_ast::ExceptHandler) {
+        let ruff_python_ast::ExceptHandler::ExceptHandler(node) = handler;
+        self.0 |= node
+            .name
+            .as_ref()
+            .is_some_and(|n| operator_name(n.as_str()));
+        visitor::walk_except_handler(self, handler);
+    }
+
+    fn visit_pattern(&mut self, pattern: &'a ruff_python_ast::Pattern) {
+        use ruff_python_ast::Pattern;
+        match pattern {
+            Pattern::MatchAs(node) => {
+                self.0 |= node
+                    .name
+                    .as_ref()
+                    .is_some_and(|n| operator_name(n.as_str()));
+            }
+            Pattern::MatchStar(node) => {
+                self.0 |= node
+                    .name
+                    .as_ref()
+                    .is_some_and(|n| operator_name(n.as_str()));
+            }
+            Pattern::MatchMapping(node) => {
+                self.0 |= node
+                    .rest
+                    .as_ref()
+                    .is_some_and(|n| operator_name(n.as_str()));
+            }
+            _ => {}
+        }
+        visitor::walk_pattern(self, pattern);
+    }
+
+    fn visit_keyword(&mut self, keyword: &'a ruff_python_ast::Keyword) {
+        self.0 |= keyword
+            .arg
+            .as_ref()
+            .is_some_and(|n| operator_name(n.as_str()));
+        visitor::walk_keyword(self, keyword);
+    }
+
     fn visit_expr(&mut self, expr: &'a Expr) {
-        if let Expr::Attribute(node) = expr {
-            self.0 |= node.ctx != ExprContext::Load && operator_name(node.attr.as_str());
+        match expr {
+            Expr::Name(node) => self.0 |= operator_name(node.id.as_str()),
+            Expr::Attribute(node) => self.0 |= operator_name(node.attr.as_str()),
+            Expr::StringLiteral(node) => self.0 |= operator_name(node.value.to_str()),
+            Expr::BytesLiteral(node) => {
+                let text: Vec<u8> = node.value.bytes().collect();
+                self.0 |= text.windows(6).any(|w| w == b"__or__")
+                    || text.windows(7).any(|w| w == b"__ror__");
+            }
+            Expr::Call(call) => {
+                // `type("Name", bases, namespace)` builds a class from a dict.
+                let three = call.arguments.args.len() == 3;
+                self.0 |=
+                    three && matches!(&*call.func, Expr::Name(name) if name.id.as_str() == "type");
+            }
+            _ => {}
         }
         visitor::walk_expr(self, expr);
     }
 }
 
-/// True when a statement of the scan defines or stores `__or__` or `__ror__`.
+impl OperatorWatch {
+    fn alias_names(&mut self, names: &[ruff_python_ast::Alias]) {
+        for alias in names {
+            self.0 |= operator_name(alias.name.as_str())
+                || alias
+                    .asname
+                    .as_ref()
+                    .is_some_and(|name| operator_name(name.as_str()));
+        }
+    }
+}
+
+/// True when the scan mentions `__or__` or `__ror__` in any form (`OperatorWatch`).
 pub(super) fn operator_hook(modules: &[Module]) -> bool {
     let mut watch = OperatorWatch(false);
     modules

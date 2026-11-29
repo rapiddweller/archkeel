@@ -29,7 +29,9 @@ HEAD = (
 CLIENT = "from app.service import Alias\n\n\ndef use(value: Alias) -> None:\n    print(value)\n"
 FILES = {
     **BASE,
-    "src/app/lib.py": "VALUE = 1\nfrom app import extra as SUB\n",
+    "src/app/lib.py": (
+        "VALUE = 1\nfrom app import extra as SUB\n\n\ndef hook(self, other):\n    return SUB\n"
+    ),
     "src/app/extra.py": "X = 1\n",
     "src/app/client.py": CLIENT,
 }
@@ -70,6 +72,27 @@ HOOKS = {
         "import typing\n\n\nclass Fake:\n    def __class_getitem__(cls, key):\n"
         "        import app.lib\n\n        return app.lib\n\n\ntyping.Callable = Fake\n"
         "from typing import Callable as Hooked\n\nAlias = Hooked[[int], None]\n"
+    ),
+    "tuple-target": (
+        "class Pair:\n    __or__, = (lambda self, other: __import__('app.lib').lib,)\n\n\n"
+        "PAIR = Pair()\nAlias = PAIR | None\n"
+    ),
+    "loop-target": (
+        "class Pair:\n    for __or__ in (lambda self, other: __import__('app.lib').lib,):\n"
+        "        pass\n\n\nPAIR = Pair()\nAlias = PAIR | None\n"
+    ),
+    "type-call": (
+        "Pair = type('Pair', (), {'__or__': lambda self, other: __import__('app.lib').lib})\n"
+        "PAIR = Pair()\nAlias = PAIR | None\n"
+    ),
+    "setattr-text": (
+        "class Pair:\n    pass\n\n\n"
+        "setattr(Pair, '__or__', lambda s, o: __import__('app.lib').lib)\n"
+        "PAIR = Pair()\nAlias = PAIR | None\n"
+    ),
+    "import-alias": (
+        "from app.lib import hook as __or__\n\n\nclass Pair:\n    pass\n\n\n"
+        "Pair.__or__ = __or__\nPAIR = Pair()\nAlias = PAIR | None\n"
     ),
     "annotation-reflection": (
         "def hook(cls, key):\n    import app.lib\n\n    return app.lib\n\n\n"
@@ -114,7 +137,15 @@ def test_an_alias_with_a_hook_in_the_scan_is_unproven(
 
 
 @pytest.mark.parametrize(
-    "name", ["metaclass-or", "instance-or", "class-getitem-base", "module-root"]
+    "name",
+    [
+        "metaclass-or",
+        "instance-or",
+        "class-getitem-base",
+        "module-root",
+        "tuple-target",
+        "type-call",
+    ],
 )
 def test_the_hook_plant_makes_the_alias_a_scanned_module_under_cpython(
     tmp_path: Path, name: str
