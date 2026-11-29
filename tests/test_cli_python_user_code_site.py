@@ -1,11 +1,12 @@
 # Archkeel
 # Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 # SPDX-License-Identifier: MIT
-"""#2239, AD-1630: a user-code site under the premise `user_code_outside_product`, through the release core.
+"""#2239, AD-1630: a user-code site under the premise `user_code_outside_product`.
 
-Consumer: a CI job of a data generator that evaluates user text by design. The contract states the site
-and the premise. A fresh or unknown namespace stands and the PASS reads "user-code premise"; a shared
-or default namespace, and a module that changes the import system, refuse the record (not applied).
+Consumer: a CI job of a data generator that evaluates user text by design. The contract states the
+site and the premise. A fresh or unknown namespace stands and the PASS reads "user-code premise".
+A shared or default namespace, and a module that changes the import system, refuse the record
+(not applied).
 """
 
 from __future__ import annotations
