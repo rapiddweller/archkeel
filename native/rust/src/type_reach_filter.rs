@@ -27,18 +27,18 @@ impl<'f> Filter<'f> {
     pub fn no_module() -> &'static str {
         "The compiler type-reach facts name no module of this scan: the namespace or the crate names differ. Each trait-impl, destructor and receiver gap stays (AD-1047)."
     }
-    /// One model for each configuration; `known` names the modules of the scan.
+    /// One model for each configuration; `ordinary` names the non-binary modules of the scan.
     pub fn new(
         facts: &'f [Facts],
-        known: &BTreeSet<String>,
+        ordinary: &BTreeSet<String>,
         binary_owner: impl Fn(&str, &str, &str) -> Option<String>,
     ) -> Filter<'f> {
         let models: Vec<Reach<'f>> = facts
             .iter()
-            .map(|f| Reach::new(f, known, &binary_owner))
+            .map(|f| Reach::new(f, ordinary, &binary_owner))
             .collect();
         let reaches = RefCell::new(models.iter().map(|_| BTreeMap::new()).collect());
-        let matched = models.iter().map(|m| m.matched(known)).sum();
+        let matched = models.iter().map(Reach::matched).sum();
         Filter {
             models,
             reaches,

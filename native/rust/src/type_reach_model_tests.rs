@@ -84,17 +84,16 @@ fn a_binary_body_missing_in_one_configuration_keeps_its_pair() {
     caller["binary_body"] = json!(true);
     let covered = facts(&[caller.clone(), target()]);
     caller["binary_body"] = json!(false);
-    let test_only = facts(&[caller, target(), module("k::a", &[], &[], &[])]);
+    let test_only = facts(&[caller, target(), module("k::bin_k::a", &[], &[], &[])]);
     let source = "native.k.bin_k.a";
-    let mut modules = known();
-    modules.insert(source.to_owned());
+    let ordinary = known();
     let bind = |root: &str, module: &str, file: &str| {
         (root == "src/main.rs" && module == "k::a" && file == "src/a.rs").then(|| source.to_owned())
     };
     assert!(
-        Filter::new(std::slice::from_ref(&covered), &modules, bind).excluded(source, "native.k.b")
+        Filter::new(std::slice::from_ref(&covered), &ordinary, bind).excluded(source, "native.k.b")
     );
-    assert!(!Filter::new(&[covered, test_only], &modules, bind).excluded(source, "native.k.b"));
+    assert!(!Filter::new(&[covered, test_only], &ordinary, bind).excluded(source, "native.k.b"));
 }
 
 #[test]

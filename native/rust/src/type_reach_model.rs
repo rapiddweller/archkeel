@@ -16,7 +16,7 @@
 
 use crate::type_reach_facts::{ImplFacts, Names};
 use crate::type_reach_fold::Reach;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 /// How a `dyn` trait in reach is read.
 pub enum Mode {
@@ -182,11 +182,8 @@ impl<'f> Reach<'f> {
     }
 
     /// How many scan modules have facts in this configuration.
-    pub fn matched(&self, known: &BTreeSet<String>) -> usize {
-        self.parts
-            .keys()
-            .filter(|name| known.contains(*name))
-            .count()
+    pub fn matched(&self) -> usize {
+        self.parts.len()
     }
 
     /// The verdict of one configuration for the pair `(a, b)`. `cache` keeps the reach of each module.

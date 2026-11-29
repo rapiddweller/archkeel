@@ -93,6 +93,23 @@ pub(crate) fn index<'a>(workspace: &'a Workspace, modules: &'a [Module]) -> Inde
 }
 
 impl Index<'_> {
+    /// Only non-binary modules can use the unqualified compiler crate path.
+    pub(crate) fn ordinary_modules(&self, modules: &[Module]) -> BTreeSet<String> {
+        let binary_targets: BTreeSet<&str> = self
+            .workspace
+            .crates
+            .iter()
+            .flat_map(|krate| &krate.roots)
+            .filter(|root| root.binary)
+            .map(|root| root.module.as_str())
+            .collect();
+        modules
+            .iter()
+            .filter(|module| !binary_targets.contains(module.target.as_str()))
+            .map(|module| module.module.clone())
+            .collect()
+    }
+
     /// A compiler bin module needs one written target, the exact module path and the same body file.
     pub(crate) fn binary_owner(&self, root: &str, path: &str, file: &str) -> Option<String> {
         let target = (*self.binary_roots.get(root)?)?;

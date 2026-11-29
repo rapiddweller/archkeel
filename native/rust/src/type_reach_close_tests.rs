@@ -65,9 +65,9 @@ fn the_namespace_comes_from_the_scan_and_a_foreign_namespace_matches_no_module()
         reach.decide(pair, &Mode::Cha, &mut BTreeMap::new()),
         Verdict::Excluded
     ));
-    assert_eq!(reach.matched(&other), 2);
+    assert_eq!(reach.matched(), 2);
     let none: BTreeSet<String> = ["x.y.a"].map(String::from).into();
-    assert_eq!(Reach::new(&all, &none, |_, _, _| None).matched(&none), 0);
+    assert_eq!(Reach::new(&all, &none, |_, _, _| None).matched(), 0);
 }
 
 #[test]

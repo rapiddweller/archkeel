@@ -19,8 +19,8 @@ pub(crate) struct Place {
 
 type Callees = BTreeMap<(String, i64, i64), Place>;
 
-/// The reach model of one configuration. `known` names the modules that the scan uses: a rustc module
-/// belongs to the longest of these that is a prefix of its path (an inline `mod tests` joins its file).
+/// The reach model of one configuration. A plain compiler path uses its longest written
+/// non-binary prefix. A binary module needs an exact target and body binding.
 pub struct Reach<'f> {
     pub(crate) facts: &'f Facts,
     /// For each generic function: the ADTs and the `dyn` traits that it can be instantiated with.
@@ -43,10 +43,10 @@ pub struct Reach<'f> {
 
 fn owners(
     facts: &Facts,
-    known: &BTreeSet<String>,
+    ordinary: &BTreeSet<String>,
     binary_owner: impl Fn(&str, &str, &str) -> Option<String>,
 ) -> BTreeMap<String, String> {
-    let namespace = known
+    let namespace = ordinary
         .iter()
         .next()
         .and_then(|name| name.split('.').next())
@@ -65,20 +65,23 @@ fn owners(
                 .binary_files
                 .get(path)
                 .and_then(|files| (files.len() == 1).then(|| files.first()).flatten());
-            let name = file.and_then(|file| binary_owner(root, module, file));
-            owner.insert(path.clone(), name.unwrap_or_else(|| path.clone()));
+            if let Some(name) = file.and_then(|file| binary_owner(root, module, file)) {
+                owner.insert(path.clone(), name);
+            }
             continue;
         }
         let full = format!("{namespace}.{}", path.replace("::", "."));
         let mut name = full.as_str();
-        while !known.contains(name) {
+        loop {
+            if ordinary.contains(name) {
+                owner.insert(path.clone(), name.to_owned());
+                break;
+            }
             let Some((parent, _)) = name.rsplit_once('.') else {
-                name = &full;
                 break;
             };
             name = parent;
         }
-        owner.insert(path.clone(), name.to_owned());
     }
     owner
 }
@@ -87,10 +90,10 @@ impl<'f> Reach<'f> {
     /// Fold the instances of the generic functions, the coercions and the impls of one configuration.
     pub fn new(
         facts: &'f Facts,
-        known: &BTreeSet<String>,
+        ordinary: &BTreeSet<String>,
         binary_owner: impl Fn(&str, &str, &str) -> Option<String>,
     ) -> Reach<'f> {
-        let owner = owners(facts, known, binary_owner);
+        let owner = owners(facts, ordinary, binary_owner);
         let anywhere = facts
             .mods
             .values()
@@ -98,39 +101,39 @@ impl<'f> Reach<'f> {
             .collect();
         let mut parts: Parts = BTreeMap::new();
         for m in facts.mods.keys() {
-            parts.entry(owner[m].clone()).or_default().0.push(m.clone());
+            if let Some(name) = owner.get(m) {
+                parts.entry(name.clone()).or_default().0.push(m.clone());
+            }
         }
         for (id, (module, _)) in &facts.fns {
-            parts
-                .entry(owner[module].clone())
-                .or_default()
-                .1
-                .push(id.clone());
+            if let Some(name) = owner.get(module) {
+                parts.entry(name.clone()).or_default().1.push(id.clone());
+            }
         }
         for (at, imp) in facts.impls.iter().enumerate().filter(|(_, i)| i.run) {
-            parts
-                .entry(owner[&imp.module].clone())
-                .or_default()
-                .2
-                .push(at);
+            if let Some(name) = owner.get(&imp.module) {
+                parts.entry(name.clone()).or_default().2.push(at);
+            }
         }
         let selected = facts
             .selected
             .iter()
-            .map(|s| SelectedFacts {
-                from: owner[&s.from].clone(),
-                to: owner[&s.to].clone(),
-                imp: s
-                    .imp
-                    .split_once('\0')
-                    .map_or(s.imp.as_str(), |(_, item)| item)
-                    .to_owned(),
-                file: s.file.clone(),
-                impl_file: s.impl_file.clone(),
-                line: s.line,
-                column: s.column,
+            .filter_map(|s| {
+                Some(SelectedFacts {
+                    from: owner.get(&s.from)?.clone(),
+                    to: owner.get(&s.to)?.clone(),
+                    imp: s
+                        .imp
+                        .split_once('\0')
+                        .map_or(s.imp.as_str(), |(_, item)| item)
+                        .to_owned(),
+                    file: s.file.clone(),
+                    impl_file: s.impl_file.clone(),
+                    line: s.line,
+                    column: s.column,
+                })
             })
-            .filter(|s| s.from != s.to && known.contains(&s.from) && known.contains(&s.to))
+            .filter(|s| s.from != s.to)
             .collect();
         let mut callees = Callees::new();
         for c in &facts.calls {
