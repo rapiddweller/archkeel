@@ -170,6 +170,8 @@ impl TrojanHorseProblem {
 /// The declarations of a run, matched to the trojan horses of its reply.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct TrojanHorses {
+    /// The trojan horse sites of the reply (each gap that names one).
+    sites: usize,
     applied: Vec<Applied>,
     problems: Vec<(usize, String, TrojanHorseProblem)>,
     imports: Vec<Import>,
@@ -184,6 +186,22 @@ impl TrojanHorses {
     /// Each declaration that is not applied: its index, its id and the problem.
     pub fn problems(&self) -> &[(usize, String, TrojanHorseProblem)] {
         &self.problems
+    }
+
+    /// True when each trojan horse site of the reply has an applied declaration that changes no name
+    /// (AD-1640): nothing that runs there can replace `typing` or bind `Any` in a module. With no
+    /// site it holds. A site without a declaration, or one that declares a change, breaks it.
+    pub(crate) fn change_nothing(&self) -> bool {
+        let declared: std::collections::BTreeSet<&str> = self
+            .applied
+            .iter()
+            .map(|applied| applied.gap.as_str())
+            .collect();
+        declared.len() == self.sites
+            && self
+                .applied
+                .iter()
+                .all(|applied| applied.changes.is_empty())
     }
 
     /// The declared imports of the applied declarations.
@@ -254,7 +272,14 @@ pub(crate) fn matched(
         .iter()
         .filter_map(trojan_horse)
         .collect();
-    let mut found = TrojanHorses::default();
+    let mut found = TrojanHorses {
+        sites: trojan_horses
+            .iter()
+            .map(|horse| horse.gap)
+            .collect::<std::collections::BTreeSet<_>>()
+            .len(),
+        ..TrojanHorses::default()
+    };
     let mut by_gap: BTreeMap<&str, Vec<usize>> = BTreeMap::new();
     let mut matches: Vec<(usize, &TrojanHorse<'_>)> = Vec::new();
     for (index, declaration) in declared.iter().enumerate() {

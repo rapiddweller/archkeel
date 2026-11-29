@@ -48,6 +48,8 @@ mod inert;
 mod modules_get;
 #[path = "hazards_namespace.rs"]
 pub(super) mod namespace;
+/// The class of the names that an `eval` or `exec` call hands to its code (#2239), for `class_writes`.
+pub(super) use namespace::of as namespace_of;
 #[path = "hazards_reexport.rs"]
 mod reexport;
 #[path = "hazards_reflect.rs"]
