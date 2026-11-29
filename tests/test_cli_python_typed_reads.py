@@ -298,3 +298,25 @@ def test_a_literal_loader_of_a_descendant_keeps_the_statement_gap(
         {"src/app/service.py": service, "src/app/other.py": ""},
     )
     assert found["FORBID"] == "UNKNOWN", found
+
+
+def test_a_re_exported_module_value_keeps_the_statement_gap(
+    release_core: Path, tmp_path: Path
+) -> None:
+    service = SERVICE + src(
+        "from importlib.resources import files",
+        "",
+        "def f(m):",
+        "    return m.files('app.client')",
+    )
+    found = check(
+        release_core,
+        tmp_path,
+        "",
+        {
+            "src/app/service.py": service,
+            "src/app/facade.py": "from app import service\n",
+            "src/app/client.py": "from app.facade import service as s\n",
+        },
+    )
+    assert found["FORBID"] == "UNKNOWN", found

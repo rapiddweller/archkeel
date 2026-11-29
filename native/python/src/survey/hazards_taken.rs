@@ -227,7 +227,10 @@ fn taken(
         // root package `a` (or the module), and a chain of attributes from it can reach any
         // module under that root, so each loader call under the root of `home` takes the name.
         let loader = data.binding.is_none() && symbol.is_none();
-        (symbol == Some(binding) && data.target_module.as_str() == home)
+        // A record with no symbol that targets the module hands the module object to its source
+        // (`import a.b`, `from a import b`, a loader call): a re-export or a call can pass it on.
+        (symbol.is_none() && data.target_module.as_str() == home)
+            || (symbol == Some(binding) && data.target_module.as_str() == home)
             || (symbol == Some("*") && reach.contains(data.target_module.as_str()))
             || (loader && root(data.target_module.as_str()) == root(home))
     });
