@@ -3192,7 +3192,8 @@
           "component": "contract",
           "rationale": "Parse the contract bytes that the shell sends (AD-359).",
           "through": [
-            "native.archkeel_contract.policy"
+            "native.archkeel_contract.policy",
+            "native.archkeel_contract:STRING_IMPORT_RULE"
           ]
         },
         {

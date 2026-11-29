@@ -32,11 +32,12 @@ pub(crate) fn join(
     parts: &[Vec<u8>],
     (html, topology): (bool, bool),
 ) -> Result<Vec<u8>, String> {
-    let frames = parts
+    let mut frames = parts
         .iter()
         .map(|part| serde_json::from_slice::<Map<String, Value>>(part))
         .collect::<Result<Vec<_>, _>>()
         .map_err(|error| format!("system: a part frame: {error}"))?;
+    qualify_built_in(system, &mut frames);
     let first = frames.first().ok_or("system: no part")?;
     let mut frame = Map::new();
     for key in ["engine", "protocol"] {
@@ -198,6 +199,29 @@ fn join_premises(
         frame.insert("assuming".to_owned(), json!(words));
     }
     Ok(())
+}
+
+/// The built-in rule of a Python part (AD-1440) has the same id in every part. When two parts hold it,
+/// each keeps its verdict under `<part>:STRING-IMPORT`, as a mounted rule does.
+fn qualify_built_in(system: &System, frames: &mut [Map<String, Value>]) {
+    let id = archkeel_contract::STRING_IMPORT_RULE;
+    let holders = frames
+        .iter()
+        .filter(|part| map(part, "rules").any(|(name, _)| name == id))
+        .count();
+    if holders < 2 {
+        return;
+    }
+    for (part, frame) in system.parts.iter().zip(frames.iter_mut()) {
+        for key in RULE_MAPS.into_iter().chain(["assumed", "premises"]) {
+            let Some(rows) = frame.get_mut(key).and_then(Value::as_object_mut) else {
+                continue;
+            };
+            if let Some(row) = rows.remove(id) {
+                rows.insert(format!("{}:{id}", part.id), row);
+            }
+        }
+    }
 }
 
 /// The map `key` of all parts: a rule id names one rule of one part.
