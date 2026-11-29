@@ -207,7 +207,8 @@ PLANTS: dict[str, tuple[str, dict[str, str], str, str]] = {
         ),
         {"patch.py": "import pathlib\nvars(pathlib)['Path'] = dict\n"},
         "UNKNOWN",
-        "a store through vars",
+        # AD-1640: a store with a literal key writes that name; the name `Path` is the cause.
+        "an attribute store of this name",
     ),
     "exec-text": (
         facade(

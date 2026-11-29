@@ -33,11 +33,13 @@ pub(super) fn collect(
     stdlib: &HashSet<&str>,
     evidence: &mut EvidenceMap,
 ) -> Findings {
-    // AD-880: no site of the scan changes the import system or runs a trojan horse, and no write replaces `typing`.
-    let typing_unchanged = hazard_free && writes.typing_unchanged();
-    let protocol_unchanged = hazard_free
-        && all_inputs_read
-        && declarations::standard_protocol(modules, imports, stdlib, writes);
+    // AD-880, AD-1640: no write replaces `typing`. A site that changes the import system or runs a
+    // trojan horse is no part of this fact: the model reads `any_annotation` as supported only when
+    // each such site has a declared reach that changes nothing, and a site without one holds the rule.
+    let typing_unchanged = writes.typing_unchanged();
+    let protocol_if_declared =
+        all_inputs_read && declarations::standard_protocol(modules, imports, stdlib, writes);
+    let protocol_unchanged = hazard_free && protocol_if_declared;
     let mut records = Vec::new();
     let mut signals = Vec::new();
     let mut support = Support::start();
@@ -68,6 +70,7 @@ pub(super) fn collect(
         signals,
         support,
         protocol_unchanged,
+        protocol_if_declared,
         exports: BTreeMap::new(),
     }
 }
@@ -181,6 +184,8 @@ pub(super) struct Findings {
     pub signals: Vec<Record<SignalFact>>,
     pub support: Support,
     pub protocol_unchanged: bool,
+    /// The same, with each trojan horse site taken as bounded by a declaration (AD-1640).
+    pub protocol_if_declared: bool,
     /// The names that the module binds to a construct callable, for its importers: `c` in
     /// `from typing import cast as c`, `get` in `get = getattr`.
     pub exports: BTreeMap<String, BTreeSet<Construct>>,
@@ -276,6 +281,7 @@ fn one(
         exports,
         support: walk.support,
         protocol_unchanged: false,
+        protocol_if_declared: false,
     }
 }
 
