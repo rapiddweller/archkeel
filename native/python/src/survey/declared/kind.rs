@@ -88,7 +88,7 @@ pub(crate) struct Project {
 }
 
 /// The hops that one name follows through re-exports.
-const HOPS: usize = 8;
+pub(super) const HOPS: usize = 8;
 
 /// The rounds of the fixpoint. A round only adds classes, so a stop before the end only loses some.
 const ROUNDS: usize = 16;

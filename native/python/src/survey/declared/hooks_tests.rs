@@ -111,3 +111,33 @@ fn a_value_that_a_write_stores_escapes_but_only_the_target_opens() {
         "a written imported class opens the scan"
     );
 }
+
+#[test]
+fn an_aliased_re_export_is_followed_to_the_class() {
+    let base = ("src/app/base.py", BASE);
+    let model = ("src/app/model.py", MODEL);
+    let first = ("src/app/reexport.py", "from app.model import A as B\n");
+    let second = ("src/app/facade.py", "from app.reexport import B as C\n");
+    let write = (
+        "src/app/other.py",
+        "import app.facade as r\nr.C.value = 1\n",
+    );
+    assert_eq!(members(&[base, model, first, second, write]), None);
+}
+
+#[test]
+fn two_unaliased_dotted_imports_of_one_package_do_not_name_one_module() {
+    for other in [
+        "import app.base\nimport app.model\napp.model.A.value = 1\n",
+        "import app.model\nimport app.base\napp.model.A.value = 1\n",
+        "import app.base\nimport app.model\nMODULES = (app.model,)\n",
+    ] {
+        assert_eq!(model_with(other), None, "{other}");
+    }
+}
+
+#[test]
+fn a_call_through_an_unaliased_dotted_import_withholds_nothing() {
+    let other = "import app.base\nimport app.model\nitem = app.model.A()\n";
+    assert_eq!(model_with(other), Some(vec!["value".to_owned()]));
+}

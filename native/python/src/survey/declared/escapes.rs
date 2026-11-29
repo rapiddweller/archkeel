@@ -31,7 +31,7 @@ use ruff_python_ast::{
     Expr, ExprAttribute, ExprCall, ExprContext, Parameter, Stmt, StmtClassDef, StmtFunctionDef,
 };
 
-use super::kind::BUILTIN_BASES;
+use super::kind::{BUILTIN_BASES, HOPS};
 use crate::module::Module;
 use crate::survey::binders::Binders;
 use crate::survey::bound::Bound;
@@ -53,6 +53,9 @@ pub(in crate::survey) struct Escapes {
 struct Origin {
     module: String,
     symbol: Option<String>,
+    /// An unaliased `import a.b`: the binding `a` is a package, and the fact names `a.b`. Another
+    /// `import a.c` binds the same name, so no single module stands for it (AD-1691).
+    wide: bool,
 }
 
 /// The escapes of each module of the scan, in the order of `modules`: its own, and the ones that
@@ -73,14 +76,19 @@ pub(in crate::survey) fn all(
             .symbol
             .as_ref()
             .map(|symbol| format!("{target}.{symbol}"));
+        let wide = data.symbol.is_none()
+            && target != binding.as_str()
+            && target.starts_with(&format!("{binding}."));
         let origin = match (&data.symbol, child) {
             (Some(_), Some(child)) if scan.contains(child.as_str()) => Origin {
                 module: child,
                 symbol: None,
+                wide: false,
             },
             (symbol, _) => Origin {
                 module: target.to_owned(),
                 symbol: symbol.clone(),
+                wide,
             },
         };
         if scan.contains(origin.module.as_str()) {
@@ -121,11 +129,18 @@ pub(in crate::survey) fn all(
         }
         opened |= lazy(name);
         for origin in foreign.get(name).into_iter().flat_map(HashMap::values) {
-            match &origin.symbol {
-                Some(symbol) => {
-                    named.insert(symbol.clone());
-                }
-                None => pending.push(origin.module.as_str()),
+            // An imported name follows its re-exports to the class: each name on the way escapes.
+            let (mut module, mut symbol) = (origin.module.as_str(), origin.symbol.as_deref());
+            for _ in 0..HOPS {
+                let Some(name) = symbol else {
+                    pending.push(module);
+                    break;
+                };
+                named.insert(name.to_owned());
+                let Some(next) = foreign.get(module).and_then(|bound| bound.get(name)) else {
+                    break;
+                };
+                (module, symbol) = (next.module.as_str(), next.symbol.as_deref());
             }
         }
     }
@@ -352,6 +367,7 @@ impl Walk<'_> {
             match self.imported.get(name.as_str()) {
                 Some(Origin {
                     symbol: None,
+                    wide: false,
                     module,
                 }) => {
                     self.cross.modules.insert(module.clone());
@@ -368,6 +384,7 @@ impl Walk<'_> {
             Expr::Name(name) => match self.imported.get(name.id.as_str()) {
                 Some(Origin {
                     symbol: None,
+                    wide: false,
                     module,
                 }) => Some((module.clone(), true)),
                 _ => None,
@@ -479,9 +496,14 @@ impl<'a> Visitor<'a> for Walk<'_> {
                     }) => {
                         self.cross.escaped.insert(symbol.clone());
                     }
-                    Some(Origin { module, .. }) => {
+                    Some(Origin {
+                        wide: false,
+                        module,
+                        ..
+                    }) => {
                         self.cross.modules.insert(module.clone());
                     }
+                    Some(_) => self.cross.opened = true,
                     None => {}
                 }
             }
