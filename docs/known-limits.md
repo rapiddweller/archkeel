@@ -1029,3 +1029,34 @@ siblings, not the parent's outward API. Unmapped scope prevents proof. Use
 [reference](reference.md) for path and gate semantics.
 
 The `statement` hash of a `trojan_horse_reach` record covers the call or statement at the site, not values that flow into it from elsewhere (`TEXT = ...; eval(TEXT)`): the premise of a declaration must hold for the data too ([AD-1480](architecture/decisions/ad-1480-a-trojan-horse-declaration-is-anchored-by-its-scope-and-the-line-is-a-hint.md)).
+
+## Hard-stop counter-examples (held, not fixed)
+
+A second Codex P1 round of one class stops further code in that class. The
+forms below stay held. None of them ships as PASS.
+
+- Test source outside the scan roots (#2255, AD-1600). An absolute
+  `from shim import *` with `__all__ = ["conftest"]` runs `shim/conftest.py`.
+  The collector records only `shim.*` and opens no held file. A write in that
+  file gives a false PASS. A pytest `python_files` pattern that covers native
+  files drops a compiled writer. Its write also gives a false PASS. CE uses
+  checked declarations for these sites.
+- Type aliases and plain-base classes (#2273, AD-1630). A reflective write such
+  as `os.__dict__["alias"] = extra` before `Alias: TypeAlias = os.alias` escapes
+  the alias guard. A decorator on the final `@overload` implementation can
+  return a scanned module. Both forms stay UNKNOWN.
+- Import machinery reads (#2262, AD-1610). A namespace taken as `__dict__ as
+  ns`, an outside file that shadows a standard-library name, an outside module
+  that takes a binding, and a locally proven loader target escape the binding
+  proof. A repository-wide write to `importlib.resources.files` is not in the
+  receiver proof.
+- Declared escape closure (#2272, AD-1690). A reached module with `import
+  app.other` binds the package `app`; `Origin.wide` is not followed. An aliased
+  re-export chain longer than eight hops exits without a hold.
+- Browser closure of an entry page (#2251, AD-1460). A nested `importScripts`
+  URL resolves against the worker base. A self-closing script in an XHTML page
+  served as XML is missed. A line-wrapped `serviceWorker.register(...)` call
+  is missed. These forms stay held.
+- STRING-IMPORT declarations (#2235, AD-1440). In a multi-part report the
+  nested explanation maps keep the unqualified rule key. A checked site with
+  target `.` is refused.
