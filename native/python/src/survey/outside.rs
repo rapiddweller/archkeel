@@ -140,7 +140,7 @@ pub(super) fn written(
     let selected: HashSet<&str> = selected.iter().map(String::as_str).collect();
     let mut tests = testpaths::Tests::read(snapshot, scan, roots);
     let mut files = walk(snapshot, &selected, &tests);
-    tests.release_imported(snapshot, &mut files);
+    release_imported(snapshot, &mut files, &mut tests);
     let roots = import_roots(scan);
     let paths = selected
         .iter()
@@ -260,6 +260,29 @@ fn import_roots(modules: &[Module]) -> HashSet<String> {
         }
     }
     roots
+}
+
+/// Production runs what a retained outside file imports, so a held file that such a file imports is
+/// read after all. The chain goes on until no held file is released. A retained file that the
+/// collector cannot read can import any held file: all are released.
+fn release_imported(snapshot: &mut Snapshot, files: &mut Files, tests: &mut testpaths::Tests) {
+    let mut pending = files.python.clone();
+    while let Some(rel) = pending.pop() {
+        let released = match read(snapshot, &rel, 0) {
+            Read::Module(module) => {
+                tests.import_more(sites::imported(&[*module]));
+                let held = std::mem::take(&mut files.held);
+                let (now, rest) = held.into_iter().partition(|held| tests.imports(held));
+                files.held = rest;
+                now
+            }
+            Read::Silent => Vec::new(),
+            Read::Opaque => std::mem::take(&mut files.held),
+        };
+        pending.extend(released.iter().cloned());
+        files.python.extend(released);
+    }
+    files.python.sort();
 }
 
 /// What the read of one Python file gives.
