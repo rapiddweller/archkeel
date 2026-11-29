@@ -229,10 +229,12 @@ impl Guard {
         if matches!(loader, "import_module" | "__import__") && literal_sys {
             return true;
         }
-        // `getattr(x, "modules")` reads the table from any receiver.
-        let getattr_table = matches!(&*call.func, Expr::Name(name) if name.id.as_str() == "getattr")
-            && matches!(call.arguments.args.get(1), Some(Expr::StringLiteral(text)) if text.value.to_str() == "modules");
-        if getattr_table {
+        // Any call that is given the literal "modules" can read the table out of any receiver:
+        // `getattr(x, "modules")`, `x.__getattribute__("modules")`, `attrgetter("modules")(x)`.
+        let names_table = call.arguments.args.iter().any(
+            |arg| matches!(arg, Expr::StringLiteral(text) if text.value.to_str() == "modules"),
+        );
+        if names_table {
             return true;
         }
         let Expr::Attribute(node) = &*call.func else {

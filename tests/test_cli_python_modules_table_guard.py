@@ -93,6 +93,14 @@ WRITES = {
         "from os import sys as there\nreceiver = there\ntable = receiver.__dict__['modules']\n"
         "table[KEY] = 'planted'\n"
     ),
+    "getattribute": (
+        "from os import sys as there\ntable = there.__getattribute__('modules')\n"
+        "table[KEY] = 'planted'\n"
+    ),
+    "attrgetter": (
+        "import operator\nimport sys\ntable = operator.attrgetter('modules')(sys)\n"
+        "table[KEY] = 'planted'\n"
+    ),
     "call-receiver": (
         "import importlib\nimportlib.import_module('sys').modules[KEY] = 'planted'\n"
     ),
