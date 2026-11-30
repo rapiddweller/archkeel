@@ -35,8 +35,15 @@ pub(super) struct Rows {
     pub(super) decisions: Vec<(String, Option<Decision>)>,
     pub(super) explain: explain::Collected,
     pub(super) windows: BTreeMap<String, Vec<Window>>,
+    pub(super) window_inventory: BTreeMap<String, InventoryCoverage>,
     pub(super) rule_windows: BTreeMap<String, RuleWindows>,
     pub(super) window_patterns: BTreeMap<String, BTreeMap<String, PatternCoverage>>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, schemars::JsonSchema)]
+pub(super) struct InventoryCoverage {
+    count: usize,
+    complete: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, schemars::JsonSchema)]
@@ -257,7 +264,14 @@ impl Rows {
         self.explain.built_in(&id, kind);
         let decision = match models {
             Ok(tree) => {
-                let (decision, findings) = ModelTree::windows_accepted(tree, rule);
+                let (decision, findings, complete) = ModelTree::windows_accepted(tree, rule);
+                self.window_inventory.insert(
+                    id.clone(),
+                    InventoryCoverage {
+                        count: findings.len(),
+                        complete,
+                    },
+                );
                 self.window_inventory(&id, tree.root().window_pattern_inventory(), findings);
                 decision
             }

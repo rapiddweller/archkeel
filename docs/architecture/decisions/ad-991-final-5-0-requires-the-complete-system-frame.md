@@ -39,6 +39,9 @@ candidate Linux wheel:
 
 DATAMIMIC EE is not a release frame for 5.0.
 
+[AD-2030](ad-2030-the-final-release-keeps-the-window-inventory-and-rejects-new-windows.md)
+replaces condition 3. It retains old open windows and requires a complete inventory.
+
 ## Limits
 
 GitHub runs the workflow from the tagged commit. A tag at an older commit can use the old

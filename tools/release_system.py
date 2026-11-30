@@ -30,9 +30,10 @@ from tools.release_gate import (
     FramePin,
     FrameTarget,
     blockers,
+    frame_evidence,
     group,
     pin_frame,
-    requirements,
+    verify_inventory,
 )
 from tools.release_inputs import (
     Object,
@@ -317,11 +318,11 @@ def _frame_report(
             report.update(
                 pin=asdict(pin),
                 engine=snapshot.engine,
-                status=snapshot.frame["status"],
                 counts={status.value: counts[status.value] for status in Status},
                 rules={id_: [rule.kind, rule.status] for id_, rule in snapshot.rules.items()},
-                premise_ids=sorted({row.premise_id for row in requirements(pin, snapshot)}),
+                **frame_evidence(pin, snapshot),
             )
+        verify_inventory(obj(result["frame"]))
         return result
 
     try:
@@ -334,7 +335,6 @@ def _frame_report(
             )
         if pin is None or snapshot is None:
             raise ValueError("candidate frame missing")
-        report["approval_requirements"] = [asdict(row) for row in requirements(pin, snapshot)]
         return report, blockers(pin, snapshot, comparison, approvals)
     except INVALID_EVIDENCE as error:
         detail = str(error)

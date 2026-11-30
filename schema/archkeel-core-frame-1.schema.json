@@ -37,6 +37,12 @@
         }
       }
     },
+    "window_inventory": {
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/InventoryCoverage"
+      }
+    },
     "rule_windows": {
       "type": "object",
       "additionalProperties": {
@@ -593,6 +599,24 @@
         }
       ],
       "description": "The evidence behind an open window. It is not a rule input (AD-1900)."
+    },
+    "InventoryCoverage": {
+      "type": "object",
+      "properties": {
+        "count": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "complete": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "count",
+        "complete"
+      ],
+      "additionalProperties": false
     },
     "RuleWindows": {
       "type": "object",

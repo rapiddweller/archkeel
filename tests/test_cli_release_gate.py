@@ -23,10 +23,12 @@ from tools.release_compare import (
     Snapshot,
     Status,
     Window,
+    WindowChange,
     WindowState,
 )
 from tools.release_gate import Approval, FramePin, FrameTarget, blockers, requirements
 from tools.release_system import MEMBER, run_gate, verify_wheel
+from tools.release_window_moves import Dispatch, MoveEvidence, Site
 
 BASE = "a" * 40
 HEAD = "b" * 40
@@ -80,11 +82,11 @@ def test_a_deleted_required_rule_blocks_even_when_the_candidate_passes(evaluated
     assert {row.code for row in blockers(pin, snapshot, diff, {})} == {"required_rule_removed"}
 
 
-def test_a_fresh_unknown_lists_the_new_and_open_window(evaluated):
-    pin, snapshot, diff = evaluated
-    new = Window(
+@pytest.fixture
+def open_window():
+    return Window(
         WINDOWS,
-        "NEW",
+        "OPEN",
         WindowState.OPEN,
         "An unproved call",
         Diagnosis.RUNTIME_SELECTION,
@@ -94,15 +96,67 @@ def test_a_fresh_unknown_lists_the_new_and_open_window(evaluated):
         "Write an import.",
         "window",
     )
-    rules = {**snapshot.rules, "R": replace(snapshot.rules["R"], status=Status.UNKNOWN)}
-    snapshot = replace(snapshot, windows={(WINDOWS, new.id): new}, rules=rules)
-    diff = replace(diff, new_windows=(new,))
-    result = blockers(pin, snapshot, diff, {})
-    assert {row.code for row in result} == {"door_undecided", "open_window", "new_window"}
-    assert {row.rule for row in result if row.code == "open_window"} == {"R", WINDOWS}
-    assert all(
-        row.diagnosis == Diagnosis.RUNTIME_SELECTION for row in result if row.code == "open_window"
+
+
+def test_an_old_open_window_keeps_the_inventory_unknown_without_blocking(evaluated, open_window):
+    pin, snapshot, diff = evaluated
+    snapshot = replace(
+        snapshot,
+        windows={(WINDOWS, open_window.id): open_window},
+        rules={**snapshot.rules, WINDOWS: replace(snapshot.rules[WINDOWS], status=Status.UNKNOWN)},
+        frame={**snapshot.frame, "status": "UNKNOWN", "scope": "The runtime effect is unknown."},
     )
+    assert blockers(pin, snapshot, diff, {}) == ()
+    result = blockers(pin, snapshot, replace(diff, new_windows=(open_window,)), {})
+    assert {(row.code, row.rule, row.diagnosis) for row in result} == {
+        ("new_window", "R", Diagnosis.RUNTIME_SELECTION),
+        ("new_window", WINDOWS, Diagnosis.RUNTIME_SELECTION),
+    }
+
+
+def test_a_removed_window_passes(evaluated, open_window):
+    pin, snapshot, diff = evaluated
+    assert blockers(pin, snapshot, replace(diff, removed_windows=(open_window,)), {}) == ()
+
+
+def test_a_proved_window_move_passes(evaluated, open_window):
+    pin, snapshot, diff = evaluated
+    moved = replace(open_window, id="MOVED", line=2)
+    dispatch = Dispatch("a", "b", "Reached", "default")
+    evidence = MoveEvidence(
+        dispatch,
+        dispatch,
+        Site("a.rs", None),
+        Site("a.rs", None),
+        Site("src.rs", 1),
+        Site("src.rs", 2),
+    )
+    diff = replace(diff, moved_windows=(WindowChange(open_window, moved, evidence),))
+    snapshot = replace(
+        snapshot,
+        windows={(WINDOWS, moved.id): moved},
+        rules={**snapshot.rules, WINDOWS: replace(snapshot.rules[WINDOWS], status=Status.UNKNOWN)},
+        frame={**snapshot.frame, "status": "UNKNOWN"},
+    )
+    assert blockers(pin, snapshot, diff, {}) == ()
+
+
+def test_a_door_with_a_linked_old_window_still_blocks(evaluated, open_window):
+    pin, snapshot, diff = evaluated
+    rules = {id_: replace(rule, status=Status.UNKNOWN) for id_, rule in snapshot.rules.items()}
+    snapshot = replace(
+        snapshot,
+        windows={(WINDOWS, open_window.id): open_window},
+        rules=rules,
+        frame={
+            **snapshot.frame,
+            "status": "UNKNOWN",
+            "rule_windows": {"R": {"count": 1, "ids": ["OPEN"]}},
+        },
+    )
+    assert {(row.code, row.rule) for row in blockers(pin, snapshot, diff, {})} == {
+        ("door_undecided", "R")
+    }
 
 
 def test_stale_approval_cannot_cover_a_new_input(evaluated):
@@ -175,3 +229,110 @@ def test_foreign_bases_are_refused_before_either_wheel_launch(tmp_path: Path, mo
         assert frame["wheel_sha256"] == sha
         assert frame["refusals"] and "counts" not in frame
         assert backlog[name]["(frame)"]["refusal"][0]["code"] == "refusal"
+
+
+@pytest.mark.parametrize("damage", [None, "unread", "truncated", "missing"])
+def test_release_report_needs_a_complete_studio_inventory(tmp_path: Path, monkeypatch, damage):
+    root = tmp_path / "checkout"
+    root.mkdir()
+    config = "system.json"
+    (root / ".python-version").write_text("3.11.12\n")
+    (root / "pyproject.toml").write_text('[project]\nname = "fixture"\n')
+    (root / config).write_text(
+        json.dumps(
+            {
+                "kind": "system",
+                "rules": [],
+                "parts": [{"id": "studio", "config": "archkeel.toml"}],
+            }
+        )
+    )
+    (root / "archkeel.toml").write_text('[scan]\nroots = ["src"]\ncontract = "contract.json"\n')
+    (root / "contract.json").write_text('{"components": [], "rules": []}')
+    head = commit_tree(root)
+    files = {
+        name: hashlib.sha256((root / name).read_bytes()).hexdigest()
+        for name in (config, "contract.json")
+    }
+    inventory = "WINDOWS-ACCEPTED/studio"
+    rule_ids = {
+        "FIXED-RUNTIME-LOAD/studio": ["fixed_runtime_load", "PASS"],
+        inventory: ["windows_accepted", "UNKNOWN"],
+    }
+    findings = [
+        {
+            "id": "EXISTING",
+            "cause": "Computed target",
+            "diagnosis": "runtime_selection",
+            "action": "Write an import.",
+            "evidence": [],
+        }
+    ]
+    rows = {} if damage == "missing" else {inventory: findings}
+    coverage = {
+        inventory: {"complete": damage != "unread", "count": 2 if damage == "truncated" else 1}
+    }
+    wheel = tmp_path / "candidate.whl"
+    binary = tmp_path / "_native" / "archkeel-core"
+    binary.parent.mkdir()
+    binary.write_bytes(b"core")
+    with zipfile.ZipFile(wheel, "w") as archive:
+        archive.write(binary, MEMBER)
+    approvals = tmp_path / "approvals.json"
+    approvals.write_text("{}")
+
+    def capture(_wheel, checkout, config, **_):
+        return {
+            "outcome": "verdict",
+            "config": str(checkout / config),
+            "core": {"path": str(binary)},
+            "frame": {
+                "status": "UNKNOWN",
+                "scope": "A runtime effect is unknown.",
+                "unsupported": {},
+                "engine": "archkeel-core test",
+                "protocol": "archkeel-core-frame-1",
+                "rules": rule_ids,
+                "windows": rows,
+                "window_inventory": coverage,
+                "contract_digest": files[config],
+                "system": {
+                    "document": config,
+                    "parts": [{"id": "studio", "config": "archkeel.toml", "rules": list(rule_ids)}],
+                },
+                "self_test": {
+                    "contract": {"rules": {}},
+                    "collect": {
+                        "contract_files": files,
+                        "request": {
+                            "snapshot": {"root": str(checkout), "git_head": head, "dirty": False}
+                        },
+                    },
+                },
+            },
+        }
+
+    monkeypatch.setattr("tools.release_system._capture", capture)
+    targets = tuple(FrameTarget(name, root, head, head, config, False) for name in ("self", "ce"))
+    output = tmp_path / "report"
+    assert run_gate(
+        wheel, hashlib.sha256(wheel.read_bytes()).hexdigest(), targets, approvals, output
+    ) == (0 if damage is None else 2)
+    report = json.loads((output / "self.json").read_text())
+    if damage is not None:
+        assert report["refusals"] == [
+            {
+                "missing": "window inventory differs",
+                "unread": f"window inventory incomplete: {inventory}",
+                "truncated": f"window count differs: {inventory}",
+            }[damage]
+        ]
+    else:
+        assert report["rules"][inventory][1] == "UNKNOWN"
+        assert report["open_window_count"] == 1
+        [window] = report["open_windows"]
+        assert (window["id"], window["diagnosis"], window["action"]) == (
+            "EXISTING",
+            "runtime_selection",
+            "Write an import.",
+        )

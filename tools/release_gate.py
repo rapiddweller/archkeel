@@ -10,8 +10,17 @@ from enum import StrEnum
 from hashlib import sha256
 from pathlib import Path
 
-from tools.release_compare import Comparison, Snapshot, Status, WindowState
-from tools.release_inputs import array, committed_file, digest, obj, optional_text, text
+from tools.release_compare import WINDOW_INVENTORY_KIND, Comparison, Snapshot, Status, WindowState
+from tools.release_inputs import (
+    Object,
+    array,
+    committed_file,
+    digest,
+    obj,
+    optional_text,
+    require,
+    text,
+)
 
 
 class Code(StrEnum):
@@ -19,7 +28,6 @@ class Code(StrEnum):
     RULE_FAIL = "rule_fail"
     DOOR_UNDECIDED = "door_undecided"
     SCOPE_UNDECIDED = "scope_undecided"
-    OPEN_WINDOW = "open_window"
     NEW_WINDOW = "new_window"
     REQUIRED_RULE_REMOVED = "required_rule_removed"
     REQUIRED_RULE_CHANGED = "required_rule_changed"
@@ -171,6 +179,35 @@ def requirements(pin: FramePin, snapshot: Snapshot) -> tuple[ApprovalRequired, .
     )
 
 
+def verify_inventory(frame: Object) -> None:
+    """Bind all window rows to the core's independent coverage count for each part."""
+    windows = obj(frame["windows"])
+    require("window_inventory" in frame, "window inventory coverage is missing")
+    coverage = obj(frame["window_inventory"])
+    require(bool(windows) and coverage.keys() == windows.keys(), "window inventories differ")
+    for id_, rows in windows.items():
+        receipt = obj(coverage[id_])
+        count = receipt["count"]
+        require(receipt["complete"] is True, f"window inventory incomplete: {id_}")
+        require(type(count) is int and count == len(array(rows)), f"window count differs: {id_}")
+
+
+def frame_evidence(pin: FramePin, snapshot: Snapshot) -> Object:
+    """Keep the core's status, open findings, and approval requirements in the report."""
+    required = requirements(pin, snapshot)
+    windows = [asdict(row) for row in snapshot.windows.values() if row.state == WindowState.OPEN]
+    return {
+        "status": snapshot.frame["status"],
+        "scope": snapshot.frame["scope"],
+        "open_window_count": len(windows),
+        "open_windows": windows,
+        "window_inventory": snapshot.frame.get("window_inventory"),
+        "unsupported": snapshot.frame["unsupported"],
+        "premise_ids": sorted({row.premise_id for row in required}),
+        "approval_requirements": [asdict(row) for row in required],
+    }
+
+
 def blockers(
     pin: FramePin,
     snapshot: Snapshot,
@@ -180,24 +217,35 @@ def blockers(
     frame = snapshot.frame
     explained = obj(frame.get("explained", {}))
     unknown = obj(frame.get("unknown_kinds", {}))
+    open_inventories = {
+        window.inventory for window in snapshot.windows.values() if window.state == WindowState.OPEN
+    }
+    inventory_unknown = False
     result = []
     for id_, rule in snapshot.rules.items():
         if rule.status == Status.UNKNOWN or (
             rule.status == Status.DECLARATION and rule.definition is None
         ):
-            diagnosis = optional_text(unknown.get(id_)) or Code.DOOR_UNDECIDED
+            code = Code.DOOR_UNDECIDED
+            if rule.kind == WINDOW_INVENTORY_KIND:
+                if rule.status == Status.UNKNOWN and id_ in open_inventories:
+                    inventory_unknown = True
+                    continue
+                code = Code.REFUSAL
+            diagnosis = optional_text(unknown.get(id_)) or code
             detail = optional_text(explained.get(id_)) or "The core has no decision for this rule."
-            result.append(Blocker(Code.DOOR_UNDECIDED, id_, diagnosis, id_, detail))
+            result.append(Blocker(code, id_, diagnosis, id_, detail))
         if rule.status == Status.FAIL:
             detail = optional_text(explained.get(id_)) or "The core reports a violation."
             result.append(Blocker(Code.RULE_FAIL, id_, Code.RULE_FAIL, id_, detail))
-    scope = text(frame["scope"])
-    if scope != "complete" or (Status(text(frame["status"])) != Status.PASS and not result):
-        result.append(Blocker(Code.SCOPE_UNDECIDED, FRAME, Code.SCOPE_UNDECIDED, FRAME, scope))
-    unsupported = obj(frame["unsupported"])
-    for id_, reason in obj(unsupported.get("rules", {})).items():
-        if id_ not in snapshot.rules:
-            result.append(Blocker(Code.DOOR_UNDECIDED, id_, "unsupported", id_, text(reason)))
+    status = Status(text(frame["status"]))
+    # A bound inventory can hold the aggregate status while every required door has a decision.
+    if not result and (
+        status == Status.FAIL or (status == Status.UNKNOWN and not inventory_unknown)
+    ):
+        result.append(
+            Blocker(Code.SCOPE_UNDECIDED, FRAME, Code.SCOPE_UNDECIDED, FRAME, text(frame["scope"]))
+        )
     for change in comparison.rules:
         if change.before is None:
             continue
@@ -211,20 +259,6 @@ def blockers(
         else:
             continue
         result.append(Blocker(code, change.id, code, change.id, "The trusted base pins this rule."))
-    for window in snapshot.windows.values():
-        if window.state == WindowState.OPEN:
-            for rule_id in window.rules:
-                result.append(
-                    Blocker(
-                        Code.OPEN_WINDOW,
-                        rule_id,
-                        text(window.diagnosis),
-                        window.id,
-                        window.cause,
-                        window.file,
-                        window.line,
-                    )
-                )
     for window in comparison.new_windows:
         for rule_id in window.rules:
             result.append(

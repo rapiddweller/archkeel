@@ -109,6 +109,13 @@ def test_the_release_comparison_proves_a_move_from_real_system_frames(
             return real_run(command, **kwargs)
         code, result = run(*(argument for argument in command[9:] if argument != "--json"))
         assert result["outcome"] == "verdict", result
+        frame = result["frame"]
+        inventory = "WINDOWS-ACCEPTED/rust"
+        assert frame["window_inventory"][inventory] == {
+            "count": len(frame["windows"][inventory]),
+            "complete": True,
+        }
+        assert frame["rules"][inventory] == ["windows_accepted", "UNKNOWN"]
         return subprocess.CompletedProcess(command, code, stdout=json.dumps(result), stderr="")
 
     monkeypatch.setattr(release_system.subprocess, "run", run_with_local_core)

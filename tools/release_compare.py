@@ -32,9 +32,10 @@ from tools.release_inputs import (
 from tools.release_window_moves import MoveEvidence, WindowKey, proven_moves
 
 Capture: TypeAlias = Callable[[Path, str], object]
+WINDOW_INVENTORY_KIND = "windows_accepted"
 BUILT_IN_RULES = {
     "FIXED-RUNTIME-LOAD": "fixed_runtime_load",
-    "WINDOWS-ACCEPTED": "windows_accepted",
+    "WINDOWS-ACCEPTED": WINDOW_INVENTORY_KIND,
 }
 
 
