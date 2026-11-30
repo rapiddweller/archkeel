@@ -20,7 +20,7 @@ use crate::state::State;
 pub(crate) struct Operand {
     body: LocalDefId,
     span: Span,
-    nominal: DefId,
+    callee: DefId,
     written_callee: DefId,
 }
 
@@ -30,8 +30,8 @@ impl Ord for Operand {
             (
                 value.body.local_def_index.as_u32(),
                 value.span,
-                value.nominal.krate.as_u32(),
-                value.nominal.index.as_u32(),
+                value.callee.krate.as_u32(),
+                value.callee.index.as_u32(),
                 value.written_callee.krate.as_u32(),
                 value.written_callee.index.as_u32(),
             )
@@ -47,7 +47,6 @@ impl PartialOrd for Operand {
 }
 
 pub(crate) fn at(
-    tcx: TyCtxt<'_>,
     body: DefId,
     (written_callee, callee): (DefId, DefId),
     span: Span,
@@ -55,17 +54,10 @@ pub(crate) fn at(
     if span.from_expansion() {
         return None;
     }
-    let imp = tcx
-        .trait_impl_of_assoc(callee)
-        .or_else(|| tcx.inherent_impl_of_assoc(callee))?;
-    let self_ty = tcx.type_of(imp).instantiate_identity().skip_norm_wip();
-    let ty::Adt(adt, _) = self_ty.kind() else {
-        return None;
-    };
     Some(Operand {
         body: body.as_local()?,
         span,
-        nominal: adt.did(),
+        callee,
         written_callee,
     })
 }
@@ -100,7 +92,7 @@ impl<'hir> Bodies<'hir> {
         let Operand {
             body,
             span,
-            nominal,
+            callee,
             written_callee,
         } = operand?;
         let hir_body = tcx.hir_maybe_body_owned_by(body)?;
@@ -113,6 +105,14 @@ impl<'hir> Bodies<'hir> {
         if tcx.typeck(body).type_dependent_def_id(expr.hir_id) != Some(written_callee) {
             return None;
         }
+        let imp = tcx
+            .trait_impl_of_assoc(callee)
+            .or_else(|| tcx.inherent_impl_of_assoc(callee))?;
+        let self_ty = tcx.type_of(imp).instantiate_identity().skip_norm_wip();
+        let ty::Adt(adt, _) = self_ty.kind() else {
+            return None;
+        };
+        let nominal = adt.did();
         let at = |expr| operand_path(tcx, body, expr, nominal);
         let path = match expr.kind {
             ExprKind::MethodCall(_, receiver, ..) => at(receiver)?,

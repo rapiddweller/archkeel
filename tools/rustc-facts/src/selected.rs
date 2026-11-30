@@ -76,8 +76,8 @@ pub(crate) fn eq_site<'tcx>(
     let impl_file = crate::items::file(tcx, st, selected);
     let imp = st.names.def(tcx, selected);
     st.selected.insert(Selected {
-        operand: (args.type_at(0) == args.type_at(1))
-            .then(|| crate::publication::at(tcx, body, (def, selected), span))
+        operand: (to != caller && args.type_at(0) == args.type_at(1))
+            .then(|| crate::publication::at(body, (def, selected), span))
             .flatten(),
         from: caller,
         to,

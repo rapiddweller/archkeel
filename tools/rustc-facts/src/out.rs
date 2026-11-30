@@ -330,7 +330,9 @@ pub(crate) fn write(u: &Unit, tcx: TyCtxt<'_>, st: &mut State) {
     }
     let mut operands = crate::publication::Bodies::default();
     for s in std::mem::take(&mut st.selected) {
-        let operand = operands.receipt(tcx, st, s.operand);
+        let operand = (!u.test)
+            .then(|| operands.receipt(tcx, st, s.operand))
+            .flatten();
         lines.push(format!(
             "{{\"k\":\"sel\",\"from\":{},\"to\":{},\"impl\":{},\"file\":{},\"impl_file\":{},\"line\":{},\"col\":{},\"operand\":{}}}",
             s.from, s.to, s.imp, s.file, s.impl_file, s.line, s.column, json::ids(operand.iter().flatten())
@@ -338,7 +340,9 @@ pub(crate) fn write(u: &Unit, tcx: TyCtxt<'_>, st: &mut State) {
     }
     for c in std::mem::take(&mut st.calls) {
         let opt = |v: Option<u32>| v.map_or("null".to_string(), |n| n.to_string());
-        let operand = operands.receipt(tcx, st, c.operand);
+        let operand = (!u.test)
+            .then(|| operands.receipt(tcx, st, c.operand))
+            .flatten();
         lines.push(format!(
             "{{\"k\":\"call\",\"from\":{},\"to\":{},\"callee\":{},\"file\":{},\"callee_file\":{},\"touch\":{},\"open\":{},\"line\":{},\"col\":{},\"operand\":{}}}",
             c.from, opt(c.to), c.callee, c.file, opt(c.callee_file), json::ids(&c.touch), opt(c.open), c.line, c.column, json::ids(operand.iter().flatten())

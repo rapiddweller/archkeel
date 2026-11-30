@@ -392,9 +392,9 @@ pub(crate) fn method_site<'tcx>(
     });
     let callee_file = inside.then(|| crate::items::file(tcx, st, callee));
     st.calls.insert(Resolved {
-        operand: inside
-            .then(|| crate::publication::at(tcx, body, (def, callee), span))
-            .flatten(),
+        operand: to
+            .filter(|to| *to != caller)
+            .and_then(|_| crate::publication::at(body, (def, callee), span)),
         from: caller,
         to,
         callee: callee_id,

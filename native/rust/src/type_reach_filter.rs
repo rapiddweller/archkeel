@@ -83,7 +83,9 @@ impl<'f> Filter<'f> {
     /// configuration of the matrix. Two edges that a rule combines (a cycle) must come from one configuration,
     /// and an edge does not say which. A site that one configuration lacks stays a gap (AD-1136).
     pub(crate) fn selected(&self) -> Vec<SelectedFacts> {
-        let key = |s: &SelectedFacts| (s.from.clone(), s.file.clone(), s.line, s.column);
+        fn key(site: &SelectedFacts) -> (&str, &str, i64, i64) {
+            (&site.from, &site.file, site.line, site.column)
+        }
         let Some(first) = self.models.first() else {
             return Vec::new();
         };
@@ -109,19 +111,20 @@ impl<'f> Filter<'f> {
                         && other.imp == site.imp
                         && other.impl_file == site.impl_file
                 };
-                let receipts: Vec<_> = sites
-                    .iter()
-                    .map(|model| model.get(&at).filter(|found| found.iter().any(same_callee)))
-                    .collect::<Option<_>>()?;
+                let mut agreed = true;
+                for model in &sites {
+                    let receipts = model
+                        .get(&at)
+                        .filter(|receipts| receipts.iter().any(same_callee))?;
+                    agreed &= receipts
+                        .iter()
+                        .all(|other| same_callee(other) && other.operand == site.operand);
+                }
                 if !seen.insert((at, &site.to, &site.imp, &site.impl_file)) {
                     return None;
                 }
                 let mut found = site.clone();
-                if receipts
-                    .into_iter()
-                    .flatten()
-                    .any(|other| !same_callee(other) || other.operand != site.operand)
-                {
+                if !agreed {
                     found.operand = None;
                 }
                 Some(found)

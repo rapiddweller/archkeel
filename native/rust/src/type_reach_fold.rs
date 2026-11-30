@@ -21,7 +21,7 @@ type Callees = BTreeMap<(String, i64, i64), Place>;
 
 fn exact_module(scan: &str, compiler: &str) -> bool {
     scan.split_once('.')
-        .is_some_and(|(_, name)| name.replace('.', "::") == compiler)
+        .is_some_and(|(_, name)| name.split('.').eq(compiler.split("::")))
 }
 
 /// The reach model of one configuration. A plain compiler path uses its longest written
