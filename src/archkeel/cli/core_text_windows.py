@@ -5,21 +5,17 @@
 
 from __future__ import annotations
 
+from .core_exit import rule_views
 from .core_frame import CoreFrame, RuleStatus
 from .core_gaps import SHOWN, rest
 
 
 def _window_lines(frame: CoreFrame, show_all: bool) -> list[str]:
     lines: list[str] = []
+    labels = {row["rule"]: row["label"] for row in rule_views(frame)}
     for rule, windows in frame.window_findings.items():
         count = sum(window.is_open for window in windows)
-        approved = frame.premises.approved(rule)
-        label = (
-            "; ".join(decision.qualifier for decision in approved)
-            if approved
-            else frame.rules[rule].status
-        )
-        lines.append(f"{rule}: {label}, windows: {count}")
+        lines.append(f"{rule}: {labels[rule]}, windows: {count}")
         for pattern, (accepted, expected) in frame.pattern_counts.get(rule, {}).items():
             lines.append(f"  {pattern}: {accepted} accepted, {expected} expected")
         for window in windows if show_all else windows[:SHOWN]:
@@ -43,8 +39,8 @@ def _window_lines(frame: CoreFrame, show_all: bool) -> list[str]:
     for rule, count in frame.window_counts.items():
         verdict = frame.rules.get(rule)
         if verdict is not None:
-            label = "; ".join(decision.qualifier for decision in frame.premises.approved(rule))
-            if not label:
-                label = "PASS (doors)" if verdict.status is RuleStatus.PASS else verdict.status
+            label = labels[rule]
+            if verdict.status is RuleStatus.PASS and label == verdict.status:
+                label = "PASS (doors)"
             lines.append(f"  {rule}: {label}, windows: {count}")
     return lines

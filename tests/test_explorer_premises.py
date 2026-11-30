@@ -1,0 +1,127 @@
+# Archkeel
+# Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
+# SPDX-License-Identifier: MIT
+"""Read the same verdict and premise from the CLI, Studio and MCP (AD-1960)."""
+
+import json
+import sqlite3
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+import pytest
+from explorer_support import browser
+from test_cli_core_only_scan import command
+from test_cli_typescript_window_patterns import (
+    ACCEPTANCE,
+    browser_project,
+    entry,
+    scan,
+    write_pattern,
+)
+
+from archkeel import explorer_mcp
+from archkeel.cli import core_explorer, core_only
+from archkeel.cli.core_arguments import OutputMode, parse
+from archkeel.cli.core_explorer_http import _ExplorerServer
+from archkeel.explorer_queries import populate, query
+from archkeel.explorer_store import SnapshotIdentity, publish_snapshot
+
+
+def _snapshot(core: Path, cache: Path, root: Path, patch: pytest.MonkeyPatch) -> Path:
+    launches = []
+    patch.setattr(core_only, "locate_core", lambda: core)
+    patch.setenv("XDG_CACHE_HOME", str(cache))
+    patch.setattr(core_explorer, "launch", lambda *args: launches.append(args) or 0)
+    options = parse(["explore", "--root", str(root), "--no-open", "--no-scip"])
+    assert core_only._explore(options, OutputMode.TEXT) == 0
+    options, _, project, binary, run, render = launches[0]
+    path, _, _ = core_explorer._prepare_snapshot(options, project, binary, run, observed=False)
+    assert render is not None
+    return path
+
+
+def _mcp_verdicts(path: Path, root: Path) -> tuple[dict[str, object], dict[str, object]]:
+    tools = {}
+
+    class Server:
+        def tool(self, callback):
+            tools[callback.__name__] = callback
+
+    explorer_mcp._verdict_tools(Server(), path, root)
+    return tools["rules"](), tools["verdict"]()
+
+
+@pytest.mark.parametrize("approved", [False, True], ids=["unapproved", "approved"])
+def test_core_verdicts_agree_across_the_surfaces(
+    release_core: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, approved: bool
+) -> None:
+    root = browser_project(tmp_path / "project")
+    if approved:
+        write_pattern(root, entry(root, scan(release_core, root)))
+    document = json.loads(command(release_core, root, "--json").stdout)
+    cli = {row["rule"]: row for row in document["rule_verdicts"]}
+    expected = {
+        "FIXED-RUNTIME-LOAD": ("PASS", []),
+        ACCEPTANCE: (
+            "PASS under premise P-PAGE-GLOBALS" if approved else "UNKNOWN",
+            ["P-PAGE-GLOBALS"] if approved else [],
+        ),
+    }
+    text = command(release_core, root, "--text", "--all").stdout
+    for rule, (label, ids) in expected.items():
+        assert (cli[rule]["label"], cli[rule]["premise_ids"]) == (label, ids)
+        assert f"{rule}: {label}\n" in text
+
+    path = _snapshot(release_core, tmp_path / "cache", root, monkeypatch)
+    mcp_rules, mcp_verdict = _mcp_verdicts(path, root)
+    assert {row["rule"]: row for row in mcp_rules["items"]} == cli
+    for field in ("status", "label", "premise_ids"):
+        assert mcp_rules["verdict"][field] == mcp_verdict[field] == document[field]
+    with _ExplorerServer(path, root, None, 0) as server, ThreadPoolExecutor() as pool:
+        running = pool.submit(server.serve_forever)
+        try:
+            with browser(tmp_path / "profile") as page:
+                page.send("Page.navigate", url=f"http://127.0.0.1:{server.server_port}/")
+                page.evaluate("document.querySelector('#rule-verdicts summary').click()")
+                page.wait("document.querySelector('#rule-rows li') !== null")
+                assert (
+                    page.evaluate("document.querySelector('#rule-summary').textContent")
+                    == (document["label"])
+                )
+                shown = page.evaluate(
+                    "[...document.querySelectorAll('#rule-rows li')].map(row => row.textContent)"
+                )
+                for rule, (label, _) in expected.items():
+                    assert rule + ": " + label in shown
+        finally:
+            server.shutdown()
+            running.result(timeout=5)
+
+
+def test_a_snapshot_without_premise_data_never_asserts_pass(tmp_path: Path) -> None:
+    path = tmp_path / "legacy.sqlite3"
+
+    def build(db: sqlite3.Connection) -> None:
+        populate(db, {"version": 1, "components": [], "modules": [], "edges": []}, tmp_path)
+        db.execute("INSERT INTO verdict VALUES ('PASS',0,0,0,NULL)")
+        db.execute(
+            "INSERT INTO rule_verdict VALUES (?,?)",
+            ("R", json.dumps({"rule": "R", "kind": "layer_order", "status": "PASS", "windows": 0})),
+        )
+        db.execute(
+            "INSERT INTO rule_verdict VALUES (?,?)",
+            ("S", json.dumps({"rule": "S", "status": "PASS", "premise_ids": ["P-OLD"]})),
+        )
+
+    publish_snapshot(path, SnapshotIdentity("old", "contract", "source"), build, "complete")
+    with sqlite3.connect(path) as db:
+        db.execute("PRAGMA user_version=7")
+    verdict = query(path, tmp_path, "verdict", {})
+    assert (verdict["status"], verdict["label"], verdict["exit_code"]) == ("UNKNOWN", "UNKNOWN", 2)
+    assert verdict["premise_ids"] is None
+    assert verdict["recorded_status"] == "PASS"
+    rule, historical = query(path, tmp_path, "rules", {})["items"]
+    assert rule["status"] == rule["label"] == "UNKNOWN"
+    assert rule["premise_ids"] is None
+    assert historical["status"] == "UNKNOWN"
+    assert historical["recorded_premise_ids"] == ["P-OLD"]

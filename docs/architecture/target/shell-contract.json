@@ -77,7 +77,8 @@
         "archkeel.cli.core_exit"
       ],
       "responsibilities": [
-        "State the one exit table and the exit code of each outcome of a command."
+        "State the one exit table and the exit code of each outcome of a command.",
+        "Project the core rule status and premise IDs for each surface."
       ],
       "forbidden_responsibilities": [
         "Print or read the command line."
@@ -97,8 +98,10 @@
         "archkeel.cli.core_exit:exit_for",
         "archkeel.cli.core_exit:outcome_of",
         "archkeel.cli.core_exit:require_baseline_part",
+        "archkeel.cli.core_exit:rule_views",
         "archkeel.cli.core_exit:table_lines",
         "archkeel.cli.core_exit:verdict_code",
+        "archkeel.cli.core_exit:verdict_view",
         "archkeel.cli.core_exit:word_of"
       ],
       "decided_by": "architect"
@@ -593,7 +596,6 @@
         "archkeel.cli.core_trojan_horses:TrojanHorseRow",
         "archkeel.cli.core_trojan_horses:declared",
         "archkeel.cli.core_trojan_horses:trojan_horse_lines",
-        "archkeel.cli.core_trojan_horses:qualifier",
         "archkeel.cli.core_trojan_horses:read_trojan_horses",
         "archkeel.cli.core_trojan_horses:pass_qualifiers",
         "archkeel.cli.core_trojan_horses:Premises",
@@ -950,7 +952,6 @@
         "archkeel.explorer_queries:query",
         "archkeel.explorer_verdict:Basis",
         "archkeel.explorer_verdict:Finding",
-        "archkeel.explorer_verdict:RuleRow",
         "archkeel.explorer_verdict:Unknown",
         "archkeel.explorer_verdict:VerdictRows"
       ],

@@ -15,9 +15,9 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from enum import StrEnum
-from typing import Final
+from typing import Final, TypedDict
 
-from .core_frame import CoreError, CoreFrame, GapKind, Status
+from .core_frame import CoreError, CoreFrame, GapKind, RuleStatus, Status
 
 #: The meaning of each exit code. The word is the one that a header prints for that code.
 EXIT_TABLE: Final[Mapping[int, tuple[str, str]]] = {
@@ -88,12 +88,91 @@ def exit_for(outcome: Outcome, frame: CoreFrame | None, *, baseline: bool) -> in
             return 0
 
 
+class VerdictView(TypedDict):
+    """The status and its public qualification from the core frame."""
+
+    status: Status | RuleStatus
+    label: str
+    premise_ids: tuple[str, ...]
+
+
+class RuleView(VerdictView):
+    """One rule and the number of windows that the core links to it."""
+
+    rule: str
+    kind: str
+    windows: int
+
+
+def _view(
+    status: Status | RuleStatus, ids: tuple[str, ...] = (), other: str | None = None
+) -> VerdictView:
+    label = status.value
+    if ids:
+        label += " under premise " + ", ".join(ids)
+    if other:
+        label += ("; also under " if ids else " under ") + other
+    return {"status": status, "label": label, "premise_ids": ids}
+
+
+def verdict_view(frame: CoreFrame) -> VerdictView:
+    """Project the run verdict without making a new decision."""
+    if frame.status is not Status.PASS:
+        return _view(frame.status)
+    ids = tuple(
+        sorted(
+            {decision.premise_id for rows in frame.premises.approvals.values() for decision in rows}
+        )
+    )
+    other = frame.premises.assuming
+    if ids:
+        names = {
+            subject
+            for rule in frame.premises.rules
+            for subject in frame.premises.other_subjects(rule)
+        }
+        other = ", ".join(sorted(names)) or None
+    return _view(frame.status, ids, other)
+
+
+def rule_views(frame: CoreFrame) -> list[RuleView]:
+    """Project the rule rows and keep the exact premise IDs."""
+    rows: list[RuleView] = []
+    for rule, verdict in frame.rules.items():
+        ids = tuple(sorted({decision.premise_id for decision in frame.premises.approved(rule)}))
+        other = ", ".join(sorted(set(frame.premises.other_subjects(rule))))
+        view = _view(verdict.status, ids, other or None)
+        rows.append(
+            {
+                **view,
+                "rule": rule,
+                "kind": verdict.kind,
+                "windows": sum(window.is_open for window in frame.windows[rule])
+                if rule in frame.windows
+                else frame.window_counts.get(rule, 0),
+            }
+        )
+    return rows
+
+
 def envelope(
-    command: str | None, outcome: Outcome, status: Status | None, code: int
+    command: str | None,
+    outcome: Outcome,
+    status: Status | None,
+    code: int,
+    frame: CoreFrame | None = None,
 ) -> dict[str, object]:
     """The head of every JSON result (AD-735): the command, the outcome, the status of the run
     (`None` for a command without a verdict) and the exit code."""
-    return {"command": command, "outcome": outcome, "status": status, "exit_code": code}
+    result: dict[str, object] = {
+        "command": command,
+        "outcome": outcome,
+        "status": status,
+        "exit_code": code,
+    }
+    if frame is not None:
+        result.update(verdict_view(frame), rule_verdicts=rule_views(frame))
+    return result
 
 
 def table_lines() -> list[str]:

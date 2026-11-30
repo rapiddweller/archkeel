@@ -14,7 +14,8 @@
       ],
       "public": [
         "studio.studio.src.explorer_x2d_navigation_x2e_ts:createNavigation",
-        "studio.studio.src.explorer_x2e_ts:createExplorer"
+        "studio.studio.src.explorer_x2e_ts:createExplorer",
+        "studio.studio.src.explorer_x2e_ts:showRules"
       ],
       "responsibilities": [
         "Navigate scopes and inspect selections, evidence and source."
@@ -480,9 +481,10 @@
           "component": "navigation",
           "through": [
             "studio.studio.src.explorer_x2d_navigation_x2e_ts:createNavigation",
-            "studio.studio.src.explorer_x2e_ts:createExplorer"
+            "studio.studio.src.explorer_x2e_ts:createExplorer",
+            "studio.studio.src.explorer_x2e_ts:showRules"
           ],
-          "rationale": "Connect scope, selection, evidence and source operations."
+          "rationale": "Connect scope, selection, evidence, source and rule verdict operations."
         },
         {
           "component": "state",

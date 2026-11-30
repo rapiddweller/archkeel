@@ -387,7 +387,7 @@ def _scan(
     outcome = outcome_of(frame, delivered=not failures)
     code = exit_for(outcome, frame, baseline=baseline)
     result = (
-        envelope(options.command, outcome, frame.status, code)
+        envelope(options.command, outcome, frame.status, code, frame)
         | project.as_json()
         | {
             "frame": document,

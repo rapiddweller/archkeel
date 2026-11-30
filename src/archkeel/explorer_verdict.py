@@ -19,9 +19,12 @@ from .explorer_source import Row, _number, _source_path, _text
 _ANSWER_BYTES = 16 * 1024
 _TEXT_CHARS = 300
 _NO_VERDICT = "this snapshot holds no contract verdict; scan again with a contract"
+_NO_PREMISES = "this snapshot does not record premise data; scan again with a contract"
+_RECORDED_PASS = "PASS"
 _SCHEMA = (
     "CREATE TABLE verdict(status TEXT,exit_code INTEGER,rules_violated INTEGER,unknown INTEGER,"
     "contract_digest TEXT)",
+    "CREATE TABLE verdict_view(body TEXT)",
     "CREATE TABLE rationale(rule TEXT PRIMARY KEY,text TEXT)",
     "CREATE TABLE rule_verdict(id TEXT PRIMARY KEY,body TEXT)",
     "CREATE TABLE violation(id TEXT PRIMARY KEY,rule TEXT,body TEXT)",
@@ -73,17 +76,6 @@ class Unknown:
 
 
 @dataclass(frozen=True, slots=True)
-class RuleRow:
-    """One rule decision and its open window count."""
-
-    id: str
-    kind: str
-    status: str
-    windows: int
-    premise_ids: tuple[str, ...] = ()
-
-
-@dataclass(frozen=True, slots=True)
 class VerdictRows:
     """The verdict of one scan, ready to store."""
 
@@ -99,7 +91,8 @@ class VerdictRows:
     sources: Mapping[str, str]
     # The paths that the scan left out as test sources (AD-1119).
     excluded: tuple[str, ...] = ()
-    rules: tuple[RuleRow, ...] = ()
+    rules: tuple[Mapping[str, object], ...] = ()
+    presentation: Mapping[str, object] | None = None
 
 
 def _located(at: str | None) -> Row:
@@ -122,19 +115,12 @@ def _store(connection: sqlite3.Connection, rows: VerdictRows | None) -> None:
             rows.contract_digest,
         ),
     )
+    if rows.presentation is not None:
+        connection.execute("INSERT INTO verdict_view VALUES (?)", (json.dumps(rows.presentation),))
     connection.executemany("INSERT INTO rationale VALUES (?,?)", sorted(rows.rationales.items()))
     connection.executemany(
         "INSERT INTO rule_verdict VALUES (?,?)",
-        [
-            (
-                row.id,
-                json.dumps(
-                    {"rule": row.id, "kind": row.kind, "status": row.status, "windows": row.windows}
-                    | ({"premise_ids": row.premise_ids} if row.premise_ids else {})
-                ),
-            )
-            for row in rows.rules
-        ],
+        [(row["rule"], json.dumps(row)) for row in rows.rules],
     )
     connection.executemany("INSERT INTO source VALUES (?,?)", sorted(rows.sources.items()))
     connection.executemany(
@@ -229,23 +215,63 @@ def _scope(db: sqlite3.Connection) -> Row:
     }
 
 
+def _legacy_view(status: str) -> Row:
+    # Legacy rows omit empty premise IDs, and they can omit other kinds of premise.
+    if status == _RECORDED_PASS:
+        return {
+            "status": "UNKNOWN",
+            "label": "UNKNOWN",
+            "premise_ids": None,
+            "recorded_status": status,
+            "reason": _NO_PREMISES,
+        }
+    return {"status": status, "label": status, "premise_ids": None}
+
+
+def _has_premise_data(row: Row) -> bool:
+    return isinstance(row.get("label"), str) and isinstance(row.get("premise_ids"), list)
+
+
+def _presentation(db: sqlite3.Connection, status: str) -> Row:
+    if db.execute("SELECT 1 FROM sqlite_schema WHERE name='verdict_view'").fetchone() is not None:
+        row = db.execute("SELECT body FROM verdict_view").fetchone()
+        if row is not None:
+            view: Row = json.loads(row[0])
+            if _has_premise_data(view):
+                return view
+    return _legacy_view(status)
+
+
+def _rule_presentation(item: Row) -> Row:
+    if _has_premise_data(item):
+        return item
+    view = _legacy_view(str(item["status"]))
+    if ids := item.get("premise_ids"):
+        view["recorded_premise_ids"] = ids
+    return item | view
+
+
 def _verdict(db: sqlite3.Connection, root: Path, _args: Row, snapshot: str) -> Row:
     row = _stored(db)
     if row is None:
         return {"snapshot": snapshot, "status": None, "basis": Basis.UNKNOWN, "reason": _NO_VERDICT}
     status, exit_code, rules_violated, unknown, digest = row
+    view = _presentation(db, status)
     scope = _scope(db)
-    return scope | {
-        "status": status,
-        "exit_code": exit_code,
-        "violations": _count(db, "violation"),
-        "rules_violated": rules_violated,
-        "unknown": unknown,
-        "gaps": _count(db, "gap"),
-        "contract_digest": digest,
-        "freshness": _freshness(db, root),
-        "snapshot": snapshot,
-    }
+    return (
+        scope
+        | view
+        | {
+            "exit_code": 2 if "recorded_status" in view else exit_code,
+            "violations": _count(db, "violation"),
+            "rules_violated": rules_violated,
+            "unknown": unknown,
+            "gaps": _count(db, "gap"),
+            "contract_digest": digest,
+            "freshness": _freshness(db, root),
+            "snapshot": snapshot,
+        }
+    )
 
 
 def _page(
@@ -325,9 +351,18 @@ def _unknowns(db: sqlite3.Connection, root: Path, args: Row, snapshot: str) -> R
 def _rules(db: sqlite3.Connection, root: Path, args: Row, snapshot: str) -> Row:
     if db.execute("SELECT 1 FROM sqlite_schema WHERE name='rule_verdict'").fetchone() is None:
         raise ValueError("this snapshot holds no rule rows; scan again with a contract")
-    return _page(
-        db, root, args, snapshot, "rule_verdict", ("1=1", ()), lambda items: {"items": items}
-    )
+    stored = _stored(db)
+    if stored is None:
+        raise ValueError(_NO_VERDICT)
+    view = _presentation(db, stored[0])
+
+    def shape(items: list[Row]) -> Row:
+        return {
+            "verdict": view,
+            "items": [_rule_presentation(item) for item in items],
+        }
+
+    return _page(db, root, args, snapshot, "rule_verdict", ("1=1", ()), shape)
 
 
 _ANSWERS: Mapping[str, Callable[[sqlite3.Connection, Path, Row, str], Row]] = {

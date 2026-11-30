@@ -1,6 +1,6 @@
 import { canvas, get, showError, viewport } from "./studio-dom.js";
 import { state, system } from "./studio-state.js";
-import { createExplorer } from "./explorer.js";
+import { createExplorer, showRules } from "./explorer.js";
 import { bindMap, mapSearchArgs } from "./explorer-map.js";
 import { zoomMap } from "./explorer-map-layout.js";
 import { createNavigation } from "./explorer-navigation.js";
@@ -62,6 +62,13 @@ viewport.addEventListener("lostpointercapture", () => {
     delete viewport.dataset.panning;
 });
 get("map").addEventListener("click", () => showScope([system]).catch(showError));
+const rulePanel = get("rule-verdicts");
+function loadOpenRules() {
+    if (rulePanel.hasAttribute("open"))
+        showRules().catch(showError);
+}
+rulePanel.addEventListener("toggle", loadOpenRules);
+loadOpenRules();
 get("search-form").addEventListener("submit", (event) => {
     event.preventDefault();
     const query = get("search").value.trim();

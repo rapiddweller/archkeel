@@ -1,0 +1,21 @@
+# AD-1960: Verdict surfaces read the core premises
+
+Status: proposed. Issue: [#2308](https://github.com/rapiddweller/archkeel/issues/2308).
+
+The core frame owns the status and the premises of each rule. The shell projects one label,
+status and list of approved premise IDs. CLI text and JSON use these values. The Explorer
+snapshot stores the same values. Studio and MCP read them from the bounded snapshot queries.
+An approved conditional verdict reads `PASS under premise P-…`.
+
+Version 8 snapshots distinguish an empty premise list from missing premise data.
+An older recorded PASS with missing data reads UNKNOWN and asks for a new scan.
+The original status and any recorded IDs remain available for diagnosis.
+The query does not change a recorded FAIL or a core decision.
+
+Do not infer unconditional PASS from the absence of an ID. Older snapshots omitted that
+field and did not keep every kind of premise. Do not format the label separately on each
+surface. Those copies can disagree even when they read the same data.
+
+The parity test scans a project with and without an approved window. It compares real CLI
+output, the MCP tool and the Studio browser. The legacy test plants a bare PASS without
+premise data and checks that the snapshot query does not assert it.

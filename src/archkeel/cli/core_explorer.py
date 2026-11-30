@@ -23,11 +23,11 @@ from archkeel.explorer_store import (
     publish_snapshot,
     repository_writer,
 )
-from archkeel.explorer_verdict import Basis, Finding, RuleRow, Unknown, VerdictRows
+from archkeel.explorer_verdict import Basis, Finding, Unknown, VerdictRows
 
 from .core_arguments import Options, OutputMode
 from .core_binding import ProjectRoot
-from .core_exit import Outcome, envelope, exit_for
+from .core_exit import Outcome, envelope, exit_for, rule_views, verdict_view
 from .core_explorer_http import _ExplorerServer
 from .core_explorer_identity import _file_digest, _fingerprint
 from .core_explorer_scip import (
@@ -150,20 +150,8 @@ def _verdict_rows(
         unknowns,
         {name: digests[name] for name in sorted(set(assessed)) if len(digests.get(name, "")) == 64},
         frame.excluded_sources,
-        tuple(
-            RuleRow(
-                rule,
-                verdict.kind,
-                verdict.status.value,
-                sum(window.approval is None for window in frame.windows[rule])
-                if rule in frame.windows
-                else frame.window_counts.get(rule, 0),
-                tuple(
-                    dict.fromkeys(decision.premise_id for decision in frame.premises.approved(rule))
-                ),
-            )
-            for rule, verdict in frame.rules.items()
-        ),
+        tuple(rule_views(frame)),
+        verdict_view(frame),
     )
 
 

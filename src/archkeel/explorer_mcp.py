@@ -108,7 +108,7 @@ def _verdict_tools(server: Any, path: Path, root: Path) -> None:
         return query(path, root, "unknowns", {"kind": kind, "cursor": cursor, "limit": limit})
 
     def rules(cursor: str = "", limit: int = 25) -> Row:
-        """List one page of rule verdicts and their open window counts."""
+        """List rule verdicts, their premise IDs and their open window counts."""
         return query(path, root, "rules", {"cursor": cursor, "limit": limit})
 
     for operation in (verdict, findings, unknowns, rules):
