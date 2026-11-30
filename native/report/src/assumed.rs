@@ -14,7 +14,7 @@
 use std::collections::BTreeMap;
 
 use archkeel_contract::head_of;
-use archkeel_model::{Applied, Model, ModelTree, PremiseKind, UsedPremise};
+use archkeel_model::{Applied, Model, PremiseKind, UsedPremise};
 use serde::Serialize;
 
 /// One premise of a PASS rule as the frame writes it: its kind word and its subject.
@@ -99,11 +99,12 @@ impl Premises {
     /// The premises of the PASS rules and the applied trojan horse declarations of the run.
     pub(crate) fn of(
         premises: BTreeMap<String, Vec<Premise>>,
-        models: Option<&ModelTree>,
+        declarations: (bool, &[Applied]),
         (details, cycles): &(DeclaredPairs, BTreeMap<String, Vec<String>>),
     ) -> Self {
-        let trojan_horse_reach = once(rows(models));
-        let notes = notes_of(models);
+        let (deprecated, applied) = declarations;
+        let trojan_horse_reach = once(applied.iter().map(row).collect());
+        let notes = notes_of(deprecated);
         let fail_from_declared_reach = declared_fails(&trojan_horse_reach, (details, cycles));
         let trojan_horse = archkeel_model::kind_word(PremiseKind::TrojanHorseReach);
         let mut assumed: BTreeMap<String, Vec<String>> = BTreeMap::new();
@@ -199,18 +200,12 @@ fn is_zero(count: &usize) -> bool {
 }
 
 /// The notes of the run: one for a contract that uses the deprecated word `door` (AD-1054).
-fn notes_of(models: Option<&ModelTree>) -> Vec<Note> {
-    if models.is_some_and(ModelTree::deprecated_spelling) {
+fn notes_of(deprecated: bool) -> Vec<Note> {
+    if deprecated {
         vec![DEPRECATED_SPELLING]
     } else {
         Vec::new()
     }
-}
-
-/// The applied declarations of the run, in contract order; none without models.
-fn rows(models: Option<&ModelTree>) -> Vec<TrojanHorseRow> {
-    let applied = models.map(|models| models.root().graph().trojan_horses().applied());
-    applied.into_iter().flatten().map(row).collect()
 }
 
 /// One row for each declaration: a declaration with a `count` applies to several trojan horses.

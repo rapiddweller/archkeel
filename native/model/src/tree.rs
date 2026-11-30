@@ -128,6 +128,14 @@ impl ModelTree {
             .is_some_and(|declarations| *declarations.deprecated_spelling())
     }
 
+    /// The root declarations needed to report the premises of a run, in contract order.
+    pub fn premise_declarations(&self) -> (bool, &[crate::Applied]) {
+        (
+            self.deprecated_spelling(),
+            self.root.graph().trojan_horses().applied(),
+        )
+    }
+
     /// The exclusions of the shared observation of every model of the tree.
     pub fn excluded_sources(&self) -> Vec<String> {
         let root: &Model = &self.root;

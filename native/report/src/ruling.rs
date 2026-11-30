@@ -296,7 +296,10 @@ pub fn rule_with_edge_links(
         None => RuleReasons::Each(reasons),
     };
     let fails = rows.explain.declared(&rows.details);
-    let premises = crate::assumed::Premises::of(rows.premises, models.ok(), &fails);
+    let declarations = models
+        .ok()
+        .map_or((false, &[][..]), ModelTree::premise_declarations);
+    let premises = crate::assumed::Premises::of(rows.premises, declarations, &fails);
     let ruling = Ruling {
         protocol: "archkeel-core-frame-1",
         html: false,
