@@ -290,8 +290,10 @@ fn spot_owner(raw: &Json, label: &str) -> Parsed<SpotOwner> {
     })
 }
 
+pub(crate) const COMPAT_FIELDS: [&str; 3] = ["module", "target", "lifetime"];
+
 fn compat(raw: &Json, label: &str) -> Parsed<Compat> {
-    let item = fields(raw, &["module", "target", "lifetime"], &[], label)?;
+    let item = fields(raw, &COMPAT_FIELDS, &[], label)?;
     let module = text(present(item, "module", label)?, &format!("{label}.module"))?;
     let target = text(present(item, "target", label)?, &format!("{label}.target"))?;
     if !dotted_name(module) || !dotted_name(target) {

@@ -78,6 +78,7 @@ class CoreCommand(StrEnum):
 
     VALIDATE = "validate"
     REPORT = "report"
+    RULES = "rules"
     SKILL = "skill"
     CHECK = "check"
     EXPLORE = "explore"

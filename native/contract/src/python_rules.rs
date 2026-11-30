@@ -2,13 +2,11 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! Eight of the rule kinds that only the Python profile decides: symbol placement, source
-//! ownership, call owner, bounded numeric operand, forbidden call argument, the two catalog rules
-//! and the guarded effect.
+//! Rule forms for source symbols, calls, values and catalogs. Grammar does not imply a port.
 
 use crate::error::{invalid, Parsed};
 use crate::json::{field, Json, Object};
-use crate::model::SelectorMatch;
+use crate::model::{RuleKind, SelectorMatch};
 use crate::model_rules::{
     BoundedNumericOperand, CallOwner, CatalogArgument, CatalogUse, Condition,
     ForbiddenCallArgument, ForbiddenEffectUnderCondition, OwnershipMode, OwnershipRole,
@@ -31,12 +29,7 @@ fn words<T: serde::de::DeserializeOwned>(values: &[String], message: String) -> 
 }
 
 pub(crate) fn symbol_placement(raw: &Json, label: &str) -> Parsed<SymbolPlacement> {
-    let (item, head) = rule_record(
-        raw,
-        &["source", "class_kinds"],
-        &["allowed_sources", "exact_sources"],
-        label,
-    )?;
+    let (item, head) = rule_record(raw, RuleKind::SymbolPlacement, label)?;
     let names: Vec<String> = strings_field(item, "class_kinds", label, true)?;
     let class_kinds = words(
         &names,
@@ -83,12 +76,7 @@ const RETIRED_ROLES: [OwnershipRole; 4] = [
 ];
 
 pub(crate) fn source_ownership(raw: &Json, label: &str) -> Parsed<SourceOwnership> {
-    let (item, head) = rule_record(
-        raw,
-        &["source", "mode", "roles"],
-        &["symbols", "parameters", "owner", "value_owner"],
-        label,
-    )?;
+    let (item, head) = rule_record(raw, RuleKind::SourceOwnership, label)?;
     let unsupported = format!("{label}.mode or roles contains an unsupported value");
     let mode_text = text(present(item, "mode", label)?, &format!("{label}.mode"))
         .map_err(|_| invalid(unsupported.clone()))?;
@@ -141,12 +129,7 @@ pub(crate) fn source_ownership(raw: &Json, label: &str) -> Parsed<SourceOwnershi
 }
 
 pub(crate) fn call_owner(raw: &Json, label: &str) -> Parsed<CallOwner> {
-    let (item, head) = rule_record(
-        raw,
-        &["source", "target"],
-        &["allowed_sources", "exact_sources"],
-        label,
-    )?;
+    let (item, head) = rule_record(raw, RuleKind::CallOwner, label)?;
     let (allowed_sources, exact_sources) = listed_sources(item, label)?;
     Ok(CallOwner {
         source: nonempty_field(item, "source", label)?,
@@ -158,12 +141,7 @@ pub(crate) fn call_owner(raw: &Json, label: &str) -> Parsed<CallOwner> {
 }
 
 pub(crate) fn bounded_numeric_operand(raw: &Json, label: &str) -> Parsed<BoundedNumericOperand> {
-    let (item, head) = rule_record(
-        raw,
-        &["source", "form", "terminal_suffix", "minimum_value"],
-        &[],
-        label,
-    )?;
+    let (item, head) = rule_record(raw, RuleKind::BoundedNumericOperand, label)?;
     let form_text = text(present(item, "form", label)?, &format!("{label}.form"))?;
     let form = value_of(form_text).ok_or_else(|| invalid(format!("{label}.form is invalid")))?;
     Ok(BoundedNumericOperand {
@@ -179,7 +157,7 @@ pub(crate) fn bounded_numeric_operand(raw: &Json, label: &str) -> Parsed<Bounded
 }
 
 pub(crate) fn forbidden_call_argument(raw: &Json, label: &str) -> Parsed<ForbiddenCallArgument> {
-    let (item, head) = rule_record(raw, &["source", "target", "parameter"], &[], label)?;
+    let (item, head) = rule_record(raw, RuleKind::ForbiddenCallArgument, label)?;
     Ok(ForbiddenCallArgument {
         source: nonempty_field(item, "source", label)?,
         target: nonempty_field(item, "target", label)?,
@@ -198,12 +176,7 @@ fn source_match(item: &Object, label: &str) -> Parsed<SelectorMatch> {
 }
 
 pub(crate) fn catalog_argument(raw: &Json, label: &str) -> Parsed<CatalogArgument> {
-    let (item, head) = rule_record(
-        raw,
-        &["source", "target", "parameter", "catalog"],
-        &["overlays", "source_match"],
-        label,
-    )?;
+    let (item, head) = rule_record(raw, RuleKind::CatalogArgument, label)?;
     Ok(CatalogArgument {
         source: nonempty_field(item, "source", label)?,
         target: nonempty_field(item, "target", label)?,
@@ -216,12 +189,7 @@ pub(crate) fn catalog_argument(raw: &Json, label: &str) -> Parsed<CatalogArgumen
 }
 
 pub(crate) fn catalog_use(raw: &Json, label: &str) -> Parsed<CatalogUse> {
-    let (item, head) = rule_record(
-        raw,
-        &["source", "catalog"],
-        &["overlays", "member", "source_match", "target", "parameter"],
-        label,
-    )?;
+    let (item, head) = rule_record(raw, RuleKind::CatalogUse, label)?;
     if given(item, "target").is_some() != given(item, "parameter").is_some() {
         return Err(invalid(format!(
             "{label}.target and {label}.parameter must be provided together"
@@ -243,7 +211,7 @@ pub(crate) fn forbidden_effect_under_condition(
     raw: &Json,
     label: &str,
 ) -> Parsed<ForbiddenEffectUnderCondition> {
-    let (item, head) = rule_record(raw, &["source", "target", "condition"], &[], label)?;
+    let (item, head) = rule_record(raw, RuleKind::ForbiddenEffectUnderCondition, label)?;
     let condition_label = format!("{label}.condition");
     let selector = fields(
         present(item, "condition", label)?,

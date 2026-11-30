@@ -9,9 +9,22 @@ use serde::{Deserialize, Serialize};
 
 use crate::words::{spelling, value_of};
 
-/// A contract schema version. The order of the variants is the order of contract evolution.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
-pub enum ContractVersion {
+macro_rules! versions {
+    ($($(#[$meta:meta])* $variant:ident),+ $(,)?) => {
+        /// A contract schema version, in order of contract evolution.
+        #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+        pub enum ContractVersion {
+            $($(#[$meta])* $variant),+
+        }
+
+        impl ContractVersion {
+            /// Each accepted schema version in order.
+            pub const ALL: &'static [Self] = &[$(Self::$variant),+];
+        }
+    };
+}
+
+versions! {
     /// Contract schema 2.1.0.
     #[serde(rename = "2.1.0")]
     V2_1,
@@ -141,7 +154,7 @@ pub(crate) enum Feature {
 }
 
 /// The first version that holds the feature (`_FEATURE_START`).
-fn start(feature: Feature) -> ContractVersion {
+pub(crate) fn start(feature: Feature) -> ContractVersion {
     match feature {
         Feature::Uml => ContractVersion::V2_2,
         Feature::Layers => ContractVersion::V2_3,

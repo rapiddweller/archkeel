@@ -63,7 +63,7 @@ pub(crate) enum Limit {
 }
 
 /// True for a rule kind that no store-accepted profile decides.
-pub(crate) fn undecided_kind(kind: RuleKind) -> bool {
+pub fn undecided_kind(kind: RuleKind) -> bool {
     UNDECIDED_KINDS.contains(&kind)
 }
 

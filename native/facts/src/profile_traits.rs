@@ -60,6 +60,10 @@ pub struct AnalysisCapabilities {
     pub symbol_sites: bool,
     /// Whether the reply can state written signature shapes.
     pub type_shapes: bool,
+    /// Whether a linked scan can state exact calls.
+    pub live_call_facts: bool,
+    /// Whether a linked scan can state any forbidden construct findings.
+    pub construct_facts: bool,
     /// Whether a use through a module binding gets a separate row.
     pub namespace_uses: bool,
     /// Whether an item route must state its end explicitly.
@@ -73,26 +77,38 @@ pub struct AnalysisCapabilities {
 impl crate::envelope::Facts {
     /// Project the fixed capabilities. Producer trust and reply validation are separate checks.
     pub fn analysis_capabilities(&self) -> AnalysisCapabilities {
-        let profile = self.profile;
-        AnalysisCapabilities {
-            layout: profile.layout(),
-            cycle_scope: crate::envelope::cycle::proves_cycle_scope(profile),
-            language: profile.language_name(),
-            namespaces: profile.separates_type_namespace(),
-            symbol_facts: profile.symbol_facts(),
-            public_symbols: profile.public_symbols(),
-            signatures_need_public_types: profile.signatures_need_public_types(),
-            symbol_sites: profile.symbol_sites(),
-            type_shapes: profile.type_shapes(),
-            namespace_uses: profile.namespace_uses_recorded(),
-            explicit_item_route_end: profile == Profile::Rust,
-            pair_gap_drop: profile.pair_gap_drop(),
-            target_marks: profile.target_marks(),
-        }
+        self.profile.analysis_capabilities()
     }
 }
 
+/// The capabilities of each linked profile without a reply.
+pub fn linked_analysis_capabilities() -> impl Iterator<Item = AnalysisCapabilities> {
+    Profile::ALL
+        .iter()
+        .map(|profile| profile.analysis_capabilities())
+}
+
 impl Profile {
+    fn analysis_capabilities(self) -> AnalysisCapabilities {
+        AnalysisCapabilities {
+            layout: self.layout(),
+            cycle_scope: crate::envelope::cycle::proves_cycle_scope(self),
+            language: self.language_name(),
+            namespaces: self.separates_type_namespace(),
+            symbol_facts: self.symbol_facts(),
+            public_symbols: self.public_symbols(),
+            signatures_need_public_types: self.signatures_need_public_types(),
+            symbol_sites: self.symbol_sites(),
+            type_shapes: self.type_shapes(),
+            live_call_facts: matches!(self, Self::Python),
+            construct_facts: matches!(self, Self::Python | Self::TypeScript),
+            namespace_uses: self.namespace_uses_recorded(),
+            explicit_item_route_end: self == Self::Rust,
+            pair_gap_drop: self.pair_gap_drop(),
+            target_marks: self.target_marks(),
+        }
+    }
+
     /// Whether the linked collector selects a target even when the project declares no requirement.
     pub fn selects_target_without_requirement(self) -> bool {
         matches!(self, Profile::Python)

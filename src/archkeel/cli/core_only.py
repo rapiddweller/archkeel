@@ -32,6 +32,7 @@ from .core_arguments import NotOnThisLine, Options, OutputMode, command_of, outp
 from .core_baseline import as_json as baseline_json
 from .core_binary import CoreBinaryNotFound, confirm, locate_core
 from .core_binding import ProjectRoot, RootMode, request_started_ns, resolve_root
+from .core_catalog import catalog_output
 from .core_delivery import _deliver, _explorer_report, _Refusal, _refuse_timings_target
 from .core_exit import Outcome, envelope, exit_for, outcome_of, require_baseline_part
 from .core_frame import CoreCommand as Command
@@ -68,8 +69,10 @@ def run(argv: Sequence[str]) -> int:
             command = _command_or_none(argv) or command_of(argv)
             print(help_for(command), end="")
             return 0
-        command_of(argv)
         options = parse(argv)
+        if options.command is Command.RULES:
+            print(catalog_output(text=mode is not OutputMode.JSON), end="")
+            return 0
         if options.command is Command.SKILL:
             return _install_skill(options, mode)
         if options.command is Command.INIT:

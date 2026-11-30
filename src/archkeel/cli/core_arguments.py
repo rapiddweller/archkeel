@@ -3,9 +3,9 @@
 # SPDX-License-Identifier: MIT
 """Read the command line of the shell into typed options (AD-596).
 
-The shell serves `validate`, `report`, `explore`, `init` and `skill`. It owns the options and
-the refusal of each command or option of the deleted Python shell. It reads the arguments
-only: it starts no process, finds no binary and reads no frame.
+The shell serves `validate`, `report`, `rules`, `explore`, `init` and `skill`.
+It owns the options and the refusal of each command or option of the old Python shell.
+It starts no process, finds no binary and reads no frame.
 """
 
 from __future__ import annotations
@@ -177,8 +177,8 @@ class OutputMode(StrEnum):
 
 
 def output_mode(argv: Sequence[str]) -> OutputMode:
-    """The output mode of a command line. A flag decides; else `init` and a report file print
-    text, and each other command prints JSON when its output is not a terminal."""
+    """A format flag takes precedence. Catalog, draft and interactive commands default to text.
+    A report file or terminal output defaults to text; other output defaults to JSON."""
     if "--summary" in argv:
         return OutputMode.SUMMARY
     if "--json" in argv:
@@ -187,7 +187,7 @@ def output_mode(argv: Sequence[str]) -> OutputMode:
         return OutputMode.TEXT
     to_file = any(arg == "--output" or arg.startswith("--output=") for arg in argv)
     if (
-        (argv and argv[0] in {Command.INIT, Command.EXPLORE, Command.STUDIO})
+        (argv and argv[0] in {Command.INIT, Command.EXPLORE, Command.STUDIO, Command.RULES})
         or to_file
         or sys.stdout.isatty()
     ):
@@ -280,14 +280,16 @@ def parse(argv: Sequence[str]) -> Options:
     """The options of a served command. Each other argument is refused by name."""
     command = command_of(argv)
     parser = Parser(prog=f"archkeel {command}", add_help=False, allow_abbrev=False)
-    parser.add_argument("--root", type=Path)
     form = parser.add_mutually_exclusive_group()
     for flag in (
         ("json", "text")
-        if command in {Command.SKILL, Command.EXPLORE}
+        if command in {Command.SKILL, Command.EXPLORE, Command.RULES}
         else ("json", "text", "summary")
     ):
         form.add_argument(f"--{flag}", action="store_true")
+    if command is Command.RULES:
+        return parser.parse_args(argv[1:], Options(command=command))
+    parser.add_argument("--root", type=Path)
     if command not in {Command.SKILL, Command.EXPLORE}:
         parser.add_argument("--all", action="store_true")
         parser.add_argument("--verbose", action="store_true")

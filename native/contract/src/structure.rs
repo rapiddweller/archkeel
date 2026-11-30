@@ -9,7 +9,8 @@ use crate::error::{invalid, Parsed};
 use crate::json::{field, has, Json, Object};
 use crate::model::{
     wrap_all, CompleteRequires, ComponentLabel, CycleLevel, InterfaceBoundary, LayerOrder,
-    ModuleObjectGrant, NoComponentCycles, RootLayout, Selector, SiblingIsolation, SourceRule,
+    ModuleObjectGrant, NoComponentCycles, RootLayout, RuleKind, Selector, SiblingIsolation,
+    SourceRule,
 };
 use crate::names::dotted_name;
 use crate::read::{
@@ -19,15 +20,15 @@ use crate::read::{
 use crate::words::value_of;
 
 /// `complete_assignment` and `complete_external_scope`.
-pub(crate) fn source_rule(raw: &Json, label: &str) -> Parsed<SourceRule> {
-    let (item, head) = rule_record(raw, &["source"], &[], label)?;
+pub(crate) fn source_rule(raw: &Json, label: &str, kind: RuleKind) -> Parsed<SourceRule> {
+    let (item, head) = rule_record(raw, kind, label)?;
     let source = nonempty_field(item, "source", label)?;
     Ok(SourceRule { head, source })
 }
 
 /// `root_layout` with `validate_layout_rule`: each child is one immediate child of the root.
 pub(crate) fn root_layout(raw: &Json, label: &str) -> Parsed<RootLayout> {
-    let (item, head) = rule_record(raw, &["root", "allowed_children"], &[], label)?;
+    let (item, head) = rule_record(raw, RuleKind::RootLayout, label)?;
     let root: String = nonempty_field(item, "root", label)?;
     let allowed_children: Vec<String> = strings_field(item, "allowed_children", label, false)?;
     let outside = allowed_children.iter().position(|child| {
@@ -47,7 +48,7 @@ pub(crate) fn root_layout(raw: &Json, label: &str) -> Parsed<RootLayout> {
 }
 
 pub(crate) fn complete_requires(raw: &Json, label: &str) -> Parsed<CompleteRequires> {
-    let (item, head) = rule_record(raw, &[], &["include_type_checking"], label)?;
+    let (item, head) = rule_record(raw, RuleKind::CompleteRequires, label)?;
     let include_type_checking = flag(item, "include_type_checking", true, label)?;
     Ok(CompleteRequires {
         head,
@@ -60,7 +61,7 @@ fn labels(values: Vec<String>) -> Vec<ComponentLabel> {
 }
 
 pub(crate) fn layer_order(raw: &Json, label: &str) -> Parsed<LayerOrder> {
-    let (item, head) = rule_record(raw, &["layers"], &["components"], label)?;
+    let (item, head) = rule_record(raw, RuleKind::LayerOrder, label)?;
     let layers = strings_field(item, "layers", label, true)?;
     let components = if has(item, "components") {
         Some(labels(strings_field(item, "components", label, true)?))
@@ -75,7 +76,7 @@ pub(crate) fn layer_order(raw: &Json, label: &str) -> Parsed<LayerOrder> {
 }
 
 pub(crate) fn no_component_cycles(raw: &Json, label: &str) -> Parsed<NoComponentCycles> {
-    let (item, head) = rule_record(raw, &[], &["level", "components"], label)?;
+    let (item, head) = rule_record(raw, RuleKind::NoComponentCycles, label)?;
     let level = match given(item, "level") {
         None => CycleLevel::Component,
         Some(value) => {
@@ -142,12 +143,7 @@ fn grants(item: &Object, label: &str) -> Parsed<Option<Vec<ModuleObjectGrant>>> 
 }
 
 pub(crate) fn interface_boundary(raw: &Json, label: &str) -> Parsed<InterfaceBoundary> {
-    let (item, head) = rule_record(
-        raw,
-        &[],
-        &["include_type_checking", "module_object_grants"],
-        label,
-    )?;
+    let (item, head) = rule_record(raw, RuleKind::InterfaceBoundary, label)?;
     let include_type_checking = flag(item, "include_type_checking", true, label)?;
     let module_object_grants = grants(item, label)?;
     Ok(InterfaceBoundary {
@@ -158,7 +154,7 @@ pub(crate) fn interface_boundary(raw: &Json, label: &str) -> Parsed<InterfaceBou
 }
 
 pub(crate) fn sibling_isolation(raw: &Json, label: &str) -> Parsed<SiblingIsolation> {
-    let (item, head) = rule_record(raw, &["members"], &["include_type_checking"], label)?;
+    let (item, head) = rule_record(raw, RuleKind::SiblingIsolation, label)?;
     let members = strings_field(item, "members", label, true)?;
     if members.len() < 2 {
         return Err(invalid(format!(

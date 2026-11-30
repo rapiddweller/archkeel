@@ -140,6 +140,11 @@ fn by_kind(kind: RuleKind) -> Reads<'static> {
     }
 }
 
+pub(crate) fn reads_dispatch_windows(kind: RuleKind) -> bool {
+    kind == RuleKind::ExternalDependencyScope
+        || matches!(by_kind(kind), Reads::Interface | Reads::Every)
+}
+
 impl PairGap {
     /// True when the gap can change what the rule reads.
     pub(crate) fn holds(&self, reads: &Reads<'_>) -> bool {

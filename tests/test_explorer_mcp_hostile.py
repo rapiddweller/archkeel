@@ -14,8 +14,10 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from core_support import release_core  # noqa: F401
 
 from archkeel import explorer_mcp
+from archkeel.cli.core_only import run
 from archkeel.explorer_queries import populate, query
 from archkeel.explorer_store import SnapshotIdentity, publish_snapshot
 from archkeel.explorer_stories import list_stories, read_story, save_story
@@ -187,6 +189,26 @@ def _server(path: Path, root: Path) -> Any:
     explorer_mcp._story_tools(server, path, root)
     explorer_mcp._resolution_tools(server, path, root)
     return server
+
+
+def test_rule_catalog_matches_the_cli(
+    scan: tuple[Path, Path, dict[str, str]],
+    release_core: Path,  # noqa: F811
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    assert release_core.is_file()
+    fastmcp = _fastmcp()
+    path, root, _ = scan
+    assert run(["rules", "--json"]) == 0
+    expected = json.loads(capsys.readouterr().out)
+
+    async def drive() -> None:
+        async with fastmcp.Client(_server(path, root)) as client:
+            catalog = await client.call_tool("rule_catalog", {})
+            assert catalog.structured_content == expected
+            assert {"rules", "rule_catalog"} <= {tool.name for tool in await client.list_tools()}
+
+    asyncio.run(drive())
 
 
 def test_the_protocol_layer_answers_each_hostile_call_with_an_error_and_stays_up(

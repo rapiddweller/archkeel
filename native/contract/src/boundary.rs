@@ -16,12 +16,7 @@ use crate::read::{
 use crate::words::value_of;
 
 pub(crate) fn boundary_types(raw: &Json, label: &str) -> Parsed<BoundaryTypes> {
-    let (item, head) = rule_record(
-        raw,
-        &["source"],
-        &["allowed_sources", "exact_sources", "allowed_positions"],
-        label,
-    )?;
+    let (item, head) = rule_record(raw, crate::model::RuleKind::BoundaryTypes, label)?;
     let (allowed_sources, exact_sources) = listed_sources(item, label)?;
     let entries = match field(item, "allowed_positions") {
         None => &[][..],
@@ -197,7 +192,7 @@ fn source_identifier(value: &str) -> bool {
 }
 
 pub(crate) fn protocol_declarations(raw: &Json, label: &str) -> Parsed<ProtocolDeclarations> {
-    let (item, head) = rule_record(raw, &["source", "protocol", "selectors"], &[], label)?;
+    let (item, head) = rule_record(raw, crate::model::RuleKind::ProtocolDeclarations, label)?;
     let source: String = nonempty_field(item, "source", label)?;
     let protocol: String = nonempty_field(item, "protocol", label)?;
     if !dotted_name(&source) {

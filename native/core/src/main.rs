@@ -4,7 +4,7 @@
 
 //! archkeel-core, slice 0b of WP6 (AD-359, AD-363, epic #880).
 //!
-//! The one process after the collector. A release binary speaks one request kind, the scan request
+//! The core process answers a rule catalog request without a scan. For a scan request
 //! (`archkeel-core scan`, AD-406): the core runs the linked collector in its own process through
 //! `archkeel-collect` and takes no reply bytes. The kinds `dual-run` (AD-360) and `check` (AD-390)
 //! carry a collector reply and trust it, so they exist in test builds and with the feature
@@ -36,6 +36,7 @@ mod provenance;
 mod refusal;
 mod report;
 mod request;
+mod rule_catalog;
 mod rules;
 mod scan;
 mod section_rows;
@@ -66,8 +67,22 @@ mod check;
 
 fn main() -> ExitCode {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
-    // One request kind in a production build: the scan request, for which the core runs the
-    // collector in its own process (AD-406). The `dual-run` and `check` kinds carry a collector
+    let catalog = match arguments.as_slice() {
+        [kind] if kind == "rules" => Some(false),
+        [kind, form] if kind == "rules" && form == "--text" => Some(true),
+        _ => None,
+    };
+    if let Some(text) = catalog {
+        return match rule_catalog::write(text, io::stdout().lock()) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(error) => {
+                eprintln!("archkeel-core: {error}");
+                ExitCode::FAILURE
+            }
+        };
+    }
+    // For a scan, the core runs the collector in its own process (AD-406).
+    // The `dual-run` and `check` kinds carry a collector
     // reply and trust it, so they exist in test builds and with the feature `harness` only
     // (#1095): no caller of a release binary can make a producer trusted.
     let (answer, limit): (Answer, u64) = match arguments.as_slice() {
@@ -83,7 +98,7 @@ fn main() -> ExitCode {
         ),
         [kind] if kind == "scan" => (scan_answer, SCAN_REQUEST_LIMIT),
         _ => {
-            eprintln!("usage: archkeel-core scan  (a JSON request on stdin, AD-406)");
+            eprintln!("usage: archkeel-core scan (JSON on stdin) | rules [--text]");
             return ExitCode::from(2);
         }
     };

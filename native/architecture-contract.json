@@ -119,6 +119,7 @@
         "native.archkeel_facts.profile_traits:Layout",
         "native.archkeel_facts.profile_traits:PairGapDrop",
         "native.archkeel_facts.profile_traits:TargetMarks",
+        "native.archkeel_facts.profile_traits:linked_analysis_capabilities",
         "native.archkeel_facts.protocol:Version",
         "native.archkeel_facts.protocol:reply_version",
         "native.archkeel_facts.pyminor:PyMinor",
@@ -371,11 +372,14 @@
         "native.archkeel_contract:ComponentLabel",
         "native.archkeel_contract:ConstructSelector",
         "native.archkeel_contract:Contract",
+        "native.archkeel_contract:ContractVersion",
         "native.archkeel_contract:CycleLevel",
         "native.archkeel_contract:DecidedBy",
+        "native.archkeel_contract:DeclarationForm",
         "native.archkeel_contract:Entity",
         "native.archkeel_contract:EntityKind",
         "native.archkeel_contract:ExternalDependencyScope",
+        "native.archkeel_contract:FieldVersion",
         "native.archkeel_contract:ForbiddenCallArgument",
         "native.archkeel_contract:ForbiddenConstruct",
         "native.archkeel_contract:ForbiddenDependency",
@@ -401,6 +405,7 @@
         "native.archkeel_contract:ResolutionKind",
         "native.archkeel_contract:RootLayout",
         "native.archkeel_contract:Rule",
+        "native.archkeel_contract:RuleForm",
         "native.archkeel_contract:RuleKind",
         "native.archkeel_contract:Selector",
         "native.archkeel_contract:SelectorMatch",
@@ -420,12 +425,15 @@
         "native.archkeel_contract:assumption_words",
         "native.archkeel_contract:bare_reference",
         "native.archkeel_contract:canonical_bytes",
+        "native.archkeel_contract:declaration_forms",
         "native.archkeel_contract:declared_premises",
         "native.archkeel_contract:head_of",
         "native.archkeel_contract:kind_of",
         "native.archkeel_contract:merge_targets",
         "native.archkeel_contract:parse",
         "native.archkeel_contract:premise_word",
+        "native.archkeel_contract:rule_field_versions",
+        "native.archkeel_contract:rule_forms",
         "native.archkeel_contract:uml_target_id"
       ],
       "decided_by": "architect",
@@ -512,6 +520,7 @@
           "component": "model-selection",
           "rationale": "Read what a rule selects: its sides, subjects, limits, roots and pair gaps.",
           "through": [
+            "native.archkeel_model.limits:undecided_kind",
             "native.archkeel_model.pair_gaps",
             "native.archkeel_model.selection",
             "native.archkeel_model.sides"
@@ -619,6 +628,7 @@
         "native.archkeel_model:Verdict",
         "native.archkeel_model:Window",
         "native.archkeel_model:WindowDecision",
+        "native.archkeel_model:WindowKind",
         "native.archkeel_model:boundary_reading",
         "native.archkeel_model:call_owner_violations",
         "native.archkeel_model:claims",
@@ -644,8 +654,10 @@
         "native.archkeel_model:protocol_violations",
         "native.archkeel_model:publishes",
         "native.archkeel_model:rule_premises",
+        "native.archkeel_model:rule_window_kinds",
         "native.archkeel_model:shape",
         "native.archkeel_model:stable",
+        "native.archkeel_model:undecided_kind",
         "native.archkeel_model:unused_allowances",
         "native.archkeel_model:unused_public",
         "native.archkeel_model:withheld_cause",
@@ -984,6 +996,7 @@
         "native.archkeel_model.pair_gaps:hold",
         "native.archkeel_model.pair_gaps:pairs",
         "native.archkeel_model.pair_gaps:reads",
+        "native.archkeel_model.pair_gaps:reads_dispatch_windows",
         "native.archkeel_model.pair_gaps:sides_match",
         "native.archkeel_model.pair_gaps:triple",
         "native.archkeel_model.roots:Roots",
@@ -1367,6 +1380,7 @@
         }
       ],
       "public": [
+        "native.archkeel_model.gap_effects:WindowKind",
         "native.archkeel_model.gap_effects:protocol_violations",
         "native.archkeel_model.premises:PremiseKind",
         "native.archkeel_model.premises:UsedPremise",
@@ -1380,6 +1394,7 @@
         "native.archkeel_model.run:RunGap",
         "native.archkeel_model.run:RunPass",
         "native.archkeel_model.scope:Model",
+        "native.archkeel_model.scope:rule_window_kinds",
         "native.archkeel_model.scope:uml_pass",
         "native.archkeel_model.scope:uml_run",
         "native.archkeel_model.scope_receipt:call_owner_violations",
@@ -2539,6 +2554,7 @@
           "through": [
             "native.archkeel_core.check",
             "native.archkeel_core.refusal",
+            "native.archkeel_core.rule_catalog",
             "native.archkeel_core.scan"
           ]
         }
@@ -2670,7 +2686,8 @@
             "native.archkeel_model:Settings",
             "native.archkeel_model:Unsupported",
             "native.archkeel_model:claims",
-            "native.archkeel_model:gap_kind"
+            "native.archkeel_model:gap_kind",
+            "native.archkeel_model:undecided_kind"
           ]
         },
         {
@@ -3220,12 +3237,14 @@
         "native.archkeel_core.base",
         "native.archkeel_core.check",
         "native.archkeel_core.refusal",
+        "native.archkeel_core.rule_catalog",
         "native.archkeel_core.scan",
         "native.archkeel_core.system",
         "native.archkeel_core.system_topology"
       ],
       "responsibilities": [
-        "Serve the request kinds of the shell: the scan request that runs the collector in the process, the check request with its base, and the typed refusal (AD-390, AD-399, AD-406, AD-420)."
+        "Serve scan, check and refusal requests (AD-390, AD-399, AD-406, AD-420).",
+        "Publish the rule catalog without starting a scan (AD-1830)."
       ],
       "forbidden_responsibilities": [
         "Deciding a rule and reading a file that the scan does not own."
@@ -3248,15 +3267,26 @@
           "rationale": "Derive the model of the run and ask it for each section (AD-363).",
           "through": [
             "native.archkeel_model:Producer",
-            "native.archkeel_model:Settings"
+            "native.archkeel_model:Settings",
+            "native.archkeel_model:WindowKind",
+            "native.archkeel_model:rule_window_kinds",
+            "native.archkeel_model:undecided_kind"
           ]
         },
         {
           "component": "contract",
-          "rationale": "Read the scan policy and qualify the reserved rule ID before evaluation (AD-1770).",
+          "rationale": "Read the scan policy, reserved rule IDs and catalog forms (AD-1770, AD-1830).",
           "through": [
             "native.archkeel_contract.fixed_runtime_load",
-            "native.archkeel_contract.policy"
+            "native.archkeel_contract.policy",
+            "native.archkeel_contract:ContractVersion",
+            "native.archkeel_contract:DeclarationForm",
+            "native.archkeel_contract:FieldVersion",
+            "native.archkeel_contract:RuleForm",
+            "native.archkeel_contract:RuleKind",
+            "native.archkeel_contract:declaration_forms",
+            "native.archkeel_contract:rule_field_versions",
+            "native.archkeel_contract:rule_forms"
           ]
         },
         {
@@ -3272,7 +3302,7 @@
         },
         {
           "component": "facts",
-          "rationale": "Link frame locations to validated evidence and the root contract source identity without another verdict (AD-422); read the standard library key that the reply names (AD-688).",
+          "rationale": "Read frame identity, the standard library key and the catalog profiles (AD-422, AD-688, AD-1830).",
           "through": [
             "native.archkeel_facts"
           ],
@@ -3355,6 +3385,7 @@
       "public": [
         "native.archkeel_core.check:answer",
         "native.archkeel_core.refusal:Error",
+        "native.archkeel_core.rule_catalog:write",
         "native.archkeel_core.scan:answer"
       ],
       "decided_by": "architect"

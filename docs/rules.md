@@ -5,9 +5,11 @@
 > `rule_kind_not_ported`, never PASS. See [baselines](reference.md#baselines) for the current workflow.
 > The core line refuses amendments and `check`.
 
-Choose policy from observable evidence. [The contract schema](../schema/architecture-contract.schema.json)
-owns fields and versions; [valid examples](../tests/contracts/valid/) show accepted
-syntax. [Known limits](known-limits.md) define what a scan cannot prove.
+Choose policy from observable evidence. Use the [current contract schema](../schema/architecture-contract-3.24.schema.json)
+for field values and the catalog for rule availability. The
+[unversioned schema](../schema/architecture-contract.schema.json) serves contracts 2.1–2.4.
+[Valid examples](../tests/contracts/valid/) show accepted syntax.
+[Known limits](known-limits.md) define what a scan cannot prove.
 
 A rule kind is a check ArchKeel can decide. A contract rule selects a kind and its parameters,
 and gives it a project-chosen ID. For example, `NO-OPAQUE-ANNOTATIONS` can select
@@ -25,30 +27,76 @@ Unsupported capabilities cannot PASS.
 global coverage and cycle closure stay incomplete. See
 [AD-227](architecture/decisions/ad-227-scoped-dependency-proof.md).
 
-| Need | Rule |
-| --- | --- |
-| Every module has one owner | `complete_assignment` |
-| Exact immediate package/module layout | `root_layout` |
-| Approved outbound component dependencies only | `complete_requires` |
-| Reject a component, module or symbol crossing | `forbidden_dependency` |
-| Record permitted component direction | `allowed_dependency` — permission, not PASS |
-| Only declared public interfaces are imported | `interface_boundary` |
-| Independent peers never import each other | `sibling_isolation` |
-| Confine an external package to selected sources | `external_dependency_scope` |
-| Reject undeclared non-stdlib dependencies | `complete_external_scope` |
-| Reject component or module import cycles | `no_component_cycles` |
-| Put classes of selected kinds in chosen modules | `symbol_placement` |
-| Reject broad containers or unpublished owned facade types | `boundary_types` |
-| Forbid selected syntactic constructs | `forbidden_construct` |
-| Declared requirements follow layer direction | `layer_order` |
-| Restrict a statically bound function/method to selected callers | `call_owner` (3.7) |
-| Bound selected binary/augmented modulo operands | `bounded_numeric_operand` (3.8) |
+Run `archkeel rules --json` for the catalog or `archkeel rules` for a short list.
+The Explorer MCP tool `rule_catalog` returns the same catalog. The `rules` tool reports verdicts
+from the open snapshot.
 
-| Reject a written string literal at one bound call parameter | `forbidden_call_argument` (3.10) |
-| Require selected call arguments to name canonical enum catalog entries | `catalog_argument` (3.14) |
-| Require catalog members to have a genuine source read in scope | `catalog_use` (3.14) |
-| Retire a source name or confine its definition, use, transfer, default or fallback to a canonical owner | `source_ownership` (3.12) |
-| Forbid a canonical effect while a declared Boolean condition is true | `forbidden_effect_under_condition` (3.13) |
+- **Decided** means the live profile can decide at least one supported form. A specific rule
+  still needs evidence. Some profiles can prove a violation but lack the inventory for PASS.
+- **Not ported** means the evaluator has no native implementation for that kind.
+- **Refused** means the profile cannot decide the kind, or the form is a permission.
+  The parser still accepts the form at the right contract version.
+- **Windows** lists the possible links for the rule. A scan lists only windows that intersect the
+  rule's read set under [AD-1800](architecture/decisions/ad-1800-rules-decide-doors-and-the-frame-lists-open-windows.md).
+
+<!-- BEGIN GENERATED RULE CATALOG -->
+
+Regenerate this section with `uv run --locked python tools/rule_catalog.py --write`.
+
+Every contract rule requires `decided_by`, `id`, `kind`, `provenance`, `rationale`.
+
+| Rule kind | Need | Since | python | dart | typescript | rust | Decides doors | Windows | Other required fields | Optional fields |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `forbidden_dependency` | Reject an import or an import chain across a selected boundary. | 2.1.0 | decided | decided | decided | decided | yes | `pair_dispatch`, `dynamic_import`, `edges`, `symbols`, `modules`, `every_module` | `source`, `target`, `include_type_checking` | `target_symbol`, `source_symbol_only`, `allowed_sources`, `source_match`, `target_match`, `target_kind`, `indirect` |
+| `allowed_dependency` | Record a permitted direction without a verdict. | 2.1.0 | refused | refused | refused | refused | no | — | `source`, `target` | — |
+| `forbidden_construct` | Reject selected source constructs. | 2.1.0 | decided | refused | decided | refused | yes | `pair_dispatch`, `edges`, `symbols`, `modules`, `every_module` | `source`, `constructs` | `allowed_sources`, `exact_sources`, `allowed_type_ignores`, `selector` |
+| `external_dependency_scope` | Restrict where an external dependency can be imported. | 2.1.0 | decided | decided | decided | decided | yes | `pair_dispatch`, `dynamic_import`, `edges`, `modules`, `every_module` | `dependency` | `allowed_sources`, `exact_sources` |
+| `complete_assignment` | Require one owner for each module. | 2.1.0 | decided | decided | decided | decided | yes | — | `source` | — |
+| `root_layout` | Restrict the immediate children of a root. | 2.1.0 | decided | decided | decided | decided | yes | — | `root`, `allowed_children` | — |
+| `complete_external_scope` | Reject undeclared external dependencies. | 2.1.0 | decided | decided | decided | decided | yes | `dynamic_import`, `edges`, `modules`, `every_module` | `source` | — |
+| `complete_requires` | Require a declared permission for each component dependency. | 2.1.0 | decided | decided | decided | decided | yes | `pair_dispatch`, `dynamic_import`, `edges`, `symbols`, `modules`, `every_module` | — | `include_type_checking` |
+| `layer_order` | Require declared dependencies to follow layer order. | 2.3.0 | decided | decided | decided | decided | yes | — | `layers` | `components` |
+| `no_component_cycles` | Reject component or module import cycles. | 2.1.0 | decided | decided | decided | decided | yes | `pair_dispatch`, `dynamic_import`, `edges`, `modules`, `every_module` | — | `level`, `components` |
+| `interface_boundary` | Require imports to use the declared public interface. | 2.1.0 | decided | decided | decided | decided | yes | `pair_dispatch`, `dynamic_import`, `edges`, `symbols`, `modules`, `every_module` | — | `include_type_checking`, `module_object_grants` |
+| `sibling_isolation` | Prevent peers from importing each other. | 2.1.0 | decided | decided | decided | decided | yes | `pair_dispatch`, `dynamic_import`, `edges`, `modules`, `every_module` | `members` | `include_type_checking` |
+| `symbol_placement` | Restrict where selected class kinds can be defined. | 2.1.0 | decided | decided | decided | refused | yes | `dynamic_import`, `edges`, `symbols`, `modules`, `every_module` | `source`, `class_kinds` | `allowed_sources`, `exact_sources` |
+| `source_ownership` | Retire a source name or restrict its use to a canonical owner. | 3.12.0 | not ported | not ported | not ported | not ported | no | `pair_dispatch`, `dynamic_import`, `edges`, `symbols`, `modules`, `every_module` | `source`, `mode`, `roles` | `symbols`, `parameters`, `owner`, `value_owner` |
+| `boundary_types` | Reject broad containers and unpublished types at a public boundary. | 2.1.0 | decided | refused | refused | refused | yes | `pair_dispatch`, `dynamic_import`, `edges`, `symbols`, `modules`, `every_module` | `source` | `allowed_sources`, `exact_sources`, `allowed_positions` |
+| `protocol_declarations` | Require selected declarations to name a canonical protocol. | 3.9.0 | decided | refused | refused | refused | yes | `pair_dispatch`, `dynamic_import`, `edges`, `symbols`, `modules`, `every_module` | `source`, `protocol`, `selectors` | — |
+| `call_owner` | Restrict who may call a bound target. | 3.7.0 | decided | refused | refused | refused | yes | `pair_dispatch`, `dynamic_import`, `edges`, `symbols`, `modules`, `every_module` | `source`, `target` | `allowed_sources`, `exact_sources` |
+| `bounded_numeric_operand` | Require a minimum value for selected modulo operands. | 3.8.0 | not ported | not ported | not ported | not ported | no | `pair_dispatch`, `dynamic_import`, `edges`, `symbols`, `modules`, `every_module` | `source`, `form`, `terminal_suffix`, `minimum_value` | — |
+| `forbidden_call_argument` | Reject a written string at a bound call parameter. | 3.10.0 | decided | refused | refused | refused | yes | `pair_dispatch`, `dynamic_import`, `edges`, `symbols`, `modules`, `every_module` | `source`, `target`, `parameter` | — |
+| `catalog_argument` | Restrict an argument to canonical enum catalog entries. | 3.14.0 | not ported | not ported | not ported | not ported | no | `pair_dispatch`, `dynamic_import`, `edges`, `symbols`, `modules`, `every_module` | `source`, `target`, `parameter`, `catalog` | `overlays`, `source_match` |
+| `catalog_use` | Require a source read of each selected catalog member. | 3.14.0 | not ported | not ported | not ported | not ported | no | `pair_dispatch`, `dynamic_import`, `edges`, `symbols`, `modules`, `every_module` | `source`, `catalog` | `overlays`, `member`, `source_match`, `target`, `parameter` |
+| `forbidden_effect_under_condition` | Reject an effect while a declared condition is true. | 3.13.0 | not ported | not ported | not ported | not ported | no | `pair_dispatch`, `dynamic_import`, `edges`, `symbols`, `modules`, `every_module` | `source`, `target`, `condition` | — |
+| `unused_public` | Require each selected public name to have a user outside its component. | 3.16.0 | decided | decided | decided | decided | yes | `pair_dispatch`, `dynamic_import`, `edges`, `symbols`, `modules`, `every_module` | `source` | `item_kinds`, `external_users` |
+| `FIXED-RUNTIME-LOAD` | Reject a runtime loader with a proved fixed target. | built-in | decided | decided | decided | decided | yes | `runtime_load` | — | — |
+| `WINDOWS-ACCEPTED` | Require a complete inventory with no unapproved runtime window. | built-in | decided | decided | decided | decided | no | `all` | — | — |
+
+### Class C forms in the catalog
+
+| Form | Path | Need | Since | Required fields | Optional fields |
+| --- | --- | --- | --- | --- | --- |
+| `trojan_horse_reach` | `declarations.trojan_horse_reach[]` | State the possible loads and changes of a runtime site. | 3.15.0 | `id`, `provenance`, `module`, `rationale` | `covers`, `statement`, `user_code`, `trojan_horse`, `door`, `name`, `count`, `line`, `scope`, `changes`, `loads`, `loads_from`, `authored_by`, `decided_by`, `approved_by`, `premise_id`, `path`, `entry_digest` |
+| `premises` | `declarations.premises[]` | Record a named premise and its provenance. | 3.17.0 | `id`, `provenance`, `name`, `rationale` | — |
+| `public_api` | `declarations.public_api` | Declare names and types promised to external consumers. | 2.1.0 | — | `public_api_provenance` |
+| `compat` | `declarations.compat[]` | Declare a permanent or migration compatibility shim. | 2.1.0 | `module`, `target`, `lifetime` | — |
+| `covers` | `declarations.trojan_horse_reach[].covers` | State which module prefixes may use the bound name. | 3.20.0 | — | — |
+| `user_code` | `declarations.trojan_horse_reach[].user_code` | Declare a Python evaluation site that runs code outside the product. | 3.23.0 | — | — |
+| `window_approval` | `declarations.trojan_horse_reach[]` | Bind an independent approval to one user-code site and its premise. | 3.24.0 | `authored_by`, `decided_by`, `approved_by`, `premise_id`, `path`, `entry_digest`, `user_code`, `scope`, `statement` | — |
+| `uml` | `declarations.uml` | Declare a target model that generates comparison rules. | 2.2.0 | `schema_version` | `entities`, `relationships`, `scopes` |
+
+<!-- END GENERATED RULE CATALOG -->
+
+### Rule details
+
+TypeScript has partial evidence for `string_literal_compare`. It can show a violation,
+but the partial inventory cannot prove absence. Dart can show an unused public item,
+but cannot certify a complete public inventory. Dart and TypeScript can show a misplaced
+class, but do not provide the Python class-absence receipt.
+
+The five kinds marked **not ported** below describe their intended checks and the earlier
+Python engine. The current core gives them no verdict other than UNKNOWN.
 
 Python static imports and proven literal `importlib.import_module` / `__import__`
 calls feed the same dependency rules. A proven fixed-name runtime load also fails the built-in
@@ -93,12 +141,11 @@ empty list. See
 canonical effect target, and source scope. It proves truth/negation, `if`/`else`, ternary,
 and early `return`/`raise` paths; it may follow one unique private helper with bound actuals.
 Unconditional effects are reachable while the condition is true. Stale or unsupported flow,
-missing declarations, helper chains and recursion remain UNKNOWN. The rule is Python-only;
-the TypeScript and Dart profiles refuse it. See
+missing declarations, helper chains and recursion remain UNKNOWN. See
 [AD-250](architecture/decisions/ad-250-bounded-guarded-effect-ownership.md).
 
 `catalog_argument` selects a source scope, canonical operation, formal parameter and enum owner. It accepts exact string values declared by that enum and canonical enum member expressions; overlays name separate enum owners. Wrong string literals FAIL. A PASS needs each read of the enum that the collector resolves, in the whole snapshot, to be a member passed to the selected operation. So the rule passes only when the enum is used for nothing but arguments to that one operation. That operation may only compare or index its parameters, so `return key` keeps it UNKNOWN ([AD-279](architecture/decisions/ad-279-a-catalog-target-only-compares-or-indexes-its-arguments.md)). `OptionKey('page_size')`, `OptionKey.PAGE_SIZE.value` or a star re-export elsewhere keeps it UNKNOWN. An annotation read does not count. A runtime consumer of annotations (Pydantic models, `validate_call`, FastAPI signatures) can build an enum member from a string, and the code can then change it. The rule does not see this and can still PASS. This is a documented limit ([AD-251](architecture/decisions/ad-251-catalog-arguments-and-source-usage.md), #753). A read in a call inside an annotation, such as `Annotated[str, keep(OptionKey.PAGE_SIZE)]`, and an annotation on a wrapped line, such as a long signature split over lines, keep it UNKNOWN. [AD-277](architecture/decisions/ad-277-references-record-write-targets-chain-prefixes-and-enum-reexports.md) lists the reads the collector does not resolve. Dynamic arguments, unresolved calls, or ambiguous catalog owners remain UNKNOWN. `catalog_use` requires each enum entry (or a named member) to have a real value/attribute read in its selected scope. Optional paired `target` and `parameter` fields also count a matching string actual only when it is bound to the selected, proven read operation. A same-text argument to another call does not count; dynamic selected actuals keep absence UNKNOWN. Comments, docstrings, definitions and annotation-only references do not count. `TYPE_CHECKING` reads count syntactically. Prefix scope matching remains the default; `source_match: "exact"` selects one module or scope. Catalog rules are Python-only and require observation 2.9 and contract 3.14. See [AD-251](architecture/decisions/ad-251-catalog-arguments-and-source-usage.md).
-`source_ownership` is Python-only. `retired` selects `symbols` with the `definition`,
+`source_ownership` in the earlier Python engine uses `retired` to select `symbols` with the `definition`,
 `read`, `write` and/or `delete` roles. `confined` selects `symbols` with an `owner`, or
 formal `parameters` with a `value_owner`; choose the corresponding role subset, including
 `value_transfer`, `parameter_default` and `fallback` only where evidence supports it.
