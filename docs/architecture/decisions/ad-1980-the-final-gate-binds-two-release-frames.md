@@ -6,7 +6,14 @@ Status: proposed. Implements M0.2 and M5.2 for the final 5.0.0 tag (#2301).
 
 Install the candidate Linux wheel and read its core on ArchKeel self and DATAMIMIC CE.
 The gate must receive the wheel hash from the downloaded artifact, the two candidate commits, and both trusted base commits.
-The release owner sets `ARCHKEEL_5_TRUSTED_BASE` and `ARCHKEEL_5_CE_TRUSTED_BASE`. Neither has a default.
+The release workflow reads the owner-approved bases from these repository variables:
+
+| Frame | Repository variable | Trusted base |
+| --- | --- | --- |
+| ArchKeel self | `ARCHKEEL_5_TRUSTED_BASE` | `2b508086bbf89b3d965c7a282975298325b8b399` |
+| DATAMIMIC CE | `ARCHKEEL_5_CE_TRUSTED_BASE` | `0da999a4e8a2b1ceeee99320d41054505661033d` |
+
+Neither variable has a default. Advance a base only after the owner reviews a required rule change.
 The owner also sets `ARCHKEEL_5_CE_COMMIT` and provides `DATAMIMIC_CE_READ_TOKEN` for a read-only checkout.
 
 Use fresh Git worktrees as in [AD-1950](ad-1950-release-compares-claims-against-a-trusted-base.md).
