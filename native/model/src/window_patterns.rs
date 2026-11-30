@@ -17,28 +17,28 @@ use crate::window_approval::{Decision, WindowDecision};
 
 /// The facts a reviewer can bind to a window pattern.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, schemars::JsonSchema)]
-pub struct PatternSite {
+pub(crate) struct PatternSite {
     /// The typed kind of the witness.
     #[schemars(with = "String")]
-    pub window_kind: WindowKind,
+    window_kind: WindowKind,
     /// The module that contains the read.
-    pub module: String,
+    module: String,
     /// The path that contains the read.
-    pub path: String,
+    path: String,
     /// The content anchor, independent of source lines.
-    pub anchor: String,
+    anchor: String,
     /// The digest of the typed effect facts.
-    pub witness: String,
+    witness: String,
     /// The global that the site reads.
-    pub global: String,
+    global: String,
     /// The files that can rebind this name.
-    pub writers: Vec<String>,
+    writers: Vec<String>,
     /// Outside files that write the exact name.
-    pub named_writers: Vec<String>,
+    named_writers: Vec<String>,
     /// Scanned files with a write that the collector cannot bound to a name.
-    pub source_blockers: Vec<String>,
+    source_blockers: Vec<String>,
     /// The digest of the scanned HTML inventory.
-    pub pages_digest: String,
+    pages_digest: String,
 }
 
 type Inputs = BTreeMap<String, Option<String>>;
