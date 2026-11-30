@@ -18,13 +18,15 @@ use archkeel_facts::ImportFact;
 
 use crate::builder::Builder;
 use crate::crates::Workspace;
-use crate::definitions::{Form, ImplBlock, MethodCall};
+use crate::definitions::{ImplBlock, MethodCall};
 use crate::impl_globs::{aliases, crate_path, visible, Foreign, NameRoutes, Reached};
 use crate::modules::{Edge, Frame, Index, TypeOf};
 use crate::scan::Via;
 use crate::tree::Module;
+use crate::type_reach_filter::{Filter, WrittenCalls};
 use orphans::lazy_homes;
 use receivers::{certainly_visible, exact_type, Typed};
+use written::{rebound, variant};
 
 /// The members of the inherent `impl` blocks of the walk.
 #[derive(Default)]
@@ -138,26 +140,6 @@ struct Paths {
     proved: BTreeSet<(i64, i64)>,
 }
 
-/// Whether the enum has a variant of the name: `E::n(..)` then builds the variant.
-fn variant(index: &Index<'_>, lexical: &str, ty: &str, member: &str) -> bool {
-    let frame = index.file_of(lexical).and_then(|file| index.frame(file));
-    let definitions = frame
-        .into_iter()
-        .flat_map(|frame| &frame.module.scan.definitions);
-    let mut enums = definitions.filter(|d| d.form == Form::Enum && d.name == ty);
-    enums.any(|d| d.variants.iter().any(|name| name == member))
-}
-
-/// Whether a macro of the file can give the first name of the type path again: the path then
-/// names no certain type, unless it starts at `crate`, `self`, `super` or `::`.
-fn rebound(module: &Module, reference: &crate::scan::Reference, shadowed: bool) -> bool {
-    let fixed = ["crate", "self", "super", "Self"];
-    let first = reference.names.first().map_or("", String::as_str);
-    let scan = &module.scan;
-    let macros = scan.body_macros || scan.module_macros || (scan.placed_macros && shadowed);
-    macros && !reference.absolute && !fixed.contains(&first)
-}
-
 impl Builder {
     /// The edges and the pair gaps of the methods of foreign `impl` blocks and of glob traits.
     pub(crate) fn impl_members(
@@ -168,9 +150,12 @@ impl Builder {
     ) {
         let found = members(index, modules);
         let names = NameRoutes::of(self, found.typed.shadowed());
+        let facts = std::mem::take(&mut self.type_reach);
+        let calls = Filter::written_calls(&facts);
         let paths: Vec<Paths> = (modules.iter())
-            .map(|module| self.member_paths(index, module, &found, &names))
+            .map(|module| self.member_paths((index, &calls), module, &found, &names))
             .collect();
+        self.type_reach = facts;
         let edges = self.module_pairs();
         let homes = lazy_homes(self, (workspace, index, modules));
         let mut pending = flow::PendingPool::new();
@@ -205,7 +190,7 @@ impl Builder {
     /// (AD-544).
     fn member_paths(
         &mut self,
-        index: &Index<'_>,
+        (index, calls): (&Index<'_>, &WrittenCalls<'_>),
         module: &Module,
         found: &Members<'_>,
         names: &NameRoutes,
@@ -218,6 +203,12 @@ impl Builder {
         for reference in
             paths.filter(|r| matches!(r.via, Via::Path | Via::Helper) && r.in_macro.is_none())
         {
+            let site = (reference.site.line, reference.site.column);
+            if let Some(edge) = written::associated(calls, frame, reference, found) {
+                self.module_import(index, module, reference, &edge);
+                out.proved.insert(site);
+                continue;
+            }
             let Some((member, ty)) = reference.names.split_last() else {
                 continue;
             };
@@ -230,7 +221,6 @@ impl Builder {
             else {
                 continue;
             };
-            let site = (reference.site.line, reference.site.column);
             let shadowed = found.typed.shadowed();
             if module.scan.generic_paths.contains(&site) || rebound(module, reference, shadowed) {
                 out.unresolved.push(open_path());
@@ -489,6 +479,9 @@ mod types;
 /// Whether a trait of a dependency can be in scope in a file (AD-804).
 #[path = "impl_scope.rs"]
 mod scope;
+
+#[path = "impl_written.rs"]
+mod written;
 
 #[cfg(test)]
 #[path = "impl_edges_tests.rs"]

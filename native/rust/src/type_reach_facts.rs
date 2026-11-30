@@ -7,8 +7,12 @@
 use crate::type_reach_format::Formatting;
 use archkeel_facts::data::DispatchSite;
 use serde_json::Value;
+
+#[path = "type_reach_written.rs"]
+mod written;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
+pub(crate) use written::{Declaration, WrittenCall};
 
 pub(crate) struct ImplFacts {
     pub(crate) module: String,
@@ -148,6 +152,7 @@ pub struct Facts {
     pub(crate) selected: Vec<SelectedFacts>,
     /// The resolved method calls of the non-test units.
     pub(crate) calls: Vec<CallFacts>,
+    pub(crate) written: Vec<WrittenCall>,
 }
 
 fn blank<T: Default>() -> T {
@@ -191,6 +196,7 @@ impl Facts {
             impls: blank(),
             selected: blank(),
             calls: blank(),
+            written: blank(),
         }
     }
 
@@ -239,6 +245,10 @@ impl Facts {
             }
             if v.get("k")?.as_str()? == "call" {
                 self.call(&v, &names, test)?;
+                continue;
+            }
+            if v.get("k")?.as_str()? == "associated_call" {
+                self.written.push(WrittenCall::read(&v, &names, test)?);
                 continue;
             }
             self.record(&v, &names, test)?;

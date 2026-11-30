@@ -167,6 +167,8 @@ pub(crate) struct Field {
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Member {
     pub name: String,
+    /// The name token of this declaration.
+    pub position: (i64, i64),
     pub access: Access,
     pub receiver: bool,
     /// The kind of the `self` parameter, or `None` when it is typed, absent, or an attribute

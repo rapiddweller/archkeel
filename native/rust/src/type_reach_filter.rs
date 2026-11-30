@@ -6,7 +6,8 @@
 
 // Consumer: the trait-impl, destructor and receiver gaps of `impl_flow` (AD-1047).
 
-use crate::type_reach_facts::{Facts, Names, SelectedFacts};
+pub(crate) use crate::type_reach_facts::Declaration;
+use crate::type_reach_facts::{Facts, Names, SelectedFacts, WrittenCall};
 use crate::type_reach_fold::{Place, Reach};
 use crate::type_reach_model::{Cause, Mode, Verdict};
 use archkeel_facts::data::{DispatchHold, DispatchSite};
@@ -17,6 +18,16 @@ use std::collections::{BTreeMap, BTreeSet};
 
 type Retention = (usize, Cause, Option<usize>);
 type Decisions = BTreeMap<(String, String), Option<Retention>>;
+type CallSite<'a> = (&'a str, &'a str, i64, i64);
+
+/// Exact declarations shared by all configurations, indexed by the written call site.
+pub(crate) struct WrittenCalls<'a>(BTreeMap<CallSite<'a>, &'a Declaration>);
+
+impl WrittenCalls<'_> {
+    pub(crate) fn at(&self, site: CallSite<'_>) -> Option<&Declaration> {
+        self.0.get(&site).copied()
+    }
+}
 
 /// The filter of a scan: a pair is excluded only when every configuration excludes it (class hierarchy `dyn`,
 /// all impls of the target). A pair without facts for its source stays. It reads facts only, never
@@ -29,6 +40,30 @@ pub struct Filter<'f> {
 }
 
 impl<'f> Filter<'f> {
+    /// The declarations that each compiler configuration selects at the same written call site.
+    pub(crate) fn written_calls(facts: &[Facts]) -> WrittenCalls<'_> {
+        if !matrix().into_iter().all(|config| {
+            let name = config.cfg_name();
+            facts
+                .iter()
+                .any(|fact| fact.configuration.as_deref() == Some(&name))
+        }) {
+            return WrittenCalls(BTreeMap::new());
+        }
+        let mut builds = facts.iter().map(|fact| one_build(&fact.written));
+        let Some(mut found) = builds.next() else {
+            return WrittenCalls(BTreeMap::new());
+        };
+        for build in builds {
+            found.retain(|site, known| {
+                build
+                    .get(site)
+                    .is_some_and(|other| other.identity() == known.identity())
+            });
+        }
+        WrittenCalls(found)
+    }
+
     /// The reason of the scan-wide gap when the facts name no module of the scan.
     pub fn no_module() -> &'static str {
         "The compiler type-reach facts name no module of this scan: the namespace or the crate names differ. Each trait-impl, destructor and receiver gap stays (AD-1047)."
@@ -240,6 +275,32 @@ impl<'f> Filter<'f> {
             implementation,
         })
     }
+}
+
+fn one_build(calls: &[WrittenCall]) -> BTreeMap<CallSite<'_>, &Declaration> {
+    let mut sites = BTreeMap::new();
+    for call in calls {
+        let site = (
+            call.module.as_str(),
+            call.file.as_str(),
+            call.line,
+            call.column,
+        );
+        let declaration = call.declaration.as_ref();
+        sites
+            .entry(site)
+            .and_modify(|(prev, production): &mut (Option<&Declaration>, bool)| {
+                if prev.map(Declaration::identity) != declaration.map(Declaration::identity) {
+                    *prev = None;
+                }
+                *production |= !call.test;
+            })
+            .or_insert((declaration, !call.test));
+    }
+    sites
+        .into_iter()
+        .filter_map(|(site, (declaration, production))| production.then_some((site, declaration?)))
+        .collect()
 }
 
 fn formatting_detail(models: &[Reach<'_>], source: &str) -> Option<String> {
