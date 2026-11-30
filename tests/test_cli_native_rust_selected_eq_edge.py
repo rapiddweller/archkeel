@@ -500,6 +500,67 @@ def test_a_type_port_needs_the_operation_to_use_the_written_route(
         assert frame["rule_windows"]["REQUIRES"]["ids"]
 
 
+@pytest.mark.parametrize(
+    ("body", "expected"),
+    [
+        ("let holder = crate::b::holder(); Alias == holder.value", "UNKNOWN"),
+        ("Alias == crate::b::holder().value", "UNKNOWN"),
+        ("let holder = crate::b::holder(); holder.value == Alias", "UNKNOWN"),
+        ("let value: Alias = Alias; Alias == value", "PASS"),
+        ("let holder: crate::b::Holder = crate::b::holder(); Alias == holder.value", "UNKNOWN"),
+        ("let value = crate::b::make(); let compare = || Alias == value; compare()", "UNKNOWN"),
+        ("Alias.matches(crate::b::make())", "UNKNOWN"),
+    ],
+    ids=[
+        "local-field",
+        "temporary-field",
+        "left-field",
+        "written-local",
+        "written-holder-and-field",
+        "inferred-capture",
+        "method-argument",
+    ],
+)
+def test_each_operand_needs_its_own_type_route(
+    tmp_path: Path,
+    release_core: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    body: str,
+    expected: str,
+) -> None:
+    files = {
+        **FACADE_SOURCES,
+        "crates/app/src/a.rs": f"use crate::b::Y as Alias;\npub fn same() -> bool {{ {body} }}\n",
+        "crates/app/src/b.rs": FACADE_SOURCES["crates/app/src/b.rs"]
+        + "\npub struct Holder { pub value: Y }\n"
+        "pub fn holder() -> Holder { Holder { value: Y } }\n",
+        "crates/app/src/d.rs": B + "\nimpl Y { pub fn matches(&self, _other: Y) -> bool { "
+        "HITS.fetch_add(1, Ordering::SeqCst); true } }\n",
+    }
+    parts = _facade_parts(("b",))
+    parts[2]["requires"][0]["through"] = [
+        "native.app.b:Holder",
+        "native.app.b:Y",
+        "native.app.b:holder",
+        "native.app.b:make",
+    ]
+    monkeypatch.setenv("ARCHKEEL_FACTS_CACHE", str(tmp_path / "cache"))
+    root = repository(
+        tmp_path / "repo",
+        release_core,
+        files,
+        components=parts,
+        rules=(*CRATE_RULES[1:], NO_A_TO_D),
+        type_reach=True,
+    )
+    assert _cargo_run(root) == "1"
+    frame = validate(root)["frame"]
+    assert frame["rules"]["REQUIRES"][1] == expected, frame["explained"]
+    assert frame["rules"]["NO-A-TO-D"][1] == "FAIL"
+    if expected == "PASS":
+        assert frame["rule_windows"]["REQUIRES"]["ids"]
+
+
 def test_a_type_port_does_not_cover_an_impl_owned_by_another_component(
     tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

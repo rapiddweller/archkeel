@@ -115,12 +115,10 @@ impl<'hir> Bodies<'hir> {
         let nominal = adt.did();
         let at = |expr| operand_path(tcx, body, expr, nominal);
         let path = match expr.kind {
-            ExprKind::MethodCall(_, receiver, ..) => at(receiver)?,
+            ExprKind::MethodCall(_, receiver, [], _) => at(receiver)?,
             ExprKind::Binary(op, lhs, rhs) if op.node == BinOpKind::Eq => {
                 match (at(lhs), at(rhs)) {
                     (Some(left), Some(right)) if left == right => left,
-                    (Some(path), None) if local_field(rhs) => path,
-                    (None, Some(path)) if local_field(lhs) => path,
                     _ => return None,
                 }
             }
@@ -135,13 +133,6 @@ impl<'hir> Bodies<'hir> {
         ids.extend(path.iter().map(|name| st.names.text(name)));
         Some(ids)
     }
-}
-
-fn local_field(expr: &Expr<'_>) -> bool {
-    !expr.span.from_expansion()
-        && matches!(expr.kind, ExprKind::Field(base, _) if !base.span.from_expansion() && matches!(
-            base.kind, ExprKind::Path(QPath::Resolved(None, path)) if matches!(path.res, Res::Local(_))
-        ))
 }
 
 fn operand_path(
@@ -189,6 +180,14 @@ fn written_ty<'hir>(ty: &'hir Ty<'hir>) -> Option<&'hir Path<'hir>> {
 }
 
 fn nominal_path(tcx: TyCtxt<'_>, path: &Path<'_>, nominal: DefId) -> Option<Vec<String>> {
+    let definition = match path.res {
+        Res::Def(DefKind::Enum | DefKind::Struct | DefKind::Union, id) => id,
+        Res::Def(DefKind::Ctor(CtorOf::Struct, _), id) => tcx.parent(id),
+        _ => return None,
+    };
+    if definition != nominal {
+        return None;
+    }
     let mut names = Vec::new();
     for segment in path.segments {
         let ident = segment.ident;
@@ -196,15 +195,6 @@ fn nominal_path(tcx: TyCtxt<'_>, path: &Path<'_>, nominal: DefId) -> Option<Vec<
             return None;
         }
         names.push(ident.as_str().to_owned());
-        match segment.res {
-            Res::Def(DefKind::Enum | DefKind::Struct | DefKind::Union, id) if id == nominal => {
-                return Some(names);
-            }
-            Res::Def(DefKind::Ctor(CtorOf::Struct, _), id) if tcx.parent(id) == nominal => {
-                return Some(names);
-            }
-            _ => {}
-        }
     }
-    None
+    Some(names)
 }

@@ -15,10 +15,17 @@ alias. Every build must agree on the receipt. Keep the physical implementation
 edge for cycle, drift, and forbidden-dependency rules.
 
 A direct or mixed bypass still fails. A module-level list of re-exports can
-keep a doubt open, but cannot prove permission. A factory with no written
-operand type, a derive-generated comparison, and an ambiguous route stay held.
-A dot call can use the written type of its parameter or local binding.
-Implicit formatting without a written operand receipt stays held.
+keep a doubt open, but cannot prove permission. Each operand needs its own
+written route. Both sides of equality must prove the same path. A path must
+end at the nominal type or its struct constructor.
+
+A dot call without arguments can use the written type of its parameter or
+local binding. A call with arguments stays held because the receipt does not
+bind those arguments. An inferred local or capture, a temporary, a method
+result, implicit formatting, and a derive-generated comparison stay held.
+A field projection also stays held, even when the holder has a permitted type
+and its declaration names the field type. The holder route does not prove the
+route of the projected value.
 
 The compiler-backed fixture checks a permitted alias, a direct bypass, a mixed
 bypass, an unrelated re-export, and an implementation in another component.
