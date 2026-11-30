@@ -61,7 +61,7 @@ Every contract rule requires `decided_by`, `id`, `kind`, `provenance`, `rational
 | `file_size` | Limit the physical line count of each selected file. | 3.26.0 | decided | decided | decided | decided | yes | — | `source`, `max_lines` | — |
 | `forbidden_dependency` | Reject an import or an import chain across a selected boundary. | 2.1.0 | decided | decided | decided | decided | yes | `pair_dispatch`, `dynamic_import`, `edges`, `symbols`, `modules`, `every_module` | `source`, `target`, `include_type_checking` | `target_symbol`, `source_symbol_only`, `allowed_sources`, `source_match`, `target_match`, `target_kind`, `indirect` |
 | `allowed_dependency` | Record a permitted direction without a verdict. | 2.1.0 | refused | refused | refused | refused | no | — | `source`, `target` | — |
-| `forbidden_construct` | Reject selected source constructs. | 2.1.0 | decided | refused | decided | refused | yes | `pair_dispatch`, `edges`, `symbols`, `modules`, `every_module` | `source`, `constructs` | `allowed_sources`, `exact_sources`, `allowed_type_ignores`, `selector` |
+| `forbidden_construct` | Reject selected source constructs. | 2.1.0 | decided | refused | decided | decided | yes | `pair_dispatch`, `edges`, `symbols`, `modules`, `every_module`, `macro_expansion` | `source`, `constructs` | `allowed_sources`, `exact_sources`, `allowed_type_ignores`, `selector` |
 | `external_dependency_scope` | Restrict where an external dependency can be imported. | 2.1.0 | decided | decided | decided | decided | yes | `pair_dispatch`, `dynamic_import`, `edges`, `modules`, `every_module` | `dependency` | `allowed_sources`, `exact_sources` |
 | `complete_assignment` | Require one owner for each module. | 2.1.0 | decided | decided | decided | decided | yes | — | `source` | — |
 | `root_layout` | Restrict the immediate children of a root. | 2.1.0 | decided | decided | decided | decided | yes | — | `root`, `allowed_children` | — |
@@ -443,7 +443,7 @@ older behavior.
 See [boundary examples](https://github.com/rapiddweller/archkeel/blob/4.0.1/tests/test_boundary_types_facades.py) before choosing
 selectors. Aliases, inheritance, re-exports and unsupported forms require proof.
 
-`forbidden_construct` is syntactic, not a type checker. Its `source` may select a
+`forbidden_construct` checks selected source forms. On Python, `source` may select a
 module/package or an observed class, function or method by qualified name. Named
 owners require actual symbol evidence from the rule's scanned module scope; a
 missing owner or an owner outside an `inside` mount remains UNKNOWN. Owner receipts
@@ -467,6 +467,13 @@ string equality/inequality and `switch` case literals, including plain templates
 and simple parentheses. A witnessed occurrence can FAIL; an empty inventory
 remains UNKNOWN. Method forms and propagated constants remain outside this
 increment. See [supported forms and receipt compatibility](architecture/typescript-written-string-controls.md).
+
+On Rust, `source` selects a module or package. Use `rust_unsafe`, `rust_allow`,
+`rust_expect`, `rust_as_cast`, `rust_panic`, or `rust_unwrap` to check written forms.
+With `rust_type_reach`, the collector can also prove `rust_numeric_cast`,
+`rust_pointer_cast`, `rust_other_cast`, `rust_transmute`, `rust_box_dyn_any`, and
+`rust_downcast`. Those forms can FAIL with compiler evidence. Their absence stays
+UNKNOWN. Unrecorded macro expansions are windows. See [AD-2000](architecture/decisions/ad-2000-decide-written-rust-quality-constructs.md).
 
 ArchKeel's own dependency-policy component uses the existing
 `string_literal_compare` construct rule to protect closed selector modes. Native

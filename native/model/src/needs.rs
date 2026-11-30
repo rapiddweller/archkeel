@@ -27,6 +27,8 @@ pub enum Need {
     SymbolPlacement,
     /// The contract reads the exact function calls of a linked producer.
     CallOwner,
+    /// A Rust construct rule reads the expansion inventory.
+    ForbiddenConstruct,
 }
 
 impl Need {
@@ -38,7 +40,8 @@ impl Need {
             | Need::InterfaceBoundary
             | Need::UnusedPublic
             | Need::SymbolPlacement
-            | Need::CallOwner => false,
+            | Need::CallOwner
+            | Need::ForbiddenConstruct => false,
         }
     }
 }
@@ -119,5 +122,9 @@ impl Needs {
 
     pub(crate) fn call_owner(&self) -> bool {
         self.reasons.contains(&Need::CallOwner)
+    }
+
+    pub(crate) fn constructs(&self) -> bool {
+        self.reasons.contains(&Need::ForbiddenConstruct)
     }
 }

@@ -16,7 +16,8 @@ pub(super) fn recode(record: &mut Value, ids: bool, map: &mut impl FnMut(&Value)
     let Some(fields) = record.as_object_mut() else {
         return;
     };
-    let kept = |name: &String| !["k", "line", "col"].contains(&name.as_str());
+    let kept =
+        |name: &String| !["k", "line", "col", "end_line", "end_col"].contains(&name.as_str());
     let hit = |v: &Value| if ids { v.is_number() } else { v.is_string() };
     for (_, field) in fields.iter_mut().filter(|(name, _)| kept(name)) {
         match field {
@@ -63,7 +64,7 @@ pub(super) fn merge(base: &str, extras: &[&str]) -> Option<String> {
             let mut value: Value = serde_json::from_str(&record).ok()?;
             match value["k"].as_str() {
                 Some("sel") => continue,
-                Some("call" | "impl") => value["test"] = Value::Bool(true),
+                Some("call" | "impl" | "quality") => value["test"] = Value::Bool(true),
                 Some("mod" | "binary_module" | "fn")
                     if value["m"]
                         .as_str()

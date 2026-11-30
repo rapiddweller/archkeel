@@ -7,8 +7,28 @@
 use crate::ids::ModuleName;
 use crate::nested::{BindingScope, ReceiverBinding};
 use crate::vocab::{
-    ConstructForm, Operation, PlaceholderForm, Proof, SelectorRole, Signal, Status,
+    ConstructForm, Operation, PlaceholderForm, Proof, RustConstruct, SelectorRole, Signal, Status,
 };
+
+facts_data! {
+    /// A written Rust construct and its module or item.
+    pub struct RustConstructData {
+        /// The observed construct.
+        [read] construct: RustConstruct,
+        /// The module or item that owns the site.
+        [read] owner: String,
+        /// The written lint name, for a suppression.
+        [wire skip] lint: Option<String>,
+    }
+}
+
+facts_data! {
+    /// An expansion that may add constructs to a module.
+    pub struct RustExpansionData {
+        /// The module that holds the expansion.
+        [read] owner: String,
+    }
+}
 
 facts_data! {
     /// A written construct with no additional fields.

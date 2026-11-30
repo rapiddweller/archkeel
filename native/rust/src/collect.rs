@@ -31,6 +31,9 @@ use archkeel_facts::type_reach::{FactsRefusal, MEMBERS_ENV};
 use archkeel_facts::Record;
 use archkeel_snapshot::paths::{dirname, join, within};
 
+#[path = "quality.rs"]
+mod quality;
+
 /// Collect the facts of one request, with the type-reach facts that the descriptor of the environment names.
 pub(crate) fn collect(request: &RustRequest, provenance: Provenance) -> Collected {
     collect_with(request, provenance, |source, files| {
@@ -60,6 +63,12 @@ pub(crate) fn collect_with(
         .iter()
         .any(|krate| !krate.registry.packages.is_empty());
     let mut walked = walk(&mut source, &workspace, request.excludes_test_sources());
+    let (quality, used_quality) = quality::records(
+        &mut builder,
+        &walked.modules,
+        request.excludes_test_sources(),
+    );
+    builder.quality = quality;
     hold_foreign_edges(&workspace, &walked.modules, &foreign, &mut builder);
     let proven: Vec<Vec<String>> = {
         let index = index(&workspace, &walked.modules);
@@ -136,7 +145,7 @@ pub(crate) fn collect_with(
         let gap = Record::compiler_facts_refusal(&why);
         builder.gaps.insert(gap.id.as_str().to_owned(), gap);
     }
-    let used = builder.reach_used;
+    let used = builder.reach_used || used_quality;
     let mut collected = builder.finish(request, provenance, scope, selected, walked, source);
     collected.reached = reached.filter(|_| used);
     collected

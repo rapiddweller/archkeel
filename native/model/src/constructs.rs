@@ -32,6 +32,7 @@ pub(crate) struct Constructs {
     pub(crate) sites: Vec<ConstructSite>,
     /// The module and the construct of each form that can hide a site there (#1537).
     pub(crate) unseen: Vec<(String, String)>,
+    pub(crate) expansions: Vec<(String, String)>,
     pub(crate) symbols: Vec<(String, String)>,
     pub(crate) capabilities: Vec<(String, ConstructSupport)>,
     pub(crate) constructs_measured: bool,
@@ -67,6 +68,7 @@ impl Constructs {
         let mut found = Self {
             sites: Vec::new(),
             unseen: Vec::new(),
+            expansions: Vec::new(),
             symbols: Vec::new(),
             capabilities: Vec::new(),
             constructs_measured: false,
@@ -106,6 +108,12 @@ fn collect(found: &mut Constructs, section: &Section, work: &mut Work) -> Result
             found.constructs_measured = true;
             for record in records {
                 work.charge(record.evidence_ids.len().saturating_add(1))?;
+                if let ConstructFact::RustExpansion(data) = &record.data {
+                    found
+                        .expansions
+                        .push((data.owner.clone(), record.id.as_str().to_owned()));
+                    continue;
+                }
                 if let ConstructFact::UnseenForm(data) = &record.data {
                     found
                         .unseen
@@ -179,7 +187,10 @@ fn construct(record: &Record<ConstructFact>) -> Option<ConstructSite> {
     let fields = record.data.fields();
     Some(site(
         record,
-        record.kind().construct()?,
+        match &record.data {
+            ConstructFact::RustConstruct(data) => data.construct.as_str(),
+            _ => record.kind().construct()?,
+        },
         fields.owner?,
         None,
         selector,

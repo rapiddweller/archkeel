@@ -15,8 +15,8 @@ use serde_json::{json, Value};
 
 use crate::data::{
     BindingData, CallData, CallableData, ClassData, ConstructData, GapData, ImportData,
-    NumericOperandData, PlaceholderData, PlainConstructData, ReferenceData, SelectorData,
-    SignalData, SourceRoleData, UnusedBindingData, ValueData,
+    NumericOperandData, PlaceholderData, PlainConstructData, ReferenceData, RustConstructData,
+    RustExpansionData, SelectorData, SignalData, SourceRoleData, UnusedBindingData, ValueData,
 };
 use crate::fields::{Fields, Project};
 use crate::record::{FactData, Record};
@@ -220,6 +220,10 @@ section_facts! {
         /// A written form that can hide a site of the construct in its module: the survey does
         /// not record every site there, so the absence of the construct is not proven (#1537).
         UnseenForm(PlainConstructData),
+        /// A written Rust construct.
+        RustConstruct(RustConstructData),
+        /// An unrecorded Rust macro expansion.
+        RustExpansion(RustExpansionData),
     }
 }
 

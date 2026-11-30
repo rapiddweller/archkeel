@@ -6,11 +6,12 @@
 
 use archkeel_facts::envelope::validation::{InterfaceNeed, Registered};
 use archkeel_facts::envelope::{
-    Evidence, Input, LimitSupport, Profile, ProfileLimits, Provenance, Reply, Role, SectionName,
-    TypeReach, Validation,
+    ConstructSupport, Evidence, Input, LimitSupport, Profile, ProfileLimits, Provenance, Reply,
+    Role, SectionName, TypeReach, Validation,
 };
 use archkeel_facts::request::RustRequest;
-use archkeel_facts::{CallFact, GapFact, ImportFact, Record, SymbolFact};
+use archkeel_facts::vocab::RustConstruct;
+use archkeel_facts::{CallFact, ConstructFact, GapFact, ImportFact, Record, SymbolFact};
 use archkeel_wire::protocol::Version;
 use archkeel_wire::stream::{encode_stream, Head, SectionSink, Tail};
 use archkeel_wire::typed::assemble;
@@ -20,7 +21,7 @@ use crate::tree::Walked;
 use crate::type_reach::Reached;
 use archkeel_snapshot::Snapshot;
 
-const SECTIONS: [&str; 4] = ["imports", "symbols", "unknowns", "calls"];
+const SECTIONS: [&str; 5] = ["imports", "symbols", "unknowns", "calls", "constructs"];
 const FEATURES: [&str; 1] = ["rust-crate-edges"];
 /// The feature of the linked reply: each import names its item and its route (AD-604).
 const ROUTES_FEATURE: &str = "rust-item-routes-v2";
@@ -36,17 +37,36 @@ const LOCK_PREMISE: &str = "the Rust code compiles (rustc accepts it); registry 
 
 /// The validation table of the collector (AD-688; `evaluate.py:1055-1056`, `ir/profiles.py:227-252`):
 /// the sections `imports` and `unknowns` and optionally `calls` and `symbols`, the crate edges and the routes
-/// as optional features, no construct capability. An interface statement holds exactly when the
+/// as optional features. The construct section declares its syntax and type coverage.
+/// An interface statement holds exactly when the
 /// reply states the routes (AD-604). The standard library is `std`, `core` and `alloc`.
 fn validation() -> Validation {
-    use SectionName::{Calls, Imports, Symbols, Unknowns};
+    use SectionName::{Calls, Constructs, Imports, Symbols, Unknowns};
     let features = [FEATURES[0], ROUTES_FEATURE];
+    let base = Registered::of(&[Imports, Unknowns], &[])
+        .with_optional_sections(&[Calls, Symbols])
+        .with_optional_features(&features);
+    let quality = Registered::of(&[Imports, Unknowns, Constructs], &[])
+        .with_optional_sections(&[Calls, Symbols])
+        .with_optional_features(&features);
+    let quality = RustConstruct::ALL
+        .iter()
+        .copied()
+        .fold(quality, |entry, kind| {
+            entry.with_construct(kind.as_str(), &[support(kind)])
+        });
     Validation {
-        registered: vec![Registered::of(&[Imports, Unknowns], &[])
-            .with_optional_sections(&[Calls, Symbols])
-            .with_optional_features(&features)],
+        registered: vec![base, quality],
         interface: InterfaceNeed::Feature(ROUTES_FEATURE.to_owned()),
         standard_library: Profile::Rust.as_str().to_owned(),
+    }
+}
+
+fn support(kind: RustConstruct) -> ConstructSupport {
+    if kind.needs_types() {
+        ConstructSupport::Partial
+    } else {
+        ConstructSupport::Supported
     }
 }
 
@@ -55,6 +75,7 @@ fn validation() -> Validation {
 pub(crate) struct Collected {
     pub head: Head,
     pub calls: Vec<Record<CallFact>>,
+    quality: Vec<Record<ConstructFact>>,
     pub imports: Vec<Record<ImportFact>>,
     pub symbols: Vec<Record<SymbolFact>>,
     pub gaps: Vec<Record<GapFact>>,
@@ -116,6 +137,7 @@ impl Collected {
         let Self {
             head,
             calls,
+            quality,
             imports,
             symbols,
             gaps,
@@ -130,6 +152,7 @@ impl Collected {
             head,
             Records {
                 calls,
+                quality,
                 imports,
                 symbols,
                 named_sites,
@@ -147,6 +170,7 @@ impl Collected {
 
 struct Records {
     calls: Vec<Record<CallFact>>,
+    quality: Vec<Record<ConstructFact>>,
     imports: Vec<Record<ImportFact>>,
     symbols: Vec<Record<SymbolFact>>,
     named_sites: Builder,
@@ -157,6 +181,7 @@ impl Records {
     fn produce(self, writer: &mut impl SectionSink) -> std::io::Result<Tail> {
         let Self {
             calls,
+            quality,
             imports,
             symbols,
             named_sites,
@@ -169,6 +194,7 @@ impl Records {
             named_sites.stream_named_sites(emit);
         })?;
         writer.write_typed_section::<CallFact>(|emit| calls.iter().for_each(emit))?;
+        writer.write_typed_section::<ConstructFact>(|emit| quality.iter().for_each(emit))?;
         Ok(tail)
     }
 }
@@ -191,6 +217,7 @@ impl Builder {
             evidence,
             mut files,
             calls,
+            quality,
             mut imports,
             mut symbols,
             targets,
@@ -207,7 +234,11 @@ impl Builder {
             scope,
             sections: SECTIONS.to_vec(),
             features: FEATURES.to_vec(),
-            constructs: Vec::new(),
+            constructs: RustConstruct::ALL
+                .iter()
+                .copied()
+                .map(|kind| (kind.as_str(), support(kind).as_str()))
+                .collect(),
             inputs: source.inputs(|path, digest, selected| Input {
                 path: path.to_owned(),
                 digest: digest.to_owned(),
@@ -221,6 +252,7 @@ impl Builder {
         Collected {
             head,
             calls,
+            quality,
             imports,
             symbols,
             gaps,

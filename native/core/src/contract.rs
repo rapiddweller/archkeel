@@ -128,6 +128,11 @@ impl Usable {
                 .chain(placement.then_some(Need::SymbolPlacement))
                 .chain(
                     kinds
+                        .contains(&RuleKind::ForbiddenConstruct)
+                        .then_some(Need::ForbiddenConstruct),
+                )
+                .chain(
+                    kinds
                         .contains(&RuleKind::CallOwner)
                         .then_some(Need::CallOwner)
                         .or_else(|| {

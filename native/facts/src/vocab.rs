@@ -9,7 +9,7 @@
 
 pub use crate::vocab_constructs::{
     ConstructForm, ExpressionKind, Operation, PlaceholderForm, Proof, ResolutionDimension, Role,
-    SelectorRole, Signal, TransferKind,
+    RustConstruct, SelectorRole, Signal, TransferKind,
 };
 
 closed! {
@@ -170,6 +170,10 @@ closed! {
         DunderDict = "dunder_dict",
         /// A written form that can hide a site of a construct in its module (#1537).
         UnseenForm = "unseen_form",
+        /// A written Rust construct.
+        RustConstruct = "rust_construct",
+        /// An unrecorded Rust macro expansion.
+        RustExpansion = "rust_expansion",
     }
 }
 

@@ -4552,6 +4552,34 @@
             "kind",
             "data"
           ]
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "rust_construct"
+            },
+            "data": {
+              "$ref": "#/$defs/RustConstructData"
+            }
+          },
+          "required": [
+            "kind",
+            "data"
+          ]
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "rust_expansion"
+            },
+            "data": {
+              "$ref": "#/$defs/RustExpansionData"
+            }
+          },
+          "required": [
+            "kind",
+            "data"
+          ]
         }
       ]
     },
@@ -5010,6 +5038,111 @@
         }
       ],
       "description": "The two function bodies that the collector identifies as placeholders."
+    },
+    "RustConstructData": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "construct": {
+          "$ref": "#/$defs/RustConstruct",
+          "description": "The observed construct."
+        },
+        "owner": {
+          "type": "string",
+          "description": "The module or item that owns the site."
+        },
+        "lint": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The written lint name, for a suppression."
+        }
+      },
+      "required": [
+        "construct",
+        "owner"
+      ],
+      "description": "A written Rust construct and its module or item."
+    },
+    "RustConstruct": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "rust_unsafe",
+          "description": "Written `unsafe` code."
+        },
+        {
+          "type": "string",
+          "const": "rust_allow",
+          "description": "A named lint in `allow`."
+        },
+        {
+          "type": "string",
+          "const": "rust_expect",
+          "description": "A named lint in `expect`."
+        },
+        {
+          "type": "string",
+          "const": "rust_as_cast",
+          "description": "A written `as` expression."
+        },
+        {
+          "type": "string",
+          "const": "rust_numeric_cast",
+          "description": "A cast between primitive numeric types."
+        },
+        {
+          "type": "string",
+          "const": "rust_pointer_cast",
+          "description": "A cast to or from a pointer."
+        },
+        {
+          "type": "string",
+          "const": "rust_other_cast",
+          "description": "A cast that is neither numeric-to-numeric nor a pointer cast."
+        },
+        {
+          "type": "string",
+          "const": "rust_transmute",
+          "description": "A reference to the standard `transmute` function."
+        },
+        {
+          "type": "string",
+          "const": "rust_box_dyn_any",
+          "description": "A written type that resolves to `Box<dyn Any>`."
+        },
+        {
+          "type": "string",
+          "const": "rust_downcast",
+          "description": "A call of a standard `Any` downcast."
+        },
+        {
+          "type": "string",
+          "const": "rust_panic",
+          "description": "A written `panic!` macro invocation."
+        },
+        {
+          "type": "string",
+          "const": "rust_unwrap",
+          "description": "A written `unwrap` method call."
+        }
+      ],
+      "description": "The Rust observations that a construct rule can select."
+    },
+    "RustExpansionData": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "owner": {
+          "type": "string",
+          "description": "The module that holds the expansion."
+        }
+      },
+      "required": [
+        "owner"
+      ],
+      "description": "An expansion that may add constructs to a module."
     },
     "Record_SignalFact": {
       "type": "object",
@@ -6228,6 +6361,16 @@
           "type": "string",
           "const": "unseen_form",
           "description": "A written form that can hide a site of a construct in its module (#1537)."
+        },
+        {
+          "type": "string",
+          "const": "rust_construct",
+          "description": "A written Rust construct."
+        },
+        {
+          "type": "string",
+          "const": "rust_expansion",
+          "description": "An unrecorded Rust macro expansion."
         }
       ],
       "description": "The kind of a record. The section of the record decides its data type (`sections`).\n`ExceptionGap` replaces the open kind of protocol 9: there, the kind of an analyzer failure\nis the name of the exception class (`SyntaxError`). The name is a field of the record."

@@ -203,6 +203,7 @@ impl Model {
             .map(|horse| horse.gap.as_str());
         crate::gap_effects::window_ids(self, rule)
             .chain(approved)
+            .chain(crate::construct_match::expansion_windows(self, rule))
             .chain(
                 pair_ids
                     .chain(crate::scope_receipt::dynamic_imports(self, rule))

@@ -14,6 +14,7 @@ use crate::data::{
     NumericOperandData, PlaceholderData, PlainConstructData, ReferenceData, SelectorData,
     SignalData, SourceRoleData, UnusedBindingData, ValueData,
 };
+use crate::data::{RustConstructData, RustExpansionData};
 use crate::ids::{FactId, ModuleName, PackageName};
 use crate::nested::{AttributeDeclaration, BaseDeclaration, MemberInventory};
 use crate::nullable::Nullable;
@@ -194,6 +195,7 @@ macro_rules! project {
 project! {
     ConstructData { construct, owner }
     PlainConstructData { construct, owner }
+    RustExpansionData { owner }
     PlaceholderData { construct, owner }
     SelectorData { construct, owner, status, receiver_binding }
     NumericOperandData { module, owner }
@@ -220,6 +222,16 @@ project! {
         contextmanager_signature, lexical_parent_id, module, qualified_name, source_file
     }
     ValueData { lexical_parent_id, module, qualified_name, source_file }
+}
+
+impl Project for RustConstructData {
+    fn fields(&self) -> Fields<'_> {
+        Fields {
+            construct: Some(self.construct.as_str()),
+            owner: Some(&self.owner),
+            ..Fields::default()
+        }
+    }
 }
 
 #[cfg(test)]

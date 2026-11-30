@@ -101,7 +101,7 @@ impl Profile {
             symbol_sites: self.symbol_sites(),
             type_shapes: self.type_shapes(),
             live_call_facts: matches!(self, Self::Python),
-            construct_facts: matches!(self, Self::Python | Self::TypeScript),
+            construct_facts: matches!(self, Self::Python | Self::TypeScript | Self::Rust),
             namespace_uses: self.namespace_uses_recorded(),
             explicit_item_route_end: self == Self::Rust,
             pair_gap_drop: self.pair_gap_drop(),

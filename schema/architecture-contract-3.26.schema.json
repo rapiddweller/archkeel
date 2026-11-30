@@ -1026,7 +1026,19 @@
               "delattr",
               "vars",
               "dunder_dict",
-              "string_literal_compare"
+              "string_literal_compare",
+              "rust_unsafe",
+              "rust_allow",
+              "rust_expect",
+              "rust_as_cast",
+              "rust_numeric_cast",
+              "rust_pointer_cast",
+              "rust_other_cast",
+              "rust_transmute",
+              "rust_box_dyn_any",
+              "rust_downcast",
+              "rust_panic",
+              "rust_unwrap"
             ]
           }
         },

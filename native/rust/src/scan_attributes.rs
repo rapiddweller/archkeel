@@ -6,6 +6,7 @@
 //! of `key = value`. The walker of `scan.rs` owns the facts; this file only fills them.
 
 use proc_macro2::Span;
+use syn::spanned::Spanned;
 use syn::{Attribute, Meta};
 
 use super::state::{Concern, Via, Walker};
@@ -58,6 +59,7 @@ pub(super) fn expansion(walker: &mut Walker<'_>, meta: &Meta, depth: usize) {
             .first()
             .map_or(Span::call_site(), |s| s.ident.span()),
     );
+    walker.record_construct(super::quality::Form::Expansion, meta.span());
     if prelude {
         concern.proof = Some(Proof::Attribute(Usage {
             path: vec![name],

@@ -131,6 +131,9 @@ pub(crate) fn windows(
         .flatten()
         .filter(|gap| matches!(gap.data, GapFact::DynamicImportLimit(_)) && has_site(gap));
     let mut windows: BTreeMap<_, _> = coverage.clone().chain(dynamic).map(window).collect();
+    if needs.constructs() {
+        windows.extend(expansion_windows(facts));
+    }
     let mut decisions = window_approval::decisions(
         |id| windows.contains_key(id),
         needs.trojan_horses(),
@@ -165,6 +168,52 @@ pub(crate) fn windows(
         };
     }
     windows
+}
+
+fn expansion_windows(facts: &Facts) -> impl Iterator<Item = (String, Window)> + '_ {
+    let mut expansions = facts
+        .sections
+        .iter()
+        .filter_map(|section| match section {
+            Section::Constructs(records) => Some(records),
+            _ => None,
+        })
+        .flatten()
+        .filter(|record| matches!(record.data, archkeel_facts::ConstructFact::RustExpansion(_)))
+        .peekable();
+    let evidence: BTreeMap<_, _> = expansions
+        .peek()
+        .map(|_| {
+            facts
+                .evidence
+                .iter()
+                .map(|place| (&place.id, place))
+                .collect()
+        })
+        .unwrap_or_default();
+    expansions.map(move |record| {
+        let id = record.id.as_str().to_owned();
+        let site = record.evidence_ids.first().and_then(|id| evidence.get(id));
+        (
+            id.clone(),
+            Window {
+                id,
+                cause: record.title.clone(),
+                action: "Record the macro expansion to decide its constructs.",
+                evidence: record
+                    .evidence_ids
+                    .iter()
+                    .map(|id| id.as_str().to_owned())
+                    .collect(),
+                file: site.map(|place| place.file.clone()),
+                line: site.map(|place| place.line),
+                approval: None,
+                pattern_site: None,
+                no_effect: None,
+                diagnosis: Some(WindowDiagnosis::BuildEffect),
+            },
+        )
+    })
 }
 
 fn window(gap: &Record<GapFact>) -> (String, Window) {

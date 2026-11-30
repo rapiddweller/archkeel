@@ -7,9 +7,11 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use archkeel_facts::vocab::RustConstruct;
 use proc_macro2::Span;
 
 use super::extracted::Tally;
+use super::quality::{Form, Observation};
 use super::receivers::Selves;
 use crate::definitions::{
     Calls, Definition, Field, Holder, ImplBlock, MethodCall, OnSelf, ReceiverChain,
@@ -84,6 +86,7 @@ pub(crate) struct Child {
 
 #[derive(Debug, Default)]
 pub(crate) struct Scan {
+    pub(crate) quality: Vec<Observation>,
     pub has_static: bool,
     pub(crate) calls: Calls,
     pub references: Vec<Reference>,
@@ -242,6 +245,19 @@ pub(super) struct Walker<'a> {
 }
 
 impl Walker<'_> {
+    pub(super) fn record_construct(&mut self, form: Form, span: Span) {
+        self.out.quality.push(Observation {
+            form,
+            site: self.site(span),
+            end_column: to_i64(span.end().column),
+            inline: self.inline.clone(),
+        });
+    }
+
+    pub(super) fn written_construct(&mut self, kind: RustConstruct, span: Span) {
+        self.record_construct(Form::Written(kind, None), span);
+    }
+
     pub(super) fn site(&self, span: Span) -> Site {
         let (start, end) = (span.start(), span.end());
         let line = self.lines.get(start.line.saturating_sub(1)).copied();

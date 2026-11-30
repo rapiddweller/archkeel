@@ -41,6 +41,30 @@ closed_enum!(
         DunderDict,
         /// A comparison with a string literal.
         StringLiteralCompare,
+        /// Written Rust `unsafe`.
+        RustUnsafe,
+        /// A named Rust `allow` lint.
+        RustAllow,
+        /// A named Rust `expect` lint.
+        RustExpect,
+        /// A written Rust `as` expression.
+        RustAsCast,
+        /// A Rust cast between primitive numeric types.
+        RustNumericCast,
+        /// A Rust cast to or from a pointer.
+        RustPointerCast,
+        /// A Rust cast outside the numeric and pointer forms.
+        RustOtherCast,
+        /// The standard Rust `transmute`.
+        RustTransmute,
+        /// A written Rust `Box<dyn Any>` type.
+        RustBoxDynAny,
+        /// A standard Rust `Any` downcast.
+        RustDowncast,
+        /// A written Rust `panic!` invocation.
+        RustPanic,
+        /// A written Rust `unwrap` call.
+        RustUnwrap,
     }
 );
 

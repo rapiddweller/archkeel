@@ -62,7 +62,16 @@ pub(crate) fn receipt<'a>(
             .saturating_mul(modules.saturating_add(1)),
     )?;
     work.charge(modules.saturating_mul(model.components().len().saturating_add(1)))?;
-    if model.source_modules(rule.source().as_text()).is_empty()
+    let without_module = model.source_modules(rule.source().as_text()).is_empty();
+    if without_module
+        && rule
+            .constructs()
+            .iter()
+            .any(|kind| archkeel_facts::vocab::RustConstruct::parse(&word(kind)).is_some())
+    {
+        return Err(Reason::NoSubjects);
+    }
+    if without_module
         && !inventory.symbols.iter().any(|(module, name)| {
             model.selects(module)
                 && in_scope(name, module)
@@ -124,11 +133,55 @@ pub(crate) fn receipt<'a>(
         if let Some(first) = hidden.first() {
             return Err(Cause::UnseenForm(format!("{name} in {first}")).into());
         }
+        if archkeel_facts::vocab::RustConstruct::parse(&name).is_some() {
+            work.charge(
+                inventory
+                    .expansions
+                    .len()
+                    .saturating_mul(modules.saturating_add(1)),
+            )?;
+            if let Some((owner, _)) = inventory
+                .expansions
+                .iter()
+                .find(|(owner, _)| judges_unseen(model, rule, owner))
+            {
+                return Err(Cause::UnseenForm(format!("macro expansion in {owner}")).into());
+            }
+        }
     }
     if rule.selector().is_some() {
         selector_receipt(inventory, model, rule, &mut work)?;
     }
     Ok(needs_premise.then(|| rule.source().as_text()))
+}
+
+pub(crate) fn expansion_windows<'a>(
+    model: &'a Model,
+    rule: &'a archkeel_contract::Rule,
+) -> impl Iterator<Item = &'a str> {
+    let selected = match rule {
+        archkeel_contract::Rule::ForbiddenConstruct(rule)
+            if rule
+                .constructs()
+                .iter()
+                .any(|kind| archkeel_facts::vocab::RustConstruct::parse(&word(kind)).is_some()) =>
+        {
+            Some(rule)
+        }
+        _ => None,
+    };
+    model
+        .graph()
+        .constructs()
+        .expansions
+        .iter()
+        .filter_map(move |(owner, id)| {
+            selected
+                .filter(|rule| {
+                    judges_unseen(model, rule, owner) && model.graph().windows().contains_key(id)
+                })
+                .map(|_| id.as_str())
+        })
 }
 
 /// Whether the site is one that the rule names, before its type-ignore allowances apply.

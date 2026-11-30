@@ -314,6 +314,7 @@ pub(crate) fn write(u: &Unit, tcx: TyCtxt<'_>, st: &mut State) {
         json::ids(&st.cast_lost.dyns)
     ));
     lines.extend(st.formatting.iter().map(|witness| witness.line(unit)));
+    lines.extend(crate::quality::records(tcx, st));
     let strings = json::texts(st.names.list());
     let head = [
         build_line(u, &source_files(tcx, &u.root)),

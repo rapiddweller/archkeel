@@ -171,3 +171,47 @@ closed! {
         MissingCrossPackageAnnotation = "missing_cross_package_annotation",
     }
 }
+closed! {
+    /// The Rust observations that a construct rule can select.
+    pub enum RustConstruct {
+        /// Written `unsafe` code.
+        Unsafe = "rust_unsafe",
+        /// A named lint in `allow`.
+        Allow = "rust_allow",
+        /// A named lint in `expect`.
+        Expect = "rust_expect",
+        /// A written `as` expression.
+        AsCast = "rust_as_cast",
+        /// A cast between primitive numeric types.
+        NumericCast = "rust_numeric_cast",
+        /// A cast to or from a pointer.
+        PointerCast = "rust_pointer_cast",
+        /// A cast that is neither numeric-to-numeric nor a pointer cast.
+        OtherCast = "rust_other_cast",
+        /// A reference to the standard `transmute` function.
+        Transmute = "rust_transmute",
+        /// A written type that resolves to `Box<dyn Any>`.
+        BoxDynAny = "rust_box_dyn_any",
+        /// A call of a standard `Any` downcast.
+        Downcast = "rust_downcast",
+        /// A written `panic!` macro invocation.
+        Panic = "rust_panic",
+        /// A written `unwrap` method call.
+        Unwrap = "rust_unwrap",
+    }
+}
+
+impl RustConstruct {
+    /// True when the observation needs compiler types or name resolution.
+    pub fn needs_types(self) -> bool {
+        matches!(
+            self,
+            Self::NumericCast
+                | Self::PointerCast
+                | Self::OtherCast
+                | Self::Transmute
+                | Self::BoxDynAny
+                | Self::Downcast
+        )
+    }
+}

@@ -195,7 +195,7 @@ fn each_place_that_cannot_be_read_is_a_gap_with_its_line() {
     assert_eq!(lines, BTreeSet::from([2]));
     assert_eq!(
         facts.head.sections,
-        ["imports", "symbols", "unknowns", "calls"]
+        ["imports", "symbols", "unknowns", "calls", "constructs"]
     );
 }
 

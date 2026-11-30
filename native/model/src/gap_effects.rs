@@ -118,6 +118,8 @@ pub enum WindowKind {
     EveryModule,
     /// The runtime loader windows of the fixed-load check.
     RuntimeLoad,
+    /// A Rust macro expansion that the construct inventory does not record.
+    MacroExpansion,
     /// All runtime windows in the frame, including windows with approval.
     All,
 }
@@ -129,6 +131,7 @@ pub(crate) fn effect_window_kinds(kind: RuleKind) -> impl Iterator<Item = Window
         reads.code.then_some(WindowKind::Symbols),
         reads.any().then_some(WindowKind::Modules),
         reads.any().then_some(WindowKind::EveryModule),
+        (kind == RuleKind::ForbiddenConstruct).then_some(WindowKind::MacroExpansion),
     ]
     .into_iter()
     .flatten()

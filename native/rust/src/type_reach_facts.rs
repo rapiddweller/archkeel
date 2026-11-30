@@ -6,6 +6,7 @@
 
 use crate::type_reach_format::Formatting;
 use archkeel_facts::data::DispatchSite;
+use archkeel_facts::vocab::RustConstruct;
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -87,6 +88,7 @@ pub(crate) struct BinaryFiles {
 /// The facts of one configuration, with the ids of each file resolved to text and all units unioned.
 pub struct Facts {
     pub(crate) configuration: Option<String>,
+    pub(crate) quality: Vec<Quality>,
     pub(crate) formatting: Formatting,
     pub(crate) mods: BTreeMap<String, Held>,
     pub(crate) binary_files: BTreeMap<String, BinaryFiles>,
@@ -123,6 +125,28 @@ pub struct Facts {
     pub(crate) calls: Vec<CallFacts>,
 }
 
+pub(crate) struct Quality {
+    pub(crate) file: String,
+    pub(crate) span: (i64, i64, i64, i64),
+    pub(crate) kind: RustConstruct,
+    pub(crate) test: bool,
+}
+
+fn quality(value: &Value, names: &[String], test: bool) -> Option<Quality> {
+    let number = |key: &str| value.get(key)?.as_i64();
+    Some(Quality {
+        file: one(value, "file", names)?,
+        span: (
+            number("line")?,
+            number("col")?,
+            number("end_line")?,
+            number("end_col")?,
+        ),
+        kind: RustConstruct::parse(&one(value, "form", names)?)?,
+        test,
+    })
+}
+
 fn blank<T: Default>() -> T {
     T::default()
 }
@@ -143,6 +167,7 @@ impl Facts {
     /// No facts.
     pub fn empty() -> Facts {
         Facts {
+            quality: Vec::new(),
             configuration: None,
             formatting: Formatting::default(),
             mods: blank(),
@@ -206,15 +231,12 @@ impl Facts {
         for line in lines.get(2..)? {
             let v: Value = serde_json::from_str(line).ok()?;
             let test = test_unit || v.get("test").map_or(Some(false), Value::as_bool)?;
-            if v.get("k")?.as_str()? == "sel" {
-                Facts::record_selected(self, selected(&v, &names)?, test);
-                continue;
+            match v.get("k")?.as_str()? {
+                "sel" => self.record_selected(selected(&v, &names)?, test),
+                "call" => self.call(&v, &names, test)?,
+                "quality" => self.quality.push(quality(&v, &names, test)?),
+                _ => self.record(&v, &names, test)?,
             }
-            if v.get("k")?.as_str()? == "call" {
-                self.call(&v, &names, test)?;
-                continue;
-            }
-            self.record(&v, &names, test)?;
         }
         Some(())
     }

@@ -20,7 +20,7 @@ proc-macro2.workspace = true
 scip_serde = { package = "serde", version = "1.0", features = ["derive"] }
 serde_json.workspace = true
 sha2.workspace = true
-syn.workspace = true
+syn = { workspace = true, features = ["printing"] }
 
 [features]
 # Test only: the plants of `plant.rs`. The release binary is built without it.

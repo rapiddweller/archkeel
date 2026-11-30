@@ -25,6 +25,7 @@ mod items;
 mod json;
 mod names;
 mod out;
+mod quality;
 mod reach;
 mod resolved;
 mod selected;

@@ -10,7 +10,9 @@
 
 use std::collections::BTreeSet;
 
+use archkeel_facts::vocab::RustConstruct;
 use proc_macro2::Span;
+use syn::spanned::Spanned;
 use syn::visit::{self, Visit};
 use syn::{
     Attribute, Expr, ExprLit, Item, ItemExternCrate, ItemMacro, ItemMod, ItemUse, Lit, Macro, Meta,
@@ -95,6 +97,9 @@ struct Visitor<'a> {
 impl Visitor<'_> {
     /// An attribute holds paths in its name, its tokens and its strings.
     pub(super) fn attribute(&mut self, attr: &Attribute) {
+        quality::attribute(&attr.meta, 0, &mut |form, span| {
+            self.walker.record_construct(form, span);
+        });
         expansion(&mut self.walker, &attr.meta, 0);
         let path = attr.path();
         // The text of a doc comment is no code. A `doc` with an expression is read below.
@@ -186,6 +191,9 @@ impl<'ast> Visit<'ast> for Visitor<'_> {
         }
         define_item(&mut self.walker, item);
         self.walker.out.has_static |= matches!(item, Item::Static(_));
+        if let Some(span) = quality::item_unsafety(item) {
+            self.walker.written_construct(RustConstruct::Unsafe, span);
+        }
         if let Item::Impl(found) = item {
             impl_block(&mut self.walker, found);
             self.walker
@@ -261,6 +269,40 @@ impl<'ast> Visit<'ast> for Visitor<'_> {
         self.attribute(attr);
     }
 
+    fn visit_signature(&mut self, sig: &'ast syn::Signature) {
+        if let syn::Safety::Unsafe(token) = sig.safety {
+            self.walker
+                .written_construct(RustConstruct::Unsafe, token.span);
+        }
+        visit::visit_signature(self, sig);
+    }
+
+    fn visit_expr_unsafe(&mut self, node: &'ast syn::ExprUnsafe) {
+        self.walker
+            .written_construct(RustConstruct::Unsafe, node.unsafe_token.span);
+        visit::visit_expr_unsafe(self, node);
+    }
+
+    fn visit_expr_cast(&mut self, node: &'ast syn::ExprCast) {
+        self.walker
+            .written_construct(RustConstruct::AsCast, node.as_token.span);
+        let operator = self.walker.site(node.as_token.span);
+        self.walker
+            .record_construct(quality::Form::Cast(operator), node.span());
+        visit::visit_expr_cast(self, node);
+    }
+
+    fn visit_type_path(&mut self, node: &'ast syn::TypePath) {
+        if node.path.segments.last().is_some_and(|segment| matches!(
+            &segment.arguments, syn::PathArguments::AngleBracketed(args) if args.args.iter().any(|arg|
+                matches!(arg, syn::GenericArgument::Type(syn::Type::TraitObject(_)))
+            )
+        )) {
+            self.walker.record_construct(quality::Form::Type, node.span());
+        }
+        visit::visit_type_path(self, node);
+    }
+
     fn visit_path(&mut self, path: &'ast syn::Path) {
         if path.segments.len() > 1 {
             let names: Vec<String> = path.segments.iter().map(|s| plain(&s.ident)).collect();
@@ -276,6 +318,12 @@ impl<'ast> Visit<'ast> for Visitor<'_> {
     }
 
     fn visit_expr_method_call(&mut self, node: &'ast syn::ExprMethodCall) {
+        if node.method == "unwrap" {
+            self.walker
+                .written_construct(RustConstruct::Unwrap, node.method.span());
+        }
+        self.walker
+            .record_construct(quality::Form::Method, node.method.span());
         let (arity, on_self) = (Some(node.args.len()), self.walker.selves.of(&node.receiver));
         let chain = self.walker.selves.chain(&node.receiver);
         let name = plain(&node.method);
@@ -286,6 +334,8 @@ impl<'ast> Visit<'ast> for Visitor<'_> {
 
     /// `<T>::m(..)` names `T` in its qualified self; the scan does not resolve the member (#953).
     fn visit_expr_path(&mut self, node: &'ast syn::ExprPath) {
+        self.walker
+            .record_construct(quality::Form::Value, node.span());
         if let (Some(_), Some(last)) = (&node.qself, node.path.segments.last()) {
             self.walker
                 .method_call(plain(&last.ident), last.ident.span(), (true, None));
@@ -306,6 +356,17 @@ impl<'ast> Visit<'ast> for Visitor<'_> {
     }
 
     fn visit_macro(&mut self, node: &'ast Macro) {
+        self.walker
+            .record_construct(quality::Form::Expansion, node.span());
+        if let Some(last) = node
+            .path
+            .segments
+            .last()
+            .filter(|last| last.ident == "panic")
+        {
+            self.walker
+                .written_construct(RustConstruct::Panic, last.ident.span());
+        }
         macro_call(&mut self.walker, node);
         visit::visit_macro(self, node);
     }
@@ -398,6 +459,9 @@ mod calls;
 mod state;
 use state::{to_i64, Walker};
 pub(crate) use state::{Child, Concern, MacroCall, MacroDef, Reference, Scan, Via};
+
+#[path = "scan_quality.rs"]
+pub(crate) mod quality;
 
 /// The read of an attribute: its path, its tokens, its strings and the value of `key = value`.
 #[path = "scan_attributes.rs"]
