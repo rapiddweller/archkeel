@@ -7,6 +7,7 @@
 use crate::collect::tests::{APP, BASE, WORKSPACE};
 use archkeel_facts::envelope::{Dirty, Profile, Provenance};
 use archkeel_facts::request::{RustRequest, RustSettings, Scope, Snapshot};
+use archkeel_facts::type_reach::{FactsRefusal, RefusalCause};
 use archkeel_snapshot::test_tree::Tree;
 use archkeel_wire::protocol::Version;
 
@@ -78,7 +79,33 @@ fn a_reply_without_facts_carries_none() {
 
 #[test]
 fn unavailable_facts_and_facts_of_another_scan_carry_none() {
-    let failed = typed(Some(Err("cargo check failed".to_owned())));
+    let failed = typed(Some(Err(FactsRefusal::new(
+        RefusalCause::CargoCheckFailed,
+        "cargo check failed",
+    ))));
     assert_eq!(failed.facts.type_reach, None);
     assert_eq!(typed(reach("other")).facts.type_reach, None);
+}
+
+#[test]
+fn rewording_a_compiler_refusal_leaves_every_gap_id_unchanged() {
+    let denied = |text: &str| {
+        Some(Err(FactsRefusal::new(
+            RefusalCause::OperatorNotAllowed,
+            text,
+        )))
+    };
+    let first = typed(denied("the operator did not allow type reach"));
+    let second = typed(denied("the operator has not enabled compiler facts"));
+    let ids = |reply: &archkeel_facts::envelope::Reply| {
+        reply
+            .facts
+            .coverage
+            .gaps
+            .iter()
+            .map(|gap| gap.id.as_str().to_owned())
+            .collect::<std::collections::BTreeSet<_>>()
+    };
+    assert_ne!(first.facts.coverage.gaps, second.facts.coverage.gaps);
+    assert_eq!(ids(&first), ids(&second));
 }

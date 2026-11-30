@@ -27,7 +27,8 @@ use crate::test_scope::NO_PRODUCTION_SOURCE;
 use crate::toml;
 use crate::tree::{walk, Module, Walked};
 use archkeel_facts::identity::sha256_hex;
-use archkeel_facts::type_reach::MEMBERS_ENV;
+use archkeel_facts::type_reach::{FactsRefusal, MEMBERS_ENV};
+use archkeel_facts::Record;
 use archkeel_snapshot::paths::{dirname, join, within};
 
 /// Collect the facts of one request, with the type-reach facts that the descriptor of the environment names.
@@ -132,8 +133,8 @@ pub(crate) fn collect_with(
     drop(modules);
     drop(workspace);
     if let Some(why) = unavailable {
-        let reason = format!("The compiler type-reach facts are unavailable: {why}. Each trait-impl, destructor and receiver gap stays (AD-1047).");
-        builder.gap(&reason, None, "");
+        let gap = Record::compiler_facts_refusal(&why);
+        builder.gaps.insert(gap.id.as_str().to_owned(), gap);
     }
     let used = builder.reach_used;
     let mut collected = builder.finish(request, provenance, scope, selected, walked, source);
@@ -143,7 +144,10 @@ pub(crate) fn collect_with(
 
 /// AD-1047: the type-reach facts of the producer, or the cause why a scan that asked for them has none.
 /// A failed check keeps every gap and says why; it never falls back to the old reach in silence.
-fn load_facts(announced: Announced, builder: &mut Builder) -> (Option<String>, Option<Reached>) {
+fn load_facts(
+    announced: Announced,
+    builder: &mut Builder,
+) -> (Option<FactsRefusal>, Option<Reached>) {
     match announced {
         None => (None, None),
         Some(Ok((facts, reached))) => {

@@ -40,6 +40,7 @@ pub use system::{System, SystemPart};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use archkeel_facts::type_reach::{FactsRefusal, RefusalCause};
 use archkeel_store::Ingested;
 use serde_json::{json, Value};
 
@@ -349,12 +350,12 @@ fn type_reach_descriptor(
         .find(|m| m.is_file())
         .unwrap_or_else(|| root.path().join("Cargo.toml"));
     let text = match premise_missing(root.path(), &config.contract) {
-        _ if !build_allowed() => json!({"unavailable": NOT_ALLOWED}),
-        Some(why) => json!({"unavailable": why}),
+        _ if !build_allowed() => {
+            json!({"unavailable": FactsRefusal::new(RefusalCause::OperatorNotAllowed, NOT_ALLOWED)})
+        }
+        Some(why) => json!({"unavailable": FactsRefusal::new(RefusalCause::MissingPremise, why)}),
         None => match rustc_facts::FactsTools::system().produce(root.path(), &manifest, &base) {
-            Err(cause) => {
-                json!({"unavailable": archkeel_facts::type_reach::Unavailable::describe(&cause)})
-            }
+            Err(cause) => json!({"unavailable": cause.refusal()}),
             Ok(made) => descriptor_of(&made),
         },
     };
