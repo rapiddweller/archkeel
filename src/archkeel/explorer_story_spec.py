@@ -4,7 +4,7 @@
 """Validate a saved story against the checked view specification."""
 
 import re
-from typing import Any
+from typing import NotRequired, TypedDict, TypeGuard
 
 _ID = re.compile(r"[a-z0-9][a-z0-9-]{0,63}")
 _SYSTEMS = {"redis", "relational_database", "mongodb", "object_storage", "kafka", "rabbitmq"}
@@ -24,7 +24,49 @@ _KINDS = {
 }
 
 
-def _object(value: object, required: set[str], optional: set[str]) -> dict[str, Any]:
+class _ExternalClaim(TypedDict):
+    system: str
+    direction: str
+
+
+class _Step(TypedDict):
+    node: str
+    note: NotRequired[str | None]
+    title: NotRequired[str | None]
+    question: NotRequired[str | None]
+    chapter: NotRequired[str | None]
+    kind: NotRequired[str | None]
+    claim: NotRequired[bool]
+    transition: NotRequired[str]
+    external: NotRequired[list[_ExternalClaim]]
+
+
+class _Chapter(TypedDict):
+    id: str
+    title: str
+
+
+class _Story(TypedDict):
+    id: str
+    title: str
+    chapters: NotRequired[list[_Chapter]]
+
+
+class _StorySnapshot(TypedDict):
+    source_digest: str
+    contract_digest: str
+
+
+class _StorySpec(TypedDict):
+    schema_version: str
+    title: str
+    snapshot: _StorySnapshot
+    nodes: list[str]
+    story: _Story
+    steps: NotRequired[list[_Step]]
+
+
+def _object(value: object, required: set[str], optional: set[str]) -> dict[str, object]:
     if (
         not isinstance(value, dict)
         or not required <= value.keys()
@@ -40,7 +82,7 @@ def _text(value: object) -> str:
     return value
 
 
-def _steps(steps: list[Any], nodes: list[Any], ids: list[str]) -> None:
+def _steps(steps: list[object], nodes: list[str], ids: list[str]) -> None:
     for index, raw in enumerate(steps):
         step = _object(
             raw,
@@ -66,14 +108,15 @@ def _steps(steps: list[Any], nodes: list[Any], ids: list[str]) -> None:
             raise ValueError("invalid story relationship")
         if index == 0 and (step.get("kind") is not None or step.get("claim", False)):
             raise ValueError("first step has no relationship")
-        if step.get("transition", "call") not in (
+        transition = step.get("transition", "call")
+        if not isinstance(transition, str) or transition not in (
             "call",
             "return",
             "process_request",
             "process_response",
         ):
             raise ValueError("invalid story transition")
-        if index == 0 and step.get("transition", "call") != "call":
+        if index == 0 and transition != "call":
             raise ValueError("first step has no transition")
         external = step.get("external", [])
         if not isinstance(external, list):
@@ -89,7 +132,7 @@ def _steps(steps: list[Any], nodes: list[Any], ids: list[str]) -> None:
                 raise ValueError("invalid external system")
 
 
-def _metadata(spec: dict[str, Any]) -> None:
+def _metadata(spec: dict[str, object]) -> None:
     for field in ("created", "git_head", "agent"):
         if spec.get(field) is not None:
             _text(spec[field])
@@ -102,7 +145,9 @@ def _metadata(spec: dict[str, Any]) -> None:
         _text(note)
 
 
-def _validate(value: object) -> dict[str, Any]:
+def _checked_spec(value: object) -> TypeGuard[_StorySpec]:
+    if not isinstance(value, dict):
+        return False
     spec = _object(
         value,
         {"schema_version", "title", "snapshot", "nodes", "story"},
@@ -137,8 +182,7 @@ def _validate(value: object) -> dict[str, Any]:
         or len(steps) > 1000
     ):
         raise ValueError("invalid story nodes or steps")
-    for node in nodes:
-        _text(node)
+    nodes = [_text(node) for node in nodes]
     if len(set(nodes)) != len(nodes):
         raise ValueError("duplicate story node")
     _metadata(spec)
@@ -166,4 +210,10 @@ def _validate(value: object) -> dict[str, Any]:
             if stop.get(field) is not None:
                 _text(stop[field])
     _steps(steps, nodes, ids)
-    return spec
+    return True
+
+
+def _validate(value: object) -> _StorySpec:
+    if not _checked_spec(value):
+        raise ValueError("invalid story fields")
+    return value

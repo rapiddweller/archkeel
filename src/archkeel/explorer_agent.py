@@ -203,17 +203,17 @@ def _create_story(
     if not isinstance(prompt, str) or not 1 <= len(prompt.strip()) <= 2000:
         raise ValueError("Enter a question of 1 to 2000 characters")
     previous = read_story(root, snapshot, story) if story else None
-    if previous and not element:
-        prior_steps = previous.get("steps")
-        if isinstance(prior_steps, list) and prior_steps:
-            last = prior_steps[-1]
-            if isinstance(last, dict) and isinstance(last.get("node"), str):
-                element = last["node"]
+    prior_steps = previous.get("steps") if previous else None
+    if not element and isinstance(prior_steps, list) and prior_steps:
+        last = prior_steps[-1]
+        if isinstance(last, dict) and isinstance(last.get("node"), str):
+            element = last["node"]
     identity, nodes, calls = _facts(root, snapshot, element, prompt)
     if not nodes:
         raise ValueError("The snapshot has no available functions for this story")
     context = None
     if previous:
+        prior_chapters = previous.get("chapters")
         context = {
             "title": str(previous.get("title", ""))[:200],
             "chapters": [
@@ -221,7 +221,7 @@ def _create_story(
                     "id": str(chapter.get("id", ""))[:100],
                     "title": str(chapter.get("title", ""))[:200],
                 }
-                for chapter in previous.get("chapters", [])[:20]
+                for chapter in (prior_chapters[:20] if isinstance(prior_chapters, list) else [])
                 if isinstance(chapter, dict)
             ],
             "steps": [
@@ -229,7 +229,7 @@ def _create_story(
                     key: str(step.get(key) or "")[:500]
                     for key in ("node", "title", "note", "chapter")
                 }
-                for step in previous.get("steps", [])[:20]
+                for step in (prior_steps[:20] if isinstance(prior_steps, list) else [])
                 if isinstance(step, dict)
             ],
         }

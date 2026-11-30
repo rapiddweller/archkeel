@@ -6,7 +6,15 @@
 import ast
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any
+from typing import TypedDict
+
+from .explorer_story_evidence import _Location, _Relation
+
+
+class _DirectionEvidence(TypedDict, total=False):
+    direction: str
+    direction_evidence: list[_Location]
+    direction_reason: str
 
 
 def _connect(value: ast.expr) -> bool:
@@ -41,10 +49,10 @@ def _aliases(function: ast.FunctionDef | ast.AsyncFunctionDef) -> set[str]:
 
 def _sqlite_direction(
     root: Path,
-    definition: dict[str, Any],
-    calls: list[dict[str, Any]],
-    location: Callable[[object], dict[str, Any] | None],
-) -> dict[str, Any]:
+    definition: _Location,
+    calls: list[_Relation],
+    location: Callable[[object], _Location | None],
+) -> _DirectionEvidence:
     """Return only source-verified literal SQL on a direct connection in this function."""
     source = root / definition["path"]
     try:
