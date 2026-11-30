@@ -17,7 +17,7 @@ use crate::modules::Module;
 use crate::ownership::{in_scope, owner_of};
 use crate::pair_gaps::{reads, sides_match, Reads};
 use crate::reason::{Reason, Unsupported};
-use crate::receipts::{live_calls, named_calls, unused_call_allowances};
+use crate::receipts::{call_allowed, live_calls, named_calls, unused_call_allowances};
 use crate::receipts::{GapScope, ScanProof};
 use crate::roots::Roots;
 use crate::selection::{self, UnusedAllowance};
@@ -268,23 +268,19 @@ pub fn call_owner_violations<'m>(
     model: &'m Model,
     rule: &CallOwner,
 ) -> Result<Vec<&'m ExactCall>, Reason> {
-    let mut calls = named_calls(model, rule, true)?;
+    let (inventory, module_scope) = live_calls(model, rule)?;
+    let mut calls = named_calls(
+        model,
+        rule,
+        (inventory, module_scope),
+        &inventory.written_calls,
+    );
     calls.retain(|(_, module, caller, ..)| !call_allowed(rule, module, caller));
     Ok(calls)
 }
 
-fn call_allowed(rule: &CallOwner, module: &str, caller: &str) -> bool {
-    rule.allowed_sources()
-        .iter()
-        .any(|source| in_scope(caller, source.as_text()))
-        || rule
-            .exact_sources()
-            .iter()
-            .any(|source| source.as_text() == module || source.as_text() == caller)
-}
-
 fn call_owner_receipt(model: &Model, rule: &CallOwner) -> Result<(), Reason> {
-    let inventory = live_calls(model, rule)?;
+    let (inventory, _) = live_calls(model, rule)?;
     if !inventory
         .targets
         .contains(CallOwner::target(rule).as_text())

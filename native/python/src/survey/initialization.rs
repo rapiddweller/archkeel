@@ -11,14 +11,13 @@ use ruff_python_ast::{Expr, Stmt, StmtClassDef, StmtFunctionDef, StmtIf};
 use super::binders::Binders;
 use super::bound_kind::scalar_literal;
 use super::class_writes::{future_annotations, may_write, ClassWrites};
-use super::declared::DirectMethods;
 use crate::module::Module;
 
 pub(super) enum Scope<'a> {
     Written,
     Executed,
     /// Also admit direct stores to already written class members for violation evidence.
-    CallOwner(&'a str, &'a DirectMethods),
+    CallOwner(&'a HashSet<(&'a str, &'a str)>),
 }
 
 pub(super) fn closed(
@@ -135,7 +134,7 @@ impl<'a> Init<'a> {
     }
 
     fn class_patch(&self, targets: &[Expr], value: &Expr) -> bool {
-        let Scope::CallOwner(module, methods) = self.scope else {
+        let Scope::CallOwner(members) = self.scope else {
             return false;
         };
         let [Expr::Attribute(target)] = targets else {
@@ -150,7 +149,7 @@ impl<'a> Init<'a> {
                 if node.parameters.as_ref().is_none_or(|params|
                     params.iter().all(|param| param.default().is_none())));
         inert
-            && DirectMethods::patches(methods, module, name, target.attr.as_str())
+            && HashSet::contains(members, &(name, target.attr.as_str()))
             && self.imports.iter().any(|stmt| {
                 matches!(stmt, Stmt::ImportFrom(node) if node.names.iter().any(|alias|
                     alias.asname.as_ref().unwrap_or(&alias.name).as_str() == name))

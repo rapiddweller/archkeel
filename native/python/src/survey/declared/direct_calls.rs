@@ -4,7 +4,7 @@
 
 //! Calls on fresh Python objects: written member names and exact methods (AD-1027, AD-1780).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use archkeel_facts::envelope::{ConstructedCall, ConstructedMember};
 use archkeel_facts::ids::{FactId, ModuleName};
@@ -71,7 +71,7 @@ impl DirectMethods {
         });
         for ([source, provider, symbol, bound], id) in bound_imports {
             let class = format!("{provider}.{symbol}");
-            if index.methods.contains_key(&class) {
+            if HashMap::contains_key(&index.methods, &class) {
                 HashMap::entry(&mut index.imports, source.to_owned())
                     .or_insert_with(HashMap::new)
                     .insert(bound.to_owned(), (class, id.clone()));
@@ -79,7 +79,8 @@ impl DirectMethods {
         }
         if closed_initialization
             || modules.iter().zip(binders).all(|(module, binders)| {
-                let scope = Scope::CallOwner(&module.name, &index);
+                let patches = index.patches(&module.name);
+                let scope = Scope::CallOwner(&patches);
                 initialization::closed(module, binders, writes, &scope)
             })
         {
@@ -126,8 +127,8 @@ impl DirectMethods {
                     )
                 })
                 .collect();
-            if !written.is_empty() {
-                self.methods.insert(owner.qualified_name.clone(), written);
+            if !HashMap::is_empty(&written) {
+                HashMap::insert(&mut self.methods, owner.qualified_name.clone(), written);
             }
         }
     }
@@ -146,10 +147,8 @@ impl DirectMethods {
             {
                 continue;
             }
-            if let Some(member) = self
-                .methods
-                .get_mut(class)
-                .and_then(|members| members.get_mut(&method.name))
+            if let Some(member) = HashMap::get_mut(&mut self.methods, class)
+                .and_then(|members| HashMap::get_mut(members, &method.name))
             {
                 *member = ConstructedMember::Exact(record.id.clone());
             }
@@ -170,12 +169,21 @@ impl DirectMethods {
         ids
     }
 
-    pub(in crate::survey) fn patches(&self, module: &str, name: &str, member: &str) -> bool {
-        self.imports
-            .get(module)
-            .and_then(|imports| imports.get(name))
-            .and_then(|(class, _)| self.methods.get(class))
-            .is_some_and(|methods| methods.contains_key(member))
+    fn patches(&self, module: &str) -> HashSet<(&str, &str)> {
+        let mut found = HashSet::new();
+        let Some(imports) = HashMap::get(&self.imports, module) else {
+            return found;
+        };
+        for (name, (class, _)) in imports {
+            if let Some(methods) = HashMap::get(&self.methods, class) {
+                found.extend(
+                    methods
+                        .keys()
+                        .map(|member| (name.as_str(), member.as_str())),
+                );
+            }
+        }
+        found
     }
 
     pub(super) fn witness(
