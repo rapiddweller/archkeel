@@ -21,7 +21,7 @@ from typing import Any
 
 import pytest
 from core_support import runtime_statuses as statuses
-from rust_repository import CRATE_RULES, component, repository, rule, validate
+from rust_repository import CRATE_RULES, component, report, repository, rule, validate
 from rustc_dev_support import needs_rustc_dev
 
 pytestmark = [
@@ -158,6 +158,52 @@ def _cargo_run(root: Path) -> str:
     done = subprocess.run(command, capture_output=True, text=True, env=env, check=False)
     assert done.returncode == 0, done.stderr
     return done.stdout.strip()
+
+
+def test_dispatch_evidence_uses_the_earliest_reachable_impl(
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    second = """
+pub struct Second;
+
+impl std::fmt::Display for Second {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        write!(f, "second")
+    }
+}
+"""
+    files = SOURCES | _app(
+        {
+            "a.rs": A + '\npub fn also_shown() -> String { format!("{}", crate::c::second()) }\n',
+            "c.rs": C + "\npub fn second() -> crate::d::Second { crate::d::Second }\n",
+            "d.rs": D + second,
+        }
+    )
+    monkeypatch.setenv("ARCHKEEL_FACTS_CACHE", str(tmp_path / "cache"))
+    root = repository(
+        tmp_path / "repo",
+        release_core,
+        files,
+        components=_parts(("b", "c", "d")),
+        rules=CRATE_RULES[1:],
+        type_reach=True,
+    )
+    cold = report(root)["frame"]
+    assert cold == report(root)["frame"]
+    gaps = [
+        gap
+        for gap in cold["collection_gaps"]
+        if gap.get("rust_dispatch", {}).get("source") == "native.app.a"
+        and gap["rust_dispatch"]["target"] == "native.app.d"
+    ]
+    [gap] = gaps
+    # Compacted JSON can put line 11 before line 3.
+    implementation = gap["rust_dispatch"]["implementation"]
+    assert implementation == {"file": "crates/app/src/d.rs", "line": 3}, implementation
+    assert any(
+        window["cause"] == gap["reason"] and window["evidence"] == gap["evidence"]
+        for window in cold["windows"]["WINDOWS-ACCEPTED"]
+    )
 
 
 def test_the_selected_eq_runs_and_the_contract_that_forbids_it_fails(

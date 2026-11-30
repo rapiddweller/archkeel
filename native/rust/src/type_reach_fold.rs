@@ -141,6 +141,13 @@ impl<'f> Reach<'f> {
                 parts.entry(name.clone()).or_default().2.push(at);
             }
         }
+        // The first matching impl is cited in the report; compiler record order can change.
+        for (_, _, impls) in parts.values_mut() {
+            impls.sort_unstable_by_key(|&at| {
+                let site = facts.impls[at].site.as_ref();
+                (site.is_none(), site.map(|site| (&site.file, site.line)))
+            });
+        }
         let selected = facts
             .selected
             .iter()
