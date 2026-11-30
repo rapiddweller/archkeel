@@ -21,7 +21,7 @@ use crate::source::Span;
 use crate::source_input::{is_window_name, FRAME_ROOTS};
 
 impl<'a, 'p> Run<'a, 'p> {
-    /// `_script_global_stable`: nothing in the project or in a vendor publishes or writes the name.
+    /// The project has no competing publisher or declared vendor whose code can replace the name.
     fn global_stable(&self, name: &str, publishers: &[Publisher]) -> bool {
         self.stable_but_for_blockers(name, publishers) && !self.project.paths.blocks_all()
     }
@@ -37,10 +37,7 @@ impl<'a, 'p> Run<'a, 'p> {
     fn stable_in_sources(&self, name: &str, publishers: &[Publisher]) -> bool {
         let paths = &self.project.paths;
         publishers.is_empty()
-            && self.vendors.complete
-            && !self.vendors.unbounded
-            && !self.vendors.writes.contains(name)
-            && !self.vendors.packages.contains_key(name)
+            && !self.vendors.declared
             && !self.partial
             && !self.project.any_error
             && !paths.singles.contains_key(name)
@@ -159,7 +156,7 @@ impl<'a, 'p> Run<'a, 'p> {
             && !self.project.bound_anywhere.contains_key(name)
     }
 
-    /// `_script_vendor_package`: the package of the one vendor that publishes the name.
+    /// The written vendor dependency survives only if no other site can provide its name.
     fn vendor_package(&self, name: &str, publishers: &[Publisher]) -> Option<String> {
         let packages = self
             .vendors

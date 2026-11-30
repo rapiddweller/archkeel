@@ -38,6 +38,7 @@ UMD_WINDOW = "UMD branch and factory effects are not statically bounded"
     [
         pytest.param(False, "", "window.Vendor.run();", "FAIL", id="written-violation"),
         pytest.param(True, "", "window.Vendor.run();", "UNKNOWN", id="branch"),
+        pytest.param(False, "", "window.open();", "UNKNOWN", id="platform-read"),
         pytest.param(
             False, "window.effect();", "window.Vendor.run();", "UNKNOWN", id="factory-call"
         ),
@@ -91,6 +92,8 @@ def test_umd_effects_stay_open(
     frame = document["frame"]
     assert "VENDOR-SCOPE" in frame["rules"], document
     assert runtime_status(frame, "VENDOR-SCOPE") == expected
+    if caller == "window.open();":
+        assert frame["rules"]["REQUIRES"][1] == "UNKNOWN", frame["rules"]
     assert any(
         window["cause"] == UMD_WINDOW and window["file"] == BUNDLE and window["line"] == 8
         for windows in frame["windows"].values()

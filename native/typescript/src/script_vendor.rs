@@ -25,11 +25,11 @@ use crate::umd_publication::publication;
 pub(crate) struct Vendors {
     /// The packages that publish each name.
     pub packages: HashMap<String, Vec<String>>,
-    /// Every provider was read and published one name.
-    pub complete: bool,
-    /// The names that the vendors write on the global object.
+    /// A provider can run even if its source cannot be read or its publication cannot be found.
+    pub declared: bool,
+    /// Written names that can compete with a declared vendor publication.
     pub writes: HashSet<String>,
-    /// A vendor may write names that the file cannot know.
+    /// An opaque write or call prevents the scan from naming a sole vendor.
     pub unbounded: bool,
     /// The assignments whose branch selection and factory effects stay open.
     pub effects: Vec<Site>,
@@ -159,7 +159,10 @@ fn provider(
 
 /// `collect._script_vendor_publications`.
 pub(crate) fn read(snapshot: &mut Snapshot, parsers: &mut Parsers, setting: &Setting) -> Vendors {
-    let mut found = Vendors::default();
+    let mut found = Vendors {
+        declared: !setting.environment.providers.is_empty(),
+        ..Vendors::default()
+    };
     let mut packages: HashMap<String, Vec<String>> = HashMap::new();
     for declared in &setting.environment.providers {
         let Some((package, content)) = provider(snapshot, setting, declared) else {
@@ -179,7 +182,6 @@ pub(crate) fn read(snapshot: &mut Snapshot, parsers: &mut Parsers, setting: &Set
         }
     }
     found.packages = packages;
-    found.complete = true;
     found
 }
 
