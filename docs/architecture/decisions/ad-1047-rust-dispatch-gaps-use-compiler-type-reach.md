@@ -45,7 +45,8 @@ Cargo names, and each scanned file with its hash. `native/facts` holds the typed
 
 **Stages 3 and 4.** `[scan] rust_type_reach = true` (Rust only) makes the core run `FactsTools::produce` and pass a
 descriptor path to the Rust worker. `Filter` drops a trait-impl, destructor or receiver gap when no config can run an
-impl of `b` from `a`. A `dyn Tr` counts as every implementer of `Tr`. A pair without facts for `a` stays. Any
+impl of `b` from `a`. A `dyn Tr` counts as every implementer of `Tr`. A pair without facts for `a` stays unless
+the compiler proves that the artifact excludes the source ([AD-2040](ad-2040-bind-conditional-rust-sources-to-compiled-artifacts.md)). Any
 `Unavailable` cause adds one whole-scope gap with the exact reason (UNKNOWN). Contract 3.22.0 adds the premise.
 
 **CI.** The driver links `librustc_driver` and `libLLVM`, so it needs `rustc-dev` and `llvm-tools` (about 160 MB
