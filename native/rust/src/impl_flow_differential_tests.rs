@@ -4,6 +4,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use crate::impl_globs::once_gap;
 use archkeel_facts::data::ImportData;
 use archkeel_facts::ids::ModuleName;
 use archkeel_facts::{GapFact, ImportFact, Record};

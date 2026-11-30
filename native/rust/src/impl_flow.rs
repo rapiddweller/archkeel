@@ -17,7 +17,9 @@ use crate::builder::Builder;
 use crate::crates::Workspace;
 use crate::definitions::MethodCall;
 pub(super) use crate::impl_globs::Foreign;
-use crate::impl_globs::{build_ancestors, build_ingress, names_type, once_gap, visible, BitSet};
+use crate::impl_globs::{
+    build_ancestors, build_ingress, dispatch_gap, names_type, visible, BitSet,
+};
 use crate::modules::Index;
 use crate::site::Site;
 use crate::tree::Module;
@@ -34,7 +36,7 @@ pub(super) struct Pending {
     pub(super) erased: bool,
     pub(super) execution: bool,
     pub(super) no_name_route: bool,
-    /// The site of the target that a settled named candidate keeps as its execution doubt (AD-1550).
+    /// The other site of the pair, with the cited site in `site` (AD-1550).
     pub(super) home: Option<u32>,
 }
 
@@ -118,6 +120,7 @@ struct CallerEntry {
 }
 
 struct FlowContext<'a> {
+    index: &'a Index<'a>,
     edges: HashSet<(u32, u32)>,
     ancestors: Vec<Vec<u32>>,
     callers: Vec<CallerEntry>,
@@ -160,6 +163,7 @@ pub(super) fn settle(
             Some(false) => false,
             Some(true) => {
                 if let Some(home) = p.home {
+                    p.home = Some(p.site);
                     (p.site, p.execution) = (home, true);
                 }
                 true
@@ -167,6 +171,7 @@ pub(super) fn settle(
         },
     );
     let mut ctx = FlowContext {
+        index,
         edges: import_edges(builder),
         ancestors: build_ancestors(builder),
         callers,
@@ -286,14 +291,17 @@ fn emit_pending(builder: &mut Builder, pending: &Pending, ctx: &FlowContext<'_>)
     } else {
         ResolutionDimension::Imports
     };
-    once_gap(
+    dispatch_gap(
         builder,
         &ctx.edges,
         (&source, &target),
-        (&rel, site),
-        &Filter::note_incomplete(ctx.reach, (&source, &target), &reason),
-        Some(dimension),
-        pending.no_name_route,
+        (
+            (&rel, site),
+            pending.home.and_then(|id| ctx.pool.site_of(id)),
+        ),
+        &reason,
+        (dimension, pending.no_name_route),
+        (ctx.index, ctx.reach),
     );
 }
 
@@ -337,14 +345,14 @@ fn settle_caller_homes(
         } else {
             ResolutionDimension::RuntimeEffects
         };
-        once_gap(
+        dispatch_gap(
             builder,
             &ctx.edges,
             (&source, &target),
-            (&home.rel, &home.site),
-            &Filter::note_incomplete(ctx.reach, (&source, &target), &home.reason),
-            Some(dimension),
-            true,
+            ((&home.rel, &home.site), None),
+            &home.reason,
+            (dimension, true),
+            (ctx.index, ctx.reach),
         );
         added = true;
     }

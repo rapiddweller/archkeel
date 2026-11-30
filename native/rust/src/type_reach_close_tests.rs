@@ -93,7 +93,7 @@ fn an_edge_passes_the_instances_of_its_caller_only_when_its_arguments_hold_a_typ
         let reach = Reach::new(&all, &known(), |_, _, _| Err(Vec::new()));
         matches!(
             reach.decide(pair, &Mode::Cha, &mut BTreeMap::new()),
-            Verdict::Kept(Cause::Reached)
+            Verdict::Kept(Cause::Reached, Some(_))
         )
     };
     assert!(held(true));

@@ -8,10 +8,14 @@
 
 use crate::type_reach_facts::{Facts, Names, SelectedFacts};
 use crate::type_reach_fold::{Place, Reach};
-use crate::type_reach_model::{Mode, Verdict};
+use crate::type_reach_model::{Cause, Mode, Verdict};
+use archkeel_facts::data::{DispatchHold, DispatchSite};
 use std::borrow::Cow;
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
+
+type Retention = (usize, Cause, Option<usize>);
+type Decisions = BTreeMap<(String, String), Option<Retention>>;
 
 /// The filter of a scan: a pair is excluded only when every configuration excludes it (class hierarchy `dyn`,
 /// all impls of the target). A pair without facts for its source stays. It reads facts only, never
@@ -19,7 +23,7 @@ use std::collections::{BTreeMap, BTreeSet};
 pub struct Filter<'f> {
     models: Vec<Reach<'f>>,
     reaches: RefCell<Vec<BTreeMap<String, Option<Names>>>>,
-    memo: RefCell<BTreeMap<(String, String), bool>>,
+    memo: RefCell<Decisions>,
     matched: usize,
 }
 
@@ -132,18 +136,50 @@ impl<'f> Filter<'f> {
 
     /// True when no body of `a` can hold the self type of an impl of `b` that runs code.
     pub fn excluded(&self, a: &str, b: &str) -> bool {
+        !self.models.is_empty() && Filter::retention(self, (a, b)).is_none()
+    }
+
+    fn retention(&self, (a, b): (&str, &str)) -> Option<Retention> {
         let key = (a.to_string(), b.to_string());
         if let Some(known) = self.memo.borrow().get(&key) {
             return *known;
         }
         let mut caches = self.reaches.borrow_mut();
-        let each = self.models.iter().zip(caches.iter_mut());
-        let all = each
-            .map(|(m, cache)| m.decide((a, b), &Mode::Cha, cache))
-            .all(|v| matches!(v, Verdict::Excluded));
-        let excluded = all && !self.models.is_empty();
-        self.memo.borrow_mut().insert(key, excluded);
-        excluded
+        let kept = self
+            .models
+            .iter()
+            .zip(caches.iter_mut())
+            .enumerate()
+            .find_map(
+                |(config, (model, cache))| match model.decide((a, b), &Mode::Cha, cache) {
+                    Verdict::Excluded => None,
+                    Verdict::Kept(cause, imp) => Some((config, cause, imp)),
+                },
+            );
+        self.memo.borrow_mut().insert(key, kept);
+        kept
+    }
+
+    pub(crate) fn dispatch_hold(
+        &self,
+        pair: (&str, &str),
+        (caller, candidate): (Option<DispatchSite>, Option<DispatchSite>),
+    ) -> Option<DispatchHold> {
+        let (config, cause, imp) = Filter::retention(self, pair)?;
+        let model = self.models.get(config)?;
+        let implementation = imp
+            .and_then(|i| model.facts.impls.get(i))
+            .and_then(|i| i.site.clone())
+            .or(candidate);
+        Some(DispatchHold {
+            source: pair.0.to_owned(),
+            target: pair.1.to_owned(),
+            cause,
+            configuration: model.facts.configuration.clone()?,
+            detail: Reach::incompleteness(model, pair).map(str::to_owned),
+            caller,
+            implementation,
+        })
     }
 }
 

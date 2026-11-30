@@ -4,6 +4,7 @@
 
 //! The facts of one configuration, with the ids of each file resolved to text (AD-1047).
 
+use archkeel_facts::data::DispatchSite;
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -17,6 +18,7 @@ pub(crate) struct ImplFacts {
     pub(crate) assoc_dyns: Vec<String>,
     pub(crate) run: bool,
     pub(crate) test: bool,
+    pub(crate) site: Option<DispatchSite>,
 }
 
 /// A call of `PartialEq::eq` in module `from` that the compiler resolved to the `eq` of an impl in module `to`
@@ -75,6 +77,7 @@ pub(crate) type Parts = BTreeMap<String, (Vec<String>, Vec<String>, Vec<usize>)>
 
 /// The facts of one configuration, with the ids of each file resolved to text and all units unioned.
 pub struct Facts {
+    pub(crate) configuration: Option<String>,
     pub(crate) mods: BTreeMap<String, Held>,
     pub(crate) binary_files: BTreeMap<String, Names>,
     pub(crate) binary_bodies: Names,
@@ -130,6 +133,7 @@ impl Facts {
     /// No facts.
     pub fn empty() -> Facts {
         Facts {
+            configuration: None,
             mods: blank(),
             binary_files: blank(),
             binary_bodies: blank(),
@@ -316,6 +320,10 @@ impl Facts {
                 assoc_dyns: many("assoc_dyn").into_iter().collect(),
                 run: v.get("run").and_then(Value::as_bool).unwrap_or(true),
                 test: test_unit || v.get("test").and_then(Value::as_bool) == Some(true),
+                site: one("file").map(|file| DispatchSite {
+                    file,
+                    line: v.get("line").and_then(Value::as_i64),
+                }),
             }),
             "super" => {
                 let sups = self.supers.entry(one("tr")?).or_default();

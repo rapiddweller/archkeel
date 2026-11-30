@@ -31,6 +31,8 @@ pub struct CoverageGap {
     /// The gap leaves the whole scope unknown, so it holds each rule: no contract can drop it,
     /// and it states no effect (AD-564).
     pub whole: bool,
+    /// The compiler evidence for a retained Rust dispatch pair, if the collector checked it.
+    pub rust_dispatch: Option<Box<archkeel_facts::data::DispatchHold>>,
 }
 
 /// The coverage gaps of a reply, in the order of the reply.
@@ -48,6 +50,7 @@ pub(crate) fn coverage_gaps(coverage: &Coverage, classes: &[Class]) -> Vec<Cover
                 source: data.source_module.as_ref().map(|m| m.as_str().to_owned()),
                 module: data.module.as_ref().map(|m| m.as_str().to_owned()),
                 whole: *class == Class::Whole,
+                rust_dispatch: data.rust_dispatch.clone(),
             }
         })
         .collect()
