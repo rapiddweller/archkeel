@@ -631,6 +631,7 @@
         "native.archkeel_model:UmlPart",
         "native.archkeel_model:UmlTarget",
         "native.archkeel_model:UnassignedModule",
+        "native.archkeel_model:UnresolvedImport",
         "native.archkeel_model:Unsupported",
         "native.archkeel_model:Unused",
         "native.archkeel_model:UsedPremise",
@@ -895,6 +896,7 @@
         "native.archkeel_model.imports:FixedRuntimeLoad",
         "native.archkeel_model.imports:Import",
         "native.archkeel_model.imports:Resolved",
+        "native.archkeel_model.imports:UnresolvedImport",
         "native.archkeel_model.measures:Measures",
         "native.archkeel_model.measures:measure_facts",
         "native.archkeel_model.modules:Module",
@@ -1981,7 +1983,7 @@
       "requires": [
         {
           "component": "model",
-          "rationale": "Copy the Decision of each rule and of the run, and name the slice of a table that is not produced (AD-363).",
+          "rationale": "Copy rule decisions, scope blockers and referring import sites into the report (AD-363, AD-1930).",
           "through": [
             "native.archkeel_model"
           ]
@@ -2381,6 +2383,7 @@
             "native.archkeel_model:UmlGap",
             "native.archkeel_model:UmlOutcome",
             "native.archkeel_model:UmlTarget",
+            "native.archkeel_model:UnresolvedImport",
             "native.archkeel_model:Unsupported",
             "native.archkeel_model:UsedPremise",
             "native.archkeel_model:Verdict",

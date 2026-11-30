@@ -115,7 +115,7 @@ pub(crate) fn answer(input: &[u8]) -> Result<Answered, String> {
             scope_hold: None,
             entry_points: None,
         },
-        None,
+        None::<&fn() -> std::time::Duration>,
     )
 }
 

@@ -42,7 +42,7 @@ pub(super) struct Rows {
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, schemars::JsonSchema)]
 pub(super) struct RuleWindows {
     count: usize,
-    ids: Vec<String>,
+    pub(super) ids: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, schemars::JsonSchema)]

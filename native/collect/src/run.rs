@@ -25,14 +25,20 @@ const STACK_BYTES: usize = 256 << 20;
 /// The typed reply of the request bytes, validated by the store, or why there is none.
 #[cfg(test)]
 pub(crate) fn collect(profile: Profile, request: &[u8]) -> Result<Ingested, Refusal> {
-    collect_timed(profile, request, None, (false, None, None)).map(|(ingested, _, _)| ingested)
+    collect_timed(
+        profile,
+        request,
+        None::<&fn() -> Duration>,
+        (false, None, None),
+    )
+    .map(|(ingested, _, _)| ingested)
 }
 
 /// The typed reply, and the time of the collector and of the validation of its reply (#659).
 pub(crate) fn collect_timed(
     profile: Profile,
     request: &[u8],
-    clock: Option<&dyn Fn() -> Duration>,
+    clock: Option<&impl Fn() -> Duration>,
     (explorer, facts, members): (bool, Option<&std::path::Path>, Option<&str>),
 ) -> Result<(Ingested, Duration, Duration), Refusal> {
     let started = clock.map(|now| now());

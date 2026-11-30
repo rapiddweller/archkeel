@@ -128,8 +128,8 @@ def refusal(run: subprocess.CompletedProcess[str], kind: str) -> str:
     return str(result["refusal"]["message"])
 
 
-def decided(run: subprocess.CompletedProcess[str], native: Path) -> None:
-    """The run gives the frame of the core of the package: PASS for the project, exit 0."""
+def assert_clean_frame(run: subprocess.CompletedProcess[str], native: Path) -> None:
+    """Check the clean project's exact rules and the location of its core."""
     assert run.returncode == 0 and "Traceback" not in run.stderr, (run.stdout, run.stderr)
     result = json.loads(run.stdout)
     assert result["status"] == "PASS" and result["exit_code"] == 0, result
@@ -186,6 +186,20 @@ def commit(root: Path) -> None:
         subprocess.run([*git, "-c", "commit.gpgsign=false", *step], cwd=root, check=True)
 
 
+def clean_typescript_project(root: Path) -> None:
+    (root / "src").mkdir()
+    (root / "src/a.ts").write_text("export const a = 1;\n")
+    (root / "tsconfig.json").write_text('{"include": ["src"]}\n')
+    (root / "architecture-contract.json").write_text(json.dumps(CONTRACT) + "\n")
+    # AD-466: contract hygiene asks for one marked component graph in a provenance document.
+    (root / "architecture.md").write_text(GRAPH)
+    (root / "archkeel.toml").write_text(
+        '[scan]\nlanguage = "typescript"\nroots = ["src"]\nnamespace = "app"\n'
+        'contract = "architecture-contract.json"\ntsconfig = "tsconfig.json"\n'
+    )
+    commit(root)
+
+
 def commands() -> None:
     native = Path(str(files("archkeel").joinpath("_native")))
     held = sorted(item.name.replace(".exe", "") for item in native.iterdir())
@@ -199,17 +213,7 @@ def commands() -> None:
     ], held
     with TemporaryDirectory(prefix="archkeel-smoke-") as temporary:
         root = Path(temporary).resolve()
-        (root / "src").mkdir()
-        (root / "src/a.ts").write_text("export const a = 1;\n")
-        (root / "tsconfig.json").write_text('{"include": ["src"]}\n')
-        (root / "architecture-contract.json").write_text(json.dumps(CONTRACT) + "\n")
-        # AD-466: contract hygiene asks for one marked component graph in a provenance document.
-        (root / "architecture.md").write_text(GRAPH)
-        (root / "archkeel.toml").write_text(
-            '[scan]\nlanguage = "typescript"\nroots = ["src"]\nnamespace = "app"\n'
-            'contract = "architecture-contract.json"\ntsconfig = "tsconfig.json"\n'
-        )
-        commit(root)
+        clean_typescript_project(root)
         version = cli("--version")
         assert version.returncode == 0 and version.stdout.startswith("archkeel "), version
         assert cli("--help").returncode == 0
@@ -220,7 +224,7 @@ def commands() -> None:
             ), help_page
         for command in ("validate", "report"):
             for extra in ((), ("--core-only",)):
-                decided(cli(command, "--root", str(root), "--json", *extra), native)
+                assert_clean_frame(cli(command, "--root", str(root), "--json", *extra), native)
             text = cli(command, "--root", str(root), "--text")
             assert text.returncode == 0, (text.stdout, text.stderr)
             assert text.stdout.startswith(f"{command}: PASS -> exit 0"), text.stdout

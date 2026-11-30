@@ -116,6 +116,30 @@ def test_report_file_options_are_explicit_and_validate_stays_refused() -> None:
     assert code == 2 and found["refusal"]["kind"] == "invalid_input"
 
 
+def test_a_report_without_topology_names_the_core_refusal(
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = tmp_path / "empty-git"
+    root.mkdir()
+    (root / "src").mkdir()
+    subprocess.run(["git", "init", "-q", str(root)], check=True)
+    (root / "architecture-contract.json").write_text("{}")
+    (root / "archkeel.toml").write_text(
+        '[scan]\nlanguage = "python"\nnamespace = "app"\nroots = ["src"]\n'
+        'contract = "architecture-contract.json"\n'
+    )
+    monkeypatch.setattr(core_only, "locate_core", lambda: release_core)
+    _, scanned = run("validate", "--root", str(root))
+    target = tmp_path / "report.md"
+    code, refused = run(
+        "report", "--root", str(root), "--output", str(target), "--format", "markdown"
+    )
+    assert code == 2 and not target.exists()
+    reason = scanned["refusal"]["message"]
+    assert "git head" in reason
+    assert refused["refusal"]["message"] == f"{reason}; no report file was written"
+
+
 @pytest.mark.parametrize("plant", ["symlink", "directory", "missing-parent"])
 @pytest.mark.parametrize("form", ["json", "html"])
 def test_unsafe_paths_refuse_without_writes(

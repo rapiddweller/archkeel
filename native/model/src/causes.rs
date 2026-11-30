@@ -81,7 +81,7 @@ pub struct Held {
 
 /// The largest number of gaps that a reason shows.
 const HELD_SHOWN: usize = 5;
-/// The most held imports that a hold keeps; a hold over it says so (`InterfaceHold::total`).
+/// The most imports that the compact explanation can show.
 const HELD_KEPT: usize = 50_000;
 
 impl Held {
@@ -413,8 +413,7 @@ impl HeldImport {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct InterfaceHold {
     gap: InterfaceGap,
-    shown: Vec<HeldImport>,
-    total: usize,
+    imports: Vec<HeldImport>,
     classes: BTreeMap<(InterfaceGap, Option<RouteWithheld>), usize>,
     places: BTreeMap<(RouteWithheld, String), usize>,
 }
@@ -424,8 +423,7 @@ impl InterfaceHold {
     pub fn bare(gap: InterfaceGap) -> InterfaceHold {
         InterfaceHold {
             gap,
-            shown: Vec::new(),
-            total: 0,
+            imports: Vec::new(),
             classes: BTreeMap::new(),
             places: BTreeMap::new(),
         }
@@ -437,15 +435,12 @@ impl InterfaceHold {
         for held in undecided {
             let hold: &mut InterfaceHold =
                 found.get_or_insert_with(|| InterfaceHold::bare(held.gap));
-            hold.total += 1;
             let class = held.cause.as_ref().map(|(cause, _)| *cause);
             *hold.classes.entry((held.gap, class)).or_default() += 1;
             if let Some((cause, Some(at))) = &held.cause {
                 *hold.places.entry((*cause, at.clone())).or_default() += 1;
             }
-            if Vec::len(&hold.shown) < HELD_KEPT {
-                hold.shown.push(held);
-            }
+            hold.imports.push(held);
         }
         found
     }
@@ -457,12 +452,17 @@ impl InterfaceHold {
 
     /// The number of undecided imports.
     pub fn total(&self) -> usize {
-        self.total
+        self.imports.len()
     }
 
-    /// The first undecided imports.
+    /// The undecided imports in the compact explanation.
     pub fn imports(&self) -> &[HeldImport] {
-        &self.shown
+        &self.imports[..self.total().min(HELD_KEPT)]
+    }
+
+    /// Every undecided import for the audit.
+    pub fn all_imports(&self) -> &[HeldImport] {
+        &self.imports
     }
 
     /// The places that the causes name, with the number of undecided imports for each.
@@ -484,23 +484,24 @@ impl InterfaceHold {
 impl fmt::Display for InterfaceHold {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "{}", self.gap)?;
-        if self.total == 0 {
+        let total = self.total();
+        if total == 0 {
             return Ok(());
         }
-        let unit = if self.total == 1 { "import" } else { "imports" };
-        write!(f, ": {} {unit}", self.total)?;
-        let shown = Vec::len(&self.shown).min(HELD_SHOWN);
-        if self.total > shown {
+        let unit = if total == 1 { "import" } else { "imports" };
+        write!(f, ": {total} {unit}")?;
+        let shown = total.min(HELD_SHOWN);
+        if total > shown {
             write!(f, " (showing {shown})")?;
         }
         let lines: Vec<String> = self
-            .shown
+            .imports
             .iter()
             .take(shown)
             .map(HeldImport::line)
             .collect();
         write!(f, ": {}", lines.join(", "))?;
-        match self.total - shown {
+        match total - shown {
             0 => Ok(()),
             more => write!(f, " and {more} more"),
         }

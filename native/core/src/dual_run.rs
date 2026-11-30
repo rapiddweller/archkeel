@@ -131,7 +131,7 @@ pub(crate) fn answer(input: &[u8]) -> Result<Answered, String> {
             scope_hold: None,
             entry_points: None,
         },
-        None,
+        None::<&fn() -> Duration>,
     )
 }
 
@@ -220,7 +220,7 @@ pub(crate) fn run(
         impl FnOnce(Option<&Ingested>, Shared) -> Option<String>,
         impl FnOnce(String, Option<&Ingested>) -> Trust,
     >,
-    clock: Option<&dyn Fn() -> Duration>,
+    clock: Option<&impl Fn() -> Duration>,
 ) -> Result<Answered, String> {
     let evaluating = clock.map(|now| now());
     let mut engine = Engine::default();

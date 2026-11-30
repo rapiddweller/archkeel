@@ -170,14 +170,14 @@ pub(crate) fn test_features() -> &'static [&'static str] {
 /// Scan the repository of `identity` with the collector of its profile. `contract_budget` bounds
 /// the bytes of the root contract. The phase durations are zero without a clock.
 pub fn scan(identity: &Identity<'_>, contract_budget: u64) -> Result<Scanned, Refusal> {
-    scan_with_clock(identity, contract_budget, None)
+    scan_with_clock(identity, contract_budget, None::<&fn() -> Duration>)
 }
 
 /// Scan with an optional monotonic elapsed-time source from the caller. It must not decrease.
 pub fn scan_with_clock(
     identity: &Identity<'_>,
     contract_budget: u64,
-    clock: Option<&dyn Fn() -> Duration>,
+    clock: Option<&impl Fn() -> Duration>,
 ) -> Result<Scanned, Refusal> {
     scan_with_options(identity, contract_budget, clock, false)
 }
@@ -186,7 +186,7 @@ pub fn scan_with_clock(
 pub fn scan_with_options(
     identity: &Identity<'_>,
     contract_budget: u64,
-    clock: Option<&dyn Fn() -> Duration>,
+    clock: Option<&impl Fn() -> Duration>,
     explorer: bool,
 ) -> Result<Scanned, Refusal> {
     let started = clock.map(|now| now());

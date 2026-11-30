@@ -274,6 +274,11 @@ impl<'id, 'm> Scope<'id, 'm> {
         crate::scope_order::rule_causes(self.model, rule)
     }
 
+    /// The scope causes for the audit, including unresolved imports masked by a coverage gap.
+    pub fn audit_causes(&self, rule: &Rule) -> Vec<Reason> {
+        crate::scope_order::audit_causes(self.model, rule)
+    }
+
     /// The scope state of the whole run: `Ok` only when the model has no cause and no unread
     /// part. The status of a frame reads it (lead decision L-35b): a run whose scope is not
     /// complete is never PASS, also with zero rules. It reads the same sources as `complete`, in

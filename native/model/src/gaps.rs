@@ -34,6 +34,8 @@ pub struct CoverageGap {
     pub whole: bool,
     /// The compiler evidence for a retained Rust dispatch pair, if the collector checked it.
     pub rust_dispatch: Option<Box<archkeel_facts::data::DispatchHold>>,
+    /// Evidence IDs of the recorded sites, in collector order.
+    pub evidence: Vec<String>,
 }
 
 /// The coverage gaps of a reply, in the order of the reply.
@@ -52,6 +54,11 @@ pub(crate) fn coverage_gaps(coverage: &Coverage, classes: &[Class]) -> Vec<Cover
                 module: data.module.as_ref().map(|m| m.as_str().to_owned()),
                 whole: *class == Class::Whole,
                 rust_dispatch: data.rust_dispatch.clone(),
+                evidence: gap
+                    .evidence_ids
+                    .iter()
+                    .map(|id| id.as_str().to_owned())
+                    .collect(),
             }
         })
         .collect()

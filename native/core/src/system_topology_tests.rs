@@ -42,6 +42,20 @@ fn a_joined_list_within_the_budget_is_not_cut() {
     assert_eq!(joined["holds"]["gaps_truncated"], false);
 }
 
+#[test]
+fn a_system_audit_keeps_the_pages_of_each_part() {
+    let mut first = frame(&[]);
+    let mut second = frame(&[]);
+    first.get_mut("explain").unwrap()["audit"] = json!({"total": 1, "pages": [[{"rule": "A"}]]});
+    second.get_mut("explain").unwrap()["audit"] =
+        json!({"total": 2, "pages": [[{"rule": "B"}, {"rule": "C"}]]});
+    let joined = explain(&[first, second]).unwrap();
+    assert_eq!(
+        joined["audit"],
+        json!({"total": 3, "pages": [[{"rule": "A"}], [{"rule": "B"}, {"rule": "C"}]]})
+    );
+}
+
 fn part(id: &str) -> SystemPart {
     SystemPart {
         id: id.to_owned(),

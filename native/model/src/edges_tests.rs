@@ -175,7 +175,8 @@ fn an_unresolved_import_leaves_the_imports_and_counts_unless_a_gap_names_its_sit
     let total = import_records(&mut reply).map_or(0, |records| records.len());
     let found = split(&reply.facts, reply.facts.profile.target_marks(), |_| false);
     let (imports, unknown) = (found.imports, found.unknown);
-    assert_eq!(unknown, 1);
+    assert_eq!(unknown.len(), 1);
+    assert_eq!(unknown[0].id, id);
     assert_eq!(imports.len() + 1, total);
     assert!(imports.iter().all(|import| import.id() != id));
     // A gap of the imports at the same module and evidence names the site.
@@ -184,14 +185,18 @@ fn an_unresolved_import_leaves_the_imports_and_counts_unless_a_gap_names_its_sit
     record.evidence_ids = evidence;
     reply.facts.coverage.gaps.push(record.clone());
     assert_eq!(
-        split(&reply.facts, reply.facts.profile.target_marks(), |_| false).unknown,
+        split(&reply.facts, reply.facts.profile.target_marks(), |_| false)
+            .unknown
+            .len(),
         0
     );
     // A gap at the same module with other evidence names another site.
     record.evidence_ids = vec![EvidenceId::new("EVD-other")];
     reply.facts.coverage.gaps = vec![record];
     assert_eq!(
-        split(&reply.facts, reply.facts.profile.target_marks(), |_| false).unknown,
+        split(&reply.facts, reply.facts.profile.target_marks(), |_| false)
+            .unknown
+            .len(),
         1
     );
 }
@@ -216,7 +221,7 @@ fn a_macro_body_is_no_import_and_no_unknown() {
         )
     });
     let found = split(&reply.facts, reply.facts.profile.target_marks(), |_| false);
-    assert_eq!((found.imports.len() + 1, found.unknown), (total, 0));
+    assert_eq!((found.imports.len() + 1, found.unknown.len()), (total, 0));
     // The macro body stays as a row of its own, for the fan counts of the modules.
     let bodies: Vec<(String, String)> = found
         .macro_bodies
@@ -295,7 +300,9 @@ fn an_unresolved_macro_body_counts_as_an_unknown_import() {
         record.data = ImportFact::MacroBody(record.data.data().clone());
     }
     assert_eq!(
-        split(&reply.facts, reply.facts.profile.target_marks(), |_| false).unknown,
+        split(&reply.facts, reply.facts.profile.target_marks(), |_| false)
+            .unknown
+            .len(),
         1
     );
 }
@@ -323,14 +330,18 @@ fn the_evidence_of_an_import_is_sorted_and_the_gap_site_keeps_the_reply_order() 
     record.evidence_ids = vec![EvidenceId::new("EVD-a"), EvidenceId::new("EVD-b")];
     reply.facts.coverage.gaps = vec![record.clone()];
     assert_eq!(
-        split(&reply.facts, reply.facts.profile.target_marks(), |_| false).unknown,
+        split(&reply.facts, reply.facts.profile.target_marks(), |_| false)
+            .unknown
+            .len(),
         1,
         "{id}"
     );
     record.evidence_ids = unsorted;
     reply.facts.coverage.gaps = vec![record];
     assert_eq!(
-        split(&reply.facts, reply.facts.profile.target_marks(), |_| false).unknown,
+        split(&reply.facts, reply.facts.profile.target_marks(), |_| false)
+            .unknown
+            .len(),
         0
     );
 }

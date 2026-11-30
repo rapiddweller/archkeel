@@ -105,6 +105,23 @@ def test_a_class_without_a_declared_attribute_stays_unknown(
     assert hold["uml"]["classes"] == [{"class": absent["class"], "count": 1}]
 
 
+def test_audit_expands_all_absent_uml_symbols(release_core: Path, tmp_path: Path) -> None:
+    names = [f"A.x{i}" for i in range(7)]
+    wants = [C, *(Want("attribute", name) for name in names)]
+    root = project(tmp_path / "p", pl("class A:\n    pass\n", wants, "DIFF"))
+    done = command(release_core, root, "--json")
+    frame = json.loads(done.stdout)["frame"]
+    assert frame["rules"][ROW] == ["uml_target", "UNKNOWN"]
+    assert "and 2 more" in frame["explained"][ROW]
+    audit = frame["explain"]["audit"]
+    rows = [row for page in audit["pages"] for row in page]
+    assert len(rows) == audit["total"]
+    symbols = [row["uml"] for row in rows if row["rule"] == ROW]
+    assert len(symbols) == len(names)
+    assert all(s["kind"] == "absent_symbol" and s["module"] for s in symbols)
+    assert [s["symbol"].rsplit(".", 2)[-2:] for s in symbols] == [name.split(".") for name in names]
+
+
 @pytest.mark.parametrize("name", sorted(PLANTS))
 def test_the_core_row_is_sound_and_never_weaker_than_the_release_without_cause(name: str) -> None:
     four, core, _ = ROWS[name]
