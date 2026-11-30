@@ -84,11 +84,11 @@
 //! ```
 //!
 //! R11. Frame bytes with a hand-made status: only `Ruling::frame` makes an `EngineFrame`, and
-//! a part with a key of the ruling is refused when it runs (E0603).
+//! a part with a key of the ruling is refused when it runs (E0451).
 //!
-//! ```compile_fail,E0603
-//! fn frame() -> archkeel_report::engine_frame::EngineFrame {
-//!     archkeel_report::engine_frame::EngineFrame { bytes: br#"{"status": "PASS"}"#.to_vec() }
+//! ```compile_fail,E0451
+//! fn frame() -> archkeel_report::EngineFrame {
+//!     archkeel_report::EngineFrame { bytes: br#"{"status": "PASS"}"#.to_vec() }
 //! }
 //! ```
 
@@ -118,9 +118,9 @@ mod why;
 
 #[cfg(test)]
 pub(crate) use build_error::BuildError;
-pub use engine_frame::page;
 #[cfg(test)]
 pub(crate) use engine_frame::FrameError;
+pub use engine_frame::{page, EngineFrame};
 #[cfg(test)]
 pub(crate) use head::RuleVerdict;
 pub use head::Status;
