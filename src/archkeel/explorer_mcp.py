@@ -5,15 +5,18 @@
 
 import argparse
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING
 
 from .cli.core_catalog import rule_catalog
 from .explorer_queries import Row, query
 from .explorer_store import open_snapshot
 from .explorer_stories import list_stories, read_story, save_story
 
+if TYPE_CHECKING:
+    from fastmcp import FastMCP
 
-def _query_tools(server: Any, path: Path, root: Path) -> None:
+
+def _query_tools(server: "FastMCP", path: Path, root: Path) -> None:
     def overview(parent: str = "system", cursor: str = "", limit: int = 50) -> Row:
         """Show system parts, verdict and coverage for the pinned scan."""
         return query(path, root, "overview", {"parent": parent, "cursor": cursor, "limit": limit})
@@ -89,7 +92,7 @@ def _query_tools(server: Any, path: Path, root: Path) -> None:
         server.tool(operation)
 
 
-def _verdict_tools(server: Any, path: Path, root: Path) -> None:
+def _verdict_tools(server: "FastMCP", path: Path, root: Path) -> None:
     def verdict() -> Row:
         """Show the contract verdict, its exit code, its counts and whether the files changed."""
         return query(path, root, "verdict", {})
@@ -116,7 +119,7 @@ def _verdict_tools(server: Any, path: Path, root: Path) -> None:
     server.tool(rule_catalog)
 
 
-def _resolution_tools(server: Any, path: Path, root: Path) -> None:
+def _resolution_tools(server: "FastMCP", path: Path, root: Path) -> None:
     def call_resolution(
         element: str = "",
         status: str = "",
@@ -143,7 +146,7 @@ def _resolution_tools(server: Any, path: Path, root: Path) -> None:
     server.tool(call_resolution)
 
 
-def _story_tools(server: Any, path: Path, root: Path) -> None:
+def _story_tools(server: "FastMCP", path: Path, root: Path) -> None:
     def stories() -> list[Row]:
         """List saved stories checked against this snapshot."""
         return list_stories(root, path)
