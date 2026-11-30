@@ -27,7 +27,7 @@ pub(crate) struct References<'t> {
 impl<'t> References<'t> {
     pub(crate) fn new(tree: &Tree<'_, 't>, targets: &[(Node<'t>, Node<'t>)]) -> Self {
         let mut found = Self::default();
-        for (at, node) in tree.nodes.iter().copied().enumerate() {
+        for (at, node) in tree.nodes().iter().copied().enumerate() {
             if matches!(tree.k(node), K::Identifier | K::ShorthandPropertyIdentifier) {
                 found.name(tree, at, node);
             }

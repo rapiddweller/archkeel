@@ -7,8 +7,6 @@
 //! `_script_namespaces` put into `Syntax`. They read the tree of the file after the walk, because
 //! they need the bindings of every scope.
 
-use std::rc::Rc;
-
 use tree_sitter::Node;
 
 use crate::layout::Layout;
@@ -27,15 +25,15 @@ use crate::walk::Syntax;
 pub(crate) fn read<'t>(
     cx: Cx,
     root: Node<'t>,
-    layout: Layout<'t>,
+    mut layout: Layout<'t>,
     syntax: &Syntax,
     templates: &Templates,
 ) -> (Script, Vec<Span>) {
-    let mut tree = Tree::from_layout(cx, root, layout);
-    let nodes = Rc::clone(&tree.nodes);
+    let mut tree = Tree::from_layout(cx, root, &mut layout);
+    let nodes = Tree::nodes(&tree);
     Tree::bind_names(
         &mut tree,
-        &nodes,
+        nodes,
         &syntax.import_bindings,
         syntax.module_file(),
     );
@@ -81,10 +79,7 @@ pub(crate) fn read<'t>(
     };
     let mut ambiguous = Vec::new();
     if syntax.script_mode() {
-        let listed = nodes
-            .iter()
-            .filter(|node| tree.ambiguous.contains(&node.id()));
-        ambiguous = listed.map(|node| tree.span(*node)).collect();
+        ambiguous = Tree::ambiguous_spans(&tree);
         script.globals = globals;
         script.aliases = producer.aliases();
         script.destructures = crate::script_factory::destructures(&tree);

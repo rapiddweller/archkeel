@@ -166,7 +166,7 @@ impl<'a, 't> Tree<'a, 't> {
     /// `_script_callable_bindings`: the names that bind a function or a class, with their scope.
     pub(crate) fn callable_bindings(&self) -> HashSet<(usize, String)> {
         let mut result = HashSet::new();
-        for node in self.nodes.iter().copied() {
+        for node in self.nodes().iter().copied() {
             if let Some((scope, name)) = self.callable_binding(node) {
                 result.insert((scope.id(), name));
             }

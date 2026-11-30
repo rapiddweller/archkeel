@@ -21,6 +21,7 @@ use crate::kinds::F;
 use crate::script_names::bound_scope;
 use crate::script_numeric::listed;
 use crate::script_syntax::Producer;
+use crate::script_tree::Tree;
 use crate::script_window::{cooked, string_text};
 
 /// The value globals of the ECMAScript library that give no host object. A name that is not on
@@ -47,7 +48,7 @@ pub(crate) fn needs_host(producer: &Producer) -> bool {
 
 /// The places of the free names whose use is only read (AD-576).
 pub(crate) fn contained_reads(producer: &Producer) -> Vec<(i64, i64)> {
-    let nodes = producer.tree.nodes.iter();
+    let nodes = Tree::nodes(producer.tree).iter();
     nodes
         .flat_map(|node| producer.contained_read(*node))
         .collect()
@@ -55,9 +56,9 @@ pub(crate) fn contained_reads(producer: &Producer) -> Vec<(i64, i64)> {
 
 impl<'x, 'a, 't> Producer<'x, 'a, 't> {
     fn needs_host_here(&self) -> bool {
-        let tree = self.tree;
-        let commonjs = tree.nodes.iter().any(|node| commonjs(*node));
-        !self.module_syntax || commonjs || tree.nodes.iter().any(|node| self.names_host(*node))
+        let nodes = Tree::nodes(self.tree);
+        let commonjs = nodes.iter().any(|node| commonjs(*node));
+        !self.module_syntax || commonjs || nodes.iter().any(|node| self.names_host(*node))
     }
 
     /// The places that a site of a contained use starts at: the free name, and each member after

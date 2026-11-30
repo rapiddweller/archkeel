@@ -26,7 +26,7 @@ pub(crate) type NumericNames = RefCell<HashMap<(usize, String), bool>>;
 /// What the producers read, built once for a file.
 pub(crate) struct Producer<'x, 'a, 't> {
     pub tree: &'x Tree<'a, 't>,
-    pub wrappers: HashMap<usize, Wrapper<'t>>,
+    pub wrappers: HashMap<usize, Wrapper>,
     pub callables: HashSet<(usize, String)>,
     /// Each node with each of the targets that it assigns, in document order.
     pub targets: Vec<(Node<'t>, Node<'t>)>,
@@ -62,13 +62,13 @@ impl<'x, 'a, 't> Producer<'x, 'a, 't> {
         module_syntax: bool,
         templates: &'x Templates,
     ) -> Self {
-        let wrappers: HashMap<usize, Wrapper<'t>> = tree
-            .nodes
+        let wrappers: HashMap<usize, Wrapper> = tree
+            .nodes()
             .iter()
             .filter_map(|node| tree.wrapper(*node).map(|info| (node.id(), info)))
             .collect();
         let targets: Vec<(Node<'t>, Node<'t>)> = tree
-            .nodes
+            .nodes()
             .iter()
             .flat_map(|node| tree.script_targets(*node).into_iter().map(|t| (*node, t)))
             .collect();
@@ -100,7 +100,11 @@ impl<'x, 'a, 't> Producer<'x, 'a, 't> {
 
     /// What `make` finds at each node of the file, in document order.
     pub(crate) fn collect_nodes<T>(&self, make: impl Fn(Node<'t>) -> Option<T>) -> Vec<T> {
-        self.tree.nodes.iter().copied().filter_map(make).collect()
+        Tree::nodes(self.tree)
+            .iter()
+            .copied()
+            .filter_map(make)
+            .collect()
     }
 
     /// The nearest wrapper function above `node`.
@@ -108,7 +112,7 @@ impl<'x, 'a, 't> Producer<'x, 'a, 't> {
         let at = self.tree.at(node);
         let above = self.wrapper_above.get(at).copied()?;
         (above != NONE)
-            .then(|| self.tree.nodes.get(above as usize).copied())
+            .then(|| Tree::node_at(self.tree, above as usize))
             .flatten()
     }
 
@@ -154,10 +158,10 @@ impl<'x, 'a, 't> Producer<'x, 'a, 't> {
 /// The return statements of each wrapper, by the id of the wrapper function.
 fn wrapper_returns<'t>(
     tree: &Tree<'_, 't>,
-    wrappers: &HashMap<usize, Wrapper<'t>>,
+    wrappers: &HashMap<usize, Wrapper>,
 ) -> HashMap<usize, Vec<Node<'t>>> {
     let mut returns: HashMap<usize, Vec<Node<'t>>> = HashMap::new();
-    for node in tree.nodes.iter().copied() {
+    for node in tree.nodes().iter().copied() {
         if tree.k(node) != K::ReturnStatement {
             continue;
         }

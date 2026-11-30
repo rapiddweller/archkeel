@@ -53,7 +53,7 @@ impl<'x, 'a, 't> Producer<'x, 'a, 't> {
             }
         }
         let calls = tree
-            .nodes
+            .nodes()
             .iter()
             .copied()
             .filter(|node| Node::kind(node) == "call_expression");

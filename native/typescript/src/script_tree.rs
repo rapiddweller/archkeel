@@ -9,7 +9,6 @@
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::hash::BuildHasherDefault;
-use std::rc::Rc;
 
 use tree_sitter::Node;
 
@@ -31,10 +30,10 @@ pub(crate) struct ScopeEntry {
     pub(crate) up: u32,
 }
 
-/// An immediately called function of a script: its call and the names that it gives the roots.
+/// An immediately called function of a script: its call ID and the names that it gives the roots.
 #[derive(Clone)]
-pub(crate) struct Wrapper<'t> {
-    pub call: Node<'t>,
+pub(crate) struct Wrapper {
+    pub call_id: usize,
     pub aliases: Vec<String>,
     /// The same names as a set, for the question "is this name an alias".
     pub names: HashSet<String>,
@@ -44,48 +43,72 @@ pub(crate) struct Tree<'a, 't> {
     pub cx: Cx<'a>,
     pub root: Node<'t>,
     /// The named nodes in document order (`_walk`).
-    pub nodes: Rc<Vec<Node<'t>>>,
+    nodes: &'a [Node<'t>],
     /// The position of a node in `nodes`, by its id, and the end of its subtree.
-    pub(crate) position: IdMap<usize>,
-    pub(crate) subtree_end: Vec<u32>,
+    pub(crate) position: &'a IdMap<usize>,
+    pub(crate) subtree_end: &'a [u32],
     /// The parent of each node of `nodes`. `Node::parent` of the parser climbs from the root and
     /// costs the depth times the width, so the climb of a question reads this table.
-    pub(crate) parents: Vec<u32>,
+    pub(crate) parents: &'a [u32],
     pub bindings: IdMap<Names>,
     pub ambiguous: HashSet<usize, BuildHasherDefault<IdHasher>>,
     /// Per position: the flags `IN_ERROR`, `IN_TYPE` and `IN_FUNCTION` of the node.
-    pub(crate) flags: Vec<u8>,
+    pub(crate) flags: &'a mut [u8],
     /// The answers of the climbs over the scopes, by name and by the node where the climb starts.
-    pub(crate) memo: RefCell<Memo<'t>>,
+    pub(crate) memo: RefCell<Memo>,
     /// The scopes that bind each name, in document order (`index_scopes`).
     pub(crate) names_index: HashMap<String, Vec<ScopeEntry>>,
 }
 
 /// What `Tree` answers once and keeps: the wrapper of a node and the call chains.
 #[derive(Default)]
-pub(crate) struct Memo<'t> {
+pub(crate) struct Memo {
     /// `wrapper` of each node that was asked for: the call of a wrapper has the arguments read once.
-    pub(crate) wrappers: IdMap<Option<Wrapper<'t>>>,
+    pub(crate) wrappers: IdMap<Option<Wrapper>>,
     /// `leads_to_call` by position: 0 not known, 1 no, 2 yes.
     pub(crate) calls: Vec<u8>,
 }
 
 impl<'a, 't> Tree<'a, 't> {
     /// The tree of a file from the layout that the walk recorded.
-    pub(crate) fn from_layout(cx: Cx<'a>, root: Node<'t>, layout: Layout<'t>) -> Self {
+    pub(crate) fn from_layout(cx: Cx<'a>, root: Node<'t>, layout: &'a mut Layout<'t>) -> Self {
         Self {
             cx,
             root,
-            nodes: Rc::new(layout.nodes),
-            position: layout.position,
-            subtree_end: layout.ends,
-            parents: layout.parents,
+            nodes: &layout.nodes,
+            position: &layout.position,
+            subtree_end: &layout.ends,
+            parents: &layout.parents,
             bindings: IdMap::default(),
             ambiguous: HashSet::default(),
-            flags: layout.flags,
+            flags: &mut layout.flags,
             memo: RefCell::new(Memo::default()),
             names_index: HashMap::new(),
         }
+    }
+
+    /// Read the recorded nodes in document order.
+    pub(crate) fn nodes(&self) -> &'a [Node<'t>] {
+        self.nodes
+    }
+
+    /// The node at a recorded position.
+    pub(crate) fn node_at(&self, at: usize) -> Option<Node<'t>> {
+        self.nodes.get(at).copied()
+    }
+
+    /// The recorded node with this ID.
+    pub(crate) fn node_by_id(&self, id: usize) -> Option<Node<'t>> {
+        self.node_at(*self.position.get(&id)?)
+    }
+
+    /// The spans of scopes with unknown bindings, in document order.
+    pub(crate) fn ambiguous_spans(&self) -> Vec<Span> {
+        self.nodes()
+            .iter()
+            .filter(|node| self.ambiguous.contains(&node.id()))
+            .map(|node| self.span(*node))
+            .collect()
     }
 
     pub(crate) fn k(&self, node: Node) -> K {
@@ -153,7 +176,7 @@ impl<'a, 't> Tree<'a, 't> {
             .get(at)
             .copied()
             .filter(|above| *above != NONE)?;
-        self.nodes.get(above as usize).copied()
+        self.node_at(above as usize)
     }
 
     /// `_ancestors`.

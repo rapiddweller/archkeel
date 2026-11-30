@@ -14,11 +14,11 @@ impl<'a, 't> Tree<'a, 't> {
     /// For each position, the position of the nearest node above it that `pick` accepts, or `NONE`. A parent comes before its
     /// children in the document order, so the answer of a node is read from its parent.
     pub(crate) fn nearest_above(&self, pick: impl Fn(Node<'t>) -> bool) -> Vec<u32> {
-        let mut found: Vec<u32> = Vec::with_capacity(self.nodes.len());
-        for above in &self.parents {
-            let parent = self.nodes.get(*above as usize).filter(|_| *above != NONE);
+        let mut found: Vec<u32> = Vec::with_capacity(self.nodes().len());
+        for above in self.parents {
+            let parent = self.node_at(*above as usize).filter(|_| *above != NONE);
             let answer = match parent {
-                Some(parent) if pick(*parent) => *above,
+                Some(parent) if pick(parent) => *above,
                 Some(_) => found.get(*above as usize).copied().unwrap_or(NONE),
                 None => NONE,
             };
@@ -32,8 +32,8 @@ impl<'a, 't> Tree<'a, 't> {
     /// answers of a chain of n subscripts cost n and not n squared.
     pub(crate) fn leads_to_call(&self, node: Node<'t>) -> bool {
         let mut memo = self.memo.borrow_mut();
-        if memo.calls.len() != self.nodes.len() {
-            memo.calls = vec![0; self.nodes.len()];
+        if memo.calls.len() != self.nodes().len() {
+            memo.calls = vec![0; self.nodes().len()];
         }
         let mut chain: Vec<usize> = Vec::new();
         let mut current = node;
