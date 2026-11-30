@@ -221,6 +221,22 @@ fn a_build_with_a_test_feature_and_a_panic_of_the_collector_are_refusals() {
 }
 
 #[test]
+#[expect(clippy::panic, reason = "the test checks an unexpected panic payload")]
+fn an_unexpected_panic_payload_is_dropped() {
+    struct Payload(std::sync::Arc<std::sync::atomic::AtomicBool>);
+    impl Drop for Payload {
+        fn drop(&mut self) {
+            self.0.store(true, std::sync::atomic::Ordering::SeqCst);
+        }
+    }
+    let dropped = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let payload = Payload(dropped.clone());
+    let result: Result<(), _> = run::isolated(move || std::panic::panic_any(payload));
+    assert!(result.is_err());
+    assert!(dropped.load(std::sync::atomic::Ordering::SeqCst));
+}
+
+#[test]
 fn each_refusal_kind_keeps_its_message() {
     let mut refusal = refused("parse work", "parse_work_limit: src/main.rs");
     assert_eq!(
