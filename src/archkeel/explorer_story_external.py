@@ -3,27 +3,37 @@
 # SPDX-License-Identifier: MIT
 """Expose source-backed external calls without claiming runtime binding."""
 
-import json
 import sqlite3
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any
+from typing import NotRequired
 
-from .explorer_story_sql import _sqlite_direction
+from .explorer_story_evidence import _Location, _relation
+from .explorer_story_spec import _ExternalClaim
+from .explorer_story_sql import _DirectionEvidence, _sqlite_direction
+
+
+class _ExternalRow(_DirectionEvidence):
+    system: str
+    label: str
+    status: str
+    evidence: list[_Location]
+    reason: str
+    binding: NotRequired[str]
 
 
 def _imports(
     db: sqlite3.Connection,
     module: str,
     systems: dict[str, tuple[str, str]],
-    location: Callable[[object], dict[str, Any] | None],
+    location: Callable[[object], _Location | None],
 ) -> set[str]:
     imported: set[str] = set()
     for record in db.execute(
         "SELECT body FROM relation WHERE kind='import' AND source=? ORDER BY id LIMIT 200",
         (module,),
     ):
-        data = json.loads(record[0])
+        data = _relation(record[0])
         target = data.get("target_name", data.get("target"))
         if data.get("resolution") != "external" or not isinstance(target, str):
             continue
@@ -57,13 +67,14 @@ def _external(
     root: Path,
     module: str | None,
     function: str | None,
-    claimed: list[dict[str, str]],
-    definition: dict[str, Any] | None,
-    location: Callable[[object], dict[str, Any] | None],
-) -> list[dict[str, Any]]:
-    rows: list[dict[str, Any]] = [
-        dict(
-            item,
+    claimed: list[_ExternalClaim],
+    definition: _Location | None,
+    location: Callable[[object], _Location | None],
+) -> list[_ExternalRow]:
+    rows = [
+        _ExternalRow(
+            system=item["system"],
+            direction=item["direction"],
             label=item["system"],
             status="claim",
             evidence=[],
@@ -75,7 +86,7 @@ def _external(
         return rows
     imported = _imports(db, module, _SYSTEMS, location)
     calls = [
-        json.loads(record[0])
+        _relation(record[0])
         for record in db.execute(
             "SELECT body FROM relation WHERE kind='call' AND source=? ORDER BY id LIMIT 200",
             (function,),
@@ -98,7 +109,12 @@ def _external(
         if evidence and all(evidence):
             system, label = _SYSTEMS[package]
             resolved = call.get("resolution") == "external"
-            item = {
+            direction: _DirectionEvidence = (
+                _sqlite_direction(root, definition, calls, location)
+                if label == "SQLite" and definition is not None
+                else {}
+            )
+            row: _ExternalRow = {
                 "system": system,
                 "label": label,
                 "status": "observed_call",
@@ -108,9 +124,8 @@ def _external(
                     if resolved
                     else "The call and import are visible, but the binding is unresolved."
                 ),
-                "evidence": evidence,
+                "evidence": [site for site in evidence if site is not None],
+                **direction,
             }
-            if label == "SQLite" and definition is not None:
-                item.update(_sqlite_direction(root, definition, calls, location))
-            rows.append(item)
+            rows.append(row)
     return rows

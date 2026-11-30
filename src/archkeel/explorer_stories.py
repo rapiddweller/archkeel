@@ -13,14 +13,49 @@ import tempfile
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Any
+from typing import NotRequired, TypedDict
 
 from .cli.core_output import write_new_at
 from .explorer_store import open_snapshot
-from .explorer_story_external import _external
-from .explorer_story_spec import _ID, _validate
+from .explorer_story_evidence import _Location, _relation
+from .explorer_story_external import _external, _ExternalRow
+from .explorer_story_spec import _ID, _Chapter, _Step, _StorySnapshot, _StorySpec, _validate
 
 _LIMIT = 1_000_000
+
+
+class _CheckedStep(TypedDict):
+    node: str
+    title: str | None
+    note: str | None
+    question: str | None
+    text_status: str
+    transition: str
+    chapter: str | None
+    external: list[_ExternalRow]
+    lane: str | None
+    function: str
+    defined_at: _Location | None
+    status: str
+    reason: str
+    evidence: list[_Location]
+
+
+class _CheckedStory(TypedDict):
+    id: str
+    title: str
+    chapters: list[_Chapter]
+    snapshot: str
+    coverage: dict[str, object]
+    rebound: bool
+    steps: list[_CheckedStep]
+
+
+class _SavedStory(TypedDict):
+    id: str
+    title: str
+    steps: NotRequired[int]
+    error: NotRequired[str]
 
 
 def _checked_folder(root: Path, create: bool) -> Path | None:
@@ -66,15 +101,18 @@ def _folder(root: Path, *, create: bool) -> Iterator[int | Path | None]:
         os.close(descriptor)
 
 
-def _identity(db: sqlite3.Connection, root: Path) -> tuple[dict[str, str], Any]:
+def _identity(db: sqlite3.Connection, root: Path) -> tuple[_StorySnapshot, dict[str, object]]:
     stored, coverage = db.execute("SELECT root,coverage FROM analysis").fetchone()
     if Path(stored) != root.resolve():
         raise ValueError("snapshot belongs to another repository")
     identity = db.execute("SELECT source,contract FROM snapshot WHERE complete=1").fetchone()
-    return {"source_digest": identity[0], "contract_digest": identity[1]}, json.loads(coverage)
+    data: object = json.loads(coverage)
+    if not isinstance(data, dict):
+        raise ValueError("invalid story coverage in snapshot")
+    return {"source_digest": identity[0], "contract_digest": identity[1]}, data
 
 
-def _location(db: sqlite3.Connection, root: Path, reference: object) -> dict[str, Any] | None:
+def _location(db: sqlite3.Connection, root: Path, reference: object) -> _Location | None:
     if not isinstance(reference, str):
         return None
     row = db.execute("SELECT path,line,digest FROM location WHERE id=?", (reference,)).fetchone()
@@ -119,14 +157,12 @@ def _module(db: sqlite3.Connection, parent: str) -> tuple[str, str] | None:
     return None
 
 
-def _call_evidence(
-    db: sqlite3.Connection, root: Path, source: str, target: str
-) -> list[dict[str, Any]]:
-    evidence: list[dict[str, Any]] = []
+def _call_evidence(db: sqlite3.Connection, root: Path, source: str, target: str) -> list[_Location]:
+    evidence: list[_Location] = []
     for relation in db.execute(
         "SELECT body FROM relation WHERE source=? AND target=? AND kind='call'", (source, target)
     ):
-        data = json.loads(relation[0])
+        data = _relation(relation[0])
         if data.get("resolution") != "resolved":
             continue
         sites = [
@@ -139,7 +175,7 @@ def _call_evidence(
     return evidence
 
 
-def _pipe_site(root: Path, site: dict[str, Any], transition: str) -> bool:
+def _pipe_site(root: Path, site: _Location, transition: str) -> bool:
     try:
         source = root / site["path"]
         if source.stat().st_size > 2_000_000:
@@ -171,12 +207,12 @@ def _pipe_site(root: Path, site: dict[str, Any], transition: str) -> bool:
 
 def _process_evidence(
     db: sqlite3.Connection, root: Path, function: str, transition: str
-) -> list[dict[str, Any]]:
-    evidence: list[dict[str, Any]] = []
+) -> list[_Location]:
+    evidence: list[_Location] = []
     for relation in db.execute(
         "SELECT body FROM relation WHERE source=? AND kind='call'", (function,)
     ):
-        data = json.loads(relation[0])
+        data = _relation(relation[0])
         if data.get("expression") != "subprocess.run":
             continue
         for item in data.get("evidence", []):
@@ -190,13 +226,13 @@ def _process_evidence(
 def _step_evidence(
     db: sqlite3.Connection,
     root: Path,
-    step: dict[str, Any],
-    node: Any,
-    location: dict[str, Any] | None,
+    step: _Step,
+    node: str | None,
+    location: _Location | None,
     previous: str | None,
     first: bool,
-) -> tuple[str, str, list[dict[str, Any]]]:
-    evidence: list[dict[str, Any]] = []
+) -> tuple[str, str, list[_Location]]:
+    evidence: list[_Location] = []
     transition = step.get("transition", "call")
     status, reason = "unknown", "Definition or call evidence is unavailable."
     if node and location and previous is None and first:
@@ -204,14 +240,14 @@ def _step_evidence(
     elif step.get("claim"):
         status, reason = "claim", "The author claims this step."
     elif transition == "return" and node and location and previous:
-        evidence = _call_evidence(db, root, node[0], previous)
+        evidence = _call_evidence(db, root, node, previous)
         reason = (
             "The caller-to-callee call is recorded; the runtime return is not observed."
             if evidence
             else "The caller-to-callee call and runtime return are not verified."
         )
     elif transition in ("process_request", "process_response") and node and location and previous:
-        function = previous if transition == "process_request" else node[0]
+        function = previous if transition == "process_request" else node
         evidence = _process_evidence(db, root, function, transition)
         reason = (
             "The source passes subprocess input; the process target and runtime are unverified."
@@ -223,17 +259,15 @@ def _step_evidence(
     elif step.get("kind") not in (None, "calls"):
         reason = "This relationship kind is not checked by the Explorer."
     elif node and location and previous and step.get("kind") in (None, "calls"):
-        evidence = _call_evidence(db, root, previous, node[0])
+        evidence = _call_evidence(db, root, previous, node)
         if evidence:
             status, reason = "proven", "The snapshot records a resolved call."
     return status, reason, evidence
 
 
-def _check(
-    db: sqlite3.Connection, root: Path, snapshot: Path, spec: dict[str, Any]
-) -> dict[str, Any]:
+def _check(db: sqlite3.Connection, root: Path, snapshot: Path, spec: _StorySpec) -> _CheckedStory:
     identity, coverage = _identity(db, root)
-    checked: list[dict[str, Any]] = []
+    checked: list[_CheckedStep] = []
     previous = None
     for step in spec.get("steps", []):
         rows = db.execute(
@@ -241,10 +275,13 @@ def _check(
             "WHERE name=? AND kind IN ('function','method') LIMIT 2",
             (step["node"],),
         ).fetchall()
-        node = rows[0] if len(rows) == 1 else None
-        body = json.loads(node[2]) if node else {}
+        row = rows[0] if len(rows) == 1 else None
+        node: str | None = row[0] if row else None
+        body: object = json.loads(row[2]) if row else {}
+        if not isinstance(body, dict):
+            raise ValueError("invalid story definition in snapshot")
         location = _location(db, root, body.get("source"))
-        module = _module(db, node[1]) if node else None
+        module = _module(db, row[1]) if row else None
         transition = step.get("transition", "call")
         status, reason, evidence = _step_evidence(
             db, root, step, node, location, previous, not checked
@@ -262,7 +299,7 @@ def _check(
                     db,
                     root,
                     module[0] if module else None,
-                    node[0] if node else None,
+                    node,
                     step.get("external", []),
                     location,
                     lambda ref: _location(db, root, ref),
@@ -275,7 +312,7 @@ def _check(
                 "evidence": evidence,
             }
         )
-        previous = node[0] if node and location else None
+        previous = node if location else None
     story = spec["story"]
     return {
         "id": story["id"],
@@ -288,7 +325,7 @@ def _check(
     }
 
 
-def _read_spec(root: Path, story_id: str) -> dict[str, Any]:
+def _read_spec(root: Path, story_id: str) -> _StorySpec:
     if not isinstance(story_id, str) or not _ID.fullmatch(story_id):
         raise ValueError("invalid story id")
     with _folder(root, create=False) as folder:
@@ -321,22 +358,22 @@ def _read_spec(root: Path, story_id: str) -> dict[str, Any]:
     return spec
 
 
-def read_story(root: Path, snapshot: Path, story_id: str) -> dict[str, Any]:
+def read_story(root: Path, snapshot: Path, story_id: str) -> dict[str, object]:
     """Read one stored story and check it again against the pinned snapshot."""
     root = root.resolve(strict=True)
     spec = _read_spec(root, story_id)
     with open_snapshot(snapshot) as db:
-        return _check(db, root, snapshot, spec)
+        return dict(_check(db, root, snapshot, spec))
 
 
-def list_stories(root: Path, snapshot: Path) -> list[dict[str, Any]]:
+def list_stories(root: Path, snapshot: Path) -> list[dict[str, object]]:
     """List bounded story specifications for the selected snapshot."""
     root = root.resolve(strict=True)
     with open_snapshot(snapshot) as db:
         _identity(db, root)
     with _folder(root, create=False) as folder:
         names = [] if folder is None else sorted(os.listdir(folder))
-    rows = []
+    rows: list[_SavedStory] = []
     for path in names:
         if not path.endswith(".story.json"):
             continue
@@ -353,10 +390,10 @@ def list_stories(root: Path, snapshot: Path) -> list[dict[str, Any]]:
                 )
             except (OSError, ValueError):
                 rows.append({"id": name, "title": name, "error": "story unavailable"})
-    return rows
+    return [dict(row) for row in rows]
 
 
-def save_story(root: Path, snapshot: Path, spec: dict[str, Any]) -> dict[str, Any]:
+def save_story(root: Path, snapshot: Path, spec: object) -> dict[str, object]:
     """Create a new story after validating its spec and snapshot identity."""
     spec = _validate(spec)
     data = (json.dumps(spec, ensure_ascii=False, indent=2) + "\n").encode()
@@ -367,7 +404,7 @@ def save_story(root: Path, snapshot: Path, spec: dict[str, Any]) -> dict[str, An
         identity, _ = _identity(db, root)
         if spec["snapshot"] != identity:
             raise ValueError("story snapshot does not match")
-        checked = _check(db, root, snapshot, spec)
+        checked = dict(_check(db, root, snapshot, spec))
     with _folder(root, create=True) as folder:
         if folder is None:
             raise ValueError("story directory is unavailable")
