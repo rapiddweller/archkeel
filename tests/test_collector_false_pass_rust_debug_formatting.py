@@ -5,6 +5,7 @@
 
 import json
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -180,3 +181,57 @@ def test_static_formatting_keeps_the_selected_implementation(tmp_path, release_c
     frame = validate(_fixture(tmp_path, release_core, monkeypatch, source))["frame"]
     assert runtime_status(frame, RULE["id"]) == "UNKNOWN", frame["explained"]
     assert_open_pair(frame, RULE["id"], SOURCE, TARGET)
+
+
+def test_repeated_formatter_subtrees_finish_and_keep_receivers(tmp_path, release_core, monkeypatch):
+    warm = _fixture(tmp_path / "warm", release_core, monkeypatch, "")
+    assert runtime_status(validate(warm)["frame"], RULE["id"]) == "PASS"
+
+    source = "#[derive(Debug)] pub struct L0;\n"
+    for level in range(1, 9):
+        fields = ", ".join([f"L{level - 1}"] * 8)
+        source += f"#[derive(Debug)] pub struct L{level}({fields});\n"
+    root = _fixture(tmp_path, release_core, monkeypatch, source)
+    cache = tmp_path / "warm" / "facts"
+    monkeypatch.setenv("ARCHKEEL_FACTS_CACHE", str(cache))
+    monkeypatch.setenv("ARCHKEEL_ALLOW_BUILD", "1")
+    run = subprocess.run(
+        [sys.executable, "-m", "archkeel.cli", "validate", "--root", str(root), "--json"],
+        check=False,
+        capture_output=True,
+        timeout=20,
+    )
+    assert run.returncode in (0, 2), run.stderr
+    assert runtime_status(json.loads(run.stdout)["frame"], RULE["id"]) == "PASS"
+    expected = {f"app::caller::L{level}" for level in range(9)}
+    proofs = []
+    for path in cache.glob("work/*/default/raw/app-*.jsonl"):
+        build, table, *records = (json.loads(line) for line in path.read_text().splitlines())
+        if not build["test"]:
+            names = table["v"]
+            proofs.extend(
+                {names[i] for i in row["receivers"]}
+                for row in records
+                if row["k"] == "fmt_origin"
+                and row["stop"] is None
+                and names[row["ty"]].split("::")[-1] == "L8"
+            )
+    assert proofs and all(receivers == expected for receivers in proofs)
+
+
+def test_formatter_work_budget_keeps_the_pair_open(tmp_path, release_core, monkeypatch):
+    source = "#[derive(Debug)] pub struct Leaf;\n"
+    fields = ", ".join(["Leaf"] * 16)
+    for index in range(65):
+        source += f"#[derive(Debug)] pub struct Branch{index}({fields});\n"
+    branches = ", ".join(f"Branch{index}" for index in range(65))
+    source += f"#[derive(Debug)] pub struct Wide({branches});\n"
+    source += "#[derive(Debug)] pub struct Packet(Wide);\n"
+    frame = validate(_fixture(tmp_path, release_core, monkeypatch, source))["frame"]
+    assert runtime_status(frame, RULE["id"]) == "UNKNOWN", frame["explained"]
+    assert_open_pair(frame, RULE["id"], SOURCE, TARGET)
+    fields = _field_types(tmp_path / "facts")
+    assert fields and all(
+        any(ty.removeprefix("&") == "caller::Wide" and stop == "limit" for ty, stop in typed)
+        for typed in fields.values()
+    )

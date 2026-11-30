@@ -5,6 +5,7 @@
 //! Formatter dispatch at a MIR argument or a derived Debug field (AD-1970).
 
 use crate::{items, json, state::State};
+use rustc_data_structures::fx::{FxHashMap, FxIndexSet};
 use rustc_hir::def::Res;
 use rustc_hir::def_id::DefId;
 use rustc_hir::{ExprKind, PatKind, QPath};
@@ -127,80 +128,115 @@ fn literal_formatter(tcx: TyCtxt<'_>, method: DefId) -> bool {
             .is_some_and(|adt| tcx.is_diagnostic_item(sym::Formatter, adt.did()))
 }
 
-fn prove<'tcx>(
+const MAX_DEPTH: usize = 32;
+const MAX_WORK: usize = 1024;
+
+struct Proof {
+    height: usize,
+    receivers: FxIndexSet<DefId>,
+}
+
+struct ProofSearch<'tcx> {
     tcx: TyCtxt<'tcx>,
     env: ty::TypingEnv<'tcx>,
     trait_id: DefId,
-    t: Ty<'tcx>,
-    depth: usize,
-    receivers: &mut Vec<DefId>,
-) -> Result<(), Stop<'tcx>> {
-    if depth == 0 {
-        return Err(Stop::Limit(t));
+    remaining: usize,
+    memo: FxHashMap<(Ty<'tcx>, DefId), Proof>,
+}
+
+impl<'tcx> ProofSearch<'tcx> {
+    fn prove(&mut self, t: Ty<'tcx>, depth: usize) -> Result<&Proof, Stop<'tcx>> {
+        if depth == 0 {
+            return Err(Stop::Limit(t));
+        }
+        // A cache hit still has work: its receivers must be added to the parent proof.
+        self.remaining = self.remaining.checked_sub(1).ok_or(Stop::Limit(t))?;
+        let key = (t, self.trait_id);
+        // A proof cached on a shallower path must still fit at this depth.
+        if !self
+            .memo
+            .get(&key)
+            .is_some_and(|proof| proof.height <= depth)
+        {
+            let proof = self.walk(t, depth)?;
+            self.memo.insert(key, proof);
+        }
+        Ok(&self.memo[&key])
     }
-    if t.has_param() || t.has_infer() || t.has_aliases() || t.has_escaping_bound_vars() {
-        return Err(Stop::Unresolved(t));
-    }
-    if let Some(erased) = t
-        .walk()
-        .filter_map(|arg| arg.as_type())
-        .find(|part| part.is_trait())
-    {
-        return Err(Stop::Erased(erased));
-    }
-    let method = tcx
-        .associated_items(trait_id)
-        .in_definition_order()
-        .find(|item| item.name() == sym::fmt)
-        .ok_or(Stop::Unresolved(t))?
-        .def_id;
-    let args = tcx.mk_args(&[t.into()]);
-    let instance = ty::Instance::try_resolve(tcx, env, method, args)
-        .ok()
-        .flatten()
-        .ok_or(Stop::Unresolved(t))?;
-    let ty::InstanceKind::Item(selected) = instance.def else {
-        return Err(Stop::Unresolved(t));
-    };
-    if let Some(adt) = t.ty_adt_def() {
-        receivers.push(adt.did());
-    }
-    let mut descend = |field| prove(tcx, env, trait_id, field, depth - 1, receivers);
-    let debug = tcx.is_diagnostic_item(sym::Debug, trait_id);
-    if debug
-        && tcx
-            .trait_impl_of_assoc(selected)
-            .is_some_and(|imp| derived_debug(tcx, imp))
-    {
-        let ty::Adt(adt, args) = *t.kind() else {
+
+    fn walk(&mut self, t: Ty<'tcx>, depth: usize) -> Result<Proof, Stop<'tcx>> {
+        if t.has_param() || t.has_infer() || t.has_aliases() || t.has_escaping_bound_vars() {
+            return Err(Stop::Unresolved(t));
+        }
+        if let Some(erased) = t
+            .walk()
+            .filter_map(|arg| arg.as_type())
+            .find(|part| part.is_trait())
+        {
+            return Err(Stop::Erased(erased));
+        }
+        let (tcx, env, trait_id) = (self.tcx, self.env, self.trait_id);
+        let method = tcx
+            .associated_items(trait_id)
+            .in_definition_order()
+            .find(|item| item.name() == sym::fmt)
+            .ok_or(Stop::Unresolved(t))?
+            .def_id;
+        let args = tcx.mk_args(&[t.into()]);
+        let instance = ty::Instance::try_resolve(tcx, env, method, args)
+            .ok()
+            .flatten()
+            .ok_or(Stop::Unresolved(t))?;
+        let ty::InstanceKind::Item(selected) = instance.def else {
             return Err(Stop::Unresolved(t));
         };
-        return adt.all_fields().try_for_each(|field| {
-            let field = field.ty(tcx, args);
-            descend(
-                tcx.try_normalize_erasing_regions(env, field)
-                    .map_err(|_| Stop::Unresolved(field.skip_norm_wip()))?,
-            )
-        });
-    }
-    if debug && literal_formatter(tcx, selected) {
-        return Ok(());
-    }
-    match *t.kind() {
-        ty::Ref(_, inner, _) if selected.krate == trait_id.krate => descend(inner),
-        ty::Bool | ty::Char | ty::Int(_) | ty::Uint(_) | ty::Float(_) | ty::Str
-            if selected.krate == trait_id.krate =>
-        {
+        let mut proof = Proof {
+            height: 1,
+            receivers: t.ty_adt_def().map(|adt| adt.did()).into_iter().collect(),
+        };
+        let mut descend = |field| {
+            let child = self.prove(field, depth - 1)?;
+            proof.height = proof.height.max(child.height + 1);
+            proof.receivers.extend(child.receivers.iter().copied());
             Ok(())
+        };
+        let debug = tcx.is_diagnostic_item(sym::Debug, trait_id);
+        if debug
+            && tcx
+                .trait_impl_of_assoc(selected)
+                .is_some_and(|imp| derived_debug(tcx, imp))
+        {
+            let ty::Adt(adt, args) = *t.kind() else {
+                return Err(Stop::Unresolved(t));
+            };
+            adt.all_fields().try_for_each(|field| {
+                let field = field.ty(tcx, args);
+                descend(
+                    tcx.try_normalize_erasing_regions(env, field)
+                        .map_err(|_| Stop::Unresolved(field.skip_norm_wip()))?,
+                )
+            })?;
+        } else if !(debug && literal_formatter(tcx, selected)) {
+            match *t.kind() {
+                ty::Ref(_, inner, _) if selected.krate == trait_id.krate => descend(inner),
+                ty::Bool | ty::Char | ty::Int(_) | ty::Uint(_) | ty::Float(_) | ty::Str
+                    if selected.krate == trait_id.krate =>
+                {
+                    Ok(())
+                }
+                ty::Slice(inner) | ty::Array(inner, _) if selected.krate == trait_id.krate => {
+                    descend(inner)
+                }
+                ty::Tuple(types) if selected.krate == trait_id.krate => {
+                    types.iter().try_for_each(descend)
+                }
+                ty::Adt(adt, args) if adt.did().krate == selected.krate => {
+                    pinned_adt(tcx, t, adt, args, debug, descend)
+                }
+                _ => Err(Stop::Unreviewed(t)),
+            }?;
         }
-        ty::Slice(inner) | ty::Array(inner, _) if selected.krate == trait_id.krate => {
-            descend(inner)
-        }
-        ty::Tuple(types) if selected.krate == trait_id.krate => types.iter().try_for_each(descend),
-        ty::Adt(adt, args) if adt.did().krate == selected.krate => {
-            pinned_adt(tcx, t, adt, args, debug, descend)
-        }
-        _ => Err(Stop::Unreviewed(t)),
+        Ok(proof)
     }
 }
 
@@ -258,22 +294,41 @@ fn record<'tcx>(
         items::file(tcx, st, owner)
     };
     let typing = ty::TypingEnv::post_analysis(tcx, tcx.typeck_root_def_id(owner));
-    let mut receivers = Vec::new();
+    // Cache only within one typing environment and Cargo unit.
+    let mut search = ProofSearch {
+        tcx,
+        env: typing,
+        trait_id,
+        remaining: MAX_WORK,
+        memo: FxHashMap::default(),
+    };
     let (ty, result) = match input {
         Input::Formatted(raw) if written => match tcx.try_normalize_erasing_regions(typing, raw) {
-            Ok(ty) => (
-                Some(ty),
-                prove(tcx, typing, trait_id, ty, 32, &mut receivers),
-            ),
+            Ok(ty) => (Some(ty), search.prove(ty, MAX_DEPTH)),
             Err(_) => (None, Err(Stop::Unresolved(raw.skip_norm_wip()))),
         },
         Input::Formatted(raw) => (None, Err(Stop::Unresolved(raw.skip_norm_wip()))),
         Input::OutsideFormatting(ty) => (None, Err(Stop::OutsideFormatting(ty))),
     };
-    let (stop, hop) = result.err().map_or((None, None), |stop| {
-        let (why, hop) = stop.reason();
-        (Some(st.names.text(why)), hop.map(|ty| st.names.text(&ty)))
-    });
+    let (stop, hop, receivers) = match result {
+        Ok(proof) => (
+            None,
+            None,
+            proof
+                .receivers
+                .iter()
+                .map(|id| st.names.def(tcx, *id))
+                .collect(),
+        ),
+        Err(stop) => {
+            let (why, hop) = stop.reason();
+            (
+                Some(st.names.text(why)),
+                hop.map(|ty| st.names.text(&ty)),
+                BTreeSet::new(),
+            )
+        }
+    };
     st.formatting.push(Witness {
         kind,
         module,
@@ -289,10 +344,7 @@ fn record<'tcx>(
         ty: ty.map(|ty| st.names.text(&ty.to_string())),
         stop,
         hop,
-        receivers: receivers
-            .into_iter()
-            .map(|id| st.names.def(tcx, id))
-            .collect(),
+        receivers,
     });
 }
 
