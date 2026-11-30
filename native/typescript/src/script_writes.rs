@@ -162,7 +162,7 @@ impl<'a, 't> Tree<'a, 't> {
                 .into_iter()
                 .find(|argument| self.k(*argument) != K::Comment)
         });
-        let timer = matches!(text.as_str(), "setTimeout" | "setInterval")
+        let timer = matches!(String::as_str(&text), "setTimeout" | "setInterval")
             && callback.is_some_and(|callback| {
                 matches!(
                     self.k(callback),

@@ -44,7 +44,7 @@ fn dump_requested() -> Option<ExitCode> {
     let mode = std::env::args().nth(1)?;
     let stdin = std::io::stdin();
     let mut stdout = std::io::stdout().lock();
-    let result = match mode.as_str() {
+    let result = match String::as_str(&mode) {
         "--dump" => archkeel_typescript_collector::dump::run(stdin.lock(), &mut stdout),
         "--dump-count" => archkeel_typescript_collector::dump::count(stdin.lock(), &mut stdout),
         "--dump-umd" => archkeel_typescript_collector::dump::umd(stdin.lock(), &mut stdout),

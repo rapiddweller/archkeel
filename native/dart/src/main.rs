@@ -30,7 +30,7 @@ fn main() -> ExitCode {
         #[cfg(feature = "dump")]
         Some((flag, _))
             if matches!(
-                flag.as_str(),
+                String::as_str(flag),
                 "--dump-sdk" | "--dump-syntax" | "--dump-declarations" | "--dump-collection"
             ) =>
         {

@@ -93,7 +93,7 @@ pub(crate) fn answer(input: &[u8]) -> Result<Answered, String> {
     let [(path, contract)] =
         <[(String, String); 1]>::try_from(request.contracts.into_iter().collect::<Vec<_>>())
             .map_err(|found| {
-                let count = found.len();
+                let count = Vec::len(&found);
                 format!(
                     "{}: one root contract expected, {count} found",
                     request.case
@@ -107,7 +107,7 @@ pub(crate) fn answer(input: &[u8]) -> Result<Answered, String> {
             explorer: false,
             case: request.case,
             path,
-            contract: contract.into_bytes(),
+            contract: String::into_bytes(contract),
             insides: insides(request.insides)?,
             reply: ReplyInput::bytes(request.reply.map(|bytes| hex(&bytes.hex)).transpose()?),
             sections: request::sections(&request.sections)?,

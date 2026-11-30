@@ -47,7 +47,7 @@ pub(crate) fn package_gaps(
     let dirs: Vec<String> = std::iter::once(String::new()).chain(above).collect();
     for dir in dirs
         .iter()
-        .filter(|dir| !matches!(dir.as_str(), "." | ".."))
+        .filter(|dir| !matches!(String::as_str(dir), "." | ".."))
     {
         for name in PACKAGE_FILES {
             let rel = if dir.is_empty() {
