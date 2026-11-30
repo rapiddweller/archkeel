@@ -17,7 +17,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
-from core_support import run
+from core_support import run, runtime_status
 from python_interface_plants import Plant, build
 from rust_repository import rule
 
@@ -84,4 +84,4 @@ def test_a_loader_outside_the_scan_cannot_hide_a_forbidden_import(
     monkeypatch.setattr(core_only, "locate_core", lambda: release_core)
     result = run("validate", "--root", str(root))[1]
 
-    assert result["frame"]["rules"]["NO-IMPORT"][1] in {"FAIL", "UNKNOWN"}, result["frame"]
+    assert runtime_status(result["frame"], "NO-IMPORT") in {"FAIL", "UNKNOWN"}, result["frame"]

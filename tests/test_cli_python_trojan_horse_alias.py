@@ -19,7 +19,12 @@ from typing import Any
 
 from test_cli_native_python_imports import command, project, rows, verdict
 from test_cli_python_gap_effects import FILES, RULES
-from test_cli_python_trojan_horse_reach import GIT, TROJAN_HORSE, declaration
+from test_cli_python_trojan_horse_reach import (
+    GIT,
+    TROJAN_HORSE,
+    assert_doors_pass_with_open_windows,
+    declaration,
+)
 
 MODEL = "src/app/service/model.py"
 
@@ -48,12 +53,12 @@ def test_an_old_contract_gives_the_same_verdicts_and_one_note(
     for version in ("3.15.0", "3.19.0", "3.20.0"):
         old = _scan(tmp_path / version, release_core, _old(), version)
         assert rows(old) == rows(new), version
-        assert set(rows(old).values()) == {"PASS"}, old
+        assert_doors_pass_with_open_windows(old)
         assert old["frame"]["trojan_horse_reach"] == new["frame"]["trojan_horse_reach"]
         (note,) = old["frame"]["notes"]
         assert note["code"] == "deprecated.trojan_horse_reach"
         assert "trojan_horse_reach" in note["text"] and "trojan_horse" in note["text"]
-        assert old["exit_code"] == new["exit_code"] == 0
+        assert old["exit_code"] == new["exit_code"] == 2
     assert "notes" not in new["frame"]
     text = command(release_core, tmp_path / "3.19.0", "--text").stdout
     assert text.count("Note (deprecated.trojan_horse_reach)") == 1, text

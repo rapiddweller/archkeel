@@ -5,6 +5,7 @@
 **Decision.** Keep the first verified compiler configuration that prevents exclusion of a Rust
 dispatch pair. Include its cause and the available caller and impl sites in the frame and its
 explain payload. Preserve the gap reason, identity and effect.
+For a runtime window (AD-1800), the explanation carries the evidence on the linked gap.
 
 **Reason.** The filter already knows why a configuration keeps a pair. A Boolean result discards
 evidence that tells the reader which file or configuration to check first.

@@ -25,7 +25,8 @@ use std::fmt;
 
 use archkeel_facts::data::GapEffect;
 use archkeel_facts::envelope::Coverage;
-use archkeel_facts::GapFact;
+use archkeel_facts::vocab::ResolutionDimension;
+use archkeel_facts::{GapFact, Record};
 
 use crate::coverage::{data_of, droppable};
 
@@ -38,6 +39,61 @@ pub(crate) enum Class {
     Pair,
     /// The stated effect: `held` gives the rules that it holds.
     Effect,
+}
+
+/// A window separates from the door proof only when the observation states a runtime effect.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Nature {
+    Window,
+    MissingInput,
+}
+
+pub(crate) fn nature(
+    gap: &Record<GapFact>,
+    class: Class,
+    observed: &impl Fn(&str) -> bool,
+) -> Nature {
+    if !has_site(gap) {
+        return Nature::MissingInput;
+    }
+    let data = data_of(&gap.data);
+    let runtime = data.resolution_dimension == Some(ResolutionDimension::RuntimeEffects);
+    let window = match (&gap.data, class) {
+        (GapFact::CollectionGap(_), Class::Pair) => {
+            runtime
+                && data.dispatch
+                && data
+                    .source_module
+                    .as_ref()
+                    .is_some_and(|name| observed(name.as_str()))
+                && data
+                    .module
+                    .as_ref()
+                    .is_some_and(|name| observed(name.as_str()))
+        }
+        (GapFact::SourceResolutionGap(_), Class::Effect) => {
+            !matches!(data.effect, Some(GapEffect::Layout { .. }))
+                && (runtime
+                    || data.runtime_hazard
+                    || data.import_system
+                    || data
+                        .trojan_horse
+                        .as_ref()
+                        .is_some_and(|site| site.form.is_some()))
+        }
+        (GapFact::DynamicImportLimit(_), Class::Effect) => true,
+        (GapFact::ExceptionGap { .. }, Class::Effect) => data.runtime_hazard,
+        _ => false,
+    };
+    if window {
+        Nature::Window
+    } else {
+        Nature::MissingInput
+    }
+}
+
+pub(crate) fn has_site(gap: &Record<GapFact>) -> bool {
+    !gap.evidence_ids.is_empty() || data_of(&gap.data).file.is_some()
 }
 
 /// The class of each gap of the coverage, in the order of the reply.
@@ -119,6 +175,8 @@ pub enum Doubt {
     Layout(String),
     /// A runtime loader site has no proven fixed target.
     RuntimeLoad,
+    /// The effect of running a site has no approved bound.
+    RuntimeEffect,
 }
 
 impl Doubt {
@@ -139,6 +197,7 @@ impl Doubt {
             Doubt::Symbols(module) => ("symbols", "the symbol records of", Some(module)),
             Doubt::Layout(module) => ("layout", "the file and the layout of", Some(module)),
             Doubt::RuntimeLoad => ("runtime_load", "the target of a runtime loader", None),
+            Doubt::RuntimeEffect => ("runtime_effect", "the effects of open windows", None),
         }
     }
 }

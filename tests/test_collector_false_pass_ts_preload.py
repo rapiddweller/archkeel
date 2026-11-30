@@ -20,7 +20,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from core_support import run
+from core_support import run, runtime_status
 from corpus_support import commit_tree
 from test_collector_false_pass_sources import BASE
 
@@ -334,7 +334,7 @@ def test_repository_local_preload_is_in_the_writer_guard(
             "hook.cjs": "globalThis.open = () => 1;\n",
         },
     )["frame"]
-    assert frame["rules"]["REQUIRES"][1] != "PASS", frame["collection_gaps"]
+    assert runtime_status(frame, "REQUIRES") != "PASS", frame["collection_gaps"]
     assert any(
         "Script global open is replaced" in gap["reason"] for gap in frame["collection_gaps"]
     )

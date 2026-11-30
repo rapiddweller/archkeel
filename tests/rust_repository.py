@@ -206,6 +206,28 @@ def outcome(
         return run(command, "--root", str(root))
 
 
+def assert_open_pair(frame: dict[str, Any], rule: str, source: str, target: str) -> None:
+    """Check the pair on its hold or on the linked runtime window."""
+    hold = frame["explain"]["holds"]["rules"].get(rule)
+    if hold is not None and any(
+        pair["source"] == source and pair["target"] == target for pair in hold["pairs"]
+    ):
+        return
+    ids = frame["rule_windows"][rule]["ids"]
+    assert any(
+        window["id"] in ids
+        and target in window["cause"]
+        and window["evidence"]
+        and any(
+            gap["subjects"] == [source]
+            and gap["reason"] == window["cause"]
+            and gap["evidence"] == window["evidence"]
+            for gap in frame["collection_gaps"]
+        )
+        for window in frame["windows"]["WINDOWS-ACCEPTED"]
+    ), (rule, source, target)
+
+
 def statuses(result: dict[str, Any]) -> dict[str, str]:
     """The status of each rule by id."""
     return {name: row[1] for name, row in result.get("frame", {}).get("rules", {}).items()}

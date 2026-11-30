@@ -8,7 +8,8 @@ import subprocess
 from pathlib import Path
 
 import pytest
-from rust_repository import repository, rule, statuses, validate
+from core_support import runtime_status
+from rust_repository import assert_open_pair, repository, rule, statuses, validate
 from rustc_dev_support import needs_rustc_dev
 
 
@@ -152,18 +153,19 @@ def test_a_generated_binary_body_keeps_the_caller_pair(
     )
     assert run.stdout.strip() == "reached b"
     frame = validate(root)["frame"]
-    assert frame["rules"]["A-TO-B"][1] == "UNKNOWN", frame["explained"]
-    assert "compiler facts incomplete: module app::a::hidden at crates/app/src/a.rs" in json.dumps(
-        frame["explain"]["holds"]["gaps"]
+    assert runtime_status(frame, "A-TO-B") == "UNKNOWN"
+    assert_open_pair(frame, "A-TO-B", "native.app.bin_app.a", "native.app.bin_app.b")
+    [window] = frame["windows"]["WINDOWS-ACCEPTED"]
+    assert (
+        "compiler facts incomplete: module app::a::hidden at crates/app/src/a.rs" in window["cause"]
     )
-    pair = next(
-        pair
-        for pair in frame["explain"]["holds"]["rules"]["A-TO-B"]["pairs"]
-        if pair["source"] == "native.app.bin_app.a" and pair["target"] == "native.app.bin_app.b"
-    )
-    compiler = pair["rust_dispatch"]
-    counts = frame["explain"]["holds"]["rules"]["A-TO-B"]["rust_dispatch_counts"]
+    assert window["id"] in frame["rule_windows"]["A-TO-B"]["ids"]
+    holds = frame["explain"]["holds"]
+    compiler = next(gap for gap in holds["gaps"] if gap["id"] == window["id"])["rust_dispatch"]
+    counts = holds["rules"]["WINDOWS-ACCEPTED"]["rust_dispatch_counts"]
     assert counts == {"Incomplete": 1}
+    assert compiler["source"] == "native.app.bin_app.a"
+    assert compiler["target"] == "native.app.bin_app.b"
     assert compiler["cause"] == "Incomplete"
     assert compiler["configuration"] == "default"
     assert compiler["detail"] == "module app::a::hidden at crates/app/src/a.rs"

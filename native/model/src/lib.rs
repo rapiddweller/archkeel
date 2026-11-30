@@ -178,7 +178,7 @@ mod roots;
 pub use closed_path::{cycle_path, Link};
 pub use component_cycles::cycles_of_components;
 
-pub use gaps::CoverageGap;
+pub use gaps::{CoverageGap, Window};
 pub use sides::{shape, Shape};
 
 // The models of an inside-contract tree (AD-385): one model for each contract of the tree.

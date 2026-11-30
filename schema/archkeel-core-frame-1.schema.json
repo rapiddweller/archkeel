@@ -28,6 +28,21 @@
       },
       "description": "The kind word and the verdict of each decided rule."
     },
+    "windows": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/Window"
+        }
+      }
+    },
+    "rule_windows": {
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/RuleWindows"
+      }
+    },
     "explained": {
       "type": "object",
       "additionalProperties": {
@@ -342,6 +357,76 @@
         }
       ],
       "description": "The encoded verdict of one rule row. It is the wire form only: a built report writes it from\na `Decision` of the model, and a decoded report holds it as read bytes (AD-363 point 4)."
+    },
+    "Window": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "The gap identity, also used by the rules that read its effect."
+        },
+        "cause": {
+          "type": "string",
+          "description": "The cause that the collector observed."
+        },
+        "action": {
+          "type": "string",
+          "description": "The first action to bound the effect."
+        },
+        "evidence": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The location IDs of the gap, with the primary site first."
+        },
+        "file": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The file when the collector reports a site without a location ID."
+        },
+        "line": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64",
+          "description": "The line of that site, if available."
+        }
+      },
+      "required": [
+        "id",
+        "cause",
+        "action",
+        "evidence",
+        "file",
+        "line"
+      ],
+      "description": "A runtime effect that the scan cannot bound.",
+      "additionalProperties": false
+    },
+    "RuleWindows": {
+      "type": "object",
+      "properties": {
+        "count": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "ids": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "count",
+        "ids"
+      ],
+      "additionalProperties": false
     },
     "ViolationDetail": {
       "type": "object",
@@ -2067,7 +2152,7 @@
             "format": "uint",
             "minimum": 0
           },
-          "description": "All held pairs with compiler evidence, including pairs outside the display sample."
+          "description": "Held pairs or scoped gaps with compiler evidence, including those outside the sample."
         },
         "total": {
           "type": "integer",
@@ -2313,6 +2398,16 @@
         },
         "truncated": {
           "type": "boolean"
+        },
+        "rust_dispatch": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DispatchHold"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [

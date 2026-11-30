@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! The identity of the mandatory runtime load rule (AD-1770).
+//! The identities of the rules that every linked scan checks.
 
 /// The core's fixed runtime load rule, independent of the contract's declared rules.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -21,14 +21,30 @@ impl FixedRuntimeLoadRule {
 
     /// The stable report ID, qualified before a system part builds its frame.
     pub fn id(&self) -> String {
-        match self {
-            Self::Standalone => Self::ID.to_owned(),
-            Self::SystemPart(part) => format!("{}/{part}", Self::ID),
-        }
+        self.qualified(Self::ID)
     }
 
     pub(crate) fn reserves(id: &str) -> bool {
-        id.strip_prefix(Self::ID)
-            .is_some_and(|suffix| suffix.is_empty() || suffix.starts_with('/'))
+        [Self::ID, Self::WINDOWS_ID].iter().any(|prefix| {
+            id.strip_prefix(prefix)
+                .is_some_and(|suffix| suffix.is_empty() || suffix.starts_with('/'))
+        })
+    }
+
+    const WINDOWS_ID: &str = "WINDOWS-ACCEPTED";
+
+    /// The report kind of the window acceptance rule (AD-1800).
+    pub const WINDOWS_KIND: &str = "windows_accepted";
+
+    /// The acceptance rule of the same frame as the fixed runtime load rule.
+    pub fn windows_id(&self) -> String {
+        self.qualified(Self::WINDOWS_ID)
+    }
+
+    fn qualified(&self, id: &str) -> String {
+        match self {
+            Self::Standalone => id.to_owned(),
+            Self::SystemPart(part) => format!("{id}/{part}"),
+        }
     }
 }

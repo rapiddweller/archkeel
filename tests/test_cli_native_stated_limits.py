@@ -117,7 +117,7 @@ def test_a_symbol_public_entry_without_a_reader_holds_no_rule(
 
     planted(tmp_path, BASE, public_only)
     result = verdict(release_core, tmp_path)
-    assert rows(result) == dict.fromkeys(EDGE_RULES, "PASS")
+    assert rows(result) == dict.fromkeys((*EDGE_RULES, "WINDOWS-ACCEPTED"), "PASS")
     # AD-466 hygiene can still hold the status; no profile limit may hold it.
     assert result["frame"]["scope"] == "complete", result
     assert "profile" not in json.dumps(result["frame"]["unsupported"])
@@ -198,6 +198,7 @@ def test_typescript_without_the_symbol_feature_holds_only_the_symbol_readers(
         **TS_PLANTS[plant][2],
         "ASSIGN": "PASS",
         "FIXED-RUNTIME-LOAD": "PASS",
+        "WINDOWS-ACCEPTED": "PASS",
     }, result["frame"]["explained"]
     for rule in TS_PLANTS[plant][2]:
         assert "the profile cannot decide" in result["frame"]["explained"][rule]

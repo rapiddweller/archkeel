@@ -374,6 +374,7 @@ def test_source_roots_enforce_a_forbidden_sibling_import(
         "FORBID": "FAIL",
         "EXTERNAL": "FAIL",
         "FIXED-RUNTIME-LOAD": "PASS",
+        "WINDOWS-ACCEPTED": "PASS",
     }, result
 
 

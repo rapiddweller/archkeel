@@ -16,6 +16,7 @@ import types
 from pathlib import Path
 
 import pytest
+from core_support import runtime_status
 from test_collector_false_pass_python_trojan_attribute import _loads_lib, _root, _verdict
 
 PLAIN = {"__name__", "__doc__", "__file__", "__version__", "__all__", "__module__", "__qualname__"}
@@ -60,7 +61,7 @@ def test_a_literal_name_that_hands_out_reflection_is_never_pass(
     assert _loads_lib(root), "CPython must import app.lib: the plant is real"
     frame = _verdict(root, release_core, monkeypatch)["frame"]
 
-    assert frame["rules"]["NO-LIB"][1] in {"FAIL", "UNKNOWN"}, frame
+    assert runtime_status(frame, "NO-LIB") in {"FAIL", "UNKNOWN"}, frame
 
 
 @pytest.fixture(scope="module")

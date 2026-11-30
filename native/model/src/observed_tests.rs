@@ -142,13 +142,14 @@ fn an_execution_only_pair_needs_the_marker_and_live_dispatch(
         let pairs = observed(&facts, facts.analysis_capabilities(), &[Class::Pair], None).pair_gaps;
         assert_eq!(
             pairs,
-            vec![(
-                "shop.source".to_owned(),
-                "shop.target".to_owned(),
+            vec![crate::observed::ObservedPairGap {
+                source: "shop.source".to_owned(),
+                target: "shop.target".to_owned(),
                 dispatch,
-                only_execution,
-                false
-            )]
+                execution: only_execution,
+                no_name_route: false,
+                id: "gap".to_owned(),
+            }]
         );
     }
     Ok(())

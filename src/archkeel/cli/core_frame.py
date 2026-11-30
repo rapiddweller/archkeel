@@ -10,7 +10,7 @@ A PASS needs a complete scope and a deciding rule. Refuse a frame with `CoreErro
 from __future__ import annotations
 
 import json
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Final, TypeVar
@@ -21,9 +21,13 @@ from .core_evidence import (
     CollectionGap,
     Location,
     ViolationDetail,
+    Window,
+    check_rows,
     read_collection_gaps,
     read_details,
     read_locations,
+    read_window_counts,
+    read_windows,
 )
 from .core_explain import Explain, read_explain
 from .core_json import CoreError as CoreError
@@ -219,6 +223,8 @@ class CoreFrame:
     # words.
     trojan_horses: tuple[TrojanHorseRow, ...] = ()
     premises: Premises = Premises({}, None)
+    windows: Mapping[str, tuple[Window, ...]] = field(default_factory=dict)
+    window_counts: Mapping[str, int] = field(default_factory=dict)
 
     @property
     def complete_scope(self) -> bool:
@@ -402,24 +408,6 @@ def _explained(
             raise CoreError(f"the core frame rule {rule} is {verdict.status} without its row")
 
 
-def _check_rows(
-    require_protocol: bool,
-    unknown_kinds: Mapping[str, object],
-    explained: Mapping[str, object],
-    violations: Mapping[str, int],
-    details: Mapping[str, Sequence[object]],
-) -> None:
-    """The typed causes and the violation details agree with the rule rows."""
-    if require_protocol:
-        if unknown_kinds.keys() != explained.keys():
-            raise CoreError("the core frame UNKNOWN rules lack their typed cause kinds")
-        for rule, count in violations.items():
-            if len(details.get(rule, ())) != count:
-                raise CoreError(f"the core frame FAIL rule {rule} lacks its violation details")
-    if not details.keys() <= violations.keys():
-        raise CoreError("the core frame gives violation details to a rule without violations")
-
-
 def read_frame(
     stdout: bytes,
     exit_code: int,
@@ -449,7 +437,7 @@ def read_frame(
         rule: _word(_UnknownKind, kind, "unknown_kinds")
         for rule, kind in as_object(frame.get("unknown_kinds", {}), "unknown_kinds").items()
     }
-    _check_rows(require_protocol, unknown_kinds, explained, violations, details)
+    check_rows(require_protocol, unknown_kinds, explained, violations, details)
     as_object(frame["sections"], "sections")
     measures = check_measures(frame.get("measures"))
     gaps, missing, derived = _gaps(frame, scan)
@@ -473,6 +461,10 @@ def read_frame(
         raise CoreError("the core frame is PASS and names a part that it does not decide")
     if named != (exit_code == CoreExit.NAMES_A_GAP):
         raise CoreError(f"the core exits with {exit_code} for a frame that names {len(gaps)} parts")
+    windows = read_windows(frame.get("windows", {}))
+    for rule, findings in windows.items():
+        if rule not in rules or (findings and rules[rule].status is not RuleStatus.UNKNOWN):
+            raise CoreError(f"the core frame has inconsistent windows for {rule}")
     return CoreFrame(
         engine=engine,
         status=status,
@@ -497,4 +489,6 @@ def read_frame(
         excluded_sources=_as_text_list(frame.get("excluded_sources", []), "excluded_sources"),
         trojan_horses=read_trojan_horses(frame),
         premises=read_premises(frame, passing),
+        windows=windows,
+        window_counts=read_window_counts(frame.get("rule_windows", {}), windows),
     )

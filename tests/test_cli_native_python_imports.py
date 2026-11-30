@@ -119,7 +119,8 @@ def test_metadata_runtime_read_keeps_its_window(
     source = f"import importlib.metadata as metadata\nmetadata.{member}('x')\n"
     root = project(tmp_path, {**BASE, "src/app/client.py": source})
     result = verdict(release_core, root)
-    assert rows(result)["FORBID"] == "UNKNOWN"
+    assert rows(result)["FORBID"] == "PASS"
+    assert rows(result)["WINDOWS-ACCEPTED"] == "UNKNOWN"
     frame = result["frame"]
     sites = [frame["locations"][e] for gap in frame["collection_gaps"] for e in gap["evidence"]]
     assert any(site["path"] == "src/app/client.py" and site["line"] == 2 for site in sites)
@@ -151,8 +152,8 @@ def test_reserved_type_parameter_leaves_a_named_gap(
         ),
         (
             "def load(name):\n    return __import__(name)\n",
-            "UNKNOWN",
-            "1 gap leaves unknown what the rule reads: the code of every module",
+            "PASS",
+            "",
         ),
         ("import os\n", "PASS", ""),
     ],
@@ -167,6 +168,10 @@ def test_requires_with_a_coverage_gap_has_a_rule_row(
     if expected == "UNKNOWN":
         assert why in result["frame"]["explained"]["REQUIRES"]
         assert result["exit_code"] == 2
+    elif result["frame"]["windows"]["WINDOWS-ACCEPTED"]:
+        assert rows(result)["WINDOWS-ACCEPTED"] == "UNKNOWN"
+        assert result["frame"]["rule_windows"]["REQUIRES"]["count"] == 1
+        assert result["exit_code"] == 2
     else:
         assert result["exit_code"] == 0
 
@@ -178,7 +183,15 @@ def test_a_clean_project_passes_each_import_rule(
     # AD-466: `complete_requires` decides each pair; 4.0.1 names open decisions without it.
     decided = [*rules(), {**RULE, "id": "REQUIRES", "kind": "complete_requires"}]
     result = verdict(release_core, project(tmp_path, BASE, contract_rules=decided), verb)
-    names = ["FORBID", "ASSIGN", "CYCLES", "EXTERNAL", "REQUIRES", "FIXED-RUNTIME-LOAD"]
+    names = [
+        "FORBID",
+        "ASSIGN",
+        "CYCLES",
+        "EXTERNAL",
+        "REQUIRES",
+        "FIXED-RUNTIME-LOAD",
+        "WINDOWS-ACCEPTED",
+    ]
     assert rows(result) == dict.fromkeys(names, "PASS")
     assert result["status"] == "PASS" and result["exit_code"] == 0
 
@@ -271,7 +284,11 @@ def test_an_external_dependency_matches_by_module_scope(
     }
     files = {**BASE, "src/app/client.py": source}
     result = verdict(release_core, project(tmp_path, files, contract_rules=[rule]))
-    assert rows(result) == {"SCOPE": "FAIL", "FIXED-RUNTIME-LOAD": "PASS"}, result
+    assert rows(result) == {
+        "SCOPE": "FAIL",
+        "FIXED-RUNTIME-LOAD": "PASS",
+        "WINDOWS-ACCEPTED": "PASS",
+    }, result
 
 
 GAPS = {
@@ -348,8 +365,7 @@ GAPS = {
 
 
 # AD-564: these kinds state an effect on the code. It leaves the files and their names known, so
-# the rule on the files has its verdict. Each rule that reads an import stays UNKNOWN, and so does
-# the run. An unresolved project import can load unseen code (`every_module`).
+# the rule on the files has its verdict. A missing input can still hold a rule on imports.
 STATED = (
     "dynamic_import",
     "import_system_change",
@@ -368,23 +384,19 @@ def test_each_named_gap_keeps_its_evidence(release_core: Path, tmp_path: Path, g
     result = verdict(release_core, project(tmp_path, {**BASE, **GAPS[gap]}, roots=roots))
     kind = gap.split("#")[0].strip()
     files = "PASS" if kind in STATED else "UNKNOWN"
+    runtime = kind in {"dynamic_import", "import_system_change"}
     fixed = {
         "dynamic_import#from": "FAIL",
         "dynamic_import#alias": "FAIL",
-        "dynamic_import": "UNKNOWN",
-        "dynamic_import ": "UNKNOWN",
-        "dynamic_import#submodule": "UNKNOWN",
-        "dynamic_import#computed": "UNKNOWN",
-        "dynamic_import#value": "UNKNOWN",
-        "dynamic_import#getattr": "UNKNOWN",
-        "dynamic_import#dunder": "UNKNOWN",
     }.get(gap, files)
+    doors = "PASS" if runtime else "UNKNOWN"
     expected = {
-        "FORBID": "FAIL" if fixed == "FAIL" else "UNKNOWN",
+        "FORBID": "FAIL" if fixed == "FAIL" else doors,
         "ASSIGN": files,
-        "CYCLES": "UNKNOWN",
-        "EXTERNAL": "UNKNOWN",
+        "CYCLES": doors,
+        "EXTERNAL": doors,
         "FIXED-RUNTIME-LOAD": fixed,
+        "WINDOWS-ACCEPTED": "UNKNOWN" if runtime else files,
     }
     assert rows(result) == expected, result
     expected_exit = ("FAIL", 1) if fixed == "FAIL" else ("UNKNOWN", 2)

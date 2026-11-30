@@ -299,11 +299,15 @@ fn unproved_derive_targets_hold_every_otherwise_pass_row_of_a_fixture() {
         fs::write(root.join("crates/example/src/a.rs"), format!("use crate::b::{import}; #[derive(Default)] pub struct S; pub fn x() {{}} fn marker(_: Marker) {{}}")).unwrap();
         let (found, _) = frame(&request(&root));
         let rows = found["rules"].as_object().unwrap();
-        assert_eq!(rows.len(), 4, "{found}");
+        assert_eq!(rows.len(), 5, "{found}");
         for id in ["ASSIGNED", "NO-CYCLES", "NO-HIDDEN"] {
             assert_eq!(rows[id][1], status, "{found}");
         }
         assert_eq!(rows[&FixedRuntimeLoadRule::Standalone.id()][1], "PASS");
+        assert_eq!(
+            rows[&FixedRuntimeLoadRule::Standalone.windows_id()][1],
+            "PASS"
+        );
         assert_eq!(found["status"], status, "{found}");
         if status == "UNKNOWN" {
             assert!(

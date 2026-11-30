@@ -17,10 +17,11 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from core_support import runtime_statuses
 from test_cli_core_only_scan import command
 from test_cli_native_python_imports import project, rows, verdict
 from test_cli_python_gap_effects import FILES, ON_FILES, RULES
-from test_cli_python_trojan_horse_reach import GIT
+from test_cli_python_trojan_horse_reach import GIT, assert_doors_pass_with_open_windows
 
 PREMISE = {
     "id": "P-USER",
@@ -61,16 +62,12 @@ def site(namespace: str) -> str:
     return f"def run(text, scope):\n    return eval(text{namespace})\n"
 
 
-def decided(result: dict[str, Any]) -> bool:
-    return set(rows(result).values()) == {"PASS"}
-
-
 @pytest.mark.parametrize("namespace", [", {}", ", scope"])
 def test_a_fresh_or_unknown_namespace_passes_under_the_user_code_premise(
     release_core: Path, tmp_path: Path, namespace: str
 ) -> None:
     result = scanned(release_core, tmp_path, site(namespace))
-    assert decided(result), result
+    assert_doors_pass_with_open_windows(result)
     assuming = result["frame"]["assuming"]
     assert assuming == "premise user_code_outside_product (user-code site U-EVAL)", assuming
     assert not any(gap["kind"] == "trojan_horse_reach.invalid" for gap in result["gaps"])
@@ -86,7 +83,8 @@ def test_a_shared_or_default_namespace_refuses_the_record(
     result = scanned(release_core, tmp_path, site(namespace))
     expected = {rule["id"]: "PASS" if rule["id"] in ON_FILES else "UNKNOWN" for rule in RULES}
     expected["FIXED-RUNTIME-LOAD"] = "PASS"
-    assert rows(result) == expected, result
+    expected["WINDOWS-ACCEPTED"] = "UNKNOWN"
+    assert runtime_statuses(result) == expected, result
     (gap,) = [g for g in result["gaps"] if g["kind"] == "trojan_horse_reach.invalid"]
     assert "not applied" in gap["reason"] and "user_code_outside_product" in gap["reason"], gap
 
@@ -98,7 +96,8 @@ def test_a_module_that_changes_the_import_system_refuses_the_record(
     result = scanned(release_core, tmp_path, source, line=4)
     gaps = [g for g in result["gaps"] if g["kind"] == "trojan_horse_reach.invalid"]
     assert gaps and "import system" in gaps[0]["reason"], result["gaps"]
-    assert not decided(result)
+    assert not result["frame"].get("trojan_horse_reach")
+    assert rows(result)["WINDOWS-ACCEPTED"] == "UNKNOWN"
 
 
 # Counter-probes of the design (#2239): the site lives in a module that no rule path reaches.
@@ -112,7 +111,7 @@ def test_a_rule_between_modules_that_do_not_reach_the_site_still_reads_the_premi
     # Counter-probe 1: user code could poison `sys.modules` for any module, so no PASS is plain.
     stated(tmp_path, OTHER, [OTHER_RECORD], [PREMISE])
     result = verdict(release_core, tmp_path)
-    assert decided(result), result
+    assert_doors_pass_with_open_windows(result)
     assert result["frame"]["assuming"] == (
         "premise user_code_outside_product (user-code site U-EVAL)"
     )
@@ -137,7 +136,8 @@ def test_a_premise_without_a_record_changes_nothing(release_core: Path, tmp_path
     result = verdict(release_core, tmp_path)
     expected = {rule["id"]: "PASS" if rule["id"] in ON_FILES else "UNKNOWN" for rule in RULES}
     expected["FIXED-RUNTIME-LOAD"] = "PASS"
-    assert rows(result) == expected, result
+    expected["WINDOWS-ACCEPTED"] = "UNKNOWN"
+    assert runtime_statuses(result) == expected, result
     assert "assuming" not in result["frame"]
 
 
@@ -158,5 +158,6 @@ def test_a_product_namespace_refuses_the_record(
     # Counter-probe 4: the namespace is the product's own, so the premise is contradicted.
     source = "import sys, app\n" + site(namespace)
     result = scanned(release_core, tmp_path, source, line=3)
-    assert not decided(result), result
+    assert not result["frame"].get("trojan_horse_reach")
+    assert rows(result)["WINDOWS-ACCEPTED"] == "UNKNOWN"
     assert any(g["kind"] == "trojan_horse_reach.invalid" for g in result["gaps"]), result["gaps"]

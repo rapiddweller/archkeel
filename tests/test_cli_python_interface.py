@@ -14,8 +14,9 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+from core_support import runtime_status
 from python_interface_plants import Plant, build, plants
-from test_cli_native_python_imports import rows, verdict
+from test_cli_native_python_imports import verdict
 
 PLANTS = plants()
 
@@ -27,7 +28,7 @@ def test_the_core_gives_the_verdict_of_4_0_1_or_unknown_never_a_weaker_one(
     root = tmp_path / "p"
     root.mkdir()
     result = verdict(release_core, build(root, plant))
-    core = rows(result)["BOUNDARY"]
+    core = runtime_status(result["frame"], "BOUNDARY")
     assert core in plant.core, (plant.name, core, result["frame"]["explained"])
     # The differential: PASS only where 4.0.1 passes, FAIL only where 4.0.1 or the truth fails.
     assert core != "PASS" or plant.four == "PASS", plant.name

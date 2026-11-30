@@ -13,8 +13,9 @@ from pathlib import Path
 
 import pytest
 from core_support import NATIVE
+from core_support import runtime_statuses as statuses
 from corpus_support import commit_tree
-from rust_repository import CRATE_RULES, component, repository, rule, statuses, validate
+from rust_repository import CRATE_RULES, assert_open_pair, component, repository, rule, validate
 
 pytestmark = pytest.mark.skipif(shutil.which("cargo") is None, reason="rustc is the oracle")
 
@@ -142,9 +143,7 @@ def test_destructor_origin_controls(
             ("native.app.a", "native.app.b")
         ]
     elif case == "opaque-hold":
-        assert {"source": "native.app.a", "target": "native.app.b"} in frame["explain"]["holds"][
-            "rules"
-        ]["NO-A-TO-B"]["pairs"]
+        assert_open_pair(frame, "NO-A-TO-B", "native.app.a", "native.app.b")
         assert any(
             gap["subjects"] == ["native.app.a"]
             and gap["reason"] == "An unproved value origin may run a destructor in native.app.b"
@@ -302,11 +301,9 @@ def test_drop_from_sibling_storage(tmp_path: Path, release_core: Path, case: str
     results = {key: actual[key] for key in checked if key in actual}
     if runs_drop:
         assert set(results.values()) <= {"UNKNOWN", "FAIL"}, results
-        pair = {"source": "native.app.a", "target": "native.app.b"}
-        holds = result["frame"]["explain"]["holds"]["rules"]
         for name, status in results.items():
             if status == "UNKNOWN":
-                assert pair in holds[name]["pairs"]
+                assert_open_pair(result["frame"], name, "native.app.a", "native.app.b")
     elif case == "different-trait":
         assert set(results.values()) == {"PASS"}, results
     else:

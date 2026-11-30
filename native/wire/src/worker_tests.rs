@@ -159,6 +159,35 @@ fn round_trip_preserves_flags_across_multiple_unknowns_sections() {
 }
 
 #[test]
+fn a_runtime_hazard_survives_both_forms_of_coverage_transfer() {
+    let mut hazard = GapFact::resolution("observed write", "src");
+    if let GapFact::SourceResolutionGap(data) = &mut hazard {
+        data.runtime_hazard = true;
+    }
+    let hazard = Record::unknown(
+        FactId::new("WRITE"),
+        "observed write",
+        Some("site"),
+        "src",
+        hazard,
+    );
+    for shared_prefix in [true, false] {
+        let mut reply = minimal_reply(vec![hazard.clone()], Vec::new());
+        if !shared_prefix {
+            reply
+                .facts
+                .sections
+                .insert(0, Section::Unknowns(Vec::new()));
+        }
+        let mut bytes = Vec::new();
+        write_v1(&mut bytes, Ok(Ok(reply))).unwrap();
+        let restored = read_rust_v1(bytes.as_slice()).unwrap().unwrap();
+        assert!(restored.facts.coverage.gaps[0].data.data().runtime_hazard);
+        assert!(all_unknowns(&restored.facts.sections).all(|gap| gap.data.data().runtime_hazard));
+    }
+}
+
+#[test]
 fn decompressed_frame_limit_refuses_oversized_payloads() {
     let mut frame = Vec::new();
     write_v1(&mut frame, Ok(Err("x".repeat(4096)))).unwrap();

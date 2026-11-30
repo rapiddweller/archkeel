@@ -28,6 +28,9 @@ pub struct GapData {
     /// `import_system_change` of the collector (#2239). It is not on the wire.
     #[serde(skip)]
     pub import_system: bool,
+    /// A linked collector observed a runtime hazard at this site.
+    #[serde(skip)]
+    pub runtime_hazard: bool,
     /// The names that the call of an `eval` or `exec` site hands to the code that it runs (#2239).
     /// It is not on the wire: only the live collector states it.
     #[serde(skip)]

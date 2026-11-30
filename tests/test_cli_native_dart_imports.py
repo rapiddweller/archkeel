@@ -21,7 +21,7 @@ BASE = {
     "lib/domain/model.dart": "class Model {}\n",
     "lib/data/repo.dart": "import 'package:shop/domain/model.dart';\n",
 }
-RULES = ["FORBID", "ASSIGN", "CYCLES", "REQUIRES", "FIXED-RUNTIME-LOAD"]
+RULES = ["FORBID", "ASSIGN", "CYCLES", "REQUIRES", "FIXED-RUNTIME-LOAD", "WINDOWS-ACCEPTED"]
 GRAPH = (
     "# Provenance\n\n<!-- archkeel-component-graph -->\n```mermaid\nflowchart LR\n"
     '    n_0["domain"]\n    n_1["data"]\n    n_1 --> n_0\n```\n'
@@ -240,9 +240,13 @@ def test_each_survey_gap_holds_each_rule_that_reads_it(
             **dict.fromkeys(RULES, "UNKNOWN"),
             "ASSIGN": "PASS",
             "FIXED-RUNTIME-LOAD": "PASS",
+            "WINDOWS-ACCEPTED": "PASS",
         }
         if name in OWN_LIBRARY:
             expected["FORBID"] = "PASS"
+        if name in {"DartMirrors", "DartIsolate"}:
+            expected.update(dict.fromkeys(("FORBID", "CYCLES", "REQUIRES"), "PASS"))
+            expected["WINDOWS-ACCEPTED"] = "UNKNOWN"
         assert rows(result) == expected, result["frame"]["explained"]
         assert result["status"] == "UNKNOWN" and result["exit_code"] == 2
     else:

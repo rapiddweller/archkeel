@@ -183,7 +183,7 @@ pub(crate) struct Collected {
 }
 
 impl Collected {
-    pub(crate) fn fixed_runtime_load(&mut self, id: &str, kind: &'static str) {
+    pub(crate) fn built_in(&mut self, id: &str, kind: &'static str) {
         self.rules.insert(
             id.to_owned(),
             RuleShape {
@@ -337,7 +337,7 @@ struct RuleHolds {
     gaps: Vec<String>,
     /// The first module pairs that hold the rule (a pair is two modules with a gap between them).
     pairs: Vec<Pair>,
-    /// All held pairs with compiler evidence, including pairs outside the display sample.
+    /// Held pairs or scoped gaps with compiler evidence, including those outside the sample.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     rust_dispatch_counts: BTreeMap<archkeel_facts::data::DispatchCause, usize>,
     /// The number of module pairs that hold the rule. A pair can have several gap records. A
@@ -367,6 +367,8 @@ struct GapHolds {
     rules: Vec<String>,
     rules_total: usize,
     truncated: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    rust_dispatch: Option<Box<archkeel_facts::data::DispatchHold>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, schemars::JsonSchema)]
@@ -432,6 +434,10 @@ impl Collected {
             .filter_map(|gap| gap.rust_dispatch.as_deref())
             .map(|hold| ((hold.source.as_str(), hold.target.as_str()), hold))
             .collect();
+        let compiler_by_id: BTreeMap<_, _> = gaps
+            .iter()
+            .filter_map(|gap| Some((gap.id.as_str(), gap.rust_dispatch.as_deref()?)))
+            .collect();
         let mut held_by_rule: BTreeMap<String, RuleHolds> = BTreeMap::new();
         let mut rules_of: BTreeMap<String, Vec<String>> = BTreeMap::new();
         for (rule, held) in &self.held {
@@ -453,7 +459,11 @@ impl Collected {
             let dispatches = held.pairs.iter().filter_map(|(source, target, _)| {
                 compiler.get(&(source.as_str(), target.as_str()))
             });
-            for hold in dispatches {
+            let scoped = ids
+                .iter()
+                .filter(|_| held.kind == HoldKind::ScopedGaps)
+                .filter_map(|id| compiler_by_id.get(id.as_str()));
+            for hold in dispatches.chain(scoped) {
                 *rust_dispatch_counts.entry(hold.cause).or_insert(0) += 1;
             }
             held_by_rule.insert(
@@ -497,6 +507,7 @@ impl Collected {
                     rules_total: rules.len(),
                     truncated: rules.len() > MAX_RULES,
                     rules: rules.iter().take(MAX_RULES).cloned().collect(),
+                    rust_dispatch: gap.rust_dispatch.clone(),
                 })
             })
             .collect();

@@ -11,7 +11,8 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from rust_repository import CRATE_RULES, component, repository, rule, statuses, validate
+from core_support import runtime_statuses
+from rust_repository import CRATE_RULES, component, repository, rule, validate
 
 
 def _forbid(target: str) -> dict[str, Any]:
@@ -131,7 +132,7 @@ def _scan(
         rules=(*CRATE_RULES[1:], _forbid("b"), _forbid("d")),
         type_reach=True,
     )
-    return root, statuses(validate(root))
+    return root, runtime_statuses(validate(root))
 
 
 def _cargo_run(root: Path) -> str:
@@ -160,4 +161,4 @@ def _hit0_scan(
         rules=(*CRATE_RULES[1:], _forbid("b"), _forbid("d")),
         type_reach=True,
     )
-    return root, statuses(validate(root))
+    return root, runtime_statuses(validate(root))

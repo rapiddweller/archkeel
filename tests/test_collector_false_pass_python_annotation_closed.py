@@ -18,6 +18,7 @@ import textwrap
 from pathlib import Path
 
 import pytest
+from core_support import runtime_status
 from python_interface_plants import Plant, build
 from rust_repository import rule
 from test_collector_false_pass_python_annotation_routes import _counter
@@ -907,7 +908,7 @@ def test_a_binding_the_rule_cannot_close_is_never_pass(
     assert _counter(root) == 1, "CPython must load app.lib once: the plant is real"
     frame = _verdict(root, release_core, monkeypatch)["frame"]
 
-    assert frame["rules"]["NO-LIB"][1] in {"FAIL", "UNKNOWN"}, frame
+    assert runtime_status(frame, "NO-LIB") in {"FAIL", "UNKNOWN"}, frame
 
 
 def _declaration(source: str) -> dict[str, object]:
@@ -932,7 +933,7 @@ def test_a_clean_evaluation_is_unknown_and_pass_under_its_declaration(
     root = _root_with(tmp_path / "a", source, files)
     assert _counter(root) == 0, "CPython must leave app.lib unloaded: the control is clean"
     frame = _verdict(root, release_core, monkeypatch)["frame"]
-    assert frame["rules"]["NO-LIB"][1] == "UNKNOWN", frame
+    assert runtime_status(frame, "NO-LIB") == "UNKNOWN", frame
 
     root = _root_with(tmp_path / "b", source, files)
     path = root / "architecture-contract.json"

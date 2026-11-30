@@ -10,7 +10,8 @@ import subprocess
 from pathlib import Path
 
 import pytest
-from rust_repository import claims, component, repository, rule, statuses, validate
+from core_support import runtime_statuses as statuses
+from rust_repository import assert_open_pair, claims, component, repository, rule, validate
 
 NO_B_TO_C = rule(
     "NO-B-TO-C",
@@ -80,7 +81,7 @@ def test_caller_cannot_pass_when_it_dispatches_to_the_third_module(
     assert verdict in {"FAIL", "UNKNOWN"}, (verdict, claims(result), result)
     assert any("native.app.b" in row and "native.app.c" in row for row in claims(result)), result
     if verdict == "UNKNOWN":
-        assert "native.app.b -> native.app.c" in result["frame"]["explained"]["NO-B-TO-C"]
+        assert_open_pair(result["frame"], "NO-B-TO-C", "native.app.b", "native.app.c")
     if form == "direct":
         assert verdict == "FAIL", result
 
@@ -163,9 +164,7 @@ def test_generic_caller_must_not_hide_an_impl_in_another_crate(
         result
     )
     if verdict == "UNKNOWN":
-        assert (
-            "native.app.b -> native.base_crate.c" in result["frame"]["explained"]["NO-B-TO-BASE-C"]
-        )
+        assert_open_pair(result["frame"], "NO-B-TO-BASE-C", "native.app.b", "native.base_crate.c")
     with (root / "crates/app/src/lib.rs").open("a") as source:
         source.write('#[test] fn dispatches() { assert_eq!(b::run(), "implementation"); }\n')
     executed = subprocess.run(

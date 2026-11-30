@@ -98,6 +98,10 @@ struct Packet {
     coverage_name_free: Vec<u32>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     rust_dispatch: BTreeMap<FactId, Box<DispatchHold>>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    unknown_runtime_hazards: Vec<u32>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    coverage_runtime_hazards: Vec<u32>,
     inferred_receivers: BTreeSet<FactId>,
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     fixed_runtime_loads: BTreeSet<FactId>,
@@ -164,15 +168,20 @@ impl Packet {
         let unknown_name_free = flag_slots(all_unknowns(&reply.facts.sections), |g| {
             g.data.data().no_name_route
         })?;
-        let (coverage_dispatch, coverage_name_free) = if coverage_prefix.is_some() {
-            reply.facts.coverage.gaps = Vec::new();
-            (Vec::new(), Vec::new())
-        } else {
-            (
-                flag_slots(gaps.iter(), |g| g.data.data().dispatch)?,
-                flag_slots(gaps.iter(), |g| g.data.data().no_name_route)?,
-            )
-        };
+        let unknown_runtime_hazards = flag_slots(all_unknowns(&reply.facts.sections), |g| {
+            g.data.data().runtime_hazard
+        })?;
+        let (coverage_dispatch, coverage_name_free, coverage_runtime_hazards) =
+            if coverage_prefix.is_some() {
+                reply.facts.coverage.gaps = Vec::new();
+                (Vec::new(), Vec::new(), Vec::new())
+            } else {
+                (
+                    flag_slots(gaps.iter(), |g| g.data.data().dispatch)?,
+                    flag_slots(gaps.iter(), |g| g.data.data().no_name_route)?,
+                    flag_slots(gaps.iter(), |g| g.data.data().runtime_hazard)?,
+                )
+            };
         let mut inferred_receivers = BTreeSet::new();
         let mut fixed_runtime_loads = BTreeSet::new();
         let mut route_blockers = BTreeMap::new();
@@ -216,6 +225,8 @@ impl Packet {
             coverage_dispatch,
             coverage_name_free,
             rust_dispatch,
+            unknown_runtime_hazards,
+            coverage_runtime_hazards,
             inferred_receivers,
             fixed_runtime_loads,
             route_blockers,
@@ -236,6 +247,8 @@ impl Packet {
             coverage_dispatch,
             coverage_name_free,
             mut rust_dispatch,
+            unknown_runtime_hazards,
+            coverage_runtime_hazards,
             mut inferred_receivers,
             mut fixed_runtime_loads,
             mut route_blockers,
@@ -259,6 +272,7 @@ impl Packet {
         }
         restore_dispatch_refs(&mut unknowns, &unknown_dispatch)?;
         restore_name_refs(&mut unknowns, &unknown_name_free)?;
+        restore_runtime_hazards(&mut unknowns, &unknown_runtime_hazards)?;
         for gap in unknowns {
             if let Some(hold) = rust_dispatch.get(&gap.id) {
                 put_compiler_hold(gap, hold.clone())?;
@@ -273,6 +287,7 @@ impl Packet {
             let mut cov: Vec<&mut Record<GapFact>> = reply.facts.coverage.gaps.iter_mut().collect();
             restore_dispatch_refs(&mut cov, &coverage_dispatch)?;
             restore_name_refs(&mut cov, &coverage_name_free)?;
+            restore_runtime_hazards(&mut cov, &coverage_runtime_hazards)?;
         }
         for gap in &mut reply.facts.coverage.gaps {
             if let Some(hold) = rust_dispatch.remove(&gap.id) {
@@ -354,6 +369,16 @@ fn restore_dispatch_refs(gaps: &mut [&mut Record<GapFact>], slots: &[u32]) -> Re
             return Err("invalid dispatch kind".into());
         };
         data.dispatch = true;
+        Ok(())
+    })
+}
+
+fn restore_runtime_hazards(gaps: &mut [&mut Record<GapFact>], slots: &[u32]) -> Result<(), String> {
+    restore_slots(gaps, slots, "unbound worker runtime hazard", |gap| {
+        let GapFact::SourceResolutionGap(data) = &mut gap.data else {
+            return Err("invalid runtime hazard kind".into());
+        };
+        data.runtime_hazard = true;
         Ok(())
     })
 }

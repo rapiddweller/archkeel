@@ -9,6 +9,7 @@ use crate::selection::Selection;
 
 fn kept(source: &str, target: &str, observed: bool, owned: [bool; 2], external: bool) -> PairGap {
     PairGap {
+        id: String::new(),
         source: source.to_owned(),
         target: target.to_owned(),
         observed,

@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Any, NamedTuple
 
 import pytest
+from core_support import runtime_status
 from test_cli_native_python_imports import RULE, project, rows, verdict
 from test_cli_python_gap_effects import FILES, RULES
 
@@ -114,6 +115,7 @@ def test_a_profile_limit_holds_only_what_reads_it(
     decided = [rule["id"] for rule in [*RULES, *plant.extra]]
     expected = {rule: plant.open.get(rule, "PASS") for rule in decided}
     expected["FIXED-RUNTIME-LOAD"] = "PASS"
+    expected["WINDOWS-ACCEPTED"] = "PASS"
     assert rows(result) == expected, frame["explained"]
     for rule, text in plant.why.items():
         assert text in frame["explained"][rule], frame["explained"][rule]
@@ -300,8 +302,8 @@ def test_dunder_dict_is_proven_or_left_unknown(
     result = scanned(
         release_core, tmp_path, Plant({"src/app/client/page.py": source}, [rule], [], {}, {})
     )
-    assert rows(result)["NO-DICT"] == expected, result["frame"]["explained"]
-    if expected == "UNKNOWN":
+    assert runtime_status(result["frame"], "NO-DICT") == expected
+    if rows(result)["NO-DICT"] == "UNKNOWN":
         # #1967: a computed name on an unproved receiver is a trojan horse gap (AD-1053); the
         # scan is then incomplete before the construct rule says anything.
         text = result["frame"]["explained"]["NO-DICT"]

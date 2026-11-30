@@ -22,8 +22,9 @@ import shutil
 from pathlib import Path
 
 import pytest
+from core_support import runtime_statuses as statuses
 from corpus_support import commit_tree
-from rust_repository import component, repository, rule, statuses, validate
+from rust_repository import component, repository, rule, validate
 from test_cli_native_rust_interface import _rustc_accepts
 
 pytestmark = pytest.mark.skipif(shutil.which("cargo") is None, reason="rustc is the oracle")

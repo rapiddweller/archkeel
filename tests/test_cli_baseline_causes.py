@@ -56,7 +56,12 @@ def test_a_file_names_every_cause_of_a_rule_and_stays_current(
     document = write(release_core, root)
     assert document["schema_version"] == "1.5.0"
     rule = {e["kind"] for e in document["unknowns"] if e["subject"] == "BOUNDARY"}
-    assert {"interface_gap", "gap_effect", "incomplete_scope"} <= rule, rule
+    assert rule == {"interface_gap", "incomplete_scope"}
+    assert {
+        "subject": "WINDOWS-ACCEPTED",
+        "kind": "gap_effect",
+        "reason": "runtime_effect",
+    } in document["unknowns"]
     found = compare(release_core, root, document)
     assert (found["state"], found["new"], found["gone"]) == ("current", [], [])
 
