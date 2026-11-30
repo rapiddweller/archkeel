@@ -133,6 +133,11 @@ type-reach-setup:
 	cd tools/rustc-facts && rustup toolchain install
 	cd native && cargo fetch --locked
 
+# Use the embedded source and cache that the built core uses for a scan.
+.PHONY: rustc-facts-driver
+rustc-facts-driver:
+	@native/target/release/archkeel-core prepare-rustc-facts
+
 # AD-1047: the producer tests that run the real toolchain need the pinned channel with `rustc-dev`. They are
 # ignored in `cargo test`; run `make type-reach-setup` first. One thread: the tests share one driver build.
 # The collect tests produce the facts and write descriptors; the reader tests of the Rust collector read them.

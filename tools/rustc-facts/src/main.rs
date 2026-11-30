@@ -7,7 +7,7 @@
 //! Cargo calls it as `RUSTC_WORKSPACE_WRAPPER`: the first argument is the path of `rustc`. The driver
 //! takes the facts when rustc builds the MIR of each body, so macro and derive output is in it.
 //! The collector gives the binding through the environment: `AK_FACTS_DIR`, `AK_FACTS_CFG`,
-//! `AK_FACTS_DRIVER_SHA256`, `AK_FACTS_LOCK_SHA256` and `AK_FACTS_ROOT`.
+//! `AK_FACTS_DRIVER_SHA256`, `AK_FACTS_LOCK_SHA256` and `AK_FACTS_ROOT`. The digest binds each receipt to this driver source.
 
 #![feature(rustc_private)]
 extern crate rustc_data_structures;

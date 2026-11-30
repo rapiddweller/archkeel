@@ -68,6 +68,18 @@ mod check;
 
 fn main() -> ExitCode {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
+    if arguments == ["prepare-rustc-facts"] {
+        return match archkeel_collect::prepare_rustc_facts() {
+            Ok(digest) => {
+                println!("{digest}");
+                ExitCode::SUCCESS
+            }
+            Err(error) => {
+                eprintln!("archkeel-core: {error}");
+                ExitCode::FAILURE
+            }
+        };
+    }
     let catalog = match arguments.as_slice() {
         [kind] if kind == "rules" => Some(false),
         [kind, form] if kind == "rules" && form == "--text" => Some(true),
@@ -99,7 +111,9 @@ fn main() -> ExitCode {
         ),
         [kind] if kind == "scan" => (scan_answer, SCAN_REQUEST_LIMIT),
         _ => {
-            eprintln!("usage: archkeel-core scan (JSON on stdin) | rules [--text]");
+            eprintln!(
+                "usage: archkeel-core scan (JSON on stdin) | rules [--text] | prepare-rustc-facts"
+            );
             return ExitCode::from(2);
         }
     };
