@@ -154,7 +154,14 @@ def rule_views(frame: CoreFrame) -> list[RuleView]:
             if rule in frame.windows
             else [open_windows[key] for key in frame.window_links.get(rule, ())]
         )
-        row: RuleView = {**view, "rule": rule, "kind": verdict.kind, "windows": len(linked)}
+        row: RuleView = {
+            "status": view["status"],
+            "label": view["label"],
+            "premise_ids": view["premise_ids"],
+            "rule": rule,
+            "kind": verdict.kind,
+            "windows": len(linked),
+        }
         if verdict.status is RuleStatus.UNKNOWN and linked:
             row["reason"] = " ".join(sorted({window.action for window in linked}))
         rows.append(row)
