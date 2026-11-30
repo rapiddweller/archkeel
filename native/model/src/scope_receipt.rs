@@ -268,13 +268,8 @@ pub fn call_owner_violations<'m>(
     model: &'m Model,
     rule: &CallOwner,
 ) -> Result<Vec<&'m ExactCall>, Reason> {
-    let (inventory, module_scope) = live_calls(model, rule)?;
-    let mut calls = named_calls(
-        model,
-        rule,
-        (inventory, module_scope),
-        &inventory.written_calls,
-    );
+    let selection @ (inventory, _) = live_calls(model, rule)?;
+    let mut calls = named_calls(model, rule, selection, &inventory.written_calls);
     calls.retain(|(_, module, caller, ..)| !call_allowed(rule, module, caller));
     Ok(calls)
 }
