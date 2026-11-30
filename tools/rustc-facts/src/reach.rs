@@ -85,7 +85,7 @@ pub(crate) fn erases(tcx: TyCtxt<'_>, pointee: Ty<'_>) -> bool {
     match pointee.kind() {
         TyKind::Tuple(items) => items.is_empty(),
         TyKind::Foreign(_) | TyKind::Int(_) | TyKind::Uint(_) => true,
-        TyKind::Adt(def, _) => tcx.is_diagnostic_item(rustc_span::sym::c_void, def.did()),
+        TyKind::Adt(..) => pointee.is_c_void(tcx),
         _ => false,
     }
 }
