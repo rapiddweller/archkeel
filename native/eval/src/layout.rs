@@ -10,7 +10,7 @@
 use std::collections::{BTreeSet, HashMap};
 
 use archkeel_contract::RootLayout;
-use archkeel_model::{in_scope, Graph, Model, Reason};
+use archkeel_model::{in_scope, Model, Reason};
 
 use crate::violation::Violation;
 
@@ -21,8 +21,9 @@ pub(crate) fn check(id: &str, rule: &RootLayout, model: &Model) -> Result<Vec<Vi
     // A mount reads the packages below the packages of its parent (`package_facts`) and the
     // modules of its domain (`module_facts`, AD-385).
     let graph = model.graph();
-    let modules = || Graph::module_rows(graph).filter(|(id, _)| model.holds(*id));
-    let names = Graph::package_names(graph)
+    let modules = || graph.module_rows().filter(|(id, _)| model.holds(*id));
+    let names = graph
+        .package_names()
         .filter(|name| model.below_roots(name))
         .chain(modules().map(|(_, module)| module.name()));
     // The reference engine sorts the children as `str`: by code point, as `BTreeSet` does.
@@ -33,7 +34,7 @@ pub(crate) fn check(id: &str, rule: &RootLayout, model: &Model) -> Result<Vec<Vi
         (
             id,
             module.name(),
-            Graph::module_package_name(graph, id).unwrap_or(""),
+            graph.module_package_name(id).unwrap_or(""),
         )
     }));
     // An allowed child matches by its whole name, never by a prefix.
@@ -48,8 +49,9 @@ pub(crate) fn check(id: &str, rule: &RootLayout, model: &Model) -> Result<Vec<Vi
         .filter(|child| !allowed.contains(child))
     {
         let record = cite(child, &records)?;
-        let row =
-            Graph::module(graph, record).ok_or_else(|| Reason::UncitedChild(child.to_owned()))?;
+        let row = graph
+            .module(record)
+            .ok_or_else(|| Reason::UncitedChild(child.to_owned()))?;
         violations.push(Violation::not_allowed(
             id, root, child, &allowed, record, row,
         ));
