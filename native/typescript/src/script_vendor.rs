@@ -15,6 +15,7 @@ use archkeel_snapshot::Snapshot;
 use crate::options::Options;
 use crate::pytext::decode;
 use crate::script_environment::{ScriptEnvironment, ScriptProvider};
+use crate::script_outside::Site;
 use crate::script_project::LOADER_NAMES;
 use crate::syntax::Parsers;
 use crate::umd_publication::publication;
@@ -30,6 +31,8 @@ pub(crate) struct Vendors {
     pub writes: HashSet<String>,
     /// A vendor may write names that the file cannot know.
     pub unbounded: bool,
+    /// The assignments whose branch selection and factory effects stay open.
+    pub effects: Vec<Site>,
 }
 
 /// What the resolver may use to read a provider.
@@ -168,6 +171,7 @@ pub(crate) fn read(snapshot: &mut Snapshot, parsers: &mut Parsers, setting: &Set
         if LOADER_NAMES.contains(&item.name.as_str()) {
             return found;
         }
+        found.effects.push((declared.source.clone(), item.span));
         packages.entry(item.name).or_default().push(package);
         match item.writes {
             None => found.unbounded = true,

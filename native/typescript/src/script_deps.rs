@@ -15,8 +15,9 @@ use crate::kept::Kept;
 use crate::script_project::{stable_publication, Project, Write};
 use crate::source::FileSiteKey;
 use archkeel_facts::identity::{evidence_id, stable_id, Part};
+use archkeel_facts::GapFact;
 
-use crate::script_records::Effect;
+use crate::script_records::{Effect, GapRecord};
 use crate::script_state::{leading_roots, Probe, Run};
 use crate::script_types::{ScriptAlias, ScriptDestructure};
 use crate::sites::{Site, SiteKind};
@@ -105,6 +106,7 @@ impl<'a, 'p> Run<'a, 'p> {
             if !file.script.dependency_scope {
                 continue;
             }
+            self.umd_windows(&file.module);
             self.file_sites(rel, file, &loaders);
             for (reason, sites) in std::mem::take(&mut self.sink.unpublished) {
                 let sites: Vec<_> = sites.into_iter().collect();
@@ -112,6 +114,26 @@ impl<'a, 'p> Run<'a, 'p> {
             }
         }
         self.state_blockers();
+    }
+
+    /// A written publication does not select a UMD branch or bound the factory.
+    fn umd_windows(&mut self, module: &str) {
+        let reason = "UMD branch and factory effects are not statically bounded";
+        for (source, span) in &self.vendors.effects {
+            let evidence = self.sink.cite(source, span);
+            let mut fact = GapFact::resolution(reason, module);
+            if let GapFact::SourceResolutionGap(data) = &mut fact {
+                data.runtime_hazard = true;
+                data.file = Some(source.clone());
+                data.line = Some(span.line);
+            }
+            self.sink.gaps.push(GapRecord::unknown_gap(
+                reason,
+                Some(&evidence),
+                module,
+                fact,
+            ));
+        }
     }
 
     /// The uses of globals in one file; a call that an import record stands for is skipped.
