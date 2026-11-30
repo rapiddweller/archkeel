@@ -6,7 +6,7 @@ Rust uses the trait and the self type to select an impl. A child file can hold t
 
 ## Decision
 
-Use the modules that define the self type or trait as the starting points for reach when the scan can identify them. Keep the impl file as the target of the possible call and the source of its evidence. A caller in the old definition module does not gain a separate candidate solely because the impl moved.
+Use the modules that define the self type or trait as the starting points for reach when the scan can identify them. Keep the impl file as the target of the possible call and the source of its evidence. A definition module is itself a candidate caller because it can call the impl without an import.
 
 When the scanner cannot bound the candidates, keep the conservative set of callers. If compiler facts are available, classify each candidate pair before it can extend the reach graph. Exclude a pair only when every compiler configuration excludes it. Keep the pair if the compiler facts cannot settle it. Without compiler facts, keep the conservative behavior.
 

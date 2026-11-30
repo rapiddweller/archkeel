@@ -96,6 +96,73 @@ DISPLAY = """\
 
 
 @pytest.mark.parametrize(
+    ("definition", "implementation", "call"),
+    [
+        pytest.param(
+            "struct Value;",
+            "impl std::fmt::Display for super::Value {\n" + DISPLAY + "}",
+            'format!("{}", Value)',
+            id="type-definition",
+        ),
+        pytest.param(
+            "trait Label { fn label(&self) -> String; }",
+            'impl super::Label for String { fn label(&self) -> String { "reached".into() } }',
+            "Label::label(&String::new())",
+            id="trait-definition",
+        ),
+    ],
+)
+def test_the_definition_module_can_call_its_moved_impl(
+    tmp_path: Path,
+    release_core: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    definition: str,
+    implementation: str,
+    call: str,
+) -> None:
+    monkeypatch.setenv("ARCHKEEL_FACTS_CACHE", str(tmp_path / "cache"))
+    source, target = "native.app.owner", "native.app.owner.implementation"
+    forbidden = rule(
+        "FORBIDDEN-IMPL",
+        "forbidden_dependency",
+        source=source,
+        target=target,
+        include_type_checking=True,
+    )
+    files = {
+        f"{APP}lib.rs": "pub mod owner;\n",
+        f"{APP}owner.rs": (
+            f"mod implementation;\n{definition}\n"
+            f"pub fn check() -> String {{ {call} }}\n"
+            '#[test]\nfn runs_the_impl() { assert_eq!(check(), "reached"); }\n'
+        ),
+        f"{APP}owner/implementation.rs": implementation,
+    }
+    root = repository(
+        tmp_path / "implicit", release_core, files, rules=(forbidden,), type_reach=True
+    )
+    subprocess.run(
+        ["cargo", "test", "--quiet", "--locked", "-p", "app", "runs_the_impl"],
+        cwd=root / "crates",
+        check=True,
+    )
+    frame = validate(root)["frame"]
+    assert any(
+        (pair["source"], pair["target"], pair["cause"]) == (source, target, "Reached")
+        for gap in frame["collection_gaps"]
+        if (pair := gap.get("rust_dispatch")) is not None
+    ), frame["collection_gaps"]
+    assert frame["rules"].get("WINDOWS-ACCEPTED") == ["windows_accepted", "UNKNOWN"], frame["rules"]
+
+    files[f"{APP}owner.rs"] += "pub fn named() { implementation::marker(); }\n"
+    files[f"{APP}owner/implementation.rs"] += "\npub(super) fn marker() {}\n"
+    written = repository(
+        tmp_path / "written", release_core, files, rules=(forbidden,), type_reach=True
+    )
+    assert validate(written)["frame"]["rules"]["FORBIDDEN-IMPL"][1] == "FAIL"
+
+
+@pytest.mark.parametrize(
     ("api", "implementation", "call", "feature"),
     [
         pytest.param(

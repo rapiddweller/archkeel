@@ -361,7 +361,7 @@ fn settle_caller_homes(
                     Anchors::Elsewhere(origins) => origins
                         .iter()
                         .flatten()
-                        .any(|&anchor| anchor != caller.id && found.targets.has_bit(anchor)),
+                        .any(|&anchor| anchor == caller.id || found.targets.has_bit(anchor)),
                     Anchors::Unresolved => false,
                 }
         };
