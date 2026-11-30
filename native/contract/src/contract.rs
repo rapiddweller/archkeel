@@ -170,7 +170,7 @@ fn check_labels(components: &[Component]) -> Parsed<()> {
                 return Err(input(
                     format!("/components/{index}/requires/{position}/component"),
                     format!(
-                        "{:?} is not a component label in this contract",
+                        "{:?} is not a component label in this contract; use the label, not the id",
                         entry.component.0
                     ),
                 ));

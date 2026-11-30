@@ -180,6 +180,7 @@ pub(crate) struct Collected {
     rules: BTreeMap<String, RuleShape>,
     cycles: BTreeMap<String, Cycles>,
     held: BTreeMap<String, Held>,
+    secondary: BTreeMap<String, Vec<Reason>>,
 }
 
 impl Collected {
@@ -269,6 +270,14 @@ impl Collected {
     /// The reason of a rule that has no verdict.
     pub(crate) fn unknown(&mut self, rule: &str, reason: &Reason) {
         self.held.insert(rule.to_owned(), Held::of(reason));
+    }
+
+    pub(crate) fn secondary(&mut self, rule: &str, primary: &Reason, reasons: Vec<Reason>) {
+        if let [first, _, ..] = reasons.as_slice() {
+            if first == primary {
+                self.secondary.insert(rule.to_owned(), reasons);
+            }
+        }
     }
 }
 
@@ -392,6 +401,8 @@ pub struct Explain {
     rules: BTreeMap<String, RuleShape>,
     cycles: BTreeMap<String, Cycles>,
     holds: Holds,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    audit: Option<Audit>,
 }
 
 /// The gaps of a rule that its reason names: the ids of the gaps of the reply that it holds.
@@ -428,7 +439,22 @@ fn ids_of(held: &Held, gaps: &[CoverageGap]) -> Vec<String> {
 impl Collected {
     /// The part of the frame, with the coverage gaps of the reply that the pairs and the run
     /// scope refer to.
-    pub(crate) fn finish(self, gaps: &[CoverageGap]) -> Explain {
+    pub(crate) fn finish<'a>(
+        self,
+        gaps: &[CoverageGap],
+        unresolved_imports: &[archkeel_model::UnresolvedImport],
+        causes: &BTreeMap<String, Reason>,
+        windows: &BTreeMap<String, Vec<archkeel_model::Window>>,
+        links: impl Iterator<Item = (&'a String, &'a [String])>,
+    ) -> Explain {
+        let audit = audit(
+            gaps,
+            unresolved_imports,
+            causes,
+            &self.secondary,
+            windows,
+            links,
+        );
         let compiler: BTreeMap<_, _> = gaps
             .iter()
             .filter_map(|gap| gap.rust_dispatch.as_deref())
@@ -496,21 +522,7 @@ impl Collected {
                 },
             );
         }
-        let listed: Vec<GapHolds> = gaps
-            .iter()
-            .filter_map(|gap| {
-                let rules = rules_of.get(&gap.id)?;
-                Some(GapHolds {
-                    id: gap.id.clone(),
-                    kind: gap.kind.clone(),
-                    reason: gap.title.clone(),
-                    rules_total: rules.len(),
-                    truncated: rules.len() > MAX_RULES,
-                    rules: rules.iter().take(MAX_RULES).cloned().collect(),
-                    rust_dispatch: gap.rust_dispatch.clone(),
-                })
-            })
-            .collect();
+        let listed = gap_holds(gaps, &rules_of);
         let holding = listed.len();
         Explain {
             version: VERSION,
@@ -524,6 +536,314 @@ impl Collected {
                 gaps_holding: holding,
                 gaps_truncated: holding > MAX_GAPS,
             },
+            audit,
         }
+    }
+}
+
+fn gap_holds(gaps: &[CoverageGap], rules_of: &BTreeMap<String, Vec<String>>) -> Vec<GapHolds> {
+    gaps.iter()
+        .filter_map(|gap| {
+            let rules = rules_of.get(&gap.id)?;
+            Some(GapHolds {
+                id: gap.id.clone(),
+                kind: gap.kind.clone(),
+                reason: gap.title.clone(),
+                rules_total: rules.len(),
+                truncated: rules.len() > MAX_RULES,
+                rules: rules.iter().take(MAX_RULES).cloned().collect(),
+                rust_dispatch: gap.rust_dispatch.clone(),
+            })
+        })
+        .collect()
+}
+
+const AUDIT_PAGE_SIZE: usize = 100;
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+struct Audit {
+    total: usize,
+    pages: Vec<Vec<AuditRow>>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+struct AuditRow {
+    rule: String,
+    blocker: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    id: Option<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    evidence: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    site: Option<AuditSite>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    route: Option<AuditRoute>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    uml: Option<AuditUml>,
+    first_action: &'static str,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+struct AuditSite {
+    file: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    line: Option<i64>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+struct AuditRoute {
+    source: String,
+    target: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    withheld_at: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+enum AuditUml {
+    AbsentSymbol {
+        symbol: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        module: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        cause: Option<archkeel_facts::vocab::RouteWithheld>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        at: Option<String>,
+    },
+    UndecidedAssessments {
+        count: usize,
+        kinds: Vec<String>,
+    },
+}
+
+fn gap_route(gap: &CoverageGap) -> Option<AuditRoute> {
+    Some(AuditRoute {
+        source: gap.source.clone()?,
+        target: gap.module.clone()?,
+        name: None,
+        withheld_at: None,
+    })
+}
+
+fn referring_site(gap: &CoverageGap) -> Option<AuditSite> {
+    let site = gap.rust_dispatch.as_ref()?.caller.as_ref()?;
+    Some(AuditSite {
+        file: site.file.clone(),
+        line: site.line,
+    })
+}
+
+fn audit<'a>(
+    gaps: &[CoverageGap],
+    unresolved_imports: &[archkeel_model::UnresolvedImport],
+    causes: &BTreeMap<String, Reason>,
+    secondary: &BTreeMap<String, Vec<Reason>>,
+    windows: &BTreeMap<String, Vec<archkeel_model::Window>>,
+    links: impl Iterator<Item = (&'a String, &'a [String])>,
+) -> Option<Audit> {
+    let window_by_id: BTreeMap<_, _> = windows.values().flatten().map(|w| (&w.id, w)).collect();
+    let gap_by_id: BTreeMap<_, _> = gaps.iter().map(|gap| (&gap.id, gap)).collect();
+    let links: BTreeMap<_, _> = links.collect();
+    let rules: BTreeSet<_> = causes
+        .keys()
+        .chain(windows.keys())
+        .chain(links.keys().copied())
+        .collect();
+    let mut rows = Vec::new();
+    for rule in rules {
+        let inventory = windows.get(rule).into_iter().flatten();
+        let linked = links.get(rule).into_iter().flat_map(|ids| *ids);
+        let read = linked.filter_map(|id| window_by_id.get(id).copied());
+        let mut visited = BTreeSet::new();
+        for window in inventory.chain(read) {
+            if !visited.insert(window.id.clone()) {
+                continue;
+            }
+            let gap = gap_by_id.get(&window.id).copied();
+            rows.push(AuditRow {
+                rule: rule.clone(),
+                blocker: window.cause.clone(),
+                id: Some(window.id.clone()),
+                evidence: window.evidence.clone(),
+                site: gap.and_then(referring_site).or_else(|| {
+                    window.file.as_ref().map(|file| AuditSite {
+                        file: file.clone(),
+                        line: window.line,
+                    })
+                }),
+                route: gap.and_then(gap_route),
+                uml: None,
+                first_action: window.action,
+            });
+        }
+        let Some(first) = causes.get(rule) else {
+            continue;
+        };
+        let reasons = match secondary.get(rule).map(Vec::as_slice) {
+            Some(reasons @ [primary, ..]) if primary == first => reasons,
+            _ => std::slice::from_ref(first),
+        };
+        for reason in reasons {
+            if let (Reason::Incomplete(Incomplete::UnknownImports(_)), [_, ..]) =
+                (reason, unresolved_imports)
+            {
+                rows.extend(unresolved_imports.iter().map(|import| AuditRow {
+                    rule: rule.clone(),
+                    blocker: "Unresolved import".to_owned(),
+                    id: Some(import.id.clone()),
+                    evidence: import.evidence.clone(),
+                    site: None,
+                    route: Some(AuditRoute {
+                        source: import.source.clone(),
+                        target: import.target.clone(),
+                        name: None,
+                        withheld_at: None,
+                    }),
+                    uml: None,
+                    first_action: "Provide the missing input for the referring site.",
+                }));
+            } else {
+                audit_reason(&mut rows, rule, reason, gaps, &gap_by_id, &mut visited);
+            }
+        }
+    }
+    let total = Vec::len(&rows);
+    (total > 0).then(|| {
+        let mut rows = rows.into_iter();
+        let pages = (0..total.div_ceil(AUDIT_PAGE_SIZE))
+            .map(|_| rows.by_ref().take(AUDIT_PAGE_SIZE).collect())
+            .collect();
+        Audit { total, pages }
+    })
+}
+
+fn audit_reason(
+    rows: &mut Vec<AuditRow>,
+    rule: &str,
+    reason: &Reason,
+    gaps: &[CoverageGap],
+    gap_by_id: &BTreeMap<&String, &CoverageGap>,
+    visited: &mut BTreeSet<String>,
+) {
+    if let Reason::Uml(UmlGap::Undecided {
+        count,
+        kinds,
+        absent,
+    }) = reason
+    {
+        audit_uml(rows, rule, *count, kinds, absent);
+        return;
+    }
+    let imports = if let Reason::Interface(hold) = reason {
+        hold.all_imports()
+    } else if let Reason::NotComplete(Cause::ItemRoute(held)) = reason {
+        std::slice::from_ref(held.as_ref())
+    } else {
+        &[]
+    };
+    if let [_, ..] = imports {
+        rows.extend(imports.iter().map(|import| {
+            let (class, withheld_at) = import.cause.as_ref().map_or((None, None), |(class, at)| {
+                (
+                    Some(archkeel_facts::vocab::RouteWithheld::as_str(*class)),
+                    at.clone(),
+                )
+            });
+            AuditRow {
+                rule: rule.to_owned(),
+                blocker: class.map_or_else(
+                    || import.gap.to_string(),
+                    |class| format!("{}: {class}", import.gap),
+                ),
+                id: None,
+                evidence: import.evidence.clone(),
+                site: None,
+                route: Some(AuditRoute {
+                    source: import.source.clone(),
+                    target: import.target.clone(),
+                    name: import.name.clone(),
+                    withheld_at,
+                }),
+                uml: None,
+                first_action: "Provide the missing route evidence for the import.",
+            }
+        }));
+        return;
+    }
+    let ids = ids_of(&Held::of(reason), gaps);
+    if Vec::is_empty(&ids) {
+        rows.push(AuditRow {
+            rule: rule.to_owned(),
+            blocker: reason.to_string(),
+            id: None,
+            evidence: Vec::new(),
+            site: None,
+            route: None,
+            uml: None,
+            first_action: "Resolve the named blocker and run the scan again.",
+        });
+    }
+    for id in ids {
+        if !visited.insert(id.clone()) {
+            continue;
+        }
+        let gap = gap_by_id.get(&id).copied();
+        rows.push(AuditRow {
+            rule: rule.to_owned(),
+            blocker: gap.map_or_else(|| reason.to_string(), |gap| gap.title.clone()),
+            evidence: gap.map_or_else(Vec::new, |gap| gap.evidence.clone()),
+            site: gap.and_then(referring_site),
+            route: gap.and_then(gap_route),
+            uml: None,
+            id: Some(id),
+            first_action: "Provide the missing input for the referring site.",
+        });
+    }
+}
+
+fn audit_uml(
+    rows: &mut Vec<AuditRow>,
+    rule: &str,
+    count: usize,
+    kinds: &[String],
+    absent: &[archkeel_model::AbsentSymbol],
+) {
+    for symbol in absent {
+        let (cause, at) = symbol
+            .cause
+            .as_ref()
+            .map_or((None, None), |(cause, at)| (Some(*cause), at.clone()));
+        rows.push(AuditRow {
+            rule: rule.to_owned(),
+            blocker: "Absent UML symbol".to_owned(),
+            id: None,
+            evidence: Vec::new(),
+            site: None,
+            route: None,
+            uml: Some(AuditUml::AbsentSymbol {
+                symbol: symbol.symbol.clone(),
+                module: symbol.module.clone(),
+                cause,
+                at,
+            }),
+            first_action: "Provide the missing source assessment for this UML symbol.",
+        });
+    }
+    if let Some(count) = count.checked_sub(absent.len()).filter(|count| *count > 0) {
+        rows.push(AuditRow {
+            rule: rule.to_owned(),
+            blocker: "Other undecided UML assessments".to_owned(),
+            id: None,
+            evidence: Vec::new(),
+            site: None,
+            route: None,
+            uml: Some(AuditUml::UndecidedAssessments {
+                count,
+                kinds: kinds.to_vec(),
+            }),
+            first_action: "Provide the missing assessments for the UML target.",
+        });
     }
 }

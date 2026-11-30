@@ -38,8 +38,7 @@ pub(super) fn origin_counts(
     counts.into_iter().map(json).collect()
 }
 
-/// The held imports of an interface rule: the count of each gap and class, and the first 20 with
-/// the cause that the collector states (#2086, AD-1210).
+/// The held imports of an interface rule: counts per cause and a bounded list (AD-1210).
 pub(super) fn interface_value(hold: &InterfaceHold) -> serde_json::Value {
     let class = |cause: Option<&(RouteWithheld, Option<String>)>| {
         cause.map_or("not_stated", |(cause, _)| cause.as_str())

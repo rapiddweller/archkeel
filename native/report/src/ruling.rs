@@ -142,8 +142,20 @@ impl Ruling {
 
     /// The `explain` part of the frame (AD-484): the shape of each rule, the path of each cycle
     /// and the gaps that hold each rule. It copies what the decision states and decides nothing.
-    pub fn explain(&self, gaps: &[archkeel_model::CoverageGap]) -> explain::Explain {
-        self.explain.clone().finish(gaps)
+    pub fn explain(
+        &self,
+        gaps: &[archkeel_model::CoverageGap],
+        unresolved_imports: &[archkeel_model::UnresolvedImport],
+    ) -> explain::Explain {
+        self.explain.clone().finish(
+            gaps,
+            unresolved_imports,
+            &self.causes,
+            &self.windows,
+            self.rule_windows
+                .iter()
+                .map(|(rule, row)| (rule, row.ids.as_slice())),
+        )
     }
 
     /// The decided mark: the status, the run proof of a PASS and the Decision of each rule.
@@ -226,6 +238,7 @@ pub fn rule_with_edge_links(
             rows.explain.rule(&outcome, model);
             rows.add(&outcome, model, named.hold.as_ref(), &mut gaps)?;
             rows.link_windows(outcome.rule(), model, Model::rule_windows(model, rule));
+            collect_secondary(&mut rows, model, rule, outcome.rule());
             if keep_links {
                 crate::edge_links::add(&mut edge_links, &outcome);
             }
@@ -313,6 +326,13 @@ pub fn rule_with_edge_links(
         explain: rows.explain,
     };
     Ok((ruling, edge_links))
+}
+
+fn collect_secondary(rows: &mut Rows, model: &Model, rule: &archkeel_contract::Rule, id: &str) {
+    if let Some(primary) = rows.causes.get(id) {
+        let reasons = Model::scope(model, |scope| scope.audit_causes(rule));
+        rows.explain.secondary(id, primary, reasons);
+    }
 }
 
 fn run_scope(models: Result<&ModelTree, &Reason>) -> RunScope {

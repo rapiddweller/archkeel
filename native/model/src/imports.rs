@@ -260,7 +260,7 @@ pub(crate) struct Split {
     /// The resolved macro bodies, in the order of the reply.
     pub(crate) macro_bodies: Vec<MacroBody>,
     /// The unresolved imports that no collector gap names (each is a coverage failure).
-    pub(crate) unknown: usize,
+    pub(crate) unknown: Vec<UnresolvedImport>,
     /// The names that the records of the reply bind or declare.
     pub(crate) names: Names,
 }
@@ -370,7 +370,16 @@ pub(crate) fn split(facts: &Facts, marks: TargetMarks, declared: impl Fn(&str) -
                 let source = data.source_module.as_str();
                 let site = (Some(source), evidence(record));
                 let covered = sites.iter().any(|gap| gap.covers(source, &site.1));
-                found.unknown += usize::from(!named.contains(&site) && !covered);
+                found
+                    .unknown
+                    .extend(
+                        (!named.contains(&site) && !covered).then(|| UnresolvedImport {
+                            id: record.id.as_str().to_owned(),
+                            source: source.to_owned(),
+                            target: data.target_module.as_str().to_owned(),
+                            evidence: site.1.into_iter().map(str::to_owned).collect(),
+                        }),
+                    );
                 continue;
             }
             _ if matches!(record.data, ImportFact::MacroBody(_)) => {
@@ -537,6 +546,19 @@ fn sorted(mut ids: Vec<&str>) -> Vec<String> {
 
 fn evidence<D>(record: &Record<D>) -> Vec<&str> {
     record.evidence_ids.iter().map(|id| id.as_str()).collect()
+}
+
+/// The referring site of an unresolved import that no coverage gap names.
+#[derive(Debug)]
+pub struct UnresolvedImport {
+    /// The identity of the import record.
+    pub id: String,
+    /// The module that refers to the target.
+    pub source: String,
+    /// The target named by the import.
+    pub target: String,
+    /// The evidence IDs of the import.
+    pub evidence: Vec<String>,
 }
 
 #[cfg(test)]

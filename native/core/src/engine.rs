@@ -95,13 +95,14 @@ impl Engine {
     /// path of each cycle and the holds; the coverage gaps of the reply come from its graph.
     pub(crate) fn explain(&mut self, ruling: &Ruling) -> archkeel_report::Explain {
         self.derived();
-        let gaps = self
+        let graph = self
             .derived
             .as_ref()
-            .and_then(|derived| derived.graph().ok())
-            .map(Graph::coverage_gaps)
-            .unwrap_or_default();
-        ruling.explain(gaps)
+            .and_then(|derived| derived.graph().ok());
+        ruling.explain(
+            graph.map(Graph::coverage_gaps).unwrap_or_default(),
+            graph.map(Graph::unresolved_imports).unwrap_or_default(),
+        )
     }
 
     pub(crate) fn answer(&mut self, request: Request) -> Answer {

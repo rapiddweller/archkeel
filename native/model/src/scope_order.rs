@@ -133,6 +133,24 @@ pub(crate) fn rule_causes(model: &Model, rule: &Rule) -> Vec<Reason> {
     found
 }
 
+/// Report the masked import hold without changing the scope proof or the baseline cause order.
+pub(crate) fn audit_causes(model: &Model, rule: &Rule) -> Vec<Reason> {
+    let mut causes = rule_causes(model, rule);
+    let imports = model.graph().unresolved_imports();
+    if matches!(imports, [_, ..])
+        && causes
+            .iter()
+            .any(|reason| matches!(reason, Reason::Incomplete(Incomplete::CoverageGaps { .. })))
+        && !crate::gap_effects::reads_layout_only(model, rule)
+    {
+        let missing = Reason::Incomplete(Incomplete::UnknownImports(imports.len()));
+        if rescued(model, rule, &missing) == missing {
+            causes.push(missing);
+        }
+    }
+    causes
+}
+
 /// `Ok` when the model saw the whole scope of the run: no source holds and no part is unread.
 pub(crate) fn run(model: &Model) -> Result<(), Reason> {
     let carry = read_all(model, Subject::Run)?;

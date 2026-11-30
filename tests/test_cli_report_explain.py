@@ -101,6 +101,14 @@ def test_an_unknown_run_names_the_gaps_of_each_rule_and_the_rules_of_each_gap(
         held = holds["rules"][rule]
         assert (held["kind"], held["total"], held["gaps"]) == ("unknown_imports", 0, [])
         assert held["unnamed_imports"] > 100 and held["cause"] == frame["unknown_kinds"][rule]
+        audit_rows = [
+            row
+            for page in frame["explain"]["audit"]["pages"]
+            for row in page
+            if row["rule"] == rule and row["blocker"] == "Unresolved import"
+        ]
+        assert len(audit_rows) == held["unnamed_imports"]
+        assert all(set(row["evidence"]) & set(frame["locations"]) for row in audit_rows)
     assert frame["scope"].startswith("incomplete scope: ")
     assert "imports are not resolved and no gap names them" in frame["scope"]
 
@@ -190,17 +198,31 @@ def test_a_pair_gap_holds_only_the_rules_that_it_can_change(
 def test_a_held_interface_rule_lists_every_held_import(
     release_core: Path, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    """#2244: more than 20 held imports are all in the frame, each with its cause and its place."""
-    names = [f"n{index}" for index in range(25)]
+    """#2233: the audit lists every held route, including those on the next page."""
+    names = [f"n{index}" for index in range(105)]
     library = "".join(f"def {name}(): pass\n" for name in names) + "__all__ = ['n0'] + other\n"
-    consumer = f"from app.lib import {', '.join(names)}\n"
+    consumer = f"from app.lib import {', '.join(names)}\nimport app.missing\n"
     plant = plants.Plant("many held imports", consumer, ("app.lib",), {plants.LIB: library})
     root = plants.build(tmp_path / "many", plant)
     _, frame = frame_of(release_core, monkeypatch, root, "archkeel.toml")
     hold = frame["explain"]["holds"]["rules"]["BOUNDARY"]
-    assert hold["kind"] == "interface_imports" and hold["total"] == 25
+    assert hold["kind"] == "interface_imports" and hold["total"] == len(names)
     imports = hold["interface"]["imports"]
     assert {row["name"] for row in imports} == set(names)
-    assert len(imports) == 25 and hold["interface"]["imports_truncated"] is False
+    assert len(imports) == len(names) and hold["interface"]["imports_truncated"] is False
     assert {row["class"] for row in imports} == {"unread_all"}
-    assert hold["interface"]["places"] == [{"class": "unread_all", "at": "app.lib", "count": 25}]
+    assert hold["interface"]["places"] == [
+        {"class": "unread_all", "at": "app.lib", "count": len(names)}
+    ]
+    audit = frame["explain"]["audit"]
+    pages = audit["pages"]
+    assert len(pages) >= 2 and all(0 < len(page) <= 100 for page in pages)
+    assert sum(map(len, pages)) == audit["total"]
+    on_rule = [row for page in pages for row in page if row["rule"] == "BOUNDARY"]
+    routes = [row for row in on_rule if "name" in row.get("route", {})]
+    assert {row["route"]["name"] for row in routes} == set(names)
+    assert len(routes) == len(names)
+    assert all(row["evidence"] and row["route"]["withheld_at"] == "app.lib" for row in routes)
+    [missing] = [row for row in on_rule if "app.missing" in row["blocker"]]
+    [site] = missing["evidence"]
+    assert frame["locations"][site]["line"] == 2

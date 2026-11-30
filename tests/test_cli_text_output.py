@@ -311,6 +311,24 @@ def test_a_requires_entry_that_is_no_object_says_what_the_object_holds(
     assert '{"component": "model", "rationale"' in lines[2]
 
 
+def test_requires_names_a_label_and_a_refused_contract_runs_no_rule(
+    tmp_path: Path,
+    release_core: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    def mutate(root: Path) -> None:
+        path = root / "architecture-contract.json"
+        contract = json.loads(path.read_text())
+        base, app = contract["components"]
+        app["requires"][0]["component"] = base["id"]
+        path.write_text(json.dumps(contract))
+
+    lines = _scan(tmp_path, release_core, monkeypatch, capsys, mutate)
+    assert "the contract is invalid; no rule ran" in lines[0]
+    assert "use the label, not the id" in lines[1]
+
+
 @pytest.mark.parametrize(
     ("make", "expected"),
     [

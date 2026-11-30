@@ -4,10 +4,10 @@
 """AD-512: a run without a UML target has no need, so the frame does not change.
 
 Each case runs one fixture twice through the default CLI and the release core: once without a
-UML target and once with one. The UML target is the only need today. The second frame must hold
-the UML row and no other difference but the identity of the contract and the status. A run
-without a need builds no symbol table, so its frame is the frame of a core without the symbol
-code. The same comparison between a core of `main` and this core is in the decision record.
+UML target and once with one. Only the UML target needs the symbol table. The second frame must
+hold the UML rule and audit rows. Outside these rows, only the contract identity and status can
+change. A run without a need builds no symbol table. The decision record compares its frame
+with the frame of a core without the symbol code.
 """
 
 from __future__ import annotations
@@ -102,6 +102,13 @@ def _without_target(value: Any) -> Any:
     return value
 
 
+def _audit_rows(frame: dict[str, Any]) -> list[dict[str, Any]]:
+    audit = frame["explain"].pop("audit", {"pages": [], "total": 0})
+    rows = [row for page in audit["pages"] for row in page]
+    assert len(rows) == audit["total"]
+    return rows
+
+
 @pytest.mark.parametrize("name", NAMES)
 def test_a_uml_target_adds_its_row_and_changes_nothing_else(tmp_path: Path, name: str) -> None:
     root = _copy(tmp_path, name)
@@ -114,4 +121,9 @@ def test_a_uml_target_adds_its_row_and_changes_nothing_else(tmp_path: Path, name
         for owned in ("contract_digest", "status"):
             frame.pop(owned)
         frame["self_test"]["collect"].pop("contract_files")
+    needed_rows = _audit_rows(needed)
+    [uml] = [row for row in needed_rows if row["rule"] == ROW]
+    assert uml["uml"]["kind"] == "undecided_assessments"
+    # One new row can move all the following rows across page boundaries.
+    assert [row for row in needed_rows if row["rule"] != ROW] == _audit_rows(plain)
     assert _without_target(needed) == _without_target(plain)

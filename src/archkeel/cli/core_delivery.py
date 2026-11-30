@@ -19,7 +19,7 @@ from urllib.parse import quote
 
 from .core_arguments import Options
 from .core_baseline import BaselineResult, BaselineState
-from .core_frame import CoreError, CoreFrame, RefusalKind
+from .core_frame import CoreError, CoreFrame, GapKind, RefusalKind
 from .core_guide import render
 from .core_json import as_object
 from .core_output import write_new, write_output
@@ -122,7 +122,7 @@ def _write_report(
     companion = None
     if options.format == "html":
         if frame.html is None:
-            raise CoreError("the core frame lacks the requested HTML")
+            raise _missing_report_part(frame, "HTML")
         page = frame.html
         gaps = document.get("collection_gaps")
         if _GAP_MARKER in page and isinstance(gaps, list):
@@ -132,11 +132,30 @@ def _write_report(
         payload = page.encode("utf-8")
     elif options.format == "markdown":
         if frame.topology is None:
-            raise CoreError("the core frame lacks the requested topology")
+            raise _missing_report_part(frame, "topology")
         payload = render(frame.topology).encode("utf-8")
     else:
         payload = stdout
     write_output(options.output, payload, companion=companion)
+
+
+def _missing_report_part(frame: CoreFrame, part: str) -> CoreError:
+    """Prefer the cause from the core when it names an input or report refusal."""
+    kinds = {
+        GapKind.COLLECT,
+        GapKind.CONTRACT_REFUSED,
+        GapKind.INSIDE_CONTRACT_MISSING,
+        GapKind.REPLY_REFUSED,
+        GapKind.REPLY_ABSENT,
+        GapKind.REQUEST_DIFFERS,
+    }
+    for gap in frame.gaps:
+        if gap.kind in kinds:
+            return CoreError(gap.reason)
+    for gap in frame.gaps:
+        if gap.kind is GapKind.REPORT or (gap.kind is GapKind.SECTION and gap.subject == part):
+            return CoreError(gap.reason)
+    return CoreError(f"the core frame lacks the requested {part}")
 
 
 def _explorer_report(stdout: bytes, frame: CoreFrame) -> tuple[str, tuple[str, bytes]]:
