@@ -84,8 +84,8 @@ fn duplicates(modules: &mut Vec<Module>) -> Vec<Record<GapFact>> {
 }
 
 /// The first name of each package or module that the scan can supply, including failed reads.
-pub(super) fn project_names(
-    selected: &[String],
+pub(super) fn project_names<'a>(
+    paths: impl Iterator<Item = &'a str>,
     namespace: &str,
     roots: &[String],
     minor: PyMinor,
@@ -93,8 +93,7 @@ pub(super) fn project_names(
     if !namespace.is_empty() {
         return HashSet::from([first_part(namespace).to_owned()]);
     }
-    selected
-        .iter()
+    paths
         .filter_map(|path| {
             scoped(path, namespace, roots, minor).filter(|name| importable_path(path, name))
         })

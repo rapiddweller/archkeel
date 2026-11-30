@@ -64,6 +64,7 @@ def project(
     files: dict[str, str | bytes],
     *,
     roots: str = '["src"]',
+    namespace: str = "app",
     contract_rules: list[dict[str, Any]] | None = None,
 ) -> Path:
     for name, text in files.items():
@@ -72,7 +73,7 @@ def project(
         path.write_bytes(text.encode() if isinstance(text, str) else text)
     (root / "pyproject.toml").write_text('[project]\nrequires-python = ">=3.11"\n')
     (root / "archkeel.toml").write_text(
-        f'[scan]\nlanguage = "python"\nroots = {roots}\nnamespace = "app"\n'
+        f'[scan]\nlanguage = "python"\nroots = {roots}\nnamespace = "{namespace}"\n'
         'contract = "architecture-contract.json"\n'
     )
     contract = {
@@ -133,6 +134,25 @@ def test_declared_generated_source_cannot_change_the_frame(
     compile(planted, "client.py", "exec")
     (root / "src/app/client.py").write_text(planted)
     assert rows(verdict(release_core, root))["FORBID"] == "FAIL"
+
+
+def test_an_excluded_top_level_module_is_not_external(release_core: Path, tmp_path: Path) -> None:
+    path = "src/generated.py"
+    source = "import generated\n"
+    compile(source, "client.py", "exec")
+    root = project(
+        tmp_path,
+        {**BASE, "src/app/client.py": source, ".gitignore": f"/{path}\n"},
+        namespace="",
+    )
+    with (root / "archkeel.toml").open("a") as config:
+        config.write(f'exclude_generated_sources = ["{path}"]\n')
+
+    absent = verdict(release_core, root)
+    assert rows(absent)["EXTERNAL"] == "UNKNOWN"
+    assert "project_module_not_found: generated" in json.dumps(absent["frame"])
+    (root / path).write_text('VALUE = "generated"\n')
+    assert verdict(release_core, root)["frame"] == absent["frame"]
 
 
 @pytest.mark.parametrize("verb", ["validate", "report"])

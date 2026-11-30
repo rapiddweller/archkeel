@@ -4,6 +4,7 @@
 `[scan].exclude_generated_sources`. Request version 10.1.0 records these paths. The collector does not read
 their code or use it to resolve imports. It reports one scope gap per path, even when the build
 has not created the file. An import into an excluded module still needs resolution evidence.
+The declared path can identify a project name. It cannot prove that the module is available.
 
 The shell scan excludes only `src/archkeel/_version.py`. Hatch writes that file from the
 distribution version. The version command still reads the installed module. The architecture

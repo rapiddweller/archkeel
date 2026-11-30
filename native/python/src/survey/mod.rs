@@ -117,7 +117,8 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
     scope.exclude_generated(generated);
     let naming = (namespace.as_str(), roots.as_slice());
     let mut parsed = parse_unshadowed(&mut snapshot, &scope, naming, minor);
-    let project = layout::project_names(&scope.selected, namespace, roots, minor);
+    let paths = scope.selected.iter().chain(generated).map(String::as_str);
+    let project = layout::project_names(paths, namespace, roots, minor);
     let uncertain = request.resolver.import_roots_ambiguous;
     let found = layout::gaps(
         &mut parsed.modules,
