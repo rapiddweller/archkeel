@@ -315,4 +315,4 @@ plugin-release:
 
 # The pinned TypeScript compiler: the standard-library catalog check and the compiler check read it.
 browser-runtime-install:
-	npm ci --prefix tools/browser-runtime --ignore-scripts --no-audit --no-fund
+	NODE_OPTIONS= NODE_PATH= npm ci --prefix tools/browser-runtime --ignore-scripts --workspaces=false --no-audit --no-fund

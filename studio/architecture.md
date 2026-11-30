@@ -5,6 +5,25 @@ Studio presents the system model and checked stories. The core decides architect
 `explorer-startup.ts` is the only page entry. It binds page controls and connects feature actions
 before it opens the first view. Other modules do not import it.
 
+## Build and page launch
+
+`make studio-ui-generate` and `make studio-ui-check` install the pinned compiler with npm.
+The install disables lifecycle scripts and workspace selection. It clears `NODE_OPTIONS` and `NODE_PATH`.
+`tools/studio_ui.py` clears the same options and starts the pinned compiler with `--project studio`.
+No package script, env file or Node preload starts in this compiler launch. With
+`NODE_ENV=development`, the compiler can load `source-map-support` from the same lockfile.
+
+The installed Python server serves `explorer.html` and its listed assets. The page loads
+`explorer-startup.js` and its ES module imports. It also loads `elkjs-0.12.0.bundled.js`,
+`report-placement.js`, and `report-layout.js`. The installed page does not need Node.
+`fixtures/L-nest-realworld` has its own package and launch. No Studio command selects it.
+
+`archkeel-node-launch.json` binds the Node launch inputs to their published digests. An input
+change holds the structural rules until the scope is checked again. The collector still checks
+the Studio source and imports, resolves each named preload, and reads outside browser writers.
+
+## Components
+
 Navigation reads the map view and requests focused connections. The map receives actions to open
 scopes, select items and inspect evidence. Navigation adds the story panel after the map notes.
 Story receives actions to inspect evidence and open source. The feature modules do not import

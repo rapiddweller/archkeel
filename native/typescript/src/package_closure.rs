@@ -5,20 +5,20 @@
 //! Installed-package closure and computed-import reachability (AD-798, #1529, #1749, AD-812).
 
 use super::preloads;
-use archkeel_snapshot::paths::{dirname, is_outside, join};
+use archkeel_snapshot::paths::{dirname, join};
 use archkeel_snapshot::Snapshot;
 use std::collections::{HashMap, HashSet};
 #[path = "package_closure_names.rs"]
 mod names;
+#[path = "package_preloads.rs"]
+mod preload_scope;
 use crate::collection::{Collection, GapKind};
 use crate::installed::installed;
 use crate::manifest::Lookup;
 use crate::options::Options;
 use crate::parse::parse_for;
 use crate::references::{Form, Reference};
-use crate::source_input::{
-    classify_file, classify_specifier, skipped_directory, ModuleFormat, SourceKind,
-};
+use crate::source_input::{classify_file, classify_specifier, ModuleFormat, SourceKind};
 use crate::{resolve::format_of, resolver::Resolver};
 use names::{package_names, quoted_after, unknown_loader};
 const BUDGET: usize = 20_000;
@@ -99,75 +99,6 @@ impl Collection<'_> {
         files.sort();
         files.dedup();
         self.preload_files = files;
-    }
-    fn named_preloads(&mut self) -> Vec<preloads::Named> {
-        let mut found = Vec::new();
-        let mut source_unknown = false;
-        let mut pending = vec![".".to_owned()];
-        while let Some(directory) = Vec::pop(&mut pending) {
-            let (files, children) = self.snapshot.entries(&directory);
-            for name in files {
-                let (named, unknown) = self.read_named_preload(&directory, &name);
-                Vec::extend(&mut found, named);
-                source_unknown |= unknown;
-            }
-            pending.extend(
-                children
-                    .into_iter()
-                    .filter(|name| !skipped_directory(name))
-                    .map(|name| join(&directory, &name)),
-            );
-        }
-        for preload in &mut found {
-            preload.resolution_unknown |= source_unknown;
-        }
-        found
-    }
-    fn read_named_preload(&mut self, directory: &str, name: &str) -> (Vec<preloads::Named>, bool) {
-        if !preloads::preload_file(name) {
-            return (Vec::new(), false);
-        }
-        let file = join(directory, name);
-        let Some(data) = self.snapshot.read(&file) else {
-            self.gap(
-                &format!("Preload configuration {file} cannot be read"),
-                None,
-                "",
-                GapKind::Collection,
-            );
-            return (Vec::new(), true);
-        };
-        let text = String::from_utf8_lossy(&data);
-        let base = file.rsplit('/').next().unwrap_or_default();
-        let context_unknown = preloads::node_context_unknown(base, &text, |path| {
-            let p = join(dirname(&file), path);
-            p.starts_with('/')
-                || is_outside(&p)
-                || self.snapshot.is_file(&p)
-                || self.snapshot.is_dir(&p)
-        });
-        if preloads::malformed_config(base, &text) {
-            self.gap(
-                &format!("Preload configuration {file} is malformed"),
-                None,
-                "",
-                GapKind::Collection,
-            );
-            return (Vec::new(), true);
-        }
-        (
-            preloads::names_of(base, &text)
-                .into_iter()
-                .map(|name| preloads::Named {
-                    line: preloads::line_of(&text, &name),
-                    mode: preloads::mode_of(base, &text, &name),
-                    resolution_unknown: false,
-                    name,
-                    file: file.clone(),
-                })
-                .collect(),
-            preloads::has_custom_conditions(base, &text) || context_unknown,
-        )
     }
     fn reaches_module(&mut self, file: &str) -> bool {
         self.snapshot

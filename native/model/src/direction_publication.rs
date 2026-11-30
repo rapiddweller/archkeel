@@ -61,9 +61,7 @@ pub fn crossings<'m>(model: &'m Model, rule: &CompleteRequires) -> Vec<Crossing<
         if !symbols && symbol_port(source, target) {
             continue;
         }
-        let named = import.symbols_known()
-            && (!import.under_type_checking() || import.symbol().is_none())
-            && import.symbol() != Some("*");
+        let named = named(import, observed.analysis.type_import_witnesses);
         let (module, symbol) = (import.target_module(), import.symbol());
         let mut judged = assessment(source, target, module, symbol, named);
         let assess = |publisher, module, symbol| {
@@ -90,6 +88,23 @@ pub fn crossings<'m>(model: &'m Model, rule: &CompleteRequires) -> Vec<Crossing<
         });
     }
     found
+}
+
+fn named(import: &Import, type_import_witnesses: bool) -> bool {
+    let symbol = import.symbol();
+    import.symbols_known()
+        && symbol != Some("*")
+        && (!import.under_type_checking()
+            || symbol.is_none()
+            || (type_import_witnesses
+                && import.route_complete()
+                && import
+                    .reexport_chain()
+                    .first()
+                    .and_then(|hop| hop.rsplit_once('.'))
+                    .is_some_and(|(module, name)| {
+                        module == import.target_module() && symbol == Some(name)
+                    })))
 }
 
 /// The first crossing is the actual port. The last hop must belong to the owner of the impl.

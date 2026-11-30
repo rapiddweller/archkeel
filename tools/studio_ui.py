@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 import subprocess
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -17,8 +18,14 @@ COMPILER = ROOT / "tools/browser-runtime/node_modules/typescript/bin/tsc"
 
 def compile_into(output: Path) -> None:
     """Use the pinned compiler and the Studio project settings."""
+    env = {
+        key: value
+        for key, value in os.environ.items()
+        if key.upper() not in {"NODE_OPTIONS", "NODE_PATH"}
+    }
     subprocess.run(
         ["node", str(COMPILER), "--project", str(ROOT / "studio"), "--outDir", str(output)],
+        env=env,
         check=True,
     )
 

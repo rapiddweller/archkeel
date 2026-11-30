@@ -147,10 +147,18 @@ def test_a_proven_type_cannot_hide_an_unowned_source(release_core: Path, tmp_pat
     assert "a module has not exactly one owner" in frame["explained"]["INTERFACE"], frame
 
 
-def test_type_publication_does_not_lift_dependency_symbol_limits(
-    release_core: Path, tmp_path: Path
+@pytest.mark.parametrize(
+    ("source", "port", "expected"),
+    [
+        ('import type { Published } from "./api";', "Published", "PASS"),
+        ('import { type Published } from "./api";', "Other", "FAIL"),
+        ('import type { Published as Local } from "./api";', "Published", "UNKNOWN"),
+    ],
+)
+def test_requires_checks_witnessed_type_bindings_against_the_exact_port(
+    release_core: Path, tmp_path: Path, source: str, port: str, expected: str
 ) -> None:
-    scan(release_core.parent, tmp_path, 'import type { Published } from "./api";')
+    scan(release_core.parent, tmp_path, source)
     (tmp_path / "src/api.ts").write_text("export interface Published {}")
     path = tmp_path / "architecture-contract.json"
     contract = json.loads(path.read_text())
@@ -158,7 +166,7 @@ def test_type_publication_does_not_lift_dependency_symbol_limits(
         {
             "component": "service",
             "rationale": "Use the type port.",
-            "through": ["app.src.api_x2e_ts:Published"],
+            "through": [f"app.src.api_x2e_ts:{port}"],
         }
     ]
     contract["rules"].extend(
@@ -177,7 +185,8 @@ def test_type_publication_does_not_lift_dependency_symbol_limits(
     )
     path.write_text(json.dumps(contract))
     frame = run_core(release_core.parent, tmp_path)
-    assert frame["rules"]["INTERFACE"][1] == "PASS", frame
-    for rule in ("SYMBOL", "REQUIRES"):
-        assert frame["rules"][rule][1] == "UNKNOWN", frame
-        assert "undecided" in frame["explained"][rule], frame
+    assert frame["rules"]["REQUIRES"][1] == expected, frame
+    assert frame["rules"]["SYMBOL"][1] == "UNKNOWN", frame
+    assert "undecided" in frame["explained"]["SYMBOL"], frame
+    if expected == "UNKNOWN":
+        assert "undecided" in frame["explained"]["REQUIRES"], frame

@@ -1415,7 +1415,7 @@
     {
       "id": "STUDIO-COMPLETE-REQUIRES",
       "kind": "complete_requires",
-      "rationale": "Studio components use their declared dependencies.",
+      "rationale": "Studio components use their declared dependencies. The scope covers the pinned compiler launch in studio/archkeel-node-launch.json and the installed browser page. The separate Nest fixture supplies neither compiler preloads nor page scripts.",
       "provenance": [
         "studio/architecture.md"
       ],
