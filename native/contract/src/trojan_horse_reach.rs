@@ -93,8 +93,8 @@ record!(
     }
 );
 
-const REQUIRED: [&str; 2] = ["module", "rationale"];
-const OPTIONAL: [&str; 12] = [
+pub(crate) const REQUIRED: [&str; 2] = ["module", "rationale"];
+pub(crate) const OPTIONAL: [&str; 12] = [
     "covers",
     "statement",
     "user_code",

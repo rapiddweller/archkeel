@@ -438,11 +438,13 @@
       "layer": "process",
       "packages": [],
       "exact_modules": [
+        "archkeel.cli.core_catalog",
         "archkeel.cli.native_scan",
         "archkeel.cli.story_model"
       ],
       "responsibilities": [
-        "Build the scan request from the root and the Git state, start the core and return its bytes."
+        "Build the scan request from the root and the Git state, start the core and return its bytes.",
+        "Read the installed core's rule catalog for the CLI and MCP (AD-1830)."
       ],
       "forbidden_responsibilities": [
         "Read rows of a frame beyond the typed refusal, or decide a status."
@@ -451,6 +453,10 @@
         "docs/architecture/shell.md"
       ],
       "requires": [
+        {
+          "component": "locate",
+          "rationale": "Find and confirm the installed core before the catalog request (AD-1830)."
+        },
         {
           "component": "frame",
           "rationale": "Read the refusal of a native scan with the frame function."
@@ -462,6 +468,8 @@
       ],
       "decided_by": "architect",
       "public": [
+        "archkeel.cli.core_catalog:catalog_output",
+        "archkeel.cli.core_catalog:rule_catalog",
         "archkeel.cli.native_scan:SCAN_PROTOCOL",
         "archkeel.cli.native_scan:exchange",
         "archkeel.cli.native_scan:identity",
@@ -1009,7 +1017,7 @@
         "archkeel.explorer_mcp"
       ],
       "responsibilities": [
-        "Serve pinned snapshot queries to an MCP client over standard input and output."
+        "Serve pinned snapshot queries and the installed core's rule catalog to an MCP client."
       ],
       "forbidden_responsibilities": [
         "Collect architecture facts, render a report or decide a verdict."
@@ -1018,6 +1026,10 @@
         "docs/architecture/shell.md"
       ],
       "requires": [
+        {
+          "component": "launch",
+          "rationale": "Read the rule catalog from the installed core without scanning the snapshot (AD-1830)."
+        },
         {
           "component": "explorer-query",
           "rationale": "Read indexed architecture views."

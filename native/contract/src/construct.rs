@@ -16,17 +16,7 @@ use crate::read::{
 use crate::words::value_of;
 
 pub(crate) fn forbidden_construct(raw: &Json, label: &str) -> Parsed<ForbiddenConstruct> {
-    let (item, head) = rule_record(
-        raw,
-        &["source", "constructs"],
-        &[
-            "allowed_sources",
-            "exact_sources",
-            "allowed_type_ignores",
-            "selector",
-        ],
-        label,
-    )?;
+    let (item, head) = rule_record(raw, crate::model::RuleKind::ForbiddenConstruct, label)?;
     let constructs = strings_field::<String>(item, "constructs", label, true)?
         .iter()
         .map(|name| value_of(name))

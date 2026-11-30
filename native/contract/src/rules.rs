@@ -33,7 +33,7 @@ pub(crate) fn rule_kind(raw: &Json, label: &str) -> Parsed<RuleKind> {
 }
 
 /// A rule kind that needs a feature, and the message when the version lacks it.
-const KIND_GATES: [(RuleKind, Feature, &str); 10] = [
+pub(crate) const KIND_GATES: [(RuleKind, Feature, &str); 10] = [
     (
         RuleKind::BoundedNumericOperand,
         Feature::BoundedNumericOperand,
@@ -87,7 +87,7 @@ const KIND_GATES: [(RuleKind, Feature, &str); 10] = [
 ];
 
 /// A rule field that needs a feature, whatever the kind of the rule.
-const FIELD_GATES: [(&str, Feature, &str); 7] = [
+pub(crate) const FIELD_GATES: [(&str, Feature, &str); 7] = [
     (
         "indirect",
         Feature::IndirectDependency,
@@ -149,10 +149,10 @@ pub(crate) fn check_rule_features(
     Ok(())
 }
 
-type Parser = fn(&Json, &str) -> Parsed<Rule>;
+pub(crate) type Parser = fn(&Json, &str) -> Parsed<Rule>;
 
 /// The parser of each kind (`_RULE_PARSERS`).
-const PARSERS: [(RuleKind, Parser); 23] = [
+pub(crate) const PARSERS: [(RuleKind, Parser); 23] = [
     (RuleKind::ForbiddenDependency, |raw, label| {
         forbidden_dependency(raw, label).map(Rule::ForbiddenDependency)
     }),
@@ -166,13 +166,13 @@ const PARSERS: [(RuleKind, Parser); 23] = [
         external_dependency_scope(raw, label).map(Rule::ExternalDependencyScope)
     }),
     (RuleKind::CompleteAssignment, |raw, label| {
-        source_rule(raw, label).map(Rule::CompleteAssignment)
+        source_rule(raw, label, RuleKind::CompleteAssignment).map(Rule::CompleteAssignment)
     }),
     (RuleKind::RootLayout, |raw, label| {
         root_layout(raw, label).map(Rule::RootLayout)
     }),
     (RuleKind::CompleteExternalScope, |raw, label| {
-        source_rule(raw, label).map(Rule::CompleteExternalScope)
+        source_rule(raw, label, RuleKind::CompleteExternalScope).map(Rule::CompleteExternalScope)
     }),
     (RuleKind::CompleteRequires, |raw, label| {
         complete_requires(raw, label).map(Rule::CompleteRequires)

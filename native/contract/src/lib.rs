@@ -18,6 +18,10 @@
 #[macro_use]
 mod macros;
 mod boundary;
+mod catalog;
+pub use catalog::{
+    declaration_forms, rule_field_versions, rule_forms, DeclarationForm, FieldVersion, RuleForm,
+};
 mod budgets;
 mod canonical;
 mod component;
@@ -85,4 +89,5 @@ pub use rule::{head_of, kind_of, Rule};
 pub use trojan_horse_reach::TrojanHorseReach;
 pub use uml_merge::merge_targets;
 pub use unused_public::{PublicItemKind, UnusedPublic};
+pub use version::ContractVersion;
 pub use window_approval::WindowApproval;

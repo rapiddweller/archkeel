@@ -7,6 +7,7 @@ import argparse
 from pathlib import Path
 from typing import Any
 
+from .cli.core_catalog import rule_catalog
 from .explorer_queries import Row, query
 from .explorer_store import open_snapshot
 from .explorer_stories import list_stories, read_story, save_story
@@ -112,6 +113,7 @@ def _verdict_tools(server: Any, path: Path, root: Path) -> None:
 
     for operation in (verdict, findings, unknowns, rules):
         server.tool(operation)
+    server.tool(rule_catalog)
 
 
 def _resolution_tools(server: Any, path: Path, root: Path) -> None:

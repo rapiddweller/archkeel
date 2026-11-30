@@ -55,15 +55,27 @@ use std::collections::BTreeSet;
 use std::marker::PhantomData;
 
 use archkeel_contract::fixed_runtime_load::FixedRuntimeLoadRule;
-use archkeel_contract::{head_of, Rule};
+use archkeel_contract::{head_of, Rule, RuleKind};
 
 use crate::causes::{Cause, Held};
+use crate::gap_effects::{effect_window_kinds, WindowKind};
 use crate::model::Model;
 use crate::reason::Reason;
 use crate::receipts::{GapScope, ScanProof};
 use crate::verdict::Decision;
 
 use crate::brand::Brand;
+
+/// The possible window links of a kind. Selectors and rule options narrow the links in a scan.
+pub fn rule_window_kinds(kind: RuleKind) -> Vec<WindowKind> {
+    let pair = crate::pair_gaps::reads_dispatch_windows(kind).then_some(WindowKind::PairDispatch);
+    let dynamic =
+        crate::scope_receipt::reads_dynamic_imports(kind).then_some(WindowKind::DynamicImport);
+    pair.into_iter()
+        .chain(dynamic)
+        .chain(effect_window_kinds(kind))
+        .collect()
+}
 
 /// The proof that the model of the brand `'id` saw the whole scope of one rule of its run.
 #[derive(Debug)]

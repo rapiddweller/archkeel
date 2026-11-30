@@ -32,6 +32,8 @@ run `make core` to build the core binary first.
   format option is refused. No file is written by default. The parent of `PATH` must exist.
 - `archkeel studio [PATH | --root PATH]` opens the local Explorer. Existing scripts can use
   `archkeel explore`. Without a contract it shows observed source and preserves UNKNOWN.
+- `archkeel rules --json` lists rule forms and language support without a project.
+  The Explorer MCP tool `rule_catalog` returns the same catalog.
 - `archkeel skill install claude` or `archkeel skill install codex` writes this skill file.
 - `archkeel init` drafts `archkeel.toml` and a contract from the folder layout (Python packages, a
   Cargo workspace, a package.json workspace). `validate` and `report` do it by themselves when

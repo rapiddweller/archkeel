@@ -18,20 +18,7 @@ use crate::read::{listed_strings, named_sources, nonempty_field, present, rule_r
 use crate::words::value_of;
 
 pub(crate) fn forbidden_dependency(raw: &Json, label: &str) -> Parsed<ForbiddenDependency> {
-    let (item, head) = rule_record(
-        raw,
-        &["source", "target", "include_type_checking"],
-        &[
-            "target_symbol",
-            "source_symbol_only",
-            "allowed_sources",
-            "source_match",
-            "target_match",
-            "target_kind",
-            "indirect",
-        ],
-        label,
-    )?;
+    let (item, head) = rule_record(raw, crate::model::RuleKind::ForbiddenDependency, label)?;
     let include_type_checking = match present(item, "include_type_checking", label)? {
         Json::Bool(value) => *value,
         _ => {
@@ -124,7 +111,7 @@ fn selector_word<T: DeserializeOwned>(item: &Object, key: &str, label: &str) -> 
 }
 
 pub(crate) fn allowed_dependency(raw: &Json, label: &str) -> Parsed<AllowedDependency> {
-    let (item, head) = rule_record(raw, &["source", "target"], &[], label)?;
+    let (item, head) = rule_record(raw, crate::model::RuleKind::AllowedDependency, label)?;
     Ok(AllowedDependency {
         source: nonempty_field(item, "source", label)?,
         target: nonempty_field(item, "target", label)?,
@@ -136,12 +123,7 @@ pub(crate) fn external_dependency_scope(
     raw: &Json,
     label: &str,
 ) -> Parsed<ExternalDependencyScope> {
-    let (item, head) = rule_record(
-        raw,
-        &["dependency"],
-        &["allowed_sources", "exact_sources"],
-        label,
-    )?;
+    let (item, head) = rule_record(raw, crate::model::RuleKind::ExternalDependencyScope, label)?;
     let dependency: String = nonempty_field(item, "dependency", label)?;
     if !python_identifier(&dependency) && !package_identity(&dependency) {
         return Err(invalid(format!(

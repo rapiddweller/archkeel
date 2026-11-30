@@ -13,41 +13,10 @@ use std::collections::BTreeMap;
 
 use archkeel_contract::{head_of, kind_of, Contract, RuleKind};
 use archkeel_eval::Outcome;
-use archkeel_model::{ModelTree, Reason, Unsupported};
+use archkeel_model::{undecided_kind, ModelTree, Reason, Unsupported};
 use archkeel_report::Named;
 
 use crate::contract::Usable;
-
-/// True for a rule kind that `archkeel-eval` decides (slices S1, S2, S5 and S7). It chooses only the
-/// reason of a rule in a run without a model: the reason of the missing model, or the kind.
-fn decided(kind: RuleKind) -> bool {
-    // Each kind has an arm: a new kind does not compile without a decision here.
-    match kind {
-        RuleKind::CompleteAssignment
-        | RuleKind::RootLayout
-        | RuleKind::ExternalDependencyScope
-        | RuleKind::CompleteExternalScope
-        | RuleKind::ForbiddenDependency
-        | RuleKind::AllowedDependency
-        | RuleKind::SiblingIsolation
-        | RuleKind::LayerOrder
-        | RuleKind::CompleteRequires
-        | RuleKind::NoComponentCycles
-        | RuleKind::ForbiddenConstruct => true,
-        RuleKind::InterfaceBoundary => true,
-        RuleKind::SymbolPlacement => true,
-        RuleKind::SourceOwnership => false,
-        RuleKind::BoundedNumericOperand => false,
-        RuleKind::CallOwner => true,
-        RuleKind::ForbiddenCallArgument => true,
-        RuleKind::CatalogArgument => false,
-        RuleKind::CatalogUse => false,
-        RuleKind::ForbiddenEffectUnderCondition => false,
-        RuleKind::ProtocolDeclarations => true,
-        RuleKind::BoundaryTypes => true,
-        RuleKind::UnusedPublic => true,
-    }
-}
 
 /// What an inside-contract tree adds to the root rules: the scoped id and kind of each rule of
 /// its mounts, and the number of mounts. Each contract of the tree has its own model (AD-385);
@@ -107,7 +76,7 @@ pub(crate) fn named(
                 (id, kind_of(rule))
             });
             for (id, kind) in root.chain(tree.inside.iter().cloned()) {
-                let reason = if decided(kind) {
+                let reason = if !undecided_kind(kind) {
                     reason.clone()
                 } else {
                     Reason::Unsupported(Unsupported::Rule(kind))

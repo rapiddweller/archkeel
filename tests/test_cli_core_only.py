@@ -109,13 +109,14 @@ def test_main_help_lists_working_commands_once(capsys: pytest.CaptureFixture[str
     assert [line.split()[0] for line in commands] == [
         "validate",
         "report",
+        "rules",
         "studio",
         "init",
         "skill",
     ]
     for hidden in (*REFUSED, *UNRELEASED, "explore"):
         assert f"  {hidden} " not in help_text
-    for name in ("studio", "explore"):
+    for name in ("rules", "studio", "explore"):
         assert core_only.run([name, "--help"]) == 0
         assert capsys.readouterr().out.startswith(f"usage: archkeel {name} ")
 

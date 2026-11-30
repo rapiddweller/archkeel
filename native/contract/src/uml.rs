@@ -320,14 +320,12 @@ fn scope(raw: &Json) -> Parsed<TargetScope> {
     })
 }
 
+pub(crate) const TARGET_REQUIRED: [&str; 1] = ["schema_version"];
+pub(crate) const TARGET_OPTIONAL: [&str; 3] = ["entities", "relationships", "scopes"];
+
 /// `parse_target` and the version check of `TargetDefinition`.
 pub(crate) fn target(raw: &Json) -> Parsed<Target> {
-    let item = fields(
-        raw,
-        &["schema_version"],
-        &["entities", "relationships", "scopes"],
-        "uml",
-    )?;
+    let item = fields(raw, &TARGET_REQUIRED, &TARGET_OPTIONAL, "uml")?;
     let entities = listed(item, "entities")?
         .iter()
         .map(entity)

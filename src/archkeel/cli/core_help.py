@@ -172,6 +172,13 @@ usage: archkeel check
 `check` is not available in ArchKeel 5.0 yet. Release {release} cannot read a 5.0 config.
 Use `archkeel validate --json` for the verdict. Nothing runs; the exit code is 2.
 """
+_RULES: Final = """\
+usage: archkeel rules [--json | --text]
+
+List the rule forms and language support of the installed core. This command needs no
+project and starts no scan. It prints short text by default. Use --json for the fields,
+window kinds, built-in rules and declaration forms.
+"""
 _TOOL: Final = """\
 usage: archkeel <command> [options]
 
@@ -181,6 +188,7 @@ each run; this command line prints the result.
 commands:
   validate   Check the contract: PASS, FAIL or UNKNOWN. `archkeel validate --help` lists options.
   report     Print the same result as a report; with --output, write an HTML page.
+  rules      List the supported rule forms, built-in rules and declarations.
   studio     Open the local architecture whiteboard and report.
   init       Draft archkeel.toml and a first contract from the folder layout.
   skill      Install the agent skill: archkeel skill install {{claude,codex}}
@@ -203,6 +211,8 @@ def help_for(command: Command | None) -> str:
         return _VALIDATE.format(**fields)
     if command is Command.REPORT:
         return _REPORT.format(**fields)
+    if command is Command.RULES:
+        return _RULES
     if command is Command.EXPLORE:
         return _EXPLORE
     if command is Command.STUDIO:

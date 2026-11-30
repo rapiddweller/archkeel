@@ -84,7 +84,7 @@ record!(
 );
 
 pub(crate) fn unused_public(raw: &Json, label: &str) -> Parsed<UnusedPublic> {
-    let (item, head) = rule_record(raw, &["source"], &["item_kinds", "external_users"], label)?;
+    let (item, head) = rule_record(raw, crate::model::RuleKind::UnusedPublic, label)?;
     let item_kinds = match field(item, "item_kinds") {
         None => Vec::new(),
         Some(Json::Array(words)) if !words.is_empty() => words

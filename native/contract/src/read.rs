@@ -182,6 +182,73 @@ pub(crate) fn decided_by(raw: &Json, label: &str) -> Parsed<DecidedBy> {
 }
 
 /// `_contract_record`: the fields with `id` and `provenance`, the id and the provenance.
+pub(crate) const RECORD_FIELDS: [&str; 2] = ["id", "provenance"];
+pub(crate) const RULE_FIELDS: [&str; 3] = ["kind", "rationale", "decided_by"];
+
+const SOURCES: &[&str] = &["allowed_sources", "exact_sources"];
+const TYPE_CHECKING: &[&str] = &["include_type_checking"];
+
+pub(crate) fn rule_fields(
+    kind: crate::model::RuleKind,
+) -> (&'static [&'static str], &'static [&'static str]) {
+    use crate::model::RuleKind as K;
+    match kind {
+        K::CallOwner => (&["source", "target"], SOURCES),
+        K::ForbiddenCallArgument => (&["source", "target", "parameter"], &[]),
+        K::CatalogArgument => (
+            &["source", "target", "parameter", "catalog"],
+            &["overlays", "source_match"],
+        ),
+        K::CatalogUse => (
+            &["source", "catalog"],
+            &["overlays", "member", "source_match", "target", "parameter"],
+        ),
+        K::ForbiddenEffectUnderCondition => (&["source", "target", "condition"], &[]),
+        K::ForbiddenDependency => (
+            &["source", "target", "include_type_checking"],
+            &[
+                "target_symbol",
+                "source_symbol_only",
+                "allowed_sources",
+                "source_match",
+                "target_match",
+                "target_kind",
+                "indirect",
+            ],
+        ),
+        K::AllowedDependency => (&["source", "target"], &[]),
+        K::ForbiddenConstruct => (
+            &["source", "constructs"],
+            &[
+                "allowed_sources",
+                "exact_sources",
+                "allowed_type_ignores",
+                "selector",
+            ],
+        ),
+        K::SourceOwnership => (
+            &["source", "mode", "roles"],
+            &["symbols", "parameters", "owner", "value_owner"],
+        ),
+        K::ExternalDependencyScope => (&["dependency"], SOURCES),
+        K::CompleteAssignment | K::CompleteExternalScope => (&["source"], &[]),
+        K::RootLayout => (&["root", "allowed_children"], &[]),
+        K::CompleteRequires => (&[], TYPE_CHECKING),
+        K::LayerOrder => (&["layers"], &["components"]),
+        K::NoComponentCycles => (&[], &["level", "components"]),
+        K::InterfaceBoundary => (&[], &["include_type_checking", "module_object_grants"]),
+        K::SiblingIsolation => (&["members"], TYPE_CHECKING),
+        K::SymbolPlacement => (&["source", "class_kinds"], SOURCES),
+        K::BoundaryTypes => (
+            &["source"],
+            &["allowed_sources", "exact_sources", "allowed_positions"],
+        ),
+        K::BoundedNumericOperand => (&["source", "form", "terminal_suffix", "minimum_value"], &[]),
+        K::ProtocolDeclarations => (&["source", "protocol", "selectors"], &[]),
+        K::UnusedPublic => (&["source"], &["item_kinds", "external_users"]),
+    }
+}
+
 pub(crate) fn record<'a>(
     raw: &'a Json,
     required: &[&str],
@@ -189,7 +256,7 @@ pub(crate) fn record<'a>(
     label: &str,
 ) -> Parsed<(&'a Object, ItemId, Vec<String>)> {
     let mut all = required.to_vec();
-    all.extend(["id", "provenance"]);
+    all.extend(RECORD_FIELDS);
     let item = fields(raw, &all, optional, label)?;
     let provenance = strings_field(item, "provenance", label, true)?;
     let id = nonempty_field(item, "id", label)?;
@@ -199,12 +266,12 @@ pub(crate) fn record<'a>(
 /// The record of a rule: its fields with `kind`, `rationale` and `decided_by`, and its head.
 pub(crate) fn rule_record<'a>(
     raw: &'a Json,
-    required: &[&str],
-    optional: &[&str],
+    kind: crate::model::RuleKind,
     label: &str,
 ) -> Parsed<(&'a Object, RuleHead)> {
+    let (required, optional) = rule_fields(kind);
     let mut all = required.to_vec();
-    all.extend(["kind", "rationale", "decided_by"]);
+    all.extend(RULE_FIELDS);
     let (item, id, provenance) = record(raw, &all, optional, label)?;
     if crate::fixed_runtime_load::FixedRuntimeLoadRule::reserves(id.as_text()) {
         return Err(invalid(format!("{label}.id is reserved: {}", id.as_text())));

@@ -7,7 +7,7 @@
 //! of its reading and the scan proof of the model. `scope_order.rs` reads these in its one order;
 //! `scope.rs` keeps the brand and the proof.
 
-use archkeel_contract::{kind_of, CallOwner, CycleLevel, PremiseName, Rule};
+use archkeel_contract::{kind_of, CallOwner, CycleLevel, PremiseName, Rule, RuleKind};
 
 use crate::causes::{Cause, Held, Part};
 use crate::coverage::Incomplete;
@@ -364,6 +364,18 @@ fn undecided(count: usize) -> Result<(), Reason> {
     }
 }
 
+/// Whether unresolved dynamic imports can reach a rule kind.
+pub(crate) fn reads_dynamic_imports(kind: RuleKind) -> bool {
+    !matches!(
+        kind,
+        RuleKind::CompleteAssignment
+            | RuleKind::RootLayout
+            | RuleKind::LayerOrder
+            | RuleKind::AllowedDependency
+            | RuleKind::ForbiddenConstruct
+    )
+}
+
 /// The unresolved dynamic imports that reach the rule (`dynamic_dependency_limits`).
 pub(crate) fn dynamic_imports<'m, 'r>(
     model: &'m Model,
@@ -412,25 +424,7 @@ pub(crate) fn dynamic_imports<'m, 'r>(
             *rule.level() == CycleLevel::Module
                 || owner_of(model.components(), source.module).is_some()
         }
-        // `dynamic_dependency_limits` does not read these kinds.
-        Rule::CompleteAssignment(_)
-        | Rule::RootLayout(_)
-        | Rule::LayerOrder(_)
-        | Rule::AllowedDependency(_) => false,
-        Rule::ForbiddenConstruct(_) => false,
-        // A kind that no slice decides has no receipt; its slice states its limits here. Until
-        // then a dynamic import reaches it (fail closed).
-        Rule::CallOwner(_)
-        | Rule::ForbiddenCallArgument(_)
-        | Rule::CatalogArgument(_)
-        | Rule::CatalogUse(_)
-        | Rule::ForbiddenEffectUnderCondition(_)
-        | Rule::SourceOwnership(_)
-        | Rule::SymbolPlacement(_)
-        | Rule::BoundaryTypes(_)
-        | Rule::UnusedPublic(_)
-        | Rule::BoundedNumericOperand(_)
-        | Rule::ProtocolDeclarations(_) => true,
+        other => reads_dynamic_imports(kind_of(other)),
     };
     model
         .graph()
