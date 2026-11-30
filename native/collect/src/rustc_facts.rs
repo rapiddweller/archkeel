@@ -35,7 +35,7 @@ macro_rules! driver_files {
 /// The toolchain file of the driver: its channel is the pin.
 const TOOLCHAIN: &str = include_str!("../../../tools/rustc-facts/rust-toolchain.toml");
 
-pub(crate) const SOURCES: [(&str, &str); 16] = driver_files![
+pub(crate) const SOURCES: [(&str, &str); 17] = driver_files![
     "Cargo.toml",
     "Cargo.lock",
     "rust-toolchain.toml",
@@ -51,7 +51,8 @@ pub(crate) const SOURCES: [(&str, &str); 16] = driver_files![
     "src/reach.rs",
     "src/resolved.rs",
     "src/selected.rs",
-    "src/state.rs"
+    "src/state.rs",
+    "src/test_registration.rs"
 ];
 
 /// The channel in the text of a `rust-toolchain.toml`.
@@ -189,7 +190,17 @@ impl FactsTools {
         manifest: &Path,
         cache: &Path,
     ) -> Result<FactsProduced, Unavailable> {
-        produce(self, scan_root, manifest, cache)
+        self.produce_for_scope(scan_root, manifest, cache, false)
+    }
+
+    pub(crate) fn produce_for_scope(
+        &self,
+        scan_root: &Path,
+        manifest: &Path,
+        cache: &Path,
+        excludes_tests: bool,
+    ) -> Result<FactsProduced, Unavailable> {
+        produce(self, scan_root, manifest, cache, excludes_tests)
     }
 }
 
@@ -254,6 +265,7 @@ struct Job<'a> {
     lock_sha256: &'a str,
     work: &'a Path,
     members: &'a Members,
+    excludes_tests: bool,
 }
 
 /// The units of the workspace that `cargo check` reported, fresh ones too. The name of a unit is the
@@ -333,6 +345,10 @@ fn run_check(
         ("AK_FACTS_ROOT", job.root.to_string()),
         ("AK_FACTS_DRIVER_SHA256", job.driver_sha256.to_string()),
         ("AK_FACTS_LOCK_SHA256", job.lock_sha256.to_string()),
+        (
+            "AK_FACTS_EXCLUDE_TEST_REGISTRATIONS",
+            u8::from(job.excludes_tests).to_string(),
+        ),
     ];
     if set_driver_vars(&mut cmd, base, job.members, &base_vars).is_none() {
         return Ok(None);
@@ -375,6 +391,7 @@ fn produce(
     scan_root: &Path,
     manifest: &Path,
     cache: &Path,
+    excludes_tests: bool,
 ) -> Result<FactsProduced, Unavailable> {
     // Both sides are real paths: macOS `/var` is `/private/var`, and the driver compares text.
     let real = |path: &Path| {
@@ -389,7 +406,7 @@ fn produce(
     let lock = std::fs::read(manifest.with_file_name("Cargo.lock"))
         .map_err(|_| Unavailable::CargoCheckFailed(Config::Default))?;
     let lock_sha256 = sha256_hex(&lock);
-    let key = sha256_hex(manifest.display().to_string().as_bytes());
+    let key = sha256_hex(format!("{}\n{excludes_tests}", manifest.display()).as_bytes());
     let work = cache
         .join("work")
         .join(format!("{channel}-{}-{}", &sha[..16], &key[..16]));
@@ -436,6 +453,7 @@ fn produce(
         lock_sha256: &lock_sha256,
         work: &work,
         members: &members,
+        excludes_tests,
     };
     let runs = configs
         .into_iter()

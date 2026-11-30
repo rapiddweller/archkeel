@@ -24,7 +24,7 @@ pub(crate) fn file(tcx: TyCtxt<'_>, st: &mut State, d: DefId) -> u32 {
     id
 }
 
-fn span_file(tcx: TyCtxt<'_>, st: &mut State, span: rustc_span::Span) -> u32 {
+pub(crate) fn span_file(tcx: TyCtxt<'_>, st: &mut State, span: rustc_span::Span) -> u32 {
     let name = tcx.sess.source_map().span_to_filename(span);
     let text = relative(&st.root, &name.prefer_local_unconditionally().to_string());
     st.names.text(&text)

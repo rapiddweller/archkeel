@@ -29,6 +29,7 @@ mod reach;
 mod resolved;
 mod selected;
 mod state;
+mod test_registration;
 
 use rustc_data_structures::steal::Steal;
 use rustc_driver::Compilation;
@@ -42,6 +43,7 @@ use std::sync::OnceLock;
 type MirBuilt = for<'tcx> fn(TyCtxt<'tcx>, LocalDefId) -> &'tcx Steal<Body<'tcx>>;
 
 static ORIGINAL: OnceLock<MirBuilt> = OnceLock::new();
+static TEST_REGISTRY: OnceLock<test_registration::Registry> = OnceLock::new();
 
 /// `mir_built` is the MIR before borrowck and optimization. Later passes steal it, so the facts are
 /// taken here, when the query makes it. Reading it after expansion panics.
@@ -53,7 +55,9 @@ fn mir_built_hook<'tcx>(tcx: TyCtxt<'tcx>, d: LocalDefId) -> &'tcx Steal<Body<'t
     {
         let guard = steal.borrow();
         let body: &Body<'tcx> = &guard;
-        body::visit(&mut state::lock(), tcx, d, body);
+        if !TEST_REGISTRY.get().is_some_and(|registry| registry.owns(d)) {
+            body::visit(&mut state::lock(), tcx, d, body);
+        }
     }
     steal
 }
@@ -68,6 +72,15 @@ impl rustc_driver::Callbacks for Driver {
             let _ = ORIGINAL.set(p.queries.mir_built);
             p.queries.mir_built = mir_built_hook;
         });
+    }
+
+    fn after_expansion<'tcx>(&mut self, _c: &Compiler, tcx: TyCtxt<'tcx>) -> Compilation {
+        if self.unit.test && self.unit.exclude_test_registrations {
+            if let Some(registry) = test_registration::match_unit(tcx) {
+                let _ = TEST_REGISTRY.set(registry);
+            }
+        }
+        Compilation::Continue
     }
 
     fn after_analysis<'tcx>(&mut self, _c: &Compiler, tcx: TyCtxt<'tcx>) -> Compilation {

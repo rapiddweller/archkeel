@@ -32,6 +32,8 @@
 //!   `col` and `slot` identify the site. A Debug module names its contributor with `fmt_unit`.
 //!   A null `stop` proves the formatter of `ty`; `hop` names the first type that stopped proof.
 //!   `receivers` lists the types of the selected formatters.
+//! - `test_registry`, `test_registration`: the bound registry and written tests excluded by AD-2010.
+//!   `unit` names the original Cargo unit after merge; the configuration comes from the build line.
 //! - `impl`: `trait`, `self`, `self_adts`, `assoc` (ADTs and opaque types), `assoc_dyn`, `items`, `m`, `file`, `line`, `run`, `expansion`.
 
 use crate::state::State;
@@ -42,6 +44,7 @@ use std::io::Write;
 
 /// The schema number. The reader refuses any other number.
 const SCHEMA: u32 = 1;
+const TEST_SCOPE_SCHEMA: u32 = 2;
 
 /// What the driver knows about its unit before it compiles.
 pub(crate) struct Unit {
@@ -49,7 +52,8 @@ pub(crate) struct Unit {
     file: String,
     stem: String,
     krate: String,
-    test: bool,
+    pub(crate) test: bool,
+    pub(crate) exclude_test_registrations: bool,
     crate_types: Vec<String>,
     cfg_args: Vec<String>,
     rustc_vv: String,
@@ -164,6 +168,8 @@ impl Unit {
             stem,
             krate,
             test,
+            exclude_test_registrations: env("AK_FACTS_EXCLUDE_TEST_REGISTRATIONS").as_deref()
+                == Some("1"),
             crate_types: after(args, "--crate-type"),
             cfg_args: after(args, "--cfg"),
             rustc_vv,
@@ -184,11 +190,17 @@ fn build_line(u: &Unit, files: &[(String, String)]) -> String {
         .collect();
     let mut cfg_args = u.cfg_args.clone();
     cfg_args.sort();
+    let schema = if u.exclude_test_registrations {
+        TEST_SCOPE_SCHEMA
+    } else {
+        SCHEMA
+    };
     format!(
-        "{{\"k\":\"build\",\"schema\":{SCHEMA},\"crate\":{},\"unit\":{},\"test\":{},\"crate_types\":{},\"rustc\":{},\"driver_sha256\":{},\"target_triple\":{},\"cfg\":{},\"cfg_args\":{},\"cargo_lock_sha256\":{},\"files\":[{}]}}",
+        "{{\"k\":\"build\",\"schema\":{schema},\"crate\":{},\"unit\":{},\"test\":{},\"exclude_test_registrations\":{},\"crate_types\":{},\"rustc\":{},\"driver_sha256\":{},\"target_triple\":{},\"cfg\":{},\"cfg_args\":{},\"cargo_lock_sha256\":{},\"files\":[{}]}}",
         json::text(&u.krate),
         json::text(&u.stem),
         u.test,
+        u.exclude_test_registrations,
         json::texts(&u.crate_types),
         json::text(&u.rustc_vv),
         json::text(&u.driver_sha256),
@@ -249,6 +261,26 @@ pub(crate) fn write(u: &Unit, tcx: TyCtxt<'_>, st: &mut State) {
         ));
     }
     let unit = st.names.text(&u.stem);
+    if let Some(registry) = crate::TEST_REGISTRY.get() {
+        let main = st.names.def(tcx, registry.main.to_def_id());
+        lines.push(format!(
+            "{{\"k\":\"test_registry\",\"unit\":{unit},\"main\":{main}}}"
+        ));
+        for entry in &registry.tests {
+            let file = items::span_file(tcx, st, entry.attribute);
+            let line = tcx
+                .sess
+                .source_map()
+                .lookup_char_pos(entry.attribute.lo())
+                .line;
+            let descriptor = st.names.def(tcx, entry.descriptor.to_def_id());
+            let wrapper = st.names.def(tcx, entry.wrapper.to_def_id());
+            let test = st.names.def(tcx, entry.test.to_def_id());
+            lines.push(format!(
+                "{{\"k\":\"test_registration\",\"unit\":{unit},\"descriptor\":{descriptor},\"wrapper\":{wrapper},\"item\":{test},\"file\":{file},\"line\":{line}}}"
+            ));
+        }
+    }
     let debug = tcx
         .get_diagnostic_item(rustc_span::sym::Debug)
         .map(|id| st.names.def(tcx, id));

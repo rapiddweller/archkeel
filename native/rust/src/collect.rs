@@ -34,7 +34,9 @@ use archkeel_snapshot::paths::{dirname, join, within};
 /// Collect the facts of one request, with the type-reach facts that the descriptor of the environment names.
 pub(crate) fn collect(request: &RustRequest, provenance: Provenance) -> Collected {
     collect_with(request, provenance, |source, files| {
-        crate::type_reach::announced(|| rust_hashes(source, files))
+        crate::type_reach::announced(request.excludes_test_sources(), || {
+            rust_hashes(source, files)
+        })
     })
 }
 
