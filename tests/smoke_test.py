@@ -17,6 +17,7 @@ from tempfile import TemporaryDirectory
 
 
 def files_of_the_package() -> None:
+    assert not files("archkeel").joinpath("_version.py").is_file()
     scripts = {
         entry.name: entry.value
         for entry in distribution("archkeel").entry_points
@@ -215,7 +216,8 @@ def commands() -> None:
         root = Path(temporary).resolve()
         clean_typescript_project(root)
         version = cli("--version")
-        assert version.returncode == 0 and version.stdout.startswith("archkeel "), version
+        assert version.returncode == 0, version
+        assert version.stdout == f"archkeel {distribution('archkeel').version}\n", version
         assert cli("--help").returncode == 0
         for command in ("studio", "explore"):
             help_page = cli(command, "--help")

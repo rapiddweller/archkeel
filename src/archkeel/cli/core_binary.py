@@ -1,7 +1,7 @@
 # Archkeel
 # Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 # SPDX-License-Identifier: MIT
-"""Find the core of this install, never a binary selected by the scanned repository.
+"""Read the core and the version of this install.
 
 The lookup reads only the directory of this package: the bundled binary with its digest, else the
 build output of the checkout that holds this package below `src/`. An installed package has no
@@ -14,6 +14,7 @@ whole run. A change between that check and the start of the process stays open.
 
 import hashlib
 import sysconfig
+from email.parser import BytesHeaderParser
 from pathlib import Path
 
 from .core_json import CoreError
@@ -21,6 +22,21 @@ from .core_json import CoreError
 
 class CoreBinaryNotFound(CoreError):
     """This install has no core binary, so no command can decide."""
+
+
+def installed_version() -> str:
+    """Read the distribution metadata next to a wheel or in an editable install."""
+    package_root = Path(__file__).resolve().parents[2]
+    for root in (package_root, Path(sysconfig.get_path("purelib"))):
+        candidates = list(root.glob("archkeel-*.dist-info/METADATA"))
+        if len(candidates) != 1:
+            continue
+        with candidates[0].open("rb") as stream:
+            headers = BytesHeaderParser().parse(stream)
+        version = headers.get("Version")
+        if isinstance(version, str) and version:
+            return version
+    return "unknown (source tree; package not built)"
 
 
 def _verify(bundled: Path) -> None:

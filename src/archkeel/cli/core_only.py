@@ -21,16 +21,9 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Final
 
-try:
-    from archkeel._version import __version__
-except ModuleNotFoundError as error:
-    if error.name != "archkeel._version":
-        raise
-    __version__ = "unknown (source tree; package not built)"
-
 from .core_arguments import NotOnThisLine, Options, OutputMode, command_of, output_mode, parse
 from .core_baseline import as_json as baseline_json
-from .core_binary import CoreBinaryNotFound, confirm, locate_core
+from .core_binary import CoreBinaryNotFound, confirm, installed_version, locate_core
 from .core_binding import ProjectRoot, RootMode, request_started_ns, resolve_root
 from .core_catalog import catalog_output
 from .core_delivery import _deliver, _explorer_report, _Refusal, _refuse_timings_target
@@ -63,7 +56,7 @@ def run(argv: Sequence[str]) -> int:
             print(help_for(None), end="")
             return 0
         if argv[0] == "--version":
-            print(f"archkeel {__version__}")
+            print(f"archkeel {installed_version()}")
             return 0
         if {"-h", "--help"} & set(argv):
             command = _command_or_none(argv) or command_of(argv)
