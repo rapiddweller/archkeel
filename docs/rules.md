@@ -91,8 +91,8 @@ Every contract rule requires `decided_by`, `id`, `kind`, `provenance`, `rational
 
 ### Rule details
 
-`file_size` checks a project budget for physical lines in UTF-8 files. Set `max_lines` to a
-positive integer. It has no default.
+`file_size` checks a project budget for physical lines in UTF-8 files, not a language norm.
+Set `max_lines` to a positive integer. It has no default.
 
 Use `source.include` for repository-relative Git globs and `source.exclude` to subtract paths.
 For example, `"source": {"include": ["src/**/*.dart", "assets/**/*.css"]}` selects Dart and CSS files.
@@ -251,9 +251,13 @@ is FAIL. It is UNKNOWN instead when a use may exist that the facts do not show:
   through a macro body;
 - another component names the item through a route that is not proven;
 - the item is a type, the language needs public types in a public signature (Rust,
-  TypeScript), and a signature of a used item may need it. In Python and Dart a type
-  is judged by its name like any other item: the fix is a leading underscore or
-  deletion.
+  TypeScript), and a signature of a used item may need it.
+
+In Python and Dart, the rule judges a type by its name like any other item.
+Before changing it, check external consumers and types used only in public signatures.
+A Dart caller can use an inferred type without naming it. Record an external promise
+in `declarations.public_api`. For an external user of `unused_public`, also use
+`external_users`; the declaration alone is not an exemption.
 
 A PASS needs a collector that states every public symbol. A PASS that holds only
 because of an `external_users` entry is never a plain PASS: it reads
@@ -314,6 +318,8 @@ rule judges before its exceptions apply. The check covers these fields:
 of a kind that the collector proves only in part reports nothing while it judges no subject.
 
 ### Interfaces and types
+
+See the [language recipes](recipes.md) for ports, launch wiring and dispatch limits.
 
 Contract **3.6.0** adds exact caller-scoped `interface_boundary.module_object_grants`.
 A grant permits only a proven module-object import; named symbols still use the

@@ -66,7 +66,9 @@ Resolve an open window in one of two ways:
 2. Change the code to turn the window into a door.
 
 An exact approval can close an eligible Python `eval` or `exec` site. An approved
-`window_patterns` entry can cover eligible TypeScript platform global sites.
+`window_patterns` entry can cover a finite set of eligible TypeScript platform global sites.
+Other pattern kinds remain open until a collector supplies their required typed evidence.
+An approval does not override a violation or waive a missing input.
 Each entry needs `authored_by`, `decided_by`, `approved_by`, a rationale and a premise ID.
 See [AD-1810](docs/architecture/decisions/ad-1810-independent-approval-closes-one-runtime-window.md)
 and [AD-1820](docs/architecture/decisions/ad-1820-a-window-pattern-accepts-a-finite-set-of-sites.md)
