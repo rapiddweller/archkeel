@@ -235,7 +235,7 @@ impl Model {
 
     /// The component rows in contract order.
     pub fn component_rows(&self) -> impl Iterator<Item = &Component> {
-        self.components.iter().map(|(_, component)| component)
+        self.components.rows().iter()
     }
 
     /// The component with this ID in the model.
