@@ -408,29 +408,8 @@ fn restore_runtime_hazards(gaps: &mut [&mut Record<GapFact>], slots: &[u32]) -> 
     })
 }
 
-// A frame is 9 to 16 times the Rust source it covers (6.8 MB: 59 MiB; 5.8 MB of `std`: 86 MiB) and the
-// scan budget is 64 MiB of source. A lower ceiling refuses projects that the linked collector scanned.
-// Neither side reserves the length of a header: the buffers grow with the bytes that arrive.
-const MAX_FRAME: usize = 1 << 30;
-// Explicit ceiling on decompressed JSON bytes so a corrupt compressed frame cannot expand unboundedly.
-const MAX_DECOMPRESSED_FRAME: u64 = 2 << 30;
-
-struct BoundedReader<R> {
-    inner: R,
-    remaining: u64,
-}
-
-impl<R: Read> Read for BoundedReader<R> {
-    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
-        let count = self.inner.read(buf)?;
-        let used = u64::try_from(count).unwrap_or(u64::MAX);
-        if used > self.remaining {
-            return Err(io::Error::other("worker frame exceeds decompressed limit"));
-        }
-        self.remaining -= used;
-        Ok(count)
-    }
-}
+mod frame_limits;
+use frame_limits::{BoundedReader, Frame, MAX_DECOMPRESSED_FRAME, MAX_FRAME};
 
 fn decode_answer(payload: &[u8], max_decompressed: u64) -> Result<Answer, String> {
     let reader = BoundedReader {
@@ -438,21 +417,6 @@ fn decode_answer(payload: &[u8], max_decompressed: u64) -> Result<Answer, String
         remaining: max_decompressed,
     };
     serde_json::from_reader(reader).map_err(|e| e.to_string())
-}
-
-#[derive(Default)]
-struct Frame(Vec<u8>);
-impl Write for Frame {
-    fn write(&mut self, part: &[u8]) -> io::Result<usize> {
-        if part.len() > MAX_FRAME.saturating_sub(self.0.len()) {
-            return Err(io::Error::other("worker frame exceeds 1 GiB"));
-        }
-        self.0.extend_from_slice(part);
-        Ok(part.len())
-    }
-    fn flush(&mut self) -> io::Result<()> {
-        Ok(())
-    }
 }
 
 /// Write a version-one worker result. An outer error is a work limit; an inner error is a refusal.
