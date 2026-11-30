@@ -67,11 +67,21 @@ def wheel(reference: Path, tmp_path_factory: pytest.TempPathFactory) -> Path:
     if given:
         return Path(given).resolve()
     output = tmp_path_factory.mktemp("wheel")
+    # The version hook writes into its source tree while other tests import the checkout.
+    source = tmp_path_factory.mktemp("wheel-source")
+    for name in ("src", "schema", "skills", "native/report/assets"):
+        shutil.copytree(ROOT / name, source / name, ignore=shutil.ignore_patterns("__pycache__"))
+    shutil.copy2(ROOT / "pyproject.toml", source)
+    shutil.copy2(ROOT / "README.md", source)
+    shutil.copy2(ROOT / "native/hatch_build.py", source / "native")
+    version = ROOT / "src/archkeel/_version.py"
+    before = version.stat()
     _uv(
-        *("build", "--wheel", "--no-sources", "--out-dir", str(output), str(ROOT)),
+        *("build", "--wheel", "--no-sources", "--out-dir", str(output), str(source)),
         ARCHKEEL_BUNDLE_NATIVE=str(reference),
         SETUPTOOLS_SCM_PRETEND_VERSION="0.0.0",
     )
+    assert version.stat().st_mtime_ns == before.st_mtime_ns, "the checkout version file changed"
     (built,) = output.glob("*.whl")
     return built
 
