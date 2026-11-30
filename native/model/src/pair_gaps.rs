@@ -5,15 +5,9 @@
 //! The gaps between two modules (#953, AD-357) and the rules that each gap can change (slice
 //! S7, AD-384).
 //!
-//! A pair gap `a -> b` says: the collector cannot tell whether `a` uses `b`. The host drops it
-//! when the contract allows the edge (`check/pair_gaps.py` `drop_allowed_pair_gaps`); this file
-//! ports that rule with its cycle part, so a gap that it drops is `dropped` and a gap that it
-//! keeps is `kept`. The reference engine then makes every rule UNKNOWN for a kept gap. The core
-//! makes UNKNOWN only the rules whose reading (`Reads`) the gap can change: this is the one place
-//! where the core decides a rule that the reference engine does not decide (AD-384 point 4). A
-//! dropped gap holds the rules whose reading it can change too (`dropped_gaps.rs`, AD-418).
-//!
-//! A pair with an unobserved end can stand for a module that the scan did not see.
+//! The host can drop a pair when the contract allows it and it closes no cycle. The core still
+//! holds each rule whose reading can change, for kept and dropped gaps (AD-384, AD-418).
+//! An unobserved end can stand for a module that the scan did not see.
 
 use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 
@@ -472,29 +466,36 @@ pub(crate) fn origin(observed: bool, execution: bool, dispatch: bool) -> PairOri
     }
 }
 
-/// The two modules of a gap and its origin.
-pub(crate) fn triple(gap: &PairGap) -> (&str, &str, PairOrigin) {
-    let origin = origin(gap.observed, gap.execution, gap.dispatch);
-    (gap.source.as_str(), gap.target.as_str(), origin)
+/// The two modules and exact gap ID of a held record.
+pub(crate) fn identity(gap: &PairGap) -> (&str, &str, &str) {
+    (&gap.source, &gap.target, &gap.id)
 }
 
 /// The kept gaps and the named sites that hold a rule, as one reason. An interface rule keeps the
 /// origin of each record (#2086); a source-name rule counts each pair once.
 pub(crate) fn hold<'a>(
     reading: &Reads<'_>,
-    gaps: impl Iterator<Item = (&'a str, &'a str, PairOrigin)>,
+    gaps: impl Iterator<Item = &'a PairGap>,
     named: impl Iterator<Item = (&'a str, &'a str)>,
 ) -> Option<Held> {
-    if matches!(reading, Reads::Interface) {
-        let named = named.map(|(source, target)| (source, target, PairOrigin::NamedSite));
-        return Held::with_origins(gaps.chain(named));
-    }
+    let interface = matches!(reading, Reads::Interface);
+    let gaps = gaps.map(|gap| {
+        let (source, target, id) = identity(gap);
+        let origin = interface.then(|| origin(gap.observed, gap.execution, gap.dispatch));
+        (source, target, Some(id), origin)
+    });
+    let named = named.map(|(source, target)| {
+        (
+            source,
+            target,
+            None,
+            interface.then_some(PairOrigin::NamedSite),
+        )
+    });
     let mut seen = std::collections::HashSet::new();
     let source_names = matches!(reading, Reads::SourceNames(_));
-    let pairs = gaps.map(|(source, target, _)| (source, target));
-    Held::of(
-        pairs
-            .chain(named)
-            .filter(|pair| !source_names || seen.insert(*pair)),
+    Held::collect(
+        gaps.chain(named)
+            .filter(|(source, target, _, _)| !source_names || seen.insert((*source, *target))),
     )
 }

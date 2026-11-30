@@ -108,9 +108,9 @@ fn state_with(
     // every model: no rule reading of one mount can release a rule of any model.
     if mounts.is_some_and(|mounted| !mounted.is_empty()) {
         let gaps = observed.pair_gaps.iter();
-        if let Some(held) = Held::of(
+        if let Some(held) = Held::with_ids(
             gaps.filter(|gap| !graph.windows().contains_key(&gap.id))
-                .map(|gap| (gap.source.as_str(), gap.target.as_str())),
+                .map(|gap| (gap.source.as_str(), gap.target.as_str(), gap.id.as_str())),
         ) {
             return cause(Cause::PairGaps(held));
         }

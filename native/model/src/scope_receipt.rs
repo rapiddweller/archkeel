@@ -70,8 +70,7 @@ pub(crate) fn gap_scope<'id>(model: &Model, rule: &Rule) -> Result<GapScope<'id>
             direction::assessment(source, target, &gap.target, None, false)
                 != direction::Judged::Pass
         })
-        .filter(|gap| gap.holds(&reading))
-        .map(crate::pair_gaps::triple);
+        .filter(|gap| gap.holds(&reading));
     let named = matches!(reading, Reads::Interface | Reads::SourceNames(_))
         .then(|| open_sites(model, &reading))
         .into_iter()
@@ -86,8 +85,8 @@ pub(crate) fn gap_scope<'id>(model: &Model, rule: &Rule) -> Result<GapScope<'id>
         .filter(|gap| missing(&gap.id))
         .filter(|gap| reads_pair(gap.observed, gap.dispatch))
         .filter(|gap| dropped_gaps::holds(gap, rule, &reading))
-        .map(|gap| (gap.source.as_str(), gap.target.as_str()));
-    match Held::of(dropped) {
+        .map(crate::pair_gaps::identity);
+    match Held::with_ids(dropped) {
         Some(held) => Err(Reason::NotComplete(Cause::AllowedPairGaps(held))),
         None => Ok(GapScope::of()),
     }

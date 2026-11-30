@@ -6,12 +6,13 @@
 //! incomplete, and a part of the proof that the core cannot read. `proof.rs` finds them; a
 //! `Reason` carries them.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::BTreeMap;
 use std::fmt;
 
 use archkeel_facts::vocab::RouteWithheld;
 
-use crate::coverage::PairOrigin;
+mod held_pairs;
+pub(crate) use held_pairs::Held;
 
 /// A cause that holds a rule or makes the scope of a run incomplete.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -67,108 +68,10 @@ pub enum Cause {
     ContractHold(String),
 }
 
-/// The module pairs that hold a rule: the first ones as `a -> b`, the number of distinct pairs and
-/// the number of gap records. A pair can have several gap records, so the two numbers can differ.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Held {
-    shown: Vec<String>,
-    distinct: usize,
-    records: usize,
-    pairs: Vec<(String, String)>,
-    /// The origin of each record, when the rule states it (an interface rule); else empty.
-    origins: Vec<PairOrigin>,
-}
-
 /// The largest number of gaps that a reason shows.
 const HELD_SHOWN: usize = 5;
 /// The most imports that the compact explanation can show.
 const HELD_KEPT: usize = 50_000;
-
-impl Held {
-    /// The gap records `(source, target)` that hold a rule, or `None` for no gap. A `Held` is a
-    /// reason, not a proof: it can only make a rule UNKNOWN.
-    pub fn of<'a>(gaps: impl Iterator<Item = (&'a str, &'a str)>) -> Option<Held> {
-        Held::collect(gaps.map(|(source, target)| (source, target, None)))
-    }
-
-    /// The records of an interface rule, each with its origin.
-    pub fn with_origins<'a>(
-        gaps: impl Iterator<Item = (&'a str, &'a str, PairOrigin)>,
-    ) -> Option<Held> {
-        Held::collect(gaps.map(|(source, target, origin)| (source, target, Some(origin))))
-    }
-
-    fn collect<'a>(
-        gaps: impl Iterator<Item = (&'a str, &'a str, Option<PairOrigin>)>,
-    ) -> Option<Held> {
-        let mut shown = Vec::new();
-        let mut pairs = Vec::new();
-        let mut origins = Vec::new();
-        let mut seen: HashSet<(&str, &str)> = HashSet::new();
-        let mut distinct = 0;
-        let mut records = 0;
-        for (source, target, origin) in gaps {
-            pairs.push((source.to_owned(), target.to_owned()));
-            origins.extend(origin);
-            records += 1;
-            if !seen.insert((source, target)) {
-                continue;
-            }
-            distinct += 1;
-            if shown.len() < HELD_SHOWN {
-                shown.push(format!("{source} -> {target}"));
-            }
-        }
-        (records > 0).then_some(Held {
-            shown,
-            distinct,
-            records,
-            pairs,
-            origins,
-        })
-    }
-
-    /// The origin of each record, in the order of `pairs`; empty when the rule states none.
-    pub fn origins(&self) -> &[PairOrigin] {
-        &self.origins
-    }
-
-    /// The number of distinct module pairs.
-    pub fn count(&self) -> usize {
-        self.distinct
-    }
-
-    /// Each gap record `(source, target)` that holds the rule (AD-484).
-    pub fn pairs(&self) -> &[(String, String)] {
-        &self.pairs
-    }
-
-    /// The pairs that the reason shows, as `a -> b`.
-    pub fn shown(&self) -> &[String] {
-        &self.shown
-    }
-
-    /// `{pairs} module pairs {what}: a -> b, ...`. When the pairs have more records, the text adds
-    /// `from {records} gap records`. A cut list says `(showing N)` and ends with the number of the
-    /// pairs that it leaves out.
-    fn write(&self, formatter: &mut fmt::Formatter<'_>, what: &str) -> fmt::Result {
-        let shown = self.shown.len();
-        let hidden = self.distinct - shown;
-        let unit = if self.distinct == 1 { "pair" } else { "pairs" };
-        write!(formatter, "{} module {unit} {what}", self.distinct)?;
-        if self.records != self.distinct {
-            write!(formatter, " (from {} gap records)", self.records)?;
-        }
-        if hidden > 0 {
-            write!(formatter, " (showing {shown})")?;
-        }
-        write!(formatter, ": {}", self.shown.join(", "))?;
-        match hidden {
-            0 => Ok(()),
-            more => write!(formatter, " and {more} more pairs"),
-        }
-    }
-}
 
 /// A part of the scope proof that the core cannot read. The rule is a named gap.
 #[derive(Clone, Debug, PartialEq, Eq)]

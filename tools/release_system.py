@@ -29,6 +29,7 @@ from tools.release_gate import (
     Code,
     FramePin,
     FrameTarget,
+    ScanFindings,
     blockers,
     frame_evidence,
     group,
@@ -286,7 +287,7 @@ def _frame_report(
     }
     pin: FramePin | None = None
     snapshot: Snapshot | None = None
-    outside_rules: tuple[Blocker, ...] = ()
+    outside_rules = ScanFindings()
 
     def capture(checkout: Path, config: str) -> object:
         nonlocal pin, snapshot, outside_rules
@@ -319,7 +320,7 @@ def _frame_report(
                 engine=snapshot.engine,
                 counts={status.value: counts[status.value] for status in Status},
                 rules={id_: [rule.kind, rule.status] for id_, rule in snapshot.rules.items()},
-                refusals=[row.detail for row in outside_rules if row.code == Code.REFUSAL],
+                refusals=[row.detail for row in outside_rules.blockers if row.code == Code.REFUSAL],
                 **frame_evidence(pin, snapshot),
             )
         return result

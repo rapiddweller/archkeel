@@ -32,7 +32,7 @@ use crate::{
     engine_frame::{EngineFrame, FrameError},
     head::{RuleVerdict, Status},
     report::{Decided, RunStatus},
-    run_scope::RunScope,
+    run_scope::{link_door, RunScope, ScopeHolds},
     status::run_status,
     violation_detail::ViolationDetail,
     why::WhyUnknown,
@@ -115,6 +115,9 @@ pub struct Ruling {
     premises: crate::assumed::Premises,
     /// Why the scope of the run is not complete, or `complete`.
     scope: RunScope,
+    /// The complete scope reasons, with the exact gap ID when one exists.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    scope_holds: BTreeMap<String, ScopeHolds>,
     /// The one assumption that the collector states for its proofs (AD-540). The word of `scope`
     /// stays `complete`: the shell reads it.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -227,25 +230,29 @@ pub fn rule_with_edge_links(
 ) -> Result<(Ruling, BTreeMap<String, BTreeSet<String>>), BuildError> {
     let observed = models.ok();
     let premise = observed.and_then(|tree| tree.models().find_map(Model::scope_premise));
-    let scope = run_scope(models);
+    let (scope_reasons, holds_complete) = run_causes(models);
+    let scope = scope_reasons
+        .first()
+        .map_or(RunScope::Complete, |reason| RunScope::Open(reason.clone()));
     let mut rows = Rows::default();
-    let mut edge_links = crate::edge_links::Links::new();
     let mut reasons: BTreeMap<String, String> = BTreeMap::new();
     let mut gaps = named.rules;
+    let mut doors = BTreeMap::new();
+    let inventory = named
+        .fixed_runtime_load
+        .as_ref()
+        .map(FixedRuntimeLoadRule::windows_id);
     // Each row reads the model whose contract holds its rule; a reason for the whole contract
     // leaves no row.
     let decided = models.ok().filter(|_| named.contract.is_none());
-    for model in decided.into_iter().flat_map(ModelTree::models) {
-        for (rule, outcome) in model.contract().rules().iter().zip(evaluate(model)) {
-            rows.explain.rule(&outcome, model);
-            rows.add(&outcome, model, named.hold.as_ref(), &mut gaps)?;
-            rows.link_windows(outcome.rule(), model, Model::rule_windows(model, rule));
-            collect_secondary(&mut rows, model, rule, outcome.rule());
-            if keep_links {
-                crate::edge_links::add(&mut edge_links, &outcome);
-            }
-        }
-    }
+    let edge_links = collect_rules(
+        &mut rows,
+        decided,
+        named.hold.as_ref(),
+        &mut gaps,
+        &mut doors,
+        keep_links,
+    )?;
     let uml = rows.uml(named.uml, decided, models.err(), &mut gaps)?;
     if let Some(rule) = &named.fixed_runtime_load {
         rows.windows_accepted(rule, models, named.contract.as_deref())?;
@@ -269,24 +276,13 @@ pub fn rule_with_edge_links(
             && reasons.is_empty())
         .then(|| Reason::Unsupported(Unsupported::NoRules).to_string())
     });
-    let open = contract.is_some()
-        || !reasons.is_empty()
-        || rows.rules.values().any(|(_, v)| *v == RuleVerdict::Unknown);
-    let failed = rows.rules.values().any(|(_, v)| *v == RuleVerdict::Fail);
-    let status = run_status(true, failed, scope.is_complete(), open);
-    let run = match status {
-        Status::Pass => RunStatus::Pass(run_pass(
-            &rows.decisions,
-            models.map_err(|_| BuildError::PassWithoutProof(None))?,
-        )?),
-        Status::Fail => RunStatus::Fail,
-        Status::Unknown => RunStatus::Unknown,
-    };
-    let observation = if scope.is_complete() {
-        Status::Pass
-    } else {
-        Status::Unknown
-    };
+    let decided = decide_run(
+        &scope,
+        &mut rows,
+        models,
+        contract.is_some() || !reasons.is_empty(),
+    )?;
+    let status = decided.status();
     let contract_kind = match (given, contract.is_some()) {
         (true, _) => Some(named.contract_kind.unwrap_or("other")),
         (false, true) => Some("no_decided_rule"),
@@ -297,15 +293,18 @@ pub fn rule_with_edge_links(
         None => RuleReasons::Each(reasons),
     };
     let fails = rows.explain.declared(&rows.details);
+    let scope_holds = scope_holds(
+        inventory,
+        (scope_reasons, holds_complete),
+        observed,
+        &rows,
+        &doors,
+    );
     let premises = crate::assumed::Premises::of(rows.premises, models.ok(), &fails);
     let ruling = Ruling {
         protocol: "archkeel-core-frame-1",
         html: false,
-        decided: Decided {
-            run,
-            observation,
-            rules: rows.decisions,
-        },
+        decided,
         status,
         rules: rows.rules,
         windows: rows.windows,
@@ -319,6 +318,7 @@ pub fn rule_with_edge_links(
         unknown_kinds: rows.unknown_kinds,
         beyond: rows.beyond,
         premises,
+        scope_holds,
         scope,
         excluded_sources: observed.map_or_else(Vec::new, ModelTree::excluded_sources),
         premise: premise.map(str::to_owned),
@@ -330,21 +330,107 @@ pub fn rule_with_edge_links(
     Ok((ruling, edge_links))
 }
 
-fn collect_secondary(rows: &mut Rows, model: &Model, rule: &archkeel_contract::Rule, id: &str) {
+fn scope_holds(
+    inventory: Option<String>,
+    (reasons, complete): (Vec<Reason>, bool),
+    models: Option<&ModelTree>,
+    rows: &Rows,
+    doors: &BTreeMap<String, String>,
+) -> BTreeMap<String, ScopeHolds> {
+    let Some(id) = inventory else {
+        return BTreeMap::new();
+    };
+    let gaps: &[_] = models.map_or(&[], |tree| tree.root().graph().coverage_gaps());
+    BTreeMap::from([(
+        id,
+        ScopeHolds::of(&reasons, gaps, &rows.windows, doors, complete),
+    )])
+}
+
+fn collect_rules(
+    rows: &mut Rows,
+    decided: Option<&ModelTree>,
+    hold: Option<&Reason>,
+    gaps: &mut BTreeMap<String, Reason>,
+    doors: &mut BTreeMap<String, String>,
+    keep_links: bool,
+) -> Result<crate::edge_links::Links, BuildError> {
+    let mut edge_links = crate::edge_links::Links::new();
+    for model in decided.into_iter().flat_map(ModelTree::models) {
+        for (rule, outcome) in model.contract().rules().iter().zip(evaluate(model)) {
+            rows.explain.rule(&outcome, model);
+            rows.add(&outcome, model, hold, gaps)?;
+            rows.link_windows(outcome.rule(), model, Model::rule_windows(model, rule));
+            collect_secondary(rows, model, rule, outcome.rule(), doors);
+            if keep_links {
+                crate::edge_links::add(&mut edge_links, &outcome);
+            }
+        }
+    }
+    Ok(edge_links)
+}
+
+fn decide_run(
+    scope: &RunScope,
+    rows: &mut Rows,
+    models: Result<&ModelTree, &Reason>,
+    unsupported: bool,
+) -> Result<Decided, BuildError> {
+    let open = unsupported || rows.rules.values().any(|(_, v)| *v == RuleVerdict::Unknown);
+    let failed = rows.rules.values().any(|(_, v)| *v == RuleVerdict::Fail);
+    let complete = scope.is_complete();
+    let run = match run_status(true, failed, complete, open) {
+        Status::Pass => RunStatus::Pass(run_pass(
+            &rows.decisions,
+            models.map_err(|_| BuildError::PassWithoutProof(None))?,
+        )?),
+        Status::Fail => RunStatus::Fail,
+        Status::Unknown => RunStatus::Unknown,
+    };
+    let observation = if complete {
+        Status::Pass
+    } else {
+        Status::Unknown
+    };
+    Ok(Decided {
+        run,
+        observation,
+        rules: std::mem::take(&mut rows.decisions),
+    })
+}
+
+fn collect_secondary(
+    rows: &mut Rows,
+    model: &Model,
+    rule: &archkeel_contract::Rule,
+    id: &str,
+    doors: &mut BTreeMap<String, String>,
+) {
     if let Some(primary) = rows.causes.get(id) {
+        link_door(doors, id, primary);
         let reasons = Model::scope(model, |scope| scope.audit_causes(rule));
+        if reasons.first() == Some(primary) {
+            for reason in reasons.iter().skip(1) {
+                link_door(doors, id, reason);
+            }
+        }
         rows.explain.secondary(id, primary, reasons);
     }
 }
 
-fn run_scope(models: Result<&ModelTree, &Reason>) -> RunScope {
-    let open = match models {
-        Ok(models) => models
-            .models()
-            .find_map(|model| model.scope(|scope| scope.run()).err()),
-        Err(reason) => Some(reason.clone()),
+fn run_causes(models: Result<&ModelTree, &Reason>) -> (Vec<Reason>, bool) {
+    let models = match models {
+        Ok(models) => models,
+        Err(reason) => return (vec![reason.clone()], false),
     };
-    open.map_or(RunScope::Complete, RunScope::Open)
+    let mut holds = Vec::new();
+    let mut complete = true;
+    for model in models.models() {
+        let (reasons, accounted) = model.scope(|scope| scope.run_causes());
+        holds.extend(reasons);
+        complete &= accounted;
+    }
+    (holds, complete)
 }
 
 /// The run proof of the model over the decided rules (L-35b): a PASS needs it.
