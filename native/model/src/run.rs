@@ -26,15 +26,19 @@
     clippy::match_wildcard_for_single_variants
 )]
 
+use std::collections::BTreeMap;
 use std::marker::PhantomData;
 
+use archkeel_contract::fixed_runtime_load::FixedRuntimeLoadRule;
 use archkeel_contract::{head_of, kind_of, Rule, RuleKind};
 
+use crate::gaps::Window;
 use crate::model::Model;
 use crate::reason::Reason;
 use crate::scope::Scope;
 use crate::tree::ModelTree;
 use crate::verdict::Decision;
+use crate::window_effects;
 
 /// An invariant lifetime: the brand of one `Model::scope` call.
 type Brand<'id> = PhantomData<fn(&'id ()) -> &'id ()>;
@@ -114,6 +118,40 @@ impl<'id> Scope<'id, '_> {
 }
 
 impl ModelTree {
+    /// Decide the open windows of the tree and keep every finding in the inventory.
+    pub fn windows_accepted(&self, rule: &FixedRuntimeLoadRule) -> (Decision, Vec<Window>) {
+        let root = ModelTree::root(self);
+        let with_uml = self.models().any(window_effects::has_uml);
+        let effects: Vec<_> = self.models().map(window_effects::effects).collect();
+        let mut findings: Vec<_> = root.graph().windows().values().cloned().collect();
+        for window in &mut findings {
+            if with_uml || window.approval.is_some() {
+                continue;
+            }
+            let mut readings = effects
+                .iter()
+                .filter_map(|model| model.get(&window.id))
+                .peekable();
+            if readings.peek().is_none() {
+                continue;
+            }
+            let mut no_effect = BTreeMap::new();
+            if readings.all(|effect| {
+                no_effect.extend(
+                    effect
+                        .rules
+                        .iter()
+                        .filter_map(|(id, reason)| reason.map(|reason| (id.clone(), reason))),
+                );
+                !effect.open()
+            }) {
+                (window.no_effect, window.diagnosis) = (Some(no_effect), None);
+                window.action = "No effect on the rules that read this window.";
+            }
+        }
+        (Model::windows_decision(root, rule, &findings), findings)
+    }
+
     /// The PASS of the run of a tree (AD-385): each decision is a PASS of a rule of one model of
     /// the tree, and each model gives its own run proof over its own decisions in its own scope
     /// (`Scope::run_complete`). So each rule of each mount needs a PASS of the model of that

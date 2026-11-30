@@ -51,7 +51,7 @@
 //! }
 //! ```
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use std::marker::PhantomData;
 
 use archkeel_contract::fixed_runtime_load::FixedRuntimeLoadRule;
@@ -63,7 +63,6 @@ use crate::gaps::Window;
 use crate::model::Model;
 use crate::reason::Reason;
 use crate::receipts::{GapScope, ScanProof};
-use crate::tree::ModelTree;
 use crate::verdict::Decision;
 use crate::window_effects;
 
@@ -147,7 +146,11 @@ impl Model {
             .collect()
     }
 
-    fn windows_decision(&self, rule: &FixedRuntimeLoadRule, findings: &[Window]) -> Decision {
+    pub(crate) fn windows_decision(
+        &self,
+        rule: &FixedRuntimeLoadRule,
+        findings: &[Window],
+    ) -> Decision {
         use crate::proof::State;
 
         let graph = self.graph();
@@ -212,42 +215,6 @@ impl Model {
             .into_iter()
             .map(str::to_owned)
             .collect()
-    }
-}
-
-impl ModelTree {
-    /// Decide the open windows of the tree and keep every finding in the inventory.
-    pub fn windows_accepted(&self, rule: &FixedRuntimeLoadRule) -> (Decision, Vec<Window>) {
-        let root = ModelTree::root(self);
-        let with_uml = self.models().any(window_effects::has_uml);
-        let effects: Vec<_> = self.models().map(window_effects::effects).collect();
-        let mut findings: Vec<_> = root.graph().windows().values().cloned().collect();
-        for window in &mut findings {
-            if with_uml || window.approval.is_some() {
-                continue;
-            }
-            let mut readings = effects
-                .iter()
-                .filter_map(|model| model.get(&window.id))
-                .peekable();
-            if readings.peek().is_none() {
-                continue;
-            }
-            let mut no_effect = BTreeMap::new();
-            if readings.all(|effect| {
-                no_effect.extend(
-                    effect
-                        .rules
-                        .iter()
-                        .filter_map(|(id, reason)| reason.map(|reason| (id.clone(), reason))),
-                );
-                !effect.open()
-            }) {
-                (window.no_effect, window.diagnosis) = (Some(no_effect), None);
-                window.action = "No effect on the rules that read this window.";
-            }
-        }
-        (Model::windows_decision(root, rule, &findings), findings)
     }
 }
 
