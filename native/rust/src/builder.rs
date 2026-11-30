@@ -7,7 +7,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
-use archkeel_facts::data::{DispatchHold, GapData, GapEffect};
+use archkeel_facts::data::{DispatchHold, DispatchSite, GapData, GapEffect};
 use archkeel_facts::envelope::Target;
 use archkeel_facts::envelope::{Evidence, FileFact};
 use archkeel_facts::ids::{EvidenceId, FactId, ModuleName, PackageName};
@@ -22,7 +22,7 @@ use crate::tree::Module;
 
 #[path = "builder_gap_record.rs"]
 mod gap_record;
-use gap_record::{compact_gap_record, pool_str};
+use gap_record::{pool_str, unknown_id_key, CompactNamedSite, CompactPairGap};
 
 /// Interned strings shared across pair gaps and named sites (#1942).
 #[derive(Default)]
@@ -45,71 +45,6 @@ impl StringPool {
         self.index.insert(value.to_owned(), id);
         id
     }
-}
-
-/// Compact pair-gap entry materialized into `Record<GapFact>` at finish (#1942).
-struct CompactPairGap {
-    source: u32,
-    target: u32,
-    reason: u32,
-    evidence: u32,
-    other_calls: BTreeSet<u32>,
-    implementation_evidence: bool,
-    dispatch: bool,
-    runtime_effects: bool,
-    no_name_route: bool,
-    rust_dispatch: Option<Box<DispatchHold>>,
-}
-
-impl CompactPairGap {
-    fn to_record(&self, strings: &[String]) -> Record<GapFact> {
-        let dimension = self
-            .runtime_effects
-            .then_some(ResolutionDimension::RuntimeEffects);
-        let mut record = compact_gap_record(
-            strings,
-            (self.source, self.target, self.reason, self.evidence),
-            (self.dispatch, dimension, self.no_name_route, false),
-            self.rust_dispatch.clone(),
-        );
-        record.evidence_ids.extend(
-            self.other_calls
-                .iter()
-                .map(|&id| EvidenceId::new(pool_str(strings, id))),
-        );
-        record
-    }
-}
-
-/// Compact named-site gap streamed into the reply without bulk `Record` allocation (#1942).
-struct CompactNamedSite {
-    source: u32,
-    target: u32,
-    reason: u32,
-    evidence: u32,
-    no_name_route: bool,
-}
-
-impl CompactNamedSite {
-    fn to_record(&self, strings: &[String]) -> Record<GapFact> {
-        compact_gap_record(
-            strings,
-            (self.source, self.target, self.reason, self.evidence),
-            (
-                false,
-                Some(ResolutionDimension::Imports),
-                self.no_name_route,
-                true,
-            ),
-            None,
-        )
-    }
-}
-
-/// Sort key matching `UNKNOWN-<16 hex>` lexicographical order without holding all `Record`s.
-fn unknown_id_key(reason: &str, evidence: &str, source: &str) -> u64 {
-    let (id, _) = Record::unknown_gap(reason, Some(evidence), source, GapFact::collection("", ""));
-    u64::from_str_radix(id.strip_prefix("UNKNOWN-").unwrap_or(""), 16).unwrap_or(0)
 }
 
 /// How an edge is written: a path in source, or a dependency that a manifest declares. The form
@@ -390,6 +325,64 @@ impl Builder {
             .and_then(|i| self.pair_gaps.get_mut(i))
         {
             gap.rust_dispatch = Some(Box::new(hold));
+        }
+    }
+
+    pub(crate) fn mark_implementation_evidence(&mut self, slot: u32) {
+        if let Some(gap) = usize::try_from(slot)
+            .ok()
+            .and_then(|i| self.pair_gaps.get_mut(i))
+        {
+            gap.implementation_evidence = true;
+        }
+    }
+
+    /// Keep a written location for each open call without adding a second pair gap.
+    pub(crate) fn record_pair_call(
+        &mut self,
+        (source, target): (&str, &str),
+        (rel, site): (&str, &Site),
+        reason: &str,
+    ) {
+        let Some(&slot) = self
+            .find_text(source)
+            .zip(self.find_text(target))
+            .and_then(|pair| self.gapped.get(&pair))
+        else {
+            return;
+        };
+        let Ok(index) = usize::try_from(slot) else {
+            return;
+        };
+        if self
+            .pair_gaps
+            .get(index)
+            .is_none_or(|gap| gap.runtime_effects)
+        {
+            return;
+        }
+        let evidence = self.cite(rel, site);
+        let evidence = self.strings.intern(&evidence);
+        let Some(gap) = self.pair_gaps.get_mut(index) else {
+            return;
+        };
+        if gap.implementation_evidence {
+            let reason = self.strings.intern(reason);
+            self.pair_gap_index
+                .remove(&(gap.reason, gap.evidence, gap.source));
+            self.pair_gap_index
+                .insert((reason, evidence, gap.source), slot);
+            gap.reason = reason;
+            gap.evidence = evidence;
+            gap.implementation_evidence = false;
+            if let Some(hold) = &mut gap.rust_dispatch {
+                hold.caller = Some(DispatchSite {
+                    file: rel.to_owned(),
+                    line: Some(site.line),
+                });
+            }
+        } else if evidence != gap.evidence {
+            gap.other_calls.insert(evidence);
         }
     }
 
