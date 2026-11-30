@@ -56,7 +56,10 @@ pub(crate) struct Usage {
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Proof {
     Attribute(Usage),
-    Derive(Usage),
+    Derive {
+        usage: Usage,
+        test_only: bool,
+    },
     Helper {
         namespace: String,
         candidates: Vec<Usage>,

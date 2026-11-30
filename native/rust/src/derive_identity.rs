@@ -43,7 +43,7 @@ pub(crate) fn proven(
             &usage.path[0],
             modules,
         ),
-        Proof::Derive(usage) => {
+        Proof::Derive { usage, .. } => {
             prelude(workspace, index, local, scope, usage, "derive", modules)
                 && (known(workspace, krate, local, scope, usage).is_some()
                     || builtin(workspace, index, local, scope, usage, modules))
@@ -160,7 +160,7 @@ pub(crate) fn withheld<'w>(
     let krate = workspace.crates.get(local.module.crate_index)?;
     let scope = concern.source.as_ref()?;
     let usages: Vec<&Usage> = match concern.proof.as_ref()? {
-        Proof::Derive(usage) => vec![usage],
+        Proof::Derive { usage, .. } => vec![usage],
         Proof::Helper { candidates, .. } => candidates.iter().collect(),
         Proof::Attribute(_) => Vec::new(),
     };

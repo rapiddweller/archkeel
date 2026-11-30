@@ -28,6 +28,7 @@ use crate::impl_globs::depends;
 use crate::modules::{Index, TypeOf};
 use crate::site::Site;
 use crate::tree::Module;
+use crate::type_reach_facts::read_in_production;
 
 /// One trait or `Drop` home settled lazily without `homes x callers` materialization (#1942).
 pub(super) struct LazyHome {
@@ -186,7 +187,7 @@ fn trait_impl_homes(builder: &mut Builder, index: &Index<'_>, modules: &[Module]
                 anchors,
             });
         }
-        if let Some(site) = local.or_else(|| derive_site(module)) {
+        if let Some(site) = local.or_else(|| derive_site(builder, module)) {
             homes.push(LazyHome {
                 target: target_id,
                 crate_index: module.crate_index,
@@ -251,13 +252,15 @@ fn crate_dependency_matrix(workspace: &Workspace, modules: &[Module]) -> Vec<Vec
 }
 
 /// A derive other than `Copy` can write code in the module of its item.
-fn derive_site(home: &Module) -> Option<&Site> {
+fn derive_site<'a>(builder: &Builder, home: &'a Module) -> Option<&'a Site> {
     home.scan
         .concerns
         .iter()
         .find(|concern| {
-            matches!(&concern.proof, Some(Proof::Derive(usage))
-            if usage.path.last().map(String::as_str) != Some("Copy"))
+            matches!(&concern.proof, Some(Proof::Derive { usage, test_only })
+                if usage.path.last().map(String::as_str) != Some("Copy")
+                    && !(*test_only && builder.exclude_tests
+                        && read_in_production(&builder.type_reach, &home.rel)))
         })
         .map(|concern| &concern.site)
 }

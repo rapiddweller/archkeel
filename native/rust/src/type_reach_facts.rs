@@ -199,6 +199,16 @@ pub struct Facts {
     pub(crate) calls: Vec<CallFacts>,
 }
 
+/// Whether every verified configuration has a production artifact that reads this file.
+pub(crate) fn read_in_production(facts: &[Facts], file: &str) -> bool {
+    !facts.is_empty()
+        && facts.iter().all(|fact| {
+            fact.configuration.is_some()
+                && !fact.artifact_sources.unread
+                && fact.artifact_sources.read.contains(file)
+        })
+}
+
 fn blank<T: Default>() -> T {
     T::default()
 }

@@ -5870,8 +5870,9 @@
         },
         {
           "component": "rs-type-reach",
-          "rationale": "Drop a pair gap that the compiler type-reach facts exclude (AD-1047).",
+          "rationale": "Drop a pair gap that the compiler facts exclude (AD-1047). Verify production reads before dropping a test-only derive anchor (AD-2140).",
           "through": [
+            "native.archkeel_rust_collector.type_reach_facts:read_in_production",
             "native.archkeel_rust_collector.type_reach_filter"
           ]
         }
@@ -5995,6 +5996,7 @@
         "native.archkeel_rust_collector.type_reach:announced",
         "native.archkeel_rust_collector.type_reach:bind_artifact_source",
         "native.archkeel_rust_collector.type_reach_facts:Facts",
+        "native.archkeel_rust_collector.type_reach_facts:read_in_production",
         "native.archkeel_rust_collector.type_reach_filter:Filter"
       ]
     },

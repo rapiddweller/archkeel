@@ -95,7 +95,7 @@ struct Visitor<'a> {
 impl Visitor<'_> {
     /// An attribute holds paths in its name, its tokens and its strings.
     pub(super) fn attribute(&mut self, attr: &Attribute) {
-        expansion(&mut self.walker, &attr.meta, 0);
+        expansion(&mut self.walker, &attr.meta, 0, false);
         let path = attr.path();
         // The text of a doc comment is no code. A `doc` with an expression is read below.
         let text =

@@ -31,7 +31,7 @@ pub(super) fn helper_strings(walker: &mut Walker<'_>, attr: &Attribute, list: &s
     }
 }
 
-pub(super) fn expansion(walker: &mut Walker<'_>, meta: &Meta, depth: usize) {
+pub(super) fn expansion(walker: &mut Walker<'_>, meta: &Meta, depth: usize, test_only: bool) {
     let path = meta.path();
     let name = path
         .segments
@@ -42,9 +42,9 @@ pub(super) fn expansion(walker: &mut Walker<'_>, meta: &Meta, depth: usize) {
     let prelude = match (depth < 16, attribute_kinds::kind(path)) {
         (true, Some(Kind::Inert | Kind::Cfg)) => return,
         (true, Some(Kind::Prelude)) => true,
-        (true, Some(Kind::Derive)) if derive_expansion(walker, meta).is_some() => true,
+        (true, Some(Kind::Derive)) if derive_expansion(walker, meta, test_only).is_some() => true,
         (true, Some(Kind::Conditional | Kind::Unsafe))
-            if nested_expansion(walker, meta, depth).is_some() =>
+            if nested_expansion(walker, meta, depth, test_only).is_some() =>
         {
             return
         }
@@ -80,7 +80,7 @@ pub(super) fn expansion(walker: &mut Walker<'_>, meta: &Meta, depth: usize) {
     walker.out.concerns.push(concern);
 }
 
-pub(super) fn derive_expansion(walker: &mut Walker<'_>, meta: &Meta) -> Option<()> {
+fn derive_expansion(walker: &mut Walker<'_>, meta: &Meta, test_only: bool) -> Option<()> {
     for path in attribute_kinds::list::<syn::Path>(meta)? {
         let name = path
             .segments
@@ -104,23 +104,35 @@ pub(super) fn derive_expansion(walker: &mut Walker<'_>, meta: &Meta) -> Option<(
             .iter()
             .find(|c| c.path == parts)
             .is_some_and(|c| c.complete);
-        concern.proof = Some(Proof::Derive(Usage {
-            path: parts,
-            absolute: path.leading_colon.is_some(),
-            complete,
-            block: walker.blocks() > 0,
-            prelude: walker.tools,
-        }));
+        concern.proof = Some(Proof::Derive {
+            usage: Usage {
+                path: parts,
+                absolute: path.leading_colon.is_some(),
+                complete,
+                block: walker.blocks() > 0,
+                prelude: walker.tools,
+            },
+            test_only,
+        });
         walker.derives.push(concern);
     }
     Some(())
 }
 
-pub(super) fn nested_expansion(walker: &mut Walker<'_>, meta: &Meta, depth: usize) -> Option<()> {
+fn nested_expansion(
+    walker: &mut Walker<'_>,
+    meta: &Meta,
+    depth: usize,
+    test_only: bool,
+) -> Option<()> {
     let nested = attribute_kinds::list::<Meta>(meta)?;
-    let skip = usize::from(meta.path().is_ident("cfg_attr"));
+    let conditional = meta.path().is_ident("cfg_attr");
+    let test_only = test_only
+        || (conditional
+            && matches!(nested.first(), Some(Meta::Path(gate)) if gate.is_ident("test")));
+    let skip = usize::from(conditional);
     for nested in nested.iter().skip(skip) {
-        expansion(walker, nested, depth + 1);
+        expansion(walker, nested, depth + 1, test_only);
     }
     Some(())
 }
