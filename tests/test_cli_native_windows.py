@@ -30,6 +30,7 @@ def test_open_loader_and_written_import(release_core: Path, tmp_path: Path, viol
     assert result["exit_code"] == (1 if violation else 2)
     assert frame["status"] == ("FAIL" if violation else "UNKNOWN")
     [window] = frame["windows"][WINDOWS]
+    assert window["diagnosis"] == "runtime_selection"
     assert frame["rule_windows"]["FORBID"] == {"count": 1, "ids": [window["id"]]}
     [site] = window["evidence"]
     assert frame["locations"][site]["path"] == "src/app/client.py"
@@ -39,6 +40,7 @@ def test_open_loader_and_written_import(release_core: Path, tmp_path: Path, viol
         text = command(release_core, root, "--text").stdout
         assert "FORBID: PASS (doors), windows: 1" in text
         assert "src/app/client.py:3" in text
+        assert "Diagnosis: runtime_selection" in text
 
 
 def test_missing_input_does_not_pass_the_door(release_core: Path, tmp_path: Path):

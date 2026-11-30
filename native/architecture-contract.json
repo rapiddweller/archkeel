@@ -637,6 +637,7 @@
         "native.archkeel_model:Verdict",
         "native.archkeel_model:Window",
         "native.archkeel_model:WindowDecision",
+        "native.archkeel_model:WindowDiagnosis",
         "native.archkeel_model:WindowKind",
         "native.archkeel_model:boundary_reading",
         "native.archkeel_model:call_owner_violations",
@@ -887,6 +888,7 @@
         "native.archkeel_model.edges:Level",
         "native.archkeel_model.gaps:CoverageGap",
         "native.archkeel_model.gaps:Window",
+        "native.archkeel_model.gaps:WindowDiagnosis",
         "native.archkeel_model.graph:CallInventory",
         "native.archkeel_model.graph:ExactCall",
         "native.archkeel_model.graph:Graph",
@@ -3296,10 +3298,11 @@
         },
         {
           "component": "model",
-          "rationale": "Derive the model of the run and ask it for each section (AD-363).",
+          "rationale": "Derive the model of the run and ask it for each section (AD-363). Publish the window diagnoses that the model reports (AD-1900).",
           "through": [
             "native.archkeel_model:Producer",
             "native.archkeel_model:Settings",
+            "native.archkeel_model:WindowDiagnosis",
             "native.archkeel_model:WindowKind",
             "native.archkeel_model:rule_window_kinds",
             "native.archkeel_model:undecided_kind"

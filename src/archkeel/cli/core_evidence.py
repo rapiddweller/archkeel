@@ -114,6 +114,7 @@ class Window:
     approval: WindowDecision | None = None
     read_path: str | None = None
     no_effect: Mapping[str, str] | None = None
+    diagnosis: str | None = None
 
     @property
     def is_open(self) -> bool:
@@ -161,6 +162,7 @@ def _window(value: object) -> Window:
     row = as_object(value, "window")
     site = as_object(row["pattern_site"], "pattern_site") if "pattern_site" in row else None
     no_effect = row.get("no_effect")
+    diagnosis = row.get("diagnosis")
     return Window(
         as_text(row["id"], "window.id"),
         as_text(row["cause"], "window.cause"),
@@ -171,6 +173,7 @@ def _window(value: object) -> Window:
         WindowDecision.read(row.get("approval")),
         None if site is None else as_text(site["path"], "pattern_site.path"),
         None if no_effect is None else as_texts(no_effect, "window.no_effect"),
+        None if diagnosis is None else as_text(diagnosis, "window.diagnosis"),
     )
 
 

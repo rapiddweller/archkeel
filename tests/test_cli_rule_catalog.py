@@ -39,6 +39,12 @@ def test_rules_json_matches_the_core_and_generated_files(
     assert rules["file_size"]["window_kinds"] == []
     assert "pair_dispatch" in rules["complete_requires"]["window_kinds"]
     assert [row["id"] for row in served["built_in"]] == ["FIXED-RUNTIME-LOAD", "WINDOWS-ACCEPTED"]
+    assert served["window_diagnoses"] == [
+        "missing_call_evidence",
+        "runtime_selection",
+        "build_effect",
+        "unchecked_first_hop",
+    ]
 
     schema = json.loads(
         (ROOT / "schema/architecture-contract-3.24.schema.json").read_text(encoding="utf-8")
@@ -68,3 +74,4 @@ def test_rules_prints_short_text_without_a_project(
     assert "allowed_dependency (permission)" in output
     assert "catalog_use (not ported)" in output
     assert "WINDOWS-ACCEPTED:" in output
+    assert "Window diagnoses:" in output and "build_effect" in output

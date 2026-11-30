@@ -441,6 +441,17 @@
             "type": "string"
           },
           "description": "Each reading rule and the reason the window cannot change it."
+        },
+        "diagnosis": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WindowDiagnosis"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The kind of evidence that keeps this window open."
         }
       },
       "required": [
@@ -557,6 +568,31 @@
       ],
       "description": "The facts a reviewer can bind to a window pattern.",
       "additionalProperties": false
+    },
+    "WindowDiagnosis": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "missing_call_evidence",
+          "description": "A caller site lacks the evidence to select an implementation."
+        },
+        {
+          "type": "string",
+          "const": "runtime_selection",
+          "description": "The evidence permits selection at run time without proving the target."
+        },
+        {
+          "type": "string",
+          "const": "build_effect",
+          "description": "The build does not provide facts that settle the pair."
+        },
+        {
+          "type": "string",
+          "const": "unchecked_first_hop",
+          "description": "The record has no evidence that classifies the first hop."
+        }
+      ],
+      "description": "The evidence behind an open window. It is not a rule input (AD-1900)."
     },
     "RuleWindows": {
       "type": "object",

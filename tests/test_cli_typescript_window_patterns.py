@@ -95,6 +95,7 @@ def test_a_pattern_accepts_only_the_reviewed_window(
     (root / SOURCE).write_text(prefix + BODY)
     after = scan(release_core, root)
     (window,) = after["windows"][ACCEPTANCE]
+    assert "diagnosis" not in window
     assert after["window_patterns"][ACCEPTANCE]["PAGE-GLOBALS"] == {
         "expected": 1,
         "accepted": {"count": 1, "ids": [window["id"]]},
