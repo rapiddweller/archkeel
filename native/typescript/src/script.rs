@@ -87,7 +87,7 @@ pub(crate) fn read<'t>(
         ambiguous = listed.map(|node| tree.span(*node)).collect();
         script.globals = globals;
         script.aliases = producer.aliases();
-        script.destructures = producer.destructures();
+        script.destructures = crate::script_factory::destructures(&tree);
         script.namespaces = producer.namespaces();
     }
     (script, ambiguous)
