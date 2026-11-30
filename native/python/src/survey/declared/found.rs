@@ -55,6 +55,8 @@ pub(crate) struct Found<'m> {
     pub records: Vec<Record<SymbolFact>>,
     pub sources: Vec<Source<'m>>,
     pub constructible: HashSet<String>,
+    /// Top-level retained class declarations whose inventory an escape opens.
+    pub escaped_classes: HashSet<&'m str>,
     /// The definitions that a decorator may replace (AD-782).
     pub decorated: Vec<Decorated<'m>>,
     /// The alias bodies of the module.

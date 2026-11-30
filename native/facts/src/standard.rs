@@ -15,8 +15,19 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::type_shape::TypeShape;
 use crate::vocab::MethodKind;
 
-/// The owner, name, type and evidence of the written members of a closed module.
+/// The owner, name, type and evidence of the written members.
 pub type ProtocolMembers = Vec<(String, String, TypeShape, String)>;
+
+/// The written evidence and the completeness of the Protocol member inventory of one module.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ProtocolInventory {
+    /// Every class body admitted by the rule is closed and was read.
+    pub complete: bool,
+    /// The written member declarations, including ones in classes opened by an escape.
+    pub members: ProtocolMembers,
+    /// The escaped classes whose written body leaves `_is_protocol` unbound.
+    pub escaped_without_override: BTreeSet<String>,
+}
 
 /// The statements of one reply about the standard library.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -30,7 +41,7 @@ pub struct StandardFacts {
     /// The written initialization is complete for a Protocol declaration PASS.
     pub protocol_initialization_closed: bool,
     /// The linked member inventory and whether every class body was read, by module.
-    pub protocol_members: BTreeMap<String, (bool, ProtocolMembers)>,
+    pub protocol_members: BTreeMap<String, ProtocolInventory>,
     /// Each type of the standard library that the collector names by its qualified name: a value
     /// type, a collection or a marker that holds no data. A name of the standard library that is
     /// not here stays a type outside the scan.

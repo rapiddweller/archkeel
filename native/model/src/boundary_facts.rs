@@ -252,15 +252,29 @@ impl BoundaryFacts {
         self.imports = seen;
     }
 
-    pub(crate) fn canonical_protocol(&self, target: &str) -> bool {
-        self.standard.protocol_unchanged
-            && matches!(self.entry(target), Some(Entry::Class(class))
-        if class.kind == Some(ClassKind::Protocol)
-            && class.bases == ["typing.Protocol"]
-            && class.members.as_ref().is_some_and(|members| !IntoIterator::into_iter(Vec::as_slice(members)).any(|name| name == "_is_protocol")))
-            && target
-                .rsplit_once('.')
-                .is_some_and(|(module, _)| self.standard.protocol_members.contains_key(module))
+    /// Return whether the canonical Protocol declaration is closed. No evidence gives `None`.
+    pub(crate) fn canonical_protocol(&self, target: &str) -> Option<bool> {
+        let Entry::Class(class) = self.entry(target)? else {
+            return None;
+        };
+        if !self.standard.protocol_unchanged
+            || class.kind != Some(ClassKind::Protocol)
+            || class.bases != ["typing.Protocol"]
+        {
+            return None;
+        }
+        let (module, name) = target.rsplit_once('.')?;
+        let inventory = self.standard.protocol_members.get(module)?;
+        match &class.members {
+            Some(members)
+                if !IntoIterator::into_iter(Vec::as_slice(members))
+                    .any(|name| name == "_is_protocol") =>
+            {
+                Some(true)
+            }
+            None if inventory.escaped_without_override.contains(name) => Some(false),
+            _ => None,
+        }
     }
 
     pub(crate) fn protocol_member(&self, shape: &TypeShape, protocol: &str) -> Option<bool> {

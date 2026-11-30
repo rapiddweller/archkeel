@@ -83,6 +83,7 @@ pub(crate) fn records<'m>(
         out: Vec::new(),
         sources: Vec::new(),
         constructible: HashSet::new(),
+        escaped_classes: HashSet::new(),
         decorated: Vec::new(),
         aliases: Vec::new(),
     };
@@ -91,6 +92,7 @@ pub(crate) fn records<'m>(
         mut out,
         sources,
         constructible,
+        escaped_classes,
         decorated,
         aliases,
         ..
@@ -105,6 +107,7 @@ pub(crate) fn records<'m>(
         records: out,
         sources,
         constructible,
+        escaped_classes,
         decorated,
         aliases,
     }
@@ -119,6 +122,7 @@ struct Writer<'m, 'b> {
     out: Vec<Record<SymbolFact>>,
     sources: Vec<Source<'m>>,
     constructible: HashSet<String>,
+    escaped_classes: HashSet<&'m str>,
     decorated: Vec<Decorated<'m>>,
     aliases: Vec<AliasSource<'m>>,
 }
@@ -282,6 +286,9 @@ impl<'m> Writer<'m, '_> {
             || found.foreign
             || owner.is_some_and(|frame| frame.open)
             || (owner.is_none() && self.escaped.contains(name));
+        if open && owner.is_none() && !found.foreign {
+            self.escaped_classes.insert(name);
+        }
         let (attributes, methods) = if open {
             (members::open(), Vec::new())
         } else {

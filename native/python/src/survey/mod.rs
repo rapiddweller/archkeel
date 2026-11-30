@@ -364,7 +364,7 @@ struct Symbols {
     sites: declared::Sites,
     constructed: ConstructedCalls,
     protocol_members:
-        std::collections::BTreeMap<String, (bool, archkeel_facts::standard::ProtocolMembers)>,
+        std::collections::BTreeMap<String, archkeel_facts::standard::ProtocolInventory>,
 }
 
 /// Build declarations and sites only for admitted modules (AD-518, AD-520).

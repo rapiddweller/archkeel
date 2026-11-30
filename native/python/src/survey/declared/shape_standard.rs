@@ -13,7 +13,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 
-use archkeel_facts::standard::ProtocolMembers;
+use archkeel_facts::standard::{ProtocolInventory, ProtocolMembers};
 use archkeel_facts::type_shape::{Binding, TypeShape};
 use archkeel_facts::{FactData, ImportFact, Record, SymbolFact};
 use ruff_python_ast::{Expr, Stmt, StmtClassDef, StmtFunctionDef};
@@ -171,7 +171,7 @@ pub(crate) fn protocol_positions(
     imports: &[Record<ImportFact>],
     sets: (&HashSet<String>, &HashSet<String>),
     (evidence, writes, lazy): (&mut EvidenceMap, &ClassWrites, bool),
-) -> BTreeMap<String, (bool, ProtocolMembers)> {
+) -> BTreeMap<String, ProtocolInventory> {
     let by_module = imports_by_module(imports);
     let mut out = BTreeMap::new();
     for item in found {
@@ -195,41 +195,51 @@ fn at_module(
     module: &Module,
     shaper: &Shaper<'_>,
     (evidence, writes): (&mut EvidenceMap, &ClassWrites),
-) -> (bool, ProtocolMembers) {
-    let mut closed = true;
-    let mut members = Vec::new();
+) -> ProtocolInventory {
+    let mut inventory = ProtocolInventory {
+        complete: true,
+        ..ProtocolInventory::default()
+    };
     for stmt in &module.tree.body {
         match stmt {
             Stmt::ClassDef(node) => {
-                if let Some(rows) = class_members(found, module, shaper, (evidence, writes), node) {
-                    members.extend(rows);
-                } else {
-                    closed = false;
+                let name = node.name.as_str();
+                let owner = format!("{}.{name}", module.name);
+                let closed = found.records.iter().any(|record| {
+                    matches!(&record.data, SymbolFact::Class(class) if class.class_members.is_some())
+                        && record.data.fields().qualified_name == Some(String::as_str(&owner))
+                });
+                let escaped = found.escaped_classes.contains(name);
+                inventory.complete &= closed;
+                if !closed && !escaped {
+                    continue;
+                }
+                let bound = Bound::of(&node.body);
+                if escaped && bound.unbound("_is_protocol") {
+                    inventory.escaped_without_override.insert(name.to_owned());
+                }
+                match class_members((&owner, &bound), module, shaper, (evidence, writes), node) {
+                    Some(rows) => inventory.members.extend(rows),
+                    None => inventory.complete = false,
                 }
             }
             Stmt::Import(_) | Stmt::ImportFrom(_) | Stmt::Pass(_) => {}
             Stmt::Expr(expr) if matches!(&*expr.value, Expr::StringLiteral(_)) => {}
             Stmt::FunctionDef(node) if no_nested_classes(&node.body) => {}
-            _ => closed = false,
+            _ => inventory.complete = false,
         }
     }
-    (closed, members)
+    inventory
 }
 
 fn class_members(
-    found: &Found<'_>,
+    (owner, bound): (&str, &Bound),
     module: &Module,
     shaper: &Shaper<'_>,
     (evidence, writes): (&mut EvidenceMap, &ClassWrites),
     node: &StmtClassDef,
 ) -> Option<ProtocolMembers> {
-    let owner = format!("{}.{}", module.name, node.name);
-    let closed = found.records.iter().any(|record| {
-        matches!(&record.data, SymbolFact::Class(class) if class.class_members.is_some())
-            && record.data.fields().qualified_name == Some(String::as_str(&owner))
-    });
-    if !closed
-        || node.type_params.is_some()
+    if node.type_params.is_some()
         || !matches!(node.decorator_list.as_slice(), [])
         || node
             .arguments
@@ -238,7 +248,6 @@ fn class_members(
     {
         return None;
     }
-    let bound = Bound::of(&node.body);
     if !bound.unbound("__annotations__")
         || !bound.unbound("__annotate__")
         || shaper.lazy.is_some_and(|writes| {
@@ -285,7 +294,7 @@ fn class_members(
             return None;
         }
         let cite = module.evidence(evidence, stmt);
-        members.push((owner.clone(), name.to_owned(), shape, cite));
+        members.push((owner.to_owned(), name.to_owned(), shape, cite));
     }
     Some(members)
 }
