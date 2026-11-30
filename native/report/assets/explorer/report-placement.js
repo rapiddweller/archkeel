@@ -133,33 +133,28 @@
     const componentsById = new Map(components.map((component) => [component.id, component]));
     const nodeLayoutId = (id) => `${componentOverview ? "component" : "module"}:${id}`;
     const componentLayoutId = (id) => `component:${id}`;
-    const layoutOptions = {
-      "elk.algorithm": "layered", "elk.direction": "RIGHT",
-      "elk.hierarchyHandling": "INCLUDE_CHILDREN", "elk.edgeRouting": "ORTHOGONAL",
-      "elk.layered.cycleBreaking.strategy": "GREEDY",
-      "elk.layered.crossingMinimization.strategy": "LAYER_SWEEP",
-      "elk.separateConnectedComponents": "true", "elk.spacing.nodeNode": "24",
-      "elk.layered.spacing.nodeNodeBetweenLayers": "68",
-      "elk.padding": "[top=28,left=28,bottom=28,right=28]",
-    };
     // A chain of boxes, or boxes with no edge, would stand in one row at a small zoom. Without a
     // layer order, the layered layout wraps them into rows that fill the view (wide as the
     // window: 2.4), and a chain snakes from row to row with its edges following. Module boxes with
     // no component frame between them and the level wrap the same way.
     const wraps = componentOverview ? !nodes.some((node) => node.id.startsWith("LAYER:"))
       : nodes.every((node) => !node.ownerId || node.ownerId === parentId || !componentsById.has(node.ownerId));
-    if (wraps) {
-      Object.assign(layoutOptions, {
-        "elk.layered.wrapping.strategy": "MULTI_EDGE", "elk.aspectRatio": String(viewAspect()),
-        "elk.layered.spacing.nodeNodeBetweenLayers": "50",
-      });
-    }
     // Boxes with no edge between them: the layered layout puts each in its own component and
     // stacks them in one column; packing fills rows in the shape of the view (issue 1618).
-    if (wraps && !edges.length) {
-      for (const key of Object.keys(layoutOptions)) if (key.startsWith("elk.layered.")) delete layoutOptions[key];
-      layoutOptions["elk.algorithm"] = "rectpacking";
-    }
+    const packed = wraps && !edges.length;
+    const layoutOptions = {
+      "elk.algorithm": packed ? "rectpacking" : "layered", "elk.direction": "RIGHT",
+      "elk.hierarchyHandling": "INCLUDE_CHILDREN", "elk.edgeRouting": "ORTHOGONAL",
+      "elk.separateConnectedComponents": "true", "elk.spacing.nodeNode": "24",
+      "elk.padding": "[top=28,left=28,bottom=28,right=28]",
+      ...(packed ? {} : {
+        "elk.layered.cycleBreaking.strategy": "GREEDY",
+        "elk.layered.crossingMinimization.strategy": "LAYER_SWEEP",
+        "elk.layered.spacing.nodeNodeBetweenLayers": wraps ? "50" : "68",
+        ...(wraps ? { "elk.layered.wrapping.strategy": "MULTI_EDGE" } : {}),
+      }),
+      ...(wraps ? { "elk.aspectRatio": String(viewAspect()) } : {}),
+    };
     const labels = [];
     const graphEdges = edges.map((edge) => {
       const id = componentOverview ? `edge:${edge.layoutId}` : `edge:${edge.id}`;

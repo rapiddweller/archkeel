@@ -251,6 +251,10 @@ CLOSED = {
     **{f"callee-{name}": text for name, text in REVIEW_CALLEE.items()},
     **{f"reflection-{name}": text for name, text in REVIEW_REFLECTION.items()},
     **{f"navigation-{name}": text for name, text in REVIEW_NAVIGATION.items()},
+    "arrow-field-this": (
+        "class C { h = () => { (this as any)[k] = 1; }; }\nexport const c = new C();"
+    ),
+    "record-write": "const m: Record<string, number> = {};\nm[k] = 1;",
 }
 
 # The closure is a rule about run-time keys, `this` of a method, `location` and window members.
@@ -267,10 +271,6 @@ PRECISION = {
         "export const c = new C();"
     ),
     "this-named-key": "class C { m() { this.x = 1; } x = 0; }\nexport const c = new C();",
-    "arrow-field-this": (
-        "class C { h = () => { (this as any)[k] = 1; }; }\nexport const c = new C();"
-    ),
-    "record-write": "const m: Record<string, number> = {};\nm[k] = 1;",
 }
 
 

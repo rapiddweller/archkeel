@@ -4,13 +4,13 @@
 (function () {
   function create({ F, A, root, html, SVGNS, PERSPECTIVES, h, s, S, present, tagBar, components, toast, modal }) {
     const PALETTE = ["var(--line-strong)", "var(--accent-text)", "var(--ink-muted)", "var(--accent-hover)", "var(--ink-subtle)", "var(--accent)", "var(--ink)", "var(--surface-3)"];
-    const categorical = {};
+    const categorical = new Map();
     for (const [key, choice] of Object.entries(PERSPECTIVES)) {
       if (choice.colors) continue;
       const values = [...new Set(components.map((c) => choice.value({ component: c })).filter(Boolean))].sort();
-      categorical[key] = Object.fromEntries(values.map((value, i) => [value, PALETTE[i % PALETTE.length]]));
+      categorical.set(key, Object.fromEntries(values.map((value, i) => [value, PALETTE[i % PALETTE.length]])));
     }
-    const colorOf = (key, value) => (PERSPECTIVES[key].colors || categorical[key])[value] || "var(--ink-subtle)";
+    const colorOf = (key, value) => (PERSPECTIVES[key].colors || categorical.get(key))[value] || "var(--ink-subtle)";
     const languageKey = (value) => ["python", "rust", "typescript", "dart"].includes(value?.toLowerCase())
       ? value.toLowerCase() : "other";
     const languageColor = (value) => `var(--lang-${languageKey(value)})`;

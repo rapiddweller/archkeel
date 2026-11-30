@@ -156,6 +156,9 @@ impl<'x, 'a, 't> Producer<'x, 'a, 't> {
             stable: direct && proven && self.reaches(node, wrapper),
             source_members: Vec::new(),
             source_origin: direct && proven,
+            written_global: direct
+                && tree.script_free(target, node)
+                && crate::script_scope::is_root(receiver),
             availability: self
                 .prior_returns(node, wrapper)
                 .into_iter()
@@ -188,6 +191,7 @@ impl<'x, 'a, 't> Producer<'x, 'a, 't> {
             stable: self.reaches(only, Some(node)),
             source_members: Vec::new(),
             source_origin: false,
+            written_global: false,
             availability: Vec::new(),
         })
     }

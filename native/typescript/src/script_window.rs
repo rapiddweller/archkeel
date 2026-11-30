@@ -4,8 +4,8 @@
 
 //! The one check of what a node writes on the global object (AD-460).
 //!
-//! A write to the property `N` of an object writes the global `N`, unless the object is proven to
-//! be a local value. A write with an unknown key, or an escape, of a value that can be a window
+//! A write to the property `N` of an object can write the global `N`.
+//! A write with an unknown key, or an escape, of a value that can be a window
 //! writes an unknown name. Code that runs text writes an unknown name. Every proof of a script
 //! global reads the writes and paths that this check gives.
 
@@ -15,6 +15,7 @@ use crate::kinds::{F, K};
 use crate::script_names::bound_scope;
 use crate::script_scope::sole_binding_scope;
 use crate::script_syntax::Producer;
+use crate::script_types::FreshReceiver;
 use crate::source_input::is_window_name;
 
 /// How a form writes an unknown global. A direct form is the stronger one.
@@ -144,16 +145,12 @@ impl<'x, 'a, 't> Producer<'x, 'a, 't> {
                 free.then(|| named(cooked(&name)))
             }
             K::MemberExpression => {
-                let object = tree.field(target, F::Object)?;
                 let property = tree.field(target, F::Property)?;
                 let plain = tree.k(property) == K::PropertyIdentifier;
-                (plain && !self.proven_local(object)).then(|| named(cooked(&tree.text(property))))
+                plain.then(|| named(cooked(&tree.text(property))))
             }
             K::SubscriptExpression => {
                 let object = tree.field(target, F::Object)?;
-                if self.proven_local(object) {
-                    return None;
-                }
                 let index = tree.field(target, F::Index)?;
                 match string_text(self, index) {
                     Some(name) => Some(Written::Name(name)),
@@ -214,41 +211,55 @@ impl<'x, 'a, 't> Producer<'x, 'a, 't> {
         }
     }
 
-    /// A value that cannot be a window: a new value, a local binding of a new value, or `this`
-    /// that a constructor, a field or a static block binds, or `this` at the top of a module.
-    pub(crate) fn proven_local(&self, object: Node<'t>) -> bool {
+    /// An unchanged binding with a written, fresh value. Only the violation inventory uses it.
+    pub(crate) fn fresh_receiver(&self, target: Node<'t>) -> Option<FreshReceiver> {
         let tree = self.tree;
-        let object = tree.cx.unwrapped(object);
-        match tree.k(object) {
-            kind if new_value(kind) => true,
-            K::CallExpression => self.object_create(object),
-            K::This => match self.receiver(object) {
-                Receiver::Bound => true,
-                Receiver::Top => self.module_syntax,
-                Receiver::Function | Receiver::Method => false,
-            },
-            K::Identifier => self.local_new_value(object),
-            _ => false,
+        let target = tree.cx.unwrapped(target);
+        if !matches!(tree.k(target), K::MemberExpression | K::SubscriptExpression) {
+            return None;
+        }
+        let receiver = tree.cx.unwrapped(tree.field(target, F::Object)?);
+        if tree.k(receiver) != K::Identifier || tree.in_ambiguous_scope(receiver) {
+            return None;
+        }
+        let declaration = self.sole_declaration(receiver)?;
+        // A second classic script can write a mutable binding at the top level.
+        let parent = tree.parent(declaration)?;
+        if !self.module_syntax && !tree.has_child_kind(parent, K::Const) {
+            return None;
+        }
+        let value = self.sole_value(receiver)?;
+        match tree.k(value) {
+            K::Object | K::Array => Some(FreshReceiver::LiteralOrClass),
+            K::NewExpression => self.fresh_constructor(tree.field(value, F::Constructor)?),
+            _ => None,
         }
     }
 
-    /// `Object.create(…)` with the free `Object`: it gives a new object.
-    fn object_create(&self, call: Node<'t>) -> bool {
+    /// A constructor can return another object. Require a written default constructor or
+    /// check the platform constructor against the project write inventory.
+    fn fresh_constructor(&self, constructor: Node<'t>) -> Option<FreshReceiver> {
         let tree = self.tree;
-        let callee = tree.field(call, F::Function).map(|c| tree.cx.unwrapped(c));
-        let Some(callee) = callee.filter(|c| c.kind() == "member_expression") else {
-            return false;
-        };
-        let object = tree.field(callee, F::Object).map(|o| tree.cx.unwrapped(o));
-        let named = tree
-            .field(callee, F::Property)
-            .is_some_and(|p| tree.text(p) == "create");
-        named
-            && object.is_some_and(|o| {
-                o.kind() == "identifier"
-                    && tree.text(o) == "Object"
-                    && bound_scope(tree, o, "Object").is_none()
-            })
+        let constructor = tree.cx.unwrapped(constructor);
+        if tree.k(constructor) != K::Identifier {
+            return None;
+        }
+        let name = tree.text(constructor);
+        if name == "Map" && bound_scope(tree, constructor, &name).is_none() {
+            return Some(FreshReceiver::PlatformMap);
+        }
+        if !self.module_syntax {
+            return None;
+        }
+        let class = self.index.class_declaration(tree, constructor)?;
+        let body = tree.field(class, F::Body)?;
+        // A nonempty class can contain a constructor or decorators that replace it.
+        (!tree.has_child_kind(class, K::ClassHeritage)
+            && !tree.has_child_kind(class, K::Decorator)
+            && crate::tree::nodes::named_children(body)
+                .into_iter()
+                .all(|child| tree.k(child) == K::Comment))
+        .then_some(FreshReceiver::LiteralOrClass)
     }
 
     /// The one declaration of a name that its scope binds once and that nothing writes again.
@@ -274,18 +285,6 @@ impl<'x, 'a, 't> Producer<'x, 'a, 't> {
             .then(|| tree.field(declaration, F::Value))
             .flatten()
             .map(|value| tree.cx.unwrapped(value))
-    }
-
-    /// The name is bound once, to a function or to a new value, and nothing writes it again.
-    fn local_new_value(&self, name: Node<'t>) -> bool {
-        let tree = self.tree;
-        let function = self
-            .sole_declaration(name)
-            .is_some_and(|declaration| tree.k(declaration) == K::FunctionDeclaration);
-        function
-            || self
-                .sole_value(name)
-                .is_some_and(|value| new_value(tree.k(value)))
     }
 
     /// The value can be a window: a window name, a window member, an element of such a value, a
@@ -439,26 +438,6 @@ impl<'x, 'a, 't> Producer<'x, 'a, 't> {
 fn logical<'t>(tree: &crate::script_tree::Tree<'_, 't>, node: Node<'t>) -> bool {
     tree.field(node, F::Operator)
         .is_some_and(|operator| matches!(operator.kind(), "||" | "&&" | "??"))
-}
-
-/// A value that the expression makes new: it cannot be the window.
-fn new_value(kind: K) -> bool {
-    matches!(
-        kind,
-        K::Object
-            | K::Array
-            | K::Class
-            | K::ClassExpression
-            | K::FunctionExpression
-            | K::GeneratorFunction
-            | K::ArrowFunction
-            | K::String
-            | K::Number
-            | K::TemplateString
-            | K::True
-            | K::False
-            | K::Null
-    )
 }
 
 pub(crate) fn named(name: Option<String>) -> Written {

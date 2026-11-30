@@ -32,6 +32,11 @@ pub(crate) struct WriteIndex<'a> {
 }
 
 impl<'a> WriteIndex<'a> {
+    /// No write, including one with an unknown name, can replace this binding.
+    pub(crate) fn unwritten(&self, name: &str) -> bool {
+        self.unknown.is_none() && !self.named.contains_key(name)
+    }
+
     pub(crate) fn new(writes: impl IntoIterator<Item = Write<'a>>) -> Self {
         let mut index = Self::default();
         for write in writes {

@@ -11,6 +11,7 @@ use crate::collection::{Collection, GapKind};
 use crate::script_project::{Project, Write, WriteIndex};
 use crate::script_records::{ScriptFacts, UNBOUNDED_EFFECT};
 use crate::script_state::Run;
+use crate::script_types::FreshReceiver;
 use crate::script_vendor::{self, Setting};
 use crate::source::Span;
 use crate::std_globals::standard_globals;
@@ -40,11 +41,31 @@ impl Collection<'_> {
             .iter()
             .any(|(_, file)| file.script.dependency_scope);
         let all: Vec<Write> = Run::global_writes(&project);
-        let mut seen = HashSet::new();
-        let unique = kept_source_writes(&project)
-            .into_iter()
-            .filter(|write| seen.insert(*write));
-        let source_writes = WriteIndex::new(unique);
+        let writes = WriteIndex::new(all.iter().copied());
+        let seen: HashSet<_> = kept_source_writes(&project).into_iter().collect();
+        let source_writes = WriteIndex::new(seen.iter().copied());
+        let map_written = !writes.unwritten("Map")
+            || !source_writes.unwritten("Map")
+            || !outside.generated.is_empty()
+            || outside.incomplete.is_some()
+            || outside.withholds("Map").is_some();
+        let fresh: HashSet<_> = project
+            .files
+            .iter()
+            .flat_map(|(rel, file)| {
+                file.script
+                    .script
+                    .fresh_writes
+                    .iter()
+                    .filter_map(|((name, span), receiver)| {
+                        (!map_written || *receiver != FreshReceiver::PlatformMap).then_some((
+                            *rel,
+                            name.as_deref(),
+                            span,
+                        ))
+                    })
+            })
+            .collect();
         let source_blockers = if project.paths.blocks_all() {
             project
                 .files
@@ -70,8 +91,10 @@ impl Collection<'_> {
             standard: standard_globals(&options),
             vendors,
             outside,
-            writes: WriteIndex::new(all.iter().copied()),
+            writes,
             source_writes,
+            violation_writes: (!fresh.is_empty())
+                .then(|| WriteIndex::new(seen.difference(&fresh).copied())),
             source_set: seen,
             source_blockers,
             sink: Default::default(),

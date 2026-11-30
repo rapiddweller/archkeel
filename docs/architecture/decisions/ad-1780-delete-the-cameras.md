@@ -21,6 +21,7 @@ behavior as harmless without a checked premise.
   follow the call. Other escapes and cross-module class writes keep the call UNKNOWN.
 - PY_ESCAPE / `boundary_types`: an initializer that writes to its receiver leaves the class
   inventory open. Its signature alone cannot establish a PASS.
+- TS_BROWSER: keep receiver windows; a written read and a sole written global publication can keep a FAIL when other receivers are provably fresh.
 
 | Case | Decision | Evidence |
 |---|---|---|
