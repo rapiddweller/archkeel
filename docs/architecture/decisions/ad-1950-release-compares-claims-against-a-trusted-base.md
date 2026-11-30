@@ -23,6 +23,7 @@ and target module. Require matching Git source at both sites and a unique match.
 A source file can keep its path or have an exact Git rename. A matching line must be unique in
 each file. When a site has no line, require the same file bytes.
 When the evidence is absent, report an added ID and a removed ID.
+Request topology in the paired scans. The core includes system explanations only with topology or HTML.
 
 The final 5.0 job reads `ARCHKEEL_5_TRUSTED_BASE` from the repository settings.
 The release owner sets it to the full commit ID. The job refuses a missing base.

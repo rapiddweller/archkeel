@@ -434,8 +434,9 @@ def test_compare_command_binds_both_runs_to_the_wheel(
     out = tmp_path / "comparison.json"
     scanned = []
 
-    def capture(candidate_wheel: Path, path: Path, name: str):
+    def capture(candidate_wheel: Path, path: Path, name: str, *, topology: bool):
         assert candidate_wheel == wheel
+        assert topology
         scanned.append(path)
         result = scan(path, name)
         assert not (path / "generated.py").exists()

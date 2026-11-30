@@ -130,7 +130,7 @@ def compiler_facts(frame: object, allow_build: bool) -> str:
     return "compiler facts not confirmed by the frame"
 
 
-def _capture(wheel: Path, root: Path, config: str) -> object:
+def _capture(wheel: Path, root: Path, config: str, *, topology: bool = False) -> object:
     command = [
         "uv",
         "run",
@@ -141,13 +141,15 @@ def _capture(wheel: Path, root: Path, config: str) -> object:
         "python",
         "-m",
         "archkeel.cli",
-        "validate",
+        "report" if topology else "validate",
         "--root",
         str(root),
         "--config",
         config,
         "--json",
     ]
+    if topology:
+        command.append("--topology")
     env = os.environ.copy()
     env.pop("PYTHONPATH", None)
     env.pop("PYTHONHOME", None)
@@ -179,7 +181,7 @@ def _compare_wheel(
     binary = _core_bytes(wheel)
 
     def capture(checkout: Path, name: str) -> object:
-        result = obj(_capture(wheel, checkout, name))
+        result = obj(_capture(wheel, checkout, name, topology=True))
         _verify_core(result, binary)
         return result
 
