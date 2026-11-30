@@ -258,7 +258,7 @@ impl Rows {
         let decision = match models {
             Ok(tree) => {
                 let (decision, findings) = ModelTree::windows_accepted(tree, rule);
-                self.window_inventory(&id, tree.root(), findings);
+                self.window_inventory(&id, tree.root().window_pattern_inventory(), findings);
                 decision
             }
             Err(reason) => Decision::unknown(reason.clone()),
@@ -291,25 +291,20 @@ impl Rows {
         Ok(())
     }
 
-    fn window_inventory(&mut self, id: &str, root: &Model, findings: Vec<Window>) {
-        let patterns = root
-            .contract()
-            .declarations()
-            .iter()
-            .flat_map(|declarations| declarations.window_patterns());
-        for pattern in patterns {
+    fn window_inventory(&mut self, id: &str, patterns: Vec<(&str, usize)>, findings: Vec<Window>) {
+        for (pattern_id, expected) in patterns {
             let ids: Vec<_> = findings
                 .iter()
-                .filter(|window| window.approved_pattern_id() == Some(pattern.id()))
+                .filter(|window| window.approved_pattern_id() == Some(pattern_id))
                 .map(|window| window.id.clone())
                 .collect();
             self.window_patterns
                 .entry(id.to_owned())
                 .or_default()
                 .insert(
-                    pattern.id().to_owned(),
+                    pattern_id.to_owned(),
                     PatternCoverage {
-                        expected: pattern.members.len(),
+                        expected,
                         accepted: RuleWindows {
                             count: ids.len(),
                             ids,

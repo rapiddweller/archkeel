@@ -154,6 +154,16 @@ impl Model {
         &self.contract
     }
 
+    /// The ID and expected member count of each declared window pattern.
+    pub fn window_pattern_inventory(&self) -> Vec<(&str, usize)> {
+        self.contract
+            .declarations()
+            .iter()
+            .flat_map(|declarations| declarations.window_patterns())
+            .map(|pattern| (pattern.id(), pattern.members.len()))
+            .collect()
+    }
+
     /// The state of the scope of the model (`Scope::complete` reads it).
     pub(crate) fn scope_state(&self) -> &State {
         &self.scope
