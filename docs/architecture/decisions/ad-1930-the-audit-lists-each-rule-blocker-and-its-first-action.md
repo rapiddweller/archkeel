@@ -25,6 +25,8 @@ The first action of an open window follows its AD-1900 diagnosis:
 The audit uses the scope causes of each rule, including the ones after the displayed cause.
 It lists each held import and each named missing input. A report refusal shows the reason
 from the core when it gives one. The report still keeps the compact `explain.holds` summary.
+An unrelated coverage gap does not hide unresolved imports from rules that read them.
+The audit gives each absent UML symbol its own typed row.
 
 ## Scope
 

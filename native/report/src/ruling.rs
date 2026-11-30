@@ -330,7 +330,7 @@ pub fn rule_with_edge_links(
 
 fn collect_secondary(rows: &mut Rows, model: &Model, rule: &archkeel_contract::Rule, id: &str) {
     if let Some(primary) = rows.causes.get(id) {
-        let reasons = Model::scope(model, |scope| scope.causes(rule));
+        let reasons = Model::scope(model, |scope| scope.audit_causes(rule));
         rows.explain.secondary(id, primary, reasons);
     }
 }

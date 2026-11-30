@@ -117,6 +117,37 @@ def test_requires_with_typescript_import_limits(
         assert result["status"] == "PASS"
 
 
+def test_audit_keeps_the_unresolved_import_site_behind_a_syntax_error(
+    release_core: Path, tmp_path: Path
+) -> None:
+    root = tree(tmp_path, 'export { x } from "./missing";\n', requires_only=True)
+    path = root / "architecture-contract.json"
+    contract = json.loads(path.read_text())
+    contract["rules"].append(
+        {**contract["rules"][0], "id": "LAYOUT", "kind": "complete_assignment", "source": "app"}
+    )
+    path.write_text(json.dumps(contract))
+
+    def unresolved(frame):
+        audit = frame["explain"]["audit"]
+        rows = [row for page in audit["pages"] for row in page]
+        assert len(rows) == audit["total"]
+        [row] = [row for row in rows if row["blocker"] == "Unresolved import"]
+        assert row["rule"] == "REQUIRES"
+        assert row["route"] == {"source": "app.src.a.one_x2e_ts", "target": "./missing"}
+        [site] = row["evidence"]
+        assert frame["locations"][site] == {"path": "src/a/one.ts", "line": 3}
+        return row
+
+    control = verdict(release_core, root)["frame"]
+    expected = unresolved(control)
+    (root / "src/b/broken.ts").write_text("export const broken = ;\n")
+    blocked = verdict(release_core, root)["frame"]
+    assert blocked["rules"]["REQUIRES"][1] == "UNKNOWN"
+    assert blocked["explain"]["holds"]["rules"]["REQUIRES"]["kind"] == "coverage_gaps"
+    assert unresolved(blocked) == expected
+
+
 def test_a_symbol_entry_that_an_import_uses_gives_no_lifecycle_finding(
     release_core: Path, tmp_path: Path
 ) -> None:

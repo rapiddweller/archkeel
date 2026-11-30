@@ -578,6 +578,8 @@ struct AuditRow {
     site: Option<AuditSite>,
     #[serde(skip_serializing_if = "Option::is_none")]
     route: Option<AuditRoute>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    uml: Option<AuditUml>,
     first_action: &'static str,
 }
 
@@ -596,6 +598,24 @@ struct AuditRoute {
     name: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     withheld_at: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+enum AuditUml {
+    AbsentSymbol {
+        symbol: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        module: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        cause: Option<archkeel_facts::vocab::RouteWithheld>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        at: Option<String>,
+    },
+    UndecidedAssessments {
+        count: usize,
+        kinds: Vec<String>,
+    },
 }
 
 fn gap_route(gap: &CoverageGap) -> Option<AuditRoute> {
@@ -654,6 +674,7 @@ fn audit<'a>(
                     })
                 }),
                 route: gap.and_then(gap_route),
+                uml: None,
                 first_action: window.action,
             });
         }
@@ -680,6 +701,7 @@ fn audit<'a>(
                         name: None,
                         withheld_at: None,
                     }),
+                    uml: None,
                     first_action: "Provide the missing input for the referring site.",
                 }));
             } else {
@@ -705,6 +727,15 @@ fn audit_reason(
     gap_by_id: &BTreeMap<&String, &CoverageGap>,
     visited: &mut BTreeSet<String>,
 ) {
+    if let Reason::Uml(UmlGap::Undecided {
+        count,
+        kinds,
+        absent,
+    }) = reason
+    {
+        audit_uml(rows, rule, *count, kinds, absent);
+        return;
+    }
     let imports = if let Reason::Interface(hold) = reason {
         hold.all_imports()
     } else {
@@ -733,6 +764,7 @@ fn audit_reason(
                     name: import.name.clone(),
                     withheld_at,
                 }),
+                uml: None,
                 first_action: "Provide the missing route evidence for the import.",
             }
         }));
@@ -747,6 +779,7 @@ fn audit_reason(
             evidence: Vec::new(),
             site: None,
             route: None,
+            uml: None,
             first_action: "Resolve the named blocker and run the scan again.",
         });
     }
@@ -761,8 +794,54 @@ fn audit_reason(
             evidence: gap.map_or_else(Vec::new, |gap| gap.evidence.clone()),
             site: gap.and_then(referring_site),
             route: gap.and_then(gap_route),
+            uml: None,
             id: Some(id),
             first_action: "Provide the missing input for the referring site.",
+        });
+    }
+}
+
+fn audit_uml(
+    rows: &mut Vec<AuditRow>,
+    rule: &str,
+    count: usize,
+    kinds: &[String],
+    absent: &[archkeel_model::AbsentSymbol],
+) {
+    for symbol in absent {
+        let (cause, at) = symbol
+            .cause
+            .as_ref()
+            .map_or((None, None), |(cause, at)| (Some(*cause), at.clone()));
+        rows.push(AuditRow {
+            rule: rule.to_owned(),
+            blocker: "Absent UML symbol".to_owned(),
+            id: None,
+            evidence: Vec::new(),
+            site: None,
+            route: None,
+            uml: Some(AuditUml::AbsentSymbol {
+                symbol: symbol.symbol.clone(),
+                module: symbol.module.clone(),
+                cause,
+                at,
+            }),
+            first_action: "Provide the missing source assessment for this UML symbol.",
+        });
+    }
+    if let Some(count) = count.checked_sub(absent.len()).filter(|count| *count > 0) {
+        rows.push(AuditRow {
+            rule: rule.to_owned(),
+            blocker: "Other undecided UML assessments".to_owned(),
+            id: None,
+            evidence: Vec::new(),
+            site: None,
+            route: None,
+            uml: Some(AuditUml::UndecidedAssessments {
+                count,
+                kinds: kinds.to_vec(),
+            }),
+            first_action: "Provide the missing assessments for the UML target.",
         });
     }
 }

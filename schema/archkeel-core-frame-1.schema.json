@@ -2762,6 +2762,16 @@
             }
           ]
         },
+        "uml": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AuditUml"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "first_action": {
           "type": "string"
         }
@@ -2819,6 +2829,135 @@
         "target"
       ],
       "additionalProperties": false
+    },
+    "AuditUml": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "absent_symbol"
+            },
+            "symbol": {
+              "type": "string"
+            },
+            "module": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "cause": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/RouteWithheld"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "at": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "kind",
+            "symbol"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "undecided_assessments"
+            },
+            "count": {
+              "type": "integer",
+              "format": "uint",
+              "minimum": 0
+            },
+            "kinds": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "kind",
+            "count",
+            "kinds"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "RouteWithheld": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "ambiguous_reexport",
+          "description": "The package body binds the name too, so it may be the attribute or the submodule."
+        },
+        {
+          "type": "string",
+          "const": "uncertain_hop",
+          "description": "A hop is not proven: not one plain statement, two targets or a cycle."
+        },
+        {
+          "type": "string",
+          "const": "unread_all",
+          "description": "A module on the route has an `__all__` that is not one literal list."
+        },
+        {
+          "type": "string",
+          "const": "outside_write",
+          "description": "Code outside the scan roots can write to a module on the route."
+        },
+        {
+          "type": "string",
+          "const": "escaped",
+          "description": "A use inside the scan hands a module on the route on, and the survey does not locate it."
+        },
+        {
+          "type": "string",
+          "const": "escaped_write",
+          "description": "A use inside the scan writes or deletes an attribute of a module on the route."
+        },
+        {
+          "type": "string",
+          "const": "escaped_namespace",
+          "description": "A use inside the scan reads the namespace of a module on the route (`__dict__`)."
+        },
+        {
+          "type": "string",
+          "const": "escaped_child_module",
+          "description": "A use inside the scan hands a child module of a module on the route on."
+        },
+        {
+          "type": "string",
+          "const": "escaped_value",
+          "description": "A use inside the scan hands the object of a module on the route on as a value."
+        },
+        {
+          "type": "string",
+          "const": "escaped_name",
+          "description": "A use inside the scan hands on a name imported from a module on the route that the\nsurvey cannot prove to be no module (a call result, a constant of unproven kind)."
+        },
+        {
+          "type": "string",
+          "const": "type_checking_reexport",
+          "description": "The import sits under `TYPE_CHECKING` and passes a re-export."
+        }
+      ],
+      "description": "Why the collector withholds the publication route of an import (#2086, AD-1210)."
     },
     "SectionRow": {
       "type": "object",
