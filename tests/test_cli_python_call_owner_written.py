@@ -4,13 +4,11 @@
 """AD-1780: a written call can violate ownership without resolving its implementation."""
 
 import json
-import subprocess
-import sys
 from pathlib import Path
 
 import pytest
 from test_cli_native_python_imports import verdict
-from test_cli_python_call_owner import STORE, call_owner_project
+from test_cli_python_call_owner import STORE, _python, call_owner_project
 
 from archkeel.cli.core_arguments import Options
 from archkeel.cli.core_binding import ProjectRoot
@@ -21,30 +19,31 @@ DIRECT = "from app.service import Store\n\ndef run():\n    return Store().page()
 TARGET = "app.service.Store.page"
 WRITE = STORE.replace("        return", "        self.seen = True\n        return")
 INIT = "    def __init__(self):\n        self.page = lambda: 'other'\n"
+AFTER = """\
+from app.service import Store
+
+def run(callback):
+    result = Store().page()
+    callback(Store)
+    return result
+"""
+OTHER = STORE.replace("Store", "Other").replace("'store'", "'other'")
+EXPOSE = "\ndef expose(callback):\n    callback(Store)\n"
+REPLACE = (
+    "from app import service, client\n"
+    "def replace(cls):\n"
+    "    cls.__new__ = lambda _: service.Other()\n"
+)
 
 
-@pytest.mark.parametrize("patch_class", [False, True], ids=["receiver-write", "class-write"])
-def test_written_member_call_fails_beside_an_open_inventory(
-    release_core: Path, tmp_path: Path, patch_class: bool
+def test_written_member_call_fails_before_the_only_escape(
+    release_core: Path,
+    tmp_path: Path,
 ) -> None:
-    root = call_owner_project(tmp_path, STORE if patch_class else WRITE, DIRECT, TARGET)
-    patch = root / "src/app/patch.py"
-    if patch_class:
-        patch.write_text(
-            "from app.service import Store\n\nStore.page = lambda self: 'other'\n",
-            encoding="utf-8",
-        )
-    setup = "import app.patch\n" if patch_class else ""
-    result = "other" if patch_class else "store"
-    subprocess.run(
-        [
-            sys.executable,
-            "-B",
-            "-c",
-            setup + f"from app.client import run; assert run() == {result!r}",
-        ],
-        cwd=root / "src",
-        check=True,
+    root = call_owner_project(tmp_path, STORE + "\n" + OTHER, AFTER, TARGET)
+    _python(
+        root / "src",
+        REPLACE + "assert client.run(replace) == 'store'\nassert client.run(replace) == 'other'",
     )
     project = ProjectRoot.of(root, None)
     frame = json.loads(
@@ -74,10 +73,56 @@ def test_written_member_call_fails_beside_an_open_inventory(
     assert allowed["rules"]["OWN-PAGE"] == ["call_owner", "UNKNOWN"]
 
 
+@pytest.mark.parametrize(
+    ("caller", "expose", "program"),
+    [
+        (DIRECT, EXPOSE, "service.expose(replace)\nassert client.run() == 'other'"),
+        (
+            AFTER,
+            EXPOSE,
+            "service.expose(replace)\nassert client.run(replace) == 'other'",
+        ),
+        (
+            AFTER.replace(
+                "    result = Store().page()\n    callback(Store)",
+                "    callback(Store)\n    result = Store().page()",
+            ),
+            "",
+            "assert client.run(replace) == 'other'",
+        ),
+    ],
+    ids=["callback-first", "other-escape-beside-late-escape", "earlier-statement"],
+)
+def test_a_callback_can_replace_the_constructor_before_the_call(
+    release_core: Path, tmp_path: Path, caller: str, expose: str, program: str
+) -> None:
+    root = call_owner_project(tmp_path, STORE + "\n" + OTHER + expose, caller, TARGET)
+    _python(root / "src", REPLACE + program)
+    frame = verdict(release_core, root, "report")["frame"]
+    assert frame["rules"]["OWN-PAGE"] == ["call_owner", "UNKNOWN"]
+    assert not frame["violations"].get("OWN-PAGE")
+
+
+@pytest.mark.parametrize("member", ["page", "__new__"])
+def test_a_class_write_in_another_module_keeps_the_call_open(
+    release_core: Path, tmp_path: Path, member: str
+) -> None:
+    root = call_owner_project(tmp_path, STORE + "\n" + OTHER, DIRECT, TARGET)
+    replacement = "'other'" if member == "page" else "Other()"
+    (root / "src/app/patch.py").write_text(
+        f"from app.service import Other, Store\n\nStore.{member} = lambda _: {replacement}\n",
+        encoding="utf-8",
+    )
+    _python(root / "src", "import app.patch\nfrom app.client import run\nassert run() == 'other'")
+    frame = verdict(release_core, root, "report")["frame"]
+    assert frame["rules"]["OWN-PAGE"] == ["call_owner", "UNKNOWN"]
+    assert not frame["violations"].get("OWN-PAGE")
+
+
 def test_written_calls_do_not_complete_a_different_ownership_rule(
     release_core: Path, tmp_path: Path
 ) -> None:
-    root = call_owner_project(tmp_path, WRITE, DIRECT, "app.other.Other.page", source="app.client")
+    root = call_owner_project(tmp_path, STORE, AFTER, "app.other.Other.page", source="app.client")
     (root / "src/app/other.py").write_text(STORE.replace("Store", "Other"), encoding="utf-8")
     frame = verdict(release_core, root, "report")["frame"]
     assert frame["rules"]["OWN-PAGE"] == ["call_owner", "UNKNOWN"]
@@ -87,6 +132,7 @@ def test_written_calls_do_not_complete_a_different_ownership_rule(
 @pytest.mark.parametrize(
     ("provider", "caller", "result"),
     [
+        pytest.param(WRITE, DIRECT, "store", id="receiver-write"),
         pytest.param(WRITE + INIT, DIRECT, "other", id="own-initializer"),
         pytest.param(
             "class Base:\n" + INIT + WRITE.replace("Store:", "Store(Base):"),
@@ -152,11 +198,7 @@ def test_open_receiver_does_not_give_a_written_member_violation(
     release_core: Path, tmp_path: Path, provider: str, caller: str, result: str
 ) -> None:
     root = call_owner_project(tmp_path, provider, caller, TARGET)
-    subprocess.run(
-        [sys.executable, "-B", "-c", f"from app.client import run; assert run() == {result!r}"],
-        cwd=root / "src",
-        check=True,
-    )
+    _python(root / "src", f"from app.client import run; assert run() == {result!r}")
     frame = verdict(release_core, root, "report")["frame"]
     assert frame["rules"]["OWN-PAGE"] == ["call_owner", "UNKNOWN"]
     assert not frame["violations"].get("OWN-PAGE")

@@ -13,18 +13,16 @@ use super::bound_kind::scalar_literal;
 use super::class_writes::{future_annotations, may_write, ClassWrites};
 use crate::module::Module;
 
-pub(super) enum Scope<'a> {
+pub(super) enum Scope {
     Written,
     Executed,
-    /// Also admit direct stores to already written class members for violation evidence.
-    CallOwner(&'a HashSet<(&'a str, &'a str)>),
 }
 
 pub(super) fn closed(
     module: &Module,
     binders: &Binders,
     writes: &ClassWrites,
-    scope: &Scope<'_>,
+    scope: &Scope,
 ) -> bool {
     // A from-import can run user code in a module with a dynamic attribute provider.
     if binders.count("__getattr__") != Some(0) {
@@ -60,7 +58,7 @@ struct Init<'a> {
     string_annotations: bool,
     standard_classes: bool,
     bases: HashSet<&'a str>,
-    scope: &'a Scope<'a>,
+    scope: &'a Scope,
 }
 
 impl<'a> Init<'a> {
@@ -115,12 +113,10 @@ impl<'a> Init<'a> {
             }
             Stmt::Expr(node) => constant(&node.value),
             Stmt::Assign(node) => {
-                (node
-                    .targets
+                node.targets
                     .iter()
                     .all(|target| matches!(target, Expr::Name(_)))
-                    && constant(&node.value))
-                    || (!in_class && self.class_patch(&node.targets, &node.value))
+                    && constant(&node.value)
             }
             Stmt::AnnAssign(node) => {
                 matches!(&*node.target, Expr::Name(_))
@@ -131,29 +127,6 @@ impl<'a> Init<'a> {
             Stmt::FunctionDef(node) => self.function(node, in_class),
             _ => false,
         }
-    }
-
-    fn class_patch(&self, targets: &[Expr], value: &Expr) -> bool {
-        let Scope::CallOwner(members) = self.scope else {
-            return false;
-        };
-        let [Expr::Attribute(target)] = targets else {
-            return false;
-        };
-        let Expr::Name(class) = target.value.as_ref() else {
-            return false;
-        };
-        let name = class.id.as_str();
-        let inert = constant(value)
-            || matches!(value, Expr::Lambda(node)
-                if node.parameters.as_ref().is_none_or(|params|
-                    params.iter().all(|param| param.default().is_none())));
-        inert
-            && HashSet::contains(members, &(name, target.attr.as_str()))
-            && self.imports.iter().any(|stmt| {
-                matches!(stmt, Stmt::ImportFrom(node) if node.names.iter().any(|alias|
-                    alias.asname.as_ref().unwrap_or(&alias.name).as_str() == name))
-            })
     }
 
     fn branches(&self, node: &StmtIf, in_class: bool) -> bool {

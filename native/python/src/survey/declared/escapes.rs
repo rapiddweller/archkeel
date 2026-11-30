@@ -26,6 +26,7 @@ use ruff_python_ast::visitor::{self, Visitor};
 use ruff_python_ast::{
     Expr, ExprAttribute, ExprCall, ExprContext, Parameter, Stmt, StmtClassDef, StmtFunctionDef,
 };
+use ruff_text_size::{Ranged, TextRange};
 
 use crate::module::Module;
 
@@ -34,8 +35,43 @@ use crate::module::Module;
 pub(in crate::survey) struct Escapes {
     /// A write whose effect can reach any class inventory in the module.
     pub open: bool,
-    /// The classes of the module body that a use of their name can write through.
-    pub escaped: HashSet<String>,
+    names: HashMap<String, NamedEscape>,
+}
+
+impl Escapes {
+    /// A named escape can open the class even when its module has no attribute write.
+    pub(super) fn named(&self, name: &str) -> Option<NamedEscape> {
+        HashMap::get(&self.names, name).copied()
+    }
+}
+
+#[derive(Clone, Copy)]
+pub(super) enum NamedEscape {
+    One(EscapeSite),
+    Several,
+}
+
+#[derive(Clone, Copy)]
+pub(super) struct EscapeSite {
+    module: usize,
+    range: TextRange,
+}
+
+impl EscapeSite {
+    /// The first escape cannot run until the call has run in this body.
+    pub(super) fn follows(self, module: usize, tail: &[Stmt]) -> bool {
+        self.module == module
+            && tail
+                .iter()
+                .take_while(|stmt| matches!(stmt, Stmt::Expr(_) | Stmt::Assign(_)))
+                .any(|stmt| stmt.range().contains_range(self.range))
+    }
+}
+
+fn remember(out: &mut HashMap<String, NamedEscape>, name: String, site: NamedEscape) {
+    HashMap::entry(out, name)
+        .and_modify(|seen| *seen = NamedEscape::Several)
+        .or_insert(site);
 }
 
 /// What a name that an import binds is: the module of the scan that it comes from and, for a
@@ -77,27 +113,35 @@ pub(in crate::survey) fn all(modules: &[Module], imports: &[Record<ImportFact>])
         }
     }
     let mut opened = false;
-    let mut named: HashSet<String> = HashSet::new();
+    let mut named = HashMap::new();
     let mut found: Vec<Escapes> = Vec::new();
     let empty = HashMap::new();
-    for module in modules {
+    for (index, module) in modules.iter().enumerate() {
         let imported = foreign.get(module.name.as_str()).unwrap_or(&empty);
-        let (own, cross) = scan_module(&module.tree.body, imported);
+        let (own, cross) = scan_module(index, &module.tree.body, imported);
         found.push(own);
         opened |= cross.opened;
-        named.extend(cross.escaped);
+        for (name, site) in cross.escaped {
+            remember(&mut named, name, site);
+        }
     }
     // A write or an escape through an import reaches a class by a name that the scan cannot tie to
     // one module (a re-export), so it holds for each module: the stricter form.
     for escapes in &mut found {
         escapes.open |= opened;
-        escapes.escaped.extend(named.iter().cloned());
+        for (name, site) in &named {
+            remember(&mut escapes.names, name.clone(), *site);
+        }
     }
     found
 }
 
 /// The escapes of one module body, and what its imports let it do to other modules.
-fn scan_module(body: &[Stmt], imported: &HashMap<String, Origin>) -> (Escapes, Cross) {
+fn scan_module(
+    module: usize,
+    body: &[Stmt],
+    imported: &HashMap<String, Origin>,
+) -> (Escapes, Cross) {
     let classes: HashSet<&str> = body
         .iter()
         .filter_map(|statement| match statement {
@@ -106,6 +150,7 @@ fn scan_module(body: &[Stmt], imported: &HashMap<String, Origin>) -> (Escapes, C
         })
         .collect();
     let mut walk = Walk {
+        module,
         classes,
         imported,
         found: Escapes::default(),
@@ -121,10 +166,11 @@ fn scan_module(body: &[Stmt], imported: &HashMap<String, Origin>) -> (Escapes, C
 #[derive(Default)]
 struct Cross {
     opened: bool,
-    escaped: HashSet<String>,
+    escaped: HashMap<String, NamedEscape>,
 }
 
 struct Walk<'a> {
+    module: usize,
     /// The names of the classes of the module body.
     classes: HashSet<&'a str>,
     imported: &'a HashMap<String, Origin>,
@@ -301,16 +347,20 @@ impl<'a> Visitor<'a> for Walk<'_> {
                 return;
             }
             Expr::Name(name) if !self.annotation && name.ctx == ExprContext::Load => {
+                let site = NamedEscape::One(EscapeSite {
+                    module: self.module,
+                    range: name.range(),
+                });
                 let name = name.id.as_str();
                 if self.classes.contains(name) {
-                    self.found.escaped.insert(name.to_owned());
+                    remember(&mut self.found.names, name.to_owned(), site);
                 }
                 match self.imported.get(name) {
                     Some(Origin {
                         symbol: Some(symbol),
                         ..
                     }) => {
-                        self.cross.escaped.insert(symbol.clone());
+                        remember(&mut self.cross.escaped, symbol.clone(), site);
                     }
                     Some(_) => self.cross.opened = true,
                     None => {}

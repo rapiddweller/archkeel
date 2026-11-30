@@ -24,7 +24,6 @@ const WRITERS: [&str; 4] = ["setattr", "delattr", "__setattr__", "__delattr__"];
 #[derive(Default)]
 pub(crate) struct ClassWrites {
     names: HashSet<String>,
-    reflective: HashSet<String>,
     any: bool,
     /// A store through a namespace (`vars(x)[k]`, `x.__dict__[k]`, `sys.modules[k]`,
     /// `globals()[k]`) or code run from a text: it can change any name of any module (AD-782).
@@ -58,12 +57,7 @@ impl ClassWrites {
 
     /// True when a class namespace can get `name` after the class statement.
     pub(crate) fn can_write(&self, name: &str) -> bool {
-        self.any || self.names.contains(name) || self.reflective.contains(name)
-    }
-
-    /// An indirect store supplies no written class member target.
-    pub(super) fn can_write_indirectly(&self, name: &str) -> bool {
-        self.any || self.namespace || self.reflective.contains(name)
+        self.any || self.names.contains(name)
     }
 
     /// Why code of the repository may change the attribute `name` of a module, if it may
@@ -77,8 +71,7 @@ impl ClassWrites {
         if self.any {
             return Some("an attribute store with a computed name");
         }
-        self.can_write(name)
-            .then_some("an attribute store of this name")
+        HashSet::contains(&self.names, name).then_some("an attribute store of this name")
     }
 }
 
@@ -152,14 +145,14 @@ impl ClassWrites {
     /// True when no observed file shadows typing or can write this attribute of it.
     pub(super) fn typing_holds(&self, name: &str) -> bool {
         !self.shadows("typing")
-            && !self.can_write("typing")
+            && !HashSet::contains(&self.names, "typing")
             && Option::is_none(&ClassWrites::change_of(self, name))
     }
 }
 
 /// True when repository code may change a name, including a store through a namespace.
 pub(crate) fn may_write(writes: &ClassWrites, name: &str) -> bool {
-    writes.namespace || writes.can_write(name)
+    writes.any || writes.namespace || HashSet::contains(&writes.names, name)
 }
 
 /// True when the module has `from __future__ import annotations`: its annotations are strings.
@@ -232,7 +225,7 @@ impl Walk<'_> {
             Expr::Subscript(node) if node.ctx != ExprContext::Load && namespace(&node.value) => {
                 match &*node.slice {
                     Expr::StringLiteral(key) => {
-                        self.0.reflective.insert(key.value.to_str().to_owned());
+                        self.0.names.insert(key.value.to_str().to_owned());
                     }
                     _ => self.0.namespace = true,
                 }
@@ -335,7 +328,7 @@ impl Walk<'_> {
             });
         match literal {
             Some(name) => {
-                self.0.reflective.insert(name);
+                self.0.names.insert(name);
             }
             None => self.0.any = true,
         }

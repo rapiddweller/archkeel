@@ -19,7 +19,7 @@ fn declared(text: &str, minor: u32) -> Vec<Record<SymbolFact>> {
     records(
         &module,
         &binders,
-        escapes::all(std::slice::from_ref(&module), &[]).remove(0),
+        &escapes::all(std::slice::from_ref(&module), &[])[0],
         None,
         (&mut EvidenceMap::new(), &Project::empty()),
     )
@@ -217,7 +217,7 @@ fn sites_of(text: &str) -> (Vec<archkeel_facts::Record<archkeel_facts::CallFact>
     let found = records(
         &module,
         &binders,
-        escapes,
+        &escapes,
         None,
         (&mut evidence, &Project::empty()),
     );

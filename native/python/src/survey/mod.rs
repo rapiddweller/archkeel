@@ -159,9 +159,10 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
         .map(String::as_str)
         .collect();
     let read = parsed.gaps.is_empty() && found.is_empty();
-    let full_initialization = hazards.is_empty() && read && scope.selected.len() == modules.len();
     let initialization_closed = |coverage| {
-        full_initialization
+        hazards.is_empty()
+            && read
+            && scope.selected.len() == modules.len()
             && modules
                 .iter()
                 .zip(&binders)
@@ -186,12 +187,7 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
         (modules, &binders),
         &imports,
         (&sole_binders, &ambiguous),
-        (
-            &writes,
-            lazy_314,
-            closed_initialization,
-            full_initialization,
-        ),
+        (&writes, lazy_314, closed_initialization),
         &mut evidence,
         |index, module| {
             !hazards.iter().any(|(site, _)| *site == index)
@@ -376,19 +372,13 @@ fn declarations(
     (modules, binders): (&[Module], &[Binders]),
     imports: &[Record<ImportFact>],
     sets: (&HashSet<String>, &HashSet<String>),
-    (writes, lazy_314, closed_namespace, full_initialization): (
-        &class_writes::ClassWrites,
-        bool,
-        bool,
-        bool,
-    ),
+    (writes, lazy_314, closed_namespace): (&class_writes::ClassWrites, bool, bool),
     evidence: &mut EvidenceMap,
     admitted: impl Fn(usize, &Module) -> bool,
 ) -> Symbols {
     let (mut found, kinds) = (Vec::new(), declared::project(modules, binders, &admitted));
-    let mut escapes = declared::scan_escapes(modules, imports).into_iter();
-    for (index, (module, binders)) in modules.iter().zip(binders).enumerate() {
-        let own = escapes.next().unwrap_or_default();
+    let escapes = declared::scan_escapes(modules, imports);
+    for (index, ((module, binders), own)) in modules.iter().zip(binders).zip(&escapes).enumerate() {
         if admitted(index, module) {
             // #1714: a class annotation reads the class namespace on 3.14, and `get_type_hints`
             // reads it for a string annotation on every version (AD-802).
@@ -409,10 +399,10 @@ fn declarations(
     let wrapped = declared::wrapped::forms(&found, read, imports, sets, (forms, &mut positions));
     let methods = declared::DirectMethods::for_survey(
         &found,
-        (modules, binders),
+        (modules, &escapes),
         writes,
         imports,
-        (closed_namespace, full_initialization),
+        closed_namespace,
     );
     let mut sites = declared::Sites {
         calls: Vec::new(),
