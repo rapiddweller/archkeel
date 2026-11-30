@@ -1,0 +1,268 @@
+# Archkeel
+# Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
+# SPDX-License-Identifier: MIT
+"""Apply the final release condition to bound core decisions."""
+
+import tomllib
+from collections import defaultdict
+from dataclasses import asdict, dataclass
+from enum import StrEnum
+from hashlib import sha256
+from pathlib import Path
+
+from tools.release_compare import Comparison, Snapshot, Status, WindowState
+from tools.release_inputs import array, committed_file, digest, obj, optional_text, text
+
+
+class Code(StrEnum):
+    REFUSAL = "refusal"
+    RULE_FAIL = "rule_fail"
+    DOOR_UNDECIDED = "door_undecided"
+    SCOPE_UNDECIDED = "scope_undecided"
+    OPEN_WINDOW = "open_window"
+    NEW_WINDOW = "new_window"
+    REQUIRED_RULE_REMOVED = "required_rule_removed"
+    REQUIRED_RULE_CHANGED = "required_rule_changed"
+    UNAPPROVED = "unapproved"
+    STALE_APPROVAL = "stale_approval"
+    WIDENED_CLAIM_UNAPPROVED = "widened_claim_unapproved"
+
+
+@dataclass(frozen=True)
+class FramePin:
+    name: str
+    revision: str
+    configuration: str
+    configs: dict[str, str]
+    contracts: dict[str, str]
+    roots: dict[str, tuple[str, ...]]
+    entrypoints: dict[str, str]
+    launch: tuple[str, ...]
+    toolchain: dict[str, str]
+
+
+@dataclass(frozen=True)
+class FrameTarget:
+    name: str
+    root: Path
+    revision: str
+    trusted_base: str
+    config: str
+    allow_build: bool
+
+
+def pin_frame(
+    target: FrameTarget,
+    checkout: Path,
+    snapshot: Snapshot,
+    toolchain: dict[str, str],
+) -> FramePin:
+    project = committed_file(checkout, "pyproject.toml")
+    scripts = obj(obj(tomllib.loads(project.decode())["project"]).get("scripts", {}))
+    configs = {part.configuration for part in snapshot.parts} | {target.config, "pyproject.toml"}
+    return FramePin(
+        target.name,
+        snapshot.revision,
+        target.config,
+        {name: sha256(committed_file(checkout, name)).hexdigest() for name in sorted(configs)},
+        snapshot.contracts,
+        {
+            part.configuration: tuple(map(text, array(part.scan["roots"])))
+            for part in snapshot.parts
+        },
+        {name: text(value) for name, value in scripts.items()},
+        (
+            "python",
+            "-m",
+            "archkeel.cli",
+            "report",
+            "--root",
+            ".",
+            "--config",
+            target.config,
+            "--json",
+            "--topology",
+        ),
+        toolchain,
+    )
+
+
+@dataclass(frozen=True)
+class Approval:
+    digest: str
+    author: str
+    reviewer: str
+
+    @classmethod
+    def read(cls, raw: object) -> "Approval":
+        row = obj(raw)
+        return cls(
+            text(row["digest"]),
+            text(text(row["author"]).strip()),
+            text(text(row["reviewer"]).strip()),
+        )
+
+    def matches(self, expected: str) -> bool:
+        return (
+            self.digest == expected
+            and self.author.strip().casefold() != self.reviewer.strip().casefold()
+        )
+
+
+@dataclass(frozen=True)
+class ApprovalRequired:
+    id: str
+    digest: str
+    rules: tuple[str, ...]
+    premise_id: str
+
+
+@dataclass(frozen=True)
+class Blocker:
+    code: Code
+    rule: str
+    diagnosis: str
+    subject: str
+    detail: str
+    file: str | None = None
+    line: int | None = None
+
+
+FRAME = "(frame)"
+
+
+def _claim_id(frame: str, part: str, id_: str, kind: str) -> str:
+    return f"{frame}/claim/{part}/{kind}/{id_}"
+
+
+def requirements(pin: FramePin, snapshot: Snapshot) -> tuple[ApprovalRequired, ...]:
+    """List every claim and premise that an independent code owner must approve."""
+    result: dict[str, tuple[object, set[str], str]] = {}
+    for (part, _, id_), claim in snapshot.claims.items():
+        result[_claim_id(pin.name, part, id_, claim.kind)] = claim.content, set(claim.rules), id_
+    for rule, raw in obj(snapshot.frame.get("premises", {})).items():
+        for found in array(raw):
+            row = obj(found)
+            subject = text(row["subject"])
+            id_ = f"{pin.name}/premise/{text(row['kind'])}/{subject}/{digest(row)}"
+            result.setdefault(id_, (row, set(), subject))[1].add(rule)
+    for inventory, raw in obj(snapshot.frame.get("windows", {})).items():
+        for found in array(raw):
+            row = obj(found)
+            if "approval" in row:
+                decision = obj(row["approval"])
+                subject = text(decision["premise_id"])
+                id_ = f"{pin.name}/window_approval/{subject}/{digest(decision)}"
+                key = text(row["id"])
+                reading = snapshot.windows[inventory, key].rules
+                result.setdefault(id_, (decision, set(), subject))[1].update(reading)
+    scope = optional_text(snapshot.frame.get("premise"))
+    if scope:
+        result[f"{pin.name}/scope"] = scope, {FRAME}, "scope"
+    bound = asdict(pin)
+    return tuple(
+        ApprovalRequired(
+            id_,
+            digest({"input": bound, "claim": content}),
+            tuple(sorted(rules)) or (FRAME,),
+            subject,
+        )
+        for id_, (content, rules, subject) in sorted(result.items())
+    )
+
+
+def blockers(
+    pin: FramePin,
+    snapshot: Snapshot,
+    comparison: Comparison,
+    approvals: dict[str, Approval],
+) -> tuple[Blocker, ...]:
+    frame = snapshot.frame
+    explained = obj(frame.get("explained", {}))
+    unknown = obj(frame.get("unknown_kinds", {}))
+    result = []
+    for id_, rule in snapshot.rules.items():
+        if rule.status == Status.UNKNOWN or (
+            rule.status == Status.DECLARATION and rule.definition is None
+        ):
+            diagnosis = optional_text(unknown.get(id_)) or Code.DOOR_UNDECIDED
+            detail = optional_text(explained.get(id_)) or "The core has no decision for this rule."
+            result.append(Blocker(Code.DOOR_UNDECIDED, id_, diagnosis, id_, detail))
+        if rule.status == Status.FAIL:
+            detail = optional_text(explained.get(id_)) or "The core reports a violation."
+            result.append(Blocker(Code.RULE_FAIL, id_, Code.RULE_FAIL, id_, detail))
+    scope = text(frame["scope"])
+    if scope != "complete" or (Status(text(frame["status"])) != Status.PASS and not result):
+        result.append(Blocker(Code.SCOPE_UNDECIDED, FRAME, Code.SCOPE_UNDECIDED, FRAME, scope))
+    unsupported = obj(frame["unsupported"])
+    for id_, reason in obj(unsupported.get("rules", {})).items():
+        if id_ not in snapshot.rules:
+            result.append(Blocker(Code.DOOR_UNDECIDED, id_, "unsupported", id_, text(reason)))
+    for change in comparison.rules:
+        if change.before is None:
+            continue
+        if change.after is None:
+            code = Code.REQUIRED_RULE_REMOVED
+        elif (change.before.kind, change.before.definition) != (
+            change.after.kind,
+            change.after.definition,
+        ):
+            code = Code.REQUIRED_RULE_CHANGED
+        else:
+            continue
+        result.append(Blocker(code, change.id, code, change.id, "The trusted base pins this rule."))
+    for window in snapshot.windows.values():
+        if window.state == WindowState.OPEN:
+            for rule_id in window.rules:
+                result.append(
+                    Blocker(
+                        Code.OPEN_WINDOW,
+                        rule_id,
+                        text(window.diagnosis),
+                        window.id,
+                        window.cause,
+                        window.file,
+                        window.line,
+                    )
+                )
+    for window in comparison.new_windows:
+        for rule_id in window.rules:
+            result.append(
+                Blocker(
+                    Code.NEW_WINDOW,
+                    rule_id,
+                    window.diagnosis or window.state,
+                    window.id,
+                    window.cause,
+                    window.file,
+                    window.line,
+                )
+            )
+    widened = {
+        _claim_id(pin.name, change.part, change.id, change.after.kind)
+        for change in comparison.claims
+        if change.after is not None and change.expanded_fields
+    }
+    for wanted in requirements(pin, snapshot):
+        found = approvals.get(wanted.id)
+        if found is not None and found.matches(wanted.digest):
+            continue
+        if wanted.id in widened:
+            code = Code.WIDENED_CLAIM_UNAPPROVED
+        else:
+            code = Code.UNAPPROVED if found is None else Code.STALE_APPROVAL
+        for rule_id in wanted.rules:
+            result.append(
+                Blocker(
+                    code, rule_id, code, wanted.id, "A current independent approval is required."
+                )
+            )
+    return tuple(result)
+
+
+def group(rows: tuple[Blocker, ...]) -> dict[str, dict[str, list[Blocker]]]:
+    """Index the release backlog by reading rule and diagnosis."""
+    result: dict[str, dict[str, list[Blocker]]] = defaultdict(dict)
+    for item in rows:
+        result[item.rule].setdefault(item.diagnosis, []).append(item)
+    return dict(result)

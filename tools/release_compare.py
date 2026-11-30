@@ -308,7 +308,8 @@ def _contracts(root: Path, files: Object, path: str) -> list[tuple[str, str, Obj
     return found
 
 
-def _snapshot(result: object, root: Path, revision: str, config: str) -> Snapshot:
+def read_snapshot(result: object, root: Path, revision: str, config: str) -> Snapshot:
+    """Bind a live frame to the checkout and read its complete rule and window inventories."""
     envelope = obj(result)
     require(envelope.get("outcome") == "verdict" and "refusal" not in envelope, "no accepted frame")
     require(
@@ -484,11 +485,11 @@ def compare_revisions(
         git(root, "merge-base", "--is-ancestor", trusted_base, head)
     except ValueError as error:
         raise ValueError("trusted base is not an ancestor of the candidate") from error
-    after = _snapshot(capture(root, config), root, head, config)
+    after = read_snapshot(capture(root, config), root, head, config)
     before = (
         after
         if root == base_root
-        else _snapshot(capture(base_root, config), base_root, base, config)
+        else read_snapshot(capture(base_root, config), base_root, base, config)
     )
     require(revision(root)[0] == head and revision(base_root)[0] == base, "checkout changed")
     return _compare(root, before, after)
