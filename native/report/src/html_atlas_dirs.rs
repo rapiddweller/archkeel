@@ -90,13 +90,31 @@ fn boxes<'a>(modules: &[(&'a str, &'a str)]) -> Vec<Planned<'a>> {
             .or_default()
             .push((file, name));
     }
-    let mut out = Vec::new();
     let single = by_directory.len() == 1;
-    let mut boxed: Vec<(String, usize)> = Vec::new();
-    let mut alone: Vec<(String, &'a str)> = Vec::new();
+    let alone: Vec<_> = by_directory
+        .iter()
+        .filter_map(|(dir, files)| match files.as_slice() {
+            [file] => Some((dir.clone(), *file)),
+            _ => None,
+        })
+        .collect();
+    // The prefix budget uses all modules the box will show, including nested single files.
+    for (dir, file) in alone {
+        let above = dir
+            .rmatch_indices('/')
+            .map(|(index, _)| &dir[..index])
+            .find(|parent| {
+                by_directory
+                    .get(*parent)
+                    .is_some_and(|files| files.len() >= 2)
+            });
+        if let Some(files) = above.and_then(|parent| by_directory.get_mut(parent)) {
+            files.push(file);
+        }
+    }
+    let mut out = Vec::new();
     for (dir, files) in by_directory {
         if files.len() < 2 {
-            alone.extend(files.iter().map(|(_, name)| (dir.clone(), *name)));
             continue;
         }
         let relative = dir.strip_prefix(&common).unwrap_or(&dir).trim_matches('/');
@@ -121,17 +139,6 @@ fn boxes<'a>(modules: &[(&'a str, &'a str)]) -> Vec<Planned<'a>> {
         let loose = prefixes(&mut out, inside, &label, &files, 1);
         if let Some(at) = inside {
             out[at].members = loose;
-            boxed.push((dir, at));
-        }
-    }
-    // A module alone in its directory goes into the box of the nearest directory above it.
-    for (dir, name) in alone {
-        let above = boxed
-            .iter()
-            .filter(|(d, _)| dir.starts_with(&format!("{d}/")))
-            .max_by_key(|(d, _)| d.len());
-        if let Some((_, at)) = above {
-            out[*at].members.push(name);
         }
     }
     out
@@ -286,6 +293,29 @@ mod tests {
                 ("hazards_*".to_owned(), Some(0), 20),
                 ("lazy_*".to_owned(), Some(0), 20),
                 ("declared/".to_owned(), None, 2),
+            ]
+        );
+    }
+
+    #[test]
+    fn nested_single_files_count_toward_the_parent_prefix_budget() {
+        let mut rows: Vec<_> = (0..super::ON_SCREEN - 5)
+            .map(|i| (format!("module{i}"), format!("src/module{i}.rs")))
+            .collect();
+        rows.extend(
+            ["read_a", "read_b", "write_a", "write_b"]
+                .map(|name| (name.to_owned(), format!("src/{name}.rs"))),
+        );
+        rows.extend([
+            ("leaf".into(), "src/first/leaf.rs".into()),
+            ("bud".into(), "src/second/bud.rs".into()),
+        ]);
+        assert_eq!(
+            plan(&rows),
+            [
+                ("src/".to_owned(), None, super::ON_SCREEN - 3),
+                ("read_*".to_owned(), Some(0), 2),
+                ("write_*".to_owned(), Some(0), 2),
             ]
         );
     }
