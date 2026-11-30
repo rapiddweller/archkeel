@@ -469,25 +469,8 @@ impl Kind {
     }
 }
 
-closed! {
-    /// The members that a member inventory lists (`facts.MemberKind`).
-    pub enum MemberKind {
-        /// The members are attributes.
-        Attribute = "attribute",
-        /// The members are methods.
-        Method = "method",
-    }
-}
-
-closed! {
-    /// Whether a member inventory lists every member (`facts.InventoryStatus`).
-    pub enum InventoryStatus {
-        /// The inventory lists every member.
-        Complete = "complete",
-        /// The inventory may miss members.
-        Partial = "partial",
-    }
-}
+mod member_inventory;
+pub use member_inventory::{InventoryStatus, MemberKind};
 
 impl Signal {
     /// The contract construct observed by this signal, if it observes one.
