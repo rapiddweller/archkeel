@@ -1,14 +1,17 @@
 # Studio architecture
 
-Studio presents the system model and checked stories. Navigation, map and story components use the
-state, model, API and DOM components. The presentation components call each other. The core decides
-architecture rules and verdicts.
+Studio presents the system model and checked stories. The core decides architecture rules and verdicts.
 
-Navigation reads the current map view and requests focused connections. The map sends selected
-connections to navigation to open their evidence. Both components use the DOM path formatter.
+`explorer-startup.ts` is the only page entry. It binds page controls and connects feature actions
+before it opens the first view. Other modules do not import it.
 
-The Studio server has no current schema for its query endpoints. The system contract does not declare
-an interface for them until a schema describes the actual messages.
+Navigation reads the map view and requests focused connections. The map receives actions to open
+scopes, select items and inspect evidence. Navigation adds the story panel after the map notes.
+Story receives actions to inspect evidence and open source. The feature modules do not import
+navigation.
+
+The API checks the source reply before navigation renders it. The Studio server does not publish
+a schema for its query endpoints. The system contract does not declare an interface for them.
 
 <!-- archkeel-component-graph -->
 ```mermaid
@@ -20,19 +23,16 @@ flowchart LR
     n_4["model"]
     n_5["api"]
     n_6["dom"]
+    n_7["startup"]
     n_0 --> n_1
-    n_0 --> n_2
     n_0 --> n_3
     n_0 --> n_4
     n_0 --> n_5
     n_0 --> n_6
-    n_1 --> n_0
-    n_1 --> n_2
     n_1 --> n_3
     n_1 --> n_4
     n_1 --> n_5
     n_1 --> n_6
-    n_2 --> n_0
     n_2 --> n_1
     n_2 --> n_3
     n_2 --> n_4
@@ -40,4 +40,10 @@ flowchart LR
     n_2 --> n_6
     n_3 --> n_4
     n_5 --> n_4
+    n_6 --> n_3
+    n_7 --> n_0
+    n_7 --> n_1
+    n_7 --> n_2
+    n_7 --> n_3
+    n_7 --> n_6
 ```

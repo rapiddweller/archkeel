@@ -9,6 +9,24 @@ export async function api(operation, args = {}) {
         throw new Error(await response.text());
     return response.json();
 }
+function isLineNumber(value) {
+    return typeof value === "number" && Number.isSafeInteger(value) && value > 0;
+}
+function decodeSource(value) {
+    if (typeof value === "object" && value !== null &&
+        "path" in value && typeof value.path === "string" &&
+        "start" in value && isLineNumber(value.start) &&
+        "line" in value && isLineNumber(value.line) &&
+        "lines" in value && Array.isArray(value.lines) &&
+        value.lines.every((line) => typeof line === "string")) {
+        return { path: value.path, start: value.start, line: value.line, lines: value.lines };
+    }
+    throw new Error("Invalid source reply.");
+}
+export async function fetchSource(reference, limit, start) {
+    const value = await api("source", { reference, limit, start });
+    return decodeSource(value);
+}
 export async function draftStory(body) {
     const reply = await fetch("/api/v1/story-chat", {
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),

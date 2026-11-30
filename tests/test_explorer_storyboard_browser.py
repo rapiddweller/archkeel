@@ -181,6 +181,58 @@ def test_story_lanes_evidence_play_and_reduced_motion(tmp_path: Path, monkeypatc
                 running.result(timeout=5)
 
 
+def test_source_reply_must_match_the_expected_shape(tmp_path: Path, monkeypatch) -> None:
+    story = {
+        "id": "example",
+        "title": "Example",
+        "steps": [
+            {
+                "node": "app.first",
+                "status": "proven",
+                "defined_at": {"path": "app.py", "line": 3, "reference": "source-id"},
+            }
+        ],
+    }
+    valid = {"path": "app.py", "start": 2, "line": 3, "lines": ["", "def first():"]}
+    replies = iter([dict(valid, lines=[42]), valid])
+
+    def query(_path, _root, operation, arguments):
+        assert operation == "source"
+        assert arguments["reference"] == "source-id"
+        return next(replies)
+
+    monkeypatch.setattr(core_explorer_http, "read_story", lambda *args: story)
+    monkeypatch.setattr(core_explorer_http, "query", query)
+    with core_explorer_http._ExplorerServer(tmp_path / "db", tmp_path, None, 0) as server:
+        with ThreadPoolExecutor() as pool:
+            running = pool.submit(server.serve_forever)
+            try:
+                with browser(tmp_path / "profile") as page:
+                    page.send(
+                        "Page.navigate", url=f"http://127.0.0.1:{server.server_port}/?story=example"
+                    )
+                    link = "document.querySelector('#details button[title=\"app.py:3\"]')"
+                    page.wait(link + " !== null")
+                    page.evaluate(link + ".click()")
+                    page.wait(
+                        "document.getElementById('notice').textContent === 'Invalid source reply.'"
+                    )
+                    assert page.evaluate("document.querySelector('.story-board') !== null")
+                    page.evaluate(link + ".click()")
+                    page.wait("document.querySelector('.source .marked') !== null")
+                    assert page.evaluate(
+                        "document.querySelector('.source .marked').textContent"
+                    ) == ("   3  def first():")
+                    page.evaluate(
+                        "[...document.querySelectorAll('#details button')]"
+                        ".find(button => button.textContent === 'Back to Story').click()"
+                    )
+                    page.wait("document.querySelector('.story-board') !== null")
+            finally:
+                server.shutdown()
+                running.result(timeout=5)
+
+
 def test_failed_switch_keeps_previous_view_and_retry_succeeds(tmp_path: Path, monkeypatch) -> None:
     attempts = []
 

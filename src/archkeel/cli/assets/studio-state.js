@@ -5,3 +5,6 @@ export const state = {
 };
 export const pageTrails = new Map();
 export const known = new Map([[system.id, system]]);
+export function label(id) {
+    return known.get(id)?.name ?? id;
+}

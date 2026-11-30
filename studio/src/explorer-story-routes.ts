@@ -1,7 +1,19 @@
 import { cards, element } from "./studio-dom.js";
 import { state } from "./studio-state.js";
-import { proofMarks, reducedStoryMotion, storyStep, storySystemIcon, storyView } from "./explorer-story.js";
 import type { StoryDisplayStep, StoryExternal } from "./explorer-story-types.js";
+
+type ProofMark = readonly [string, string];
+export const proofMarks: { unknown: ProofMark; [status: string]: ProofMark | undefined } = {
+  proven: ["✓", "Proven"], claim: ["✎", "Claim"], declared: ["◇", "Declared"],
+  unknown: ["?", "Unknown"], missing: ["×", "Missing"],
+};
+export const reducedStoryMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+export function storySystemIcon(system: string) {
+  if (["relational_database", "mongodb", "redis", "postgresql", "sqlite"].includes(system)) return "⛁";
+  if (["kafka", "rabbitmq"].includes(system)) return "⇄";
+  return "◇";
+}
 
 const transitions: Partial<Record<string, string>> = { return: "return", process_request: "request", process_response: "response" };
 const directions: Partial<Record<string, string>> = { reads: "Reads · static", writes: "Writes · static", reads_writes: "Reads and writes · static" };
@@ -15,7 +27,7 @@ export function svgStoryNode<K extends keyof SVGElementTagNameMap>(
   return node;
 }
 
-export function paintStoryRoutes() {
+export function paintStoryRoutes(stepAt: (index: number) => StoryDisplayStep, hasOrigin: boolean) {
   const routes = cards.querySelector(".story-routes");
   if (!routes) return;
   const timeline = routes.parentElement;
@@ -32,8 +44,8 @@ export function paintStoryRoutes() {
   });
   routes.replaceChildren();
   positions.forEach((next, index) => {
-    if (!index || index > state.storyIndex + Number(!storyView.saved)) return;
-    const step = storyStep(state.hops[index - Number(!storyView.saved)]);
+    if (!index || index > state.storyIndex + Number(hasOrigin)) return;
+    const step = stepAt(index - Number(hasOrigin));
     const status = step.status;
     const previous = positions[index - 1];
     const x = (previous.left + previous.right) / 2;
@@ -44,7 +56,7 @@ export function paintStoryRoutes() {
     const d = direction === 0
       ? `M${x} ${previous.bottom} V${endY}`
       : `M${x} ${previous.bottom} V${mid - 10} Q${x} ${mid} ${x + direction * 10} ${mid} H${endX}`;
-    const current = index === state.storyIndex + Number(!storyView.saved);
+    const current = index === state.storyIndex + Number(hasOrigin);
     const line = svgStoryNode("g", {
       class: (proofMarks[status] ? status : "unknown") + (current ? " now" : ""),
     }, routes);
@@ -60,7 +72,7 @@ export function paintStoryRoutes() {
       svgStoryNode("animateMotion", { path: d, dur: "1.3s", fill: "freeze" }, marker);
     }
   });
-  paintStoryExternal(true);
+  paintStoryExternal(stepAt, true);
 }
 
 export function storyDirection(system: StoryExternal) {
@@ -68,14 +80,14 @@ export function storyDirection(system: StoryExternal) {
   return directions[system.direction ?? ""] ?? "Direction unknown";
 }
 
-export function paintStoryExternal(animate = false) {
+export function paintStoryExternal(stepAt: (index: number) => StoryDisplayStep, animate = false) {
   const stage = cards.querySelector<HTMLElement>(".story-stage");
   if (!stage) return;
   stage.querySelector(".story-external-routes")?.remove();
   const node = stage.querySelector(".story-node[aria-current='step']");
   const active = stage.querySelector<HTMLElement>(".story-external-card.active");
   if (!node || !active) return;
-  const target = storyStep(state.hops[state.storyIndex]).external?.find((item) =>
+  const target = stepAt(state.storyIndex).external?.find((item) =>
     item.system === active.dataset.system && item.status === "observed_call" && item.evidence?.length);
   if (!target) return;
   const frame = stage.getBoundingClientRect(), from = node.getBoundingClientRect(), to = active.getBoundingClientRect();

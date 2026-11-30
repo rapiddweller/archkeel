@@ -2,10 +2,9 @@ import { breakPath, button, cards, element, get, showError, svgElement } from ".
 import { api } from "./studio-api.js";
 import type { MapResponse, StudioItem } from "./studio-model.js";
 import { known, state } from "./studio-state.js";
-import { open, select } from "./explorer.js";
-import { derivedMapGroup, mapView } from "./explorer-map.js";
+import { derivedMapGroup, mapView } from "./explorer-map-view.js";
 import { panMapTo } from "./explorer-map-layout.js";
-import { canOpenScope } from "./explorer-uml.js";
+import { canOpenScope, type CardActions } from "./explorer-uml.js";
 
 type TreeItems = { items: StudioItem[]; groups?: StudioItem[]; next_cursor?: string | null };
 type ChildrenByParent = Map<string | null | undefined, StudioItem[]>;
@@ -52,14 +51,14 @@ export function markTreeSelection(id: string | null) {
   }
 }
 
-function pickTreeNode(item: StudioItem) {
+function pickTreeNode(item: StudioItem, select: CardActions["select"]) {
   const card = treeMapAnchor(item.id);
   const result = select(item);
   panMapTo(card);
   return result;
 }
 
-function treeBranch(scope: string, item: StudioItem, name: string, type: string, description: HTMLElement,
+function treeBranch(actions: Pick<CardActions, "open" | "select">, scope: string, item: StudioItem, name: string, type: string, description: HTMLElement,
   row: HTMLElement, branch: HTMLUListElement, seeded: StudioItem[] | undefined, byParent: ChildrenByParent) {
   const prefix = scope + "\0" + item.id;
   const caption = name + " (" + type.toLowerCase() + ")";
@@ -85,7 +84,7 @@ function treeBranch(scope: string, item: StudioItem, name: string, type: string,
       if (!branch.isConnected) return;
       loaded = true;
       for (const child of [...(result.groups ?? []), ...result.items]) known.set(child.id, child);
-      appendTreeItems(scope, item.id, branch, treeByParent(result));
+      appendTreeItems(actions, scope, item.id, branch, treeByParent(result));
       const next = result.next_cursor;
       if (next) {
         const rest = element("li", "", "tree-message");
@@ -130,7 +129,7 @@ function treeBranch(scope: string, item: StudioItem, name: string, type: string,
     }
   });
 
-  if (seeded) for (const child of seeded) branch.append(treeItem(scope, child, byParent));
+  if (seeded) for (const child of seeded) branch.append(treeItem(actions, scope, child, byParent));
   const expanded = treeExpansion.get(prefix) ?? loaded;
   branch.hidden = !expanded;
   toggle.setAttribute("aria-expanded", String(expanded));
@@ -140,7 +139,7 @@ function treeBranch(scope: string, item: StudioItem, name: string, type: string,
   });
 }
 
-function treeItem(scope: string, item: StudioItem, byParent: ChildrenByParent) {
+function treeItem(actions: Pick<CardActions, "open" | "select">, scope: string, item: StudioItem, byParent: ChildrenByParent) {
   const li = element("li", "", "tree-item");
   li.dataset.treeItem = item.id;
   const row = element("div", "", "tree-row");
@@ -151,12 +150,12 @@ function treeItem(scope: string, item: StudioItem, byParent: ChildrenByParent) {
     ? "Package group" : baseType;
   const hint = element("span", type + (item.path ? " · Source " + item.path : ""), "tree-kind-text");
   hint.id = "structure-type-" + ++treeDescription;
-  const action = button("", () => pickTreeNode(item), "tree-select");
+  const action = button("", () => pickTreeNode(item, actions.select), "tree-select");
   action.title = item.path ?? item.name;
   action.setAttribute("aria-describedby", hint.id);
   action.dataset.treeNode = item.id;
   action.setAttribute("aria-pressed", String(state.selected === item.id));
-  action.addEventListener("dblclick", () => open(item).catch(showError));
+  action.addEventListener("dblclick", () => actions.open(item).catch(showError));
   treeGlyph(action, outline, "tree-type-glyph type-" + item.kind);
   const nameNode = element("span", "", "tree-node-name");
   breakPath(nameNode, name);
@@ -167,7 +166,7 @@ function treeItem(scope: string, item: StudioItem, byParent: ChildrenByParent) {
   if (seeded?.length || canOpenScope(item)) {
     const branch = element("ul", "", "tree-children");
     li.append(branch);
-    treeBranch(scope, item, name, type, hint, row, branch, seeded, byParent);
+    treeBranch(actions, scope, item, name, type, hint, row, branch, seeded, byParent);
   } else {
     row.prepend(element("span", "", "tree-leaf-dot"));
     row.addEventListener("keydown", (event) => {
@@ -190,17 +189,17 @@ function treeByParent(response: TreeItems) {
   return byParent;
 }
 
-function appendTreeItems(scope: string, parent: string, list: HTMLUListElement, byParent: ChildrenByParent) {
+function appendTreeItems(actions: Pick<CardActions, "open" | "select">, scope: string, parent: string, list: HTMLUListElement, byParent: ChildrenByParent) {
   for (const item of byParent.get(parent) ?? []) {
     const existing = [...list.children].find((child) => child.getAttribute("data-tree-item") === item.id);
     const branch = existing?.querySelector<HTMLUListElement>(":scope > .tree-children");
-    if (branch) appendTreeItems(scope, item.id, branch, byParent);
-    else if (!existing) list.append(treeItem(scope, item, byParent));
+    if (branch) appendTreeItems(actions, scope, item.id, branch, byParent);
+    else if (!existing) list.append(treeItem(actions, scope, item, byParent));
   }
 }
 
-export function paintStructure(response: TreeItems & { parent: string }) {
+export function paintStructure(response: TreeItems & { parent: string }, actions: Pick<CardActions, "open" | "select">) {
   const list = element("ul", "", "tree-root");
-  appendTreeItems(response.parent, response.parent, list, treeByParent(response));
+  appendTreeItems(actions, response.parent, response.parent, list, treeByParent(response));
   get("structure-tree").replaceChildren(list);
 }

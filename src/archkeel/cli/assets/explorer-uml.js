@@ -1,7 +1,6 @@
 import { button, cards, element, get, showError } from "./studio-dom.js";
 import { api } from "./studio-api.js";
 import { known, pageTrails, state, system } from "./studio-state.js";
-import { drawArrows, open, select } from "./explorer.js";
 const umlOrder = { component: 0, module: 1, class: 2, property: 3, method: 4, interface: 5, function: 6 };
 const umlNames = new Intl.Collator("en", { numeric: true, sensitivity: "base" });
 const umlGlyphs = {
@@ -54,7 +53,7 @@ function umlCompartment(title) {
     compartment.append(element("span", title, "uml-compartment-title"), element("span", "Loading…", "uml-members"));
     return compartment;
 }
-async function loadClassCard(item, compartments) {
+async function loadClassCard(item, compartments, drawArrows) {
     try {
         const { items, next_cursor: more } = await api("children", { parent: item.id, limit: 24 });
         if (!compartments[0].isConnected)
@@ -99,7 +98,7 @@ async function loadClassCard(item, compartments) {
 function umlTitle(item) {
     return item.display_name ?? (item.kind === "class" ? item.name.split(".").at(-1) ?? item.name : item.name);
 }
-export function umlCard(item) {
+export function umlCard(item, { open, select, drawArrows }) {
     const language = ["rust", "python", "typescript", "dart"].includes(item.language ?? "") ? item.language : "";
     const card = button("", () => select(item), "card uml-card " + language);
     card.dataset.element = item.id;
@@ -120,7 +119,7 @@ export function umlCard(item) {
     if (item.kind === "class") {
         const compartments = ["Properties", "Methods"].map(umlCompartment);
         card.append(...compartments);
-        loadClassCard(item, compartments);
+        loadClassCard(item, compartments, drawArrows);
     }
     card.addEventListener("dblclick", () => open(item).catch(showError));
     card.addEventListener("keydown", (event) => {
@@ -131,7 +130,7 @@ export function umlCard(item) {
     });
     return card;
 }
-export function paintCards() {
+export function paintCards(actions) {
     cards.replaceChildren();
     const groups = new Map();
     const ordered = state.items.slice().sort((a, b) => (umlOrder[a.kind] ?? 99) - (umlOrder[b.kind] ?? 99)
@@ -142,7 +141,7 @@ export function paintCards() {
         known.set(item.id, item);
         const group = displayGroup(item);
         const children = groups.get(group);
-        const card = umlCard(item);
+        const card = umlCard(item, actions);
         if (children)
             children.push(card);
         else
@@ -162,5 +161,5 @@ export function paintCards() {
     }
     get("previous").hidden = (pageTrails.get(state.ancestors.at(-1)?.id ?? system.id)?.length ?? 0) <= 1;
     get("more").hidden = !state.cursor;
-    drawArrows();
+    actions.drawArrows();
 }

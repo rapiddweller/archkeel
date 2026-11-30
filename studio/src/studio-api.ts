@@ -21,6 +21,34 @@ export async function api<T>(
   return response.json();
 }
 
+interface SourceExcerpt {
+  path: string;
+  start: number;
+  line: number;
+  lines: string[];
+}
+
+function isLineNumber(value: unknown): value is number {
+  return typeof value === "number" && Number.isSafeInteger(value) && value > 0;
+}
+
+function decodeSource(value: unknown): SourceExcerpt {
+  if (typeof value === "object" && value !== null &&
+      "path" in value && typeof value.path === "string" &&
+      "start" in value && isLineNumber(value.start) &&
+      "line" in value && isLineNumber(value.line) &&
+      "lines" in value && Array.isArray(value.lines) &&
+      value.lines.every((line: unknown) => typeof line === "string")) {
+    return { path: value.path, start: value.start, line: value.line, lines: value.lines };
+  }
+  throw new Error("Invalid source reply.");
+}
+
+export async function fetchSource(reference: string, limit: number, start?: number): Promise<SourceExcerpt> {
+  const value = await api<unknown>("source", { reference, limit, start });
+  return decodeSource(value);
+}
+
 export async function draftStory(body: { prompt: string; element?: string; story?: string }): Promise<CheckedStory> {
   const reply = await fetch("/api/v1/story-chat", {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),

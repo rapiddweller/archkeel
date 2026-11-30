@@ -21,3 +21,7 @@ export const state: State = {
 };
 export const pageTrails = new Map<string, string[]>();
 export const known = new Map([[system.id, system]]);
+
+export function label(id: string) {
+  return known.get(id)?.name ?? id;
+}

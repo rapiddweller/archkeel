@@ -1,3 +1,5 @@
+import { state } from "./studio-state.js";
+
 type ButtonId = "zoom-in" | "zoom-out" | "story-back" | "story-next" | "story-play" |
   "inspector-toggle" | "structure-toggle" | "map" | "story" | "more" | "previous";
 
@@ -14,6 +16,13 @@ export const viewport = get("viewport");
 export const cards = get("cards");
 export const details = get("details");
 export const notice = get("notice");
+
+export function selectionHeading(title: string, kind: string) {
+  ++state.view;
+  const heading = element("h2", "");
+  breakPath(heading, title);
+  details.replaceChildren(element("p", kind, "meta"), heading);
+}
 
 export function element<K extends keyof HTMLElementTagNameMap>(
   tag: K, text = "", className?: string,
