@@ -76,8 +76,9 @@ pub(super) fn find(
     modules: &[Module],
     binders: &[Binders],
     imports: &[Record<ImportFact>],
+    excluded: &HashSet<String>,
 ) -> ModuleUses {
-    let (names, directories) = module_names(modules);
+    let (names, directories) = module_names(modules, excluded);
     let mut bindings: HashMap<&str, HashMap<&str, HashSet<String>>> = HashMap::new();
     let mut unread = HashSet::new();
     for record in imports {
@@ -129,10 +130,16 @@ pub(super) fn find(
     found
 }
 
-/// The modules of the scan, and each dotted prefix of one: a package directory, also without
-/// `__init__.py` (AD-450).
-pub(super) fn module_names(modules: &[Module]) -> (HashSet<&str>, HashSet<&str>) {
-    let names: HashSet<&str> = modules.iter().map(|module| module.name.as_str()).collect();
+/// Known module names and their package prefixes, including excluded paths with no source facts.
+pub(super) fn module_names<'m>(
+    modules: &'m [Module],
+    excluded: &'m HashSet<String>,
+) -> (HashSet<&'m str>, HashSet<&'m str>) {
+    let names: HashSet<&str> = modules
+        .iter()
+        .map(|module| module.name.as_str())
+        .chain(excluded.iter().map(String::as_str))
+        .collect();
     let directories = (names.iter())
         .flat_map(|name| name.match_indices('.').map(move |(at, _)| &name[..at]))
         .collect();

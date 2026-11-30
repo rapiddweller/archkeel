@@ -4,7 +4,8 @@
 `[scan].exclude_generated_sources`. Request version 10.1.0 records these paths.
 The collector lists each path outside the scan scope, whether the file exists or not.
 An import into an excluded module remains unresolved. The declared path supplies a project
-name, without evidence that the module is available.
+name and its package prefixes, without evidence that an excluded module or an unread package is
+available.
 
 The shell scan excludes only `src/archkeel/_version.py`. Hatch can still write that file.
 The shell imports no generated code. `--version` reads the `Version` header from the installed
@@ -22,4 +23,5 @@ at the install location. It does not search arbitrary import paths.
 
 **Checked by.** `tests/test_cli_native_python_imports.py` checks equal PASS frames with the file
 absent or present. It also checks a forbidden written import and unresolved imports into the
-excluded module. The CLI tests compare the reported version with editable and wheel metadata.
+excluded module. A namespace package stays unresolved when an excluded file is its only named
+source. The CLI tests compare the reported version with editable and wheel metadata.

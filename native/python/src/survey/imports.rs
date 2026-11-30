@@ -67,8 +67,7 @@ pub(super) fn collect_all(
     written: &HashSet<String>,
     uses: &[Vec<super::module_uses::Use>],
 ) -> Collected {
-    let (mut names, directories) = super::module_uses::module_names(modules);
-    names.extend(excluded.iter().map(String::as_str));
+    let (names, directories) = super::module_uses::module_names(modules, excluded);
     let bindings = package_bindings(modules);
     let open: HashMap<&str, HashSet<String>> = modules
         .iter()

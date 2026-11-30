@@ -484,7 +484,7 @@ fn collect(
     let mut written: HashSet<_> = uses::escaped(modules, &first.records).into_keys().collect();
     written.extend(outside.iter().cloned());
     // #1415: each use of a name through a module binding is a record of its own.
-    let found = module_uses::find(modules, binders, &first.records);
+    let found = module_uses::find(modules, binders, &first.records, naming.1);
     let mut collected =
         imports::collect_all(modules, binders, naming, evidence, &written, &found.uses);
     module_uses::unread_names(&mut collected.records, &found.escaped);

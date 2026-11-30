@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 import os
 import subprocess
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -173,6 +174,46 @@ def test_an_excluded_top_level_module_is_not_external(release_core: Path, tmp_pa
     assert rows(absent)["EXTERNAL"] == "UNKNOWN"
     assert "project_module_not_found: generated" in json.dumps(absent["frame"])
     (root / path).write_text('VALUE = "generated"\n')
+    assert verdict(release_core, root)["frame"] == absent["frame"]
+
+
+def test_an_excluded_source_keeps_its_namespace_package_unresolved(
+    release_core: Path, tmp_path: Path
+) -> None:
+    path = "src/app/generated/version.py"
+    decided = [*rules(), {**RULE, "id": "REQUIRES", "kind": "complete_requires"}]
+    root = project(
+        tmp_path,
+        {**BASE, "src/app/client.py": "from app import generated\n", ".gitignore": f"/{path}\n"},
+        contract_rules=decided,
+    )
+    contract_file = root / "architecture-contract.json"
+    contract = json.loads(contract_file.read_text())
+    contract["components"] = [component("app", ["app"])]
+    contract_file.write_text(json.dumps(contract))
+    with (root / "archkeel.toml").open("a") as config:
+        config.write(f'exclude_generated_sources = ["{path}"]\n')
+
+    absent = verdict(release_core, root)
+    assert absent["frame"]["status"] == "UNKNOWN"
+    assert rows(absent)["EXTERNAL"] == "UNKNOWN"
+    assert rows(absent)["REQUIRES"] == "UNKNOWN"
+    assert "project_module_not_found: app.generated" in json.dumps(absent["frame"])
+
+    generated = root / path
+    generated.parent.mkdir()
+    generated.write_text("VERSION = '1.2.3'\n")
+    subprocess.run(
+        [
+            sys.executable,
+            "-IB",
+            "-c",
+            "import sys; sys.path.insert(0, 'src'); import app.client; "
+            "assert app.client.generated.__path__",
+        ],
+        cwd=root,
+        check=True,
+    )
     assert verdict(release_core, root)["frame"] == absent["frame"]
 
 
