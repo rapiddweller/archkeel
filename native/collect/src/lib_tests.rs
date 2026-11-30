@@ -221,6 +221,7 @@ fn a_build_with_a_test_feature_and_a_panic_of_the_collector_are_refusals() {
 }
 
 #[test]
+#[expect(clippy::panic, reason = "the test checks an unexpected panic payload")]
 fn an_unexpected_panic_payload_is_dropped() {
     struct Payload(std::sync::Arc<std::sync::atomic::AtomicBool>);
     impl Drop for Payload {
