@@ -7,7 +7,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
-from rust_repository import APP, APP_SOURCE, component, repository, rule, validate
+from rust_repository import APP, APP_SOURCE, BASE, component, repository, rule, validate
 from rustc_dev_support import needs_rustc_dev
 
 
@@ -108,6 +108,117 @@ pub fn stop() { let _ = Some(1).unwrap(); panic!("stop"); }
         assert frame["rules"][kind][1] == "FAIL", frame
 
 
+@pytest.mark.parametrize(
+    ("kind", "source", "count"),
+    [
+        ("rust_unwrap", "pub fn raw() { let _ = Some(1).r#unwrap(); }", 1),
+        ("rust_panic", 'pub fn raw() { std::r#panic!("stop"); }', 1),
+        (
+            "rust_allow",
+            "#![r#allow(dead_code)]\n"
+            "#[r#cfg_attr(all(), r#allow(unused_variables))]\npub fn raw() {}",
+            2,
+        ),
+        (
+            "rust_expect",
+            '#[cfg_attr(all(), r#expect(unused_variables, reason = "probe"))]\n'
+            "pub fn raw() { let unused = 1; }",
+            1,
+        ),
+        ("rust_unsafe", "#[unsafe(no_mangle)]\npub fn exported() {}", 1),
+        ("rust_unsafe", '#[unsafe(export_name = "probe_export")]\npub fn exported() {}', 1),
+        (
+            "rust_unsafe",
+            "#[r#cfg_attr(all(), cfg_attr(all(), unsafe(no_mangle)))]\npub fn exported() {}",
+            1,
+        ),
+        (
+            "rust_unsafe",
+            '#[cfg_attr(target_vendor = "apple", unsafe(link_section = "__TEXT,__ak_probe"))]\n'
+            '#[cfg_attr(not(target_vendor = "apple"), unsafe(link_section = ".text.ak_probe"))]\n'
+            "pub fn linked() {}",
+            2,
+        ),
+        (
+            "rust_unsafe",
+            "pub unsafe trait Hook { unsafe fn call(); }\n"
+            "pub struct Marker;\n"
+            "unsafe impl Hook for Marker { unsafe fn call() {} }",
+            4,
+        ),
+        (
+            "rust_unsafe",
+            'unsafe extern "C" { unsafe static LINKED: u8; unsafe fn linked(); }',
+            3,
+        ),
+        ("rust_unsafe", 'pub type Callback = unsafe extern "C" fn();', 1),
+    ],
+)
+def test_written_construct_spellings_compile(
+    release_core: Path, tmp_path: Path, kind: str, source: str, count: int
+):
+    root = repository(
+        tmp_path,
+        release_core,
+        files={
+            "crates/app/Cargo.toml": APP.replace('edition = "2021"', 'edition = "2024"'),
+            "crates/app/src/lib.rs": source + "\n" + APP_SOURCE,
+        },
+        rules=(policy(kind),),
+    )
+    compiled(root)
+    frame = validate(root)["frame"]
+    assert frame["rules"][kind][1] == "FAIL", frame
+    assert frame["violations"][kind] == count
+
+
+def test_verbatim_syntax_cannot_prove_absence(
+    release_core: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    monkeypatch.setenv("RUSTC_BOOTSTRAP", "1")
+    root = repository(
+        tmp_path,
+        release_core,
+        files={
+            "crates/app/src/lib.rs": "#![feature(unsafe_binders)]\n"
+            + APP_SOURCE
+            + "pub type Binder = unsafe<'a> &'a u8;\n",
+        },
+        rules=(policy("rust_unsafe"),),
+    )
+    compiled(root)
+    frame = validate(root)["frame"]
+    assert frame["rules"]["rust_unsafe"][1] == "UNKNOWN", frame
+    assert not frame["violations"]
+
+
+def test_a_raw_unsafe_attribute_name_keeps_a_macro_window(release_core: Path, tmp_path: Path):
+    root = repository(
+        tmp_path,
+        release_core,
+        files={
+            "crates/base/Cargo.toml": BASE + "\n[lib]\nproc-macro = true\n",
+            "crates/base/src/lib.rs": """
+extern crate proc_macro;
+use proc_macro::TokenStream;
+#[proc_macro_attribute]
+pub fn r#unsafe(_args: TokenStream, item: TokenStream) -> TokenStream { item }
+""",
+            "crates/app/src/lib.rs": """
+use base_crate::r#unsafe;
+#[r#unsafe(no_mangle)]
+pub fn ordinary() {}
+""",
+        },
+        rules=(policy("rust_unsafe"),),
+    )
+    compiled(root)
+    frame = validate(root)["frame"]
+    assert frame["rules"]["rust_unsafe"][1] == "UNKNOWN", frame
+    assert not frame["violations"]
+    assert frame["rule_windows"]["rust_unsafe"]["ids"]
+
+
 @pytest.mark.parametrize("exclude_tests, expected", [(False, "FAIL"), (True, "PASS")])
 def test_inline_test_code_follows_the_scan_scope(
     release_core: Path, tmp_path: Path, exclude_tests: bool, expected: str
@@ -151,15 +262,15 @@ def test_compiler_constructs_keep_their_type_and_identity(
 enum Flag { On }
 struct Local;
 impl Local { fn downcast(&self) {} }
-pub fn signature() -> Box<dyn std::any::Any> { Box::new(1u8) }
+pub fn signature() -> r#Box<dyn std::any::r#Any> { Box::new(1u8) }
 pub fn examples() {
     let _ = Flag::On as u16 as u32 as u64;
     let _ = &1u8 as *const u8;
-    let _ = std::mem::transmute::<u32, i32>;
+    let _ = std::mem::r#transmute::<u32, i32>;
     let boxed: Box<dyn std::any::Any> = Box::new(1u8);
-    let _ = <dyn std::any::Any>::downcast_ref::<u8>(&*boxed);
-    let _ = boxed.downcast::<u8>();
-    Local.downcast();
+    let _ = <dyn std::any::Any>::r#downcast_ref::<u8>(&*boxed);
+    let _ = boxed.r#downcast::<u8>();
+    Local.r#downcast();
 }
 """,
         },

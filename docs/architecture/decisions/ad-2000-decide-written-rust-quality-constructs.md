@@ -5,6 +5,9 @@ Python and TypeScript. Syntax proves `rust_unsafe`, `rust_allow`, `rust_expect`,
 `rust_panic`, and `rust_unwrap`. The last two describe the written invocation and method name.
 Lint facts cite the name in each attribute. Code under a feature condition is still written code.
 Test code follows the scan configuration. The collector does not count code outside the scope.
+Raw identifiers match the same names. `rust_unsafe` also counts the keyword in unsafe attributes,
+foreign items, and function pointer types. If the parser supplies opaque tokens for a source form,
+that form cannot prove absence.
 
 With `rust_type_reach`, the compiler supplies the operand type before adjustments and the
 result type of each cast. A raw pointer, function pointer, or function item on either side

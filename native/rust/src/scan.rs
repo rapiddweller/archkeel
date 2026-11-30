@@ -11,7 +11,7 @@
 use std::collections::BTreeSet;
 
 use archkeel_facts::vocab::RustConstruct;
-use proc_macro2::Span;
+use proc_macro2::{Span, TokenStream};
 use syn::spanned::Spanned;
 use syn::visit::{self, Visit};
 use syn::{
@@ -259,6 +259,9 @@ impl<'ast> Visit<'ast> for Visitor<'_> {
     }
 
     fn visit_foreign_item(&mut self, item: &'ast syn::ForeignItem) {
+        if let Some(span) = quality::foreign_unsafety(item) {
+            self.walker.written_construct(RustConstruct::Unsafe, span);
+        }
         if let Some(name) = foreign_name(item) {
             bind(&mut self.walker, name);
         }
@@ -292,15 +295,11 @@ impl<'ast> Visit<'ast> for Visitor<'_> {
         visit::visit_expr_cast(self, node);
     }
 
-    fn visit_type_path(&mut self, node: &'ast syn::TypePath) {
-        if node.path.segments.last().is_some_and(|segment| matches!(
-            &segment.arguments, syn::PathArguments::AngleBracketed(args) if args.args.iter().any(|arg|
-                matches!(arg, syn::GenericArgument::Type(syn::Type::TraitObject(_)))
-            )
-        )) {
-            self.walker.record_construct(quality::Form::Type, node.span());
+    fn visit_type(&mut self, node: &'ast syn::Type) {
+        if let Some((form, span)) = quality::type_form(node) {
+            self.walker.record_construct(form, span);
         }
-        visit::visit_type_path(self, node);
+        visit::visit_type(self, node);
     }
 
     fn visit_path(&mut self, path: &'ast syn::Path) {
@@ -318,7 +317,8 @@ impl<'ast> Visit<'ast> for Visitor<'_> {
     }
 
     fn visit_expr_method_call(&mut self, node: &'ast syn::ExprMethodCall) {
-        if node.method == "unwrap" {
+        let name = plain(&node.method);
+        if name == "unwrap" {
             self.walker
                 .written_construct(RustConstruct::Unwrap, node.method.span());
         }
@@ -326,7 +326,6 @@ impl<'ast> Visit<'ast> for Visitor<'_> {
             .record_construct(quality::Form::Method, node.method.span());
         let (arity, on_self) = (Some(node.args.len()), self.walker.selves.of(&node.receiver));
         let chain = self.walker.selves.chain(&node.receiver);
-        let name = plain(&node.method);
         self.walker
             .method_call_on(name, node.method.span(), (false, arity), (on_self, chain));
         visit::visit_expr_method_call(self, node);
@@ -362,13 +361,19 @@ impl<'ast> Visit<'ast> for Visitor<'_> {
             .path
             .segments
             .last()
-            .filter(|last| last.ident == "panic")
+            .filter(|last| plain(&last.ident) == "panic")
         {
             self.walker
                 .written_construct(RustConstruct::Panic, last.ident.span());
         }
         macro_call(&mut self.walker, node);
-        visit::visit_macro(self, node);
+        self.visit_path(&node.path);
+    }
+
+    fn visit_token_stream(&mut self, tokens: &'ast TokenStream) {
+        // Macro and attribute tokens have their own paths; syn sends opaque syntax here.
+        self.walker
+            .record_construct(quality::Form::Unread, tokens.span());
     }
 
     fn visit_item_macro(&mut self, node: &'ast ItemMacro) {

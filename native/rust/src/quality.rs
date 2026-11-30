@@ -6,7 +6,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use archkeel_facts::data::{RustConstructData, RustExpansionData};
+use archkeel_facts::data::{PlainConstructData, RustConstructData, RustExpansionData};
 use archkeel_facts::identity::{stable_id, Part};
 use archkeel_facts::ids::{EvidenceId, FactId};
 use archkeel_facts::vocab::{Area, EvidenceClass, RustConstruct};
@@ -85,6 +85,7 @@ fn emit(
                 }),
             ));
         }
+        Form::Unread => unread(builder, module, site, &owner, out),
         form => {
             let site = match form {
                 Form::Cast(operator) => operator,
@@ -110,6 +111,30 @@ fn emit(
         }
     }
     false
+}
+
+fn unread(
+    builder: &mut Builder,
+    module: &Module,
+    site: &Site,
+    owner: &str,
+    out: &mut Vec<Record<ConstructFact>>,
+) {
+    for kind in RustConstruct::ALL.iter().filter(|kind| !kind.needs_types()) {
+        let construct = kind.as_str().to_owned();
+        out.push(record(
+            builder,
+            module,
+            site,
+            owner,
+            &format!("unread {construct}"),
+            format!("Unread Rust syntax in {owner} can hide {construct}"),
+            ConstructFact::UnseenForm(PlainConstructData {
+                construct,
+                owner: owner.to_owned(),
+            }),
+        ));
+    }
 }
 
 fn observed(
