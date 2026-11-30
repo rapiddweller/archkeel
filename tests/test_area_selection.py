@@ -179,16 +179,19 @@ def test_a_test_session_under_make_never_builds_the_shared_core(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """#1205: with `ARCHKEEL_REQUIRE_PREBUILT` a missing core fails; it is never rebuilt."""
-    from core_support import prebuilt_core
+    import core_support
 
     binary = tmp_path / "archkeel-core"
     monkeypatch.delenv("ARCHKEEL_REQUIRE_PREBUILT", raising=False)
-    assert prebuilt_core(binary) is None
+    assert core_support.prebuilt_core(binary) is None
     monkeypatch.setenv("ARCHKEEL_REQUIRE_PREBUILT", "1")
     with pytest.raises(pytest.fail.Exception, match="make core"):
-        prebuilt_core(binary)
+        core_support.prebuilt_core(binary)
     binary.write_text("x")
-    assert prebuilt_core(binary) == binary
+    checked = []
+    monkeypatch.setattr(core_support, "check_build_tree", checked.append)
+    assert core_support.prebuilt_core(binary) == binary
+    assert checked == [binary]
     makefile = (ROOT / "Makefile").read_text(encoding="utf-8")
     assert "ARCHKEEL_REQUIRE_PREBUILT=1 $(UV) run" in makefile
     assert "fast-test: core" in makefile and "pr-selected-test: core" in makefile

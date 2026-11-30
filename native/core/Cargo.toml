@@ -23,6 +23,7 @@ path = "src/main.rs"
 harness = []
 
 [dependencies]
+archkeel-build-support.workspace = true
 archkeel-collect = { path = "../collect" }
 archkeel-contract = { path = "../contract" }
 archkeel-eval = { path = "../eval" }

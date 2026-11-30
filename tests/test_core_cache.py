@@ -4,8 +4,12 @@
 """AD-732: the core cache is saved only after its own build and carries a tree stamp."""
 
 import os
+import shutil
 import subprocess
 from pathlib import Path
+
+import pytest
+from core_support import COLLECTORS, SUFFIX, prebuilt_core
 
 ROOT = Path(__file__).parents[1]
 
@@ -20,7 +24,13 @@ def _fake_cargo(tmp_path: Path, succeed: bool = True) -> dict[str, str]:
         f'echo "$@" >> "{tmp_path}/cargo.log"\n'
         f"{'' if succeed else 'exit 1'}\n"
         "mkdir -p target/release\n"
-        "echo built > target/release/archkeel-core\n"
+        "cat > target/release/archkeel-core <<'CHECK'\n"
+        "#!/bin/sh\n"
+        'test "$1" = --check-build-tree || exit 1\n'
+        "for worker in rust typescript; do\n"
+        '    test "$(cat "$2/target/release/archkeel-$worker-collector")" = built || exit 1\n'
+        "done\n"
+        "CHECK\n"
         "echo built > target/release/archkeel-rust-collector\n"
         "echo built > target/release/archkeel-typescript-collector\n"
         "chmod +x target/release/archkeel-*\n"
@@ -72,3 +82,42 @@ def test_make_core_reuses_a_core_only_with_the_stamp_of_its_tree(tmp_path: Path)
     failing = _fake_cargo(tmp_path, succeed=False)
     assert _make_core(tmp_path, failing, "tree-c").returncode != 0
     assert not stamp.exists()
+
+
+@pytest.mark.parametrize("worker", ["rust", "typescript"])
+def test_a_matching_cache_stamp_does_not_hide_a_stale_worker(tmp_path: Path, worker: str) -> None:
+    env = _fake_cargo(tmp_path)
+    assert _make_core(tmp_path, env, "tree-a").returncode == 0
+    binary = tmp_path / f"native/target/release/archkeel-{worker}-collector"
+    binary.write_text("stale\n")
+    assert _make_core(tmp_path, env, "tree-a").returncode == 0
+    assert binary.read_text() == "built\n"
+    assert len((tmp_path / "cargo.log").read_text().splitlines()) == 2
+
+
+def test_the_core_refuses_a_different_checkout(tmp_path: Path, release_core: Path) -> None:
+    native = tmp_path / "native"
+    native.mkdir()
+    (native / "Cargo.toml").write_text("[workspace]\n")
+    done = subprocess.run(
+        [str(release_core), "--check-build-tree", str(native)],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert done.returncode != 0
+    assert "core is from a different native tree" in done.stderr
+
+
+def test_the_prebuilt_fixture_requires_the_workers_to_identify_their_tree(
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("ARCHKEEL_REQUIRE_PREBUILT", "1")
+    binary = Path(shutil.copy2(release_core, tmp_path))
+    for name in COLLECTORS:
+        shutil.copy2(release_core.with_name(f"{name}{SUFFIX}"), tmp_path)
+    assert prebuilt_core(binary) == binary
+    worker = tmp_path / f"{COLLECTORS[0]}{SUFFIX}"
+    shutil.copy2(release_core, worker)
+    with pytest.raises(pytest.fail.Exception, match=r"worker .* has no build identity"):
+        prebuilt_core(binary)

@@ -95,7 +95,7 @@ jobs:
       - name: Hash the native tree
         id: native_tree
         if: steps.select.outputs.selected == 'run' && (matrix.area == 'CLI and core' || matrix.area == 'native collectors' || matrix.area == 'native collector evidence' || matrix.area == 'native impl oracle')
-        run: echo "hash=${{ hashFiles('native/**', '!native/target/**', 'tools/rustc-facts/**', '!tools/rustc-facts/target/**', '!**/__pycache__/**') }}" >> "$GITHUB_OUTPUT"
+        run: echo "hash=${{ hashFiles('native/**', '!native/target/**', 'tools/rustc-facts/**', '!tools/rustc-facts/target/**', 'schema/archkeel-source-suffixes.txt', '!**/__pycache__/**') }}" >> "$GITHUB_OUTPUT"
 
       - name: Restore the core of main for this native tree
         id: core

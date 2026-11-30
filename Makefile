@@ -163,15 +163,17 @@ CORE_PROFILE_ENV := $(if $(filter gate,$(ARCHKEEL_CORE_PROFILE)),CARGO_PROFILE_R
 # AD-432: the core is the only decision path. `archkeel` finds this release build of the checkout.
 # AD-732, AD-736: with ARCHKEEL_CORE_SOURCE=cache (CI restored the core from its cache) and
 # ARCHKEEL_NATIVE_TREE (the hash of the native tree) the core is reused only when the stamp next to the
-# binary names that tree; else it is built and, with a tree, stamped. A stale binary of main, restored
-# from a cache, therefore never stands for the tree of a pull request. CORE_SOURCE is `build` by default.
+# binary names that tree. The core and both workers must also carry the checkout's digest.
+# A cache miss builds, checks and then stamps the binaries. CORE_SOURCE is `build` by default.
 core:
-	@stamp=native/target/release/archkeel-core.tree; tree="$$ARCHKEEL_NATIVE_TREE"; \
-	if [ "$$ARCHKEEL_CORE_SOURCE" = cache ] && [ -n "$$tree" ] && [ -x native/target/release/archkeel-core ] && [ -x native/target/release/archkeel-rust-collector ] && [ -x native/target/release/archkeel-typescript-collector ] && [ "$$(cat $$stamp 2>/dev/null)" = "$$tree" ]; then \
+	@core=native/target/release/archkeel-core$(if $(filter Windows_NT,$(OS)),.exe); \
+	stamp=native/target/release/archkeel-core.tree; tree="$$ARCHKEEL_NATIVE_TREE"; \
+	if [ "$$ARCHKEEL_CORE_SOURCE" = cache ] && [ -n "$$tree" ] && [ -x "$$core" ] && [ "$$(cat "$$stamp" 2>/dev/null)" = "$$tree" ] && "$$core" --check-build-tree native; then \
 		echo "core: the release core of tree $$tree is used (AD-732)"; \
 	else \
-		rm -f $$stamp; (cd native && $(CORE_PROFILE_ENV) cargo build --locked --release -p archkeel-core -p archkeel-rust-collector -p archkeel-typescript-collector) && \
-		{ [ -z "$$tree" ] || echo "$$tree" > $$stamp; }; \
+		rm -f "$$stamp"; (cd native && $(CORE_PROFILE_ENV) cargo build --locked --release -p archkeel-core -p archkeel-rust-collector -p archkeel-typescript-collector) && \
+		"$$core" --check-build-tree native && \
+		{ [ -z "$$tree" ] || echo "$$tree" > "$$stamp"; }; \
 	fi
 
 # AD-1130: `native/archkeel.toml` asks for compiler type reach, which runs cargo and the build scripts of the
