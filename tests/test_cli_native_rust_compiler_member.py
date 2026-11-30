@@ -1,12 +1,12 @@
 # Archkeel
 # Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 # SPDX-License-Identifier: MIT
-"""AD-2090: the compiler binds a path call to one specialized inherent declaration."""
+"""AD-2100: the compiler binds a path call to one specialized inherent declaration."""
 
 from pathlib import Path
 
 import pytest
-from rust_repository import repository, rule, statuses, validate
+from rust_repository import APP, repository, rule, statuses, validate
 from rustc_dev_support import needs_rustc_dev
 from test_cli_native_rust_interface import _rustc_accepts
 
@@ -94,5 +94,26 @@ def test_an_associated_call_without_compiler_facts_stays_held(
     _rustc_accepts(root)
     found = validate(root)
     assert statuses(found)["USER"] == "UNKNOWN"
+    hold = found["frame"]["explain"]["holds"]["rules"]["USER"]
+    assert hold["pairs"] == [{"source": "native.app", "target": "native.base_crate.a"}]
+
+
+def test_a_verified_build_without_the_call_cannot_prove_the_declaration(
+    release_core: Path, tmp_path: Path
+) -> None:
+    files = {
+        **BASE,
+        "crates/app/Cargo.toml": APP + "\n[features]\nread-receipt = []\n",
+        "crates/base/src/b.rs": "",
+        "crates/app/src/lib.rs": (
+            "use base_crate::Record;\n"
+            '#[cfg(feature = "read-receipt")]\n'
+            "pub(crate) fn read() -> u8 { Record::receipt() }\n"
+        ),
+    }
+    root = repository(tmp_path, release_core, files, rules=(USERS,), type_reach=True)
+    _rustc_accepts(root)
+    found = validate(root)
+    assert statuses(found)["USER"] == "UNKNOWN", found["frame"]["explained"]
     hold = found["frame"]["explain"]["holds"]["rules"]["USER"]
     assert hold["pairs"] == [{"source": "native.app", "target": "native.base_crate.a"}]

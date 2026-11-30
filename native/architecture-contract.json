@@ -5995,7 +5995,6 @@
         "native.archkeel_rust_collector.type_reach:Reached",
         "native.archkeel_rust_collector.type_reach:announced",
         "native.archkeel_rust_collector.type_reach_facts:Facts",
-        "native.archkeel_rust_collector.type_reach_filter:Declaration",
         "native.archkeel_rust_collector.type_reach_filter:WrittenCalls",
         "native.archkeel_rust_collector.type_reach_filter:Filter"
       ]

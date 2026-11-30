@@ -1,4 +1,4 @@
-# AD-2090 Bind specialized inherent Rust calls to the compiler declaration
+# AD-2100 Bind specialized inherent Rust calls to the compiler declaration
 
 **Status.** Proposed.
 
@@ -10,4 +10,4 @@ This proof records an inherent call as a written edge. It does not interpret rus
 
 The compiler must select a specialized, inherent impl. The collector needs the written nominal receiver and the matching declaration in a scanned module. Dot calls, macro expansions, and unsupported target placements keep their original result.
 
-`tests/test_cli_native_rust_compiler_member.py` checks two specializations, a same-named unused function, and an absent compiler receipt.
+`tests/test_cli_native_rust_compiler_member.py` checks two specializations and a same-named unused function. It also checks missing facts and a verified build that omits the call.

@@ -203,24 +203,30 @@ impl Builder {
         for reference in
             paths.filter(|r| matches!(r.via, Via::Path | Via::Helper) && r.in_macro.is_none())
         {
+            let Some((member, ty)) = reference.names.split_last() else {
+                continue;
+            };
+            if ty.is_empty() {
+                continue;
+            }
             let site = (reference.site.line, reference.site.column);
-            if let Some(edge) = written::associated(calls, frame, reference, found) {
+            let name = member.as_str();
+            let blocks = found.foreign.get(name);
+            let candidates = [found.owned.get(name), blocks]
+                .into_iter()
+                .flatten()
+                .flatten();
+            if let Some(edge) = written::associated(calls, frame, reference, (name, candidates)) {
                 self.module_import(index, module, reference, &edge);
                 out.proved.insert(site);
                 continue;
             }
-            let Some((member, ty)) = reference.names.split_last() else {
-                continue;
-            };
             let open_path = || path_call(reference, names.covers(index, frame, reference));
             // A macro may define the member outside the file of its type (#1371, AD-656).
-            if !ty.is_empty() && self.macro_foreign_members.contains_key(member.as_str()) {
+            if self.macro_foreign_members.contains_key(name) {
                 out.unresolved.push(open_path());
             }
-            let Some(blocks) = (found.foreign.get(member.as_str())).filter(|_| !ty.is_empty())
-            else {
-                continue;
-            };
+            let Some(blocks) = blocks else { continue };
             let shadowed = found.typed.shadowed();
             if module.scan.generic_paths.contains(&site) || rebound(module, reference, shadowed) {
                 out.unresolved.push(open_path());

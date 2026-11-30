@@ -239,19 +239,12 @@ impl Facts {
         for line in lines.get(2..)? {
             let v: Value = serde_json::from_str(line).ok()?;
             let test = test_unit || v.get("test").map_or(Some(false), Value::as_bool)?;
-            if v.get("k")?.as_str()? == "sel" {
-                Facts::record_selected(self, selected(&v, &names)?, test);
-                continue;
+            match v.get("k")?.as_str()? {
+                "sel" => Facts::record_selected(self, selected(&v, &names)?, test),
+                "call" => self.call(&v, &names, test)?,
+                "associated_call" => self.written.push(WrittenCall::read(&v, &names, test)?),
+                _ => self.record(&v, &names, test)?,
             }
-            if v.get("k")?.as_str()? == "call" {
-                self.call(&v, &names, test)?;
-                continue;
-            }
-            if v.get("k")?.as_str()? == "associated_call" {
-                self.written.push(WrittenCall::read(&v, &names, test)?);
-                continue;
-            }
-            self.record(&v, &names, test)?;
         }
         Some(())
     }
