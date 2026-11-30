@@ -5,33 +5,26 @@
 //! The declaration and syntax checks for written paths to inherent members.
 
 use crate::definitions::Form;
+use crate::impl_globs::Foreign;
 use crate::modules::{Edge, Frame, Index, TypeOf};
 use crate::scan::{Reference, Via};
 use crate::tree::Module;
-use crate::type_reach_filter::{Declaration, WrittenCalls};
+use crate::type_reach_filter::WrittenCalls;
 
-use super::Members;
-
-pub(super) fn associated(
+pub(super) fn associated<'a>(
     calls: &WrittenCalls<'_>,
     frame: &Frame<'_>,
     reference: &Reference,
-    members: &Members<'_>,
+    (member, candidates): (&str, impl Iterator<Item = &'a Foreign<'a>>),
 ) -> Option<Edge> {
-    let (member, receiver) = reference.names.split_last()?;
-    if receiver.is_empty() || reference.absolute || !matches!(reference.via, Via::Path) {
+    if reference.absolute || !matches!(reference.via, Via::Path) {
         return None;
     }
     let site = &reference.site;
     let source = frame.lexical_at(&reference.scope);
     let (_, source) = source.split_once('.')?;
     let declaration = calls.at((source, &frame.module.rel, site.line, site.column))?;
-    edge(declaration, member, members)
-}
-
-fn edge(declaration: &Declaration, member: &str, members: &Members<'_>) -> Option<Edge> {
-    let candidates = [members.owned.get(member), members.foreign.get(member)];
-    let mut matched = candidates.into_iter().flatten().flatten().filter(|block| {
+    let mut matched = candidates.filter(|block| {
         block.module.rel == declaration.file
             && block.member.position == (declaration.line, declaration.column)
             && compiler_module(&block.lexical, &declaration.module)
