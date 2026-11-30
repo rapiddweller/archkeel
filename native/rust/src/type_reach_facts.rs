@@ -84,10 +84,86 @@ pub(crate) struct BinaryFiles {
     pub(crate) product: Option<Names>,
 }
 
+/// The read receipts of production units, indexed by the Cargo target root.
+pub(crate) struct ArtifactSources {
+    roots: BTreeMap<String, BTreeMap<String, Names>>,
+    read: Names,
+    unread: bool,
+}
+
+impl ArtifactSources {
+    fn absorb(&mut self, build: &Value, test_unit: bool) {
+        if test_unit {
+            return;
+        }
+        let Some((root, children)) = build.get("artifact_sources").and_then(artifact_receipt)
+        else {
+            self.unread = true;
+            return;
+        };
+        let files = build.get("files").and_then(Value::as_array);
+        let paths = files
+            .into_iter()
+            .flatten()
+            .filter_map(|row| row.get(0)?.as_str());
+        if !paths.clone().any(|path| path == root) {
+            self.unread = true;
+            return;
+        }
+        self.read.extend(paths.map(str::to_owned));
+        let modules = self.roots.entry(root.to_owned()).or_default();
+        for (name, path) in children {
+            modules
+                .entry(name.to_owned())
+                .or_default()
+                .insert(path.to_owned());
+        }
+    }
+
+    pub(crate) fn includes(&self, root: &str, name: &str, file: &str) -> bool {
+        self.read.contains(file)
+            && self
+                .roots
+                .get(root)
+                .and_then(|modules| modules.get(name))
+                .is_some_and(|paths| paths.contains(file))
+    }
+
+    pub(crate) fn excludes(&self, root: &str, name: &str, file: &str) -> bool {
+        !self.unread
+            && !self.read.contains(file)
+            && self
+                .roots
+                .get(root)
+                .is_some_and(|modules| !modules.contains_key(name))
+    }
+}
+
+type ArtifactReceipt<'a> = (&'a str, Vec<(&'a str, &'a str)>);
+
+fn artifact_receipt(value: &Value) -> Option<ArtifactReceipt<'_>> {
+    let [root, modules] = value.as_array()?.as_slice() else {
+        return None;
+    };
+    let children = modules
+        .as_array()?
+        .iter()
+        .map(|module| {
+            let [name, file] = module.as_array()?.as_slice() else {
+                return None;
+            };
+            Some((name.as_str()?, file.as_str()?))
+        })
+        .collect::<Option<_>>()?;
+    Some((root.as_str()?, children))
+}
+
 /// The facts of one configuration, with the ids of each file resolved to text and all units unioned.
 pub struct Facts {
     pub(crate) configuration: Option<String>,
     pub(crate) formatting: Formatting,
+    pub(crate) artifact_sources: ArtifactSources,
+    pub(crate) inactive_sources: Names,
     pub(crate) mods: BTreeMap<String, Held>,
     pub(crate) binary_files: BTreeMap<String, BinaryFiles>,
     pub(crate) binary_bodies: Names,
@@ -145,6 +221,12 @@ impl Facts {
         Facts {
             configuration: None,
             formatting: Formatting::default(),
+            artifact_sources: ArtifactSources {
+                roots: blank(),
+                read: blank(),
+                unread: false,
+            },
+            inactive_sources: blank(),
             mods: blank(),
             binary_files: blank(),
             binary_bodies: blank(),
@@ -190,6 +272,9 @@ impl Facts {
 
     pub(crate) fn absorb(&mut self, text: &str) -> Option<()> {
         let lines: Vec<&str> = text.lines().collect();
+        let build: Value = serde_json::from_str(lines.first()?).ok()?;
+        let test_unit = build.get("test")?.as_bool()?;
+        ArtifactSources::absorb(&mut self.artifact_sources, &build, test_unit);
         let table: Value = serde_json::from_str(lines.get(1)?).ok()?;
         // A test unit that was merged into its library file has `merged` here and no records.
         if table.get("k")?.as_str()? == "merged" {
@@ -201,8 +286,6 @@ impl Facts {
             .iter()
             .filter_map(|s| s.as_str().map(str::to_string))
             .collect();
-        let build: Value = serde_json::from_str(lines.first()?).ok()?;
-        let test_unit = build.get("test")?.as_bool()?;
         for line in lines.get(2..)? {
             let v: Value = serde_json::from_str(line).ok()?;
             let test = test_unit || v.get("test").map_or(Some(false), Value::as_bool)?;

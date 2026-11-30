@@ -123,7 +123,7 @@ fn main() {
         rustc_driver::run_compiler(&args, &mut plain);
         return;
     }
-    let Some(unit) = out::Unit::new(&rustc, &args) else {
+    let Some(mut unit) = out::Unit::new(&rustc, &args) else {
         eprintln!("archkeel-rustc-facts: the environment is incomplete");
         std::process::exit(2);
     };

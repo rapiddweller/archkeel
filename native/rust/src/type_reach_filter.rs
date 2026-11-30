@@ -19,8 +19,8 @@ type Retention = (usize, Cause, Option<usize>);
 type Decisions = BTreeMap<(String, String), Option<Retention>>;
 
 /// The filter of a scan: a pair is excluded only when every configuration excludes it (class hierarchy `dyn`,
-/// all impls of the target). A pair without facts for its source stays. It reads facts only, never
-/// the gaps, so the order of the candidates cannot change an answer.
+/// all impls of the target). A pair without source facts stays unless the artifact excludes its source.
+/// It reads facts only, so the order of the gap candidates cannot change an answer.
 pub struct Filter<'f> {
     models: Vec<Reach<'f>>,
     reaches: RefCell<Vec<BTreeMap<String, Option<Names>>>>,
@@ -160,6 +160,11 @@ impl<'f> Filter<'f> {
             .find_map(
                 |(config, (model, cache))| match model.decide((a, b), &Mode::Cha, cache) {
                     Verdict::Excluded => None,
+                    Verdict::Kept(Cause::NoFacts, _)
+                        if model.facts.inactive_sources.contains(a) =>
+                    {
+                        None
+                    }
                     Verdict::Kept(cause, imp) => Some((config, cause, imp)),
                 },
             );
