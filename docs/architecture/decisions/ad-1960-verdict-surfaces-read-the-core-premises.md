@@ -13,6 +13,11 @@ The original status and any recorded IDs remain available for diagnosis.
 The query does not change a recorded FAIL or a core decision.
 If one verdict cannot fit in the existing answer limit, the query points to CLI JSON.
 
+An UNKNOWN rule carries the actions that the core gives for its open windows. A changed
+approval input thus shows the core's stale-entry action when the scan runs again.
+If a checked snapshot input changes between scans, the query does not present an old
+approval as current. It presents UNKNOWN and asks for a new scan.
+
 Do not infer unconditional PASS from the absence of an ID. Older snapshots omitted that
 field and did not keep every kind of premise. Do not format the label separately on each
 surface. Those copies can disagree even when they read the same data.

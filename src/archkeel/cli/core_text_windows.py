@@ -36,11 +36,11 @@ def _window_lines(frame: CoreFrame, show_all: bool) -> list[str]:
             lines.extend(f"    {rule}: {why}" for rule, why in (window.no_effect or {}).items())
         if more := rest(len(windows), SHOWN, show_all):
             lines.append(f"  {more.strip()}")
-    for rule, count in frame.window_counts.items():
+    for rule, ids in frame.window_links.items():
         verdict = frame.rules.get(rule)
         if verdict is not None:
             label = labels[rule]
             if verdict.status is RuleStatus.PASS and label == verdict.status:
                 label = "PASS (doors)"
-            lines.append(f"  {rule}: {label}, windows: {count}")
+            lines.append(f"  {rule}: {label}, windows: {len(ids)}")
     return lines

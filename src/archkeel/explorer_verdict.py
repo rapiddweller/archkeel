@@ -20,6 +20,7 @@ _ANSWER_BYTES = 16 * 1024
 _TEXT_CHARS = 300
 _NO_VERDICT = "this snapshot holds no contract verdict; scan again with a contract"
 _NO_PREMISES = "this snapshot does not record premise data; scan again with a contract"
+_STALE_PREMISES = "a snapshot input changed; scan again to check the premise approvals"
 _OVERSIZED = "verdict data exceed the snapshot answer limit; use archkeel validate --json"
 _RECORDED_PASS = "PASS"
 _SCHEMA = (
@@ -35,7 +36,6 @@ _SCHEMA = (
     "CREATE TABLE source(path TEXT PRIMARY KEY,digest TEXT)",
     "CREATE TABLE excluded(path TEXT PRIMARY KEY)",
 )
-_Shape = Callable[[list[Row]], Row]
 
 
 class Basis(StrEnum):
@@ -52,6 +52,9 @@ class _Freshness(StrEnum):
 
     FRESH = "fresh"
     STALE = "stale"
+
+
+_Shape = Callable[[list[Row], _Freshness], Row]
 
 
 @dataclass(frozen=True, slots=True)
@@ -258,12 +261,26 @@ def _rule_presentation(item: Row) -> Row:
     return item | view
 
 
+def _current_view(view: Row, freshness: _Freshness) -> Row:
+    if freshness is not _Freshness.STALE or not view.get("premise_ids"):
+        return view
+    return view | {
+        "status": "UNKNOWN",
+        "label": "UNKNOWN",
+        "recorded_status": view["status"],
+        "recorded_premise_ids": view["premise_ids"],
+        "premise_ids": [],
+        "reason": _STALE_PREMISES,
+    }
+
+
 def _verdict(db: sqlite3.Connection, root: Path, _args: Row, snapshot: str) -> Row:
     row = _stored(db)
     if row is None:
         return {"snapshot": snapshot, "status": None, "basis": Basis.UNKNOWN, "reason": _NO_VERDICT}
     status, exit_code, rules_violated, unknown, digest = row
-    view = _presentation(db, status)
+    freshness = _freshness(db, root)
+    view = _current_view(_presentation(db, status), freshness)
     scope = _scope(db)
     return _bounded(
         scope
@@ -275,7 +292,7 @@ def _verdict(db: sqlite3.Connection, root: Path, _args: Row, snapshot: str) -> R
             "unknown": unknown,
             "gaps": _count(db, "gap"),
             "contract_digest": digest,
-            "freshness": _freshness(db, root),
+            "freshness": freshness,
             "snapshot": snapshot,
         }
     )
@@ -308,7 +325,7 @@ def _page(
         return {
             "snapshot": snapshot,
             "freshness": freshness,
-            **shape([json.loads(body) for _, body in fetched[:shown]]),
+            **shape([json.loads(body) for _, body in fetched[:shown]], freshness),
             "total": total,
             "truncated": cut,
             "next_cursor": fetched[shown - 1][0] if cut and shown else None,
@@ -334,7 +351,7 @@ def _findings(db: sqlite3.Connection, root: Path, args: Row, snapshot: str) -> R
         )
         params = (*params, component)
 
-    def shape(items: list[Row]) -> Row:
+    def shape(items: list[Row], _freshness: _Freshness) -> Row:
         rules = sorted({str(item["rule"]) for item in items})
         marks = ",".join("?" * len(rules))
         text = dict(db.execute(f"SELECT rule,text FROM rationale WHERE rule IN ({marks})", rules))
@@ -351,7 +368,7 @@ def _unknowns(db: sqlite3.Connection, root: Path, args: Row, snapshot: str) -> R
     if kind := _text(args, "kind", ""):
         condition, params = condition + " AND kind=?", (kind,)
 
-    def shape(items: list[Row]) -> Row:
+    def shape(items: list[Row], _freshness: _Freshness) -> Row:
         return {"items": [item | {"reason": _untrusted(str(item["reason"]))} for item in items]}
 
     return _page(db, root, args, snapshot, "gap", (condition, params), shape)
@@ -365,10 +382,10 @@ def _rules(db: sqlite3.Connection, root: Path, args: Row, snapshot: str) -> Row:
         raise ValueError(_NO_VERDICT)
     view = _presentation(db, stored[0])
 
-    def shape(items: list[Row]) -> Row:
+    def shape(items: list[Row], freshness: _Freshness) -> Row:
         return {
-            "verdict": view,
-            "items": [_rule_presentation(item) for item in items],
+            "verdict": _current_view(view, freshness),
+            "items": [_current_view(_rule_presentation(item), freshness) for item in items],
         }
 
     return _page(db, root, args, snapshot, "rule_verdict", ("1=1", ()), shape)

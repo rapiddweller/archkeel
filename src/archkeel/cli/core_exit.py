@@ -15,7 +15,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from enum import StrEnum
-from typing import Final, TypedDict
+from typing import Final, NotRequired, TypedDict
 
 from .core_frame import CoreError, CoreFrame, GapKind, RuleStatus, Status
 
@@ -102,6 +102,7 @@ class RuleView(VerdictView):
     rule: str
     kind: str
     windows: int
+    reason: NotRequired[str]
 
 
 def _view(
@@ -138,20 +139,25 @@ def verdict_view(frame: CoreFrame) -> VerdictView:
 def rule_views(frame: CoreFrame) -> list[RuleView]:
     """Project the rule rows and keep the exact premise IDs."""
     rows: list[RuleView] = []
+    open_windows = {
+        window.id: window
+        for windows in frame.windows.values()
+        for window in windows
+        if window.is_open
+    }
     for rule, verdict in frame.rules.items():
         ids = tuple(sorted({decision.premise_id for decision in frame.premises.approved(rule)}))
         other = ", ".join(sorted(set(frame.premises.other_subjects(rule))))
         view = _view(verdict.status, ids, other or None)
-        rows.append(
-            {
-                **view,
-                "rule": rule,
-                "kind": verdict.kind,
-                "windows": sum(window.is_open for window in frame.windows[rule])
-                if rule in frame.windows
-                else frame.window_counts.get(rule, 0),
-            }
+        linked = (
+            [window for window in frame.windows[rule] if window.is_open]
+            if rule in frame.windows
+            else [open_windows[key] for key in frame.window_links.get(rule, ())]
         )
+        row: RuleView = {**view, "rule": rule, "kind": verdict.kind, "windows": len(linked)}
+        if verdict.status is RuleStatus.UNKNOWN and linked:
+            row["reason"] = " ".join(sorted({window.action for window in linked}))
+        rows.append(row)
     return rows
 
 

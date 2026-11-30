@@ -357,7 +357,7 @@ export function createExplorer({ showScope, stopStoryPlayback, reopenStory, show
   return { drawArrows, open, select, showEvidence, showSource };
 }
 
-interface RulePage extends Page<{ rule: string; label: string }> {
+interface RulePage extends Page<{ rule: string; label: string; reason?: string }> {
   verdict: { label: string; reason?: string };
 }
 
@@ -372,7 +372,11 @@ export async function showRules(cursor = "") {
     if (result.verdict.reason) summary.append(" · " + result.verdict.reason);
     const list = get("rule-rows");
     if (!cursor) list.replaceChildren();
-    for (const row of result.items) list.append(element("li", `${row.rule}: ${row.label}`));
+    for (const row of result.items) {
+      const item = element("li", `${row.rule}: ${row.label}`);
+      if (row.reason) item.append(" · " + row.reason);
+      list.append(item);
+    }
     const next = result.next_cursor;
     get("rule-more").replaceChildren(...(next ? [button("More rules", () => showRules(next))] : []));
   } finally {

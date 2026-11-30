@@ -177,18 +177,20 @@ def _window(value: object) -> Window:
     )
 
 
-def read_window_counts(value: object, windows: Mapping[str, tuple[Window, ...]]) -> dict[str, int]:
-    """Read window counts and check that each counted link names a window."""
+def read_window_links(
+    value: object, windows: Mapping[str, tuple[Window, ...]]
+) -> dict[str, tuple[str, ...]]:
+    """Read the links after checking their counts and open window IDs."""
     known = {window.id for rows in windows.values() for window in rows if window.is_open}
-    counts: dict[str, int] = {}
+    links: dict[str, tuple[str, ...]] = {}
     for rule, item in as_object(value, "rule_windows").items():
         row = as_object(item, f"rule_windows.{rule}")
         count = as_count(row["count"], "rule_windows.count")
         ids = _strings(row["ids"], "rule_windows.ids")
         if len(ids) != count or len(set(ids)) != count or not known.issuperset(ids):
             raise CoreError(f"invalid window links for {rule}")
-        counts[rule] = count
-    return counts
+        links[rule] = ids
+    return links
 
 
 def read_pattern_counts(

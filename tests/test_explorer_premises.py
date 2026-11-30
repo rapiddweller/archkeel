@@ -13,6 +13,7 @@ from explorer_support import browser
 from test_cli_core_only_scan import command
 from test_cli_typescript_window_patterns import (
     ACCEPTANCE,
+    BODY,
     browser_project,
     entry,
     scan,
@@ -51,15 +52,40 @@ def _mcp_verdicts(path: Path, root: Path) -> tuple[dict[str, object], dict[str, 
     return tools["rules"](), tools["verdict"]()
 
 
-@pytest.mark.parametrize("approved", [False, True], ids=["unapproved", "approved"])
+def _studio_rules(path: Path, root: Path, profile: Path) -> tuple[str, list[str]]:
+    with _ExplorerServer(path, root, None, 0) as server, ThreadPoolExecutor() as pool:
+        running = pool.submit(server.serve_forever)
+        try:
+            with browser(profile) as page:
+                page.send("Page.navigate", url=f"http://127.0.0.1:{server.server_port}/")
+                page.evaluate("document.querySelector('#rule-verdicts summary').click()")
+                page.wait("document.querySelector('#rule-rows li') !== null")
+                return (
+                    page.evaluate("document.querySelector('#rule-summary').textContent"),
+                    page.evaluate(
+                        "[...document.querySelectorAll('#rule-rows li')]"
+                        ".map(row => row.textContent)"
+                    ),
+                )
+        finally:
+            server.shutdown()
+            running.result(timeout=5)
+
+
+@pytest.mark.parametrize("approval", ["unapproved", "approved", "stale"])
 def test_core_verdicts_agree_across_the_surfaces(
-    release_core: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, approved: bool
+    release_core: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, approval: str
 ) -> None:
     root = browser_project(tmp_path / "project")
-    if approved:
+    if approval != "unapproved":
         write_pattern(root, entry(root, scan(release_core, root)))
+    if approval == "stale":
+        earlier = _snapshot(release_core, tmp_path / "earlier", root, monkeypatch)
+        assert query(earlier, root, "verdict", {})["label"] == "PASS under premise P-PAGE-GLOBALS"
+        (root / "app.js").write_text(BODY + "\n")
     document = json.loads(command(release_core, root, "--json").stdout)
     cli = {row["rule"]: row for row in document["rule_verdicts"]}
+    approved = approval == "approved"
     expected = {
         "FIXED-RUNTIME-LOAD": ("PASS", []),
         ACCEPTANCE: (
@@ -71,31 +97,30 @@ def test_core_verdicts_agree_across_the_surfaces(
     for rule, (label, ids) in expected.items():
         assert (cli[rule]["label"], cli[rule]["premise_ids"]) == (label, ids)
         assert f"{rule}: {label}\n" in text
+    if approval == "stale":
+        [window] = document["frame"]["windows"][ACCEPTANCE]
+        assert window["action"].startswith("Entry stale")
+        assert cli[ACCEPTANCE]["reason"] == window["action"]
+        assert window["action"] in text
+        cached_rules, cached_verdict = _mcp_verdicts(earlier, root)
+        cached_rule = next(row for row in cached_rules["items"] if row["rule"] == ACCEPTANCE)
+        for row in (cached_rule, cached_verdict):
+            assert (row["label"], row["premise_ids"]) == ("UNKNOWN", [])
+            assert "changed" in row["reason"]
+        summary, shown = _studio_rules(earlier, root, tmp_path / "earlier-browser")
+        assert summary == "UNKNOWN · " + cached_verdict["reason"]
+        assert ACCEPTANCE + ": UNKNOWN · " + cached_rule["reason"] in shown
 
     path = _snapshot(release_core, tmp_path / "cache", root, monkeypatch)
     mcp_rules, mcp_verdict = _mcp_verdicts(path, root)
     assert {row["rule"]: row for row in mcp_rules["items"]} == cli
     for field in ("status", "label", "premise_ids"):
         assert mcp_rules["verdict"][field] == mcp_verdict[field] == document[field]
-    with _ExplorerServer(path, root, None, 0) as server, ThreadPoolExecutor() as pool:
-        running = pool.submit(server.serve_forever)
-        try:
-            with browser(tmp_path / "profile") as page:
-                page.send("Page.navigate", url=f"http://127.0.0.1:{server.server_port}/")
-                page.evaluate("document.querySelector('#rule-verdicts summary').click()")
-                page.wait("document.querySelector('#rule-rows li') !== null")
-                assert (
-                    page.evaluate("document.querySelector('#rule-summary').textContent")
-                    == (document["label"])
-                )
-                shown = page.evaluate(
-                    "[...document.querySelectorAll('#rule-rows li')].map(row => row.textContent)"
-                )
-                for rule, (label, _) in expected.items():
-                    assert rule + ": " + label in shown
-        finally:
-            server.shutdown()
-            running.result(timeout=5)
+    summary, shown = _studio_rules(path, root, tmp_path / "profile")
+    assert summary == document["label"]
+    for rule, (label, _) in expected.items():
+        suffix = " · " + cli[rule]["reason"] if cli[rule].get("reason") else ""
+        assert rule + ": " + label + suffix in shown
 
 
 def test_a_snapshot_without_premise_data_never_asserts_pass(tmp_path: Path) -> None:

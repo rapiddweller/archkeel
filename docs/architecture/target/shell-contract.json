@@ -589,7 +589,7 @@
         "archkeel.cli.core_evidence:read_locations",
         "archkeel.cli.core_evidence:read_collection_gaps",
         "archkeel.cli.core_evidence:read_pattern_counts",
-        "archkeel.cli.core_evidence:read_window_counts",
+        "archkeel.cli.core_evidence:read_window_links",
         "archkeel.cli.core_evidence:read_windows",
         "archkeel.cli.core_evidence:call_lines",
         "archkeel.cli.core_trojan_horses:DECLARED",

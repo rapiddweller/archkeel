@@ -391,7 +391,10 @@ def render(
     out.extend(_window_lines(frame, show_all))
     if show_all and frame.rules:
         out.append("Rule verdicts:")
-        out.extend(f"  {row['rule']}: {row['label']}" for row in rule_views(frame))
+        for row in rule_views(frame):
+            out.append(f"  {row['rule']}: {row['label']}")
+            if reason := row.get("reason"):
+                out.append(f"    {reason}")
     out.extend(_cycle_note(frame, drafted))
     out.extend(_waiting_lines(frame, show_all))
     if gap_lines:

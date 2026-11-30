@@ -139,6 +139,8 @@ def _verdict_rows(
         ),
     )
     digest = document.get("contract_digest")
+    # Approved windows can bind launch files outside the scanned module roots.
+    freshness_inputs = digests if frame.premises.approvals else assessed
     return VerdictRows(
         frame.status.value,
         exit_for(Outcome.VERDICT, frame, baseline=False),
@@ -148,7 +150,11 @@ def _verdict_rows(
         as_texts(document.get("rule_rationales", {}), "rule_rationales"),
         findings,
         unknowns,
-        {name: digests[name] for name in sorted(set(assessed)) if len(digests.get(name, "")) == 64},
+        {
+            name: digests[name]
+            for name in sorted(set(freshness_inputs))
+            if len(digests.get(name, "")) == 64
+        },
         frame.excluded_sources,
         tuple(rule_views(frame)),
         verdict_view(frame),
