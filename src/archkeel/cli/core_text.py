@@ -21,6 +21,7 @@ from .core_frame import CoreCommand as Command
 from .core_frame import CoreFrame, GapKind, RuleStatus, Status
 from .core_gaps import SHOWN, group_lines, not_installed_lines, places, rest
 from .core_json import Gap, GapAction
+from .core_text_windows import _window_lines
 from .core_trojan_horses import qualifier as premise_qualifier
 from .core_trojan_horses import trojan_horse_lines
 from .core_words import CAUSE_FIXES, GAP_ACTIONS, contract_fix, kind_label, plain, readable
@@ -276,45 +277,6 @@ def _waiting_lines(frame: CoreFrame, show_all: bool) -> list[str]:
         more = rest(len(rules), SHOWN, show_all)
         lines.append(f"  {len(rules)} rules: {reason}")
         lines.append(f"      {', '.join(shown)}{more}")
-    return lines
-
-
-def _window_lines(frame: CoreFrame, show_all: bool) -> list[str]:
-    lines: list[str] = []
-    for rule, windows in frame.window_findings.items():
-        count = sum(window.is_open for window in windows)
-        approved = frame.premises.approved(rule)
-        label = (
-            "; ".join(decision.qualifier for decision in approved)
-            if approved
-            else frame.rules[rule].status
-        )
-        lines.append(f"{rule}: {label}, windows: {count}")
-        for pattern, (accepted, expected) in frame.pattern_counts.get(rule, {}).items():
-            lines.append(f"  {pattern}: {accepted} accepted, {expected} expected")
-        for window in windows if show_all else windows[:SHOWN]:
-            at = window.at(frame.locations) or window.id
-            decision = window.approval
-            action = (
-                (
-                    f"{decision.qualifier}; authored_by: {decision.authored_by}; "
-                    f"approved_by: {decision.approved_by}"
-                )
-                if decision
-                else window.action
-            )
-            pattern = f" [{decision.pattern_id}]" if decision and decision.pattern_id else ""
-            lines.append(f"  {at}{pattern}: {window.cause}. {action}")
-            lines.extend(f"    {rule}: {why}" for rule, why in (window.no_effect or {}).items())
-        if more := rest(len(windows), SHOWN, show_all):
-            lines.append(f"  {more.strip()}")
-    for rule, count in frame.window_counts.items():
-        verdict = frame.rules.get(rule)
-        if verdict is not None:
-            label = "; ".join(decision.qualifier for decision in frame.premises.approved(rule))
-            if not label:
-                label = "PASS (doors)" if verdict.status is RuleStatus.PASS else verdict.status
-            lines.append(f"  {rule}: {label}, windows: {count}")
     return lines
 
 
