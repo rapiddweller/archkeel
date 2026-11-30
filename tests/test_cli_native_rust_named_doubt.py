@@ -135,6 +135,27 @@ def test_two_calls_on_one_line_each_keep_their_own_decision(
     assert frame["rules"]["NO-A-TO-B"][1] == "FAIL"
 
 
+def test_a_mixed_pair_cites_both_written_calls_and_keeps_the_implementation(
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    call = "    crate::c::other().m(); crate::c::other().m();"
+    a = A_CLOSURE_B.removesuffix("}\n") + f"{call}\n}}\n"
+    root, frame = _interface_scan(tmp_path, release_core, monkeypatch, a)
+    assert _cargo_run(root) == "3 0"
+    assert frame["rules"]["BOUNDARY"][1] in {"FAIL", "UNKNOWN"}
+    [gap] = [
+        item
+        for item in frame["collection_gaps"]
+        if (dispatch := item.get("rust_dispatch"))
+        and (dispatch["source"], dispatch["target"]) == ("native.app.a", "native.app.b")
+    ]
+    assert gap["rust_dispatch"]["caller"] == {"file": "crates/app/src/a.rs", "line": 4}
+    assert gap["rust_dispatch"]["implementation"]["file"] == "crates/app/src/b.rs"
+    assert len(set(gap["evidence"])) == 2
+    for evidence in gap["evidence"]:
+        assert frame["locations"][evidence] == {"path": "crates/app/src/a.rs", "line": 4}
+
+
 def test_a_call_that_a_macro_writes_does_not_settle_a_named_doubt(
     tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

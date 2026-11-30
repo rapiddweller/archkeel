@@ -53,6 +53,8 @@ struct CompactPairGap {
     target: u32,
     reason: u32,
     evidence: u32,
+    other_calls: BTreeSet<u32>,
+    implementation_evidence: bool,
     dispatch: bool,
     runtime_effects: bool,
     no_name_route: bool,
@@ -64,12 +66,18 @@ impl CompactPairGap {
         let dimension = self
             .runtime_effects
             .then_some(ResolutionDimension::RuntimeEffects);
-        compact_gap_record(
+        let mut record = compact_gap_record(
             strings,
             (self.source, self.target, self.reason, self.evidence),
             (self.dispatch, dimension, self.no_name_route, false),
             self.rust_dispatch.clone(),
-        )
+        );
+        record.evidence_ids.extend(
+            self.other_calls
+                .iter()
+                .map(|&id| EvidenceId::new(pool_str(strings, id))),
+        );
+        record
     }
 }
 
@@ -364,6 +372,8 @@ impl Builder {
             target: target_id,
             reason: reason_id,
             evidence: evidence_id,
+            other_calls: BTreeSet::new(),
+            implementation_evidence: false,
             dispatch: dispatch.is_some(),
             runtime_effects: dispatch == Some(ResolutionDimension::RuntimeEffects),
             no_name_route,

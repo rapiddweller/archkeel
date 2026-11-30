@@ -243,7 +243,7 @@ fn seed_impls(builder: &mut Builder, ctx: &FlowContext<'_>, homes: &[LazyHome]) 
                 (&source, &target),
                 ((&home.rel, &home.site), None),
                 &home.reason,
-                (ctx.reach.map(|_| ResolutionDimension::Imports), false),
+                (ctx.reach.map(|_| ResolutionDimension::Imports), false, true),
                 (ctx.index, ctx.reach),
             );
         }
@@ -338,7 +338,7 @@ fn emit_pending(builder: &mut Builder, pending: &Pending, ctx: &FlowContext<'_>)
             pending.home.and_then(|id| ctx.pool.site_of(id)),
         ),
         &reason,
-        (Some(dimension), pending.no_name_route),
+        (Some(dimension), pending.no_name_route, pending.execution),
         (ctx.index, ctx.reach),
     );
 }
@@ -398,7 +398,7 @@ fn settle_caller_homes(
             (&source, &target),
             ((&home.rel, &home.site), None),
             &home.reason,
-            (Some(dimension), true),
+            (Some(dimension), true, true),
             (ctx.index, ctx.reach),
         );
     }

@@ -291,7 +291,7 @@ pub(crate) fn dispatch_gap(
     pair: (&str, &str),
     ((rel, site), other): ((&str, &Site), Option<(u32, &Site)>),
     why: &str,
-    (dimension, no_name_route): (Option<ResolutionDimension>, bool),
+    (dimension, no_name_route, implementation_evidence): (Option<ResolutionDimension>, bool, bool),
     (index, reach): (&Index<'_>, Option<&Filter<'_>>),
 ) -> bool {
     if reach.is_some_and(|filter| filter.excluded(pair.0, pair.1)) {
@@ -308,8 +308,14 @@ pub(crate) fn dispatch_gap(
         no_name_route,
     );
     let Some(slot) = slot else {
+        if !implementation_evidence {
+            builder.record_pair_call(pair, (rel, site), &reason);
+        }
         return false;
     };
+    if implementation_evidence {
+        builder.mark_implementation_evidence(slot);
+    }
     let Some(filter) = reach else {
         return true;
     };
