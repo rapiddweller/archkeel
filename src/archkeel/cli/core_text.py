@@ -281,16 +281,34 @@ def _waiting_lines(frame: CoreFrame, show_all: bool) -> list[str]:
 def _window_lines(frame: CoreFrame, show_all: bool) -> list[str]:
     lines: list[str] = []
     for rule, windows in frame.windows.items():
-        lines.append(f"{rule}: {frame.rules[rule].status}, windows: {len(windows)}")
+        count = sum(window.approval is None for window in windows)
+        approved = frame.premises.approved(rule)
+        label = (
+            "; ".join(decision.qualifier for decision in approved)
+            if approved
+            else frame.rules[rule].status
+        )
+        lines.append(f"{rule}: {label}, windows: {count}")
         for window in windows if show_all else windows[:SHOWN]:
             at = window.at(frame.locations) or window.id
-            lines.append(f"  {at}: {window.cause}. {window.action}")
+            decision = window.approval
+            action = (
+                (
+                    f"{decision.qualifier}; authored_by: {decision.authored_by}; "
+                    f"approved_by: {decision.approved_by}"
+                )
+                if decision
+                else window.action
+            )
+            lines.append(f"  {at}: {window.cause}. {action}")
         if more := rest(len(windows), SHOWN, show_all):
             lines.append(f"  {more.strip()}")
     for rule, count in frame.window_counts.items():
         verdict = frame.rules.get(rule)
         if verdict is not None:
-            label = "PASS (doors)" if verdict.status is RuleStatus.PASS else verdict.status
+            label = "; ".join(decision.qualifier for decision in frame.premises.approved(rule))
+            if not label:
+                label = "PASS (doors)" if verdict.status is RuleStatus.PASS else verdict.status
             lines.append(f"  {rule}: {label}, windows: {count}")
     return lines
 

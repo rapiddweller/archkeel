@@ -32,6 +32,8 @@ pub enum PremiseKind {
     TrojanHorseReach,
     /// A stated user outside the scan of a public item; the subject is `module:name`.
     ExternalUser,
+    /// A closed runtime window; the subject is the premise ID.
+    ApprovedWindow,
     /// A premise that the contract declares by name; the subject names what it covers.
     Declared(PremiseName),
 }
@@ -41,13 +43,18 @@ pub fn kind_word(kind: PremiseKind) -> &'static str {
     match kind {
         PremiseKind::TrojanHorseReach => "trojan_horse_reach",
         PremiseKind::ExternalUser => "external_user",
+        PremiseKind::ApprovedWindow => "approved_window",
         PremiseKind::Declared(name) => archkeel_contract::premise_word(name),
     }
 }
 
 /// The premise kind of a word of the frame, or `None` for a word that names no kind.
 pub fn of_kind_word(word: &str) -> Option<PremiseKind> {
-    let fixed = [PremiseKind::TrojanHorseReach, PremiseKind::ExternalUser];
+    let fixed = [
+        PremiseKind::TrojanHorseReach,
+        PremiseKind::ExternalUser,
+        PremiseKind::ApprovedWindow,
+    ];
     let declared = archkeel_contract::PREMISE_NAMES.map(PremiseKind::Declared);
     fixed
         .into_iter()
@@ -69,7 +76,14 @@ pub struct UsedPremise {
 pub fn rule_premises(model: &Model, rule: &Rule) -> Vec<UsedPremise> {
     let trojan_horses: Vec<&Applied> = crate::gap_effects::assumed(model, rule);
     // A user-code site rests on the premise `user_code_outside_product`, named by its id (#2239).
-    let trojan_horses = trojan_horses.into_iter().map(|trojan_horse| {
+    let legacy = trojan_horses.into_iter().filter(|horse| {
+        model
+            .graph()
+            .windows()
+            .get(&horse.gap)
+            .is_none_or(|window| window.approval.is_none())
+    });
+    let trojan_horses = legacy.map(|trojan_horse| {
         if trojan_horse.user_code {
             UsedPremise {
                 kind: PremiseKind::Declared(PremiseName::UserCodeOutsideProduct),
@@ -169,6 +183,7 @@ pub fn premise_words(trojan_horses: usize, used: &[(PremiseKind, &str)]) -> Opti
     let mut users: BTreeSet<&str> = BTreeSet::new();
     let mut declared: BTreeSet<PremiseName> = BTreeSet::new();
     let mut user_code: BTreeSet<&str> = BTreeSet::new();
+    let mut approvals = BTreeSet::new();
     for (kind, subject) in used {
         match kind {
             PremiseKind::ExternalUser => {
@@ -181,6 +196,9 @@ pub fn premise_words(trojan_horses: usize, used: &[(PremiseKind, &str)]) -> Opti
                 declared.insert(*name);
             }
             PremiseKind::TrojanHorseReach => {}
+            PremiseKind::ApprovedWindow => {
+                approvals.insert(*subject);
+            }
         }
     }
     let count = BTreeSet::len(&users);
@@ -202,8 +220,9 @@ pub fn premise_words(trojan_horses: usize, used: &[(PremiseKind, &str)]) -> Opti
             ids.join(", ")
         )
     });
-    let parts: Vec<String> = trojan_horse_words
-        .into_iter()
+    let approval_words = approvals.into_iter().map(|id| format!("assumption {id}"));
+    let parts: Vec<String> = approval_words
+        .chain(trojan_horse_words)
         .chain(user_code_words)
         .chain(user_words)
         .chain(declared_words)

@@ -10,7 +10,7 @@ use archkeel_contract::fixed_runtime_load::FixedRuntimeLoadRule;
 use archkeel_eval::Outcome;
 use archkeel_model::{
     Cause, Decision, Model, ModelTree, Reason, UmlGap, UmlOutcome, UmlTarget,
-    Verdict as ModelVerdict, Window,
+    Verdict as ModelVerdict, Window, WindowDecision,
 };
 
 use crate::{
@@ -45,7 +45,21 @@ pub(super) struct RuleWindows {
 }
 
 impl Rows {
-    pub(super) fn link_windows(&mut self, rule: &str, ids: Vec<String>) {
+    pub(super) fn link_windows(&mut self, rule: &str, model: &Model, mut ids: Vec<String>) {
+        let mut approved = Vec::new();
+        ids.retain(|id| {
+            let Some(premise) = model
+                .graph()
+                .windows()
+                .get(id)
+                .and_then(|w| w.approval.as_ref())
+            else {
+                return true;
+            };
+            approved.push(premise);
+            false
+        });
+        self.approved(rule, approved);
         if !ids.is_empty() {
             self.rule_windows.insert(
                 rule.to_owned(),
@@ -55,6 +69,46 @@ impl Rows {
                 },
             );
         }
+    }
+
+    fn approved<'a>(
+        &mut self,
+        rule: &str,
+        decisions: impl IntoIterator<Item = &'a WindowDecision>,
+    ) {
+        if !self
+            .rules
+            .get(rule)
+            .is_some_and(|(_, status)| *status == RuleVerdict::Pass)
+        {
+            return;
+        }
+        for decision in decisions {
+            let premises = self.premises.entry(rule.to_owned()).or_default();
+            if premises
+                .iter()
+                .any(|premise| premise.approval.as_ref() == Some(decision))
+            {
+                continue;
+            }
+            premises.push(crate::assumed::Premise {
+                kind: archkeel_model::kind_word(archkeel_model::PremiseKind::ApprovedWindow)
+                    .to_owned(),
+                subject: decision.premise_id.clone(),
+                approval: Some(decision.clone()),
+            });
+        }
+    }
+
+    fn approved_inventory(&mut self, rule: &str, model: &Model) {
+        self.approved(
+            rule,
+            model
+                .graph()
+                .windows()
+                .values()
+                .filter_map(|window| window.approval.as_ref()),
+        );
     }
 
     /// A PASS needs a decision of its own rule. Each other verdict needs its explanation.
@@ -139,10 +193,7 @@ impl Rows {
             return Err(BuildError::DuplicateRule { rule: id });
         }
         let (decision, loads) = match models {
-            Ok(tree) => {
-                self.link_windows(&id, Model::runtime_load_windows(tree.root()));
-                tree.root().fixed_runtime_load(&rule)
-            }
+            Ok(tree) => tree.root().fixed_runtime_load(&rule),
             Err(reason) => (Decision::unknown(reason.clone()), &[][..]),
         };
         self.explain.built_in(&id, FixedRuntimeLoadRule::KIND);
@@ -177,7 +228,11 @@ impl Rows {
             }
         };
         self.rules
-            .insert(id, (FixedRuntimeLoadRule::KIND.to_owned(), verdict));
+            .insert(id.clone(), (FixedRuntimeLoadRule::KIND.to_owned(), verdict));
+        if let Ok(tree) = models {
+            let root = tree.root();
+            self.link_windows(&id, root, Model::runtime_load_windows(root));
+        }
         Ok(Some(verdict))
     }
 
@@ -224,7 +279,10 @@ impl Rows {
                 ]))
             }
         };
-        self.rules.insert(id, (kind.to_owned(), verdict));
+        self.rules.insert(id.clone(), (kind.to_owned(), verdict));
+        if let Ok(tree) = models {
+            self.approved_inventory(&id, tree.root());
+        }
         Ok(())
     }
 
@@ -299,7 +357,9 @@ impl Rows {
                 RuleVerdict::Unknown
             }
         };
-        self.rules.insert(id, ("uml_target".to_owned(), verdict));
+        self.rules
+            .insert(id.clone(), ("uml_target".to_owned(), verdict));
+        self.approved_inventory(&id, tree.root());
         Ok(true)
     }
 }

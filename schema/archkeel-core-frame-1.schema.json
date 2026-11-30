@@ -394,6 +394,17 @@
           ],
           "format": "int64",
           "description": "The line of that site, if available."
+        },
+        "approval": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WindowDecision"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The decision that closed this window."
         }
       },
       "required": [
@@ -405,6 +416,35 @@
         "line"
       ],
       "description": "A runtime effect that the scan cannot bound.",
+      "additionalProperties": false
+    },
+    "WindowDecision": {
+      "type": "object",
+      "properties": {
+        "premise_id": {
+          "type": "string",
+          "description": "The premise of the decision."
+        },
+        "decided_by": {
+          "type": "string",
+          "description": "The role that made the decision."
+        },
+        "authored_by": {
+          "type": "string",
+          "description": "The role of the author."
+        },
+        "approved_by": {
+          "type": "string",
+          "description": "The person or agent role that approved the decision."
+        }
+      },
+      "required": [
+        "premise_id",
+        "decided_by",
+        "authored_by",
+        "approved_by"
+      ],
+      "description": "The approved contract decision that a finding or a passing row uses.",
       "additionalProperties": false
     },
     "RuleWindows": {
@@ -665,6 +705,17 @@
         "subject": {
           "type": "string",
           "description": "The site, the item or the scope that the premise covers."
+        },
+        "approval": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WindowDecision"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The roles and premise ID of an approved window."
         }
       },
       "required": [

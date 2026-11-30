@@ -51,6 +51,7 @@ mod uml;
 mod uml_merge;
 mod unused_public;
 mod version;
+mod window_approval;
 mod words;
 
 pub use canonical::canonical_bytes;
@@ -82,3 +83,4 @@ pub use rule::{head_of, kind_of, Rule};
 pub use trojan_horse_reach::TrojanHorseReach;
 pub use uml_merge::merge_targets;
 pub use unused_public::{PublicItemKind, UnusedPublic};
+pub use window_approval::WindowApproval;

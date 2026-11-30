@@ -14,6 +14,7 @@ use serde::Serialize;
 
 use crate::coverage::data_of;
 use crate::gap_class::{has_site, Class, Nature};
+use crate::window_approval::{self, Decision};
 
 /// One coverage gap of the reply.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -71,12 +72,17 @@ pub struct Window {
     pub file: Option<String>,
     /// The line of that site, if available.
     pub line: Option<i64>,
+    /// The decision that closed this window.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub approval: Option<crate::window_approval::WindowDecision>,
 }
 
 pub(crate) fn windows(
     facts: &Facts,
     classes: &[Class],
     observed: impl Fn(&str) -> bool,
+    trojan_horses: &crate::door_reach::TrojanHorses,
+    declarations: &[archkeel_contract::TrojanHorseReach],
 ) -> BTreeMap<String, Window> {
     let coverage = facts
         .coverage
@@ -95,7 +101,27 @@ pub(crate) fn windows(
         })
         .flatten()
         .filter(|gap| matches!(gap.data, GapFact::DynamicImportLimit(_)) && has_site(gap));
-    coverage.chain(dynamic).map(window).collect()
+    let mut windows: BTreeMap<_, _> = coverage.chain(dynamic).map(window).collect();
+    let decisions = window_approval::decisions(
+        |id| windows.contains_key(id),
+        declarations,
+        trojan_horses,
+        facts,
+    );
+    for (gap, decision) in decisions {
+        let Some(window) = windows.get_mut(gap) else {
+            continue;
+        };
+        window.action = match decision {
+            Decision::Approved(approval) => {
+                window.approval = Some(approval);
+                "Accepted under a contract decision."
+            }
+            Decision::Stale => "Entry stale: review the current site and entry content.",
+            Decision::Open => "Entry not approved: review the contract decision.",
+        };
+    }
+    windows
 }
 
 fn window(gap: &Record<GapFact>) -> (String, Window) {
@@ -112,6 +138,7 @@ fn window(gap: &Record<GapFact>) -> (String, Window) {
             .collect(),
         file: data.file.clone(),
         line: data.line,
+        approval: None,
     };
     (id, found)
 }

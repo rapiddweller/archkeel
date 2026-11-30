@@ -21,9 +21,12 @@ use serde::Serialize;
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, schemars::JsonSchema)]
 pub(crate) struct Premise {
     /// `trojan_horse_reach`, `external_user`, or the name of a declared premise (AD-764).
-    kind: String,
+    pub(super) kind: String,
     /// The site, the item or the scope that the premise covers.
-    subject: String,
+    pub(super) subject: String,
+    /// The roles and premise ID of an approved window.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) approval: Option<archkeel_model::WindowDecision>,
 }
 
 /// The premises on which the PASS of the rule `id` of `model` rests.
@@ -38,6 +41,7 @@ pub(crate) fn of(model: &Model, id: &str) -> Vec<Premise> {
             found.push(Premise {
                 kind: archkeel_model::kind_word(premise.kind).to_owned(),
                 subject: premise.subject,
+                approval: None,
             });
         }
     }

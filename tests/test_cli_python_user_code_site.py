@@ -13,15 +13,22 @@ from __future__ import annotations
 
 import json
 import subprocess
+from hashlib import sha256
 from pathlib import Path
 from typing import Any
 
 import pytest
 from core_support import runtime_statuses
 from test_cli_core_only_scan import command
+from test_cli_core_uml_compare import ROW as UML_ROW
+from test_cli_core_uml_compare import module, target
 from test_cli_native_python_imports import project, rows, verdict
 from test_cli_python_gap_effects import FILES, ON_FILES, RULES
-from test_cli_python_trojan_horse_reach import GIT, assert_doors_pass_with_open_windows
+from test_cli_python_trojan_horse_reach import (
+    GIT,
+    assert_doors_pass_with_open_windows,
+    with_statement,
+)
 
 PREMISE = {
     "id": "P-USER",
@@ -42,13 +49,21 @@ RECORD = {
 
 
 def stated(
-    root: Path, files: dict[str, str], records: list[dict[str, Any]], premises: list[Any]
+    root: Path,
+    files: dict[str, str],
+    records: list[dict[str, Any]],
+    premises: list[Any],
+    *,
+    version: str = "3.23.0",
+    uml: dict[str, Any] | None = None,
 ) -> None:
     project(root, {**FILES, **files}, contract_rules=RULES)
     path = root / "architecture-contract.json"
     contract = json.loads(path.read_text())
-    contract["schema_version"] = "3.23.0"
+    contract["schema_version"] = version
     contract["declarations"] = {"trojan_horse_reach": records, "premises": premises}
+    if uml is not None:
+        contract["declarations"]["uml"] = uml
     path.write_text(json.dumps(contract))
     subprocess.run(["git", "-C", str(root), "commit", "-qam", "user"], check=True, env=GIT)
 
@@ -60,6 +75,223 @@ def scanned(binary: Path, root: Path, source: str, *, line: int = 2) -> dict[str
 
 def site(namespace: str) -> str:
     return f"def run(text, scope):\n    return eval(text{namespace})\n"
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        "agent",
+        "architect",
+        "exec",
+        "missing",
+        "decided_by",
+        "approved_by",
+        "authored_by",
+        "rationale",
+        "entry-content",
+        "premise-content",
+        "premise-id",
+        "statement",
+        "scope",
+        "path",
+        "kind",
+        "widened",
+        "duplicate-entry",
+        "duplicate-site",
+        "contradicted",
+        "shared",
+        "annotation",
+        "open",
+        "history",
+    ],
+)
+def test_only_a_current_contract_approval_closes_a_window(
+    release_core: Path, tmp_path: Path, case: str
+) -> None:
+    path = "src/app/service/model.py"
+    source = site(", {}")
+    form = "exec" if case == "exec" else "eval"
+    if case == "exec":
+        source = source.replace("return eval", "exec")
+    if case == "duplicate-site":
+        source = source.replace("return eval", "eval")
+    if case == "shared":
+        source = site(", globals()")
+    if case == "annotation":
+        source = (
+            "def run(text, scope):\n"
+            "    from typing import get_type_hints\n"
+            "    return get_type_hints(text)\n"
+        )
+    files = {path: source}
+    if case == "open":
+        files[path] += "\ndef load(name):\n    return __import__(name)\n"
+    anchor = RECORD | {"trojan_horse": form, "user_code": False, "loads": [], "scope": "run"}
+    found = with_statement(release_core, tmp_path / "anchor", files, anchor, version="3.23.0")
+    entry = RECORD | {
+        "trojan_horse": form,
+        "scope": found["scope"],
+        "statement": found["statement"],
+    }
+    role = "architect" if case == "architect" else "agent"
+    decision = {
+        "premise_id": PREMISE["id"],
+        "authored_by": role,
+        "decided_by": role,
+        "approved_by": "Review lead" if role == "agent" else "Project architect",
+    }
+    premise = dict(PREMISE)
+    if case != "missing":
+        entry.update(decision, path=path)
+        stamp(entry, premise)
+    if case in {"decided_by", "approved_by", "authored_by", "rationale"}:
+        del entry[case]
+        stamp(entry, premise)
+    if case == "entry-content":
+        entry["rationale"] = "A different policy for user text."
+    if case == "premise-content":
+        premise["rationale"] = "A changed premise."
+    if case == "premise-id":
+        premise["id"] = "P-REPLACEMENT"
+    if case == "statement":
+        files[path] = source.replace("eval(text", "eval(text.strip()")
+    if case == "scope":
+        files[path] = source.replace("def run(", "def run_other(")
+    if case == "kind":
+        files[path] = source.replace("return eval", "exec")
+    if case == "path":
+        files["src/app/service/moved.py"] = files.pop(path)
+    if case == "widened":
+        del entry["scope"]
+        stamp(entry, premise)
+    entries = [entry]
+    if case == "duplicate-entry":
+        repeated = entry | {"id": "U-REPEATED"}
+        stamp(repeated, premise)
+        entries.append(repeated)
+    if case == "duplicate-site":
+        files[path] += source.splitlines(keepends=True)[1]
+    if case == "contradicted":
+        files[path] = "import sys\nsys.modules['unrelated'] = sys\n" + source
+    for file, code in files.items():
+        compile(code, file, "exec")
+    root = tmp_path / "project"
+    stated(root, files, entries, [premise], version="3.24.0")
+    if case == "history":
+        assert verdict(release_core, root)["exit_code"] == 0
+        contract_path = root / "architecture-contract.json"
+        contract = json.loads(contract_path.read_text())
+        contract["rules"][0]["rationale"] = "Keep the module layout visible."
+        contract_path.write_text(json.dumps(contract, indent=2, sort_keys=True))
+        subprocess.run(["git", "-C", str(root), "commit", "-qam", "unrelated"], check=True, env=GIT)
+        assert verdict(release_core, root)["exit_code"] == 0
+        # A squash-equivalent commit keeps the tree and drops the previous commit IDs.
+        squash = subprocess.check_output(
+            ["git", "-C", str(root), "commit-tree", "HEAD^{tree}", "-m", "squash"],
+            text=True,
+            env=GIT,
+        ).strip()
+        subprocess.run(["git", "-C", str(root), "switch", "--detach", squash], check=True, env=GIT)
+    acceptance = "WINDOWS-ACCEPTED"
+    result = verdict(release_core, root)
+    if case == "rationale":
+        assert result["exit_code"] == 2
+        assert any(
+            "trojan_horse_reach[0] fields mismatch" in gap["reason"] for gap in result["gaps"]
+        )
+        return
+    frame = result["frame"]
+    windows = frame["windows"][acceptance]
+    closed = [w["approval"] for w in windows if "approval" in w]
+    passes = case in {"agent", "architect", "exec", "history"}
+    if passes or case == "open":
+        assert closed == [decision], windows
+        assert frame["premises"]["CLIENT-NO-SECRET"] == [
+            {"kind": "approved_window", "subject": premise["id"], "approval": decision}
+        ]
+    else:
+        assert not closed
+    if passes:
+        assert rows(result)[acceptance] == "PASS"
+        assert (result["status"], result["exit_code"]) == ("PASS", 0)
+        assert frame["premises"][acceptance] == frame["premises"]["CLIENT-NO-SECRET"]
+        text = command(release_core, root, "--text").stdout
+        words = f"PASS under assumption P-USER (decided_by: {role})"
+        assert f"WINDOWS-ACCEPTED: {words}" in text
+        assert f"CLIENT-NO-SECRET: {words}" in text
+        assert f"authored_by: {role}; approved_by: {decision['approved_by']}" in text
+    else:
+        assert rows(result)[acceptance] == "UNKNOWN"
+        assert (result["status"], result["exit_code"]) == ("UNKNOWN", 2)
+    if case == "contradicted":
+        assert any("import system" in gap["reason"] for gap in result["gaps"])
+    if case in {
+        "entry-content",
+        "premise-content",
+        "premise-id",
+        "statement",
+        "scope",
+        "path",
+        "kind",
+    }:
+        assert any(window["action"].startswith("Entry stale") for window in windows), windows
+    if case == "duplicate-entry":
+        assert any(gap["kind"] == "trojan_horse_reach.repeated" for gap in result["gaps"])
+
+
+def stamp(entry: dict[str, Any], premise: dict[str, Any]) -> None:
+    content = {key: value for key, value in entry.items() if key != "entry_digest"}
+    receipt = json.dumps(
+        {"entry": content, "premise": premise},
+        sort_keys=True,
+        separators=(",", ":"),
+        ensure_ascii=False,
+    )
+    entry["entry_digest"] = sha256(receipt.encode()).hexdigest()
+
+
+@pytest.mark.parametrize("approved", [False, True])
+def test_a_passing_uml_target_names_the_window_approval(
+    release_core: Path, tmp_path: Path, approved: bool
+) -> None:
+    path = "src/app/service/model.py"
+    source = site(", {}")
+    compile(source, path, "exec")
+    files = {path: source}
+    anchor = RECORD | {"user_code": False, "loads": [], "scope": "run"}
+    found = with_statement(release_core, tmp_path / "anchor", files, anchor, version="3.23.0")
+    entry = RECORD | {"scope": found["scope"], "statement": found["statement"]}
+    decision = {
+        "premise_id": PREMISE["id"],
+        "authored_by": "agent",
+        "decided_by": "agent",
+        "approved_by": "Review lead",
+    }
+    if approved:
+        entry.update(decision, path=path)
+        stamp(entry, PREMISE)
+    entity = module("model", RECORD["module"], "python") | {"provenance": ["p"]}
+    root = tmp_path / "project"
+    stated(
+        root,
+        files,
+        [entry],
+        [PREMISE],
+        version="3.24.0",
+        uml=target(entities=[entity], relationships=[]),
+    )
+
+    result = verdict(release_core, root)
+    assert rows(result)[UML_ROW] == ("PASS" if approved else "UNKNOWN")
+    premises = result["frame"].get("premises", {})
+    if approved:
+        assert premises[UML_ROW] == [
+            {"kind": "approved_window", "subject": PREMISE["id"], "approval": decision}
+        ]
+        text = command(release_core, root, "--text", "--all").stdout
+        assert f"{UML_ROW}: PASS under assumption P-USER (decided_by: agent)" in text
+    else:
+        assert UML_ROW not in premises
 
 
 @pytest.mark.parametrize("namespace", [", {}", ", scope"])
