@@ -110,7 +110,8 @@
       "layer": "present",
       "packages": [],
       "exact_modules": [
-        "archkeel.cli.core_text"
+        "archkeel.cli.core_text",
+        "archkeel.cli.core_text_windows"
       ],
       "responsibilities": [
         "Write the text of a run for a person: the header with the exit code and its reason, then problems, violations and grouped causes."
