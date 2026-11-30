@@ -141,6 +141,11 @@ def _site(span: dict[str, Any]) -> str:
 def _failing_files(work: Path, target: Path) -> set[str]:
     """The files with a compile error, as paths relative to the tree root."""
     env = {**os.environ, "CARGO_TARGET_DIR": str(target)}
+    # A deleted method can make its return type unreachable and stop checks of caller crates.
+    rustflags = env.get("CARGO_ENCODED_RUSTFLAGS", "\x1f".join(env.get("RUSTFLAGS", "").split()))
+    env["CARGO_ENCODED_RUSTFLAGS"] = "\x1f".join(
+        filter(None, (rustflags, "--force-warn=unreachable_pub"))
+    )
     checked = subprocess.run(CHECK, cwd=work / "native", capture_output=True, text=True, env=env)
     failing: set[str] = set()
     for line in checked.stdout.splitlines():

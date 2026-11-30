@@ -138,7 +138,13 @@ def decided(run: subprocess.CompletedProcess[str], native: Path) -> None:
         "core"
     ]  # #1757
     assert result["frame"]["engine"].startswith("archkeel-core "), result["frame"]["engine"]
-    assert result["frame"]["rules"] == {"NO-CYCLES": ["no_component_cycles", "PASS"]}, result
+    # AD-1770 and AD-1800 add two core rules to each linked scan.
+    assert result["frame"]["rules"] == {
+        "FIXED-RUNTIME-LOAD": ["fixed_runtime_load", "PASS"],
+        "NO-CYCLES": ["no_component_cycles", "PASS"],
+        "WINDOWS-ACCEPTED": ["windows_accepted", "PASS"],
+    }, result
+    assert result["frame"]["windows"] == {"WINDOWS-ACCEPTED": []}, result
 
 
 CONTRACT = {
