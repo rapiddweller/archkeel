@@ -31,6 +31,34 @@ WRAPPER = """\
 })(function(){BODY return {run:function(){return 1;}}});
 """
 UMD_WINDOW = "UMD branch and factory effects are not statically bounded"
+OPAQUE_WINDOW = f"Runtime effects of declared script provider {BUNDLE} are not statically bounded"
+
+
+def provider_files(bundle: str | None, digest: str | None) -> dict[str, str]:
+    config = json.loads(BASE["tsconfig.json"])
+    config["archkeel"] = {
+        "scriptHost": "classic-browser",
+        "scriptProviders": [{"source": BUNDLE, "provenance": PROVENANCE}],
+    }
+    files = {**BASE, "tsconfig.json": json.dumps(config)}
+    if bundle is not None:
+        files[BUNDLE] = bundle
+    if digest is not None:
+        files[PROVENANCE] = (
+            "# Vendor 1.0.0 browser bundle\n\n"
+            "Vendored from `vendor@1.0.0` (`dist/bundle.js`), https://example.org/vendor.\n"
+            f"Bundle SHA-256: `{digest}`.\n"
+            "SPDX license: `MIT`.\n"
+        )
+    return files
+
+
+def write_project(path: Path, files: dict[str, str]) -> None:
+    for name, text in files.items():
+        target = path / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(text, encoding="utf-8")
+    commit_tree(path, *(name for name in (BUNDLE, PROVENANCE) if name in files))
 
 
 @pytest.mark.parametrize(
@@ -50,11 +78,6 @@ UMD_WINDOW = "UMD branch and factory effects are not statically bounded"
 def test_umd_effects_stay_open(
     tmp_path: Path, release_core: Path, allowed: bool, effect: str, caller: str, expected: str
 ) -> None:
-    config = json.loads(BASE["tsconfig.json"])
-    config["archkeel"] = {
-        "scriptHost": "classic-browser",
-        "scriptProviders": [{"source": BUNDLE, "provenance": PROVENANCE}],
-    }
     contract = json.loads(BASE["architecture-contract.json"])
     contract["rules"].append(
         {
@@ -68,24 +91,10 @@ def test_umd_effects_stay_open(
         }
     )
     bundle = WRAPPER.replace("BODY", effect)
-    files = {
-        **BASE,
-        "tsconfig.json": json.dumps(config),
-        "architecture-contract.json": json.dumps(contract),
-        "src/a/a.js": caller,
-        BUNDLE: bundle,
-        PROVENANCE: (
-            "# Vendor 1.0.0 browser bundle\n\n"
-            "Vendored from `vendor@1.0.0` (`dist/bundle.js`), https://example.org/vendor.\n"
-            f"Bundle SHA-256: `{sha256(bundle.encode()).hexdigest()}`.\n"
-            "SPDX license: `MIT`.\n"
-        ),
-    }
-    for name, text in files.items():
-        path = tmp_path / name
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(text, encoding="utf-8")
-    commit_tree(tmp_path, BUNDLE, PROVENANCE)
+    files = provider_files(bundle, sha256(bundle.encode()).hexdigest())
+    files["architecture-contract.json"] = json.dumps(contract)
+    files["src/a/a.js"] = caller
+    write_project(tmp_path, files)
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(core_only, "locate_core", lambda: release_core)
         _, document = run("validate", "--root", str(tmp_path))
@@ -99,3 +108,81 @@ def test_umd_effects_stay_open(
         for windows in frame["windows"].values()
         for window in windows
     ), frame["collection_gaps"]
+
+
+ACCEPTED_BUNDLE = WRAPPER.replace("BODY", "")
+
+
+@pytest.mark.parametrize(
+    ("bundle", "pinned", "line"),
+    [
+        pytest.param(ACCEPTED_BUNDLE, True, 8, id="recognized"),
+        pytest.param(ACCEPTED_BUNDLE + ";\n", True, None, id="trailing-empty-statement"),
+        pytest.param(
+            ACCEPTED_BUNDLE.replace("})(function()", "})(/* same factory */ function()"),
+            True,
+            None,
+            id="comment-in-wrapper",
+        ),
+        pytest.param(
+            ACCEPTED_BUNDLE.replace("root.Vendor", 'root["Vendor"]'),
+            True,
+            None,
+            id="bracket-publication",
+        ),
+        pytest.param("const unrelated = 1;\n", True, None, id="unrelated-bundle"),
+        pytest.param("function broken(", True, None, id="syntax-error"),
+        pytest.param(
+            ACCEPTED_BUNDLE.replace("root.Vendor", "root.define"),
+            True,
+            None,
+            id="loader-name",
+        ),
+        pytest.param(ACCEPTED_BUNDLE, False, None, id="wrong-digest"),
+        pytest.param(ACCEPTED_BUNDLE, None, None, id="missing-provenance"),
+        pytest.param(None, False, None, id="missing-bundle"),
+    ],
+)
+def test_declared_provider_keeps_its_window_without_global_reads(
+    tmp_path: Path, release_core: Path, bundle: str | None, pinned: bool | None, line: int | None
+) -> None:
+    digest = None
+    if pinned is not None:
+        digest = sha256((bundle or "").encode()).hexdigest() if pinned else "0" * 64
+    files = provider_files(bundle, digest)
+    files["src/a/a.js"] = "export const a = 1;\n"
+    write_project(tmp_path, files)
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(core_only, "locate_core", lambda: release_core)
+        _, document = run("validate", "--root", str(tmp_path))
+    frame = document["frame"]
+    assert runtime_status(frame, "REQUIRES") == "UNKNOWN", frame
+    cause = OPAQUE_WINDOW if line is None else UMD_WINDOW
+    assert any(
+        window["cause"] == cause and window["file"] == BUNDLE and window["line"] == line
+        for windows in frame["windows"].values()
+        for window in windows
+    ), frame["collection_gaps"]
+
+
+def test_missing_provider_keeps_its_window_alongside_a_recognized_provider(
+    tmp_path: Path, release_core: Path
+) -> None:
+    missing = "node_modules/missing/bundle.js"
+    files = provider_files(ACCEPTED_BUNDLE, sha256(ACCEPTED_BUNDLE.encode()).hexdigest())
+    config = json.loads(files["tsconfig.json"])
+    config["archkeel"]["scriptProviders"].insert(0, {"source": missing, "provenance": PROVENANCE})
+    files["tsconfig.json"] = json.dumps(config)
+    files["src/a/a.js"] = "export const a = 1;\n"
+    write_project(tmp_path, files)
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(core_only, "locate_core", lambda: release_core)
+        _, document = run("validate", "--root", str(tmp_path))
+    frame = document["frame"]
+    assert runtime_status(frame, "REQUIRES") == "UNKNOWN", frame
+    places = {
+        (window["file"], window["line"])
+        for windows in frame["windows"].values()
+        for window in windows
+    }
+    assert (missing, None) in places and (BUNDLE, 8) in places, frame["collection_gaps"]

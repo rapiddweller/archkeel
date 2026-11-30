@@ -96,8 +96,8 @@ For supported UMD vendors, the `tsconfig` extension `archkeel` declares
 Provenance records the package, version, bundle SHA-256 and license; the hash binds
 the exact bundle bytes. The written publication can establish a vendor dependency.
 The runtime branch and factory effects stay open. A declared vendor can replace standard
-globals, so its written publication does not prove those reads. Missing, invalid or
-competing evidence stays UNKNOWN.
+globals, so its written publication does not prove those reads. A declared provider with
+missing, invalid or unrecognized source evidence still opens a runtime window.
 
 Named ES imports can prove exact local ports when the destination has one witnessed
 runtime declaration and a direct or same-name export. Import aliases retain that

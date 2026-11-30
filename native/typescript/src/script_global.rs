@@ -37,7 +37,7 @@ impl<'a, 'p> Run<'a, 'p> {
     fn stable_in_sources(&self, name: &str, publishers: &[Publisher]) -> bool {
         let paths = &self.project.paths;
         publishers.is_empty()
-            && !self.vendors.declared
+            && self.vendors.effects.is_empty()
             && !self.partial
             && !self.project.any_error
             && !paths.singles.contains_key(name)
