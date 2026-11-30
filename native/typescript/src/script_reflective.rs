@@ -2,10 +2,10 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! The reflective writes of a value that the file does not make (AD-766): a member of `Object` or
+//! The reflective writes of a value (AD-766): a member of `Object` or
 //! `Reflect` that writes members of its first argument, and the accessor members
 //! `__defineGetter__` and `__defineSetter__` of any object. On a window value a reflective write
-//! is direct; on any other value that the file does not make it is an amplifier form (a host
+//! is direct; on any other value it is an amplifier form (a host
 //! entry can make the value the window). Such a member used as a value (stored, passed, called
 //! through `call` or `apply`) is direct: the check cannot read the target of the later call.
 
@@ -33,8 +33,7 @@ const REFLECTIVE_REFLECT: [&str; 3] = ["set", "defineProperty", "setPrototypeOf"
 const ACCESSORS: [&str; 2] = ["__defineGetter__", "__defineSetter__"];
 
 impl<'x, 'a, 't> Producer<'x, 'a, 't> {
-    /// A call of a reflective write of `Object` or `Reflect`, or of an accessor member, on a
-    /// value that the file does not make.
+    /// A call of a reflective write of `Object` or `Reflect`, or of an accessor member.
     pub(crate) fn reflective_write(&self, call: Node<'t>) -> Option<Reach> {
         let tree = self.tree;
         let callee = Cx::unwrapped(&tree.cx, tree.field(call, F::Function)?);
@@ -52,9 +51,6 @@ impl<'x, 'a, 't> Producer<'x, 'a, 't> {
         };
         if Node::kind(&target) == "spread_element" {
             return Some(Reach::Direct);
-        }
-        if self.proven_local(target) {
-            return None;
         }
         Some(
             self.window_gate(target)

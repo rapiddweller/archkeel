@@ -11,6 +11,13 @@ use crate::source::Span;
 /// A member of a published object: `(published name, local name, span of its declaration)`.
 pub(crate) type Member = (String, String, Span);
 
+/// Written evidence that a receiver binding holds a new object.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub(crate) enum FreshReceiver {
+    LiteralOrClass,
+    PlatformMap,
+}
+
 /// `ScriptGlobal`: a written browser-global object publication.
 #[cfg_attr(not(feature = "dump"), allow(dead_code))]
 pub(crate) struct ScriptGlobal {
@@ -20,6 +27,7 @@ pub(crate) struct ScriptGlobal {
     pub stable: bool,
     pub source_members: Vec<Member>,
     pub source_origin: bool,
+    pub written_global: bool,
     pub availability: Vec<Span>,
 }
 
@@ -153,6 +161,7 @@ pub(crate) struct Script {
     pub aliases: Vec<ScriptAlias>,
     pub factories: Vec<ScriptFactory>,
     pub source_writes: Vec<Write>,
+    pub fresh_writes: Vec<(Write, FreshReceiver)>,
     pub write_paths: Vec<Vec<String>>,
     pub top_level_write_paths: Vec<Vec<String>>,
     pub destructures: Vec<ScriptDestructure>,

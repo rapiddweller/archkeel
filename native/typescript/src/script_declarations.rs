@@ -5,7 +5,7 @@
 //! The declarations that a script makes: the members that each published object takes from local
 //! definitions, the writes of the file and the paths that it writes (`_script_declarations`).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use tree_sitter::Node;
 
@@ -14,7 +14,7 @@ use crate::script_names::bound_scope;
 use crate::script_scope::is_root;
 use crate::script_syntax::{unique, Producer};
 use crate::script_tree::Tree;
-use crate::script_types::{key_form, Member, Write};
+use crate::script_types::{key_form, FreshReceiver, Member, Write};
 use crate::script_window::Written;
 use crate::source::Span;
 
@@ -22,6 +22,7 @@ use crate::source::Span;
 pub(crate) struct Declarations {
     pub members: HashMap<Span, Vec<Member>>,
     pub writes: Vec<Write>,
+    pub fresh_writes: Vec<(Write, FreshReceiver)>,
     pub paths: Vec<Vec<String>>,
     /// The paths of two or more names that every write gives a value that is no function (AD-1470).
     pub plain_member_paths: Vec<Vec<String>>,
@@ -42,7 +43,7 @@ struct Gathered<'t> {
     /// The objects that the file publishes, by the span of the assignment or of the binding.
     objects: Vec<(Span, Node<'t>)>,
     at: HashMap<Span, usize>,
-    writes: Vec<Write>,
+    writes: Vec<(Write, Option<FreshReceiver>)>,
     paths: Vec<Vec<String>>,
     /// The paths of two or more names, split by the kind of the value that the write gives them.
     plain_members: Vec<Vec<String>>,
@@ -60,7 +61,13 @@ struct Gathered<'t> {
 impl<'t> Gathered<'t> {
     /// A write of the one check at the place of `span`: a write and a path of its name, or a
     /// write and a path of an unknown name. Call it after the source write of the same target.
-    fn check(&mut self, written: Option<Written>, span: Span, form: &'static str) {
+    fn check(
+        &mut self,
+        written: Option<Written>,
+        span: Span,
+        form: &'static str,
+        receiver: Option<FreshReceiver>,
+    ) {
         let amplifier = matches!(written, Some(Written::Amplified));
         let (name, path) = match written {
             Some(Written::Name(name)) => (Some(name.clone()), vec![name]),
@@ -79,11 +86,14 @@ impl<'t> Gathered<'t> {
         }
         // The write of the target that the source writes just took: the script writes and the
         // paths hold it already.
-        if self
+        if let Some((_, last_receiver)) = self
             .writes
-            .last()
-            .is_some_and(|last| last.0 == name && last.1 == span)
+            .last_mut()
+            .filter(|((last_name, last_span), _)| *last_name == name && *last_span == span)
         {
+            if receiver.is_none() {
+                *last_receiver = None;
+            }
             // The source write of a target with no static path holds no path of its own, so an
             // unknown name still gives the empty path that blocks every proof (AD-460).
             if name.is_none() && !amplifier {
@@ -91,11 +101,32 @@ impl<'t> Gathered<'t> {
             }
             return;
         }
-        self.writes.push((name.clone(), span.clone()));
-        self.checked.push((name, span));
+        let write = (name, span);
+        let receiver = receiver.filter(|_| write.0.is_some());
+        self.writes.push((write.clone(), receiver));
+        self.checked.push(write);
         if !(amplifier && path.is_empty()) {
             self.paths.push(path);
         }
+    }
+
+    /// A destructuring can give multiple writes the same span. Keep each possible write.
+    fn fresh_writes(&self) -> Vec<(Write, FreshReceiver)> {
+        if self.writes.iter().all(|(_, receiver)| receiver.is_none()) {
+            return Vec::new();
+        }
+        let others: HashSet<_> = self
+            .writes
+            .iter()
+            .filter_map(|(write, receiver)| receiver.is_none().then_some(write))
+            .collect();
+        unique(
+            self.writes
+                .iter()
+                .filter(|(write, _)| !others.contains(write))
+                .filter_map(|(write, receiver)| Some((write.clone(), (*receiver)?)))
+                .collect(),
+        )
     }
 
     /// `objects[span] = object`: a later object of the same span replaces the earlier one.
@@ -144,7 +175,7 @@ impl<'x, 'a, 't> Producer<'x, 'a, 't> {
     /// The paths that an assignment target writes.
     fn write_paths(&self, node: Node<'t>, target: Node<'t>, found: &mut Gathered<'t>) {
         let tree: &Tree<'_, '_> = self.tree;
-        found.writes.push(self.write_of(node, target));
+        found.writes.push((self.write_of(node, target), None));
         let first = found.paths.len();
         let route = tree.static_path(target);
         self.route_paths(target, &route, found);
@@ -209,16 +240,19 @@ impl<'x, 'a, 't> Producer<'x, 'a, 't> {
         }
         let mut targets = self.targets.iter().peekable();
         for node in tree.nodes.iter().copied() {
-            found.writes.extend(tree.declaration_write(node));
-            found.check(self.node_write(node), tree.span(node), form_of(node));
+            if let Some(write) = tree.declaration_write(node) {
+                found.writes.push((write, None));
+            }
+            found.check(self.node_write(node), tree.span(node), form_of(node), None);
             found.check(
                 self.prototype_escape(node, values.get(&node.id()).copied().unwrap_or(node))
                     .then_some(Written::Unknown),
                 tree.span(node),
                 "a prototype of the global object that is passed on",
+                None,
             );
             if let Some((written, form)) = self.dom_form(node) {
-                found.check(Some(written), tree.span(node), form);
+                found.check(Some(written), tree.span(node), form, None);
             }
             while let Some((_, target)) = targets.next_if(|(owner, _)| owner.id() == node.id()) {
                 self.declared_target(node, *target, &mut found);
@@ -226,31 +260,37 @@ impl<'x, 'a, 't> Producer<'x, 'a, 't> {
                     self.global_write(*target),
                     tree.span(node),
                     "a write through a key that is no literal",
+                    self.fresh_receiver(*target),
                 );
                 found.check(
                     self.method_key_write(*target),
                     tree.span(node),
                     "a write through this with a key that is no literal",
+                    None,
                 );
                 found.check(
                     self.location_target(node, *target),
                     tree.span(node),
                     "a navigation to a text that is no literal",
+                    None,
                 );
                 found.check(
                     self.prototype_write(*target),
                     tree.span(node),
                     "a write that changes a prototype of the global object",
+                    None,
                 );
                 found.check(
                     self.address_target(node, *target),
                     tree.span(node),
                     "a write of an address that is no literal",
+                    None,
                 );
                 found.check(
                     self.changed_global(*target),
                     tree.span(node),
                     "a write that changes a global through a window value",
+                    None,
                 );
             }
             if let Some((span, object)) = self.published_object(node) {
@@ -264,13 +304,15 @@ impl<'x, 'a, 't> Producer<'x, 'a, 't> {
             .collect();
         let unlabelled_empty =
             found.paths.iter().filter(|path| path.is_empty()).count() > found.labelled_empty;
+        let fresh_writes = found.fresh_writes();
         let plain_member_paths = unique(found.plain_members)
             .into_iter()
             .filter(|path| !found.other_members.contains(path))
             .collect();
         Declarations {
             members,
-            writes: unique(found.writes),
+            writes: unique(found.writes.into_iter().map(|(write, _)| write).collect()),
+            fresh_writes,
             paths: unique(found.paths),
             plain_member_paths,
             top_level_paths: unique(found.top_level),

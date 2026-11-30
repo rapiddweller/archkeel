@@ -7,7 +7,7 @@
 //! The global object inherits members such as `dispatchEvent` from `EventTarget.prototype` and
 //! `toString` from `Object.prototype`. A write through such a prototype changes the global as a
 //! write through the window does. A prototype that escapes and a write through it with a run-time
-//! key write an unknown global, and a new `__proto__` of a value that is not proven local is an
+//! key write an unknown global, and a new `__proto__` of a value is an
 //! amplifier form (AD-540). Only a
 //! class that the file declares and never writes again has a prototype that is no platform
 //! prototype. A named write through a prototype blocks the global of that name already (AD-460).
@@ -15,7 +15,6 @@
 use tree_sitter::Node;
 
 use crate::kinds::{F, K};
-use crate::script_names::bound_scope;
 use crate::script_syntax::Producer;
 use crate::script_tree::Tree;
 use crate::script_window::{cooked, Written};
@@ -33,7 +32,7 @@ impl<'x, 'a, 't> Producer<'x, 'a, 't> {
     }
 
     /// A write target that changes a prototype of the global object. `p[k] = v` with a run-time
-    /// key on such a prototype is direct. `x.__proto__ = v` on a value that is not proven local is
+    /// key on such a prototype is direct. `x.__proto__ = v`
     /// an amplifier, as each write through such a value is (AD-766): the value is the window only
     /// with a host entry.
     pub(crate) fn prototype_write(&self, target: Node<'t>) -> Option<Written> {
@@ -52,9 +51,8 @@ impl<'x, 'a, 't> Producer<'x, 'a, 't> {
         if keyed {
             return Some(Written::Unknown);
         }
-        let object = Tree::field(tree, target, F::Object).map(|o| Cx::unwrapped(&tree.cx, o));
         let proto = self.member_key(target).as_deref() == Some(PROTO);
-        (proto && !object.is_some_and(|o| self.proven_local(o))).then_some(Written::Amplified)
+        proto.then_some(Written::Amplified)
     }
 
     /// The value may be a prototype of the global object: `X.prototype` of a name that is no
@@ -107,33 +105,6 @@ impl<'x, 'a, 't> Producer<'x, 'a, 't> {
         let expression = self
             .sole_value(object)
             .is_some_and(|value| matches!(tree.k(value), K::Class | K::ClassExpression));
-        expression || self.class_declaration(object)
-    }
-
-    /// A name that one class declaration of its scope binds, and that nothing writes again.
-    fn class_declaration(&self, name: Node<'t>) -> bool {
-        let tree = self.tree;
-        let text = Tree::text(tree, name);
-        let Some(scope) = bound_scope(tree, name, &text) else {
-            return false;
-        };
-        if tree.binding_count(scope, &text) != 1
-            || self.index.written.contains(&(scope.id(), text.clone()))
-        {
-            return false;
-        }
-        crate::tree::nodes::named_children(scope)
-            .into_iter()
-            .filter_map(|statement| match Node::kind(&statement) {
-                "export_statement" => Tree::field(tree, statement, F::Declaration),
-                _ => Some(statement),
-            })
-            .any(|declaration| {
-                matches!(
-                    tree.k(declaration),
-                    K::ClassDeclaration | K::AbstractClassDeclaration
-                ) && Tree::field(tree, declaration, F::Name)
-                    .is_some_and(|class| Tree::text(tree, class) == text)
-            })
+        expression || self.index.class_declaration(tree, object).is_some()
     }
 }

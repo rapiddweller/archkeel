@@ -142,12 +142,6 @@ EXACT = {
     + "export const f = (e: any) => { e.innerHTML = '<p class=\"k\">x</p>'; };",
     "typeof-timer": MODULE + 'export const t = typeof setTimeout === "function";',
     "window-member-read": MODULE + "export const w = () => document.defaultView!.innerWidth;",
-    "module-top-this-write": MODULE + "(this as any).open = 1;",
-    "class-constructor-this": "class C { constructor() { (this as any).open = 1; } }",
-    "class-static-this": "class D { static { (this as any).open = 1; } }",
-    "class-field-this": "class E { f = () => { (this as any).open = 1; }; }",
-    "local-parent": MODULE + "const parent = { open: 1 }; parent.open = 2;",
-    "local-object": MODULE + "const o: any = {}; o.open = 1;",
     "timer-callback": MODULE + "setTimeout(() => {});",
     "timer-named": MODULE + "function tick() {}\nsetTimeout(tick, 100);",
     "interval-named": MODULE + "const poll = () => {};\nsetInterval(poll, 1000);",
@@ -159,6 +153,14 @@ EXACT = {
     "instanceof-function": MODULE + "export const f = (x: unknown) => x instanceof Function;",
     "function-prototype": MODULE + "export const call = Function.prototype.call;",
     "empty-html": MODULE + "export const clear = (e: any) => { e.innerHTML = ''; };",
+}
+LOCAL_WINDOWS = {
+    "module-top-this-write": MODULE + "(this as any).open = 1;",
+    "class-constructor-this": "class C { constructor() { (this as any).open = 1; } }",
+    "class-static-this": "class D { static { (this as any).open = 1; } }",
+    "class-field-this": "class E { f = () => { (this as any).open = 1; }; }",
+    "local-parent": MODULE + "const parent = { open: 1 }; parent.open = 2;",
+    "local-object": MODULE + "const o: any = {}; o.open = 1;",
 }
 USES = {"window-call": "window.open();\n", "bare-call": "open();\n"}
 
@@ -197,6 +199,13 @@ def test_a_form_that_writes_no_global_keeps_the_platform_global(
 ) -> None:
     code, document = _verdict(_project(tmp_path, EXACT[name], USES["window-call"]), release_core)
     assert (code, document["status"]) == (0, "PASS"), (name, document.get("frame"))
+
+
+@pytest.mark.parametrize("name", sorted(LOCAL_WINDOWS))
+def test_a_local_receiver_keeps_its_window(tmp_path: Path, release_core: Path, name: str) -> None:
+    root = _project(tmp_path, LOCAL_WINDOWS[name], USES["window-call"])
+    code, document = _verdict(root, release_core)
+    assert (code, _requires(document)) == (2, "UNKNOWN"), (name, document.get("frame"))
 
 
 PLANTS = [(name, MODULE + text) for name, text in WRITES.items()] + list(SCRIPT_WRITES.items())

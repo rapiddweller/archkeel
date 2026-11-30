@@ -44,7 +44,7 @@
     // the diagram out again and keep the selection.
     if (nextView === S.view) { relayout(); return; }
     navigate();
-    S.view = nextView;
+    setAtlasView(nextView);
     if (nextView === "target") { S.cell = null; S.module = null; }
     const level = atlasLevel();
     if (S.selection && !level.component_ids.includes(S.selection.id)

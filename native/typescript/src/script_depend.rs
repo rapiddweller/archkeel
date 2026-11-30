@@ -181,7 +181,16 @@ impl<'a, 'p> Run<'a, 'p> {
         let evidence = self.sink.cite(rel, &probe.span);
         let first = path.first().map_or("", String::as_str);
         let origin = source_origin(first, publishers, &self.source_writes);
-        if let (true, Some((target_rel, publication))) = (origin, publishers.first()) {
+        let written = !origin
+            && !probe.scope_ambiguous
+            && patched.is_none()
+            && self.written_dependency(first, publishers);
+        if let (true, Some((target_rel, publication))) = (origin || written, publishers.first()) {
+            if written {
+                let reason = format!("Script global {first}{UNPUBLISHED}");
+                self.sink
+                    .gap(&reason, std::slice::from_ref(&evidence), &module);
+            }
             let target = self.module(target_rel);
             let proof = self.publication_evidence(target_rel, publication);
             self.add_fact_ids(&module, probe, vec![proof]);
@@ -192,7 +201,7 @@ impl<'a, 'p> Run<'a, 'p> {
                 runtime_file: None,
                 declaration_file: None,
             });
-            if let (Some(member), false) = (path.get(1), known) {
+            if let (Some(member), false) = (path.get(1), known || written) {
                 let reason =
                     format!("Script global member {first}.{member} is not statically published");
                 self.sink.gap(&reason, &[evidence], &module);

@@ -7,11 +7,12 @@ Module `a` calls `window.open()`. Module `b` writes a member with a run-time key
 members by reflection, into an event target, the `this` of a method that a listener receives, or
 such a value passed on, returned or stored. In a browser each plant replaces `open` (the audit of
 #1524 ran them in node with browser objects). So `REQUIRES` is FAIL or UNKNOWN, never PASS. A
-write into a value that the file makes keeps its PASS.
+local receiver does not close a runtime window. A written global dependency can still fail.
 """
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import pytest
@@ -22,6 +23,8 @@ from test_collector_false_pass_sources import BASE
 from archkeel.cli import core_only
 
 KEY = "const k = ['op','en'].join('');\n"
+READ = "Lib.run();\n"
+PUBLISH = "function run() { return 1; }\nwindow.Lib = { run };\n"
 PLANTS = {
     # The plants of the audit (#1524), as in draft #1550.
     "event-target": "addEventListener('load', ev => { ev.target[k] = () => {}; });",
@@ -54,10 +57,9 @@ PLANTS = {
 }
 
 
-def _validate(tmp_path: Path, release_core: Path, b: str) -> dict:
+def _validate(tmp_path: Path, release_core: Path, files: dict[str, str]) -> dict:
     root = tmp_path / "repo"
-    files = {**BASE, "src/a/a.ts": "window.open();\n", "src/b/b.ts": "export {};\n" + KEY + b}
-    for name, text in files.items():
+    for name, text in {**BASE, **files}.items():
         path = root / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text)
@@ -67,18 +69,114 @@ def _validate(tmp_path: Path, release_core: Path, b: str) -> dict:
         return run("validate", "--root", str(root))[1]
 
 
+def _window_write(tmp_path: Path, release_core: Path, b: str) -> dict:
+    return _validate(
+        tmp_path,
+        release_core,
+        {"src/a/a.ts": "window.open();\n", "src/b/b.ts": "export {};\n" + KEY + b},
+    )
+
+
 @pytest.mark.parametrize("name", PLANTS)
 def test_a_write_through_a_window_value_cannot_pass(
     tmp_path: Path, release_core: Path, name: str
 ) -> None:
-    document = _validate(tmp_path, release_core, PLANTS[name])
+    document = _window_write(tmp_path, release_core, PLANTS[name])
     assert "refusal" not in document, document
     assert runtime_status(document["frame"], "REQUIRES") in {"FAIL", "UNKNOWN"}, name
 
 
-def test_a_write_into_a_value_that_the_file_makes_keeps_its_pass(
+def test_a_computed_write_into_a_local_value_keeps_its_window(
     tmp_path: Path, release_core: Path
 ) -> None:
     b = "const cache: any = {};\naddEventListener('load', () => { cache[k] = 1; });"
-    document = _validate(tmp_path, release_core, b)
-    assert document["frame"]["rules"]["REQUIRES"][1] == "PASS", document
+    document = _window_write(tmp_path, release_core, b)
+    assert runtime_status(document["frame"], "REQUIRES") == "UNKNOWN", document
+
+
+@pytest.mark.parametrize(
+    ("write", "verdict"),
+    [
+        pytest.param("const cache = {}; cache.Lib = 1;", "FAIL", id="object"),
+        pytest.param("const cache = []; cache['Lib'] = 1;", "FAIL", id="array"),
+        pytest.param("const cache = new Map(); cache.Lib = 1;", "FAIL", id="map"),
+        pytest.param(
+            "class Cache {} const cache = new Cache(); cache.Lib = 1;", "FAIL", id="class"
+        ),
+        pytest.param("const cache = window; cache.Lib = 1;", "UNKNOWN", id="window-alias"),
+        pytest.param("export function f(cache) { cache.Lib = 1; }", "UNKNOWN", id="parameter"),
+        pytest.param(
+            "let cache = {}; cache = globalThis; cache.Lib = 1;", "UNKNOWN", id="reassigned"
+        ),
+        pytest.param(
+            "const name = ['L', 'ib'].join(''); window[name] = 1;", "UNKNOWN", id="computed"
+        ),
+        pytest.param("Object.assign(window, { Lib: 1 });", "UNKNOWN", id="reflective"),
+        pytest.param(
+            "class Cache { constructor() { return window; } } "
+            "const cache = new Cache(); cache.Lib = 1;",
+            "UNKNOWN",
+            id="constructor-returns-window",
+        ),
+        pytest.param(
+            "globalThis.Map = class { constructor() { return window; } }; "
+            "const cache = new Map(); cache.Lib = 1;",
+            "UNKNOWN",
+            id="platform-constructor-replaced",
+        ),
+    ],
+)
+def test_only_a_possible_global_write_blocks_the_written_violation(
+    tmp_path: Path, release_core: Path, write: str, verdict: str
+) -> None:
+    local_write = "const local = {}; local.Lib = 0;\n" if verdict == "UNKNOWN" else ""
+    document = _validate(
+        tmp_path,
+        release_core,
+        {
+            "src/a/a.js": READ,
+            "src/a/local.ts": "export {};\n" + local_write + write,
+            "src/b/b.js": PUBLISH,
+        },
+    )
+    frame = document["frame"]
+    assert runtime_status(frame, "REQUIRES") == verdict, document
+    if verdict == "FAIL":
+        assert any(
+            gap["reason"] == "Script global Lib has no unique unconditional publication"
+            for gap in frame["collection_gaps"]
+        ), document
+
+
+def test_a_written_dependency_does_not_close_the_window(tmp_path: Path, release_core: Path) -> None:
+    contract = json.loads(BASE["architecture-contract.json"])
+    contract["components"][0]["requires"] = [
+        {"component": "b", "rationale": "The client calls the published library."}
+    ]
+    document = _validate(
+        tmp_path,
+        release_core,
+        {
+            "architecture-contract.json": json.dumps(contract),
+            "src/a/a.js": READ,
+            "src/a/local.ts": "export {};\nconst cache = {}; cache.Lib = 1;",
+            "src/b/b.js": PUBLISH,
+        },
+    )
+    assert runtime_status(document["frame"], "REQUIRES") == "UNKNOWN", document
+
+
+def test_two_written_global_publications_leave_the_dependency_unknown(
+    tmp_path: Path, release_core: Path
+) -> None:
+    document = _validate(
+        tmp_path,
+        release_core,
+        {
+            "src/a/a.js": READ,
+            "src/a/local.ts": "export {};\nconst cache = {}; cache.Lib = 1;",
+            "src/a/publish.js": "function other() { return 2; }\nwindow.Lib = { run: other };\n",
+            "src/b/b.js": PUBLISH,
+        },
+    )
+    assert runtime_status(document["frame"], "REQUIRES") == "UNKNOWN", document

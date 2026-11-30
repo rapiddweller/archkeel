@@ -66,6 +66,7 @@ pub(crate) fn read<'t>(
     let mut script = Script {
         writes,
         source_writes: declared.writes,
+        fresh_writes: declared.fresh_writes,
         write_paths: declared.paths,
         plain_member_paths: declared.plain_member_paths,
         top_level_write_paths: declared.top_level_paths,

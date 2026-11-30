@@ -7,7 +7,7 @@
 // `this` of a method that a listener receives, or such a value passed on, returned or stored.
 // The key is built at run time (`'op' + 'en'`). In a browser each plant replaces `open` (the
 // audit of #1524 ran them in node with browser objects). So each one keeps `open` in A from a
-// proof. `LOCAL` holds writes into values that the file makes: they keep their proof.
+// proof. `LOCAL` checks that a local value also leaves the runtime window open.
 
 use archkeel_snapshot::test_tree::Tree;
 
@@ -112,8 +112,8 @@ fn a_write_with_a_run_time_key_through_a_window_value_keeps_the_global_from_a_pr
     assert!(open.is_empty(), "no gap for: {open:?}");
 }
 
-/// Writes into values that the file makes, with a host entry: they keep the proof.
-const LOCAL: [(&str, &str); 7] = [
+/// Writes into values that the file makes, with a host entry, keep the window.
+const LOCAL: [(&str, &str); 6] = [
     (
         "module-literal",
         "const cache: any = {};\naddEventListener('load', () => { cache[k] = 1; });",
@@ -135,11 +135,6 @@ const LOCAL: [(&str, &str); 7] = [
         "const o: any = {};\naddEventListener('load', () => o.__defineGetter__(k, () => 1));",
     ),
     (
-        "compiled-enum",
-        "var E: any;\n(function (E: any) { E[E['A'] = 0] = 'A'; })(E || (E = {}));\n\
-         addEventListener('load', () => 1);",
-    ),
-    (
         "constructor-this",
         "class C { constructor() { (this as any)[k] = 1; } }\n\
          addEventListener('load', () => new C());",
@@ -147,13 +142,21 @@ const LOCAL: [(&str, &str); 7] = [
 ];
 
 #[test]
-fn a_write_into_a_value_that_the_file_makes_keeps_the_proof() {
-    let gapped: Vec<&str> = LOCAL
+fn a_write_into_a_value_that_the_file_makes_keeps_the_window() {
+    let closed: Vec<&str> = LOCAL
         .iter()
-        .filter(|(_, b)| gap(b))
+        .filter(|(_, b)| !gap(b))
         .map(|(name, _)| *name)
         .collect();
-    assert!(gapped.is_empty(), "a gap for: {gapped:?}");
+    assert!(closed.is_empty(), "no gap for: {closed:?}");
+}
+
+#[test]
+fn a_compiled_enum_keeps_its_separate_numeric_key_proof() {
+    assert!(!gap(
+        "var E: any;\n(function (E: any) { E[E['A'] = 0] = 'A'; })(E || (E = {}));\n\
+         addEventListener('load', () => 1);"
+    ));
 }
 
 /// A named write through a window value names its global. (Without a host entry a write through

@@ -26,6 +26,35 @@ pub(crate) struct DeclIndex<'t> {
 }
 
 impl<'t> DeclIndex<'t> {
+    /// The class declaration of a name bound once and never reassigned.
+    pub(crate) fn class_declaration(
+        &self,
+        tree: &Tree<'_, 't>,
+        name: Node<'t>,
+    ) -> Option<Node<'t>> {
+        let text = tree.text(name);
+        let scope = bound_scope(tree, name, &text)?;
+        if tree.binding_count(scope, &text) != 1
+            || self.written.contains(&(scope.id(), text.clone()))
+        {
+            return None;
+        }
+        crate::tree::nodes::named_children(scope)
+            .into_iter()
+            .filter_map(|statement| match tree.k(statement) {
+                K::ExportStatement => tree.field(statement, F::Declaration),
+                _ => Some(statement),
+            })
+            .find(|declaration| {
+                matches!(
+                    tree.k(*declaration),
+                    K::ClassDeclaration | K::AbstractClassDeclaration
+                ) && tree
+                    .field(*declaration, F::Name)
+                    .is_some_and(|class| tree.text(class) == text)
+            })
+    }
+
     pub(crate) fn new(tree: &Tree<'_, 't>, targets: &[(Node<'t>, Node<'t>)]) -> Self {
         let mut found = Self {
             declared: HashMap::new(),

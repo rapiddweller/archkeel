@@ -1,8 +1,5 @@
   // The one door of a user action: dispatch(action) and its transitions (AD-734).
   // A part of the Explorer: tools/browser_runtime.py joins the parts of flow/ into one script.
-  // The presentation choices of report-canvas.js. dispatch stores them in S; their effects stay there.
-  const PRESENTATION = ["perspective", "pinnedTag", "drawer", "overlay", "pop"];
-
   // E3: up one level is derived from S.path; the level that you leave is selected in its parent.
   function atlasUp() {
     if (!S.path.length) return;
@@ -24,10 +21,12 @@
     S.module = null; S.cell = null; S.content = null; positions = Object.create(null); render(); fit();
   }
 
-  function selectAtlasSheet(level, changes) {
-    Object.assign(S, changes);
+  function selectAtlasSheet(level, { cell, module, selection }) {
+    S.cell = cell; S.module = module; S.selection = selection;
     setTargetDetails(true); syncRoute(); atlasSheet(level);
   }
+
+  function setAtlasView(nextView) { S.view = nextView; }
 
   // AD-734: the one door of a user action. Each case is one transition of S and draws its result.
   function dispatch(action) {
@@ -62,11 +61,18 @@
         break;
       }
       case "restoreRoute": S.pinnedTag = null; routeReady = false; readRoute(); render(); fit(); routeReady = true; syncRoute(true); break;
-      case "present":
-        for (const key of PRESENTATION) if (Object.hasOwn(action, key)) S[key] = action[key];
+      case "present": {
+        const has = (key) => Object.hasOwn(action, key);
+        const perspective = has("perspective"), drawer = has("drawer");
+        if (perspective) S.perspective = action.perspective;
+        if (has("pinnedTag")) S.pinnedTag = action.pinnedTag;
+        if (drawer) S.drawer = action.drawer;
+        if (has("overlay")) S.overlay = action.overlay;
+        if (has("pop")) S.pop = action.pop;
         // The perspective and the drawer are in the URL; an overlay, a popover and a pinned tag are not.
-        if (Object.hasOwn(action, "perspective") || Object.hasOwn(action, "drawer")) syncRoute();
+        if (perspective || drawer) syncRoute();
         break;
+      }
       default: throw new Error(`Unknown Explorer action: ${action.type}`);
     }
   }

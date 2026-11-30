@@ -53,6 +53,8 @@ pub(crate) struct Run<'a, 'p> {
     pub outside: crate::script_outside::Outside,
     pub writes: WriteIndex<'a>,
     pub source_writes: WriteIndex<'a>,
+    /// A fresh receiver cannot replace the publication that a written read names.
+    pub violation_writes: Option<WriteIndex<'a>>,
     /// The source writes without repeats, to ask whether one is among them.
     pub source_set: HashSet<Write<'a>>,
     pub source_blockers: std::collections::BTreeSet<String>,
@@ -60,6 +62,18 @@ pub(crate) struct Run<'a, 'p> {
 }
 
 impl<'a, 'p> Run<'a, 'p> {
+    /// This proof keeps the named dependency while the runtime gap stays open.
+    pub(crate) fn written_dependency(&self, name: &str, publishers: &[Publisher<'a>]) -> bool {
+        !self.partial
+            && !self.project.paths.blocks_all()
+            && self.outside.incomplete.is_none()
+            && self.outside.withholds(name).is_none()
+            && matches!(publishers, [(_, publication)] if publication.written_global)
+            && self.violation_writes.as_ref().is_some_and(|writes| {
+                crate::script_project::source_origin(name, publishers, writes)
+            })
+    }
+
     /// The publications of a name, in file order.
     pub(crate) fn publishers(&self, name: Option<&String>) -> &'p [Publisher<'a>] {
         let found = name.and_then(|name| self.project.publications.get(name.as_str()));

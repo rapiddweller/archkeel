@@ -26,6 +26,7 @@ fn published(line: i64, stable: bool, source_origin: bool) -> ScriptGlobal {
         stable,
         source_members: Vec::new(),
         source_origin,
+        written_global: false,
         availability: Vec::new(),
     }
 }

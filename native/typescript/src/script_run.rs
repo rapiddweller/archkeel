@@ -40,11 +40,15 @@ impl Collection<'_> {
             .iter()
             .any(|(_, file)| file.script.dependency_scope);
         let all: Vec<Write> = Run::global_writes(&project);
-        let mut seen = HashSet::new();
-        let unique = kept_source_writes(&project)
-            .into_iter()
-            .filter(|write| seen.insert(*write));
-        let source_writes = WriteIndex::new(unique);
+        let writes = WriteIndex::new(all.iter().copied());
+        let seen: HashSet<_> = kept_source_writes(&project).into_iter().collect();
+        let source_writes = WriteIndex::new(seen.iter().copied());
+        let map_written = !writes.unwritten("Map")
+            || !source_writes.unwritten("Map")
+            || !outside.generated.is_empty()
+            || outside.incomplete.is_some()
+            || outside.withholds("Map").is_some();
+        let violation_writes = project.violation_writes(&seen, map_written);
         let source_blockers = if project.paths.blocks_all() {
             project
                 .files
@@ -70,8 +74,9 @@ impl Collection<'_> {
             standard: standard_globals(&options),
             vendors,
             outside,
-            writes: WriteIndex::new(all.iter().copied()),
+            writes,
             source_writes,
+            violation_writes,
             source_set: seen,
             source_blockers,
             sink: Default::default(),
