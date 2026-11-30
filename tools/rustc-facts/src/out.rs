@@ -27,6 +27,11 @@
 //!   compiler resolved to `callee`. `to` and `callee_file` are `null` when the callee is not workspace code. `touch` lists the
 //!   files that the type arguments of the call can run, and `open` names the first type that made an argument not fully known (`null` when none did).
 //!   `line` and `col` are plain numbers: the place of `m(..)` (AD-1185).
+//! - `fmt_arg`, `fmt_field`, `fmt_origin`: formatter argument, derived field, and Debug body evidence
+//!   (AD-1970). `unit` is the original Cargo unit even after test merge. `owner`, `file`, `line`,
+//!   `col` and `slot` identify the site. A Debug module names its contributor with `fmt_unit`.
+//!   A null `stop` proves the formatter of `ty`; `hop` names the first type that stopped proof.
+//!   `receivers` lists the types of the selected formatters.
 //! - `impl`: `trait`, `self`, `self_adts`, `assoc` (ADTs and opaque types), `assoc_dyn`, `items`, `m`, `file`, `line`, `run`, `expansion`.
 
 use crate::state::State;
@@ -243,10 +248,19 @@ pub(crate) fn write(u: &Unit, tcx: TyCtxt<'_>, st: &mut State) {
             "{{\"k\":\"binary_module\",\"m\":{m},\"file\":{file}}}"
         ));
     }
+    let unit = st.names.text(&u.stem);
+    let debug = tcx
+        .get_diagnostic_item(rustc_span::sym::Debug)
+        .map(|id| st.names.def(tcx, id));
     for (m, f) in &st.modules {
         let binary_body = st.names.binary_root.is_some() && !u.test;
+        let formatting = if debug.is_some_and(|id| f.dyns.contains(&id) || f.dyn_in.contains(&id)) {
+            format!(",\"fmt_unit\":{unit}")
+        } else {
+            String::new()
+        };
         lines.push(format!(
-            "{{\"k\":\"mod\",\"m\":{m},\"file\":{},\"mentions\":{},\"dyn\":{},\"opaque\":{},\"dyn_in\":{},\"erased\":{},\"binary_body\":{binary_body}}}",
+            "{{\"k\":\"mod\",\"m\":{m},\"file\":{},\"mentions\":{},\"dyn\":{},\"opaque\":{},\"dyn_in\":{},\"erased\":{},\"binary_body\":{binary_body}{formatting}}}",
             f.file, json::ids(&f.mentions), json::ids(&f.dyns), json::ids(&f.opaques), json::ids(&f.dyn_in), f.erased
         ));
     }
@@ -299,6 +313,7 @@ pub(crate) fn write(u: &Unit, tcx: TyCtxt<'_>, st: &mut State) {
         json::ids(&st.cast_lost.adts),
         json::ids(&st.cast_lost.dyns)
     ));
+    lines.extend(st.formatting.iter().map(|witness| witness.line(unit)));
     let strings = json::texts(st.names.list());
     let head = [
         build_line(u, &source_files(tcx, &u.root)),

@@ -161,7 +161,7 @@ pub struct DispatchHold {
     pub cause: DispatchCause,
     /// The verified configuration that keeps the pair.
     pub configuration: String,
-    /// The unbound module and path when the facts are incomplete.
+    /// The unbound module or the first open Debug hop, when the compiler names one.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub detail: Option<String>,
     /// The written caller site, or its module file when no call is known.

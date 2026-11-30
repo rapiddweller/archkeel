@@ -113,6 +113,7 @@ pub(crate) struct Hidden {
 }
 
 pub(crate) struct State {
+    pub(crate) formatting: Vec<crate::formatting::Witness>,
     pub(crate) coroutines: BTreeMap<u32, Hidden>,
     pub(crate) names: Names,
     pub(crate) modules: BTreeMap<u32, Module>,
@@ -153,6 +154,7 @@ pub(crate) struct State {
 
 static STATE: LazyLock<Mutex<State>> = LazyLock::new(|| {
     Mutex::new(State {
+        formatting: Vec::new(),
         coroutines: BTreeMap::new(),
         names: Names::new(),
         modules: BTreeMap::new(),

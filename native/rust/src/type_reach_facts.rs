@@ -4,6 +4,7 @@
 
 //! The facts of one configuration, with the ids of each file resolved to text (AD-1047).
 
+use crate::type_reach_format::Formatting;
 use archkeel_facts::data::DispatchSite;
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
@@ -86,6 +87,7 @@ pub(crate) struct BinaryFiles {
 /// The facts of one configuration, with the ids of each file resolved to text and all units unioned.
 pub struct Facts {
     pub(crate) configuration: Option<String>,
+    pub(crate) formatting: Formatting,
     pub(crate) mods: BTreeMap<String, Held>,
     pub(crate) binary_files: BTreeMap<String, BinaryFiles>,
     pub(crate) binary_bodies: Names,
@@ -142,6 +144,7 @@ impl Facts {
     pub fn empty() -> Facts {
         Facts {
             configuration: None,
+            formatting: Formatting::default(),
             mods: blank(),
             binary_files: blank(),
             binary_bodies: blank(),
@@ -279,17 +282,24 @@ impl Facts {
         let kind = v.get("k")?.as_str()?;
         let (one, many) = (|k: &str| one(v, k, names), |k: &str| many(v, k, names));
         match kind {
+            "fmt_arg" | "fmt_field" | "fmt_origin" => {
+                self.formatting.record(kind, v, one, many("receivers"))?;
+            }
             "mod" => {
                 let module = one("m")?;
                 Facts::observe_binary(self, &module, None, test_unit);
                 if !test_unit && v.get("binary_body").and_then(Value::as_bool) == Some(true) {
                     self.binary_bodies.insert(module.clone());
                 }
+                let dyns = many("dyn");
+                let dyn_in = many("dyn_in");
+                if !dyns.is_empty() || !dyn_in.is_empty() {
+                    self.formatting
+                        .root(&module, one("fmt_unit"), dyns.iter().chain(&dyn_in));
+                }
                 let entry = self.mods.entry(module.clone()).or_insert_with(Held::new);
                 entry.adts.extend(many("mentions"));
-                entry
-                    .dyns
-                    .extend(many("dyn").into_iter().chain(many("dyn_in")));
+                entry.dyns.extend(dyns.into_iter().chain(dyn_in));
                 entry.opaques.extend(many("opaque"));
                 self.erased.0.extend(erased_flag(v).then_some(module));
             }

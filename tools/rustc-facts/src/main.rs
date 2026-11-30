@@ -19,6 +19,7 @@ extern crate rustc_span;
 
 mod body;
 mod bounds;
+mod formatting;
 mod holders;
 mod items;
 mod json;

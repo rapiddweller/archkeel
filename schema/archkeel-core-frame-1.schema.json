@@ -2563,7 +2563,7 @@
             "string",
             "null"
           ],
-          "description": "The unbound module and path when the facts are incomplete."
+          "description": "The unbound module or the first open Debug hop, when the compiler names one."
         },
         "caller": {
           "anyOf": [

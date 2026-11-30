@@ -23,7 +23,11 @@ struct Walk<'a, 'tcx> {
     module: u32,
     me: u32,
     root: DefId,
+    body_def: DefId,
     generic: bool,
+    debug: Option<u32>,
+    debug_use: Option<(rustc_span::Span, ty::Ty<'tcx>)>,
+    site: rustc_span::Span,
     /// What this body mentions: the hidden types of its future when it is a coroutine.
     hidden: Hidden,
     /// Each call of the body with its span: a resolved method call counts the calls of its receiver (AD-1185).
@@ -68,11 +72,20 @@ impl<'a, 'tcx> Walk<'a, 'tcx> {
 
     fn mention(&mut self, ty: ty::Ty<'tcx>) {
         let f = self.found(ty);
-        self.add(f, false);
+        self.add(f, ty, false);
     }
 
     /// Fold a finding into the module. `dyn_in` marks the dyn traits of a call as inputs or outputs.
-    fn add(&mut self, f: Found, dyn_in: bool) {
+    fn add(&mut self, f: Found, ty: ty::Ty<'tcx>, dyn_in: bool) {
+        if self.debug.is_some_and(|id| f.dyns.contains(&id)) {
+            let site = self.site.source_callsite();
+            if self
+                .debug_use
+                .is_none_or(|(first, _)| site.lo() < first.lo())
+            {
+                self.debug_use = Some((site, ty));
+            }
+        }
         for d in &f.opaques {
             self.st.opaque_defs.insert(*d);
         }
@@ -114,6 +127,7 @@ impl<'a, 'tcx> Walk<'a, 'tcx> {
                 dyns: out.dyns,
                 ..Found::new()
             },
+            sig.output(),
             true,
         );
         self.callee(def, args);
@@ -272,27 +286,37 @@ impl<'a, 'tcx> Walk<'a, 'tcx> {
                 c.opaques.insert(self.st.names.def(self.tcx, *d));
             }
         }
-        self.add(src, false);
-        self.add(tgt, false);
+        self.add(src, from, false);
+        self.add(tgt, to, false);
     }
 }
 
 impl<'a, 'tcx> Visitor<'tcx> for Walk<'a, 'tcx> {
     fn visit_local_decl(&mut self, _l: Local, d: &LocalDecl<'tcx>) {
+        self.site = d.source_info.span;
         self.mention(d.ty);
     }
 
     fn visit_const_operand(&mut self, c: &ConstOperand<'tcx>, _l: Location) {
+        self.site = c.span;
         self.mention(c.const_.ty());
         self.fn_value(c.const_.ty());
     }
 
     fn visit_terminator(&mut self, t: &Terminator<'tcx>, l: Location) {
+        self.site = t.source_info.span;
         match &t.kind {
             TerminatorKind::Call { func, fn_span, .. } => {
                 let fty = func.ty(&self.body.local_decls, self.tcx);
                 self.call(fty);
                 let at = (self.root, self.module);
+                crate::formatting::argument(
+                    self.st,
+                    self.tcx,
+                    (self.body_def, self.module),
+                    fty,
+                    (self.site, l),
+                );
                 crate::selected::eq_site(self.st, self.tcx, at, fty, t.source_info.span);
                 let spans = (t.source_info.span, *fn_span);
                 crate::resolved::method_site(self.st, self.tcx, at, fty, spans, &self.calls);
@@ -309,9 +333,17 @@ impl<'a, 'tcx> Visitor<'tcx> for Walk<'a, 'tcx> {
     }
 
     fn visit_rvalue(&mut self, r: &Rvalue<'tcx>, l: Location) {
+        self.site = self.body.source_info(l).span;
         if let Rvalue::Cast(kind, op, to) = r {
             let from = op.ty(&self.body.local_decls, self.tcx);
             if matches!(kind, CastKind::PointerCoercion(PointerCoercion::Unsize, _)) {
+                crate::formatting::field(
+                    self.st,
+                    self.tcx,
+                    (self.body_def, self.module),
+                    (from, *to),
+                    (self.site, l),
+                );
                 self.unsize(from, *to);
             } else {
                 self.mention(from);
@@ -339,6 +371,9 @@ pub(crate) fn visit<'tcx>(st: &mut State, tcx: TyCtxt<'tcx>, d: LocalDefId, body
     // belong to that function. This keeps the file small.
     let root = tcx.typeck_root_def_id(did);
     let me = st.names.def(tcx, root);
+    let debug = tcx
+        .get_diagnostic_item(rustc_span::sym::Debug)
+        .map(|id| st.names.def(tcx, id));
     let generic = type_params(tcx, root) > 0;
     let mut w = Walk {
         tcx,
@@ -347,7 +382,11 @@ pub(crate) fn visit<'tcx>(st: &mut State, tcx: TyCtxt<'tcx>, d: LocalDefId, body
         module,
         me,
         root,
+        body_def: did,
         generic,
+        debug,
+        debug_use: None,
+        site: body.span,
         hidden: Hidden {
             adts: BTreeSet::new(),
             dyns: BTreeSet::new(),
@@ -367,6 +406,7 @@ pub(crate) fn visit<'tcx>(st: &mut State, tcx: TyCtxt<'tcx>, d: LocalDefId, body
     };
     w.visit_body(body);
     for l in body.args_iter() {
+        w.site = body.local_decls[l].source_info.span;
         let ty = body.local_decls[l].ty;
         let f = w.found(ty);
         w.add(
@@ -374,8 +414,12 @@ pub(crate) fn visit<'tcx>(st: &mut State, tcx: TyCtxt<'tcx>, d: LocalDefId, body
                 dyns: f.dyns,
                 ..Found::new()
             },
+            ty,
             true,
         );
+    }
+    if let Some(first) = w.debug_use {
+        crate::formatting::origin(w.st, tcx, (did, module), first);
     }
     let hidden = w.hidden;
     if tcx.is_coroutine(did) {
