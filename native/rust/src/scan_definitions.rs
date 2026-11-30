@@ -180,6 +180,7 @@ pub(super) fn impl_block(walker: &mut Walker<'_>, item: &ItemImpl) {
         .filter_map(|member| match member {
             syn::ImplItem::Fn(f) => Some(Member {
                 name: plain(&f.sig.ident),
+                position: position(walker, f.sig.ident.span()),
                 access: access(&f.vis),
                 receiver: f.sig.receiver().is_some(),
                 kind: kind_of(&f.sig).filter(|_| inert(&f.attrs)),
@@ -189,6 +190,7 @@ pub(super) fn impl_block(walker: &mut Walker<'_>, item: &ItemImpl) {
             }),
             syn::ImplItem::Const(c) => Some(Member {
                 name: plain(&c.ident),
+                position: position(walker, c.ident.span()),
                 access: access(&c.vis),
                 receiver: false,
                 kind: None,
@@ -207,6 +209,11 @@ pub(super) fn impl_block(walker: &mut Walker<'_>, item: &ItemImpl) {
         site: walker.site(item.impl_token.span),
         exact: exact_path(item).is_some() && walker.blocks() == 0 && !walker.selves.gated(),
     });
+}
+
+fn position(walker: &Walker<'_>, span: proc_macro2::Span) -> (i64, i64) {
+    let site = walker.site(span);
+    (site.line, site.column)
 }
 
 /// Keep a struct or an enum at module level that every configuration has (AD-383). A derive and

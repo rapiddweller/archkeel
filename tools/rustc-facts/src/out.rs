@@ -37,6 +37,9 @@
 //! - `impl`: `trait`, `self`, `self_adts`, `assoc` (ADTs and opaque types), `assoc_dyn`, `items`, `m`, `file`, `line`, `run`, `expansion`.
 
 use crate::state::State;
+
+#[path = "written_calls.rs"]
+mod written_calls;
 use crate::{items, json};
 use rustc_middle::ty::TyCtxt;
 use std::collections::BTreeMap;
@@ -346,6 +349,7 @@ pub(crate) fn write(u: &Unit, tcx: TyCtxt<'_>, st: &mut State) {
         json::ids(&st.cast_lost.dyns)
     ));
     lines.extend(st.formatting.iter().map(|witness| witness.line(unit)));
+    written_calls::write(tcx, st, &mut lines);
     let strings = json::texts(st.names.list());
     let head = [
         build_line(u, &source_files(tcx, &u.root)),

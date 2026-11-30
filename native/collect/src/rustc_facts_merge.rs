@@ -63,7 +63,7 @@ pub(super) fn merge(base: &str, extras: &[&str]) -> Option<String> {
             let mut value: Value = serde_json::from_str(&record).ok()?;
             match value["k"].as_str() {
                 Some("sel") => continue,
-                Some("call" | "impl") => value["test"] = Value::Bool(true),
+                Some("call" | "impl" | "associated_call") => value["test"] = Value::Bool(true),
                 Some("mod" | "binary_module" | "fn")
                     if value["m"]
                         .as_str()

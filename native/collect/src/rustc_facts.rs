@@ -50,6 +50,7 @@ pub(crate) const SOURCES: [(&str, &str); 17] = driver_files![
     "src/out.rs",
     "src/reach.rs",
     "src/resolved.rs",
+    "src/written_calls.rs",
     "src/selected.rs",
     "src/state.rs",
     "src/test_registration.rs"
