@@ -20,6 +20,7 @@ _ANSWER_BYTES = 16 * 1024
 _TEXT_CHARS = 300
 _NO_VERDICT = "this snapshot holds no contract verdict; scan again with a contract"
 _NO_PREMISES = "this snapshot does not record premise data; scan again with a contract"
+_OVERSIZED = "verdict data exceed the snapshot answer limit; use archkeel validate --json"
 _RECORDED_PASS = "PASS"
 _SCHEMA = (
     "CREATE TABLE verdict(status TEXT,exit_code INTEGER,rules_violated INTEGER,unknown INTEGER,"
@@ -164,6 +165,12 @@ def _untrusted(text: str) -> Row:
     return {"text": text[:_TEXT_CHARS], "untrusted": True}
 
 
+def _bounded(answer: Row) -> Row:
+    if len(json.dumps(answer).encode()) > _ANSWER_BYTES:
+        raise ValueError(_OVERSIZED)
+    return answer
+
+
 def _freshness(db: sqlite3.Connection, root: Path) -> _Freshness:
     for name, digest in db.execute("SELECT path,digest FROM source ORDER BY path"):
         try:
@@ -258,7 +265,7 @@ def _verdict(db: sqlite3.Connection, root: Path, _args: Row, snapshot: str) -> R
     status, exit_code, rules_violated, unknown, digest = row
     view = _presentation(db, status)
     scope = _scope(db)
-    return (
+    return _bounded(
         scope
         | view
         | {
@@ -312,7 +319,9 @@ def _page(
     while shown and len(json.dumps(result).encode()) > _ANSWER_BYTES:
         shown -= 1
         result = page(shown)
-    return result
+    if fetched and not shown:
+        raise ValueError(_OVERSIZED)
+    return _bounded(result)
 
 
 def _findings(db: sqlite3.Connection, root: Path, args: Row, snapshot: str) -> Row:

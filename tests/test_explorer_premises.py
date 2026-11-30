@@ -125,3 +125,19 @@ def test_a_snapshot_without_premise_data_never_asserts_pass(tmp_path: Path) -> N
     assert rule["premise_ids"] is None
     assert historical["status"] == "UNKNOWN"
     assert historical["recorded_premise_ids"] == ["P-OLD"]
+
+
+def test_large_premise_data_cannot_break_the_snapshot_answer_bound(tmp_path: Path) -> None:
+    path = tmp_path / "snapshot.sqlite3"
+    ids = [f"P-{index:05d}-example" for index in range(1200)]
+    view = {"status": "PASS", "label": "PASS under premise " + ", ".join(ids), "premise_ids": ids}
+
+    def build(db: sqlite3.Connection) -> None:
+        populate(db, {"version": 1, "components": [], "modules": [], "edges": []}, tmp_path)
+        db.execute("INSERT INTO verdict VALUES ('PASS',0,0,0,NULL)")
+        db.execute("INSERT INTO verdict_view VALUES (?)", (json.dumps(view),))
+
+    publish_snapshot(path, SnapshotIdentity("new", "contract", "source"), build, "complete")
+    for operation in ("verdict", "rules"):
+        with pytest.raises(ValueError, match="snapshot answer limit"):
+            query(path, tmp_path, operation, {})

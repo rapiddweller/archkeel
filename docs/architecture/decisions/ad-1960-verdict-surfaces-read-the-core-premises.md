@@ -11,6 +11,7 @@ Version 8 snapshots distinguish an empty premise list from missing premise data.
 An older recorded PASS with missing data reads UNKNOWN and asks for a new scan.
 The original status and any recorded IDs remain available for diagnosis.
 The query does not change a recorded FAIL or a core decision.
+If one verdict cannot fit in the existing answer limit, the query points to CLI JSON.
 
 Do not infer unconditional PASS from the absence of an ID. Older snapshots omitted that
 field and did not keep every kind of premise. Do not format the label separately on each

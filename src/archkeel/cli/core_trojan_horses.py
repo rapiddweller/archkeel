@@ -198,11 +198,6 @@ def declared(
     return None
 
 
-def qualifier(words: str) -> str:
-    """`PASS under <words>`: the words are the field `assuming` of the core, as on the page."""
-    return f"PASS under {words}"
-
-
 def trojan_horse_lines(
     premises: Premises, trojan_horses: Sequence[TrojanHorseRow], shown: int, show_all: bool
 ) -> list[str]:
@@ -212,7 +207,7 @@ def trojan_horse_lines(
     if premises.assuming is not None and premises.rules:
         count = len(premises.rules)
         noun = "rule" if count == 1 else "rules"
-        lines.append(f"{qualifier(premises.assuming)} ({count} {noun}); a premise is not a proof:")
+        lines.append(f"PASS under {premises.assuming} ({count} {noun}); a premise is not a proof:")
     elif trojan_horses or premises.fails:
         lines.append("Declared reach (a premise, not a proof):")
     if trojan_horses:
