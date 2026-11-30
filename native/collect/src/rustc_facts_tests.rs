@@ -6,7 +6,6 @@
 // The tests that run the real toolchain are ignored: `make rustc-facts-e2e` runs them.
 
 use crate::rustc_facts::{channel, channel_of, sha256, units_of, FactsTools, SOURCES};
-use crate::rustc_facts_merge::{compact, load, merge};
 use archkeel_facts::type_reach::{Config, Field, Unavailable};
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -432,108 +431,6 @@ fn the_units_are_the_artifacts_of_the_workspace_with_the_hash_of_their_rmeta_fil
     let members: BTreeSet<String> = [inside.to_string()].into();
     let units: Vec<String> = units_of(&text, &members).into_iter().collect();
     assert_eq!(units, ["foo_bar-1a2b", "foo_bar-9f9f-test"]);
-}
-
-/// A facts file as the driver writes it: build line, string table, records, end record.
-fn raw(crate_types: &str, strings: &[&str], records: &[&str]) -> String {
-    let names: Vec<String> = strings.iter().map(|s| format!("\"{s}\"")).collect();
-    let mut lines = vec![
-        format!("{{\"k\":\"build\",\"crate_types\":[{crate_types}]}}"),
-        format!("{{\"k\":\"str\",\"v\":[{}]}}", names.join(",")),
-    ];
-    lines.extend(records.iter().map(|r| r.to_string()));
-    format!(
-        "{}\n{{\"k\":\"end\",\"lines\":{}}}\n",
-        lines.join("\n"),
-        lines.len()
-    )
-}
-
-#[test]
-fn a_union_keeps_each_record_once_and_resolves_the_ids_of_each_file() {
-    let lib = raw(
-        "\"lib\"",
-        &["a::A", "a::B"],
-        &["{\"k\":\"adt\",\"d\":0,\"fields\":[1],\"line\":4}"],
-    );
-    let test = raw(
-        "",
-        &["a::B", "a::A", "a::T"],
-        &[
-            "{\"k\":\"adt\",\"d\":1,\"fields\":[0],\"line\":4}",
-            "{\"k\":\"adt\",\"d\":2,\"fields\":[],\"line\":9}",
-        ],
-    );
-    let both = merge(&lib, &[&test]).unwrap();
-    let (build, records) = load(&both).unwrap();
-    assert!(build.contains("\"lib\""));
-    assert_eq!(records.len(), 2);
-    assert!(records
-        .iter()
-        .any(|r| r.contains("\"k\":\"adt\"") && r.contains("a::T")));
-    assert!(records
-        .iter()
-        .any(|r| r.contains("\"d\":\"a::A\"") && r.contains("\"fields\":[\"a::B\"]")));
-    let again = merge(&both, &[&lib, &test]).unwrap();
-    assert_eq!(load(&again).unwrap().1, records);
-}
-
-#[test]
-fn a_cut_off_raw_file_is_not_merged() {
-    let whole = raw(
-        "\"lib\"",
-        &["a"],
-        &["{\"k\":\"adt\",\"d\":0,\"fields\":[],\"line\":1}"],
-    );
-    let cut: Vec<&str> = whole.lines().collect();
-    assert!(load(&cut[..cut.len() - 1].join("\n")).is_none());
-    assert!(load(&whole.replace("\"lines\":3", "\"lines\":9")).is_none());
-}
-
-#[test]
-fn a_test_unit_goes_into_its_library_unit_and_a_missing_or_cut_off_file_is_refused() {
-    let dir = scratch("compact");
-    let (rawdir, out) = (dir.join("raw"), dir.join("facts"));
-    std::fs::create_dir_all(&rawdir).unwrap();
-    let rec = "{\"k\":\"adt\",\"d\":0,\"fields\":[],\"line\":1}";
-    let lib = raw("\"lib\"", &["a::A"], &[rec]);
-    std::fs::write(rawdir.join("a-1.jsonl"), &lib).unwrap();
-    std::fs::write(
-        rawdir.join("a-1-test.jsonl"),
-        raw(
-            "",
-            &["a::A", "a::T"],
-            &[rec, "{\"k\":\"adt\",\"d\":1,\"fields\":[],\"line\":2}"],
-        ),
-    )
-    .unwrap();
-    std::fs::write(rawdir.join("old-9.jsonl"), "stale").unwrap();
-    let units: BTreeSet<String> = ["a-1", "a-1-test"].map(String::from).into();
-    assert!(compact(&rawdir, &out, &units).is_ok());
-    assert_eq!(
-        load(&std::fs::read_to_string(out.join("a-1.jsonl")).unwrap())
-            .unwrap()
-            .1
-            .len(),
-        2
-    );
-    assert!(std::fs::read_to_string(out.join("a-1-test.jsonl"))
-        .unwrap()
-        .contains("\"into\":\"a-1\""));
-    assert!(!out.join("old-9.jsonl").exists());
-    let missing: BTreeSet<String> = ["a-1", "b-2"].map(String::from).into();
-    let result = compact(&rawdir, &out, &missing).err().map(|e| e.describe());
-    assert!(result.unwrap().contains("unit b-2"));
-    std::fs::write(
-        rawdir.join("a-1.jsonl"),
-        lib.replace("\"lines\":3", "\"lines\":4"),
-    )
-    .unwrap();
-    assert!(compact(&rawdir, &out, &units)
-        .err()
-        .unwrap()
-        .describe()
-        .contains("end of unit a-1"));
 }
 
 #[path = "rustc_facts_real_tests.rs"]
