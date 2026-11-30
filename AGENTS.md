@@ -38,6 +38,17 @@ Guidance for coding agents that change Archkeel. People and agents follow the sa
   (`tools/file_size.py`); explicit interfaces and typed data. `Any`, `object` as a data type, `cast`,
   `type: ignore`, `getattr`/`setattr`/`hasattr` with a computed name, string-shaped types and string-driven
   control flow are windows: make them visible, then make them doors or put them under an approved contract.
+- Interfaces and ports. Each component publishes a small public interface; other components use only that
+  interface, never its internals. Keep `requires … through` ports narrow: name the API modules or symbols,
+  never a whole component. A shared kernel (a component that every caller may use in full, such as FACTS,
+  [AD-1840](docs/architecture/decisions/ad-1840-facts-is-the-native-shared-kernel.md)) needs an explicit
+  architect decision. Every new permission is a visible contract decision with `decided_by`.
+- Why ArchKeel exists: agents write much of the code now, so the beauty and quality of the architecture and the
+  implementation matter more. A person and agents use ArchKeel to build beautiful systems of high quality together.
+- When in doubt, decide for a clean object-oriented architecture in the spirit of Java Enterprise
+  architecture: explicit interfaces, encapsulated implementations, dependency direction from the outside
+  in, and composition at one root. Rank options by extensibility, maintainability and scalability, after
+  correctness and simplicity.
 - Run ArchKeel on the change before you open the PR (`make self-check`). For a new feature, also run it on
   a real repository and write the command and its result in the PR text. A unit test alone is not enough.
 - A change that can enable a PASS lists the counter-examples that it tried, and the review adds its own.
