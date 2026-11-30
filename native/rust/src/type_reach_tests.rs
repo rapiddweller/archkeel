@@ -11,6 +11,7 @@ const RUSTC: &str = "rustc 1.97.0 (2d8144b78 2026-07-07)\nhost: aarch64-apple-da
 
 fn expected<'a>(config: &'a Config, units: &'a [String]) -> Expected<'a> {
     Expected {
+        excludes_tests: false,
         rustc: RUSTC,
         driver_sha256: "d1",
         target_triple: "aarch64-apple-darwin",
@@ -97,6 +98,26 @@ fn a_file_that_only_a_test_unit_read_is_listed_as_test_only() {
 fn a_scanned_file_with_another_hash_names_its_path() {
     let files = [file("a-1", |v| v["files"][0][1] = json!("h-old"))];
     assert_eq!(check(&["a-1"], &files), "file a/src/lib.rs");
+}
+
+#[test]
+fn a_scan_that_includes_tests_rejects_facts_that_exclude_registrations() {
+    let config = Config::Default;
+    let wanted = units(&["a-1", "a-1-test"]);
+    let facts = [
+        file("a-1", |_| ()),
+        file("a-1-test", |v| {
+            v["schema"] = json!(2);
+            v["exclude_test_registrations"] = json!(true);
+        }),
+    ];
+    let mut binding = expected(&config, &wanted);
+    assert_eq!(
+        field(binding.verify(&facts, &scan())),
+        "test registration scope"
+    );
+    binding.excludes_tests = true;
+    assert_eq!(field(binding.verify(&facts, &scan())), "matched");
 }
 
 #[test]
@@ -231,7 +252,7 @@ fn descriptor(text: &str) -> Result<Vec<Facts>, FactsRefusal> {
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("descriptor.json");
     std::fs::write(&path, text).unwrap();
-    let found = read_descriptor(&path, &scan());
+    let found = read_descriptor(&path, &scan(), false);
     std::fs::remove_dir_all(&dir).unwrap();
     found.map(|(facts, _)| facts)
 }

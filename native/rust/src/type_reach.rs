@@ -38,6 +38,8 @@ pub struct Expected<'a> {
     /// The directory of each workspace member, relative to the scan root, with a closing slash. A facts file
     /// that lists a scanned source file under none of them read the code of a crate that is no member.
     pub members: &'a [String],
+    /// Whether the scan excludes the written tests that own the generated registrations.
+    pub excludes_tests: bool,
 }
 
 /// What a successful check found.
@@ -58,8 +60,9 @@ struct Built {
     plain: BTreeSet<String>,
 }
 
-/// The schema number of the facts files. The driver writes the same number.
+/// The schema numbers of the ordinary and test-excluding facts files.
 const SCHEMA: u64 = 1;
+const TEST_SCOPE_SCHEMA: u64 = 2;
 
 impl Expected<'_> {
     /// Check the facts of each expected unit against the scan. `files` pairs a unit with the text of
@@ -149,7 +152,12 @@ fn check_unit(
     if build.get("k").and_then(Value::as_str) != Some("build") {
         return Err(mismatch(Field::Build));
     }
-    if build.get("schema").and_then(Value::as_u64) != Some(SCHEMA) {
+    let schema = match build.get("exclude_test_registrations").map(Value::as_bool) {
+        None | Some(Some(false)) => SCHEMA,
+        Some(Some(true)) if want.excludes_tests => TEST_SCOPE_SCHEMA,
+        _ => return Err(mismatch(Field::TestScope)),
+    };
+    if build.get("schema").and_then(Value::as_u64) != Some(schema) {
         return Err(mismatch(Field::Schema));
     }
     same(&build, "unit", unit, Field::Unit(unit.to_string()))?;
@@ -266,9 +274,16 @@ pub type Announced = Option<Result<(Vec<Facts>, Reached), FactsRefusal>>;
 /// The facts that the producer announced in the descriptor that `ARCHKEEL_TYPE_REACH` names, checked
 /// against the scan, with their provenance. `None` when the variable is unset: the scan asks for no facts.
 /// `scanned` is read only when the variable is set. An `Err` is the exact cause, and the scan keeps every gap.
-pub fn announced(scanned: impl FnOnce() -> BTreeMap<String, String>) -> Announced {
+pub fn announced(
+    excludes_tests: bool,
+    scanned: impl FnOnce() -> BTreeMap<String, String>,
+) -> Announced {
     let path = std::env::var_os(ENV)?;
-    Some(read_descriptor(Path::new(&path), &scanned()))
+    Some(read_descriptor(
+        Path::new(&path),
+        &scanned(),
+        excludes_tests,
+    ))
 }
 
 fn descriptor(path: &Path) -> Result<Value, FactsRefusal> {
@@ -302,6 +317,7 @@ fn descriptor(path: &Path) -> Result<Value, FactsRefusal> {
 fn read_descriptor(
     path: &Path,
     scanned: &BTreeMap<String, String>,
+    excludes_tests: bool,
 ) -> Result<(Vec<Facts>, Reached), FactsRefusal> {
     let descriptor = descriptor(path)?;
     let word = |key: &str| {
@@ -360,6 +376,7 @@ fn read_descriptor(
             cargo_lock_sha256: &lock,
             units: &units,
             members: &members,
+            excludes_tests,
         };
         let dir = field("dir");
         names.push(config.cfg_name());

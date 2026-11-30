@@ -354,7 +354,11 @@ fn type_reach_descriptor(
             json!({"unavailable": FactsRefusal::new(RefusalCause::OperatorNotAllowed, NOT_ALLOWED)})
         }
         Some(why) => json!({"unavailable": FactsRefusal::new(RefusalCause::MissingPremise, why)}),
-        None => match rustc_facts::FactsTools::system().produce(root.path(), &manifest, &base) {
+        None => match if config.exclude_test_sources {
+            rustc_facts::FactsTools::system().produce_for_scope(root.path(), &manifest, &base, true)
+        } else {
+            rustc_facts::FactsTools::system().produce(root.path(), &manifest, &base)
+        } {
             Err(cause) => json!({"unavailable": cause.refusal()}),
             Ok(made) => descriptor_of(&made),
         },

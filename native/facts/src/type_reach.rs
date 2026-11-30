@@ -94,6 +94,8 @@ pub enum Field {
     CargoLockSha256,
     /// A `--cfg` that is no Cargo feature: the facts are of another configuration.
     CfgArgs,
+    /// The facts exclude generated registrations that the scan includes.
+    TestScope,
     /// An expected unit has no facts file, or its file names another unit. It holds the unit.
     Unit(String),
     /// A facts file has no `end` record, or the count of the `end` record is wrong. It holds the unit.
@@ -115,6 +117,7 @@ impl Field {
             Field::Cfg => ("cfg", None),
             Field::CargoLockSha256 => ("cargo_lock_sha256", None),
             Field::CfgArgs => ("cfg_args", None),
+            Field::TestScope => ("test registration scope", None),
             Field::Unit(unit) => ("unit", Some(unit)),
             Field::End(unit) => ("end", Some(unit)),
             Field::NonMember(path) => ("non_member", Some(path)),
