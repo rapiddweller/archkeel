@@ -13,7 +13,6 @@
 use std::collections::BTreeSet;
 use std::ops::Range;
 
-use proc_macro2::Span;
 use syn::{Attribute, Expr, ExprLit, ImplItem, Item, Lit, Meta, TraitItem};
 
 use crate::tokens::{first_name, split_commas};
@@ -79,13 +78,13 @@ const MAX_CFG_DEPTH: usize = 16;
 type Position = (usize, usize);
 
 /// A written region whose leading cfg can remove it before macro expansion.
-#[derive(Debug)]
+#[cfg_attr(test, derive(Debug))]
 pub(crate) struct ConditionalRegion {
     range: Range<Position>,
     condition: Cfg,
 }
 
-#[derive(Debug)]
+#[cfg_attr(test, derive(Debug))]
 enum Cfg {
     Test,
     Feature(String),
@@ -138,13 +137,11 @@ impl Cfg {
 }
 
 impl ConditionalRegion {
-    pub(crate) fn of(attr: &Attribute, end: Span) -> Option<Self> {
+    pub(crate) fn of(attr: &Attribute, range: Range<Position>) -> Option<Self> {
         if !attr.path().is_ident("cfg") {
             return None;
         }
         let condition = Cfg::parse(attr.parse_args().ok()?, MAX_CFG_DEPTH)?;
-        let (start, end) = (attr.pound_token.spans[0].start(), end.end());
-        let range = (start.line, start.column)..(end.line, end.column);
         Some(Self { range, condition })
     }
 

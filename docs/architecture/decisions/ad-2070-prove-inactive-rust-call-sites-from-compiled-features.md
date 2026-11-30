@@ -9,6 +9,9 @@ the feature flags of each verified production unit that reads the source file. T
 call as inactive only when every such unit excludes its region. An unread file or an
 unproved condition keeps the call open.
 
+The syntax scan reads the region spans. The collector calls `type_reach:bind_inactive_calls`
+to check those regions against the verified production feature flags.
+
 Use the proof for top-level functions and their directly annotated `let`, method-call
 and block statements in ordinary files. Read only `test`, Cargo features, `all`, `any`
 and `not`. A rewriting attribute before `cfg` blocks the proof. A rewriting attribute

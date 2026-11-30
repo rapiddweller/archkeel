@@ -82,7 +82,8 @@ pub(crate) struct Child {
     pub site: Site,
 }
 
-#[derive(Debug, Default)]
+#[derive(Default)]
+#[cfg_attr(test, derive(Debug))]
 pub(crate) struct Scan {
     pub has_static: bool,
     pub(crate) calls: Calls,

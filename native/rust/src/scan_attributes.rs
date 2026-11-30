@@ -24,10 +24,14 @@ pub(super) fn call_conditions(
     if walker.blocks() != 0 || !walker.inline.is_empty() || walker.out.gated_file {
         return;
     }
-    let mut condition = |attrs: &[Attribute], end| {
+    let mut condition = |attrs: &[Attribute], end: Span| {
         // A preceding rewriting attribute can replace the cfg before rustc sees it.
         let first = attrs.iter().find(|attr| !inert(std::slice::from_ref(attr)));
-        if let Some(region) = first.and_then(|attr| ConditionalRegion::of(attr, end)) {
+        let region = first.and_then(|attr| {
+            let (start, end) = (attr.pound_token.spans[0].start(), end.end());
+            ConditionalRegion::of(attr, (start.line, start.column)..(end.line, end.column))
+        });
+        if let Some(region) = region {
             walker.out.conditional_regions.push(region);
         }
     };
