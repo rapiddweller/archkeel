@@ -16,13 +16,12 @@ from collections.abc import Mapping, Sequence
 from .core_baseline import BaselineResult, BaselineState
 from .core_baseline import lines as baseline_lines
 from .core_evidence import ViolationDetail, call_lines
-from .core_exit import Outcome, verdict_code, word_of
+from .core_exit import Outcome, rule_views, verdict_code, verdict_view, word_of
 from .core_frame import CoreCommand as Command
 from .core_frame import CoreFrame, GapKind, RuleStatus, Status
 from .core_gaps import SHOWN, group_lines, not_installed_lines, places, rest
 from .core_json import Gap, GapAction
 from .core_text_windows import _window_lines
-from .core_trojan_horses import qualifier as premise_qualifier
 from .core_trojan_horses import trojan_horse_lines
 from .core_words import CAUSE_FIXES, GAP_ACTIONS, contract_fix, kind_label, plain, readable
 
@@ -150,10 +149,8 @@ def header(
     and the configuration that the run scanned."""
     invalid = frame.baseline is not None and frame.baseline.state is BaselineState.INVALID
     word = "REFUSED" if invalid else word_of(code)
-    # #1549: a PASS that rests on a premise of the contract is never the bare word PASS.
-    words = frame.premises.assuming
-    if word == "PASS" and frame.status is Status.PASS and frame.premises.rules and words:
-        word = premise_qualifier(words)
+    if word == "PASS" and frame.status is Status.PASS:
+        word = verdict_view(frame)["label"]
     return readable(
         f"{command}: {word} -> exit {code} ({_reason_of(frame, code, outcome)}){scanned}"
     )
@@ -392,6 +389,12 @@ def render(
         out.extend(_system(system))
     out.extend(_violation_lines(frame, show_all))
     out.extend(_window_lines(frame, show_all))
+    if show_all and frame.rules:
+        out.append("Rule verdicts:")
+        for row in rule_views(frame):
+            out.append(f"  {row['rule']}: {row['label']}")
+            if reason := row.get("reason"):
+                out.append(f"    {reason}")
     out.extend(_cycle_note(frame, drafted))
     out.extend(_waiting_lines(frame, show_all))
     if gap_lines:

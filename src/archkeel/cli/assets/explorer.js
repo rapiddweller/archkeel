@@ -376,3 +376,30 @@ export function createExplorer({ showScope, stopStoryPlayback, reopenStory, show
     }
     return { drawArrows, open, select, showEvidence, showSource };
 }
+export async function showRules(cursor = "") {
+    const panel = get("rule-verdicts");
+    if (panel.hasAttribute("aria-busy"))
+        return;
+    panel.setAttribute("aria-busy", "true");
+    try {
+        const result = await api("rules", { cursor });
+        const summary = get("rule-summary");
+        summary.textContent = result.verdict.label;
+        if (result.verdict.reason)
+            summary.append(" · " + result.verdict.reason);
+        const list = get("rule-rows");
+        if (!cursor)
+            list.replaceChildren();
+        for (const row of result.items) {
+            const item = element("li", `${row.rule}: ${row.label}`);
+            if (row.reason)
+                item.append(" · " + row.reason);
+            list.append(item);
+        }
+        const next = result.next_cursor;
+        get("rule-more").replaceChildren(...(next ? [button("More rules", () => showRules(next))] : []));
+    }
+    finally {
+        panel.removeAttribute("aria-busy");
+    }
+}

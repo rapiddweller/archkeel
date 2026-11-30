@@ -23,11 +23,11 @@ from archkeel.explorer_store import (
     publish_snapshot,
     repository_writer,
 )
-from archkeel.explorer_verdict import Basis, Finding, RuleRow, Unknown, VerdictRows
+from archkeel.explorer_verdict import Basis, Finding, Unknown, VerdictRows
 
 from .core_arguments import Options, OutputMode
 from .core_binding import ProjectRoot
-from .core_exit import Outcome, envelope, exit_for
+from .core_exit import Outcome, envelope, exit_for, rule_views, verdict_view
 from .core_explorer_http import _ExplorerServer
 from .core_explorer_identity import _file_digest, _fingerprint
 from .core_explorer_scip import (
@@ -79,6 +79,7 @@ def _verdict_rows(
     document: Mapping[str, object],
     digests: Mapping[str, str],
     assessed: Iterable[str],
+    pattern_inputs: tuple[tuple[str, str | None], ...],
 ) -> VerdictRows:
     """Copy the verdict rows of the frame. The core decided them; nothing is decided again."""
     topology = frame.topology
@@ -139,6 +140,8 @@ def _verdict_rows(
         ),
     )
     digest = document.get("contract_digest")
+    # Approved windows can bind launch files outside the scanned module roots.
+    freshness_inputs = digests if frame.premises.approvals else assessed
     return VerdictRows(
         frame.status.value,
         exit_for(Outcome.VERDICT, frame, baseline=False),
@@ -148,22 +151,15 @@ def _verdict_rows(
         as_texts(document.get("rule_rationales", {}), "rule_rationales"),
         findings,
         unknowns,
-        {name: digests[name] for name in sorted(set(assessed)) if len(digests.get(name, "")) == 64},
+        {
+            name: digests[name]
+            for name in sorted(set(freshness_inputs))
+            if len(digests.get(name, "")) == 64
+        },
         frame.excluded_sources,
-        tuple(
-            RuleRow(
-                rule,
-                verdict.kind,
-                verdict.status.value,
-                sum(window.approval is None for window in frame.windows[rule])
-                if rule in frame.windows
-                else frame.window_counts.get(rule, 0),
-                tuple(
-                    dict.fromkeys(decision.premise_id for decision in frame.premises.approved(rule))
-                ),
-            )
-            for rule, verdict in frame.rules.items()
-        ),
+        tuple(rule_views(frame)),
+        verdict_view(frame),
+        pattern_inputs,
     )
 
 
@@ -182,6 +178,20 @@ def _drop_contract(topology: dict[str, object]) -> None:
             {key: value for key, value in as_object(row, section).items() if key not in drop}
             for row in rows
         ]
+
+
+def _pattern_inputs(collect: dict[str, object]) -> tuple[tuple[str, str | None], ...]:
+    raw = collect.get("pattern_inputs")
+    if not isinstance(raw, list):
+        raise CoreError("the core frame does not record the verified launch inputs")
+    inputs: list[tuple[str, str | None]] = []
+    for pair in raw:
+        if not isinstance(pair, list) or len(pair) != 2:
+            raise CoreError("invalid verified launch input in the core frame")
+        name = as_text(pair[0], "pattern input path")
+        digest = None if pair[1] is None else as_text(pair[1], "pattern input digest")
+        inputs.append((name, digest))
+    return tuple(inputs)
 
 
 def _publish(
@@ -243,7 +253,8 @@ def _publish(
     rows = None
     if not observed:
         assessed = {*paths, Path(project.config).as_posix()}
-        rows = _verdict_rows(frame, document, digests, assessed)
+        inputs = _pattern_inputs(collect) if frame.premises.approvals else ()
+        rows = _verdict_rows(frame, document, digests, assessed, inputs)
 
     def build(connection: sqlite3.Connection) -> None:
         display = topology | {

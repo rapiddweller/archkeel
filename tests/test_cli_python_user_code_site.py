@@ -217,7 +217,7 @@ def test_only_a_current_contract_approval_closes_a_window(
         assert frame["premises"][acceptance] == frame["premises"]["CLIENT-NO-SECRET"]
         text = command(release_core, root, "--text").stdout
         words = f"PASS under assumption P-USER (decided_by: {role})"
-        assert f"WINDOWS-ACCEPTED: {words}" in text
+        assert "WINDOWS-ACCEPTED: PASS under premise P-USER" in text
         assert f"CLIENT-NO-SECRET: {words}" in text
         assert f"authored_by: {role}; approved_by: {decision['approved_by']}" in text
     else:

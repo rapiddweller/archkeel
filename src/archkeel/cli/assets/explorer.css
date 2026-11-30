@@ -18,6 +18,10 @@ button[hidden] { display: none; }
 .bar, .bar nav, .heading, form { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
 .bar strong { white-space: nowrap; font-size: 17px; }
 .bar strong span { color: var(--accent-text); margin-inline: 3px; }
+.bar:has(#rule-verdicts) { position: relative; }
+#rule-verdicts summary { cursor: pointer; }
+.rule-panel { position: absolute; z-index: 6; inset-block-start: 100%; inset-inline-end: 12px; width: min(23rem, calc(100vw - 24px)); padding: 12px; border: 1px solid var(--line); border-radius: 7px; background: var(--surface-1); overflow-wrap: anywhere; }
+#rule-rows { max-height: 14rem; overflow: auto; }
 main { max-width: 1412px; padding: 22px 16px; margin: auto; }
 .heading { margin-bottom: 12px; }
 #overview { margin-top: 5px; }

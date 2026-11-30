@@ -61,6 +61,12 @@ class Premises:
         """The approved decisions on this rule."""
         return self.approvals.get(rule, ())
 
+    def other_subjects(self, rule: str) -> tuple[str, ...]:
+        """The premises of this rule that are separate from its window approvals."""
+        return tuple(
+            subject for kind, subject in self.rules.get(rule, ()) if kind != _APPROVED_WINDOW
+        )
+
 
 def read_premises(frame: Mapping[str, object], passing: set[str]) -> Premises:
     """The premises of each PASS rule and the words of the run (#1549)."""
@@ -192,11 +198,6 @@ def declared(
     return None
 
 
-def qualifier(words: str) -> str:
-    """`PASS under <words>`: the words are the field `assuming` of the core, as on the page."""
-    return f"PASS under {words}"
-
-
 def trojan_horse_lines(
     premises: Premises, trojan_horses: Sequence[TrojanHorseRow], shown: int, show_all: bool
 ) -> list[str]:
@@ -206,7 +207,7 @@ def trojan_horse_lines(
     if premises.assuming is not None and premises.rules:
         count = len(premises.rules)
         noun = "rule" if count == 1 else "rules"
-        lines.append(f"{qualifier(premises.assuming)} ({count} {noun}); a premise is not a proof:")
+        lines.append(f"PASS under {premises.assuming} ({count} {noun}); a premise is not a proof:")
     elif trojan_horses or premises.fails:
         lines.append("Declared reach (a premise, not a proof):")
     if trojan_horses:
@@ -253,11 +254,7 @@ def trojan_horse_lines(
     listed = rules if show_all else rules[:shown]
     for rule in listed:
         # The number of the header is for the whole run; each rule names its own premises.
-        names = {
-            subject.split(" ")[0]
-            for kind, subject in premises.rules[rule]
-            if kind != _APPROVED_WINDOW
-        }
+        names = {subject.split(" ")[0] for subject in premises.other_subjects(rule)}
         qualifiers = [decision.qualifier for decision in premises.approved(rule)]
         if names:
             qualifiers.append(f"under {', '.join(sorted(names))}")

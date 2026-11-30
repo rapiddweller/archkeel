@@ -27,7 +27,7 @@ from .core_evidence import (
     read_details,
     read_locations,
     read_pattern_counts,
-    read_window_counts,
+    read_window_links,
     read_windows,
 )
 from .core_explain import Explain, read_explain
@@ -227,7 +227,7 @@ class CoreFrame:
     premises: Premises = Premises({}, None)
     windows: Mapping[str, tuple[Window, ...]] = field(default_factory=dict)
     window_findings: Mapping[str, tuple[Window, ...]] = field(default_factory=dict)
-    window_counts: Mapping[str, int] = field(default_factory=dict)
+    window_links: Mapping[str, tuple[str, ...]] = field(default_factory=dict)
     pattern_counts: Mapping[str, Mapping[str, tuple[int, int]]] = field(default_factory=dict)
 
     @property
@@ -375,7 +375,7 @@ def _gaps(
             {
                 key: value
                 for key, value in collect.items()
-                if key not in ("contract_files", "target")
+                if key not in ("contract_files", "pattern_inputs", "target")
             },
             "self_test.collect",
             _CollectRead,
@@ -493,6 +493,6 @@ def read_frame(
         premises=read_premises(frame, passing),
         windows=windows,
         window_findings=findings,
-        window_counts=read_window_counts(frame.get("rule_windows", {}), findings),
+        window_links=read_window_links(frame.get("rule_windows", {}), findings),
         pattern_counts=read_pattern_counts(frame.get("window_patterns", {}), findings),
     )
