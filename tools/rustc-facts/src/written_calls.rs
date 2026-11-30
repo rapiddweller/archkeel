@@ -22,19 +22,17 @@ struct Calls<'a, 'tcx> {
     lines: &'a mut Vec<String>,
 }
 
-fn position(state: &mut State, tcx: TyCtxt<'_>, span: Span) -> Option<(u32, usize, u32)> {
+fn position(state: &mut State, tcx: TyCtxt<'_>, span: Span) -> Option<(u32, usize, usize)> {
     if span.from_expansion() {
         return None;
     }
-    let start = span.lo();
-    let at = tcx.sess.source_map().lookup_line(start).ok()?;
-    let FileName::Real(_) = at.sf.name else {
+    let at = tcx.sess.source_map().lookup_char_pos(span.lo());
+    if at.line == 0 || !matches!(at.file.name, FileName::Real(_)) {
         return None;
-    };
-    let file = absolute(&at.sf.name.prefer_local_unconditionally().to_string());
+    }
+    let file = absolute(&at.file.name.prefer_local_unconditionally().to_string());
     let rel = file.strip_prefix(&state.root)?;
-    let col = at.sf.relative_position(start).0 - at.sf.lines().get(at.line)?.0;
-    Some((state.names.text(rel), at.line + 1, col))
+    Some((state.names.text(rel), at.line, at.col.0))
 }
 
 impl Calls<'_, '_> {

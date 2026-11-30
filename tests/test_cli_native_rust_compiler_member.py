@@ -25,15 +25,30 @@ BASE = {
 USERS = rule("USER", "unused_public", source="native", item_kinds=["function"])
 
 
-@pytest.mark.parametrize(("argument", "target"), [("A", "a"), ("B", "b")])
+@pytest.mark.parametrize(
+    ("argument", "target", "call_prefix", "declaration_prefix"),
+    [
+        ("A", "a", "", ""),
+        ("B", "b", "", ""),
+        pytest.param("A", "a", 'let _ = "é"; ', "", id="unicode-call"),
+        pytest.param("B", "b", "", "/* é */ ", id="unicode-declaration"),
+    ],
+)
 def test_same_named_specializations_have_different_targets(
-    release_core: Path, tmp_path: Path, argument: str, target: str
+    release_core: Path,
+    tmp_path: Path,
+    argument: str,
+    target: str,
+    call_prefix: str,
+    declaration_prefix: str,
 ) -> None:
+    declaration_file = f"crates/base/src/{target}.rs"
     files = {
         **BASE,
+        declaration_file: BASE[declaration_file].replace("pub fn", f"{declaration_prefix}pub fn"),
         "crates/app/src/lib.rs": (
             f"use base_crate::{{{argument}, Record}};\n"
-            f"pub(crate) fn receipt() -> u8 {{ Record::<{argument}>::receipt() }}\n"
+            f"pub(crate) fn receipt() -> u8 {{ {call_prefix}Record::<{argument}>::receipt() }}\n"
         ),
     }
     forbid = rule(
