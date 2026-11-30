@@ -68,6 +68,8 @@ pub(crate) struct Entry<'t> {
     pub callee: bool,
     /// An `arguments` node whose call has a wrapper of a script as its callee.
     pub wrapped_call: bool,
+    /// The stack index of the nearest window anchor, to avoid a walk for each read.
+    pub window_statement: Option<usize>,
 }
 
 impl Entry<'_> {

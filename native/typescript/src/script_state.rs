@@ -34,6 +34,7 @@ pub(crate) struct Probe {
     pub span: Span,
     pub path: Vec<String>,
     pub scope_ambiguous: bool,
+    pub anchor: Option<(crate::site_paths::Text, usize, Option<u32>)>,
 }
 
 impl Probe {
@@ -54,6 +55,7 @@ pub(crate) struct Run<'a, 'p> {
     pub source_writes: WriteIndex<'a>,
     /// The source writes without repeats, to ask whether one is among them.
     pub source_set: HashSet<Write<'a>>,
+    pub source_blockers: std::collections::BTreeSet<String>,
     pub sink: Sink,
 }
 

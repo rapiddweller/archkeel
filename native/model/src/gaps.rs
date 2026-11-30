@@ -75,6 +75,9 @@ pub struct Window {
     /// The decision that closed this window.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub approval: Option<crate::window_approval::WindowDecision>,
+    /// The typed site facts available for a candidate pattern.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pattern_site: Option<crate::window_patterns::PatternSite>,
 }
 
 pub(crate) fn windows(
@@ -82,7 +85,8 @@ pub(crate) fn windows(
     classes: &[Class],
     observed: impl Fn(&str) -> bool,
     trojan_horses: &crate::door_reach::TrojanHorses,
-    declarations: &[archkeel_contract::TrojanHorseReach],
+    needs: &crate::needs::Needs,
+    pattern_inputs: &BTreeMap<String, Option<String>>,
 ) -> BTreeMap<String, Window> {
     let coverage = facts
         .coverage
@@ -101,13 +105,26 @@ pub(crate) fn windows(
         })
         .flatten()
         .filter(|gap| matches!(gap.data, GapFact::DynamicImportLimit(_)) && has_site(gap));
-    let mut windows: BTreeMap<_, _> = coverage.chain(dynamic).map(window).collect();
-    let decisions = window_approval::decisions(
+    let mut windows: BTreeMap<_, _> = coverage.clone().chain(dynamic).map(window).collect();
+    let mut decisions = window_approval::decisions(
         |id| windows.contains_key(id),
-        declarations,
+        needs.trojan_horses(),
         trojan_horses,
         facts,
     );
+    for (id, site, decision) in
+        crate::window_patterns::observed(facts, coverage, needs, pattern_inputs)
+    {
+        if let Some(window) = windows.get_mut(id) {
+            window.pattern_site = Some(site);
+        }
+        if let Some(decision) = decision {
+            decisions
+                .entry(id)
+                .and_modify(|prior| *prior = Decision::Open)
+                .or_insert(decision);
+        }
+    }
     for (gap, decision) in decisions {
         let Some(window) = windows.get_mut(gap) else {
             continue;
@@ -139,6 +156,7 @@ fn window(gap: &Record<GapFact>) -> (String, Window) {
         file: data.file.clone(),
         line: data.line,
         approval: None,
+        pattern_site: None,
     };
     (id, found)
 }

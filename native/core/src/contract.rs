@@ -138,6 +138,14 @@ impl Usable {
                 ),
         )
         .with_trojan_horses(trojan_horses)
+        .with_window_patterns(
+            self.root
+                .declarations()
+                .iter()
+                .flat_map(|d| d.window_patterns().iter().cloned())
+                .collect(),
+            self.root.components(),
+        )
     }
 }
 

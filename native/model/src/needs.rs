@@ -45,12 +45,20 @@ impl Need {
 
 /// The needs of one run. The default is no need.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Needs(BTreeSet<Need>, Vec<archkeel_contract::TrojanHorseReach>);
+pub struct Needs {
+    reasons: BTreeSet<Need>,
+    trojan_horses: Vec<archkeel_contract::TrojanHorseReach>,
+    pub(crate) window_patterns: Vec<archkeel_contract::window_patterns::WindowPattern>,
+    pub(crate) components: Vec<archkeel_contract::Component>,
+}
 
 impl Needs {
     /// The needs of a run, from its reasons.
     pub fn from_reasons(needs: impl IntoIterator<Item = Need>) -> Self {
-        Needs(needs.into_iter().collect(), Vec::new())
+        Needs {
+            reasons: needs.into_iter().collect(),
+            ..Self::default()
+        }
     }
 
     /// These needs and the declared reach of the trojan horse sites of the root contract (AD-664): the
@@ -59,35 +67,57 @@ impl Needs {
         self,
         trojan_horses: Vec<archkeel_contract::TrojanHorseReach>,
     ) -> Self {
-        Needs(self.0, trojan_horses)
+        Self {
+            trojan_horses,
+            ..self
+        }
+    }
+
+    /// The root's patterns and the components that determine the ownership bound.
+    pub fn with_window_patterns(
+        self,
+        window_patterns: Vec<archkeel_contract::window_patterns::WindowPattern>,
+        components: &[archkeel_contract::Component],
+    ) -> Self {
+        let components = if window_patterns.is_empty() {
+            Vec::new()
+        } else {
+            components.to_vec()
+        };
+        Self {
+            window_patterns,
+            components,
+            ..self
+        }
     }
 
     /// The declared reach of the trojan horse sites.
     pub(crate) fn trojan_horses(&self) -> &[archkeel_contract::TrojanHorseReach] {
-        &self.1
+        &self.trojan_horses
     }
 
     /// True when a need of the run reads the symbol facts.
     pub fn symbols(&self) -> bool {
-        self.0.iter().any(|need| need.symbols())
+        self.reasons.iter().any(|need| need.symbols())
     }
 
     /// True when the run reads the public module-level items (AD-670).
     pub fn published(&self) -> bool {
-        self.0.contains(&Need::UnusedPublic)
+        self.reasons.contains(&Need::UnusedPublic)
     }
 
     /// True when the run reads the shapes of the written signature types (AD-550, AD-580).
     pub fn boundary(&self) -> bool {
-        self.0.contains(&Need::BoundaryTypes) || self.0.contains(&Need::InterfaceBoundary)
+        self.reasons.contains(&Need::BoundaryTypes)
+            || self.reasons.contains(&Need::InterfaceBoundary)
     }
 
     /// True when the run reads class declarations for placement.
     pub fn placement(&self) -> bool {
-        self.0.contains(&Need::SymbolPlacement)
+        self.reasons.contains(&Need::SymbolPlacement)
     }
 
     pub(crate) fn call_owner(&self) -> bool {
-        self.0.contains(&Need::CallOwner)
+        self.reasons.contains(&Need::CallOwner)
     }
 }

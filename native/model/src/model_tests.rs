@@ -24,7 +24,12 @@ impl crate::graph::Graph {
         facts: &archkeel_facts::envelope::Facts,
         settings: crate::settings::Settings,
     ) -> Result<Self, Reason> {
-        Self::from_facts(facts, facts.analysis_capabilities(), settings, &[])
+        Self::from_facts(
+            facts,
+            facts.analysis_capabilities(),
+            settings,
+            &crate::Needs::default(),
+        )
     }
 }
 

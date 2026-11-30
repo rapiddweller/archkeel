@@ -8,6 +8,7 @@
 //! The fields are private to the crate and each has a read accessor. So a `Contract` and each value
 //! in it come only from `parse`: a caller cannot build or change one.
 
+use serde::Deserialize;
 use sha2::{Digest, Sha256};
 
 pub(crate) use crate::macros::{wrap_all, Wrap};
@@ -15,6 +16,7 @@ pub(crate) use crate::macros::{wrap_all, Wrap};
 text_type!(
     pub(crate),
     /// The id of a contract item: a component or a rule.
+    #[derive(Deserialize)]
     ItemId
 );
 text_type!(

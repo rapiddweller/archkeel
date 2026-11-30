@@ -28,6 +28,9 @@ pub struct WindowDecision {
     pub authored_by: DecidedBy,
     /// The person or agent role that approved the decision.
     pub approved_by: String,
+    /// The ID of the pattern that accepted the site.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pattern_id: Option<String>,
 }
 
 pub(crate) enum Decision {
@@ -163,5 +166,6 @@ fn decide(
         decided_by,
         authored_by,
         approved_by: approved_by.clone(),
+        pattern_id: None,
     })
 }

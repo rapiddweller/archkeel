@@ -11,6 +11,7 @@
 mod constructs;
 pub mod entry_points;
 pub(crate) mod gap_data;
+pub use gap_data::PlatformGlobalRead;
 pub(crate) mod gap_effect;
 mod imports;
 mod sites;

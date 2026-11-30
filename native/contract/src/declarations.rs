@@ -27,7 +27,7 @@ use crate::uml::target;
 use crate::version::{ContractVersion, Feature};
 use crate::words::value_of;
 
-const KEYS: [&str; 18] = [
+const KEYS: [&str; 19] = [
     "capabilities",
     "review_scopes",
     "public_api",
@@ -46,6 +46,7 @@ const KEYS: [&str; 18] = [
     "trojan_horse_reach",
     "door_reach",
     "premises",
+    "window_patterns",
 ];
 
 /// The declarations object with only its known keys.
@@ -104,6 +105,7 @@ pub(crate) struct Records {
     trojan_horse_reach: Vec<TrojanHorseReach>,
     deprecated: bool,
     premises: Vec<DeclaredPremise>,
+    window_patterns: Vec<crate::window_patterns::WindowPattern>,
 }
 
 /// The ids of step 2 that the contract ID check counts.
@@ -115,7 +117,15 @@ pub(crate) fn record_ids(records: &Records) -> Vec<&ItemId> {
     let trojan_horses = records.trojan_horse_reach.iter().map(|item| &item.id);
     let premises = records.premises.iter().map(|item| &item.id);
     let all = scopes.chain(commands).chain(paths).chain(owners);
-    all.chain(trojan_horses).chain(premises).collect()
+    all.chain(trojan_horses)
+        .chain(premises)
+        .chain(
+            records
+                .window_patterns
+                .iter()
+                .flat_map(|pattern| [&pattern.id, &pattern.premise_id]),
+        )
+        .collect()
 }
 
 /// The budgets of step 2, for the interface budget check.
@@ -170,6 +180,9 @@ pub(crate) fn later_records(object: &Object, version: ContractVersion) -> Parsed
     let premises = crate::premises::premises(object, version)?;
     let (trojan_horse_reach, deprecated) =
         crate::trojan_horse_reach::trojan_horse_reach(object, version, &premises)?;
+    let window_patterns = each(object, "window_patterns", |raw, label| {
+        crate::window_patterns::read(raw, label, version)
+    })?;
     let user_code = trojan_horse_reach.iter().any(|item| item.user_code);
     if user_code
         && !premises
@@ -194,6 +207,7 @@ pub(crate) fn later_records(object: &Object, version: ContractVersion) -> Parsed
         trojan_horse_reach,
         deprecated,
         premises,
+        window_patterns,
     })
 }
 
@@ -242,6 +256,7 @@ pub(crate) fn finish(
         trojan_horse_reach: records.trojan_horse_reach,
         deprecated_spelling: records.deprecated,
         premises: records.premises,
+        window_patterns: records.window_patterns,
     })
 }
 

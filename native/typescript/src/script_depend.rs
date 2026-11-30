@@ -8,7 +8,9 @@
 
 use std::collections::{BTreeMap, HashMap};
 
-use archkeel_facts::data::{BindingData, GapEffect, TrojanHorseForm, TrojanHorseSite};
+use archkeel_facts::data::{
+    BindingData, GapEffect, PlatformGlobalRead, TrojanHorseForm, TrojanHorseSite,
+};
 use archkeel_facts::envelope::Target;
 use archkeel_facts::identity::{stable_id, Part};
 use archkeel_facts::ids::{EvidenceId, FactId, ModuleName};
@@ -197,8 +199,12 @@ impl<'a, 'p> Run<'a, 'p> {
             }
             return target;
         }
+        let platform = patched
+            .is_none()
+            .then(|| Run::platform_global(self, rel, probe, path, publishers))
+            .flatten();
         if let Some(found) = patched.or_else(|| self.withheld(first)) {
-            return self.withheld_target(&module, identity, first, evidence, found);
+            return self.withheld_target(&module, identity, first, evidence, (found, platform));
         }
         let reason = format!("Script global {first}{UNPUBLISHED}");
         self.sink.targets.push(Target::Unresolved {
@@ -405,7 +411,7 @@ impl<'a, 'p> Run<'a, 'p> {
         identity: String,
         name: &str,
         evidence: String,
-        found: Withheld,
+        (found, platform): (Withheld, Option<Box<PlatformGlobalRead>>),
     ) -> String {
         self.sink.targets.push(Target::Unresolved {
             import_id: FactId::new(identity),
@@ -416,6 +422,7 @@ impl<'a, 'p> Run<'a, 'p> {
         let runtime = found.observed_write && self.outside.incomplete.is_none();
         if let GapFact::SourceResolutionGap(data) = &mut fact {
             data.runtime_hazard = runtime;
+            data.platform_global = platform;
         }
         let (id, mut record) = GapRecord::unknown_gap(&found.reason, Some(&evidence), module, fact);
         if let Some((rel, span)) = found.site {

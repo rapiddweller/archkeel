@@ -36,12 +36,19 @@ pub(super) struct Rows {
     pub(super) explain: explain::Collected,
     pub(super) windows: BTreeMap<String, Vec<Window>>,
     pub(super) rule_windows: BTreeMap<String, RuleWindows>,
+    pub(super) window_patterns: BTreeMap<String, BTreeMap<String, PatternCoverage>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, schemars::JsonSchema)]
 pub(super) struct RuleWindows {
     count: usize,
     ids: Vec<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, schemars::JsonSchema)]
+pub(super) struct PatternCoverage {
+    expected: usize,
+    accepted: RuleWindows,
 }
 
 impl Rows {
@@ -250,10 +257,7 @@ impl Rows {
         self.explain.built_in(&id, kind);
         let decision = match models {
             Ok(tree) => {
-                self.windows.insert(
-                    id.clone(),
-                    tree.root().graph().windows().values().cloned().collect(),
-                );
+                self.window_inventory(&id, tree.root());
                 Model::windows_accepted(tree.root(), rule)
             }
             Err(reason) => Decision::unknown(reason.clone()),
@@ -284,6 +288,43 @@ impl Rows {
             self.approved_inventory(&id, tree.root());
         }
         Ok(())
+    }
+
+    fn window_inventory(&mut self, id: &str, root: &Model) {
+        let found = root.graph().windows();
+        self.windows
+            .insert(id.to_owned(), found.values().cloned().collect());
+        let patterns = root
+            .contract()
+            .declarations()
+            .iter()
+            .flat_map(|declarations| declarations.window_patterns());
+        for pattern in patterns {
+            let ids: Vec<_> = found
+                .values()
+                .filter(|window| {
+                    window
+                        .approval
+                        .as_ref()
+                        .and_then(|decision| decision.pattern_id.as_deref())
+                        == Some(pattern.id())
+                })
+                .map(|window| window.id.clone())
+                .collect();
+            self.window_patterns
+                .entry(id.to_owned())
+                .or_default()
+                .insert(
+                    pattern.id().to_owned(),
+                    PatternCoverage {
+                        expected: pattern.members.len(),
+                        accepted: RuleWindows {
+                            count: ids.len(),
+                            ids,
+                        },
+                    },
+                );
+        }
     }
 
     fn unknown(&mut self, id: &str, reason: &Reason) -> Result<(), BuildError> {

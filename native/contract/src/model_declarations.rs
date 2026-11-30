@@ -8,6 +8,7 @@ use crate::model::{ComponentLabel, ItemId, Package, Selector, SourcePath};
 use crate::model_uml::Target;
 use crate::premises::DeclaredPremise;
 use crate::trojan_horse_reach::TrojanHorseReach;
+use crate::window_patterns::WindowPattern;
 
 record!(
     pub(crate),
@@ -202,6 +203,9 @@ record!(
         /// The declared reach of each trojan horse site (AD-664); an empty list is not written.
         #[serde(skip_serializing_if = "Vec::is_empty")]
         trojan_horse_reach: Vec<TrojanHorseReach>,
+        /// The decisions on finite sets of open windows.
+        #[serde(skip_serializing_if = "Vec::is_empty")]
+        window_patterns: Vec<WindowPattern>,
         /// True when the contract spells the key or the field with the deprecated word `door`.
         #[serde(skip)]
         deprecated_spelling: bool,

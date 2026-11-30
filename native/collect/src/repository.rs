@@ -125,6 +125,18 @@ impl Root {
         target.starts_with(&self.0).then_some(target)
     }
 
+    pub(crate) fn absent(&self, relative: &str) -> bool {
+        let (parent, name) = relative.rsplit_once('/').unwrap_or((".", relative));
+        if name.is_empty() || matches!(name, "." | "..") {
+            return false;
+        }
+        self.contained(parent).is_some_and(|folder| {
+            folder.is_dir()
+                && fs::symlink_metadata(folder.join(name))
+                    .is_err_and(|error| error.kind() == std::io::ErrorKind::NotFound)
+        })
+    }
+
     /// The repository-relative POSIX path of a contained real path.
     pub(crate) fn identity(&self, target: &Path) -> Option<String> {
         let rest = target.strip_prefix(&self.0).ok()?;

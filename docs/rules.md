@@ -496,6 +496,14 @@ The contract still claims that all calls use only those targets and that the dec
  "provenance": ["docs/calc.md"]}
 ```
 
+### Window patterns
+
+Contract **3.25.0** adds `declarations.window_patterns` (AD-1820). A pattern accepts a finite list
+of windows of one typed kind. Copy each member's module, path, anchor and witness from the frame.
+Use a closed module list or one component ID as a second bound. A pattern has no `line` field.
+Changed facts or an edited entry require a new review. See [AD-1820](architecture/decisions/ad-1820-a-window-pattern-accepts-a-finite-set-of-sites.md)
+for the digest and browser launch fields.
+
 ## Class D: review claims
 
 Unreferenced symbols, unread bindings, repeated logic and type fan-in are review

@@ -156,6 +156,7 @@ impl<'a, 't> Walk<'a, 't> {
                 shadow,
                 callee: false,
                 wrapped_call: false,
+                window_statement: None,
             });
             return;
         }
@@ -211,6 +212,7 @@ impl<'a, 't> Walk<'a, 't> {
             shadow: extension.shadow,
             callee: extension.callee,
             wrapped_call: extension.wrapped_call,
+            window_statement: extension.window_statement,
         });
     }
 

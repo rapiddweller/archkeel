@@ -289,6 +289,8 @@ def _window_lines(frame: CoreFrame, show_all: bool) -> list[str]:
             else frame.rules[rule].status
         )
         lines.append(f"{rule}: {label}, windows: {count}")
+        for pattern, (accepted, expected) in frame.pattern_counts.get(rule, {}).items():
+            lines.append(f"  {pattern}: {accepted} accepted, {expected} expected")
         for window in windows if show_all else windows[:SHOWN]:
             at = window.at(frame.locations) or window.id
             decision = window.approval
@@ -300,7 +302,8 @@ def _window_lines(frame: CoreFrame, show_all: bool) -> list[str]:
                 if decision
                 else window.action
             )
-            lines.append(f"  {at}: {window.cause}. {action}")
+            pattern = f" [{decision.pattern_id}]" if decision and decision.pattern_id else ""
+            lines.append(f"  {at}{pattern}: {window.cause}. {action}")
         if more := rest(len(windows), SHOWN, show_all):
             lines.append(f"  {more.strip()}")
     for rule, count in frame.window_counts.items():

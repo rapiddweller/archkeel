@@ -26,6 +26,7 @@ from .core_evidence import (
     read_collection_gaps,
     read_details,
     read_locations,
+    read_pattern_counts,
     read_window_counts,
     read_windows,
 )
@@ -225,6 +226,7 @@ class CoreFrame:
     premises: Premises = Premises({}, None)
     windows: Mapping[str, tuple[Window, ...]] = field(default_factory=dict)
     window_counts: Mapping[str, int] = field(default_factory=dict)
+    pattern_counts: Mapping[str, Mapping[str, tuple[int, int]]] = field(default_factory=dict)
 
     @property
     def complete_scope(self) -> bool:
@@ -492,4 +494,5 @@ def read_frame(
         premises=read_premises(frame, passing),
         windows=windows,
         window_counts=read_window_counts(frame.get("rule_windows", {}), windows),
+        pattern_counts=read_pattern_counts(frame.get("window_patterns", {}), windows),
     )

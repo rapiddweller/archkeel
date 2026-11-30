@@ -45,6 +45,25 @@ impl Collection<'_> {
             .into_iter()
             .filter(|write| seen.insert(*write));
         let source_writes = WriteIndex::new(unique);
+        let source_blockers = if project.paths.blocks_all() {
+            project
+                .files
+                .iter()
+                .filter(|(_, file)| {
+                    let script = &file.script.script;
+                    script.amplified
+                        || script.host_entry
+                        || script
+                            .write_paths
+                            .iter()
+                            .chain(&script.top_level_write_paths)
+                            .any(Vec::is_empty)
+                })
+                .map(|(rel, _)| (*rel).to_owned())
+                .collect()
+        } else {
+            Default::default()
+        };
         let mut run = Run {
             project: &project,
             partial,
@@ -54,6 +73,7 @@ impl Collection<'_> {
             writes: WriteIndex::new(all.iter().copied()),
             source_writes,
             source_set: seen,
+            source_blockers,
             sink: Default::default(),
         };
         let import_sites: HashSet<_> = self
