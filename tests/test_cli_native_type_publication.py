@@ -9,15 +9,8 @@ import json
 from pathlib import Path
 
 import pytest
-from core_support import built as built
 
 from tests.test_native_interface_boundary import run_core, scan
-
-
-@pytest.fixture(scope="module")
-def release(built: Path) -> Path:
-    """The shared build of the core and the collectors (#1205): this file builds nothing itself."""
-    return built
 
 
 @pytest.mark.parametrize(
@@ -131,33 +124,33 @@ def release(built: Path) -> Path:
     ],
 )
 def test_type_publication_forms(
-    release: Path, tmp_path: Path, api: str, implementation: str, source: str, expected: str
+    release_core: Path, tmp_path: Path, api: str, implementation: str, source: str, expected: str
 ) -> None:
-    scan(release, tmp_path, source)
+    scan(release_core.parent, tmp_path, source)
     (tmp_path / "src/api.ts").write_text(api)
     (tmp_path / "src/impl.ts").write_text(implementation or "export {};")
     if "./other" in implementation:
         (tmp_path / "src/other.ts").write_text("export interface Published {}")
-    frame = run_core(release, tmp_path)
+    frame = run_core(release_core.parent, tmp_path)
     assert frame["rules"]["INTERFACE"][1] == expected, frame
     if expected == "UNKNOWN":
         assert "unproven named type publication" in frame["explained"]["INTERFACE"], frame
 
 
-def test_a_proven_type_cannot_hide_an_unowned_source(release: Path, tmp_path: Path) -> None:
-    scan(release, tmp_path, 'import type { Published } from "./api";')
+def test_a_proven_type_cannot_hide_an_unowned_source(release_core: Path, tmp_path: Path) -> None:
+    scan(release_core.parent, tmp_path, 'import type { Published } from "./api";')
     (tmp_path / "src/api.ts").write_text("export interface Published {}")
     extra = tmp_path / "src/extra.ts"
     extra.write_text('import type { Published } from "./api";')
-    frame = run_core(release, tmp_path)
+    frame = run_core(release_core.parent, tmp_path)
     assert frame["rules"]["INTERFACE"][1] == "UNKNOWN", frame
     assert "a module has not exactly one owner" in frame["explained"]["INTERFACE"], frame
 
 
 def test_type_publication_does_not_lift_dependency_symbol_limits(
-    release: Path, tmp_path: Path
+    release_core: Path, tmp_path: Path
 ) -> None:
-    scan(release, tmp_path, 'import type { Published } from "./api";')
+    scan(release_core.parent, tmp_path, 'import type { Published } from "./api";')
     (tmp_path / "src/api.ts").write_text("export interface Published {}")
     path = tmp_path / "architecture-contract.json"
     contract = json.loads(path.read_text())
@@ -183,7 +176,7 @@ def test_type_publication_does_not_lift_dependency_symbol_limits(
         ]
     )
     path.write_text(json.dumps(contract))
-    frame = run_core(release, tmp_path)
+    frame = run_core(release_core.parent, tmp_path)
     assert frame["rules"]["INTERFACE"][1] == "PASS", frame
     for rule in ("SYMBOL", "REQUIRES"):
         assert frame["rules"][rule][1] == "UNKNOWN", frame
