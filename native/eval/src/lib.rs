@@ -133,7 +133,14 @@ fn outcome(rule: &Rule, rules: &[Rule], model: &Model) -> Outcome {
     let kind = kind_of(rule);
     let found = match rule {
         Rule::FileSize(rule) => Ok(file_size_violations(id, rule, model)),
-        Rule::CompleteAssignment(rule) => Ok(assignment::check(id, rule, model)),
+        Rule::CompleteAssignment(rule) => {
+            let source = rule.source().as_text();
+            Ok(assignment::check(
+                id,
+                source,
+                model.unassigned_modules(source),
+            ))
+        }
         Rule::RootLayout(rule) => layout::check(id, rule, model),
         Rule::InterfaceBoundary(rule) => Ok(interface::check(id, rule, model)),
         Rule::ExternalDependencyScope(rule) => Ok(external::dependency_scope(id, rule, model)),
