@@ -95,8 +95,9 @@ impl<'a, 'p> Run<'a, 'p> {
             .get(statement.start..statement.end)
             .filter(|text| !text.is_empty())?;
         let scope = scope.map(|at| crate::definitions::Scopes::qualified(&file.scopes, at));
-        let kind = crate::sites::SiteKind::as_str(probe.kind);
-        let content = serde_json::to_vec(&(scope, sha256_hex(text), offset, kind, path)).ok()?;
+        let content =
+            serde_json::to_vec(&(scope, sha256_hex(text), offset, probe.kind.as_str(), path))
+                .ok()?;
         Some(Box::new(PlatformGlobalRead {
             global: global.clone(),
             path: rel.to_owned(),
