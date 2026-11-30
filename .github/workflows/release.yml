@@ -87,10 +87,15 @@ jobs:
         env:
           RELEASE_TAG: ${{ github.ref_name }}
           RELEASE_COMMIT: ${{ github.sha }}
+          TRUSTED_BASE: ${{ vars.ARCHKEEL_5_TRUSTED_BASE }}
+          PYTHONPATH: ${{ github.workspace }}/src
         run: |
           if [[ "${RELEASE_TAG#v}" == "5.0.0" ]]; then
+            : "${TRUSTED_BASE:?Set ARCHKEEL_5_TRUSTED_BASE to the approved commit ID}"
             make type-reach-setup
-            ARCHKEEL_ALLOW_BUILD=1 python3 -m tools.release_system dist/archkeel-*-py3-none-manylinux_2_17_x86_64.whl "$RELEASE_COMMIT"
+            ARCHKEEL_ALLOW_BUILD=1 python3 -m tools.release_system \
+              dist/archkeel-*-py3-none-manylinux_2_17_x86_64.whl "$RELEASE_COMMIT" \
+              --trusted-base "$TRUSTED_BASE"
           fi
 
       - name: Keep the final 5.0 system frame
@@ -98,7 +103,9 @@ jobs:
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: release-system-frame
-          path: test-artifacts/release-system.json
+          path: |
+            test-artifacts/release-system.json
+            test-artifacts/release-comparison.json
           if-no-files-found: warn
 
       - name: Build and verify the plugin archive separately

@@ -1403,6 +1403,11 @@
           "symbol": "archkeel.explorer_mcp:main",
           "consumer": "the optional console script archkeel-mcp ([project.scripts] in pyproject.toml)",
           "rationale": "The installed MCP command calls main without importing it into the shell."
+        },
+        {
+          "symbol": "archkeel.cli.core_binding:parse_scan_toml",
+          "consumer": "the release runner and trusted-base comparison (tools/release_system.py and tools/release_compare.py)",
+          "rationale": "The release tools read the same scan configuration as the shell."
         }
       ],
       "rationale": "A module-level name without a leading underscore that no other component imports is a public surface without a need: give it a leading underscore or delete it (PEP 8, AD-670, owner decision).",

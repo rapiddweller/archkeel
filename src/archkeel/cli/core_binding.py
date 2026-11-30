@@ -142,11 +142,16 @@ class ProjectRoot:
         return str(root), str(root / self.config)
 
 
+def parse_scan_toml(raw: bytes) -> dict[str, object]:
+    """Read the same single optional UTF-8 BOM as the core."""
+    return tomllib.loads(raw.decode("utf-8-sig"))
+
+
 def _stated_root(file: Path) -> str:
     """The `[scan] root` of a configuration: `.` or a path of `..` parts. A file that cannot be
     read states none; the core then names why it cannot read it."""
     try:
-        scan = tomllib.loads(file.read_text(encoding="utf-8")).get("scan")
+        scan = parse_scan_toml(file.read_bytes()).get("scan")
     except (OSError, UnicodeError, tomllib.TOMLDecodeError):
         return "."
     stated = scan.get("root", ".") if isinstance(scan, dict) else "."
@@ -215,7 +220,7 @@ def bind_request(
         # AD-616: a system document is the contract of a system run; the core names its digest.
         reference, payload = config.relative_to(root).as_posix(), raw
     else:
-        scan = as_object(tomllib.loads(raw.decode("utf-8-sig")).get("scan"), "scan")
+        scan = as_object(parse_scan_toml(raw).get("scan"), "scan")
         reference = as_text(scan.get("contract"), "scan.contract")
         contract = resolve_root(root / reference, strict=True)
         if not contract.is_relative_to(root):
