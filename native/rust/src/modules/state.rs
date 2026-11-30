@@ -236,6 +236,16 @@ impl<'a> Index<'a> {
         self.lexical.get(lexical).copied()
     }
 
+    /// `E::Variant(..)` constructs an enum value.
+    pub(crate) fn enum_has_variant(&self, lexical: &str, ty: &str, member: &str) -> bool {
+        let frame = self.file_of(lexical).and_then(|file| self.frame(file));
+        let definitions = frame
+            .into_iter()
+            .flat_map(|frame| &frame.module.scan.definitions);
+        let mut enums = definitions.filter(|d| d.form == Form::Enum && d.name == ty);
+        enums.any(|d| d.variants.iter().any(|name| name == member))
+    }
+
     /// Whether the path of `glob` starts at a crate that the manifest or the sysroot names, and
     /// the file declares no name that hides it.
     pub(super) fn external(&self, frame: &Frame<'_>, glob: &Reference) -> bool {

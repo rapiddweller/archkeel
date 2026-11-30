@@ -6,7 +6,8 @@
 
 // Consumer: the trait-impl, destructor and receiver gaps of `impl_flow` (AD-1047).
 
-use crate::type_reach_facts::{Declaration, Facts, Names, SelectedFacts, WrittenCall};
+pub(crate) use crate::type_reach_facts::Declaration;
+use crate::type_reach_facts::{Facts, Names, SelectedFacts, WrittenCall};
 use crate::type_reach_fold::{Place, Reach};
 use crate::type_reach_model::{Cause, Mode, Verdict};
 use archkeel_facts::data::{DispatchHold, DispatchSite};

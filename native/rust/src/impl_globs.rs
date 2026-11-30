@@ -402,6 +402,35 @@ pub(crate) struct Foreign<'a> {
     pub(crate) exact: bool,
 }
 
+pub(super) struct WrittenMember<'a> {
+    pub(super) file: &'a str,
+    pub(super) module: &'a str,
+    pub(super) lexical: &'a str,
+    pub(super) position: (i64, i64),
+    pub(super) ty: &'a TypeOf,
+}
+
+impl Foreign<'_> {
+    pub(super) fn written_member(&self) -> WrittenMember<'_> {
+        WrittenMember {
+            file: &self.module.rel,
+            module: &self.module.module,
+            lexical: &self.lexical,
+            position: self.member.position,
+            ty: &self.ty,
+        }
+    }
+}
+
+/// A macro can change the binding of the first name unless the path has a fixed root.
+pub(super) fn rebound(module: &Module, reference: &Reference, shadowed: bool) -> bool {
+    let fixed = ["crate", "self", "super", "Self"];
+    let first = reference.names.first().map_or("", String::as_str);
+    let scan = &module.scan;
+    let macros = scan.body_macros || scan.module_macros || (scan.placed_macros && shadowed);
+    macros && !reference.absolute && !fixed.contains(&first)
+}
+
 /// Whether a call at `at` in `caller` can reach the member (`pub(in path)` counts as the crate).
 pub(crate) fn visible(
     workspace: &Workspace,

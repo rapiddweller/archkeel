@@ -4,13 +4,8 @@
 
 //! The uses of a method that another module defines (#953, AD-357).
 //!
-//! An inherent `impl` of a type can stand in any module of the crate of the type. A member of a
-//! block that is not in the file of its type is foreign. A path `c::S::m` names its member: when
-//! the file of `S` defines no `m` for `S`, the module of the foreign block that does is an edge. A
-//! method call `x.m()` does not tell the type of `x`: each foreign `m` that the caller can see is
-//! a gap of the pair. A trait that a glob brings in gives the same gap for the calls of its methods.
-//! The scan reads no types, so a pair gap is the sound answer; the host drops it when the contract
-//! lets the caller use that module.
+//! A foreign inherent member lives outside the file of its type. A written path with an exact
+//! binding gives an edge to the member. An unresolved call keeps a gap for each reachable pair.
 
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 
@@ -19,14 +14,13 @@ use archkeel_facts::ImportFact;
 use crate::builder::Builder;
 use crate::crates::Workspace;
 use crate::definitions::{ImplBlock, MethodCall};
-use crate::impl_globs::{aliases, crate_path, visible, Foreign, NameRoutes, Reached};
+use crate::impl_globs::{aliases, crate_path, rebound, visible, Foreign, NameRoutes, Reached};
 use crate::modules::{Edge, Frame, Index, TypeOf};
 use crate::scan::Via;
 use crate::tree::Module;
-use crate::type_reach_filter::{Filter, WrittenCalls};
+use crate::type_reach_filter::{Declaration, Filter, WrittenCalls};
 use orphans::lazy_homes;
 use receivers::{certainly_visible, exact_type, Typed};
-use written::{rebound, variant};
 
 /// The members of the inherent `impl` blocks of the walk.
 #[derive(Default)]
@@ -63,6 +57,16 @@ fn members<'a>(index: &Index<'_>, modules: &'a [Module]) -> Members<'a> {
 }
 
 impl<'a> Members<'a> {
+    fn associated(&self, declaration: &Declaration, name: &str) -> Option<Edge> {
+        let members = self
+            .owned
+            .get(name)
+            .into_iter()
+            .chain(self.foreign.get(name));
+        let members: Vec<_> = members.flatten().map(Foreign::written_member).collect();
+        written::associated(declaration, (name, &members))
+    }
+
     /// Add the members of one block: own when the block is in the file of its type.
     fn add(
         &mut self,
@@ -182,11 +186,8 @@ impl Builder {
         flow::settle(self, pending, (index, modules), &homes);
     }
 
-    /// A path `S::m` whose type file defines no `m` for `S` is an edge to each foreign block of it
-    /// that the caller can see. A path whose type the scan cannot resolve exactly, or a type that
-    /// a foreign block of an unknown type may also extend, is returned as a call: it may reach any
-    /// foreign `m` (#953). A path to a type that explicit paths give is an edge to its one member
-    /// (AD-544).
+    /// An exact binding makes `S::m` a written edge. Without one, the caller can reach a foreign
+    /// member whose type it cannot rule out (#953, AD-544).
     fn member_paths(
         &mut self,
         (index, calls): (&Index<'_>, &WrittenCalls<'_>),
@@ -211,11 +212,10 @@ impl Builder {
             let site = (reference.site.line, reference.site.column);
             let name = member.as_str();
             let blocks = found.foreign.get(name);
-            let candidates = [found.owned.get(name), blocks]
-                .into_iter()
-                .flatten()
-                .flatten();
-            if let Some(edge) = written::associated(calls, frame, reference, (name, candidates)) {
+            let at = frame.lexical_at(&reference.scope);
+            let edge = written::declaration(calls, (&at, &module.rel), reference)
+                .and_then(|declaration| found.associated(declaration, name));
+            if let Some(edge) = edge {
                 self.module_import(index, module, reference, &edge);
                 out.proved.insert(site);
                 continue;
@@ -231,10 +231,9 @@ impl Builder {
                 out.unresolved.push(open_path());
                 continue;
             }
-            let at = frame.lexical_at(&reference.scope);
             let known = index.local_type_of(frame, &reference.scope, ty);
             let own = match &known {
-                TypeOf::Known(lexical, name) if variant(index, lexical, name, member) => {
+                TypeOf::Known(lexical, name) if index.enum_has_variant(lexical, name, member) => {
                     out.unresolved.push(open_path());
                     continue;
                 }
@@ -314,7 +313,9 @@ impl Builder {
         let TypeOf::Known(lexical, name) = index.type_of(frame, &reference.scope, ty) else {
             return None;
         };
-        if self.macro_members.contains_key(member) || variant(index, &lexical, &name, member) {
+        if self.macro_members.contains_key(member)
+            || index.enum_has_variant(&lexical, &name, member)
+        {
             return None;
         }
         let at = frame.lexical_at(&reference.scope);
