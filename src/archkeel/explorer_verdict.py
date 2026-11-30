@@ -12,7 +12,7 @@ import sqlite3
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from enum import StrEnum
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 from .explorer_source import Row, _number, _source_path, _text
 
@@ -20,7 +20,8 @@ _ANSWER_BYTES = 16 * 1024
 _TEXT_CHARS = 300
 _NO_VERDICT = "this snapshot holds no contract verdict; scan again with a contract"
 _NO_PREMISES = "this snapshot does not record premise data; scan again with a contract"
-_STALE_PREMISES = "a snapshot input changed; scan again to check the premise approvals"
+_STALE_PREMISES = "the snapshot is stale: an input changed; run archkeel validate to check again"
+_NO_PATTERN_INPUTS = "this snapshot does not record launch inputs; scan again to check approvals"
 _OVERSIZED = "verdict data exceed the snapshot answer limit; use archkeel validate --json"
 _RECORDED_PASS = "PASS"
 _SCHEMA = (
@@ -34,6 +35,7 @@ _SCHEMA = (
     "CREATE TABLE gap(id TEXT PRIMARY KEY,kind TEXT,body TEXT)",
     "CREATE INDEX gap_kind ON gap(kind,id)",
     "CREATE TABLE source(path TEXT PRIMARY KEY,digest TEXT)",
+    "CREATE TABLE pattern_input(path TEXT NOT NULL,digest TEXT)",
     "CREATE TABLE excluded(path TEXT PRIMARY KEY)",
 )
 
@@ -48,10 +50,11 @@ class Basis(StrEnum):
 
 
 class _Freshness(StrEnum):
-    """Whether each file that the scan read still has its scan digest."""
+    """Whether the inputs that the snapshot binds still match."""
 
     FRESH = "fresh"
     STALE = "stale"
+    UNVERIFIED = "unverified"
 
 
 _Shape = Callable[[list[Row], _Freshness], Row]
@@ -97,6 +100,7 @@ class VerdictRows:
     excluded: tuple[str, ...] = ()
     rules: tuple[Mapping[str, object], ...] = ()
     presentation: Mapping[str, object] | None = None
+    pattern_inputs: tuple[tuple[str, str | None], ...] = ()
 
 
 def _located(at: str | None) -> Row:
@@ -127,6 +131,7 @@ def _store(connection: sqlite3.Connection, rows: VerdictRows | None) -> None:
         [(row["rule"], json.dumps(row)) for row in rows.rules],
     )
     connection.executemany("INSERT INTO source VALUES (?,?)", sorted(rows.sources.items()))
+    connection.executemany("INSERT INTO pattern_input VALUES (?,?)", rows.pattern_inputs)
     connection.executemany(
         "INSERT INTO excluded VALUES (?)", [(p,) for p in sorted(set(rows.excluded))]
     )
@@ -174,15 +179,43 @@ def _bounded(answer: Row) -> Row:
     return answer
 
 
+def _required_absent(root: Path, name: str) -> bool:
+    path = PurePosixPath(name)
+    if (
+        path.is_absolute()
+        or not path.parts
+        or ".." in path.parts
+        or any(c in name for c in "\\\0:")
+    ):
+        return False
+    parent = (root / path.parent).resolve(strict=True)
+    if not parent.is_relative_to(root.resolve()) or not parent.is_dir():
+        return False
+    try:
+        (parent / path.name).lstat()
+    except FileNotFoundError:
+        return True
+    return False
+
+
+def _same_input(root: Path, name: str, digest: str | None) -> bool:
+    try:
+        if digest is None:
+            return _required_absent(root, name)
+        with _source_path(root, name).open("rb") as stream:
+            return hashlib.file_digest(stream, "sha256").hexdigest() == digest
+    except (OSError, ValueError, RuntimeError):
+        return False
+
+
 def _freshness(db: sqlite3.Connection, root: Path) -> _Freshness:
-    for name, digest in db.execute("SELECT path,digest FROM source ORDER BY path"):
-        try:
-            with _source_path(root, name).open("rb") as stream:
-                current = hashlib.file_digest(stream, "sha256").hexdigest()
-        except (OSError, ValueError):
-            return _Freshness.STALE
-        if current != digest:
-            return _Freshness.STALE
+    inputs = "SELECT path,digest FROM source"
+    if db.execute("SELECT 1 FROM sqlite_schema WHERE name='pattern_input'").fetchone():
+        inputs += " UNION SELECT path,digest FROM pattern_input"
+    elif db.execute("SELECT 1 FROM sqlite_schema WHERE name='verdict_view'").fetchone():
+        return _Freshness.UNVERIFIED
+    if not all(_same_input(root, name, digest) for name, digest in db.execute(inputs)):
+        return _Freshness.STALE
     return _Freshness.FRESH
 
 
@@ -262,7 +295,7 @@ def _rule_presentation(item: Row) -> Row:
 
 
 def _current_view(view: Row, freshness: _Freshness) -> Row:
-    if freshness is not _Freshness.STALE or not view.get("premise_ids"):
+    if freshness is _Freshness.FRESH or not view.get("premise_ids"):
         return view
     return view | {
         "status": "UNKNOWN",
@@ -270,7 +303,7 @@ def _current_view(view: Row, freshness: _Freshness) -> Row:
         "recorded_status": view["status"],
         "recorded_premise_ids": view["premise_ids"],
         "premise_ids": [],
-        "reason": _STALE_PREMISES,
+        "reason": _STALE_PREMISES if freshness is _Freshness.STALE else _NO_PATTERN_INPUTS,
     }
 
 

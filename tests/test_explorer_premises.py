@@ -152,6 +152,70 @@ def test_a_snapshot_without_premise_data_never_asserts_pass(tmp_path: Path) -> N
     assert historical["recorded_premise_ids"] == ["P-OLD"]
 
 
+def test_a_snapshot_without_launch_input_records_withholds_an_approval(tmp_path: Path) -> None:
+    path = tmp_path / "legacy.sqlite3"
+    view = {"status": "PASS", "label": "PASS under premise P-OLD", "premise_ids": ["P-OLD"]}
+
+    def build(db: sqlite3.Connection) -> None:
+        populate(db, {"version": 1, "components": [], "modules": [], "edges": []}, tmp_path)
+        db.execute("DROP TABLE pattern_input")
+        db.execute("INSERT INTO verdict VALUES ('PASS',0,0,0,NULL)")
+        db.execute("INSERT INTO verdict_view VALUES (?)", (json.dumps(view),))
+        db.execute("INSERT INTO rule_verdict VALUES (?,?)", ("R", json.dumps(view | {"rule": "R"})))
+
+    publish_snapshot(path, SnapshotIdentity("old", "contract", "source"), build, "complete")
+    with sqlite3.connect(path) as db:
+        db.execute("PRAGMA user_version=8")
+
+    rules, verdict = _mcp_verdicts(path, tmp_path)
+    assert rules["freshness"] == verdict["freshness"] == "unverified"
+    [rule] = rules["items"]
+    for row in (rule, verdict):
+        assert (row["status"], row["label"], row["premise_ids"]) == ("UNKNOWN", "UNKNOWN", [])
+        assert row["recorded_premise_ids"] == ["P-OLD"]
+        assert "does not record launch inputs" in row["reason"]
+
+
+@pytest.mark.parametrize("create_absent_input", [True, False], ids=["create", "delete"])
+def test_snapshot_rechecks_exact_launch_inputs(
+    release_core: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, create_absent_input: bool
+) -> None:
+    root = browser_project(tmp_path / "project")
+    with (root / ".git/info/exclude").open("a") as ignore:
+        ignore.write("\n/aux.js\n/disabled.js\n")
+    (root / "aux.js").write_text(BODY)
+    write_pattern(
+        root,
+        entry(
+            root,
+            scan(release_core, root),
+            inputs=("app.js", "index.html", "aux.js"),
+            absent_inputs=("disabled.js",),
+        ),
+    )
+    path = _snapshot(release_core, tmp_path / "cache", root, monkeypatch)
+    verdict = query(path, root, "verdict", {})
+    assert (verdict["freshness"], verdict["label"]) == (
+        "fresh",
+        "PASS under premise P-PAGE-GLOBALS",
+    )
+
+    if create_absent_input:
+        (root / "disabled.js").write_text("")
+    else:
+        (root / "aux.js").unlink()
+    assert scan(release_core, root)["rules"][ACCEPTANCE][1] == "UNKNOWN"
+    rules, verdict = _mcp_verdicts(path, root)
+    assert rules["freshness"] == verdict["freshness"] == "stale"
+    rule = next(row for row in rules["items"] if row["rule"] == ACCEPTANCE)
+    for row in (rule, verdict):
+        assert (row["label"], row["premise_ids"]) == ("UNKNOWN", [])
+        assert "changed" in row["reason"]
+    summary, shown = _studio_rules(path, root, tmp_path / "browser")
+    assert summary == "UNKNOWN · " + verdict["reason"]
+    assert ACCEPTANCE + ": UNKNOWN · " + rule["reason"] in shown
+
+
 def test_large_premise_data_cannot_break_the_snapshot_answer_bound(tmp_path: Path) -> None:
     path = tmp_path / "snapshot.sqlite3"
     ids = [f"P-{index:05d}-example" for index in range(1200)]

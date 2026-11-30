@@ -395,7 +395,19 @@ fn self_test(system: &System, frames: &[Map<String, Value>], digest: &str) -> Va
                 .map(|(name, digest)| (name.clone(), digest.clone()))
                 .collect();
             files.insert(system.document.0.clone(), json!(digest));
-            json!({ "request": first.get("request"), "contract_files": files })
+            let mut joined = json!({ "request": first.get("request"), "contract_files": files });
+            if first.get("pattern_inputs").is_some() {
+                // Keep conflicting observations so freshness can never match both.
+                joined["pattern_inputs"] = Value::Array(
+                    collects
+                        .iter()
+                        .filter_map(|c| c.get("pattern_inputs").and_then(Value::as_array))
+                        .flatten()
+                        .cloned()
+                        .collect(),
+                );
+            }
+            joined
         }
         (None, None) => json!({ "refused": "system: no part ran the collector" }),
     };

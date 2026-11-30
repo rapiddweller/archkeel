@@ -296,6 +296,12 @@ fn decide(
     let inputs = tree.as_ref().map_or_else(Default::default, |contract| {
         scan_contracts::pattern_inputs(&scanned, contract, MAX_BYTES)
     });
+    let pattern_inputs = options.explorer.then(|| {
+        inputs
+            .iter()
+            .map(|(path, digest)| (path.clone(), digest.clone()))
+            .collect()
+    });
     let file_sizes = tree.as_ref().map_or_else(Default::default, |contract| {
         scan_contracts::file_sizes(&scanned, contract, MAX_BYTES)
     });
@@ -337,6 +343,7 @@ fn decide(
             collect: Some(crate::dual_run::Collect::Derived {
                 request,
                 contract_files,
+                pattern_inputs,
                 target,
             }),
             documents: Some(documents),

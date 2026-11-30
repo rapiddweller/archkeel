@@ -28,7 +28,13 @@ def scan(core: Path, root: Path) -> dict:
     return result["frame"]
 
 
-def entry(root: Path, before: dict) -> dict:
+def entry(
+    root: Path,
+    before: dict,
+    *,
+    inputs: tuple[str, ...] = ("app.js", "index.html"),
+    absent_inputs: tuple[str, ...] = (),
+) -> dict:
     (window,) = before["windows"][ACCEPTANCE]
     site = window["pattern_site"]
     pattern = {
@@ -38,10 +44,7 @@ def entry(root: Path, before: dict) -> dict:
         "bound": {"modules": [ONE]},
         "browser": {
             "entry": "index.html",
-            "inputs": {
-                path: sha256((root / path).read_bytes()).hexdigest()
-                for path in ("app.js", "index.html")
-            },
+            "inputs": {path: sha256((root / path).read_bytes()).hexdigest() for path in inputs},
             "pages_digest": site["pages_digest"],
             "globals": ["Math"],
         },
@@ -51,6 +54,8 @@ def entry(root: Path, before: dict) -> dict:
         "approved_by": "lead",
         "rationale": "The entry loads only the reviewed script.",
     }
+    if absent_inputs:
+        pattern["browser"]["absent_inputs"] = list(absent_inputs)
     content = json.dumps(pattern, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
     pattern["entry_digest"] = sha256(content.encode()).hexdigest()
     return pattern

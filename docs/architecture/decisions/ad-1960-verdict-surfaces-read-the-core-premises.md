@@ -18,6 +18,11 @@ approval input thus shows the core's stale-entry action when the scan runs again
 If a checked snapshot input changes between scans, the query does not present an old
 approval as current. It presents UNKNOWN and asks for a new scan.
 
+Version 9 snapshots record the launch paths the core checked for browser approvals. A
+record stores a digest or a required absence. A new file at an absent path, a deleted
+input, or a changed digest makes the snapshot stale. A version 8 conditional PASS
+without these records reads UNKNOWN until a new scan checks the approval.
+
 Do not infer unconditional PASS from the absence of an ID. Older snapshots omitted that
 field and did not keep every kind of premise. Do not format the label separately on each
 surface. Those copies can disagree even when they read the same data.

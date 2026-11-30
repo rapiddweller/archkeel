@@ -127,7 +127,9 @@ Read the built-in `WINDOWS-ACCEPTED` rule and its open windows, not only the pro
 See [doors and windows](../README.md#doors-and-windows) for approved assumptions.
 Each row has `basis`: `proven`, `declared` or `unknown`. A text that comes from the repository
 is an object with `untrusted: true`. An answer is at most 16 KiB, with `limit` 25 by default and 100 at most.
-`freshness: stale` means that a scanned file changed. Scan again before you trust the answer.
+`freshness: stale` means that an input changed, disappeared, or appeared where the scan
+required it to be absent. `freshness: unverified` means that the snapshot lacks the launch
+input records. Scan again before you rely on an approval.
 `archkeel validate --json` stays the CI truth.
 A source request takes a reference from the index. It checks the file content before
 returning the excerpt. A call step describes static analysis. Runtime dispatch and
