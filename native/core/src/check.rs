@@ -34,7 +34,7 @@ use archkeel_store::Ingested;
 use crate::base::Base;
 use crate::decode::{self, InsideJson, ReplyBytes};
 use crate::dual_run::CODE_DIGEST;
-use crate::dual_run::{self, Answered, BaseOf, Run, Trust};
+use crate::dual_run::{self, Answered, Run, Trust};
 use crate::scan::PRODUCER_NOT_VERIFIED;
 
 /// The protocol of the check request.
@@ -82,12 +82,12 @@ pub(crate) fn answer(input: &[u8]) -> Result<Answered, String> {
         .base
         .map(|base| decode::hex(&base.reply.hex))
         .transpose()?
-        .map(|reply| -> BaseOf {
+        .map(|reply| {
             let base = Base {
                 reply,
-                trust: Box::new(stage_one_shell_trust),
+                trust: stage_one_shell_trust,
             };
-            Box::new(move |candidate, shared| crate::base::gap(base, candidate, shared))
+            move |candidate: Option<&Ingested>, shared| crate::base::gap(base, candidate, shared)
         });
     dual_run::run(
         Run {
@@ -108,7 +108,7 @@ pub(crate) fn answer(input: &[u8]) -> Result<Answered, String> {
             part_of: None,
             fixed_runtime_load: None,
             base,
-            trust: Box::new(stage_one_shell_trust),
+            trust: stage_one_shell_trust,
             collect: None,
             documents: None,
             sdk_libraries: Vec::new(),

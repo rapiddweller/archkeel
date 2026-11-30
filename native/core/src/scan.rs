@@ -26,7 +26,7 @@ use archkeel_store::Ingested;
 
 use crate::baseline_frame;
 use crate::contract::{ContractInput, ContractState};
-use crate::dual_run::{self, Answered, Phases, ReplyInput, Run, Trust, TrustOf, CODE_DIGEST};
+use crate::dual_run::{self, Answered, Phases, ReplyInput, Run, Shared, Trust, CODE_DIGEST};
 use crate::scan_contracts;
 
 /// The first words of the reason of a reply that the core cannot verify. The shell counts it.
@@ -332,7 +332,7 @@ fn decide(
             }),
             topology: options.topology,
             explorer: options.explorer,
-            base: None,
+            base: None::<fn(Option<&Ingested>, Shared) -> Option<String>>,
             trust: in_process(collector, inputs, file_sizes),
             collect: Some(crate::dual_run::Collect::Derived {
                 request,
@@ -399,8 +399,8 @@ fn in_process(
     collector: &'static str,
     inputs: std::collections::BTreeMap<String, Option<String>>,
     file_sizes: FileSizeInventory,
-) -> TrustOf {
-    Box::new(move |namespace, reply: Option<&Ingested>| {
+) -> impl FnOnce(String, Option<&Ingested>) -> Trust {
+    move |namespace, reply: Option<&Ingested>| {
         let Some(reply) = reply else {
             return Trust {
                 settings: Settings::new(namespace, String::new(), Vec::new()),
@@ -443,7 +443,7 @@ fn in_process(
                 collector, adapter.name, adapter.code_digest
             )),
         }
-    })
+    }
 }
 
 /// The derived request of a frame, for the tests.

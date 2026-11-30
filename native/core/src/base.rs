@@ -15,7 +15,7 @@
 
 use archkeel_store::Ingested;
 
-use crate::dual_run::{self, Shared, TrustOf};
+use crate::dual_run::{self, Shared, Trust};
 use crate::engine::{Answer, Engine};
 use crate::ingest::ReplyState;
 use crate::request::Request;
@@ -24,19 +24,27 @@ use crate::request::Request;
 const BASE: &str = "the base reply";
 
 /// The base reply of a check request and the trust function of its request kind.
-pub(crate) struct Base {
+pub(crate) struct Base<T> {
     pub(crate) reply: Vec<u8>,
-    pub(crate) trust: TrustOf,
+    pub(crate) trust: T,
 }
 
 /// The reason that the core cannot read the base soundly, or `None`.
-pub(crate) fn gap(base: Base, candidate: Option<&Ingested>, shared: Shared) -> Option<String> {
+pub(crate) fn gap(
+    base: Base<impl FnOnce(String, Option<&Ingested>) -> Trust>,
+    candidate: Option<&Ingested>,
+    shared: Shared,
+) -> Option<String> {
     read(base, candidate, shared)
         .err()
         .map(|why| format!("{BASE}: {why}"))
 }
 
-fn read(base: Base, candidate: Option<&Ingested>, shared: Shared) -> Result<(), String> {
+fn read(
+    base: Base<impl FnOnce(String, Option<&Ingested>) -> Trust>,
+    candidate: Option<&Ingested>,
+    shared: Shared,
+) -> Result<(), String> {
     let mut engine = Engine::default();
     match engine.answer(Request::Ingest {
         reply: base.reply,

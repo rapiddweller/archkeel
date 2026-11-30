@@ -119,12 +119,12 @@ pub(crate) fn answer(input: &[u8]) -> Result<Answered, String> {
             html: false,
             part_of: None,
             fixed_runtime_load: None,
-            base: None,
-            trust: Box::new(move |namespace, _| Trust {
+            base: None::<fn(Option<&Ingested>, Shared) -> Option<String>>,
+            trust: move |namespace, _: Option<&Ingested>| Trust {
                 settings: Settings::new(namespace, profile, standard_library)
                     .with_producer(producer),
                 gap: None,
-            }),
+            },
             collect: None,
             documents: None,
             sdk_libraries: Vec::new(),
@@ -154,7 +154,7 @@ impl ReplyInput {
 
 /// What a request kind gives to the one engine path (`run`): the dual run of the harness
 /// (`answer`) or the check request of the shell (`check.rs`). The two kinds differ only here.
-pub(crate) struct Run {
+pub(crate) struct Run<B, T> {
     pub(crate) explorer: bool,
     pub(crate) topology: bool,
     pub(crate) case: String,
@@ -178,10 +178,10 @@ pub(crate) struct Run {
     /// The reserved id of the mandatory rule in this linked scan.
     pub(crate) fixed_runtime_load: Option<FixedRuntimeLoadRule>,
     /// The reading of the base reply of a check request (AD-399); the dual run has none.
-    pub(crate) base: Option<BaseOf>,
+    pub(crate) base: Option<B>,
     /// The settings of the namespace for the validated reply (or none), and a reason that names
     /// the whole contract when the request kind does not trust the reply.
-    pub(crate) trust: TrustOf,
+    pub(crate) trust: T,
     /// The `collect` part of the self-test of a scan request (AD-406); `None` for the others.
     pub(crate) collect: Option<Collect>,
     /// The provenance documents that a scan request read (AD-466); `None` for the others.
@@ -194,10 +194,6 @@ pub(crate) struct Run {
     pub(crate) entry_points: Option<archkeel_facts::data::entry_points::EntryPoints>,
 }
 
-/// How a check request reads its base reply: from the validated candidate reply and the inputs
-/// that the base shares, the reason that names the whole contract, or `None` (`base.rs`).
-pub(crate) type BaseOf = Box<dyn FnOnce(Option<&Ingested>, Shared) -> Option<String>>;
-
 /// The inputs of the candidate that the base shares: the namespace, the contract and the roots.
 // Only the check request of a test build reads the base (`base.rs`).
 #[cfg_attr(not(any(test, feature = "harness")), expect(dead_code))]
@@ -206,9 +202,6 @@ pub(crate) struct Shared {
     pub(crate) input: ContractInput,
     pub(crate) roots: Vec<String>,
 }
-
-/// How a request kind derives its settings from the namespace and the validated reply.
-pub(crate) type TrustOf = Box<dyn FnOnce(String, Option<&Ingested>) -> Trust>;
 
 /// The settings that a request kind gives the engine, and a gap of the whole contract.
 pub(crate) struct Trust {
@@ -222,7 +215,13 @@ pub(crate) struct Trust {
     clippy::too_many_lines,
     reason = "the engine path of one request is one ordered sequence (AD-1090 adds two lines)"
 )]
-pub(crate) fn run(run: Run, clock: Option<&impl Fn() -> Duration>) -> Result<Answered, String> {
+pub(crate) fn run(
+    run: Run<
+        impl FnOnce(Option<&Ingested>, Shared) -> Option<String>,
+        impl FnOnce(String, Option<&Ingested>) -> Trust,
+    >,
+    clock: Option<&impl Fn() -> Duration>,
+) -> Result<Answered, String> {
     let evaluating = clock.map(|now| now());
     let mut engine = Engine::default();
     let reply = ingest(&mut engine, run.reply)?;

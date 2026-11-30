@@ -3202,7 +3202,6 @@
       ],
       "public": [
         "native.archkeel_core.dual_run:Answered",
-        "native.archkeel_core.dual_run:BaseOf",
         "native.archkeel_core.dual_run:CODE_DIGEST",
         "native.archkeel_core.dual_run:Collect",
         "native.archkeel_core.dual_run:InterfaceRow",
@@ -3214,7 +3213,6 @@
         "native.archkeel_core.dual_run:Shared",
         "native.archkeel_core.dual_run:SystemFrame",
         "native.archkeel_core.dual_run:Trust",
-        "native.archkeel_core.dual_run:TrustOf",
         "native.archkeel_core.dual_run:answer",
         "native.archkeel_core.dual_run:refused_scan",
         "native.archkeel_core.dual_run:run",
