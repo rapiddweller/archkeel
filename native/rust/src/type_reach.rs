@@ -263,6 +263,32 @@ pub struct Reached {
 /// The facts of the producer and their provenance, or the cause why a scan that asked has none.
 pub type Announced = Option<Result<(Vec<Facts>, Reached), FactsRefusal>>;
 
+/// Bind the same written site to the feature flags of every production unit that reads the file.
+pub(crate) fn bind_inactive_calls(
+    facts: &mut [Facts],
+    file: &str,
+    inactive: impl Fn(&BTreeSet<String>) -> BTreeSet<(i64, i64)>,
+) {
+    for fact in facts {
+        let Some(features) = fact.file_features.get(file) else {
+            continue;
+        };
+        if features.contains(&None) {
+            continue;
+        }
+        let mut units = features.iter().flatten().map(&inactive);
+        let Some(mut sites) = units.next() else {
+            continue;
+        };
+        for other in units {
+            sites.retain(|site| other.contains(site));
+        }
+        if !sites.is_empty() {
+            fact.inactive_calls.insert(file.to_owned(), sites);
+        }
+    }
+}
+
 /// The facts that the producer announced in the descriptor that `ARCHKEEL_TYPE_REACH` names, checked
 /// against the scan, with their provenance. `None` when the variable is unset: the scan asks for no facts.
 /// `scanned` is read only when the variable is set. An `Err` is the exact cause, and the scan keeps every gap.

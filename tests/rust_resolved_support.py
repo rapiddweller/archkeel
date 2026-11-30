@@ -135,10 +135,10 @@ def _scan(
     return root, runtime_statuses(validate(root))
 
 
-def _cargo_run(root: Path) -> str:
+def _cargo_run(root: Path, *flags: str) -> str:
     env = {**os.environ, "CARGO_TARGET_DIR": str(root.parent / "target")}
     manifest = root / "oracle/Cargo.toml"
-    command = ["cargo", "run", "--quiet", "--offline", "--manifest-path", str(manifest)]
+    command = ["cargo", "run", "--quiet", "--offline", "--manifest-path", str(manifest), *flags]
     done = subprocess.run(command, capture_output=True, text=True, env=env, check=False)
     assert done.returncode == 0, done.stderr
     return done.stdout.strip()

@@ -84,6 +84,25 @@ pub(crate) fn scan(
     Ok(visitor.walker.out)
 }
 
+impl Scan {
+    pub(crate) fn inactive_calls(&self, features: &BTreeSet<String>) -> BTreeSet<(i64, i64)> {
+        if self.conditional_regions.is_empty() {
+            return BTreeSet::new();
+        }
+        self.method_calls
+            .iter()
+            .filter_map(|call| {
+                let (line, column) = (call.site.line, call.site.column);
+                let at = (usize::try_from(line).ok()?, usize::try_from(column).ok()?);
+                self.conditional_regions
+                    .iter()
+                    .any(|region| region.inactive(at, features))
+                    .then_some((line, column))
+            })
+            .collect()
+    }
+}
+
 #[path = "scan_path_safety.rs"]
 mod path_safety;
 
@@ -192,6 +211,7 @@ impl<'ast> Visit<'ast> for Visitor<'_> {
                 .selves
                 .enter_impl(found, &self.walker.inline, self.walker.blocks());
         } else if let Item::Fn(found) = item {
+            attributes::call_conditions(&mut self.walker, found, receivers::inert);
             let at = (&self.walker.inline[..], self.walker.blocks());
             self.walker.selves.enter_function(found, at);
         }

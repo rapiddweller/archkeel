@@ -15,14 +15,21 @@ import shutil
 from pathlib import Path
 
 import pytest
+from core_support import runtime_statuses
+from rust_repository import CRATE_RULES, repository, validate
 from rust_resolved_support import (
     A_B,
     A_D,
     A_DYN,
     A_FEATURE,
     MANIFEST,
+    B,
+    C,
     _cargo_run,
+    _forbid,
+    _parts,
     _scan,
+    _sources,
 )
 from rustc_dev_support import needs_rustc_dev
 
@@ -66,3 +73,52 @@ def test_a_call_that_a_feature_changes_keeps_the_gap(
     _, found = _scan(tmp_path, release_core, monkeypatch, A_FEATURE, MANIFEST)
     assert found["NO-A-TO-B"] != "PASS"
     assert found["NO-A-TO-D"] != "PASS"
+
+
+@pytest.mark.parametrize(("factory", "hot_hits"), [("text", "0 0"), ("other", "1 0")])
+def test_a_cfg_statement_only_uses_the_callee_of_its_active_build(
+    tmp_path: Path,
+    release_core: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    factory: str,
+    hot_hits: str,
+) -> None:
+    a = (
+        "pub fn run() {\n"
+        "    let _hold = crate::c::other();\n"
+        f"    let value = crate::c::{factory}();\n"
+        '    #[cfg(feature = "hot")]\n'
+        "    let _text = value.as_str();\n"
+        "}\n"
+    )
+    b = B.replace(
+        "impl S {",
+        "impl S {\n"
+        "    pub fn as_str(&self) -> &str {\n"
+        "        HITS.fetch_add(1, Ordering::SeqCst);\n"
+        '        ""\n'
+        "    }\n",
+    )
+    files = {
+        **_sources(a, MANIFEST),
+        "crates/app/src/b.rs": b,
+        "crates/app/src/c.rs": C + '\npub fn text() -> String { "ok".to_owned() }\n',
+    }
+    monkeypatch.setenv("ARCHKEEL_FACTS_CACHE", str(tmp_path / "cache"))
+    root = repository(
+        tmp_path / "repo",
+        release_core,
+        files,
+        components=_parts(),
+        rules=(*CRATE_RULES[1:], _forbid("b")),
+        type_reach=True,
+    )
+    config = root / "archkeel.toml"
+    config.write_text(config.read_text() + "exclude_test_sources = true\n")
+    assert _cargo_run(root) == "0 0"
+    assert _cargo_run(root, "--features", "app/hot") == hot_hits
+    status = runtime_statuses(validate(root))["NO-A-TO-B"]
+    if factory == "text":
+        assert status == "PASS"
+    else:
+        assert status in {"UNKNOWN", "FAIL"}

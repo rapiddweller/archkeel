@@ -7,7 +7,7 @@
 // Consumer: the trait-impl, destructor and receiver gaps of `impl_flow` (AD-1047).
 
 use crate::type_reach_facts::{Facts, Names, SelectedFacts};
-use crate::type_reach_fold::{Place, Reach};
+use crate::type_reach_fold::Reach;
 use crate::type_reach_model::{Cause, Mode, Verdict};
 use archkeel_facts::data::{DispatchHold, DispatchSite};
 use archkeel_facts::type_reach::matrix;
@@ -17,6 +17,13 @@ use std::collections::{BTreeMap, BTreeSet};
 
 type Retention = (usize, Cause, Option<usize>);
 type Decisions = BTreeMap<(String, String), Option<Retention>>;
+
+fn inactive(facts: &Facts, (file, line, column): (&str, i64, i64)) -> bool {
+    facts
+        .inactive_calls
+        .get(file)
+        .is_some_and(|sites| sites.contains(&(line, column)))
+}
 
 /// The filter of a scan: a pair is excluded only when every configuration excludes it (class hierarchy `dyn`,
 /// all impls of the target). A pair without facts for its source stays. It reads facts only, never
@@ -96,7 +103,7 @@ impl<'f> Filter<'f> {
     }
 
     /// The compiler resolved the method call at `(file, line, column)` to a function that another file than
-    /// `target` holds, in a library unit of every configuration with the same callee (AD-1185). The named doubt
+    /// `target` holds, in a production unit of every active configuration with the same callee (AD-1185). The named doubt
     /// of the call is then settled: `Some(runs)`. `runs` is the execution doubt: a type argument of the call is
     /// open, is defined in `target`, or carries an impl from it, so code of `target` can still run (AD-1550).
     pub(crate) fn resolved_elsewhere(
@@ -106,22 +113,45 @@ impl<'f> Filter<'f> {
     ) -> Option<bool> {
         let this = reach?;
         let key = (file.to_owned(), line, column);
-        let mut places = this
+        let first = this
             .models
             .iter()
-            .map(|m| m.callees.get(&key).filter(|p| p.library));
-        let first = places.next()??;
+            .find_map(|m| m.callees.get(&key).filter(|p| p.library))?;
         let mut one = first.callees.iter();
         let (Some(callee), None) = (one.next(), one.next()) else {
             return None;
         };
-        let same = |p: Option<&Place>| {
-            p.is_some_and(|p| p.callees.len() == 1 && p.callees.contains(callee))
-        };
-        let all: Vec<Option<&Place>> = std::iter::once(Some(first)).chain(places).collect();
-        let held = all.iter().copied().all(same);
-        let runs = |p: &Place| p.open || p.touch.contains(target);
-        (held && callee.as_deref() != Some(target)).then(|| all.iter().flatten().any(|p| runs(p)))
+        if callee.as_deref() == Some(target) {
+            return None;
+        }
+        let (mut omitted, mut open, mut touched) = (false, false, false);
+        let mut exact = first.identities.len() == 1 && !first.identities.contains(&None);
+        for model in &this.models {
+            // A conditional workspace edge needs a configuration-aware graph before it can replace a hold.
+            let absent = callee.is_none() && inactive(model.facts, (file, line, column));
+            match model.callees.get(&key) {
+                Some(p)
+                    if (p.library || absent)
+                        && p.callees.len() == 1
+                        && p.callees.contains(callee) =>
+                {
+                    omitted |= !p.library;
+                    open |= p.open;
+                    touched |= p.touch.contains(target);
+                    // A unioned call record proves coverage only when one production unit reads the file.
+                    exact &= p.identities == first.identities
+                        && (!p.library
+                            || (!absent
+                                && matches!(
+                                    model.facts.file_features.get(file).map(Vec::as_slice),
+                                    Some([Some(_)])
+                                )));
+                }
+                None if absent => omitted = true,
+                _ => return None,
+            }
+        }
+        (!omitted || (exact && !open)).then_some(open || touched)
     }
 
     pub(crate) fn note_incomplete<'a>(

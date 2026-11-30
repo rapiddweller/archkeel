@@ -43,6 +43,7 @@ pub(crate) struct SelectedFacts {
 /// the callee when it is workspace code. The file decides, not a module name: a mapping of names can be wrong
 /// (a binary target has other module names). A plain value, like `SelectedFacts`.
 pub(crate) struct CallFacts {
+    pub(crate) callee: Option<String>,
     pub(crate) callee_file: Option<String>,
     /// The call is in a unit of test code: it can only veto.
     pub(crate) test: bool,
@@ -87,6 +88,8 @@ pub(crate) struct BinaryFiles {
 /// The facts of one configuration, with the ids of each file resolved to text and all units unioned.
 pub struct Facts {
     pub(crate) configuration: Option<String>,
+    pub(crate) file_features: BTreeMap<String, Vec<Option<Names>>>,
+    pub(crate) inactive_calls: BTreeMap<String, BTreeSet<(i64, i64)>>,
     pub(crate) formatting: Formatting,
     pub(crate) mods: BTreeMap<String, Held>,
     pub(crate) binary_files: BTreeMap<String, BinaryFiles>,
@@ -144,6 +147,8 @@ impl Facts {
     pub fn empty() -> Facts {
         Facts {
             configuration: None,
+            file_features: blank(),
+            inactive_calls: blank(),
             formatting: Formatting::default(),
             mods: blank(),
             binary_files: blank(),
@@ -203,6 +208,7 @@ impl Facts {
             .collect();
         let build: Value = serde_json::from_str(lines.first()?).ok()?;
         let test_unit = build.get("test")?.as_bool()?;
+        self.note_file_features(&build, test_unit);
         for line in lines.get(2..)? {
             let v: Value = serde_json::from_str(line).ok()?;
             let test = test_unit || v.get("test").map_or(Some(false), Value::as_bool)?;
@@ -217,6 +223,35 @@ impl Facts {
             self.record(&v, &names, test)?;
         }
         Some(())
+    }
+
+    fn note_file_features(&mut self, build: &Value, test_unit: bool) {
+        if test_unit {
+            return;
+        }
+        let features = build
+            .get("cfg_args")
+            .and_then(Value::as_array)
+            .and_then(|flags| {
+                flags
+                    .iter()
+                    .map(|flag| {
+                        let name = flag.as_str()?.strip_prefix("feature=")?;
+                        serde_json::from_str::<String>(name).ok()
+                    })
+                    .collect()
+            });
+        let files = build.get("files").and_then(Value::as_array);
+        for file in files
+            .into_iter()
+            .flatten()
+            .filter_map(|entry| entry.get(0)?.as_str())
+        {
+            self.file_features
+                .entry(file.to_owned())
+                .or_default()
+                .push(features.clone());
+        }
     }
 
     /// One resolved method call. A workspace callee is also a selected edge of its caller (AD-1185).
@@ -242,6 +277,7 @@ impl Facts {
             );
         }
         self.calls.push(CallFacts {
+            callee: one(v, "callee", names),
             callee_file: one(v, "callee_file", names),
             test: test_unit,
             touch: many(v, "touch", names).into_iter().collect(),

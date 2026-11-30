@@ -11,7 +11,9 @@
 //! are the union over all features.
 
 use std::collections::BTreeSet;
+use std::ops::Range;
 
+use proc_macro2::Span;
 use syn::{Attribute, Expr, ExprLit, ImplItem, Item, Lit, Meta, TraitItem};
 
 use crate::tokens::{first_name, split_commas};
@@ -73,6 +75,83 @@ fn cfg_is_read(condition: &str, features: &BTreeSet<String>) -> bool {
 
 /// The deepest `any(all(...))` that is read; a deeper condition is UNKNOWN.
 const MAX_CFG_DEPTH: usize = 16;
+
+type Position = (usize, usize);
+
+/// A written region whose leading cfg can remove it before macro expansion.
+#[derive(Debug)]
+pub(crate) struct ConditionalRegion {
+    range: Range<Position>,
+    condition: Cfg,
+}
+
+#[derive(Debug)]
+enum Cfg {
+    Test,
+    Feature(String),
+    All(Vec<Self>),
+    Any(Vec<Self>),
+    Not(Box<Self>),
+}
+
+impl Cfg {
+    fn parse(meta: Meta, depth: usize) -> Option<Self> {
+        if depth == 0 {
+            return None;
+        }
+        match meta {
+            Meta::Path(path) if path.is_ident("test") => Some(Self::Test),
+            Meta::NameValue(pair) if pair.path.is_ident("feature") => match pair.value {
+                Expr::Lit(value) if value.attrs.is_empty() => match value.lit {
+                    Lit::Str(feature) => Some(Self::Feature(feature.value())),
+                    _ => None,
+                },
+                _ => None,
+            },
+            meta @ Meta::List(_) => {
+                let mut predicates = kinds::list::<Meta>(&meta)?
+                    .into_iter()
+                    .map(|item| Self::parse(item, depth - 1))
+                    .collect::<Option<Vec<_>>>()?;
+                match meta.path() {
+                    path if path.is_ident("all") => Some(Self::All(predicates)),
+                    path if path.is_ident("any") => Some(Self::Any(predicates)),
+                    path if path.is_ident("not") && predicates.len() == 1 => {
+                        Some(Self::Not(Box::new(predicates.pop()?)))
+                    }
+                    _ => None,
+                }
+            }
+            _ => None,
+        }
+    }
+
+    fn active(&self, features: &BTreeSet<String>) -> bool {
+        match self {
+            Self::Test => false,
+            Self::Feature(feature) => features.contains(feature),
+            Self::All(items) => items.iter().all(|item| item.active(features)),
+            Self::Any(items) => items.iter().any(|item| item.active(features)),
+            Self::Not(item) => !item.active(features),
+        }
+    }
+}
+
+impl ConditionalRegion {
+    pub(crate) fn of(attr: &Attribute, end: Span) -> Option<Self> {
+        if !attr.path().is_ident("cfg") {
+            return None;
+        }
+        let condition = Cfg::parse(attr.parse_args().ok()?, MAX_CFG_DEPTH)?;
+        let (start, end) = (attr.pound_token.spans[0].start(), end.end());
+        let range = (start.line, start.column)..(end.line, end.column);
+        Some(Self { range, condition })
+    }
+
+    pub(crate) fn inactive(&self, at: Position, features: &BTreeSet<String>) -> bool {
+        self.range.contains(&at) && !self.condition.active(features)
+    }
+}
 
 fn known(condition: &str, features: &BTreeSet<String>, depth: usize) -> bool {
     if depth > MAX_CFG_DEPTH {

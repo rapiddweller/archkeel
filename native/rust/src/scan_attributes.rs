@@ -6,12 +6,53 @@
 //! of `key = value`. The walker of `scan.rs` owns the facts; this file only fills them.
 
 use proc_macro2::Span;
-use syn::{Attribute, Meta};
+use syn::{Attribute, Expr, Meta};
 
 use super::state::{Concern, Via, Walker};
 use crate::attrs::kinds::{self as attribute_kinds, Kind};
 use crate::attrs::model::{Proof, Usage, KNOWN};
+use crate::attrs::ConditionalRegion;
 use crate::tokens::{plain, string_paths};
+
+pub(super) fn call_conditions(
+    walker: &mut Walker<'_>,
+    function: &syn::ItemFn,
+    inert: impl Fn(&[Attribute]) -> bool,
+) {
+    use syn::Stmt;
+
+    if walker.blocks() != 0 || !walker.inline.is_empty() || walker.out.gated_file {
+        return;
+    }
+    let mut condition = |attrs: &[Attribute], end| {
+        // A preceding rewriting attribute can replace the cfg before rustc sees it.
+        let first = attrs.iter().find(|attr| !inert(std::slice::from_ref(attr)));
+        if let Some(region) = first.and_then(|attr| ConditionalRegion::of(attr, end)) {
+            walker.out.conditional_regions.push(region);
+        }
+    };
+    condition(&function.attrs, function.block.brace_token.span.close());
+    // The body can be rewritten before its direct statements reach cfg stripping.
+    if !function
+        .attrs
+        .iter()
+        .all(|attr| attr.path().is_ident("cfg") || inert(std::slice::from_ref(attr)))
+    {
+        return;
+    }
+    for stmt in &function.block.stmts {
+        match stmt {
+            Stmt::Local(local) => condition(&local.attrs, local.semi_token.spans[0]),
+            Stmt::Expr(Expr::MethodCall(call), Some(semi)) => {
+                condition(&call.attrs, semi.spans[0]);
+            }
+            Stmt::Expr(Expr::Block(block), _) => {
+                condition(&block.attrs, block.block.brace_token.span.close());
+            }
+            _ => {}
+        }
+    }
+}
 
 pub(super) fn concern(walker: &mut Walker<'_>, reason: String, span: Span) {
     let site = walker.site(span);

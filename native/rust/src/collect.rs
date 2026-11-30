@@ -60,6 +60,9 @@ pub(crate) fn collect_with(
         .iter()
         .any(|krate| !krate.registry.packages.is_empty());
     let mut walked = walk(&mut source, &workspace, request.excludes_test_sources());
+    if request.excludes_test_sources() {
+        bind_inactive_calls(&mut builder, &walked.modules);
+    }
     hold_foreign_edges(&workspace, &walked.modules, &foreign, &mut builder);
     let proven: Vec<Vec<String>> = {
         let index = index(&workspace, &walked.modules);
@@ -140,6 +143,17 @@ pub(crate) fn collect_with(
     let mut collected = builder.finish(request, provenance, scope, selected, walked, source);
     collected.reached = reached.filter(|_| used);
     collected
+}
+
+fn bind_inactive_calls(builder: &mut Builder, modules: &[Module]) {
+    if builder.type_reach.is_empty() {
+        return;
+    }
+    for module in modules {
+        crate::type_reach::bind_inactive_calls(&mut builder.type_reach, &module.rel, |features| {
+            Module::inactive_calls(module, features)
+        });
+    }
 }
 
 /// AD-1047: the type-reach facts of the producer, or the cause why a scan that asked for them has none.

@@ -11,6 +11,7 @@ use std::collections::{BTreeMap, BTreeSet};
 /// What the configuration knows of the resolved method calls at one place (AD-1185): the files of the callees, the files
 /// that the type arguments can run, whether an argument is open, and whether a library unit holds the place. A plain value.
 pub(crate) struct Place {
+    pub(crate) identities: BTreeSet<Option<String>>,
     pub(crate) callees: BTreeSet<Option<String>>,
     pub(crate) touch: BTreeSet<String>,
     pub(crate) open: bool,
@@ -174,11 +175,13 @@ impl<'f> Reach<'f> {
         for c in &facts.calls {
             let key = (c.file.clone(), c.line, c.column);
             let entry = callees.entry(key).or_insert_with(|| Place {
+                identities: BTreeSet::new(),
                 callees: BTreeSet::new(),
                 touch: BTreeSet::new(),
                 open: false,
                 library: false,
             });
+            entry.identities.insert(c.callee.clone());
             entry.callees.insert(c.callee_file.clone());
             entry.touch.extend(c.touch.iter().cloned());
             entry.open |= c.open;

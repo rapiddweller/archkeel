@@ -14,6 +14,16 @@ fn scanned(text: &str) -> Scan {
     scan(text, &features(), false).unwrap()
 }
 
+#[test]
+fn a_cfg_after_a_rewriting_attribute_does_not_prove_inactivity() {
+    let inactive = BTreeSet::new();
+    let prefix = "#[rewrite]\n#[cfg(feature = \"dump\")]\nfn one(x: String) { x.len(); }";
+    let nested =
+        "#[rewrite]\nfn two(x: String) {\n    #[cfg(feature = \"dump\")]\n    let _ = x.len();\n}";
+    assert!(scanned(prefix).inactive_calls(&inactive).is_empty());
+    assert!(scanned(nested).inactive_calls(&inactive).is_empty());
+}
+
 fn paths(text: &str) -> Vec<String> {
     scanned(text)
         .references

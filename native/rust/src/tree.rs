@@ -40,6 +40,14 @@ pub(crate) struct Module {
 }
 
 impl Module {
+    pub(crate) fn inactive_calls(&self, features: &BTreeSet<String>) -> BTreeSet<(i64, i64)> {
+        if self.gated {
+            BTreeSet::new()
+        } else {
+            self.scan.inactive_calls(features)
+        }
+    }
+
     /// The file of a crate or an enclosing module belongs to its own module package.
     pub(crate) fn package(&self) -> &str {
         if self.module == self.target
