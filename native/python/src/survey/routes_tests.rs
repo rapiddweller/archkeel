@@ -17,7 +17,6 @@ fn route(files: &[(&str, &str)], source: &str, symbol: &str) -> Option<Vec<Strin
         &found.files,
         (&found.opaque_surface, &found.surface),
         (&found.sole_binders, &found.ambiguous),
-        &found.sources,
     );
     found.imports.iter().find_map(|record| {
         let data = record.data.data();
@@ -38,7 +37,6 @@ fn cause(
         &found.files,
         (&found.opaque_surface, &found.surface),
         (&found.sole_binders, &found.ambiguous),
-        &found.sources,
     );
     found.imports.iter().find_map(|record| {
         let data = record.data.data();

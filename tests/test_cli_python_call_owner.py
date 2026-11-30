@@ -163,11 +163,10 @@ def test_lazy_import_candidate_is_not_a_live_import_witness(
     if with_rule:
         assert frame["rules"].get(RULE) == ["call_owner", "UNKNOWN"], frame
     else:
-        # AD-1058: the lazy `getattr(module, key)` keeps its trojan horse site, so the module
-        # keeps no proven key and the run is UNKNOWN until a contract declares the site.
+        # The written table targets do not settle the loader call or the exported value (AD-1780).
         assert frame["status"] == "UNKNOWN", frame
         kinds = {gap["reason"] for gap in frame["collection_gaps"]}
-        assert kinds == {"dynamic_import: getattr"}, kinds
+        assert {"dynamic_import: getattr", "dynamic_import: import_module"} <= kinds, kinds
 
 
 @pytest.mark.parametrize("caller", ["parent", "selected"])

@@ -182,7 +182,10 @@ def test_fixed_load_cannot_be_declared_or_written_to_a_baseline(release_core: Pa
 
 
 @pytest.mark.parametrize("replaced", [False, True])
-def test_lazy_table_needs_a_proven_loader(release_core: Path, tmp_path: Path, replaced: bool):
+@pytest.mark.parametrize("writes_globals", [False, True])
+def test_lazy_table_needs_a_proven_loader(
+    release_core: Path, tmp_path: Path, replaced: bool, writes_globals: bool
+):
     init = (
         "from importlib import import_module\n"
         "T = {'self_ref': ('app', '.')}\n"
@@ -192,6 +195,13 @@ def test_lazy_table_needs_a_proven_loader(release_core: Path, tmp_path: Path, re
         "        raise AttributeError(name)\n"
         "    return import_module('.', package='app')\n"
     )
+    if writes_globals:
+        init = init.replace(
+            "return import_module('.', package='app')",
+            "module = import_module('.', package='app')\n"
+            "    globals()[name] = module\n"
+            "    return module",
+        )
     files = {**BASE, "src/app/__init__.py": init}
     if replaced:
         files["src/app/__init__.py"] = "from app import replacement\n" + init
@@ -201,6 +211,8 @@ def test_lazy_table_needs_a_proven_loader(release_core: Path, tmp_path: Path, re
     root = project(tmp_path, files)
     result = verdict(release_core, root)
     frame = result["frame"]
+    if writes_globals:
+        assert any(gap["reason"] == "dynamic_import: globals" for gap in frame["collection_gaps"])
     if replaced:
         assert rows(result)[FIXED] != "FAIL"
         assert any(

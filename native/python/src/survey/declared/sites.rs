@@ -13,7 +13,7 @@
 use std::collections::{HashMap, HashSet};
 
 use super::direct_calls::DirectMethods;
-use archkeel_facts::data::{CallData, ImportData, ReferenceData};
+use archkeel_facts::data::{CallData, ReferenceData};
 use archkeel_facts::envelope::{ConstructedCall, DirectCall};
 use archkeel_facts::identity::{stable_id, Part};
 use archkeel_facts::{
@@ -65,7 +65,7 @@ impl Context {
     /// (`sole` and `ambiguous` are the sets of the survey).
     pub(crate) fn collect(
         found: &[Found<'_>],
-        (records, written): (&[Record<ImportFact>], &[Record<ImportFact>]),
+        records: &[Record<ImportFact>],
         (sole, ambiguous): (&HashSet<String>, &HashSet<String>),
     ) -> Self {
         let mut symbols = HashMap::new();
@@ -88,8 +88,7 @@ impl Context {
             }
         }
         let mut imports = HashMap::<String, HashMap<String, _>>::new();
-        // AD-654 keeps import order when it substitutes the provider in the view.
-        for (record, original) in records.iter().zip(written) {
+        for record in records {
             let data = record.data.data();
             let id = record.id.as_str();
             let (Some(symbol), Some(binding)) = (&data.symbol, &data.binding) else {
@@ -105,7 +104,7 @@ impl Context {
                     binding.clone(),
                     (
                         format!("{}.{symbol}", data.target_module.as_str()),
-                        direct_import(original, data),
+                        direct_import(record),
                     ),
                 );
         }
@@ -131,15 +130,11 @@ impl Context {
     }
 }
 
-fn direct_import(original: &Record<ImportFact>, view: &ImportData) -> Option<FactId> {
+fn direct_import(original: &Record<ImportFact>) -> Option<FactId> {
     let ImportFact::Import(data) = &original.data else {
         return None;
     };
-    (data.module_level_import
-        && data.symbols_known
-        && data.source_binding_unique == Some(true)
-        && data.target_module == view.target_module
-        && data.symbol == view.symbol)
+    (data.module_level_import && data.symbols_known && data.source_binding_unique == Some(true))
         .then(|| original.id.clone())
 }
 

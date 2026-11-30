@@ -44,7 +44,6 @@ use super::binders::Binders;
 use super::class_writes::ClassWrites;
 use super::hazards::Site;
 use super::imports;
-use super::lazy_cover::Sources;
 use crate::discover::is_test_source;
 use crate::module::{first_part, EvidenceMap, Module};
 use crate::parse::parse;
@@ -164,7 +163,7 @@ pub(super) fn written(
         .iter()
         .map(|module| Binders::of(&module.tree))
         .collect();
-    let (literals, hazards) = super::hazards_split::split(&outside, &binders, (None, &[]), false);
+    let (literals, hazards) = super::hazards_split::split(&outside, &binders, (&[], &[]), false);
     let mut withheld = Vec::new();
     for (index, load) in &literals {
         let hit = native::reached(&load.target, &names);
@@ -322,13 +321,11 @@ fn escaped(
         .map(|module| Binders::of(&module.tree))
         .collect();
     let none = HashSet::new();
-    let mut sources = Sources::new();
     let mut evidence = EvidenceMap::new();
-    let context = (&none, &sources);
-    let records = imports::collect_all(scan, &binders, namespace, &mut evidence, context, &[]);
+    let records = imports::collect_all(scan, &binders, namespace, &mut evidence, &none, &[]);
     // The uses of an outside file follow its names through the records of the scan, so both
     // walks read all records; the escapes that the scan alone gives are not its own.
-    let all = super::uses::settled(scan, &records.records, &mut sources.clone());
+    let all = super::uses::escaped(scan, &records.records);
     let from = |record: &Record<ImportFact>| {
         ModuleName::as_str(&ImportFact::data(&record.data).source_module).to_owned()
     };
@@ -337,14 +334,14 @@ fn escaped(
         .cloned()
         .collect();
     let outsiders = scan.split_off(count);
-    let fresh = sources.clone();
-    let inside = super::uses::settled(scan, &own, &mut sources);
+    let inside = super::uses::escaped(scan, &own);
     let names: HashSet<&str> = scan
         .iter()
         .map(|module| String::as_str(&module.name))
         .collect();
-    let result: HashSet<String> = (all.into_iter())
-        .filter(|name| names.contains(String::as_str(name)) && !inside.contains(name))
+    let result: HashSet<String> = all
+        .into_keys()
+        .filter(|name| names.contains(String::as_str(name)) && !inside.contains_key(name))
         .collect();
     // #1963: the file of each use. One file names every module that escapes. With more files the
     // scan runs once more for each file, with that file alone added, until each module has a file.
@@ -355,8 +352,8 @@ fn escaped(
         if open.is_empty() {
             break;
         }
-        let (hit, module): (HashSet<String>, Module) = if single {
-            (result.clone(), module)
+        let (hit, module): (Vec<String>, Module) = if single {
+            (result.iter().cloned().collect(), module)
         } else {
             let mine = (records.records.iter())
                 .filter(|record| from(record) == module.name)
@@ -364,13 +361,13 @@ fn escaped(
             let both: Vec<_> = own.iter().cloned().chain(mine).collect();
             let name = module.name.clone();
             scan.push(module);
-            let hit = super::uses::settled(scan, &both, &mut fresh.clone());
+            let hit = super::uses::escaped(scan, &both);
             let Some(module) = scan.pop() else { break };
             debug_assert_eq!(module.name, name);
-            (hit, module)
+            (hit.into_keys().collect(), module)
         };
         let modules: Vec<String> = (hit.into_iter())
-            .filter(|name| result.contains(name) && !inside.contains(name))
+            .filter(|name| result.contains(name))
             .collect::<BTreeSet<_>>()
             .into_iter()
             .collect();

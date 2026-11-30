@@ -1,12 +1,10 @@
 # Archkeel
 # Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 # SPDX-License-Identifier: MIT
-"""#2232: a package that exports an object lazily in a branch of `__getattr__` is no module escape.
+"""AD-1780: a branch of `__getattr__` does not settle the value of a lazy export.
 
-`if name == "app": from ._app import app; return app` is the same export as the eager
-`from ._app import app`. The proof is the binding of the `from` statement and the definition of the
-target in the scan, never a name. Each plant that keeps the hold is run with Python: its value is a
-module, or code of the package runs.
+A plain eager import gives a publication route. A lazy export leaves the route open.
+The Python probes show that the value of some lazy exports is a module.
 """
 
 from __future__ import annotations
@@ -131,28 +129,16 @@ def check(release_core: Path, root: Path, files: dict[str, str]) -> dict[str, st
     return statuses(verdict(release_core, root))
 
 
-def test_the_lazy_export_of_an_object_has_the_verdict_of_the_eager_export(
-    release_core: Path, tmp_path: Path
+@pytest.mark.parametrize("files", [{}, CHAIN], ids=["object", "re-exported-object"])
+def test_an_eager_export_is_a_door_and_a_lazy_export_keeps_the_hold(
+    release_core: Path, tmp_path: Path, files: dict[str, str]
 ) -> None:
-    eager = check(release_core, tmp_path / "eager", {"src/app/cli/__init__.py": EAGER})
-    lazy = check(release_core, tmp_path / "lazy", {})
-    assert (
-        lazy
-        == eager
-        == dict.fromkeys(("ASSIGN", "INTERFACE", "FIXED-RUNTIME-LOAD", "WINDOWS-ACCEPTED"), "PASS")
+    eager = check(release_core, tmp_path / "eager", {**files, "src/app/cli/__init__.py": EAGER})
+    lazy = check(release_core, tmp_path / "lazy", files)
+    assert eager == dict.fromkeys(
+        ("ASSIGN", "INTERFACE", "FIXED-RUNTIME-LOAD", "WINDOWS-ACCEPTED"), "PASS"
     )
-
-
-def test_a_lazy_export_of_a_re_exported_object_has_the_verdict_of_the_eager_export(
-    release_core: Path, tmp_path: Path
-) -> None:
-    eager = check(release_core, tmp_path / "eager", {**CHAIN, "src/app/cli/__init__.py": EAGER})
-    lazy = check(release_core, tmp_path / "lazy", CHAIN)
-    assert (
-        lazy
-        == eager
-        == dict.fromkeys(("ASSIGN", "INTERFACE", "FIXED-RUNTIME-LOAD", "WINDOWS-ACCEPTED"), "PASS")
-    )
+    assert lazy == {**eager, "INTERFACE": "UNKNOWN"}
 
 
 @pytest.mark.parametrize("name", sorted(HELD))

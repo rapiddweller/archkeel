@@ -1,7 +1,7 @@
 # Archkeel
 # Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 # SPDX-License-Identifier: MIT
-"""#2025: a loader candidate in a lazy table keeps the proven edges of the other candidates.
+"""#2025 and AD-1780: literal targets keep their edges while the loader call stays open.
 
 Consumer: `archkeel validate`. `app.consumer` may not depend on `app.lib`. The module-level
 `__getattr__` of `app.consumer` imports a table entry by `import_module`. CPython 3.12 imports
@@ -102,4 +102,14 @@ def test_a_table_without_a_loader_candidate_is_unchanged(
     frame = _frame(root, release_core, monkeypatch)
 
     assert frame["rules"]["NO-LIB"][1] == "FAIL", frame["collection_gaps"]
-    assert not frame["collection_gaps"]
+    assert "dynamic_import: import_module" in [gap["reason"] for gap in frame["collection_gaps"]]
+
+
+def test_a_nonliteral_table_target_keeps_the_call_open(
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = _root(tmp_path, CLEAN.replace("'app.lib'", "str('app.lib')"))
+    assert _loads_lib(root)
+    frame = _frame(root, release_core, monkeypatch)
+    assert runtime_status(frame, "NO-LIB") == "UNKNOWN"
+    assert "dynamic_import: import_module" in [gap["reason"] for gap in frame["collection_gaps"]]

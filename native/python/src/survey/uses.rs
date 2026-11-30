@@ -20,11 +20,6 @@
 //! A write through `sys.modules`, a computed import, `globals()` of another module, a writer
 //! outside the scan roots and a C extension are not seen here: the first two are survey gaps
 //! (AD-450); the rest is listed in `docs/known-limits.md`.
-//!
-//! AD-654: `from P import k`, where `k` is a proven key of the lazy table of `P`, reads what the
-//! key gives: the attribute of the target module, or the target module. A use of the name is then
-//! the use of `from target import name`, or of `import target`. A module that escapes loses the
-//! proof of its keys, since another module can then write a key, and the walk runs again.
 
 use std::collections::{HashMap, HashSet};
 
@@ -36,7 +31,6 @@ use ruff_python_ast::{Expr, Stmt};
 
 use super::bound::Bound;
 use super::bound_kind::Kind;
-use super::lazy_cover::{view, Sources};
 use super::uses_scan::{class_patch, Scan};
 pub(crate) use visit::Escapes;
 use visit::{Binding, Uses, NAMESPACE};
@@ -45,40 +39,13 @@ use visit::{Binding, Uses, NAMESPACE};
 mod visit;
 use crate::module::Module;
 
-/// The escaped modules once no escaped module keeps the proof of its keys (AD-654).
-pub(super) fn settled(
-    modules: &[Module],
-    imports: &[Record<ImportFact>],
-    sources: &mut Sources,
-) -> HashSet<String> {
-    settled_sites(modules, imports, sources)
-        .into_keys()
-        .collect()
-}
-
-/// `settled`, with the use that escapes each module.
-pub(super) fn settled_sites(
-    modules: &[Module],
-    imports: &[Record<ImportFact>],
-    sources: &mut Sources,
-) -> Escapes {
-    loop {
-        let found = escaped_with(modules, imports, sources);
-        let before = sources.len();
-        sources.retain(|module, _| !found.contains_key(module));
-        if sources.len() == before {
-            return found;
-        }
-    }
-}
-
 /// The modules that a use of a module binding in `modules` can change.
-fn escaped_with(modules: &[Module], imports: &[Record<ImportFact>], sources: &Sources) -> Escapes {
+pub(super) fn escaped(modules: &[Module], imports: &[Record<ImportFact>]) -> Escapes {
     let binders: Vec<_> = modules
         .iter()
         .map(|module| super::binders::Binders::of(&module.tree))
         .collect();
-    let (_, sites) = super::hazards_split::split(modules, &binders, (None, &[]), false);
+    let (_, sites) = super::hazards_split::split(modules, &binders, (&[], &[]), false);
     let mut scan = Scan {
         modules: modules.iter().map(|module| module.name.as_str()).collect(),
         hazardous: sites
@@ -102,7 +69,7 @@ fn escaped_with(modules: &[Module], imports: &[Record<ImportFact>], sources: &So
         let Some(binding) = data.binding.as_deref().filter(|name| *name != "*") else {
             continue;
         };
-        let (target, symbol) = view(sources, data.target_module.as_str(), data.symbol.as_deref());
+        let (target, symbol) = (data.target_module.as_str(), data.symbol.as_deref());
         scan.imports
             .entry((source, binding))
             .or_default()

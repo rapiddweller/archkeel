@@ -42,7 +42,7 @@ def __getattr__(name):
         .collect();
     assert!(targets.contains(&"app.first"), "{targets:?}");
     assert!(targets.contains(&"app.second"), "{targets:?}");
-    only_the_access_sites(&found);
+    open_sites(&found);
 }
 
 #[test]
@@ -227,22 +227,21 @@ fn targets_of(found: &crate::survey::Survey) -> BTreeSet<String> {
         .collect()
 }
 
-/// The lazy `__getattr__` reads an attribute by a computed name, so each `getattr` call keeps its
-/// trojan horse site until a contract declares it (AD-1058). No other gap is left.
-fn only_the_access_sites(found: &crate::survey::Survey) {
+fn open_sites(found: &crate::survey::Survey) {
     let rest = reasons(found);
-    assert!(
-        rest.iter()
-            .all(|reason| reason == "dynamic_import: getattr"),
-        "{rest:?}"
-    );
+    for name in ["getattr", "globals", "import_module"] {
+        assert!(
+            rest.contains(&format!("dynamic_import: {name}")),
+            "{rest:?}"
+        );
+    }
 }
 
 #[test]
-fn the_shape_of_pydantic_has_no_gap_and_every_import_python_makes_is_an_edge() {
+fn the_shape_of_pydantic_keeps_windows_and_every_import_python_makes_is_an_edge() {
     let tree = shape_tree(SHAPE);
     let found = surveyed_at(&tree);
-    only_the_access_sites(&found);
+    open_sites(&found);
     let edges = targets_of(&found);
     for name in ["sub", "Alpha", "Beta", "Gamma", "Delta", "Old"] {
         let Some(truth) = truth(&tree, &[name]) else {
@@ -321,13 +320,9 @@ fn star_tree(star_source: &str, other: &str) -> Tree {
 }
 
 #[test]
-fn a_star_import_of_a_literal_all_that_names_no_dependency_keeps_the_proof() {
+fn a_star_import_of_a_literal_all_that_names_no_loader_keeps_the_edge() {
     let found = surveyed_at(&star_tree("__all__ = ['one']\none = 1\n", ""));
-    let gaps: Vec<_> = reasons(&found)
-        .into_iter()
-        .filter(|r| !r.starts_with("star_import"))
-        .collect();
-    assert!(gaps.is_empty(), "{gaps:?}");
+    open_sites(&found);
     assert!(targets_of(&found).contains("app.first"));
 }
 

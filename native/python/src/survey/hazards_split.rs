@@ -9,21 +9,22 @@ use std::collections::HashSet;
 
 use super::binders::Binders;
 use super::hazards::{
-    bindings, comprehension_trojans, sites, table, Site, Split, BUILTINS, DYNAMIC, LITERAL,
+    bindings, comprehension_trojans, sites, table, Site, BUILTINS, DYNAMIC, LITERAL,
 };
-use super::lazy_cover::{Lazy, Load};
-use super::literal;
+use super::literal::{Load, Loader, Proof};
 use crate::module::Module;
 
 #[cfg(test)]
 #[path = "inert_texts_tests.rs"]
 mod inert_texts_tests;
 
-/// The sites that the lazy import proof covers (`lazy.rs`) are no hazard when `lazy` is given.
+type Split = (Vec<(usize, Load)>, Vec<(usize, Site)>);
+
+/// Keep each open site even when a table names a possible target of the call.
 pub(super) fn split(
     modules: &[Module],
     binders: &[Binders],
-    (lazy, replaced): (Option<&[Lazy]>, &[literal::Loader]),
+    (lazy, replaced): (&[Vec<Load>], &[Loader]),
     local_literals: bool,
 ) -> Split {
     let (mut literals, mut found) = (Vec::new(), Vec::new());
@@ -34,9 +35,8 @@ pub(super) fn split(
     let reexports = table(bindings.iter());
     for (index, (module, binders)) in modules.iter().zip(binders).enumerate() {
         let facts = binders.proof_facts(&BUILTINS);
-        let mut proof = literal::Proof::of(&module.tree, binders).without_replacements(replaced);
+        let mut proof = Proof::of(&module.tree, binders).without_replacements(replaced);
         proof.prove_local(&module.tree, local_literals);
-        let covered = lazy.map(|all| &all[index]);
         let start = literals.len();
         let named = comprehension_trojans((&module.tree, &module.name), &facts, &reexports);
         let named = named
@@ -57,20 +57,13 @@ pub(super) fn split(
                 ));
                 continue;
             }
-            let exempt = covered.iter().flat_map(|item| &item.exempt);
-            if exempt
-                .into_iter()
-                .any(|range| range.contains_range(site.range))
-            {
-                continue;
-            }
             found.push((index, site));
         }
         let direct: HashSet<_> = literals[start..]
             .iter()
             .map(|(_, load)| load.range)
             .collect();
-        for load in covered.iter().flat_map(|item| &item.targets) {
+        for load in lazy.get(index).into_iter().flatten() {
             if !direct.contains(&load.range) {
                 literals.push((index, load.clone()));
             }
