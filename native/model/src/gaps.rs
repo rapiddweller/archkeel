@@ -170,11 +170,10 @@ pub(crate) fn windows(
 fn window(gap: &Record<GapFact>) -> (String, Window) {
     let data = data_of(&gap.data);
     let id = gap.id.as_str().to_owned();
-    let diagnosis = WindowDiagnosis::of(&gap.data);
     let found = Window {
         id: id.clone(),
         cause: gap.title.clone(),
-        action: diagnosis.first_action(),
+        action: "Make it a door: replace the runtime effect with written structure.",
         evidence: gap
             .evidence_ids
             .iter()
@@ -185,7 +184,7 @@ fn window(gap: &Record<GapFact>) -> (String, Window) {
         approval: None,
         pattern_site: None,
         no_effect: None,
-        diagnosis: Some(diagnosis),
+        diagnosis: Some(WindowDiagnosis::of(&gap.data)),
     };
     (id, found)
 }
@@ -234,15 +233,6 @@ impl WindowDiagnosis {
                 Self::MissingCallEvidence
             }
             DispatchCause::Reached | DispatchCause::NonAdtSelf => Self::RuntimeSelection,
-        }
-    }
-
-    fn first_action(self) -> &'static str {
-        match self {
-            Self::MissingCallEvidence => "Make it a door: write the call to a named target.",
-            Self::RuntimeSelection => "Declare: needs approval for the runtime selection.",
-            Self::BuildEffect => "Provide the build input for the caller and implementation.",
-            Self::UncheckedFirstHop => "Check the first hop from the caller.",
         }
     }
 }

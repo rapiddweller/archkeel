@@ -275,3 +275,25 @@ def test_each_rust_form_that_names_the_item_never_passes(
     _rustc_accepts(tmp_path)
     result = validate(tmp_path)
     assert statuses(result)["NO-PROFILE"] == status, (name, result["frame"].get("details"))
+    if name == "unproven route beside a rename":
+        frame = result["frame"]
+        audit = frame["explain"]["audit"]
+        rows = [row for page in audit["pages"] for row in page]
+        assert len(rows) == audit["total"]
+        [held] = [
+            row
+            for row in rows
+            if row["rule"] == "NO-PROFILE" and "unproven publication route" in row["blocker"]
+        ]
+        assert held["blocker"] == "interface_boundary: unproven publication route: uncertain_hop"
+        assert held["route"] == {
+            "source": "native.app",
+            "target": "native.base_crate",
+            "name": "Lang",
+            "withheld_at": "native.base_crate.Lang",
+        }
+        assert {frame["locations"][site]["path"] for site in held["evidence"]} == {
+            "crates/app/src/lib.rs"
+        }
+        assert {frame["locations"][site]["line"] for site in held["evidence"]} == {2}
+        assert held["first_action"] == "Provide the missing route evidence for the import."

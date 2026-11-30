@@ -738,6 +738,8 @@ fn audit_reason(
     }
     let imports = if let Reason::Interface(hold) = reason {
         hold.all_imports()
+    } else if let Reason::NotComplete(Cause::ItemRoute(held)) = reason {
+        std::slice::from_ref(held.as_ref())
     } else {
         &[]
     };

@@ -66,7 +66,12 @@ def test_a_window_does_not_displace_a_missing_input(release_core: Path, tmp_path
     on_rule = [row for row in records if row["rule"] == "FORBID"]
     window, missing = on_rule
     assert window["id"] == frame["rule_windows"]["FORBID"]["ids"][0]
-    assert window["first_action"].startswith("Declare: needs approval")
+    [original] = frame["windows"][WINDOWS]
+    assert original["diagnosis"] == "runtime_selection"
+    assert window["first_action"] == original["action"]
+    assert (
+        original["action"] == "Make it a door: replace the runtime effect with written structure."
+    )
     assert "app.missing" in missing["blocker"]
     assert missing["first_action"].startswith("Provide the missing input")
     [cite] = missing["evidence"]

@@ -13,20 +13,14 @@ also name a `route`, including the module where an import route stopped. The row
 blocker `id` when the core has one. If the core has no site or route, the audit does not
 guess one.
 
-The first action of an open window follows its AD-1900 diagnosis:
-
-| Diagnosis | First action |
-|---|---|
-| `missing_call_evidence` | Make it a door: write the call to a named target. |
-| `runtime_selection` | Declare: needs approval for the runtime selection. |
-| `build_effect` | Provide the build input for the caller and implementation. |
-| `unchecked_first_hop` | Check the first hop from the caller. |
+The audit copies the action of each window. The window keeps its AD-1900 diagnosis and action.
 
 The audit uses the scope causes of each rule, including the ones after the displayed cause.
 It lists each held import and each named missing input. A report refusal shows the reason
 from the core when it gives one. The report still keeps the compact `explain.holds` summary.
 An unrelated coverage gap does not hide unresolved imports from rules that read them.
-The audit gives each absent UML symbol its own typed row.
+The audit gives each absent UML symbol its own typed row. It keeps the route and evidence
+when an unproved publication route holds a target-symbol rule.
 
 ## Scope
 
