@@ -1,0 +1,9 @@
+# AD-1890: Callers receive the model view they need
+
+**Status.** Accepted by the architect (M7.3, #2335).
+
+**Decision.** The owner of a model value answers narrow queries or returns the fields a caller needs.
+Keep internal storage with its owner. Keep the same verdicts and violation details.
+Measure the window changes after each change.
+
+- `Symbols` checks its private member inventory. UML selects the scope and reports the existing result.

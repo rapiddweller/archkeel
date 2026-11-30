@@ -78,6 +78,16 @@ pub struct Window {
     /// The typed site facts available for a candidate pattern.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub pattern_site: Option<crate::window_patterns::PatternSite>,
+    /// Each reading rule and the reason the window cannot change it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub no_effect: Option<BTreeMap<String, &'static str>>,
+}
+
+impl Window {
+    /// True when the window still needs a proof or approval.
+    pub fn is_open(&self) -> bool {
+        self.approval.is_none() && self.no_effect.is_none()
+    }
 }
 
 pub(crate) fn windows(
@@ -157,6 +167,7 @@ fn window(gap: &Record<GapFact>) -> (String, Window) {
         line: data.line,
         approval: None,
         pattern_site: None,
+        no_effect: None,
     };
     (id, found)
 }

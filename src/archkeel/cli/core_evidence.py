@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import Self
 
-from .core_json import CoreError, as_count, as_object, as_text
+from .core_json import CoreError, as_count, as_object, as_text, as_texts
 
 
 @dataclass(frozen=True, slots=True)
@@ -103,7 +103,7 @@ class WindowDecision:
 
 @dataclass(frozen=True, slots=True)
 class Window:
-    """An open runtime effect and its first action."""
+    """A runtime effect, its status, and its first action."""
 
     id: str
     cause: str
@@ -113,6 +113,12 @@ class Window:
     line: int | None
     approval: WindowDecision | None = None
     read_path: str | None = None
+    no_effect: Mapping[str, str] | None = None
+
+    @property
+    def is_open(self) -> bool:
+        """True if the window still needs a proof or approval."""
+        return self.approval is None and self.no_effect is None
 
     def at(self, locations: Mapping[str, Location]) -> str | None:
         """Read the observed site, with the direct file first when present."""
@@ -133,17 +139,28 @@ class Window:
         )
 
 
-def read_windows(value: object) -> dict[str, tuple[Window, ...]]:
-    """Read the findings of each window acceptance rule."""
-    return {
+def read_windows(
+    value: object, allow_open: Mapping[str, bool]
+) -> tuple[dict[str, tuple[Window, ...]], dict[str, tuple[Window, ...]]]:
+    """Read all findings and the view that needs a decision or has an approval."""
+    findings = {
         rule: tuple(_window(row) for row in _list(rows, f"windows.{rule}"))
         for rule, rows in as_object(value, "windows").items()
     }
+    for rule, rows in findings.items():
+        if rule not in allow_open or (not allow_open[rule] and any(row.is_open for row in rows)):
+            raise CoreError(f"the core frame has inconsistent windows for {rule}")
+    for_review = {
+        rule: tuple(window for window in rows if window.no_effect is None)
+        for rule, rows in findings.items()
+    }
+    return findings, for_review
 
 
 def _window(value: object) -> Window:
     row = as_object(value, "window")
     site = as_object(row["pattern_site"], "pattern_site") if "pattern_site" in row else None
+    no_effect = row.get("no_effect")
     return Window(
         as_text(row["id"], "window.id"),
         as_text(row["cause"], "window.cause"),
@@ -153,12 +170,13 @@ def _window(value: object) -> Window:
         None if row["line"] is None else as_count(row["line"], "window.line"),
         WindowDecision.read(row.get("approval")),
         None if site is None else as_text(site["path"], "pattern_site.path"),
+        None if no_effect is None else as_texts(no_effect, "window.no_effect"),
     )
 
 
 def read_window_counts(value: object, windows: Mapping[str, tuple[Window, ...]]) -> dict[str, int]:
     """Read window counts and check that each counted link names a window."""
-    known = {window.id for rows in windows.values() for window in rows}
+    known = {window.id for rows in windows.values() for window in rows if window.is_open}
     counts: dict[str, int] = {}
     for rule, item in as_object(value, "rule_windows").items():
         row = as_object(item, f"rule_windows.{rule}")

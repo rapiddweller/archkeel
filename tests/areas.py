@@ -18,6 +18,7 @@ AREAS: dict[str, tuple[str, ...]] = {
     "CLI and core": (
         "test_cli*.py",
         "test_collector_false_pass_rust_bin_reach.py",  # Needs the compiler type-reach components.
+        "test_collector_false_pass_rust_window_effect.py",  # Needs rustc-dev.
         "test_core_guide.py",
         "test_explorer_*.py",
         "test_native_interface_boundary.py",
@@ -117,6 +118,7 @@ HEAVY_FILES = frozenset(
         "test_cli_native_global_code.py",
         "test_cli_native_global_forms.py",
         "test_cli_native_global_writes.py",
+        "test_cli_native_python_import_gaps.py",
         "test_cli_native_python_imports.py",
         "test_cli_native_python_indirect.py",
         "test_cli_native_python_reexport.py",

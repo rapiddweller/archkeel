@@ -94,7 +94,9 @@ fn complete(facts: &Facts<'_>, item: &TargetScope, owner: Option<&Observed>) -> 
     };
     let proof = crate::uml_inventory::kinds(owner, item).and_then(|owner| {
         let table = facts.symbols()?;
-        crate::uml_inventory::proven(table, owner, item.entity_kinds())
+        table
+            .check_member_inventory(owner, item.entity_kinds())
+            .map_err(|detail| crate::uml_inventory::cause(&detail))
     });
     match proof {
         Ok(()) => Assessed::Pass,

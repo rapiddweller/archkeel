@@ -27,7 +27,7 @@ use std::collections::{HashMap, HashSet};
 
 use archkeel_contract::{PublicItemKind, UnusedPublic};
 
-use crate::imports::Import;
+use crate::imports::{Import, Resolved};
 use crate::model::Model;
 use crate::ownership::{in_scope, owner_of};
 use crate::published_items::PublicItem;
@@ -75,16 +75,10 @@ fn judged<'m>(
         .iter()
         .map(|u| u.symbol().as_str())
         .collect();
-    let kinds = rule.item_kinds();
     items
         .iter()
         .filter(|item| {
-            model.selects(&item.module)
-                && in_scope(&item.module, rule.source().as_text())
-                // AD-718: an item of no kind whose name is not read may be of any kind.
-                && (kinds.is_empty()
-                    || kinds.contains(&item.kind)
-                    || (!item.named && item.kind == PublicItemKind::DynamicBinding))
+            selects(model, rule, item)
                 && exempt.contains(format!("{}:{}", item.module, item.name).as_str()) == stated
         })
         .filter_map(|item| {
@@ -93,6 +87,87 @@ fn judged<'m>(
                 .map(|judged| (item, judged))
         })
         .collect()
+}
+
+fn selects(model: &Model, rule: &UnusedPublic, item: &PublicItem) -> bool {
+    let kinds = rule.item_kinds();
+    model.selects(&item.module)
+        && in_scope(&item.module, rule.source().as_text())
+        // An item whose name is unread can have any kind (AD-718).
+        && (kinds.is_empty()
+            || kinds.contains(&item.kind)
+            || (!item.named && item.kind == PublicItemKind::DynamicBinding))
+}
+
+/// Each module through which dispatch can reach a selected item with no written user.
+pub(crate) fn window_targets_without_door_users<'a>(
+    model: &'a Model,
+    rule: &UnusedPublic,
+) -> Option<HashSet<&'a str>> {
+    let graph = Model::graph(model);
+    if !graph.observed().analysis.public_symbols {
+        return None;
+    }
+    let items = graph.published()?;
+    let users = Users::of(model);
+    let mut targets = HashSet::new();
+    let mut unread_names = HashSet::new();
+    let mut unused = HashSet::new();
+    for item in items.iter().filter(|item| selects(model, rule, item)) {
+        let key = format!("{}.{}", item.module, item.name);
+        if !item.named || !users.written.contains(&key) {
+            targets.insert(item.module.as_str());
+            unused.insert(key);
+            if !item.named {
+                unread_names.insert(item.module.as_str());
+            }
+        }
+    }
+    if targets.is_empty() {
+        return Some(targets);
+    }
+    published_window_targets(graph.imports(), &unused, &unread_names, &mut targets);
+    Some(targets)
+}
+
+fn published_window_targets<'a>(
+    imports: &'a [Import],
+    unused: &HashSet<String>,
+    unread_names: &HashSet<&str>,
+    targets: &mut HashSet<&'a str>,
+) {
+    let mut globs: HashMap<&str, Vec<&str>> = HashMap::new();
+    let exports = imports.iter().filter(|import| import.reexport);
+    for import in exports.filter(|import| matches!(import.resolved(), Resolved::Local)) {
+        let (from, to) = (import.source_module(), import.target_module());
+        if !import.route_complete() {
+            targets.insert(from);
+            continue;
+        }
+        match import.symbol() {
+            Some("*") | None => globs.entry(to).or_default().push(from),
+            Some(name)
+                if !import.symbols_known()
+                    || unread_names.contains(to)
+                    || unused.contains(&format!("{to}.{name}"))
+                    || import
+                        .reexport_chain()
+                        .iter()
+                        .any(|name| unused.contains(name)) =>
+            {
+                targets.insert(from);
+            }
+            _ => {}
+        }
+    }
+    let mut pending: Vec<&str> = targets.iter().copied().collect();
+    while let Some(target) = pending.pop() {
+        for &facade in globs.get(target).into_iter().flatten() {
+            if targets.insert(facade) {
+                pending.push(facade);
+            }
+        }
+    }
 }
 
 /// The receipt of the rule: no item is undecided, and whether the rule selects a module. An
@@ -126,6 +201,8 @@ pub(crate) fn receipt(model: &Model, rule: &UnusedPublic) -> Result<bool, Reason
 struct Users<'a> {
     /// Each `module.name` that an import of another component names.
     named: HashSet<String>,
+    /// The names with a written user and a complete route.
+    written: HashSet<String>,
     /// The modules whose names another component may take without naming them: the target of a
     /// glob, of a whole-module import whose names the collector does not know, or of a macro
     /// body, and each module that such a module takes in by a glob.
@@ -192,7 +269,16 @@ impl<'a> Users<'a> {
             // whole-module import of `P.x` may name the item too (`mod reply; pub fn reply`).
             None => drop(self.reached.insert(target.to_owned())),
             Some(name) => {
-                self.named.insert(format!("{target}.{name}"));
+                let key = format!("{target}.{name}");
+                if import.written_name()
+                    && !import.declared()
+                    && import.route_complete()
+                    && import.symbols_known()
+                {
+                    self.written.insert(key.clone());
+                    self.written.extend(import.reexport_chain().iter().cloned());
+                }
+                self.named.insert(key);
                 self.named.extend(import.reexport_chain().iter().cloned());
                 if !import.route_complete() || !import.symbols_known() {
                     self.unproven.insert(name.to_owned());
@@ -221,6 +307,7 @@ impl<'a> Users<'a> {
     fn default_sets(signatures: bool) -> Self {
         Users {
             named: HashSet::new(),
+            written: HashSet::new(),
             open: HashSet::new(),
             reached: HashSet::new(),
             unproven: HashSet::new(),
