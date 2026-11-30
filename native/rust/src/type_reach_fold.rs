@@ -29,6 +29,8 @@ pub struct Reach<'f> {
     /// For each trait: the ADTs in the self type of its impls, and whether an impl has no ADT (blanket).
     pub(crate) implemented: BTreeMap<String, (Names, bool)>,
     pub(crate) anywhere: Names,
+    /// Debug roots that every verified configuration can replace by concrete formatters.
+    pub(crate) closed_formatting: Names,
     /// Opaque types (coroutines) that each `dyn` trait can hold: the hidden types of a `dyn Future`.
     pub(crate) coerced_opaque: BTreeMap<String, Names>,
     /// For each scan module: its rustc modules, its generic functions and the indexes of its impls.
@@ -190,6 +192,7 @@ impl<'f> Reach<'f> {
             coerced: BTreeMap::new(),
             implemented: BTreeMap::new(),
             anywhere,
+            closed_formatting: Names::new(),
             coerced_opaque: facts.coerce_opaque.clone(),
             parts,
             incomplete,

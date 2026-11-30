@@ -44,16 +44,45 @@ impl<'f> Reach<'f> {
     /// The ADTs that a body of the scan module `a` can hold; `None` when `a` has no facts. `mode` says how a `dyn`
     /// trait in reach adds types.
     pub fn reach_of(&self, a: &str, mode: &Mode) -> Option<Names> {
-        let f = self.facts;
         let (own, functions, _) = self.parts.get(a)?;
         if own.is_empty() {
             return None;
         }
+        let types = self.reach_from(own, functions, mode, true);
+        // A proof can normalize a type that the ordinary reach facts did not name.
+        let lost_formatter = own
+            .iter()
+            .filter(|module| self.closed_formatting.contains(*module))
+            .any(|module| {
+                !self
+                    .facts
+                    .formatting
+                    .receivers(module)
+                    .all(|ty| types.contains(ty))
+            });
+        if lost_formatter {
+            return Some(self.reach_from(own, functions, mode, false));
+        }
+        Some(types)
+    }
+
+    fn reach_from(
+        &self,
+        own: &[String],
+        functions: &[String],
+        mode: &Mode,
+        use_formatting: bool,
+    ) -> Names {
+        let f = self.facts;
         let (mut types, mut dyns, mut opaques) = (Names::new(), Names::new(), Names::new());
         for m in own {
-            types.extend(f.mods[m].adts.iter().cloned());
-            dyns.extend(f.mods[m].dyns.iter().cloned());
-            opaques.extend(f.mods[m].opaques.iter().cloned());
+            let held = &f.mods[m];
+            let debug = f.formatting.debug_trait(m);
+            let remove = use_formatting && self.closed_formatting.contains(m);
+            let kept = |tr: &&String| !remove || Some(tr.as_str()) != debug;
+            types.extend(held.adts.iter().cloned());
+            dyns.extend(held.dyns.iter().filter(kept).cloned());
+            opaques.extend(held.opaques.iter().cloned());
         }
         for id in functions {
             let (adts, instance_dyns) = self.inst.get(id).cloned().unwrap_or_default();
@@ -151,7 +180,7 @@ impl<'f> Reach<'f> {
             stale = now != (seen_types, seen_dyns, seen_opaques, seen_held);
             (seen_types, seen_dyns, seen_opaques, seen_held) = now;
         }
-        Some(types)
+        types
     }
 
     /// The types that a `dyn` trait in reach can hold: what is coerced to it, or in the loose reading every type.

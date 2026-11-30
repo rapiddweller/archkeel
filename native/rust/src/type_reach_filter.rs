@@ -10,6 +10,7 @@ use crate::type_reach_facts::{Facts, Names, SelectedFacts};
 use crate::type_reach_fold::{Place, Reach};
 use crate::type_reach_model::{Cause, Mode, Verdict};
 use archkeel_facts::data::{DispatchHold, DispatchSite};
+use archkeel_facts::type_reach::matrix;
 use std::borrow::Cow;
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
@@ -39,9 +40,14 @@ impl<'f> Filter<'f> {
         exclude_tests: bool,
         binary_owner: impl Fn(&str, &str, Option<&str>) -> Result<String, Vec<String>>,
     ) -> Filter<'f> {
+        let closed = closed_roots(facts);
         let models: Vec<Reach<'f>> = facts
             .iter()
-            .map(|f| Reach::new(f, ordinary, exclude_tests, &binary_owner))
+            .map(|f| {
+                let mut reach = Reach::new(f, ordinary, exclude_tests, &binary_owner);
+                reach.closed_formatting.clone_from(&closed);
+                reach
+            })
             .collect();
         let reaches = RefCell::new(models.iter().map(|_| BTreeMap::new()).collect());
         let matched = models.iter().map(Reach::matched).sum();
@@ -177,11 +183,47 @@ impl<'f> Filter<'f> {
             target: pair.1.to_owned(),
             cause,
             configuration: model.facts.configuration.clone()?,
-            detail: Reach::incompleteness(model, pair).map(str::to_owned),
+            detail: Reach::incompleteness(model, pair)
+                .map(str::to_owned)
+                .or_else(|| {
+                    (cause == Cause::Reached)
+                        .then(|| formatting_detail(&self.models, pair.0))
+                        .flatten()
+                }),
             caller,
             implementation,
         })
     }
+}
+
+fn formatting_detail(models: &[Reach<'_>], source: &str) -> Option<String> {
+    models.iter().find_map(|model| {
+        let (modules, _, _) = model.parts.get(source)?;
+        let stop = model.facts.formatting.first_stop(modules)?;
+        Some(format!(
+            "{} in {}",
+            stop,
+            model.facts.configuration.as_deref()?
+        ))
+    })
+}
+
+fn closed_roots(facts: &[Facts]) -> Names {
+    if !matrix().into_iter().all(|cfg| {
+        facts
+            .iter()
+            .any(|f| f.configuration.as_deref() == Some(&cfg.cfg_name()))
+    }) {
+        return Names::new();
+    }
+    facts
+        .iter()
+        .map(|f| f.formatting.closed())
+        .reduce(|mut known, current| {
+            known.retain(|module| current.contains(module));
+            known
+        })
+        .unwrap_or_default()
 }
 
 #[cfg(test)]

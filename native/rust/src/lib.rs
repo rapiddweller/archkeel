@@ -54,6 +54,7 @@ pub mod type_reach;
 pub mod type_reach_facts;
 pub mod type_reach_filter;
 pub mod type_reach_fold;
+mod type_reach_format;
 pub mod type_reach_model;
 
 use archkeel_facts::envelope::{test_features, Provenance, Reply};
