@@ -135,7 +135,7 @@ pub use edges::{Edge, Level};
 pub use graph::{ExactCall, Graph};
 pub use ids::{ComponentId, ModuleId};
 pub use imports::{FixedRuntimeLoad, Import, Resolved};
-pub use model::Model;
+pub use model::{Model, UnassignedModule};
 pub use modules::Module;
 pub use ownership::{claims, in_scope};
 pub use reason::{AbsentSymbol, Hygiene, Input, Reason, UmlGap, Unsupported};

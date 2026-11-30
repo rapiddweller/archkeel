@@ -629,6 +629,7 @@
         "native.archkeel_model:UmlOutcome",
         "native.archkeel_model:UmlPart",
         "native.archkeel_model:UmlTarget",
+        "native.archkeel_model:UnassignedModule",
         "native.archkeel_model:Unsupported",
         "native.archkeel_model:Unused",
         "native.archkeel_model:UsedPremise",
@@ -1114,6 +1115,7 @@
       "public": [
         "native.archkeel_model.model:Model",
         "native.archkeel_model.model:PairWindowEffect",
+        "native.archkeel_model.model:UnassignedModule",
         "native.archkeel_model.proof:State",
         "native.archkeel_model.proof:hold_rule",
         "native.archkeel_model.proof:hold_run",
@@ -1665,11 +1667,12 @@
       "requires": [
         {
           "component": "model",
-          "rationale": "Read the modules, packages, owners and the scope proof of the run (AD-363).",
+          "rationale": "Read module and import evidence. Read an UnassignedModule to write the assignment violation without access to the graph (AD-1890).",
           "through": [
             "native.archkeel_model:Import",
             "native.archkeel_model:Module",
-            "native.archkeel_model:ModuleId"
+            "native.archkeel_model:ModuleId",
+            "native.archkeel_model:UnassignedModule"
           ]
         },
         {
@@ -1741,7 +1744,7 @@
       "requires": [
         {
           "component": "model",
-          "rationale": "Read the modules, packages, owners and the scope proof of the run (AD-363).",
+          "rationale": "Read the modules, packages, owners and the scope proof of the run (AD-363). Read only projected rows for complete_assignment (AD-1890).",
           "through": [
             "native.archkeel_model:Import",
             "native.archkeel_model:Input",
@@ -1754,6 +1757,7 @@
             "native.archkeel_model:PublicItem",
             "native.archkeel_model:Reason",
             "native.archkeel_model:Resolved",
+            "native.archkeel_model:UnassignedModule",
             "native.archkeel_model:Unused",
             "native.archkeel_model:boundary_reading",
             "native.archkeel_model:claims",

@@ -7,3 +7,4 @@ Keep internal storage with its owner. Keep the same verdicts and violation detai
 Measure the window changes after each change.
 
 - `Symbols` checks its private member inventory. UML selects the scope and reports the existing result.
+- MODEL publishes `UnassignedModule` so EVAL can write the same violations from held rows without the model or graph.

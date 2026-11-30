@@ -4,7 +4,7 @@
 
 //! Evaluated violations with stable identities and evidence.
 use archkeel_facts::identity::{stable_id, Part};
-use archkeel_model::{Import, Module, ModuleId};
+use archkeel_model::{Import, Module, ModuleId, UnassignedModule};
 
 /// One violation of a rule.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -349,15 +349,15 @@ impl Cited {
 }
 
 impl Violation {
-    pub(crate) fn unassigned(rule: &str, source: &str, module: ModuleId, row: &Module) -> Self {
+    pub(crate) fn unassigned(rule: &str, source: &str, row: UnassignedModule<'_>) -> Self {
         Violation::Unassigned {
-            id: stable_id("VIO", &[Part::Text(rule), Part::Text(row.fact_id())]),
+            id: stable_id("VIO", &[Part::Text(rule), Part::Text(row.fact_id)]),
             rule: rule.to_owned(),
             source: source.to_owned(),
-            module,
-            name: row.name().to_owned(),
-            fact_id: row.fact_id().to_owned(),
-            evidence: row.evidence().to_owned(),
+            module: row.module,
+            name: row.name.to_owned(),
+            fact_id: row.fact_id.to_owned(),
+            evidence: row.evidence.to_owned(),
         }
     }
 

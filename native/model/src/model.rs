@@ -26,6 +26,18 @@ use crate::settings::Settings;
 #[derive(Debug)]
 pub enum Rows {}
 
+/// The module and evidence that EVAL needs to report a missing unique owner.
+pub struct UnassignedModule<'a> {
+    /// The held module.
+    pub module: ModuleId,
+    /// The module name.
+    pub name: &'a str,
+    /// The fact that records the module.
+    pub fact_id: &'a str,
+    /// The evidence for the module fact.
+    pub evidence: &'a str,
+}
+
 /// The model of one contract of a run: the contract, the reply part (`Graph`), the components,
 /// the owner of each module and the state of the scope (made one time, slice S4). The model of
 /// an inside contract has the source domain of its mount (AD-385); the models of one tree share
@@ -222,6 +234,26 @@ impl Model {
     /// The one component that owns a module, or `None` when zero or many claim it.
     pub fn owner(&self, module: ModuleId) -> Option<ComponentId> {
         self.owners.get(&module).copied()
+    }
+
+    /// The nonblank modules below `source` that this model holds without a unique owner.
+    pub fn unassigned_modules(&self, source: &str) -> Vec<UnassignedModule<'_>> {
+        self.graph
+            .modules()
+            .iter()
+            .filter(|(module, row)| {
+                self.holds(*module)
+                    && !row.blank()
+                    && ownership::in_scope(row.name(), source)
+                    && self.owner(*module).is_none()
+            })
+            .map(|(module, row)| UnassignedModule {
+                module,
+                name: row.name(),
+                fact_id: row.fact_id(),
+                evidence: row.evidence(),
+            })
+            .collect()
     }
 
     /// The modules of the domain that a rule `source` selects (`_modules_for_rule_source` over
