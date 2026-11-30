@@ -902,6 +902,7 @@
         "native.archkeel_model.measures:Measures",
         "native.archkeel_model.measures:measure_facts",
         "native.archkeel_model.modules:Module",
+        "native.archkeel_model.observed:Dynamic",
         "native.archkeel_model.observed:Observed",
         "native.archkeel_model.observed:ObservedPairGap",
         "native.archkeel_model.observed:Runtime",
@@ -1057,6 +1058,14 @@
         "docs/architecture/decisions/ad-363-a-pass-needs-a-scope-proof-that-only-the-model-can-make.md"
       ],
       "requires": [
+        {
+          "component": "contract",
+          "rationale": "Read pattern IDs for the declared window inventory.",
+          "through": [
+            "native.archkeel_contract.window_patterns:WindowPattern"
+          ],
+          "decided_by": "agent"
+        },
         {
           "component": "contract",
           "rationale": "Read the typed components and rules of the parsed contract (AD-359).",
@@ -1308,6 +1317,14 @@
         "docs/architecture/decisions/ad-1720-the-self-contract-states-the-evidence-first-target.md"
       ],
       "requires": [
+        {
+          "component": "model-graph",
+          "rationale": "Distinguish type-only dynamic imports when proving scope.",
+          "through": [
+            "native.archkeel_model.observed:Dynamic"
+          ],
+          "decided_by": "agent"
+        },
         {
           "component": "contract",
           "rationale": "Read the typed components and rules of the parsed contract (AD-359). Read the declared premise names for scope and run proofs (AD-1840).",
@@ -4427,6 +4444,7 @@
       "public": [
         "native.archkeel_typescript_collector.site_charge:over",
         "native.archkeel_typescript_collector.site_names:NameIndex",
+        "native.archkeel_typescript_collector.site_names:Names",
         "native.archkeel_typescript_collector.site_paths:Text",
         "native.archkeel_typescript_collector.site_syntax:ReceiverKind",
         "native.archkeel_typescript_collector.sites:Comparison",
@@ -4891,6 +4909,14 @@
       ],
       "requires": [
         {
+          "component": "ts-walk",
+          "rationale": "Read the parser's script mode before writing records.",
+          "through": [
+            "native.archkeel_typescript_collector.walk:Syntax"
+          ],
+          "decided_by": "agent"
+        },
+        {
           "component": "facts",
           "rationale": "Write and read the typed facts that the reply holds (AD-345).",
           "through": [
@@ -5259,6 +5285,22 @@
       ],
       "requires": [
         {
+          "component": "ts-sites",
+          "rationale": "Report the names that enclosing scopes shadow in the syntax dump.",
+          "through": [
+            "native.archkeel_typescript_collector.site_names:Names"
+          ],
+          "decided_by": "agent"
+        },
+        {
+          "component": "ts-input",
+          "rationale": "Report the grammar kinds of the nodes in the syntax dump.",
+          "through": [
+            "native.archkeel_typescript_collector.kinds:KindMap"
+          ],
+          "decided_by": "agent"
+        },
+        {
           "component": "facts",
           "rationale": "Write and read the typed facts that the reply holds (AD-345).",
           "through": [
@@ -5475,6 +5517,7 @@
         "native.archkeel_rust_collector.definitions:Step",
         "native.archkeel_rust_collector.definitions:TraitImpl",
         "native.archkeel_rust_collector.definitions:Written",
+        "native.archkeel_rust_collector.macro_items:ItemLevel",
         "native.archkeel_rust_collector.macro_items:published",
         "native.archkeel_rust_collector.nesting:MAX_NESTING",
         "native.archkeel_rust_collector.nesting:too_deep",
@@ -5540,7 +5583,9 @@
         "native.archkeel_rust_collector.crates:discover",
         "native.archkeel_rust_collector.crates:unproven_members",
         "native.archkeel_rust_collector.manifest:Kind",
+        "native.archkeel_rust_collector.manifest:Manifest",
         "native.archkeel_rust_collector.manifest:ident",
+        "native.archkeel_rust_collector.manifest_lines:LineIndex",
         "native.archkeel_rust_collector.paths:normalize",
         "native.archkeel_rust_collector.registry:Registry",
         "native.archkeel_rust_collector.registry_overrides:Cited",
@@ -5581,6 +5626,14 @@
         "docs/architecture/decisions/ad-1720-the-self-contract-states-the-evidence-first-target.md"
       ],
       "requires": [
+        {
+          "component": "rs-workspace",
+          "rationale": "Apply the crate's edition rules when deriving module identities and following paths.",
+          "through": [
+            "native.archkeel_rust_collector.manifest:Manifest"
+          ],
+          "decided_by": "agent"
+        },
         {
           "component": "snapshot",
           "rationale": "Read the snapshot through the one owner of paths, symlink rules and limits.",
@@ -5740,6 +5793,22 @@
         "docs/architecture/decisions/ad-1720-the-self-contract-states-the-evidence-first-target.md"
       ],
       "requires": [
+        {
+          "component": "rs-workspace",
+          "rationale": "Cite the manifest line for a declared dependency.",
+          "through": [
+            "native.archkeel_rust_collector.manifest_lines:LineIndex"
+          ],
+          "decided_by": "agent"
+        },
+        {
+          "component": "rs-text",
+          "rationale": "Check whether a macro item can add an impl in another module.",
+          "through": [
+            "native.archkeel_rust_collector.macro_items:ItemLevel"
+          ],
+          "decided_by": "agent"
+        },
         {
           "component": "facts",
           "rationale": "Write and read the typed facts that the reply holds (AD-345).",
