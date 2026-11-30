@@ -7,6 +7,7 @@ import json
 import os
 import subprocess
 import tomllib
+from collections import Counter
 from pathlib import Path
 
 from core_support import SUFFIX
@@ -34,7 +35,7 @@ impl Table {
 """
 
 
-def test_nested_opaque_iterators_emit_call_and_type_facts(
+def test_nested_opaque_iterators_emit_each_body_facts_once(
     tmp_path: Path, release_core: Path
 ) -> None:
     root = tmp_path.resolve()
@@ -88,14 +89,20 @@ def test_nested_opaque_iterators_emit_call_and_type_facts(
     [receipt] = facts.glob("*.jsonl")
     _, table, *records = map(json.loads, receipt.read_text().splitlines())
     names = table["v"]
-    assert any(
-        row["k"] == "call" and names[row["callee"]].endswith("::module_rows") for row in records
-    )
-    hidden = {
-        names[row["d"]]: [names[nested] for nested in row["opaque"]]
+    calls = Counter(
+        (row["line"], names[row["callee"]].rsplit("::", 1)[-1])
         for row in records
-        if row["k"] == "opaque"
-    }
-    [outer] = [name for name in hidden if "::module_rows::" in name]
-    [inner] = [name for name in hidden if "::iter::" in name]
-    assert inner in hidden[outer]
+        if row["k"] == "call"
+    )
+    for statement, callee in (
+        ("    table.module_rows().next()", "module_rows"),
+        ("        self.iter().map(|(_, row)| row)", "iter"),
+        ("        self.0.iter()", "iter"),
+    ):
+        line = SOURCE.splitlines().index(statement) + 1
+        assert calls[line, callee] == 1, (statement, calls)
+
+    hidden = [row for row in records if row["k"] == "opaque"]
+    [outer] = [row for row in hidden if "::module_rows::" in names[row["d"]]]
+    [inner] = [row for row in hidden if "::iter::" in names[row["d"]]]
+    assert outer["opaque"].count(inner["d"]) == 1
