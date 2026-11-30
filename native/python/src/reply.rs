@@ -192,15 +192,13 @@ struct Records {
 
 impl Records {
     fn produce(self, writer: &mut impl SectionSink) -> std::io::Result<Tail> {
-        writer.write_typed_section::<ImportFact>(|emit| self.imports.iter().for_each(emit))?;
-        writer.write_typed_section::<GapFact>(|emit| self.unknowns.iter().for_each(emit))?;
-        writer.write_typed_section::<SymbolFact>(|emit| self.symbols.iter().for_each(emit))?;
-        writer.write_typed_section::<CallFact>(|emit| self.calls.iter().for_each(emit))?;
-        writer
-            .write_typed_section::<ReferenceFact>(|emit| self.references.iter().for_each(emit))?;
-        writer
-            .write_typed_section::<ConstructFact>(|emit| self.constructs.iter().for_each(emit))?;
-        writer.write_typed_section::<SignalFact>(|emit| self.signals.iter().for_each(emit))?;
+        writer.write_typed_section::<ImportFact>(|out| out.write_all(&self.imports))?;
+        writer.write_typed_section::<GapFact>(|out| out.write_all(&self.unknowns))?;
+        writer.write_typed_section::<SymbolFact>(|out| out.write_all(&self.symbols))?;
+        writer.write_typed_section::<CallFact>(|out| out.write_all(&self.calls))?;
+        writer.write_typed_section::<ReferenceFact>(|out| out.write_all(&self.references))?;
+        writer.write_typed_section::<ConstructFact>(|out| out.write_all(&self.constructs))?;
+        writer.write_typed_section::<SignalFact>(|out| out.write_all(&self.signals))?;
         self.tail()
     }
 

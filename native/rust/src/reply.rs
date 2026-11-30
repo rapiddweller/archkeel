@@ -162,13 +162,13 @@ impl Records {
             named_sites,
             tail,
         } = self;
-        writer.write_typed_section::<ImportFact>(|emit| imports.iter().for_each(emit))?;
-        writer.write_typed_section::<SymbolFact>(|emit| symbols.iter().for_each(emit))?;
-        writer.write_typed_section::<GapFact>(|emit| {
-            tail.gaps.iter().for_each(&mut *emit);
-            named_sites.stream_named_sites(emit);
+        writer.write_typed_section::<ImportFact>(|out| out.write_all(&imports))?;
+        writer.write_typed_section::<SymbolFact>(|out| out.write_all(&symbols))?;
+        writer.write_typed_section::<GapFact>(|out| {
+            out.write_all(&tail.gaps);
+            named_sites.stream_named_sites(&mut |record| out.write(record));
         })?;
-        writer.write_typed_section::<CallFact>(|emit| calls.iter().for_each(emit))?;
+        writer.write_typed_section::<CallFact>(|out| out.write_all(&calls))?;
         Ok(tail)
     }
 }

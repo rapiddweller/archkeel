@@ -15,7 +15,7 @@ use archkeel_facts::nested::{Construction, ResultBinding};
 use archkeel_facts::nullable::Nullable;
 use archkeel_facts::vocab::{Area, EvidenceClass, Status, Use};
 use archkeel_facts::{BindingFact, CallFact, Record, ReferenceFact};
-use archkeel_wire::stream::TypedEmit;
+use archkeel_wire::stream::RecordWriter;
 
 use crate::cited::Cited;
 use crate::definitions::Scopes;
@@ -29,9 +29,9 @@ use crate::symbol_table::SymbolTable;
 /// The records that one pass writes, and where they go. Python makes both in one pass and writes
 /// two lists; a pass for each list writes each record when it is made. The sites of one position
 /// have the order of their kinds in both orders, so the last citation of a location is the same.
-pub(crate) enum Pass<'e> {
-    Calls(TypedEmit<'e, CallFact>),
-    References(TypedEmit<'e, ReferenceFact>),
+pub(crate) enum Pass<'e, 'a> {
+    Calls(&'e mut RecordWriter<'a, CallFact>),
+    References(&'e mut RecordWriter<'a, ReferenceFact>),
 }
 
 /// A binding record and the place of its site (the file and the site in the file), so that the
@@ -46,7 +46,7 @@ pub(crate) fn pass(
     pending: &Pending,
     imports: &Imports,
     cited: &mut Cited,
-    mut out: Pass<'_>,
+    mut out: Pass<'_, '_>,
 ) -> Vec<Placed> {
     let resolver = Resolver { table, imports };
     let mut bindings = Vec::new();
@@ -78,14 +78,14 @@ pub(crate) fn pass(
                 Pass::References(emit) => {
                     let mut record = reference(kept, &place, site, &resolved, evidence);
                     let alias = prove(kept, &place, site, &mut record, proven);
-                    emit(&record);
+                    RecordWriter::write(emit, &record);
                     alias
                 }
                 Pass::Calls(emit) => {
                     let (mut record, values) =
                         call(table, cited, kept, &place, site, &resolved, evidence);
                     let alias = prove(kept, &place, site, &mut record, proven);
-                    emit(&record);
+                    RecordWriter::write(emit, &record);
                     values.into_iter().chain(alias).collect()
                 }
             };

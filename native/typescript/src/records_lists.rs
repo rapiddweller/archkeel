@@ -7,7 +7,7 @@
 use std::io;
 
 use archkeel_facts::{BindingFact, IntoSection, Record, Section};
-use archkeel_wire::stream::{SectionSink, TypedEmit};
+use archkeel_wire::stream::{RecordWriter, SectionSink};
 
 use crate::collected::{Facts, Records};
 use crate::kept::Pending;
@@ -20,12 +20,12 @@ pub(crate) struct Lists {
 }
 
 impl SectionSink for Lists {
-    fn typed_section<D: IntoSection>(
+    fn write_typed_section<D: IntoSection>(
         &mut self,
-        fill: &mut dyn FnMut(TypedEmit<'_, D>),
+        fill: impl FnOnce(&mut RecordWriter<'_, D>),
     ) -> io::Result<()> {
         let mut records = Vec::new();
-        fill(&mut |record: &Record<D>| records.push(record.clone()));
+        fill(&mut RecordWriter::list(&mut records));
         self.sections.push(D::section(records));
         Ok(())
     }

@@ -163,10 +163,10 @@ impl Plan<'_> {
             gaps,
             ..
         } = &mut self;
-        sink.write_typed_section::<ImportFact>(|emit| expanded.imports.iter().for_each(emit))?;
-        sink.write_typed_section::<archkeel_facts::GapFact>(|emit| gaps.iter().for_each(emit))?;
+        sink.write_typed_section::<ImportFact>(|out| out.write_all(&expanded.imports))?;
+        sink.write_typed_section::<archkeel_facts::GapFact>(|out| out.write_all(gaps))?;
         sink.write_typed_section::<SymbolFact>(|emit| {
-            symbols::each(table, cited, &mut |record| emit(&record));
+            symbols::each(table, cited, |record| emit.write(record));
         })?;
         let mut head = pending.script.publications.clone();
         head.extend(std::mem::take(&mut expanded.witnesses));
@@ -186,21 +186,19 @@ impl Plan<'_> {
                 pending,
                 imports,
                 cited,
-                Pass::References(&mut *emit),
+                Pass::References(emit),
             ));
             for effect in &pending.script.effects {
-                emit(&effect_record(cited, effect));
+                emit.write(&effect_record(cited, effect));
             }
         })?;
         // Python makes the bindings of the calls and the references in one pass over the sites.
         placed.sort_by_key(|(at, _)| *at);
         head.extend(placed.into_iter().map(|(_, record)| record));
         let bindings = head;
-        sink.write_typed_section::<BindingFact>(|emit| bindings.iter().for_each(emit))?;
+        sink.write_typed_section::<BindingFact>(|out| out.write_all(&bindings))?;
         constructs(pending, cited, expanded);
-        sink.write_typed_section::<ConstructFact>(|emit| {
-            expanded.constructs.iter().for_each(emit)
-        })?;
+        sink.write_typed_section::<ConstructFact>(|out| out.write_all(&expanded.constructs))?;
         let (evidence, touched) = self.cited.finish();
         let tail = Tail {
             measures: None,

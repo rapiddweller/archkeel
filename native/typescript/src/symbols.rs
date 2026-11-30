@@ -44,11 +44,11 @@ fn methods_of(table: &SymbolTable) -> Methods {
 pub(crate) fn each(
     table: &SymbolTable,
     cited: &mut Cited,
-    emit: &mut dyn FnMut(Record<SymbolFact>),
+    mut emit: impl FnMut(&Record<SymbolFact>),
 ) {
     let methods = methods_of(table);
     for entry in &table.entries {
-        emit(record(table, &methods, cited, entry));
+        emit(&record(table, &methods, cited, entry));
     }
 }
 

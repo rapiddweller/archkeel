@@ -246,6 +246,44 @@ fn a_section_that_the_head_does_not_declare_next_is_an_error() {
 }
 
 #[test]
+fn a_failed_write_stops_the_reply_before_the_remaining_pieces_and_flush() {
+    struct BreakPipe {
+        writes: usize,
+        flushed: bool,
+    }
+
+    impl Write for BreakPipe {
+        fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+            self.writes += 1;
+            if self.writes == 1 {
+                assert_eq!(bytes, ZLIB_HEADER);
+                return Ok(bytes.len());
+            }
+            Err(io::Error::new(io::ErrorKind::BrokenPipe, "first failure"))
+        }
+
+        fn flush(&mut self) -> io::Result<()> {
+            self.flushed = true;
+            Ok(())
+        }
+    }
+
+    let mut sink = BreakPipe {
+        writes: 0,
+        flushed: false,
+    };
+    let error = encode_stream(Version::V9, head(), &mut sink, |writer| {
+        writer.write_typed_section::<ImportFact>(|_| {})?;
+        writer.write_typed_section::<GapFact>(|_| {})?;
+        Ok(tail())
+    })
+    .unwrap_err();
+    assert_eq!(error, "cannot write the reply: first failure");
+    assert_eq!(sink.writes, 2);
+    assert!(!sink.flushed);
+}
+
+#[test]
 fn the_streamed_reply_decodes_through_the_envelope_and_encodes_to_the_same_value() {
     let mut full = head();
     full.constructs = vec![("string_literal_compare", "partial")];
