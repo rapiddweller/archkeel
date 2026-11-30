@@ -186,6 +186,25 @@ class Browser:
         """Send one command to the page and return its result."""
         return self._call(method, self._session, **params)
 
+    def wait_for_load(self, loader: str) -> None:
+        """Wait for the load event of this navigation, not an earlier page."""
+        deadline = time.monotonic() + 60
+        while True:
+            for index, event in enumerate(self._events):
+                params = event.get("params", {})
+                if (
+                    event.get("sessionId") == self._session
+                    and event.get("method") == "Page.lifecycleEvent"
+                    and params.get("loaderId") == loader
+                    and params.get("name") == "load"
+                ):
+                    self._events.pop(index)
+                    return
+            event = self._read(max(0, deadline - time.monotonic()))
+            if event is None:
+                raise BrowserError("Page load: no event in 60 s")
+            self._events.append(event)
+
     # ---- page ----
     def evaluate(self, expression: str) -> Any:
         """The value of a JavaScript expression in the page; a promise is awaited."""
