@@ -33,23 +33,15 @@ use crate::symbols;
 
 /// The static premise for the active host and resolver settings (AD-788, AD-876).
 fn premise(pending: &Pending) -> &'static str {
-    match (pending.script.generated_copies, pending.bundler) {
-        (false, false) => "code outside the scan roots hands in no global or platform object \
-            and replaces no global, and addresses that a framework renders from data hold no \
-            javascript: code; the runtime supplies any host global proved by a project declaration",
-        (true, false) => "code outside the scan roots hands in no global or platform object \
-            and replaces no global, and addresses that a framework renders from data hold no \
-            javascript: code, and a stated generated copy is the code of its sources; the runtime \
-            supplies any host global proved by a project declaration",
-        (false, true) => "code outside the scan roots hands in no global or platform object \
+    if pending.bundler {
+        "code outside the scan roots hands in no global or platform object \
             and replaces no global, and addresses that a framework renders from data hold no \
             javascript: code; the runtime supplies any host global proved by a project declaration; \
-            the bundler's aliases match tsconfig paths",
-        (true, true) => "code outside the scan roots hands in no global or platform object \
+            the bundler's aliases match tsconfig paths"
+    } else {
+        "code outside the scan roots hands in no global or platform object \
             and replaces no global, and addresses that a framework renders from data hold no \
-            javascript: code, and a stated generated copy is the code of its sources; the runtime \
-            supplies any host global proved by a project declaration; the bundler's aliases match \
-            tsconfig paths",
+            javascript: code; the runtime supplies any host global proved by a project declaration"
     }
 }
 

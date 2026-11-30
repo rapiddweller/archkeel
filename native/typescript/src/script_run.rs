@@ -45,7 +45,6 @@ impl Collection<'_> {
         let source_writes = WriteIndex::new(seen.iter().copied());
         let map_written = !writes.unwritten("Map")
             || !source_writes.unwritten("Map")
-            || !outside.generated.is_empty()
             || outside.incomplete.is_some()
             || outside.withholds("Map").is_some();
         let violation_writes = project.violation_writes(&seen, map_written);
@@ -89,8 +88,7 @@ impl Collection<'_> {
         run.analyze(&import_sites);
         let pending = std::mem::take(&mut self.pending_effects);
         run.effects(&all, pending);
-        let mut sink = run.sink;
-        sink.facts.generated_copies = !Vec::is_empty(&run.outside.generated);
+        let sink = run.sink;
         self.kept = kept;
         self.order = order;
         self.take(sink, dependency_scope)

@@ -22,6 +22,7 @@ behavior as harmless without a checked premise.
 - PY_ESCAPE / `boundary_types`: an initializer that writes to its receiver leaves the class
   inventory open. Its signature alone cannot establish a PASS.
 - TS_BROWSER: keep receiver windows; a written read and a sole written global publication can keep a FAIL when other receivers are provably fresh.
+- TS_GENERATED: read the shipped script. A generation footer does not prove that the output matches its sources.
 - TS_FACTORY: keep the written call to the factory. Report branch effects and returned members as a window at the call.
 - TS_UMD: keep the written publication. Report branch and factory effects there; the envelope cannot prove standard globals.
 
