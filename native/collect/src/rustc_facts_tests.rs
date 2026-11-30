@@ -11,6 +11,22 @@ use archkeel_facts::type_reach::{Config, Field, Unavailable};
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
+// A child forked during a fake script write can keep its write handle and cause Linux exec to fail with ETXTBSY.
+#[cfg(unix)]
+static FAKE_TOOL_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+fn diagnostic(error: &Unavailable) -> String {
+    match error {
+        Unavailable::SpawnFailed { error, .. } => format!(
+            "{} (kind: {:?}, OS error: {:?})",
+            error,
+            error.kind(),
+            error.raw_os_error()
+        ),
+        _ => error.describe(),
+    }
+}
+
 pub(super) fn scratch(name: &str) -> crate::repository::tests::Scratch {
     crate::repository::tests::scratch(name)
 }
@@ -25,6 +41,7 @@ fn project(dir: &Path) -> (PathBuf, PathBuf) {
 #[cfg(unix)]
 #[test]
 fn work_cache_keeps_only_three_recent_paths() {
+    let _guard = FAKE_TOOL_LOCK.lock().unwrap();
     let dir = scratch("cache-bound");
     let cache = dir.join("cache");
     let tools = fake(&dir, &WORKS);
@@ -32,7 +49,10 @@ fn work_cache_keeps_only_three_recent_paths() {
         let root = dir.join(format!("project-{n}"));
         std::fs::create_dir(&root).unwrap();
         let (manifest, _) = project(&root);
-        assert!(tools.produce(&root, &manifest, &cache).is_ok());
+        tools
+            .produce(&root, &manifest, &cache)
+            .map_err(|e| diagnostic(&e))
+            .unwrap();
     }
     assert!(std::fs::read_dir(cache.join("work")).unwrap().count() <= 3);
 }
@@ -136,7 +156,9 @@ fn refusal(name: &str, how: &Fake) -> Option<Unavailable> {
     let dir = scratch(name);
     let (manifest, cache) = project(&dir);
     let tools = fake(&dir, how);
-    tools.produce(&dir, &manifest, &cache).err()
+    let error = tools.produce(&dir, &manifest, &cache).err();
+    eprintln!("produce refusal: {:?}", error.as_ref().map(diagnostic));
+    error
 }
 
 #[test]
@@ -169,6 +191,7 @@ fn the_embedded_driver_source_is_every_file_of_the_crate() {
 #[cfg(unix)]
 #[test]
 fn a_missing_toolchain_is_a_refusal_that_names_it() {
+    let _guard = FAKE_TOOL_LOCK.lock().unwrap();
     let missing = Fake { rustc: 1, ..WORKS };
     assert!(matches!(
         refusal("toolchain", &missing),
@@ -179,15 +202,23 @@ fn a_missing_toolchain_is_a_refusal_that_names_it() {
     let tools = FactsTools {
         rustup: dir.join("not-installed"),
     };
-    assert!(matches!(
-        tools.produce(&dir, &manifest, &cache).err(),
-        Some(Unavailable::ToolchainMissing)
-    ));
+    let error = tools.produce(&dir, &manifest, &cache).err().unwrap();
+    assert!(
+        matches!(error, Unavailable::SpawnFailed { .. }),
+        "{}",
+        diagnostic(&error)
+    );
+    if let Unavailable::SpawnFailed { cause, error } = error {
+        assert_eq!(error.kind(), std::io::ErrorKind::NotFound);
+        assert!(error.raw_os_error().is_some());
+        assert!(matches!(*cause, Unavailable::ToolchainMissing));
+    }
 }
 
 #[cfg(unix)]
 #[test]
 fn a_toolchain_without_rustc_dev_is_a_refusal_that_names_it() {
+    let _guard = FAKE_TOOL_LOCK.lock().unwrap();
     let no_dev = Fake {
         rustc_dev: false,
         ..WORKS
@@ -201,6 +232,7 @@ fn a_toolchain_without_rustc_dev_is_a_refusal_that_names_it() {
 #[cfg(unix)]
 #[test]
 fn a_driver_that_does_not_build_is_a_refusal_that_names_it() {
+    let _guard = FAKE_TOOL_LOCK.lock().unwrap();
     let broken = Fake { build: 1, ..WORKS };
     assert!(matches!(
         refusal("driver", &broken),
@@ -211,6 +243,7 @@ fn a_driver_that_does_not_build_is_a_refusal_that_names_it() {
 #[cfg(unix)]
 #[test]
 fn a_cargo_check_that_fails_names_its_configuration() {
+    let _guard = FAKE_TOOL_LOCK.lock().unwrap();
     let all = Fake {
         check: 1,
         check_fails_with: "--all-features",
@@ -239,14 +272,17 @@ fn a_cargo_check_that_fails_names_its_configuration() {
 #[cfg(unix)]
 #[test]
 fn a_workspace_without_a_lock_file_is_a_refusal_of_cargo_check() {
+    let _guard = FAKE_TOOL_LOCK.lock().unwrap();
     let dir = scratch("no-lock");
     let (manifest, cache) = project(&dir);
     std::fs::remove_file(dir.join("Cargo.lock")).unwrap();
     let tools = fake(&dir, &WORKS);
-    assert!(matches!(
-        tools.produce(&dir, &manifest, &cache).err(),
-        Some(Unavailable::CargoCheckFailed(Config::Default))
-    ));
+    let error = tools.produce(&dir, &manifest, &cache).err();
+    assert!(
+        matches!(error, Some(Unavailable::CargoCheckFailed(Config::Default))),
+        "produce refusal: {:?}",
+        error.as_ref().map(diagnostic)
+    );
 }
 
 /// The fake exits 7 when `--offline`, `--locked` or the empty `RUSTFLAGS` is missing, so this test
@@ -254,12 +290,13 @@ fn a_workspace_without_a_lock_file_is_a_refusal_of_cargo_check() {
 #[cfg(unix)]
 #[test]
 fn a_working_toolchain_gives_one_facts_file_for_each_unit_of_each_configuration() {
+    let _guard = FAKE_TOOL_LOCK.lock().unwrap();
     let dir = scratch("works");
     let (manifest, cache) = project(&dir);
     let tools = fake(&dir, &WORKS);
     let made = tools
         .produce(&dir, &manifest, &cache)
-        .map_err(|e| e.describe())
+        .map_err(|e| diagnostic(&e))
         .unwrap();
     let names: Vec<String> = made.runs.iter().map(|run| run.config.cfg_name()).collect();
     assert_eq!(names, ["default", "no-default-features", "all-features"]);
@@ -295,9 +332,30 @@ fn every_refusal_has_a_sentence_that_names_its_cause() {
     assert!(said[7].contains("u-1") && said[8].contains("end"));
 }
 
+#[test]
+fn a_spawn_error_keeps_the_stage_refusal_text() {
+    let causes = [
+        Unavailable::ToolchainMissing,
+        Unavailable::RustcDevMissing,
+        Unavailable::DriverBuildFailed,
+        Unavailable::CargoCheckFailed(Config::Default),
+        Unavailable::MetadataFailed,
+    ];
+    for cause in causes {
+        let expected = cause.describe();
+        let error = Unavailable::SpawnFailed {
+            cause: Box::new(cause),
+            error: std::io::Error::from_raw_os_error(2),
+        };
+        assert_eq!(error.describe(), expected);
+        assert!(diagnostic(&error).contains("OS error: Some(2)"));
+    }
+}
+
 #[cfg(unix)]
 #[test]
 fn each_feature_of_a_member_is_a_configuration_alone_and_default_is_not_one() {
+    let _guard = FAKE_TOOL_LOCK.lock().unwrap();
     let dir = scratch("features");
     let (manifest, cache) = project(&dir);
     let how = Fake {
@@ -306,7 +364,7 @@ fn each_feature_of_a_member_is_a_configuration_alone_and_default_is_not_one() {
     };
     let made = fake(&dir, &how)
         .produce(&dir, &manifest, &cache)
-        .map_err(|e| e.describe())
+        .map_err(|e| diagnostic(&e))
         .unwrap();
     let names: Vec<String> = made.runs.iter().map(|run| run.config.cfg_name()).collect();
     assert_eq!(
@@ -324,6 +382,7 @@ fn each_feature_of_a_member_is_a_configuration_alone_and_default_is_not_one() {
 #[cfg(unix)]
 #[test]
 fn more_features_than_the_cap_refuse_and_a_failed_metadata_refuses() {
+    let _guard = FAKE_TOOL_LOCK.lock().unwrap();
     let many: String = (0..=archkeel_facts::type_reach::MAX_FEATURES)
         .map(|n| format!("\"f{n}\":[]"))
         .collect::<Vec<_>>()
