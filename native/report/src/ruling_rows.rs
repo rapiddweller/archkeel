@@ -300,13 +300,7 @@ impl Rows {
         for pattern in patterns {
             let ids: Vec<_> = findings
                 .iter()
-                .filter(|window| {
-                    window
-                        .approval
-                        .as_ref()
-                        .and_then(|decision| decision.pattern_id.as_deref())
-                        == Some(pattern.id())
-                })
+                .filter(|window| window.approved_pattern_id() == Some(pattern.id()))
                 .map(|window| window.id.clone())
                 .collect();
             self.window_patterns

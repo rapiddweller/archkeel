@@ -30,7 +30,7 @@ pub struct WindowDecision {
     pub approved_by: String,
     /// The ID of the pattern that accepted the site.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub pattern_id: Option<String>,
+    pub(crate) pattern_id: Option<String>,
 }
 
 pub(crate) enum Decision {
