@@ -442,60 +442,6 @@ pub(crate) fn names_type(
         || caller.scan.module_macros
 }
 
-/// Dot-prefix module ancestors indexed by `Builder` interned id (#1942).
-pub(crate) fn build_ancestors(builder: &Builder) -> Vec<Vec<u32>> {
-    let count = builder.interned_count();
-    let mut table = Vec::with_capacity(count);
-    for raw in 0..count {
-        let id = u32::try_from(raw).unwrap_or(u32::MAX);
-        let mut parents = Vec::new();
-        let mut rest = builder.interned_text(id);
-        while let Some((prefix, _)) = rest.rsplit_once('.') {
-            if let Some(parent) = builder.find_text(prefix) {
-                parents.push(parent);
-            }
-            rest = prefix;
-        }
-        table.push(parents);
-    }
-    table
-}
-
-/// Compact bitset indexed by interned `u32` module identifiers (#1942).
-pub(crate) struct BitSet {
-    pub(crate) words: Vec<u64>,
-}
-
-impl BitSet {
-    pub(crate) fn new(bits: usize) -> Self {
-        Self {
-            words: vec![0; bits.div_ceil(64)],
-        }
-    }
-
-    pub(crate) fn set(&mut self, id: u32) -> bool {
-        let index = usize::try_from(id).unwrap_or(usize::MAX);
-        let Some(word) = self.words.get_mut(index / 64) else {
-            return false;
-        };
-        let mask = 1u64 << (index % 64);
-        let fresh = (*word & mask) == 0;
-        *word |= mask;
-        fresh
-    }
-
-    pub(crate) fn has_bit(&self, id: u32) -> bool {
-        let index = usize::try_from(id).unwrap_or(usize::MAX);
-        self.words
-            .get(index / 64)
-            .is_some_and(|word| (*word & (1u64 << (index % 64))) != 0)
-    }
-
-    pub(crate) fn has_bits(&self) -> bool {
-        self.words.iter().any(|&word| word != 0)
-    }
-}
-
 /// The names of a module that may stand for another type in a path: type aliases and `use` renames.
 pub(super) fn aliases(module: &Module) -> impl Iterator<Item = &str> {
     let scan = &module.scan;
@@ -510,27 +456,4 @@ pub(super) fn aliases(module: &Module) -> impl Iterator<Item = &str> {
         _ => None,
     });
     aliases.chain(renames)
-}
-
-pub(crate) fn build_ingress(builder: &Builder, index: &Index<'_>, modules: &[Module]) -> BitSet {
-    let mut names = builder.opaque_values.clone();
-    names.extend(
-        modules
-            .iter()
-            .filter(|module| module.scan.has_static)
-            .map(|module| module.module.clone()),
-    );
-    let count = builder.interned_count();
-    let mut bits = BitSet::new(count);
-    if names.is_empty() {
-        return bits;
-    }
-    for raw in 0..count {
-        let id = u32::try_from(raw).unwrap_or(u32::MAX);
-        let module = builder.interned_text(id);
-        if names.contains(index.file_of(module).unwrap_or(module)) {
-            bits.set(id);
-        }
-    }
-    bits
 }

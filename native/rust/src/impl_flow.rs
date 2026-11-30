@@ -9,7 +9,7 @@
 //! names `S`, and that code has an edge into `c` (or is `c`). Each gap that this adds is a new step
 //! of the graph, so the check runs until no candidate changes.
 
-use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use archkeel_facts::vocab::ResolutionDimension;
 
@@ -17,15 +17,17 @@ use crate::builder::Builder;
 use crate::crates::Workspace;
 use crate::definitions::MethodCall;
 pub(super) use crate::impl_globs::Foreign;
-use crate::impl_globs::{
-    build_ancestors, build_ingress, dispatch_gap, names_type, visible, BitSet,
-};
+use crate::impl_globs::{dispatch_gap, names_type, visible};
 use crate::modules::Index;
 use crate::site::Site;
 use crate::tree::Module;
 use crate::type_reach_filter::Filter;
 
 pub(super) use super::orphans::{Anchors, LazyHome, LazyHomes};
+
+#[path = "impl_flow_graph.rs"]
+mod graph;
+use graph::{build_ancestors, build_ingress, import_edges, BitSet, Graph, Reach, EMPTY_REACH};
 
 /// Compact pending candidate waiting for value-flow settlement (#1942).
 pub(super) struct Pending {
@@ -284,12 +286,6 @@ fn reach_of<'r>(
     &EMPTY_REACH
 }
 
-static EMPTY_REACH: Reach = Reach {
-    any: false,
-    ingress: false,
-    targets: BitSet { words: Vec::new() },
-};
-
 fn emit_pending(builder: &mut Builder, pending: &Pending, ctx: &FlowContext<'_>) {
     let Some((rel_id, site)) = ctx.pool.site_of(pending.site) else {
         return;
@@ -425,111 +421,6 @@ pub(super) fn push_own_candidates(
 
 /// Whether the type of a receiver lets a call reach the members of a block of this type (#1571).
 pub(super) type Keep<'k> = &'k dyn Fn(&Foreign<'_>) -> bool;
-
-/// What a module reaches: each module (and its dot-prefix targets), or any module.
-struct Reach {
-    any: bool,
-    ingress: bool,
-    targets: BitSet,
-}
-
-/// Dense module adjacency graph over `Builder::strings` ids.
-struct Graph {
-    next: Vec<Vec<u32>>,
-    open: BitSet,
-    anywhere: bool,
-}
-
-fn import_edges(builder: &mut Builder) -> HashSet<(u32, u32)> {
-    let imports = std::mem::take(&mut builder.imports);
-    let mut edges = HashSet::new();
-    for record in &imports {
-        let data = record.data.data();
-        let source = builder.intern_text(data.source_module.as_str());
-        let target = builder.intern_text(data.target_module.as_str());
-        edges.insert((source, target));
-    }
-    builder.imports = imports;
-    edges
-}
-
-fn mark_open_gaps(builder: &Builder, open: &mut BitSet) -> bool {
-    let mut anywhere = false;
-    for record in builder.gaps.values() {
-        let data = record.data.data();
-        if data.source_module.is_some() {
-            continue;
-        }
-        let module = data.module.as_ref().map(|m| m.as_str()).unwrap_or("");
-        if module.is_empty() {
-            anywhere = true;
-        } else if let Some(id) = builder.find_text(module) {
-            open.set(id);
-        }
-    }
-    anywhere
-}
-
-fn mark_target_ancestors(targets: &mut BitSet, ancestors: &[Vec<u32>], target: u32) {
-    if let Some(parents) = usize::try_from(target)
-        .ok()
-        .and_then(|slot| ancestors.get(slot))
-    {
-        for &parent in parents {
-            targets.set(parent);
-        }
-    }
-}
-
-impl Graph {
-    fn of(builder: &Builder, edges: &HashSet<(u32, u32)>, size: usize) -> Self {
-        let mut next: Vec<Vec<u32>> = vec![Vec::new(); size];
-        for &(source, target) in edges.iter().chain(builder.gapped.keys()) {
-            if let Some(list) = usize::try_from(source).ok().and_then(|i| next.get_mut(i)) {
-                list.push(target);
-            }
-        }
-        let mut open = BitSet::new(size);
-        let anywhere = mark_open_gaps(builder, &mut open);
-        Self {
-            next,
-            open,
-            anywhere,
-        }
-    }
-
-    fn reach(&self, source: u32, ancestors: &[Vec<u32>], ingress: &BitSet) -> Reach {
-        let size = Vec::len(&self.next);
-        let mut visited = BitSet::new(size);
-        let mut targets = BitSet::new(size);
-        let mut incoming = false;
-        let mut queue = VecDeque::from([source]);
-        while let Some(module) = queue.pop_front() {
-            if self.anywhere || self.open.has_bit(module) {
-                return Reach {
-                    any: true,
-                    ingress: incoming,
-                    targets,
-                };
-            }
-            incoming |= ingress.has_bit(module);
-            let outgoing = usize::try_from(module)
-                .ok()
-                .and_then(|slot| self.next.get(slot))
-                .map_or(&[][..], Vec::as_slice);
-            for &target in outgoing.iter().filter(|&&t| visited.set(t)) {
-                targets.set(target);
-                mark_target_ancestors(&mut targets, ancestors, target);
-                queue.push_back(target);
-            }
-        }
-        Reach {
-            any: false,
-            ingress: incoming,
-            targets,
-        }
-    }
-}
 
 fn crate_reaches(deps: &[Vec<bool>], from: usize, to: usize) -> bool {
     from == to || deps.get(from).and_then(|row| row.get(to)).copied() == Some(true)
