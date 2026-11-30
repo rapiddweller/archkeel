@@ -1,4 +1,4 @@
-import { api } from "./studio-api.js";
+import { api, draftStory } from "./studio-api.js";
 import { breakPath, button, cards, details, element, get, notice, selectionHeading, showError, viewport } from "./studio-dom.js";
 import { state, known, label } from "./studio-state.js";
 import { setMapControls, setStoryLink } from "./explorer-map.js";
@@ -290,7 +290,25 @@ export function createStory({ drawArrows, showEvidence, showSource }) {
         get("story-controls").hidden = true;
     }
     function storyChat(story, selection = storyView.context) {
-        return storyChatPanel(story, selection, { openCheckedStory, stopStoryPlayback });
+        return storyChatPanel(story, selection, {
+            stopStoryPlayback,
+            async submitDraft(prompt) {
+                const request = state.request;
+                try {
+                    const body = { prompt };
+                    if (selection)
+                        body.element = selection;
+                    if (story)
+                        body.story = story;
+                    const result = await draftStory(body);
+                    if (state.request === request)
+                        await openCheckedStory(result);
+                }
+                catch (error) {
+                    return error instanceof Error ? error.message : "Story drafting failed.";
+                }
+            },
+        });
     }
     function reopenStory() {
         storyMode();

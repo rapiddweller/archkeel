@@ -1,13 +1,10 @@
-import { draftStory } from "./studio-api.js";
 import { element } from "./studio-dom.js";
-import { state } from "./studio-state.js";
-import type { CheckedStory } from "./explorer-story-types.js";
 
 export function storyChatPanel(
   story: string | null | undefined,
   selection: string | null,
-  { openCheckedStory, stopStoryPlayback }: {
-    openCheckedStory(story: CheckedStory): Promise<void> | undefined;
+  { submitDraft, stopStoryPlayback }: {
+    submitDraft(prompt: string): Promise<string | undefined>;
     stopStoryPlayback(): void;
   },
 ) {
@@ -33,17 +30,11 @@ export function storyChatPanel(
     event.preventDefault();
     const text = prompt.value.trim();
     if (!text) return;
-    const request = state.request;
     send.disabled = true;
     status.textContent = "Drafting and checking story…";
     try {
-      const body: { prompt: string; element?: string; story?: string } = { prompt: text };
-      if (selection) body.element = selection;
-      if (story) body.story = story;
-      const result = await draftStory(body);
-      if (state.request === request) await openCheckedStory(result);
-    } catch (error) {
-      status.textContent = error instanceof Error ? error.message : "Story drafting failed.";
+      const error = await submitDraft(text);
+      if (error !== undefined) status.textContent = error;
     } finally {
       send.disabled = false;
     }

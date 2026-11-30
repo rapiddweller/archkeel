@@ -6,10 +6,10 @@ Status: proposed. Issue: [#2338](https://github.com/rapiddweller/archkeel/issues
 startup. Navigation owns scope, selection, evidence and source operations. Map and story receive
 the actions they need. Navigation adds story chat after the map notes for a selected item.
 
-Studio checks the layer order. Startup can import presentation and foundation components.
-The module and component import graphs have no cycles. The cycle and interface rules still
-report UNKNOWN because 14 existing browser findings hold them. Keep those rules out of the
-contract until they pass.
+Studio checks the layer order, component cycles and public interfaces. Startup can import
+presentation and foundation components. The module and component import graphs have no cycles.
+The cycle and interface rules report UNKNOWN because 14 existing browser findings hold them.
+A new written cycle or an import of an unpublished name still fails its rule.
 
 The API decodes the source reply before navigation renders it. A reply must have a path,
 positive integer line numbers and an array of strings. Other replies still use the existing API.

@@ -1,7 +1,5 @@
-import { draftStory } from "./studio-api.js";
 import { element } from "./studio-dom.js";
-import { state } from "./studio-state.js";
-export function storyChatPanel(story, selection, { openCheckedStory, stopStoryPlayback }) {
+export function storyChatPanel(story, selection, { submitDraft, stopStoryPlayback }) {
     const panel = element("details", "", "story-chat");
     panel.append(element("summary", story ? "Revise story with chat" : selection ? "Explain flow with Codex" : "Draft a story with chat"));
     panel.addEventListener("toggle", () => { if (panel.open)
@@ -26,21 +24,12 @@ export function storyChatPanel(story, selection, { openCheckedStory, stopStoryPl
         const text = prompt.value.trim();
         if (!text)
             return;
-        const request = state.request;
         send.disabled = true;
         status.textContent = "Drafting and checking story…";
         try {
-            const body = { prompt: text };
-            if (selection)
-                body.element = selection;
-            if (story)
-                body.story = story;
-            const result = await draftStory(body);
-            if (state.request === request)
-                await openCheckedStory(result);
-        }
-        catch (error) {
-            status.textContent = error instanceof Error ? error.message : "Story drafting failed.";
+            const error = await submitDraft(text);
+            if (error !== undefined)
+                status.textContent = error;
         }
         finally {
             send.disabled = false;
