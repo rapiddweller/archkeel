@@ -39,6 +39,17 @@ from the open snapshot.
 - **Windows** lists the possible links for the rule. A scan lists only windows that intersect the
   rule's read set under [AD-1800](architecture/decisions/ad-1800-rules-decide-doors-and-the-frame-lists-open-windows.md).
 
+Open window rows carry one `diagnosis` in JSON and text. The rule catalog lists these values:
+
+- `missing_call_evidence`: a caller site lacks evidence of the selected implementation.
+- `runtime_selection`: the evidence permits selection at run time and does not prove the target.
+- `build_effect`: the compiler input for this configuration does not settle the pair.
+- `unchecked_first_hop`: the record does not classify the first possible hop.
+
+A diagnosis explains an open window. It does not change a rule verdict or a window ID.
+Window counts depend on module granularity. For module reach, the unit is one window per
+caller/target module pair. A module split can change the count without changing what runs.
+
 <!-- BEGIN GENERATED RULE CATALOG -->
 
 Regenerate this section with `uv run --locked python tools/rule_catalog.py --write`.

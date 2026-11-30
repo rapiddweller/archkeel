@@ -13,7 +13,7 @@ use archkeel_contract::{
     FieldVersion, RuleForm, RuleKind,
 };
 use archkeel_facts::profile_traits::{linked_analysis_capabilities, AnalysisCapabilities};
-use archkeel_model::{rule_window_kinds, undecided_kind, WindowKind};
+use archkeel_model::{rule_window_kinds, undecided_kind, WindowDiagnosis, WindowKind};
 use serde::Serialize;
 
 #[derive(Clone, Copy, PartialEq, Eq, Serialize)]
@@ -59,6 +59,7 @@ struct Catalog {
     rules: Vec<RuleEntry>,
     built_in: [BuiltIn; 2],
     declarations: Vec<DeclarationForm>,
+    window_diagnoses: &'static [WindowDiagnosis],
 }
 
 fn profiles(support: impl Fn(AnalysisCapabilities) -> Status) -> Profiles {
@@ -126,6 +127,7 @@ impl Catalog {
                 },
             ],
             declarations: declaration_forms(),
+            window_diagnoses: WindowDiagnosis::ALL,
         }
     }
 
@@ -159,6 +161,9 @@ impl Catalog {
         for rule in &self.built_in {
             writeln!(out, "  {}: {}", rule.id, rule.need)?;
         }
+        write!(out, "Window diagnoses: ")?;
+        serde_json::to_writer(&mut out, self.window_diagnoses)?;
+        writeln!(out)?;
         Ok(())
     }
 }

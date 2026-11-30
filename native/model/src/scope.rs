@@ -243,7 +243,7 @@ impl ModelTree {
                 );
                 !effect.open()
             }) {
-                window.no_effect = Some(no_effect);
+                (window.no_effect, window.diagnosis) = (Some(no_effect), None);
                 window.action = "No effect on the rules that read this window.";
             }
         }

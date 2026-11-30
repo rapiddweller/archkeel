@@ -55,6 +55,7 @@ class Catalog(TypedDict):
     rules: list[Form]
     built_in: list[BuiltIn]
     declarations: list[Declaration]
+    window_diagnoses: list[str]
 
 
 class Values(TypedDict, total=False):
