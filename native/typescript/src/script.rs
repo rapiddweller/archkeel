@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 //! The script facts of one file (AD-340, PR 4.3a-4): what `parse._script_globals`,
-//! `_script_declarations`, `_script_aliases`, `_script_factories`, `_script_destructures` and
+//! `_script_declarations`, `_script_aliases`, `_script_destructures` and
 //! `_script_namespaces` put into `Syntax`. They read the tree of the file after the walk, because
 //! they need the bindings of every scope.
 
@@ -87,7 +87,6 @@ pub(crate) fn read<'t>(
         ambiguous = listed.map(|node| tree.span(*node)).collect();
         script.globals = globals;
         script.aliases = producer.aliases();
-        script.factories = producer.factories();
         script.destructures = producer.destructures();
         script.namespaces = producer.namespaces();
     }

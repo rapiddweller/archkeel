@@ -4996,7 +4996,6 @@
         "native.archkeel_typescript_collector.script_outside_names",
         "native.archkeel_typescript_collector.script_outside_page",
         "native.archkeel_typescript_collector.script_project",
-        "native.archkeel_typescript_collector.script_proof",
         "native.archkeel_typescript_collector.script_state",
         "native.archkeel_typescript_collector.script_vendor"
       ],

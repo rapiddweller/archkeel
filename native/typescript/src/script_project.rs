@@ -85,8 +85,6 @@ pub(crate) fn source_origin(name: &str, publishers: &[Publisher], writes: &Write
 pub(crate) struct WritePaths<'a> {
     /// A write has no path (`()`): it may name anything.
     pub any_empty: bool,
-    /// Some write has a path at all.
-    pub any_path: bool,
     /// Some node of an amplifier form writes an unknown name (AD-540).
     pub any_amplified: bool,
     /// Some file gives the scan a host entry (AD-540).
@@ -103,9 +101,6 @@ pub(crate) struct WritePaths<'a> {
     pub loader_first: bool,
     /// The member patches of each free global (#1674), with the file of each.
     pub patched: HashMap<&'a str, Vec<(usize, &'a crate::script_types::Patch)>>,
-    /// Every path, to find the prefixes of them when a factory asks (`has_prefix`).
-    all: Vec<&'a [String]>,
-    prefixes: OnceCell<HashSet<&'a [String]>>,
 }
 
 impl<'a> WritePaths<'a> {
@@ -130,22 +125,6 @@ impl<'a> WritePaths<'a> {
 
     pub(crate) fn blocks_all(&self) -> bool {
         self.any_empty || (self.any_amplified && self.host_entry)
-    }
-
-    /// Some path starts with `prefix` (`path[:len(prefix)] == prefix`). The set of the prefixes of
-    /// all paths is built when the first factory asks, so a project without one pays nothing.
-    pub(crate) fn has_prefix(&self, prefix: &[String]) -> bool {
-        if prefix.is_empty() {
-            return self.any_path;
-        }
-        let set = self.prefixes.get_or_init(|| {
-            let lengths = |path: &&'a [String]| {
-                let path: &'a [String] = path;
-                (1..=path.len()).map(move |n| path.get(..n))
-            };
-            self.all.iter().flat_map(lengths).flatten().collect()
-        });
-        set.contains(prefix)
     }
 }
 
@@ -367,7 +346,6 @@ impl<'a> Project<'a> {
 
     fn add_path(&mut self, at: usize, path: &'a [String]) {
         let paths = &mut self.paths;
-        paths.any_path = true;
         match path {
             [] => paths.any_empty = true,
             [name] => Owners::add(&mut paths.singles, name, at),
@@ -379,7 +357,6 @@ impl<'a> Project<'a> {
         {
             paths.loader_first = true;
         }
-        paths.all.push(path);
     }
 
     /// Another file than `file` binds `name`, or writes the path `(name,)`.

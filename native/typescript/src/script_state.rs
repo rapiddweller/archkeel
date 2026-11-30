@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 //! The state of one analysis of the uses of globals, and the questions on it that the producers of
-//! `script_deps.rs`, `script_depend.rs`, `script_global.rs` and `script_proof.rs` all ask.
+//! `script_deps.rs`, `script_depend.rs` and `script_global.rs` all ask.
 
 use std::collections::HashSet;
 

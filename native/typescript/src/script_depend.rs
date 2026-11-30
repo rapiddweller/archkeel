@@ -53,11 +53,6 @@ impl<'a, 'p> Run<'a, 'p> {
             return;
         }
         let declared = stable_publication(first, publishers, &self.source_writes);
-        if alias.is_some_and(|alias| alias.factory && !alias.complete) {
-            let reason = "Factory result uses are not statically bounded";
-            self.sink
-                .gap(reason, std::slice::from_ref(&evidence), &module);
-        }
         let target_rel = publishers.first().map_or("", |(rel, _)| *rel);
         let publication = publishers.first().map(|(_, publication)| *publication);
         let target_module = if target_rel.is_empty() {
@@ -70,35 +65,37 @@ impl<'a, 'p> Run<'a, 'p> {
             _ => None,
         };
         let members = self.source_members(declared, publication, target_rel, member);
-        let mut known = members.len() == 1 && path.len() == 2;
-        let factory = alias_call.is_some_and(|alias| alias.factory);
-        let entry = members.first().map(|(local, _)| local.as_str());
-        let mut proof = None;
-        if factory {
-            proof = known
-                .then(|| alias_call.zip(entry))
-                .flatten()
-                .and_then(|(alias, entry)| {
-                    Run::factory_proof(self, alias, target_rel, entry, probe)
-                });
-            known = proof.is_some();
+        let declared_member = members.len() == 1 && path.len() == 2;
+        let initializer = alias.filter(|item| alias_call.is_none() && item.factory);
+        if initializer.is_some() && declared_member {
+            let reason = "Factory call effects and returned members are not statically bounded";
+            let mut fact = GapFact::resolution(reason, &module);
+            if let GapFact::SourceResolutionGap(data) = &mut fact {
+                data.runtime_hazard = true;
+            }
+            self.sink.gaps.push(GapRecord::unknown_gap(
+                reason,
+                Some(&evidence),
+                &module,
+                fact,
+            ));
+        } else if initializer.is_some_and(|item| !item.complete) {
+            self.sink.gap(
+                "Factory result uses are not statically bounded",
+                std::slice::from_ref(&evidence),
+                &module,
+            );
         }
+        let known = declared_member && !alias_call.is_some_and(|item| item.factory);
+        let entry = members.first().map(|(local, _)| local.as_str());
         let evidence_ids = match alias {
             Some(alias) => {
                 self.alias_evidence(rel, probe, alias, target_rel, publication, declared)
             }
             None => vec![evidence],
         };
-        if let Some((sources, _)) = &proof {
-            let ids: Vec<String> = sources
-                .iter()
-                .map(|(source_rel, span)| self.factory_source(source_rel, span))
-                .collect();
-            self.add_fact_ids(&module, probe, ids);
-        }
         let resolved = known
             && stable
-            && !factory
             && !probe.scope_ambiguous
             && publication.zip(entry).is_some_and(|(publication, entry)| {
                 publication
@@ -114,7 +111,8 @@ impl<'a, 'p> Run<'a, 'p> {
                 .resolution
                 .insert(probe.key(), vec![target]);
         }
-        let target_module = self.source_target(rel, probe, (path, patched), publishers, known);
+        let target_module =
+            self.source_target(rel, probe, (path, patched), publishers, declared_member);
         let symbol = if known { entry } else { member };
         let record = Use {
             module: &module,

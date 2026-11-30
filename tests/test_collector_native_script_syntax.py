@@ -3,9 +3,9 @@
 # SPDX-License-Identifier: MIT
 """AD-340 (PR 4.3a-4): the script facts of the native syntax port equal the Python parser.
 
-Consumer: `native/typescript/src/script*.rs`, through the test-only dump. The facts are the nine
+Consumer: `native/typescript/src/script*.rs`, through the test-only dump. The facts are the eight
 script fields of `Syntax` (`script_globals`, `script_writes`, `script_aliases`,
-`script_factories`, `script_source_writes`, `script_write_paths`,
+`script_source_writes`, `script_write_paths`,
 `script_top_level_write_paths`, `script_destructures`, `script_namespaces`). The oracle is
 `parse.parse()`, unmodified.
 

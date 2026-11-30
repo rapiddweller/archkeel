@@ -39,25 +39,6 @@ pub(crate) struct ScriptNamespace {
     pub initialization: Span,
 }
 
-/// `ScriptFactoryMember`.
-#[cfg_attr(not(feature = "dump"), allow(dead_code))]
-pub(crate) struct FactoryMember {
-    pub name: String,
-    pub span: Span,
-    pub target: Option<String>,
-    pub target_span: Option<Span>,
-    pub forwarded_span: Option<Span>,
-    pub callable: bool,
-}
-
-/// `ScriptFactory`.
-#[cfg_attr(not(feature = "dump"), allow(dead_code))]
-pub(crate) struct ScriptFactory {
-    pub name: String,
-    pub span: Span,
-    pub members: Vec<FactoryMember>,
-}
-
 /// `ScriptDestructure`.
 #[cfg_attr(not(feature = "dump"), allow(dead_code))]
 pub(crate) struct ScriptDestructure {
@@ -159,7 +140,6 @@ pub(crate) struct Script {
     pub globals: Vec<ScriptGlobal>,
     pub writes: Vec<Write>,
     pub aliases: Vec<ScriptAlias>,
-    pub factories: Vec<ScriptFactory>,
     pub source_writes: Vec<Write>,
     pub fresh_writes: Vec<(Write, FreshReceiver)>,
     pub write_paths: Vec<Vec<String>>,
