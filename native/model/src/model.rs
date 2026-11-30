@@ -233,6 +233,16 @@ impl Model {
         &self.components
     }
 
+    /// The component rows in contract order.
+    pub fn component_rows(&self) -> impl Iterator<Item = &Component> {
+        self.components.iter().map(|(_, component)| component)
+    }
+
+    /// The component with this ID in the model.
+    pub fn component_by_id(&self, id: ComponentId) -> Option<&Component> {
+        self.components.get(id)
+    }
+
     /// The component of a label.
     pub fn component(&self, label: &str) -> Option<ComponentId> {
         self.components

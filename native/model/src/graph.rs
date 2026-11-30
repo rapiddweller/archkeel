@@ -239,9 +239,30 @@ impl Graph {
         &self.modules
     }
 
+    /// The module IDs and rows, in the order of the reply.
+    pub fn module_rows(&self) -> impl Iterator<Item = (ModuleId, &Module)> {
+        self.modules.iter()
+    }
+
+    /// The recorded module with this ID.
+    pub fn module(&self, id: ModuleId) -> Option<&Module> {
+        self.modules.get(id)
+    }
+
     /// The packages of the reply, in name order.
     pub fn packages(&self) -> &Table<PackageId, Package> {
         &self.packages
+    }
+
+    /// The package names of the reply, in name order.
+    pub fn package_names(&self) -> impl Iterator<Item = &str> {
+        self.packages.iter().map(|(_, package)| package.name())
+    }
+
+    /// The name of the recorded package of this module.
+    pub fn module_package_name(&self, id: ModuleId) -> Option<&str> {
+        let module = self.modules.get(id)?;
+        self.packages.get(module.package()).map(Package::name)
     }
 
     /// What the reply proves not seen, if anything. It can only give UNKNOWN, never PASS.

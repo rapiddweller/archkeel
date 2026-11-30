@@ -19,6 +19,7 @@ use archkeel_facts::standard::Wrapped;
 use archkeel_facts::type_shape::TypeShape;
 use archkeel_facts::vocab::{ClassKind, MethodKind};
 
+use crate::boundary_allowances;
 use crate::boundary_facts::{
     slots_of, standard_of, wrapped_of, Callable, Class, Entry, Origin, RouteBlock, Slot, Standard,
 };
@@ -108,6 +109,26 @@ pub fn read(model: &Model, rule: &BoundaryTypes) -> Result<Reading, Reason> {
     }
     reader.finish();
     Ok(reader.reading)
+}
+
+/// The finding kind, subject and reason of each boundary hygiene row, in reading order.
+pub fn hygiene(
+    model: &Model,
+    rule: &BoundaryTypes,
+) -> Result<Vec<(&'static str, String, String)>, Reason> {
+    let reading = read(model, rule)?;
+    let gaps = reading.gaps.into_iter().map(|gap| {
+        let reason = gap.reason();
+        ("boundary_type_position", gap.subject, reason)
+    });
+    let stale = reading.stale.into_iter().map(|stale| {
+        let reason = format!(
+            "The exception for {} matches no position of the public surface.",
+            stale.annotation
+        );
+        ("boundary_type_allowance_stale", stale.subject, reason)
+    });
+    Ok(gaps.chain(stale).collect())
 }
 
 /// The receipt of the rule: it selects a module, it reads a position, and its surface has no named
@@ -426,7 +447,14 @@ impl Reader<'_> {
         let judged = judge_position(shape, &self.surface, &key);
         let (mut broad, other): (Vec<Leaf>, Vec<Leaf>) =
             judged.leaves.into_iter().partition(|leaf| leaf.broad);
-        let unread = self.exceptions(facade, position, &text, &mut broad);
+        let unread = boundary_allowances::apply(
+            self.allowances,
+            &mut self.used,
+            facade,
+            position,
+            &text,
+            &mut broad,
+        );
         let mut gaps = judged.gaps;
         if unread && !broad.is_empty() {
             gaps.push((GapCause::AllowanceNotRead, text.clone()));
@@ -451,43 +479,6 @@ impl Reader<'_> {
         }
     }
 
-    /// Apply the exceptions that name this position and its exact text: one allows the one broad
-    /// leaf at its `container_depth` (0 when absent); two broad leaves at one depth are ambiguous
-    /// and stay. True when an exception names more than syntax reads.
-    fn exceptions(
-        &mut self,
-        facade: &str,
-        position: &str,
-        text: &str,
-        broad: &mut Vec<Leaf>,
-    ) -> bool {
-        let mut unread = false;
-        for (index, item) in self.allowances.iter().enumerate() {
-            let same = item.qualified_name() == facade
-                && item.position() == position
-                && item.annotation() == text;
-            if !same {
-                continue;
-            }
-            self.used[index] = true;
-            if !exact(item) {
-                unread = true;
-                continue;
-            }
-            let depth = item
-                .container_depth()
-                .map_or(Some(0), |d| u32::try_from(d).ok());
-            let at = broad
-                .iter()
-                .filter(|leaf| Some(leaf.depth) == depth)
-                .count();
-            if at == 1 {
-                broad.retain(|leaf| Some(leaf.depth) != depth);
-            }
-        }
-        unread
-    }
-
     /// An exception that matches no position is stale, when no gap could hide the position.
     fn finish(&mut self) {
         if !self.reading.gaps.is_empty() {
@@ -502,14 +493,4 @@ impl Reader<'_> {
             }
         }
     }
-}
-
-/// An exception of the position, its exact text and at most a depth.
-fn exact(item: &BoundaryAllowance) -> bool {
-    item.field_path().is_empty()
-        && item.mapping_depth().is_none()
-        && item.alias_body().is_none()
-        && item.key_alias_body().is_none()
-        && item.literal_mapping_arm().is_none()
-        && !item.native_mapping()
 }

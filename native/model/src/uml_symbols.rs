@@ -14,6 +14,7 @@
 use archkeel_contract::{Entity, EntityKind, PresenceKind, Relationship, RelationshipKind};
 use archkeel_contract::{ResolutionKind, Target};
 
+use crate::graph::Graph;
 use crate::interface::opaque_surface;
 use crate::reason::AbsentSymbol;
 use crate::symbols::{self, Symbols};
@@ -121,9 +122,7 @@ pub(crate) fn assess(facts: &Facts<'_>, target: &Target, wanted: &Entity) -> Vec
 /// for a module with an opaque surface, and an import of it states that cause.
 fn absent(facts: &Facts<'_>, symbol: &str) -> AbsentSymbol {
     let graph = facts.model.graph();
-    let module = graph
-        .modules()
-        .iter()
+    let module = Graph::module_rows(graph)
         .map(|(_, module)| module.name())
         .filter(|name| {
             symbol

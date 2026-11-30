@@ -9,7 +9,7 @@
 use std::collections::BTreeMap;
 
 use archkeel_contract::{head_of, Rule};
-use archkeel_model::ModelTree;
+use archkeel_model::{Model, ModelTree};
 use schemars::JsonSchema;
 use serde::Serialize;
 
@@ -48,10 +48,10 @@ pub(crate) struct LayerOrder {
 pub(crate) fn pairs(models: &ModelTree) -> BTreeMap<(String, String), Declared> {
     let mut pairs = BTreeMap::new();
     for model in models.models() {
-        for (_, component) in model.components().iter() {
+        for component in Model::component_rows(model) {
             let targets = component.requires().iter().flatten().filter_map(|entry| {
                 let id = model.component(entry.component().as_text())?;
-                Some((model.components().get(id)?, entry))
+                Some((Model::component_by_id(model, id)?, entry))
             });
             pairs.extend(targets.map(|(target, entry)| {
                 let declared = Declared {

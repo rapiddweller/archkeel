@@ -642,6 +642,7 @@
         "native.archkeel_model:WindowDecision",
         "native.archkeel_model:WindowDiagnosis",
         "native.archkeel_model:WindowKind",
+        "native.archkeel_model:boundary_hygiene",
         "native.archkeel_model:boundary_reading",
         "native.archkeel_model:call_owner_violations",
         "native.archkeel_model:claims",
@@ -1145,6 +1146,7 @@
       "role": "component",
       "layer": "model",
       "packages": [
+        "native.archkeel_model.boundary_allowances",
         "native.archkeel_model.boundary_judge",
         "native.archkeel_model.boundary_positions",
         "native.archkeel_model.boundary_surface",
@@ -1247,6 +1249,7 @@
       ],
       "public": [
         "native.archkeel_model.boundary_positions:Position",
+        "native.archkeel_model.boundary_positions:hygiene",
         "native.archkeel_model.boundary_positions:read",
         "native.archkeel_model.boundary_positions:receipt",
         "native.archkeel_model.boundary_surface:unused_allowances",
@@ -3012,7 +3015,7 @@
             "native.archkeel_model:TrojanHorseProblem",
             "native.archkeel_model:TrojanHorses",
             "native.archkeel_model:Unsupported",
-            "native.archkeel_model:boundary_reading",
+            "native.archkeel_model:boundary_hygiene",
             "native.archkeel_model:claims",
             "native.archkeel_model:facade_types",
             "native.archkeel_model:in_scope",
