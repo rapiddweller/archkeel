@@ -43,6 +43,8 @@ Guidance for coding agents that change Archkeel. People and agents follow the sa
   never a whole component. A shared kernel (a component that every caller may use in full, such as FACTS,
   [AD-1840](docs/architecture/decisions/ad-1840-facts-is-the-native-shared-kernel.md)) needs an explicit
   architect decision. Every new permission is a visible contract decision with `decided_by`.
+- Why ArchKeel exists: agents write much of the code now, so the beauty and quality of the architecture and the
+  implementation matter more. A person and agents use ArchKeel to build beautiful systems of high quality together.
 - When in doubt, decide for a clean object-oriented architecture in the spirit of Java Enterprise
   architecture: explicit interfaces, encapsulated implementations, dependency direction from the outside
   in, and composition at one root. Rank options by extensibility, maintainability and scalability, after
