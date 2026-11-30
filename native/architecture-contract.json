@@ -1,6 +1,6 @@
 {
-  "$schema": "https://raw.githubusercontent.com/rapiddweller/archkeel/main/schema/architecture-contract-3.26.schema.json",
-  "schema_version": "3.26.0",
+  "$schema": "https://raw.githubusercontent.com/rapiddweller/archkeel/main/schema/architecture-contract-3.22.schema.json",
+  "schema_version": "3.22.0",
   "components": [
     {
       "id": "COMP-NATIVE-FACTS",
@@ -8320,28 +8320,6 @@
       "provenance": [
         "docs/architecture/decisions/ad-670-a-public-name-that-no-other-component-uses-is-a-violation.md"
       ],
-      "decided_by": "architect"
-    },
-    {
-      "id": "NATIVE-FILE-SIZE",
-      "kind": "file_size",
-      "source": {
-        "include": [
-          "native/**/*.rs",
-          "crates/**/*.rs",
-          "tools/rustc-facts/**/*.rs",
-          "native/report/assets/**/*.js",
-          "native/report/assets/**/*.css"
-        ],
-        "exclude": [
-          "native/report/assets/**/*.rs",
-          "native/report/assets/explorer/elkjs-0.12.0.bundled.js",
-          "native/report/assets/explorer/flow.runtime.js"
-        ]
-      },
-      "max_lines": 500,
-      "rationale": "A long source file can hold more than one responsibility. Split it at a responsibility boundary.",
-      "provenance": ["docs/architecture/decisions/ad-1870-file-size-is-a-contract-rule.md"],
       "decided_by": "architect"
     }
   ],

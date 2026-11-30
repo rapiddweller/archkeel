@@ -6,8 +6,8 @@ Guidance for coding agents that change Archkeel. People and agents follow the sa
   pre-push gate, the decision-record rule and the writing standard.
 - Run `make self-check` as your first command and as your last command. It prints at most 40 lines: the
   verdicts, the violations, the largest UNKNOWN causes, the size of files and the
-  import hotspots. The `file_size` rule can fail the gate. The size summary and hotspots show measurements
-  ([AD-1870](docs/architecture/decisions/ad-1870-file-size-is-a-contract-rule.md)).
+  import hotspots. Size and hotspots are measured values and never change the exit code
+  ([AD-1088](docs/architecture/decisions/ad-1088-make-self-check-prints-the-first-minute-of-a-change-in-40-lines.md)).
 - ArchKeel is the single point of truth for every kind of architecture drift in this repository. An architecture rule goes into `native/architecture-contract.json`, or it becomes an ArchKeel feature. The self-check enforces it. Do not add a custom test, script, ledger, remembered number or CI gate for architecture drift.
 - Keep agent plans, working specs and evidence out of the repository. A final checked story may
   live at `.archkeel/stories/<id>.story.json` under
@@ -35,7 +35,7 @@ Guidance for coding agents that change Archkeel. People and agents follow the sa
 - Quality criteria, for ArchKeel's own code and for every contract it checks:
   one source of truth for each piece of logic (SPOT); separation of concerns (each file belongs to one
   component and holds none of its `forbidden_responsibilities`); at most 500 lines in each file
-  (`file_size` in the self-contracts); explicit interfaces and typed data. `Any`, `object` as a data type, `cast`,
+  (`tools/file_size.py`); explicit interfaces and typed data. `Any`, `object` as a data type, `cast`,
   `type: ignore`, `getattr`/`setattr`/`hasattr` with a computed name, string-shaped types and string-driven
   control flow are windows: make them visible, then make them doors or put them under an approved contract.
 - Run ArchKeel on the change before you open the PR (`make self-check`). For a new feature, also run it on

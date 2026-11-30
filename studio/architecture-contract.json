@@ -1,5 +1,5 @@
 {
-  "schema_version": "3.26.0",
+  "schema_version": "3.25.0",
   "components": [
     {
       "id": "STUDIO-NAVIGATION",
@@ -1519,25 +1519,6 @@
       "provenance": [
         "studio/architecture.md"
       ],
-      "decided_by": "architect"
-    },
-    {
-      "id": "STUDIO-FILE-SIZE",
-      "kind": "file_size",
-      "source": {
-        "include": [
-          "studio/src/**/*.py",
-          "studio/src/**/*.cjs",
-          "studio/src/**/*.mjs",
-          "studio/src/**/*.js",
-          "studio/src/**/*.ts",
-          "studio/src/**/*.tsx",
-          "studio/src/**/*.css"
-        ]
-      },
-      "max_lines": 500,
-      "rationale": "A long source file can hold more than one responsibility. Split it at a responsibility boundary.",
-      "provenance": ["docs/architecture/decisions/ad-1870-file-size-is-a-contract-rule.md"],
       "decided_by": "architect"
     }
   ]

@@ -3,22 +3,24 @@
 # SPDX-License-Identifier: MIT
 """The 40-line text of `make self-check` for an agent that changes ArchKeel (AD-1088).
 
-Run: `python tools/self_check_summary.py --status <make exit code> --log <file> [--dir D]`.
-`make self-check` calls it after `make self-validate`. It reads the frame and runs no checker.
-Each group ends with one `next:` line. The make target uses the exit code of `make self-validate`
-(AD-1260): FAIL, a violation or no usable result.
+Run: `python tools/self_check_summary.py --status <make exit code> --log <file> [--dir D]
+[--root R]`. `make self-check` calls it after `make self-validate`. It reads the results of that
+run and runs no checker. Each group ends with one `next:` line. The groups `size`, `hotspots`
+and `cycles` are measurements: they never change the exit code. The exit code of the make target
+is the one of `make self-validate` (AD-1260): FAIL, a violation or no usable result.
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import subprocess
 import sys
 from collections import Counter
 from pathlib import Path
 from typing import Any
 
-from file_size import sizes
+from file_size import MAX_FILE_LINES, is_size_limited, line_count
 from self_check_gate import one
 
 from archkeel.cli.core_exit import EXIT_TABLE
@@ -27,8 +29,10 @@ from archkeel.cli.core_words import plain
 
 MAX_LINES = 40
 LISTED = 5
+AT_LIMIT_LISTED = 30
 # A frame lists its rules as [kind, status]. This kind is the only rule kind that finds cycles.
 CYCLE_KIND = "no_component_cycles"
+NEAR_LIMIT = MAX_FILE_LINES * 9 // 10
 EXIT_OF = {word: code for code, (word, _) in EXIT_TABLE.items()}
 # The one result: the frame of the system run, which holds the parts (AD-1380).
 RESULT = "validation-system"
@@ -60,12 +64,7 @@ def where(frame: dict[str, Any], evidence: list[str], fallback: str = "?") -> st
 
 def violations(frames: dict[str, dict[str, Any]]) -> tuple[list[str], int]:
     rows = [
-        f"{rule}: {one(row['source'])} ({row['line_count']} lines)"
-        if "line_count" in row
-        else (
-            f"{rule}: {one(row['source'])} -> {one(row['target'])} "
-            f"({where(frame, row['evidence'])})"
-        )
+        f"{rule}: {one(row['source'])} -> {one(row['target'])} ({where(frame, row['evidence'])})"
         for frame in frames.values()
         for rule, found in (frame.get("details") or {}).items()
         for row in found
@@ -99,6 +98,37 @@ def unknown_causes(frames: dict[str, dict[str, Any]]) -> list[str]:
         "  next: open the first place of the top cause."
         if ranked
         else "  next: none, no gap in the scan."
+    )
+    return lines
+
+
+def sizes(root: Path) -> list[str]:
+    """Files over the limit and files within 10 % of it. Measured only: no verdict."""
+    names = subprocess.run(
+        ["git", "ls-files", "--cached", "--others", "--exclude-standard", "--deduplicate", "-z"],
+        cwd=root,
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.split("\0")
+    counted = {n: line_count(root / n) for n in names if n and is_size_limited(n)}
+    over = sorted((n for n, k in counted.items() if k > MAX_FILE_LINES), key=str)
+    near = [n for n, k in counted.items() if NEAR_LIMIT <= k <= MAX_FILE_LINES]
+    full = sorted(n for n in near if counted[n] == MAX_FILE_LINES)
+    lines = [f"size (measured, limit {MAX_FILE_LINES}): {len(over)} files over it"]
+    lines += [f"  over: {name} ({counted[name]} lines)" for name in over[:3]]
+    if len(over) > 3:
+        lines.append(f"  and {len(over) - 3} more")
+    named = ", ".join(full[:AT_LIMIT_LISTED]) or "none"
+    more = f" and {len(full) - AT_LIMIT_LISTED} more" if len(full) > AT_LIMIT_LISTED else ""
+    lines.append(
+        f"  {len(near)} files at {NEAR_LIMIT} to {MAX_FILE_LINES} lines; "
+        f"{len(full)} at {MAX_FILE_LINES}: {named}{more}"
+    )
+    lines.append(
+        "  next: look for a responsibility seam in each file over the budget."
+        if over
+        else "  next: review each file at the budget before adding code."
     )
     return lines
 
@@ -161,7 +191,7 @@ def cycles(frames: dict[str, dict[str, Any]]) -> list[str]:
     return lines
 
 
-def summary(dir_: Path, status: int, log: str) -> list[str]:
+def summary(dir_: Path, root: Path, status: int, log: str) -> list[str]:
     try:
         result: dict[str, Any] | None = read(dir_ / RESULT / "result.json")
     except (OSError, ValueError):
@@ -172,7 +202,7 @@ def summary(dir_: Path, status: int, log: str) -> list[str]:
     lines += violation_lines
     lines.append("  next: fix each violation." if found else "  next: none.")
     lines += unknown_causes(frames)
-    lines += sizes(result.get("file_sizes", {}) if result else {})
+    lines += sizes(root)
     lines += hotspots(frames)
     lines += cycles(frames)
     lines.append(f"self-validate exit {status} (the gate); full output: {log}")
@@ -184,8 +214,9 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--status", type=int, required=True)
     parser.add_argument("--log", required=True)
     parser.add_argument("--dir", type=Path, default=Path("test-artifacts"))
+    parser.add_argument("--root", type=Path, default=Path("."))
     given = parser.parse_args(argv)
-    print("\n".join(summary(given.dir, given.status, given.log)))
+    print("\n".join(summary(given.dir, given.root, given.status, given.log)))
     return 0
 
 

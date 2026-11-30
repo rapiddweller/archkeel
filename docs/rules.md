@@ -92,7 +92,7 @@ Every contract rule requires `decided_by`, `id`, `kind`, `provenance`, `rational
 ### Rule details
 
 `file_size` checks a project budget for physical lines in UTF-8 files. Set `max_lines` to a
-positive integer. It has no default. ArchKeel sets its own budget to 500.
+positive integer. It has no default.
 
 Use `source.include` for repository-relative Git globs and `source.exclude` to subtract paths.
 For example, `"source": {"include": ["src/**/*.dart", "assets/**/*.css"]}` selects Dart and CSS files.

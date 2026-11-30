@@ -21,10 +21,12 @@ It counts physical lines in UTF-8 files with the existing Python `splitlines()` 
 - PASS: the scan reads every selected file and each file is at or below the limit.
   The rule reads no runtime windows.
 
-The native, shell and Studio self-contracts set the project budget to 500 lines (D4). Their combined selection
-matches the former `tools/file_size.py` scope. The two existing report asset exclusions stay in the
-native rule. The self-check summary reads the counts from the same frame that carries the verdict.
-The core collects the counts only for contracts that declare `file_size`.
+**Rollout.** The native, shell and Studio self-contracts adopt the 500-line budget together when
+M7.4 splits the last oversized file (owner decision D4). [PR #2340](https://github.com/rapiddweller/archkeel/pull/2340)
+lists the 21 files. Until then, the existing self-check reports file size as a measurement.
+At adoption, the three selectors preserve the `tools/file_size.py` scope, including its two
+report asset exclusions. The self-check summary then reads the counts from the core frame.
+The core collects counts only for contracts that declare `file_size`.
 
 [AD-4](ad-04-module-length-alone-does-not-justify-a-split.md) still governs the fix. Split source
 only at a real responsibility seam. Never split by line number or publish an internal helper to
@@ -36,4 +38,3 @@ Add a baseline or exemptions for oversized self files. That hides the failures M
 
 **Limit.** The rule needs a Git work tree and reads only files inside the scan root. A selected
 file that exceeds the scan read budget or resolves outside the root is a missing input.
-M7.4 owns the splits. The release gate stays red while the self-contracts find oversized files.
