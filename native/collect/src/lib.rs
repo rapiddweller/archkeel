@@ -128,6 +128,11 @@ impl Scanned {
     ) -> Result<Option<(String, Vec<u8>)>, Over> {
         self.root.read(reference, budget)
     }
+
+    /// True when the scan can verify the absence of an exact input.
+    pub fn absent_input(&self, path: &str) -> bool {
+        self.root.absent(path)
+    }
 }
 
 /// The system document that the configuration of `identity` names, or `None` for the

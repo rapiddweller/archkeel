@@ -71,6 +71,7 @@ class WindowDecision:
     decided_by: _DecisionRole
     authored_by: _DecisionRole
     approved_by: str
+    pattern_id: str | None = None
 
     @property
     def qualifier(self) -> str:
@@ -89,6 +90,11 @@ class WindowDecision:
                 _DecisionRole(as_text(fields["decided_by"], "approval.decided_by")),
                 _DecisionRole(as_text(fields["authored_by"], "approval.authored_by")),
                 as_text(fields["approved_by"], "approval.approved_by"),
+                (
+                    as_text(fields["pattern_id"], "approval.pattern_id")
+                    if "pattern_id" in fields
+                    else None
+                ),
             )
         except ValueError as error:
             raise CoreError("the core frame names an invalid approval role") from error
@@ -105,9 +111,19 @@ class Window:
     file: str | None
     line: int | None
     approval: WindowDecision | None = None
+    read_path: str | None = None
 
     def at(self, locations: Mapping[str, Location]) -> str | None:
         """Read the observed site, with the direct file first when present."""
+        if self.read_path is not None:
+            return next(
+                (
+                    f"{site.path}:{site.line}"
+                    for key in self.evidence
+                    if (site := locations.get(key)) and site.path == self.read_path
+                ),
+                self.read_path,
+            )
         if self.file is not None:
             return self.file if self.line is None else f"{self.file}:{self.line}"
         return next(
@@ -126,6 +142,7 @@ def read_windows(value: object) -> dict[str, tuple[Window, ...]]:
 
 def _window(value: object) -> Window:
     row = as_object(value, "window")
+    site = as_object(row["pattern_site"], "pattern_site") if "pattern_site" in row else None
     return Window(
         as_text(row["id"], "window.id"),
         as_text(row["cause"], "window.cause"),
@@ -134,6 +151,7 @@ def _window(value: object) -> Window:
         None if row["file"] is None else as_text(row["file"], "window.file"),
         None if row["line"] is None else as_count(row["line"], "window.line"),
         WindowDecision.read(row.get("approval")),
+        None if site is None else as_text(site["path"], "pattern_site.path"),
     )
 
 
@@ -148,6 +166,39 @@ def read_window_counts(value: object, windows: Mapping[str, tuple[Window, ...]])
         if len(ids) != count or len(set(ids)) != count or not known.issuperset(ids):
             raise CoreError(f"invalid window links for {rule}")
         counts[rule] = count
+    return counts
+
+
+def read_pattern_counts(
+    value: object, windows: Mapping[str, tuple[Window, ...]]
+) -> dict[str, dict[str, tuple[int, int]]]:
+    """Check each pattern's count and exact list against the acceptance inventory."""
+    counts: dict[str, dict[str, tuple[int, int]]] = {}
+    for rule, raw in as_object(value, "window_patterns").items():
+        if rule not in windows:
+            raise CoreError(f"no window inventory for {rule}")
+        groups: dict[str, set[str]] = {}
+        for window in windows[rule]:
+            if window.approval and window.approval.pattern_id:
+                groups.setdefault(window.approval.pattern_id, set()).add(window.id)
+        counts[rule] = {}
+        for pattern, item in as_object(raw, f"window_patterns.{rule}").items():
+            row = as_object(item, "window pattern")
+            expected = as_count(row["expected"], "window pattern expected")
+            accepted = as_object(row["accepted"], "window pattern accepted")
+            count = as_count(accepted["count"], "window pattern count")
+            ids = _strings(accepted["ids"], "window pattern ids")
+            listed = set(ids)
+            if (
+                len(ids) != count
+                or len(listed) != count
+                or count > expected
+                or listed != groups.pop(pattern, set())
+            ):
+                raise CoreError(f"invalid window pattern coverage for {pattern}")
+            counts[rule][pattern] = (count, expected)
+        if groups:
+            raise CoreError(f"unlisted window pattern covers a site in {rule}")
     return counts
 
 

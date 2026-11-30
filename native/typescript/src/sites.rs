@@ -61,6 +61,7 @@ pub(crate) struct Extension {
     pub shadow: Shadow,
     pub callee: bool,
     pub wrapped_call: bool,
+    pub window_statement: Option<usize>,
 }
 
 impl Sites {
@@ -79,6 +80,7 @@ impl Sites {
             texts.extend(site.receiver.as_mut());
             texts.extend(site.initializer.as_mut());
             texts.extend(site.free.as_mut().map(|(_, text)| text));
+            texts.extend(site.anchor.as_mut().map(|(text, _)| text));
         }
         // The shadow index already owns the decoded names. Parser node ids have no later use.
         self.names = Default::default();
@@ -134,6 +136,17 @@ impl Sites {
             shadow,
             callee,
             wrapped_call,
+            window_statement: match kind {
+                K::VariableDeclarator
+                | K::ExpressionStatement
+                | K::ReturnStatement
+                | K::IfStatement
+                | K::SwitchCase
+                | K::ForStatement
+                | K::ForInStatement
+                | K::Pair => Some(stack.len()),
+                _ => stack.last().and_then(|parent| parent.window_statement),
+            },
         }
     }
 
@@ -354,6 +367,7 @@ impl Sites {
             assignment_annotation: declarator
                 .and_then(|parent| cx.type_text(cx.field(parent.node, F::Type))),
             initializer: new.then(|| Text::of(node)),
+            anchor: window_anchor(visit),
             ..site
         });
     }
@@ -422,6 +436,7 @@ impl Sites {
             usage,
             script_escape: script_escape(cx, node, near),
             shorthand: visit.kind == K::ShorthandPropertyIdentifier,
+            anchor: window_anchor(visit),
             ..site
         });
     }
@@ -446,6 +461,21 @@ impl Sites {
         self.sites
             .sort_by_key(|site| (site.span.line, site.span.column, site.kind));
     }
+}
+
+fn window_anchor(visit: &Visit<'_, '_>) -> Option<(Text, usize)> {
+    let parent = visit.stack.last()?;
+    let owner = parent
+        .window_statement
+        .and_then(|index| visit.stack.get(index))
+        .unwrap_or(parent);
+    let statement = owner.node;
+    let start = statement.start_byte();
+    let end = statement.end_byte();
+    (end.saturating_sub(start) <= 4096).then_some((
+        Text::of(statement),
+        visit.node.start_byte().saturating_sub(start),
+    ))
 }
 
 #[cfg(test)]

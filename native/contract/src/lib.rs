@@ -52,6 +52,8 @@ mod uml_merge;
 mod unused_public;
 mod version;
 mod window_approval;
+/// The typed declaration of a reviewed set of runtime windows.
+pub mod window_patterns;
 mod words;
 
 pub use canonical::canonical_bytes;

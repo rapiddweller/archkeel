@@ -51,6 +51,7 @@ pub struct Settings {
     contract_source: Option<ContractSource>,
     roots: Option<Vec<String>>,
     door_rules: bool,
+    pub(crate) pattern_inputs: std::collections::BTreeMap<String, Option<String>>,
     /// The declared budgets that a checked baseline compares in this run: each has a value in the file and in the run.
     compared_budgets: Vec<BudgetName>,
 }
@@ -84,6 +85,7 @@ impl Settings {
             contract_source: None,
             roots: None,
             door_rules: false,
+            pattern_inputs: std::collections::BTreeMap::new(),
             compared_budgets: Vec::new(),
         }
     }
@@ -108,6 +110,17 @@ impl Settings {
 
     pub(crate) fn door_rules(&self) -> bool {
         self.door_rules && self.producer == Producer::Trusted
+    }
+
+    /// The digests of inputs of window patterns, read by the host from the repository.
+    pub fn with_pattern_inputs(
+        self,
+        pattern_inputs: std::collections::BTreeMap<String, Option<String>>,
+    ) -> Self {
+        Self {
+            pattern_inputs,
+            ..self
+        }
     }
 
     /// The same settings with the scan roots of the configuration, in their order.

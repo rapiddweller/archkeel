@@ -86,12 +86,7 @@ impl Graph {
     ) -> Result<Graph, Reason> {
         let facts = admitted(reply, &settings)?;
         let live = settings.producer() == Producer::Trusted;
-        let mut graph = Self::from_facts(
-            facts,
-            reply.analysis_capabilities(),
-            settings,
-            needs.trojan_horses(),
-        )?;
+        let mut graph = Self::from_facts(facts, reply.analysis_capabilities(), settings, needs)?;
         if needs.symbols() && graph.observed.analysis.symbol_facts {
             graph.symbols = Some(crate::symbol_table::derive(
                 facts,
@@ -118,12 +113,12 @@ impl Graph {
         facts: &Facts,
         analysis: AnalysisCapabilities,
         settings: Settings,
-        declared: &[archkeel_contract::TrojanHorseReach],
+        needs: &Needs,
     ) -> Result<Graph, Reason> {
         let settings = settings.bound(&facts.adapter.name, facts.profile.as_str());
         let (modules, packages) = modules::tables(&facts.files)?;
         // AD-664: the declared reach of the trojan horses; a declared gap names no unresolved import.
-        let mut trojan_horses = door_reach::matched(declared, facts, &settings);
+        let mut trojan_horses = door_reach::matched(needs.trojan_horses(), facts, &settings);
         let mut split = imports::split(facts, analysis.target_marks, |gap| {
             trojan_horses.of_gap(gap).is_some()
         });
@@ -155,7 +150,8 @@ impl Graph {
                 &classes,
                 |name| names.contains(name),
                 &trojan_horses,
-                declared,
+                needs,
+                &settings.pattern_inputs,
             )
         } else {
             std::collections::BTreeMap::new()

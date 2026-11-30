@@ -49,6 +49,8 @@ pub(crate) struct Site {
     pub span: Span,
     /// The definition that holds the site: its name, line and column are in `Scopes`.
     pub scope: Option<u32>,
+    /// The containing syntax and the read's offset within it, independent of source lines.
+    pub anchor: Option<(Text, usize)>,
     pub assigned_name: Option<Text>,
     pub name: Option<Text>,
     pub receiver: Option<Text>,
@@ -101,6 +103,7 @@ impl Site {
             expression,
             span,
             scope,
+            anchor: None,
             assigned_name: None,
             name: named.name,
             receiver: named.receiver,

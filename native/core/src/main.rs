@@ -38,6 +38,7 @@ mod report;
 mod request;
 mod rules;
 mod scan;
+mod scan_contracts;
 mod section_rows;
 mod sections;
 mod system;

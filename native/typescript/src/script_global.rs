@@ -6,17 +6,19 @@
 //! (`collect._script_external_dependency`, `_script_standard_global`, `_script_declared_global`,
 //! `_script_vendor_package`, `_script_namespace_dependency`, `_script_global_stable`).
 
-use archkeel_facts::data::BindingData;
+use std::collections::BTreeSet;
+
+use archkeel_facts::data::{BindingData, PlatformGlobalRead};
 use archkeel_facts::envelope::Target;
-use archkeel_facts::identity::{stable_id, Part};
+use archkeel_facts::identity::{sha256_hex, stable_id, Part};
 use archkeel_facts::ids::{FactId, ModuleName, PackageName};
 
 use crate::script_project::{Publisher, HOST_NAMES, LOADER_NAMES};
 use crate::script_records::{binding, global_id, import_record, Use};
-use crate::script_state::{Probe, Run};
+use crate::script_state::{leading_roots, Probe, Run};
 use crate::script_types::ScriptAlias;
 use crate::source::Span;
-use crate::source_input::is_window_name;
+use crate::source_input::{is_window_name, FRAME_ROOTS};
 
 impl<'a, 'p> Run<'a, 'p> {
     /// `_script_global_stable`: nothing in the project or in a vendor publishes or writes the name.
@@ -27,6 +29,12 @@ impl<'a, 'p> Run<'a, 'p> {
     /// The name is stable but for a write of no known name (a direct form, or an amplifier form in
     /// a scan with a host entry).
     fn stable_but_for_blockers(&self, name: &str, publishers: &[Publisher]) -> bool {
+        self.stable_in_sources(name, publishers)
+            && crate::script_outside::Outside::withholds(&self.outside, name).is_none()
+            && Option::is_none(&self.outside.incomplete)
+    }
+
+    fn stable_in_sources(&self, name: &str, publishers: &[Publisher]) -> bool {
         let paths = &self.project.paths;
         publishers.is_empty()
             && self.vendors.complete
@@ -36,8 +44,68 @@ impl<'a, 'p> Run<'a, 'p> {
             && !self.partial
             && !self.project.any_error
             && !paths.singles.contains_key(name)
-            && crate::script_outside::Outside::withholds(&self.outside, name).is_none()
-            && Option::is_none(&self.outside.incomplete)
+    }
+
+    /// Read the exact site and all observed writers for a platform rebinding window.
+    pub(crate) fn platform_global(
+        &self,
+        rel: &str,
+        probe: &Probe,
+        path: &[String],
+        publishers: &[Publisher<'a>],
+    ) -> Option<Box<PlatformGlobalRead>> {
+        let global = path.first()?;
+        let roots = leading_roots(&probe.path);
+        if !self.standard.contains(global)
+            || self.project.bound_in_scripts.contains_key(global.as_str())
+            || !self.stable_in_sources(global, publishers)
+            || self.outside.incomplete.is_some()
+            || self.outside.address.is_some()
+            || probe.path.get(roots..)? != path
+            || probe
+                .path
+                .iter()
+                .take(roots)
+                .any(|root| FRAME_ROOTS.contains(&root.as_str()))
+        {
+            return None;
+        }
+        let named_writers = self
+            .outside
+            .writers
+            .get(&Some(global.clone()))
+            .cloned()
+            .unwrap_or_default();
+        let writers: BTreeSet<_> = self
+            .outside
+            .writers
+            .get(&None)
+            .into_iter()
+            .flatten()
+            .chain(&named_writers)
+            .cloned()
+            .collect();
+        if writers.is_empty() {
+            return None;
+        }
+        let (statement, offset, scope) = probe.anchor?;
+        let file = self.file(rel)?;
+        let text = file
+            .text
+            .get(statement.start..statement.end)
+            .filter(|text| !text.is_empty())?;
+        let scope = scope.map(|at| crate::definitions::Scopes::qualified(&file.scopes, at));
+        let content =
+            serde_json::to_vec(&(scope, sha256_hex(text), offset, probe.kind.as_str(), path))
+                .ok()?;
+        Some(Box::new(PlatformGlobalRead {
+            global: global.clone(),
+            path: rel.to_owned(),
+            anchor: sha256_hex(&content),
+            writers,
+            named_writers,
+            source_blockers: self.source_blockers.clone(),
+        }))
     }
 
     /// A standard global that only the named direct forms of the project keep from a proof: its

@@ -14,7 +14,7 @@
 //! a top-level binding of a classic script, and the reflective writes of AD-766 on a window name.
 //! A write whose name the guard cannot read withholds every global.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use archkeel_snapshot::paths::{join, within};
 use archkeel_snapshot::Snapshot;
@@ -38,6 +38,8 @@ pub(crate) struct Outside {
     pub names: BTreeMap<String, Site>,
     /// The first write whose name the guard cannot read, or a file that it cannot parse.
     pub any: Option<Site>,
+    /// Every observed writer file, including writes with no known name.
+    pub writers: BTreeMap<Option<String>, BTreeSet<String>>,
     /// Why the guard did not read every candidate file: then no global has a native proof.
     pub incomplete: Option<String>,
     /// The member patches of each global (#1674): the written path (see `Found::patch`) and the
@@ -81,6 +83,10 @@ impl Outside {
             );
             return;
         }
+        self.writers
+            .entry(found.name.clone())
+            .or_default()
+            .insert(rel.to_owned());
         match found.name {
             Some(name) => {
                 self.names.entry(name).or_insert(site);

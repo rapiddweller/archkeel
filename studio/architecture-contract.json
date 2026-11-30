@@ -1,5 +1,5 @@
 {
-  "schema_version": "3.16.0",
+  "schema_version": "3.25.0",
   "components": [
     {
       "id": "STUDIO-NAVIGATION",
@@ -473,6 +473,1034 @@
       "decided_by": "architect"
     }
   ],
+  "declarations": {
+    "window_patterns": [
+      {
+        "id": "STUDIO-PAGE-GLOBALS",
+        "premise_id": "P-STUDIO-PAGE-GLOBALS",
+        "window_kind": "typescript_platform_global_rebinding",
+        "bound": {
+          "modules": [
+            "studio.studio.src.explorer_x2d_map_x2d_layout_x2e_ts",
+            "studio.studio.src.explorer_x2d_map_x2e_ts",
+            "studio.studio.src.explorer_x2d_navigation_x2e_ts",
+            "studio.studio.src.explorer_x2d_story_x2d_routes_x2e_ts",
+            "studio.studio.src.explorer_x2d_story_x2e_ts",
+            "studio.studio.src.explorer_x2d_tree_x2e_ts",
+            "studio.studio.src.explorer_x2d_uml_x2e_ts",
+            "studio.studio.src.explorer_x2e_ts",
+            "studio.studio.src.studio_x2d_api_x2e_ts",
+            "studio.studio.src.studio_x2d_dom_x2e_ts",
+            "studio.studio.src.studio_x2d_state_x2e_ts"
+          ]
+        },
+        "browser": {
+          "entry": "src/archkeel/cli/assets/explorer.html",
+          "inputs": {
+            "native/report/assets/explorer/elkjs-0.12.0.bundled.js": "1222e44f953ce7746af23801e723708f8e6f436b8b377a6a5fc7552f34a307b3",
+            "native/report/assets/explorer/report-layout.js": "5c8f767e3fd51f07b2b932e3aa3eb963661c4c72b8d5c915e662b82131cb017e",
+            "native/report/assets/explorer/report-placement.js": "71f38cbebb9f82d1cd85bd02640abf768191a4b28df8953f1e60e177738b7fb9",
+            "src/archkeel/cli/assets/explorer-map-layout.js": "43d0f69afcab27af1c075bea6f20eb38cc3322d4ddd5c98afb5c30697e505dc2",
+            "src/archkeel/cli/assets/explorer-map.js": "dd8e1c16ed5fab71395ce287cf254f5745f3721afae690acb567554e27774572",
+            "src/archkeel/cli/assets/explorer-navigation.js": "6a0288ace0c498ddf81d4de4f154ff3621c7132a7d3f71d5fb5387a922e0ca2c",
+            "src/archkeel/cli/assets/explorer-scip.js": "258321ce69a81b713b5f0c70b2460a3158baba48499a90bd5b641b2664706428",
+            "src/archkeel/cli/assets/explorer-story-loading.js": "0ff78d275b22ec79e493754091e1158638fdac4d021085929693af34a3887bc7",
+            "src/archkeel/cli/assets/explorer-story-routes.js": "1fe50be391c0af92053cc4034371f697ea872d6d510543f12a72598068426d39",
+            "src/archkeel/cli/assets/explorer-story.js": "d3d3fa64497292a032af1e094134ea3e4587553f4bf7addd9a8731d4faa8e69f",
+            "src/archkeel/cli/assets/explorer-tree.js": "d75a3026481ee528cdfc329bcce3ab2322b5a7ec361d1238158e1a6741f1a528",
+            "src/archkeel/cli/assets/explorer-uml.js": "c6b6776405b147e7bc088278e102da382f2d4ff0a715964d4c81c8e785d5b5bd",
+            "src/archkeel/cli/assets/explorer.html": "5fdb80b845f14e3adc80e43d9fee345e31a3da459b99e685863e177aa159a9fc",
+            "src/archkeel/cli/assets/explorer.js": "118b06ccdaa7a022e9f5faac312880c2075df247baf2bc7cdefbb89d50edf670",
+            "src/archkeel/cli/assets/studio-api.js": "d71b394b52dddd6033a7eb0ad17f13ac776ac28f782e5ea3b8d7340155a3004f",
+            "src/archkeel/cli/assets/studio-dom.js": "35894691333b8e2b97a388816e98c4ef0f239362f3dfd0624462c07c466e64f0",
+            "src/archkeel/cli/assets/studio-state.js": "93d30e1a52aca6ff5f7211226c4b310429906404ccdb221a319ba8b273e3309e",
+            "src/archkeel/cli/core_explorer.py": "634c7add290603427eea315c5234a79d555b635012e53cf13ab87c13a9a3fb8e",
+            "src/archkeel/cli/core_explorer_http.py": "3c3c25b3373469618a4fd8634d361951ff64f8f06074defd760ba41c92882355",
+            "studio/tsconfig.json": "a3ae488e4c901590586acd63ecaefc481b1177ab82c39d656236ad79ed4d767c"
+          },
+          "absent_inputs": [
+            "src/archkeel/cli/assets/elkjs-0.12.0.bundled.js",
+            "src/archkeel/cli/assets/report-layout.js",
+            "src/archkeel/cli/assets/report-placement.js"
+          ],
+          "pages_digest": "619b26e943358e8a18fb20476db24cb04cc67594e1c89ef5debad784c7dcd95c",
+          "globals": [
+            "Array",
+            "Boolean",
+            "Element",
+            "Error",
+            "Intl",
+            "JSON",
+            "Map",
+            "Math",
+            "Number",
+            "Object",
+            "Promise",
+            "ResizeObserver",
+            "Set",
+            "String",
+            "URL",
+            "URLSearchParams",
+            "clearInterval",
+            "clearTimeout",
+            "document",
+            "fetch",
+            "getComputedStyle",
+            "history",
+            "location",
+            "matchMedia",
+            "parseFloat",
+            "queueMicrotask",
+            "setInterval",
+            "setTimeout"
+          ]
+        },
+        "members": [
+          {
+            "module": "studio.studio.src.explorer_x2d_map_x2d_layout_x2e_ts",
+            "path": "studio/src/explorer-map-layout.ts",
+            "anchor": "066f98377537663a7464c22d3d910022c3563bade4da14d2442892d5ff5e99d9",
+            "witness": "05af48fce79feafa16150a53a8c4f51b9320a7cfe1fabd1248e6aaf35e0200b6"
+          },
+          {
+            "module": "studio.studio.src.explorer_x2d_map_x2d_layout_x2e_ts",
+            "path": "studio/src/explorer-map-layout.ts",
+            "anchor": "0cabdd10982549c47886528b8ccc0c5bf92ccbb04879e6df9cda92cefb15006a",
+            "witness": "e1f5c503145158a39aba8ecae9f0eae1cdf915baa083e7e68e8a4cc6bda5797b"
+          },
+          {
+            "module": "studio.studio.src.explorer_x2d_map_x2d_layout_x2e_ts",
+            "path": "studio/src/explorer-map-layout.ts",
+            "anchor": "181495e062dd0f77fdf60f8adce29b4d3e153ae6354f2574c4c0bcf7b7150ff6",
+            "witness": "05af48fce79feafa16150a53a8c4f51b9320a7cfe1fabd1248e6aaf35e0200b6"
+          },
+          {
+            "module": "studio.studio.src.explorer_x2d_map_x2d_layout_x2e_ts",
+            "path": "studio/src/explorer-map-layout.ts",
+            "anchor": "1dd5b6516d39b51f46e3ba6d90fa21b7397224b341d93feba3ebfa435f4d85c8",
+            "witness": "b524dfc3124b60ed5ea74be5c94c4d6092039739e1da6043609a15eb194b67c7"
+          },
+          {
+            "module": "studio.studio.src.explorer_x2d_map_x2d_layout_x2e_ts",
+            "path": "studio/src/explorer-map-layout.ts",
+            "anchor": "275c6c38a0daf3d78c19800c07fc6bd0fabf9b3b438fcd855988c9d093adbe17",
+            "witness": "05af48fce79feafa16150a53a8c4f51b9320a7cfe1fabd1248e6aaf35e0200b6"
+          },
+          {
+            "module": "studio.studio.src.explorer_x2d_map_x2d_layout_x2e_ts",
+            "path": "studio/src/explorer-map-layout.ts",
+            "anchor": "2fcf153856ae0586166f8331ce8be16f38e8d4090675ce82b8f8d00b4debcf69",
+            "witness": "05af48fce79feafa16150a53a8c4f51b9320a7cfe1fabd1248e6aaf35e0200b6"
+          },
+          {
+            "module": "studio.studio.src.explorer_x2d_map_x2d_layout_x2e_ts",
+            "path": "studio/src/explorer-map-layout.ts",
+            "anchor": "317c496dc1543a69bcfa45431f517e1438a630e898959bd85b14b65ac5e7434a",
+            "witness": "e6d9750c10187c2b630509e8b973a844314aabe0321da81aeb7dcbafb8f29e27"
+          },
+          {
+            "module": "studio.studio.src.explorer_x2d_map_x2d_layout_x2e_ts",
+            "path": "studio/src/explorer-map-layout.ts",
+            "anchor": "3592a7588e6bf22cc2ba99da5c25d26d357c1ac96f4ee760565d0cf506fb10d2",
+            "witness": "b0f5735733c81d19196cfc07cc16611745b634ca54dd88f48bbb0741caa06a21"
+          },
+          {
+            "module": "studio.studio.src.explorer_x2d_map_x2d_layout_x2e_ts",
+            "path": "studio/src/explorer-map-layout.ts",
+            "anchor": "3616f2bca2a68ced56890967a5aea464588774e62f5a14022262ef0f601aab7a",
+            "witness": "05af48fce79feafa16150a53a8c4f51b9320a7cfe1fabd1248e6aaf35e0200b6"
+          },
+          {
+            "module": "studio.studio.src.explorer_x2d_map_x2d_layout_x2e_ts",
+            "path": "studio/src/explorer-map-layout.ts",
+            "anchor": "36770756b0ed1839938c8e7424f3095b6e91e531a3d3020fd68ead3156b77efd",
+            "witness": "ee49abbb9f0d7d35cb21ce6a0071fe14f43eb64808d7e15ceec38256a0e97b8f"
+          },
+          {
+            "module": "studio.studio.src.explorer_x2d_map_x2d_layout_x2e_ts",
+            "path": "studio/src/explorer-map-layout.ts",
+            "anchor": "3cd3f3a1b6b864a1a3f5d2f973a751a36a83cda878b890d0c997ab10504f39a9",
+            "witness": "05af48fce79feafa16150a53a8c4f51b9320a7cfe1fabd1248e6aaf35e0200b6"
+          },
+          {
+            "module": "studio.studio.src.explorer_x2d_map_x2d_layout_x2e_ts",
+            "path": "studio/src/explorer-map-layout.ts",
+            "anchor": "43ce4d1d15862cacff8a8ef6624251ce5f4fb199dd817471abdcc6088dff9f3c",
+            "witness": "e6d9750c10187c2b630509e8b973a844314aabe0321da81aeb7dcbafb8f29e27"
+          },
+          {
+            "module": "studio.studio.src.explorer_x2d_map_x2d_layout_x2e_ts",
+            "path": "studio/src/explorer-map-layout.ts",
+            "anchor": "4942ee0bb10a83acf3a268ac077f010aa11799fae6fc169e33ad013fa679cfd5",
+            "witness": "7047e33bce40b4cff00bce471503971391a8acb28d6d5a208e2138067f6774ab"
+          },
+          {
+            "module": "studio.studio.src.explorer_x2d_map_x2d_layout_x2e_ts",
+            "path": "studio/src/explorer-map-layout.ts",
+            "anchor": "58e3d72ab8cfcee56a409b11b4b8fb78c41328bd973c65bc58b128f55c222bc0",
+            "witness": "ee49abbb9f0d7d35cb21ce6a0071fe14f43eb64808d7e15ceec38256a0e97b8f"
+          },
+          {
+            "module": "studio.studio.src.explorer_x2d_map_x2d_layout_x2e_ts",
+            "path": "studio/src/explorer-map-layout.ts",
+            "anchor": "5bc8097159decc8503160bc7feb7bfe02fd1d0f0a6a1d4c8be33ad61539aa073",
+            "witness": "34bc96cc9316ac0ab7ed010874cdeeb45106c06e4cda056d933621df5c73e149"
+          },
+          {
+            "module": "studio.studio.src.explorer_x2d_map_x2d_layout_x2e_ts",
+            "path": "studio/src/explorer-map-layout.ts",
+            "anchor": "7a39731dbe7a217445cc1b9f33fcb4e1874975375932a65d29f60e8ab031d431",
+            "witness": "05af48fce79feafa16150a53a8c4f51b9320a7cfe1fabd1248e6aaf35e0200b6"
+          },
+          {
+            "module": "studio.studio.src.explorer_x2d_map_x2d_layout_x2e_ts",
+            "path": "studio/src/explorer-map-layout.ts",
+            "anchor": "7af904faad82a3db2665feec9402638ec3262a538641c7a2a8a547ae7ea9199d",
+            "witness": "05af48fce79feafa16150a53a8c4f51b9320a7cfe1fabd1248e6aaf35e0200b6"
+          },
+          {
+            "module": "studio.studio.src.explorer_x2d_map_x2d_layout_x2e_ts",
+            "path": "studio/src/explorer-map-layout.ts",
+            "anchor": "7deb7c48a06fcc3005444763cec289ae8da46c7004946fda1e0725cdf1cc3753",
+            "witness": "34bc96cc9316ac0ab7ed010874cdeeb45106c06e4cda056d933621df5c73e149"
+          },
+          {
+            "module": "studio.studio.src.explorer_x2d_map_x2d_layout_x2e_ts",
+            "path": "studio/src/explorer-map-layout.ts",
+            "anchor": "891ad31d9cb4c6180af890007240b1e823d013b46c59b9dfa19ab9d46763ac0b",
+            "witness": "34bc96cc9316ac0ab7ed010874cdeeb45106c06e4cda056d933621df5c73e149"
+          },
+          {
+            "module": "studio.studio.src.explorer_x2d_map_x2d_layout_x2e_ts",
+            "path": "studio/src/explorer-map-layout.ts",
+            "anchor": "8a0500fd2a78dd01ff507e87681bc2a659558eec5d9048b8f9b302d21c8ee4d7",
+            "witness": "34bc96cc9316ac0ab7ed010874cdeeb45106c06e4cda056d933621df5c73e149"
+          },
+          {
+            "module": "studio.studio.src.explorer_x2d_map_x2d_layout_x2e_ts",
+            "path": "studio/src/explorer-map-layout.ts",
+            "anchor": "8a344b5317efceca0e56e0c6e3514610e5011d252084afc26e8aac71f94fdf5f",
+            "witness": "34bc96cc9316ac0ab7ed010874cdeeb45106c06e4cda056d933621df5c73e149"
+          },
+          {
+            "module": "studio.studio.src.explorer_x2d_map_x2d_layout_x2e_ts",
+            "path": "studio/src/explorer-map-layout.ts",
+            "anchor": "99380f32ca18a06587d9f6cb6d58af62695653f9af6d9645ed22b698f24cb9f3",
+            "witness": "7047e33bce40b4cff00bce471503971391a8acb28d6d5a208e2138067f6774ab"
+          },
+          {
+            "module": "studio.studio.src.explorer_x2d_map_x2d_layout_x2e_ts",
+            "path": "studio/src/explorer-map-layout.ts",
+            "anchor": "a7c083c57c5a512cd87f52e8d9f835d39f47aa2515ebfc006f3143de1f6b2787",
+            "witness": "7047e33bce40b4cff00bce471503971391a8acb28d6d5a208e2138067f6774ab"
+          },
+          {
+            "module": "studio.studio.src.explorer_x2d_map_x2d_layout_x2e_ts",
+            "path": "studio/src/explorer-map-layout.ts",
+            "anchor": "b022bce0a6e4c905b0c2cf0bb7a6b0b8f03a3e1f4ab2f040dd62d9c3b67edc64",
+            "witness": "05af48fce79feafa16150a53a8c4f51b9320a7cfe1fabd1248e6aaf35e0200b6"
+          },
+          {
+            "module": "studio.studio.src.explorer_x2d_map_x2d_layout_x2e_ts",
+            "path": "studio/src/explorer-map-layout.ts",
+            "anchor": "ba6ffdb6c5422a8033a98812a8086f53a3d7e13e03e6644ec16bb266947d4fb6",
+            "witness": "6c84cebedc524911ac63dfc750efa5f5a9697c03c2305bbc9947da3855a40a11"
+          },
+          {
+            "module": "studio.studio.src.explorer_x2d_map_x2d_layout_x2e_ts",
+            "path": "studio/src/explorer-map-layout.ts",
+            "anchor": "c00457dfd9123a39071cecd37bcf274a56e99810f524515813d8ddc7ba8e75ea",
+            "witness": "7047e33bce40b4cff00bce471503971391a8acb28d6d5a208e2138067f6774ab"
+          },
+          {
+            "module": "studio.studio.src.explorer_x2d_map_x2d_layout_x2e_ts",
+            "path": "studio/src/explorer-map-layout.ts",
+            "anchor": "c701a8e0e5a25738b67454cd155c82b64fc1f66088a491e563d446138badafdc",
+            "witness": "05af48fce79feafa16150a53a8c4f51b9320a7cfe1fabd1248e6aaf35e0200b6"
+          },
+          {
+            "module": "studio.studio.src.explorer_x2d_map_x2d_layout_x2e_ts",
+            "path": "studio/src/explorer-map-layout.ts",
+            "anchor": "c7092c22ff2ec327d8f493fe79b11215ff0000c0f45f9a51b752a8cc18718eb4",
+            "witness": "34bc96cc9316ac0ab7ed010874cdeeb45106c06e4cda056d933621df5c73e149"
+          },
+          {
+            "module": "studio.studio.src.explorer_x2d_map_x2d_layout_x2e_ts",
+            "path": "studio/src/explorer-map-layout.ts",
+            "anchor": "c80877f4891a26553e3543f5ea15190344be5310f60b2ba2470b8e81b9acc45b",
+            "witness": "05af48fce79feafa16150a53a8c4f51b9320a7cfe1fabd1248e6aaf35e0200b6"
+          },
+          {
+            "module": "studio.studio.src.explorer_x2d_map_x2d_layout_x2e_ts",
+            "path": "studio/src/explorer-map-layout.ts",
+            "anchor": "cd6063c1bff9c4ca65e5630965f6edc33959aec91be42895cc87140de8437e3e",
+            "witness": "7047e33bce40b4cff00bce471503971391a8acb28d6d5a208e2138067f6774ab"
+          },
+          {
+            "module": "studio.studio.src.explorer_x2d_map_x2d_layout_x2e_ts",
+            "path": "studio/src/explorer-map-layout.ts",
+            "anchor": "d12d3e62792ff07337e4d653adb8103607bf2ff0e3185d19c60486c8fca73555",
+            "witness": "e6d9750c10187c2b630509e8b973a844314aabe0321da81aeb7dcbafb8f29e27"
+          },
+          {
+            "module": "studio.studio.src.explorer_x2d_map_x2d_layout_x2e_ts",
+            "path": "studio/src/explorer-map-layout.ts",
+            "anchor": "db1164e6a754501ddf506b2c88af264bef1a80813c7fe18d69b73c5ccb734d5b",
+            "witness": "05af48fce79feafa16150a53a8c4f51b9320a7cfe1fabd1248e6aaf35e0200b6"
+          },
+          {
+            "module": "studio.studio.src.explorer_x2d_map_x2d_layout_x2e_ts",
+            "path": "studio/src/explorer-map-layout.ts",
+            "anchor": "de0abe2285ab8b0739819543ab4736450ab071818d6d6c510f1a3e63c40046d0",
+            "witness": "9954ebad39789de46cb1a14034cb3071214d8986d68756a7d3f1c4071657a08d"
+          },
+          {
+            "module": "studio.studio.src.explorer_x2d_map_x2d_layout_x2e_ts",
+            "path": "studio/src/explorer-map-layout.ts",
+            "anchor": "e0cc4e050fc7c201b52d1684f445643edc82a0565a846a061baef9d9f823d781",
+            "witness": "7047e33bce40b4cff00bce471503971391a8acb28d6d5a208e2138067f6774ab"
+          },
+          {
+            "module": "studio.studio.src.explorer_x2d_map_x2e_ts",
+            "path": "studio/src/explorer-map.ts",
+            "anchor": "161252d993573b4cc5ff7ef4adb83ee820e99de9587faacfc012650ff4371b91",
+            "witness": "e6d9750c10187c2b630509e8b973a844314aabe0321da81aeb7dcbafb8f29e27"
+          },
+          {
+            "module": "studio.studio.src.explorer_x2d_map_x2e_ts",
+            "path": "studio/src/explorer-map.ts",
+            "anchor": "17bfd808b91e83ce6b6e7492f7bb0b68fb8abdd84eb3ee4b7b7f47d94d18a9bb",
+            "witness": "1c1b2af815f488d33e8004b97a719d38172bc237e927e54e2732a55ff5a444d0"
+          },
+          {
+            "module": "studio.studio.src.explorer_x2d_map_x2e_ts",
+            "path": "studio/src/explorer-map.ts",
+            "anchor": "24ae297547f4dde996cda35eb47099b78ab52baeb5f3c0606466933633c7e8be",
+            "witness": "3a5f182ab56a513353935e974abeaa383cd749aafbda598a40fff63f2280a83f"
+          },
+          {
+            "module": "studio.studio.src.explorer_x2d_map_x2e_ts",
+            "path": "studio/src/explorer-map.ts",
+            "anchor": "3148e45a217cf9bd9e9d44ff6428560bc5c285beca677468707df9b18570beab",
+            "witness": "8405f8ec08fa393ea1520621005b80f11e27f0d659bf79e9cbfaf72327cf8503"
+          },
+          {
+            "module": "studio.studio.src.explorer_x2d_map_x2e_ts",
+            "path": "studio/src/explorer-map.ts",
+            "anchor": "334f1c8d4f56c67295f618601da420254cb6efeb3888cec609651b3e57692996",
+            "witness": "e1f5c503145158a39aba8ecae9f0eae1cdf915baa083e7e68e8a4cc6bda5797b"
+          },
+          {
+            "module": "studio.studio.src.explorer_x2d_map_x2e_ts",
+            "path": "studio/src/explorer-map.ts",
+            "anchor": "4191783e8cd391fe01d2f6c0d859a60a75714afa042e384b533d021b49487fee",
+            "witness": "6c84cebedc524911ac63dfc750efa5f5a9697c03c2305bbc9947da3855a40a11"
+          },
+          {
+            "module": "studio.studio.src.explorer_x2d_map_x2e_ts",
+            "path": "studio/src/explorer-map.ts",
+            "anchor": "4c75f0a0825ccc4df7b7ce2c2c1df5df67f8d1c692ad86468195b9e301f3bfa0",
+            "witness": "34bc96cc9316ac0ab7ed010874cdeeb45106c06e4cda056d933621df5c73e149"
+          },
+          {
+            "module": "studio.studio.src.explorer_x2d_map_x2e_ts",
+            "path": "studio/src/explorer-map.ts",
+            "anchor": "4da839223725e3a6ae6de767e1135c41880f93844dd1e484f37ce395c4b95c73",
+            "witness": "34bc96cc9316ac0ab7ed010874cdeeb45106c06e4cda056d933621df5c73e149"
+          },
+          {
+            "module": "studio.studio.src.explorer_x2d_map_x2e_ts",
+            "path": "studio/src/explorer-map.ts",
+            "anchor": "72855a32df20753bb9df50dc5f5a4389a72f0e5e100baef6ac144751689d894d",
+            "witness": "9954ebad39789de46cb1a14034cb3071214d8986d68756a7d3f1c4071657a08d"
+          },
+          {
+            "module": "studio.studio.src.explorer_x2d_map_x2e_ts",
+            "path": "studio/src/explorer-map.ts",
+            "anchor": "74c2a3559921427923b3ad75a3244131dec62573616ede260fd791160851aced",
+            "witness": "e6d9750c10187c2b630509e8b973a844314aabe0321da81aeb7dcbafb8f29e27"
+          },
+          {
+            "module": "studio.studio.src.explorer_x2d_map_x2e_ts",
+            "path": "studio/src/explorer-map.ts",
+            "anchor": "7bef5e1a2ebf0f1416e0b964f8d065761fc8ee44d1b3a1dd23f6677a1b595dfa",
+            "witness": "121fab1d839a3a9abd4719460517a92b5888677166fc32972c60806cae4a036b"
+          },
+          {
+            "module": "studio.studio.src.explorer_x2d_map_x2e_ts",
+            "path": "studio/src/explorer-map.ts",
+            "anchor": "91ca8864073ee12f0b815069c70a774751a4c2bdbb890d46356c6d3db7ca9fe6",
+            "witness": "e6d9750c10187c2b630509e8b973a844314aabe0321da81aeb7dcbafb8f29e27"
+          },
+          {
+            "module": "studio.studio.src.explorer_x2d_map_x2e_ts",
+            "path": "studio/src/explorer-map.ts",
+            "anchor": "954b4069f4d4f5c8e7e2ca3a226d64e1a70bc2733cfad8a92d1dd3c309f5b7bf",
+            "witness": "6948742cc2672259ee49989aca4990ced09696844d63e5bec5da74d98dd5dfc2"
+          },
+          {
+            "module": "studio.studio.src.explorer_x2d_map_x2e_ts",
+            "path": "studio/src/explorer-map.ts",
+            "anchor": "95e5b742eab3046369341d73199fffe2c27642b87f441b65395a0afd8628b755",
+            "witness": "3a5f182ab56a513353935e974abeaa383cd749aafbda598a40fff63f2280a83f"
+          },
+          {
+            "module": "studio.studio.src.explorer_x2d_map_x2e_ts",
+            "path": "studio/src/explorer-map.ts",
+            "anchor": "9c90eda80a9fe4d9432b4faaf7e1d17777131008026c437b9e313e973e43c59e",
+            "witness": "34bc96cc9316ac0ab7ed010874cdeeb45106c06e4cda056d933621df5c73e149"
+          },
+          {
+            "module": "studio.studio.src.explorer_x2d_map_x2e_ts",
+            "path": "studio/src/explorer-map.ts",
+            "anchor": "a2f48425f35d12a853d2c4c64e65ac7222bc8d0361ac114ec3006cd3502e57d7",
+            "witness": "6948742cc2672259ee49989aca4990ced09696844d63e5bec5da74d98dd5dfc2"
+          },
+          {
+            "module": "studio.studio.src.explorer_x2d_map_x2e_ts",
+            "path": "studio/src/explorer-map.ts",
+            "anchor": "c2edda29ecf23f3f5fece023a38cd07dc7ac017f943854016f8f601afd6cadcd",
+            "witness": "3a5f182ab56a513353935e974abeaa383cd749aafbda598a40fff63f2280a83f"
+          },
+          {
+            "module": "studio.studio.src.explorer_x2d_map_x2e_ts",
+            "path": "studio/src/explorer-map.ts",
+            "anchor": "c407eea3942e271fb87a19af12045aa9ab9299f8e04da93fd7161c752d867979",
+            "witness": "3a5f182ab56a513353935e974abeaa383cd749aafbda598a40fff63f2280a83f"
+          },
+          {
+            "module": "studio.studio.src.explorer_x2d_map_x2e_ts",
+            "path": "studio/src/explorer-map.ts",
+            "anchor": "d0f9f791b1c0fae6458a24e2f8f0a64eb7f646df1a80a5bd216d74509b56a3bc",
+            "witness": "6948742cc2672259ee49989aca4990ced09696844d63e5bec5da74d98dd5dfc2"
+          },
+          {
+            "module": "studio.studio.src.explorer_x2d_map_x2e_ts",
+            "path": "studio/src/explorer-map.ts",
+            "anchor": "d867dfe6c788c49f04e1315e41993ea0520edd741af7682e683490b516d95644",
+            "witness": "e1f5c503145158a39aba8ecae9f0eae1cdf915baa083e7e68e8a4cc6bda5797b"
+          },
+          {
+            "module": "studio.studio.src.explorer_x2d_map_x2e_ts",
+            "path": "studio/src/explorer-map.ts",
+            "anchor": "eb06719fae74e8a1b18372e472e2383732596e396a772d87e999debc8822c256",
+            "witness": "8dca0fadcfd0655709958e3dc004808200d87a1847f3fa47cbd9aa5ce88ef1a0"
+          },
+          {
+            "module": "studio.studio.src.explorer_x2d_map_x2e_ts",
+            "path": "studio/src/explorer-map.ts",
+            "anchor": "f95b02e42dfb36fd8de46861063c93cd5d924ff4d5df8809c17c595df31d9247",
+            "witness": "e1f5c503145158a39aba8ecae9f0eae1cdf915baa083e7e68e8a4cc6bda5797b"
+          },
+          {
+            "module": "studio.studio.src.explorer_x2d_map_x2e_ts",
+            "path": "studio/src/explorer-map.ts",
+            "anchor": "fb822ea6dcecb6ce8faaf2ff5c22165d4043690b1d38c5d98b150fa1f79e6d5a",
+            "witness": "1c1b2af815f488d33e8004b97a719d38172bc237e927e54e2732a55ff5a444d0"
+          },
+          {
+            "module": "studio.studio.src.explorer_x2d_navigation_x2e_ts",
+            "path": "studio/src/explorer-navigation.ts",
+            "anchor": "2b062b9bf3af93fc78f16205413d8cc26ffae7c6f3f86201c8b30917376da384",
+            "witness": "e1f5c503145158a39aba8ecae9f0eae1cdf915baa083e7e68e8a4cc6bda5797b"
+          },
+          {
+            "module": "studio.studio.src.explorer_x2d_story_x2d_routes_x2e_ts",
+            "path": "studio/src/explorer-story-routes.ts",
+            "anchor": "081c6bc976dc947c88bd49cf3013a4efd6c21767fac7e402bf9c1861a1fa3e50",
+            "witness": "e6d9750c10187c2b630509e8b973a844314aabe0321da81aeb7dcbafb8f29e27"
+          },
+          {
+            "module": "studio.studio.src.explorer_x2d_story_x2d_routes_x2e_ts",
+            "path": "studio/src/explorer-story-routes.ts",
+            "anchor": "0c9a43ca81d83bf5067f534d5f984fd6e41eba87e47c3504dddcc93eb0874b6e",
+            "witness": "34bc96cc9316ac0ab7ed010874cdeeb45106c06e4cda056d933621df5c73e149"
+          },
+          {
+            "module": "studio.studio.src.explorer_x2d_story_x2d_routes_x2e_ts",
+            "path": "studio/src/explorer-story-routes.ts",
+            "anchor": "1f52ec6c26722ae9d144a6759af5a8b0d423f9ca99fad28d1e5377e1fe1079b5",
+            "witness": "7047e33bce40b4cff00bce471503971391a8acb28d6d5a208e2138067f6774ab"
+          },
+          {
+            "module": "studio.studio.src.explorer_x2d_story_x2d_routes_x2e_ts",
+            "path": "studio/src/explorer-story-routes.ts",
+            "anchor": "2034ae35684b20e8cf85eac925e59ccba872b7c004bd0f6bfe7618eae16f6070",
+            "witness": "121fab1d839a3a9abd4719460517a92b5888677166fc32972c60806cae4a036b"
+          },
+          {
+            "module": "studio.studio.src.explorer_x2d_story_x2d_routes_x2e_ts",
+            "path": "studio/src/explorer-story-routes.ts",
+            "anchor": "5786bc0ecb04837f02096152297570c00d6d94732e39e62ad7f10cb8a1892cbf",
+            "witness": "9954ebad39789de46cb1a14034cb3071214d8986d68756a7d3f1c4071657a08d"
+          },
+          {
+            "module": "studio.studio.src.explorer_x2d_story_x2d_routes_x2e_ts",
+            "path": "studio/src/explorer-story-routes.ts",
+            "anchor": "b0bf09fa57597c653c9e9647cbdd08614fa804abb690a008d0b35c6602a64d39",
+            "witness": "05af48fce79feafa16150a53a8c4f51b9320a7cfe1fabd1248e6aaf35e0200b6"
+          },
+          {
+            "module": "studio.studio.src.explorer_x2d_story_x2d_routes_x2e_ts",
+            "path": "studio/src/explorer-story-routes.ts",
+            "anchor": "f8bc0fe02182b7cb1f26942440e44f6bf98cfc7913947e32d246ca19a0ac3269",
+            "witness": "9954ebad39789de46cb1a14034cb3071214d8986d68756a7d3f1c4071657a08d"
+          },
+          {
+            "module": "studio.studio.src.explorer_x2d_story_x2d_routes_x2e_ts",
+            "path": "studio/src/explorer-story-routes.ts",
+            "anchor": "fc8bfafc5a3464c89b94830ad5317c6b71c8ce1b031b38fab0cf7e9d40091a89",
+            "witness": "9954ebad39789de46cb1a14034cb3071214d8986d68756a7d3f1c4071657a08d"
+          },
+          {
+            "module": "studio.studio.src.explorer_x2d_story_x2e_ts",
+            "path": "studio/src/explorer-story.ts",
+            "anchor": "1abe2e4856d96b355e191ca0b2abcf84761df83e524006f2bf38f08454ba1e08",
+            "witness": "c85a4ea03cd759dd9802d942f9eb2f5fbf7b8ff96cb5e56ad1d56d7a15d92843"
+          },
+          {
+            "module": "studio.studio.src.explorer_x2d_story_x2e_ts",
+            "path": "studio/src/explorer-story.ts",
+            "anchor": "24d4fc5d034e89989bb3d6131322318de38120ca454e17a27e58c7d7ed7879d2",
+            "witness": "5050a351456de1d5caea001b42d72ad88e3b8ca17501fa45e393e41ba6a9d9a7"
+          },
+          {
+            "module": "studio.studio.src.explorer_x2d_story_x2e_ts",
+            "path": "studio/src/explorer-story.ts",
+            "anchor": "349df216c97ca54b9af0170d6c0af1e7bdf8b334b305eae0ccf8e8e051fc26bf",
+            "witness": "9954ebad39789de46cb1a14034cb3071214d8986d68756a7d3f1c4071657a08d"
+          },
+          {
+            "module": "studio.studio.src.explorer_x2d_story_x2e_ts",
+            "path": "studio/src/explorer-story.ts",
+            "anchor": "3a7079482af93fed4a79ffeb040b2558aea6b5ea57fa4335d4b54145cb91738f",
+            "witness": "b524dfc3124b60ed5ea74be5c94c4d6092039739e1da6043609a15eb194b67c7"
+          },
+          {
+            "module": "studio.studio.src.explorer_x2d_story_x2e_ts",
+            "path": "studio/src/explorer-story.ts",
+            "anchor": "3e115bf2e7d8256722c02d4d7438747e3cdbe9485454504d3c411dfac10cbf50",
+            "witness": "25ec8d765d6175c11d9c22f7433d440585d1a2bae3f43b055f66c8cc6826c80f"
+          },
+          {
+            "module": "studio.studio.src.explorer_x2d_story_x2e_ts",
+            "path": "studio/src/explorer-story.ts",
+            "anchor": "40d3921e516c29ae08a461bcf22fed235b435717eeab9bd2b471436c063d4ace",
+            "witness": "6948742cc2672259ee49989aca4990ced09696844d63e5bec5da74d98dd5dfc2"
+          },
+          {
+            "module": "studio.studio.src.explorer_x2d_story_x2e_ts",
+            "path": "studio/src/explorer-story.ts",
+            "anchor": "45834a18c1623b12be3dfcb341b7cb7876ef675ec3a9802146fa6c799fc5aadb",
+            "witness": "05af48fce79feafa16150a53a8c4f51b9320a7cfe1fabd1248e6aaf35e0200b6"
+          },
+          {
+            "module": "studio.studio.src.explorer_x2d_story_x2e_ts",
+            "path": "studio/src/explorer-story.ts",
+            "anchor": "4dff970366e44d666a52dad38587a3b741a3dfb713776caea66fe7096b0cd97c",
+            "witness": "e6d9750c10187c2b630509e8b973a844314aabe0321da81aeb7dcbafb8f29e27"
+          },
+          {
+            "module": "studio.studio.src.explorer_x2d_story_x2e_ts",
+            "path": "studio/src/explorer-story.ts",
+            "anchor": "4f0923f0fa4f2e5e5e70dceb3b6059506ecb192e37884e556e0f50f06f8a92b1",
+            "witness": "05af48fce79feafa16150a53a8c4f51b9320a7cfe1fabd1248e6aaf35e0200b6"
+          },
+          {
+            "module": "studio.studio.src.explorer_x2d_story_x2e_ts",
+            "path": "studio/src/explorer-story.ts",
+            "anchor": "5005fe563c4d26adad09d84b8f65a3efa3a44a26786850e1d04aa0f224292e47",
+            "witness": "121fab1d839a3a9abd4719460517a92b5888677166fc32972c60806cae4a036b"
+          },
+          {
+            "module": "studio.studio.src.explorer_x2d_story_x2e_ts",
+            "path": "studio/src/explorer-story.ts",
+            "anchor": "5e49b5f550bb721c92cc0c24566589781a7886717078d3f1d233187e29fb4fc0",
+            "witness": "05af48fce79feafa16150a53a8c4f51b9320a7cfe1fabd1248e6aaf35e0200b6"
+          },
+          {
+            "module": "studio.studio.src.explorer_x2d_story_x2e_ts",
+            "path": "studio/src/explorer-story.ts",
+            "anchor": "5fd3e988b9da649f748384b50152bbf8a779b9804ebde325a2f3bedc2ee55d5e",
+            "witness": "121fab1d839a3a9abd4719460517a92b5888677166fc32972c60806cae4a036b"
+          },
+          {
+            "module": "studio.studio.src.explorer_x2d_story_x2e_ts",
+            "path": "studio/src/explorer-story.ts",
+            "anchor": "6a0df776fab999dc9dbe2e5cbf4f6c373f3921aed3474b9625f9ca29361501c5",
+            "witness": "bc69a77b0c53b55924c919ea9801c45afcbe00e93890a20fbfb422cc18991e5f"
+          },
+          {
+            "module": "studio.studio.src.explorer_x2d_story_x2e_ts",
+            "path": "studio/src/explorer-story.ts",
+            "anchor": "818d44009707529e81828bec157f509e1daac1cdbff077ab674cb3ab1a08d89f",
+            "witness": "34bc96cc9316ac0ab7ed010874cdeeb45106c06e4cda056d933621df5c73e149"
+          },
+          {
+            "module": "studio.studio.src.explorer_x2d_story_x2e_ts",
+            "path": "studio/src/explorer-story.ts",
+            "anchor": "9341e36c428e402df91be6fb061d2f84a559a5ee90bd0aafd656a23aa7bfa6b6",
+            "witness": "3a5f182ab56a513353935e974abeaa383cd749aafbda598a40fff63f2280a83f"
+          },
+          {
+            "module": "studio.studio.src.explorer_x2d_story_x2e_ts",
+            "path": "studio/src/explorer-story.ts",
+            "anchor": "93e4f95c2b76bedbf58d6c4bf0e32fe493dea0968d36649dd7dbc253744b709c",
+            "witness": "05af48fce79feafa16150a53a8c4f51b9320a7cfe1fabd1248e6aaf35e0200b6"
+          },
+          {
+            "module": "studio.studio.src.explorer_x2d_story_x2e_ts",
+            "path": "studio/src/explorer-story.ts",
+            "anchor": "975b4065c8bcea8390232e60eaf26e61cbbb2940d9bda76ab446906bd8c82615",
+            "witness": "e1f5c503145158a39aba8ecae9f0eae1cdf915baa083e7e68e8a4cc6bda5797b"
+          },
+          {
+            "module": "studio.studio.src.explorer_x2d_story_x2e_ts",
+            "path": "studio/src/explorer-story.ts",
+            "anchor": "a15dabefc8e47b61c8b9f57d9968c7297e6f6a3608ae61cdafb0e95aa7ae966e",
+            "witness": "34bc96cc9316ac0ab7ed010874cdeeb45106c06e4cda056d933621df5c73e149"
+          },
+          {
+            "module": "studio.studio.src.explorer_x2d_story_x2e_ts",
+            "path": "studio/src/explorer-story.ts",
+            "anchor": "b18405501bf1edac8a462e6c6fe2c1109081e139d23054ec8eb96ba361b840de",
+            "witness": "34bc96cc9316ac0ab7ed010874cdeeb45106c06e4cda056d933621df5c73e149"
+          },
+          {
+            "module": "studio.studio.src.explorer_x2d_story_x2e_ts",
+            "path": "studio/src/explorer-story.ts",
+            "anchor": "b7bebde067bc8a649bac31b1d0d68d92dfe064233b4a3dd031929530c37b96d5",
+            "witness": "05af48fce79feafa16150a53a8c4f51b9320a7cfe1fabd1248e6aaf35e0200b6"
+          },
+          {
+            "module": "studio.studio.src.explorer_x2d_story_x2e_ts",
+            "path": "studio/src/explorer-story.ts",
+            "anchor": "beaba35149be6983769319ad111bde3cc03b827af6ab1da8a161d3ef01068739",
+            "witness": "e6d9750c10187c2b630509e8b973a844314aabe0321da81aeb7dcbafb8f29e27"
+          },
+          {
+            "module": "studio.studio.src.explorer_x2d_story_x2e_ts",
+            "path": "studio/src/explorer-story.ts",
+            "anchor": "cd9b4c8feee49cc2a25db8d99acfe9cbf4293672a793932419db8fcdbdda125f",
+            "witness": "34bc96cc9316ac0ab7ed010874cdeeb45106c06e4cda056d933621df5c73e149"
+          },
+          {
+            "module": "studio.studio.src.explorer_x2d_story_x2e_ts",
+            "path": "studio/src/explorer-story.ts",
+            "anchor": "d255459f9642e030489992f0b68f7f9abdba8dbfc17210fc8f90b6f1bb1450ad",
+            "witness": "34bc96cc9316ac0ab7ed010874cdeeb45106c06e4cda056d933621df5c73e149"
+          },
+          {
+            "module": "studio.studio.src.explorer_x2d_story_x2e_ts",
+            "path": "studio/src/explorer-story.ts",
+            "anchor": "e82152455ffa284ea9bfd14490f7af607d7f71d17096375191c0afeefa915779",
+            "witness": "91594afdfcd4b964d2fa77d3c2e1144542b6575bc84d548006c2f79433b458f2"
+          },
+          {
+            "module": "studio.studio.src.explorer_x2d_story_x2e_ts",
+            "path": "studio/src/explorer-story.ts",
+            "anchor": "fef0e8c7a98e8e53cdced2e677b83cd7d18dff96549dbb7192439f84cb33431a",
+            "witness": "6c84cebedc524911ac63dfc750efa5f5a9697c03c2305bbc9947da3855a40a11"
+          },
+          {
+            "module": "studio.studio.src.explorer_x2d_tree_x2e_ts",
+            "path": "studio/src/explorer-tree.ts",
+            "anchor": "1dca5f2dc8320060316adaa51a2467344be2149944ac469aaa93c93d8b894fb3",
+            "witness": "e2945b372d10a9fe91ab78be30449b698bfdd8ef38d47acf3ce919b31e808bd3"
+          },
+          {
+            "module": "studio.studio.src.explorer_x2d_tree_x2e_ts",
+            "path": "studio/src/explorer-tree.ts",
+            "anchor": "3abf9ceb565fba3fb3a26219cfe5795244cd108ab0a8d884ac8eba22e3f6af15",
+            "witness": "34bc96cc9316ac0ab7ed010874cdeeb45106c06e4cda056d933621df5c73e149"
+          },
+          {
+            "module": "studio.studio.src.explorer_x2d_tree_x2e_ts",
+            "path": "studio/src/explorer-tree.ts",
+            "anchor": "3c5f58ae20a72f8cf0033937d4baed1c5378095044202613225819eb528176fc",
+            "witness": "e1f5c503145158a39aba8ecae9f0eae1cdf915baa083e7e68e8a4cc6bda5797b"
+          },
+          {
+            "module": "studio.studio.src.explorer_x2d_tree_x2e_ts",
+            "path": "studio/src/explorer-tree.ts",
+            "anchor": "41e3fdaff9b428b5c847a55e8785a68225fb3a11570a63dc7cfede910de8b3d3",
+            "witness": "e6d9750c10187c2b630509e8b973a844314aabe0321da81aeb7dcbafb8f29e27"
+          },
+          {
+            "module": "studio.studio.src.explorer_x2d_tree_x2e_ts",
+            "path": "studio/src/explorer-tree.ts",
+            "anchor": "550722689eccf26d7fdcf0149027d01686a985f391629093271b4ec61bf74e39",
+            "witness": "34bc96cc9316ac0ab7ed010874cdeeb45106c06e4cda056d933621df5c73e149"
+          },
+          {
+            "module": "studio.studio.src.explorer_x2d_tree_x2e_ts",
+            "path": "studio/src/explorer-tree.ts",
+            "anchor": "7d84bc5af346df5a3f6509d1f356be149b3e4bbef98d236ec3e9b409e9b7e114",
+            "witness": "e6d9750c10187c2b630509e8b973a844314aabe0321da81aeb7dcbafb8f29e27"
+          },
+          {
+            "module": "studio.studio.src.explorer_x2d_tree_x2e_ts",
+            "path": "studio/src/explorer-tree.ts",
+            "anchor": "acd5be53a9aad18d9ed89fab326d5e35e709fd9fa1de5349e811ad9aa5f0c382",
+            "witness": "e6d9750c10187c2b630509e8b973a844314aabe0321da81aeb7dcbafb8f29e27"
+          },
+          {
+            "module": "studio.studio.src.explorer_x2d_tree_x2e_ts",
+            "path": "studio/src/explorer-tree.ts",
+            "anchor": "ae29f5ffbb5e7d8e92e664fa5670e7590522f029c9895805a02ba4a8cc56ae89",
+            "witness": "34bc96cc9316ac0ab7ed010874cdeeb45106c06e4cda056d933621df5c73e149"
+          },
+          {
+            "module": "studio.studio.src.explorer_x2d_tree_x2e_ts",
+            "path": "studio/src/explorer-tree.ts",
+            "anchor": "d65b6ac18fad6db52df5546f26bda2e2d68d21a5f15daa2fc3036a1157cec669",
+            "witness": "34bc96cc9316ac0ab7ed010874cdeeb45106c06e4cda056d933621df5c73e149"
+          },
+          {
+            "module": "studio.studio.src.explorer_x2d_tree_x2e_ts",
+            "path": "studio/src/explorer-tree.ts",
+            "anchor": "f73b523f4026e74638150d5f0fc40ffa7af93bec101717456d511ed8dbdbfec8",
+            "witness": "6948742cc2672259ee49989aca4990ced09696844d63e5bec5da74d98dd5dfc2"
+          },
+          {
+            "module": "studio.studio.src.explorer_x2d_uml_x2e_ts",
+            "path": "studio/src/explorer-uml.ts",
+            "anchor": "17ca986a027cd4cc8e2b1489de28c9278137a8d52ced97adef0324f2f2af6ea5",
+            "witness": "d19f776be1f997eeccd73c18874947e5ad8c88d61be9cae1e684342b8fe22b8b"
+          },
+          {
+            "module": "studio.studio.src.explorer_x2d_uml_x2e_ts",
+            "path": "studio/src/explorer-uml.ts",
+            "anchor": "41ea19a4b8e1a45135a20069a1f7ec55aa2e954c31586af4623b2f6fee1b669e",
+            "witness": "6948742cc2672259ee49989aca4990ced09696844d63e5bec5da74d98dd5dfc2"
+          },
+          {
+            "module": "studio.studio.src.explorer_x2d_uml_x2e_ts",
+            "path": "studio/src/explorer-uml.ts",
+            "anchor": "48f92f681b056d48db170b9408161a374a04da42f8a2b609619d485a0fed6432",
+            "witness": "34bc96cc9316ac0ab7ed010874cdeeb45106c06e4cda056d933621df5c73e149"
+          },
+          {
+            "module": "studio.studio.src.explorer_x2d_uml_x2e_ts",
+            "path": "studio/src/explorer-uml.ts",
+            "anchor": "6c567fbd32fabad9d04167d16dd16f206a9b90b5f9128b4e08406b8592cc21b6",
+            "witness": "121fab1d839a3a9abd4719460517a92b5888677166fc32972c60806cae4a036b"
+          },
+          {
+            "module": "studio.studio.src.explorer_x2d_uml_x2e_ts",
+            "path": "studio/src/explorer-uml.ts",
+            "anchor": "975b5284bff10feb4f262615ecb376d55fd3d1f9fbd951dd8aeedf9d6fc3cab0",
+            "witness": "121fab1d839a3a9abd4719460517a92b5888677166fc32972c60806cae4a036b"
+          },
+          {
+            "module": "studio.studio.src.explorer_x2d_uml_x2e_ts",
+            "path": "studio/src/explorer-uml.ts",
+            "anchor": "a15dbd7e160b6841dd069deb0867219d953195c3935106f081fadf0360b32fc8",
+            "witness": "e6d9750c10187c2b630509e8b973a844314aabe0321da81aeb7dcbafb8f29e27"
+          },
+          {
+            "module": "studio.studio.src.explorer_x2d_uml_x2e_ts",
+            "path": "studio/src/explorer-uml.ts",
+            "anchor": "af563566ccf20a02c87c97d25a80641793b0a97cab3d565305963ff29315c167",
+            "witness": "e6d9750c10187c2b630509e8b973a844314aabe0321da81aeb7dcbafb8f29e27"
+          },
+          {
+            "module": "studio.studio.src.explorer_x2d_uml_x2e_ts",
+            "path": "studio/src/explorer-uml.ts",
+            "anchor": "ffc9fd889d6208323ce57e9aff12935e694ef0415207f311ba942bc569ddd652",
+            "witness": "6948742cc2672259ee49989aca4990ced09696844d63e5bec5da74d98dd5dfc2"
+          },
+          {
+            "module": "studio.studio.src.explorer_x2e_ts",
+            "path": "studio/src/explorer.ts",
+            "anchor": "07a40691ddbd6372a49bb97019a9aecd4bf4dc49775b26532dcec67739d3d545",
+            "witness": "6948742cc2672259ee49989aca4990ced09696844d63e5bec5da74d98dd5dfc2"
+          },
+          {
+            "module": "studio.studio.src.explorer_x2e_ts",
+            "path": "studio/src/explorer.ts",
+            "anchor": "15e8d3838cf32c2d096e9192ed87e4725b6e322a9be6c3c53b531fc308c9408c",
+            "witness": "05af48fce79feafa16150a53a8c4f51b9320a7cfe1fabd1248e6aaf35e0200b6"
+          },
+          {
+            "module": "studio.studio.src.explorer_x2e_ts",
+            "path": "studio/src/explorer.ts",
+            "anchor": "1a1629e40ba92a65c4f361c815026a9c9231a4ed66ee8088f8ef0e8c983f59e1",
+            "witness": "381a7c188d7179e01ba4c3f75a63f339314ad37595218324e5c3cb3a91d97860"
+          },
+          {
+            "module": "studio.studio.src.explorer_x2e_ts",
+            "path": "studio/src/explorer.ts",
+            "anchor": "278f0eec46460a16865cb11da4ee83946f1383bee0f5d444f71b6dfa0937d666",
+            "witness": "05af48fce79feafa16150a53a8c4f51b9320a7cfe1fabd1248e6aaf35e0200b6"
+          },
+          {
+            "module": "studio.studio.src.explorer_x2e_ts",
+            "path": "studio/src/explorer.ts",
+            "anchor": "29bee8a42e4b742af024a113a2e8bb6947e02b811fe335aae5d0ba59b2b63d02",
+            "witness": "34bc96cc9316ac0ab7ed010874cdeeb45106c06e4cda056d933621df5c73e149"
+          },
+          {
+            "module": "studio.studio.src.explorer_x2e_ts",
+            "path": "studio/src/explorer.ts",
+            "anchor": "2aa5486ab35dcb13cf97b8bd6c3b0bf328c2bdb4a745d2bf61fa2adfd8e1677a",
+            "witness": "34bc96cc9316ac0ab7ed010874cdeeb45106c06e4cda056d933621df5c73e149"
+          },
+          {
+            "module": "studio.studio.src.explorer_x2e_ts",
+            "path": "studio/src/explorer.ts",
+            "anchor": "2cd03f7e43ea539aaa7e048341dabf35da96858ebcbdf6267d790f87e016dbcf",
+            "witness": "05af48fce79feafa16150a53a8c4f51b9320a7cfe1fabd1248e6aaf35e0200b6"
+          },
+          {
+            "module": "studio.studio.src.explorer_x2e_ts",
+            "path": "studio/src/explorer.ts",
+            "anchor": "47c57089336b678decd1a045a8ab9313de291247fc69969d388411af8478f65e",
+            "witness": "05af48fce79feafa16150a53a8c4f51b9320a7cfe1fabd1248e6aaf35e0200b6"
+          },
+          {
+            "module": "studio.studio.src.explorer_x2e_ts",
+            "path": "studio/src/explorer.ts",
+            "anchor": "5ff117bf35d918a688debfdc0d8cd6fbe9e72b7009e2834ca4185778aea846a1",
+            "witness": "e6d9750c10187c2b630509e8b973a844314aabe0321da81aeb7dcbafb8f29e27"
+          },
+          {
+            "module": "studio.studio.src.explorer_x2e_ts",
+            "path": "studio/src/explorer.ts",
+            "anchor": "6257cd1c3bdb528a55e2349c8dfa6f06908c4b3b5e03e02f70994c3055a7e758",
+            "witness": "6948742cc2672259ee49989aca4990ced09696844d63e5bec5da74d98dd5dfc2"
+          },
+          {
+            "module": "studio.studio.src.explorer_x2e_ts",
+            "path": "studio/src/explorer.ts",
+            "anchor": "6371bb0e0fcbb450e02c5e2b8b164c552a2e0272c8a5fc53e06509c1c12d0ae0",
+            "witness": "e6d9750c10187c2b630509e8b973a844314aabe0321da81aeb7dcbafb8f29e27"
+          },
+          {
+            "module": "studio.studio.src.explorer_x2e_ts",
+            "path": "studio/src/explorer.ts",
+            "anchor": "65e71328699396b13cb82f95563a0e881d24a5fad5933ea371e9a312cb6b8092",
+            "witness": "05af48fce79feafa16150a53a8c4f51b9320a7cfe1fabd1248e6aaf35e0200b6"
+          },
+          {
+            "module": "studio.studio.src.explorer_x2e_ts",
+            "path": "studio/src/explorer.ts",
+            "anchor": "6d594db2582825fb1bbae5858ab4e24735737912b2dbca470edaa6c4a37875e5",
+            "witness": "34bc96cc9316ac0ab7ed010874cdeeb45106c06e4cda056d933621df5c73e149"
+          },
+          {
+            "module": "studio.studio.src.explorer_x2e_ts",
+            "path": "studio/src/explorer.ts",
+            "anchor": "6e271ab64b970f399ac75978bccb7dc66bfef1f7df4795d7728d36084b7e43fe",
+            "witness": "9954ebad39789de46cb1a14034cb3071214d8986d68756a7d3f1c4071657a08d"
+          },
+          {
+            "module": "studio.studio.src.explorer_x2e_ts",
+            "path": "studio/src/explorer.ts",
+            "anchor": "7b4b6a3825c005c92a28081761164f38ea53fa3700f1389e8944ea15820991c0",
+            "witness": "1c1b2af815f488d33e8004b97a719d38172bc237e927e54e2732a55ff5a444d0"
+          },
+          {
+            "module": "studio.studio.src.explorer_x2e_ts",
+            "path": "studio/src/explorer.ts",
+            "anchor": "807c61ef156a28edd7c0c9d32544f7722b1ca79326959e5cbc664c2fb27bc82e",
+            "witness": "7209f0b7b7247e8000582fbafbd2909633457e26703d481f98cf379ae2b79d3d"
+          },
+          {
+            "module": "studio.studio.src.explorer_x2e_ts",
+            "path": "studio/src/explorer.ts",
+            "anchor": "92a9ce5e126b1ba9e253fb7acd63f510331178fb11425982e6691e3cfea34313",
+            "witness": "121fab1d839a3a9abd4719460517a92b5888677166fc32972c60806cae4a036b"
+          },
+          {
+            "module": "studio.studio.src.explorer_x2e_ts",
+            "path": "studio/src/explorer.ts",
+            "anchor": "9837a4c368825a6545def4ce1f7c2761a21147e9a2dab2e54cc9b6cd6adc4acc",
+            "witness": "bc69a77b0c53b55924c919ea9801c45afcbe00e93890a20fbfb422cc18991e5f"
+          },
+          {
+            "module": "studio.studio.src.explorer_x2e_ts",
+            "path": "studio/src/explorer.ts",
+            "anchor": "a4ba6641ab9e9176ba581448e62b0a48c688129499162132e33a36433183b47e",
+            "witness": "7c01c11c215d13a1c90f4c2d160302e450b419e9b83f97687befc57045a875e1"
+          },
+          {
+            "module": "studio.studio.src.explorer_x2e_ts",
+            "path": "studio/src/explorer.ts",
+            "anchor": "ac0cc11b08f6e9e38848d7bdb4768b5937d377aebe8402f6f31f8968e7dd31ce",
+            "witness": "05af48fce79feafa16150a53a8c4f51b9320a7cfe1fabd1248e6aaf35e0200b6"
+          },
+          {
+            "module": "studio.studio.src.explorer_x2e_ts",
+            "path": "studio/src/explorer.ts",
+            "anchor": "b34a676e93154b1187308d5456cf69e20f1c44ca11e69d253ced6454c46cb586",
+            "witness": "05af48fce79feafa16150a53a8c4f51b9320a7cfe1fabd1248e6aaf35e0200b6"
+          },
+          {
+            "module": "studio.studio.src.explorer_x2e_ts",
+            "path": "studio/src/explorer.ts",
+            "anchor": "bb0aec0fbf37da1f6e8a62e26c23299473018d0884c0cebd9b63a0c1bf890e13",
+            "witness": "121fab1d839a3a9abd4719460517a92b5888677166fc32972c60806cae4a036b"
+          },
+          {
+            "module": "studio.studio.src.explorer_x2e_ts",
+            "path": "studio/src/explorer.ts",
+            "anchor": "be5d47a773276da855a17a1189fb9d801d68ac9c6a349a5f6916741b5ac15036",
+            "witness": "121fab1d839a3a9abd4719460517a92b5888677166fc32972c60806cae4a036b"
+          },
+          {
+            "module": "studio.studio.src.explorer_x2e_ts",
+            "path": "studio/src/explorer.ts",
+            "anchor": "c7853a6b28c9dee8f544e60c489eb7790092a09fb0d41426d7065a97a841ffac",
+            "witness": "e1f5c503145158a39aba8ecae9f0eae1cdf915baa083e7e68e8a4cc6bda5797b"
+          },
+          {
+            "module": "studio.studio.src.explorer_x2e_ts",
+            "path": "studio/src/explorer.ts",
+            "anchor": "c9cf4ea2d1d9bbfab2dfbba1115ad45b3debd62a9d322c9c7d73a8bb21845b36",
+            "witness": "05af48fce79feafa16150a53a8c4f51b9320a7cfe1fabd1248e6aaf35e0200b6"
+          },
+          {
+            "module": "studio.studio.src.explorer_x2e_ts",
+            "path": "studio/src/explorer.ts",
+            "anchor": "e9076fbff970b5d19e246111dc022df02839e983db264e0fbe3e3f6075a4ef47",
+            "witness": "e1f5c503145158a39aba8ecae9f0eae1cdf915baa083e7e68e8a4cc6bda5797b"
+          },
+          {
+            "module": "studio.studio.src.explorer_x2e_ts",
+            "path": "studio/src/explorer.ts",
+            "anchor": "f998f51c28658146872562ac798784bbd42cbbc99bfdfe9df9803028fa8e5f0f",
+            "witness": "6948742cc2672259ee49989aca4990ced09696844d63e5bec5da74d98dd5dfc2"
+          },
+          {
+            "module": "studio.studio.src.explorer_x2e_ts",
+            "path": "studio/src/explorer.ts",
+            "anchor": "fb0d50f210f570f1f71f3cab43a245cbc6126d61eb5197ca244771e9df2216fc",
+            "witness": "6c84cebedc524911ac63dfc750efa5f5a9697c03c2305bbc9947da3855a40a11"
+          },
+          {
+            "module": "studio.studio.src.studio_x2d_api_x2e_ts",
+            "path": "studio/src/studio-api.ts",
+            "anchor": "1462c6e130c4478d9b274a76d05586d4ba0099bc5457f18f5db8870c7dd402c3",
+            "witness": "3a5f182ab56a513353935e974abeaa383cd749aafbda598a40fff63f2280a83f"
+          },
+          {
+            "module": "studio.studio.src.studio_x2d_api_x2e_ts",
+            "path": "studio/src/studio-api.ts",
+            "anchor": "46d6bce9066cd4df7f67b6ce1b14d9b39c530c8a74593972fd09bab04213f2d1",
+            "witness": "bd2296911eb047bb7a5f222ff87c74352dbba32fa75f8e37a73fdd2bb56ed4fc"
+          },
+          {
+            "module": "studio.studio.src.studio_x2d_api_x2e_ts",
+            "path": "studio/src/studio-api.ts",
+            "anchor": "4ad4d51aa110adcf7287a7615cde9643d97ceae46f122755fd228e41e5622f67",
+            "witness": "7c01c11c215d13a1c90f4c2d160302e450b419e9b83f97687befc57045a875e1"
+          },
+          {
+            "module": "studio.studio.src.studio_x2d_api_x2e_ts",
+            "path": "studio/src/studio-api.ts",
+            "anchor": "593e87179042c7e9ed85a3adb77d15ebee1104a382fa419f8bb7b5754d1f7c05",
+            "witness": "d168bea1e9bd0995233b104e7e59957d3482f2e2d37c647e99e79e506b71f587"
+          },
+          {
+            "module": "studio.studio.src.studio_x2d_api_x2e_ts",
+            "path": "studio/src/studio-api.ts",
+            "anchor": "91183ee7f21db77011732a208ef21339c1e88ff9538834052809afa0ea3c2504",
+            "witness": "7047e33bce40b4cff00bce471503971391a8acb28d6d5a208e2138067f6774ab"
+          },
+          {
+            "module": "studio.studio.src.studio_x2d_api_x2e_ts",
+            "path": "studio/src/studio-api.ts",
+            "anchor": "b95be3c4af5b84e893466e43056699873fe544c382cf88b429b69a6cca490797",
+            "witness": "34bc96cc9316ac0ab7ed010874cdeeb45106c06e4cda056d933621df5c73e149"
+          },
+          {
+            "module": "studio.studio.src.studio_x2d_api_x2e_ts",
+            "path": "studio/src/studio-api.ts",
+            "anchor": "edb1ca749d6e7fc1f6388b86960f41eff7bc168b443fa2755fee97ac56c90019",
+            "witness": "3a5f182ab56a513353935e974abeaa383cd749aafbda598a40fff63f2280a83f"
+          },
+          {
+            "module": "studio.studio.src.studio_x2d_api_x2e_ts",
+            "path": "studio/src/studio-api.ts",
+            "anchor": "ef49ae16bd276ec4d397bc9132c53ac3f0dbba70a336cdb6a4eedbe79970d4d8",
+            "witness": "d168bea1e9bd0995233b104e7e59957d3482f2e2d37c647e99e79e506b71f587"
+          },
+          {
+            "module": "studio.studio.src.studio_x2d_dom_x2e_ts",
+            "path": "studio/src/studio-dom.ts",
+            "anchor": "0753388b737f4790a2fc90d5be4080fa353a81feb69d5699077a887201ad6cac",
+            "witness": "121fab1d839a3a9abd4719460517a92b5888677166fc32972c60806cae4a036b"
+          },
+          {
+            "module": "studio.studio.src.studio_x2d_dom_x2e_ts",
+            "path": "studio/src/studio-dom.ts",
+            "anchor": "10ae345abd8e2a6bb2c90b9806363a0983d8fb5af1630422a36c3db9138788e3",
+            "witness": "34bc96cc9316ac0ab7ed010874cdeeb45106c06e4cda056d933621df5c73e149"
+          },
+          {
+            "module": "studio.studio.src.studio_x2d_dom_x2e_ts",
+            "path": "studio/src/studio-dom.ts",
+            "anchor": "12e325b346119ad0cd1e39623610b40447373201f6d211c93d5ac27a4475c9c1",
+            "witness": "121fab1d839a3a9abd4719460517a92b5888677166fc32972c60806cae4a036b"
+          },
+          {
+            "module": "studio.studio.src.studio_x2d_dom_x2e_ts",
+            "path": "studio/src/studio-dom.ts",
+            "anchor": "264365fea0eaeb0ec8250b7235bb506cdecf374627c861804f5a76e5ee535952",
+            "witness": "7209f0b7b7247e8000582fbafbd2909633457e26703d481f98cf379ae2b79d3d"
+          },
+          {
+            "module": "studio.studio.src.studio_x2d_dom_x2e_ts",
+            "path": "studio/src/studio-dom.ts",
+            "anchor": "4dd819892ed83a212ac06feca700364edf76c781e4ae045908282324936a79ed",
+            "witness": "121fab1d839a3a9abd4719460517a92b5888677166fc32972c60806cae4a036b"
+          },
+          {
+            "module": "studio.studio.src.studio_x2d_dom_x2e_ts",
+            "path": "studio/src/studio-dom.ts",
+            "anchor": "54fc183eaf827a60aff0fa108abd1fc31c261dc8b04f5bd363dc0c2e88677820",
+            "witness": "7047e33bce40b4cff00bce471503971391a8acb28d6d5a208e2138067f6774ab"
+          },
+          {
+            "module": "studio.studio.src.studio_x2d_dom_x2e_ts",
+            "path": "studio/src/studio-dom.ts",
+            "anchor": "9d141803b14ccec8220cf027c62cb6f4690044c1be19e304ae09ea9a65afff89",
+            "witness": "121fab1d839a3a9abd4719460517a92b5888677166fc32972c60806cae4a036b"
+          },
+          {
+            "module": "studio.studio.src.studio_x2d_dom_x2e_ts",
+            "path": "studio/src/studio-dom.ts",
+            "anchor": "c33c0012f23fac3e5053ae569c6d1014e6eeba6bcf91e759b4b140b0f58986f4",
+            "witness": "3a5f182ab56a513353935e974abeaa383cd749aafbda598a40fff63f2280a83f"
+          },
+          {
+            "module": "studio.studio.src.studio_x2d_dom_x2e_ts",
+            "path": "studio/src/studio-dom.ts",
+            "anchor": "dbb0715d38f4a3a5f125fd77aba8113626e6be6e2920a85a371e1fd5d7046e02",
+            "witness": "3a5f182ab56a513353935e974abeaa383cd749aafbda598a40fff63f2280a83f"
+          },
+          {
+            "module": "studio.studio.src.studio_x2d_state_x2e_ts",
+            "path": "studio/src/studio-state.ts",
+            "anchor": "9ecff2441d3057fd2e410d2a0d0910dba05b1c48f17fe9655e61bb0170c17ebe",
+            "witness": "e6d9750c10187c2b630509e8b973a844314aabe0321da81aeb7dcbafb8f29e27"
+          },
+          {
+            "module": "studio.studio.src.studio_x2d_state_x2e_ts",
+            "path": "studio/src/studio-state.ts",
+            "anchor": "f45855a77fbfd7d8b1c8dc7fda2f6261b29362a0b57a37e964dfbf7d683b2e68",
+            "witness": "e6d9750c10187c2b630509e8b973a844314aabe0321da81aeb7dcbafb8f29e27"
+          }
+        ],
+        "authored_by": "agent",
+        "decided_by": "agent",
+        "approved_by": "lead",
+        "rationale": "The Studio page loads only its own bundled scripts. Standard platform globals are not rebound by project code.",
+        "entry_digest": "785d9cffb60636a9dde679eff1a6c36e0ee6e6163c294370cd590c5e33a92dbb"
+      }
+    ]
+  },
   "rules": [
     {
       "id": "STUDIO-ASSIGNMENT-COMPLETE",

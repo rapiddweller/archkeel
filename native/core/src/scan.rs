@@ -24,16 +24,15 @@ use archkeel_model::{Producer, Settings};
 use archkeel_store::Ingested;
 
 use crate::baseline_frame;
-use crate::contract::{ContractInput, ContractState, InsideFile, MAX_INSIDE_FILES};
+use crate::contract::{ContractInput, ContractState};
 use crate::dual_run::{self, Answered, Phases, ReplyInput, Run, Trust, TrustOf, CODE_DIGEST};
+use crate::scan_contracts;
 
 /// The first words of the reason of a reply that the core cannot verify. The shell counts it.
 pub(crate) const PRODUCER_NOT_VERIFIED: &str = "producer not verified";
 /// The protocol of the scan request.
 const PROTOCOL: &str = "archkeel-core-scan-1";
-/// The bounds of the shell on the inside contracts (`cli/native_core.py`): the rounds of a chain
-/// of 900 mounts. Each of the root and the inside files has a total byte bound.
-const MAX_ROUNDS: usize = 901;
+/// The byte bound for scan inputs.
 const MAX_BYTES: u64 = 64 << 20;
 #[derive(Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -274,7 +273,7 @@ fn decide(
     clock: Option<&dyn Fn() -> Duration>,
 ) -> Result<Answered, String> {
     let reading = clock.map(|now| now());
-    let insides = tree(&scanned)?;
+    let (insides, tree) = scan_contracts::tree(&scanned, MAX_BYTES)?;
     // AD-466: the core reads and binds each provenance document of the tree.
     let documents = crate::provenance::read(&scanned, &insides, MAX_BYTES)?;
     let read = clock
@@ -293,6 +292,9 @@ fn decide(
     .chain(documents.bound())
     .collect();
     let collector = scanned.collector();
+    let inputs = tree.as_ref().map_or_else(Default::default, |contract| {
+        scan_contracts::pattern_inputs(&scanned, contract, MAX_BYTES)
+    });
     let scope_hold = scanned.test_scope_hold();
     let entry_points = options.explorer.then(|| scanned.entry_points()).flatten();
     let Scanned {
@@ -327,7 +329,7 @@ fn decide(
             topology: options.topology,
             explorer: options.explorer,
             base: None,
-            trust: in_process(collector),
+            trust: in_process(collector, inputs),
             collect: Some(crate::dual_run::Collect::Derived {
                 request,
                 contract_files,
@@ -389,7 +391,10 @@ fn refused(refusal: &Refusal, html: bool) -> Result<Answered, String> {
 /// The trust of the scan request: the reply comes from the collector that this process ran.
 /// The reply must still name the collector of the profile that ran and the code digest of this
 /// build; anything else names the whole contract.
-fn in_process(collector: &'static str) -> TrustOf {
+fn in_process(
+    collector: &'static str,
+    inputs: std::collections::BTreeMap<String, Option<String>>,
+) -> TrustOf {
     Box::new(move |namespace, reply: Option<&Ingested>| {
         let Some(reply) = reply else {
             return Trust {
@@ -418,7 +423,9 @@ fn in_process(collector: &'static str) -> TrustOf {
             && adapter.code_digest == CODE_DIGEST
         {
             return Trust {
-                settings: settings.with_producer(Producer::Trusted),
+                settings: settings
+                    .with_producer(Producer::Trusted)
+                    .with_pattern_inputs(inputs.clone()),
                 gap: None,
             };
         }
@@ -431,58 +438,6 @@ fn in_process(collector: &'static str) -> TrustOf {
             )),
         }
     })
-}
-
-/// The inside contracts of the root contract, read in the rounds of the shell (AD-379): each
-/// round names the paths that the tree still needs, and a round that reads no new file ends the
-/// loop, so the frame names each path that the core cannot read. The bounds of the shell give an
-/// error (exit 2), as they give a `CoreError` in the shell.
-fn tree(scanned: &Scanned) -> Result<Vec<InsideFile>, String> {
-    let (path, bytes) = &scanned.contract;
-    let mut sent: Vec<InsideFile> = Vec::new();
-    let mut total: u64 = 0;
-    for _ in 0..MAX_ROUNDS {
-        let input = ContractInput {
-            path: path.clone(),
-            bytes: bytes.clone(),
-            insides: sent.clone(),
-        };
-        let ContractState::Missing(paths) = crate::contract::answer(input).0 else {
-            return Ok(sent);
-        };
-        let mut added = false;
-        for reference in paths {
-            if sent.iter().any(|file| file.reference == reference) {
-                continue;
-            }
-            if sent.len() >= MAX_INSIDE_FILES {
-                return Err(format!(
-                    "the tree needs more than {MAX_INSIDE_FILES} inside contracts"
-                ));
-            }
-            match scanned.read_inside(&reference, MAX_BYTES.saturating_sub(total)) {
-                Ok(Some((identity, bytes))) => {
-                    total = total.saturating_add(bytes.len() as u64);
-                    sent.push(InsideFile {
-                        reference,
-                        identity,
-                        bytes,
-                    });
-                    added = true;
-                }
-                Ok(None) => {}
-                Err(Over(_)) => {
-                    return Err(format!(
-                        "the inside contracts hold more than {MAX_BYTES} bytes"
-                    ))
-                }
-            }
-        }
-        if !added {
-            return Ok(sent);
-        }
-    }
-    Err(format!("the tree needs more than {MAX_ROUNDS} rounds"))
 }
 
 /// The derived request of a frame, for the tests.

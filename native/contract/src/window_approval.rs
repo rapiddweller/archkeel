@@ -114,7 +114,7 @@ fn digest(item: &Object, premise: &DeclaredPremise) -> Option<ContractDigest> {
     Some(ContractDigest::of_bytes(&serde_json::to_vec(&bytes).ok()?))
 }
 
-fn value(raw: &Json) -> Option<Value> {
+pub(crate) fn value(raw: &Json) -> Option<Value> {
     Some(match raw {
         Json::Null => Value::Null,
         Json::Bool(value) => Value::Bool(*value),

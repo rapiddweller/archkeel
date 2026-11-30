@@ -93,6 +93,7 @@ impl<'a, 'p> Run<'a, 'p> {
             span: site.span.clone(),
             path: path.unwrap_or_default(),
             scope_ambiguous: site.scope_ambiguous,
+            anchor: site.anchor.map(|(text, offset)| (text, offset, site.scope)),
         }
     }
 
@@ -204,6 +205,7 @@ impl<'a, 'p> Run<'a, 'p> {
                 span: span.clone(),
                 path: path.clone(),
                 scope_ambiguous: probe.scope_ambiguous,
+                anchor: None,
             };
             let publishers = self.publishers(path.first());
             self.dependency(rel, &member, &path, (None, None), publishers);
