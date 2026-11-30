@@ -9,6 +9,12 @@ Choose policy from observable evidence. [The contract schema](../schema/architec
 owns fields and versions; [valid examples](../tests/contracts/valid/) show accepted
 syntax. [Known limits](known-limits.md) define what a scan cannot prove.
 
+A rule kind is a check ArchKeel can decide. A contract rule selects a kind and its parameters,
+and gives it a project-chosen ID. For example, `NO-OPAQUE-ANNOTATIONS` can select
+`forbidden_construct` with `any_annotation`. Some kinds are Python-only.
+Built-in rules run in every frame. See [doors and windows](../README.md#doors-and-windows)
+for their verdicts and the limits on window approvals.
+
 ## Class A: deterministic rules
 
 PASS requires applicable subjects, complete relevant coverage and sufficient evidence.
@@ -45,7 +51,8 @@ global coverage and cycle closure stay incomplete. See
 | Forbid a canonical effect while a declared Boolean condition is true | `forbidden_effect_under_condition` (3.13) |
 
 Python static imports and proven literal `importlib.import_module` / `__import__`
-calls feed the same dependency rules. An unknown loader binding or target withholds
+calls feed the same dependency rules. A proven fixed-name runtime load also fails the built-in
+`FIXED-RUNTIME-LOAD` rule. An unknown loader binding or target withholds
 only applicable dependency receipts; known violations remain FAIL. Nonempty or
 unproved builtin `fromlist` retains the known base edge and adds uncertainty about
 children. This proves dependency intent, not runtime loading or a public value API.
@@ -440,6 +447,8 @@ can forbid. A declaration that matches no trojan horse, more than one trojan hor
 named defect and is never applied; without a declaration a trojan horse stays UNKNOWN. The frame row
 `trojan_horse_reach[]` and the text list name the `rationale` of each applied declaration, so a reader sees
 the id, the site and the reason next to the verdict.
+Legacy reach declarations do not close a window in `WINDOWS-ACCEPTED`. An eligible site needs
+the approval fields in [AD-1810](architecture/decisions/ad-1810-independent-approval-closes-one-runtime-window.md).
 
 A record that names a `scope` must also state `statement`, the hash that the collector prints for the code of the
 site (AD-1480). Without it the record is `trojan_horse_reach.invalid` and never applies: add the hash or drop the

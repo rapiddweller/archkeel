@@ -154,6 +154,8 @@ Read `observation_complete`, `declared_rules` and `expectation_fulfilled` separa
 Rule PASS needs completed scope evaluation and sufficient evidence; permission
 rows are DECLARATION. Known violations remain FAIL alongside UNKNOWNs. Report
 expectations are n/a. Filtering and baseline display do not change canonical facts.
+Read `WINDOWS-ACCEPTED` as well as the project rules. See
+[doors and windows](../README.md#doors-and-windows) for open windows and approved assumptions.
 
 ### Exit codes
 
