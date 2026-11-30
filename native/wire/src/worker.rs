@@ -24,7 +24,7 @@ use crate::protocol::{reply_version, Version};
 pub const RUST_WORKER_V1: &str = "--core-worker-v1";
 
 /// Serve one request on the private channel, or let the binary use its public entry point.
-pub fn serve_v1<Settings: Send + 'static, Limit: std::fmt::Display>(
+pub fn serve_v1<Settings: Send + 'static, Limit: std::fmt::Display + Send + 'static>(
     decode: impl FnOnce(&[u8]) -> Result<Request<Settings>, String>,
     test_features: &[&str],
     scan: impl FnOnce(&Request<Settings>, Version) -> Result<Result<Reply, String>, Limit>
@@ -56,14 +56,14 @@ pub fn serve_v1<Settings: Send + 'static, Limit: std::fmt::Display>(
             });
             let answer = std::thread::Builder::new()
                 .stack_size(256 << 20)
-                .spawn(move || {
-                    scan(&request, reply_version(request.protocol_version))
-                        .map_err(|limit| limit.to_string())
-                })
+                .spawn(move || scan(&request, reply_version(request.protocol_version)))
                 .map_err(|e| e.to_string())?
                 .join()
                 .map_err(|_| "worker panic")?;
-            write_v1(io::stdout().lock(), answer)
+            write_v1(
+                io::stdout().lock(),
+                answer.map_err(|limit| limit.to_string()),
+            )
         });
     Some(match answer {
         Ok(()) => ExitCode::SUCCESS,

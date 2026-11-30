@@ -48,7 +48,7 @@ pub(crate) fn collect_timed(
         Profile::Python | Profile::Dart => {
             let request = request.to_vec();
             isolated(move || linked_reply(profile, &request, explorer))?
-                .map_err(|why| refused("collector", why))?
+                .map_err(|why| refused("collector", why.reason()))?
         }
     };
     let collected = clock
@@ -125,10 +125,23 @@ pub(crate) fn isolated<T: Send + 'static>(
 /// The typed reply without the store, for the comparison with the bytes of the binary.
 #[cfg(test)]
 pub(crate) fn reply_of(profile: Profile, request: &[u8]) -> Result<Reply, String> {
-    linked_reply(profile, request, false)
+    linked_reply(profile, request, false).map_err(LinkedError::reason)
 }
 
-fn linked_reply(profile: Profile, request: &[u8], explorer: bool) -> Result<Reply, String> {
+enum LinkedError {
+    Refused(String),
+    WorkLimit(String),
+}
+
+impl LinkedError {
+    fn reason(self) -> String {
+        match self {
+            Self::Refused(reason) | Self::WorkLimit(reason) => reason,
+        }
+    }
+}
+
+fn linked_reply(profile: Profile, request: &[u8], explorer: bool) -> Result<Reply, LinkedError> {
     archkeel_snapshot::work::bounded(|| match profile {
         Profile::Rust => worker::read(Worker::Rust, request, None, None).map_err(|e| e.to_string()),
         Profile::TypeScript => {
@@ -152,5 +165,19 @@ fn linked_reply(profile: Profile, request: &[u8], explorer: bool) -> Result<Repl
             )
         }
     })
-    .map_err(|limit| limit.to_string())?
+    .map_err(|limit| LinkedError::WorkLimit(limit.to_string()))?
+    .map_err(LinkedError::Refused)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{linked_reply, LinkedError, Profile};
+
+    #[test]
+    fn a_bad_request_is_a_typed_refusal() {
+        assert!(matches!(
+            linked_reply(Profile::Python, b"invalid", false),
+            Err(LinkedError::Refused(_))
+        ));
+    }
 }
