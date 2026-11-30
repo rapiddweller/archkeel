@@ -335,7 +335,7 @@ def _frame_report(
             )
         if pin is None or snapshot is None:
             raise ValueError("candidate frame missing")
-        report["window_pair_changes"] = asdict(comparison.pair_changes)
+        report["window_pair_changes"] = comparison.window_pair_report()
         return report, blockers(pin, snapshot, comparison, approvals)
     except INVALID_EVIDENCE as error:
         detail = str(error)

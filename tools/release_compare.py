@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from collections import defaultdict
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from enum import StrEnum
 from pathlib import Path
 from typing import TypeAlias
@@ -105,6 +105,16 @@ class Comparison:
     base_contracts: dict[str, str]
     candidate_contracts: dict[str, str]
     pair_changes: PairChanges = PairChanges()
+
+    def window_pair_report(self) -> Object:
+        return {
+            **asdict(self.pair_changes),
+            "new_pairs_without_rule_effect": [
+                asdict(window)
+                for window in self.new_windows
+                if window.state == WindowState.NO_EFFECT
+            ],
+        }
 
     def summary(self) -> str:
         counts = {change: sum(row.change == change for row in self.claims) for change in Change}

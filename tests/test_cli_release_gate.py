@@ -6,7 +6,7 @@
 import hashlib
 import json
 import zipfile
-from dataclasses import replace
+from dataclasses import asdict, replace
 from pathlib import Path
 
 import pytest
@@ -73,9 +73,7 @@ def test_a_proved_no_effect_window_does_not_need_approval(evaluated):
     )
     snapshot = replace(snapshot, windows={(WINDOWS, inert.id): inert})
     assert blockers(pin, snapshot, diff, {}) == ()
-    assert {
-        row.code for row in blockers(pin, snapshot, replace(diff, new_windows=(inert,)), {})
-    } == {"new_window"}
+    assert blockers(pin, snapshot, replace(diff, new_windows=(inert,)), {}) == ()
 
 
 def test_a_deleted_required_rule_blocks_even_when_the_candidate_passes(evaluated):
@@ -171,6 +169,24 @@ def paired_snapshot(
     }
     part = Part("", "archkeel.toml", "contract.json", {}, ("R", WINDOWS))
     return replace(snapshot, frame=frame, parts=(part,), windows=_windows(frame, (part,)))
+
+
+def test_new_pair_without_rule_effect_is_reported_and_blocks_only_when_open(tmp_path, evaluated):
+    pin, snapshot, _ = evaluated
+    before = paired_snapshot(snapshot, caller="pkg.other_caller")
+    closed = paired_snapshot(snapshot, closed=True)
+    opened = paired_snapshot(snapshot)
+    [window] = closed.windows.values()
+    assert window.pair is not None
+    assert opened.windows[window.inventory, window.id].pair == window.pair
+
+    diff = _compare(tmp_path, before, closed)
+    assert blockers(pin, closed, diff, {}) == ()
+    assert diff.window_pair_report()["new_pairs_without_rule_effect"] == [asdict(window)]
+
+    diff = _compare(tmp_path, before, opened)
+    assert diff.window_pair_report()["new_pairs_without_rule_effect"] == []
+    assert {row.code for row in blockers(pin, opened, diff, {})} == {"new_window"}
 
 
 @pytest.mark.parametrize(

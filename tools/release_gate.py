@@ -261,6 +261,8 @@ def blockers(
             continue
         result.append(Blocker(code, change.id, code, change.id, "The trusted base pins this rule."))
     for window in comparison.new_windows:
+        if window.state != WindowState.OPEN:
+            continue
         for rule_id in window.rules:
             result.append(
                 Blocker(
