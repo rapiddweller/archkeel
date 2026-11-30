@@ -550,7 +550,7 @@
             "src/archkeel/cli/assets/studio-api.js": "8baf17f40dfbdbe6d0ccc0769954faff6dfb1f052aafc9f0e469b770126c60b9",
             "src/archkeel/cli/assets/studio-dom.js": "e29d6d20a897c40f2fbfbea0d17de0320aeab6b703eb9e7bf1e568056eca5d33",
             "src/archkeel/cli/assets/studio-state.js": "789aa22491234a7434683db57b8064678b6ed43cd706c59da44d2c87cc77ceb6",
-            "src/archkeel/cli/core_explorer.py": "dde74a6f76bc90a6656b2c65e9f2a332d65660b8281bd158ca1ee1d4d1ff1590",
+            "src/archkeel/cli/core_explorer.py": "42406ae77aa88ef5b7e3d8977ba92645b6c41b58673f0e858077a522d3ceba0c",
             "src/archkeel/cli/core_explorer_http.py": "ecb8a4a513576829291b237436c9ab2cc81f4461f68b70d22faecfa2275fb49d",
             "studio/tsconfig.json": "a3ae488e4c901590586acd63ecaefc481b1177ab82c39d656236ad79ed4d767c"
           },
@@ -1551,7 +1551,7 @@
         "decided_by": "agent",
         "approved_by": "lead",
         "rationale": "The Studio page loads only its own bundled scripts. Standard platform globals are not rebound by project code.",
-        "entry_digest": "78c46d37ba121b9a758033164ded89f070fff0230973d549de40515a43367e7a"
+        "entry_digest": "cffb5abdb52891b5198dcf9695b32b77f2136536320462b109184bbfd726d6bb"
       }
     ]
   },
