@@ -1,7 +1,7 @@
 # Archkeel
 # Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 # SPDX-License-Identifier: MIT
-"""The release uses both workers without test features."""
+"""Check release worker features and the frame of a linked scan."""
 
 from __future__ import annotations
 
@@ -10,8 +10,14 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from smoke_test import assert_clean_frame, clean_typescript_project, cli
 
 NATIVE = Path(__file__).resolve().parents[1] / "native"
+
+
+def test_clean_typescript_scan_has_the_exact_rule_set(release_core: Path, tmp_path: Path) -> None:
+    clean_typescript_project(tmp_path)
+    assert_clean_frame(cli("validate", "--root", str(tmp_path), "--json"), release_core.parent)
 
 
 @pytest.mark.parametrize("collector", ["typescript", "rust"])
