@@ -20,6 +20,8 @@ use archkeel_facts::nullable::Nullable;
 use archkeel_facts::vocab::{ClassKind, MethodKind, Status, SymbolCategory};
 use archkeel_facts::{FactData, Record, SymbolFact};
 
+mod inventory;
+
 /// The visibility of an entity, as the record states it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Visibility {
@@ -92,7 +94,7 @@ pub(crate) struct Symbols {
     /// Each class and whether each of its bases is resolved (the base receipt of `_coverage`).
     pub(crate) bases: HashMap<String, bool>,
     /// The member inventories of each class, by the id of the class (AD-747).
-    pub(crate) inventories: HashMap<String, Vec<crate::symbol_inventory::Inventory>>,
+    inventories: HashMap<String, Vec<crate::symbol_inventory::Inventory>>,
     /// Why 4.0.1 refuses these records, when it does.
     pub(crate) broken: Option<String>,
 }
