@@ -5,7 +5,6 @@
 
 from __future__ import annotations
 
-import tomllib
 from collections import defaultdict
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -13,6 +12,7 @@ from enum import StrEnum
 from pathlib import Path
 from typing import TypeAlias
 
+from archkeel.cli.core_binding import parse_scan_toml
 from tools.release_claims import Claim, ClaimKey, approval_links, claims, expanded_fields
 from tools.release_inputs import (
     Object,
@@ -158,7 +158,7 @@ class Part:
 
 
 def _part(root: Path, name: str, id_: str, rules: tuple[str, ...]) -> Part:
-    scan = obj(tomllib.loads(committed_file(root, name).decode())["scan"])
+    scan = obj(parse_scan_toml(committed_file(root, name))["scan"])
     return Part(id_, name, text(scan["contract"]), scan, rules)
 
 

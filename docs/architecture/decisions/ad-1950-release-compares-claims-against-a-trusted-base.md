@@ -30,7 +30,7 @@ The release owner sets it to the full commit ID. The job refuses a missing base.
 An operator can run the same comparison on another checkout, for example DATAMIMIC CE:
 
 ```sh
-python -m tools.release_system compare "$WHEEL" "$BASE" \
+uv run --locked python -m tools.release_system compare "$WHEEL" "$BASE" \
   --root "$CHECKOUT" --config archkeel.toml --output comparison.json
 ```
 

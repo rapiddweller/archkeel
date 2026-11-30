@@ -88,6 +88,7 @@ jobs:
           RELEASE_TAG: ${{ github.ref_name }}
           RELEASE_COMMIT: ${{ github.sha }}
           TRUSTED_BASE: ${{ vars.ARCHKEEL_5_TRUSTED_BASE }}
+          PYTHONPATH: ${{ github.workspace }}/src
         run: |
           if [[ "${RELEASE_TAG#v}" == "5.0.0" ]]; then
             : "${TRUSTED_BASE:?Set ARCHKEEL_5_TRUSTED_BASE to the approved commit ID}"

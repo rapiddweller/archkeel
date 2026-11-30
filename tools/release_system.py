@@ -19,6 +19,7 @@ from contextlib import ExitStack
 from dataclasses import asdict
 from pathlib import Path
 
+from archkeel.cli.core_binding import parse_scan_toml
 from tools.release_compare import compare_revisions, contract_rules
 from tools.release_inputs import array, git, loads, obj, require, revision, text
 
@@ -77,8 +78,8 @@ def check(result: object, root: Path, document: str, wheel: Path, commit: str) -
             require(
                 (part["id"], part["config"]) == (declared["id"], declared["config"]), "wrong part"
             )
-            config = tomllib.loads((root / text(declared["config"])).read_text())
-            contract = obj(loads(bound(config["scan"]["contract"]).decode()))
+            config = parse_scan_toml((root / text(declared["config"])).read_bytes())
+            contract = obj(loads(bound(text(obj(config["scan"])["contract"])).decode()))
             require(
                 not any(
                     obj(component).get("inside") for component in array(contract["components"])

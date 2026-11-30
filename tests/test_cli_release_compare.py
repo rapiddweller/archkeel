@@ -206,8 +206,14 @@ def test_external_users_are_bound_to_the_rule_and_symbol(repositories):
     assert diff.affected_rules == ("R",)
 
 
-def test_identical_revision_has_an_empty_diff(repositories):
+@pytest.mark.parametrize("bom", [False, True], ids=["plain", "bom"])
+def test_identical_revision_has_an_empty_diff(repositories, bom):
     root, base, pin = repositories
+    if bom:
+        config = root / "archkeel.toml"
+        config.write_text(config.read_text(), encoding="utf-8-sig")
+        pin = commit(root)
+        git(base, "checkout", "--detach", pin)
     diff = release_system.compare_revisions(root, base, pin, "archkeel.toml", scan)
     assert not diff.claims and not diff.new_windows and not diff.rules and not diff.affected_rules
 
