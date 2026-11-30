@@ -90,6 +90,8 @@ A contract can declare the reach of an `eval`, `exec`, `compile`, unpickler, loa
 site; a PASS then holds only under that premise and says so (AD-664). A trojan horse module binding and a
 pickler have no declarable reach, and a TypeScript run-time key whose gap blocks the free standard
 names cannot apply.
+The reach alone does not close a window in `WINDOWS-ACCEPTED`. See
+[doors and windows](../README.md#doors-and-windows) for the current approval path.
 A re-export of a package is read through its uses: a name of a package that another module
 uses as a value escapes the package, unless its origin cannot be a module of the scan (AD-530). A
 read of `__globals__` is no gap when the dict only feeds a lookup of a literal key; library code
@@ -97,7 +99,7 @@ that gives the dict back is not seen (AD-530).
 Python construct rules are decided for each module (AD-1496): a module with no form that can hide a site proves the
 absence, and a module with such a form holds only the rules that judge it. A builtin that a variable names is dynamic code
 and not followed. `string_literal_compare` and `any_annotation` stay UNKNOWN for the run.
-`typing.Any` is proven unchanged when no store writes `Any` or `typing`, a store with a computed key writes nothing, a namespace is only read, and each `eval` or `exec` runs on a dict display (AD-1640). A trojan horse site needs a declared reach that changes nothing before an `Any` counts; the five runner sites of CE (shared or unproved namespace) wait for the user-code premise of #2239.
+`typing.Any` is proven unchanged when no store writes `Any` or `typing`, a store with a computed key writes nothing, a namespace is only read, and each `eval` or `exec` runs on a dict display (AD-1640). A trojan horse site needs a declared reach that changes nothing before an `Any` counts. The user-code premise is available for eligible sites; it does not prove an unclassified namespace safe.
 A construct callable that crosses scanned modules is followed along plain imports and re-exports, also renamed
 and over several hops. It is not followed through a re-assignment in an intermediate module (`from helper import c`;
 `alias = c`; `from middle import alias` in a third module), and not when the origin takes the callable by a star

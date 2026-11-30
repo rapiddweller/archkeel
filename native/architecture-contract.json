@@ -12,7 +12,8 @@
       ],
       "responsibilities": [
         "The typed facts, defined once: closed kinds, newtype ids, reason codes, the protocol 9 wire and the generated schema (AD-345).",
-        "Define the typed observations, evidence references, coverage and blockers once (AD-1720)."
+        "Define the typed observations, evidence references, coverage and blockers once (AD-1720).",
+        "Own the shared kernel vocabulary for typed facts across the native components (AD-1840)."
       ],
       "forbidden_responsibilities": [
         "Reading a snapshot, parsing source and storing facts.",
@@ -20,7 +21,8 @@
       ],
       "provenance": [
         "docs/architecture/decisions/ad-345-collector-facts-have-one-typed-definition-in-archkeel-facts.md",
-        "docs/architecture/decisions/ad-1720-the-self-contract-states-the-evidence-first-target.md"
+        "docs/architecture/decisions/ad-1720-the-self-contract-states-the-evidence-first-target.md",
+        "docs/architecture/decisions/ad-1840-facts-is-the-native-shared-kernel.md"
       ],
       "public": [
         "native.archkeel_facts.data.entry_points:EntryBasis",
@@ -694,13 +696,9 @@
           "component": "facts",
           "rationale": "Read the coverage and the gap facts of the reply through the typed facts (AD-363 amendment).",
           "through": [
-            "native.archkeel_facts.data",
-            "native.archkeel_facts.envelope",
-            "native.archkeel_facts.vocab:RouteWithheld",
-            "native.archkeel_facts.vocab:ResolutionDimension",
-            "native.archkeel_facts:GapFact",
-            "native.archkeel_facts:Record"
-          ]
+            "native.archkeel_facts"
+          ],
+          "decided_by": "architect"
         }
       ],
       "public": [
@@ -828,28 +826,9 @@
           "component": "facts",
           "rationale": "Read the records of the reply through the typed facts, the one read path of the model (AD-363 amendment).",
           "through": [
-            "native.archkeel_facts.data",
-            "native.archkeel_facts.envelope",
-            "native.archkeel_facts.identity",
-            "native.archkeel_facts.ids",
-            "native.archkeel_facts.nested",
-            "native.archkeel_facts.nullable",
-            "native.archkeel_facts.profile_traits",
-            "native.archkeel_facts.standard",
-            "native.archkeel_facts.type_reach",
-            "native.archkeel_facts.type_shape",
-            "native.archkeel_facts.vocab",
-            "native.archkeel_facts:CallFact",
-            "native.archkeel_facts:CommonData",
-            "native.archkeel_facts:ConstructFact",
-            "native.archkeel_facts:FactData",
-            "native.archkeel_facts:GapFact",
-            "native.archkeel_facts:ImportFact",
-            "native.archkeel_facts:Record",
-            "native.archkeel_facts:ReferenceFact",
-            "native.archkeel_facts:Section",
-            "native.archkeel_facts:SymbolFact"
-          ]
+            "native.archkeel_facts"
+          ],
+          "decided_by": "architect"
         },
         {
           "component": "model-terms",
@@ -972,9 +951,9 @@
           "component": "facts",
           "rationale": "Read the records of the reply through the typed facts, the one read path of the model (AD-363 amendment).",
           "through": [
-            "native.archkeel_facts.envelope",
-            "native.archkeel_facts.profile_traits"
-          ]
+            "native.archkeel_facts"
+          ],
+          "decided_by": "architect"
         },
         {
           "component": "model-terms",
@@ -1101,6 +1080,14 @@
             "native.archkeel_model.pair_gaps",
             "native.archkeel_model.subjects"
           ]
+        },
+        {
+          "component": "facts",
+          "rationale": "Uses the shared kernel vocabulary (AD-1840).",
+          "through": [
+            "native.archkeel_facts"
+          ],
+          "decided_by": "architect"
         }
       ],
       "public": [
@@ -1145,7 +1132,7 @@
       "requires": [
         {
           "component": "contract",
-          "rationale": "Read the typed components and rules of the parsed contract (AD-359).",
+          "rationale": "Read the typed components and rules of the parsed contract (AD-359). Read a declared premise name when matching a boundary type (AD-1840).",
           "through": [
             "native.archkeel_contract:BoundaryAllowance",
             "native.archkeel_contract:BoundaryTypes",
@@ -1164,19 +1151,18 @@
             "native.archkeel_contract:SymbolClassKind",
             "native.archkeel_contract:SymbolPlacement",
             "native.archkeel_contract:UnusedPublic",
-            "native.archkeel_contract:declared_premises"
-          ]
+            "native.archkeel_contract:declared_premises",
+            "native.archkeel_contract.premises"
+          ],
+          "decided_by": "agent"
         },
         {
           "component": "facts",
           "rationale": "Read the records of the reply through the typed facts, the one read path of the model (AD-363 amendment).",
           "through": [
-            "native.archkeel_facts.data",
-            "native.archkeel_facts.envelope",
-            "native.archkeel_facts.standard",
-            "native.archkeel_facts.type_shape",
-            "native.archkeel_facts.vocab"
-          ]
+            "native.archkeel_facts"
+          ],
+          "decided_by": "architect"
         },
         {
           "component": "model-terms",
@@ -1290,7 +1276,7 @@
       "requires": [
         {
           "component": "contract",
-          "rationale": "Read the typed components and rules of the parsed contract (AD-359).",
+          "rationale": "Read the typed components and rules of the parsed contract (AD-359). Read the declared premise names for scope and run proofs (AD-1840).",
           "through": [
             "native.archkeel_contract:CallOwner",
             "native.archkeel_contract:CycleLevel",
@@ -1312,19 +1298,18 @@
             "native.archkeel_contract:head_of",
             "native.archkeel_contract.fixed_runtime_load",
             "native.archkeel_contract:kind_of",
-            "native.archkeel_contract:premise_word"
-          ]
+            "native.archkeel_contract:premise_word",
+            "native.archkeel_contract.premises"
+          ],
+          "decided_by": "agent"
         },
         {
           "component": "facts",
           "rationale": "Read the records of the reply through the typed facts, the one read path of the model (AD-363 amendment).",
           "through": [
-            "native.archkeel_facts.data",
-            "native.archkeel_facts.envelope:WrittenActual",
-            "native.archkeel_facts.nested:Parameter",
-            "native.archkeel_facts.profile_traits",
-            "native.archkeel_facts.standard:ProtocolMembers"
-          ]
+            "native.archkeel_facts"
+          ],
+          "decided_by": "architect"
         },
         {
           "component": "model-terms",
@@ -1500,6 +1485,14 @@
           "through": [
             "native.archkeel_model.interface"
           ]
+        },
+        {
+          "component": "facts",
+          "rationale": "Uses the shared kernel vocabulary (AD-1840).",
+          "through": [
+            "native.archkeel_facts"
+          ],
+          "decided_by": "architect"
         }
       ],
       "public": [
@@ -1656,8 +1649,9 @@
           "component": "facts",
           "rationale": "Give a violation the record id of Python with the one stable_id of the typed facts (AD-370).",
           "through": [
-            "native.archkeel_facts.identity"
-          ]
+            "native.archkeel_facts"
+          ],
+          "decided_by": "architect"
         },
         {
           "component": "model-graph",
@@ -1770,19 +1764,21 @@
           "component": "facts",
           "rationale": "Give a violation the record id of Python with the one stable_id of the typed facts (AD-370).",
           "through": [
-            "native.archkeel_facts.identity",
-            "native.archkeel_facts.vocab"
-          ]
+            "native.archkeel_facts"
+          ],
+          "decided_by": "architect"
         },
         {
           "component": "model-graph",
-          "rationale": "Read the modules, packages, imports, cycles and settings of the model graph that the rules decide on (#953, AD-804).",
+          "rationale": "Read the modules, packages, imports, cycles and settings of the model graph that the rules decide on (#953, AD-804). Read the level of an edge when evaluating a cycle rule (AD-1840).",
           "through": [
             "native.archkeel_model.cycles",
             "native.archkeel_model.graph",
             "native.archkeel_model.imports",
-            "native.archkeel_model.settings"
-          ]
+            "native.archkeel_model.settings",
+            "native.archkeel_model.edges"
+          ],
+          "decided_by": "agent"
         },
         {
           "component": "model-run",
@@ -1867,6 +1863,14 @@
           "through": [
             "native.archkeel_eval.violation"
           ]
+        },
+        {
+          "component": "facts",
+          "rationale": "Uses the shared kernel vocabulary (AD-1840).",
+          "through": [
+            "native.archkeel_facts"
+          ],
+          "decided_by": "architect"
         }
       ],
       "public": [
@@ -2081,6 +2085,14 @@
           "through": [
             "native.archkeel_report.head"
           ]
+        },
+        {
+          "component": "facts",
+          "rationale": "Uses the shared kernel vocabulary (AD-1840).",
+          "through": [
+            "native.archkeel_facts"
+          ],
+          "decided_by": "architect"
         }
       ],
       "public": [
@@ -2169,6 +2181,14 @@
             "native.archkeel_report.report",
             "native.archkeel_report.status"
           ]
+        },
+        {
+          "component": "facts",
+          "rationale": "Uses the shared kernel vocabulary (AD-1840).",
+          "through": [
+            "native.archkeel_facts"
+          ],
+          "decided_by": "architect"
         }
       ],
       "public": [
@@ -2215,8 +2235,9 @@
           "component": "facts",
           "rationale": "Read a module identity back to the characters of its path for the page (#1617).",
           "through": [
-            "native.archkeel_facts.identity"
-          ]
+            "native.archkeel_facts"
+          ],
+          "decided_by": "architect"
         }
       ],
       "decided_by": "architect"
@@ -2248,6 +2269,14 @@
           "through": [
             "native.archkeel_report.html"
           ]
+        },
+        {
+          "component": "facts",
+          "rationale": "Uses the shared kernel vocabulary (AD-1840).",
+          "through": [
+            "native.archkeel_facts"
+          ],
+          "decided_by": "architect"
         }
       ],
       "public": [
@@ -2394,20 +2423,22 @@
         },
         {
           "component": "model-graph",
-          "rationale": "Read the applied trojan horse declarations of the run to write the premise of a PASS (AD-664).",
+          "rationale": "Read the applied trojan horse declarations of the run to write the premise of a PASS (AD-664). Read window evidence and approval decisions for the ruling (AD-1840).",
           "through": [
             "native.archkeel_model.door_reach",
-            "native.archkeel_model.graph"
-          ]
+            "native.archkeel_model.graph",
+            "native.archkeel_model.gaps",
+            "native.archkeel_model.window_approval"
+          ],
+          "decided_by": "agent"
         },
         {
           "component": "facts",
           "rationale": "Read the cause of a held import and the compiler evidence of a held Rust pair (AD-1210, AD-1791).",
           "through": [
-            "native.archkeel_facts.data:DispatchCause",
-            "native.archkeel_facts.data:DispatchHold",
-            "native.archkeel_facts.vocab:RouteWithheld"
-          ]
+            "native.archkeel_facts"
+          ],
+          "decided_by": "architect"
         }
       ],
       "public": [
@@ -2557,7 +2588,7 @@
         },
         {
           "component": "contract",
-          "rationale": "Parse the contract bytes that the shell sends (AD-359).",
+          "rationale": "Parse the contract bytes that the shell sends (AD-359). Keep the parsed contract while assembling the contract tree (AD-1840).",
           "through": [
             "native.archkeel_contract.policy",
             "native.archkeel_contract:Contract",
@@ -2566,8 +2597,10 @@
             "native.archkeel_contract:head_of",
             "native.archkeel_contract:kind_of",
             "native.archkeel_contract:parse",
-            "native.archkeel_contract:uml_target_id"
-          ]
+            "native.archkeel_contract:uml_target_id",
+            "native.archkeel_contract.document"
+          ],
+          "decided_by": "agent"
         },
         {
           "component": "model-terms",
@@ -2575,6 +2608,14 @@
           "through": [
             "native.archkeel_model.needs"
           ]
+        },
+        {
+          "component": "facts",
+          "rationale": "Uses the shared kernel vocabulary (AD-1840).",
+          "through": [
+            "native.archkeel_facts"
+          ],
+          "decided_by": "architect"
         }
       ],
       "public": [
@@ -2666,7 +2707,7 @@
         },
         {
           "component": "contract",
-          "rationale": "Parse the contract bytes that the shell sends (AD-359).",
+          "rationale": "Parse the contract bytes that the shell sends (AD-359). Keep the parsed contract for typed engine requests (AD-1840).",
           "through": [
             "native.archkeel_contract.policy",
             "native.archkeel_contract:Contract",
@@ -2674,8 +2715,10 @@
             "native.archkeel_contract:Rule",
             "native.archkeel_contract:RuleKind",
             "native.archkeel_contract:head_of",
-            "native.archkeel_contract:kind_of"
-          ]
+            "native.archkeel_contract:kind_of",
+            "native.archkeel_contract.document"
+          ],
+          "decided_by": "agent"
         },
         {
           "component": "store",
@@ -2689,10 +2732,9 @@
           "component": "facts",
           "rationale": "Link frame locations to validated evidence and the root contract source identity without another verdict (AD-422).",
           "through": [
-            "native.archkeel_facts.envelope",
-            "native.archkeel_facts.identity",
-            "native.archkeel_facts:Section"
-          ]
+            "native.archkeel_facts"
+          ],
+          "decided_by": "architect"
         },
         {
           "component": "model-run",
@@ -2725,11 +2767,13 @@
         },
         {
           "component": "model-graph",
-          "rationale": "Read the modules and the imports of the model graph, with their resolution and evidence, for the topology projection (AD-804).",
+          "rationale": "Read the modules and the imports of the model graph, with their resolution and evidence, for the topology projection (AD-804). Read edges and their levels for topology rows (AD-1840).",
           "through": [
             "native.archkeel_model.graph",
-            "native.archkeel_model.imports"
-          ]
+            "native.archkeel_model.imports",
+            "native.archkeel_model.edges"
+          ],
+          "decided_by": "agent"
         }
       ],
       "public": [
@@ -2816,10 +2860,9 @@
           "component": "facts",
           "rationale": "Link frame locations to validated evidence and the root contract source identity without another verdict (AD-422).",
           "through": [
-            "native.archkeel_facts:FactData",
-            "native.archkeel_facts:GapFact",
-            "native.archkeel_facts:Record"
-          ]
+            "native.archkeel_facts"
+          ],
+          "decided_by": "architect"
         },
         {
           "component": "model-graph",
@@ -2934,8 +2977,9 @@
           "component": "facts",
           "rationale": "Link frame locations to validated evidence and the root contract source identity without another verdict (AD-422).",
           "through": [
-            "native.archkeel_facts.identity"
-          ]
+            "native.archkeel_facts"
+          ],
+          "decided_by": "architect"
         },
         {
           "component": "collect",
@@ -3062,31 +3106,9 @@
           "component": "facts",
           "rationale": "Link frame locations to validated evidence and the root contract source identity without another verdict (AD-422). Name the request in a self-test (AD-600). Show source and compiler evidence in the frame (AD-1017, AD-1791).",
           "through": [
-            "native.archkeel_facts.data.entry_points:EntryPoints",
-            "native.archkeel_facts.data:DispatchHold",
-            "native.archkeel_facts.envelope:Facts",
-            "native.archkeel_facts.envelope:SourceCallCandidate",
-            "native.archkeel_facts.envelope:Target",
-            "native.archkeel_facts.identity",
-            "native.archkeel_facts.ids:EvidenceId",
-            "native.archkeel_facts.ids:FactId",
-            "native.archkeel_facts.ids:ModuleName",
-            "native.archkeel_facts.ids:PackageName",
-            "native.archkeel_facts.nested:MemberInventory",
-            "native.archkeel_facts.nullable:Nullable",
-            "native.archkeel_facts.request",
-            "native.archkeel_facts.vocab:EvidenceClass",
-            "native.archkeel_facts.vocab:InventoryStatus",
-            "native.archkeel_facts.vocab:MemberKind",
-            "native.archkeel_facts.vocab:MethodKind",
-            "native.archkeel_facts.vocab:Status",
-            "native.archkeel_facts:CallFact",
-            "native.archkeel_facts:FactData",
-            "native.archkeel_facts:ImportFact",
-            "native.archkeel_facts:Record",
-            "native.archkeel_facts:Section",
-            "native.archkeel_facts:SymbolFact"
-          ]
+            "native.archkeel_facts"
+          ],
+          "decided_by": "architect"
         },
         {
           "component": "core-contract",
@@ -3175,6 +3197,14 @@
           "through": [
             "native.archkeel_core.contract"
           ]
+        },
+        {
+          "component": "facts",
+          "rationale": "Uses the shared kernel vocabulary (AD-1840).",
+          "through": [
+            "native.archkeel_facts"
+          ],
+          "decided_by": "architect"
         }
       ],
       "public": [
@@ -3251,13 +3281,13 @@
           "component": "facts",
           "rationale": "Link frame locations to validated evidence and the root contract source identity without another verdict (AD-422); read the standard library key that the reply names (AD-688).",
           "through": [
-            "native.archkeel_facts.envelope.validation",
-            "native.archkeel_facts.identity"
-          ]
+            "native.archkeel_facts"
+          ],
+          "decided_by": "architect"
         },
         {
           "component": "collect",
-          "rationale": "Run the linked collector of the scan request in the process of the core and take its typed reply or its refusal (AD-406, AD-420).",
+          "rationale": "Run the linked collector of the scan request in the process of the core and take its typed reply or its refusal (AD-406, AD-420). Read the typed collection refusal to answer the scan request (AD-1840).",
           "through": [
             "native.archkeel_collect:Identity",
             "native.archkeel_collect:Over",
@@ -3269,8 +3299,10 @@
             "native.archkeel_collect:read_system",
             "native.archkeel_collect:scan",
             "native.archkeel_collect:scan_with_clock",
-            "native.archkeel_collect:scan_with_options"
-          ]
+            "native.archkeel_collect:scan_with_options",
+            "native.archkeel_collect.refusal"
+          ],
+          "decided_by": "agent"
         },
         {
           "component": "core-contract",
@@ -3572,9 +3604,9 @@
           "component": "facts",
           "rationale": "Digest the pubspec.yaml with the shared hash.",
           "through": [
-            "native.archkeel_facts.identity",
-            "native.archkeel_facts.vocab"
-          ]
+            "native.archkeel_facts"
+          ],
+          "decided_by": "architect"
         },
         {
           "component": "dart-text",
@@ -3704,17 +3736,9 @@
           "component": "facts",
           "rationale": "Write the typed facts that the reply holds (AD-345).",
           "through": [
-            "native.archkeel_facts.data",
-            "native.archkeel_facts.envelope",
-            "native.archkeel_facts.gap",
-            "native.archkeel_facts.identity",
-            "native.archkeel_facts.ids",
-            "native.archkeel_facts.nullable",
-            "native.archkeel_facts.pyrepr",
-            "native.archkeel_facts.vocab",
-            "native.archkeel_facts:GapFact",
-            "native.archkeel_facts:Record"
-          ]
+            "native.archkeel_facts"
+          ],
+          "decided_by": "architect"
         },
         {
           "component": "dart-discover",
@@ -3830,21 +3854,9 @@
           "component": "facts",
           "rationale": "Write the typed import, gap, file and coverage facts (AD-345).",
           "through": [
-            "native.archkeel_facts.data",
-            "native.archkeel_facts.envelope",
-            "native.archkeel_facts.identity",
-            "native.archkeel_facts.ids",
-            "native.archkeel_facts.request",
-            "native.archkeel_facts.surveys",
-            "native.archkeel_facts.vocab",
-            "native.archkeel_facts:CallFact",
-            "native.archkeel_facts:GapFact",
-            "native.archkeel_facts:ImportFact",
-            "native.archkeel_facts:Record",
-            "native.archkeel_facts:ReferenceFact",
-            "native.archkeel_facts:Section",
-            "native.archkeel_facts:SymbolFact"
-          ]
+            "native.archkeel_facts"
+          ],
+          "decided_by": "architect"
         },
         {
           "component": "snapshot",
@@ -3976,6 +3988,14 @@
           "through": [
             "native.archkeel_dart_collector.import_survey"
           ]
+        },
+        {
+          "component": "facts",
+          "rationale": "Uses the shared kernel vocabulary (AD-1840).",
+          "through": [
+            "native.archkeel_facts"
+          ],
+          "decided_by": "architect"
         }
       ],
       "public": [
@@ -4370,8 +4390,9 @@
           "component": "facts",
           "rationale": "Write and read the typed facts that the reply holds (AD-345).",
           "through": [
-            "native.archkeel_facts.vocab"
-          ]
+            "native.archkeel_facts"
+          ],
+          "decided_by": "architect"
         },
         {
           "component": "ts-input",
@@ -4522,6 +4543,14 @@
             "native.archkeel_typescript_collector.script_types",
             "native.archkeel_typescript_collector.walk"
           ]
+        },
+        {
+          "component": "facts",
+          "rationale": "Uses the shared kernel vocabulary (AD-1840).",
+          "through": [
+            "native.archkeel_facts"
+          ],
+          "decided_by": "architect"
         }
       ],
       "public": [
@@ -4604,6 +4633,14 @@
             "native.archkeel_typescript_collector.script_tree",
             "native.archkeel_typescript_collector.umd"
           ]
+        },
+        {
+          "component": "facts",
+          "rationale": "Uses the shared kernel vocabulary (AD-1840).",
+          "through": [
+            "native.archkeel_facts"
+          ],
+          "decided_by": "architect"
         }
       ],
       "public": [
@@ -4783,26 +4820,9 @@
           "component": "facts",
           "rationale": "Write and read the typed facts that the reply holds (AD-345).",
           "through": [
-            "native.archkeel_facts.data",
-            "native.archkeel_facts.envelope",
-            "native.archkeel_facts.envelope_vocab",
-            "native.archkeel_facts.gap",
-            "native.archkeel_facts.identity",
-            "native.archkeel_facts.ids",
-            "native.archkeel_facts.nested",
-            "native.archkeel_facts.nullable",
-            "native.archkeel_facts.vocab",
-            "native.archkeel_facts:BindingFact",
-            "native.archkeel_facts:CallFact",
-            "native.archkeel_facts:ConstructFact",
-            "native.archkeel_facts:GapFact",
-            "native.archkeel_facts:ImportFact",
-            "native.archkeel_facts:IntoSection",
-            "native.archkeel_facts:Record",
-            "native.archkeel_facts:ReferenceFact",
-            "native.archkeel_facts:Section",
-            "native.archkeel_facts:SymbolFact"
-          ]
+            "native.archkeel_facts"
+          ],
+          "decided_by": "architect"
         },
         {
           "component": "wire",
@@ -4917,13 +4937,9 @@
           "component": "facts",
           "rationale": "Write and read the typed facts that the reply holds (AD-345).",
           "through": [
-            "native.archkeel_facts.data",
-            "native.archkeel_facts.envelope",
-            "native.archkeel_facts.gap",
-            "native.archkeel_facts.identity",
-            "native.archkeel_facts.ids",
-            "native.archkeel_facts:GapFact"
-          ]
+            "native.archkeel_facts"
+          ],
+          "decided_by": "architect"
         },
         {
           "component": "snapshot",
@@ -4945,12 +4961,14 @@
         },
         {
           "component": "ts-sites",
-          "rationale": "Read the kind, expression range and scope of a site to bind its window (AD-1820).",
+          "rationale": "Read the name index, path, kind and scope of a use site (AD-1820, AD-1840).",
           "through": [
             "native.archkeel_typescript_collector.sites",
+            "native.archkeel_typescript_collector.site_names",
             "native.archkeel_typescript_collector.site_paths",
             "native.archkeel_typescript_collector.site_types"
-          ]
+          ],
+          "decided_by": "agent"
         },
         {
           "component": "ts-walk",
@@ -5050,18 +5068,9 @@
           "component": "facts",
           "rationale": "Write and read the typed facts that the reply holds (AD-345).",
           "through": [
-            "native.archkeel_facts.data",
-            "native.archkeel_facts.envelope",
-            "native.archkeel_facts.gap",
-            "native.archkeel_facts.identity",
-            "native.archkeel_facts.ids",
-            "native.archkeel_facts.request",
-            "native.archkeel_facts.vocab",
-            "native.archkeel_facts:GapFact",
-            "native.archkeel_facts:ImportFact",
-            "native.archkeel_facts:Record",
-            "native.archkeel_facts:Section"
-          ]
+            "native.archkeel_facts"
+          ],
+          "decided_by": "architect"
         },
         {
           "component": "snapshot",
@@ -5180,9 +5189,9 @@
           "component": "facts",
           "rationale": "Write and read the typed facts that the reply holds (AD-345).",
           "through": [
-            "native.archkeel_facts.envelope",
-            "native.archkeel_facts.request"
-          ]
+            "native.archkeel_facts"
+          ],
+          "decided_by": "architect"
         },
         {
           "component": "ts-input",
@@ -5583,17 +5592,9 @@
           "component": "facts",
           "rationale": "Write and read the typed facts that the reply holds (AD-345).",
           "through": [
-            "native.archkeel_facts.data",
-            "native.archkeel_facts.envelope",
-            "native.archkeel_facts.gap",
-            "native.archkeel_facts.ids",
-            "native.archkeel_facts.vocab",
-            "native.archkeel_facts:CallFact",
-            "native.archkeel_facts:GapFact",
-            "native.archkeel_facts:ImportFact",
-            "native.archkeel_facts:Record",
-            "native.archkeel_facts:SymbolFact"
-          ]
+            "native.archkeel_facts"
+          ],
+          "decided_by": "architect"
         },
         {
           "component": "rs-text",
@@ -5670,18 +5671,9 @@
           "component": "facts",
           "rationale": "Write and read the typed facts that the reply holds (AD-345).",
           "through": [
-            "native.archkeel_facts.data",
-            "native.archkeel_facts.envelope",
-            "native.archkeel_facts.identity",
-            "native.archkeel_facts.ids",
-            "native.archkeel_facts.nested",
-            "native.archkeel_facts.nullable",
-            "native.archkeel_facts.vocab",
-            "native.archkeel_facts:CallFact",
-            "native.archkeel_facts:ImportFact",
-            "native.archkeel_facts:Record",
-            "native.archkeel_facts:SymbolFact"
-          ]
+            "native.archkeel_facts"
+          ],
+          "decided_by": "architect"
         },
         {
           "component": "snapshot",
@@ -5774,15 +5766,9 @@
           "component": "facts",
           "rationale": "Write and read the typed facts that the reply holds (AD-345).",
           "through": [
-            "native.archkeel_facts.envelope",
-            "native.archkeel_facts.envelope_vocab",
-            "native.archkeel_facts.request",
-            "native.archkeel_facts:CallFact",
-            "native.archkeel_facts:GapFact",
-            "native.archkeel_facts:ImportFact",
-            "native.archkeel_facts:Record",
-            "native.archkeel_facts:SymbolFact"
-          ]
+            "native.archkeel_facts"
+          ],
+          "decided_by": "architect"
         },
         {
           "component": "snapshot",
@@ -5854,11 +5840,9 @@
           "component": "facts",
           "rationale": "Name why compiler facts do not match the scan or cannot exclude a Rust pair (AD-1047, AD-1791).",
           "through": [
-            "native.archkeel_facts.data:DispatchCause",
-            "native.archkeel_facts.data:DispatchHold",
-            "native.archkeel_facts.data:DispatchSite",
-            "native.archkeel_facts.type_reach"
-          ]
+            "native.archkeel_facts"
+          ],
+          "decided_by": "architect"
         }
       ],
       "decided_by": "architect",
@@ -5895,11 +5879,9 @@
           "component": "facts",
           "rationale": "Write and read the typed facts that the reply holds (AD-345).",
           "through": [
-            "native.archkeel_facts.envelope",
-            "native.archkeel_facts.identity",
-            "native.archkeel_facts.request",
-            "native.archkeel_facts.type_reach"
-          ]
+            "native.archkeel_facts"
+          ],
+          "decided_by": "architect"
         },
         {
           "component": "snapshot",
@@ -6070,9 +6052,9 @@
           "component": "facts",
           "rationale": "Build typed source evidence.",
           "through": [
-            "native.archkeel_facts.envelope",
-            "native.archkeel_facts.identity"
-          ]
+            "native.archkeel_facts"
+          ],
+          "decided_by": "architect"
         },
         {
           "component": "py-text",
@@ -6166,9 +6148,9 @@
           "component": "facts",
           "rationale": "Write and read the typed facts that the reply holds (AD-345).",
           "through": [
-            "native.archkeel_facts.pyminor",
-            "native.archkeel_facts.vocab"
-          ]
+            "native.archkeel_facts"
+          ],
+          "decided_by": "architect"
         },
         {
           "component": "py-text",
@@ -6213,10 +6195,9 @@
           "component": "facts",
           "rationale": "Write and read the typed facts that the reply holds (AD-345).",
           "through": [
-            "native.archkeel_facts.identity",
-            "native.archkeel_facts.pyminor",
-            "native.archkeel_facts.pyrepr"
-          ]
+            "native.archkeel_facts"
+          ],
+          "decided_by": "architect"
         },
         {
           "component": "snapshot",
@@ -6269,11 +6250,9 @@
           "component": "facts",
           "rationale": "Write and read the typed facts that the reply holds (AD-345).",
           "through": [
-            "native.archkeel_facts.envelope",
-            "native.archkeel_facts.identity",
-            "native.archkeel_facts.request",
-            "native.archkeel_facts:STANDARD_LIBRARY"
-          ]
+            "native.archkeel_facts"
+          ],
+          "decided_by": "architect"
         },
         {
           "component": "snapshot",
@@ -6329,30 +6308,9 @@
           "component": "facts",
           "rationale": "Write and read the typed facts that the reply holds (AD-345).",
           "through": [
-            "native.archkeel_facts.data",
-            "native.archkeel_facts.envelope",
-            "native.archkeel_facts.gap",
-            "native.archkeel_facts.identity",
-            "native.archkeel_facts.ids",
-            "native.archkeel_facts.measures",
-            "native.archkeel_facts.nested",
-            "native.archkeel_facts.nullable",
-            "native.archkeel_facts.pyminor",
-            "native.archkeel_facts.request",
-            "native.archkeel_facts.sections:SignalFact",
-            "native.archkeel_facts.standard",
-            "native.archkeel_facts.type_shape",
-            "native.archkeel_facts.vocab",
-            "native.archkeel_facts.vocab:SiteNamespace",
-            "native.archkeel_facts:CallFact",
-            "native.archkeel_facts:ConstructFact",
-            "native.archkeel_facts:FactData",
-            "native.archkeel_facts:GapFact",
-            "native.archkeel_facts:ImportFact",
-            "native.archkeel_facts:Record",
-            "native.archkeel_facts:ReferenceFact",
-            "native.archkeel_facts:SymbolFact"
-          ]
+            "native.archkeel_facts"
+          ],
+          "decided_by": "architect"
         },
         {
           "component": "snapshot",
@@ -6443,21 +6401,9 @@
           "component": "facts",
           "rationale": "Write and read the typed facts that the reply holds (AD-345).",
           "through": [
-            "native.archkeel_facts.envelope",
-            "native.archkeel_facts.envelope_vocab",
-            "native.archkeel_facts.request",
-            "native.archkeel_facts.sections:SignalFact",
-            "native.archkeel_facts.surveys",
-            "native.archkeel_facts:CallFact",
-            "native.archkeel_facts:ConstructFact",
-            "native.archkeel_facts:GapFact",
-            "native.archkeel_facts:ImportFact",
-            "native.archkeel_facts:Record",
-            "native.archkeel_facts:ReferenceFact",
-            "native.archkeel_facts:STANDARD_LIBRARY",
-            "native.archkeel_facts:Section",
-            "native.archkeel_facts:SymbolFact"
-          ]
+            "native.archkeel_facts"
+          ],
+          "decided_by": "architect"
         },
         {
           "component": "snapshot",
@@ -6521,8 +6467,9 @@
           "component": "facts",
           "rationale": "Read the decoded CPython minor.",
           "through": [
-            "native.archkeel_facts.pyminor"
-          ]
+            "native.archkeel_facts"
+          ],
+          "decided_by": "architect"
         }
       ],
       "public": [
@@ -6563,9 +6510,9 @@
           "component": "facts",
           "rationale": "Read the characters that repr escapes in Unicode 14 (pyrepr).",
           "through": [
-            "native.archkeel_facts.pyminor",
-            "native.archkeel_facts.pyrepr"
-          ]
+            "native.archkeel_facts"
+          ],
+          "decided_by": "architect"
         },
         {
           "component": "py-tree",
@@ -6612,11 +6559,9 @@
           "component": "facts",
           "rationale": "Write and read the typed facts that the reply holds (AD-345).",
           "through": [
-            "native.archkeel_facts.envelope",
-            "native.archkeel_facts.identity",
-            "native.archkeel_facts.ids",
-            "native.archkeel_facts.pyminor"
-          ]
+            "native.archkeel_facts"
+          ],
+          "decided_by": "architect"
         },
         {
           "component": "py-tree",
@@ -6714,10 +6659,9 @@
           "component": "facts",
           "rationale": "Write and read the typed facts that the reply holds (AD-345).",
           "through": [
-            "native.archkeel_facts.envelope",
-            "native.archkeel_facts.pyminor",
-            "native.archkeel_facts.request"
-          ]
+            "native.archkeel_facts"
+          ],
+          "decided_by": "architect"
         },
         {
           "component": "py-scope",
@@ -6907,8 +6851,9 @@
           "component": "facts",
           "rationale": "Build the stable id of a definition.",
           "through": [
-            "native.archkeel_facts.identity"
-          ]
+            "native.archkeel_facts"
+          ],
+          "decided_by": "architect"
         }
       ],
       "public": [

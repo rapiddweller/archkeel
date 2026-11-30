@@ -37,6 +37,10 @@ Each `requires` names its ports in `through`: the modules of the target that the
 `NATIVE-REQUIRES-COMPLETE` fails for an import through a module that is no port. A port is a module prefix,
 so a port on the root of a crate without parts permits the whole crate.
 
+FACTS is the shared kernel for the typed vocabulary
+([AD-1840](decisions/ad-1840-facts-is-the-native-shared-kernel.md)). Each FACTS requirement uses the
+crate root port. The `public` list still controls which names callers can use.
+
 Each component lists in `public` the names that other components use, as `module:Name`, and rule
 `NATIVE-INTERFACE-BOUNDARY` fails for a use of any other name
 ([AD-604](decisions/ad-604-the-rust-collector-states-the-item-and-route-of-each-import.md)). A use

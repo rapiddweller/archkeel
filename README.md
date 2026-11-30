@@ -40,6 +40,35 @@ Read an import or call arrow from source to target. **A imports B** identifies a
 dependency. **A calls B** identifies a call whose target the collector can prove.
 **A may call B** links a Python call site to a candidate declaration you can inspect.
 
+ArchKeel checks an architecture contract deterministically, without an LLM in the verdict.
+The contract puts checks where the team made decisions. It helps people and agents keep the structure legible.
+A false PASS is the worst error: it gives confidence without evidence.
+
+### Doors and windows
+
+A **door** is written structure, such as an import, a published name, a type or a construct.
+A rule decides its doors as PASS or FAIL when it has the required inputs.
+A proven fixed-name runtime import such as `importlib.import_module("app.store")` is a door.
+The built-in rule `FIXED-RUNTIME-LOAD` always fails it: write a plain import instead.
+
+A **window** is runtime behavior that the scan cannot bound. For example, `eval(text)` is a
+trojan horse: the text can run code that the scan cannot see. Computed imports, reflection
+writes, plugins and unseen dispatch can also be windows. Each open window is UNKNOWN.
+The built-in rule `WINDOWS-ACCEPTED` lists its site, cause and first action.
+A missing input, such as an unreadable file, is neither a door nor a window. It can keep a rule UNKNOWN.
+
+Close a window in one of two ways:
+
+1. Add an approved contract entry. The result says `PASS under assumption` and names the premise.
+   The entry binds the site and approved content. It survives line shifts but becomes stale when the site changes.
+2. Change the code to turn the window into a door.
+
+Today, approved entries close only eligible Python `eval` and `exec` sites.
+The entry needs `authored_by`, `decided_by`, `approved_by`, a rationale and a premise ID.
+See [AD-1810](docs/architecture/decisions/ad-1810-independent-approval-closes-one-runtime-window.md)
+for the full fields and limits. Approval patterns for other window kinds are in work.
+Never hide a window to obtain PASS.
+
 ## Quick start
 
 From a checkout of this Studio development line, use Python 3.11+, uv and the Rust toolchain:
