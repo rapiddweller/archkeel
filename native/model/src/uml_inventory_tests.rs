@@ -10,7 +10,6 @@ use archkeel_facts::ids::FactId;
 use archkeel_facts::nested::MemberInventory;
 use archkeel_facts::vocab::{InventoryStatus, MemberKind};
 
-use super::proven;
 use crate::symbol_inventory::Inventory;
 use crate::symbols::{Entity, Symbols};
 
@@ -55,27 +54,32 @@ const MEMBERS: [EntityKind; 2] = [EntityKind::Attribute, EntityKind::Method];
 
 #[test]
 fn complete_inventories_of_each_listed_kind_prove_the_scope() {
-    assert_eq!(proven(&table(both(true, true)), "client", &MEMBERS), Ok(()));
+    assert_eq!(
+        table(both(true, true)).check_member_inventory("client", &MEMBERS),
+        Ok(())
+    );
     let methods = [EntityKind::Method];
     assert_eq!(
-        proven(&table(both(false, true)), "client", &methods),
+        table(both(false, true)).check_member_inventory("client", &methods),
         Ok(())
     );
 }
 
 #[test]
 fn a_partial_inventory_of_a_listed_kind_names_the_reason_of_the_collector() {
-    let found = proven(&table(both(true, false)), "client", &MEMBERS);
-    let cause = "closed scope completeness: the member inventory is partial: a member can be added elsewhere";
+    let found = table(both(true, false)).check_member_inventory("client", &MEMBERS);
+    let cause = "the member inventory is partial: a member can be added elsewhere";
     assert_eq!(found, Err(cause.to_owned()));
     let literals = [EntityKind::EnumLiteral];
-    assert!(proven(&table(both(false, true)), "client", &literals).is_err());
+    assert!(table(both(false, true))
+        .check_member_inventory("client", &literals)
+        .is_err());
 }
 
 #[test]
 fn a_kind_without_a_member_inventory_is_not_proven() {
-    let found = proven(&table(both(true, true)), "client", &[EntityKind::Function]);
-    let cause = "closed scope completeness: no member inventory holds a function";
+    let found = table(both(true, true)).check_member_inventory("client", &[EntityKind::Function]);
+    let cause = "no member inventory holds a function";
     assert_eq!(found, Err(cause.to_owned()));
 }
 
@@ -83,14 +87,18 @@ fn a_kind_without_a_member_inventory_is_not_proven() {
 fn an_owner_without_inventories_or_with_a_missing_kind_is_not_proven() {
     let mut none = table(Vec::new());
     none.inventories.clear();
-    assert!(proven(&none, "client", &MEMBERS).is_err());
+    assert!(none.check_member_inventory("client", &MEMBERS).is_err());
     let attributes = vec![inventory(MemberKind::Attribute, true, &["token"])];
-    assert!(proven(&table(attributes), "client", &MEMBERS).is_err());
+    assert!(table(attributes)
+        .check_member_inventory("client", &MEMBERS)
+        .is_err());
     let twice = vec![
         inventory(MemberKind::Method, true, &["run"]),
         inventory(MemberKind::Method, true, &["run"]),
     ];
-    assert!(proven(&table(twice), "client", &[EntityKind::Method]).is_err());
+    assert!(table(twice)
+        .check_member_inventory("client", &[EntityKind::Method])
+        .is_err());
 }
 
 #[test]
@@ -100,10 +108,9 @@ fn a_member_that_the_table_does_not_hold_in_the_owner_is_not_proven() {
             inventory(MemberKind::Attribute, true, &["token"]),
             inventory(MemberKind::Method, true, &members),
         ];
-        let cause =
-            "closed scope completeness: a member of the inventory is no entity of the owner";
+        let cause = "a member of the inventory is no entity of the owner";
         assert_eq!(
-            proven(&table(inventories), "client", &MEMBERS),
+            table(inventories).check_member_inventory("client", &MEMBERS),
             Err(cause.to_owned())
         );
     }

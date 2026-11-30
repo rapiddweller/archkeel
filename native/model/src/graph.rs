@@ -10,12 +10,11 @@
 //! The macro bodies are typed rows of the split (`MacroBody`): the fan counts of the modules
 //! read them while the graph is derived, and nothing reads them after.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 use archkeel_facts::envelope::{Facts, Target};
-use archkeel_facts::ids::{EvidenceId, FactId, ModuleName};
 use archkeel_facts::profile_traits::AnalysisCapabilities;
-use archkeel_facts::{CallFact, FactData, Section, SymbolFact};
+use archkeel_facts::{FactData, Section};
 use archkeel_store::Ingested;
 
 use crate::constructs::Constructs;
@@ -32,6 +31,11 @@ use crate::observed::{self, Observed};
 use crate::reason::Reason;
 use crate::settings::{Producer, Settings};
 use crate::topology::{self, Measure};
+
+mod call_inventory;
+
+pub(crate) use call_inventory::CallInventory;
+pub use call_inventory::ExactCall;
 
 /// The reply part of the model of one run.
 #[derive(Debug)]
@@ -104,7 +108,7 @@ impl Graph {
             graph.placement = Some(crate::placement_facts::classes(facts));
         }
         if live && needs.call_owner() {
-            graph.exact_calls = direct_calls(facts, reply.call_owners());
+            graph.exact_calls = call_inventory::direct_calls(facts, reply.call_owners());
         }
         Ok(graph)
     }
@@ -353,131 +357,6 @@ impl Graph {
 }
 
 /// The names of the builtin import targets (`BuiltinTarget.name`).
-/// The call site, module, lexical scope, target and evidence.
-pub type ExactCall = (FactId, String, String, String, Vec<EvidenceId>);
-
-#[derive(Debug)]
-pub(crate) struct CallInventory {
-    pub(crate) calls: Vec<ExactCall>,
-    pub(crate) targets: HashSet<String>,
-    pub(crate) complete: HashSet<String>,
-    pub(crate) bodies: HashMap<String, u64>,
-    pub(crate) constructors: HashSet<FactId>,
-    pub(crate) actuals: HashMap<FactId, Vec<archkeel_facts::envelope::WrittenActual>>,
-    pub(crate) formals: HashMap<String, Vec<archkeel_facts::nested::Parameter>>,
-}
-
-fn direct_calls(
-    facts: &Facts,
-    constructed: Option<&archkeel_store::CallOwners>,
-) -> Option<CallInventory> {
-    let live = facts.direct_calls.as_ref()?;
-    let sites: HashSet<&FactId> = live.iter().map(|(site, _, _, _)| site).collect();
-    let mut calls = Vec::new();
-    let mut counts: HashMap<&str, u64> = HashMap::new();
-    let rows = facts.sections.iter().filter_map(|section| match section {
-        Section::Calls(rows) => Some(rows),
-        _ => None,
-    });
-    for row in rows.flatten().filter(|row| sites.contains(&row.id)) {
-        let CallFact::Calls(call) = &row.data else {
-            continue;
-        };
-        let [target] = Vec::as_slice(&call.targets) else {
-            continue;
-        };
-        *counts.entry(call.source_module.as_str()).or_default() += 1;
-        calls.push((
-            row.id.clone(),
-            ModuleName::as_str(&call.source_module).to_owned(),
-            call.source_scope.clone(),
-            target.clone(),
-            row.evidence_ids.clone(),
-        ));
-    }
-    let mut targets = direct_targets(facts);
-    let mut constructors = HashSet::new();
-    if let Some(owners) = constructed {
-        targets.extend(owners.targets().iter().cloned());
-        let witnessed: &[archkeel_store::OwnedCall] = owners.calls();
-        for call in witnessed {
-            *counts.entry(&call.module).or_default() += 2;
-            constructors.insert(call.site.clone());
-            calls.push((
-                call.site.clone(),
-                call.module.clone(),
-                call.scope.clone(),
-                call.target.clone(),
-                call.evidence.clone(),
-            ));
-        }
-    }
-    let complete = facts.coverage.measures.iter().flatten().filter_map(|row| {
-        let count = counts.get(row.module.as_str()).copied().unwrap_or(0);
-        (count == row.calls_total).then(|| ModuleName::as_str(&row.module).to_owned())
-    });
-    let bodies = facts
-        .function_call_counts
-        .iter()
-        .flatten()
-        .cloned()
-        .collect();
-    Some(CallInventory {
-        calls,
-        targets,
-        constructors,
-        complete: complete.collect(),
-        bodies,
-        actuals: live
-            .iter()
-            .filter_map(|(site, _, _, arguments)| Some((site.clone(), arguments.as_ref()?.clone())))
-            .collect(),
-        formals: direct_formals(facts),
-    })
-}
-
-fn direct_formals(facts: &Facts) -> HashMap<String, Vec<archkeel_facts::nested::Parameter>> {
-    facts
-        .sections
-        .iter()
-        .filter_map(|section| match section {
-            Section::Symbols(rows) => Some(rows),
-            _ => None,
-        })
-        .flatten()
-        .filter_map(|row| match &row.data {
-            SymbolFact::Function(function)
-                if function.source_binding_unique == Some(true)
-                    && Vec::is_empty(&function.decorators)
-                    && function.lexical_parent_id.is_none()
-                    && function.signature_complete == Some(true) =>
-            {
-                Some((function.qualified_name.clone(), function.parameters.clone()))
-            }
-            _ => None,
-        })
-        .collect()
-}
-
-fn direct_targets(facts: &Facts) -> HashSet<String> {
-    let rows = facts.sections.iter().filter_map(|section| match section {
-        Section::Symbols(rows) => Some(rows),
-        _ => None,
-    });
-    rows.flatten()
-        .filter_map(|row| match &row.data {
-            SymbolFact::Function(function)
-                if function.source_binding_unique == Some(true)
-                    && Vec::is_empty(&function.decorators)
-                    && function.lexical_parent_id.is_none() =>
-            {
-                Some(function.qualified_name.clone())
-            }
-            _ => None,
-        })
-        .collect()
-}
-
 fn builtins(facts: &Facts) -> Vec<String> {
     facts
         .imports
