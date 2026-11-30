@@ -10,7 +10,7 @@ from enum import StrEnum
 from hashlib import sha256
 from pathlib import Path
 
-from tools.release_compare import WINDOW_INVENTORY_KIND, Comparison, Snapshot, Status, WindowState
+from tools.release_compare import WINDOW_INVENTORY_KIND, Comparison, Snapshot, Status
 from tools.release_inputs import (
     Object,
     array,
@@ -21,6 +21,7 @@ from tools.release_inputs import (
     require,
     text,
 )
+from tools.release_windows import WindowState
 
 
 class Code(StrEnum):

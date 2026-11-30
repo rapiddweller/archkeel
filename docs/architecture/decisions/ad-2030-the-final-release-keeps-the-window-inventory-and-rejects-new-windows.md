@@ -18,13 +18,22 @@ Reject a count budget because it lets a removed window hide a new one.
   Each premise still needs approval from a code owner who did not write the claim.
 - Read `WINDOWS-ACCEPTED` as the window inventory. Require a complete inventory for each part.
   Check the number of rows against the core's coverage record. A missing or incomplete inventory blocks.
-- Compare each window ID with the trusted base. A new ID blocks unless the existing move proof
-  identifies the same window. A removed window does not pay for a new one.
+- Compare the ordered caller and target module pair with the trusted base. A script writer
+  outside the scan uses its cited file as its module identity.
+- A new pair blocks. A change to an open pair stays visible with the old and new window IDs.
+  A closed pair that becomes open blocks. A closed pair with the same state can keep its new ID.
+- If the frame does not bind both endpoints, use the stable ID and the existing move proof.
+  Missing pair evidence must not make a changed identity pass.
+- Keep split pairs new unless a one-to-one proof binds the old and new code and compiler evidence.
+  One old pair cannot pay for two new pairs.
 - Keep the core verdict. An inventory with old open windows can remain UNKNOWN.
   Report the open count and each open window with its diagnosis and first action.
 
 The gate uses the same wheel, contract and approval checks as AD-1980. It does not advance a base,
 approve a claim, change a verdict or require the open count to reach zero.
+
+The ratchet detects a new runtime route. A different diagnosis or citation on an open pair does
+not make a new route. A change to an approval still needs the required independent review.
 
 `tests/test_cli_release_gate.py` checks the gate and its report. The release comparison tests
 check the evidence required for a move.

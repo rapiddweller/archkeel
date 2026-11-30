@@ -29,7 +29,18 @@ from tools.release_inputs import (
     revision,
     text,
 )
-from tools.release_window_moves import MoveEvidence, WindowKey, proven_moves
+from tools.release_window_moves import WindowKey, proven_moves
+from tools.release_windows import (
+    TYPESCRIPT,
+    Diagnosis,
+    PairChanges,
+    PairEvidence,
+    Window,
+    WindowChange,
+    WindowState,
+    compare_pairs,
+    new_identity,
+)
 
 Capture: TypeAlias = Callable[[Path, str], object]
 WINDOW_INVENTORY_KIND = "windows_accepted"
@@ -50,13 +61,6 @@ class Status(StrEnum):
     FAIL = "FAIL"
     UNKNOWN = "UNKNOWN"
     DECLARATION = "DECLARATION"
-
-
-class Diagnosis(StrEnum):
-    MISSING_CALL_EVIDENCE = "missing_call_evidence"
-    RUNTIME_SELECTION = "runtime_selection"
-    BUILD_EFFECT = "build_effect"
-    UNCHECKED_FIRST_HOP = "unchecked_first_hop"
 
 
 @dataclass(frozen=True)
@@ -84,33 +88,6 @@ class RuleChange:
     after: Rule | None
 
 
-class WindowState(StrEnum):
-    OPEN = "open"
-    APPROVED = "approved"
-    NO_EFFECT = "no_effect"
-
-
-@dataclass(frozen=True)
-class Window:
-    inventory: str
-    id: str
-    state: WindowState
-    cause: str
-    diagnosis: Diagnosis | None
-    file: str | None
-    line: int | None
-    rules: tuple[str, ...]
-    action: str
-    content_digest: str
-
-
-@dataclass(frozen=True)
-class WindowChange:
-    before: Window
-    after: Window
-    evidence: MoveEvidence | None = None
-
-
 @dataclass(frozen=True)
 class Comparison:
     base: str
@@ -127,6 +104,7 @@ class Comparison:
     engine: str
     base_contracts: dict[str, str]
     candidate_contracts: dict[str, str]
+    pair_changes: PairChanges = PairChanges()
 
     def summary(self) -> str:
         counts = {change: sum(row.change == change for row in self.claims) for change in Change}
@@ -137,8 +115,10 @@ class Comparison:
             f"changed {counts[Change.CHANGED]} ({expansions} with expanded fields); "
             f"windows +{len(self.new_windows)} "
             f"-{len(self.removed_windows)} moved {len(self.moved_windows)} "
-            f"changed {len(self.changed_windows)}; rules changed {len(self.rules)}, "
-            f"affected {len(self.affected_rules)}"
+            f"changed {len(self.changed_windows)}; "
+            f"window IDs changed on open pairs {len(self.pair_changes.changed_on_open_pair)}, "
+            f"on closed pairs {len(self.pair_changes.changed_on_closed_pair)}; "
+            f"rules changed {len(self.rules)}, affected {len(self.affected_rules)}"
         )
 
 
@@ -201,6 +181,7 @@ def _windows(frame: Object, parts: tuple[Part, ...]) -> dict[WindowKey, Window]:
         links[text(held["id"])].update(map(text, array(held["rules"])))
     locations = obj(frame.get("locations", {}))
     approvals = approval_links(frame)
+    pairs = PairEvidence(frame)
     found = {}
     for part in parts:
         inventory = part.inventory
@@ -245,6 +226,7 @@ def _windows(frame: Object, parts: tuple[Part, ...]) -> dict[WindowKey, Window]:
                 tuple(sorted(rules)),
                 text(row["action"]),
                 digest({key: value for key, value in row.items() if key != "evidence"}),
+                pairs.pair(row, id_, part.scan.get("language") == TYPESCRIPT),
             )
     return found
 
@@ -416,7 +398,11 @@ def _compare(root: Path, base: Snapshot, candidate: Snapshot) -> Comparison:
         "contract identity differs",
     )
     claims = _claim_changes(base, candidate)
-    new = {key: candidate.windows[key] for key in candidate.windows.keys() - base.windows.keys()}
+    new = {
+        key: window
+        for key, window in candidate.windows.items()
+        if new_identity(window, base.windows.get(key))
+    }
     removed = {key: base.windows[key] for key in base.windows.keys() - candidate.windows.keys()}
     changes = tuple(
         WindowChange(base.windows[key], candidate.windows[key])
@@ -434,9 +420,10 @@ def _compare(root: Path, base: Snapshot, candidate: Snapshot) -> Comparison:
             removed,
             new,
         )
-        if (removed[old].state, removed[old].rules, removed[old].diagnosis)
-        == (new[fresh].state, new[fresh].rules, new[fresh].diagnosis)
+        if (removed[old].state, removed[old].rules, removed[old].diagnosis, removed[old].pair)
+        == (new[fresh].state, new[fresh].rules, new[fresh].diagnosis, new[fresh].pair)
     )
+    pair_changes = compare_pairs(base.windows, new)
     rules = tuple(
         RuleChange(id_, base.rules.get(id_), candidate.rules.get(id_))
         for id_ in sorted(base.rules.keys() | candidate.rules.keys())
@@ -451,6 +438,8 @@ def _compare(root: Path, base: Snapshot, candidate: Snapshot) -> Comparison:
         affected.update(window.rules)
     for pair in (*changes, *moves):
         affected.update(pair.before.rules + pair.after.rules)
+    for pair_change in (*pair_changes.changed_on_open_pair, *pair_changes.changed_on_closed_pair):
+        affected.update(candidate.windows[pair_change.inventory, pair_change.new_id].rules)
     return Comparison(
         base.revision,
         candidate.revision,
@@ -466,6 +455,7 @@ def _compare(root: Path, base: Snapshot, candidate: Snapshot) -> Comparison:
         candidate.engine,
         base.contracts,
         candidate.contracts,
+        pair_changes,
     )
 
 

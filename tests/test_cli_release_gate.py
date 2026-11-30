@@ -18,6 +18,7 @@ from tools.release_compare import (
     ClaimChange,
     Comparison,
     Diagnosis,
+    Part,
     Rule,
     RuleChange,
     Snapshot,
@@ -25,6 +26,8 @@ from tools.release_compare import (
     Window,
     WindowChange,
     WindowState,
+    _compare,
+    _windows,
 )
 from tools.release_gate import Approval, FramePin, FrameTarget, blockers, requirements
 from tools.release_system import MEMBER, run_gate, verify_wheel
@@ -139,6 +142,121 @@ def test_a_proved_window_move_passes(evaluated, open_window):
         frame={**snapshot.frame, "status": "UNKNOWN"},
     )
     assert blockers(pin, snapshot, diff, {}) == ()
+
+
+def paired_snapshot(
+    snapshot, *, caller="pkg.caller", target="pkg.target", citation="old", closed=False
+):
+    cause = "The receiver is not bounded."
+    payload = "\x1f".join((cause, citation, caller))
+    id_ = "UNKNOWN-" + hashlib.sha256(payload.encode()).hexdigest()[:16]
+    window = {"id": id_, "cause": cause, "evidence": [citation], "action": "Check the receiver."}
+    if closed:
+        window["no_effect"] = {"R": "No effect"}
+    else:
+        window["diagnosis"] = "runtime_selection"
+    frame = {
+        **snapshot.frame,
+        "windows": {WINDOWS: [window]},
+        "collection_gaps": [
+            {
+                "kind": "collection_gap",
+                "subjects": [caller],
+                "reason": cause,
+                "evidence": [citation],
+                "rust_dispatch": {"source": caller, "target": target},
+            }
+        ],
+        "contract_digest": "test",
+    }
+    part = Part("", "archkeel.toml", "contract.json", {}, ("R", WINDOWS))
+    return replace(snapshot, frame=frame, parts=(part,), windows=_windows(frame, (part,)))
+
+
+@pytest.mark.parametrize(
+    ("base_closed", "candidate_closed", "new_caller", "blocked"),
+    [
+        (False, False, False, False),
+        (True, True, False, False),
+        (True, False, False, True),
+        (False, False, True, True),
+    ],
+)
+def test_window_pair_ratchet(
+    tmp_path, evaluated, base_closed, candidate_closed, new_caller, blocked
+):
+    pin, snapshot, _ = evaluated
+    before = paired_snapshot(snapshot, closed=base_closed)
+    after = paired_snapshot(
+        snapshot,
+        caller="pkg.another_caller" if new_caller else "pkg.caller",
+        citation="new",
+        closed=candidate_closed,
+    )
+    diff = _compare(tmp_path, before, after)
+    assert bool(blockers(pin, after, diff, {})) is blocked
+    open_changes = diff.pair_changes.changed_on_open_pair
+    closed_changes = diff.pair_changes.changed_on_closed_pair
+    if blocked:
+        assert not open_changes and not closed_changes and len(diff.new_windows) == 1
+    else:
+        [old] = before.windows.values()
+        [fresh] = after.windows.values()
+        [changed] = closed_changes if base_closed else open_changes
+        assert changed.old_ids == (old.id,) and changed.new_id == fresh.id
+        assert not diff.new_windows
+
+
+@pytest.mark.parametrize("change_pair", [False, True])
+def test_unchanged_id_cannot_hide_a_reopened_or_different_pair(tmp_path, evaluated, change_pair):
+    pin, snapshot, _ = evaluated
+    before = paired_snapshot(snapshot, closed=not change_pair)
+    after = paired_snapshot(snapshot, target="pkg.another_target" if change_pair else "pkg.target")
+    assert before.windows.keys() == after.windows.keys()
+    diff = _compare(tmp_path, before, after)
+    assert {row.code for row in blockers(pin, after, diff, {})} == {"new_window"}
+
+
+def test_an_ambiguous_gap_cannot_reuse_a_base_pair(tmp_path, evaluated):
+    pin, snapshot, _ = evaluated
+    before = paired_snapshot(snapshot)
+    after = paired_snapshot(snapshot, citation="new")
+    [original] = after.frame["collection_gaps"]
+    after.frame["collection_gaps"].append(
+        {**original, "rust_dispatch": {"source": "pkg.caller", "target": "pkg.another_target"}}
+    )
+    after = replace(after, windows=_windows(after.frame, after.parts))
+    diff = _compare(tmp_path, before, after)
+    assert {row.code for row in blockers(pin, after, diff, {})} == {"new_window"}
+
+
+@pytest.mark.parametrize("changed_writer", [False, True])
+def test_script_pair_uses_the_cited_writer_file(tmp_path, evaluated, changed_writer):
+    pin, snapshot, _ = evaluated
+
+    def script(use, writer_path):
+        frame = paired_snapshot(snapshot, citation=use).frame
+        [window] = frame["windows"][WINDOWS]
+        [gap] = frame["collection_gaps"]
+        window.update(evidence=[use, "WRITE"], file=writer_path, line=4)
+        gap.update(kind="source_resolution_gap", evidence=[use, "WRITE"])
+        gap.pop("rust_dispatch")
+        frame["locations"] = {
+            use: {"path": "src/read.ts"},
+            "WRITE": {"path": writer_path, "line": 4},
+        }
+        frame["topology"] = {
+            "modules": [{"name": "pkg.caller", "path": "src/read.ts", "language": "typescript"}]
+        }
+        part = Part(
+            "", "archkeel.toml", "contract.json", {"language": "typescript"}, ("R", WINDOWS)
+        )
+        return replace(snapshot, frame=frame, parts=(part,), windows=_windows(frame, (part,)))
+
+    base = script("OLD", "writer.js")
+    head = script("NEW", "new_writer.js" if changed_writer else "writer.js")
+    diff = _compare(tmp_path, base, head)
+    assert bool(blockers(pin, head, diff, {})) is changed_writer
 
 
 def test_a_door_with_a_linked_old_window_still_blocks(evaluated, open_window):
