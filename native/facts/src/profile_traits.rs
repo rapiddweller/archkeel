@@ -66,6 +66,8 @@ pub struct AnalysisCapabilities {
     pub construct_facts: bool,
     /// Whether a use through a module binding gets a separate row.
     pub namespace_uses: bool,
+    /// Whether a call-form import record names the module namespace.
+    pub import_call_names_namespace: bool,
     /// Whether an item route must state its end explicitly.
     pub explicit_item_route_end: bool,
     /// The policy for an allowed pair gap.
@@ -103,6 +105,7 @@ impl Profile {
             live_call_facts: matches!(self, Self::Python),
             construct_facts: matches!(self, Self::Python | Self::TypeScript),
             namespace_uses: self.namespace_uses_recorded(),
+            import_call_names_namespace: matches!(self, Self::TypeScript),
             explicit_item_route_end: self == Self::Rust,
             pair_gap_drop: self.pair_gap_drop(),
             target_marks: self.target_marks(),

@@ -109,11 +109,20 @@ def test_an_isolate_import_without_a_uri_loader_does_not_hold_import_rules(
     assert rows(result) == decided(), result["frame"]["explained"]
 
 
-def test_a_forbidden_dart_import_fails_with_its_file(release_core: Path, tmp_path: Path) -> None:
-    files = {**BASE, "lib/domain/model.dart": "import '../data/repo.dart';\nclass Model {}\n"}
+@pytest.mark.parametrize("deferred", [False, True])
+def test_a_forbidden_dart_import_fails_with_its_file(
+    release_core: Path, tmp_path: Path, deferred: bool
+) -> None:
+    directive = "import '../data/repo.dart'"
+    source = f"{directive};\nclass Model {{}}\n"
+    if deferred:
+        source = f"{directive} deferred as repo;\nFuture<void> load() => repo.loadLibrary();\n"
+    files = {**BASE, "lib/domain/model.dart": source}
     result = verdict(release_core, project(tmp_path, files))
     assert rows(result)["FORBID"] == "FAIL"
     assert rows(result)["CYCLES"] == "FAIL"
+    assert rows(result)["REQUIRES"] == "FAIL"
+    assert rows(result)["FIXED-RUNTIME-LOAD"] == "PASS"
     assert "lib/domain/model.dart" in json.dumps(result["frame"]["violations"]) + json.dumps(
         result["frame"]["locations"]
     )

@@ -116,9 +116,14 @@ class, but do not provide the Python class-absence receipt.
 The five kinds marked **not ported** below describe their intended checks and the earlier
 Python engine. The current core gives them no verdict other than UNKNOWN.
 
-Python static imports and proven literal `importlib.import_module` / `__import__`
-calls feed the same dependency rules. A proven fixed-name runtime load also fails the built-in
-`FIXED-RUNTIME-LOAD` rule. An unknown loader binding or target withholds
+Import syntax with a literal target gives the same dependency edge whether the import is eager
+or deferred. This includes TypeScript and JavaScript `import("./module")` and Dart `deferred as`
+imports. TypeScript `import("module")` in a type position gives a type-only edge.
+See [AD-1920](architecture/decisions/ad-1920-literal-targets-in-import-syntax-are-doors.md).
+
+A runtime loader API with a proved fixed target, such as Python `importlib.import_module`
+or `__import__`, or a CommonJS `require()` call, still fails `FIXED-RUNTIME-LOAD`.
+The rule keeps the dependency evidence. An unknown loader binding or target withholds
 only applicable dependency receipts; known violations remain FAIL. Nonempty or
 unproved builtin `fromlist` retains the known base edge and adds uncertainty about
 children. This proves dependency intent, not runtime loading or a public value API.

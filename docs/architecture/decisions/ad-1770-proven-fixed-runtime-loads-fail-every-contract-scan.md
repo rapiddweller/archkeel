@@ -1,6 +1,7 @@
 # AD-1770: Proven fixed runtime loads fail every contract scan
 
-**Status.** Accepted.
+**Status.** Accepted. [AD-1920](ad-1920-literal-targets-in-import-syntax-are-doors.md) removes
+literal TypeScript and JavaScript `import()` from the fixed-load rule.
 
 **Decision.** Add the core rule `FIXED-RUNTIME-LOAD` to each linked contract scan. A known site gives FAIL even when the dependency is allowed, the call is deferred, or the target does not resolve. Report the call location and say `write a plain import`. Keep the import record and each edge it already proves. A self-import gives a finding without adding a self-edge.
 

@@ -2,6 +2,8 @@
 
 **Status.** Proposed. Part of #880. It follows AD-504 and replaces the named gap
 `contract_hygiene_not_ported` for the family `interface.*` (AD-466).
+[AD-1920](ad-1920-literal-targets-in-import-syntax-are-doors.md) counts a resolved literal
+TypeScript import call as a use of a whole-module entry.
 
 **Reason.** A Python contract with an `interface_boundary` rule was UNKNOWN for each run: the five
 checks `interface.undeclared`, `unused`, `usage_unknown`, `missing` and `planned_built` were not

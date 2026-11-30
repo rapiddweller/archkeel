@@ -88,7 +88,7 @@ impl Collection<'_> {
             symbols_known: false,
             specifier: Some(specifier.to_owned()),
             type_only: Some(reference.type_only),
-            fixed_runtime_load: matches!(reference.form, Form::DynamicImport | Form::Require)
+            fixed_runtime_load: matches!(reference.form, Form::Require)
                 && !specifier.is_empty()
                 && classify_file(rel).and_then(|suffix| suffix.source_kind())
                     != Some(SourceKind::Declaration),

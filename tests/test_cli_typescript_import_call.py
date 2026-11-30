@@ -332,7 +332,75 @@ def test_a_lazy_import_meets_a_declared_edge_as_release_4_0_1_does(
     result = json.loads(command(release_core, project(tmp_path, plant), "--json").stdout)
     assert "refusal" not in result, result
     assert result["frame"]["rules"][ROW] == ["uml_target", "PASS"], result["frame"].get("explained")
-    assert result["frame"]["rules"]["FIXED-RUNTIME-LOAD"] == ["fixed_runtime_load", "FAIL"]
+    assert result["frame"]["rules"]["FIXED-RUNTIME-LOAD"] == ["fixed_runtime_load", "PASS"]
+
+
+@pytest.mark.parametrize(
+    ("case", "requires", "boundary", "cycles", "status"),
+    [
+        ("allowed", "PASS", "PASS", "PASS", "PASS"),
+        ("private", "FAIL", "FAIL", "PASS", "FAIL"),
+        ("undeclared", "FAIL", "PASS", "PASS", "FAIL"),
+        ("cycle", "PASS", "PASS", "FAIL", "FAIL"),
+        ("symbol-only", "PASS", "UNKNOWN", "PASS", "UNKNOWN"),
+    ],
+)
+def test_literal_lazy_imports_obey_the_import_rules(
+    release_core: Path,
+    tmp_path: Path,
+    case: str,
+    requires: str,
+    boundary: str,
+    cycles: str,
+    status: str,
+) -> None:
+    target_file = "private" if case == "private" else "t"
+    files = {
+        "src/a/one.ts": f"export const one = () => import('../b/{target_file}');\n",
+        "src/b/private.ts": "export const secret = 1;\n",
+        "README.md": readme(case != "undeclared"),
+    }
+    config, files, components, target = ts(TS_MODULES, [], files=files)
+    source, destination = components
+    source["requires"][0]["through"] = [T]
+    destination["public"] = [f"{T}:t"] if case == "symbol-only" else [T]
+    if case == "undeclared":
+        source["requires"] = []
+    if case == "cycle":
+        destination["requires"] = [{"component": "a", "rationale": "Use the caller."}]
+        files["README.md"] = files["README.md"].replace(
+            "n_0 --> n_1\n", "n_0 --> n_1\n    n_1 --> n_0\n"
+        )
+        files["src/b/t.ts"] = "import '../a/one';\nexport const t = 1;\n"
+    cycle_rule = {**RULE[0], "id": "CYCLES", "kind": "no_component_cycles"}
+    plant = (config, files, components, target)
+    root = project(tmp_path, plant, [*RULE, BOUNDARY, cycle_rule])
+    result = json.loads(command(release_core, root, "--json").stdout)
+    assert "refusal" not in result, result
+    frame = result["frame"]
+    for rule, expected in (
+        ("REQUIRES", requires),
+        ("BOUNDARY", boundary),
+        ("CYCLES", cycles),
+        ("FIXED-RUNTIME-LOAD", "PASS"),
+    ):
+        assert frame["rules"][rule][1] == expected, frame["explained"]
+    assert result["status"] == status
+
+
+def test_an_unresolved_literal_lazy_import_keeps_its_gap(
+    release_core: Path, tmp_path: Path
+) -> None:
+    files = {
+        "src/a/one.ts": "export const one = () => import('../b/missing.mjs');\n",
+        "README.md": readme(True),
+    }
+    root = project(tmp_path, ts(TS_MODULES, [], files=files))
+    result = json.loads(command(release_core, root, "--json").stdout)
+    assert "refusal" not in result, result
+    assert result["frame"]["rules"]["FIXED-RUNTIME-LOAD"][1] == "PASS"
+    assert result["frame"]["rules"]["REQUIRES"][1] == "UNKNOWN"
+    assert "Unresolved module: ../b/missing.mjs" in json.dumps(result["frame"]["collection_gaps"])
 
 
 @pytest.mark.parametrize("shadowed", [False, True])
@@ -394,15 +462,31 @@ def test_a_type_import_without_a_name_proves_no_use_of_a_public_entry(
 ) -> None:
     source, public, unknown = TYPES[name]
     configuration, files, components, target = ts(
-        TS_MODULES, [imports("one", "t")], files={"src/a/one.ts": source}
+        TS_MODULES,
+        [imports("one", "t")],
+        files={
+            "src/a/one.ts": source,
+            "src/b/t.ts": (
+                "export const t = 1;\nexport const u: number = 2;\nexport type TT = number;\n"
+            ),
+        },
     )
     components = [*components]
     components[1] = {**components[1], "public": public}
     plant = (configuration, files, components, target)
-    done = command(release_core, project(tmp_path, plant, [*RULE, BOUNDARY]), "--json")
+    deny = {**RULE[0], "kind": "forbidden_dependency", "source": ONE, "target": T}
+    rules = [
+        *RULE,
+        BOUNDARY,
+        {**deny, "id": "NO-RUNTIME", "include_type_checking": False},
+        {**deny, "id": "NO-TYPE", "include_type_checking": True},
+    ]
+    done = command(release_core, project(tmp_path, plant, rules), "--json")
     result = json.loads(done.stdout)
     assert "refusal" not in result, result
-    assert result["frame"]["rules"]["FIXED-RUNTIME-LOAD"][1] != "FAIL"
+    assert result["frame"]["rules"]["FIXED-RUNTIME-LOAD"][1] == "PASS"
+    assert result["frame"]["rules"]["NO-RUNTIME"][1] == "PASS"
+    assert result["frame"]["rules"]["NO-TYPE"][1] == "FAIL"
     seen = json.dumps(result["frame"]["unsupported"])
     for entry in unknown:
         assert (

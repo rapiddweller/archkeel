@@ -23,7 +23,8 @@ Guidance for coding agents that change Archkeel. People and agents follow the sa
   The agent explains and asks. It does not decide a verdict.
 - Doors and windows ([AD-1720](docs/architecture/decisions/ad-1720-the-self-contract-states-the-evidence-first-target.md)).
   A door is written structure: an import, a published name. A rule over doors gives PASS or FAIL.
-  A fixed-name dynamic import is a door and a FAIL in every contract, with no waiver.
+  A literal target in the language's import syntax is a door, even when loading is deferred.
+  A proved fixed target passed to a runtime loader API is a door and fails `FIXED-RUNTIME-LOAD`.
   A window is code whose effect the scan cannot bound: `exec`, reflection, a plugin, an unseen dispatch, an
   `Any` type, a string-driven branch. A window is always UNKNOWN with its site, cause and first action.
   Only two actions close a window: a declaration that a person other than its author approves (it reads

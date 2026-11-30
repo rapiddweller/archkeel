@@ -76,7 +76,7 @@ section_facts! {
         ImportEquals(ImportData),
         /// A `require` call.
         Require(ImportData),
-        /// An import whose target is computed at run time.
+        /// An import that uses an import call expression or a runtime loader API.
         DynamicImport(ImportData),
         /// A global that a script file binds.
         ScriptGlobal(ImportData),
