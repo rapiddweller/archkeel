@@ -13,7 +13,7 @@ use std::collections::{BTreeSet, HashSet};
 
 use ruff_python_ast::visitor::{self, Visitor};
 use ruff_python_ast::{CmpOp, Expr, ExprContext, Stmt};
-use ruff_text_size::{Ranged, TextRange};
+use ruff_text_size::Ranged;
 
 use crate::module::Module;
 
@@ -24,8 +24,6 @@ pub(super) struct Table {
     pub entries: Vec<(String, Vec<String>)>,
     /// The strings that all entries have at each tuple position.
     pub positions: Vec<BTreeSet<String>>,
-    /// The ranges of the `__spec__.parent` reads of the table.
-    pub exempt: Vec<TextRange>,
 }
 
 /// The package that `__spec__.parent` names in a module.
@@ -82,7 +80,6 @@ fn table<'a>(
         keys: BTreeSet::new(),
         entries: Vec::new(),
         positions: Vec::new(),
-        exempt: Vec::new(),
     };
     for item in &dict.items {
         let Some(Expr::StringLiteral(key)) = &item.key else {
@@ -94,7 +91,7 @@ fn table<'a>(
         };
         let mut items = Vec::new();
         for (index, element) in tuple.elts.iter().enumerate() {
-            let text = atom(element, module, count, &mut table.exempt)?;
+            let text = atom(element, module, count)?;
             items.push(text.clone());
             if table.positions.len() <= index {
                 table.positions.resize_with(index + 1, BTreeSet::new);
@@ -107,12 +104,7 @@ fn table<'a>(
 }
 
 /// A tuple item: a literal, or the known package of the file.
-fn atom(
-    expr: &Expr,
-    module: &Module,
-    count: &dyn Fn(&str) -> Option<usize>,
-    exempt: &mut Vec<TextRange>,
-) -> Option<String> {
+fn atom(expr: &Expr, module: &Module, count: &dyn Fn(&str) -> Option<usize>) -> Option<String> {
     let unbound = |name: &str| count(name) == Some(0);
     match expr {
         Expr::StringLiteral(text) => Some(text.value.to_str().to_owned()),
@@ -122,7 +114,6 @@ fn atom(
                 && matches!(&*node.value, Expr::Name(base) if base.id.as_str() == "__spec__")
                 && unbound("__spec__") =>
         {
-            exempt.push(expr.range());
             Some(parent(module))
         }
         Expr::Name(name) if name.id.as_str() == "__package__" && unbound("__package__") => {

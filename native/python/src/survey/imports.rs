@@ -17,6 +17,7 @@ use ruff_text_size::Ranged;
 use super::binders::{first_part, Binders};
 use super::bound::Bound;
 use super::guard::Guard;
+use super::literal::Load;
 use super::package_body::{anchor, open_body, own_submodules, package_bindings};
 use crate::module::{EvidenceMap, Location, Module};
 use crate::names::package_for;
@@ -40,15 +41,7 @@ pub(super) fn collect(
     namespace: &str,
     evidence: &mut EvidenceMap,
 ) -> (Vec<Record<ImportFact>>, Vec<Aliases>) {
-    let none = super::lazy_cover::Sources::new();
-    let found = collect_all(
-        modules,
-        binders,
-        namespace,
-        evidence,
-        (&HashSet::new(), &none),
-        &[],
-    );
+    let found = collect_all(modules, binders, namespace, evidence, &HashSet::new(), &[]);
     (found.records, found.aliases)
 }
 
@@ -64,15 +57,13 @@ pub(super) struct Collected {
     pub sole: HashSet<String>,
 }
 
-/// `collect`, with the ambiguous records. `written` holds the escaped modules; `sources` the
-/// proven keys of the lazy modules (AD-654): a key that gives the submodule of its name gives no
-/// other value, so the import of it is not ambiguous.
+/// `collect`, with the ambiguous records. `written` holds the escaped modules.
 pub(super) fn collect_all(
     modules: &[Module],
     binders: &[Binders],
     namespace: &str,
     evidence: &mut EvidenceMap,
-    (written, sources): (&HashSet<String>, &super::lazy_cover::Sources),
+    written: &HashSet<String>,
     uses: &[Vec<super::module_uses::Use>],
 ) -> Collected {
     let (names, directories) = super::module_uses::module_names(modules);
@@ -80,18 +71,7 @@ pub(super) fn collect_all(
     let open: HashMap<&str, HashSet<String>> = modules
         .iter()
         .filter(|module| module.is_init() && open_body(module))
-        .map(|module| {
-            let mut own = own_submodules(module);
-            let keys = sources
-                .get(&module.name)
-                .into_iter()
-                .flat_map(|keys| keys.values());
-            own.extend(keys.filter_map(|source| match source {
-                super::lazy_cover::Source::Module(target) => Some(target.clone()),
-                super::lazy_cover::Source::Attr(..) => None,
-            }));
-            (module.name.as_str(), own)
-        })
+        .map(|module| (module.name.as_str(), own_submodules(module)))
         .collect();
     let mut records = Vec::new();
     let mut aliases = Vec::with_capacity(modules.len());
@@ -139,7 +119,7 @@ pub(super) fn literal_records(
     binders: &[Binders],
     namespace: &str,
     evidence: &mut EvidenceMap,
-    sites: &[(usize, super::lazy_cover::Load)],
+    sites: &[(usize, Load)],
 ) -> Vec<Record<ImportFact>> {
     let (names, directories, bindings, open) = (
         HashSet::new(),

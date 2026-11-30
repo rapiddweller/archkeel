@@ -142,7 +142,6 @@ pub(crate) fn typed(
         &survey.files,
         (&survey.opaque_surface, &survey.surface),
         (&survey.sole_binders, &survey.ambiguous),
-        &survey.sources,
     );
     let mut standard = std::mem::take(&mut survey.standard);
     standard.placeholder_under_premise =

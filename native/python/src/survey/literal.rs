@@ -13,9 +13,18 @@ use std::collections::{BTreeMap, HashMap};
 use archkeel_facts::identity::{evidence_id, is_identifier};
 use ruff_python_ast::visitor::{self, Visitor};
 use ruff_python_ast::{Expr, ExprCall, ModModule, Stmt, StmtFunctionDef};
+use ruff_text_size::TextRange;
 
 use super::binders::Binders;
 use crate::module::Module;
+
+/// A written target of a runtime load. A finite table can name targets without a fixed call.
+#[derive(Clone)]
+pub(super) struct Load {
+    pub range: TextRange,
+    pub target: String,
+    pub fixed: bool,
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(super) enum Loader {

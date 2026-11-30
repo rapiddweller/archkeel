@@ -22,7 +22,6 @@ pub(super) enum Abs {
     Slot(usize),
     /// An entry held in a name, as the value of an unpacking.
     Held,
-    Globals,
     Other,
 }
 
@@ -65,10 +64,7 @@ impl Binds<'_> {
 
     fn bind(&mut self, target: &Expr, abs: Abs) {
         match (target, abs) {
-            (
-                Expr::Name(node),
-                Abs::Entry | Abs::Keys | Abs::Pos(_) | Abs::Slot(_) | Abs::Globals,
-            ) => {
+            (Expr::Name(node), Abs::Entry | Abs::Keys | Abs::Pos(_) | Abs::Slot(_)) => {
                 self.map.entry(node.id.to_string()).or_default().push(abs);
                 self.handled.insert(node.start());
             }
@@ -105,13 +101,6 @@ impl Binds<'_> {
                         && call.arguments.keywords.is_empty() =>
                 {
                     Abs::Entry
-                }
-                Expr::Name(node)
-                    if node.id.as_str() == "globals"
-                        && call.arguments.args.is_empty()
-                        && call.arguments.keywords.is_empty() =>
-                {
-                    Abs::Globals
                 }
                 _ => Abs::Other,
             },

@@ -43,16 +43,9 @@ mod imports;
 mod initialization;
 mod layout;
 mod lazy;
-mod lazy_agree;
 mod lazy_binds;
-mod lazy_branch;
-mod lazy_cover;
 mod lazy_flow;
-mod lazy_return;
-mod lazy_shape;
 mod lazy_table;
-mod lazy_value;
-mod lazy_writes;
 mod literal;
 mod module_scopes;
 mod module_uses;
@@ -86,7 +79,6 @@ pub(crate) struct Survey {
     /// Why a module is opaque (`routes`).
     pub surface: routes::SurfaceCauses,
     pub sole_binders: HashSet<String>,
-    pub sources: lazy_cover::Sources,
     /// The ids of each `from pkg import name` where `pkg` binds `name` or can give it (AD-450):
     /// the name may be the attribute or the submodule, so no route is written for it.
     pub ambiguous: HashSet<String>,
@@ -154,19 +146,8 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
     );
     let local_literals = parsed.gaps.is_empty() && found.is_empty() && writes.importlib_unchanged();
     let (literals, hazards) =
-        hazards_split::split(modules, &binders, (Some(&lazy), &replaced), local_literals);
-    let names = modules.iter().map(|module| module.name.as_str());
-    let mut sources = lazy_cover::by_module(names, &lazy);
-    for (index, _) in &hazards {
-        sources.remove(&modules[*index].name);
-    }
-    let (collected, written) = collect(
-        (modules, &binders),
-        namespace,
-        &mut evidence,
-        &mut sources,
-        &outside,
-    );
+        hazards_split::split(modules, &binders, (&lazy, &replaced), local_literals);
+    let (collected, written) = collect((modules, &binders), namespace, &mut evidence, &outside);
     let (mut imports, aliases) = (collected.records, collected.aliases);
     let (sole_binders, ambiguous) = (collected.sole, collected.ambiguous.clone());
     let calls = imports::literal_records(modules, &binders, namespace, &mut evidence, &literals);
@@ -200,12 +181,11 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
     let unread_all = binders::unread_all(modules, &binders);
     let mut opaque_surface = unread_all.clone();
     opaque_surface.extend(written.iter().cloned());
-    let escapes = uses::settled_sites(modules, &imports, &mut sources);
+    let escapes = uses::escaped(modules, &imports);
     opaque_surface.extend(escapes.keys().cloned());
-    let viewed = lazy_cover::viewed(&imports, &sources);
     let symbols = declarations(
         (modules, &binders),
-        (&viewed, &imports),
+        &imports,
         (&sole_binders, &ambiguous),
         (&writes, lazy_314, closed_initialization),
         &mut evidence,
@@ -285,7 +265,7 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
     unknowns.extend(layout::problems(&snapshot.problems));
     let selected: HashSet<&str> = scope.selected.iter().map(String::as_str).collect();
     let count_context = call_count::Context::new(
-        &viewed,
+        &imports,
         &resolved.targets,
         &sole_binders,
         &ambiguous,
@@ -347,7 +327,6 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
         opaque_surface,
         surface: routes::SurfaceCauses::of(unread_all, outside, escapes),
         sole_binders,
-        sources,
         ambiguous,
         parsed: snapshot
             .inputs(|path, digest, selected| Input {
@@ -391,7 +370,7 @@ struct Symbols {
 /// Build declarations and sites only for admitted modules (AD-518, AD-520).
 fn declarations(
     (modules, binders): (&[Module], &[Binders]),
-    (imports, written): (&[Record<ImportFact>], &[Record<ImportFact>]),
+    imports: &[Record<ImportFact>],
     sets: (&HashSet<String>, &HashSet<String>),
     (writes, lazy_314, closed_namespace): (&class_writes::ClassWrites, bool, bool),
     evidence: &mut EvidenceMap,
@@ -411,7 +390,7 @@ fn declarations(
             found.push(item);
         }
     }
-    let context = declared::Context::collect(&found, (imports, written), sets);
+    let context = declared::Context::collect(&found, imports, sets);
     let lazy = lazy_314.then_some(writes);
     declared::attach_shapes(&mut found, (modules, binders), imports, sets, lazy);
     let forms = (lazy, writes);
@@ -420,7 +399,7 @@ fn declarations(
     let read = (modules, binders);
     let wrapped = declared::wrapped::forms(&found, read, imports, sets, (forms, &mut positions));
     let methods = if closed_namespace {
-        declared::DirectMethods::for_survey(&found, modules, writes, written)
+        declared::DirectMethods::for_survey(&found, modules, writes, imports)
     } else {
         declared::DirectMethods::empty()
     };
@@ -466,33 +445,28 @@ fn declarations(
     }
 }
 
-/// Read written modules on the second pass because another module can shadow their submodules
-/// (AD-504). Repeat until the ambiguous records and escaped modules agree on the same proven
-/// lazy keys (AD-654).
+/// Read escaped modules on the second pass because another module can shadow their submodules
+/// (AD-504).
 fn collect(
     (modules, binders): (&[Module], &[Binders]),
     namespace: &str,
     evidence: &mut EvidenceMap,
-    sources: &mut lazy_cover::Sources,
     outside: &HashSet<String>,
 ) -> (imports::Collected, HashSet<String>) {
-    let none = HashSet::new();
-    loop {
-        let scratch = &mut EvidenceMap::new();
-        let first =
-            imports::collect_all(modules, binders, namespace, scratch, (&none, sources), &[]);
-        let mut written = uses::settled(modules, &first.records, sources);
-        written.extend(outside.iter().cloned());
-        let set = (&written, &*sources);
-        // #1415: each use of a name through a module binding is a record of its own.
-        let found = module_uses::find(modules, binders, &first.records);
-        let mut collected =
-            imports::collect_all(modules, binders, namespace, evidence, set, &found.uses);
-        module_uses::unread_names(&mut collected.records, &found.escaped);
-        let before = sources.len();
-        uses::settled(modules, &collected.records, sources);
-        if sources.len() == before {
-            return (collected, written);
-        }
-    }
+    let first = imports::collect_all(
+        modules,
+        binders,
+        namespace,
+        &mut EvidenceMap::new(),
+        &HashSet::new(),
+        &[],
+    );
+    let mut written: HashSet<_> = uses::escaped(modules, &first.records).into_keys().collect();
+    written.extend(outside.iter().cloned());
+    // #1415: each use of a name through a module binding is a record of its own.
+    let found = module_uses::find(modules, binders, &first.records);
+    let mut collected =
+        imports::collect_all(modules, binders, namespace, evidence, &written, &found.uses);
+    module_uses::unread_names(&mut collected.records, &found.escaped);
+    (collected, written)
 }

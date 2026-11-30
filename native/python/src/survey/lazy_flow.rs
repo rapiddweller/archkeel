@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 //! The `__getattr__` of a lazy import module (AD-560): which import calls have arguments that
-//! only the table gives, and which `globals()` writes only name a key of the table.
+//! the written table bounds.
 //!
 //! An atom is a name whose every binding in the function unpacks a value that the function reads
 //! from the table, or the requested name after a guard that returns when the table has no entry
@@ -20,17 +20,10 @@ use ruff_python_ast::{
 use ruff_text_size::{Ranged, TextRange};
 
 use super::lazy_binds::{Abs, Binds};
-use super::lazy_shape::plain_parameter;
-use super::lazy_shape::DUNDERS;
 use super::lazy_table::Table;
-use super::lazy_writes::Writes;
 
 /// The most strings that one argument or one product may have.
 pub(super) const LIMIT: usize = 4096;
-
-/// The names, besides the module dunders (`DUNDERS`), that a written key must not equal: the rule
-/// depends on them. A dunder is written by a `globals()` store as well, so both lists name it.
-const DEPENDENT_BESIDES_DUNDERS: [&str; 4] = ["import_module", "importlib", "globals", "getattr"];
 
 /// How the module proves the import function: a `from importlib import import_module` that is
 /// its only binder, or plain `import importlib` statements that are the only binders.
@@ -43,22 +36,20 @@ pub(super) struct Callee {
 /// One import call with the strings that its arguments can have.
 pub(super) struct Call {
     pub range: TextRange,
-    pub callee: TextRange,
     pub names: Vec<String>,
     pub packages: Option<Vec<String>>,
-    pub by_name: bool,
     pub fixed: bool,
 }
 
-#[derive(Default)]
-pub(super) struct Flow {
-    pub calls: Vec<Call>,
-    pub exempt: Vec<TextRange>,
-}
-
-pub(super) fn analyze(function: &StmtFunctionDef, table: &Table, callee: Callee) -> Flow {
-    let Some(param) = plain_parameter(function).map(|one| one.parameter.name.as_str()) else {
-        return Flow::default();
+pub(super) fn analyze(function: &StmtFunctionDef, table: &Table, callee: Callee) -> Vec<Call> {
+    let parameters = &function.parameters;
+    let plain = parameters.posonlyargs.is_empty()
+        && parameters.kwonlyargs.is_empty()
+        && parameters.vararg.is_none()
+        && parameters.kwarg.is_none();
+    let param = match parameters.args.as_slice() {
+        [param] if plain => param.parameter.name.as_str(),
+        _ => return Vec::new(),
     };
     let mut binds = Binds::new(&table.name);
     binds.visit_body(&function.body);
@@ -69,7 +60,7 @@ pub(super) fn analyze(function: &StmtFunctionDef, table: &Table, callee: Callee)
         all.is_some_and(|all| all.iter().all(|abs| *abs == Abs::Entry))
     });
     if binds.bad || !entries {
-        return Flow::default();
+        return Vec::new();
     }
     let scope = Scope {
         table,
@@ -89,7 +80,7 @@ pub(super) fn analyze(function: &StmtFunctionDef, table: &Table, callee: Callee)
         slots,
         ..scope
     };
-    let mut flow = Flow::default();
+    let mut found = Vec::new();
     for (index, stmt) in function.body.iter().enumerate() {
         let mut calls = Calls {
             scope: &scope,
@@ -97,26 +88,17 @@ pub(super) fn analyze(function: &StmtFunctionDef, table: &Table, callee: Callee)
             found: Vec::new(),
         };
         calls.visit_stmt(stmt);
-        flow.calls.extend(calls.found);
+        found.extend(calls.found);
     }
-    if !table.keys.iter().any(|key| collides(key, &table.name)) {
-        flow.exempt = Writes::run(&function.body, scope.guard, &scope.map, &|name, guarded| {
-            scope.atom(name, guarded).is_some()
-        });
-    }
-    flow
+    found
 }
 
-fn collides(key: &str, table: &str) -> bool {
-    key == table || DEPENDENT_BESIDES_DUNDERS.contains(&key) || DUNDERS.contains(&key)
-}
-
-pub(super) struct Scope<'a> {
-    pub table: &'a Table,
-    pub param: &'a str,
-    pub map: HashMap<String, Vec<Abs>>,
+struct Scope<'a> {
+    table: &'a Table,
+    param: &'a str,
+    map: HashMap<String, Vec<Abs>>,
     /// The index of the statement after which the requested name is a key of the table.
-    pub guard: Option<usize>,
+    guard: Option<usize>,
     /// Each unpacked entry is the entry of the requested name: its slots and the name go together.
     slots: bool,
     callee: Callee,
@@ -211,7 +193,7 @@ impl Scope<'_> {
             .collect()
     }
 
-    pub(super) fn atom(&self, name: &str, guarded: bool) -> Option<BTreeSet<String>> {
+    fn atom(&self, name: &str, guarded: bool) -> Option<BTreeSet<String>> {
         let allowed = self.allowed();
         if name == self.param {
             let keys = allowed.iter().map(|entry| entry.0.clone()).collect();
@@ -328,22 +310,24 @@ struct Calls<'a> {
 }
 
 impl Calls<'_> {
-    fn proven(&self, func: &Expr) -> Option<bool> {
+    fn proven(&self, func: &Expr) -> bool {
         match func {
             Expr::Name(node) if node.id.as_str() == "import_module" => {
-                self.scope.callee.from_import.then_some(true)
+                self.scope.callee.from_import
             }
             Expr::Attribute(node) if node.attr.as_str() == "import_module" => {
                 let base =
                     matches!(&*node.value, Expr::Name(base) if base.id.as_str() == "importlib");
-                (base && self.scope.callee.plain).then_some(false)
+                base && self.scope.callee.plain
             }
-            _ => None,
+            _ => false,
         }
     }
 
     fn call(&self, call: &ExprCall) -> Option<Call> {
-        let by_name = self.proven(&call.func)?;
+        if !self.proven(&call.func) {
+            return None;
+        }
         let arguments = &call.arguments;
         let (name, package) = match (arguments.args.as_ref(), arguments.keywords.as_ref()) {
             ([name], []) => (name, None),
@@ -379,10 +363,8 @@ impl Calls<'_> {
         }
         Some(Call {
             range: call.range(),
-            callee: call.func.range(),
             names: names.into_iter().collect(),
             packages: packages.map(|set| set.into_iter().collect()),
-            by_name,
             fixed,
         })
     }
