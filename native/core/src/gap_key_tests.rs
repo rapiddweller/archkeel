@@ -92,12 +92,12 @@ fn compiler_refusal_keys_keep_the_cause_and_site_but_not_the_message() {
         site: original.site.clone(),
         message: original.message.clone(),
     };
-    let record = Record::compiler_facts_refusal(&original);
-    let revised = Record::compiler_facts_refusal(&reworded);
+    let record = GapFact::compiler_facts_refusal(&original);
+    let revised = GapFact::compiler_facts_refusal(&reworded);
     assert_eq!(record.id, revised.id);
     assert_eq!(collector(&record), collector(&revised));
     for refusal in [other_site, other_cause] {
-        let different = Record::compiler_facts_refusal(&refusal);
+        let different = GapFact::compiler_facts_refusal(&refusal);
         assert_ne!(record.id, different.id);
         assert_ne!(collector(&record), collector(&different));
     }

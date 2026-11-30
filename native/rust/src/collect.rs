@@ -28,7 +28,7 @@ use crate::toml;
 use crate::tree::{walk, Module, Walked};
 use archkeel_facts::identity::sha256_hex;
 use archkeel_facts::type_reach::{FactsRefusal, MEMBERS_ENV};
-use archkeel_facts::Record;
+use archkeel_facts::GapFact;
 use archkeel_snapshot::paths::{dirname, join, within};
 
 /// Collect the facts of one request, with the type-reach facts that the descriptor of the environment names.
@@ -133,7 +133,7 @@ pub(crate) fn collect_with(
     drop(modules);
     drop(workspace);
     if let Some(why) = unavailable {
-        let gap = Record::compiler_facts_refusal(&why);
+        let gap = GapFact::compiler_facts_refusal(&why);
         builder.gaps.insert(gap.id.as_str().to_owned(), gap);
     }
     let used = builder.reach_used;

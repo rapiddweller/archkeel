@@ -59,11 +59,9 @@ impl GapFact {
         data.resolution_dimension = Some(ResolutionDimension::Imports);
         GapFact::SourceResolutionGap(data)
     }
-}
 
-impl Record<GapFact> {
-    /// A missing set of compiler facts. Only the typed cause, subject and site identify it.
-    pub fn compiler_facts_refusal(refusal: &FactsRefusal) -> Self {
+    /// The record of missing compiler facts. Only the typed cause, subject and site identify it.
+    pub fn compiler_facts_refusal(refusal: &FactsRefusal) -> Record<Self> {
         let cause = refusal.cause.as_str();
         let mut parts = vec![
             Part::Text("compiler_facts_refusal"),
@@ -77,7 +75,7 @@ impl Record<GapFact> {
             "The compiler type-reach facts are unavailable: {}. Each trait-impl, destructor and receiver gap stays (AD-1047).",
             refusal.message
         );
-        let mut record = Self::unknown(FactId::new(id), &title, None, "", gap);
+        let mut record = Record::unknown(FactId::new(id), &title, None, "", gap);
         record.subjects.push(
             refusal
                 .site
@@ -86,7 +84,9 @@ impl Record<GapFact> {
         );
         record
     }
+}
 
+impl Record<GapFact> {
     /// The UNKNOWN record of a gap. An empty module is no subject, and no evidence is no id.
     pub fn unknown(
         id: FactId,
