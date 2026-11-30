@@ -131,7 +131,7 @@ pub(crate) fn answer(input: &[u8]) -> Result<Answered, String> {
             scope_hold: None,
             entry_points: None,
         },
-        None,
+        None::<&fn() -> Duration>,
     )
 }
 
@@ -222,7 +222,7 @@ pub(crate) struct Trust {
     clippy::too_many_lines,
     reason = "the engine path of one request is one ordered sequence (AD-1090 adds two lines)"
 )]
-pub(crate) fn run(run: Run, clock: Option<&dyn Fn() -> Duration>) -> Result<Answered, String> {
+pub(crate) fn run(run: Run, clock: Option<&impl Fn() -> Duration>) -> Result<Answered, String> {
     let evaluating = clock.map(|now| now());
     let mut engine = Engine::default();
     let reply = ingest(&mut engine, run.reply)?;

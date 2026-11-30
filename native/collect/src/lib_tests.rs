@@ -287,7 +287,13 @@ fn a_reply_that_names_the_python_or_the_dart_profile_meets_the_check_of_that_col
 // states the scope. `validate` and `report` keep the tests.
 fn test_scope(root: &Path, explorer: bool) -> serde_json::Value {
     let text = root.to_str().unwrap();
-    let scanned = scan_with_options(&identity(text), 1 << 26, None, explorer).unwrap();
+    let scanned = scan_with_options(
+        &identity(text),
+        1 << 26,
+        None::<&fn() -> Duration>,
+        explorer,
+    )
+    .unwrap();
     scanned.request["scope"]["exclude_test_sources"].clone()
 }
 
@@ -310,9 +316,14 @@ fn the_explorer_excludes_test_sources_by_default_and_the_config_decides_otherwis
     commit(&root);
     let hold = |explorer| {
         let text = root.to_str().unwrap();
-        scan_with_options(&identity(text), 1 << 26, None, explorer)
-            .unwrap()
-            .test_scope_hold()
+        scan_with_options(
+            &identity(text),
+            1 << 26,
+            None::<&fn() -> Duration>,
+            explorer,
+        )
+        .unwrap()
+        .test_scope_hold()
     };
     assert!(hold(true).is_some_and(|why| why.contains("src/x.test.ts")));
     assert!(hold(false).is_none());
