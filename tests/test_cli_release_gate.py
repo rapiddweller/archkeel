@@ -223,6 +223,67 @@ def test_window_pair_ratchet(
         assert not diff.new_windows
 
 
+@pytest.mark.parametrize(
+    ("base_kind", "caller", "target", "known"),
+    [
+        ("door", "pkg.caller", "pkg.target", True),
+        ("door", "pkg.other", "pkg.target", False),
+        ("door", "pkg.target", "pkg.caller", False),
+        ("window", "pkg.caller", "pkg.other", False),
+        ("display", "pkg.caller", "pkg.target", False),
+        ("unlinked", "pkg.caller", "pkg.target", False),
+        ("decided", "pkg.caller", "pkg.target", False),
+    ],
+)
+def test_only_the_same_typed_door_pair_can_become_a_window(
+    tmp_path, evaluated, base_kind, caller, target, known
+):
+    pin, snapshot, _ = evaluated
+    before = paired_snapshot(snapshot)
+    if base_kind != "window":
+        hold = {
+            "id": "OLD-HOLD",
+            "kind": "pair_gaps",
+            "pair": ["pkg.caller", "pkg.target"],
+            "cause": "Unproved call.",
+        }
+        if base_kind != "unlinked":
+            hold["link"] = {"kind": "door", "rule": "R"}
+        door = replace(
+            before.rules["R"], status=Status.PASS if base_kind == "decided" else Status.UNKNOWN
+        )
+        before = replace(
+            before,
+            rules={**before.rules, "R": door},
+            frame={
+                **before.frame,
+                "status": "UNKNOWN",
+                "scope": hold["cause"],
+                "rules": {"R": [door.kind, door.status], WINDOWS: ["windows_accepted", "PASS"]},
+                "windows": {WINDOWS: []},
+                "window_inventory": {WINDOWS: {"complete": True, "count": 0}},
+            },
+            windows={},
+        )
+        if base_kind != "display":
+            before.frame["scope_holds"] = {WINDOWS: {"complete": True, "count": 1, "holds": [hold]}}
+    after = paired_snapshot(snapshot, caller=caller, target=target, citation="new")
+    [window] = after.windows.values()
+    diff = _compare(tmp_path, before, after)
+    found = blockers(pin, after, diff, {})
+    if known:
+        assert not found and not diff.new_windows
+        [transition] = diff.window_pair_report()["door_hold_became_window"]
+        assert transition["pair"] == asdict(window.pair)
+        assert (transition["old_ids"], transition["new_id"]) == (("OLD-HOLD",), window.id)
+    else:
+        assert {row.code for row in found} == {"new_window"}
+        assert not diff.window_pair_report()["door_hold_became_window"]
+        assert diff.new_windows == (window,)
+        if base_kind == "window":
+            assert diff.removed_windows == tuple(before.windows.values())
+
+
 @pytest.mark.parametrize("change_pair", [False, True])
 def test_unchanged_id_cannot_hide_a_reopened_or_different_pair(tmp_path, evaluated, change_pair):
     pin, snapshot, _ = evaluated

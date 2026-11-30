@@ -16,6 +16,9 @@ aggregate scope keeps the release blocked by old windows even when the window co
   links from its existing decisions. A shared module pair alone does not identify a hold.
 - A window in the complete inventory uses the AD-2030 comparison. An UNKNOWN door still blocks
   through its rule row. An unmatched hold blocks with its pair and cause.
+- A typed hold on an UNKNOWN door in the trusted base makes its directed module pair known.
+  If the candidate reports a runtime window on that pair, list it under `door_hold_became_window`
+  with the old hold IDs and the new window ID. A different pair still blocks when open.
 - Missing, incomplete or inconsistent evidence cannot clear a scope hold. The gate does not
   read meaning from the scope display text. A saved frame without the new evidence still blocks
   when its scope is undecided.
@@ -29,3 +32,5 @@ completeness from the first cause or from a count that matches a window inventor
 
 The release tests cover a missing link, a link with no match, a window-only hold, an UNKNOWN door
 hold, and a short receipt. The report test binds a scoped hold to the exact gap on an UNKNOWN door.
+The comparison tests cover a door hold that becomes a window, a fresh route, and a window
+that disappears when a different route appears.

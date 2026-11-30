@@ -29,9 +29,11 @@ from tools.release_inputs import (
     revision,
     text,
 )
+from tools.release_scope import read_scope
 from tools.release_window_moves import WindowKey, proven_moves
 from tools.release_windows import (
     TYPESCRIPT,
+    WINDOW_INVENTORY_KIND,
     Diagnosis,
     PairChanges,
     PairEvidence,
@@ -43,7 +45,6 @@ from tools.release_windows import (
 )
 
 Capture: TypeAlias = Callable[[Path, str], object]
-WINDOW_INVENTORY_KIND = "windows_accepted"
 BUILT_IN_RULES = {
     "FIXED-RUNTIME-LOAD": "fixed_runtime_load",
     "WINDOWS-ACCEPTED": WINDOW_INVENTORY_KIND,
@@ -128,6 +129,7 @@ class Comparison:
             f"changed {len(self.changed_windows)}; "
             f"window IDs changed on open pairs {len(self.pair_changes.changed_on_open_pair)}, "
             f"on closed pairs {len(self.pair_changes.changed_on_closed_pair)}; "
+            f"door hold became window {len(self.pair_changes.door_hold_became_window)}; "
             f"rules changed {len(self.rules)}, affected {len(self.affected_rules)}"
         )
 
@@ -433,7 +435,8 @@ def _compare(root: Path, base: Snapshot, candidate: Snapshot) -> Comparison:
         if (removed[old].state, removed[old].rules, removed[old].diagnosis, removed[old].pair)
         == (new[fresh].state, new[fresh].rules, new[fresh].diagnosis, new[fresh].pair)
     )
-    pair_changes = compare_pairs(base.windows, new)
+    door_pairs = read_scope(base.frame).door_pairs if "scope_holds" in base.frame else {}
+    pair_changes = compare_pairs(base.windows, new, door_pairs)
     rules = tuple(
         RuleChange(id_, base.rules.get(id_), candidate.rules.get(id_))
         for id_ in sorted(base.rules.keys() | candidate.rules.keys())
@@ -448,7 +451,7 @@ def _compare(root: Path, base: Snapshot, candidate: Snapshot) -> Comparison:
         affected.update(window.rules)
     for pair in (*changes, *moves):
         affected.update(pair.before.rules + pair.after.rules)
-    for pair_change in (*pair_changes.changed_on_open_pair, *pair_changes.changed_on_closed_pair):
+    for pair_change in pair_changes.all():
         affected.update(candidate.windows[pair_change.inventory, pair_change.new_id].rules)
     return Comparison(
         base.revision,

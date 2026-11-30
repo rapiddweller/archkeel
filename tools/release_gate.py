@@ -12,9 +12,9 @@ from hashlib import sha256
 from pathlib import Path
 
 from archkeel.cli.core_exit import EXIT_TABLE
-from archkeel.cli.core_frame import CoreError, CoreFrame, GapKind, RuleStatus, read_frame
+from archkeel.cli.core_frame import CoreError, GapKind, RuleStatus, read_frame
 from archkeel.cli.core_frame import Status as CoreStatus
-from tools.release_compare import WINDOW_INVENTORY_KIND, Comparison, Snapshot, Status
+from tools.release_compare import Comparison, Snapshot, Status
 from tools.release_inputs import (
     Object,
     array,
@@ -26,7 +26,8 @@ from tools.release_inputs import (
     require,
     text,
 )
-from tools.release_windows import WindowState
+from tools.release_scope import read_scope
+from tools.release_windows import WINDOW_INVENTORY_KIND, WindowState
 
 
 class Code(StrEnum):
@@ -153,18 +154,6 @@ EMPTY_SCAN = ScanFindings()
 FRAME = "(frame)"
 
 
-class ScopeLink(StrEnum):
-    WINDOW = "window"
-    DOOR = "door"
-
-
-class ScopeHoldKind(StrEnum):
-    PAIR = "pair_gaps"
-    ALLOWED_PAIR = "allowed_pair_gaps"
-    SCOPED = "scoped_gaps"
-    OTHER = "other"
-
-
 REFUSAL_GAPS = {
     GapKind.COLLECT,
     GapKind.CONTRACT_REFUSED,
@@ -186,63 +175,6 @@ def read_scan_result(stdout: str, returncode: int) -> Object:
     return result
 
 
-def scope_blockers(
-    frame: Object, core: CoreFrame, part_rules: list[set[str]], *, complete: bool
-) -> tuple[set[str], list[Blocker]]:
-    if "scope_holds" not in frame:
-        return set(), [] if complete else [
-            Blocker(Code.SCOPE_UNDECIDED, FRAME, Code.SCOPE_UNDECIDED, FRAME, core.scope)
-        ]
-    receipts = obj(frame["scope_holds"])
-    require(receipts.keys() == core.window_findings.keys(), "missing scope hold inventory")
-    open_inventories = set()
-    found = []
-    rules_by_inventory = {id_: rules for rules in part_rules for id_ in rules & receipts.keys()}
-    require(rules_by_inventory.keys() == receipts.keys(), "scope hold inventory has no part")
-    for inventory, raw in receipts.items():
-        receipt = obj(raw)
-        require(receipt["complete"] is True, f"incomplete scope proof: {inventory}")
-        holds = array(receipt["holds"])
-        count = receipt["count"]
-        require(type(count) is int and count == len(holds), f"incomplete scope holds: {inventory}")
-        require(
-            len({digest(hold) for hold in holds}) == len(holds),
-            f"duplicate scope holds: {inventory}",
-        )
-        if holds:
-            open_inventories.add(inventory)
-        windows = {window.id for window in core.window_findings[inventory]}
-        for raw_hold in holds:
-            hold = obj(raw_hold)
-            hold_kind = ScopeHoldKind(text(hold["kind"]))
-            cause = text(hold["cause"])
-            pair = hold.get("pair")
-            endpoints = tuple(map(text, array(pair))) if pair is not None else ()
-            if pair is not None or hold_kind in (ScopeHoldKind.PAIR, ScopeHoldKind.ALLOWED_PAIR):
-                require(len(endpoints) == 2, "invalid scope hold pair")
-            id_ = optional_text(hold.get("id"))
-            raw_link = hold.get("link")
-            if id_ and raw_link is not None and hold_kind is not ScopeHoldKind.OTHER:
-                link = obj(raw_link)
-                kind = ScopeLink(text(link["kind"]))
-                rule = text(link["rule"])
-                if kind is ScopeLink.WINDOW and rule == inventory and id_ in windows:
-                    continue
-                door = core.rules.get(rule)
-                if (
-                    kind is ScopeLink.DOOR
-                    and rule in rules_by_inventory[inventory]
-                    and door is not None
-                    and door.kind != WINDOW_INVENTORY_KIND
-                    and door.status is RuleStatus.UNKNOWN
-                ):
-                    continue
-            subject = " -> ".join(endpoints) if endpoints else id_ or FRAME
-            found.append(Blocker(Code.SCOPE_UNDECIDED, FRAME, Code.SCOPE_UNDECIDED, subject, cause))
-    require(complete == (not open_inventories), "scope completeness differs from its holds")
-    return open_inventories, found
-
-
 def scan_blockers(result: Object, *, base: bool) -> ScanFindings:
     """Read the closed core protocol and keep each blocker outside the rule inventory."""
     require(
@@ -255,7 +187,7 @@ def scan_blockers(result: Object, *, base: bool) -> ScanFindings:
     except CoreError as error:
         raise ValueError(str(error)) from error
     require(core.baseline is None, "release scans must not use a baseline")
-    verify_inventory(frame)
+    scope = read_scope(frame, complete=core.complete_scope)
     # The frame reader binds gaps to unsupported.rules and also reads section and scan refusals.
     found = [
         Blocker(
@@ -276,19 +208,16 @@ def scan_blockers(result: Object, *, base: bool) -> ScanFindings:
     if base and (refusal := next((row for row in found if row.code == Code.REFUSAL), None)):
         raise ValueError(f"trusted base refused: {refusal.subject}: {refusal.detail}")
     system = obj(frame["system"]) if "system" in frame else {}
-    if "scope_holds" in frame and "system" in frame:
-        require(type(system.get("scope_complete")) is bool, "missing system scope proof")
     parts = [obj(raw) for raw in array(system.get("parts", []))]
-    part_rules = [set(map(text, array(part["rules"]))) for part in parts]
-    scope_inventories, scope_findings = scope_blockers(
-        frame,
-        core,
-        part_rules or [set(core.rules)],
-        complete=system.get("scope_complete", core.complete_scope) is True,
+    if "scope_holds" not in frame and system.get("scope_complete", core.complete_scope) is not True:
+        found.append(Blocker(Code.SCOPE_UNDECIDED, FRAME, Code.SCOPE_UNDECIDED, FRAME, core.scope))
+    found.extend(
+        Blocker(Code.SCOPE_UNDECIDED, FRAME, Code.SCOPE_UNDECIDED, subject or FRAME, cause)
+        for subject, cause in scope.unmatched
     )
-    found.extend(scope_findings)
-    for part, rules in zip(parts, part_rules, strict=True):
+    for part in parts:
         name, status = text(part["id"]), CoreStatus(text(part["status"]))
+        rules = set(map(text, array(part["rules"])))
         decided = {core.rules[id_].status for id_ in rules}
         if status == CoreStatus.FAIL and RuleStatus.FAIL not in decided:
             found.append(Blocker(Code.RULE_FAIL, FRAME, Code.RULE_FAIL, name, "The part failed."))
@@ -296,7 +225,7 @@ def scan_blockers(result: Object, *, base: bool) -> ScanFindings:
             status == CoreStatus.UNKNOWN
             and RuleStatus.UNKNOWN not in decided
             and not core.gaps
-            and not (scope_inventories & rules)
+            and not (scope.open_inventories & rules)
         ):
             found.append(
                 Blocker(
@@ -307,7 +236,7 @@ def scan_blockers(result: Object, *, base: bool) -> ScanFindings:
                     "The part is undecided.",
                 )
             )
-    return ScanFindings(tuple(found), bool(scope_inventories))
+    return ScanFindings(tuple(found), bool(scope.open_inventories))
 
 
 def _claim_id(frame: str, part: str, id_: str, kind: str) -> str:
@@ -348,19 +277,6 @@ def requirements(pin: FramePin, snapshot: Snapshot) -> tuple[ApprovalRequired, .
         )
         for id_, (content, rules, subject) in sorted(result.items())
     )
-
-
-def verify_inventory(frame: Object) -> None:
-    """Bind all window rows to the core's independent coverage count for each part."""
-    windows = obj(frame["windows"])
-    require("window_inventory" in frame, "window inventory coverage is missing")
-    coverage = obj(frame["window_inventory"])
-    require(bool(windows) and coverage.keys() == windows.keys(), "window inventories differ")
-    for id_, rows in windows.items():
-        receipt = obj(coverage[id_])
-        count = receipt["count"]
-        require(receipt["complete"] is True, f"window inventory incomplete: {id_}")
-        require(type(count) is int and count == len(array(rows)), f"window count differs: {id_}")
 
 
 def frame_evidence(pin: FramePin, snapshot: Snapshot) -> Object:
