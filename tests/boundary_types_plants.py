@@ -93,6 +93,7 @@ PLANTS: dict[str, Plant] = {
         "PASS",
     ),
     "init-has-no-return-position": Plant(
+        # The signature is valid, but the receiver write keeps the class inventory open.
         facade("class Box:\n    def __init__(self, a: int):\n        self.a = a\n", "'Box'"),
         "PASS",
     ),

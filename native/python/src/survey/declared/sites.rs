@@ -184,7 +184,11 @@ pub(crate) fn site_records(
             }
             calls.push(record);
         }
-        constructed.extend(methods.witness(source.node, &calls[start..], &uses.calls));
+        constructed.extend(methods.witness(
+            (source.node, found.index),
+            &calls[start..],
+            &uses.calls,
+        ));
         for (name, _) in uses.names.iter().filter(|(_, dead)| !dead) {
             references.extend(reference(&mut reader, &reading, name));
         }

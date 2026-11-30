@@ -7,13 +7,13 @@
 use std::collections::{HashMap, HashSet};
 
 use archkeel_facts::data::{CallableData, ClassData};
-use archkeel_facts::envelope::{ConstructedCall, Evidence, Facts};
+use archkeel_facts::envelope::{ConstructedCall, ConstructedMember, Evidence, Facts};
 use archkeel_facts::ids::{EvidenceId, FactId, ModuleName};
 use archkeel_facts::nullable::Nullable;
 use archkeel_facts::vocab::{ClassKind, MethodKind, Status};
 use archkeel_facts::{CallFact, ImportFact, Record, Section, SymbolFact};
 
-/// One validated call whose invoked method is a direct member of the constructed class.
+/// One validated call to a written member of a freshly constructed class.
 pub struct OwnedCall {
     /// The call fact.
     pub site: FactId,
@@ -21,8 +21,10 @@ pub struct OwnedCall {
     pub module: String,
     /// The qualified source scope of the call.
     pub scope: String,
-    /// The exact qualified method that the call invokes.
+    /// The qualified member that the call names.
     pub target: String,
+    /// The invoked method declaration, only when runtime resolution is proved.
+    pub declaration: Option<FactId>,
     /// The evidence of the call, allocation and declaration.
     pub evidence: Vec<EvidenceId>,
 }
@@ -75,7 +77,7 @@ pub(crate) fn validate(facts: &Facts) -> Result<Option<CallOwners>, String> {
         .collect();
     let mut counts = HashMap::<String, u64>::new();
     for witness in &witnesses.calls {
-        if !methods.contains(&witness.method)
+        if matches!(&witness.member, ConstructedMember::Exact(id) if !methods.contains(id))
             || !seen.insert(&witness.call)
             || !seen.insert(&witness.constructor)
         {
@@ -150,7 +152,16 @@ impl<'a> Index<'a> {
     fn witness(&self, witness: &ConstructedCall) -> Option<OwnedCall> {
         let call = *self.calls.get(&witness.call)?;
         let ctor = *self.calls.get(&witness.constructor)?;
-        let (method, class, member, owner) = self.target(&witness.method)?;
+        let (class, owner, method, name) = match &witness.member {
+            ConstructedMember::Exact(id) => {
+                let (method, class, member, owner) = self.target(id)?;
+                (class, owner, Some(method), member.name.as_str())
+            }
+            ConstructedMember::Written { class, name } => {
+                let (class, owner) = self.class(class)?;
+                (class, owner, None, name.as_str())
+            }
+        };
         let (CallFact::Calls(outer), CallFact::Calls(inner)) = (&call.data, &ctor.data) else {
             return None;
         };
@@ -175,24 +186,25 @@ impl<'a> Index<'a> {
             && !outer.candidates_truncated
             && Vec::is_empty(&outer.targets)
             && inner.status == Status::Resolved
-            && allocation.status == Status::Resolved
+            && (allocation.status == Status::Resolved
+                || (method.is_none() && allocation.status == Status::PartiallyResolved))
             && !inner.candidates_truncated
             && !allocation.candidates_truncated
             && inner.candidate_count == 1
             && matches!(Vec::as_slice(&inner.targets), [name] if name == &owner.qualified_name)
             && allocation.targets == inner.targets;
-        if !valid || !self.receiver(call, ctor, witness, &member.name) {
+        if !valid || !self.receiver(call, ctor, witness, name) {
             return None;
         }
         let source = ModuleName::as_str(&outer.source_module);
         let provider = ModuleName::as_str(&owner.module);
-        let name = String::as_str(&owner.name);
+        let class_name = String::as_str(&owner.name);
         let spelling = String::as_str(&inner.expression);
         let origin = match &witness.import {
-            None => source == provider && spelling == name,
+            None => source == provider && spelling == class_name,
             Some(id) => {
                 source != provider
-                    && self.imports.get(id) == Some(&[source, provider, name, spelling])
+                    && self.imports.get(id) == Some(&[source, provider, class_name, spelling])
             }
         };
         if !origin {
@@ -201,7 +213,7 @@ impl<'a> Index<'a> {
         let evidence = [
             call.evidence_ids.as_slice(),
             ctor.evidence_ids.as_slice(),
-            method.evidence_ids.as_slice(),
+            method.map_or(&[], |row| row.evidence_ids.as_slice()),
             class.evidence_ids.as_slice(),
         ]
         .into_iter()
@@ -212,7 +224,8 @@ impl<'a> Index<'a> {
             site: call.id.clone(),
             module: source.to_owned(),
             scope: outer.source_scope.clone(),
-            target: member.qualified_name.clone(),
+            target: format!("{}.{name}", owner.qualified_name),
+            declaration: method.map(|row| row.id.clone()),
             evidence,
         })
     }
@@ -230,24 +243,29 @@ impl<'a> Index<'a> {
         let SymbolFact::Method(member) = &method.data else {
             return None;
         };
-        let class = *self.symbols.get(member.lexical_parent_id.as_ref()?)?;
-        let SymbolFact::Class(owner) = &class.data else {
-            return None;
-        };
+        let (class, owner) = self.class(member.lexical_parent_id.as_ref()?)?;
         (member.method_kind == Some(MethodKind::Instance)
             && Vec::is_empty(&member.decorators)
             && member.source_binding_unique == Some(true)
-            && owner.class_kind == Some(ClassKind::Class)
+            && member.parent.as_deref() == Some(String::as_str(&owner.qualified_name))
+            && member.module == owner.module
+            && member.qualified_name == format!("{}.{}", owner.qualified_name, member.name))
+        .then_some((method, class, member, owner))
+    }
+
+    fn class(&self, id: &FactId) -> Option<(&Record<SymbolFact>, &ClassData)> {
+        let class = *self.symbols.get(id)?;
+        let SymbolFact::Class(owner) = &class.data else {
+            return None;
+        };
+        (owner.class_kind == Some(ClassKind::Class)
             && owner.class_header_static
             && owner.source_binding_unique
             && owner.lexical_parent_id.is_none()
             && Vec::is_empty(&owner.base_declarations)
-            && member.parent.as_deref() == Some(String::as_str(&owner.qualified_name))
-            && member.module == owner.module
-            && member.qualified_name == format!("{}.{}", owner.qualified_name, member.name)
             && owner.qualified_name
                 == format!("{}.{}", ModuleName::as_str(&owner.module), owner.name))
-        .then_some((method, class, member, owner))
+        .then_some((class, owner))
     }
 
     fn receiver(

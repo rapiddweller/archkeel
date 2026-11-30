@@ -26,11 +26,11 @@ fn targets(files: &[(&str, &str)], name: &str) -> Vec<(String, Vec<String>)> {
     let binders: Vec<Binders> = modules.iter().map(|m| Binders::of(&m.tree)).collect();
     let table = project(&modules, &binders, |_, _| true);
     let at = modules.iter().position(|m| m.name == name).unwrap();
-    let escapes = escapes::all(&modules, &binders, &[]).remove(at);
+    let escapes = escapes::all(&modules, &[]).remove(at);
     let found = records(
         &modules[at],
         &binders[at],
-        escapes,
+        &escapes,
         None,
         (&mut EvidenceMap::new(), &table),
     );
@@ -79,11 +79,11 @@ fn a_class_with_a_base_of_another_module_keeps_no_member() {
     let modules: Vec<Module> = [BASE, derived].iter().map(|(n, t)| module(n, t)).collect();
     let binders: Vec<Binders> = modules.iter().map(|m| Binders::of(&m.tree)).collect();
     let table = project(&modules, &binders, |_, _| true);
-    let escapes = escapes::all(&modules, &binders, &[]).remove(1);
+    let escapes = escapes::all(&modules, &[]).remove(1);
     let found = records(
         &modules[1],
         &binders[1],
-        escapes,
+        &escapes,
         None,
         (&mut EvidenceMap::new(), &table),
     );
@@ -104,11 +104,11 @@ fn a_local_subclass_of_a_class_with_a_foreign_base_keeps_no_member() {
     let modules: Vec<Module> = [BASE, derived].iter().map(|(n, t)| module(n, t)).collect();
     let binders: Vec<Binders> = modules.iter().map(|m| Binders::of(&m.tree)).collect();
     let table = project(&modules, &binders, |_, _| true);
-    let escapes = escapes::all(&modules, &binders, &[]).remove(1);
+    let escapes = escapes::all(&modules, &[]).remove(1);
     let found = records(
         &modules[1],
         &binders[1],
-        escapes,
+        &escapes,
         None,
         (&mut EvidenceMap::new(), &table),
     );

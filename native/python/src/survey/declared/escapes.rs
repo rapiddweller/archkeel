@@ -5,20 +5,16 @@
 //! The writes to a class that its body does not show, and the classes that escape (AD-518,
 //! rules 7 and 8): one fail-closed visitor of a module, in the shape of `uses.rs`.
 //!
-//! A member of a class is what its body binds only while nothing else writes the class. The
-//! visitor opens the module (`open`: no class of it has a member) for an attribute store, `del`
-//! or `+=` whose base is not a proven instance, for `setattr`, `delattr`, `vars` and any use of an
-//! attribute named `__setattr__` or `__delattr__`. A base is a proven instance only as the first
-//! parameter of an undecorated `def` directly in the body of a class whose bases are builtin or
-//! of the module (so it is no metaclass), never rebound, and not of `__init_subclass__`,
-//! `__class_getitem__` or `__new__`.
+//! An attribute store or deletion can run a descriptor or a class hook. The visitor opens
+//! the class inventories of the module at that site. `setattr`, `delattr`, `vars` and uses
+//! of `__setattr__` or `__delattr__` also open the inventories.
 //!
-//! A class of the module body escapes (`escaped`: it keeps no member) in each use of its name but
+//! A class of the module body escapes in each use of its name but
 //! four: a call of it, a base of a class, an attribute load on it, and an annotation. A name that
 //! is passed, stored, returned or decorated may be written by code that the scan does not link.
 //!
 //! The same visitor reads the names that an import brings from another module of the scan. The
-//! class of a `from m import C` that escapes in the importing module keeps no member in `m`. A
+//! class of a `from m import C` that escapes in the importing module has an open inventory in `m`. A
 //! write whose base, or a `setattr`, `delattr` or `__setattr__` call whose argument, reaches an
 //! imported name opens the module of that import, and so does a use of an imported module path
 //! (`q.C`) that is no call, base, attribute load or annotation.
@@ -30,22 +26,52 @@ use ruff_python_ast::visitor::{self, Visitor};
 use ruff_python_ast::{
     Expr, ExprAttribute, ExprCall, ExprContext, Parameter, Stmt, StmtClassDef, StmtFunctionDef,
 };
+use ruff_text_size::{Ranged, TextRange};
 
-use super::kind::BUILTIN_BASES;
 use crate::module::Module;
-use crate::survey::binders::Binders;
-use crate::survey::bound::Bound;
-
-/// The methods whose first parameter is not an instance of the class.
-const NOT_INSTANCE: [&str; 3] = ["__init_subclass__", "__class_getitem__", "__new__"];
 
 /// What the visitor finds in a module.
 #[derive(Default)]
 pub(in crate::survey) struct Escapes {
-    /// A write that the scan cannot tie to an instance: no class of the module keeps a member.
+    /// A write whose effect can reach any class inventory in the module.
     pub open: bool,
-    /// The classes of the module body that a use of their name can write through.
-    pub escaped: HashSet<String>,
+    names: HashMap<String, NamedEscape>,
+}
+
+impl Escapes {
+    /// A named escape can open the class even when its module has no attribute write.
+    pub(super) fn named(&self, name: &str) -> Option<NamedEscape> {
+        HashMap::get(&self.names, name).copied()
+    }
+}
+
+#[derive(Clone, Copy)]
+pub(super) enum NamedEscape {
+    One(EscapeSite),
+    Several,
+}
+
+#[derive(Clone, Copy)]
+pub(super) struct EscapeSite {
+    module: usize,
+    range: TextRange,
+}
+
+impl EscapeSite {
+    /// The first escape cannot run until the call has run in this body.
+    pub(super) fn follows(self, module: usize, tail: &[Stmt]) -> bool {
+        self.module == module
+            && tail
+                .iter()
+                .take_while(|stmt| matches!(stmt, Stmt::Expr(_) | Stmt::Assign(_)))
+                .any(|stmt| stmt.range().contains_range(self.range))
+    }
+}
+
+fn remember(out: &mut HashMap<String, NamedEscape>, name: String, site: NamedEscape) {
+    HashMap::entry(out, name)
+        .and_modify(|seen| *seen = NamedEscape::Several)
+        .or_insert(site);
 }
 
 /// What a name that an import binds is: the module of the scan that it comes from and, for a
@@ -57,11 +83,7 @@ struct Origin {
 
 /// The escapes of each module of the scan, in the order of `modules`: its own, and the ones that
 /// the other modules cause through their imports.
-pub(in crate::survey) fn all(
-    modules: &[Module],
-    binders: &[Binders],
-    imports: &[Record<ImportFact>],
-) -> Vec<Escapes> {
+pub(in crate::survey) fn all(modules: &[Module], imports: &[Record<ImportFact>]) -> Vec<Escapes> {
     let scan: HashSet<&str> = modules.iter().map(|module| module.name.as_str()).collect();
     let mut foreign: HashMap<&str, HashMap<String, Origin>> = HashMap::new();
     for record in imports {
@@ -91,29 +113,33 @@ pub(in crate::survey) fn all(
         }
     }
     let mut opened = false;
-    let mut named: HashSet<String> = HashSet::new();
+    let mut named = HashMap::new();
     let mut found: Vec<Escapes> = Vec::new();
     let empty = HashMap::new();
-    for (module, binders) in modules.iter().zip(binders) {
+    for (index, module) in modules.iter().enumerate() {
         let imported = foreign.get(module.name.as_str()).unwrap_or(&empty);
-        let (own, cross) = scan_module(&module.tree.body, binders, imported);
+        let (own, cross) = scan_module(index, &module.tree.body, imported);
         found.push(own);
         opened |= cross.opened;
-        named.extend(cross.escaped);
+        for (name, site) in cross.escaped {
+            remember(&mut named, name, site);
+        }
     }
     // A write or an escape through an import reaches a class by a name that the scan cannot tie to
     // one module (a re-export), so it holds for each module: the stricter form.
     for escapes in &mut found {
         escapes.open |= opened;
-        escapes.escaped.extend(named.iter().cloned());
+        for (name, site) in &named {
+            remember(&mut escapes.names, name.clone(), *site);
+        }
     }
     found
 }
 
 /// The escapes of one module body, and what its imports let it do to other modules.
 fn scan_module(
+    module: usize,
     body: &[Stmt],
-    binders: &Binders,
     imported: &HashMap<String, Origin>,
 ) -> (Escapes, Cross) {
     let classes: HashSet<&str> = body
@@ -124,22 +150,13 @@ fn scan_module(
         })
         .collect();
     let mut walk = Walk {
+        module,
         classes,
-        plain: HashSet::new(),
-        binders,
         imported,
         found: Escapes::default(),
         cross: Cross::default(),
-        instance: None,
         annotation: false,
     };
-    for statement in body {
-        if let Stmt::ClassDef(node) = statement {
-            if walk.is_plain(node) {
-                walk.plain.insert(node.name.to_string());
-            }
-        }
-    }
     walk.visit_body(body);
     (walk.found, walk.cross)
 }
@@ -149,71 +166,28 @@ fn scan_module(
 #[derive(Default)]
 struct Cross {
     opened: bool,
-    escaped: HashSet<String>,
+    escaped: HashMap<String, NamedEscape>,
 }
 
 struct Walk<'a> {
+    module: usize,
     /// The names of the classes of the module body.
     classes: HashSet<&'a str>,
-    /// The classes of the module body that are no metaclass.
-    plain: HashSet<String>,
-    binders: &'a Binders,
     imported: &'a HashMap<String, Origin>,
     found: Escapes,
     cross: Cross,
-    /// The first parameter of the method that the walk is in: a proven instance.
-    instance: Option<String>,
     /// The walk is in an annotation, where a class name is no escape.
     annotation: bool,
 }
 
-/// The name of the instance that `node` gets, when the method is proven.
-pub(in crate::survey) fn receiver(node: &StmtFunctionDef) -> Option<String> {
-    let first = node
-        .parameters
-        .posonlyargs
-        .iter()
-        .chain(&node.parameters.args)
-        .next()?;
-    let name = first.parameter.name.as_str();
-    let proven = node.decorator_list.is_empty()
-        && !NOT_INSTANCE.contains(&node.name.as_str())
-        && !Bound::of(&node.body).names().contains(name);
-    proven.then(|| name.to_owned())
-}
-
 impl Walk<'_> {
-    /// A class with no keyword whose bases are builtin classes or classes of the module that are
-    /// themselves plain: a method of it gets an instance, never a class.
-    fn is_plain(&self, node: &StmtClassDef) -> bool {
-        let Some(arguments) = node.arguments.as_deref() else {
-            return true;
-        };
-        arguments.keywords.is_empty()
-            && arguments.args.iter().all(|base| match base {
-                Expr::Name(name) => {
-                    let name = name.id.as_str();
-                    self.plain.contains(name)
-                        || (BUILTIN_BASES.contains(&name) && self.binders.builtin_visible(name))
-                }
-                _ => false,
-            })
-    }
-
     fn annotated(&mut self, expr: &Expr) {
         let before = std::mem::replace(&mut self.annotation, true);
         self.visit_expr(expr);
         self.annotation = before;
     }
 
-    /// A definition inside the one that the walk is in has no proven instance.
-    fn detached(&mut self, walk: impl FnOnce(&mut Self)) {
-        let before = self.instance.take();
-        walk(self);
-        self.instance = before;
-    }
-
-    fn function(&mut self, node: &StmtFunctionDef, instance: Option<String>) {
+    fn function(&mut self, node: &StmtFunctionDef) {
         for decorator in &node.decorator_list {
             self.visit_decorator(decorator);
         }
@@ -221,9 +195,7 @@ impl Walk<'_> {
         if let Some(returns) = &node.returns {
             self.annotated(returns);
         }
-        let before = std::mem::replace(&mut self.instance, instance);
         self.visit_body(&node.body);
-        self.instance = before;
     }
 
     fn class(&mut self, node: &StmtClassDef) {
@@ -240,16 +212,7 @@ impl Walk<'_> {
         for keyword in arguments.map_or(&[][..], |arguments| &arguments.keywords) {
             self.visit_expr(&keyword.value);
         }
-        let plain = self.is_plain(node);
-        for statement in &node.body {
-            match statement {
-                Stmt::FunctionDef(method) if plain => {
-                    let instance = receiver(method);
-                    self.function(method, instance);
-                }
-                other => self.visit_stmt(other),
-            }
-        }
+        self.visit_body(&node.body);
     }
 
     fn call(&mut self, call: &ExprCall) {
@@ -319,21 +282,13 @@ impl Walk<'_> {
         self.cross.opened |= reached;
     }
 
-    fn base_is_instance(&self, base: &Expr) -> bool {
-        matches!(base, Expr::Name(name)
-            if self.instance.as_deref() == Some(name.id.as_str()))
-    }
-
     fn attribute(&mut self, node: &ExprAttribute) {
         let name = node.attr.as_str();
-        if matches!(name, "__setattr__" | "__delattr__") {
+        if matches!(node.ctx, ExprContext::Store | ExprContext::Del)
+            || matches!(name, "__setattr__" | "__delattr__")
+        {
             self.found.open = true;
             self.reach(&node.value);
-        }
-        let stored = matches!(node.ctx, ExprContext::Store | ExprContext::Del);
-        if stored {
-            self.reach(&node.value);
-            self.found.open |= !self.base_is_instance(&node.value);
         }
         // A path below an imported module that is no call, base or attribute load reaches its
         // class: the module opens.
@@ -364,8 +319,8 @@ impl<'a> Visitor<'a> for Names {
 impl<'a> Visitor<'a> for Walk<'_> {
     fn visit_stmt(&mut self, stmt: &'a Stmt) {
         match stmt {
-            Stmt::FunctionDef(node) => self.function(node, None),
-            Stmt::ClassDef(node) => self.detached(|walk| walk.class(node)),
+            Stmt::FunctionDef(node) => self.function(node),
+            Stmt::ClassDef(node) => self.class(node),
             Stmt::AnnAssign(node) => {
                 self.visit_expr(&node.target);
                 self.annotated(&node.annotation);
@@ -383,10 +338,6 @@ impl<'a> Visitor<'a> for Walk<'_> {
 
     fn visit_expr(&mut self, expr: &'a Expr) {
         match expr {
-            Expr::Lambda(_) => {
-                self.detached(|walk| visitor::walk_expr(walk, expr));
-                return;
-            }
             Expr::Attribute(node) => {
                 self.attribute(node);
                 return;
@@ -396,16 +347,20 @@ impl<'a> Visitor<'a> for Walk<'_> {
                 return;
             }
             Expr::Name(name) if !self.annotation && name.ctx == ExprContext::Load => {
+                let site = NamedEscape::One(EscapeSite {
+                    module: self.module,
+                    range: name.range(),
+                });
                 let name = name.id.as_str();
                 if self.classes.contains(name) {
-                    self.found.escaped.insert(name.to_owned());
+                    remember(&mut self.found.names, name.to_owned(), site);
                 }
                 match self.imported.get(name) {
                     Some(Origin {
                         symbol: Some(symbol),
                         ..
                     }) => {
-                        self.cross.escaped.insert(symbol.clone());
+                        remember(&mut self.cross.escaped, symbol.clone(), site);
                     }
                     Some(_) => self.cross.opened = true,
                     None => {}

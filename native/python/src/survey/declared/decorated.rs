@@ -11,6 +11,7 @@ use std::collections::HashSet;
 
 use ruff_python_ast::{Identifier, Stmt};
 
+use super::escapes::Escapes;
 use super::found::Decorated;
 use super::members;
 use super::reader::Reader;
@@ -23,7 +24,7 @@ use crate::survey::bound::Bound;
 /// body.
 pub(super) fn note<'m>(
     scan: &mut Reader<'m, '_>,
-    (open, escaped): (bool, &HashSet<String>),
+    escapes: &Escapes,
     (def, holder, class): (Def<'m>, &str, Option<(&Bound, &'m [Stmt])>),
     out: &mut Vec<Decorated<'m>>,
 ) {
@@ -31,7 +32,7 @@ pub(super) fn note<'m>(
         Def::Function(node) => Identifier::as_str(&node.name),
         Def::Class(node) => Identifier::as_str(&node.name),
     };
-    if open || (class.is_none() && HashSet::contains(escaped, name)) {
+    if escapes.open || (class.is_none() && escapes.named(name).is_some()) {
         return;
     }
     let range = def.range(Module::text(scan.module));

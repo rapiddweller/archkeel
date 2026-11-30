@@ -18,7 +18,8 @@ use serde_json::Value;
 use std::{collections::BTreeMap, fmt};
 
 pub use crate::nested::{
-    ConstructedCall, ConstructedCalls, DirectCall, SourceCallCandidate, WrittenActual,
+    ConstructedCall, ConstructedCalls, ConstructedMember, DirectCall, SourceCallCandidate,
+    WrittenActual,
 };
 
 /// A closed object of the envelope: an unknown key is a decode error.

@@ -58,13 +58,13 @@ pub(crate) use found::{Decorated, Found, Source};
 pub(crate) use shapes::{attach as attach_shapes, collection_names, FORMS};
 pub(crate) use sites::{site_records, Context, Sites};
 
-pub(in crate::survey) use escapes::{all as scan_escapes, receiver, Escapes};
+pub(in crate::survey) use escapes::{all as scan_escapes, Escapes};
 
 /// The declarations of one module. A module that native cannot read completely has none.
 pub(crate) fn records<'m>(
     module: &'m Module,
     binders: &Binders,
-    escapes: Escapes,
+    escapes: &Escapes,
     writes: Option<&'m ClassWrites>,
     (evidence, project): (&mut EvidenceMap, &Project),
 ) -> Found<'m> {
@@ -78,8 +78,7 @@ pub(crate) fn records<'m>(
         },
         binders,
         project,
-        open: escapes.open,
-        escaped: escapes.escaped,
+        escapes,
         out: Vec::new(),
         sources: Vec::new(),
         constructible: HashSet::new(),
@@ -117,8 +116,7 @@ struct Writer<'m, 'b> {
     scan: Reader<'m, 'b>,
     binders: &'b Binders,
     project: &'b Project,
-    open: bool,
-    escaped: HashSet<String>,
+    escapes: &'b Escapes,
     out: Vec<Record<SymbolFact>>,
     sources: Vec<Source<'m>>,
     constructible: HashSet<String>,
@@ -282,10 +280,10 @@ impl<'m> Writer<'m, '_> {
         let qualname = format!("{holder}.{name}");
         let id = definition_id(module, Def::Class(node), &qualname);
         let bound = Bound::of(&node.body);
-        let open = self.open
+        let open = self.escapes.open
             || found.foreign
             || owner.is_some_and(|frame| frame.open)
-            || (owner.is_none() && self.escaped.contains(name));
+            || (owner.is_none() && self.escapes.named(name).is_some());
         if open && owner.is_none() && !found.foreign {
             self.escaped_classes.insert(name);
         }
@@ -449,8 +447,12 @@ impl<'m> Writer<'m, '_> {
 
     /// Note a definition that a decorator may replace (AD-782).
     fn note_decorated(&mut self, def: Def<'m>, holder: &str, class: Option<(&Bound, &'m [Stmt])>) {
-        let (flags, out) = ((self.open, &self.escaped), &mut self.decorated);
-        decorated::note(&mut self.scan, flags, (def, holder, class), out);
+        decorated::note(
+            &mut self.scan,
+            self.escapes,
+            (def, holder, class),
+            &mut self.decorated,
+        );
     }
 
     fn push(

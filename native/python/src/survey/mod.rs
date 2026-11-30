@@ -377,9 +377,8 @@ fn declarations(
     admitted: impl Fn(usize, &Module) -> bool,
 ) -> Symbols {
     let (mut found, kinds) = (Vec::new(), declared::project(modules, binders, &admitted));
-    let mut escapes = declared::scan_escapes(modules, binders, imports).into_iter();
-    for (index, (module, binders)) in modules.iter().zip(binders).enumerate() {
-        let own = escapes.next().unwrap_or_default();
+    let escapes = declared::scan_escapes(modules, imports);
+    for (index, ((module, binders), own)) in modules.iter().zip(binders).zip(&escapes).enumerate() {
         if admitted(index, module) {
             // #1714: a class annotation reads the class namespace on 3.14, and `get_type_hints`
             // reads it for a string annotation on every version (AD-802).
@@ -398,11 +397,13 @@ fn declarations(
         declared::shape_standard::positions(&found, (modules, binders), imports, sets);
     let read = (modules, binders);
     let wrapped = declared::wrapped::forms(&found, read, imports, sets, (forms, &mut positions));
-    let methods = if closed_namespace {
-        declared::DirectMethods::for_survey(&found, modules, writes, imports)
-    } else {
-        declared::DirectMethods::empty()
-    };
+    let methods = declared::DirectMethods::for_survey(
+        &found,
+        (modules, &escapes),
+        writes,
+        imports,
+        closed_namespace,
+    );
     let mut sites = declared::Sites {
         calls: Vec::new(),
         references: Vec::new(),

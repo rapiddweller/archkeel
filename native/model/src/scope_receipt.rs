@@ -268,13 +268,14 @@ pub fn call_owner_violations<'m>(
     model: &'m Model,
     rule: &CallOwner,
 ) -> Result<Vec<&'m ExactCall>, Reason> {
-    let mut calls = named_calls(model, rule)?;
+    let selection @ (inventory, _) = live_calls(model, rule)?;
+    let mut calls = named_calls(model, rule, selection, &inventory.written_calls);
     calls.retain(|(_, module, caller, ..)| !call_allowed(rule, module, caller));
     Ok(calls)
 }
 
 fn call_owner_receipt(model: &Model, rule: &CallOwner) -> Result<(), Reason> {
-    let inventory = live_calls(model, rule)?;
+    let (inventory, _) = live_calls(model, rule)?;
     if !inventory
         .targets
         .contains(CallOwner::target(rule).as_text())

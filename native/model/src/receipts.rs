@@ -304,7 +304,7 @@ mod mount_tests;
 pub(crate) fn live_calls<'m>(
     model: &'m Model,
     rule: &CallOwner,
-) -> Result<&'m CallInventory, Reason> {
+) -> Result<(&'m CallInventory, bool), Reason> {
     let graph = Model::graph(model);
     let scope = CallOwner::source(rule).as_text();
     let modules = Graph::modules(graph);
@@ -323,23 +323,22 @@ pub(crate) fn live_calls<'m>(
     if !selected && !body {
         return Err(Reason::Unsupported(Unsupported::Rule(RuleKind::CallOwner)));
     }
-    Ok(inventory)
+    Ok((inventory, selected))
 }
 
 /// The proved calls to the target from the source of the rule, before its allowances apply.
 pub(crate) fn named_calls<'m>(
     model: &'m Model,
     rule: &CallOwner,
-) -> Result<Vec<&'m ExactCall>, Reason> {
-    let inventory = live_calls(model, rule)?;
+    (inventory, module_scope): (&'m CallInventory, bool),
+    additional: &'m [ExactCall],
+) -> Vec<&'m ExactCall> {
     let scope = CallOwner::source(rule).as_text();
     let target = CallOwner::target(rule).as_text();
-    let module_scope = Graph::modules(Model::graph(model))
-        .iter()
-        .any(|(id, module)| model.holds(id) && in_scope(Module::name(module), scope));
-    Ok(inventory
+    inventory
         .calls
         .iter()
+        .chain(additional)
         .filter(|(_, module, caller, callee, _)| {
             model.selects(module)
                 && (in_scope(module, scope)
@@ -348,14 +347,15 @@ pub(crate) fn named_calls<'m>(
                         && in_scope(caller, scope)))
                 && callee == target
         })
-        .collect())
+        .collect()
 }
 
 /// The `call_owner` entries that name no call (AD-1070). A module with an unproven call keeps them.
 pub(crate) fn unused_call_allowances(model: &Model, rule: &CallOwner) -> Vec<UnusedAllowance> {
-    let (Ok(inventory), Ok(calls)) = (live_calls(model, rule), named_calls(model, rule)) else {
+    let Ok((inventory, module_scope)) = live_calls(model, rule) else {
         return Vec::new();
     };
+    let calls = named_calls(model, rule, (inventory, module_scope), &[]);
     let modules = Graph::modules(Model::graph(model));
     let hidden = |entry: &str| {
         calls.is_empty()

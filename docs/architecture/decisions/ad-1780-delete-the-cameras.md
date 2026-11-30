@@ -14,6 +14,13 @@ behavior as harmless without a checked premise.
   window and cite the write in the affected import gap.
 - PY_LAZY: literal lazy-table targets are door evidence; kept. Remove lazy publication proofs
   (AD-654 and AD-1700) and the window exemptions of AD-560. Non-literal targets stay open.
+- PY_ESCAPE: a receiver attribute write opens the class inventory. Keep written violations
+  when their evidence still holds (AD-1760).
+- PY_ESCAPE / `call_owner`: the lead narrowed the decision after review. The receiver class
+  inventory must be closed at the call. A sole escape in the same straight-line flow can
+  follow the call. Other escapes and cross-module class writes keep the call UNKNOWN.
+- PY_ESCAPE / `boundary_types`: an initializer that writes to its receiver leaves the class
+  inventory open. Its signature alone cannot establish a PASS.
 
 | Case | Decision | Evidence |
 |---|---|---|
@@ -34,6 +41,10 @@ behavior as harmless without a checked premise.
 | `setattr` or `delattr` on a copied local | Window | Runtime copy hooks can return a scanned module. The gap cites the write. |
 | A lazy table's literal import target | Door | The source names the target. Both `NO-LIB` regressions keep their FAIL. |
 | A lazy export or a computed loader call | Window | The named targets do not prove which value the function publishes or how it uses the namespace. |
+| An attribute write on a method receiver | Window | A descriptor or class hook can change the class. The receiver name does not prove an instance-only effect. |
+| `Store().page()` with a closed receiver inventory at the call | Door | The first escape cannot run before this call. A later invocation or a PASS needs its own evidence. |
+| `Store` escapes before the call or with unknown timing | Window | Code that receives the class can replace `Store.__new__` or `Store.page`. A cross-module write also leaves this window open. |
+| A constructor or lookup hook, inherited or explicit, or an unproved receiver class | Window | An initializer, hook, metaclass, decorator or rebound name can change what the member name refers to. |
 
 **Reason.** A runtime value can differ from its written import. A metadata read can invoke a
 custom distribution finder. A name or annotation does not establish the runtime value.

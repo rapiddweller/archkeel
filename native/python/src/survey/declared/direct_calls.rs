@@ -2,25 +2,31 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! The direct instance method of a fresh Python object (AD-1027).
+//! Calls on fresh Python objects: written member names and exact methods (AD-1027, AD-1780).
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
-use archkeel_facts::envelope::ConstructedCall;
+use archkeel_facts::envelope::{ConstructedCall, ConstructedMember};
 use archkeel_facts::ids::{FactId, ModuleName};
 use archkeel_facts::nullable::Nullable;
 use archkeel_facts::vocab::{MethodKind, Status};
 use archkeel_facts::{CallFact, ImportFact, Record, SymbolFact};
 use ruff_python_ast::name::Name;
-use ruff_python_ast::{Arguments, Expr, ExprCall, Identifier, Stmt, StmtFunctionDef};
+use ruff_python_ast::{Arguments, Expr, ExprCall, Identifier, Stmt, StmtClassDef, StmtFunctionDef};
 
+use super::escapes::{EscapeSite, Escapes, NamedEscape};
 use super::found::Found;
 use crate::module::Module;
 use crate::survey::class_writes::{may_write, ClassWrites};
 
 pub(crate) struct DirectMethods {
-    methods: HashMap<String, HashMap<String, FactId>>,
+    methods: HashMap<String, ClassMethods>,
     imports: HashMap<String, HashMap<String, (String, FactId)>>,
+}
+
+struct ClassMethods {
+    members: HashMap<String, ConstructedMember>,
+    late_escape: Option<EscapeSite>,
 }
 
 impl DirectMethods {
@@ -33,12 +39,11 @@ impl DirectMethods {
 
     pub(crate) fn for_survey(
         found: &[Found<'_>],
-        modules: &[Module],
+        (modules, escapes): (&[Module], &[Escapes]),
         writes: &ClassWrites,
         imports: &[Record<ImportFact>],
+        closed_initialization: bool,
     ) -> Self {
-        let mut methods = HashMap::new();
-        let mut direct = HashMap::new();
         let hooks = [
             "__bases__",
             "__class__",
@@ -48,26 +53,17 @@ impl DirectMethods {
             "__getattr__",
             "__setattr__",
             "__delattr__",
+            "__build_class__",
+            "__call__",
         ];
-        if hooks.into_iter().any(|name| may_write(writes, name)) {
+        if !closed_initialization || hooks.into_iter().any(|name| may_write(writes, name)) {
             return Self::empty();
         }
+        let mut index = Self::empty();
         for declarations in found {
-            let module = &modules[declarations.index];
-            let plain: HashSet<_> = module.tree.body.iter().filter_map(plain_class).collect();
-            let eligible = declarations.records.iter().filter_map(|record| {
-                target(
-                    record,
-                    &declarations.constructible,
-                    (&module.name, &plain),
-                    writes,
-                )
-            });
-            for (class, member, id) in eligible {
-                HashMap::entry(&mut methods, class.to_owned())
-                    .or_insert_with(HashMap::new)
-                    .insert(member.to_owned(), id.clone());
-            }
+            let module = declarations.index;
+            index.add_classes(declarations, &modules[module], &escapes[module], writes);
+            index.add_exact(declarations, writes);
         }
         let bound_imports = imports.iter().filter_map(|record| {
             let ImportFact::Import(data) = &record.data else {
@@ -78,15 +74,98 @@ impl DirectMethods {
         });
         for ([source, provider, symbol, bound], id) in bound_imports {
             let class = format!("{provider}.{symbol}");
-            if HashMap::contains_key(&methods, &class) {
-                HashMap::entry(&mut direct, source.to_owned())
+            if HashMap::contains_key(&index.methods, &class) {
+                HashMap::entry(&mut index.imports, source.to_owned())
                     .or_insert_with(HashMap::new)
                     .insert(bound.to_owned(), (class, id.clone()));
             }
         }
-        Self {
-            methods,
-            imports: direct,
+        index
+    }
+
+    fn add_classes(
+        &mut self,
+        declarations: &Found<'_>,
+        module: &Module,
+        escapes: &Escapes,
+        writes: &ClassWrites,
+    ) {
+        if escapes.open {
+            return;
+        }
+        let plain: HashMap<_, _> = module
+            .tree
+            .body
+            .iter()
+            .filter_map(plain_class)
+            .map(|class| (class.name.as_str(), class))
+            .collect();
+        for record in &declarations.records {
+            let SymbolFact::Class(owner) = &record.data else {
+                continue;
+            };
+            let Some(class) = plain.get(owner.name.as_str()) else {
+                continue;
+            };
+            if owner.lexical_parent_id.is_some()
+                || !owner.class_header_static
+                || !owner.source_binding_unique
+                || may_write(writes, &owner.name)
+            {
+                continue;
+            }
+            let late_escape = match escapes.named(&owner.name) {
+                Some(NamedEscape::Several) => continue,
+                Some(NamedEscape::One(site)) => Some(site),
+                None => None,
+            };
+            let members = late_escape
+                .iter()
+                .flat_map(|_| &class.body)
+                .filter_map(method_name)
+                .filter(|name| !may_write(writes, name))
+                .map(|name| {
+                    (
+                        name.to_owned(),
+                        ConstructedMember::Written {
+                            class: record.id.clone(),
+                            name: name.to_owned(),
+                        },
+                    )
+                })
+                .collect();
+            HashMap::insert(
+                &mut self.methods,
+                owner.qualified_name.clone(),
+                ClassMethods {
+                    members,
+                    late_escape,
+                },
+            );
+        }
+    }
+
+    fn add_exact(&mut self, declarations: &Found<'_>, writes: &ClassWrites) {
+        for record in &declarations.records {
+            let SymbolFact::Method(method) = &record.data else {
+                continue;
+            };
+            let Some(class) = &method.parent else {
+                continue;
+            };
+            if method.method_kind != Some(MethodKind::Instance)
+                || may_write(writes, &method.name)
+                || !declarations.constructible.contains(class)
+            {
+                continue;
+            }
+            if let Some(class) = HashMap::get_mut(&mut self.methods, class) {
+                HashMap::insert(
+                    &mut class.members,
+                    method.name.clone(),
+                    ConstructedMember::Exact(record.id.clone()),
+                );
+            }
         }
     }
 
@@ -94,7 +173,11 @@ impl DirectMethods {
         let mut ids: Vec<_> = self
             .methods
             .values()
-            .flat_map(|methods| methods.values().cloned())
+            .flat_map(|class| HashMap::values(&class.members))
+            .filter_map(|member| match member {
+                ConstructedMember::Exact(id) => Some(id.clone()),
+                ConstructedMember::Written { .. } => None,
+            })
             .collect();
         ids.sort_unstable();
         ids
@@ -102,11 +185,17 @@ impl DirectMethods {
 
     pub(super) fn witness(
         &self,
-        source: &StmtFunctionDef,
+        (source, module): (&StmtFunctionDef, usize),
         records: &[Record<CallFact>],
         sites: &[(&ExprCall, bool)],
     ) -> Option<ConstructedCall> {
-        let (method, constructor, local, name) = pair(source)?;
+        let Pair {
+            method,
+            constructor,
+            local,
+            name,
+            tail,
+        } = pair(source)?;
         let index = |node: &ExprCall| {
             sites
                 .iter()
@@ -122,7 +211,13 @@ impl DirectMethods {
         let [class] = Vec::as_slice(&allocation.targets) else {
             return None;
         };
-        if allocation.status != Status::Resolved {
+        let inventory = HashMap::get(&self.methods, class)?;
+        let member = HashMap::get(&inventory.members, name)?.clone();
+        let closed_at_call = match inventory.late_escape {
+            Some(site) => site.follows(module, tail),
+            None => tail.is_empty() && allocation.status == Status::Resolved,
+        };
+        if !closed_at_call {
             return None;
         }
         let binding = match local {
@@ -136,7 +231,6 @@ impl DirectMethods {
             ),
             None => None,
         };
-        let method_id = self.methods.get(class)?.get(name)?.clone();
         let (provider, _) = class.rsplit_once('.')?;
         let source = ModuleName::as_str(&data.source_module);
         let import = if source == provider {
@@ -153,33 +247,14 @@ impl DirectMethods {
         Some(ConstructedCall {
             call: call.id.clone(),
             constructor: constructor_id,
-            method: method_id,
+            member,
             binding,
             import,
         })
     }
 }
 
-fn target<'a>(
-    record: &'a Record<SymbolFact>,
-    constructible: &HashSet<String>,
-    (module, plain): (&str, &HashSet<&str>),
-    writes: &ClassWrites,
-) -> Option<(&'a str, &'a str, &'a FactId)> {
-    let SymbolFact::Method(data) = &record.data else {
-        return None;
-    };
-    let class = data.parent.as_deref()?;
-    let name = class.strip_prefix(module)?.strip_prefix('.')?;
-    (data.method_kind == Some(MethodKind::Instance)
-        && !may_write(writes, &data.name)
-        && HashSet::contains(constructible, class)
-        && HashSet::contains(plain, name)
-        && !may_write(writes, name))
-    .then_some((class, &data.name, &record.id))
-}
-
-fn plain_class(stmt: &Stmt) -> Option<&str> {
+fn plain_class(stmt: &Stmt) -> Option<&StmtClassDef> {
     let Stmt::ClassDef(class) = stmt else {
         return None;
     };
@@ -206,25 +281,42 @@ fn plain_class(stmt: &Stmt) -> Option<&str> {
             Stmt::Expr(stmt) => matches!(&*stmt.value, Expr::StringLiteral(_)),
             _ => false,
         }))
-    .then_some(Identifier::as_str(&class.name))
+    .then_some(class)
 }
 
-/// There is no user code between the two operations that can replace the receiver.
-fn pair(source: &StmtFunctionDef) -> Option<(&ExprCall, &ExprCall, Option<&str>, &str)> {
-    let (returned, binding) = match source.body.as_slice() {
-        [Stmt::Return(returned)] => (returned, None),
-        [Stmt::Assign(assign), Stmt::Return(returned)] => {
-            let [Expr::Name(local)] = assign.targets.as_slice() else {
-                return None;
-            };
-            let Expr::Call(call) = &*assign.value else {
-                return None;
-            };
-            (returned, Some((Name::as_str(&local.id), call)))
+fn method_name(stmt: &Stmt) -> Option<&str> {
+    match stmt {
+        Stmt::FunctionDef(method) => Some(method.name.as_str()),
+        _ => None,
+    }
+}
+
+struct Pair<'a> {
+    method: &'a ExprCall,
+    constructor: &'a ExprCall,
+    local: Option<&'a str>,
+    name: &'a str,
+    tail: &'a [Stmt],
+}
+
+/// No statement runs before the constructor or between it and the member call.
+fn pair(source: &StmtFunctionDef) -> Option<Pair<'_>> {
+    let (first, tail) = source.body.split_first()?;
+    let binding = constructor_binding(first);
+    let (statement, tail) = if binding.is_some() {
+        tail.split_first()?
+    } else {
+        (first, tail)
+    };
+    let value = match statement {
+        Stmt::Return(returned) if tail.is_empty() => returned.value.as_deref()?,
+        Stmt::Expr(item) if !tail.is_empty() => &item.value,
+        Stmt::Assign(item) if !tail.is_empty() && matches!(&item.targets[..], [Expr::Name(_)]) => {
+            &item.value
         }
         _ => return None,
     };
-    let Expr::Call(method) = returned.value.as_deref()? else {
+    let Expr::Call(method) = value else {
         return None;
     };
     let Expr::Attribute(member) = &*method.func else {
@@ -240,5 +332,22 @@ fn pair(source: &StmtFunctionDef) -> Option<(&ExprCall, &ExprCall, Option<&str>,
     (Arguments::is_empty(&method.arguments)
         && Arguments::is_empty(&constructor.arguments)
         && matches!(&*constructor.func, Expr::Name(_)))
-    .then_some((method, constructor, local, Identifier::as_str(&member.attr)))
+    .then_some(Pair {
+        method,
+        constructor,
+        local,
+        name: member.attr.as_str(),
+        tail,
+    })
+}
+
+fn constructor_binding(stmt: &Stmt) -> Option<(&str, &ExprCall)> {
+    let Stmt::Assign(assign) = stmt else {
+        return None;
+    };
+    let ([Expr::Name(local)], Expr::Call(call)) = (&assign.targets[..], assign.value.as_ref())
+    else {
+        return None;
+    };
+    matches!(call.func.as_ref(), Expr::Name(_)).then_some((Name::as_str(&local.id), call))
 }
