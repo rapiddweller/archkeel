@@ -119,7 +119,9 @@ def claims(
                 )
             if typed in (ClaimKind.PATTERN, ClaimKind.APPROVAL):
                 pattern = id_ if typed == ClaimKind.PATTERN else None
-                matching |= approvals.get((text(entry["premise_id"]), pattern), set()) | {inventory}
+                matching |= approvals.get((text(entry["premise_id"]), pattern), set())
+                if typed != ClaimKind.PATTERN or "members" in entry:
+                    matching.add(inventory)
             if typed == ClaimKind.DECLARED_REACH:
                 # The frame gives legacy PASS sites in prose, so keep all its legacy readers.
                 matching |= user_reaches[id_] | kinds["trojan_horse_reach"] | failed_reaches[id_]

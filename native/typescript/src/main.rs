@@ -78,7 +78,13 @@ fn main() -> ExitCode {
     }
     if let Some(exit) =
         archkeel_wire::worker::serve_v1(decode, TEST_FEATURES, |request, version| {
-            archkeel_snapshot::work::bounded(|| typed_reply(request, provenance(), version))
+            archkeel_snapshot::work::bounded(|| {
+                let launch = std::env::var_os(archkeel_facts::request::NODE_LAUNCH_INPUTS)
+                    .map(|data| serde_json::from_slice(data.as_encoded_bytes()))
+                    .transpose()
+                    .map_err(|why| why.to_string())?;
+                typed_reply(request, provenance(), version, launch.as_ref())
+            })
         })
     {
         return exit;

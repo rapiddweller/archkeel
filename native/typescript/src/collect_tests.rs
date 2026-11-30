@@ -79,7 +79,7 @@ fn linked_reply_names_excluded_tests_and_keeps_production_names() {
         ("src/a.test.ts", ""),
         ("src/tests/helper.ts", ""),
     ]);
-    let reply = crate::typed_reply(&request(&tree, true), provenance(), Version::V9).unwrap();
+    let reply = crate::typed_reply(&request(&tree, true), provenance(), Version::V9, None).unwrap();
     assert_eq!(
         reply.facts.excluded_sources,
         ["src/a.test.ts", "src/tests/helper.ts"]
@@ -120,7 +120,7 @@ fn comments_are_facts_but_not_retained_parse_state() {
         std::fs::create_dir_all(tree.root.join("src")).unwrap();
         std::fs::write(tree.root.join(format!("src/v{number}.ts")), source).unwrap();
     }
-    let (facts, pending) = gather(&request(&tree, false), provenance());
+    let (facts, pending) = gather(&request(&tree, false), provenance(), None);
     let retained: usize = pending.kept.values().map(|file| file.text.len()).sum();
     let evidence: usize = facts.evidence.iter().map(|item| item.excerpt.len()).sum();
     let sites: usize = pending
@@ -144,7 +144,7 @@ fn retained_sites_keep_their_paths_and_initializer_after_large_comments() {
         ("src/a.ts", &source),
         ("src/b.ts", "export class B { constructor(x: unknown) {} }"),
     ]);
-    let (_, pending) = gather(&request(&tree, false), provenance());
+    let (_, pending) = gather(&request(&tree, false), provenance(), None);
     let file = &pending.kept["src/a.ts"];
     assert!(file.text.len() < 256);
     let call = file

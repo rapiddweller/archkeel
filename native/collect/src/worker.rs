@@ -5,7 +5,7 @@
 //! A worker is an installed sibling executable, never a program selected by the project.
 
 use crate::refusal::{refused, Refusal, RefusalKind};
-use archkeel_facts::envelope::Reply;
+use archkeel_facts::envelope::{Profile, Reply};
 use archkeel_wire::worker::{read_rust_v1, RUST_WORKER_V1};
 use std::io::Write;
 use std::process::{Command, Stdio};
@@ -13,6 +13,24 @@ use std::process::{Command, Stdio};
 pub(crate) enum Worker {
     Rust,
     TypeScript,
+}
+
+pub(crate) fn node_launch_input(
+    inputs: Option<std::collections::BTreeMap<String, String>>,
+    profile: Profile,
+) -> Result<Option<String>, Refusal> {
+    let Some(inputs) = inputs else {
+        return Ok(None);
+    };
+    if profile != Profile::TypeScript {
+        return Err(refused(
+            "Node launch",
+            "Node preload scope needs a TypeScript scan",
+        ));
+    }
+    serde_json::to_string(&inputs)
+        .map(Some)
+        .map_err(|why| refused("Node launch", why.to_string()))
 }
 
 pub(crate) fn executable(worker: &Worker) -> std::io::Result<std::path::PathBuf> {
@@ -36,6 +54,7 @@ pub(crate) fn read(
     request: &[u8],
     facts: Option<&std::path::Path>,
     members: Option<&str>,
+    launch: Option<&str>,
 ) -> Result<Reply, Refusal> {
     let part = match worker {
         Worker::Rust => "Rust worker",
@@ -52,6 +71,9 @@ pub(crate) fn read(
     }
     if let Some(text) = members.filter(|_| for_rust) {
         cmd.env(archkeel_facts::type_reach::MEMBERS_ENV, text);
+    }
+    if let Some(text) = launch.filter(|_| !for_rust) {
+        cmd.env(archkeel_facts::request::NODE_LAUNCH_INPUTS, text);
     }
     #[cfg(windows)]
     if let Some(root) = std::env::var_os("SystemRoot") {

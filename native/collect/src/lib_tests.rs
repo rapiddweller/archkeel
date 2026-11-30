@@ -80,7 +80,7 @@ pub(super) fn identity(root: &str) -> Identity<'_> {
 }
 
 fn refusal(root: &Path) -> Refusal {
-    scan(&identity(root.to_str().unwrap()), 1 << 26)
+    scan(&identity(root.to_str().unwrap()), 1 << 26, None)
         .err()
         .expect("the scan is refused")
 }
@@ -115,7 +115,7 @@ fn each_fixture_scans_in_the_worker_and_equals_the_public_reply() {
     for fixture in FIXTURES {
         let root = repository(fixture);
         let text = root.to_str().unwrap();
-        let scanned = scan(&identity(text), 1 << 26)
+        let scanned = scan(&identity(text), 1 << 26, None)
             .map_err(|refusal| format!("{fixture}: {refusal}"))
             .unwrap();
         assert_eq!(scanned.profile, Profile::TypeScript);
@@ -137,7 +137,8 @@ fn each_fixture_scans_in_the_worker_and_equals_the_public_reply() {
 fn a_planted_environment_changes_no_byte_of_the_reply() {
     let root = repository("H-typescript");
     let text = root.to_str().unwrap();
-    let request = serde_json::to_vec(&scan(&identity(text), 1 << 26).unwrap().request).unwrap();
+    let request =
+        serde_json::to_vec(&scan(&identity(text), 1 << 26, None).unwrap().request).unwrap();
     let before = serde_json::to_vec(&reply_of(Profile::TypeScript, &request).unwrap()).unwrap();
     // The planted faults of `plant.rs` read these variables only in a build with `dump`.
     std::env::set_var("ARCHKEEL_PLANT_SKIP", "src/catalog/index.ts:0");
@@ -157,7 +158,7 @@ fn another_head_profile_or_collector_is_refused_by_name() {
         git_head: Some("f".repeat(40).leak()),
         ..identity(text)
     };
-    let refusal = scan(&other, 1 << 26)
+    let refusal = scan(&other, 1 << 26, None)
         .err()
         .expect("another head is refused");
     assert_eq!(refusal.part, "git head");
@@ -200,7 +201,7 @@ fn a_configuration_that_points_out_of_the_root_is_refused() {
         ..identity(root.to_str().unwrap())
     };
     assert_eq!(
-        scan(&identity, 1 << 26).err().map(|r| r.part),
+        scan(&identity, 1 << 26, None).err().map(|r| r.part),
         Some("config")
     );
 }
@@ -253,7 +254,7 @@ fn each_refusal_kind_keeps_its_message() {
 #[test]
 fn a_contract_over_its_budget_is_refused() {
     let root = repository("H-typescript");
-    let refusal = scan(&identity(root.to_str().unwrap()), 10)
+    let refusal = scan(&identity(root.to_str().unwrap()), 10, None)
         .err()
         .expect("the contract is refused");
     assert_eq!(refusal.part, "contract");
@@ -266,7 +267,7 @@ fn a_contract_over_its_budget_is_refused() {
 #[test]
 fn the_profile_selects_its_strict_decoder_and_refuses_unlinked_collectors() {
     let root = repository("H-typescript");
-    let scanned = scan(&identity(root.to_str().unwrap()), 1 << 26).unwrap();
+    let scanned = scan(&identity(root.to_str().unwrap()), 1 << 26, None).unwrap();
     let request = serde_json::to_vec(&scanned.request).unwrap();
     assert!(run::collect(Profile::Rust, &request).is_err());
     let error = reply_of(Profile::Dart, &request).unwrap_err();
@@ -281,7 +282,7 @@ fn the_profile_selects_its_strict_decoder_and_refuses_unlinked_collectors() {
 #[test]
 fn a_reply_that_names_the_python_or_the_dart_profile_meets_the_check_of_that_collector() {
     let root = repository(FIXTURES[0]);
-    let scanned = scan(&identity(root.to_str().unwrap()), 1 << 26).unwrap();
+    let scanned = scan(&identity(root.to_str().unwrap()), 1 << 26, None).unwrap();
     for (profile, reason) in [
         (
             Profile::Python,
@@ -308,6 +309,7 @@ fn test_scope(root: &Path, explorer: bool) -> serde_json::Value {
         1 << 26,
         None::<&fn() -> Duration>,
         explorer,
+        None,
     )
     .unwrap();
     scanned.request["scope"]["exclude_test_sources"].clone()
@@ -337,6 +339,7 @@ fn the_explorer_excludes_test_sources_by_default_and_the_config_decides_otherwis
             1 << 26,
             None::<&fn() -> Duration>,
             explorer,
+            None,
         )
         .unwrap()
         .test_scope_hold()

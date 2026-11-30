@@ -920,7 +920,7 @@
               "type": "null"
             }
           ],
-          "description": "The roles and premise ID of an approved window."
+          "description": "The roles and premise ID of a typed approval."
         }
       },
       "required": [

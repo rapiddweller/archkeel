@@ -19,11 +19,13 @@
 
 use std::collections::BTreeSet;
 
+use archkeel_contract::window_patterns::{inputs_match, WindowPattern};
 use archkeel_contract::{PremiseName, Rule};
 
 use crate::door_reach::Applied;
 use crate::model::Model;
 use crate::published_items::PublicItem;
+use crate::window_approval::WindowDecision;
 
 /// What one premise is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -34,6 +36,8 @@ pub enum PremiseKind {
     ExternalUser,
     /// A closed runtime window; the subject is the premise ID.
     ApprovedWindow,
+    /// The reviewed launch scope; the subject is the premise ID.
+    ApprovedLaunch,
     /// A premise that the contract declares by name; the subject names what it covers.
     Declared(PremiseName),
 }
@@ -44,6 +48,7 @@ pub fn kind_word(kind: PremiseKind) -> &'static str {
         PremiseKind::TrojanHorseReach => "trojan_horse_reach",
         PremiseKind::ExternalUser => "external_user",
         PremiseKind::ApprovedWindow => "approved_window",
+        PremiseKind::ApprovedLaunch => "approved_launch",
         PremiseKind::Declared(name) => archkeel_contract::premise_word(name),
     }
 }
@@ -54,6 +59,7 @@ pub fn of_kind_word(word: &str) -> Option<PremiseKind> {
         PremiseKind::TrojanHorseReach,
         PremiseKind::ExternalUser,
         PremiseKind::ApprovedWindow,
+        PremiseKind::ApprovedLaunch,
     ];
     let declared = archkeel_contract::PREMISE_NAMES.map(PremiseKind::Declared);
     fixed
@@ -69,6 +75,8 @@ pub struct UsedPremise {
     pub kind: PremiseKind,
     /// The site, the item or the scope that the premise covers.
     pub subject: String,
+    /// The reviewed decision when a typed approval scopes the rule.
+    pub approval: Option<WindowDecision>,
 }
 
 /// The premises that a PASS of `rule` in `model` rests on, in a fixed order: the trojan horse sites, the
@@ -88,11 +96,13 @@ pub fn rule_premises(model: &Model, rule: &Rule) -> Vec<UsedPremise> {
             UsedPremise {
                 kind: PremiseKind::Declared(PremiseName::UserCodeOutsideProduct),
                 subject: trojan_horse.id.clone(),
+                approval: None,
             }
         } else {
             UsedPremise {
                 kind: PremiseKind::TrojanHorseReach,
                 subject: Applied::site(trojan_horse),
+                approval: None,
             }
         }
     });
@@ -103,11 +113,55 @@ pub fn rule_premises(model: &Model, rule: &Rule) -> Vec<UsedPremise> {
     let users = items.into_iter().map(|item| UsedPremise {
         kind: PremiseKind::ExternalUser,
         subject: format!("{}:{}", item.module, item.name),
+        approval: None,
     });
     trojan_horses
         .chain(users)
         .chain(declared(model, rule))
+        .chain(launch(model, rule))
         .collect()
+}
+
+/// Return the current launch premise, or hold the subject when the approval or input has expired.
+pub(crate) fn node_launch(model: &Model) -> Result<Option<&WindowPattern>, crate::reason::Reason> {
+    let patterns = model
+        .contract()
+        .declarations()
+        .iter()
+        .flat_map(|d| d.window_patterns());
+    for pattern in patterns {
+        if let Some(launch) = &pattern.node_launch {
+            if pattern.is_approved()
+                && inputs_match(&launch.inputs, &model.graph().settings().pattern_inputs)
+            {
+                return Ok(Some(pattern));
+            }
+            return Err(crate::causes::Cause::Receipt(
+                "the Node launch approval or its inputs are stale",
+            )
+            .into());
+        }
+    }
+    Ok(None)
+}
+
+fn launch(model: &Model, rule: &Rule) -> Option<UsedPremise> {
+    if !crate::gap_effects::reads_launch(rule) {
+        return None;
+    }
+    let pattern = node_launch(model).ok()??;
+    let subject = pattern.premise_id().to_owned();
+    Some(UsedPremise {
+        kind: PremiseKind::ApprovedLaunch,
+        approval: Some(WindowDecision {
+            premise_id: subject.clone(),
+            pattern_id: Some(pattern.id().to_owned()),
+            authored_by: pattern.authored_by,
+            decided_by: pattern.decided_by,
+            approved_by: pattern.approved_by.clone(),
+        }),
+        subject,
+    })
 }
 
 /// The declared premises that `rule` rests on: `standard_library_unchanged` for each position or
@@ -133,6 +187,7 @@ fn declared(model: &Model, rule: &Rule) -> Vec<UsedPremise> {
         return vec![UsedPremise {
             kind: PremiseKind::Declared(PremiseName::RustTypeReach),
             subject: "type reach".to_owned(),
+            approval: None,
         }];
     }
     if let Rule::ForbiddenConstruct(rule) = rule {
@@ -143,6 +198,7 @@ fn declared(model: &Model, rule: &Rule) -> Vec<UsedPremise> {
             return vec![UsedPremise {
                 kind: PremiseKind::Declared(PremiseName::StandardLibraryUnchanged),
                 subject: str::to_owned(subject),
+                approval: None,
             }];
         }
         return Vec::new();
@@ -151,6 +207,7 @@ fn declared(model: &Model, rule: &Rule) -> Vec<UsedPremise> {
         return vec![UsedPremise {
             kind: PremiseKind::Declared(PremiseName::StandardLibraryUnchanged),
             subject: rule.protocol().as_text().to_owned(),
+            approval: None,
         }];
     }
     let Rule::BoundaryTypes(rule) = rule else {
@@ -162,6 +219,7 @@ fn declared(model: &Model, rule: &Rule) -> Vec<UsedPremise> {
     let used = |subject: String| UsedPremise {
         kind: PremiseKind::Declared(PremiseName::StandardLibraryUnchanged),
         subject,
+        approval: None,
     };
     IntoIterator::into_iter(reading.assumed).map(used).collect()
 }
@@ -196,7 +254,7 @@ pub fn premise_words(trojan_horses: usize, used: &[(PremiseKind, &str)]) -> Opti
                 declared.insert(*name);
             }
             PremiseKind::TrojanHorseReach => {}
-            PremiseKind::ApprovedWindow => {
+            PremiseKind::ApprovedWindow | PremiseKind::ApprovedLaunch => {
                 approvals.insert(*subject);
             }
         }

@@ -75,6 +75,7 @@ fn assert_worker_matches(
         request,
         archkeel_typescript_collector::provenance(),
         Version::V9,
+        None,
     )?;
     assert!(expected.facts.profile_limits.is_some());
     assert!(expected.facts.scope_premise.is_some());

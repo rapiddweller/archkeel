@@ -58,7 +58,7 @@ fn the_rust_fixtures_use_the_same_validated_facts_and_request() {
             let text = fs::read_to_string(&config).unwrap();
             fs::write(config, format!("{text}exclude_test_sources = true\n")).unwrap();
         }
-        let scanned = scan(&identity(root.to_str().unwrap()), 1 << 26).unwrap();
+        let scanned = scan(&identity(root.to_str().unwrap()), 1 << 26, None).unwrap();
         assert_eq!(scanned.profile, Profile::Rust);
         assert_eq!(scanned.request["resolver"], json!({"language": "rust"}));
         equal(&serde_json::to_vec(&scanned.request).unwrap());
@@ -87,7 +87,7 @@ fn the_native_workspace_collects_without_a_shell_reply() {
         config: "native/archkeel.toml",
         ..identity(root.to_str().unwrap())
     };
-    let scanned = scan(&identity, 1 << 26).unwrap();
+    let scanned = scan(&identity, 1 << 26, None).unwrap();
     assert_eq!(scanned.profile, Profile::Rust);
     // The public encoding omits both; only the private worker frame carries them (AD-881).
     let facts = &scanned.reply.reply().facts;
@@ -160,7 +160,7 @@ fn deeply_nested_rust_gives_a_named_nesting_gap() {
 fn the_table_of_the_rust_collector_registers_its_sections_and_binds_the_interface() {
     use archkeel_facts::envelope::{ConstructCapability, ConstructSupport, SectionName};
     let root = repository();
-    let scanned = scan(&identity(root.to_str().unwrap()), 1 << 26).unwrap();
+    let scanned = scan(&identity(root.to_str().unwrap()), 1 << 26, None).unwrap();
     let payload = serde_json::to_vec(&scanned.request).unwrap();
     let reply = run::reply_of(Profile::Rust, &payload).unwrap();
     let refused = |reply: archkeel_facts::envelope::Reply| {

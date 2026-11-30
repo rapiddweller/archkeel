@@ -183,6 +183,16 @@ pub(crate) fn later_records(object: &Object, version: ContractVersion) -> Parsed
     let window_patterns = each(object, "window_patterns", |raw, label| {
         crate::window_patterns::read(raw, label, version)
     })?;
+    if window_patterns
+        .iter()
+        .filter(|pattern| pattern.node_launch.is_some())
+        .count()
+        > 1
+    {
+        return Err(invalid(
+            "a root contract can declare only one Node launch scope",
+        ));
+    }
     let user_code = trojan_horse_reach.iter().any(|item| item.user_code);
     if user_code
         && !premises

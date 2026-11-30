@@ -8,30 +8,17 @@ use std::collections::BTreeMap;
 
 use archkeel_facts::identity::{inside, sha256_hex};
 use archkeel_snapshot::paths::{dirname, is_outside, join};
-use serde_json::Value;
 
 use crate::collect::preloads;
 use crate::collection::{Collection, GapKind};
 use crate::source_input::skipped_directory;
 
-struct Launch {
-    entry: String,
-    inputs: BTreeMap<String, String>,
-}
-
-impl Launch {
-    fn read(data: &[u8]) -> Option<Self> {
-        let mut raw: serde_json::Map<String, Value> = serde_json::from_slice(data).ok()?;
-        let entry: String = serde_json::from_value(raw.remove("entry")?).ok()?;
-        let inputs: BTreeMap<String, String> =
-            serde_json::from_value(raw.remove("inputs")?).ok()?;
-        (raw.is_empty() && inputs.contains_key(&entry)).then_some(Self { entry, inputs })
-    }
-}
-
 impl Collection<'_> {
-    pub(super) fn named_preloads(&mut self) -> Vec<preloads::Named> {
-        let launch = self.launch_inputs();
+    pub(super) fn named_preloads(
+        &mut self,
+        launch: Option<&BTreeMap<String, String>>,
+    ) -> Vec<preloads::Named> {
+        let launch = launch.and_then(|inputs| self.launch_inputs(inputs));
         let scoped = launch.is_some();
         let files = launch.unwrap_or_else(|| self.preload_configs());
         let mut found = Vec::new();
@@ -55,28 +42,8 @@ impl Collection<'_> {
         found
     }
 
-    fn launch_inputs(&mut self) -> Option<Vec<String>> {
-        let scope = join(
-            dirname(&self.request.resolver.tsconfig),
-            "archkeel-node-launch.json",
-        );
-        if !self.snapshot.is_file(&scope) {
-            return None;
-        }
-        let launch = self
-            .snapshot
-            .read(&scope)
-            .and_then(|data| Launch::read(&data));
-        let Some(launch) = launch else {
-            self.gap(
-                &format!("Node launch scope {scope} is unreadable or does not bind its entry"),
-                None,
-                "",
-                GapKind::Resolution,
-            );
-            return None;
-        };
-        for (path, digest) in &launch.inputs {
+    fn launch_inputs(&mut self, inputs: &BTreeMap<String, String>) -> Option<Vec<String>> {
+        for (path, digest) in inputs {
             let bound = inside(path)
                 && self.snapshot.real(path).as_deref() == Some(path.as_str())
                 && self
@@ -85,10 +52,7 @@ impl Collection<'_> {
                     .is_some_and(|data| sha256_hex(&data) == *digest);
             if !bound {
                 self.gap(
-                    &format!(
-                        "Node launch {} has a changed or unread input: {path}",
-                        launch.entry
-                    ),
+                    &format!("Node launch has a changed or unread input: {path}"),
                     None,
                     "",
                     GapKind::Resolution,
@@ -97,10 +61,10 @@ impl Collection<'_> {
             }
         }
         Some(
-            launch
-                .inputs
-                .into_keys()
+            inputs
+                .keys()
                 .filter(|file| is_config(file))
+                .cloned()
                 .collect(),
         )
     }

@@ -7,7 +7,9 @@ before it opens the first view. Other modules do not import it.
 
 ## Build and page launch
 
-`make studio-ui-generate` and `make studio-ui-check` install the pinned compiler with npm.
+The reviewed commands are `make -f studio/build.mk UV=uv studio-ui-generate` and
+`make -f studio/build.mk UV=uv studio-ui-check`. The default Makefile includes the same recipes.
+The recipes install the pinned compiler with npm.
 The install disables lifecycle scripts and workspace selection. It clears `NODE_OPTIONS` and `NODE_PATH`.
 `tools/studio_ui.py` clears the same options and starts the pinned compiler with `--project studio`.
 No package script, env file or Node preload starts in this compiler launch. With
@@ -16,11 +18,12 @@ No package script, env file or Node preload starts in this compiler launch. With
 The installed Python server serves `explorer.html` and its listed assets. The page loads
 `explorer-startup.js` and its ES module imports. It also loads `elkjs-0.12.0.bundled.js`,
 `report-placement.js`, and `report-layout.js`. The installed page does not need Node.
-`fixtures/L-nest-realworld` has its own package and launch. No Studio command selects it.
+`fixtures/L-nest-realworld` has its own package and launch. The reviewed commands do not select it.
 
-`archkeel-node-launch.json` binds the Node launch inputs to their published digests. An input
-change holds the structural rules until the scope is checked again. The collector still checks
-the Studio source and imports, resolves each named preload, and reads outside browser writers.
+The contract premise `P-STUDIO-NODE-LAUNCH` binds the Node launch inputs to their digests.
+`studio/build.mk` contains the install and build recipes. Edits to unrelated Makefile targets do
+not expire the premise. An input change holds the structural rules until review. The collector
+still checks the Studio source and imports, resolves each named preload, and reads browser writers.
 
 ## Components
 

@@ -29,7 +29,7 @@ pub(crate) fn collect(profile: Profile, request: &[u8]) -> Result<Ingested, Refu
         profile,
         request,
         None::<&fn() -> Duration>,
-        (false, None, None),
+        (false, None, None, None),
     )
     .map(|(ingested, _, _)| ingested)
 }
@@ -39,12 +39,17 @@ pub(crate) fn collect_timed(
     profile: Profile,
     request: &[u8],
     clock: Option<&impl Fn() -> Duration>,
-    (explorer, facts, members): (bool, Option<&std::path::Path>, Option<&str>),
+    (explorer, facts, members, launch): (
+        bool,
+        Option<&std::path::Path>,
+        Option<&str>,
+        Option<&str>,
+    ),
 ) -> Result<(Ingested, Duration, Duration), Refusal> {
     let started = clock.map(|now| now());
     let reply = match profile {
-        Profile::Rust => worker::read(Worker::Rust, request, facts, members)?,
-        Profile::TypeScript => worker::read(Worker::TypeScript, request, None, None)?,
+        Profile::Rust => worker::read(Worker::Rust, request, facts, members, None)?,
+        Profile::TypeScript => worker::read(Worker::TypeScript, request, None, None, launch)?,
         Profile::Python | Profile::Dart => {
             let request = request.to_vec();
             isolated(move || linked_reply(profile, &request, explorer))?
@@ -143,9 +148,11 @@ impl LinkedError {
 
 fn linked_reply(profile: Profile, request: &[u8], explorer: bool) -> Result<Reply, LinkedError> {
     archkeel_snapshot::work::bounded(|| match profile {
-        Profile::Rust => worker::read(Worker::Rust, request, None, None).map_err(|e| e.to_string()),
+        Profile::Rust => {
+            worker::read(Worker::Rust, request, None, None, None).map_err(|e| e.to_string())
+        }
         Profile::TypeScript => {
-            worker::read(Worker::TypeScript, request, None, None).map_err(|e| e.to_string())
+            worker::read(Worker::TypeScript, request, None, None, None).map_err(|e| e.to_string())
         }
         Profile::Python => {
             let request = archkeel_wire::request::decode_python(request)?;

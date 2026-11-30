@@ -28,11 +28,7 @@ ci-pr-static: lint typecheck
 browser-runtime-generate: browser-runtime-install
 	$(UV) run --locked python tools/browser_runtime.py
 
-studio-ui-generate: browser-runtime-install
-	$(UV) run --locked python tools/studio_ui.py
-
-studio-ui-check: browser-runtime-install
-	$(UV) run --locked python tools/studio_ui.py --check
+include $(MAKEFILE_DIR)studio/build.mk
 
 # AD-752: the index of the decision records is generated from the files, not committed.
 decision-index:
@@ -312,7 +308,3 @@ plugin-release:
 	@test -n "$(VERSION)" || { echo "VERSION is required"; exit 2; }
 	$(UV) run --locked python -m tools.package_plugin --release-version "$(VERSION)" --expected-version "$(VERSION)" "build/plugin-release/archkeel-plugin-$(VERSION)"
 	$(UV) run --locked python -m tools.package_plugin --check --release-version "$(VERSION)" --expected-version "$(VERSION)" "build/plugin-release/archkeel-plugin-$(VERSION).zip"
-
-# The pinned TypeScript compiler: the standard-library catalog check and the compiler check read it.
-browser-runtime-install:
-	NODE_OPTIONS= NODE_PATH= npm ci --prefix tools/browser-runtime --ignore-scripts --workspaces=false --no-audit --no-fund

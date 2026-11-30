@@ -35,6 +35,8 @@ pub struct Request<R = Resolver> {
 
 /// A request for the TypeScript collector.
 pub type TypeScriptRequest = Request<TypeScriptSettings>;
+/// The host-only worker value for approved Node preload input paths and their digests.
+pub const NODE_LAUNCH_INPUTS: &str = "ARCHKEEL_NODE_LAUNCH_INPUTS";
 /// A request for the Rust collector.
 pub type RustRequest = Request<RustSettings>;
 /// A request for the Python collector (10.0.0).

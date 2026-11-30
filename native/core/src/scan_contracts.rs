@@ -103,16 +103,23 @@ pub(crate) fn pattern_inputs(
     contract: &Usable,
     max_bytes: u64,
 ) -> BTreeMap<String, Option<String>> {
-    let browsers: Vec<_> = contract
+    let patterns = contract
         .root
         .declarations()
         .iter()
-        .flat_map(|declarations| declarations.window_patterns())
+        .flat_map(|declarations| declarations.window_patterns());
+    let browsers: Vec<_> = patterns
+        .clone()
         .filter_map(|pattern| pattern.browser.as_ref())
         .collect();
     let paths: BTreeSet<_> = browsers
         .iter()
         .flat_map(|browser| browser.inputs.keys())
+        .chain(
+            patterns
+                .filter_map(|pattern| pattern.node_launch.as_ref())
+                .flat_map(|launch| launch.inputs.keys()),
+        )
         .collect();
     let absent: BTreeSet<_> = browsers
         .iter()

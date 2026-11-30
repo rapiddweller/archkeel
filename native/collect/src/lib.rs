@@ -171,17 +171,25 @@ pub(crate) fn test_features() -> &'static [&'static str] {
 
 /// Scan the repository of `identity` with the collector of its profile. `contract_budget` bounds
 /// the bytes of the root contract. The phase durations are zero without a clock.
-pub fn scan(identity: &Identity<'_>, contract_budget: u64) -> Result<Scanned, Refusal> {
-    scan_with_clock(identity, contract_budget, None::<&fn() -> Duration>)
+pub fn scan(
+    identity: &Identity<'_>,
+    contract_budget: u64,
+    launch: Option<LaunchReader>,
+) -> Result<Scanned, Refusal> {
+    scan_with_clock(identity, contract_budget, None::<&fn() -> Duration>, launch)
 }
+
+/// Project the approved preload inputs from the root contract bytes.
+pub type LaunchReader = fn(&[u8]) -> Option<std::collections::BTreeMap<String, String>>;
 
 /// Scan with an optional monotonic elapsed-time source from the caller. It must not decrease.
 pub fn scan_with_clock(
     identity: &Identity<'_>,
     contract_budget: u64,
     clock: Option<&impl Fn() -> Duration>,
+    launch: Option<LaunchReader>,
 ) -> Result<Scanned, Refusal> {
-    scan_with_options(identity, contract_budget, clock, false)
+    scan_with_options(identity, contract_budget, clock, false, launch)
 }
 
 /// Include navigation-only source candidates when the caller requests Explorer records.
@@ -190,6 +198,7 @@ pub fn scan_with_options(
     contract_budget: u64,
     clock: Option<&impl Fn() -> Duration>,
     explorer: bool,
+    launch: Option<LaunchReader>,
 ) -> Result<Scanned, Refusal> {
     let started = clock.map(|now| now());
     built(test_features())?;
@@ -231,6 +240,18 @@ pub fn scan_with_options(
     }
     let bytes =
         serde_json::to_vec(&request).map_err(|error| refused("request", error.to_string()))?;
+    let contract = match root.read(&config.contract, contract_budget) {
+        Ok(Some((_, bytes))) => bytes,
+        Ok(None) => return Err(refused("contract", "the core cannot read the contract")),
+        Err(Over(path)) => {
+            return Err(refused(
+                "contract",
+                format!("{path} holds more than {contract_budget} bytes"),
+            ))
+        }
+    };
+    let launch =
+        worker::node_launch_input(launch.and_then(|read| read(&contract)), config.profile)?;
     let prepared = clock
         .zip(started)
         .map_or(Duration::ZERO, |(now, start)| now() - start);
@@ -248,6 +269,7 @@ pub fn scan_with_options(
             explorer,
             descriptor.as_ref().map(|(path, _)| path.as_path()),
             members.as_deref(),
+            launch.as_deref(),
         ),
     );
     if let Some((path, _)) = &descriptor {
@@ -260,16 +282,6 @@ pub fn scan_with_options(
         Profile::TypeScript | Profile::Rust => Ok(()),
     };
     bound.map_err(|why| refused("collector", why))?;
-    let contract = match root.read(&config.contract, contract_budget) {
-        Ok(Some((_, bytes))) => bytes,
-        Ok(None) => return Err(refused("contract", "the core cannot read the contract")),
-        Err(Over(path)) => {
-            return Err(refused(
-                "contract",
-                format!("{path} holds more than {contract_budget} bytes"),
-            ))
-        }
-    };
     Ok(Scanned {
         profile: config.profile,
         roots: config.roots,

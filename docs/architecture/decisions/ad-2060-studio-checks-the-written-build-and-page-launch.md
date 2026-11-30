@@ -8,15 +8,23 @@ Studio builds with the pinned `tsc` and starts a browser page that uses the ship
 The build does not run the scripts of a separate application or inherit Node preload settings.
 The Nest fixture is a separate application. Its package scripts are outside this launch scope.
 
-A TypeScript project can declare `archkeel-node-launch.json` beside its TSConfig. The declaration
-names the supported launch entry and holds the SHA-256 digests of the launch inputs. Check the
-digests before using the scope. Read preload configurations in that scope. Follow preloads
-to their targets even when a target is outside the source roots.
+Use the [AD-1820](ad-1820-a-window-pattern-accepts-a-finite-set-of-sites.md) approval and expiry
+mechanism for the typed `typescript_node_launch` pattern in the root contract. Its payload names
+the entry and its SHA-256 input digests. It binds a scope before collection and has no window members.
+Rules that use the scope cite its premise. Follow preloads to their targets outside the source roots.
 
-If a launch input changes or cannot be read, hold the rules and use repository discovery.
+The worker checks the input bytes it uses. The model checks expiry with the existing input
+receipt, as it does for the browser pattern. If approval or an input changes, hold the rules
+and use repository discovery.
 Projects without a launch declaration continue to use repository discovery. Source selection,
 component ownership, and browser writer discovery are independent of Node preload scope.
 Check the launch again before changing its digests. Include each input that can start a preload.
+Pin `studio/build.mk`, which owns the install and compile recipes.
+Run the reviewed check directly with `make -f studio/build.mk UV=uv studio-ui-check`.
+The root Makefile includes those recipes for convenience. An override of those recipes is
+outside the reviewed launch.
+Two of the last 60 first-parent commits through `b9b35ea11` changed Makefile. Neither changed these
+recipes. None changed the launcher, TSConfig, package manifest, or lockfile.
 
 `complete_requires` uses the type publication evidence of [AD-434](ad-434-named-type-publication-needs-a-direct-witness-or-one-same-name-hop.md).
 It accepts or rejects the exact named port when the collector proves the binding and publication route.

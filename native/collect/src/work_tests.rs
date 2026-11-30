@@ -27,7 +27,7 @@ fn input_bytes(root: &str, reply: &archkeel_facts::envelope::Reply) -> u64 {
 #[test]
 fn a_typescript_corpus_project_below_both_bounds_keeps_byte_equal_reply() {
     let root = repository("H-typescript");
-    let scanned = scan(&identity(root.to_str().unwrap()), 1 << 26).unwrap();
+    let scanned = scan(&identity(root.to_str().unwrap()), 1 << 26, None).unwrap();
     let request = serde_json::to_vec(&scanned.request).unwrap();
     assert_eq!(
         crate::tests::binary_bytes(&request),
@@ -46,12 +46,12 @@ fn a_file_just_below_the_byte_cap_keeps_every_fact() {
     let above = "(".repeat(NESTING_CAP + 1);
     let path = root.join("src/work.ts");
     std::fs::write(&path, &source).unwrap();
-    let scanned = scan(&identity(root.to_str().unwrap()), 1 << 26).unwrap();
+    let scanned = scan(&identity(root.to_str().unwrap()), 1 << 26, None).unwrap();
     let request = serde_json::to_vec(&scanned.request).unwrap();
     let before = crate::tests::binary_bytes(&request);
     assert_eq!(before, serde_json::to_vec(scanned.reply.reply()).unwrap());
     std::fs::write(path, above).unwrap();
-    let refusal = scan(&identity(root.to_str().unwrap()), 1 << 26)
+    let refusal = scan(&identity(root.to_str().unwrap()), 1 << 26, None)
         .err()
         .unwrap();
     assert_eq!(refusal.kind, RefusalKind::ParseWork);
@@ -118,7 +118,7 @@ fn a_rust_project_just_below_both_bounds_keeps_every_fact() {
         .unwrap();
     }
     fs::write(root.join("src/lib.rs"), modules).unwrap();
-    let scanned = scan(&identity(root.to_str().unwrap()), 1 << 26).unwrap();
+    let scanned = scan(&identity(root.to_str().unwrap()), 1 << 26, None).unwrap();
     let request = serde_json::to_vec(&scanned.request).unwrap();
     drop(scanned);
     let (_, charged) = guarded_rust(root.to_str().unwrap(), &request);

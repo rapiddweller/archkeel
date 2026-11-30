@@ -6,7 +6,7 @@
 
 use std::collections::BTreeMap;
 
-use archkeel_contract::window_patterns::{PatternBound, WindowKind, WindowPattern};
+use archkeel_contract::window_patterns::{inputs_match, PatternBound, WindowKind, WindowPattern};
 use archkeel_facts::data::PlatformGlobalRead;
 use archkeel_facts::envelope::Facts;
 use archkeel_facts::identity::sha256_hex;
@@ -87,11 +87,11 @@ pub(crate) fn observed<'f>(
             browser.pages_digest == pages_digest
                 && page(&browser.entry)
                 && inputs.contains_key(browser.entry.as_str())
+                && inputs_match(&browser.inputs, launch_inputs)
                 && browser.inputs.iter().all(|(path, hash)| {
-                    launch_inputs.get(path).and_then(Option::as_ref) == Some(hash)
-                        && inputs
-                            .get(path.as_str())
-                            .is_none_or(|observed| *observed == hash)
+                    inputs
+                        .get(path.as_str())
+                        .is_none_or(|observed| *observed == hash)
                 })
                 && browser.absent_inputs.iter().all(|path| {
                     launch_inputs.get(path) == Some(&None) && !inputs.contains_key(path.as_str())
@@ -147,8 +147,8 @@ pub(crate) fn observed<'f>(
 
 fn within(pattern: &WindowPattern, site: &PatternSite, needs: &Needs, facts: &Facts) -> bool {
     let owner = match &pattern.bound {
-        PatternBound::Modules(modules) => modules.contains(&site.module),
-        PatternBound::Component(expected) => {
+        Some(PatternBound::Modules(modules)) => modules.contains(&site.module),
+        Some(PatternBound::Component(expected)) => {
             let mut owners = needs
                 .components
                 .iter()
@@ -158,6 +158,7 @@ fn within(pattern: &WindowPattern, site: &PatternSite, needs: &Needs, facts: &Fa
                 .is_some_and(|owner| owner.id().as_text() == expected)
                 && owners.next().is_none()
         }
+        None => false,
     };
     owner
         && facts

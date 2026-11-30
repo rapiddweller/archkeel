@@ -54,7 +54,7 @@ fn expanding_imports_keeps_a_proven_script_global_name() {
         ("src/a.js", "var Shapes; (function (Shapes) { Shapes.circle = function (r) { return r; }; Shapes.unit = 1; })(Shapes || (Shapes = {}));"),
         ("src/b.js", "var area = Shapes.circle(Shapes.unit); var missing = Shapes.absent;"),
     ]);
-    let (plain, _) = crate::collect::gather(&request(&tree), provenance());
+    let (plain, _) = crate::collect::gather(&request(&tree), provenance(), None);
     let before: Vec<_> = import_section(&plain)
         .iter()
         .filter(|r| matches!(r.data, archkeel_facts::ImportFact::ScriptGlobal(_)))
@@ -133,7 +133,7 @@ fn the_linked_reply_states_its_profile_limits_but_wire_bytes_cannot_carry_them()
     use archkeel_facts::envelope::{LimitSupport, Reply};
     for source in ["export const one = 1;", "const one = 1;"] {
         let tree = Tree::new(&[("tsconfig.json", CONFIG), ("src/a.ts", source)]);
-        let reply = crate::typed_reply(&request(&tree), provenance(), Version::V9).unwrap();
+        let reply = crate::typed_reply(&request(&tree), provenance(), Version::V9, None).unwrap();
         let limits = reply.facts.profile_limits.unwrap();
         assert_eq!(limits.interface_boundary, LimitSupport::Supported);
         let symbols = reply
@@ -178,7 +178,7 @@ fn a_statement_with_bound_names_becomes_one_record_for_each_name() {
     assert_eq!(bound[0].fact_ids.len(), 1);
     assert_eq!(found.targets.len(), found.imports.len());
     // The id of the first name is the id of its statement with the ordinal 0.
-    let (plain, _) = crate::collect::gather(&request(&tree), provenance());
+    let (plain, _) = crate::collect::gather(&request(&tree), provenance(), None);
     let parent = import_section(&plain)
         .iter()
         .find(|record| record.title.ends_with("imports ./a"))

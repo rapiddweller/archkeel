@@ -143,8 +143,9 @@ pub fn typed_reply(
     request: &TypeScriptRequest,
     provenance: Provenance,
     version: Version,
+    launch: Option<&std::collections::BTreeMap<String, String>>,
 ) -> Result<Reply, String> {
-    let (facts, pending) = collect::gather(request, provenance);
+    let (facts, pending) = collect::gather(request, provenance, launch);
     let reply = records::typed_reply(version, facts, &pending);
     drop(pending);
     reply

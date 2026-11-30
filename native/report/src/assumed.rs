@@ -24,7 +24,7 @@ pub(crate) struct Premise {
     pub(super) kind: String,
     /// The site, the item or the scope that the premise covers.
     pub(super) subject: String,
-    /// The roles and premise ID of an approved window.
+    /// The roles and premise ID of a typed approval.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) approval: Option<archkeel_model::WindowDecision>,
 }
@@ -41,7 +41,7 @@ pub(crate) fn of(model: &Model, id: &str) -> Vec<Premise> {
             found.push(Premise {
                 kind: archkeel_model::kind_word(premise.kind).to_owned(),
                 subject: premise.subject,
-                approval: None,
+                approval: premise.approval,
             });
         }
     }

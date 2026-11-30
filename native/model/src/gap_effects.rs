@@ -134,6 +134,10 @@ pub(crate) fn effect_window_kinds(kind: RuleKind) -> impl Iterator<Item = Window
     .flatten()
 }
 
+pub(crate) fn reads_launch(rule: &Rule) -> bool {
+    ReadSet::of_kind(kind_of(rule)).any()
+}
+
 /// The gaps with an effect that hold `rule` in `model`, if any.
 pub(crate) fn held(model: &Model, rule: &Rule) -> Option<Scoped> {
     scoped(

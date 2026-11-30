@@ -7,7 +7,7 @@
 use super::preloads;
 use archkeel_snapshot::paths::{dirname, join};
 use archkeel_snapshot::Snapshot;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 #[path = "package_closure_names.rs"]
 mod names;
 #[path = "package_preloads.rs"]
@@ -36,7 +36,7 @@ pub(super) struct Graph {
 }
 impl Collection<'_> {
     /// The gap of each module whose import of an installed package reaches project source.
-    pub(crate) fn package_closure(&mut self) {
+    pub(crate) fn package_closure(&mut self, launch: Option<&BTreeMap<String, String>>) {
         let entries = std::mem::take(&mut self.installed);
         if let Some(graph) = self.closure_graph(&entries, false) {
             let reached = reach_back(graph);
@@ -45,10 +45,10 @@ impl Collection<'_> {
             let reason = format!("more than {BUDGET} installed files");
             self.closure_gaps(&entries, |_| Some((String::new(), reason.clone())));
         }
-        self.tool_preloads();
+        self.tool_preloads(launch);
     }
-    fn tool_preloads(&mut self) {
-        let named = self.named_preloads();
+    fn tool_preloads(&mut self, launch: Option<&BTreeMap<String, String>>) {
+        let named = self.named_preloads(launch);
         let mut files = Vec::new();
         for preload in named {
             if preload.resolution_unknown {

@@ -59,7 +59,7 @@ pub fn reply(
     version: archkeel_wire::protocol::Version,
     out: impl Write,
 ) -> Result<(), String> {
-    let (facts, pending) = gather(request, provenance);
+    let (facts, pending) = gather(request, provenance, None);
     let done = write_reply(version, facts, &pending, out);
     drop(pending);
     done
@@ -68,7 +68,7 @@ pub fn reply(
 /// The same facts with every section in a list, for the unit tests: the producer of `reply`.
 #[cfg(test)]
 pub(crate) fn collect(request: &TypeScriptRequest, provenance: Provenance) -> Facts {
-    let (facts, pending) = gather(request, provenance);
+    let (facts, pending) = gather(request, provenance, None);
     listed(facts, &pending).unwrap().0
 }
 
@@ -78,13 +78,17 @@ pub(crate) fn records(
     request: &TypeScriptRequest,
     provenance: Provenance,
 ) -> Result<(Facts, Records), String> {
-    let (facts, pending) = gather(request, provenance);
+    let (facts, pending) = gather(request, provenance, None);
     let (facts, touched) = listed(facts, &pending)?;
     let records = records_of(&facts, touched);
     Ok((facts, records))
 }
 
-pub(crate) fn gather(request: &TypeScriptRequest, provenance: Provenance) -> (Facts, Pending) {
+pub(crate) fn gather(
+    request: &TypeScriptRequest,
+    provenance: Provenance,
+    launch: Option<&BTreeMap<String, String>>,
+) -> (Facts, Pending) {
     let roots: Vec<String> = request
         .scope
         .roots
@@ -158,7 +162,7 @@ pub(crate) fn gather(request: &TypeScriptRequest, provenance: Provenance) -> (Fa
         collection.file(&rel);
         index += 1;
     }
-    Collection::package_closure(&mut collection);
+    Collection::package_closure(&mut collection, launch);
     collection.unselected();
     let (script, dependency_scope) = Collection::script_dependencies(&mut collection, partial);
     let problems: Vec<String> = collection.snapshot.problems.iter().cloned().collect();

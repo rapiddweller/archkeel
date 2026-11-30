@@ -25,6 +25,8 @@ pub enum WindowKind {
     PythonRuntime,
     /// A TypeScript platform global read that an outside write can change.
     TypescriptPlatformGlobalRebinding,
+    /// The inputs of a declared TypeScript Node launch, checked before preload discovery.
+    TypescriptNodeLaunch,
     /// Another TypeScript runtime effect.
     TypescriptRuntime,
     /// A Dart mirror operation.
@@ -62,6 +64,40 @@ pub struct BrowserFacts {
     pub globals: BTreeSet<String>,
 }
 
+/// Exact input files of the supported Node launch.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct NodeLaunch {
+    /// The repository path of the launch entry.
+    pub entry: String,
+    /// The reviewed input paths and their SHA-256 digests.
+    pub inputs: BTreeMap<String, String>,
+}
+
+/// Check the reviewed input digests against the current snapshot.
+pub fn inputs_match(
+    expected: &BTreeMap<String, String>,
+    observed: &BTreeMap<String, Option<String>>,
+) -> bool {
+    expected
+        .iter()
+        .all(|(path, hash)| observed.get(path).and_then(Option::as_ref) == Some(hash))
+}
+
+/// Project the approved preload inputs of a root contract for the collection host.
+pub fn approved_node_launch(bytes: &[u8]) -> Option<BTreeMap<String, String>> {
+    let contract = crate::contract::parse_file(bytes).ok()?;
+    let pattern = contract
+        .declarations()
+        .as_ref()?
+        .window_patterns()
+        .iter()
+        .find(|pattern| pattern.node_launch.is_some())?;
+    pattern
+        .is_approved()
+        .then_some(pattern.node_launch.as_ref()?.inputs.clone())
+}
+
 /// The exact content anchors and current witness of one member.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -87,12 +123,17 @@ pub struct WindowPattern {
     /// The kind of all members.
     pub window_kind: WindowKind,
     /// The exact owner boundary.
-    pub bound: PatternBound,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bound: Option<PatternBound>,
     /// The approved members.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub members: Vec<PatternMember>,
     /// Kind-specific facts for a platform global rebinding.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub browser: Option<BrowserFacts>,
+    /// The launch inputs of a Node preload scope premise.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub node_launch: Option<NodeLaunch>,
     /// The role that made the decision.
     pub decided_by: DecidedBy,
     /// The reviewer who approved the decision.
@@ -116,7 +157,7 @@ impl WindowPattern {
         self.premise_id.as_text()
     }
 
-    /// An entry with edited content still parses, but cannot close a window.
+    /// An entry with edited content still parses, but cannot apply a premise.
     pub fn is_approved(&self) -> bool {
         let Ok(mut value) = serde_json::to_value(self) else {
             return false;
@@ -152,17 +193,35 @@ pub(crate) fn read(raw: &Json, label: &str, version: ContractVersion) -> Parsed<
     if pattern.approved_by.trim().is_empty()
         || pattern.rationale.trim().is_empty()
         || !sha(&pattern.entry_digest)
-        || unique.is_empty()
         || unique.len() != pattern.members.len()
         || !pattern.members.iter().all(valid_member)
-        || !valid_bound(&pattern.bound, &pattern.members)
-        || !valid_browser(&pattern)
+        || !valid_pattern(&pattern)
     {
         return Err(invalid(format!(
             "{label}: window pattern needs closed, unique facts and approval metadata"
         )));
     }
     Ok(pattern)
+}
+
+fn valid_pattern(pattern: &WindowPattern) -> bool {
+    match (pattern.window_kind, &pattern.node_launch) {
+        (WindowKind::TypescriptNodeLaunch, Some(launch)) => {
+            pattern.members.is_empty()
+                && pattern.bound.is_none()
+                && pattern.browser.is_none()
+                && valid_inputs(&launch.entry, &launch.inputs)
+        }
+        (WindowKind::TypescriptNodeLaunch, None) | (_, Some(_)) => false,
+        (_, None) => {
+            !pattern.members.is_empty()
+                && pattern
+                    .bound
+                    .as_ref()
+                    .is_some_and(|bound| valid_bound(bound, &pattern.members))
+                && valid_browser(pattern)
+        }
+    }
 }
 
 fn valid_member(member: &PatternMember) -> bool {
@@ -187,12 +246,7 @@ fn valid_bound(bound: &PatternBound, members: &[PatternMember]) -> bool {
 fn valid_browser(pattern: &WindowPattern) -> bool {
     match (pattern.window_kind, &pattern.browser) {
         (WindowKind::TypescriptPlatformGlobalRebinding, Some(browser)) => {
-            exact_path(&browser.entry)
-                && browser.inputs.contains_key(&browser.entry)
-                && browser
-                    .inputs
-                    .iter()
-                    .all(|(path, digest)| exact_path(path) && sha(digest))
+            valid_inputs(&browser.entry, &browser.inputs)
                 && browser
                     .absent_inputs
                     .iter()
@@ -207,6 +261,14 @@ fn valid_browser(pattern: &WindowPattern) -> bool {
         (WindowKind::TypescriptPlatformGlobalRebinding, None) | (_, Some(_)) => false,
         (_, None) => true,
     }
+}
+
+fn valid_inputs(entry: &str, inputs: &BTreeMap<String, String>) -> bool {
+    exact_path(entry)
+        && inputs.contains_key(entry)
+        && inputs
+            .iter()
+            .all(|(path, digest)| exact_path(path) && sha(digest))
 }
 
 fn exact_module(name: &str) -> bool {

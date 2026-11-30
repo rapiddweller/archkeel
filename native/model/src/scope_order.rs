@@ -277,6 +277,11 @@ fn profile_limit<'id>(
 
 // AD-564: a gap that states its effect holds the subject when it reads the effect.
 fn scoped_gaps(model: &Model, subject: Subject<'_>) -> Result<(), Reason> {
+    if matches!(subject, Subject::Run)
+        || matches!(subject, Subject::Rule(rule) if crate::gap_effects::reads_launch(rule))
+    {
+        crate::premises::node_launch(model)?;
+    }
     let found = match subject {
         Subject::Rule(rule) => crate::gap_effects::held(model, rule),
         Subject::Run(coverage) => crate::gap_effects::every(model, |effect| {

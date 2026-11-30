@@ -1398,6 +1398,26 @@
         "approved_by": "lead",
         "rationale": "The Studio page loads only its own bundled scripts. Standard platform globals are not rebound by project code.",
         "entry_digest": "cffb5abdb52891b5198dcf9695b32b77f2136536320462b109184bbfd726d6bb"
+      },
+      {
+        "id": "STUDIO-NODE-LAUNCH",
+        "premise_id": "P-STUDIO-NODE-LAUNCH",
+        "window_kind": "typescript_node_launch",
+        "node_launch": {
+          "entry": "tools/studio_ui.py",
+          "inputs": {
+            "studio/build.mk": "3e7d1e757022ded2bae582a2eb6782ba8860a7f6e79967c942c2707695783d59",
+            "studio/tsconfig.json": "a3ae488e4c901590586acd63ecaefc481b1177ab82c39d656236ad79ed4d767c",
+            "tools/browser-runtime/package-lock.json": "663ad88d1bb9a2f90b08ccce977e018d9786a06a3c68fe476be18a4c9f6bb19e",
+            "tools/browser-runtime/package.json": "687fb18cfa5d546efb89c60edb3bcaa69fa22c97fafd4b333654a1d83af5b094",
+            "tools/studio_ui.py": "8fdf0d6264c8d334098d3290e25a545e3e4f8202461cf5075aa9fb4837a3b00d"
+          }
+        },
+        "authored_by": "agent",
+        "decided_by": "agent",
+        "approved_by": "pending independent review",
+        "rationale": "The pinned Studio compiler launch does not select the Nest fixture or inherit Node preloads.",
+        "entry_digest": "0000000000000000000000000000000000000000000000000000000000000000"
       }
     ]
   },
@@ -1415,7 +1435,7 @@
     {
       "id": "STUDIO-COMPLETE-REQUIRES",
       "kind": "complete_requires",
-      "rationale": "Studio components use their declared dependencies. The scope covers the pinned compiler launch in studio/archkeel-node-launch.json and the installed browser page. The separate Nest fixture supplies neither compiler preloads nor page scripts.",
+      "rationale": "Studio components use their declared dependencies. P-STUDIO-NODE-LAUNCH scopes the pinned compiler launch. The separate Nest fixture supplies neither compiler preloads nor page scripts.",
       "provenance": [
         "studio/architecture.md"
       ],

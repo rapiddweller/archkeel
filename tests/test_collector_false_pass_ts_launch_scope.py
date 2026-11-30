@@ -11,20 +11,38 @@ import json
 from pathlib import Path
 
 import pytest
+from test_collector_false_pass_sources import BASE
 from test_collector_false_pass_ts_preload import _node, _validate
 
 ENTRY = "tools/compile.cjs"
 MANIFEST = "tools/package.json"
-SCOPE = "archkeel-node-launch.json"
+CONTRACT = "architecture-contract.json"
 PRELOAD = "../fixtures/preload.cjs"
 
 
-def _scope(files: dict[str, str], *names: str) -> str:
+def _scope(files: dict[str, str], *names: str, approved: bool = True) -> str:
     inputs = {name: hashlib.sha256(files[name].encode()).hexdigest() for name in names}
-    return json.dumps({"entry": ENTRY, "inputs": inputs})
+    pattern = {
+        "id": "NODE-LAUNCH",
+        "premise_id": "P-NODE-LAUNCH",
+        "window_kind": "typescript_node_launch",
+        "node_launch": {"entry": ENTRY, "inputs": inputs},
+        "decided_by": "agent",
+        "authored_by": "agent",
+        "approved_by": "fixture reviewer",
+        "rationale": "This build starts the written Node launch.",
+    }
+    digest = hashlib.sha256(json.dumps(pattern, sort_keys=True, separators=(",", ":")).encode())
+    pattern["entry_digest"] = digest.hexdigest() if approved else "0" * 64
+    contract = json.loads(BASE[CONTRACT])
+    contract["schema_version"] = "3.25.0"
+    contract["declarations"] = {"window_patterns": [pattern]}
+    return json.dumps(contract)
 
 
-@pytest.mark.parametrize("case", ["unscoped", "bound", "stale", "external", "omitted", "unowned"])
+@pytest.mark.parametrize(
+    "case", ["unscoped", "bound", "unsigned", "stale", "external", "omitted", "unowned"]
+)
 def test_the_scope_preserves_the_written_launch_and_source_checks(
     tmp_path: Path, release_core: Path, case: str
 ) -> None:
@@ -43,10 +61,11 @@ def test_the_scope_preserves_the_written_launch_and_source_checks(
         files[MANIFEST] = json.dumps(
             {"scripts": {"build": f"node --require {PRELOAD} compile.cjs"}}
         )
-    if case != "unscoped":
-        files[SCOPE] = quiet_scope if case == "stale" else _scope(files, ENTRY, MANIFEST)
-    if case == "omitted":
-        files[SCOPE] = _scope(files, MANIFEST)
+    if case == "stale":
+        files[CONTRACT] = quiet_scope
+    elif case != "unscoped":
+        inputs = (MANIFEST,) if case == "omitted" else (ENTRY, MANIFEST)
+        files[CONTRACT] = _scope(files, *inputs, approved=case != "unsigned")
     if case == "unowned":
         files["src/missing-owner.ts"] = "export const missed = 1;\n"
 
@@ -55,17 +74,25 @@ def test_the_scope_preserves_the_written_launch_and_source_checks(
     result = _node(tmp_path / "repo/tools", *args, "compile.cjs")
     assert result.returncode == 0, result.stderr
     assert result.stdout.strip() == ("2" if active else "1")
+    if case == "omitted":
+        assert not frame["rules"], frame
+        return
     if case == "unowned":
         assert frame["rules"]["ASSIGNMENT"][1] == "FAIL"
     else:
         expected = "PASS" if case == "bound" else "UNKNOWN"
         assert frame["rules"]["REQUIRES"][1] == expected, frame["explained"]
     reasons = [gap["reason"] for gap in frame["collection_gaps"]]
-    if case == "stale":
+    if case == "bound":
+        [premise] = frame["premises"]["REQUIRES"]
+        assert premise["kind"] == "approved_launch"
+        assert premise["subject"] == "P-NODE-LAUNCH"
+        assert premise["approval"]["approved_by"] == "fixture reviewer"
+    elif case == "stale":
         assert any("changed or unread input: tools/package.json" in reason for reason in reasons)
     elif case == "external":
         assert any(
             "patches the module loader at fixtures/preload.cjs" in reason for reason in reasons
         )
-    elif case == "omitted":
-        assert any("does not bind its entry" in reason for reason in reasons)
+    elif case == "unsigned":
+        assert "launch approval or its inputs are stale" in frame["explained"]["REQUIRES"]

@@ -43,6 +43,7 @@ class TrojanHorseRow:
 # premise.
 _KIND: Final = re.compile(r"[a-z][a-z_]*")
 _APPROVED_WINDOW: Final = "approved_window"
+_APPROVED_KINDS: Final = frozenset({_APPROVED_WINDOW, "approved_launch"})
 
 
 @dataclass(frozen=True, slots=True)
@@ -64,7 +65,7 @@ class Premises:
     def other_subjects(self, rule: str) -> tuple[str, ...]:
         """The premises of this rule that are separate from its window approvals."""
         return tuple(
-            subject for kind, subject in self.rules.get(rule, ()) if kind != _APPROVED_WINDOW
+            subject for kind, subject in self.rules.get(rule, ()) if kind not in _APPROVED_KINDS
         )
 
 
@@ -84,7 +85,7 @@ def read_premises(frame: Mapping[str, object], passing: set[str]) -> Premises:
                 raise CoreError(f"the core frame names a premise of the kind {kind!r}")
             subject = as_text(fields["subject"], "premises.subject")
             decision = WindowDecision.read(fields.get("approval"))
-            if (kind == _APPROVED_WINDOW) != (decision is not None):
+            if (kind in _APPROVED_KINDS) != (decision is not None):
                 raise CoreError("the core frame names an approved premise without its decision")
             if decision is not None:
                 if decision.premise_id != subject:

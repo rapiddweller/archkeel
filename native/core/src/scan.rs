@@ -219,10 +219,15 @@ fn one(
         },
         _ => None,
     };
+    let launch = archkeel_contract::window_patterns::approved_node_launch;
     let scanned = match (request.explorer, clock) {
-        (true, _) => archkeel_collect::scan_with_options(identity, MAX_BYTES, clock, true),
-        (false, Some(now)) => archkeel_collect::scan_with_clock(identity, MAX_BYTES, Some(now)),
-        (false, None) => archkeel_collect::scan(identity, MAX_BYTES),
+        (true, _) => {
+            archkeel_collect::scan_with_options(identity, MAX_BYTES, clock, true, Some(launch))
+        }
+        (false, Some(now)) => {
+            archkeel_collect::scan_with_clock(identity, MAX_BYTES, Some(now), Some(launch))
+        }
+        (false, None) => archkeel_collect::scan(identity, MAX_BYTES, Some(launch)),
     };
     match scanned {
         Ok(scanned) => {
