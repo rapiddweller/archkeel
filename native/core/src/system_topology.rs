@@ -201,19 +201,15 @@ pub(crate) fn explain(frames: &[Map<String, Value>]) -> Option<Value> {
     let mut joined = first.clone();
     let mut all: Vec<&Map<String, Value>> = vec![first];
     all.extend(parts);
-    let merge = |path: &[&str]| -> Map<String, Value> {
+    let merge = |key: &str| -> Map<String, Value> {
         all.iter()
-            .filter_map(|e| {
-                path.iter()
-                    .try_fold(&Value::Object((*e).clone()), |v, k| v.get(k))
-                    .cloned()
-            })
-            .filter_map(|v| v.as_object().cloned())
+            .filter_map(|e| e.get(key)?.as_object())
             .flatten()
+            .map(|(k, v)| (k.clone(), v.clone()))
             .collect()
     };
-    joined.insert("rules".to_owned(), Value::Object(merge(&["rules"])));
-    joined.insert("cycles".to_owned(), Value::Object(merge(&["cycles"])));
+    joined.insert("rules".to_owned(), Value::Object(merge("rules")));
+    joined.insert("cycles".to_owned(), Value::Object(merge("cycles")));
     // Each key of `holds` joins by its kind: a map by rule id, a list in order, a count as a sum,
     // and a flag as `or` (a truncated part makes the system truncated).
     let mut holds = Map::new();
@@ -253,6 +249,21 @@ pub(crate) fn explain(frames: &[Map<String, Value>]) -> Option<Value> {
         holds.insert("gaps_truncated".to_owned(), json!(holding > budget as u64));
     }
     joined.insert("holds".to_owned(), Value::Object(holds));
+    let mut total = 0;
+    let mut pages = Vec::new();
+    for part in all.iter().filter_map(|e| e.get("audit")) {
+        if let Some(part_pages) = part.get("pages").and_then(Value::as_array) {
+            total += part_pages
+                .iter()
+                .filter_map(Value::as_array)
+                .map(Vec::len)
+                .sum::<usize>();
+            pages.extend(part_pages.iter().cloned());
+        }
+    }
+    if all.iter().any(|part| part.contains_key("audit")) {
+        joined.insert("audit".to_owned(), json!({"total": total, "pages": pages}));
+    }
     Some(Value::Object(joined))
 }
 

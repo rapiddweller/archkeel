@@ -486,7 +486,7 @@ fn a_gap_with_an_effect_is_named_for_each_rule_that_it_holds_and_for_no_other_ru
         gaps.iter().map(|gap| gap.whole).collect::<Vec<_>>(),
         [false]
     );
-    let explain = serde_json::to_value(ruling.explain(gaps)).unwrap_or(Value::Null);
+    let explain = serde_json::to_value(ruling.explain(gaps, &[])).unwrap_or(Value::Null);
     let holds = &explain["holds"];
     assert_eq!(holds["rules"].as_object().map(|rules| rules.len()), Some(1));
     let held = &holds["rules"]["DOMAIN-NO-DATA"];

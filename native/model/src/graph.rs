@@ -65,13 +65,13 @@ pub struct Graph {
     constructs: Constructs,
     /// The symbol table, when a need of the run reads it (AD-512).
     symbols: Option<crate::symbols::Symbols>,
-    /// The records that `boundary_types` reads, when the run needs them and the collector writes
-    /// shapes (AD-550).
+    /// Type shapes for `boundary_types`, when the collector provides them (AD-550).
     boundary: Option<crate::boundary_facts::BoundaryFacts>,
     placement: Option<Vec<crate::placement_facts::Class>>,
     exact_calls: Option<CallInventory>,
     /// The declared reach of the trojan horse sites (AD-664).
     trojan_horses: TrojanHorses,
+    unresolved_imports: Vec<imports::UnresolvedImport>,
 }
 
 impl Graph {
@@ -170,7 +170,7 @@ impl Graph {
             symbol_counts: symbol_counts(facts, &modules),
             modules,
             packages,
-            incomplete: coverage::incomplete(&facts.coverage, whole, split.unknown),
+            incomplete: coverage::incomplete(&facts.coverage, whole, split.unknown.len()),
             gaps,
             windows,
             settings,
@@ -201,6 +201,7 @@ impl Graph {
             placement: None,
             exact_calls: None,
             trojan_horses,
+            unresolved_imports: split.unknown,
         })
     }
 
@@ -232,6 +233,11 @@ impl Graph {
     /// no gap names: an unknown edge, and no unknown file (AD-1560).
     pub fn only_unknown_imports(&self) -> bool {
         matches!(self.incomplete, Some(Incomplete::UnknownImports(_)))
+    }
+
+    /// Referencing sites for the unresolved imports that no coverage gap names.
+    pub fn unresolved_imports(&self) -> &[imports::UnresolvedImport] {
+        &self.unresolved_imports
     }
 
     /// The coverage gaps of the reply, in its order (AD-484).

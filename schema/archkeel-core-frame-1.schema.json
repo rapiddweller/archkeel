@@ -2154,6 +2154,16 @@
         },
         "holds": {
           "$ref": "#/$defs/Holds"
+        },
+        "audit": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Audit"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
@@ -2685,6 +2695,129 @@
         "truncated"
       ],
       "description": "One coverage gap and the rules that it holds.",
+      "additionalProperties": false
+    },
+    "Audit": {
+      "type": "object",
+      "properties": {
+        "total": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "pages": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/AuditRow"
+            }
+          }
+        }
+      },
+      "required": [
+        "total",
+        "pages"
+      ],
+      "additionalProperties": false
+    },
+    "AuditRow": {
+      "type": "object",
+      "properties": {
+        "rule": {
+          "type": "string"
+        },
+        "blocker": {
+          "type": "string"
+        },
+        "id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "evidence": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "site": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AuditSite"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "route": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AuditRoute"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "first_action": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "rule",
+        "blocker",
+        "first_action"
+      ],
+      "additionalProperties": false
+    },
+    "AuditSite": {
+      "type": "object",
+      "properties": {
+        "file": {
+          "type": "string"
+        },
+        "line": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        }
+      },
+      "required": [
+        "file"
+      ],
+      "additionalProperties": false
+    },
+    "AuditRoute": {
+      "type": "object",
+      "properties": {
+        "source": {
+          "type": "string"
+        },
+        "target": {
+          "type": "string"
+        },
+        "name": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "withheld_at": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "source",
+        "target"
+      ],
       "additionalProperties": false
     },
     "SectionRow": {

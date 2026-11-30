@@ -60,6 +60,19 @@ def test_a_window_does_not_displace_a_missing_input(release_core: Path, tmp_path
     assert "the code of every module" in frame["explained"]["FORBID"]
     assert frame["rule_windows"]["FORBID"]["count"] == 1
     assert result["exit_code"] == 2
+    audit = frame["explain"]["audit"]
+    records = [row for page in audit["pages"] for row in page]
+    assert len(records) == audit["total"]
+    on_rule = [row for row in records if row["rule"] == "FORBID"]
+    window, missing = on_rule
+    assert window["id"] == frame["rule_windows"]["FORBID"]["ids"][0]
+    assert window["first_action"].startswith("Declare: needs approval")
+    assert "app.missing" in missing["blocker"]
+    assert missing["first_action"].startswith("Provide the missing input")
+    [cite] = missing["evidence"]
+    assert frame["locations"][cite] == {"path": "src/app/client.py", "line": 1}
+    assert any(row.get("id") == missing["id"] and row["rule"] == "CYCLES" for row in records)
+    assert all(row["rule"] != "ASSIGN" for row in records)
 
 
 def test_no_open_window_passes(release_core: Path, tmp_path: Path):

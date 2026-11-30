@@ -52,7 +52,9 @@ fn a_resolution_gap_without_an_effect_leaves_the_code_unknown_and_names_a_cited_
     ] {
         reply.facts.coverage.gaps = vec![site.clone()];
         assert_eq!(
-            split(&reply.facts, reply.facts.profile.target_marks(), |_| false).unknown,
+            split(&reply.facts, reply.facts.profile.target_marks(), |_| false)
+                .unknown
+                .len(),
             unknown,
             "{:?}",
             site.data
@@ -103,7 +105,9 @@ fn a_gap_with_an_effect_names_an_unresolved_import_only_when_the_effect_covers_i
     ] {
         reply.facts.coverage.gaps = vec![site.clone()];
         assert_eq!(
-            split(&reply.facts, reply.facts.profile.target_marks(), |_| false).unknown,
+            split(&reply.facts, reply.facts.profile.target_marks(), |_| false)
+                .unknown
+                .len(),
             unknown,
             "{:?}",
             site.data

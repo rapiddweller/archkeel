@@ -34,6 +34,8 @@ pub struct CoverageGap {
     pub whole: bool,
     /// The compiler evidence for a retained Rust dispatch pair, if the collector checked it.
     pub rust_dispatch: Option<Box<archkeel_facts::data::DispatchHold>>,
+    /// Evidence IDs of the recorded sites, in collector order.
+    pub evidence: Vec<String>,
 }
 
 /// The coverage gaps of a reply, in the order of the reply.
@@ -52,6 +54,11 @@ pub(crate) fn coverage_gaps(coverage: &Coverage, classes: &[Class]) -> Vec<Cover
                 module: data.module.as_ref().map(|m| m.as_str().to_owned()),
                 whole: *class == Class::Whole,
                 rust_dispatch: data.rust_dispatch.clone(),
+                evidence: gap
+                    .evidence_ids
+                    .iter()
+                    .map(|id| id.as_str().to_owned())
+                    .collect(),
             }
         })
         .collect()
@@ -163,10 +170,11 @@ pub(crate) fn windows(
 fn window(gap: &Record<GapFact>) -> (String, Window) {
     let data = data_of(&gap.data);
     let id = gap.id.as_str().to_owned();
+    let diagnosis = WindowDiagnosis::of(&gap.data);
     let found = Window {
         id: id.clone(),
         cause: gap.title.clone(),
-        action: "Make it a door: replace the runtime effect with written structure.",
+        action: diagnosis.first_action(),
         evidence: gap
             .evidence_ids
             .iter()
@@ -177,7 +185,7 @@ fn window(gap: &Record<GapFact>) -> (String, Window) {
         approval: None,
         pattern_site: None,
         no_effect: None,
-        diagnosis: Some(WindowDiagnosis::of(&gap.data)),
+        diagnosis: Some(diagnosis),
     };
     (id, found)
 }
@@ -226,6 +234,15 @@ impl WindowDiagnosis {
                 Self::MissingCallEvidence
             }
             DispatchCause::Reached | DispatchCause::NonAdtSelf => Self::RuntimeSelection,
+        }
+    }
+
+    fn first_action(self) -> &'static str {
+        match self {
+            Self::MissingCallEvidence => "Make it a door: write the call to a named target.",
+            Self::RuntimeSelection => "Declare: needs approval for the runtime selection.",
+            Self::BuildEffect => "Provide the build input for the caller and implementation.",
+            Self::UncheckedFirstHop => "Check the first hop from the caller.",
         }
     }
 }
