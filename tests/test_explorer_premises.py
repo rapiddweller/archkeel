@@ -184,14 +184,17 @@ def test_snapshot_rechecks_exact_launch_inputs(
     with (root / ".git/info/exclude").open("a") as ignore:
         ignore.write("\n/aux.js\n/disabled.js\n")
     (root / "aux.js").write_text(BODY)
-    write_pattern(
+    pattern = entry(
         root,
-        entry(
-            root,
-            scan(release_core, root),
-            inputs=("app.js", "index.html", "aux.js"),
-            absent_inputs=("disabled.js",),
-        ),
+        scan(release_core, root),
+        inputs=("app.js", "index.html", "aux.js"),
+        absent_inputs=("disabled.js",),
+    )
+    write_pattern(root, pattern)
+    collected = scan(release_core, root)["self_test"]["collect"]
+    assert collected["pattern_inputs"] == sorted(
+        [[name, digest] for name, digest in pattern["browser"]["inputs"].items()]
+        + [["disabled.js", None]]
     )
     path = _snapshot(release_core, tmp_path / "cache", root, monkeypatch)
     verdict = query(path, root, "verdict", {})
