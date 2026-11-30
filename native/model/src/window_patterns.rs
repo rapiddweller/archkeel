@@ -6,7 +6,9 @@
 
 use std::collections::BTreeMap;
 
-use archkeel_contract::window_patterns::{inputs_match, PatternBound, WindowKind, WindowPattern};
+use archkeel_contract::window_patterns::{
+    inputs_match, PatternBound, PatternScope, WindowKind, WindowPattern,
+};
 use archkeel_facts::data::PlatformGlobalRead;
 use archkeel_facts::envelope::Facts;
 use archkeel_facts::identity::sha256_hex;
@@ -83,6 +85,9 @@ pub(crate) fn observed<'f>(
     }
     let mut decisions = BTreeMap::new();
     for pattern in &needs.window_patterns {
+        let PatternScope::Bound { bound } = &pattern.scope else {
+            continue;
+        };
         let launch = pattern.browser.as_ref().is_some_and(|browser| {
             browser.pages_digest == pages_digest
                 && page(&browser.entry)
@@ -121,7 +126,10 @@ pub(crate) fn observed<'f>(
             };
             let decision = if !approved || counts.get(&site.key()) != Some(&1) {
                 Decision::Open
-            } else if !launch || **witness != site.witness || !within(pattern, site, needs, facts) {
+            } else if !launch
+                || **witness != site.witness
+                || !within(bound, pattern, site, needs, facts)
+            {
                 Decision::Stale
             } else {
                 Decision::Approved(WindowDecision {
@@ -145,10 +153,16 @@ pub(crate) fn observed<'f>(
         .collect()
 }
 
-fn within(pattern: &WindowPattern, site: &PatternSite, needs: &Needs, facts: &Facts) -> bool {
-    let owner = match &pattern.bound {
-        Some(PatternBound::Modules(modules)) => modules.contains(&site.module),
-        Some(PatternBound::Component(expected)) => {
+fn within(
+    bound: &PatternBound,
+    pattern: &WindowPattern,
+    site: &PatternSite,
+    needs: &Needs,
+    facts: &Facts,
+) -> bool {
+    let owner = match bound {
+        PatternBound::Modules(modules) => modules.contains(&site.module),
+        PatternBound::Component(expected) => {
             let mut owners = needs
                 .components
                 .iter()
@@ -158,7 +172,6 @@ fn within(pattern: &WindowPattern, site: &PatternSite, needs: &Needs, facts: &Fa
                 .is_some_and(|owner| owner.id().as_text() == expected)
                 && owners.next().is_none()
         }
-        None => false,
     };
     owner
         && facts

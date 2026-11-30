@@ -74,6 +74,22 @@ pub struct NodeLaunch {
     pub inputs: BTreeMap<String, String>,
 }
 
+/// One scope per pattern, written as `bound` or `node_launch`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged, deny_unknown_fields)]
+pub enum PatternScope {
+    /// Limit window members to their reviewed owners.
+    Bound {
+        /// The exact owner boundary.
+        bound: PatternBound,
+    },
+    /// Limit preload discovery to the reviewed launch.
+    NodeLaunch {
+        /// The launch inputs.
+        node_launch: NodeLaunch,
+    },
+}
+
 /// Check the reviewed input digests against the current snapshot.
 pub fn inputs_match(
     expected: &BTreeMap<String, String>,
@@ -87,15 +103,17 @@ pub fn inputs_match(
 /// Project the approved preload inputs of a root contract for the collection host.
 pub fn approved_node_launch(bytes: &[u8]) -> Option<BTreeMap<String, String>> {
     let contract = crate::contract::parse_file(bytes).ok()?;
-    let pattern = contract
+    contract
         .declarations()
         .as_ref()?
         .window_patterns()
         .iter()
-        .find(|pattern| pattern.node_launch.is_some())?;
-    pattern
-        .is_approved()
-        .then_some(pattern.node_launch.as_ref()?.inputs.clone())
+        .find_map(|pattern| match &pattern.scope {
+            PatternScope::NodeLaunch { node_launch } => {
+                pattern.is_approved().then(|| node_launch.inputs.clone())
+            }
+            PatternScope::Bound { .. } => None,
+        })
 }
 
 /// The exact content anchors and current witness of one member.
@@ -112,9 +130,8 @@ pub struct PatternMember {
     pub witness: String,
 }
 
-/// One reviewed decision with a finite list of sites.
+/// One reviewed decision about window members or a Node launch.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct WindowPattern {
     /// The unique contract item ID.
     pub(crate) id: ItemId,
@@ -122,18 +139,15 @@ pub struct WindowPattern {
     pub(crate) premise_id: ItemId,
     /// The kind of all members.
     pub window_kind: WindowKind,
-    /// The exact owner boundary.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub bound: Option<PatternBound>,
+    /// The scope rejects any keys that the pattern does not consume.
+    #[serde(flatten)]
+    pub scope: PatternScope,
     /// The approved members.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub members: Vec<PatternMember>,
     /// Kind-specific facts for a platform global rebinding.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub browser: Option<BrowserFacts>,
-    /// The launch inputs of a Node preload scope premise.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub node_launch: Option<NodeLaunch>,
     /// The role that made the decision.
     pub decided_by: DecidedBy,
     /// The reviewer who approved the decision.
@@ -205,20 +219,17 @@ pub(crate) fn read(raw: &Json, label: &str, version: ContractVersion) -> Parsed<
 }
 
 fn valid_pattern(pattern: &WindowPattern) -> bool {
-    match (pattern.window_kind, &pattern.node_launch) {
-        (WindowKind::TypescriptNodeLaunch, Some(launch)) => {
+    match (pattern.window_kind, &pattern.scope) {
+        (WindowKind::TypescriptNodeLaunch, PatternScope::NodeLaunch { node_launch }) => {
             pattern.members.is_empty()
-                && pattern.bound.is_none()
                 && pattern.browser.is_none()
-                && valid_inputs(&launch.entry, &launch.inputs)
+                && valid_inputs(&node_launch.entry, &node_launch.inputs)
         }
-        (WindowKind::TypescriptNodeLaunch, None) | (_, Some(_)) => false,
-        (_, None) => {
+        (WindowKind::TypescriptNodeLaunch, PatternScope::Bound { .. })
+        | (_, PatternScope::NodeLaunch { .. }) => false,
+        (_, PatternScope::Bound { bound }) => {
             !pattern.members.is_empty()
-                && pattern
-                    .bound
-                    .as_ref()
-                    .is_some_and(|bound| valid_bound(bound, &pattern.members))
+                && valid_bound(bound, &pattern.members)
                 && valid_browser(pattern)
         }
     }
@@ -321,6 +332,41 @@ fn the_same_form_reads_non_typescript_kinds() {
             .expect("declarations")
             .window_patterns();
         assert_eq!(patterns[0].window_kind, kind);
+        assert_eq!(
+            serde_json::to_value(&patterns[0]).expect("the written pattern"),
+            contract["declarations"]["window_patterns"][0],
+        );
         assert!(!patterns[0].is_approved());
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn a_pattern_requires_exactly_one_scope_and_no_unknown_fields() {
+    use serde_json::json;
+
+    let launch = json!({
+        "id": "P1", "premise_id": "CLAIM-1", "window_kind": "typescript_node_launch",
+        "node_launch": {"entry": "build.py", "inputs": {"build.py": "1".repeat(64)}},
+        "decided_by": "agent", "authored_by": "agent", "approved_by": "lead",
+        "rationale": "The reviewed launch limits preload discovery.", "entry_digest": "0".repeat(64)
+    });
+    let parse = |pattern: &serde_json::Value| {
+        let contract = json!({
+            "schema_version": "3.25.0", "components": [], "rules": [],
+            "declarations": {"window_patterns": [pattern]},
+        });
+        crate::contract::parse_file(contract.to_string().as_bytes())
+    };
+    assert!(parse(&launch).is_ok());
+
+    let mut neither = launch.clone();
+    neither.as_object_mut().unwrap().remove("node_launch");
+    let mut both = launch.clone();
+    both["bound"] = json!({"component": "A"});
+    let mut extra = launch;
+    extra["unexpected"] = json!(true);
+    for pattern in [neither, both, extra] {
+        assert!(parse(&pattern).is_err(), "{pattern}");
     }
 }

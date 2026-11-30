@@ -7,6 +7,7 @@
 use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, OnceLock};
 
+use archkeel_contract::window_patterns::PatternScope;
 use archkeel_contract::{Component, Contract};
 use archkeel_store::Ingested;
 
@@ -160,7 +161,7 @@ impl Model {
             .declarations()
             .iter()
             .flat_map(|declarations| declarations.window_patterns())
-            .filter(|pattern| pattern.node_launch.is_none())
+            .filter(|pattern| matches!(pattern.scope, PatternScope::Bound { .. }))
             .map(|pattern| (pattern.id(), pattern.members.len()))
             .collect()
     }

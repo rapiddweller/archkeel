@@ -34,6 +34,7 @@ def entry(
     *,
     inputs: tuple[str, ...] = ("app.js", "index.html"),
     absent_inputs: tuple[str, ...] = (),
+    bound: dict | None = None,
 ) -> dict:
     (window,) = before["windows"][ACCEPTANCE]
     site = window["pattern_site"]
@@ -41,7 +42,7 @@ def entry(
         "id": "PAGE-GLOBALS",
         "premise_id": "P-PAGE-GLOBALS",
         "window_kind": site["window_kind"],
-        "bound": {"modules": [ONE]},
+        "bound": {"modules": [ONE]} if bound is None else bound,
         "browser": {
             "entry": "index.html",
             "inputs": {path: sha256((root / path).read_bytes()).hexdigest() for path in inputs},
@@ -116,3 +117,28 @@ def test_a_pattern_accepts_only_the_reviewed_window(
     assert "PAGE-GLOBALS: 1 accepted, 1 expected" in text
     assert "PASS under assumption P-PAGE-GLOBALS" in text
     assert "src/a/one.ts:" in text
+
+
+def test_an_exact_window_cannot_match_outside_its_approved_owner(
+    release_core: Path, tmp_path: Path
+) -> None:
+    root = browser_project(tmp_path)
+    before = scan(release_core, root)
+    pattern = entry(root, before, bound={"component": "B"})
+    write_pattern(root, pattern)
+    after = scan(release_core, root)
+    assert after["rules"][ACCEPTANCE][1] == "UNKNOWN"
+    assert after["window_patterns"][ACCEPTANCE]["PAGE-GLOBALS"] == {
+        "expected": 1,
+        "accepted": {"count": 0, "ids": []},
+    }
+
+
+def test_a_browser_pattern_without_its_bound_is_refused(release_core: Path, tmp_path: Path) -> None:
+    root = browser_project(tmp_path)
+    pattern = entry(root, scan(release_core, root))
+    del pattern["bound"]
+    write_pattern(root, pattern)
+    done = command(release_core, root, "--json")
+    assert done.returncode == 2, done.stdout
+    assert not json.loads(done.stdout)["frame"]["rules"], done.stdout

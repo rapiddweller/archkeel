@@ -25,6 +25,7 @@ use crate::read::{
 use crate::trojan_horse_reach::TrojanHorseReach;
 use crate::uml::target;
 use crate::version::{ContractVersion, Feature};
+use crate::window_patterns::PatternScope;
 use crate::words::value_of;
 
 const KEYS: [&str; 19] = [
@@ -185,7 +186,7 @@ pub(crate) fn later_records(object: &Object, version: ContractVersion) -> Parsed
     })?;
     if window_patterns
         .iter()
-        .filter(|pattern| pattern.node_launch.is_some())
+        .filter(|pattern| matches!(pattern.scope, PatternScope::NodeLaunch { .. }))
         .count()
         > 1
     {

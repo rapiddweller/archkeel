@@ -7,6 +7,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use archkeel_collect::{Over, Scanned};
+use archkeel_contract::window_patterns::PatternScope;
 use archkeel_contract::Rule;
 use archkeel_facts::data::file_sizes::FileSizeInventory;
 use archkeel_facts::identity::sha256_hex;
@@ -117,8 +118,11 @@ pub(crate) fn pattern_inputs(
         .flat_map(|browser| browser.inputs.keys())
         .chain(
             patterns
-                .filter_map(|pattern| pattern.node_launch.as_ref())
-                .flat_map(|launch| launch.inputs.keys()),
+                .filter_map(|pattern| match &pattern.scope {
+                    PatternScope::Bound { .. } => None,
+                    PatternScope::NodeLaunch { node_launch } => Some(node_launch),
+                })
+                .flat_map(|node_launch| node_launch.inputs.keys()),
         )
         .collect();
     let absent: BTreeSet<_> = browsers

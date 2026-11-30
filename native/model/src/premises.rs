@@ -19,7 +19,7 @@
 
 use std::collections::BTreeSet;
 
-use archkeel_contract::window_patterns::{inputs_match, WindowPattern};
+use archkeel_contract::window_patterns::{inputs_match, PatternScope, WindowPattern};
 use archkeel_contract::{PremiseName, Rule};
 
 use crate::door_reach::Applied;
@@ -130,9 +130,12 @@ pub(crate) fn node_launch(model: &Model) -> Result<Option<&WindowPattern>, crate
         .iter()
         .flat_map(|d| d.window_patterns());
     for pattern in patterns {
-        if let Some(launch) = &pattern.node_launch {
+        if let PatternScope::NodeLaunch { node_launch } = &pattern.scope {
             if pattern.is_approved()
-                && inputs_match(&launch.inputs, &model.graph().settings().pattern_inputs)
+                && inputs_match(
+                    &node_launch.inputs,
+                    &model.graph().settings().pattern_inputs,
+                )
             {
                 return Ok(Some(pattern));
             }
