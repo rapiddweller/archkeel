@@ -58,12 +58,19 @@ pub(super) fn load(text: &str) -> Option<(String, Vec<String>)> {
 pub(super) fn merge(base: &str, extras: &[&str]) -> Option<String> {
     let (build, mut all) = load(base)?;
     for extra in extras {
-        // Calls and impls of a test unit can retain a doubt, but do not supply production proof.
+        // Preserve test provenance on records that can establish binary ownership or resolve a call.
         for record in load(extra)?.1 {
             let mut value: Value = serde_json::from_str(&record).ok()?;
             match value["k"].as_str() {
                 Some("sel") => continue,
                 Some("call" | "impl") => value["test"] = Value::Bool(true),
+                Some("mod" | "binary_module" | "fn")
+                    if value["m"]
+                        .as_str()
+                        .is_some_and(|module| module.contains('\0')) =>
+                {
+                    value["test"] = Value::Bool(true);
+                }
                 _ => {}
             }
             all.push(value.to_string());
@@ -99,6 +106,9 @@ pub(super) fn merge(base: &str, extras: &[&str]) -> Option<String> {
 /// The unit that holds the library code of a test unit: the one unit of the same crate that is no
 /// test build, or the one of them that is a library.
 pub(super) fn base_of<'a>(test: &str, raw: &'a BTreeMap<String, String>) -> Option<&'a String> {
+    if !test.ends_with("-test") {
+        return None;
+    }
     let same = |name: &&String| !name.ends_with("-test") && crate_of(name) == crate_of(test);
     let mut found: Vec<&String> = raw.keys().filter(same).collect();
     if found.len() > 1 {
@@ -131,12 +141,7 @@ pub(super) fn compact(
         );
     }
     for (unit, text) in &raw {
-        let base = if unit.ends_with("-test") {
-            base_of(unit, &raw)
-        } else {
-            None
-        };
-        let content = match base {
+        let content = match base_of(unit, &raw) {
             Some(base) => {
                 let (build, _) = load(text).ok_or_else(|| broken(unit))?;
                 format!("{build}\n{{\"k\":\"merged\",\"into\":\"{base}\"}}\n{{\"k\":\"end\",\"lines\":2}}\n")

@@ -23,6 +23,7 @@ fn filter_of(calls: &[&str]) -> Filter<'static> {
     Filter::new(
         Box::leak(Box::new(vec![facts])),
         &BTreeSet::new(),
+        false,
         |_, _, _| Err(Vec::new()),
     )
 }

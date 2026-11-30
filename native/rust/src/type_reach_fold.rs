@@ -46,6 +46,7 @@ pub struct Reach<'f> {
 fn owners(
     facts: &Facts,
     ordinary: &BTreeSet<String>,
+    exclude_tests: bool,
     binary_owner: impl Fn(&str, &str, Option<&str>) -> Result<String, Vec<String>>,
 ) -> (BTreeMap<String, String>, BTreeMap<String, String>) {
     let namespace = ordinary
@@ -66,9 +67,11 @@ fn owners(
     for path in paths {
         if let Some((root, module)) = path.split_once('\0') {
             // Unmatched binary identities never fall back to the same-named library.
-            let file = facts
-                .binary_files
-                .get(path)
+            let binding = facts.binary_files.get(path);
+            let product = binding.and_then(|files| files.product.as_ref());
+            let all = binding.map(|files| &files.all);
+            let files = if exclude_tests { product.or(all) } else { all };
+            let file = files
                 .filter(|files| files.len() == 1)
                 .and_then(|files| files.first())
                 .map(String::as_str);
@@ -77,6 +80,7 @@ fn owners(
                     owner.insert(path.clone(), name);
                     continue;
                 }
+                Err(_) if exclude_tests && binding.is_some() && product.is_none() => continue,
                 Err(affected) => affected,
             };
             let file = file.unwrap_or(root);
@@ -108,9 +112,10 @@ impl<'f> Reach<'f> {
     pub fn new(
         facts: &'f Facts,
         ordinary: &BTreeSet<String>,
+        exclude_tests: bool,
         binary_owner: impl Fn(&str, &str, Option<&str>) -> Result<String, Vec<String>>,
     ) -> Reach<'f> {
-        let (owner, incomplete) = owners(facts, ordinary, binary_owner);
+        let (owner, incomplete) = owners(facts, ordinary, exclude_tests, binary_owner);
         let anywhere = facts
             .mods
             .values()

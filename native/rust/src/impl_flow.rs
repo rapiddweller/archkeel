@@ -150,7 +150,8 @@ pub(super) fn settle(
     let ordinary = index.ordinary_modules(modules);
     let binary_owner =
         |root: &str, path: &str, file: Option<&str>| index.binary_owner(root, path, file);
-    let filter = (!facts.is_empty()).then(|| Filter::new(&facts, &ordinary, binary_owner));
+    let filter = (!facts.is_empty())
+        .then(|| Filter::new(&facts, &ordinary, builder.exclude_tests, binary_owner));
     if filter.as_ref().is_some_and(|f| Filter::matched(f) == 0) {
         builder.gap(Filter::no_module(), None, "");
     }

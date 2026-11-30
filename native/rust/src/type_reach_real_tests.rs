@@ -46,7 +46,7 @@ fn filter<'a>(root: &Path, loaded: &'a [Facts]) -> Filter<'a> {
     let walked = crate::tree::walk(&mut snapshot, &workspace, false);
     let index = crate::modules::index(&workspace, &walked.modules);
     let ordinary = index.ordinary_modules(&walked.modules);
-    Filter::new(loaded, &ordinary, |target, path, file| {
+    Filter::new(loaded, &ordinary, false, |target, path, file| {
         index.binary_owner(target, path, file)
     })
 }

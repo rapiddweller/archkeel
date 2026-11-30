@@ -27,7 +27,7 @@ fn reached() -> crate::type_reach::Reached {
 fn reach(module: &str) -> crate::type_reach::Announced {
     let mut facts = crate::type_reach_facts::Facts::empty();
     let text = format!(
-        "{{\"k\":\"build\"}}\n{{\"k\":\"str\",\"v\":[\"{module}\",\"f\"]}}\n{}",
+        "{{\"k\":\"build\",\"test\":false}}\n{{\"k\":\"str\",\"v\":[\"{module}\",\"f\"]}}\n{}",
         "{\"k\":\"mod\",\"m\":0,\"file\":1,\"mentions\":[],\"dyn\":[],\"opaque\":[],\"dyn_in\":[]}"
     );
     facts.absorb(&text).unwrap();

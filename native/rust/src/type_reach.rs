@@ -174,7 +174,10 @@ fn check_unit(
         Field::CargoLockSha256,
     )?;
     features_only(&build)?;
-    let test = build.get("test").and_then(Value::as_bool).unwrap_or(false);
+    let test = unit.ends_with("-test");
+    if build.get("test").and_then(Value::as_bool) != Some(test) {
+        return Err(mismatch(Field::Build));
+    }
     let files = build
         .get("files")
         .and_then(Value::as_array)
@@ -336,7 +339,7 @@ fn read_descriptor(
         names.push(config.cfg_name());
         want.verify_dir(Path::new(&dir), scanned)
             .map_err(|e| e.describe())?;
-        let mut facts = Facts::load_dir(Path::new(&dir))
+        let mut facts = Facts::load_dir(Path::new(&dir), &units)
             .ok_or_else(|| "the facts cannot be read".to_string())?;
         facts.configuration = Some(config.cfg_name());
         all.push(facts);
