@@ -59,40 +59,77 @@ impl<'f> Filter<'f> {
         }
     }
 
+    /// A selected edge with no other callee or open argument at the dot-call site.
+    pub(crate) fn closed_method(&self, site: &SelectedFacts) -> bool {
+        let key = (site.file.clone(), site.line, site.column);
+        let callee = Some(site.impl_file.clone());
+        self.models.iter().all(|model| {
+            model.callees.get(&key).is_some_and(|place| {
+                place.library
+                    && !place.open
+                    && place.callees.len() == 1
+                    && place.callees.contains(&callee)
+            })
+        })
+    }
+
     /// How many modules of the scan the facts name, over all configurations. Zero means that the facts
     /// are of another scan (another namespace or crate names): no pair can be decided.
     pub fn matched(&self) -> usize {
         self.matched
     }
 
-    /// The calls of `PartialEq::eq` that the compiler resolved to an impl in another scan module, in every
+    /// The calls that the compiler resolved to an impl in another scan module, in every
     /// configuration of the matrix. Two edges that a rule combines (a cycle) must come from one configuration,
     /// and an edge does not say which. A site that one configuration lacks stays a gap (AD-1136).
-    pub(crate) fn selected(&self) -> Vec<&SelectedFacts> {
-        let key = |s: &SelectedFacts| {
-            (
-                s.from.clone(),
-                s.to.clone(),
-                s.imp.clone(),
-                s.file.clone(),
-                s.impl_file.clone(),
-                s.line,
-                s.column,
-            )
-        };
-        let Some((first, rest)) = self.models.split_first() else {
+    pub(crate) fn selected(&self) -> Vec<SelectedFacts> {
+        fn key(site: &SelectedFacts) -> (&str, &str, i64, i64) {
+            (&site.from, &site.file, site.line, site.column)
+        }
+        let Some(first) = self.models.first() else {
             return Vec::new();
         };
-        let others: Vec<BTreeSet<_>> = rest
+        let sites: Vec<BTreeMap<_, Vec<_>>> = self
+            .models
             .iter()
-            .map(|m| m.selected.iter().map(key).collect())
+            .map(|model| {
+                let mut sites = BTreeMap::<_, Vec<_>>::new();
+                for site in &model.selected {
+                    sites.entry(key(site)).or_default().push(site);
+                }
+                sites
+            })
             .collect();
         let mut seen = BTreeSet::new();
-        let kept = first
+        first
             .selected
             .iter()
-            .filter(|s| others.iter().all(|set| set.contains(&key(s))));
-        kept.filter(|s| seen.insert(key(s))).collect()
+            .filter_map(|site| {
+                let at = key(site);
+                let same_callee = |other: &&SelectedFacts| {
+                    other.to == site.to
+                        && other.imp == site.imp
+                        && other.impl_file == site.impl_file
+                };
+                let mut agreed = true;
+                for model in &sites {
+                    let receipts = model
+                        .get(&at)
+                        .filter(|receipts| receipts.iter().any(same_callee))?;
+                    agreed &= receipts
+                        .iter()
+                        .all(|other| same_callee(other) && other.operand == site.operand);
+                }
+                if !seen.insert((at, &site.to, &site.imp, &site.impl_file)) {
+                    return None;
+                }
+                let mut found = site.clone();
+                if !agreed {
+                    found.operand = None;
+                }
+                Some(found)
+            })
+            .collect()
     }
 
     /// The compiler resolved the method call at `(file, line, column)` to a function that another file than

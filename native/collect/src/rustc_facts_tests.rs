@@ -226,7 +226,7 @@ fn the_embedded_driver_source_is_every_file_of_the_crate() {
     let mut embedded: Vec<String> = SOURCES.iter().map(|(name, _)| name.to_string()).collect();
     embedded.sort();
     assert_eq!(embedded, on_disk);
-    for (name, text) in SOURCES {
+    for &(name, text) in SOURCES {
         assert_eq!(std::fs::read_to_string(crate_dir.join(name)).unwrap(), text);
     }
 }

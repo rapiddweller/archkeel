@@ -36,7 +36,7 @@ macro_rules! driver_files {
 /// The toolchain file of the driver: its channel is the pin.
 const TOOLCHAIN: &str = include_str!("../../../tools/rustc-facts/rust-toolchain.toml");
 
-pub(crate) const SOURCES: [(&str, &str); 17] = driver_files![
+pub(crate) const SOURCES: &[(&str, &str)] = &driver_files![
     "Cargo.toml",
     "Cargo.lock",
     "rust-toolchain.toml",
@@ -49,6 +49,7 @@ pub(crate) const SOURCES: [(&str, &str); 17] = driver_files![
     "src/main.rs",
     "src/names.rs",
     "src/out.rs",
+    "src/publication.rs",
     "src/reach.rs",
     "src/resolved.rs",
     "src/selected.rs",
@@ -72,7 +73,7 @@ pub(crate) fn channel() -> Option<&'static str> {
 /// The SHA-256 of the names and the texts of the driver source, in a fixed order.
 pub(crate) fn sha256() -> String {
     let mut all = Vec::new();
-    for (name, text) in SOURCES {
+    for &(name, text) in SOURCES {
         all.extend_from_slice(format!("{name}\0{}\0", text.len()).as_bytes());
         all.extend_from_slice(text.as_bytes());
     }
@@ -112,7 +113,7 @@ pub(super) fn ensure(
         return Ok(binary);
     }
     let fail = |_: std::io::Error| Unavailable::DriverBuildFailed;
-    for (name, text) in SOURCES {
+    for &(name, text) in SOURCES {
         let file = dir.join(name);
         std::fs::create_dir_all(file.parent().unwrap_or(&dir)).map_err(fail)?;
         std::fs::write(&file, text).map_err(fail)?;

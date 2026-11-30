@@ -58,6 +58,7 @@ def _studio_rules(path: Path, root: Path, profile: Path) -> tuple[str, list[str]
         try:
             with browser(profile) as page:
                 page.send("Page.navigate", url=f"http://127.0.0.1:{server.server_port}/")
+                page.wait("document.querySelector('#rule-verdicts summary') !== null")
                 page.evaluate("document.querySelector('#rule-verdicts summary').click()")
                 page.wait("document.querySelector('#rule-rows li') !== null")
                 return (

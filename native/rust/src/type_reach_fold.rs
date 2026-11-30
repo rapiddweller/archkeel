@@ -19,6 +19,11 @@ pub(crate) struct Place {
 
 type Callees = BTreeMap<(String, i64, i64), Place>;
 
+fn exact_module(scan: &str, compiler: &str) -> bool {
+    scan.split_once('.')
+        .is_some_and(|(_, name)| name.split('.').eq(compiler.split("::")))
+}
+
 /// The reach model of one configuration. A plain compiler path uses its longest written
 /// non-binary prefix. A binary module needs an exact target and body binding.
 pub struct Reach<'f> {
@@ -63,6 +68,12 @@ fn owners(
         .chain(facts.impls.iter().filter(|i| i.run).map(|i| &i.module))
         .chain(facts.fns.values().map(|(module, _)| module))
         .chain(facts.selected.iter().flat_map(|s| [&s.from, &s.to]))
+        .chain(
+            facts
+                .selected
+                .iter()
+                .filter_map(|s| s.operand.as_ref().map(|operand| &operand.module)),
+        )
         .collect();
     let mut owner = BTreeMap::new();
     let mut incomplete = BTreeMap::new();
@@ -154,8 +165,20 @@ impl<'f> Reach<'f> {
             .selected
             .iter()
             .filter_map(|s| {
+                let from = owner.get(&s.from)?;
+                let operand = s
+                    .operand
+                    .clone()
+                    .filter(|_| exact_module(from, &s.from))
+                    .and_then(|mut proof| {
+                        let module = owner
+                            .get(&proof.module)
+                            .filter(|module| exact_module(module, &proof.module))?;
+                        proof.module.clone_from(module);
+                        Some(proof)
+                    });
                 Some(SelectedFacts {
-                    from: owner.get(&s.from)?.clone(),
+                    from: from.clone(),
                     to: owner.get(&s.to)?.clone(),
                     imp: s
                         .imp
@@ -166,6 +189,7 @@ impl<'f> Reach<'f> {
                     impl_file: s.impl_file.clone(),
                     line: s.line,
                     column: s.column,
+                    operand,
                 })
             })
             .filter(|s| s.from != s.to)

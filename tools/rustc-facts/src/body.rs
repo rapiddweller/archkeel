@@ -317,6 +317,7 @@ impl<'a, 'tcx> Visitor<'tcx> for Walk<'a, 'tcx> {
                     fty,
                     (self.site, l),
                 );
+                let at = (at, self.body_def);
                 crate::selected::eq_site(self.st, self.tcx, at, fty, t.source_info.span);
                 let spans = (t.source_info.span, *fn_span);
                 crate::resolved::method_site(self.st, self.tcx, at, fty, spans, &self.calls);

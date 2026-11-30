@@ -158,10 +158,19 @@ pub(super) fn settle(
         builder.gap(Filter::no_module(), None, "");
     }
     builder.reach_used = filter.as_ref().is_some_and(|f| Filter::matched(f) > 0);
+    let edges = import_edges(builder);
+    let methods = builder.selected_edges(index, modules, filter.as_ref());
     let mut open = std::mem::take(&mut pool.items);
     // A named doubt that the compiler settles can leave an execution doubt (AD-1550).
-    open.retain_mut(
-        |p| match pool.elsewhere((builder, index), filter.as_ref(), p) {
+    open.retain_mut(|p| {
+        if !p.execution
+            && pool.site_of(p.site).is_some_and(|(file, at)| {
+                methods.contains(&(p.source, p.target, file, at.line, at.column))
+            })
+        {
+            return false;
+        }
+        match pool.elsewhere((builder, index), filter.as_ref(), p) {
             None => true,
             Some(false) => false,
             Some(true) => {
@@ -171,11 +180,11 @@ pub(super) fn settle(
                 }
                 true
             }
-        },
-    );
+        }
+    });
     let mut ctx = FlowContext {
         index,
-        edges: import_edges(builder),
+        edges,
         ancestors: build_ancestors(builder),
         callers,
         crate_deps: &homes.crate_deps,
@@ -184,7 +193,6 @@ pub(super) fn settle(
         pool: &pool,
         reach: filter.as_ref(),
     };
-    builder.selected_edges(index, modules, ctx.reach);
     seed_impls(builder, &ctx, &homes.trait_homes);
     open = settle_pending(builder, open, &ctx, &homes.trait_homes, false);
     if homes.drop_homes.is_empty() {

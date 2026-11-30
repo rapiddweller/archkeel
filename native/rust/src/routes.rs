@@ -16,12 +16,14 @@
 //! and is not complete: a later hop may follow. An item of an inline module has no hop, because
 //! a hop names a file module.
 
-use crate::definitions::{Form, Owner};
 use std::collections::{BTreeMap, BTreeSet};
 
+use crate::definitions::{Form, Owner};
+use crate::derive_imports::Local;
 use crate::modules::{binds_nothing, Frame, Index, Outcome, MAX_HOPS};
 use crate::resolve::{classify, Found, Named};
 use crate::scan::{Reference, Via};
+use crate::tree::Module;
 
 /// The hops of a route and where the walk stopped.
 pub(crate) struct Route {
@@ -69,6 +71,75 @@ enum Next {
     Sysroot,
     /// A package that the scan does not read.
     External { package: String, registry: bool },
+}
+
+impl Route {
+    /// Follow the operand's written path to the exact nominal type named by the compiler.
+    pub(crate) fn operand(
+        (index, modules): (&Index<'_>, &[Module]),
+        caller: &str,
+        path: &[String],
+        (module, name, file): (&str, &str, &str),
+    ) -> Option<Vec<String>> {
+        let frame = index.frame(caller)?;
+        let scan = &frame.module.scan;
+        let root = path.first()?;
+        if frame.module.gated || scan.gated_file || index.rel(module)? != file {
+            return None;
+        }
+        let written = Reference {
+            names: path.to_vec(),
+            ..Reference::default()
+        };
+        let anchored = matches!(root.as_str(), "crate" | "self" | "super");
+        if !anchored
+            && (scan.body_macros
+                || scan.module_macros
+                || scan.placed_macros
+                || unread_attributes(index, modules, frame.module)
+                || scan
+                    .references
+                    .iter()
+                    .any(|r| matches!(r.via, Via::Glob { .. }))
+                || scan.conditional_bindings.contains(root))
+        {
+            return None;
+        }
+        let leaf = if path.len() == 1 {
+            operand_alias(frame, root)?
+        } else {
+            &written
+        };
+        let Next::Item(publisher, symbol) = next(index, frame, leaf)? else {
+            return None;
+        };
+        let route = type_route(index, &publisher, &symbol);
+        let last = format!("{module}.{name}");
+        (matches!(route.end, RouteEnd::ReachedEnd) && route.hops.last() == Some(&last))
+            .then_some(route.hops)
+    }
+}
+
+fn unread_attributes(index: &Index<'_>, modules: &[Module], module: &Module) -> bool {
+    // An attribute macro can preserve the operand's span but add a nearer binding.
+    let mut attributes = module.scan.concerns.iter().filter(|c| c.source.is_some());
+    let Some(first) = attributes.next() else {
+        return false;
+    };
+    let local = Local::of(module);
+    std::iter::once(first).chain(attributes).any(|concern| {
+        !crate::derive_identity::proven(index.workspace(), index, &local, concern, modules)
+    })
+}
+
+fn operand_alias<'a>(frame: &'a Frame<'_>, root: &str) -> Option<&'a Reference> {
+    let [leaf] = frame.bound(root) else {
+        return None;
+    };
+    (frame.module.scan.counts.get(root) == Some(&1)
+        && leaf.scope.is_empty()
+        && matches!(leaf.via, Via::Use { block: false, .. }))
+    .then_some(*leaf)
 }
 
 /// The route of `name` in the lexical module `at`.

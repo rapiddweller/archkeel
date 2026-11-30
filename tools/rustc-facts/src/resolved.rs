@@ -314,6 +314,7 @@ fn unresolved(st: &mut State, tcx: TyCtxt<'_>, caller: u32, fn_span: Span) {
     };
     let callee = st.names.text("<unresolved>");
     st.calls.insert(Resolved {
+        operand: None,
         from: caller,
         to: None,
         callee,
@@ -331,7 +332,7 @@ fn unresolved(st: &mut State, tcx: TyCtxt<'_>, caller: u32, fn_span: Span) {
 pub(crate) fn method_site<'tcx>(
     st: &mut State,
     tcx: TyCtxt<'tcx>,
-    (owner, caller): (DefId, u32),
+    ((owner, caller), body): ((DefId, u32), DefId),
     func_ty: Ty<'tcx>,
     (span, fn_span): (Span, Span),
     siblings: &[(Span, Ty<'tcx>)],
@@ -391,6 +392,9 @@ pub(crate) fn method_site<'tcx>(
     });
     let callee_file = inside.then(|| crate::items::file(tcx, st, callee));
     st.calls.insert(Resolved {
+        operand: to
+            .filter(|to| *to != caller)
+            .and_then(|_| crate::publication::at(body, (def, callee), span)),
         from: caller,
         to,
         callee: callee_id,

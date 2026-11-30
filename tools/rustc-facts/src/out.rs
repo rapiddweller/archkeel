@@ -27,6 +27,7 @@
 //!   compiler resolved to `callee`. `to` and `callee_file` are `null` when the callee is not workspace code. `touch` lists the
 //!   files that the type arguments of the call can run, and `open` names the first type that made an argument not fully known (`null` when none did).
 //!   `line` and `col` are plain numbers: the place of `m(..)` (AD-1185).
+//!   In a `sel` or `call`, `operand` holds the nominal module, name and file, then the written type path (AD-2080).
 //! - `fmt_arg`, `fmt_field`, `fmt_origin`: formatter argument, derived field, and Debug body evidence
 //!   (AD-1970). `unit` is the original Cargo unit even after test merge. `owner`, `file`, `line`,
 //!   `col` and `slot` identify the site. A Debug module names its contributor with `fmt_unit`.
@@ -327,17 +328,24 @@ pub(crate) fn write(u: &Unit, tcx: TyCtxt<'_>, st: &mut State) {
             json::ids(&c.opaques)
         ));
     }
-    for s in &st.selected {
+    let mut operands = crate::publication::Bodies::default();
+    for s in std::mem::take(&mut st.selected) {
+        let operand = (!u.test)
+            .then(|| operands.receipt(tcx, st, s.operand))
+            .flatten();
         lines.push(format!(
-            "{{\"k\":\"sel\",\"from\":{},\"to\":{},\"impl\":{},\"file\":{},\"impl_file\":{},\"line\":{},\"col\":{}}}",
-            s.from, s.to, s.imp, s.file, s.impl_file, s.line, s.column
+            "{{\"k\":\"sel\",\"from\":{},\"to\":{},\"impl\":{},\"file\":{},\"impl_file\":{},\"line\":{},\"col\":{},\"operand\":{}}}",
+            s.from, s.to, s.imp, s.file, s.impl_file, s.line, s.column, json::ids(operand.iter().flatten())
         ));
     }
-    for c in &st.calls {
+    for c in std::mem::take(&mut st.calls) {
         let opt = |v: Option<u32>| v.map_or("null".to_string(), |n| n.to_string());
+        let operand = (!u.test)
+            .then(|| operands.receipt(tcx, st, c.operand))
+            .flatten();
         lines.push(format!(
-            "{{\"k\":\"call\",\"from\":{},\"to\":{},\"callee\":{},\"file\":{},\"callee_file\":{},\"touch\":{},\"open\":{},\"line\":{},\"col\":{}}}",
-            c.from, opt(c.to), c.callee, c.file, opt(c.callee_file), json::ids(&c.touch), opt(c.open), c.line, c.column
+            "{{\"k\":\"call\",\"from\":{},\"to\":{},\"callee\":{},\"file\":{},\"callee_file\":{},\"touch\":{},\"open\":{},\"line\":{},\"col\":{},\"operand\":{}}}",
+            c.from, opt(c.to), c.callee, c.file, opt(c.callee_file), json::ids(&c.touch), opt(c.open), c.line, c.column, json::ids(operand.iter().flatten())
         ));
     }
     lines.push(format!(
