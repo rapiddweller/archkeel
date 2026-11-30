@@ -279,6 +279,7 @@ impl Walker<'_> {
             bound_name: false,
             name,
             site,
+            macro_site: None,
             scope,
             path,
             arity,

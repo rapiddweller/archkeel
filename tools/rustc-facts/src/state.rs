@@ -97,6 +97,8 @@ pub(crate) struct Resolved {
     pub(crate) column: u32,
     /// The span and nominal type to join to the written receiver.
     pub(crate) operand: Option<crate::publication::Operand>,
+    /// The invocation that rustc placed this written call in, when the link is unique.
+    pub(crate) macro_site: Option<(u32, u32)>,
 }
 
 /// The types that flow into a generic function: ADTs, and the `dyn` traits of its type arguments

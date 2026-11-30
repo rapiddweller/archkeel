@@ -291,7 +291,7 @@ fn run_optimized(scenario: &Scenario) -> (Vec<Record<GapFact>>, Vec<Record<GapFa
         pool.push(
             &mut builder,
             (&p.source, &p.target),
-            (&p.rel, &p.site),
+            (&p.rel, &p.site, None),
             &p.reason,
             (p.erased, p.execution, p.no_name_route),
             None,

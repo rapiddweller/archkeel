@@ -140,6 +140,7 @@ impl<'f> Filter<'f> {
         reach: Option<&Filter<'_>>,
         target: &str,
         (file, line, column): (&str, i64, i64),
+        macro_site: Option<(i64, i64)>,
     ) -> Option<bool> {
         let this = reach?;
         let key = (file.to_owned(), line, column);
@@ -152,8 +153,16 @@ impl<'f> Filter<'f> {
         let (Some(callee), None) = (one.next(), one.next()) else {
             return None;
         };
+        let witness = match macro_site {
+            Some(site) => Some(first.macro_receipt.as_ref().filter(|(at, _)| *at == site)?),
+            None => None,
+        };
         let same = |p: Option<&Place>| {
-            p.is_some_and(|p| p.callees.len() == 1 && p.callees.contains(callee))
+            p.is_some_and(|p| {
+                p.callees.len() == 1
+                    && p.callees.contains(callee)
+                    && witness.is_none_or(|proof| p.macro_receipt.as_ref() == Some(proof))
+            })
         };
         let all: Vec<Option<&Place>> = std::iter::once(Some(first)).chain(places).collect();
         let held = all.iter().copied().all(same);

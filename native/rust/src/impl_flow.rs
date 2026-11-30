@@ -46,6 +46,7 @@ pub(super) struct Pending {
 pub(super) struct PendingPool {
     pub(super) sites: Vec<(u32, Site)>,
     site_index: HashMap<(u32, i64, i64, i64), u32>,
+    macro_sites: HashMap<u32, (i64, i64)>,
     pub(super) items: Vec<Pending>,
 }
 
@@ -54,6 +55,7 @@ impl PendingPool {
         Self {
             sites: Vec::new(),
             site_index: HashMap::new(),
+            macro_sites: HashMap::new(),
             items: Vec::new(),
         }
     }
@@ -74,13 +76,16 @@ impl PendingPool {
         &mut self,
         builder: &mut Builder,
         (source, target): (&str, &str),
-        (rel, site): (&str, &Site),
+        (rel, site, macro_site): (&str, &Site, Option<(i64, i64)>),
         reason: &str,
         (erased, execution, no_name_route): (bool, bool, bool),
         home: Option<(&str, &Site)>,
     ) {
         let home = home.map(|(rel, site)| self.intern_site(builder, rel, site));
         let site = self.intern_site(builder, rel, site);
+        if let Some(invocation) = macro_site {
+            self.macro_sites.insert(site, invocation);
+        }
         self.items.push(Pending {
             source: builder.intern_text(source),
             site,
@@ -107,7 +112,12 @@ impl PendingPool {
         let (rel, site) = self.site_of(pending.site)?;
         let target = index.rel(builder.interned_text(pending.target))?;
         let at = (builder.interned_text(rel), site.line, site.column);
-        Filter::resolved_elsewhere(reach, target, at)
+        Filter::resolved_elsewhere(
+            reach,
+            target,
+            at,
+            self.macro_sites.get(&pending.site).copied(),
+        )
     }
 
     pub(super) fn site_of(&self, id: u32) -> Option<(u32, &Site)> {
@@ -419,7 +429,7 @@ pub(super) fn push_own_candidates(
         pool.push(
             builder,
             (&module.module, target),
-            (&module.rel, &call.site),
+            (&module.rel, &call.site, call.macro_site),
             &reason,
             (false, false, no_name_route),
             Some((&block.module.rel, block.site)),

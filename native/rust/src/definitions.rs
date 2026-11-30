@@ -187,6 +187,8 @@ pub(crate) struct Member {
 pub(crate) struct MethodCall {
     pub name: String,
     pub site: Site,
+    /// The invocation that the compiler must match before this argument can settle a doubt.
+    pub macro_site: Option<(i64, i64)>,
     pub scope: Vec<String>,
     pub path: bool,
     /// The written type is already covered by its exact import route.

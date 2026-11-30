@@ -343,8 +343,11 @@ pub(crate) fn write(u: &Unit, tcx: TyCtxt<'_>, st: &mut State) {
         let operand = (!u.test)
             .then(|| operands.receipt(tcx, st, c.operand))
             .flatten();
+        let origin = c.macro_site.map_or_else(String::new, |(line, col)| {
+            format!(",\"macro_site\":[{line},{col}]")
+        });
         lines.push(format!(
-            "{{\"k\":\"call\",\"from\":{},\"to\":{},\"callee\":{},\"file\":{},\"callee_file\":{},\"touch\":{},\"open\":{},\"line\":{},\"col\":{},\"operand\":{}}}",
+            "{{\"k\":\"call\",\"from\":{},\"to\":{},\"callee\":{},\"file\":{},\"callee_file\":{},\"touch\":{},\"open\":{},\"line\":{},\"col\":{},\"operand\":{}{origin}}}",
             c.from, opt(c.to), c.callee, c.file, opt(c.callee_file), json::ids(&c.touch), opt(c.open), c.line, c.column, json::ids(operand.iter().flatten())
         ));
     }

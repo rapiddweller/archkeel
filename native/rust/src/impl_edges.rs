@@ -106,6 +106,7 @@ fn path_call(reference: &crate::scan::Reference, bound_name: bool) -> MethodCall
     MethodCall {
         name: reference.names.last().cloned().unwrap_or_default(),
         site: reference.site.clone(),
+        macro_site: None,
         scope: reference.scope.clone(),
         path: true,
         bound_name,

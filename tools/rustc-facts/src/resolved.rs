@@ -324,6 +324,7 @@ fn unresolved(st: &mut State, tcx: TyCtxt<'_>, caller: u32, fn_span: Span) {
         open: Some(st.names.text("<unresolved>")),
         line,
         column,
+        macro_site: None,
     });
 }
 
@@ -334,7 +335,7 @@ pub(crate) fn method_site<'tcx>(
     tcx: TyCtxt<'tcx>,
     ((owner, caller), body): ((DefId, u32), DefId),
     func_ty: Ty<'tcx>,
-    (span, fn_span): (Span, Span),
+    (span, fn_span, origin): (Span, Span, Option<Span>),
     siblings: &[(Span, Ty<'tcx>)],
 ) {
     // A path call `T::m(..)` starts where its function starts: only a dot call has a receiver before `m`.
@@ -384,6 +385,10 @@ pub(crate) fn method_site<'tcx>(
     let Some((file, line, column)) = place(st, tcx, fn_span) else {
         return;
     };
+    let macro_site = origin
+        .and_then(|span| place(st, tcx, span))
+        .filter(|(source, _, _)| *source == file)
+        .map(|(_, line, column)| (line, column));
     let callee_id = st.names.def(tcx, callee);
     let inside = crate::body::inside(st, tcx, callee);
     let to = inside.then(|| {
@@ -404,5 +409,6 @@ pub(crate) fn method_site<'tcx>(
         open: why,
         line,
         column,
+        macro_site,
     });
 }

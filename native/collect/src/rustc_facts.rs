@@ -46,6 +46,7 @@ pub(crate) const SOURCES: &[(&str, &str)] = &driver_files![
     "src/holders.rs",
     "src/items.rs",
     "src/json.rs",
+    "src/macro_calls.rs",
     "src/main.rs",
     "src/names.rs",
     "src/out.rs",
