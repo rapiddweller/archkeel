@@ -2,13 +2,15 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! Evaluated violations and their stable identities, facts and source evidence.
+//! Evaluated violations with stable identities and evidence.
 use archkeel_facts::identity::{stable_id, Part};
 use archkeel_model::{Import, Module, ModuleId};
 
 /// One violation of a rule.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Violation {
+    /// `file_size`: a selected file over the limit.
+    FileSize(Box<crate::file_size::OversizedFile>),
     /// `complete_assignment`: a module below `source` with zero or many owners.
     Unassigned {
         /// The id of the violation record.
@@ -437,7 +439,6 @@ impl Violation {
             target_component,
         }
     }
-    /// The id of the violation record.
     pub(crate) fn private_import(rule: &str, components: [&str; 2], import: &Import) -> Self {
         let (id, rule, cited) = Cited::of(rule, import);
         let [source_component, target_component] = components.map(str::to_owned);
@@ -450,8 +451,6 @@ impl Violation {
             symbol: import.symbol().map(str::to_owned),
         }
     }
-    /// A publication outside the public interface (AD-608). Its id is apart from the id of an
-    /// import violation of the same record, which the record can also be.
     pub(crate) fn publication(rule: &str, component: &str, name: &str, import: &Import) -> Self {
         let (_, rule, cited) = Cited::of(rule, import);
         let id = stable_id(
@@ -466,11 +465,11 @@ impl Violation {
             component: component.to_owned(),
         }))
     }
-    /// The id of the violation record, whatever its kind.
+    /// The stable id of a violation.
     pub fn id(&self) -> &str {
         self.head()[0]
     }
-    /// The rule of the violation.
+    /// The id of the rule that the violation breaks.
     pub fn rule(&self) -> &str {
         self.head()[1]
     }
@@ -484,8 +483,9 @@ impl Violation {
             | Violation::Peer { id, rule, .. }
             | Violation::Unrequired { id, rule, .. }
             | Violation::PrivateImport { id, rule, .. }
-            | Violation::CallOwner { id, rule, .. } => [id, rule],
-            Violation::ForbiddenArgument { id, rule, .. } => [id, rule],
+            | Violation::CallOwner { id, rule, .. }
+            | Violation::ForbiddenArgument { id, rule, .. } => [id, rule],
+            Violation::FileSize(row) => [&row.id, &row.rule],
             Violation::Publication(found) => [&found.id, &found.rule],
             Violation::OuterLayer(layered) => [&layered.id, &layered.rule],
             Violation::Cycle(cyclic) => [&cyclic.id, &cyclic.rule],

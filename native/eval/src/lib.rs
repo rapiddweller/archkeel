@@ -56,6 +56,7 @@ mod cycles;
 mod decide;
 mod direction;
 mod external;
+mod file_size;
 mod interface;
 mod layout;
 mod placement;
@@ -69,11 +70,12 @@ mod construct_tests;
 #[cfg(test)]
 mod layout_citation_tests;
 
-use archkeel_contract::{head_of, kind_of, Rule, RuleKind};
+use archkeel_contract::{head_of, kind_of, FileSize, Rule, RuleKind};
 use archkeel_facts::identity::{stable_id, Part as IdentityPart};
 use archkeel_facts::ids::{EvidenceId, FactId};
 use archkeel_model::{Decision, Model, ModelTree, Part, Reason, Unsupported, Verdict};
 
+pub use file_size::OversizedFile;
 pub use placement_row::PlacedClass;
 pub use violation::{Cited, ConstructViolation, CycleStep, Cyclic, Layered, Published, Violation};
 
@@ -130,6 +132,7 @@ fn outcome(rule: &Rule, rules: &[Rule], model: &Model) -> Outcome {
     let id = head_of(rule).id().as_text();
     let kind = kind_of(rule);
     let found = match rule {
+        Rule::FileSize(rule) => Ok(file_size_violations(id, rule, model)),
         Rule::CompleteAssignment(rule) => Ok(assignment::check(id, rule, model)),
         Rule::RootLayout(rule) => layout::check(id, rule, model),
         Rule::InterfaceBoundary(rule) => Ok(interface::check(id, rule, model)),
@@ -170,6 +173,27 @@ fn outcome(rule: &Rule, rules: &[Rule], model: &Model) -> Outcome {
         decision = Decision::unknown(Part::ForeignRule.into());
     }
     outcome_of(id, kind, Some(decision), violations)
+}
+
+fn file_size_violations(id: &str, rule: &FileSize, model: &Model) -> Vec<Violation> {
+    let Some(sizes) = model.file_size(rule) else {
+        return Vec::new();
+    };
+    let mut found: Vec<_> = sizes
+        .lines
+        .iter()
+        .filter(|(_, lines)| *lines > rule.max_lines())
+        .map(|(path, &lines)| {
+            Violation::FileSize(Box::new(OversizedFile {
+                id: stable_id("VIO", &[IdentityPart::Text(id), IdentityPart::Text(path)]),
+                rule: id.to_owned(),
+                path: path.clone(),
+                lines,
+            }))
+        })
+        .collect();
+    found.sort_by(|a, b| a.id().cmp(b.id()));
+    found
 }
 
 fn call_violations(

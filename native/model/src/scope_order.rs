@@ -89,6 +89,7 @@ struct Carry<'id> {
 /// The sources of a subject, in order.
 fn order(subject: Subject<'_>) -> &'static [Source] {
     match subject {
+        Subject::Rule(Rule::FileSize(_)) => &[Source::Foreign, Source::Receipt],
         Subject::Rule(_) => &RULE_ORDER,
         Subject::Run => &RUN_ORDER,
     }

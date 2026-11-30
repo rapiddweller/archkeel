@@ -13,8 +13,7 @@
 //! where the core decides a rule that the reference engine does not decide (AD-384 point 4). A
 //! dropped gap holds the rules whose reading it can change too (`dropped_gaps.rs`, AD-418).
 //!
-//! A gap is a proven pair only when both ends are modules of the reply. Any other gap holds
-//! every rule, because it can stand for a module that the scan did not see.
+//! A pair with an unobserved end can stand for a module that the scan did not see.
 
 use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 
@@ -118,11 +117,13 @@ pub(crate) fn reads<'r>(rule: &'r Rule, components: &'r [Component], rules: &[Ru
 fn by_kind(kind: RuleKind) -> Reads<'static> {
     use RuleKind as K;
     match kind {
-        K::RootLayout | K::LayerOrder | K::SymbolPlacement | K::AllowedDependency => Reads::NoEdge,
+        K::RootLayout | K::LayerOrder | K::SymbolPlacement | K::AllowedDependency | K::FileSize => {
+            Reads::NoEdge
+        }
         K::CompleteAssignment => Reads::Modules,
         K::ExternalDependencyScope | K::CompleteExternalScope => Reads::ExternalImports(None),
         K::InterfaceBoundary => Reads::Interface,
-        // `reads` gives these kinds their own reading; here they read every edge (fail closed).
+        // `reads` narrows these kinds; otherwise they read every edge.
         K::ForbiddenDependency | K::SiblingIsolation | K::NoComponentCycles => Reads::Every,
         K::CompleteRequires
         | K::ForbiddenConstruct
@@ -134,9 +135,8 @@ fn by_kind(kind: RuleKind) -> Reads<'static> {
         | K::CatalogUse
         | K::ForbiddenEffectUnderCondition
         | K::ProtocolDeclarations
-        | K::BoundaryTypes => Reads::Every,
-        // AD-670: a use of a public name can come from any import.
-        K::UnusedPublic => Reads::Every,
+        | K::BoundaryTypes
+        | K::UnusedPublic => Reads::Every,
     }
 }
 

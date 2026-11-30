@@ -33,7 +33,12 @@ pub(crate) fn rule_kind(raw: &Json, label: &str) -> Parsed<RuleKind> {
 }
 
 /// A rule kind that needs a feature, and the message when the version lacks it.
-pub(crate) const KIND_GATES: [(RuleKind, Feature, &str); 10] = [
+pub(crate) const KIND_GATES: [(RuleKind, Feature, &str); 11] = [
+    (
+        RuleKind::FileSize,
+        Feature::FileSize,
+        "file_size requires contract schema_version 3.26.0",
+    ),
     (
         RuleKind::BoundedNumericOperand,
         Feature::BoundedNumericOperand,
@@ -152,7 +157,10 @@ pub(crate) fn check_rule_features(
 pub(crate) type Parser = fn(&Json, &str) -> Parsed<Rule>;
 
 /// The parser of each kind (`_RULE_PARSERS`).
-pub(crate) const PARSERS: [(RuleKind, Parser); 23] = [
+pub(crate) const PARSERS: [(RuleKind, Parser); 24] = [
+    (RuleKind::FileSize, |raw, label| {
+        crate::file_size::parse(raw, label).map(Rule::FileSize)
+    }),
     (RuleKind::ForbiddenDependency, |raw, label| {
         forbidden_dependency(raw, label).map(Rule::ForbiddenDependency)
     }),

@@ -114,8 +114,10 @@ proofs that member convergence needs (AD-404). It reads one module after static 
 Provider proof sets are empty at this boundary. It does not claim cross-module convergence.
 A grammar crate links a vendored C parser and gives its language; only a grammar crate depends on
 `tree-sitter-language` (rule `NATIVE-EXTERNAL-TREE-SITTER-LANGUAGE`).
-Clippy, `cargo deny` and the file size rule stay outside the contract
+Clippy and `cargo deny` run outside the contract
 ([AD-327](decisions/ad-327-rust-architecture-rules-are-measured-in-the-gate.md)).
+The core supports `file_size`. The self-check measures file size until the self-contracts adopt
+the rule ([AD-1870](decisions/ad-1870-file-size-is-a-contract-rule.md)).
 
 ## The dual run
 
@@ -350,6 +352,7 @@ flowchart LR
     n_53 --> n_40
     n_53 --> n_36
     n_53 --> n_14
+    n_53 --> n_43
     n_2 --> n_4
     n_2 --> n_41
     n_36 --> n_30

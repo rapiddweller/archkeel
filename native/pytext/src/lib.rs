@@ -2,14 +2,25 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! The text rules of Python `str` that more than one native collector uses. A collector crate
-//! never uses another collector crate (AD-327), so a rule that two collectors share lives here.
+//! The shared text rules of Python `str` (AD-327, AD-1870).
 
 #![deny(unreachable_pub)]
 
 /// `str.splitlines()`: the lines without their line breaks.
 pub fn splitlines(text: &str) -> Vec<&str> {
     let mut lines = Vec::new();
+    visit_lines(text, |line| lines.push(line));
+    lines
+}
+
+/// Count `str.splitlines()` without storing the lines.
+pub fn line_count(text: &str) -> u64 {
+    let mut lines = 0;
+    visit_lines(text, |_| lines += 1);
+    lines
+}
+
+fn visit_lines<'a>(text: &'a str, mut visit: impl FnMut(&'a str)) {
     let mut start = 0;
     let mut chars = text.char_indices().peekable();
     while let Some((at, c)) = chars.next() {
@@ -28,7 +39,7 @@ pub fn splitlines(text: &str) -> Vec<&str> {
         if !breaks {
             continue;
         }
-        lines.push(text.get(start..at).unwrap_or(""));
+        visit(text.get(start..at).unwrap_or(""));
         let crlf = c == '\r' && chars.peek().is_some_and(|(_, next)| *next == '\n');
         if crlf {
             chars.next();
@@ -38,9 +49,8 @@ pub fn splitlines(text: &str) -> Vec<&str> {
             .saturating_add(usize::from(crlf));
     }
     if start < text.len() {
-        lines.push(text.get(start..).unwrap_or(""));
+        visit(text.get(start..).unwrap_or(""));
     }
-    lines
 }
 
 /// `str.rstrip()`: Unicode white space plus the four Python separators.
@@ -50,7 +60,7 @@ pub fn rstrip(text: &str) -> &str {
 
 #[cfg(test)]
 mod tests {
-    use super::splitlines;
+    use super::{line_count, splitlines};
 
     // The expected values come from Python 3.11 `str.splitlines`.
     #[test]
@@ -66,5 +76,7 @@ mod tests {
         assert_eq!(splitlines("\r\r\n"), ["", ""]);
         // U+001F and U+00A0 are white space, but not line breaks.
         assert_eq!(splitlines("a\u{1f}b\u{a0}c"), ["a\u{1f}b\u{a0}c"]);
+        assert_eq!(line_count("a\r\n\r\nb\u{2028}"), 3);
+        assert_eq!(line_count(""), 0);
     }
 }

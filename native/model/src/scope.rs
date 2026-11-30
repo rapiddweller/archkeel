@@ -177,7 +177,9 @@ impl Model {
 
     /// Each window that intersects the rule's read set.
     pub fn rule_windows(&self, rule: &Rule) -> Vec<String> {
-        if self.graph().windows().is_empty() || matches!(rule, Rule::AllowedDependency(_)) {
+        if self.graph().windows().is_empty()
+            || matches!(rule, Rule::AllowedDependency(_) | Rule::FileSize(_))
+        {
             return Vec::new();
         }
         let reading =

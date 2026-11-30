@@ -10,7 +10,7 @@
 //! bytes. It evaluates nothing, and it does not depend on `archkeel-facts`, so a Target id can
 //! never be a source id.
 //!
-//! It covers the whole grammar of `parse_contract`: components, the 22 rule kinds and the
+//! It covers the whole grammar of `parse_contract`: components, the rule kinds and the
 //! `declarations` object with its UML Target and the checks of `declared_graph`.
 
 #![deny(unreachable_pub)]
@@ -31,6 +31,8 @@ mod declarations;
 mod dependency;
 mod document;
 mod error;
+mod file_size;
+pub use file_size::{FileSize, FileSource};
 pub mod fixed_runtime_load;
 mod graph;
 mod graph_check;

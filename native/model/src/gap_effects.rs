@@ -61,7 +61,7 @@ impl ReadSet {
                 layout: true,
                 ..Self::default()
             },
-            K::LayerOrder | K::AllowedDependency => Self::default(),
+            K::LayerOrder | K::AllowedDependency | K::FileSize => Self::default(),
             K::ExternalDependencyScope
             | K::CompleteExternalScope
             | K::SiblingIsolation
@@ -335,6 +335,7 @@ fn reads(model: &Model, rule: &Rule, module: Option<&str>) -> ReadSet {
             read.in_scope(selected)
         }
         Rule::LayerOrder(_)
+        | Rule::FileSize(_)
         | Rule::AllowedDependency(_)
         | Rule::BoundaryTypes(_)
         | Rule::ProtocolDeclarations(_)

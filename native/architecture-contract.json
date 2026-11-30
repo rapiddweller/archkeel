@@ -30,6 +30,8 @@
         "native.archkeel_facts.data.entry_points:EntryKind",
         "native.archkeel_facts.data.entry_points:EntryPoint",
         "native.archkeel_facts.data.entry_points:EntryPoints",
+        "native.archkeel_facts.data.file_sizes:FileSizeInventory",
+        "native.archkeel_facts.data.file_sizes:FileSizes",
         "native.archkeel_facts.data.gap_data:GapData",
         "native.archkeel_facts.data.trojan_horse:TrojanHorseForm",
         "native.archkeel_facts.data:BindingData",
@@ -381,6 +383,8 @@
         "native.archkeel_contract:EntityKind",
         "native.archkeel_contract:ExternalDependencyScope",
         "native.archkeel_contract:FieldVersion",
+        "native.archkeel_contract:FileSize",
+        "native.archkeel_contract:FileSource",
         "native.archkeel_contract:ForbiddenCallArgument",
         "native.archkeel_contract:ForbiddenConstruct",
         "native.archkeel_contract:ForbiddenDependency",
@@ -1050,11 +1054,13 @@
             "native.archkeel_contract.policy",
             "native.archkeel_contract:Component",
             "native.archkeel_contract:Contract",
+            "native.archkeel_contract:FileSize",
             "native.archkeel_contract:Package",
             "native.archkeel_contract:Rule",
             "native.archkeel_contract:head_of",
             "native.archkeel_contract:kind_of"
-          ]
+          ],
+          "decided_by": "agent"
         },
         {
           "component": "store",
@@ -1293,6 +1299,7 @@
           "through": [
             "native.archkeel_contract:CallOwner",
             "native.archkeel_contract:CycleLevel",
+            "native.archkeel_contract:FileSize",
             "native.archkeel_contract:ForbiddenCallArgument",
             "native.archkeel_contract:Lifecycle",
             "native.archkeel_contract:NoComponentCycles",
@@ -1581,9 +1588,11 @@
           "component": "eval-violation",
           "rationale": "Write a violation of the rule.",
           "through": [
+            "native.archkeel_eval.file_size:OversizedFile",
             "native.archkeel_eval.placement_row",
             "native.archkeel_eval.violation"
-          ]
+          ],
+          "decided_by": "architect"
         },
         {
           "component": "eval-rules",
@@ -1616,6 +1625,7 @@
         "native.archkeel_eval:Cyclic",
         "native.archkeel_eval:Layered",
         "native.archkeel_eval:Outcome",
+        "native.archkeel_eval:OversizedFile",
         "native.archkeel_eval:PlacedClass",
         "native.archkeel_eval:Published",
         "native.archkeel_eval:Violation",
@@ -1630,6 +1640,7 @@
       "role": "component",
       "layer": "evaluation",
       "packages": [
+        "native.archkeel_eval.file_size",
         "native.archkeel_eval.placement_row",
         "native.archkeel_eval.violation"
       ],
@@ -1678,6 +1689,7 @@
         }
       ],
       "public": [
+        "native.archkeel_eval.file_size:OversizedFile",
         "native.archkeel_eval.placement_row:PlacedClass",
         "native.archkeel_eval.violation:BoundaryViolation",
         "native.archkeel_eval.violation:Cited",
@@ -3282,19 +3294,21 @@
         },
         {
           "component": "contract",
-          "rationale": "Read the scan policy, reserved rule IDs and catalog forms (AD-1770, AD-1830).",
+          "rationale": "Read the scan policy, catalog forms and file size rules (AD-1770, AD-1830, AD-1870).",
           "through": [
             "native.archkeel_contract.fixed_runtime_load",
             "native.archkeel_contract.policy",
             "native.archkeel_contract:ContractVersion",
             "native.archkeel_contract:DeclarationForm",
             "native.archkeel_contract:FieldVersion",
+            "native.archkeel_contract:Rule",
             "native.archkeel_contract:RuleForm",
             "native.archkeel_contract:RuleKind",
             "native.archkeel_contract:declaration_forms",
             "native.archkeel_contract:rule_field_versions",
             "native.archkeel_contract:rule_forms"
-          ]
+          ],
+          "decided_by": "architect"
         },
         {
           "component": "store",
@@ -3406,7 +3420,8 @@
         "native.archkeel_collect"
       ],
       "responsibilities": [
-        "Read the repository configuration and derive the collection request. Run the Rust and TypeScript workers or the linked Python and Dart collectors. Give the store the typed reply. Refuse a configured collector. Own the typed failures and enable the snapshot parse-work bound. Read the entry points that manifests declare for the Explorer (AD-1140)."
+        "Read the repository configuration and derive the collection request. Run the Rust and TypeScript workers or the linked Python and Dart collectors. Give the store the typed reply. Refuse a configured collector. Own the typed failures and enable the snapshot parse-work bound. Read the entry points that manifests declare for the Explorer (AD-1140).",
+        "Measure physical lines in the selected repository files (AD-1870)."
       ],
       "forbidden_responsibilities": [
         "Deciding a rule, writing a frame, and trusting a reply or a digest that a caller gives."
@@ -3456,6 +3471,15 @@
           "through": [
             "native.archkeel_dart_collector"
           ]
+        },
+        {
+          "component": "pytext",
+          "rationale": "Use the Pytext API module as a Cargo dependency. Call line_count for Python splitlines semantics (AD-1870).",
+          "through": [
+            "native.archkeel_pytext",
+            "native.archkeel_pytext:line_count"
+          ],
+          "decided_by": "architect"
         }
       ],
       "public": [
@@ -3506,7 +3530,7 @@
         "native.archkeel_pytext"
       ],
       "responsibilities": [
-        "The text rules of Python str that more than one collector must repeat, such as str.splitlines."
+        "Share the text rules of Python str, such as str.splitlines, across native components."
       ],
       "forbidden_responsibilities": [
         "Reading a snapshot, parsing source, building facts and using a collector crate."
@@ -3515,6 +3539,7 @@
         "docs/architecture/decisions/ad-327-rust-architecture-rules-are-measured-in-the-gate.md"
       ],
       "public": [
+        "native.archkeel_pytext:line_count",
         "native.archkeel_pytext:rstrip",
         "native.archkeel_pytext:splitlines"
       ],

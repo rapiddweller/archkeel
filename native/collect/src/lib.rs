@@ -22,6 +22,7 @@
 mod config;
 mod dart;
 mod entry_points;
+mod file_sizes;
 mod git;
 mod outside_reach;
 mod python;
@@ -90,6 +91,16 @@ pub struct Scanned {
 }
 
 impl Scanned {
+    /// Read physical line counts in the selected paths of this repository.
+    pub fn file_sizes(
+        &self,
+        include: &[String],
+        exclude: &[String],
+        max_lines: u64,
+        max_bytes: u64,
+    ) -> archkeel_facts::data::file_sizes::FileSizes {
+        file_sizes::measure(&self.root, include, exclude, max_lines, max_bytes)
+    }
     /// The entry points that the manifests and the files of the scan prove (#2040); `None` when no
     /// reader exists for the language of the scan.
     pub fn entry_points(&self) -> Option<archkeel_facts::data::entry_points::EntryPoints> {

@@ -59,6 +59,7 @@ impl WhyUnknown {
             Reason::NoSubjects | Reason::UncitedChild(_) | Reason::Uml(_) => WhyUnknown::NoReceipt,
             Reason::TooManyRows(_)
             | Reason::MissingInput(_)
+            | Reason::MissingSource(_)
             | Reason::Incomplete(_)
             | Reason::Refused(_) => WhyUnknown::ScopeIncomplete,
         }

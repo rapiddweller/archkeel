@@ -250,6 +250,7 @@ pub(crate) fn run(run: Run, clock: Option<&dyn Fn() -> Duration>) -> Result<Answ
     );
     let settings = settings_of(trust.settings, &input, run.roots)
         .with_door_rules(run.fixed_runtime_load.is_some());
+    let file_sizes = settings.file_sizes().clone();
     let locations = frame_parts::locations(engine.reply(), &input.path, &input.bytes, &settings);
     let (collection_gaps, measures) = frame_parts::collection_metadata(engine.reply());
     let contract_digest = archkeel_facts::identity::sha256_hex(&input.bytes);
@@ -330,6 +331,7 @@ pub(crate) fn run(run: Run, clock: Option<&dyn Fn() -> Duration>) -> Result<Answ
     let parts = Parts {
         explorer,
         measures,
+        file_sizes,
         topology,
         explain,
         rule_rationales: engine

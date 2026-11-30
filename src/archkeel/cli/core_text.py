@@ -192,14 +192,15 @@ def _next_action(frame: CoreFrame, groups: Sequence[tuple[str, int]]) -> str | N
 
 
 def _edge(frame: CoreFrame, row: ViolationDetail) -> tuple[str, list[str]]:
-    """The words of a violation and its places. A cycle shows its closed path in import order
-    with one import site for each step (#1657); its sorted members are no path."""
+    """Show the violation and its sites. A cycle keeps the order of its closed path."""
     if row.path:
         names = [step.source for step in row.path] + [row.path[-1].target]
         sites = [places(frame, [step.evidence], 1) if step.evidence else [] for step in row.path]
         return " -> ".join(names), [site for found in sites for site in found]
     if row.members:
         return f"cycle among {', '.join(row.members)}", places(frame, row.evidence, SHOWN)
+    if row.line_count is not None:
+        return f"{row.source} ({row.line_count} lines)", []
     edge = row.source if row.target is None else f"{row.source} -> {row.target}"
     return edge, places(frame, row.evidence, SHOWN)
 

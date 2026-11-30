@@ -34,6 +34,7 @@ class ViolationDetail:
     members: tuple[str, ...] | None = None
     path: tuple[PathStep, ...] | None = None
     possible: bool = False
+    line_count: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -247,6 +248,9 @@ def read_details(value: object) -> dict[str, tuple[ViolationDetail, ...]]:
                     None if members is None else _strings(members, "detail.members"),
                     _path(item["path"]) if "path" in item else None,
                     item.get("possible") is True,
+                    as_count(item["line_count"], "detail.line_count")
+                    if "line_count" in item
+                    else None,
                 )
             )
         result[rule] = tuple(details)

@@ -27,6 +27,7 @@ fn ported(kind: K) -> bool {
         | K::ForbiddenEffectUnderCondition
         | K::BoundaryTypes => false,
         K::ProtocolDeclarations
+        | K::FileSize
         | K::SymbolPlacement
         | K::LayerOrder
         | K::NoComponentCycles

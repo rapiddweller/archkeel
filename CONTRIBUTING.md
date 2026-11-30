@@ -203,8 +203,11 @@ contract.
   (AD-432). Its first docstring or `//!` line names one
   responsibility, and no `forbidden_responsibilities` item of its component applies to it.
   Never widen a rule to make a check pass.
-- **Keep a source file near 500 lines or less.** `make self-check` prints the sizes (AD-1088). No test
-  fails on size (owner decision 2026-11-27). A split must follow a responsibility seam.
+- **Keep each selected source file within ArchKeel's 500-line budget.** `make self-check` reports
+  sizes while M7.4 splits the oversized files. The self-contracts adopt `file_size` when the last split
+  lands ([AD-1870](docs/architecture/decisions/ad-1870-file-size-is-a-contract-rule.md)).
+  Split source only at a real responsibility seam.
+  Change generated files through their source or generator.
 - **A change in `native/` needs a Rust toolchain.** `native/rust-toolchain.toml` pins it. Run
   `make native-tools` once for the pinned `cargo-deny` and `cargo-auditable`. Then run
   `make native-check` ([AD-316](docs/architecture/decisions/ad-316-native-collectors-live-in-native-and-reply-with-protocol-8.md)).

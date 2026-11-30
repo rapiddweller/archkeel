@@ -72,11 +72,19 @@ enum Body {
     LayerOrder(LayerOrder),
     NoComponentCycles(ComponentCycle),
     ModuleCycle(ModuleCycle),
+    FileSize(FileSize),
     BoundaryTypes(BoundaryTypes),
     UnusedPublic(UnusedPublic),
     ForbiddenConstruct(ConstructData),
     ForbiddenCallArgument(ForbiddenCallArgument),
     ProtocolDeclarations(ProtocolDeclarations),
+}
+
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct FileSize {
+    path: String,
+    line_count: u64,
 }
 
 #[derive(Serialize, Deserialize, JsonSchema)]

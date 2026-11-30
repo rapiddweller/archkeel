@@ -62,6 +62,7 @@ fn head_position(kind: RuleKind) -> usize {
         | K::BoundaryTypes
         | K::UnusedPublic => 1,
         K::AllowedDependency
+        | K::FileSize
         | K::ForbiddenConstruct
         | K::ExternalDependencyScope
         | K::RootLayout

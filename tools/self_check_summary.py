@@ -126,9 +126,9 @@ def sizes(root: Path) -> list[str]:
         f"{len(full)} at {MAX_FILE_LINES}: {named}{more}"
     )
     lines.append(
-        "  next: split each file over the limit at a responsibility seam."
+        "  next: look for a responsibility seam in each file over the budget."
         if over
-        else "  next: a file at the limit has no room: split it by responsibility before it grows."
+        else "  next: review each file at the budget before adding code."
     )
     return lines
 

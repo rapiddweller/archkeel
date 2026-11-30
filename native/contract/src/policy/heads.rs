@@ -20,6 +20,7 @@ macro_rules! head_mut {
 pub(crate) fn head_mut(rule: &mut Rule) -> &mut RuleHead {
     head_mut!(
         rule,
+        FileSize,
         CallOwner,
         ForbiddenCallArgument,
         CatalogArgument,

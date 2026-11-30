@@ -95,6 +95,7 @@ def files_of_the_package() -> None:
         "architecture-contract-3.23.schema.json",
         "architecture-contract-3.24.schema.json",
         "architecture-contract-3.25.schema.json",
+        "architecture-contract-3.26.schema.json",
         "architecture-ir-decoded-2.9.schema.json",
         "architecture-ir-python-decoded-2.9.schema.json",
         "architecture-ir-decoded-2.10.schema.json",
