@@ -52,16 +52,17 @@ pub(crate) fn named(
     if matches!(via, Via::Glob { .. }) {
         return glob_of(item(index, &edge.lexical, edge.symbol.as_deref()));
     }
-    // A member of an `impl` block: the type in the module of the block, and its publications.
     if let Some((at, ty)) = &edge.member_of {
-        let route = if edge.lexical == edge.module {
-            roots.member(index, &edge.module, at, ty)
-        } else {
-            Route::walked(Vec::new(), false, at, ty)
-        };
+        if let Some(route) = roots.member(index, &edge.module, &edge.lexical, at, ty) {
+            return ImportName {
+                symbol: Some(ty.clone()),
+                route,
+            };
+        }
+        // A symbol on this edge also counts as a use of that name in the impl module.
         return ImportName {
-            symbol: Some(ty.clone()),
-            route,
+            symbol: None,
+            route: Route::walked(Vec::new(), false, &edge.lexical, ty),
         };
     }
     item(index, &edge.lexical, edge.symbol.as_deref())
@@ -124,7 +125,7 @@ pub(crate) fn published(index: &Index<'_>, module: &str, reference: &Reference) 
 pub(crate) fn with_name(mut record: Record<ImportFact>, named: ImportName) -> Record<ImportFact> {
     let data = record.data.data_mut();
     data.symbol = named.symbol;
-    data.symbols_known = true;
+    data.symbols_known = data.symbol.is_some() || matches!(named.route.end, RouteEnd::NoItem);
     let Route { hops, end, .. } = named.route;
     data.route_complete = match end {
         RouteEnd::NoItem => None,

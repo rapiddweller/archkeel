@@ -58,7 +58,7 @@ BASE = {
         "macro_rules! def {\n    ($n:ident) => {\n        pub struct $n;\n    };\n}\ndef!(Gen);\n"
     ),
     "crates/base/src/extra.rs": (
-        "impl crate::Tool {\n    pub fn build() -> Self {\n        crate::Tool\n    }\n}\n"
+        "use crate::Tool;\nimpl Tool {\n    pub fn build() -> Self {\n        Tool\n    }\n}\n"
     ),
 }
 PUBLIC = ["native.base_crate:make", "native.base_crate:Thing", "native.base_crate.shapes:Circle"]
@@ -362,7 +362,7 @@ def test_a_listed_import_does_not_prove_a_different_method(
     files = {
         "crates/base/src/lib.rs": "pub mod extra;\npub struct Tool;\n",
         "crates/base/src/extra.rs": (
-            "impl crate::Tool { pub fn touch(&self) {} }\npub fn allowed() {}\n"
+            "use crate::Tool;\nimpl Tool { pub fn touch(&self) {} }\npub fn allowed() {}\n"
         ),
         "crates/app/src/lib.rs": f"pub fn run(value: &base_crate::Tool) {{ {body} }}\n",
     }

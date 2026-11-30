@@ -428,7 +428,7 @@ fn the_route_of_a_member_carries_each_root_name_of_its_type() {
         ("crates/app/src/t.rs", "pub struct T;\n"),
         (
             "crates/app/src/x.rs",
-            "impl crate::t::T {\n    pub fn make() -> Self {\n        crate::t::T\n    }\n}\n",
+            "use crate::t::T;\nimpl T {\n    pub fn make() -> Self {\n        T\n    }\n}\n",
         ),
         (
             "crates/app/src/a.rs",

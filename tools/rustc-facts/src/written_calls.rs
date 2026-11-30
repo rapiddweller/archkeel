@@ -60,6 +60,10 @@ impl Calls<'_, '_> {
         }
         let ty = receiver.did();
         let ty_module = crate::selected::module_of(self.tcx, ty);
+        // A body-local type can share its name with a different type in the enclosing module.
+        if self.tcx.parent(ty) != ty_module {
+            return None;
+        }
         let ty_module = self.state.names.def(self.tcx, ty_module);
         let ty_name = self.state.names.text(self.tcx.item_name(ty).as_str());
         let span = self.tcx.def_ident_span(callee)?;

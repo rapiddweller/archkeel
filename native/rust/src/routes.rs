@@ -337,21 +337,33 @@ struct Published {
 }
 
 impl Publications {
-    /// The route of a member of the type `name`, which the lexical module `at` defines, in an
-    /// `impl` block of the module `block` (#953): the type in the module of the block, each name
-    /// of its crate root that publishes it, and its definition. A use passes when one is public.
-    pub(crate) fn member(&mut self, index: &Index<'_>, block: &str, at: &str, name: &str) -> Route {
+    /// An impl edge names a symbol only if the block module binds that exact receiver type.
+    pub(crate) fn member(
+        &mut self,
+        index: &Index<'_>,
+        block: &str,
+        lexical: &str,
+        at: &str,
+        name: &str,
+    ) -> Option<Route> {
+        if block != lexical {
+            return None;
+        }
         let definition = format!("{at}.{name}");
-        let mut hops = vec![format!("{block}.{name}")];
-        let frame = index.file_of(at).and_then(|file| index.frame(file));
-        let Some(frame) = frame.filter(|frame| frame.module.module == at) else {
-            return Route::walked(hops, false, at, name);
-        };
+        let Route { hops, end, .. } = type_route(index, block, name);
+        if !matches!(end, RouteEnd::ReachedEnd)
+            || hops.last() != Some(&definition)
+            || !unambiguous_member_hops(index, &hops)
+        {
+            return None;
+        }
+        let frame = index.frame(at)?;
         let root = frame.root();
         let published = self
             .roots
             .entry(root.to_owned())
             .or_insert_with(|| published(index, root));
+        let mut hops = vec![format!("{block}.{name}")];
         hops.extend(
             published
                 .by_definition
@@ -363,8 +375,23 @@ impl Publications {
         hops.push(definition);
         let mut seen = BTreeSet::new();
         hops.retain(|hop| seen.insert(hop.clone()));
-        Route::walked(hops, !published.partial, root, name)
+        Some(Route::walked(hops, !published.partial, root, name))
     }
+}
+
+fn unambiguous_member_hops(index: &Index<'_>, hops: &[String]) -> bool {
+    // A type route may ignore item macros. The unqualified names in a member route cannot.
+    hops.iter().all(|hop| {
+        hop.rsplit_once('.')
+            .and_then(|(at, _)| index.frame(at))
+            .is_some_and(|frame| {
+                let scan = &frame.module.scan;
+                !scan.module_macros
+                    && !scan.gated_file
+                    && frame.globs().next().is_none()
+                    && scan.concerns.iter().all(|concern| concern.source.is_none())
+            })
+    })
 }
 
 fn published(index: &Index<'_>, root: &str) -> Published {
@@ -389,8 +416,10 @@ fn published(index: &Index<'_>, root: &str) -> Published {
         let Route { hops, end, .. } = type_route(index, root, name);
         match hops.last() {
             Some(last) if matches!(end, RouteEnd::ReachedEnd) => {
-                let entry = found.by_definition.entry(last.clone()).or_default();
-                entry.push(format!("{root}.{name}"));
+                if unambiguous_member_hops(index, &hops) {
+                    let entry = found.by_definition.entry(last.clone()).or_default();
+                    entry.push(format!("{root}.{name}"));
+                }
             }
             _ => found.partial = true,
         }

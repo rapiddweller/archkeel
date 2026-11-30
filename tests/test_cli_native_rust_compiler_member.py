@@ -93,6 +93,64 @@ def test_an_inferred_specialization_does_not_use_a_same_named_free_function(
         assert found["frame"]["details"]["USER"][0]["target"] == "native.base_crate.a:receipt"
 
 
+@pytest.mark.parametrize(
+    ("unrelated", "caller_type", "unused_function"),
+    [
+        pytest.param("pub fn Record() {}", "use base_crate::Record;", True, id="value"),
+        pytest.param("pub struct Record {}", "use base_crate::Record;", False, id="type"),
+        pytest.param(
+            "pub type Record = u64;",
+            "type Record = base_crate::Record<base_crate::A>;",
+            False,
+            id="alias",
+        ),
+        pytest.param(
+            "pub use crate::helper as Record;",
+            "use base_crate::Record;",
+            False,
+            id="macro",
+        ),
+    ],
+)
+def test_a_member_call_does_not_name_an_unrelated_item_in_the_impl_module(
+    release_core: Path,
+    tmp_path: Path,
+    unrelated: str,
+    caller_type: str,
+    unused_function: bool,
+) -> None:
+    files = {
+        **BASE,
+        "crates/base/src/lib.rs": BASE["crates/base/src/lib.rs"]
+        + "#[macro_export]\nmacro_rules! helper { () => {} }\n",
+        "crates/base/src/a.rs": (
+            "impl crate::record::Record<crate::record::A> { pub fn receipt() -> u8 { 1 } }\n"
+            f"{unrelated}\n"
+        ),
+        "crates/base/src/b.rs": "",
+        "crates/app/src/lib.rs": (
+            f"{caller_type}\npub(crate) fn read() -> u8 {{ Record::receipt() }}\n"
+        ),
+    }
+    dependency = {
+        "source": "native.app",
+        "target": "native.base_crate.a",
+        "include_type_checking": True,
+    }
+    physical = rule("PHYSICAL", "forbidden_dependency", **dependency)
+    symbol = rule("SYMBOL", "forbidden_dependency", target_symbol="Record", **dependency)
+    root = repository(
+        tmp_path, release_core, files, rules=(USERS, physical, symbol), type_reach=True
+    )
+    _rustc_accepts(root)
+    found = validate(root)
+    assert statuses(found)["PHYSICAL"] == "FAIL", found["frame"]["explained"]
+    if unused_function:
+        assert statuses(found)["USER"] == "FAIL", found["frame"]["explained"]
+        assert found["frame"]["details"]["USER"][0]["target"] == "native.base_crate.a:Record"
+    assert statuses(found)["SYMBOL"] == "UNKNOWN", found["frame"]["explained"]
+
+
 def test_an_associated_call_without_compiler_facts_stays_held(
     release_core: Path, tmp_path: Path
 ) -> None:
