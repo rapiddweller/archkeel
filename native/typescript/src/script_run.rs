@@ -11,7 +11,6 @@ use crate::collection::{Collection, GapKind};
 use crate::script_project::{Project, Write, WriteIndex};
 use crate::script_records::{ScriptFacts, UNBOUNDED_EFFECT};
 use crate::script_state::Run;
-use crate::script_types::FreshReceiver;
 use crate::script_vendor::{self, Setting};
 use crate::source::Span;
 use crate::std_globals::standard_globals;
@@ -49,23 +48,7 @@ impl Collection<'_> {
             || !outside.generated.is_empty()
             || outside.incomplete.is_some()
             || outside.withholds("Map").is_some();
-        let fresh: HashSet<_> = project
-            .files
-            .iter()
-            .flat_map(|(rel, file)| {
-                file.script
-                    .script
-                    .fresh_writes
-                    .iter()
-                    .filter_map(|((name, span), receiver)| {
-                        (!map_written || *receiver != FreshReceiver::PlatformMap).then_some((
-                            *rel,
-                            name.as_deref(),
-                            span,
-                        ))
-                    })
-            })
-            .collect();
+        let violation_writes = project.violation_writes(&seen, map_written);
         let source_blockers = if project.paths.blocks_all() {
             project
                 .files
@@ -93,8 +76,7 @@ impl Collection<'_> {
             outside,
             writes,
             source_writes,
-            violation_writes: (!fresh.is_empty())
-                .then(|| WriteIndex::new(seen.difference(&fresh).copied())),
+            violation_writes,
             source_set: seen,
             source_blockers,
             sink: Default::default(),

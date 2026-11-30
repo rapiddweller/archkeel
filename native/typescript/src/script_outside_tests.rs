@@ -97,10 +97,6 @@ fn a_file_that_replaces_no_global_keeps_the_proof() {
             "import { x } from 'vite';\nexport default { x };\n",
         ),
         (
-            "tools/build.mjs",
-            "export function open() {}\nconst m = { open: 1 };\nm.open = 2;\n",
-        ),
-        (
             "tools/env.js",
             "process.env.NODE_ENV = 'production';\ndocument.title = 'x';\n",
         ),
@@ -124,6 +120,14 @@ fn a_file_that_replaces_no_global_keeps_the_proof() {
             withheld(&[(rel, code)])
         );
     }
+}
+
+#[test]
+fn an_outside_local_receiver_keeps_the_window() {
+    let source = "export function open() {}\nconst m = { open: 1 };\nm.open = 2;\n";
+    let outside = [("tools/build.mjs", source)];
+    assert!(holds(&outside, "open"));
+    assert!(!holds(&outside, "Math"));
 }
 
 #[test]

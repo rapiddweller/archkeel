@@ -12,7 +12,7 @@ use std::cell::OnceCell;
 use std::collections::{HashMap, HashSet};
 
 use crate::kept::Kept;
-use crate::script_types::{Script, ScriptGlobal, ScriptNamespace};
+use crate::script_types::{FreshReceiver, Script, ScriptGlobal, ScriptNamespace};
 use crate::source::Span;
 
 /// A file that publishes a global, and the publication.
@@ -205,6 +205,32 @@ pub(crate) struct Project<'a> {
 }
 
 impl<'a> Project<'a> {
+    /// Index the writes that can replace a published global in a violation proof.
+    pub(crate) fn violation_writes(
+        &self,
+        source: &HashSet<Write<'a>>,
+        map_written: bool,
+    ) -> Option<WriteIndex<'a>> {
+        let fresh: HashSet<_> = self
+            .files
+            .iter()
+            .flat_map(|(rel, file)| {
+                file.script
+                    .script
+                    .fresh_writes
+                    .iter()
+                    .filter_map(|((name, span), receiver)| {
+                        (!map_written || *receiver != FreshReceiver::PlatformMap).then_some((
+                            *rel,
+                            name.as_deref(),
+                            span,
+                        ))
+                    })
+            })
+            .collect();
+        (!fresh.is_empty()).then(|| WriteIndex::new(source.difference(&fresh).copied()))
+    }
+
     /// `collect._global_script`: the top-level names of the file belong to the global scope.
     fn global_script(file: &Kept, scripts_are_global: bool) -> bool {
         file.script.mode.is_declaration()

@@ -1,17 +1,19 @@
-  // The URL round trip of the view state (toQuery, fromQuery), the history policy, and the theme that the Explorer follows (AD-734).
+  // The URL round trip of the view state, the history policy, and the theme that the Explorer follows (AD-734).
   // A part of the Explorer: tools/browser_runtime.py joins the parts of flow/ into one script.
   function readRoute() {
     const query = new URLSearchParams(location.search);
     positions = Object.create(null);
-    const { notice, details, ...next } = fromQuery(query);
+    const view = queryView(query);
+    const { notice, details, path, content, selection, module, cell, perspective, drawer } = fromQuery(query, view);
     routeNotice = notice;
-    Object.assign(S, next);
+    setAtlasView(view);
+    S.path = path; S.content = content; S.selection = selection; S.module = module;
+    S.cell = cell; S.perspective = perspective; S.drawer = drawer;
     setTargetDetails(details);
   }
 
-
-  // AD-734: the URL of a view state, and the view state of a URL. toQuery(fromQuery(q)) is q for a
-  // query that toQuery wrote. A default is left out: the language perspective, Details that follow
+  // AD-734: reading a URL that toQuery wrote restores the same state. A default is left out:
+  // the language perspective, Details that follow
   // the selection (open with a selected box or cell, closed without), no drawer.
   const VIEWS = ["diagram", "target", "diff"], DRAWERS = ["objects"];
   const PERSPECTIVES = window.ArchkeelReportScene.perspectives;
@@ -38,8 +40,12 @@
     return query;
   }
 
-  function fromQuery(query) {
-    const view = VIEWS.includes(query.get("view")) ? query.get("view") : "diagram";
+  function queryView(query) {
+    const view = query.get("view");
+    return VIEWS.includes(view) ? view : "diagram";
+  }
+
+  function fromQuery(query, view = queryView(query)) {
     const component = query.get("component");
     const scope = query.get("scope") || (component === "unassigned" ? null : component) || query.get("module");
     const known = ATLAS.levels.some((level) => level.parent_id === scope);
