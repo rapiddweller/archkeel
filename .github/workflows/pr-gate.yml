@@ -134,9 +134,7 @@ jobs:
         run: test "${{ steps.build.outputs.static }}" = 0
 
       - name: Build the compiler facts driver
-        run: |
-          make rustc-facts-driver > "$RUNNER_TEMP/rustc-facts-driver.sha256"
-          cat "$RUNNER_TEMP/rustc-facts-driver.sha256"
+        run: make rustc-facts-driver
 
       # AD-1450: the self-scan result is a pure function of its inputs. The key names them (`tools/self_scan_cache.py`);
       # main saves a result under it. A key that cannot be made, or a miss, runs the scan as before.
@@ -186,19 +184,6 @@ jobs:
               echo 'No timing file was produced.'
             fi
           } | tee -a "$GITHUB_STEP_SUMMARY"
-
-      - name: Record compiler facts build evidence
-        if: always()
-        run: |
-          staged="$RUNNER_TEMP/rustc-facts-driver.sha256"
-          work="$HOME/.cache/archkeel/rustc-facts/work"
-          if [[ -s "$staged" && -d "$work" ]]; then
-            find "$work" -name cargo.log -newer "$staged" -print -exec cat {} \;
-            receipt=$(find "$work" -path '*/default/raw/*.jsonl' -newer "$staged" -print -quit)
-            if [[ -n "$receipt" ]]; then
-              head -n 1 "$receipt" | jq '{unit, cfg, driver_sha256}'
-            fi
-          fi
 
       - name: Save the Rust build cache
         if: always() && steps.core.outputs.cache-hit != 'true'
