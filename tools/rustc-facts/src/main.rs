@@ -23,6 +23,7 @@ mod formatting;
 mod holders;
 mod items;
 mod json;
+mod macro_calls;
 mod names;
 mod out;
 mod publication;

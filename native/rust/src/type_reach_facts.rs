@@ -78,6 +78,8 @@ pub(crate) struct CallFacts {
     pub(crate) file: String,
     pub(crate) line: i64,
     pub(crate) column: i64,
+    /// The invocation position and exact compiler callee for a linked macro argument.
+    pub(crate) macro_receipt: Option<((i64, i64), String)>,
 }
 
 /// What a module, an opaque type or a coroutine holds: ADTs, `dyn` traits and opaque types.
@@ -249,6 +251,15 @@ impl Facts {
         // A call of test code decides no edge, but it can veto: the same place can run another callee (AD-1185).
         let number = |key: &str| v.get(key)?.as_i64();
         let (file, line, column) = (one(v, "file", names)?, number("line")?, number("col")?);
+        let macro_receipt = match v.get("macro_site") {
+            None => None,
+            Some(site) => {
+                let [line, col] = site.as_array()?.as_slice() else {
+                    return None;
+                };
+                Some(((line.as_i64()?, col.as_i64()?), one(v, "callee", names)?))
+            }
+        };
         let to = one(v, "to", names);
         let edge = (!test_unit).then(|| (to, one(v, "callee_file", names)));
         if let Some((Some(to), Some(impl_file))) = edge {
@@ -276,6 +287,7 @@ impl Facts {
             file,
             line,
             column,
+            macro_receipt,
         });
         Some(())
     }

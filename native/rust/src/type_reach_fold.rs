@@ -15,6 +15,7 @@ pub(crate) struct Place {
     pub(crate) touch: BTreeSet<String>,
     pub(crate) open: bool,
     pub(crate) library: bool,
+    pub(crate) macro_receipt: Option<((i64, i64), String)>,
 }
 
 type Callees = BTreeMap<(String, i64, i64), Place>;
@@ -202,7 +203,11 @@ impl<'f> Reach<'f> {
                 touch: BTreeSet::new(),
                 open: false,
                 library: false,
+                macro_receipt: c.macro_receipt.clone(),
             });
+            if entry.macro_receipt != c.macro_receipt {
+                entry.macro_receipt = None;
+            }
             entry.callees.insert(c.callee_file.clone());
             entry.touch.extend(c.touch.iter().cloned());
             entry.open |= c.open;

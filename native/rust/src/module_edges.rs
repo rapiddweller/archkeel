@@ -288,6 +288,7 @@ impl Builder {
             bound_name: false,
             name: name.clone(),
             site: call.site.clone(),
+            macro_site: None,
             scope: Vec::new(),
             path: false,
             arity: None,

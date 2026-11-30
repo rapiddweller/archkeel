@@ -99,11 +99,11 @@ pub(crate) fn only_dollar_crate(stream: TokenStream, depth: usize) -> bool {
 type Rest = std::iter::Peekable<proc_macro2::token_stream::IntoIter>;
 
 /// Each name that `pick` finds at a token of the stream, in any group down to `MAX_DEPTH`.
-fn each_name(
+fn each_name<T>(
     stream: TokenStream,
     depth: usize,
-    pick: fn(&TokenTree, &Rest) -> Option<String>,
-    found: &mut BTreeSet<String>,
+    pick: fn(&TokenTree, &Rest) -> Option<T>,
+    found: &mut impl FnMut(T),
 ) {
     if depth > MAX_DEPTH {
         return;
@@ -113,7 +113,7 @@ fn each_name(
         if let TokenTree::Group(group) = &token {
             each_name(group.stream(), depth + 1, pick, found);
         } else if let Some(name) = pick(&token, &tokens) {
-            found.insert(name);
+            found(name);
         }
     }
 }
@@ -147,7 +147,9 @@ pub(crate) fn is_punct(token: &TokenTree, ch: char) -> bool {
 /// The names that the stream defines as functions or constants: `fn` or `const` and an
 /// identifier (AD-383). A path names an associated constant as it names a function (#1371).
 pub(crate) fn fn_names(stream: TokenStream, depth: usize, found: &mut BTreeSet<String>) {
-    each_name(stream, depth, fn_name, found);
+    each_name(stream, depth, fn_name, &mut |name| {
+        found.insert(name);
+    });
 }
 
 /// The member name of a `fn $name` of a macro body: a metavariable, so the call gives the name
@@ -174,13 +176,17 @@ pub(crate) fn idents(stream: TokenStream, depth: usize, found: &mut BTreeSet<Str
             TokenTree::Ident(word) => Some(plain(word)),
             _ => None,
         },
-        found,
+        &mut |name| {
+            found.insert(name);
+        },
     );
 }
 
 /// The names that the stream calls as macros: an identifier, `!`, and a group.
 pub(crate) fn macro_names(stream: TokenStream, depth: usize, found: &mut BTreeSet<String>) {
-    each_name(stream, depth, macro_name, found);
+    each_name(stream, depth, macro_name, &mut |name| {
+        found.insert(name);
+    });
 }
 
 fn macro_name(token: &TokenTree, rest: &Rest) -> Option<String> {
@@ -194,10 +200,18 @@ fn macro_name(token: &TokenTree, rest: &Rest) -> Option<String> {
 
 /// The names that the stream calls as methods: `.`, an identifier, and a `(` group or `::`.
 pub(crate) fn method_names(stream: TokenStream, depth: usize, found: &mut BTreeSet<String>) {
-    each_name(stream, depth, method_name, found);
+    each_name(stream, depth, method_ident, &mut |ident| {
+        found.insert(plain(&ident));
+    });
 }
 
-fn method_name(token: &TokenTree, rest: &Rest) -> Option<String> {
+pub(crate) fn method_idents(stream: TokenStream) -> Vec<proc_macro2::Ident> {
+    let mut found = Vec::new();
+    each_name(stream, 0, method_ident, &mut |ident| found.push(ident));
+    found
+}
+
+fn method_ident(token: &TokenTree, rest: &Rest) -> Option<proc_macro2::Ident> {
     if !matches!(token, TokenTree::Punct(dot) if dot.as_char() == '.') {
         return None;
     }
@@ -210,7 +224,7 @@ fn method_name(token: &TokenTree, rest: &Rest) -> Option<String> {
         Some(TokenTree::Punct(colon)) => colon.as_char() == ':',
         _ => false,
     };
-    called.then(|| plain(&name))
+    called.then_some(name)
 }
 
 /// The chains of an attribute. A lint list (`allow(...)`, `expect(...)`) holds lint names, not

@@ -12,7 +12,7 @@ fn proofs(causes: &[bool], erased: bool) -> (Option<ResolutionDimension>, bool) 
         pending.push(
             &mut builder,
             ("src", "dst"),
-            ("src.rs", &Site::default()),
+            ("src.rs", &Site::default(), None),
             &format!("candidate {execution}"),
             (erased && execution, execution, execution),
             None,

@@ -32,6 +32,7 @@ struct Walk<'a, 'tcx> {
     hidden: Hidden,
     /// Each call of the body with its span: a resolved method call counts the calls of its receiver (AD-1185).
     calls: Vec<(rustc_span::Span, ty::Ty<'tcx>)>,
+    macro_calls: crate::macro_calls::Origins,
 }
 
 fn type_params(tcx: TyCtxt<'_>, d: DefId) -> usize {
@@ -319,7 +320,8 @@ impl<'a, 'tcx> Visitor<'tcx> for Walk<'a, 'tcx> {
                 );
                 let at = (at, self.body_def);
                 crate::selected::eq_site(self.st, self.tcx, at, fty, t.source_info.span);
-                let spans = (t.source_info.span, *fn_span);
+                let origin = self.macro_calls.get(&fn_span.lo()).copied();
+                let spans = (t.source_info.span, *fn_span, origin);
                 crate::resolved::method_site(self.st, self.tcx, at, fty, spans, &self.calls);
             }
             // The glue of a drop runs the destructors of the type, also of a generic ADT.
@@ -393,6 +395,7 @@ pub(crate) fn visit<'tcx>(st: &mut State, tcx: TyCtxt<'tcx>, d: LocalDefId, body
             dyns: BTreeSet::new(),
             opaques: BTreeSet::new(),
         },
+        macro_calls: crate::macro_calls::in_body(tcx, d, body),
         calls: body
             .basic_blocks
             .iter()

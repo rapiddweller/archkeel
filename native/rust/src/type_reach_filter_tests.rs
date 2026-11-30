@@ -33,7 +33,7 @@ fn a_call_to_another_file_settles_the_named_doubt() {
     let call = r#"{"k":"call","file":0,"line":3,"col":9,"callee_file":2,"touch":[],"open":null}"#;
     let filter = filter_of(&[call]);
     assert_eq!(
-        Filter::resolved_elsewhere(Some(&filter), B, AT),
+        Filter::resolved_elsewhere(Some(&filter), B, AT, None),
         Some(false)
     );
 }
@@ -44,7 +44,10 @@ fn an_argument_that_can_run_the_target_keeps_the_execution_doubt() {
     let open = r#"{"k":"call","file":0,"line":3,"col":9,"callee_file":2,"touch":[],"open":"fn"}"#;
     for call in [touch, open] {
         let filter = filter_of(&[call]);
-        assert_eq!(Filter::resolved_elsewhere(Some(&filter), B, AT), Some(true));
+        assert_eq!(
+            Filter::resolved_elsewhere(Some(&filter), B, AT, None),
+            Some(true)
+        );
     }
 }
 
@@ -52,12 +55,12 @@ fn an_argument_that_can_run_the_target_keeps_the_execution_doubt() {
 fn a_call_to_the_target_or_an_unknown_place_settles_nothing() {
     let call = r#"{"k":"call","file":0,"line":3,"col":9,"callee_file":1,"touch":[],"open":null}"#;
     let filter = filter_of(&[call]);
-    assert_eq!(Filter::resolved_elsewhere(Some(&filter), B, AT), None);
+    assert_eq!(Filter::resolved_elsewhere(Some(&filter), B, AT, None), None);
     assert_eq!(
-        Filter::resolved_elsewhere(Some(&filter), B, ("crates/app/src/a.rs", 4, 9)),
+        Filter::resolved_elsewhere(Some(&filter), B, ("crates/app/src/a.rs", 4, 9), None),
         None
     );
-    assert_eq!(Filter::resolved_elsewhere(None, B, AT), None);
+    assert_eq!(Filter::resolved_elsewhere(None, B, AT, None), None);
 }
 
 #[test]
@@ -65,5 +68,26 @@ fn two_callees_at_one_place_settle_nothing() {
     let one = r#"{"k":"call","file":0,"line":3,"col":9,"callee_file":2,"touch":[],"open":null}"#;
     let two = r#"{"k":"call","file":0,"line":3,"col":9,"callee_file":0,"touch":[],"open":null}"#;
     let filter = filter_of(&[one, two]);
-    assert_eq!(Filter::resolved_elsewhere(Some(&filter), B, AT), None);
+    assert_eq!(Filter::resolved_elsewhere(Some(&filter), B, AT, None), None);
+}
+
+#[test]
+fn a_macro_link_needs_the_same_exact_callee_even_in_one_file() {
+    let one = r#"{"k":"call","file":0,"line":3,"col":9,"callee":2,"callee_file":2,"touch":[],"open":null,"macro_site":[3,1]}"#;
+    let two = r#"{"k":"call","file":0,"line":3,"col":9,"callee":1,"callee_file":2,"touch":[],"open":null,"macro_site":[3,1]}"#;
+    let invoke = Some((3, 1));
+    let valid = filter_of(&[one]);
+    assert_eq!(
+        Filter::resolved_elsewhere(Some(&valid), B, AT, invoke),
+        Some(false)
+    );
+    assert_eq!(
+        Filter::resolved_elsewhere(Some(&valid), B, AT, Some((3, 2))),
+        None
+    );
+    let ambiguous = filter_of(&[one, two]);
+    assert_eq!(
+        Filter::resolved_elsewhere(Some(&ambiguous), B, AT, invoke),
+        None
+    );
 }
