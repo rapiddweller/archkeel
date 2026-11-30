@@ -48,8 +48,9 @@ A false PASS is the worst error: it gives confidence without evidence.
 
 A **door** is written structure, such as an import, a published name, a type or a construct.
 A rule decides its doors as PASS or FAIL when it has the required inputs.
-A proven fixed-name runtime import such as `importlib.import_module("app.store")` is a door.
-The built-in rule `FIXED-RUNTIME-LOAD` always fails it: write a plain import instead.
+Import rules check literal targets in import syntax, including TypeScript `import("./store")`
+and Dart `deferred as` imports. A runtime loader API such as `importlib.import_module("app.store")`
+with a proved fixed target still fails `FIXED-RUNTIME-LOAD`.
 
 A **window** is runtime behavior that the scan cannot bound. For example, `eval(text)` is a
 trojan horse: the text can run code that the scan cannot see. Computed imports, reflection

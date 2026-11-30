@@ -405,8 +405,8 @@ fn exposed(entry: &str, names: &std::collections::HashSet<String>) -> bool {
 }
 
 /// `_entry_used`: a name of the route reaches the entry, or the import names the entry's module
-/// without a symbol of its own (`module` entry) or with unread symbols. A call-form import proves
-/// no use (AD-514).
+/// without a symbol of its own (`module` entry) or with unread symbols. A literal import call
+/// names a module namespace (AD-1920). Other call-form imports prove no use (AD-514).
 fn used(entry: &str, records: &[&Import]) -> bool {
     let (module, colon, name) = match entry.split_once(':') {
         Some((module, name)) => (module, true, name),
@@ -419,7 +419,7 @@ fn used(entry: &str, records: &[&Import]) -> bool {
     };
     records
         .iter()
-        .filter(|record| !record.call_form() && !record.unbound_type())
+        .filter(|record| !record.unbound_type())
         .any(|record| entry.reached_by(record))
 }
 
@@ -432,6 +432,11 @@ struct Entry<'e> {
 
 impl Entry<'_> {
     fn reached_by(&self, record: &Import) -> bool {
+        if record.call_form() {
+            return !self.colon
+                && record.module_namespace()
+                && record.target_module() == self.module;
+        }
         let hop = |hop: &String| {
             hop.rsplit_once('.').is_some_and(|(module, name)| {
                 module == self.module && (!self.colon || name == self.name)

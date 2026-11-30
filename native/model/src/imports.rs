@@ -17,9 +17,9 @@
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
-use archkeel_facts::data::{GapEffect, ImportData, TrojanHorseForm};
+use archkeel_facts::data::{GapEffect, TrojanHorseForm};
 use archkeel_facts::envelope::{Facts, FileFact, Target};
-use archkeel_facts::profile_traits::TargetMarks;
+use archkeel_facts::profile_traits::{AnalysisCapabilities, TargetMarks};
 use archkeel_facts::vocab::{ResolutionDimension, RouteWithheld};
 use archkeel_facts::{ImportFact, Record, Section};
 
@@ -41,6 +41,7 @@ pub enum Resolved {
 pub(crate) struct Published {
     pub(crate) chain: Vec<String>,
     pub(crate) complete: bool,
+    pub(crate) module_namespace: bool,
     pub(crate) needs_item_route_end: bool,
     pub(crate) outside: Option<String>,
     pub(crate) other_crate: bool,
@@ -49,9 +50,10 @@ pub(crate) struct Published {
 }
 
 impl Published {
-    fn of(data: &ImportData, explicit_end: bool) -> Self {
-        let needs_item_route_end =
-            explicit_end && data.symbol.as_deref().is_some_and(|name| name != "*");
+    fn of(fact: &ImportFact, analysis: AnalysisCapabilities) -> Self {
+        let data = fact.data();
+        let needs_item_route_end = analysis.explicit_item_route_end
+            && data.symbol.as_deref().is_some_and(|name| name != "*");
         let chain = data.reexport_chain.clone().unwrap_or_default();
         let withheld = data.withheld();
         let complete = if needs_item_route_end {
@@ -62,6 +64,8 @@ impl Published {
         Self {
             chain,
             complete,
+            module_namespace: analysis.import_call_names_namespace
+                && matches!(fact, ImportFact::DynamicImport(_)),
             needs_item_route_end,
             outside: data.published_as.clone(),
             other_crate: data.other_crate == Some(true),
@@ -146,6 +150,11 @@ impl Import {
     /// it may run, or not, and it proves no use of a name of the target (AD-514, AD-536).
     pub fn call_form(&self) -> bool {
         self.call_form
+    }
+
+    /// True when a TypeScript import call names a module namespace.
+    pub fn module_namespace(&self) -> bool {
+        self.published.module_namespace
     }
 
     /// True for a call-form import whose module the collector read as a name, with no specifier
@@ -349,7 +358,7 @@ pub(crate) fn split(facts: &Facts, marks: TargetMarks, declared: impl Fn(&str) -
         .collect();
     // A profile without marks reads every resolved target by its module (AD-450).
     let typed = marks == TargetMarks::Typed;
-    let explicit_end = facts.analysis_capabilities().explicit_item_route_end;
+    let analysis = facts.analysis_capabilities();
     let mut found = Split::default();
     for record in facts.sections.iter().flat_map(records) {
         let data = record.data.data();
@@ -414,7 +423,7 @@ pub(crate) fn split(facts: &Facts, marks: TargetMarks, declared: impl Fn(&str) -
                 && data.binding.is_none(),
             selected_impl: matches!(record.data, ImportFact::SelectedImpl(_)),
             reexport: matches!(record.data, ImportFact::Reexport(_)) || data.reexport,
-            published: Published::of(data, explicit_end),
+            published: Published::of(&record.data, analysis),
             relative: data.relative_level != 0,
             resolved,
             evidence: sorted(evidence(record)),

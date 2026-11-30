@@ -199,7 +199,10 @@ fn assess(
     if import.declared() {
         return declared_module(&public, module);
     }
-    if !import.symbols_known() && import.symbol().is_none() && surface_stated(model) {
+    if !import.symbols_known()
+        && import.symbol().is_none()
+        && (import.module_namespace() || surface_stated(model))
+    {
         return whole_namespace(&public, module, import);
     }
     if !import.symbols_known() || import.symbol() == Some("*") {
@@ -270,8 +273,8 @@ fn surface_stated(model: &Model) -> bool {
         .is_some_and(|p| p.publication_surface == LimitSupport::Supported)
 }
 
-/// AD-749 (4.0.1 AD-97): with a stated publication surface, a record without a name binds each
-/// name of its target module, and the collector reads no use of them. It passes when `public`
+/// A TypeScript import call gives a module namespace. A profile with a stated publication surface
+/// (AD-749) can also give a whole-module import. Without evidence of named uses, it passes when `public`
 /// lists the module. It fails only when no name of the module can be public: no `module:name`
 /// entry, and a complete route, so no re-export of the module can pass on a name of another
 /// module. Any other case is a gap.

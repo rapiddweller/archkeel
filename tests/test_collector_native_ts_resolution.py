@@ -182,12 +182,8 @@ def test_the_native_collector_resolves_the_imports_as_typescript_does(
     with fixture_tree(SOURCES / name) as root:
         status, resolved, other, reasons = _edges(root)
     want_resolved, want_other, want_reasons = CASES[name]
-    fixed = {
-        "synthetic-allowjs",
-        "synthetic-esm-forms",
-        "synthetic-nodenext",
-        "synthetic-tsx-paths",
-    }
+    # AD-1920: a literal import() follows import rules. A proven fixed require() still fails.
+    fixed = {"synthetic-allowjs", "synthetic-tsx-paths"}
     assert status == ("FAIL" if name in fixed else "UNKNOWN")
     right = HELD_OR_RIGHT.get(name, {})
     assert resolved - set().union(*right.values()) == want_resolved
