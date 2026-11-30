@@ -7,12 +7,92 @@
 use crate::json;
 use crate::reach::{scan, Found};
 use crate::state::State;
-use rustc_hir::def::DefKind;
-use rustc_hir::def_id::{DefId, LocalModDefId, LOCAL_CRATE};
+use rustc_hir::def::{DefKind, Res};
+use rustc_hir::def_id::{DefId, LocalModDefId, CRATE_DEF_INDEX, LOCAL_CRATE};
 use rustc_hir::ItemKind;
 use rustc_hir::LangItem;
 use rustc_middle::ty::{self, TyCtxt, TyKind};
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap, HashSet};
+
+/// Give an inherent call's receiver its sole public name in the defining crate.
+pub(crate) fn public_receiver(tcx: TyCtxt<'_>, st: &mut State, callee: DefId) -> Option<u32> {
+    let imp = tcx.inherent_impl_of_assoc(callee)?;
+    let self_ty = tcx.type_of(imp).instantiate_identity().skip_norm_wip();
+    let TyKind::Adt(adt, _) = self_ty.kind() else {
+        return None;
+    };
+    let nominal = adt.did();
+    if nominal.is_local() || nominal.krate != callee.krate {
+        return None;
+    }
+    let symbols = st
+        .receiver_publications
+        .entry(nominal.krate)
+        .or_insert_with(|| root_publications(tcx, nominal.krate));
+    let name = symbols.get(&nominal)?;
+    Some(st.names.text(name.as_str()))
+}
+
+fn root_publications(
+    tcx: TyCtxt<'_>,
+    krate: rustc_hir::def_id::CrateNum,
+) -> HashMap<DefId, rustc_span::Symbol> {
+    let root = DefId {
+        krate,
+        index: CRATE_DEF_INDEX,
+    };
+    let mut pending = vec![root];
+    let mut seen = HashSet::from([root]);
+    let mut names = HashMap::new();
+    while let Some(module) = pending.pop() {
+        for child in tcx
+            .module_children(module)
+            .iter()
+            .filter(|child| child.vis.is_public())
+        {
+            let Res::Def(kind, item) = child.res else {
+                continue;
+            };
+            if kind == DefKind::Mod && item.krate == krate {
+                if item == root {
+                    return HashMap::new();
+                }
+                if seen.insert(item) {
+                    pending.push(item);
+                }
+            }
+            let Some(nominal) = nominal_export(tcx, kind, item).filter(|id| id.krate == krate)
+            else {
+                continue;
+            };
+            let root_name =
+                (module == root && kind != DefKind::TyAlias).then_some(child.ident.name);
+            // A second name, including a public alias in a child module, leaves no unique root route.
+            names
+                .entry(nominal)
+                .and_modify(|name| *name = None)
+                .or_insert(root_name);
+        }
+    }
+    names
+        .into_iter()
+        .filter_map(|(id, name)| Some((id, name?)))
+        .collect()
+}
+
+fn nominal_export(tcx: TyCtxt<'_>, kind: DefKind, item: DefId) -> Option<DefId> {
+    match kind {
+        DefKind::Struct | DefKind::Enum | DefKind::Union => Some(item),
+        DefKind::TyAlias => {
+            let ty = tcx.type_of(item).instantiate_identity().skip_norm_wip();
+            match ty.kind() {
+                TyKind::Adt(adt, _) => Some(adt.did()),
+                _ => None,
+            }
+        }
+        _ => None,
+    }
+}
 
 /// The id of the source file text of a definition, relative to the workspace root when it is inside.
 pub(crate) fn file(tcx: TyCtxt<'_>, st: &mut State, d: DefId) -> u32 {

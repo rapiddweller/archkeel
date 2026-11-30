@@ -36,6 +36,7 @@ pub(crate) struct SelectedFacts {
     pub(crate) file: String,
     /// The file that holds the selected `eq`.
     pub(crate) impl_file: String,
+    pub(crate) receiver_publication: Option<String>,
     pub(crate) line: i64,
     pub(crate) column: i64,
     /// The compiler's nominal definition and the written path of a bound operand.
@@ -271,6 +272,7 @@ impl Facts {
                     imp: one(v, "callee", names)?,
                     file: file.clone(),
                     impl_file,
+                    receiver_publication: one(v, "receiver_publication", names),
                     line,
                     column,
                     operand: operand(v, names),
@@ -439,6 +441,7 @@ fn selected(v: &Value, names: &[String]) -> Option<SelectedFacts> {
         imp: one(v, "impl", names)?,
         file: one(v, "file", names)?,
         impl_file: one(v, "impl_file", names)?,
+        receiver_publication: None,
         line: number("line")?,
         column: number("col")?,
         operand: operand(v, names),

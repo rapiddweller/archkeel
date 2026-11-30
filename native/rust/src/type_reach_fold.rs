@@ -188,6 +188,7 @@ impl<'f> Reach<'f> {
                         .to_owned(),
                     file: s.file.clone(),
                     impl_file: s.impl_file.clone(),
+                    receiver_publication: s.receiver_publication.clone(),
                     line: s.line,
                     column: s.column,
                     operand,

@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! The types that a declared facade signature names (AD-580; `facade_types` of 4.0.1, AD-65).
+//! Public type uses proved by facade signatures or the compiler (AD-580, AD-2150).
 //!
 //! A `public` entry of the contract covers a function, a class or a module. The written type of
 //! each parameter and return of a covered function, and of each public method of a covered class,
@@ -19,14 +19,18 @@ use crate::boundary_facts::{BoundaryFacts, Callable, Entry, Origin};
 use crate::boundary_positions::method_name;
 use crate::boundary_surface::{entries, names};
 use crate::model::Model;
+use crate::ownership::owner_of;
 
-/// The dotted names of the types that the declared signatures of the contract of `model` name,
-/// or `None` when the run has no signature shapes.
+/// The dotted names of the types reached by declared signatures or proved receiver uses.
+/// `None` means the run has neither signature shapes nor a receiver proof.
 pub fn facade_types(model: &Model) -> Option<HashSet<String>> {
-    let facts = model.graph().boundary()?;
+    let receiver_names = receiver_publications(model);
+    let Some(facts) = model.graph().boundary() else {
+        return (!receiver_names.is_empty()).then_some(receiver_names);
+    };
     let mut found = Types {
         facts,
-        names: HashSet::new(),
+        names: receiver_names,
         seen: HashSet::new(),
     };
     for entry in entries(model, None) {
@@ -40,6 +44,43 @@ pub fn facade_types(model: &Model) -> Option<HashSet<String>> {
         }
     }
     Some(found.names)
+}
+
+fn receiver_publications(model: &Model) -> HashSet<String> {
+    let graph = model.graph();
+    let publications = graph.receiver_publications();
+    if publications.is_empty() {
+        return HashSet::new();
+    }
+    let owns = |module| owner_of(model.components(), module).is_some();
+    let direct: HashSet<_> = graph
+        .imports()
+        .iter()
+        .filter(|i| i.written_name() && i.other_crate() && i.route_complete())
+        .map(|i| {
+            let root = i
+                .reexport_chain()
+                .first()
+                .and_then(|hop| hop.rsplit_once('.'))
+                .map_or_else(|| i.target_module(), |(module, _)| module);
+            (i.source_module(), root)
+        })
+        .collect();
+    graph
+        .imports()
+        .iter()
+        .filter_map(|import| {
+            let name = publications.get(import.id())?;
+            let (root, _) = name.rsplit_once('.')?;
+            let source = import.source_module();
+            (model.selects(source)
+                && model.selects(root)
+                && owns(source)
+                && owns(root)
+                && direct.contains(&(source, root)))
+            .then(|| name.to_owned())
+        })
+        .collect()
 }
 
 struct Types<'a> {

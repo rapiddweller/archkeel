@@ -14,7 +14,7 @@ use std::collections::HashMap;
 
 use archkeel_facts::envelope::{Facts, Target};
 use archkeel_facts::profile_traits::AnalysisCapabilities;
-use archkeel_facts::{FactData, Section};
+use archkeel_facts::{FactData, ImportFact, Section};
 use archkeel_store::Ingested;
 
 use crate::constructs::Constructs;
@@ -47,6 +47,7 @@ pub struct Graph {
     windows: std::collections::BTreeMap<String, crate::gaps::Window>,
     settings: Settings,
     imports: Vec<Import>,
+    receiver_publications: HashMap<String, String>,
     fixed_runtime_loads: Vec<FixedRuntimeLoad>,
     /// The names that the records of the reply bind or declare (AD-668, AD-1048).
     names: crate::imports::Names,
@@ -109,6 +110,24 @@ impl Graph {
         }
         if live && needs.call_owner() {
             graph.exact_calls = call_inventory::direct_calls(facts, reply.call_owners());
+        }
+        if live && facts.type_reach.is_some() {
+            graph.receiver_publications = facts
+                .sections
+                .iter()
+                .filter_map(|section| match section {
+                    Section::Imports(records) => Some(records),
+                    _ => None,
+                })
+                .flatten()
+                .filter(|record| matches!(record.data, ImportFact::SelectedImpl(_)))
+                .filter_map(|record| {
+                    Some((
+                        record.id.as_str().to_owned(),
+                        record.data.data().receiver_publication.clone()?,
+                    ))
+                })
+                .collect();
         }
         Ok(graph)
     }
@@ -175,6 +194,7 @@ impl Graph {
             windows,
             settings,
             imports: split.imports,
+            receiver_publications: HashMap::new(),
             fixed_runtime_loads: split.fixed_runtime_loads,
             names: split.names,
             macro_bodies: split
@@ -258,6 +278,10 @@ impl Graph {
     /// The resolved imports that are not macro bodies, in the order of the reply.
     pub fn imports(&self) -> &[Import] {
         &self.imports
+    }
+
+    pub(crate) fn receiver_publications(&self) -> &HashMap<String, String> {
+        &self.receiver_publications
     }
 
     /// Fixed targets from the linked collector, before dependency resolution or declarations.
