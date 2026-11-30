@@ -8,6 +8,12 @@ description: Use when defining or reviewing the architecture of a repository, or
 Archkeel is a deterministic architecture checker. A native collector observes the code, the Rust
 core evaluates a declared contract of components and rules against that observation, and the
 verdict is PASS, FAIL or UNKNOWN. UNKNOWN is not PASS. Nothing is enforced by convention alone.
+PASS under assumption depends on a named premise; report that premise with the verdict.
+
+A window is runtime behavior the scan cannot bound. Close an eligible window with an approved
+contract entry, or change the code to turn it into a door. Never hide a window to report PASS.
+See [doors and windows](https://github.com/rapiddweller/archkeel/blob/main/README.md#doors-and-windows)
+for examples and the current approval limits.
 
 ## What this line serves
 
@@ -86,8 +92,8 @@ without them `decided_by: "agent"`. Never treat an observed import as permission
    (each rule id with its state), not only the exit code.
 2. On FAIL, fix the code so the rule passes. Never weaken or delete a rule to make a violation
    disappear, unless the owner of the component approves the change of the contract.
-3. On UNKNOWN, read the gaps and the rules that are UNKNOWN. Name them to the owner. Do not
-   present UNKNOWN as PASS.
+3. On UNKNOWN, read the gaps, open windows and rules that are UNKNOWN. Name them to the owner.
+   Do not present UNKNOWN as PASS or hide a window.
 4. For a picture, run `archkeel report --topology --output report.html` and open the page.
 
 ## Exit codes

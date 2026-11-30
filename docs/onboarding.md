@@ -109,8 +109,8 @@ has one owner, and no component cycle. A Python project must declare `requires-p
 
 ## 2. Read the first verdict
 
-The first verdict is `UNKNOWN`. That is correct: the draft decided nothing. If your code has a
-component cycle, the first verdict is `FAIL` instead, and the run says so once: "This is a real cycle
+The first verdict is usually `UNKNOWN`: the draft leaves decisions open. If a rule finds a
+violation, the verdict is `FAIL` instead. For a component cycle, the run says: "This is a real cycle
 in your code that the drafted rule 'no component cycles' catches; keep it as a finding, or change the
 rule in the contract." The list is your work:
 
@@ -128,6 +128,8 @@ Parts that are not decided (8):
 ```
 
 `graph drift` shows the imports between your components that the code has today.
+Read the built-in `WINDOWS-ACCEPTED` row too. An open window keeps it UNKNOWN.
+See [doors and windows](../README.md#doors-and-windows) for the two ways to close a window.
 
 ## 3. Decide
 
@@ -150,6 +152,9 @@ Edit `architecture-contract.json`:
     "provenance": ["docs/architecture/architecture.md"], "decided_by": "architect"}
    ```
 
+5. Choose additional rule kinds from the [rule catalog](rules.md). Give each rule a project-chosen ID and parameters.
+6. For each window, approve an eligible contract entry or change the code. Keep all other windows visible.
+
 Edit the graph in `docs/architecture/architecture.md` of your project to draw the same dependencies:
 
 ````markdown
@@ -168,13 +173,18 @@ graph TD
 archkeel validate --text
 ```
 
-- **PASS** (exit 0): every rule holds with complete evidence.
+- **PASS** (exit 0): every rule holds with the required evidence and stated premises.
+- **PASS under assumption**: the result depends on an approved premise. Read the premise before relying on it.
 - **FAIL** (exit 1): the code breaks a decision. The line names the import. Fix the code, or change
   the decision on purpose.
 - **UNKNOWN** (exit 2): the core cannot decide a rule. Read the line; UNKNOWN is not a pass.
 
 Commit the three files. Run `archkeel validate` in CI; `archkeel report --output report.html` writes
 one page for people.
+
+The planned final 5.0 release gate also requires decided doors and closed windows in two pinned
+frames. See the [AD-991 amendment](architecture/decisions/ad-991-final-5-0-requires-the-complete-system-frame.md#amendment-2026-11-29-two-frames-doors-and-windows-owner-decision-d3).
+That amendment takes effect when the new release gate lands; it is not the current gate.
 
 ## When the layout cannot be drafted
 
