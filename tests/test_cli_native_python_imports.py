@@ -117,15 +117,17 @@ def test_declared_generated_source_cannot_change_the_frame(
     release_core: Path, tmp_path: Path
 ) -> None:
     path = "src/app/_version.py"
-    root = project(tmp_path, {**BASE, ".gitignore": f"/{path}\n"})
+    decided = [*rules(), {**RULE, "id": "REQUIRES", "kind": "complete_requires"}]
+    root = project(tmp_path, {**BASE, ".gitignore": f"/{path}\n"}, contract_rules=decided)
     with (root / "archkeel.toml").open("a") as config:
         config.write(f'exclude_generated_sources = ["{path}"]\n')
 
     absent = verdict(release_core, root)["frame"]
-    assert absent["status"] == "UNKNOWN"
-    assert "Generated source excluded by scan configuration" in json.dumps(
-        absent["collection_gaps"]
-    )
+    assert absent["status"] == "PASS"
+    assert absent["excluded_sources"] == [path]
+    assert absent["self_test"]["collect"]["request"]["resolver"]["exclude_generated_sources"] == [
+        path
+    ]
     for source in ('__version__ = "1.2.3"\n', "import app.client\napp.client.VALUE = 1\n"):
         (root / path).write_text(source)
         assert verdict(release_core, root)["frame"] == absent
@@ -134,6 +136,25 @@ def test_declared_generated_source_cannot_change_the_frame(
     compile(planted, "client.py", "exec")
     (root / "src/app/client.py").write_text(planted)
     assert rows(verdict(release_core, root))["FORBID"] == "FAIL"
+
+
+@pytest.mark.parametrize(
+    "source", ["import app._version\n", "from app import _version\n", "from . import _version\n"]
+)
+def test_an_import_into_an_excluded_source_is_unresolved(
+    release_core: Path, tmp_path: Path, source: str
+) -> None:
+    path = "src/app/_version.py"
+    compile(source, "client.py", "exec")
+    root = project(tmp_path, {**BASE, "src/app/client.py": source, ".gitignore": f"/{path}\n"})
+    with (root / "archkeel.toml").open("a") as config:
+        config.write(f'exclude_generated_sources = ["{path}"]\n')
+
+    absent = verdict(release_core, root)["frame"]
+    assert absent["status"] == "UNKNOWN"
+    assert "project_module_not_found: app._version" in json.dumps(absent)
+    (root / path).write_text('VERSION = "generated"\n')
+    assert verdict(release_core, root)["frame"] == absent
 
 
 def test_an_excluded_top_level_module_is_not_external(release_core: Path, tmp_path: Path) -> None:

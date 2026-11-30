@@ -119,6 +119,13 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
     let mut parsed = parse_unshadowed(&mut snapshot, &scope, naming, minor);
     let paths = scope.selected.iter().chain(generated).map(String::as_str);
     let project = layout::project_names(paths, namespace, roots, minor);
+    let excluded_modules: HashSet<String> = generated
+        .iter()
+        .filter_map(|path| {
+            crate::names::scoped(path, namespace, roots, minor)
+                .filter(|name| crate::names::importable_path(path, name))
+        })
+        .collect();
     let uncertain = request.resolver.import_roots_ambiguous;
     let found = layout::gaps(
         &mut parsed.modules,
@@ -154,7 +161,12 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
     let local_literals = parsed.gaps.is_empty() && found.is_empty() && writes.importlib_unchanged();
     let (literals, hazards) =
         hazards_split::split(modules, &binders, (&lazy, &replaced), local_literals);
-    let (collected, written) = collect((modules, &binders), namespace, &mut evidence, &outside);
+    let (collected, written) = collect(
+        (modules, &binders),
+        (namespace, &excluded_modules),
+        &mut evidence,
+        &outside,
+    );
     let (mut imports, aliases) = (collected.records, collected.aliases);
     let (sole_binders, ambiguous) = (collected.sole, collected.ambiguous.clone());
     let calls = imports::literal_records(modules, &binders, namespace, &mut evidence, &literals);
@@ -242,7 +254,7 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
         &imports,
         &files,
         &stdlib,
-        (&project, namespace.is_empty(), uncertain),
+        (&project, &excluded_modules, namespace.is_empty(), uncertain),
         &collected.ambiguous,
         (modules, &written, &mut evidence),
     );
@@ -457,14 +469,14 @@ fn declarations(
 /// (AD-504).
 fn collect(
     (modules, binders): (&[Module], &[Binders]),
-    namespace: &str,
+    naming: (&str, &HashSet<String>),
     evidence: &mut EvidenceMap,
     outside: &HashSet<String>,
 ) -> (imports::Collected, HashSet<String>) {
     let first = imports::collect_all(
         modules,
         binders,
-        namespace,
+        naming,
         &mut EvidenceMap::new(),
         &HashSet::new(),
         &[],
@@ -474,7 +486,7 @@ fn collect(
     // #1415: each use of a name through a module binding is a record of its own.
     let found = module_uses::find(modules, binders, &first.records);
     let mut collected =
-        imports::collect_all(modules, binders, namespace, evidence, &written, &found.uses);
+        imports::collect_all(modules, binders, naming, evidence, &written, &found.uses);
     module_uses::unread_names(&mut collected.records, &found.escaped);
     (collected, written)
 }

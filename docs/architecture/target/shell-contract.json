@@ -292,7 +292,7 @@
       "requires": [
         {
           "component": "locate",
-          "rationale": "Find the native core binary and confirm it before a run."
+          "rationale": "Find and confirm the core binary. Read the installed version for --version."
         },
         {
           "component": "binding",
@@ -409,7 +409,7 @@
         "archkeel.cli.core_binary"
       ],
       "responsibilities": [
-        "Find the core binary of this install, never one that the scanned repository selects."
+        "Find the core binary and read the version of this install, without reading the scanned repository."
       ],
       "forbidden_responsibilities": [
         "Read the scanned repository, run the core or read a frame."
@@ -428,6 +428,7 @@
         "archkeel.cli.core_binary:CoreBinaryNotFound",
         "archkeel.cli.core_binary:confirm",
         "archkeel.cli.core_binary:collector_workers",
+        "archkeel.cli.core_binary:installed_version",
         "archkeel.cli.core_binary:locate_core"
       ]
     },

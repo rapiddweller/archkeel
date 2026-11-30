@@ -8,6 +8,7 @@ import json
 import os
 import subprocess
 import sys
+from importlib.metadata import version
 from pathlib import Path
 
 import pytest
@@ -50,6 +51,12 @@ def shell(*arguments: str) -> subprocess.CompletedProcess[str]:
         text=True,
         check=False,
     )
+
+
+def test_checkout_version_matches_the_installed_distribution() -> None:
+    done = shell("--version")
+    assert done.returncode == 0, done.stderr
+    assert done.stdout == f"archkeel {version('archkeel')}\n"
 
 
 @pytest.mark.parametrize("package", ["archkeel.ir", "archkeel.check", "archkeel.analyzer"])

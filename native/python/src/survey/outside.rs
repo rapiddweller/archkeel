@@ -326,7 +326,14 @@ fn escaped(
         .collect();
     let none = HashSet::new();
     let mut evidence = EvidenceMap::new();
-    let records = imports::collect_all(scan, &binders, namespace, &mut evidence, &none, &[]);
+    let records = imports::collect_all(
+        scan,
+        &binders,
+        (namespace, &none),
+        &mut evidence,
+        &none,
+        &[],
+    );
     // The uses of an outside file follow its names through the records of the scan, so both
     // walks read all records; the escapes that the scan alone gives are not its own.
     let all = super::uses::escaped(scan, &records.records);

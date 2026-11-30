@@ -18,8 +18,10 @@ import shutil
 import subprocess
 import sys
 from collections.abc import Iterator
+from email.parser import BytesHeaderParser
 from pathlib import Path
 from typing import Any
+from zipfile import ZipFile
 
 import pytest
 import rust_repository
@@ -193,6 +195,15 @@ def _of_the_checkout(reference: Path, root: Path) -> tuple[int, dict[str, Any]]:
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(core_only, "locate_core", lambda: reference)
         return run("validate", "--root", str(root))
+
+
+def test_the_installed_command_reports_the_wheel_version(wheel: Path, installed: Installed) -> None:
+    with ZipFile(wheel) as archive:
+        (metadata,) = [name for name in archive.namelist() if name.endswith(".dist-info/METADATA")]
+        version = BytesHeaderParser().parsebytes(archive.read(metadata))["Version"]
+    done = installed.run("--version")
+    assert done.returncode == 0, done.stderr
+    assert done.stdout == f"archkeel {version}\n"
 
 
 def test_the_installed_core_has_the_digest_that_the_wheel_records(

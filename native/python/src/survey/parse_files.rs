@@ -71,12 +71,7 @@ pub(super) fn parse_unshadowed(
         let reason = item
             .reason(snapshot)
             .unwrap_or_else(|| format!("Source unseen: {rel}"));
-        let gap = if matches!(item, Unseen::Generated(_)) {
-            failures::file_gap(rel, "generated_source_excluded", reason)
-        } else {
-            failures::unseen(rel, &reason)
-        };
-        parsed.gaps.push(gap);
+        parsed.gaps.push(failures::unseen(rel, &reason));
     }
     parsed
 }

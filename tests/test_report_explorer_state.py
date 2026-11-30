@@ -7,6 +7,7 @@ Each test loads a real page of this repository over a local server, acts as a us
 click, Back) and reads the state of the Explorer, its URL and the browser history.
 """
 
+import json
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -432,6 +433,26 @@ def test_the_root_of_a_part_names_its_system_and_links_up(site: str, page: Brows
     assert (
         page.evaluate("document.querySelector('#flow .flow-breadcrumb').textContent") == "ArchKeel"
     )
+
+
+def test_the_explorer_names_the_result_and_no_observation(site: str, page: Browser) -> None:
+    # "Observation" was a 4.0.1 word: next to PASS it read like a contradiction.
+    contract = Path(__file__).resolve().parents[1] / "docs/architecture/target/shell-contract.json"
+    rule = next(
+        row
+        for row in json.loads(contract.read_text())["rules"]
+        if row["id"] == "SHELL-PUBLIC-HAS-A-USER"
+    )
+    expected = {entry["symbol"] for entry in rule["external_users"]}
+    page.open(f"{site}/part.html")
+    status = page.evaluate("document.querySelector('#flow .ak-run-status').textContent")
+    assert status == f"Result: PASS under {len(expected)} stated external users"
+    premises = page.evaluate(
+        "[...document.querySelectorAll('.rp-ev li')].find((row) => "
+        "row.querySelector('.rp-code')?.textContent === 'SHELL-PUBLIC-HAS-A-USER').textContent"
+    )
+    assert set(premises.removeprefix("SHELL-PUBLIC-HAS-A-USER ").split(", ")) == expected
+    assert "bservation" not in page.evaluate("document.getElementById('flow').innerText")
 
 
 def test_the_compact_payload_gives_the_full_rows_that_a_sheet_shows(

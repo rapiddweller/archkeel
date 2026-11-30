@@ -7,9 +7,9 @@ Archkeel checks the shell with its own core and the contract in
 The target checks the shell, `native/` and the Studio UI in one run. The gate fails only on a missing, malformed or
 refused result, a FAIL or a violation; UNKNOWN and gaps never fail it (AD-1260).
 
-`docs/architecture/shell.toml` excludes the version module that Hatch generates. The scan
-names this scope gap whether the generated file exists or not
-([AD-1991](decisions/ad-1991-state-generated-python-files-outside-the-scan.md)).
+`docs/architecture/shell.toml` lists the version file that Hatch generates outside the scan scope.
+The shell reads the installed distribution metadata only for `--version`.
+It imports no generated version code ([AD-1991](decisions/ad-1991-state-generated-python-files-outside-the-scan.md)).
 
 ## Parts
 
@@ -18,7 +18,7 @@ names this scope gap whether the generated file exists or not
 | `entry` | `archkeel`, `archkeel.cli`, `archkeel.cli.__main__` | Start the command line and return the exit code. |
 | `commands` | `core_only`, `core_init` | Send the scan identity, print the frame, map the status to an exit code. |
 | `arguments` | `core_arguments` | Read the command line into typed options and refuse by name what this line does not serve (AD-596). |
-| `locate` | `core_binary` | Find the core binary of this install. |
+| `locate` | `core_binary` | Find the core binary and read the version of this install. |
 | `launch` | `native_scan` | Build the scan request, start the core and return its bytes. |
 | `frame` | `core_frame` | Read one frame into typed values. The only part that reads a verdict. |
 | `display` | `core_evidence`, `core_explain`, `core_topology` | Decode evidence, the explain part and topology as display values. They give no verdict. |

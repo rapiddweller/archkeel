@@ -41,7 +41,8 @@ pub(super) fn collect(
     namespace: &str,
     evidence: &mut EvidenceMap,
 ) -> (Vec<Record<ImportFact>>, Vec<Aliases>) {
-    let found = collect_all(modules, binders, namespace, evidence, &HashSet::new(), &[]);
+    let none = HashSet::new();
+    let found = collect_all(modules, binders, (namespace, &none), evidence, &none, &[]);
     (found.records, found.aliases)
 }
 
@@ -61,12 +62,13 @@ pub(super) struct Collected {
 pub(super) fn collect_all(
     modules: &[Module],
     binders: &[Binders],
-    namespace: &str,
+    (namespace, excluded): (&str, &HashSet<String>),
     evidence: &mut EvidenceMap,
     written: &HashSet<String>,
     uses: &[Vec<super::module_uses::Use>],
 ) -> Collected {
-    let (names, directories) = super::module_uses::module_names(modules);
+    let (mut names, directories) = super::module_uses::module_names(modules);
+    names.extend(excluded.iter().map(String::as_str));
     let bindings = package_bindings(modules);
     let open: HashMap<&str, HashSet<String>> = modules
         .iter()

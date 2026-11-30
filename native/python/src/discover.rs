@@ -20,8 +20,6 @@ use archkeel_snapshot::{Hidden, Snapshot};
 /// A file or directory that the native walk cannot read soundly.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Unseen {
-    /// A generated file that the scan configuration excludes.
-    Generated(String),
     /// A selected symlink to a missing file. Python selects it too, and its read fails with
     /// `FileNotFoundError`; the survey writes that failure.
     Missing(String),
@@ -39,8 +37,7 @@ impl Unseen {
     /// The path named in the collection gap.
     pub(crate) fn path(&self) -> &str {
         match self {
-            Self::Generated(path)
-            | Self::Missing(path)
+            Self::Missing(path)
             | Self::NotUtf8(path)
             | Self::Oversized(path)
             | Self::Special(path) => path,
@@ -50,9 +47,6 @@ impl Unseen {
     /// The reason of the collection gap; `None` for `Missing`, whose gap is a parse failure.
     pub(crate) fn reason(&self, snapshot: &Snapshot) -> Option<String> {
         match self {
-            Unseen::Generated(path) => Some(format!(
-                "Generated source excluded by scan configuration: {path}"
-            )),
             Unseen::Missing(_) => None,
             Unseen::NotUtf8(path) => Some(format!("Source name is not UTF-8: {path}")),
             Unseen::Oversized(path) => snapshot.size_gap(path),
@@ -63,13 +57,15 @@ impl Unseen {
 
 impl Scope {
     pub(crate) fn exclude_generated(&mut self, paths: &[String]) {
+        if paths.is_empty() {
+            return;
+        }
         self.selected.retain(|path| !paths.contains(path));
-        self.excluded.retain(|path| !paths.contains(path));
         self.unseen
             .retain(|item| !paths.iter().any(|path| path == item.path()));
-        // A scope decision is independent of whether the build has run.
-        self.unseen
-            .extend(paths.iter().cloned().map(Unseen::Generated));
+        self.excluded.extend_from_slice(paths);
+        self.excluded.sort();
+        self.excluded.dedup();
     }
 }
 

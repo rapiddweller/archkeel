@@ -128,7 +128,7 @@ pub(super) fn resolve(
     imports: &[Record<ImportFact>],
     files: &[FileFact],
     stdlib: &HashSet<&str>,
-    (project, root_relative, uncertain): (&HashSet<String>, bool, bool),
+    (project, excluded, root_relative, uncertain): (&HashSet<String>, &HashSet<String>, bool, bool),
     ambiguous: &HashSet<String>,
     (modules, written, evidence_map): (
         &[crate::module::Module],
@@ -191,7 +191,7 @@ pub(super) fn resolve(
             gap(AMBIGUOUS_ROOTS, module);
             unresolved("runtime Python import roots are ambiguous")
         } else if in_project {
-            match by_module.get(module) {
+            match by_module.get(module).filter(|_| !excluded.contains(module)) {
                 Some(file) => Target::Local {
                     import_id,
                     module: data.target_module.clone(),
