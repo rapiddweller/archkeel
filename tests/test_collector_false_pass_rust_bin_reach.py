@@ -82,9 +82,13 @@ def test_an_impl_with_only_inherited_methods_keeps_the_binary_pair(
     )
     frame = validate(root)["frame"]
     assert frame["rules"]["CYCLE"][1] == "UNKNOWN", frame["explained"]
-    assert {"source": "native.app.bin_app.caller", "target": "native.app.bin_app.worker"} in frame[
-        "explain"
-    ]["holds"]["rules"]["CYCLE"]["pairs"]
+    pair = next(
+        pair
+        for pair in frame["explain"]["holds"]["rules"]["CYCLE"]["pairs"]
+        if pair["source"] == "native.app.bin_app.caller"
+        and pair["target"] == "native.app.bin_app.worker"
+    )
+    assert pair["rust_dispatch"]["cause"] == "Reached"
     units = (
         [json.loads(line) for line in path.read_text().splitlines()]
         for path in cache.glob("work/*/default/raw/app-*.jsonl")

@@ -304,6 +304,7 @@ fn run_optimized(scenario: &Scenario) -> (Vec<Record<GapFact>>, Vec<Record<GapFa
                 rel: h.rel.clone(),
                 site: h.site.clone(),
                 reason: h.reason.clone(),
+                anchors: Anchors::Here,
             })
             .collect()
     };
