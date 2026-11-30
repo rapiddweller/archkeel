@@ -323,7 +323,7 @@ def _relations(
             "boundary",
             "boundary",
             "module",
-            boundary_rows(root, list(_records(topology["modules"]))),
+            (dict(row) for row in boundary_rows(root, list(_records(topology["modules"])))),
         ),
         ("interface", "interface", "component", interfaces),
         ("module_import", "import", "module", _records(topology["edges"])),
