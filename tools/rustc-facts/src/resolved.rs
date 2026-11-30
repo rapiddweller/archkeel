@@ -10,7 +10,7 @@
 
 use crate::holders::classify;
 use crate::items::absolute;
-use crate::state::{ImplIndex, Resolved, State};
+use crate::state::{Capture, ImplIndex, Resolved, State};
 use rustc_hir::def::DefKind;
 use rustc_hir::def_id::{DefId, LOCAL_CRATE};
 use rustc_middle::ty::{self, GenericArgsRef, Ty, TyCtxt, TypeVisitableExt};
@@ -18,7 +18,7 @@ use rustc_span::{sym, FileName, Span};
 use std::collections::BTreeSet;
 
 /// The impls, the statics and the constants of the library: a call into another crate is open (`foreign_member`).
-fn impl_index(st: &mut State, tcx: TyCtxt<'_>) -> ImplIndex {
+fn impl_index(st: &mut Capture, tcx: TyCtxt<'_>) -> ImplIndex {
     let mut index = ImplIndex::default();
     // Every definition: an associated constant and an item inside a body are no free item.
     for id in tcx.hir_crate_items(()).definitions() {
@@ -34,7 +34,8 @@ fn impl_index(st: &mut State, tcx: TyCtxt<'_>) -> ImplIndex {
     }
     for imp in tcx.trait_impls_in_crate(LOCAL_CRATE) {
         let file = crate::items::file(tcx, st, *imp);
-        match tcx.type_of(*imp).skip_binder().kind() {
+        let ty = st.query(|| tcx.type_of(*imp).skip_binder());
+        match ty.kind() {
             ty::Adt(def, _) => {
                 index.by_adt.entry(def.did()).or_default().insert(file);
             }
@@ -84,7 +85,7 @@ fn foreign_member(tcx: TyCtxt<'_>, d: DefId) -> bool {
 /// `trusted` is true inside the field of an allowed type of the standard library (a container keeps raw
 /// pointers to bytes, which hide no callback).
 fn visit<'tcx>(
-    st: &mut State,
+    st: &mut Capture,
     tcx: TyCtxt<'tcx>,
     env: ty::TypingEnv<'tcx>,
     ty: Ty<'tcx>,
@@ -135,7 +136,7 @@ fn visit<'tcx>(
             // pointers. A pointer wrapper that a user type names (`NonNull<u8>`) can hide a callback.
             let allowed = allowed && (trusted || from_alloc);
             for field in def.all_fields() {
-                match tcx.try_normalize_erasing_regions(env, field.ty(tcx, args)) {
+                match st.query(|| tcx.try_normalize_erasing_regions(env, field.ty(tcx, args))) {
                     Ok(field_ty) => all.push((field_ty, allowed)),
                     Err(_) => found.open_by("<field>"),
                 }
@@ -202,14 +203,14 @@ fn visit<'tcx>(
 /// What the type arguments of a call can run: the files that hold the types, the closures and the impls of them.
 /// `open` when an argument is not fully known (a trait object, a type parameter): then nothing is proven.
 fn touch<'tcx>(
-    st: &mut State,
+    st: &mut Capture,
     tcx: TyCtxt<'tcx>,
     env: ty::TypingEnv<'tcx>,
     calls: &[(DefId, GenericArgsRef<'tcx>)],
 ) -> (BTreeSet<u32>, Option<String>) {
     if st.impls.is_none() {
         let index = impl_index(st, tcx);
-        st.impls = Some(index);
+        st.impls.get_or_insert(index);
     }
     let mut found = Touched {
         files: BTreeSet::new(),
@@ -235,14 +236,15 @@ fn touch<'tcx>(
         if foreign_member(tcx, *callee) {
             found.open_by("<member>");
         }
-        let sig = tcx.fn_sig(*callee).instantiate(tcx, *args).skip_binder();
+        let sig = st.query(|| tcx.fn_sig(*callee).instantiate(tcx, *args).skip_binder());
         let mut types: Vec<Ty<'tcx>> = sig.inputs().to_vec();
         types.push(sig.output());
         types.extend(args.iter().filter_map(|a| a.as_type()));
         for ty in types {
-            let ty = tcx
-                .try_normalize_erasing_regions(env, ty::Unnormalized::new(ty))
-                .unwrap_or(ty);
+            let ty = st.query(|| {
+                tcx.try_normalize_erasing_regions(env, ty::Unnormalized::new(ty))
+                    .unwrap_or(ty)
+            });
             visit(st, tcx, env, ty, (&mut found, false));
         }
     }
@@ -259,8 +261,10 @@ fn touch<'tcx>(
         done.insert(file);
         let statics = st.impls.as_ref().and_then(|index| index.statics.get(&file));
         for did in statics.cloned().unwrap_or_default() {
-            let declared = tcx.type_of(did).instantiate_identity();
-            match tcx.try_normalize_erasing_regions(env, declared) {
+            let ty = st.query(|| {
+                tcx.try_normalize_erasing_regions(env, tcx.type_of(did).instantiate_identity())
+            });
+            match ty {
                 Ok(ty) => visit(st, tcx, env, ty, (&mut found, false)),
                 Err(_) => found.open_by("<static>"),
             }
@@ -331,7 +335,7 @@ fn unresolved(st: &mut State, tcx: TyCtxt<'_>, caller: u32, fn_span: Span) {
 /// Add a record when `func_ty` is a method call that the compiler resolves to one function. `owner` is the root
 /// of the body that makes the call, `caller` the id of its module. `span` is the whole call, `fn_span` its `m(..)`.
 pub(crate) fn method_site<'tcx>(
-    st: &mut State,
+    st: &mut Capture,
     tcx: TyCtxt<'tcx>,
     ((owner, caller), body): ((DefId, u32), DefId),
     func_ty: Ty<'tcx>,
@@ -351,9 +355,11 @@ pub(crate) fn method_site<'tcx>(
         unresolved(st, tcx, caller, fn_span);
         return;
     }
-    let env = ty::TypingEnv::post_analysis(tcx, owner);
     let args = tcx.erase_and_anonymize_regions(args);
-    let resolved = resolve(tcx, env, (def, args));
+    let (env, resolved) = st.query(|| {
+        let env = ty::TypingEnv::post_analysis(tcx, owner);
+        (env, resolve(tcx, env, (def, args)))
+    });
     let Some((callee, instance_args)) = resolved else {
         // A call that is not resolved here (a trait object, a type parameter) still marks its place: another unit
         // of the same place cannot then decide alone (AD-1185).
@@ -374,7 +380,7 @@ pub(crate) fn method_site<'tcx>(
         if !inside {
             continue;
         }
-        match resolve(tcx, env, (d, tcx.erase_and_anonymize_regions(a))) {
+        match st.query(|| resolve(tcx, env, (d, tcx.erase_and_anonymize_regions(a)))) {
             Some(found) => calls.push(found),
             None => unknown = true,
         }

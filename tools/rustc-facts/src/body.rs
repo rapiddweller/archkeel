@@ -6,7 +6,7 @@
 
 use crate::bounds::bounded_params;
 use crate::reach::{scan, Found};
-use crate::state::{Coerced, Flow, GenericFn, Hidden, Module, State};
+use crate::state::{Capture, Coerced, Flow, GenericFn, Hidden, Module, State};
 use rustc_hir::def_id::{DefId, LocalDefId, LOCAL_CRATE};
 use rustc_middle::mir::visit::Visitor;
 use rustc_middle::mir::{
@@ -19,7 +19,7 @@ use std::collections::BTreeSet;
 struct Walk<'a, 'tcx> {
     tcx: TyCtxt<'tcx>,
     body: &'a Body<'tcx>,
-    st: &'a mut State,
+    st: &'a mut Capture,
     module: u32,
     me: u32,
     root: DefId,
@@ -114,11 +114,10 @@ impl<'a, 'tcx> Walk<'a, 'tcx> {
         let ty::FnDef(def, args) = *func_ty.kind() else {
             return;
         };
+        let tcx = self.tcx;
         let sig = self
-            .tcx
-            .fn_sig(def)
-            .instantiate(self.tcx, args)
-            .skip_binder();
+            .st
+            .query(|| tcx.fn_sig(def).instantiate(tcx, args).skip_binder());
         for t in sig.inputs_and_output.iter() {
             self.mention(t);
         }
@@ -166,7 +165,7 @@ impl<'a, 'tcx> Walk<'a, 'tcx> {
         }
         if outside {
             let to = self.st.names.text("<foreign>");
-            let bounded = bounded_params(self.tcx, def);
+            let bounded = self.st.query(|| bounded_params(self.tcx, def));
             let some = self.type_args(args, Some(&bounded));
             self.flow(to, &some);
             self.via(def, args, &some);
@@ -179,11 +178,10 @@ impl<'a, 'tcx> Walk<'a, 'tcx> {
         if escaped.is_empty() {
             return;
         }
+        let tcx = self.tcx;
         let sig = self
-            .tcx
-            .fn_sig(def)
-            .instantiate(self.tcx, args)
-            .skip_binder();
+            .st
+            .query(|| tcx.fn_sig(def).instantiate(tcx, args).skip_binder());
         let mut met = Found::new();
         for t in sig.inputs_and_output.iter() {
             scan(self.tcx, &mut self.st.names, t, &mut met);
@@ -233,7 +231,7 @@ impl<'a, 'tcx> Walk<'a, 'tcx> {
             let ty::Adt(def, args) = *t.kind() else {
                 continue;
             };
-            let Some(destructor) = self.tcx.adt_destructor(def.did()) else {
+            let Some(destructor) = self.st.query(|| self.tcx.adt_destructor(def.did())) else {
                 continue;
             };
             self.callee(destructor.did, args);
@@ -271,8 +269,9 @@ impl<'a, 'tcx> Walk<'a, 'tcx> {
     fn unsize(&mut self, from: ty::Ty<'tcx>, to: ty::Ty<'tcx>) {
         let src = self.found(from);
         let tgt = self.found(to);
+        let st: &mut State = self.st;
         for tr in &tgt.dyns {
-            let c = self.st.coerce.entry(*tr).or_insert_with(|| Coerced {
+            let c = st.coerce.entry(*tr).or_insert_with(|| Coerced {
                 adts: BTreeSet::new(),
                 dyns: BTreeSet::new(),
                 param_in: BTreeSet::new(),
@@ -284,7 +283,7 @@ impl<'a, 'tcx> Walk<'a, 'tcx> {
                 c.param_in.insert(self.me);
             }
             for d in &src.opaques {
-                c.opaques.insert(self.st.names.def(self.tcx, *d));
+                c.opaques.insert(st.names.def(self.tcx, *d));
             }
         }
         self.add(src, from, false);
@@ -359,7 +358,7 @@ impl<'a, 'tcx> Visitor<'tcx> for Walk<'a, 'tcx> {
 }
 
 /// Take the facts of one body. The compiler calls this when the query `mir_built` makes the MIR.
-pub(crate) fn visit<'tcx>(st: &mut State, tcx: TyCtxt<'tcx>, d: LocalDefId, body: &Body<'tcx>) {
+pub(crate) fn visit<'tcx>(st: &mut Capture, tcx: TyCtxt<'tcx>, d: LocalDefId, body: &Body<'tcx>) {
     let did = d.to_def_id();
     let (module, file) = crate::items::module(tcx, st, tcx.parent_module_from_def_id(d));
     st.modules.entry(module).or_insert_with(|| Module {

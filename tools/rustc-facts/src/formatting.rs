@@ -4,7 +4,8 @@
 
 //! Formatter dispatch at a MIR argument or a derived Debug field (AD-1970).
 
-use crate::{items, json, state::State};
+use crate::state::{Capture, State};
+use crate::{items, json};
 use rustc_data_structures::fx::{FxHashMap, FxIndexSet};
 use rustc_hir::def::Res;
 use rustc_hir::def_id::DefId;
@@ -271,7 +272,7 @@ fn pinned_adt<'tcx>(
 }
 
 fn record<'tcx>(
-    st: &mut State,
+    st: &mut Capture,
     tcx: TyCtxt<'tcx>,
     (owner, module): (DefId, u32),
     (kind, trait_id): (Kind, DefId),
@@ -293,31 +294,35 @@ fn record<'tcx>(
     } else {
         items::file(tcx, st, owner)
     };
-    let typing = ty::TypingEnv::post_analysis(tcx, tcx.typeck_root_def_id(owner));
-    // Cache only within one typing environment and Cargo unit.
-    let mut search = ProofSearch {
-        tcx,
-        env: typing,
-        trait_id,
-        remaining: MAX_WORK,
-        memo: FxHashMap::default(),
-    };
-    let (ty, result) = match input {
-        Input::Formatted(raw) if written => match tcx.try_normalize_erasing_regions(typing, raw) {
-            Ok(ty) => (Some(ty), search.prove(ty, MAX_DEPTH)),
-            Err(_) => (None, Err(Stop::Unresolved(raw.skip_norm_wip()))),
-        },
+    let (ty, result) = st.query(|| match input {
+        Input::Formatted(raw) if written => {
+            let env = ty::TypingEnv::post_analysis(tcx, tcx.typeck_root_def_id(owner));
+            let Ok(ty) = tcx.try_normalize_erasing_regions(env, raw) else {
+                return (None, Err(Stop::Unresolved(raw.skip_norm_wip())));
+            };
+            // Cache only within one typing environment and Cargo unit.
+            let mut search = ProofSearch {
+                tcx,
+                env,
+                trait_id,
+                remaining: MAX_WORK,
+                memo: FxHashMap::default(),
+            };
+            (
+                Some(ty),
+                search.prove(ty, MAX_DEPTH).map(|p| p.receivers.clone()),
+            )
+        }
         Input::Formatted(raw) => (None, Err(Stop::Unresolved(raw.skip_norm_wip()))),
         Input::OutsideFormatting(ty) => (None, Err(Stop::OutsideFormatting(ty))),
-    };
+    });
     let (stop, hop, receivers) = match result {
-        Ok(proof) => (
+        Ok(receivers) => (
             None,
             None,
-            proof
-                .receivers
-                .iter()
-                .map(|id| st.names.def(tcx, *id))
+            receivers
+                .into_iter()
+                .map(|id| st.names.def(tcx, id))
                 .collect(),
         ),
         Err(stop) => {
@@ -329,6 +334,7 @@ fn record<'tcx>(
             )
         }
     };
+    let st: &mut State = st;
     st.formatting.push(Witness {
         kind,
         module,
@@ -349,7 +355,7 @@ fn record<'tcx>(
 }
 
 pub(crate) fn argument<'tcx>(
-    st: &mut State,
+    st: &mut Capture,
     tcx: TyCtxt<'tcx>,
     at: (DefId, u32),
     ty: Ty<'tcx>,
@@ -388,7 +394,7 @@ pub(crate) fn argument<'tcx>(
 }
 
 pub(crate) fn field<'tcx>(
-    st: &mut State,
+    st: &mut Capture,
     tcx: TyCtxt<'tcx>,
     at: (DefId, u32),
     (from, to): (Ty<'tcx>, Ty<'tcx>),
@@ -420,18 +426,19 @@ pub(crate) fn field<'tcx>(
 }
 
 pub(crate) fn origin<'tcx>(
-    st: &mut State,
+    st: &mut Capture,
     tcx: TyCtxt<'tcx>,
     at: (DefId, u32),
     (span, ty): (Span, Ty<'tcx>),
 ) {
     if let Some(debug) = tcx.get_diagnostic_item(sym::Debug) {
-        let input = tcx
-            .trait_impl_of_assoc(at.0)
-            .filter(|imp| derived_debug(tcx, *imp))
-            .map_or(Input::OutsideFormatting(ty), |imp| {
-                Input::Formatted(tcx.type_of(imp).instantiate_identity())
-            });
+        let input = st.query(|| {
+            tcx.trait_impl_of_assoc(at.0)
+                .filter(|imp| derived_debug(tcx, *imp))
+                .map_or(Input::OutsideFormatting(ty), |imp| {
+                    Input::Formatted(tcx.type_of(imp).instantiate_identity())
+                })
+        });
         record(st, tcx, at, (Kind::Origin, debug), input, (span, None));
     }
 }

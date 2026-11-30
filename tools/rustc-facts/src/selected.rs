@@ -9,7 +9,7 @@
 //! impl of another crate gives no record: it proves nothing here.
 
 use crate::items::absolute;
-use crate::state::{Selected, State};
+use crate::state::{Capture, Selected};
 use rustc_hir::def::DefKind;
 use rustc_hir::def_id::DefId;
 use rustc_middle::ty::{self, Ty, TyCtxt, TypeVisitableExt};
@@ -27,7 +27,7 @@ pub(crate) fn module_of(tcx: TyCtxt<'_>, d: DefId) -> DefId {
 /// Add a record when `func_ty` is a call of `PartialEq::eq` that the compiler resolves to the `eq` of a
 /// workspace impl. `owner` is the root of the body that makes the call, `caller` the id of its module.
 pub(crate) fn eq_site<'tcx>(
-    st: &mut State,
+    st: &mut Capture,
     tcx: TyCtxt<'tcx>,
     ((owner, caller), body): ((DefId, u32), DefId),
     func_ty: Ty<'tcx>,
@@ -47,8 +47,11 @@ pub(crate) fn eq_site<'tcx>(
     if args.has_param() || args.has_infer() {
         return;
     }
-    let env = ty::TypingEnv::post_analysis(tcx, owner);
-    let Ok(Some(instance)) = ty::Instance::try_resolve(tcx, env, def, args) else {
+    let instance = st.query(|| {
+        let env = ty::TypingEnv::post_analysis(tcx, owner);
+        ty::Instance::try_resolve(tcx, env, def, args)
+    });
+    let Ok(Some(instance)) = instance else {
         return;
     };
     let ty::InstanceKind::Item(selected) = instance.def else {
