@@ -7,6 +7,7 @@ import ast
 import hashlib
 import json
 import os
+import sqlite3
 import stat
 import tempfile
 from collections.abc import Iterator
@@ -65,7 +66,7 @@ def _folder(root: Path, *, create: bool) -> Iterator[int | Path | None]:
         os.close(descriptor)
 
 
-def _identity(db: Any, root: Path) -> tuple[dict[str, str], Any]:
+def _identity(db: sqlite3.Connection, root: Path) -> tuple[dict[str, str], Any]:
     stored, coverage = db.execute("SELECT root,coverage FROM analysis").fetchone()
     if Path(stored) != root.resolve():
         raise ValueError("snapshot belongs to another repository")
@@ -73,7 +74,7 @@ def _identity(db: Any, root: Path) -> tuple[dict[str, str], Any]:
     return {"source_digest": identity[0], "contract_digest": identity[1]}, json.loads(coverage)
 
 
-def _location(db: Any, root: Path, reference: object) -> dict[str, Any] | None:
+def _location(db: sqlite3.Connection, root: Path, reference: object) -> dict[str, Any] | None:
     if not isinstance(reference, str):
         return None
     row = db.execute("SELECT path,line,digest FROM location WHERE id=?", (reference,)).fetchone()
@@ -105,7 +106,7 @@ def _location(db: Any, root: Path, reference: object) -> dict[str, Any] | None:
     return {"path": row[0], "line": row[1], "reference": reference}
 
 
-def _module(db: Any, parent: str) -> tuple[str, str] | None:
+def _module(db: sqlite3.Connection, parent: str) -> tuple[str, str] | None:
     seen: set[str] = set()
     while parent and parent != "system" and parent not in seen and len(seen) < 32:
         seen.add(parent)
@@ -118,7 +119,9 @@ def _module(db: Any, parent: str) -> tuple[str, str] | None:
     return None
 
 
-def _call_evidence(db: Any, root: Path, source: str, target: str) -> list[dict[str, Any]]:
+def _call_evidence(
+    db: sqlite3.Connection, root: Path, source: str, target: str
+) -> list[dict[str, Any]]:
     evidence: list[dict[str, Any]] = []
     for relation in db.execute(
         "SELECT body FROM relation WHERE source=? AND target=? AND kind='call'", (source, target)
@@ -166,7 +169,9 @@ def _pipe_site(root: Path, site: dict[str, Any], transition: str) -> bool:
     return False
 
 
-def _process_evidence(db: Any, root: Path, function: str, transition: str) -> list[dict[str, Any]]:
+def _process_evidence(
+    db: sqlite3.Connection, root: Path, function: str, transition: str
+) -> list[dict[str, Any]]:
     evidence: list[dict[str, Any]] = []
     for relation in db.execute(
         "SELECT body FROM relation WHERE source=? AND kind='call'", (function,)
@@ -183,7 +188,7 @@ def _process_evidence(db: Any, root: Path, function: str, transition: str) -> li
 
 
 def _step_evidence(
-    db: Any,
+    db: sqlite3.Connection,
     root: Path,
     step: dict[str, Any],
     node: Any,
@@ -224,7 +229,9 @@ def _step_evidence(
     return status, reason, evidence
 
 
-def _check(db: Any, root: Path, snapshot: Path, spec: dict[str, Any]) -> dict[str, Any]:
+def _check(
+    db: sqlite3.Connection, root: Path, snapshot: Path, spec: dict[str, Any]
+) -> dict[str, Any]:
     identity, coverage = _identity(db, root)
     checked: list[dict[str, Any]] = []
     previous = None

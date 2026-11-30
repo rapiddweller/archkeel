@@ -4,6 +4,7 @@
 """Expose source-backed external calls without claiming runtime binding."""
 
 import json
+import sqlite3
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -12,7 +13,7 @@ from .explorer_story_sql import _sqlite_direction
 
 
 def _imports(
-    db: Any,
+    db: sqlite3.Connection,
     module: str,
     systems: dict[str, tuple[str, str]],
     location: Callable[[object], dict[str, Any] | None],
@@ -52,7 +53,7 @@ _ENTRIES = {
 
 
 def _external(
-    db: Any,
+    db: sqlite3.Connection,
     root: Path,
     module: str | None,
     function: str | None,
