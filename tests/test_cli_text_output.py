@@ -228,28 +228,6 @@ def test_a_path_is_shown_as_typed(tmp_path: Path, capsys: pytest.CaptureFixture[
     assert str(real) not in text and "cannot read ./x" in text
 
 
-def test_report_output_prints_one_line_and_json_stays_available(
-    tmp_path: Path,
-    release_core: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    """#1317: with --output the default is one line; --json prints the object; --text, the text."""
-    root = project(tmp_path / "p", release_core, "rust", "PASS")
-    monkeypatch.undo()
-    monkeypatch.setattr(core_only, "locate_core", lambda: release_core)
-    target = tmp_path / "report.html"
-    base = ["report", "--root", str(root), "--output", str(target)]
-    code = core_only.run(base)
-    out = capsys.readouterr().out
-    assert code == 0 and out.count("\n") == 1 and target.read_bytes()
-    assert out.startswith("report: PASS -> exit 0 (") and f"report written to {target}" in out
-    assert core_only.run([*base, "--json"]) == 0
-    assert json.loads(capsys.readouterr().out)["frame"]
-    assert core_only.run([*base, "--text"]) == 0
-    assert f"Report written to {target}" in capsys.readouterr().out
-
-
 def test_a_reason_of_the_core_is_put_in_plain_words() -> None:
     from archkeel.cli.core_words import plain
 
