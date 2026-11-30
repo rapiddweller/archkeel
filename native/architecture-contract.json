@@ -135,6 +135,7 @@
         "native.archkeel_facts.request:RustRequest",
         "native.archkeel_facts.request:TypeScriptRequest",
         "native.archkeel_facts.sections:SignalFact",
+        "native.archkeel_facts.standard:ProtocolInventory",
         "native.archkeel_facts.standard:ProtocolMembers",
         "native.archkeel_facts.standard:StandardFacts",
         "native.archkeel_facts.standard:Wrapped",
