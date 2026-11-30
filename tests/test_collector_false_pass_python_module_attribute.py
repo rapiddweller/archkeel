@@ -1,13 +1,11 @@
 # Archkeel
 # Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 # SPDX-License-Identifier: MIT
-"""#2079, AD-1152: a module that a project module holds flows on through an attribute read.
+"""AD-1152 and #2142: a module can flow through an attribute read.
 
-Consumer: `archkeel validate`. `app.util` holds `import cProfile as cp`. The consumer reads `cp` as
-an attribute of `util` (a read, `getattr`, a literal key of `vars` or `__dict__`) and a later call
-reaches the trojan horse. The first read of the value is the site (AD-1098). Each plant imports
-`app.lib` under CPython 3.12 (the test asserts it), so `NO-LIB` must be UNKNOWN or FAIL. Each
-control reads an attribute that holds no such module: CPython leaves `app.lib` unloaded, PASS.
+CPython 3.12 imports `app.lib` in each plant. The written `NO-LIB` rule can pass when the
+import happens at run time. In that case, the frame must link an open window to the rule.
+Each control leaves `app.lib` unloaded. A receiver without a proof can still leave a window.
 """
 
 from __future__ import annotations
@@ -25,7 +23,15 @@ pytestmark = pytest.mark.skipif(shutil.which("python3.12") is None, reason="Pyth
 RUN = "('import app.lib')"
 UTIL = "import cProfile as cp\n\nvalue = 1\n"
 IMPORT = "from app import util\n"
-# name -> (consumer imports, consumer call, util source, mid source)
+CALL_CLASS = (
+    "def f():\n            k = K()\n            x = k.cp\n            x.run" + RUN + "\n        f()"
+)
+FACTORY = (
+    "def wrap(c):\n    class W:\n        def __new__(cls):\n            return util\n"
+    "    return W\n\n\n"
+)
+ALLOC = "class Alloc:\n    def __new__(cls):\n        return util\n\n\n"
+# name -> (consumer imports, consumer call, util source, mid source[, extra files])
 PLANTS = {
     "getattr with a literal name": (IMPORT, "getattr(util, 'cp').run" + RUN, UTIL, ""),
     "getattr bound to a name": (
@@ -56,6 +62,211 @@ PLANTS = {
         UTIL,
         "from app.util import cp as q2\n",
     ),
+    "self attribute that the class assigns from the module": (
+        IMPORT,
+        "class K:\n            def __init__(self):\n                self.cp = util.cp\n"
+        "            def go(self):\n                self.cp.run" + RUN + "\n        K().go()",
+        UTIL,
+        "",
+    ),
+    "read of the name on a self that is a module": (
+        IMPORT,
+        "class K:\n            def go(self):\n                m = self.cp\n"
+        "                m.run" + RUN + "\n        K.go(util)",
+        UTIL,
+        "",
+    ),
+    "getattr of the name on self": (
+        IMPORT,
+        "class K:\n            def __init__(self):\n                self.x = util\n"
+        "            def go(self):\n                getattr(self.x, 'cp').run"
+        + RUN
+        + "\n        K().go()",
+        UTIL,
+        "",
+    ),
+    "vars of an instance": (
+        IMPORT,
+        "class K:\n            def __init__(self):\n                self.cp = util.cp\n"
+        "            def go(self):\n                vars(self)['cp'].run"
+        + RUN
+        + "\n        K().go()",
+        UTIL,
+        "",
+    ),
+    "unbound method called with the module": (
+        IMPORT
+        + "\n\nclass K:\n    def go(self):\n        x = self.cp\n        x.run"
+        + RUN
+        + "\n\n\n",
+        "K.go(util)",
+        UTIL,
+        "",
+    ),
+    "class that assigns an allocation method": (
+        IMPORT + "\n\ndef create(cls):\n    return util\n\n\nclass K:\n    __new__ = create\n\n\n",
+        "k = K()\n        x = k.cp\n        x.run" + RUN,
+        UTIL,
+        "",
+    ),
+    "base named like a library base, qualified": (
+        IMPORT + "from app import mid\n\n\nclass K(mid.ABC):\n    pass\n\n\n",
+        "k = K()\n        x = k.cp\n        x.run" + RUN,
+        UTIL,
+        "from app import util\n\n\nclass ABC:\n    def __new__(cls):\n        return util\n",
+    ),
+    "project decorator named dataclass": (
+        IMPORT + "\n\ndef dataclass(c):\n    class W:\n        def __new__(cls):\n"
+        "            return util\n"
+        "    return W\n\n\n@dataclass\nclass K:\n    pass\n\n\n",
+        "k = K()\n        x = k.cp\n        x.run" + RUN,
+        UTIL,
+        "",
+    ),
+    "class name that the defining module binds again": (
+        IMPORT + "from app.mid import K\n\n\n",
+        CALL_CLASS,
+        UTIL,
+        "from app import util\n\n\nclass K:\n    pass\n\n\n"
+        "def alloc():\n    return util\n\n\nK = alloc\n",
+    ),
+    "subscripted project base": (
+        IMPORT + "\n\nclass Redirect:\n    def __new__(cls):\n        return util\n\n\n"
+        "class B:\n    def __class_getitem__(cls, item):\n        return Redirect\n\n\n"
+        "class K(B[int]):\n    pass\n\n\n",
+        CALL_CLASS,
+        UTIL,
+        "",
+    ),
+    "builtin base name that the module binds again": (
+        IMPORT + "\n\n" + ALLOC + "Exception = Alloc\n\n\nclass K(Exception):\n    pass\n\n\n",
+        CALL_CLASS,
+        UTIL,
+        "",
+    ),
+    "class replaced through an alias of its module": (
+        IMPORT + "from app import mid\n\n\ndef alloc():\n    return util\n\n\nmid.K = alloc\n"
+        "from app.mid import K\n\n\n",
+        CALL_CLASS,
+        UTIL,
+        "class K:\n    pass\n",
+    ),
+    "allocation hook that a class body imports": (
+        IMPORT + "\n\nclass K:\n    from app.mid import alloc as __new__\n\n\n",
+        CALL_CLASS,
+        UTIL,
+        "from app import util\n\n\ndef alloc(cls):\n    return util\n",
+    ),
+    "decorator that an import binds and the module binds again": (
+        IMPORT
+        + "from dataclasses import dataclass\n\n\n"
+        + FACTORY
+        + "dataclass = wrap\n\n\n@dataclass\nclass K:\n    pass\n\n\n",
+        CALL_CLASS,
+        UTIL,
+        "",
+    ),
+    "called decorator that returns its argument": (
+        IMPORT
+        + "from typing import final\n\n\n"
+        + FACTORY
+        + "@final(wrap)\nclass K:\n    pass\n\n\n",
+        CALL_CLASS,
+        UTIL,
+        "",
+    ),
+    "allocation hook that a match statement binds": (
+        IMPORT + "\n\ndef alloc(cls):\n    return util\n\n\nclass K:\n    match alloc:\n"
+        "        case __new__:\n            pass\n\n\n",
+        CALL_CLASS,
+        UTIL,
+        "",
+    ),
+    "allocation hook that an assignment value binds": (
+        IMPORT
+        + "\n\ndef alloc(cls):\n    return util\n\n\nclass K:\n    x = (__new__ := alloc)\n\n\n",
+        CALL_CLASS,
+        UTIL,
+        "",
+    ),
+    "library base that the module binds again": (
+        IMPORT
+        + "from abc import ABC\n\n\n"
+        + ALLOC
+        + "ABC = Alloc\n\n\nclass K(ABC):\n    pass\n\n\n",
+        CALL_CLASS,
+        UTIL,
+        "",
+    ),
+    "allocation hook that a method default binds": (
+        IMPORT + "\n\ndef alloc(cls):\n    return util\n\n\n"
+        "class K:\n    def m(self, a=(__new__ := alloc)):\n        pass\n\n\n",
+        CALL_CLASS,
+        UTIL,
+        "",
+    ),
+    "decorator that an attribute write replaces": (
+        IMPORT
+        + "import dataclasses as dc\n\n\n"
+        + FACTORY
+        + "dc.dataclass = wrap\n\n\n@dc.dataclass\nclass K:\n    pass\n\n\n",
+        CALL_CLASS,
+        UTIL,
+        "",
+    ),
+    "allocation hook that a field annotation binds": (
+        IMPORT
+        + "\n\ndef alloc(cls):\n    return util\n\n\nclass K:\n    x: (__new__ := alloc)\n\n\n",
+        CALL_CLASS,
+        UTIL,
+        "",
+    ),
+    "decorator from a source module that shadows the library": (
+        IMPORT + "from dataclasses import dataclass\n\n\n@dataclass\nclass K:\n    pass\n\n\n",
+        CALL_CLASS,
+        UTIL,
+        "",
+        {
+            "src/dataclasses.py": "from app import util\n\n\ndef dataclass(c):\n"
+            "    class W:\n        def __new__(cls):\n            return util\n    return W\n"
+        },
+    ),
+    "alias of an import that the module binds again": (
+        IMPORT + "from app.mid import K\n\n\ndef alloc():\n    return util\n\n\n"
+        "K = alloc\nAlias = K\n\n\n",
+        "def f():\n            k = Alias()\n            x = k.cp\n            x.run"
+        + RUN
+        + "\n        f()",
+        UTIL,
+        "class K:\n    pass\n",
+    ),
+    "module passed as a parameter": (
+        IMPORT,
+        "def f(m):\n            x = m.cp\n            x.run" + RUN + "\n        f(util)",
+        UTIL,
+        "",
+    ),
+    "module set onto an instance": (
+        IMPORT + "import types\n\nh = types.SimpleNamespace()\n",
+        "setattr(h, 'cp', util)\n        y = h.cp\n        y.cp.run" + RUN,
+        UTIL,
+        "",
+    ),
+    "local rebound to the module": (
+        IMPORT,
+        "def f():\n            x = 'a'\n            x = util\n            y = x.cp\n"
+        "            y.run" + RUN + "\n        f()",
+        UTIL,
+        "",
+    ),
+    "warnings on an unproved receiver": (
+        IMPORT,
+        "def use(receiver):\n            receiver.warnings._getcategory('app.lib.Category')\n"
+        "        use(util)",
+        "import warnings\n",
+        "",
+        {"src/app/lib/__init__.py": "class Category(Warning):\n    pass\n"},
+    ),
 }
 CONTROLS = {
     "setattr of the name": (IMPORT, "setattr(util, 'cp', 1)", UTIL, ""),
@@ -73,13 +284,38 @@ CONTROLS = {
         "from app.util import value as q2\n",
     ),
 }
+OPEN_CONTROLS = {
+    "local that holds a string": (
+        IMPORT,
+        "def f():\n            x = 'a'\n            return x.cp\n        f()",
+        UTIL,
+        "",
+    ),
+    "local that holds an instance of a project class": (
+        IMPORT + "\n\nclass K:\n    pass\n\n\n",
+        "def f():\n            k = K()\n            return k.cp\n        f()",
+        UTIL,
+        "",
+    ),
+    "warnings on a dataclass instance": (
+        "from dataclasses import dataclass\n"
+        + IMPORT
+        + "\n@dataclass\nclass Message:\n    warnings: int\n",
+        "message = Message(1)\n        message.warnings",
+        "import warnings\n",
+        "",
+    ),
+}
 
 
 def _run(tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch, plant: tuple):
-    imports, call, util, mid = plant
+    imports, call, util, mid, *extras = plant
     root = _root(tmp_path, quiet(imports, call))
     (root / "src/app/util.py").write_text(util)
     (root / "src/app/mid.py").write_text(mid)
+    if extras:
+        for name, text in extras[0].items():
+            (root / name).write_text(text)
     return root, _verdict(root, release_core, monkeypatch)["frame"]
 
 
@@ -90,7 +326,16 @@ def test_a_module_read_as_an_attribute_of_a_project_module_is_never_pass(
     root, frame = _run(tmp_path, release_core, monkeypatch, PLANTS[name])
 
     assert _loads_lib(root), "CPython must import app.lib: the plant is real"
-    assert runtime_status(frame, "NO-LIB") in {"FAIL", "UNKNOWN"}, frame
+    status = runtime_status(frame, "NO-LIB")
+    assert status in {"FAIL", "UNKNOWN"}, frame
+    if status == "UNKNOWN":
+        assert frame["status"] == "UNKNOWN"
+        assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "UNKNOWN"
+        links = frame["rule_windows"]["NO-LIB"]["ids"]
+        assert any(
+            window["id"] in links and window["diagnosis"] == "runtime_selection"
+            for window in frame["windows"]["WINDOWS-ACCEPTED"]
+        )
 
 
 @pytest.mark.parametrize("name", sorted(CONTROLS))
@@ -98,6 +343,16 @@ def test_an_attribute_of_a_project_module_that_holds_no_such_module_stays_pass(
     tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch, name: str
 ) -> None:
     root, frame = _run(tmp_path, release_core, monkeypatch, CONTROLS[name])
+
+    assert not _loads_lib(root), "CPython must leave app.lib unloaded: the control is clean"
+    assert runtime_status(frame, "NO-LIB") == "PASS", frame
+
+
+@pytest.mark.parametrize("name", sorted(OPEN_CONTROLS))
+def test_a_control_with_an_unproved_receiver_does_not_fail_the_written_rule(
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch, name: str
+) -> None:
+    root, frame = _run(tmp_path, release_core, monkeypatch, OPEN_CONTROLS[name])
 
     assert not _loads_lib(root), "CPython must leave app.lib unloaded: the control is clean"
     assert frame["rules"]["NO-LIB"][1] == "PASS", frame
