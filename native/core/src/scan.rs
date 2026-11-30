@@ -82,7 +82,7 @@ struct PartOfRequest {
 /// The frame of one scan request. An error is a request that the core cannot read.
 pub(crate) fn answer(
     input: &[u8],
-    now: &dyn Fn() -> Duration,
+    now: &impl Fn() -> Duration,
 ) -> Result<Answered, crate::refusal::Error> {
     let request: ScanRequest = crate::decode::decode(input, PROTOCOL)?;
     let clock = request.timings.then_some(now);
@@ -100,7 +100,7 @@ pub(crate) fn answer(
 
 fn of_request(
     request: &ScanRequest,
-    clock: Option<&dyn Fn() -> Duration>,
+    clock: Option<&impl Fn() -> Duration>,
 ) -> Result<Answered, crate::refusal::Error> {
     let identity = Identity {
         root: &request.root,
@@ -128,7 +128,7 @@ fn system_run(
     request: &ScanRequest,
     identity: &Identity<'_>,
     system: &archkeel_collect::System,
-    clock: Option<&dyn Fn() -> Duration>,
+    clock: Option<&impl Fn() -> Duration>,
 ) -> Result<Answered, crate::refusal::Error> {
     if request.baseline.is_some() || request.write_baseline {
         let reason = "collect: unsupported: a system run has no baseline";
@@ -208,7 +208,7 @@ fn one(
     request: &ScanRequest,
     identity: &Identity<'_>,
     system_part: Option<&str>,
-    clock: Option<&dyn Fn() -> Duration>,
+    clock: Option<&impl Fn() -> Duration>,
 ) -> Result<Answered, crate::refusal::Error> {
     let part_of = match (&request.part_of, request.html) {
         (Some(asked), true) => match part_of(asked, identity) {
@@ -271,7 +271,7 @@ fn decide(
     accept: Option<baseline_frame::Input>,
     part_of: Option<dual_run::PartOf>,
     system_part: Option<&str>,
-    clock: Option<&dyn Fn() -> Duration>,
+    clock: Option<&impl Fn() -> Duration>,
 ) -> Result<Answered, String> {
     let reading = clock.map(|now| now());
     let (insides, tree) = scan_contracts::tree(&scanned, MAX_BYTES)?;
