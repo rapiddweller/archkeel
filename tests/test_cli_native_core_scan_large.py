@@ -150,14 +150,35 @@ def honest_source(language: str, shape: str, size: int) -> str:
     return text + " " * (size - len(text))
 
 
-def drop_premise(frame: dict) -> None:
-    """AD-540: the linked TypeScript and Rust collectors state one assumption as text (Rust: the
-    code compiles, #1779); the wire reply of the harness carries none. Check that it is a
-    non-empty string before it is left out."""
-    language = frame["self_test"]["collect"]["request"]["resolver"]["language"]
-    assert language in {"typescript", "rust"}, language
-    assert isinstance(frame["premise"], str) and frame["premise"], frame.get("premise")
-    frame.pop("premise", None)
+def assert_unguarded_frame(built: Path, core: Path, frame: dict) -> None:
+    """Check the linked scan fields and compare the rest with the byte-reply frame."""
+    plain = unguarded_frame(built, core, frame)
+    # AD-540: linked collectors state a premise, but the wire reply carries none.
+    premise = frame.pop("premise")
+    assert isinstance(premise, str) and premise, premise
+    assert frame["self_test"].pop("collect")["request"]["resolver"]["language"] in {
+        "typescript",
+        "rust",
+    }
+    # AD-466: the byte-reply harness cannot pass without provenance.
+    frame.pop("status")
+    # AD-1770 and AD-1800 add rules for linked scans only.
+    for rule, kind in (
+        ("FIXED-RUNTIME-LOAD", "fixed_runtime_load"),
+        ("WINDOWS-ACCEPTED", "windows_accepted"),
+    ):
+        assert frame["rules"].pop(rule) == [kind, "PASS"]
+        assert frame["explain"]["rules"].pop(rule) == {
+            "kind": kind,
+            "direction": "none",
+            "source": [],
+            "target": [],
+        }
+    assert frame["rule_rationales"].pop("FIXED-RUNTIME-LOAD") == (
+        "A plain import makes the dependency explicit."
+    )
+    assert frame.pop("windows") == {"WINDOWS-ACCEPTED": []}
+    assert frame == plain
 
 
 def unguarded_frame(built: Path, core: Path, frame: dict) -> dict:
@@ -226,12 +247,7 @@ def test_large_honest_source_has_the_unguarded_frame(
     frame = json.loads(stdout)
     assert code == 0, frame["unsupported"]
     assert frame["rules"]["LARGE-COMPLETE"][1] == "PASS"
-    assert "request" in frame["self_test"]["collect"], frame
-    plain = unguarded_frame(built, harness_core, frame)
-    drop_premise(frame)
-    frame["self_test"].pop("collect")
-    frame.pop("status")
-    assert frame == plain
+    assert_unguarded_frame(built, harness_core, frame)
 
 
 def test_repeated_package_reads_do_not_refuse_a_small_distinct_project(
@@ -263,12 +279,7 @@ def test_repeated_package_reads_do_not_refuse_a_small_distinct_project(
     stdout, code = native_scan.exchange(str(release_core), "scan", json.dumps(request).encode())
     frame = json.loads(stdout)
     assert code == 0, frame["unsupported"]
-    assert "request" in frame["self_test"]["collect"], frame
-    plain = unguarded_frame(built, harness_core, frame)
-    drop_premise(frame)
-    frame["self_test"].pop("collect")
-    frame.pop("status")
-    assert frame == plain
+    assert_unguarded_frame(built, harness_core, frame)
 
 
 def test_ad420_states_linear_units_distinct_input_and_the_way_back() -> None:
@@ -340,11 +351,7 @@ def test_flat_chains_keep_the_unguarded_frame(
     stdout, code = native_scan.exchange(str(release_core), "scan", json.dumps(request).encode())
     frame = json.loads(stdout)
     assert code == 0, frame["unsupported"]
-    plain = unguarded_frame(built, harness_core, frame)
-    drop_premise(frame)
-    frame["self_test"].pop("collect")
-    frame.pop("status")
-    assert frame == plain
+    assert_unguarded_frame(built, harness_core, frame)
 
 
 @pytest.mark.parametrize("language", ["typescript", "rust"])
