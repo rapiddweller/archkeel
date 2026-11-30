@@ -477,10 +477,24 @@ pub struct ConstructedCall {
     pub call: FactId,
     /// The constructor call site in the same callable.
     pub constructor: FactId,
-    /// The direct instance method of the constructed class.
-    pub method: FactId,
+    /// The member that the call names or resolves.
+    pub member: ConstructedMember,
     /// The single local result binding, when the call does not use the instance directly.
     pub binding: Option<FactId>,
     /// The direct import that binds the class in a different module.
     pub import: Option<FactId>,
+}
+
+/// The strength of a linked call witness.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ConstructedMember {
+    /// An instance method and its proved runtime binding.
+    Exact(FactId),
+    /// The class declaration and member spelling, for an ownership violation only.
+    Written {
+        /// The sole declaration of the class named by the constructor.
+        class: FactId,
+        /// The member name in the call expression.
+        name: String,
+    },
 }

@@ -330,6 +330,7 @@ pub(crate) fn live_calls<'m>(
 pub(crate) fn named_calls<'m>(
     model: &'m Model,
     rule: &CallOwner,
+    include_written: bool,
 ) -> Result<Vec<&'m ExactCall>, Reason> {
     let inventory = live_calls(model, rule)?;
     let scope = CallOwner::source(rule).as_text();
@@ -340,6 +341,12 @@ pub(crate) fn named_calls<'m>(
     Ok(inventory
         .calls
         .iter()
+        .chain(
+            include_written
+                .then_some(&inventory.written_calls)
+                .into_iter()
+                .flatten(),
+        )
         .filter(|(_, module, caller, callee, _)| {
             model.selects(module)
                 && (in_scope(module, scope)
@@ -353,7 +360,8 @@ pub(crate) fn named_calls<'m>(
 
 /// The `call_owner` entries that name no call (AD-1070). A module with an unproven call keeps them.
 pub(crate) fn unused_call_allowances(model: &Model, rule: &CallOwner) -> Vec<UnusedAllowance> {
-    let (Ok(inventory), Ok(calls)) = (live_calls(model, rule), named_calls(model, rule)) else {
+    let (Ok(inventory), Ok(calls)) = (live_calls(model, rule), named_calls(model, rule, false))
+    else {
         return Vec::new();
     };
     let modules = Graph::modules(Model::graph(model));
@@ -367,16 +375,6 @@ pub(crate) fn unused_call_allowances(model: &Model, rule: &CallOwner) -> Vec<Unu
     };
     let names: Vec<&str> = calls.iter().flat_map(|c| [&*c.1, &*c.2]).collect();
     unused_by_module(rule.allowed_sources(), rule.exact_sources(), &names, hidden)
-}
-
-pub(crate) fn call_allowed(rule: &CallOwner, module: &str, caller: &str) -> bool {
-    rule.allowed_sources()
-        .iter()
-        .any(|source| in_scope(caller, source.as_text()))
-        || rule
-            .exact_sources()
-            .iter()
-            .any(|source| source.as_text() == module || source.as_text() == caller)
 }
 
 fn argument_calls<'m>(

@@ -318,16 +318,9 @@ fn project(reply: &archkeel_store::Ingested, entry_points: Option<EntryPoints>) 
         }
         None => &[],
     };
-    // The store validates every witness and returns the calls in producer order.
     let constructed: HashMap<_, _> = owners
         .iter()
-        .zip(
-            facts
-                .constructed_calls
-                .iter()
-                .flat_map(|block| &block.calls),
-        )
-        .map(|(owner, witness)| (&owner.site, (owner, &witness.method)))
+        .filter_map(|owner| Some((&owner.site, (owner, owner.declaration.as_ref()?))))
         .collect();
     let methods = method_declarations(&facts.sections);
     for section in &facts.sections {

@@ -2,24 +2,26 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! The direct instance method of a fresh Python object (AD-1027).
+//! Calls on fresh Python objects: written member names and exact methods (AD-1027, AD-1780).
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
-use archkeel_facts::envelope::ConstructedCall;
+use archkeel_facts::envelope::{ConstructedCall, ConstructedMember};
 use archkeel_facts::ids::{FactId, ModuleName};
 use archkeel_facts::nullable::Nullable;
 use archkeel_facts::vocab::{MethodKind, Status};
 use archkeel_facts::{CallFact, ImportFact, Record, SymbolFact};
 use ruff_python_ast::name::Name;
-use ruff_python_ast::{Arguments, Expr, ExprCall, Identifier, Stmt, StmtFunctionDef};
+use ruff_python_ast::{Arguments, Expr, ExprCall, Identifier, Stmt, StmtClassDef, StmtFunctionDef};
 
 use super::found::Found;
 use crate::module::Module;
+use crate::survey::binders::Binders;
 use crate::survey::class_writes::{may_write, ClassWrites};
+use crate::survey::initialization::{self, Scope};
 
 pub(crate) struct DirectMethods {
-    methods: HashMap<String, HashMap<String, FactId>>,
+    methods: HashMap<String, HashMap<String, ConstructedMember>>,
     imports: HashMap<String, HashMap<String, (String, FactId)>>,
 }
 
@@ -33,12 +35,11 @@ impl DirectMethods {
 
     pub(crate) fn for_survey(
         found: &[Found<'_>],
-        modules: &[Module],
+        (modules, binders): (&[Module], &[Binders]),
         writes: &ClassWrites,
         imports: &[Record<ImportFact>],
+        (closed_initialization, full_initialization): (bool, bool),
     ) -> Self {
-        let mut methods = HashMap::new();
-        let mut direct = HashMap::new();
         let hooks = [
             "__bases__",
             "__class__",
@@ -48,25 +49,17 @@ impl DirectMethods {
             "__getattr__",
             "__setattr__",
             "__delattr__",
+            "__build_class__",
+            "__call__",
         ];
-        if hooks.into_iter().any(|name| may_write(writes, name)) {
+        if !full_initialization || hooks.into_iter().any(|name| may_write(writes, name)) {
             return Self::empty();
         }
+        let mut index = Self::empty();
         for declarations in found {
-            let module = &modules[declarations.index];
-            let plain: HashSet<_> = module.tree.body.iter().filter_map(plain_class).collect();
-            let eligible = declarations.records.iter().filter_map(|record| {
-                target(
-                    record,
-                    &declarations.constructible,
-                    (&module.name, &plain),
-                    writes,
-                )
-            });
-            for (class, member, id) in eligible {
-                HashMap::entry(&mut methods, class.to_owned())
-                    .or_insert_with(HashMap::new)
-                    .insert(member.to_owned(), id.clone());
+            index.add_written(declarations, &modules[declarations.index], writes);
+            if closed_initialization {
+                index.add_exact(declarations, writes);
             }
         }
         let bound_imports = imports.iter().filter_map(|record| {
@@ -78,15 +71,88 @@ impl DirectMethods {
         });
         for ([source, provider, symbol, bound], id) in bound_imports {
             let class = format!("{provider}.{symbol}");
-            if HashMap::contains_key(&methods, &class) {
-                HashMap::entry(&mut direct, source.to_owned())
+            if index.methods.contains_key(&class) {
+                HashMap::entry(&mut index.imports, source.to_owned())
                     .or_insert_with(HashMap::new)
                     .insert(bound.to_owned(), (class, id.clone()));
             }
         }
-        Self {
-            methods,
-            imports: direct,
+        if closed_initialization
+            || modules.iter().zip(binders).all(|(module, binders)| {
+                let scope = Scope::CallOwner(&module.name, &index);
+                initialization::closed(module, binders, writes, &scope)
+            })
+        {
+            index
+        } else {
+            Self::empty()
+        }
+    }
+
+    fn add_written(&mut self, declarations: &Found<'_>, module: &Module, writes: &ClassWrites) {
+        let plain: HashMap<_, _> = module
+            .tree
+            .body
+            .iter()
+            .filter_map(plain_class)
+            .map(|class| (class.name.as_str(), class))
+            .collect();
+        for record in &declarations.records {
+            let SymbolFact::Class(owner) = &record.data else {
+                continue;
+            };
+            let Some(class) = plain.get(owner.name.as_str()) else {
+                continue;
+            };
+            if owner.lexical_parent_id.is_some()
+                || !owner.class_header_static
+                || !owner.source_binding_unique
+                || may_write(writes, &owner.name)
+            {
+                continue;
+            }
+            let written: HashMap<_, _> = class
+                .body
+                .iter()
+                .filter_map(method_name)
+                .filter(|name| !writes.can_write_indirectly(name))
+                .map(|name| {
+                    (
+                        name.to_owned(),
+                        ConstructedMember::Written {
+                            class: record.id.clone(),
+                            name: name.to_owned(),
+                        },
+                    )
+                })
+                .collect();
+            if !written.is_empty() {
+                self.methods.insert(owner.qualified_name.clone(), written);
+            }
+        }
+    }
+
+    fn add_exact(&mut self, declarations: &Found<'_>, writes: &ClassWrites) {
+        for record in &declarations.records {
+            let SymbolFact::Method(method) = &record.data else {
+                continue;
+            };
+            let Some(class) = &method.parent else {
+                continue;
+            };
+            if method.method_kind != Some(MethodKind::Instance)
+                || may_write(writes, &method.name)
+                || !declarations.constructible.contains(class)
+            {
+                continue;
+            }
+            if let Some(member) = self
+                .methods
+                .get_mut(class)
+                .and_then(|members| members.get_mut(&method.name))
+            {
+                *member = ConstructedMember::Exact(record.id.clone());
+            }
         }
     }
 
@@ -94,10 +160,22 @@ impl DirectMethods {
         let mut ids: Vec<_> = self
             .methods
             .values()
-            .flat_map(|methods| methods.values().cloned())
+            .flat_map(HashMap::values)
+            .filter_map(|member| match member {
+                ConstructedMember::Exact(id) => Some(id.clone()),
+                ConstructedMember::Written { .. } => None,
+            })
             .collect();
         ids.sort_unstable();
         ids
+    }
+
+    pub(in crate::survey) fn patches(&self, module: &str, name: &str, member: &str) -> bool {
+        self.imports
+            .get(module)
+            .and_then(|imports| imports.get(name))
+            .and_then(|(class, _)| self.methods.get(class))
+            .is_some_and(|methods| methods.contains_key(member))
     }
 
     pub(super) fn witness(
@@ -122,7 +200,8 @@ impl DirectMethods {
         let [class] = Vec::as_slice(&allocation.targets) else {
             return None;
         };
-        if allocation.status != Status::Resolved {
+        let member = self.methods.get(class)?.get(name)?.clone();
+        if matches!(&member, ConstructedMember::Exact(_)) && allocation.status != Status::Resolved {
             return None;
         }
         let binding = match local {
@@ -136,7 +215,6 @@ impl DirectMethods {
             ),
             None => None,
         };
-        let method_id = self.methods.get(class)?.get(name)?.clone();
         let (provider, _) = class.rsplit_once('.')?;
         let source = ModuleName::as_str(&data.source_module);
         let import = if source == provider {
@@ -153,33 +231,14 @@ impl DirectMethods {
         Some(ConstructedCall {
             call: call.id.clone(),
             constructor: constructor_id,
-            method: method_id,
+            member,
             binding,
             import,
         })
     }
 }
 
-fn target<'a>(
-    record: &'a Record<SymbolFact>,
-    constructible: &HashSet<String>,
-    (module, plain): (&str, &HashSet<&str>),
-    writes: &ClassWrites,
-) -> Option<(&'a str, &'a str, &'a FactId)> {
-    let SymbolFact::Method(data) = &record.data else {
-        return None;
-    };
-    let class = data.parent.as_deref()?;
-    let name = class.strip_prefix(module)?.strip_prefix('.')?;
-    (data.method_kind == Some(MethodKind::Instance)
-        && !may_write(writes, &data.name)
-        && HashSet::contains(constructible, class)
-        && HashSet::contains(plain, name)
-        && !may_write(writes, name))
-    .then_some((class, &data.name, &record.id))
-}
-
-fn plain_class(stmt: &Stmt) -> Option<&str> {
+fn plain_class(stmt: &Stmt) -> Option<&StmtClassDef> {
     let Stmt::ClassDef(class) = stmt else {
         return None;
     };
@@ -206,7 +265,14 @@ fn plain_class(stmt: &Stmt) -> Option<&str> {
             Stmt::Expr(stmt) => matches!(&*stmt.value, Expr::StringLiteral(_)),
             _ => false,
         }))
-    .then_some(Identifier::as_str(&class.name))
+    .then_some(class)
+}
+
+fn method_name(stmt: &Stmt) -> Option<&str> {
+    match stmt {
+        Stmt::FunctionDef(method) => Some(method.name.as_str()),
+        _ => None,
+    }
 }
 
 /// There is no user code between the two operations that can replace the receiver.

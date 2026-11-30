@@ -352,13 +352,13 @@ impl Graph {
     }
 }
 
-/// The names of the builtin import targets (`BuiltinTarget.name`).
-/// The call site, module, lexical scope, target and evidence.
+/// A proved call site, module, lexical scope, target name and evidence.
 pub type ExactCall = (FactId, String, String, String, Vec<EvidenceId>);
 
 #[derive(Debug)]
 pub(crate) struct CallInventory {
     pub(crate) calls: Vec<ExactCall>,
+    pub(crate) written_calls: Vec<ExactCall>,
     pub(crate) targets: HashSet<String>,
     pub(crate) complete: HashSet<String>,
     pub(crate) bodies: HashMap<String, u64>,
@@ -397,13 +397,19 @@ fn direct_calls(
     }
     let mut targets = direct_targets(facts);
     let mut constructors = HashSet::new();
+    let mut written_calls = Vec::new();
     if let Some(owners) = constructed {
         targets.extend(owners.targets().iter().cloned());
         let witnessed: &[archkeel_store::OwnedCall] = owners.calls();
         for call in witnessed {
-            *counts.entry(&call.module).or_default() += 2;
-            constructors.insert(call.site.clone());
-            calls.push((
+            let selected = if call.declaration.is_some() {
+                *counts.entry(&call.module).or_default() += 2;
+                constructors.insert(call.site.clone());
+                &mut calls
+            } else {
+                &mut written_calls
+            };
+            selected.push((
                 call.site.clone(),
                 call.module.clone(),
                 call.scope.clone(),
@@ -424,6 +430,7 @@ fn direct_calls(
         .collect();
     Some(CallInventory {
         calls,
+        written_calls,
         targets,
         constructors,
         complete: complete.collect(),

@@ -159,10 +159,9 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
         .map(String::as_str)
         .collect();
     let read = parsed.gaps.is_empty() && found.is_empty();
+    let full_initialization = hazards.is_empty() && read && scope.selected.len() == modules.len();
     let initialization_closed = |coverage| {
-        hazards.is_empty()
-            && read
-            && scope.selected.len() == modules.len()
+        full_initialization
             && modules
                 .iter()
                 .zip(&binders)
@@ -187,7 +186,12 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
         (modules, &binders),
         &imports,
         (&sole_binders, &ambiguous),
-        (&writes, lazy_314, closed_initialization),
+        (
+            &writes,
+            lazy_314,
+            closed_initialization,
+            full_initialization,
+        ),
         &mut evidence,
         |index, module| {
             !hazards.iter().any(|(site, _)| *site == index)
@@ -372,7 +376,12 @@ fn declarations(
     (modules, binders): (&[Module], &[Binders]),
     imports: &[Record<ImportFact>],
     sets: (&HashSet<String>, &HashSet<String>),
-    (writes, lazy_314, closed_namespace): (&class_writes::ClassWrites, bool, bool),
+    (writes, lazy_314, closed_namespace, full_initialization): (
+        &class_writes::ClassWrites,
+        bool,
+        bool,
+        bool,
+    ),
     evidence: &mut EvidenceMap,
     admitted: impl Fn(usize, &Module) -> bool,
 ) -> Symbols {
@@ -398,11 +407,13 @@ fn declarations(
         declared::shape_standard::positions(&found, (modules, binders), imports, sets);
     let read = (modules, binders);
     let wrapped = declared::wrapped::forms(&found, read, imports, sets, (forms, &mut positions));
-    let methods = if closed_namespace {
-        declared::DirectMethods::for_survey(&found, modules, writes, imports)
-    } else {
-        declared::DirectMethods::empty()
-    };
+    let methods = declared::DirectMethods::for_survey(
+        &found,
+        (modules, binders),
+        writes,
+        imports,
+        (closed_namespace, full_initialization),
+    );
     let mut sites = declared::Sites {
         calls: Vec::new(),
         references: Vec::new(),

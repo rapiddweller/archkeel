@@ -184,10 +184,10 @@
   "UNKNOWN",
   "inherited_surface"
  ],
- "init-has-no-return-position": [
-  "PASS",
-  "PASS",
-  ""
+  "init-has-no-return-position": [
+   "PASS",
+   "UNKNOWN",
+   "member_no_record"
  ],
  "literal-and-annotated": [
   "PASS",

@@ -63,6 +63,7 @@
         "native.archkeel_facts.envelope:ConstructSupport",
         "native.archkeel_facts.envelope:ConstructedCall",
         "native.archkeel_facts.envelope:ConstructedCalls",
+        "native.archkeel_facts.envelope:ConstructedMember",
         "native.archkeel_facts.envelope:Coverage",
         "native.archkeel_facts.envelope:DirectCall",
         "native.archkeel_facts.envelope:Dirty",

@@ -16,6 +16,11 @@ behavior as harmless without a checked premise.
   (AD-654 and AD-1700) and the window exemptions of AD-560. Non-literal targets stay open.
 - PY_ESCAPE: a receiver attribute write opens the class inventory. Keep written violations
   when their evidence still holds (AD-1760).
+- PY_ESCAPE / `call_owner`: check the written member name on a fresh receiver with a stable
+  class binding and default construction and lookup. This evidence can prove a violation with
+  an open inventory. It cannot prove the invoked implementation or a PASS.
+- PY_ESCAPE / `boundary_types`: an initializer that writes to its receiver leaves the class
+  inventory open. Its signature alone cannot establish a PASS.
 
 | Case | Decision | Evidence |
 |---|---|---|
@@ -37,6 +42,8 @@ behavior as harmless without a checked premise.
 | A lazy table's literal import target | Door | The source names the target. Both `NO-LIB` regressions keep their FAIL. |
 | A lazy export or a computed loader call | Window | The named targets do not prove which value the function publishes or how it uses the namespace. |
 | An attribute write on a method receiver | Window | A descriptor or class hook can change the class. The receiver name does not prove an instance-only effect. |
+| `Store().page()` with a stable class binding and default construction and lookup | Door | `call_owner` checks the written member name. A written class-slot replacement changes the implementation and leaves the inventory open. |
+| A constructor or lookup hook, inherited or explicit, or an unproved receiver class | Window | An initializer, hook, metaclass, decorator or rebound name can change what the member name refers to. |
 
 **Reason.** A runtime value can differ from its written import. A metadata read can invoke a
 custom distribution finder. A name or annotation does not establish the runtime value.
