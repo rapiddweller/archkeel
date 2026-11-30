@@ -77,13 +77,18 @@ pub struct Window {
     pub approval: Option<crate::window_approval::WindowDecision>,
     /// The typed site facts available for a candidate pattern.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub pattern_site: Option<crate::window_patterns::PatternSite>,
+    pattern_site: Option<crate::window_patterns::PatternSite>,
     /// Each reading rule and the reason the window cannot change it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub no_effect: Option<BTreeMap<String, &'static str>>,
 }
 
 impl Window {
+    /// The ID of the pattern that approved this window, if a pattern approved it.
+    pub fn approved_pattern_id(&self) -> Option<&str> {
+        self.approval.as_ref()?.pattern_id.as_deref()
+    }
+
     /// True when the window still needs a proof or approval.
     pub fn is_open(&self) -> bool {
         self.approval.is_none() && self.no_effect.is_none()
