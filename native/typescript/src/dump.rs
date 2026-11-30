@@ -195,7 +195,6 @@ pub(crate) fn syntax(found: &Syntax, data: &[u8]) -> Value {
         "script_globals": found.script.globals.iter().map(script_global).collect::<Vec<_>>(),
         "script_writes": script_writes(&found.script.writes),
         "script_aliases": found.script.aliases.iter().map(script_alias).collect::<Vec<_>>(),
-        "script_factories": found.script.factories.iter().map(script_factory).collect::<Vec<_>>(),
         "script_source_writes": script_writes(&found.script.source_writes),
         "script_write_paths": found.script.write_paths,
         "script_top_level_write_paths": found.script.top_level_write_paths,
@@ -264,21 +263,6 @@ fn script_alias(item: &crate::script_types::ScriptAlias) -> Value {
     found.insert("escapes".into(), json!(item.escapes));
     found.insert("complete".into(), json!(item.complete));
     Value::Object(found)
-}
-
-fn script_factory(item: &crate::script_types::ScriptFactory) -> Value {
-    json!({
-        "name": item.name,
-        "span": span(&item.span),
-        "members": item.members.iter().map(|member| json!({
-            "name": member.name,
-            "span": span(&member.span),
-            "target": member.target,
-            "target_span": member.target_span.as_ref().map(span),
-            "forwarded_span": member.forwarded_span.as_ref().map(span),
-            "callable": member.callable,
-        })).collect::<Vec<_>>(),
-    })
 }
 
 /// The node kinds of `_NodeKind` that the tree of the file holds, by their names in `kinds.rs`. The

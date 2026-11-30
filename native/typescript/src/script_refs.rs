@@ -10,7 +10,7 @@ use std::collections::HashMap;
 use tree_sitter::Node;
 
 use crate::kinds::K;
-use crate::script_scope::{is_function, is_root};
+use crate::script_scope::is_root;
 use crate::script_tree::Tree;
 
 /// The references of a file, found once: the identifiers by name, and where an identifier makes
@@ -22,18 +22,14 @@ pub(crate) struct References<'t> {
     bad: Vec<usize>,
     /// The paths that an assignment writes, without the root of the global object.
     pub(crate) routes: Vec<Vec<String>>,
-    /// The return statements of each function, by the id of the function.
-    pub(crate) returns: HashMap<usize, Vec<Node<'t>>>,
 }
 
 impl<'t> References<'t> {
     pub(crate) fn new(tree: &Tree<'_, 't>, targets: &[(Node<'t>, Node<'t>)]) -> Self {
         let mut found = Self::default();
         for (at, node) in tree.nodes.iter().copied().enumerate() {
-            match tree.k(node) {
-                K::Identifier | K::ShorthandPropertyIdentifier => found.name(tree, at, node),
-                K::ReturnStatement => found.returned(tree, node),
-                _ => {}
+            if matches!(tree.k(node), K::Identifier | K::ShorthandPropertyIdentifier) {
+                found.name(tree, at, node);
             }
         }
         found.routes = targets
@@ -51,16 +47,6 @@ impl<'t> References<'t> {
             .push((at, node));
         if !crate::tree::cx::Cx::valid_unicode_member_name(&tree.cx, node) || tree.in_error(node) {
             self.bad.push(at);
-        }
-    }
-
-    /// A return statement belongs to the function above it.
-    fn returned(&mut self, tree: &Tree<'_, 't>, node: Node<'t>) {
-        let owner = tree
-            .ancestors(node)
-            .find(|parent| is_function(tree.k(*parent)));
-        if let Some(owner) = owner {
-            self.returns.entry(owner.id()).or_default().push(node);
         }
     }
 

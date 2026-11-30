@@ -4518,14 +4518,12 @@
         "native.archkeel_typescript_collector.scan:Scan",
         "native.archkeel_typescript_collector.scan:scan",
         "native.archkeel_typescript_collector.script_types:Blocker",
-        "native.archkeel_typescript_collector.script_types:FactoryMember",
         "native.archkeel_typescript_collector.script_types:FreshReceiver",
         "native.archkeel_typescript_collector.script_types:Member",
         "native.archkeel_typescript_collector.script_types:Patch",
         "native.archkeel_typescript_collector.script_types:Script",
         "native.archkeel_typescript_collector.script_types:ScriptAlias",
         "native.archkeel_typescript_collector.script_types:ScriptDestructure",
-        "native.archkeel_typescript_collector.script_types:ScriptFactory",
         "native.archkeel_typescript_collector.script_types:ScriptGlobal",
         "native.archkeel_typescript_collector.script_types:ScriptNamespace",
         "native.archkeel_typescript_collector.script_types:Write",
@@ -4573,7 +4571,7 @@
         "native.archkeel_typescript_collector.umd"
       ],
       "responsibilities": [
-        "Read a classic script: the scope, the globals it declares or publishes, aliases, factories and the UMD wrapper."
+        "Read the scopes, global declarations, publications, aliases, destructuring and UMD wrappers of classic scripts."
       ],
       "forbidden_responsibilities": [
         "Resolving an import and building facts."
@@ -4996,7 +4994,6 @@
         "native.archkeel_typescript_collector.script_outside_names",
         "native.archkeel_typescript_collector.script_outside_page",
         "native.archkeel_typescript_collector.script_project",
-        "native.archkeel_typescript_collector.script_proof",
         "native.archkeel_typescript_collector.script_state",
         "native.archkeel_typescript_collector.script_vendor"
       ],

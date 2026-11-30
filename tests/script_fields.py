@@ -11,7 +11,6 @@ SCRIPT_FIELDS = (
     "script_globals",
     "script_writes",
     "script_aliases",
-    "script_factories",
     "script_source_writes",
     "script_write_paths",
     "script_top_level_write_paths",
