@@ -6,9 +6,47 @@
 import json
 import sqlite3
 from collections.abc import Sequence
-from typing import Any
+from typing import NotRequired, TypedDict, TypeGuard
 
-from .explorer_hierarchy import _groups, _module_hierarchy, _scoped_module_filter
+from .explorer_hierarchy import (
+    _groups,
+    _map_node,
+    _MapLayout,
+    _MapNode,
+    _module_hierarchy,
+    _scoped_module_filter,
+)
+
+
+class _MapEdge(TypedDict):
+    id: str
+    source: str
+    target: str | None
+    kind: str
+    resolution: str
+    relation_id: NotRequired[str]
+    aggregate_id: NotRequired[str]
+    count: NotRequired[int]
+    aggregate: NotRequired[bool]
+
+
+def _is_map_edge(value: object) -> TypeGuard[_MapEdge]:
+    return (
+        isinstance(value, dict)
+        and all(isinstance(value.get(key), str) for key in ("id", "source", "kind", "resolution"))
+        and "target" in value
+        and (value["target"] is None or isinstance(value["target"], str))
+        and all(isinstance(value.get(key, ""), str) for key in ("relation_id", "aggregate_id"))
+        and isinstance(value.get("count", 0), int)
+        and isinstance(value.get("aggregate", False), bool)
+    )
+
+
+def _map_edge(body: str) -> _MapEdge:
+    value: object = json.loads(body)
+    if not _is_map_edge(value):
+        raise ValueError("invalid map edge in snapshot")
+    return value
 
 
 def _map_search(db: sqlite3.Connection, text: str, parent: str) -> tuple[str, list[str]]:
@@ -84,7 +122,7 @@ def _projected(
     visible: list[str],
     aliases: list[tuple[str, str]] | None,
     focus: str = "",
-) -> tuple[list[dict[str, Any]], int]:
+) -> tuple[list[_MapEdge], int]:
     if not visible and not aliases:
         return [], 0
     sql, params = _projection(visible, aliases)
@@ -112,7 +150,7 @@ def _projected(
     ], rows[0][5] if rows else 0
 
 
-def _visible(items: list[dict[str, Any]], groups: list[dict[str, Any]]) -> list[str]:
+def _visible(items: list[_MapNode], groups: list[_MapNode]) -> list[str]:
     return [
         item["id"]
         for item in [*items, *groups]
@@ -141,12 +179,12 @@ def _call_scope(db: sqlite3.Connection, element: str) -> tuple[str, list[str]]:
 def _edges(
     db: sqlite3.Connection,
     context: list[str | int],
-    items: list[dict[str, Any]],
-    groups: list[dict[str, Any]],
+    items: list[_MapNode],
+    groups: list[_MapNode],
     aliases: list[tuple[str, str]] | None = None,
-) -> tuple[list[dict[str, Any]], int]:
+) -> tuple[list[_MapEdge], int]:
     visible = _visible(items, groups)
-    edges: list[dict[str, Any]] = []
+    edges: list[_MapEdge] = []
     edge_total = 0
     for item in [*items, *groups]:
         if item["kind"] in {"layer", "directory", "file_group"}:
@@ -189,7 +227,7 @@ def _edges(
             "SELECT body FROM relation WHERE " + where + " ORDER BY id LIMIT 500",
             (*visible, *visible),
         ).fetchall()
-        edges = [json.loads(row[0]) for row in edge_rows]
+        edges = [_map_edge(row[0]) for row in edge_rows]
         if aliases is None and any(item["kind"] in {"module", "component"} for item in items):
             calls, call_total = _projected(db, context, visible, None)
             edge_total += call_total
@@ -201,7 +239,7 @@ def _edges(
     return edges, edge_total
 
 
-def _count_modules(db: sqlite3.Connection, items: list[dict[str, Any]]) -> None:
+def _count_modules(db: sqlite3.Connection, items: list[_MapNode]) -> None:
     owners = [item["id"] for item in items if item["kind"] == "component"]
     if not owners:
         return
@@ -221,7 +259,7 @@ def _count_modules(db: sqlite3.Connection, items: list[dict[str, Any]]) -> None:
             item["module_count"] = counts.get(item["id"], 0)
 
 
-def _open_targets(db: sqlite3.Connection, items: list[dict[str, Any]]) -> None:
+def _open_targets(db: sqlite3.Connection, items: list[_MapNode]) -> None:
     candidates = [item["id"] for item in items if item["kind"] in {"module", "class"}]
     parents = {
         row[0]
@@ -242,11 +280,11 @@ def _open_targets(db: sqlite3.Connection, items: list[dict[str, Any]]) -> None:
 
 def _map_layout(
     db: sqlite3.Connection, parent: str, view: str, cursor: str, limit: int
-) -> tuple[dict[str, Any], list[tuple[str, str]] | None]:
+) -> tuple[_MapLayout, list[tuple[str, str]] | None]:
     scope = db.execute("SELECT kind FROM element WHERE id=?", (parent,)).fetchone()
     if view == "hierarchy" and (scope is None or scope[0] == "component"):
         layout, aliases = _module_hierarchy(db, parent)
-        return dict(layout), aliases
+        return layout, aliases
     if view not in {"components", "modules", "hierarchy"}:
         raise ValueError("invalid map view")
     if parent != "system" and scope is None:
@@ -287,7 +325,7 @@ def _map_layout(
     rows = db.execute(
         base + " AND id>? ORDER BY id LIMIT ?", (*params, cursor, limit + 1)
     ).fetchall()
-    items = [json.loads(row[1]) for row in rows[:limit]]
+    items = [_map_node(row[1]) for row in rows[:limit]]
     _count_modules(db, items)
     groups = _groups(db, parent, items)
     return {
@@ -303,7 +341,7 @@ def _map_layout(
 
 
 def _focus_projection(
-    layout: dict[str, Any], aliases: list[tuple[str, str]] | None, focus: str
+    layout: _MapLayout, aliases: list[tuple[str, str]] | None, focus: str
 ) -> tuple[list[str], list[tuple[str, str]] | None]:
     items, groups = layout["items"], layout["groups"]
     visible = _visible(items, groups)
@@ -317,10 +355,10 @@ def _focus_projection(
     pending = [focus]
     inside: set[str] = set()
     while pending:
-        item = pending.pop()
-        if item not in inside:
-            inside.add(item)
-            pending.extend(by_parent.get(item, []))
+        key = pending.pop()
+        if key not in inside:
+            inside.add(key)
+            pending.extend(by_parent.get(key, []))
     seeds = [(focus, item) for item in visible if item in inside]
     for group, member in aliases or []:
         seeds.append((focus if group in inside else group, member))
@@ -340,14 +378,18 @@ def _map_view(
         edges, total = _projected(db, context, visible, aliases, focus)
     else:
         edges, total = _edges(db, context, items, groups, aliases)
-    return layout | {"edges": edges, "edge_total": total, "edges_truncated": total > len(edges)}
+    return dict(layout) | {
+        "edges": edges,
+        "edge_total": total,
+        "edges_truncated": total > len(edges),
+    }
 
 
 def _aggregate_relations(
     db: sqlite3.Connection, aggregate: str, cursor: str, limit: int
 ) -> dict[str, object]:
     """Read the indexed relations that contribute to one directed map edge."""
-    token = json.loads(aggregate)
+    token: object = json.loads(aggregate)
     if not isinstance(token, list) or len(token) != 8 or type(token[3]) is not int:
         raise ValueError("invalid aggregate")
     parent, view, page, size, focus, source, target, kind = token
@@ -369,7 +411,7 @@ def _aggregate_relations(
         "LEFT JOIN page ON true LEFT JOIN relation ON relation.id=page.id ORDER BY page.id",
         (*params, source, target, kind, cursor, limit + 1),
     ).fetchall()
-    items = [json.loads(row[0]) for row in rows if row[0] is not None]
+    items = [_map_edge(row[0]) for row in rows if row[0] is not None]
     return {
         "items": items[:limit],
         "total": rows[0][1],
