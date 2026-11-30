@@ -284,16 +284,19 @@ pub(crate) fn once_gap(
     Some(slot)
 }
 
-/// Attach the first keeping configuration without changing the gap's identity or effects.
+/// Classify the first hop before the pair can extend the reach graph.
 pub(crate) fn dispatch_gap(
     builder: &mut Builder,
     edges: &HashSet<(u32, u32)>,
     pair: (&str, &str),
     ((rel, site), other): ((&str, &Site), Option<(u32, &Site)>),
     why: &str,
-    (dimension, no_name_route): (ResolutionDimension, bool),
+    (dimension, no_name_route): (Option<ResolutionDimension>, bool),
     (index, reach): (&Index<'_>, Option<&Filter<'_>>),
-) {
+) -> bool {
+    if reach.is_some_and(|filter| filter.excluded(pair.0, pair.1)) {
+        return false;
+    }
     let reason = Filter::note_incomplete(reach, pair, why);
     let slot = once_gap(
         builder,
@@ -301,11 +304,14 @@ pub(crate) fn dispatch_gap(
         pair,
         (rel, site),
         &reason,
-        Some(dimension),
+        dimension,
         no_name_route,
     );
-    let (Some(slot), Some(filter)) = (slot, reach) else {
-        return;
+    let Some(slot) = slot else {
+        return false;
+    };
+    let Some(filter) = reach else {
+        return true;
     };
     let other = other.map(|(file, site)| (builder.interned_text(file), site));
     let place = |module| {
@@ -321,6 +327,7 @@ pub(crate) fn dispatch_gap(
     if let Some(hold) = Filter::dispatch_hold(filter, pair, (place(pair.0), place(pair.1))) {
         Builder::record_dispatch_hold(builder, slot, hold);
     }
+    true
 }
 
 /// Exact import binding sites whose recorded routes reach their named types.

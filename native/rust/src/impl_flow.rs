@@ -25,7 +25,7 @@ use crate::site::Site;
 use crate::tree::Module;
 use crate::type_reach_filter::Filter;
 
-pub(super) use super::orphans::{LazyHome, LazyHomes};
+pub(super) use super::orphans::{Anchors, LazyHome, LazyHomes};
 
 /// Compact pending candidate waiting for value-flow settlement (#1942).
 pub(super) struct Pending {
@@ -183,6 +183,7 @@ pub(super) fn settle(
         reach: filter.as_ref(),
     };
     builder.selected_edges(index, modules, ctx.reach);
+    seed_impls(builder, &ctx, &homes.trait_homes);
     open = settle_pending(builder, open, &ctx, &homes.trait_homes, false);
     if homes.drop_homes.is_empty() {
         return;
@@ -202,6 +203,31 @@ fn named_pairs(open: &[Pending]) -> HashSet<(u32, u32)> {
         .filter(|pending| !pending.execution)
         .map(|pending| (pending.source, pending.target))
         .collect()
+}
+
+fn seed_impls(builder: &mut Builder, ctx: &FlowContext<'_>, homes: &[LazyHome]) {
+    let has_facts = builder.reach_used;
+    for home in homes
+        .iter()
+        .filter(|home| home.anchors.needs_seed(has_facts))
+    {
+        for caller in &ctx.callers {
+            if !crate_reaches(ctx.crate_deps, caller.crate_index, home.crate_index) {
+                continue;
+            }
+            let source = builder.interned_text(caller.id).to_owned();
+            let target = builder.interned_text(home.target).to_owned();
+            dispatch_gap(
+                builder,
+                &ctx.edges,
+                (&source, &target),
+                ((&home.rel, &home.site), None),
+                &home.reason,
+                (ctx.reach.map(|_| ResolutionDimension::Imports), false),
+                (ctx.index, ctx.reach),
+            );
+        }
+    }
 }
 
 fn settle_pending(
@@ -284,9 +310,6 @@ fn emit_pending(builder: &mut Builder, pending: &Pending, ctx: &FlowContext<'_>)
         );
         return;
     }
-    if ctx.reach.is_some_and(|r| r.excluded(&source, &target)) {
-        return;
-    }
     let dimension = if pending.execution && !ctx.named.contains(&(pending.source, pending.target)) {
         ResolutionDimension::RuntimeEffects
     } else {
@@ -301,7 +324,7 @@ fn emit_pending(builder: &mut Builder, pending: &Pending, ctx: &FlowContext<'_>)
             pending.home.and_then(|id| ctx.pool.site_of(id)),
         ),
         &reason,
-        (dimension, pending.no_name_route),
+        (Some(dimension), pending.no_name_route),
         (ctx.index, ctx.reach),
     );
 }
@@ -321,6 +344,7 @@ fn settle_caller_homes(
         if caller.id == home.target
             || ctx.edges.contains(&pair)
             || builder.gapped.contains_key(&pair)
+            || home.anchors.needs_seed(builder.reach_used)
         {
             continue;
         }
@@ -331,13 +355,21 @@ fn settle_caller_homes(
         let ready = if erased {
             found.any || found.ingress
         } else {
-            found.any || found.targets.has_bit(home.target)
+            found.any
+                || match &home.anchors {
+                    Anchors::Here => found.targets.has_bit(home.target),
+                    Anchors::Elsewhere(origins) => origins
+                        .iter()
+                        .flatten()
+                        .any(|&anchor| anchor != caller.id && found.targets.has_bit(anchor)),
+                    Anchors::Unresolved => false,
+                }
         };
         let (source, target) = (
             builder.interned_text(caller.id),
             builder.interned_text(home.target),
         );
-        if !ready || ctx.reach.is_some_and(|r| r.excluded(source, target)) {
+        if !ready {
             continue;
         }
         let (source, target) = (source.to_owned(), target.to_owned());
@@ -346,16 +378,15 @@ fn settle_caller_homes(
         } else {
             ResolutionDimension::RuntimeEffects
         };
-        dispatch_gap(
+        added |= dispatch_gap(
             builder,
             &ctx.edges,
             (&source, &target),
             ((&home.rel, &home.site), None),
             &home.reason,
-            (dimension, true),
+            (Some(dimension), true),
             (ctx.index, ctx.reach),
         );
-        added = true;
     }
     added
 }

@@ -23,7 +23,7 @@ use crate::impl_globs::{aliases, crate_path, visible, Foreign, NameRoutes, Reach
 use crate::modules::{Edge, Frame, Index, TypeOf};
 use crate::scan::Via;
 use crate::tree::Module;
-use orphans::orphan_impl_gaps;
+use orphans::lazy_homes;
 use receivers::{certainly_visible, exact_type, Typed};
 
 /// The members of the inherent `impl` blocks of the walk.
@@ -171,7 +171,7 @@ impl Builder {
             .map(|module| self.member_paths(index, module, &found, &names))
             .collect();
         let edges = self.module_pairs();
-        orphan_impl_gaps(self, (workspace, index, modules), &edges);
+        let homes = lazy_homes(self, (workspace, index, modules));
         let mut pending = flow::PendingPool::new();
         for (module, paths) in modules.iter().zip(paths) {
             let mut calls = self.calls_of(workspace, index, module, &paths.proved, &names);
@@ -194,7 +194,6 @@ impl Builder {
             }
             self.glob_trait_gaps(workspace, &reached);
         }
-        let homes = orphans::lazy_homes(self, workspace, modules);
         flow::settle(self, pending, (index, modules), &homes);
     }
 
