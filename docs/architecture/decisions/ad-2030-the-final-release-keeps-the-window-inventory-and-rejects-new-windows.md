@@ -16,6 +16,9 @@ Reject a count budget because it lets a removed window hide a new one.
 
 - Require zero FAIL, zero refusals and a decision for every required door rule.
   Each premise still needs approval from a code owner who did not write the claim.
+- Block each unsupported rule, including each contract hygiene finding, and each undecided scope.
+  Refuse unknown fields or blocker kinds. The core reports system scope completeness separately
+  from the display text, which can explain an UNKNOWN inventory even when the scope is complete.
 - Read `WINDOWS-ACCEPTED` as the window inventory. Require a complete inventory for each part.
   Check the number of rows against the core's coverage record. A missing or incomplete inventory blocks.
 - Compare the ordered caller and target module pair with the trusted base. A script writer

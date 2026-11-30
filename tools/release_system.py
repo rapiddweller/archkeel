@@ -33,7 +33,8 @@ from tools.release_gate import (
     frame_evidence,
     group,
     pin_frame,
-    verify_inventory,
+    read_scan_result,
+    scan_blockers,
 )
 from tools.release_inputs import (
     Object,
@@ -208,7 +209,7 @@ def _capture(
         run = subprocess.run(command, cwd=directory, env=env, capture_output=True, text=True)
     if not run.stdout.strip():
         raise ValueError(f"core produced no frame: {run.stderr.strip()}")
-    return loads(run.stdout)
+    return read_scan_result(run.stdout, run.returncode)
 
 
 @contextmanager
@@ -282,13 +283,13 @@ def _frame_report(
         "config": target.config,
         "wheel_sha256": wheel_sha256,
         "core_sha256": hashlib.sha256(binary).hexdigest(),
-        "refusals": [],
     }
     pin: FramePin | None = None
     snapshot: Snapshot | None = None
+    outside_rules: tuple[Blocker, ...] = ()
 
     def capture(checkout: Path, config: str) -> object:
-        nonlocal pin, snapshot
+        nonlocal pin, snapshot, outside_rules
         result = obj(
             _capture(
                 wheel,
@@ -299,12 +300,10 @@ def _frame_report(
                 allow_build=target.allow_build,
             )
         )
-        if result.get("outcome") != "verdict" or "refusal" in result:
-            raise ValueError(
-                f"core refused {checkout.name}: {result.get('refusal', result.get('outcome'))}"
-            )
+        scan_findings = scan_blockers(result, base=checkout != candidate)
         _verify_core(result, binary)
         if checkout == candidate:
+            outside_rules = scan_findings
             snapshot = read_snapshot(result, checkout, target.revision, config)
             toolchain = {
                 "python": python,
@@ -320,9 +319,9 @@ def _frame_report(
                 engine=snapshot.engine,
                 counts={status.value: counts[status.value] for status in Status},
                 rules={id_: [rule.kind, rule.status] for id_, rule in snapshot.rules.items()},
+                refusals=[row.detail for row in outside_rules if row.code == Code.REFUSAL],
                 **frame_evidence(pin, snapshot),
             )
-        verify_inventory(obj(result["frame"]))
         return result
 
     try:
@@ -336,7 +335,7 @@ def _frame_report(
         if pin is None or snapshot is None:
             raise ValueError("candidate frame missing")
         report["window_pair_changes"] = comparison.window_pair_report()
-        return report, blockers(pin, snapshot, comparison, approvals)
+        return report, blockers(pin, snapshot, comparison, approvals, outside_rules)
     except INVALID_EVIDENCE as error:
         detail = str(error)
         report["refusals"] = [detail]

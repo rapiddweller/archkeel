@@ -3,6 +3,7 @@
 # SPDX-License-Identifier: MIT
 """Apply the final release condition to bound core decisions."""
 
+import json
 import tomllib
 from collections import defaultdict
 from dataclasses import asdict, dataclass
@@ -10,12 +11,16 @@ from enum import StrEnum
 from hashlib import sha256
 from pathlib import Path
 
+from archkeel.cli.core_exit import EXIT_TABLE
+from archkeel.cli.core_frame import CoreError, GapKind, RuleStatus, read_frame
+from archkeel.cli.core_frame import Status as CoreStatus
 from tools.release_compare import WINDOW_INVENTORY_KIND, Comparison, Snapshot, Status
 from tools.release_inputs import (
     Object,
     array,
     committed_file,
     digest,
+    loads,
     obj,
     optional_text,
     require,
@@ -29,6 +34,7 @@ class Code(StrEnum):
     RULE_FAIL = "rule_fail"
     DOOR_UNDECIDED = "door_undecided"
     SCOPE_UNDECIDED = "scope_undecided"
+    UNSUPPORTED = "unsupported"
     NEW_WINDOW = "new_window"
     REQUIRED_RULE_REMOVED = "required_rule_removed"
     REQUIRED_RULE_CHANGED = "required_rule_changed"
@@ -138,6 +144,79 @@ class Blocker:
 
 
 FRAME = "(frame)"
+REFUSAL_GAPS = {
+    GapKind.COLLECT,
+    GapKind.CONTRACT_REFUSED,
+    GapKind.REPLY_ABSENT,
+    GapKind.REPLY_REFUSED,
+    GapKind.REPORT,
+    GapKind.SECTION,
+}
+
+
+def read_scan_result(stdout: str, returncode: int) -> Object:
+    result = obj(loads(stdout))
+    require(
+        returncode in EXIT_TABLE
+        and type(result.get("exit_code")) is int
+        and result["exit_code"] == returncode,
+        f"scan process exit {returncode} differs from a valid envelope exit",
+    )
+    return result
+
+
+def scan_blockers(result: Object, *, base: bool) -> tuple[Blocker, ...]:
+    """Read the closed core protocol and keep each blocker outside the rule inventory."""
+    require(
+        result.get("outcome") == "verdict" and not ({"refusal", "refusals"} & result.keys()),
+        f"scan refused: {result.get('refusals', result.get('refusal', result.get('outcome')))}",
+    )
+    frame = obj(result["frame"])
+    try:
+        core = read_frame(json.dumps(frame).encode(), None, scan=True, require_protocol=True)
+    except CoreError as error:
+        raise ValueError(str(error)) from error
+    require(core.baseline is None, "release scans must not use a baseline")
+    verify_inventory(frame)
+    # The frame reader binds gaps to unsupported.rules and also reads section and scan refusals.
+    found = [
+        Blocker(
+            Code.REFUSAL if gap.kind in REFUSAL_GAPS else Code.UNSUPPORTED,
+            FRAME,
+            gap.kind,
+            gap.subject,
+            gap.reason,
+        )
+        for gap in core.gaps
+    ]
+    found.extend(
+        Blocker(
+            Code.REFUSAL, FRAME, Code.REFUSAL, path, "The core did not read an inside contract."
+        )
+        for path in core.missing
+    )
+    if base and (refusal := next((row for row in found if row.code == Code.REFUSAL), None)):
+        raise ValueError(f"trusted base refused: {refusal.subject}: {refusal.detail}")
+    system = obj(frame["system"]) if "system" in frame else {}
+    if system.get("scope_complete", core.complete_scope) is not True:
+        found.append(Blocker(Code.SCOPE_UNDECIDED, FRAME, Code.SCOPE_UNDECIDED, FRAME, core.scope))
+    for raw in array(system.get("parts", [])):
+        part = obj(raw)
+        name, status = text(part["id"]), CoreStatus(text(part["status"]))
+        decided = {core.rules[id_].status for id_ in map(text, array(part["rules"]))}
+        if status == CoreStatus.FAIL and RuleStatus.FAIL not in decided:
+            found.append(Blocker(Code.RULE_FAIL, FRAME, Code.RULE_FAIL, name, "The part failed."))
+        elif status == CoreStatus.UNKNOWN and RuleStatus.UNKNOWN not in decided and not core.gaps:
+            found.append(
+                Blocker(
+                    Code.SCOPE_UNDECIDED,
+                    FRAME,
+                    Code.SCOPE_UNDECIDED,
+                    name,
+                    "The part is undecided.",
+                )
+            )
+    return tuple(found)
 
 
 def _claim_id(frame: str, part: str, id_: str, kind: str) -> str:
@@ -214,6 +293,7 @@ def blockers(
     snapshot: Snapshot,
     comparison: Comparison,
     approvals: dict[str, Approval],
+    scan_findings: tuple[Blocker, ...] = (),
 ) -> tuple[Blocker, ...]:
     frame = snapshot.frame
     explained = obj(frame.get("explained", {}))
@@ -222,7 +302,7 @@ def blockers(
         window.inventory for window in snapshot.windows.values() if window.state == WindowState.OPEN
     }
     inventory_unknown = False
-    result = []
+    result = list(scan_findings)
     for id_, rule in snapshot.rules.items():
         if rule.status == Status.UNKNOWN or (
             rule.status == Status.DECLARATION and rule.definition is None
@@ -240,10 +320,12 @@ def blockers(
             detail = optional_text(explained.get(id_)) or "The core reports a violation."
             result.append(Blocker(Code.RULE_FAIL, id_, Code.RULE_FAIL, id_, detail))
     status = Status(text(frame["status"]))
-    # A bound inventory can hold the aggregate status while every required door has a decision.
-    if not result and (
-        status == Status.FAIL or (status == Status.UNKNOWN and not inventory_unknown)
-    ):
+    if status == Status.FAIL and not any(row.code == Code.RULE_FAIL for row in result):
+        result.append(
+            Blocker(Code.RULE_FAIL, FRAME, Code.RULE_FAIL, FRAME, "The core reports FAIL.")
+        )
+    # Only a bound inventory can explain an otherwise unaccounted UNKNOWN.
+    elif status == Status.UNKNOWN and not result and not inventory_unknown:
         result.append(
             Blocker(Code.SCOPE_UNDECIDED, FRAME, Code.SCOPE_UNDECIDED, FRAME, text(frame["scope"]))
         )

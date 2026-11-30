@@ -5898,6 +5898,13 @@
           "type": "string",
           "description": "The repository path of the system document."
         },
+        "scope_complete": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "description": "True if every part has complete scope, even when the display text explains an UNKNOWN rule."
+        },
         "parts": {
           "type": "array",
           "items": {

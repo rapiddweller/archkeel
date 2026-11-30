@@ -395,6 +395,9 @@ pub(crate) struct SystemFrame {
     pub(crate) title: String,
     /// The repository path of the system document.
     pub(crate) document: String,
+    /// True if every part has complete scope, even when the display text explains an UNKNOWN rule.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) scope_complete: Option<bool>,
     /// Each part, in the order of the document.
     pub(crate) parts: Vec<PartRow>,
     /// What crosses between the parts, in the order of the document.
