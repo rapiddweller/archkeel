@@ -20,6 +20,8 @@ from typing import Any
 import pytest
 from core_support import runtime_statuses
 from test_cli_core_only_scan import command
+from test_cli_core_uml_compare import ROW as UML_ROW
+from test_cli_core_uml_compare import module, target
 from test_cli_native_python_imports import project, rows, verdict
 from test_cli_python_gap_effects import FILES, ON_FILES, RULES
 from test_cli_python_trojan_horse_reach import (
@@ -53,12 +55,15 @@ def stated(
     premises: list[Any],
     *,
     version: str = "3.23.0",
+    uml: dict[str, Any] | None = None,
 ) -> None:
     project(root, {**FILES, **files}, contract_rules=RULES)
     path = root / "architecture-contract.json"
     contract = json.loads(path.read_text())
     contract["schema_version"] = version
     contract["declarations"] = {"trojan_horse_reach": records, "premises": premises}
+    if uml is not None:
+        contract["declarations"]["uml"] = uml
     path.write_text(json.dumps(contract))
     subprocess.run(["git", "-C", str(root), "commit", "-qam", "user"], check=True, env=GIT)
 
@@ -243,6 +248,50 @@ def stamp(entry: dict[str, Any], premise: dict[str, Any]) -> None:
         ensure_ascii=False,
     )
     entry["entry_digest"] = sha256(receipt.encode()).hexdigest()
+
+
+@pytest.mark.parametrize("approved", [False, True])
+def test_a_passing_uml_target_names_the_window_approval(
+    release_core: Path, tmp_path: Path, approved: bool
+) -> None:
+    path = "src/app/service/model.py"
+    source = site(", {}")
+    compile(source, path, "exec")
+    files = {path: source}
+    anchor = RECORD | {"user_code": False, "loads": [], "scope": "run"}
+    found = with_statement(release_core, tmp_path / "anchor", files, anchor, version="3.23.0")
+    entry = RECORD | {"scope": found["scope"], "statement": found["statement"]}
+    decision = {
+        "premise_id": PREMISE["id"],
+        "authored_by": "agent",
+        "decided_by": "agent",
+        "approved_by": "Review lead",
+    }
+    if approved:
+        entry.update(decision, path=path)
+        stamp(entry, PREMISE)
+    entity = module("model", RECORD["module"], "python") | {"provenance": ["p"]}
+    root = tmp_path / "project"
+    stated(
+        root,
+        files,
+        [entry],
+        [PREMISE],
+        version="3.24.0",
+        uml=target(entities=[entity], relationships=[]),
+    )
+
+    result = verdict(release_core, root)
+    assert rows(result)[UML_ROW] == ("PASS" if approved else "UNKNOWN")
+    premises = result["frame"].get("premises", {})
+    if approved:
+        assert premises[UML_ROW] == [
+            {"kind": "approved_window", "subject": PREMISE["id"], "approval": decision}
+        ]
+        text = command(release_core, root, "--text", "--all").stdout
+        assert f"{UML_ROW}: PASS under assumption P-USER (decided_by: agent)" in text
+    else:
+        assert UML_ROW not in premises
 
 
 @pytest.mark.parametrize("namespace", [", {}", ", scope"])

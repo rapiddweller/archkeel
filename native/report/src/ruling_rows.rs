@@ -100,6 +100,17 @@ impl Rows {
         }
     }
 
+    fn approved_inventory(&mut self, rule: &str, model: &Model) {
+        self.approved(
+            rule,
+            model
+                .graph()
+                .windows()
+                .values()
+                .filter_map(|window| window.approval.as_ref()),
+        );
+    }
+
     /// A PASS needs a decision of its own rule. Each other verdict needs its explanation.
     pub(super) fn add(
         &mut self,
@@ -270,14 +281,7 @@ impl Rows {
         };
         self.rules.insert(id.clone(), (kind.to_owned(), verdict));
         if let Ok(tree) = models {
-            self.approved(
-                &id,
-                tree.root()
-                    .graph()
-                    .windows()
-                    .values()
-                    .filter_map(|w| w.approval.as_ref()),
-            );
+            self.approved_inventory(&id, tree.root());
         }
         Ok(())
     }
@@ -353,7 +357,9 @@ impl Rows {
                 RuleVerdict::Unknown
             }
         };
-        self.rules.insert(id, ("uml_target".to_owned(), verdict));
+        self.rules
+            .insert(id.clone(), ("uml_target".to_owned(), verdict));
+        self.approved_inventory(&id, tree.root());
         Ok(true)
     }
 }

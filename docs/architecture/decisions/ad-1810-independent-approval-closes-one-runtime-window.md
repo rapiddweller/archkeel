@@ -40,7 +40,8 @@ Legacy declarations still provide their door receipts but close no window.
 ## Verdict and scope
 
 An approved finding stays visible with its premise ID and both roles. Passing rows that read
-it say `PASS under assumption <premise id> (decided_by: agent|architect)`. `WINDOWS-ACCEPTED` stays
+it say `PASS under assumption <premise id> (decided_by: agent|architect)`. A passing UML target
+uses the approvals of the root scope it checks. `WINDOWS-ACCEPTED` stays
 UNKNOWN when one open window remains or the inventory is incomplete. A proved violation still wins.
 
 All other window kinds stay open. A following change will consider approvals for specific
