@@ -20,8 +20,8 @@ The exit code and badge do not prove the complete set of rule decisions.
 
 ## Amendment 2026-11-29: two frames, doors and windows (owner decision D3)
 
-This amendment states the release condition. It replaces "each rule must have a PASS decision" for the
-final 5.0.0 tag once the gate in plan step M5.2 enforces it. Until that gate lands, the text above stands.
+This amendment replaces the original single-frame condition for the final 5.0.0 tag.
+[AD-1980](ad-1980-the-final-gate-binds-two-release-frames.md) applies it at publication.
 
 ArchKeel 5.0 releases when, on the pinned frames **ArchKeel self** and **DATAMIMIC CE**, run with the
 candidate Linux wheel:
@@ -30,7 +30,8 @@ candidate Linux wheel:
 2. Every rule decides its doors (written imports, published names, written types and constructs), as
    AD-1720 defines them.
 3. Every window has an approved contract entry, shown as PASS under assumption with its premise id, or a
-   code change removed it. The built-in rule `WINDOWS-ACCEPTED` is PASS in both frames.
+   code change removed it. A proved `no_effect` window stays in the inventory and needs no approval
+   [AD-1860](ad-1860-a-window-with-no-rule-effect-needs-no-approval.md). `WINDOWS-ACCEPTED` is PASS.
 4. Every premise has a valid approval: a code owner other than its author approved the change that added or
    widened it, and the approval is bound to the claim contents and inputs.
 5. No new window compared with the trusted base: a fixed window does not pay for a new one.
@@ -44,8 +45,7 @@ GitHub runs the workflow from the tagged commit. A tag at an older commit can us
 publisher without this check. The release owner must establish an external control before release.
 This decision does not establish that control.
 
-The release check rejects a system rule or an inside contract.
-Neither occurs in this system today. Extend the identity check before adding either.
+The release check binds CE's inside contracts. It rejects system-level rules.
 Before the final release, compare FastAPI and bazel_worker with 4.0.1. Release 4.0.1 gave PASS for FastAPI (AD-530); release 5 gives UNKNOWN with 10 gaps, all computed or literal dunder attribute reads (AD-1053, AD-1058). This difference is expected.
 These comparisons are separate from the system check.
 
