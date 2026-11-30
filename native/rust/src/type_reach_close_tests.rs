@@ -59,7 +59,7 @@ fn a_foreign_adt_holds_the_dyn_of_its_fields_and_only_what_is_coerced_to_it() {
 fn the_namespace_comes_from_the_scan_and_a_foreign_namespace_matches_no_module() {
     let all = facts(&[module("k::a", &[], &[], &[]), target()]);
     let other: BTreeSet<String> = ["rs.k.a", "rs.k.b"].map(String::from).into();
-    let reach = Reach::new(&all, &other, |_, _, _| Err(Vec::new()));
+    let reach = Reach::new(&all, &other, false, |_, _, _| Err(Vec::new()));
     let pair = ("rs.k.a", "rs.k.b");
     assert!(matches!(
         reach.decide(pair, &Mode::Cha, &mut BTreeMap::new()),
@@ -68,7 +68,7 @@ fn the_namespace_comes_from_the_scan_and_a_foreign_namespace_matches_no_module()
     assert_eq!(reach.matched(), 2);
     let none: BTreeSet<String> = ["x.y.a"].map(String::from).into();
     assert_eq!(
-        Reach::new(&all, &none, |_, _, _| Err(Vec::new())).matched(),
+        Reach::new(&all, &none, false, |_, _, _| Err(Vec::new())).matched(),
         0
     );
 }
@@ -90,10 +90,10 @@ fn an_edge_passes_the_instances_of_its_caller_only_when_its_arguments_hold_a_typ
             edge(param),
             target(),
         ]);
-        let reach = Reach::new(&all, &known(), |_, _, _| Err(Vec::new()));
+        let reach = Reach::new(&all, &known(), false, |_, _, _| Err(Vec::new()));
         matches!(
             reach.decide(pair, &Mode::Cha, &mut BTreeMap::new()),
-            Verdict::Kept(Cause::Reached)
+            Verdict::Kept(Cause::Reached, Some(_))
         )
     };
     assert!(held(true));

@@ -186,6 +186,14 @@ fn a_file_that_names_another_unit_is_refused() {
 }
 
 #[test]
+fn a_unit_without_matching_test_provenance_is_refused() {
+    for test in [Value::Null, json!(true)] {
+        let files = [file("a-1", |v| v["test"] = test)];
+        assert_eq!(check(&["a-1"], &files), "build");
+    }
+}
+
+#[test]
 fn one_bad_unit_refuses_the_whole_configuration() {
     let bad = file("a-1-test", |v| v["driver_sha256"] = json!("other"));
     assert_eq!(

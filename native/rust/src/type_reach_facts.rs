@@ -4,6 +4,7 @@
 
 //! The facts of one configuration, with the ids of each file resolved to text (AD-1047).
 
+use archkeel_facts::data::DispatchSite;
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -17,6 +18,7 @@ pub(crate) struct ImplFacts {
     pub(crate) assoc_dyns: Vec<String>,
     pub(crate) run: bool,
     pub(crate) test: bool,
+    pub(crate) site: Option<DispatchSite>,
 }
 
 /// A call of `PartialEq::eq` in module `from` that the compiler resolved to the `eq` of an impl in module `to`
@@ -73,10 +75,19 @@ impl Held {
 /// For each scan module: its rustc modules, its generic functions and the indexes of its impls.
 pub(crate) type Parts = BTreeMap<String, (Vec<String>, Vec<String>, Vec<usize>)>;
 
+/// The files of one compiler module in this configuration and Cargo binary target.
+#[derive(Default)]
+pub(crate) struct BinaryFiles {
+    pub(crate) all: Names,
+    /// `Some` records a production fact even when that fact has no binding file.
+    pub(crate) product: Option<Names>,
+}
+
 /// The facts of one configuration, with the ids of each file resolved to text and all units unioned.
 pub struct Facts {
+    pub(crate) configuration: Option<String>,
     pub(crate) mods: BTreeMap<String, Held>,
-    pub(crate) binary_files: BTreeMap<String, Names>,
+    pub(crate) binary_files: BTreeMap<String, BinaryFiles>,
     pub(crate) binary_bodies: Names,
     pub(crate) fns: BTreeMap<String, (String, Option<String>)>,
     /// Type arguments (ADTs, `dyn` traits) that a call outside a generic function passes to a function.
@@ -130,6 +141,7 @@ impl Facts {
     /// No facts.
     pub fn empty() -> Facts {
         Facts {
+            configuration: None,
             mods: blank(),
             binary_files: blank(),
             binary_bodies: blank(),
@@ -152,14 +164,12 @@ impl Facts {
         }
     }
 
-    /// Read each `*.jsonl` file of `dir`. A test unit that was merged into its library file has no records.
-    pub fn load_dir(dir: &Path) -> Option<Facts> {
+    /// Read only the units of the verified configuration. A merged test unit has no records.
+    pub fn load_dir(dir: &Path, units: &[String]) -> Option<Facts> {
         let mut facts = Facts::empty();
-        for entry in std::fs::read_dir(dir).ok()? {
-            let path = entry.ok()?.path();
-            if path.extension().is_some_and(|ext| ext == "jsonl") {
-                facts.absorb(&std::fs::read_to_string(path).ok()?)?;
-            }
+        for unit in units {
+            let path = dir.join(format!("{unit}.jsonl"));
+            facts.absorb(&std::fs::read_to_string(path).ok()?)?;
         }
         Some(facts)
     }
@@ -188,21 +198,20 @@ impl Facts {
             .iter()
             .filter_map(|s| s.as_str().map(str::to_string))
             .collect();
-        // A call in a test unit is test code: a scan that leaves tests out must not charge it to its module.
         let build: Value = serde_json::from_str(lines.first()?).ok()?;
-        let test_unit = build.get("test").and_then(Value::as_bool) != Some(false);
+        let test_unit = build.get("test")?.as_bool()?;
         for line in lines.get(2..)? {
             let v: Value = serde_json::from_str(line).ok()?;
+            let test = test_unit || v.get("test").map_or(Some(false), Value::as_bool)?;
             if v.get("k")?.as_str()? == "sel" {
-                let site = selected(&v, &names)?;
-                self.selected.extend((!test_unit).then_some(site));
+                Facts::record_selected(self, selected(&v, &names)?, test);
                 continue;
             }
             if v.get("k")?.as_str()? == "call" {
-                self.call(&v, &names, test_unit)?;
+                self.call(&v, &names, test)?;
                 continue;
             }
-            self.record(&v, &names, test_unit)?;
+            self.record(&v, &names, test)?;
         }
         Some(())
     }
@@ -210,21 +219,24 @@ impl Facts {
     /// One resolved method call. A workspace callee is also a selected edge of its caller (AD-1185).
     fn call(&mut self, v: &Value, names: &[String], test_unit: bool) -> Option<()> {
         // A call of test code decides no edge, but it can veto: the same place can run another callee (AD-1185).
-        let test_unit = test_unit || v.get("test").and_then(Value::as_bool) == Some(true);
         let number = |key: &str| v.get(key)?.as_i64();
         let (file, line, column) = (one(v, "file", names)?, number("line")?, number("col")?);
         let to = one(v, "to", names);
         let edge = (!test_unit).then(|| (to, one(v, "callee_file", names)));
         if let Some((Some(to), Some(impl_file))) = edge {
-            self.selected.push(SelectedFacts {
-                from: one(v, "from", names)?,
-                to,
-                imp: one(v, "callee", names)?,
-                file: file.clone(),
-                impl_file,
-                line,
-                column,
-            });
+            Facts::record_selected(
+                self,
+                SelectedFacts {
+                    from: one(v, "from", names)?,
+                    to,
+                    imp: one(v, "callee", names)?,
+                    file: file.clone(),
+                    impl_file,
+                    line,
+                    column,
+                },
+                false,
+            );
         }
         self.calls.push(CallFacts {
             callee_file: one(v, "callee_file", names),
@@ -239,6 +251,29 @@ impl Facts {
         Some(())
     }
 
+    fn record_selected(&mut self, site: SelectedFacts, test: bool) {
+        if test {
+            return;
+        }
+        Facts::observe_binary(self, &site.from, None, false);
+        Facts::observe_binary(self, &site.to, None, false);
+        self.selected.push(site);
+    }
+
+    fn observe_binary(&mut self, module: &str, file: Option<String>, test: bool) {
+        if !module.contains('\0') {
+            return;
+        }
+        let binding = self.binary_files.entry(module.to_owned()).or_default();
+        if !test {
+            binding
+                .product
+                .get_or_insert_with(Names::new)
+                .extend(file.iter().cloned());
+        }
+        binding.all.extend(file);
+    }
+
     /// The facts of the code and of the generic flow: modules, functions, calls, casts, hidden types.
     fn record(&mut self, v: &Value, names: &[String], test_unit: bool) -> Option<()> {
         let kind = v.get("k")?.as_str()?;
@@ -246,7 +281,8 @@ impl Facts {
         match kind {
             "mod" => {
                 let module = one("m")?;
-                if v.get("binary_body").and_then(Value::as_bool) == Some(true) {
+                Facts::observe_binary(self, &module, None, test_unit);
+                if !test_unit && v.get("binary_body").and_then(Value::as_bool) == Some(true) {
                     self.binary_bodies.insert(module.clone());
                 }
                 let entry = self.mods.entry(module.clone()).or_insert_with(Held::new);
@@ -258,13 +294,12 @@ impl Facts {
                 self.erased.0.extend(erased_flag(v).then_some(module));
             }
             "binary_module" => {
-                self.binary_files
-                    .entry(one("m")?)
-                    .or_default()
-                    .insert(one("file")?);
+                Facts::observe_binary(self, &one("m")?, Some(one("file")?), test_unit);
             }
             "fn" => {
-                self.fns.insert(one("f")?, (one("m")?, one("implements")));
+                let module = one("m")?;
+                Facts::observe_binary(self, &module, None, test_unit);
+                self.fns.insert(one("f")?, (module, one("implements")));
             }
             "seed" => {
                 let s = self.seeds.entry(one("to")?).or_default();
@@ -308,15 +343,26 @@ impl Facts {
                 self.erased.1.extend(hidden.then(|| name.clone()));
                 self.adt(name, (many("fields"), many("dyn")), v.get("m").is_some());
             }
-            "impl" => self.impls.push(ImplFacts {
-                module: one("m")?,
-                tr: one("trait"),
-                adts: many("self_adts").into_iter().collect(),
-                assoc: many("assoc").into_iter().collect(),
-                assoc_dyns: many("assoc_dyn").into_iter().collect(),
-                run: v.get("run").and_then(Value::as_bool).unwrap_or(true),
-                test: test_unit || v.get("test").and_then(Value::as_bool) == Some(true),
-            }),
+            "impl" => {
+                let module = one("m")?;
+                let run = v.get("run").and_then(Value::as_bool).unwrap_or(true);
+                if run {
+                    Facts::observe_binary(self, &module, None, test_unit);
+                }
+                self.impls.push(ImplFacts {
+                    module,
+                    tr: one("trait"),
+                    adts: many("self_adts").into_iter().collect(),
+                    assoc: many("assoc").into_iter().collect(),
+                    assoc_dyns: many("assoc_dyn").into_iter().collect(),
+                    run,
+                    test: test_unit,
+                    site: one("file").map(|file| DispatchSite {
+                        file,
+                        line: v.get("line").and_then(Value::as_i64),
+                    }),
+                });
+            }
             "super" => {
                 let sups = self.supers.entry(one("tr")?).or_default();
                 sups.extend(many("sup"));

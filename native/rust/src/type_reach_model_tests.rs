@@ -63,14 +63,14 @@ pub(super) fn known() -> BTreeSet<String> {
 }
 
 pub(super) fn verdict(facts: &Facts, mode: &Mode) -> &'static str {
-    let reach = Reach::new(facts, &known(), |_, _, _| Err(Vec::new()));
+    let reach = Reach::new(facts, &known(), false, |_, _, _| Err(Vec::new()));
     match reach.decide(("native.k.a", "native.k.b"), mode, &mut BTreeMap::new()) {
         Verdict::Excluded => "excluded",
-        Verdict::Kept(Cause::Reached) => "kept",
-        Verdict::Kept(Cause::NoFacts) => "no facts",
-        Verdict::Kept(Cause::NoImpl) => "no impl",
-        Verdict::Kept(Cause::Incomplete) => "incomplete",
-        Verdict::Kept(Cause::NonAdtSelf) => "non-adt self",
+        Verdict::Kept(Cause::Reached, _) => "kept",
+        Verdict::Kept(Cause::NoFacts, _) => "no facts",
+        Verdict::Kept(Cause::NoImpl, _) => "no impl",
+        Verdict::Kept(Cause::Incomplete, _) => "incomplete",
+        Verdict::Kept(Cause::NonAdtSelf, _) => "non-adt self",
     }
 }
 
@@ -85,7 +85,7 @@ fn a_binary_body_missing_in_one_configuration_keeps_its_pair() {
     caller["binary_body"] = json!(true);
     let covered = facts(&[caller.clone(), binding.clone(), target()]);
     caller["binary_body"] = json!(false);
-    let test_only = facts(&[
+    let mut test_only = facts(&[
         caller,
         binding,
         target(),
@@ -101,13 +101,55 @@ fn a_binary_body_missing_in_one_configuration_keeps_its_pair() {
         Ok(source.to_owned())
     };
     assert!(
-        Filter::new(std::slice::from_ref(&covered), &ordinary, bind).excluded(source, "native.k.b")
+        Filter::new(std::slice::from_ref(&covered), &ordinary, true, bind)
+            .excluded(source, "native.k.b")
     );
-    assert!(!Filter::new(&[covered, test_only], &ordinary, bind).excluded(source, "native.k.b"));
+    test_only.configuration = Some("no-default-features".to_owned());
+    let matrix = [covered, test_only];
+    let filter = Filter::new(&matrix, &ordinary, true, bind);
+    assert!(!filter.excluded(source, "native.k.b"));
+    let hold = filter
+        .dispatch_hold((source, "native.k.b"), (None, None))
+        .unwrap();
+    assert_eq!(hold.cause, Cause::NoFacts);
+    assert_eq!(hold.configuration, "no-default-features");
 }
 
 fn binary_module(module: &str, file: &str) -> Value {
     json!({"k": "binary_module", "m": module, "file": file})
+}
+
+#[test]
+fn a_test_file_cannot_complete_a_product_binding() {
+    let source = "native.k.bin_k.a";
+    let module_path = "src/main.rs\0k::a";
+    let mut caller = module(module_path, &[], &[], &[]);
+    caller["binary_body"] = json!(true);
+    let mut test_file = binary_module(module_path, "src/a_test.rs");
+    test_file["test"] = json!(true);
+    let bind = |_: &str, _: &str, file: Option<&str>| match file {
+        Some("src/a.rs" | "src/a_test.rs") => Ok(source.to_owned()),
+        _ => Err(vec![source.to_owned()]),
+    };
+    let mut records = vec![caller, test_file, target()];
+    let ordinary = known();
+    let check = |facts: &Facts, exclude_tests| {
+        Reach::new(facts, &ordinary, exclude_tests, bind).decide(
+            (source, "native.k.b"),
+            &Mode::Cha,
+            &mut BTreeMap::new(),
+        )
+    };
+    assert!(matches!(
+        check(&facts(&records), true),
+        Verdict::Kept(Cause::Incomplete, None)
+    ));
+    records.push(binary_module(module_path, "src/a.rs"));
+    assert!(matches!(check(&facts(&records), true), Verdict::Excluded));
+    assert!(matches!(
+        check(&facts(&records), false),
+        Verdict::Kept(Cause::Incomplete, None)
+    ));
 }
 
 #[test]
@@ -130,24 +172,24 @@ fn a_bodyless_binary_impl_is_part_of_the_target_pool() {
     };
     let ordinary = known();
     let kept = |facts: &Facts| {
-        let reach = Reach::new(facts, &ordinary, bind);
+        let reach = Reach::new(facts, &ordinary, true, bind);
         reach.decide(("native.k.a", target), &Mode::Cha, &mut BTreeMap::new())
     };
     assert!(matches!(
         kept(&facts(&items)),
-        Verdict::Kept(Cause::Incomplete)
+        Verdict::Kept(Cause::Incomplete, None)
     ));
     items.push(binary_module(hidden, "src/b.rs"));
     assert!(matches!(
         kept(&facts(&items)),
-        Verdict::Kept(Cause::Reached)
+        Verdict::Kept(Cause::Reached, Some(_))
     ));
 
     let facts = facts(&items);
-    let reach = Reach::new(&facts, &ordinary, bind);
+    let reach = Reach::new(&facts, &ordinary, true, bind);
     assert!(matches!(
         reach.decide((target, "native.k.a"), &Mode::Cha, &mut BTreeMap::new()),
-        Verdict::Kept(Cause::NoFacts)
+        Verdict::Kept(Cause::NoFacts, None)
     ));
 }
 
@@ -339,7 +381,7 @@ fn an_upcast_keeps_what_was_coerced_to_the_sub_trait() {
 }
 
 #[test]
-fn a_directory_of_units_is_read_and_a_merged_test_unit_adds_nothing() {
+fn only_verified_units_are_read_and_a_merged_test_unit_adds_nothing() {
     let dir = std::env::temp_dir().join(format!("archkeel-reach-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(
@@ -349,10 +391,11 @@ fn a_directory_of_units_is_read_and_a_merged_test_unit_adds_nothing() {
     .unwrap();
     std::fs::write(
         dir.join("u-1-test.jsonl"),
-        "{\"k\":\"build\"}\n{\"k\":\"str\",\"v\":[]}\n{\"k\":\"end\",\"lines\":2}\n",
+        "{\"k\":\"build\",\"test\":true}\n{\"k\":\"merged\",\"into\":\"u-1\"}\n{\"k\":\"end\",\"lines\":2}\n",
     )
     .unwrap();
-    let loaded = Facts::load_dir(&dir).unwrap();
+    std::fs::write(dir.join("stale.jsonl"), "not facts").unwrap();
+    let loaded = Facts::load_dir(&dir, &["u-1".to_owned(), "u-1-test".to_owned()]).unwrap();
     assert_eq!(verdict(&loaded, &Mode::Rta), "kept");
     std::fs::remove_dir_all(&dir).unwrap();
 }
@@ -392,9 +435,9 @@ fn the_filter_gives_the_same_answers_whatever_the_order_of_the_questions() {
         ("native.k.c", "native.k.b"),
         ("native.k.b", "native.k.a"),
     ];
-    let forward = Filter::new(&loaded, &known, |_, _, _| Err(Vec::new()));
+    let forward = Filter::new(&loaded, &known, false, |_, _, _| Err(Vec::new()));
     let answers: Vec<bool> = pairs.iter().map(|(a, b)| forward.excluded(a, b)).collect();
-    let backward = Filter::new(&loaded, &known, |_, _, _| Err(Vec::new()));
+    let backward = Filter::new(&loaded, &known, false, |_, _, _| Err(Vec::new()));
     let mut reversed: Vec<bool> = pairs
         .iter()
         .rev()
@@ -403,7 +446,6 @@ fn the_filter_gives_the_same_answers_whatever_the_order_of_the_questions() {
     reversed.reverse();
     assert_eq!(answers, reversed);
     assert_eq!(answers, [false, true, false]);
-    assert!(
-        !Filter::new(&[], &known, |_, _, _| Err(Vec::new())).excluded("native.k.a", "native.k.b")
-    );
+    assert!(!Filter::new(&[], &known, false, |_, _, _| Err(Vec::new()))
+        .excluded("native.k.a", "native.k.b"));
 }

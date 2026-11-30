@@ -36,6 +36,9 @@
         "native.archkeel_facts.data:ClassData",
         "native.archkeel_facts.data:ConstructData",
         "native.archkeel_facts.data:Declared",
+        "native.archkeel_facts.data:DispatchCause",
+        "native.archkeel_facts.data:DispatchHold",
+        "native.archkeel_facts.data:DispatchSite",
         "native.archkeel_facts.data:GapEffect",
         "native.archkeel_facts.data:ImportData",
         "native.archkeel_facts.data:PlaceholderData",
@@ -2393,8 +2396,10 @@
         },
         {
           "component": "facts",
-          "rationale": "Read the cause that the collector states for a held import (#2086, AD-1210).",
+          "rationale": "Read the cause of a held import and the compiler evidence of a held Rust pair (AD-1210, AD-1791).",
           "through": [
+            "native.archkeel_facts.data:DispatchCause",
+            "native.archkeel_facts.data:DispatchHold",
             "native.archkeel_facts.vocab:RouteWithheld"
           ]
         }
@@ -3049,9 +3054,10 @@
         },
         {
           "component": "facts",
-          "rationale": "Link frame locations to validated evidence and the root contract source identity without another verdict (AD-422), and name the request type that the self-test of a scan echoes, so that the frame schema states it (AD-600). The Explorer projects validated source records and their evidence for navigation (AD-1017).",
+          "rationale": "Link frame locations to validated evidence and the root contract source identity without another verdict (AD-422). Name the request in a self-test (AD-600). Show source and compiler evidence in the frame (AD-1017, AD-1791).",
           "through": [
             "native.archkeel_facts.data.entry_points:EntryPoints",
+            "native.archkeel_facts.data:DispatchHold",
             "native.archkeel_facts.envelope:Facts",
             "native.archkeel_facts.envelope:SourceCallCandidate",
             "native.archkeel_facts.envelope:Target",
@@ -5830,8 +5836,11 @@
       "requires": [
         {
           "component": "facts",
-          "rationale": "Name the typed cause when the facts do not match the scan (AD-1047).",
+          "rationale": "Name why compiler facts do not match the scan or cannot exclude a Rust pair (AD-1047, AD-1791).",
           "through": [
+            "native.archkeel_facts.data:DispatchCause",
+            "native.archkeel_facts.data:DispatchHold",
+            "native.archkeel_facts.data:DispatchSite",
             "native.archkeel_facts.type_reach"
           ]
         }

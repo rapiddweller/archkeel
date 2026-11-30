@@ -152,6 +152,8 @@ def test_a_generated_binary_body_keeps_the_caller_pair(
         check=True,
     )
     assert run.stdout.strip() == "reached b"
+    with (root / "archkeel.toml").open("a") as config:
+        config.write("exclude_test_sources = true\n")
     frame = validate(root)["frame"]
     assert runtime_status(frame, "A-TO-B") == "UNKNOWN"
     assert_open_pair(frame, "A-TO-B", "native.app.bin_app.a", "native.app.bin_app.b")
@@ -159,3 +161,80 @@ def test_a_generated_binary_body_keeps_the_caller_pair(
     assert (
         "compiler facts incomplete: module app::a::hidden at crates/app/src/a.rs" in window["cause"]
     )
+    assert window["id"] in frame["rule_windows"]["A-TO-B"]["ids"]
+    holds = frame["explain"]["holds"]
+    compiler = next(gap for gap in holds["gaps"] if gap["id"] == window["id"])["rust_dispatch"]
+    counts = holds["rules"]["WINDOWS-ACCEPTED"]["rust_dispatch_counts"]
+    assert counts == {"Incomplete": 1}
+    assert compiler["source"] == "native.app.bin_app.a"
+    assert compiler["target"] == "native.app.bin_app.b"
+    assert compiler["cause"] == "Incomplete"
+    assert compiler["configuration"] == "default"
+    assert compiler["detail"] == "module app::a::hidden at crates/app/src/a.rs"
+    assert compiler["caller"]["file"] == "crates/app/src/a.rs"
+    assert compiler["implementation"]["file"] == "crates/app/src/b.rs"
+    assert any(gap.get("rust_dispatch") == compiler for gap in frame["collection_gaps"])
+
+
+@needs_rustc_dev
+def test_a_test_only_binary_module_cannot_hold_a_product_pair(
+    release_core: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("ARCHKEEL_FACTS_CACHE", str(tmp_path / "facts"))
+    root = repository(
+        tmp_path / "repo",
+        release_core,
+        files={
+            "crates/app/src/main.rs": "mod a;\nmod b;\nmod types;\nfn main() { a::run(); }\n",
+            "crates/app/src/types.rs": (
+                "use crate::b::Value;\npub fn make() -> Value { Value }\npub fn other() {}\n"
+            ),
+            "crates/app/src/a.rs": (
+                '#[cfg(test)]\n#[path = "only_test.rs"]\nmod hidden;\n'
+                "pub fn run() { crate::types::other(); }\n"
+            ),
+            "crates/app/src/only_test.rs": (
+                "#[test]\nfn reaches_b() { drop(crate::types::make()); }\n"
+            ),
+            "crates/app/src/b.rs": (
+                "pub struct Value;\n"
+                'impl Drop for Value { fn drop(&mut self) { println!("reached b"); } }\n'
+            ),
+        },
+        rules=(
+            rule(
+                "A-TO-B",
+                "forbidden_dependency",
+                source="native.app.bin_app.a",
+                target="native.app.bin_app.b",
+                include_type_checking=True,
+            ),
+        ),
+        type_reach=True,
+    )
+    run = subprocess.run(
+        [
+            "cargo",
+            "test",
+            "--offline",
+            "--locked",
+            "-p",
+            "app",
+            "--bin",
+            "app",
+            "--target-dir",
+            str(tmp_path / "run"),
+            "--",
+            "--nocapture",
+        ],
+        cwd=root / "crates",
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert "reached b" in run.stdout
+    with (root / "archkeel.toml").open("a") as config:
+        config.write("exclude_test_sources = true\n")
+    assert runtime_status(validate(root, allow_build=False)["frame"], "A-TO-B") == "UNKNOWN"
+    frame = validate(root)["frame"]
+    assert runtime_status(frame, "A-TO-B") == "PASS", frame["explained"]

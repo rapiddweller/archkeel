@@ -209,7 +209,9 @@ def outcome(
 def assert_open_pair(frame: dict[str, Any], rule: str, source: str, target: str) -> None:
     """Check the pair on its hold or on the linked runtime window."""
     hold = frame["explain"]["holds"]["rules"].get(rule)
-    if hold is not None and {"source": source, "target": target} in hold["pairs"]:
+    if hold is not None and any(
+        pair["source"] == source and pair["target"] == target for pair in hold["pairs"]
+    ):
         return
     ids = frame["rule_windows"][rule]["ids"]
     assert any(

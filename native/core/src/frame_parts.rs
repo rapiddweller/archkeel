@@ -109,6 +109,8 @@ pub(super) struct CollectionGap {
     /// The collector's free text beside the reason, not part of the gap key (AD-540).
     #[serde(skip_serializing_if = "Option::is_none")]
     detail: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    rust_dispatch: Option<Box<archkeel_facts::data::DispatchHold>>,
 }
 
 /// Copy collector coverage gaps for display, without deciding which rules they affect.
@@ -126,6 +128,7 @@ pub(super) fn collection_gaps(reply: Option<&Ingested>) -> Vec<CollectionGap> {
                 .map(|id| id.as_str().to_owned())
                 .collect(),
             detail: gap.data.collector_message(),
+            rust_dispatch: gap.data.data().rust_dispatch.clone(),
         })
         .collect()
 }
