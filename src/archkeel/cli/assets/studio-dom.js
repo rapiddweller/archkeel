@@ -1,3 +1,4 @@
+import { state } from "./studio-state.js";
 export function get(id) {
     const node = document.getElementById(id);
     if (!node)
@@ -9,6 +10,12 @@ export const viewport = get("viewport");
 export const cards = get("cards");
 export const details = get("details");
 export const notice = get("notice");
+export function selectionHeading(title, kind) {
+    ++state.view;
+    const heading = element("h2", "");
+    breakPath(heading, title);
+    details.replaceChildren(element("p", kind, "meta"), heading);
+}
 export function element(tag, text = "", className) {
     const result = document.createElement(tag);
     result.textContent = text;

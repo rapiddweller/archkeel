@@ -13,19 +13,11 @@
         "studio.studio.src.explorer_x2d_scip_x2e_ts"
       ],
       "public": [
-        "studio.studio.src.explorer_x2d_navigation_x2e_ts:showScope",
-        "studio.studio.src.explorer_x2e_ts:drawArrows",
-        "studio.studio.src.explorer_x2e_ts:label",
-        "studio.studio.src.explorer_x2e_ts:open",
-        "studio.studio.src.explorer_x2e_ts:relationLabel",
-        "studio.studio.src.explorer_x2e_ts:select",
-        "studio.studio.src.explorer_x2e_ts:selectionHeading",
-        "studio.studio.src.explorer_x2e_ts:showAggregates",
-        "studio.studio.src.explorer_x2e_ts:showEvidence",
-        "studio.studio.src.explorer_x2e_ts:showSource"
+        "studio.studio.src.explorer_x2d_navigation_x2e_ts:createNavigation",
+        "studio.studio.src.explorer_x2e_ts:createExplorer"
       ],
       "responsibilities": [
-        "Start Studio and navigate the system, selections and source."
+        "Navigate scopes and inspect selections, evidence and source."
       ],
       "forbidden_responsibilities": [
         "Decide architecture rules or collect source facts."
@@ -38,7 +30,8 @@
           "component": "api",
           "through": [
             "studio.studio.src.studio_x2d_api_x2e_ts:Page",
-            "studio.studio.src.studio_x2d_api_x2e_ts:api"
+            "studio.studio.src.studio_x2d_api_x2e_ts:api",
+            "studio.studio.src.studio_x2d_api_x2e_ts:fetchSource"
           ],
           "rationale": "Use the declared Studio boundary."
         },
@@ -53,6 +46,7 @@
             "studio.studio.src.studio_x2d_dom_x2e_ts:element",
             "studio.studio.src.studio_x2d_dom_x2e_ts:get",
             "studio.studio.src.studio_x2d_dom_x2e_ts:notice",
+            "studio.studio.src.studio_x2d_dom_x2e_ts:selectionHeading",
             "studio.studio.src.studio_x2d_dom_x2e_ts:showError",
             "studio.studio.src.studio_x2d_dom_x2e_ts:viewport"
           ],
@@ -64,17 +58,18 @@
             "studio.studio.src.explorer_x2d_map_x2d_layout_x2e_ts:inspector",
             "studio.studio.src.explorer_x2d_map_x2d_layout_x2e_ts:layoutMap",
             "studio.studio.src.explorer_x2d_map_x2d_layout_x2e_ts:mapPage",
-            "studio.studio.src.explorer_x2d_map_x2d_layout_x2e_ts:zoomMap",
+            "studio.studio.src.explorer_x2d_map_x2d_view_x2e_ts:derivedMapGroup",
+            "studio.studio.src.explorer_x2d_map_x2d_view_x2e_ts:mapEdgeName",
+            "studio.studio.src.explorer_x2d_map_x2d_view_x2e_ts:mapView",
+            "studio.studio.src.explorer_x2d_map_x2d_view_x2e_ts:relationDirection",
+            "studio.studio.src.explorer_x2d_map_x2d_view_x2e_ts:relationLabel",
+            "studio.studio.src.explorer_x2d_map_x2e_ts:MapActions",
             "studio.studio.src.explorer_x2d_map_x2e_ts:appendSelectionNotes",
-            "studio.studio.src.explorer_x2d_map_x2e_ts:bindMap",
-            "studio.studio.src.explorer_x2d_map_x2e_ts:derivedMapGroup",
             "studio.studio.src.explorer_x2d_map_x2e_ts:focusMap",
             "studio.studio.src.explorer_x2d_map_x2e_ts:loadMapFocus",
             "studio.studio.src.explorer_x2d_map_x2e_ts:mapParents",
             "studio.studio.src.explorer_x2d_map_x2e_ts:mapScope",
             "studio.studio.src.explorer_x2d_map_x2e_ts:mapSearchArgs",
-            "studio.studio.src.explorer_x2d_map_x2e_ts:mapView",
-            "studio.studio.src.explorer_x2d_map_x2e_ts:relationDirection",
             "studio.studio.src.explorer_x2d_map_x2e_ts:setMapControls",
             "studio.studio.src.explorer_x2d_map_x2e_ts:setMapTree",
             "studio.studio.src.explorer_x2d_map_x2e_ts:setStoryLink",
@@ -92,6 +87,7 @@
             "studio.studio.src.studio_x2d_model_x2e_ts:MapResponse",
             "studio.studio.src.studio_x2d_model_x2e_ts:StudioCoverage",
             "studio.studio.src.studio_x2d_model_x2e_ts:StudioEdge",
+            "studio.studio.src.studio_x2d_model_x2e_ts:StudioEntryPoint",
             "studio.studio.src.studio_x2d_model_x2e_ts:StudioItem"
           ],
           "rationale": "Use the declared Studio boundary."
@@ -99,21 +95,9 @@
         {
           "component": "state",
           "through": [
-            "studio.studio.src.studio_x2d_state_x2e_ts:known",
+            "studio.studio.src.studio_x2d_state_x2e_ts:label",
             "studio.studio.src.studio_x2d_state_x2e_ts:pageTrails",
-            "studio.studio.src.studio_x2d_state_x2e_ts:state",
-            "studio.studio.src.studio_x2d_state_x2e_ts:system"
-          ],
-          "rationale": "Use the declared Studio boundary."
-        },
-        {
-          "component": "story",
-          "through": [
-            "studio.studio.src.explorer_x2d_story_x2d_loading_x2e_ts:loadStory",
-            "studio.studio.src.explorer_x2d_story_x2d_loading_x2e_ts:showStory",
-            "studio.studio.src.explorer_x2d_story_x2e_ts:bindStory",
-            "studio.studio.src.explorer_x2d_story_x2e_ts:reopenStory",
-            "studio.studio.src.explorer_x2d_story_x2e_ts:stopStoryPlayback"
+            "studio.studio.src.studio_x2d_state_x2e_ts:state"
           ],
           "rationale": "Use the declared Studio boundary."
         }
@@ -129,6 +113,7 @@
       "exact_modules": [
         "studio.studio.src.explorer_x2d_map_x2e_ts",
         "studio.studio.src.explorer_x2d_map_x2d_layout_x2e_ts",
+        "studio.studio.src.explorer_x2d_map_x2d_view_x2e_ts",
         "studio.studio.src.explorer_x2d_tree_x2e_ts",
         "studio.studio.src.explorer_x2d_uml_x2e_ts"
       ],
@@ -137,16 +122,19 @@
         "studio.studio.src.explorer_x2d_map_x2d_layout_x2e_ts:layoutMap",
         "studio.studio.src.explorer_x2d_map_x2d_layout_x2e_ts:mapPage",
         "studio.studio.src.explorer_x2d_map_x2d_layout_x2e_ts:zoomMap",
+        "studio.studio.src.explorer_x2d_map_x2d_view_x2e_ts:derivedMapGroup",
+        "studio.studio.src.explorer_x2d_map_x2d_view_x2e_ts:mapEdgeName",
+        "studio.studio.src.explorer_x2d_map_x2d_view_x2e_ts:mapView",
+        "studio.studio.src.explorer_x2d_map_x2d_view_x2e_ts:relationDirection",
+        "studio.studio.src.explorer_x2d_map_x2d_view_x2e_ts:relationLabel",
+        "studio.studio.src.explorer_x2d_map_x2e_ts:MapActions",
         "studio.studio.src.explorer_x2d_map_x2e_ts:appendSelectionNotes",
         "studio.studio.src.explorer_x2d_map_x2e_ts:bindMap",
-        "studio.studio.src.explorer_x2d_map_x2e_ts:derivedMapGroup",
         "studio.studio.src.explorer_x2d_map_x2e_ts:focusMap",
         "studio.studio.src.explorer_x2d_map_x2e_ts:loadMapFocus",
         "studio.studio.src.explorer_x2d_map_x2e_ts:mapParents",
         "studio.studio.src.explorer_x2d_map_x2e_ts:mapScope",
         "studio.studio.src.explorer_x2d_map_x2e_ts:mapSearchArgs",
-        "studio.studio.src.explorer_x2d_map_x2e_ts:mapView",
-        "studio.studio.src.explorer_x2d_map_x2e_ts:relationDirection",
         "studio.studio.src.explorer_x2d_map_x2e_ts:setMapControls",
         "studio.studio.src.explorer_x2d_map_x2e_ts:setMapTree",
         "studio.studio.src.explorer_x2d_map_x2e_ts:setStoryLink",
@@ -201,33 +189,12 @@
           "rationale": "Use the declared Studio boundary."
         },
         {
-          "component": "navigation",
-          "through": [
-            "studio.studio.src.explorer_x2d_navigation_x2e_ts:showScope",
-            "studio.studio.src.explorer_x2e_ts:drawArrows",
-            "studio.studio.src.explorer_x2e_ts:label",
-            "studio.studio.src.explorer_x2e_ts:open",
-            "studio.studio.src.explorer_x2e_ts:relationLabel",
-            "studio.studio.src.explorer_x2e_ts:select",
-            "studio.studio.src.explorer_x2e_ts:showAggregates",
-            "studio.studio.src.explorer_x2e_ts:showEvidence"
-          ],
-          "rationale": "Use the declared Studio boundary."
-        },
-        {
           "component": "state",
           "through": [
             "studio.studio.src.studio_x2d_state_x2e_ts:known",
             "studio.studio.src.studio_x2d_state_x2e_ts:pageTrails",
             "studio.studio.src.studio_x2d_state_x2e_ts:state",
             "studio.studio.src.studio_x2d_state_x2e_ts:system"
-          ],
-          "rationale": "Use the declared Studio boundary."
-        },
-        {
-          "component": "story",
-          "through": [
-            "studio.studio.src.explorer_x2d_story_x2e_ts:storyChat"
           ],
           "rationale": "Use the declared Studio boundary."
         }
@@ -246,12 +213,7 @@
         "studio.studio.src.explorer_x2d_story_x2d_routes_x2e_ts"
       ],
       "public": [
-        "studio.studio.src.explorer_x2d_story_x2d_loading_x2e_ts:loadStory",
-        "studio.studio.src.explorer_x2d_story_x2d_loading_x2e_ts:showStory",
-        "studio.studio.src.explorer_x2d_story_x2e_ts:bindStory",
-        "studio.studio.src.explorer_x2d_story_x2e_ts:reopenStory",
-        "studio.studio.src.explorer_x2d_story_x2e_ts:stopStoryPlayback",
-        "studio.studio.src.explorer_x2d_story_x2e_ts:storyChat"
+        "studio.studio.src.explorer_x2d_story_x2e_ts:createStory"
       ],
       "responsibilities": [
         "Load, present and play checked stories."
@@ -282,6 +244,7 @@
             "studio.studio.src.studio_x2d_dom_x2e_ts:element",
             "studio.studio.src.studio_x2d_dom_x2e_ts:get",
             "studio.studio.src.studio_x2d_dom_x2e_ts:notice",
+            "studio.studio.src.studio_x2d_dom_x2e_ts:selectionHeading",
             "studio.studio.src.studio_x2d_dom_x2e_ts:showError",
             "studio.studio.src.studio_x2d_dom_x2e_ts:viewport"
           ],
@@ -310,20 +273,10 @@
           "rationale": "Use the declared Studio boundary."
         },
         {
-          "component": "navigation",
-          "through": [
-            "studio.studio.src.explorer_x2e_ts:drawArrows",
-            "studio.studio.src.explorer_x2e_ts:label",
-            "studio.studio.src.explorer_x2e_ts:selectionHeading",
-            "studio.studio.src.explorer_x2e_ts:showEvidence",
-            "studio.studio.src.explorer_x2e_ts:showSource"
-          ],
-          "rationale": "Use the declared Studio boundary."
-        },
-        {
           "component": "state",
           "through": [
             "studio.studio.src.studio_x2d_state_x2e_ts:known",
+            "studio.studio.src.studio_x2d_state_x2e_ts:label",
             "studio.studio.src.studio_x2d_state_x2e_ts:state"
           ],
           "rationale": "Use the declared Studio boundary."
@@ -342,6 +295,7 @@
       ],
       "public": [
         "studio.studio.src.studio_x2d_state_x2e_ts:known",
+        "studio.studio.src.studio_x2d_state_x2e_ts:label",
         "studio.studio.src.studio_x2d_state_x2e_ts:pageTrails",
         "studio.studio.src.studio_x2d_state_x2e_ts:state",
         "studio.studio.src.studio_x2d_state_x2e_ts:system"
@@ -389,6 +343,7 @@
         "studio.studio.src.studio_x2d_model_x2e_ts:MapResponse",
         "studio.studio.src.studio_x2d_model_x2e_ts:StudioCoverage",
         "studio.studio.src.studio_x2d_model_x2e_ts:StudioEdge",
+        "studio.studio.src.studio_x2d_model_x2e_ts:StudioEntryPoint",
         "studio.studio.src.studio_x2d_model_x2e_ts:StudioItem"
       ],
       "responsibilities": [
@@ -415,7 +370,8 @@
       "public": [
         "studio.studio.src.studio_x2d_api_x2e_ts:Page",
         "studio.studio.src.studio_x2d_api_x2e_ts:api",
-        "studio.studio.src.studio_x2d_api_x2e_ts:draftStory"
+        "studio.studio.src.studio_x2d_api_x2e_ts:draftStory",
+        "studio.studio.src.studio_x2d_api_x2e_ts:fetchSource"
       ],
       "responsibilities": [
         "Request data from the local Studio server."
@@ -456,12 +412,13 @@
         "studio.studio.src.studio_x2d_dom_x2e_ts:element",
         "studio.studio.src.studio_x2d_dom_x2e_ts:get",
         "studio.studio.src.studio_x2d_dom_x2e_ts:notice",
+        "studio.studio.src.studio_x2d_dom_x2e_ts:selectionHeading",
         "studio.studio.src.studio_x2d_dom_x2e_ts:showError",
         "studio.studio.src.studio_x2d_dom_x2e_ts:svgElement",
         "studio.studio.src.studio_x2d_dom_x2e_ts:viewport"
       ],
       "responsibilities": [
-        "Create and access Studio page elements."
+        "Create and access page elements. Begin a new inspector view when the heading changes."
       ],
       "forbidden_responsibilities": [
         "Decide architecture rules or collect source facts."
@@ -469,7 +426,80 @@
       "provenance": [
         "studio/architecture.md"
       ],
-      "requires": [],
+      "requires": [
+        {
+          "component": "state",
+          "through": [
+            "studio.studio.src.studio_x2d_state_x2e_ts:state"
+          ],
+          "rationale": "Advance the inspector view so its pending replies do not replace a new selection."
+        }
+      ],
+      "decided_by": "architect"
+    },
+    {
+      "id": "STUDIO-STARTUP",
+      "label": "startup",
+      "role": "component",
+      "layer": "startup",
+      "packages": [],
+      "exact_modules": [
+        "studio.studio.src.explorer_x2d_startup_x2e_ts"
+      ],
+      "public": [],
+      "responsibilities": [
+        "Wire the Studio page and open its first view."
+      ],
+      "forbidden_responsibilities": [
+        "Implement navigation, map or story operations."
+      ],
+      "provenance": [
+        "studio/architecture.md"
+      ],
+      "requires": [
+        {
+          "component": "dom",
+          "through": [
+            "studio.studio.src.studio_x2d_dom_x2e_ts:canvas",
+            "studio.studio.src.studio_x2d_dom_x2e_ts:get",
+            "studio.studio.src.studio_x2d_dom_x2e_ts:showError",
+            "studio.studio.src.studio_x2d_dom_x2e_ts:viewport"
+          ],
+          "rationale": "Bind page events and report startup errors."
+        },
+        {
+          "component": "map",
+          "through": [
+            "studio.studio.src.explorer_x2d_map_x2d_layout_x2e_ts:zoomMap",
+            "studio.studio.src.explorer_x2d_map_x2e_ts:bindMap",
+            "studio.studio.src.explorer_x2d_map_x2e_ts:mapSearchArgs"
+          ],
+          "rationale": "Bind the map and route search and zoom controls."
+        },
+        {
+          "component": "navigation",
+          "through": [
+            "studio.studio.src.explorer_x2d_navigation_x2e_ts:createNavigation",
+            "studio.studio.src.explorer_x2e_ts:createExplorer"
+          ],
+          "rationale": "Connect scope, selection, evidence and source operations."
+        },
+        {
+          "component": "state",
+          "through": [
+            "studio.studio.src.studio_x2d_state_x2e_ts:state",
+            "studio.studio.src.studio_x2d_state_x2e_ts:system"
+          ],
+          "rationale": "Read the active scope and open the system map."
+        },
+        {
+          "component": "story",
+          "through": [
+            "studio.studio.src.explorer_x2d_story_x2e_ts:createStory"
+          ],
+          "rationale": "Connect story controls and open a story from the page URL."
+        }
+      ],
       "decided_by": "architect"
     }
   ],
@@ -1516,6 +1546,20 @@
       "id": "STUDIO-COMPLETE-REQUIRES",
       "kind": "complete_requires",
       "rationale": "Studio components use their declared dependencies.",
+      "provenance": [
+        "studio/architecture.md"
+      ],
+      "decided_by": "architect"
+    },
+    {
+      "id": "STUDIO-LAYER-ORDER",
+      "kind": "layer_order",
+      "layers": [
+        "foundation",
+        "presentation",
+        "startup"
+      ],
+      "rationale": "Startup can use presentation and foundation components. No component can require a higher layer.",
       "provenance": [
         "studio/architecture.md"
       ],

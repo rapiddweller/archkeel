@@ -1,24 +1,11 @@
-import { api, draftStory, type Page } from "./studio-api.js";
-import { breakPath, button, cards, details, element, get, notice, showError, viewport } from "./studio-dom.js";
-import { state, known } from "./studio-state.js";
-import { drawArrows, label, selectionHeading, showEvidence, showSource } from "./explorer.js";
+import { api, type Page } from "./studio-api.js";
+import { breakPath, button, cards, details, element, get, notice, selectionHeading, showError, viewport } from "./studio-dom.js";
+import { state, known, label } from "./studio-state.js";
 import { setMapControls, setStoryLink } from "./explorer-map.js";
-import { showStories, showStory } from "./explorer-story-loading.js";
-import { paintStoryExternal, paintStoryRoutes, storyDirection, storyExternalRail, svgStoryNode } from "./explorer-story-routes.js";
-import type { CheckedStory, StoryDisplayStep, StoryHop, StorySite } from "./explorer-story-types.js";
+import { storyChatPanel } from "./explorer-story-loading.js";
+import { paintStoryExternal, paintStoryRoutes, proofMarks, reducedStoryMotion, storyDirection, storyExternalRail, storySystemIcon, svgStoryNode } from "./explorer-story-routes.js";
+import type { CallStoryHop, CheckedStory, StoryDisplayStep, StoryHop, StorySite, StorySummary } from "./explorer-story-types.js";
 import type { StudioEdge } from "./studio-model.js";
-
-export const storyView: {
-  saved: CheckedStory | null;
-  context: string | null;
-  timer: number | null;
-} = { saved: null, context: null, timer: null };
-type ProofMark = readonly [string, string];
-export const proofMarks: { unknown: ProofMark; [status: string]: ProofMark | undefined } = {
-  proven: ["✓", "Proven"], claim: ["✎", "Claim"], declared: ["◇", "Declared"],
-  unknown: ["?", "Unknown"], missing: ["×", "Missing"],
-};
-export const reducedStoryMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 function endpoint(step: StoryHop, side: "source" | "target") {
   if (!("kind" in step)) return { name: "Unresolved target", lane: "Unresolved" };
@@ -30,13 +17,7 @@ function endpoint(step: StoryHop, side: "source" | "target") {
   };
 }
 
-export function storySystemIcon(system: string) {
-  if (["relational_database", "mongodb", "redis", "postgresql", "sqlite"].includes(system)) return "⛁";
-  if (["kafka", "rabbitmq"].includes(system)) return "⇄";
-  return "◇";
-}
-
-export function storyStep(step: StoryHop): StoryDisplayStep {
+function storyStep(step: StoryHop): StoryDisplayStep {
   if ("node" in step) return { ...step, name: step.node };
   const target = endpoint(step, "target");
   return {
@@ -49,325 +30,366 @@ function proof(step: StoryDisplayStep) {
   return element("span", mark + " " + name, "story-proof " + (proofMarks[step.status] ? step.status : "unknown"));
 }
 
-export function storyMode() {
-  ++state.request;
-  state.items = [];
-  state.edges = [];
-  state.selected = null;
-  setMapControls(false);
-  get("map").setAttribute("aria-pressed", "false");
-  get("story").setAttribute("aria-pressed", "true");
-  get("previous").hidden = get("more").hidden = true;
-  notice.textContent = "";
-  drawArrows();
-}
-export function storyHeading(title?: string) {
-  get("view-title").textContent = title ?? "Story library";
-  const nav = get("breadcrumbs");
-  nav.replaceChildren(button("Stories", showStories));
-  if (title) nav.append(element("span", "/", "muted"), element("strong", title));
+interface StoryActions {
+  drawArrows(): void;
+  showEvidence(edge: StudioEdge): Promise<void>;
+  showSource(reference: string): Promise<void>;
 }
 
-export function stopStoryPlayback() {
-  if (storyView.timer !== null) clearInterval(storyView.timer);
-  storyView.timer = null;
-  get("story-play").textContent = "Play story";
-}
+export function createStory({ drawArrows, showEvidence, showSource }: StoryActions) {
+  const storyView: {
+    saved: CheckedStory | null;
+    context: string | null;
+    timer: number | null;
+  } = { saved: null, context: null, timer: null };
 
-function storyStatus() {
-  const counts = new Map<string, number>();
-  for (const step of state.hops.slice(0, state.storyIndex + 1).map(storyStep)) {
-    counts.set(step.status, (counts.get(step.status) ?? 0) + 1);
+  function storyMode() {
+    ++state.request;
+    state.items = [];
+    state.edges = [];
+    state.selected = null;
+    setMapControls(false);
+    get("map").setAttribute("aria-pressed", "false");
+    get("story").setAttribute("aria-pressed", "true");
+    get("previous").hidden = get("more").hidden = true;
+    notice.textContent = "";
+    drawArrows();
   }
-  return [...counts].map(([status, count]) => count + " " + (proofMarks[status]?.[1] ?? "Unknown").toLowerCase()).join(" · ");
-}
-
-function paintStory() {
-  const steps = state.hops.map(storyStep);
-  const entries: StoryDisplayStep[] = storyView.saved ? steps
-    : [{ ...endpoint(state.hops[0], "source"), status: "unknown" }, ...steps];
-  const lanes = [...new Set(entries.map((step) => step.lane ?? "Owner unknown"))];
-  const board = element("section", "", "story-board");
-  const stage = element("div", "", "story-stage");
-  const flow = element("div", "", "story-flow");
-  board.setAttribute("aria-label", "Story lanes");
-  board.style.setProperty("--story-lanes", String(lanes.length));
-  const heading = element("div", "", "story-lane-headings");
-  const timeline = element("div", "", "story-timeline");
-  const activeLane = steps[state.storyIndex].lane ?? "Owner unknown";
-  for (const [index, lane] of lanes.entries()) {
-    const laneName = breakPath(element("strong", "", lane === activeLane ? "active" : ""), lane);
-    heading.append(laneName);
-    const rail = element("div", "", lane === activeLane ? "story-rail active" : "story-rail");
-    rail.style.gridColumn = String(index + 1);
-    timeline.append(rail);
+  function storyHeading(title?: string) {
+    get("view-title").textContent = title ?? "Story library";
+    const nav = get("breadcrumbs");
+    nav.replaceChildren(button("Stories", showStories));
+    if (title) nav.append(element("span", "/", "muted"), element("strong", title));
   }
-  const scrollHint = lanes.length > 1
-    ? element("p", "Scroll sideways to see all modules.", "story-scroll-hint") : null;
-  if (scrollHint) flow.append(scrollHint);
-  flow.append(heading, timeline);
-  stage.append(flow);
-  const externalRail = storyExternalRail(steps);
-  if (externalRail) stage.append(externalRail);
-  board.append(stage);
-  svgStoryNode("svg", { class: "story-routes", "aria-hidden": "true" }, timeline);
 
-  let currentChapter: string | undefined;
-  const chapters = new Map((storyView.saved?.chapters ?? []).map(({id, title}) => [id, title]));
-  let row = 1;
-  for (const [position, step] of entries.entries()) {
-    const index = position - Number(!storyView.saved);
-    if (step.chapter && step.chapter !== currentChapter) {
-      currentChapter = step.chapter;
-      const chapter = element("h3", chapters.get(currentChapter) ?? currentChapter, "story-chapter");
-      chapter.style.gridRow = String(row++);
-      if (index > state.storyIndex) chapter.style.visibility = "hidden";
-      timeline.append(chapter);
+  function stopStoryPlayback() {
+    if (storyView.timer !== null) clearInterval(storyView.timer);
+    storyView.timer = null;
+    get("story-play").textContent = "Play story";
+  }
+
+  function storyStatus() {
+    const counts = new Map<string, number>();
+    for (const step of state.hops.slice(0, state.storyIndex + 1).map(storyStep)) {
+      counts.set(step.status, (counts.get(step.status) ?? 0) + 1);
     }
-    const name = step.function ?? step.name ?? step.expression ?? step.title ?? "";
-    const node = index < 0 ? element("div", "", "story-node story-origin")
-      : button("", () => { stopStoryPlayback(); goToStoryStep(index).catch(showError); }, "story-node");
-    node.style.gridColumn = String(lanes.indexOf(step.lane ?? "Owner unknown") + 1);
-    node.style.gridRow = String(row++);
-    node.append(element("strong", name));
-    if (index < 0) node.append(element("span", "Caller", "meta"));
-    else {
-      const site = step.defined_at;
-      if (site?.path) {
-        node.append(breakPath(element("span", "", "story-step-title"), site.path.split("/").at(-1) + (site.line ? ":" + site.line : "")));
-      }
-      if (step.note) node.append(element("span", step.note, "story-narration"));
-      for (const system of step.external ?? []) {
-        if (system.status !== "observed_call" || !system.evidence?.length) continue;
-        const label = (system.label ?? system.system) + (system.binding === "unknown" ? " · binding unknown" : "");
-        const badge = element("span", storySystemIcon(system.system) + " " + label, "story-system");
-        if (system.binding === "unknown") badge.classList.add("unknown");
-        badge.title = system.reason ?? "Static call and import; runtime target is not verified.";
-        node.append(badge);
-      }
-      node.append(proof(step));
-      if (index === state.storyIndex) node.setAttribute("aria-current", "step");
-      if (index > state.storyIndex) node.style.visibility = "hidden";
-    }
-    timeline.append(node);
+    return [...counts].map(([status, count]) => count + " " + (proofMarks[status]?.[1] ?? "Unknown").toLowerCase()).join(" · ");
   }
-  for (const rail of timeline.querySelectorAll<HTMLElement>(".story-rail")) rail.style.gridRow = "1 / " + row;
-  const top = viewport.scrollTop;
-  const left = viewport.scrollLeft;
-  cards.replaceChildren(board);
-  if (scrollHint) scrollHint.hidden = viewport.scrollWidth <= viewport.clientWidth;
-  viewport.scrollTo(left, top);
-  paintStoryRoutes();
-  const active = timeline.querySelector("[aria-current='step']")?.getBoundingClientRect();
-  if (!active) return;
-  const frame = viewport.getBoundingClientRect();
-  const panel = details.getBoundingClientRect();
-  const overlaps = panel.left < frame.right && panel.right > frame.left && panel.top < frame.bottom;
-  const visibleHeight = overlaps ? Math.max(0, panel.top - frame.top) : frame.height;
-  const target = stage.querySelector(".story-external-card.active")?.getBoundingClientRect();
-  const bothFit = target && Math.max(active.right, target.right) - Math.min(active.left, target.left) <= frame.width;
-  const focusLeft = bothFit ? Math.min(active.left, target.left) : active.left;
-  const focusWidth = bothFit ? Math.max(active.right, target.right) - focusLeft : active.width;
-  viewport.scrollTo({
-    top: top + active.top - frame.top - (visibleHeight - active.height) / 2,
-    left: left + focusLeft - frame.left - (frame.width - focusWidth) / 2,
-    behavior: reducedStoryMotion() ? "auto" : "smooth",
-  });
-}
-function showStoryControls() {
-  const count = state.hops.length;
-  get("story-controls").hidden = false;
-  get("story-back").disabled = state.storyIndex === 0;
-  get("story-next").disabled = state.storyIndex + 1 >= count;
-  get("story-play").disabled = count < 2;
-  get("story-position").textContent = `Step ${state.storyIndex + 1} / ${count}`;
-  const progress = get("story-progress");
-  const restoreFocus = progress.contains(document.activeElement);
-  progress.replaceChildren();
-  state.hops.forEach((item, index) => {
-    const step = storyStep(item);
-    const mark = button("", () => { stopStoryPlayback(); goToStoryStep(index).catch(showError); });
-    mark.title = "Step " + (index + 1) + " · " + (step.title ?? step.name ?? step.expression);
-    mark.setAttribute("aria-label", mark.title);
-    if (index === state.storyIndex) mark.setAttribute("aria-current", "step");
-    else if (index < state.storyIndex) mark.className = proofMarks[step.status] ? step.status : "unknown";
-    progress.append(mark);
-  });
-  if (restoreFocus) progress.querySelector<HTMLElement>("[aria-current='step']")?.focus({ preventScroll: true });
-}
 
-function storyBox(title: string, content: HTMLElement[], className = "") {
-  const box = element("section", "", "story-box " + className);
-  box.append(element("h3", title), ...content);
-  details.append(box);
-}
+  function paintStory() {
+    const steps = state.hops.map(storyStep);
+    const entries: StoryDisplayStep[] = storyView.saved ? steps
+      : [{ ...endpoint(state.hops[0], "source"), status: "unknown" }, ...steps];
+    const lanes = [...new Set(entries.map((step) => step.lane ?? "Owner unknown"))];
+    const board = element("section", "", "story-board");
+    const stage = element("div", "", "story-stage");
+    const flow = element("div", "", "story-flow");
+    board.setAttribute("aria-label", "Story lanes");
+    board.style.setProperty("--story-lanes", String(lanes.length));
+    const heading = element("div", "", "story-lane-headings");
+    const timeline = element("div", "", "story-timeline");
+    const activeLane = steps[state.storyIndex].lane ?? "Owner unknown";
+    for (const [index, lane] of lanes.entries()) {
+      const laneName = breakPath(element("strong", "", lane === activeLane ? "active" : ""), lane);
+      heading.append(laneName);
+      const rail = element("div", "", lane === activeLane ? "story-rail active" : "story-rail");
+      rail.style.gridColumn = String(index + 1);
+      timeline.append(rail);
+    }
+    const scrollHint = lanes.length > 1
+      ? element("p", "Scroll sideways to see all modules.", "story-scroll-hint") : null;
+    if (scrollHint) flow.append(scrollHint);
+    flow.append(heading, timeline);
+    stage.append(flow);
+    const externalRail = storyExternalRail(steps);
+    if (externalRail) stage.append(externalRail);
+    board.append(stage);
+    svgStoryNode("svg", { class: "story-routes", "aria-hidden": "true" }, timeline);
 
-function sourceSite(site: StorySite) {
-  const path = site.path ?? site.file;
-  if (!path) return element("p", "No indexed source location.", "meta");
-  const text = site.line ? path + ":" + site.line : path;
-  const reference = site.reference;
-  return breakPath(reference ? button("", () => showSource(reference), "detail-btn")
-    : element("p", "", "meta"), text);
-}
-
-function paintCheckedStep(step: StoryDisplayStep, story: CheckedStory) {
-  if (step.note) storyBox("Story · Author claim", [element("p", step.note)]);
-  const evidence: HTMLElement[] = [proof(step)];
-  if (step.name) evidence.push(breakPath(element("p", "", "story-symbol"), step.name));
-  if (step.reason) evidence.push(element("p", step.reason));
-  if (step.defined_at) evidence.push(sourceSite(step.defined_at));
-  for (const site of step.evidence ?? []) evidence.push(sourceSite(site));
-  storyBox("Evidence", evidence);
-  if (step.external?.length) {
-    const systems = step.external.flatMap((item) => {
-      const observed = item.status === "observed_call" && item.evidence?.length;
-      const label = (item.label ?? item.system) + (item.binding === "unknown" ? " · binding unknown" : "");
-      const text = (observed ? storySystemIcon(item.system) + " " : "? ") + label
-        + (observed ? " · Static call" : " · Claim");
-      return [element("p", text), element("p", item.reason ?? "Runtime use is not verified.", "meta"),
-        ...(observed ? item.evidence.map(sourceSite) : []),
-        ...(observed && item.direction_evidence?.length ? [element("p", storyDirection(item), "meta"),
-          element("p", item.direction_reason ?? "Static evidence; runtime execution is not verified.", "meta"),
-          ...item.direction_evidence.map(sourceSite)] : [])];
+    let currentChapter: string | undefined;
+    const chapters = new Map((storyView.saved?.chapters ?? []).map(({id, title}) => [id, title]));
+    let row = 1;
+    for (const [position, step] of entries.entries()) {
+      const index = position - Number(!storyView.saved);
+      if (step.chapter && step.chapter !== currentChapter) {
+        currentChapter = step.chapter;
+        const chapter = element("h3", chapters.get(currentChapter) ?? currentChapter, "story-chapter");
+        chapter.style.gridRow = String(row++);
+        if (index > state.storyIndex) chapter.style.visibility = "hidden";
+        timeline.append(chapter);
+      }
+      const name = step.function ?? step.name ?? step.expression ?? step.title ?? "";
+      const node = index < 0 ? element("div", "", "story-node story-origin")
+        : button("", () => { stopStoryPlayback(); goToStoryStep(index).catch(showError); }, "story-node");
+      node.style.gridColumn = String(lanes.indexOf(step.lane ?? "Owner unknown") + 1);
+      node.style.gridRow = String(row++);
+      node.append(element("strong", name));
+      if (index < 0) node.append(element("span", "Caller", "meta"));
+      else {
+        const site = step.defined_at;
+        if (site?.path) {
+          node.append(breakPath(element("span", "", "story-step-title"), site.path.split("/").at(-1) + (site.line ? ":" + site.line : "")));
+        }
+        if (step.note) node.append(element("span", step.note, "story-narration"));
+        for (const system of step.external ?? []) {
+          if (system.status !== "observed_call" || !system.evidence?.length) continue;
+          const label = (system.label ?? system.system) + (system.binding === "unknown" ? " · binding unknown" : "");
+          const badge = element("span", storySystemIcon(system.system) + " " + label, "story-system");
+          if (system.binding === "unknown") badge.classList.add("unknown");
+          badge.title = system.reason ?? "Static call and import; runtime target is not verified.";
+          node.append(badge);
+        }
+        node.append(proof(step));
+        if (index === state.storyIndex) node.setAttribute("aria-current", "step");
+        if (index > state.storyIndex) node.style.visibility = "hidden";
+      }
+      timeline.append(node);
+    }
+    for (const rail of timeline.querySelectorAll<HTMLElement>(".story-rail")) rail.style.gridRow = "1 / " + row;
+    const top = viewport.scrollTop;
+    const left = viewport.scrollLeft;
+    cards.replaceChildren(board);
+    if (scrollHint) scrollHint.hidden = viewport.scrollWidth <= viewport.clientWidth;
+    viewport.scrollTo(left, top);
+    paintStoryRoutes((index) => steps[index], storyView.saved === null);
+    const active = timeline.querySelector("[aria-current='step']")?.getBoundingClientRect();
+    if (!active) return;
+    const frame = viewport.getBoundingClientRect();
+    const panel = details.getBoundingClientRect();
+    const overlaps = panel.left < frame.right && panel.right > frame.left && panel.top < frame.bottom;
+    const visibleHeight = overlaps ? Math.max(0, panel.top - frame.top) : frame.height;
+    const target = stage.querySelector(".story-external-card.active")?.getBoundingClientRect();
+    const bothFit = target && Math.max(active.right, target.right) - Math.min(active.left, target.left) <= frame.width;
+    const focusLeft = bothFit ? Math.min(active.left, target.left) : active.left;
+    const focusWidth = bothFit ? Math.max(active.right, target.right) - focusLeft : active.width;
+    viewport.scrollTo({
+      top: top + active.top - frame.top - (visibleHeight - active.height) / 2,
+      left: left + focusLeft - frame.left - (frame.width - focusWidth) / 2,
+      behavior: reducedStoryMotion() ? "auto" : "smooth",
     });
-    storyBox("External systems", systems);
   }
-  if (step.question) storyBox("Question for the architect · Claim", [element("p", step.question)], "question");
-  details.append(storyChat(story.id));
-}
-
-export async function goToStoryStep(index: number) {
-  if (index < 0 || index >= state.hops.length) return;
-  const request = ++state.request;
-  state.storyIndex = index;
-  const hop = state.hops[index];
-  const step = storyStep(hop);
-  const status = get("breadcrumbs").querySelector(".story-status");
-  if (status && storyView.saved) status.textContent = storyStatus();
-  paintStory();
-  showStoryControls();
-  selectionHeading(step.title ?? step.function ?? step.name ?? step.expression ?? "", "Step " + (index + 1) + " / " + state.hops.length);
-  if (storyView.saved) {
-    paintCheckedStep(step, storyView.saved);
-    return;
+  function showStoryControls() {
+    const count = state.hops.length;
+    get("story-controls").hidden = false;
+    get("story-back").disabled = state.storyIndex === 0;
+    get("story-next").disabled = state.storyIndex + 1 >= count;
+    get("story-play").disabled = count < 2;
+    get("story-position").textContent = `Step ${state.storyIndex + 1} / ${count}`;
+    const progress = get("story-progress");
+    const restoreFocus = progress.contains(document.activeElement);
+    progress.replaceChildren();
+    state.hops.forEach((item, index) => {
+      const step = storyStep(item);
+      const mark = button("", () => { stopStoryPlayback(); goToStoryStep(index).catch(showError); });
+      mark.title = "Step " + (index + 1) + " · " + (step.title ?? step.name ?? step.expression);
+      mark.setAttribute("aria-label", mark.title);
+      if (index === state.storyIndex) mark.setAttribute("aria-current", "step");
+      else if (index < state.storyIndex) mark.className = proofMarks[step.status] ? step.status : "unknown";
+      progress.append(mark);
+    });
+    if (restoreFocus) progress.querySelector<HTMLElement>("[aria-current='step']")?.focus({ preventScroll: true });
   }
-  if (!("kind" in hop)) return;
-  const evidence: HTMLElement[] = [proof(step)];
-  if (step.reason) evidence.push(element("p", step.reason));
-  evidence.push(button("Inspect call evidence", () => {
-    stopStoryPlayback();
-    return showEvidence(hop);
-  }, "detail-btn"));
-  storyBox("Evidence", evidence);
-  if (!hop.target) return;
-  const next = await api<Page<StudioEdge>>("relations", { element: hop.target, direction: "out", kind: "call", limit: 24 });
-  if (request !== state.request) return;
-  if (next.items.length) details.append(element("h3", "Calls from the callee"));
-  for (const call of next.items) {
-    details.append(button(call.expression ?? label(call.target ?? ""), () => showStory(call.id, -1, true), "detail-btn"));
+
+  function storyBox(title: string, content: HTMLElement[], className = "") {
+    const box = element("section", "", "story-box " + className);
+    box.append(element("h3", title), ...content);
+    details.append(box);
   }
-  if (next.next_cursor) details.append(element("p", "More calls are available in the callee’s connections."));
-}
 
-export function openCheckedStory(story: CheckedStory) {
-  storyMode();
-  stopStoryPlayback();
-  storyView.saved = story;
-  setStoryLink(story.id);
-  get("native-report").hidden = Boolean(story.coverage?.observed_only);
-  state.hops = story.steps;
-  storyHeading(story.title);
-  get("breadcrumbs").append(element("span", storyStatus(), "story-status"));
-  viewport.scrollTo(0, 0);
-  if (state.hops.length) return goToStoryStep(0);
-  cards.replaceChildren(element("p", "This story has no steps."));
-  details.replaceChildren();
-  get("story-controls").hidden = true;
-}
+  function sourceSite(site: StorySite) {
+    const path = site.path ?? site.file;
+    if (!path) return element("p", "No indexed source location.", "meta");
+    const text = site.line ? path + ":" + site.line : path;
+    const reference = site.reference;
+    return breakPath(reference ? button("", () => showSource(reference), "detail-btn")
+      : element("p", "", "meta"), text);
+  }
 
-
-export function storyChat(story?: string | null, selection = storyView.context) {
-  const panel = element("details", "", "story-chat");
-  panel.append(element("summary", story ? "Revise story with chat" : selection ? "Explain flow with Codex" : "Draft a story with chat"));
-  panel.addEventListener("toggle", () => { if (panel.open) stopStoryPlayback(); });
-  panel.append(element("p", "Sends your question, relevant symbols and calls, and the story template "
-    + "if present to the Codex account signed in on this computer."
-    + (story ? " It also sends this checked story and saves the revision as a new story." : "")));
-  const form = element("form", "");
-  const label = element("label", story ? "What should change?" : "What story should Studio draft?");
-  const prompt = element("textarea", "");
-  prompt.required = true;
-  prompt.maxLength = 2000;
-  prompt.rows = 3;
-  label.append(prompt);
-  const send = element("button", "Send to Codex");
-  const status = element("p", "");
-  status.setAttribute("role", "status");
-  form.append(label, send, status);
-  panel.append(form);
-  form.addEventListener("submit", async (event) => {
-    event.preventDefault();
-    const text = prompt.value.trim();
-    if (!text) return;
-    const request = state.request;
-    send.disabled = true;
-    status.textContent = "Drafting and checking story…";
-    try {
-      const body: { prompt: string; element?: string; story?: string } = { prompt: text };
-      if (selection) body.element = selection;
-      if (story) body.story = story;
-      const result = await draftStory(body);
-      if (state.request === request) await openCheckedStory(result);
-    } catch (error) {
-      status.textContent = error instanceof Error ? error.message : "Story drafting failed.";
-    } finally {
-      send.disabled = false;
+  function paintCheckedStep(step: StoryDisplayStep, story: CheckedStory) {
+    if (step.note) storyBox("Story · Author claim", [element("p", step.note)]);
+    const evidence: HTMLElement[] = [proof(step)];
+    if (step.name) evidence.push(breakPath(element("p", "", "story-symbol"), step.name));
+    if (step.reason) evidence.push(element("p", step.reason));
+    if (step.defined_at) evidence.push(sourceSite(step.defined_at));
+    for (const site of step.evidence ?? []) evidence.push(sourceSite(site));
+    storyBox("Evidence", evidence);
+    if (step.external?.length) {
+      const systems = step.external.flatMap((item) => {
+        const observed = item.status === "observed_call" && item.evidence?.length;
+        const label = (item.label ?? item.system) + (item.binding === "unknown" ? " · binding unknown" : "");
+        const text = (observed ? storySystemIcon(item.system) + " " : "? ") + label
+          + (observed ? " · Static call" : " · Claim");
+        return [element("p", text), element("p", item.reason ?? "Runtime use is not verified.", "meta"),
+          ...(observed ? item.evidence.map(sourceSite) : []),
+          ...(observed && item.direction_evidence?.length ? [element("p", storyDirection(item), "meta"),
+            element("p", item.direction_reason ?? "Static evidence; runtime execution is not verified.", "meta"),
+            ...item.direction_evidence.map(sourceSite)] : [])];
+      });
+      storyBox("External systems", systems);
     }
-  });
-  return panel;
-}
+    if (step.question) storyBox("Question for the architect · Claim", [element("p", step.question)], "question");
+    details.append(storyChat(story.id));
+  }
 
-
-export function reopenStory() {
-  storyMode();
-  storyHeading(storyView.saved?.title ?? "Call sequence");
-  if (storyView.saved) get("breadcrumbs").append(element("span", storyStatus(), "story-status"));
-  return goToStoryStep(state.storyIndex);
-}
-function toggleStoryPlayback() {
-  if (storyView.timer) return stopStoryPlayback();
-  if (state.hops.length < 2) return;
-  if (state.storyIndex + 1 === state.hops.length) goToStoryStep(0).catch(showError);
-  get("story-play").textContent = "Pause";
-  storyView.timer = setInterval(() => {
-    goToStoryStep(state.storyIndex + 1).catch(showError);
-    if (state.storyIndex + 1 >= state.hops.length) stopStoryPlayback();
-  }, 4400);
-}
-
-export function bindStory() {
-  const tab = get("story");
-  tab.addEventListener("click", () => showStories().catch(showError));
-  tab.disabled = false;
-  get("story-back").addEventListener("click", () => { stopStoryPlayback(); goToStoryStep(state.storyIndex - 1).catch(showError); });
-  get("story-next").addEventListener("click", () => { stopStoryPlayback(); goToStoryStep(state.storyIndex + 1).catch(showError); });
-  get("story-play").addEventListener("click", toggleStoryPlayback);
-  new ResizeObserver(paintStoryRoutes).observe(cards);
-  let externalScrollTimer: number | undefined;
-  viewport.addEventListener("scroll", () => {
-    clearTimeout(externalScrollTimer);
-    externalScrollTimer = setTimeout(() => paintStoryExternal(true), 160);
-  }, { passive: true });
-  document.addEventListener("keydown", (event) => {
-    if (!(event.target instanceof Element) || get("story-controls").hidden || event.target.closest("input, textarea, select, [contenteditable]")) return;
-    if (event.key === " " && !event.target.closest("button, a, summary")) {
-      event.preventDefault();
-      toggleStoryPlayback();
-    } else if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
-      event.preventDefault();
+  async function goToStoryStep(index: number) {
+    if (index < 0 || index >= state.hops.length) return;
+    const request = ++state.request;
+    state.storyIndex = index;
+    const hop = state.hops[index];
+    const step = storyStep(hop);
+    const status = get("breadcrumbs").querySelector(".story-status");
+    if (status && storyView.saved) status.textContent = storyStatus();
+    paintStory();
+    showStoryControls();
+    selectionHeading(step.title ?? step.function ?? step.name ?? step.expression ?? "", "Step " + (index + 1) + " / " + state.hops.length);
+    if (storyView.saved) {
+      paintCheckedStep(step, storyView.saved);
+      return;
+    }
+    if (!("kind" in hop)) return;
+    const evidence: HTMLElement[] = [proof(step)];
+    if (step.reason) evidence.push(element("p", step.reason));
+    evidence.push(button("Inspect call evidence", () => {
       stopStoryPlayback();
-      goToStoryStep(state.storyIndex + (event.key === "ArrowRight" ? 1 : -1)).catch(showError);
+      return showEvidence(hop);
+    }, "detail-btn"));
+    storyBox("Evidence", evidence);
+    if (!hop.target) return;
+    const next = await api<Page<StudioEdge>>("relations", { element: hop.target, direction: "out", kind: "call", limit: 24 });
+    if (request !== state.request) return;
+    if (next.items.length) details.append(element("h3", "Calls from the callee"));
+    for (const call of next.items) {
+      details.append(button(call.expression ?? label(call.target ?? ""), () => showStory(call.id, -1, true), "detail-btn"));
     }
-  });
+    if (next.next_cursor) details.append(element("p", "More calls are available in the callee’s connections."));
+  }
+
+  function openCheckedStory(story: CheckedStory) {
+    storyMode();
+    stopStoryPlayback();
+    storyView.saved = story;
+    setStoryLink(story.id);
+    get("native-report").hidden = Boolean(story.coverage?.observed_only);
+    state.hops = story.steps;
+    storyHeading(story.title);
+    get("breadcrumbs").append(element("span", storyStatus(), "story-status"));
+    viewport.scrollTo(0, 0);
+    if (state.hops.length) return goToStoryStep(0);
+    cards.replaceChildren(element("p", "This story has no steps."));
+    details.replaceChildren();
+    get("story-controls").hidden = true;
+  }
+
+
+  function storyChat(story?: string | null, selection = storyView.context) {
+    return storyChatPanel(story, selection, { openCheckedStory, stopStoryPlayback });
+  }
+
+  function reopenStory() {
+    storyMode();
+    storyHeading(storyView.saved?.title ?? "Call sequence");
+    if (storyView.saved) get("breadcrumbs").append(element("span", storyStatus(), "story-status"));
+    return goToStoryStep(state.storyIndex);
+  }
+  function toggleStoryPlayback() {
+    if (storyView.timer) return stopStoryPlayback();
+    if (state.hops.length < 2) return;
+    if (state.storyIndex + 1 === state.hops.length) goToStoryStep(0).catch(showError);
+    get("story-play").textContent = "Pause";
+    storyView.timer = setInterval(() => {
+      goToStoryStep(state.storyIndex + 1).catch(showError);
+      if (state.storyIndex + 1 >= state.hops.length) stopStoryPlayback();
+    }, 4400);
+  }
+
+  function bind() {
+    const tab = get("story");
+    tab.addEventListener("click", () => showStories().catch(showError));
+    tab.disabled = false;
+    get("story-back").addEventListener("click", () => { stopStoryPlayback(); goToStoryStep(state.storyIndex - 1).catch(showError); });
+    get("story-next").addEventListener("click", () => { stopStoryPlayback(); goToStoryStep(state.storyIndex + 1).catch(showError); });
+    get("story-play").addEventListener("click", toggleStoryPlayback);
+    const stepAt = (index: number) => storyStep(state.hops[index]);
+    new ResizeObserver(() => paintStoryRoutes(stepAt, storyView.saved === null)).observe(cards);
+    let externalScrollTimer: number | undefined;
+    viewport.addEventListener("scroll", () => {
+      clearTimeout(externalScrollTimer);
+      externalScrollTimer = setTimeout(() => paintStoryExternal(stepAt, true), 160);
+    }, { passive: true });
+    document.addEventListener("keydown", (event) => {
+      if (!(event.target instanceof Element) || get("story-controls").hidden || event.target.closest("input, textarea, select, [contenteditable]")) return;
+      if (event.key === " " && !event.target.closest("button, a, summary")) {
+        event.preventDefault();
+        toggleStoryPlayback();
+      } else if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
+        event.preventDefault();
+        stopStoryPlayback();
+        goToStoryStep(state.storyIndex + (event.key === "ArrowRight" ? 1 : -1)).catch(showError);
+      }
+    });
+  }
+
+  async function showStories() {
+    const context = get("map").getAttribute("aria-pressed") === "true"
+      ? state.selected : storyView.context;
+    const request = ++state.request;
+    stopStoryPlayback();
+    let result;
+    try { result = await api<{ items: StorySummary[] }>("stories"); }
+    catch (error) { if (request === state.request) showError(error, showStories); return; }
+    if (request !== state.request) return;
+    storyView.context = context;
+    storyMode();
+    setStoryLink(null);
+    storyHeading();
+    get("story-controls").hidden = true;
+    viewport.scrollTo(0, 0);
+    selectionHeading("Story library", "Story");
+    details.append(storyChat());
+    const list = element("section", "", "story-library");
+    if (!result.items.length) list.append(element("p", "No saved stories. Draft one with chat, or follow a call from Architecture."));
+    for (const item of result.items) list.append(button(item.title ?? item.id, () => loadStory(item.id), "detail-btn"));
+    cards.replaceChildren(list);
+  }
+
+  async function loadStory(id: string) {
+    const request = ++state.request;
+    stopStoryPlayback();
+    let story;
+    try { story = await api<CheckedStory>("stories", { id }); }
+    catch (error) { if (request === state.request) showError(error, () => loadStory(id)); return; }
+    if (request === state.request) await openCheckedStory(story);
+  }
+
+  async function showStory(id: string, index = -1, follow = false) {
+    const request = ++state.request;
+    stopStoryPlayback();
+    let result;
+    try { result = await api<{ items: CallStoryHop[]; reason?: string }>("story", { id }); }
+    catch (error) { if (request === state.request) showError(error, () => showStory(id, index, follow)); return; }
+    if (request !== state.request) return;
+    storyMode();
+    if (storyView.saved) state.hops = [];
+    storyView.saved = null;
+    setStoryLink(null);
+    storyHeading("Call sequence");
+    const [step] = result.items;
+    if (!step) {
+      cards.replaceChildren(element("p", result.reason ?? "No call evidence for this step.", "unknown"));
+      details.replaceChildren();
+      get("story-controls").hidden = true;
+      return;
+    }
+    if (follow) {
+      state.hops = [...state.hops.slice(0, state.storyIndex + 1), step];
+      index = state.hops.length - 1;
+    } else if (index < 0 || !state.hops.length) {
+      state.hops = [step];
+      index = 0;
+      viewport.scrollTo(0, 0);
+    }
+    return goToStoryStep(index);
+  }
+
+  return { bind, loadStory, reopenStory, showStory, stopStoryPlayback, storyChat };
 }

@@ -1,16 +1,9 @@
 import { breakPath, button, cards, details, element, get, notice, showError, svgElement } from "./studio-dom.js";
 import { known, pageTrails, state, system } from "./studio-state.js";
-import { open, relationLabel, select, showAggregates, showEvidence } from "./explorer.js";
-import { showScope } from "./explorer-navigation.js";
-import { bindMapLayouts, bindMapPanes, inspector, layoutMap, mapPage, mapPosition, mapRoutes, placeMapLabel, showMapLayoutControls, showMapPanes, structure, zoomMap } from "./explorer-map-layout.js";
-import { storyChat } from "./explorer-story.js";
+import { bindMapLayouts, bindMapPanes, inspector, layoutMap, mapPage, mapPosition, mapRoutes, panMapTo, placeMapLabel, showMapLayoutControls, showMapPanes, structure, zoomMap } from "./explorer-map-layout.js";
+import { derivedMapGroup, mapEdgeName, mapView, relationDirection, relationLabel } from "./explorer-map-view.js";
 import { markTreeSelection, paintStructure, treeMapAnchor } from "./explorer-tree.js";
 import { canOpenScope, itemKind, paintCards, umlCard } from "./explorer-uml.js";
-export const mapView = { mode: "components", response: null, scene: null, focused: null };
-export const mapCardWidth = 224;
-export function derivedMapGroup(item) {
-    return !!item && ["layer", "directory", "file_group"].includes(item.kind);
-}
 export function mapScope(item, query) {
     return !query && (["system", "component", "module"].includes(item.kind) || derivedMapGroup(item));
 }
@@ -35,11 +28,11 @@ export function setMapControls(active) {
     get("map-modules").setAttribute("aria-pressed", String(mapView.mode === "modules"));
     showMapPanes(active);
 }
-export function setMapTree(current, response, query) {
+export function setMapTree(current, response, query, actions) {
     if (query)
         structure(false);
     get("structure-toggle").disabled = Boolean(query);
-    paintStructure({ parent: current.id, items: query ? [] : response.items });
+    paintStructure({ parent: current.id, items: query ? [] : response.items }, actions);
 }
 export function mapParents(item) {
     const current = state.ancestors.at(-1)?.id ?? system.id;
@@ -50,31 +43,6 @@ export function mapParents(item) {
         owner = known.get(owner.parent ?? "");
     }
     return [...state.ancestors, ...ancestors.filter(canOpenScope), item];
-}
-export function mapEdgeName(edge) {
-    const direction = relationDirection(edge);
-    const short = edge.resolution === "resolved" && ["import", "import_site", "call"].includes(edge.kind) && direction.length <= 32;
-    const name = edge.title ?? (short ? direction : relationLabel(edge));
-    return edge.count && edge.count > 1 ? name + " × " + edge.count.toLocaleString() : name;
-}
-export function relationDirection(edge, current) {
-    const directions = {
-        call: ["calls", "called by"],
-        source_call: ["may call", "may be called by"],
-        import: ["imports", "imported by"],
-        import_site: ["imports", "imported by"],
-        requires: ["requires", "required by"],
-        interface: ["declares an interface to", "declared interface from"],
-    };
-    const [outbound, inbound] = directions[edge.kind] ?? ["→", "←"];
-    const from = known.get(edge.source)?.name ?? edge.source_name ?? edge.source;
-    const to = edge.declaration ?? (edge.target ? known.get(edge.target)?.name : undefined) ?? edge.target_name ?? edge.target ?? "UNKNOWN target";
-    if (current === edge.target)
-        return inbound + " " + from;
-    if (current === edge.source)
-        return outbound + " " + to;
-    const site = edge.kind === "source_call" ? edge.evidence?.find((item) => item.role === "call_site") : undefined;
-    return from + (site ? ":" + site.line : "") + " " + outbound + " " + to;
 }
 export function unknownCalls(item, compact = false) {
     const total = item.recorded_calls;
@@ -96,15 +64,13 @@ function componentPublic(item) {
     }
     return section;
 }
-export function appendSelectionNotes(item) {
+export function appendSelectionNotes(item, showAggregates) {
     for (const responsibility of item.responsibilities ?? [])
         details.append(element("p", responsibility));
-    details.append(componentPublic(item), mapConnections(item.id));
-    if (!derivedMapGroup(item))
-        details.append(storyChat(null, item.id), element("h3", "Connections"));
+    details.append(componentPublic(item), mapConnections(item.id, showAggregates));
 }
-function mapCard(item) {
-    const card = umlCard(item);
+function mapCard(item, actions) {
+    const card = umlCard(item, actions);
     if (item.collapsed)
         card.classList.add("map-collapsed");
     if (derivedMapGroup(item) || item.kind === "component" && mapView.response?.coverage?.observed_only) {
@@ -138,7 +104,7 @@ function mapCard(item) {
         head.append(unresolved);
     return card;
 }
-export function paintMapScene(layout, response) {
+function paintMapScene(layout, response, { open, select, drawArrows }) {
     const plane = element("section", "", "map-plane");
     plane.setAttribute("aria-label", "Architecture graph");
     mapPosition(plane, 0, 0, layout.width, layout.height);
@@ -184,7 +150,7 @@ export function paintMapScene(layout, response) {
     for (const item of response.items) {
         const at = layout.positions["node:" + item.id];
         const parent = layout.frames["node:" + item.parent];
-        const card = mapCard(item);
+        const card = mapCard(item, { open, select, drawArrows });
         const size = sizes.get("node:" + item.id);
         if (!size)
             throw new Error("The map item has no size: " + item.id);
@@ -194,7 +160,7 @@ export function paintMapScene(layout, response) {
     cards.replaceChildren(plane);
     return { plane, svg, layout };
 }
-function openMapEvidence(edge) {
+function openMapEvidence(edge, showEvidence) {
     const plane = mapView.scene?.plane;
     for (const link of plane?.querySelectorAll(".map-edges [data-map-edge]") ?? []) {
         if (link.getAttribute("data-map-edge") === edge.id)
@@ -202,7 +168,7 @@ function openMapEvidence(edge) {
     }
     return showEvidence(edge);
 }
-function paintMapConnections(scene, edges, animate = false) {
+function paintMapConnections(scene, edges, showEvidence, animate = false) {
     const { plane, svg, layout } = scene;
     for (const edge of plane.querySelectorAll("[data-map-edge]"))
         edge.remove();
@@ -224,7 +190,7 @@ function paintMapConnections(scene, edges, animate = false) {
             if (animate)
                 group.classList.add("map-active-edge");
         }
-        const label = button(mapEdgeName(edge), () => openMapEvidence(edge), "map-edge-label centered");
+        const label = button(mapEdgeName(edge), () => openMapEvidence(edge, showEvidence), "map-edge-label centered");
         if (uncertain)
             label.classList.add("map-unknown");
         label.title = relationDirection(edge) + " · " + relationLabel(edge);
@@ -250,7 +216,7 @@ function focusedMapEdges(id) {
         .filter((edge) => mapContains(id, edge.source) !== mapContains(id, edge.target))
         .sort((a, b) => (b.count ?? 1) - (a.count ?? 1));
 }
-function mapConnections(id) {
+function mapConnections(id, showAggregates) {
     const section = element("section", "");
     const edges = cards.querySelector(".map-plane") ? focusedMapEdges(id) : [];
     if (!edges.length)
@@ -278,7 +244,7 @@ export async function loadMapFocus(item) {
         return;
     mapView.focused = { id: item.id, edges: response.edges.filter((edge) => !!edge.target) };
 }
-export function focusMap(id) {
+export function focusMap(id, showEvidence) {
     markTreeSelection(id);
     const plane = cards.querySelector(".map-plane");
     if (!plane)
@@ -321,23 +287,23 @@ export function focusMap(id) {
         node.classList.toggle("map-dim", Boolean(id && !neighbors.has(node.dataset.element ?? node.dataset.group ?? "")));
         node.classList.toggle("map-context", id !== selection && node.dataset.element === id);
     }
-    paintMapConnections(scene, edges.length <= 16 && !id ? edges : focused, Boolean(id));
+    paintMapConnections(scene, edges.length <= 16 && !id ? edges : focused, showEvidence, Boolean(id));
 }
-export async function showMapResponse(response, request, preparedLayout) {
+export async function showMapResponse(response, request, actions, preparedLayout) {
     mapView.response = response;
     mapView.focused = null;
     for (const item of [...(response.groups ?? []), ...response.items])
         known.set(item.id, item);
     if (!response.items.length) {
-        paintStructure(response);
-        return paintCards();
+        paintStructure(response, actions);
+        return paintCards(actions);
     }
-    const layout = preparedLayout ?? await layoutMap(response);
+    const layout = preparedLayout ?? await layoutMap(response, mapEdgeName);
     if (request !== state.request)
         return;
-    mapView.scene = paintMapScene(layout, response);
+    mapView.scene = paintMapScene(layout, response, actions);
     showMapLayoutControls(true);
-    paintStructure(response);
+    paintStructure(response, actions);
     get("structure-toggle").disabled = false;
     get("inspector-toggle").disabled = false;
     if (response.scope_truncated && response.module_total != null) {
@@ -349,13 +315,39 @@ export async function showMapResponse(response, request, preparedLayout) {
     else if (layout.edges.length > 16 || response.edges_truncated) {
         notice.textContent = "Select an element to highlight its dependencies.";
     }
-    focusMap(state.selected);
+    focusMap(state.selected, actions.showEvidence);
     zoomMap(0);
     get("previous").hidden = (pageTrails.get(response.parent)?.length ?? 0) <= 1;
     get("more").hidden = !response.next_cursor;
 }
-export function bindMap() {
-    bindMapLayouts();
+export function bindMap(actions, showScope) {
+    let layoutSwitch = 0;
+    bindMapLayouts(async (mode, previousMode, commitLayout) => {
+        const previous = mapView.scene;
+        if (!previous?.plane.isConnected)
+            return;
+        const ticket = ++layoutSwitch;
+        if (mode === previousMode)
+            return;
+        const request = state.request;
+        const response = mapView.response;
+        if (!response)
+            return;
+        const result = await layoutMap(response, mapEdgeName, mode);
+        if (ticket !== layoutSwitch || previous !== mapView.scene || request !== state.request)
+            return;
+        const active = [...previous.plane.querySelectorAll(".map-active-edge")].map((edge) => edge.getAttribute("data-map-edge"));
+        const scene = paintMapScene(result, response, actions);
+        mapView.scene = scene;
+        commitLayout();
+        focusMap(state.selected, actions.showEvidence);
+        for (const link of scene.plane.querySelectorAll(".map-edges [data-map-edge]")) {
+            if (active.includes(link.getAttribute("data-map-edge")))
+                link.classList.add("map-active-edge");
+        }
+        zoomMap(0);
+        panMapTo(treeMapAnchor(state.selected));
+    });
     bindMapPanes();
     for (const mode of ["components", "modules"]) {
         get("map-" + mode).addEventListener("click", () => {
@@ -371,7 +363,7 @@ export function bindMap() {
             state.selected = null;
             for (const node of cards.querySelectorAll("[data-element]"))
                 node.setAttribute("aria-pressed", "false");
-            focusMap(null);
+            focusMap(null, actions.showEvidence);
             inspector(false);
         }
     });

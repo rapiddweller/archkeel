@@ -3,7 +3,12 @@ import { api } from "./studio-api.js";
 import type { Page } from "./studio-api.js";
 import type { StudioItem } from "./studio-model.js";
 import { known, pageTrails, state, system } from "./studio-state.js";
-import { drawArrows, open, select } from "./explorer.js";
+
+export interface CardActions {
+  open(item: StudioItem): Promise<void>;
+  select(item: StudioItem): Promise<void>;
+  drawArrows(): void;
+}
 
 const umlOrder: Record<string, number> = { component: 0, module: 1, class: 2, property: 3, method: 4, interface: 5, function: 6 };
 const umlNames = new Intl.Collator("en", { numeric: true, sensitivity: "base" });
@@ -58,7 +63,7 @@ function umlCompartment(title: string) {
   return compartment;
 }
 
-async function loadClassCard(item: StudioItem, compartments: HTMLElement[]) {
+async function loadClassCard(item: StudioItem, compartments: HTMLElement[], drawArrows: () => void) {
   try {
     const { items, next_cursor: more } = await api<Page<StudioItem>>("children", { parent: item.id, limit: 24 });
     if (!compartments[0].isConnected) return;
@@ -98,7 +103,7 @@ function umlTitle(item: StudioItem) {
   return item.display_name ?? (item.kind === "class" ? item.name.split(".").at(-1) ?? item.name : item.name);
 }
 
-export function umlCard(item: StudioItem) {
+export function umlCard(item: StudioItem, { open, select, drawArrows }: CardActions) {
   const language = ["rust", "python", "typescript", "dart"].includes(item.language ?? "") ? item.language : "";
   const card = button("", () => select(item), "card uml-card " + language);
   card.dataset.element = item.id;
@@ -118,7 +123,7 @@ export function umlCard(item: StudioItem) {
   if (item.kind === "class") {
     const compartments = ["Properties", "Methods"].map(umlCompartment);
     card.append(...compartments);
-    loadClassCard(item, compartments);
+    loadClassCard(item, compartments, drawArrows);
   }
   card.addEventListener("dblclick", () => open(item).catch(showError));
   card.addEventListener("keydown", (event) => {
@@ -129,7 +134,7 @@ export function umlCard(item: StudioItem) {
   return card;
 }
 
-export function paintCards() {
+export function paintCards(actions: CardActions) {
   cards.replaceChildren();
   const groups = new Map<string, HTMLButtonElement[]>();
   const ordered = state.items.slice().sort((a, b) =>
@@ -141,7 +146,7 @@ export function paintCards() {
     known.set(item.id, item);
     const group = displayGroup(item);
     const children = groups.get(group);
-    const card = umlCard(item);
+    const card = umlCard(item, actions);
     if (children) children.push(card);
     else groups.set(group, [card]);
   }
@@ -159,5 +164,5 @@ export function paintCards() {
   }
   get("previous").hidden = (pageTrails.get(state.ancestors.at(-1)?.id ?? system.id)?.length ?? 0) <= 1;
   get("more").hidden = !state.cursor;
-  drawArrows();
+  actions.drawArrows();
 }

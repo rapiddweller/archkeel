@@ -1,11 +1,9 @@
 import { canvas, cards, details, get, showError, viewport } from "./studio-dom.js";
 import { state } from "./studio-state.js";
 import { api } from "./studio-api.js";
-import { focusMap, mapCardWidth, mapEdgeName, mapView, paintMapScene } from "./explorer-map.js";
-import { treeMapAnchor } from "./explorer-tree.js";
 let mapLayout = "groups";
-let layoutSwitch = 0;
-function mapGraph(parent, response, mode) {
+const mapCardWidth = 224;
+function mapGraph(parent, response, mode, edgeName) {
     const { items, groups = [], edges } = response;
     const included = new Set([...items, ...groups].map((node) => node.id));
     const graphEdges = edges.filter((edge) => !!edge.target && included.has(edge.source) && included.has(edge.target)
@@ -60,7 +58,7 @@ function mapGraph(parent, response, mode) {
     }
     // A stable subset guides dense placement. Every measured edge remains available for focus.
     const represented = (compact ? [] : placementEdges(graphEdges)).map((edge) => {
-        const text = mapEdgeName(edge);
+        const text = edgeName(edge);
         return { id: edge.id, sources: [nodeId(edge.source)], targets: [nodeId(edge.target)],
             labels: [{ id: "label:" + edge.id, text, width: Math.min(225, text.length * 7 + 16), height: 26 }] };
     });
@@ -86,8 +84,8 @@ function placementEdges(edges) {
         return true;
     }).slice(0, 28);
 }
-export async function layoutMap(response, mode = mapLayout) {
-    const { graph, expected, edges } = mapGraph(response.parent, response, mode);
+export async function layoutMap(response, edgeName, mode = mapLayout) {
+    const { graph, expected, edges } = mapGraph(response.parent, response, mode, edgeName);
     const placement = globalThis.ArchkeelReportPlacement;
     const model = await placement.layout(graph);
     const graphNodes = [];
@@ -120,41 +118,15 @@ export function showMapLayoutControls(show) {
         button.setAttribute("aria-pressed", String(button.dataset.mapLayout === mapLayout));
     }
 }
-export function bindMapLayouts() {
+export function bindMapLayouts(switchLayout) {
     get("map-layouts").addEventListener("click", (event) => {
         if (!(event.target instanceof Element))
             return;
         const mode = event.target.closest("button")?.dataset.mapLayout;
-        if (mode === "groups" || mode === "right" || mode === "down")
-            switchMapLayout(mode).catch(showError);
+        if (mode === "groups" || mode === "right" || mode === "down") {
+            switchLayout(mode, mapLayout, () => { mapLayout = mode; showMapLayoutControls(true); }).catch(showError);
+        }
     });
-}
-async function switchMapLayout(mode) {
-    const previous = mapView.scene;
-    if (!previous?.plane.isConnected)
-        return;
-    const ticket = ++layoutSwitch;
-    if (mode === mapLayout)
-        return;
-    const request = state.request;
-    const response = mapView.response;
-    if (!response)
-        return;
-    const result = await layoutMap(response, mode);
-    if (ticket !== layoutSwitch || previous !== mapView.scene || request !== state.request)
-        return;
-    const active = [...previous.plane.querySelectorAll(".map-active-edge")].map((edge) => edge.getAttribute("data-map-edge"));
-    const scene = paintMapScene(result, response);
-    mapView.scene = scene;
-    mapLayout = mode;
-    showMapLayoutControls(true);
-    focusMap(state.selected);
-    for (const link of scene.plane.querySelectorAll(".map-edges [data-map-edge]")) {
-        if (active.includes(link.getAttribute("data-map-edge")))
-            link.classList.add("map-active-edge");
-    }
-    zoomMap(0);
-    panMapTo(treeMapAnchor(state.selected));
 }
 export function panMapTo(card) {
     if (!card)
