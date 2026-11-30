@@ -19,7 +19,7 @@ use archkeel_contract::policy::provenance_paths;
 use crate::contract::{ContractInput, InsideFile, Usable, MAX_INSIDE_FILES};
 
 /// The provenance documents of a run.
-#[derive(Debug, Default)]
+#[derive(Default)]
 pub(crate) struct Documents {
     /// The bytes of each document that the core read, by the path that the contract writes.
     read: BTreeMap<String, Document>,
@@ -28,7 +28,6 @@ pub(crate) struct Documents {
 }
 
 /// One document that the core read: its repository-relative path and its bytes.
-#[derive(Debug)]
 struct Document {
     identity: String,
     bytes: Vec<u8>,
