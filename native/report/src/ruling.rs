@@ -251,7 +251,6 @@ pub fn rule_with_edge_links(
     let fixed_runtime_load =
         rows.fixed_runtime_load(named.fixed_runtime_load, models, named.contract.as_deref())?;
     for (id, reason) in gaps {
-        rows.explain.unknown(&id, &reason);
         reasons.insert(id.clone(), reason.to_string());
         rows.causes.insert(id, reason);
     }
