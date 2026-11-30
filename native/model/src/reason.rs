@@ -66,6 +66,8 @@ pub enum Reason {
     TooManyRows(&'static str),
     /// The run has no valid input of this kind.
     MissingInput(Input),
+    /// A file size rule has an incomplete source listing or a file it cannot read.
+    MissingSource(String),
     /// The reply proves that the scope of the run is not complete.
     Incomplete(Incomplete),
     /// The rule selects no module of the reply, so no evaluator receipt exists for it.
@@ -353,6 +355,7 @@ impl fmt::Display for Reason {
             Reason::MissingInput(Input::Settings) => {
                 formatter.write_str("missing input: no settings from the shell")
             }
+            Reason::MissingSource(detail) => write!(formatter, "missing source input: {detail}"),
             Reason::Incomplete(Incomplete::NoSourceFiles) => {
                 formatter.write_str("incomplete scope: the collector selected no source file")
             }

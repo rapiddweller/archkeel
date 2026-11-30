@@ -48,7 +48,6 @@ pub(crate) fn answer(
         })
         .collect()
 }
-/// The rows of the sections that have rows, and the reason of each section that has none.
 pub(crate) fn split(
     answers: Vec<SectionAnswer>,
 ) -> (
@@ -84,6 +83,14 @@ fn violation_rows(outcomes: &[Outcome]) -> Vec<Value> {
 )]
 fn row(violation: &Violation) -> Value {
     match violation {
+        Violation::FileSize(found) => record(
+            [&found.id, &found.rule, &found.id],
+            &[],
+            ["source", "file_size"],
+            &[&found.path],
+            format!("{} has {} lines", found.path, found.lines),
+            json!({"path": found.path, "line_count": found.lines}),
+        ),
         Violation::Unassigned {
             id,
             rule,
@@ -294,7 +301,6 @@ fn direction_record(violation: &Violation) -> Value {
             symbol.as_deref(),
             [source_component, target_component],
         ),
-        // AD-608: the subject is the published name in the module of the re-export.
         Violation::Publication(found) => {
             let archkeel_eval::Published {
                 id,
@@ -400,7 +406,6 @@ fn layer_record(layered: &Layered) -> Value {
                  "rationale": rationale},
     })
 }
-/// The target name of an import, with an optional nonempty symbol.
 fn target_name(cited: &Cited, symbol: Option<&str>) -> String {
     [cited.target_module.as_str(), symbol.unwrap_or("")]
         .into_iter()
@@ -408,18 +413,16 @@ fn target_name(cited: &Cited, symbol: Option<&str>) -> String {
         .collect::<Vec<_>>()
         .join(".")
 }
-/// An interface violation retains the named target and both components.
 fn interface_record(
     ids: [&str; 2],
     cited: &Cited,
     symbol: Option<&str>,
     components: [&str; 2],
 ) -> Value {
-    let [id, rule] = ids;
     let [source_component, target_component] = components;
     let target = target_name(cited, symbol);
     named_record(
-        [id, rule],
+        ids,
         cited,
         ["api_surface", "interface_boundary"],
         &target,
@@ -430,7 +433,6 @@ fn interface_record(
         json!({"symbol": symbol, "source_component": source_component, "target_component": target_component}),
     )
 }
-/// The common import fields of a violation that names a symbol.
 fn named_record(
     ids: [&str; 2],
     cited: &Cited,
@@ -451,7 +453,6 @@ fn named_record(
         data,
     )
 }
-/// A violation record that cites one import: its subjects are the two modules of the import.
 fn import_record(ids: [&str; 2], cited: &Cited, kind: &str, title: String, data: Value) -> Value {
     let [id, rule] = ids;
     record(
@@ -463,7 +464,6 @@ fn import_record(ids: [&str; 2], cited: &Cited, kind: &str, title: String, data:
         data,
     )
 }
-/// Build a violation record with its cited fact, evidence, area, kind and subjects.
 fn record(
     ids: [&str; 3],
     evidence: &[String],

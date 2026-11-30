@@ -1,6 +1,6 @@
 {
-  "$schema": "https://raw.githubusercontent.com/rapiddweller/archkeel/main/schema/architecture-contract-3.14.schema.json",
-  "schema_version": "3.16.0",
+  "$schema": "https://raw.githubusercontent.com/rapiddweller/archkeel/main/schema/architecture-contract-3.26.schema.json",
+  "schema_version": "3.26.0",
   "components": [
     {
       "id": "SHELL-ENTRY",
@@ -1421,6 +1421,38 @@
       "provenance": [
         "docs/architecture/shell.md"
       ],
+      "decided_by": "architect"
+    },
+    {
+      "id": "SHELL-FILE-SIZE",
+      "kind": "file_size",
+      "source": {
+        "include": [
+          "src/**/*.py",
+          "src/**/*.cjs",
+          "src/**/*.mjs",
+          "src/**/*.js",
+          "src/**/*.ts",
+          "src/**/*.tsx",
+          "src/**/*.css",
+          "tools/**/*.py",
+          "tools/**/*.cjs",
+          "tools/**/*.mjs",
+          "tools/**/*.js",
+          "tests/*.py",
+          "tests/*.cjs",
+          "tests/*.mjs",
+          "tests/*.js",
+          "fixtures/*.py",
+          "fixtures/*.cjs",
+          "fixtures/*.mjs",
+          "fixtures/*.js"
+        ],
+        "exclude": ["tools/**/node_modules/**", "tools/rustc-facts/**"]
+      },
+      "max_lines": 500,
+      "rationale": "A long source file can hold more than one responsibility. Split it at a responsibility boundary.",
+      "provenance": ["docs/architecture/decisions/ad-1870-file-size-is-a-contract-rule.md"],
       "decided_by": "architect"
     }
   ]

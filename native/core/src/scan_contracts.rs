@@ -7,12 +7,42 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use archkeel_collect::{Over, Scanned};
+use archkeel_contract::Rule;
+use archkeel_facts::data::file_sizes::FileSizeInventory;
 use archkeel_facts::identity::sha256_hex;
 
 use crate::contract::{ContractInput, ContractState, InsideFile, Usable, MAX_INSIDE_FILES};
 
 /// The bounds of the shell on the inside contracts (AD-379).
 const MAX_ROUNDS: usize = 901;
+
+pub(crate) fn file_sizes(
+    scanned: &Scanned,
+    contract: &Usable,
+    max_bytes: u64,
+) -> FileSizeInventory {
+    std::iter::once(&contract.root)
+        .chain(
+            contract
+                .tree
+                .iter()
+                .flat_map(|tree| tree.mounts().iter().map(|mount| mount.contract())),
+        )
+        .flat_map(|contract| contract.rules())
+        .filter_map(|rule| match rule {
+            Rule::FileSize(rule) => Some((
+                rule.head().id().as_text().to_owned(),
+                scanned.file_sizes(
+                    rule.source().include(),
+                    rule.source().exclude(),
+                    *rule.max_lines(),
+                    max_bytes,
+                ),
+            )),
+            _ => None,
+        })
+        .collect()
+}
 
 /// Follow the inside contract references until a round adds no file or the tree is complete.
 pub(crate) fn tree(

@@ -189,6 +189,7 @@ fn reads(rule: &Rule) -> Reads {
         Rule::UnusedPublic(_) => Reads::Published,
         Rule::SymbolPlacement(_) => Reads::Placement,
         Rule::CallOwner(_)
+        | Rule::FileSize(_)
         | Rule::ForbiddenCallArgument(_)
         | Rule::ForbiddenDependency(_)
         | Rule::AllowedDependency(_)

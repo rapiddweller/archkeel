@@ -2,8 +2,9 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! One rule of the contract: a closed enum of the 23 rule kinds.
+//! One rule of the contract: a closed enum of rule kinds.
 
+use crate::file_size::FileSize;
 use crate::model::{
     AllowedDependency, CompleteRequires, ExternalDependencyScope, ForbiddenDependency,
     InterfaceBoundary, LayerOrder, NoComponentCycles, RootLayout, RuleHead, RuleKind,
@@ -54,6 +55,8 @@ macro_rules! rules {
 
 rules!(
     pub(crate),
+    /// A rule on the physical line count of a file.
+    FileSize(FileSize),
     /// A rule on who may call a target.
     CallOwner(CallOwner),
     /// A rule on an argument that no call may pass.

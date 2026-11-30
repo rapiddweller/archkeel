@@ -29,6 +29,7 @@ pub struct RuleForm {
 fn need(kind: RuleKind) -> &'static str {
     use RuleKind as K;
     match kind {
+        K::FileSize => "Limit the physical line count of each selected file.",
         K::CallOwner => "Restrict who may call a bound target.",
         K::ForbiddenCallArgument => "Reject a written string at a bound call parameter.",
         K::CatalogArgument => "Restrict an argument to canonical enum catalog entries.",

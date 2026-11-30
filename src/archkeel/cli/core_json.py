@@ -26,6 +26,7 @@ class GapKind(StrEnum):
     IMPLICIT_TEST_EXCLUSION = "implicit_test_exclusion"
     REPLY_REFUSED = "reply_refused"
     REPLY_ABSENT = "reply_absent"
+    MISSING_SOURCE = "missing_source"
     RULE_KIND_NOT_PORTED = "rule_kind_not_ported"
     BASE = "base"
     INSIDE_CONTRACT_MISSING = "inside_contract_missing"

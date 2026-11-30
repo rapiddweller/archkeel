@@ -29,7 +29,10 @@
 //! `source.scope` (`root/**` for a directory, else the root), so the roots of the request must
 //! be exactly these labels in their order. A caller cannot widen a root by word.
 
+use std::sync::Arc;
+
 use archkeel_contract::BudgetName;
+use archkeel_facts::data::file_sizes::FileSizeInventory;
 use archkeel_facts::envelope::{Facts, TypeReach};
 use archkeel_facts::type_reach::Config;
 
@@ -52,6 +55,7 @@ pub struct Settings {
     roots: Option<Vec<String>>,
     door_rules: bool,
     pub(crate) pattern_inputs: std::collections::BTreeMap<String, Option<String>>,
+    file_sizes: Arc<FileSizeInventory>,
     /// The declared budgets that a checked baseline compares in this run: each has a value in the file and in the run.
     compared_budgets: Vec<BudgetName>,
 }
@@ -86,6 +90,7 @@ impl Settings {
             roots: None,
             door_rules: false,
             pattern_inputs: std::collections::BTreeMap::new(),
+            file_sizes: Default::default(),
             compared_budgets: Vec::new(),
         }
     }
@@ -121,6 +126,19 @@ impl Settings {
             pattern_inputs,
             ..self
         }
+    }
+
+    /// The physical line counts read by the host for each file size rule.
+    pub fn with_file_sizes(self, file_sizes: FileSizeInventory) -> Self {
+        Self {
+            file_sizes: Arc::new(file_sizes),
+            ..self
+        }
+    }
+
+    /// The file counts supplied by the linked scan.
+    pub fn file_sizes(&self) -> &FileSizeInventory {
+        &self.file_sizes
     }
 
     /// The same settings with the scan roots of the configuration, in their order.

@@ -22,6 +22,7 @@ pub(crate) fn add(links: &mut Links, outcome: &Outcome) {
             Violation::Publication(found) => std::slice::from_ref(&found.cited.import),
             Violation::Cycle(cycle) => cycle.facts.as_slice(),
             Violation::Unassigned { .. }
+            | Violation::FileSize(_)
             | Violation::NotAllowedChild { .. }
             | Violation::OuterLayer(_)
             | Violation::Construct(_)

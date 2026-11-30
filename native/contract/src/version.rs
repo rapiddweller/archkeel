@@ -115,6 +115,9 @@ versions! {
     /// Contract schema 3.25.0.
     #[serde(rename = "3.25.0")]
     V3_25,
+    /// Contract schema 3.26.0.
+    #[serde(rename = "3.26.0")]
+    V3_26,
 }
 
 /// The version of its spelling, or `None` for an unknown spelling.
@@ -155,6 +158,7 @@ pub(crate) enum Feature {
     UserCode,
     WindowApproval,
     WindowPatterns,
+    FileSize,
 }
 
 /// The first version that holds the feature (`_FEATURE_START`).
@@ -185,6 +189,7 @@ pub(crate) fn start(feature: Feature) -> ContractVersion {
         Feature::UserCode => ContractVersion::V3_23,
         Feature::WindowApproval => ContractVersion::V3_24,
         Feature::WindowPatterns => ContractVersion::V3_25,
+        Feature::FileSize => ContractVersion::V3_26,
     }
 }
 

@@ -34,6 +34,9 @@ def test_rules_json_matches_the_core_and_generated_files(
     assert rules["catalog_use"]["status"]["python"] == "not_ported"
     assert not rules["allowed_dependency"]["decides_doors"]
     assert rules["allowed_dependency"]["window_kinds"] == []
+    assert rules["file_size"]["status"] == dict.fromkeys(served["languages"], "decided")
+    assert rules["file_size"]["decides_doors"]
+    assert rules["file_size"]["window_kinds"] == []
     assert "pair_dispatch" in rules["complete_requires"]["window_kinds"]
     assert [row["id"] for row in served["built_in"]] == ["FIXED-RUNTIME-LOAD", "WINDOWS-ACCEPTED"]
 

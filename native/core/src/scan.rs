@@ -19,6 +19,7 @@ use serde_json::Value;
 
 use archkeel_collect::{Identity, Over, Refusal, RefusalKind, Scanned};
 use archkeel_contract::fixed_runtime_load::FixedRuntimeLoadRule;
+use archkeel_facts::data::file_sizes::FileSizeInventory;
 use archkeel_facts::envelope::validation::library_family;
 use archkeel_model::{Producer, Settings};
 use archkeel_store::Ingested;
@@ -295,6 +296,9 @@ fn decide(
     let inputs = tree.as_ref().map_or_else(Default::default, |contract| {
         scan_contracts::pattern_inputs(&scanned, contract, MAX_BYTES)
     });
+    let file_sizes = tree.as_ref().map_or_else(Default::default, |contract| {
+        scan_contracts::file_sizes(&scanned, contract, MAX_BYTES)
+    });
     let scope_hold = scanned.test_scope_hold();
     let entry_points = options.explorer.then(|| scanned.entry_points()).flatten();
     let Scanned {
@@ -329,7 +333,7 @@ fn decide(
             topology: options.topology,
             explorer: options.explorer,
             base: None,
-            trust: in_process(collector, inputs),
+            trust: in_process(collector, inputs, file_sizes),
             collect: Some(crate::dual_run::Collect::Derived {
                 request,
                 contract_files,
@@ -394,6 +398,7 @@ fn refused(refusal: &Refusal, html: bool) -> Result<Answered, String> {
 fn in_process(
     collector: &'static str,
     inputs: std::collections::BTreeMap<String, Option<String>>,
+    file_sizes: FileSizeInventory,
 ) -> TrustOf {
     Box::new(move |namespace, reply: Option<&Ingested>| {
         let Some(reply) = reply else {
@@ -425,7 +430,8 @@ fn in_process(
             return Trust {
                 settings: settings
                     .with_producer(Producer::Trusted)
-                    .with_pattern_inputs(inputs.clone()),
+                    .with_pattern_inputs(inputs)
+                    .with_file_sizes(file_sizes),
                 gap: None,
             };
         }

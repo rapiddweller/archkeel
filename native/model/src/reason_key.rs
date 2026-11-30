@@ -57,6 +57,7 @@ pub fn gap_kind(reason: &Reason) -> &'static str {
     match reason {
         Reason::Unsupported(part) => unsupported_kind(part),
         Reason::MissingInput(_) => "reply_refused",
+        Reason::MissingSource(_) => "missing_source",
         Reason::Hygiene(found) => found.code(),
         Reason::TooManyRows(_)
         | Reason::Interface(_)
@@ -76,6 +77,7 @@ pub fn stable(reason: &Reason) -> Vec<Stable> {
         Reason::Unsupported(part) => vec![unsupported(part)],
         Reason::TooManyRows(table) => vec![Stable::of("too_many_rows", *table)],
         Reason::MissingInput(input) => vec![Stable::of("reply_refused", input_code(*input))],
+        Reason::MissingSource(detail) => vec![Stable::of("missing_source", detail.clone())],
         Reason::Incomplete(found) => vec![incomplete(found)],
         Reason::NoSubjects => vec![Stable::of("no_receipt", "no_subjects")],
         Reason::UncitedChild(child) => {

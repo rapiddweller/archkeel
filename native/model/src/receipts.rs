@@ -270,11 +270,11 @@ const EDGE_KINDS: [RuleKind; 7] = [
     RuleKind::SiblingIsolation,
 ];
 
-/// A rule whose source `scope_receipts_complete` adds to the receipt scopes. A kind outside the
-/// two lists adds one (fail closed); `forbidden_construct` adds one with a selector.
+/// A kind outside the two lists adds a module receipt scope, unless it has its own proof.
 fn selector_source(rule: &Rule) -> bool {
     let kind = archkeel_contract::kind_of(rule);
     match rule {
+        Rule::FileSize(_) => false,
         Rule::ForbiddenConstruct(rule) => rule.selector().is_some(),
         _ => !(EDGE_KINDS.contains(&kind) || MODULE_KINDS.contains(&kind)),
     }

@@ -18,6 +18,9 @@ pub(crate) struct ViolationDetail {
     target: Option<String>,
     cause: &'static str,
     evidence: Vec<String>,
+    /// The physical line count of a file size violation.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    line_count: Option<u64>,
     /// True for a possible dependency supplied by a declaration.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     possible: bool,
@@ -69,6 +72,7 @@ fn detail(
         target,
         cause,
         evidence: evidence.to_vec(),
+        line_count: None,
         possible: false,
         misplaced_class_fact: None,
         members: None,
@@ -166,6 +170,7 @@ impl ViolationDetail {
             target: cycle.members.first().cloned(),
             cause: "dependency cycle",
             evidence: cycle.evidence.clone(),
+            line_count: None,
             possible: IntoIterator::into_iter(&cycle.path).any(|step| step.possible),
             misplaced_class_fact: None,
             members: Some(cycle.members.clone()),
@@ -186,8 +191,20 @@ impl ViolationDetail {
         )
     }
 
+    fn file_size(path: &str, lines: u64) -> Self {
+        Self {
+            line_count: Some(lines),
+            ..detail(path.to_owned(), None, "file exceeds its line limit", &[])
+        }
+    }
+
+    #[expect(
+        clippy::too_many_lines,
+        reason = "Keep the detail of each kind in one match"
+    )]
     pub(crate) fn of(violation: &Violation) -> Self {
         match violation {
+            Violation::FileSize(row) => Self::file_size(&row.path, row.lines),
             Violation::Forbidden { cited, chain, .. } => Self::forbidden(cited, chain),
             Violation::OutsideScope { cited, .. } => Self::cited("dependency outside scope", cited),
             Violation::Undeclared { cited, .. } => {
@@ -222,18 +239,18 @@ impl ViolationDetail {
                 "forbidden construct",
                 &row.evidence,
             ),
-            Violation::ProtocolDeclaration(row) | Violation::BoundaryType(row) => {
-                let (target, cause) = match violation {
-                    Violation::ProtocolDeclaration(_) => {
-                        (None, "member does not name the canonical Protocol")
-                    }
-                    _ => (
-                        Some(row.text.clone()),
-                        "written type outside the boundary types",
-                    ),
-                };
-                detail(row.subject.clone(), target, cause, &row.evidence)
-            }
+            Violation::ProtocolDeclaration(row) => detail(
+                row.subject.clone(),
+                None,
+                "member does not name the canonical Protocol",
+                &row.evidence,
+            ),
+            Violation::BoundaryType(row) => detail(
+                row.subject.clone(),
+                Some(row.text.clone()),
+                "written type outside the boundary types",
+                &row.evidence,
+            ),
             // AD-670: the source is the module, the target the item in the form `module:name`.
             Violation::UnusedPublic(row) => detail(
                 row.module.clone(),

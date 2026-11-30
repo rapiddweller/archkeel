@@ -31,6 +31,8 @@ pub(crate) struct Parts {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub(super) explorer: Vec<crate::explorer::ExplorerPart>,
     pub(super) measures: Option<archkeel_model::Measures>,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub(super) file_sizes: archkeel_facts::data::file_sizes::FileSizeInventory,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) topology: Option<crate::topology_projection::Topology>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -399,6 +401,7 @@ pub(crate) fn refused_scan(reason: &str, html: bool) -> Result<Answered, String>
     .map_err(|error| error.to_string())?;
     let parts = Parts {
         measures: None,
+        file_sizes: BTreeMap::new(),
         topology: None,
         explorer: Vec::new(),
         explain: None,

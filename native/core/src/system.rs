@@ -56,6 +56,10 @@ pub(crate) fn join(
     for key in RULE_MAPS {
         frame.insert(key.to_owned(), Value::Object(disjoint(&frames, key)?));
     }
+    let file_sizes = disjoint(&frames, "file_sizes")?;
+    if !file_sizes.is_empty() {
+        frame.insert("file_sizes".to_owned(), Value::Object(file_sizes));
+    }
     frame.insert("locations".to_owned(), Value::Object(locations(&frames)?));
     frame.insert("sections".to_owned(), Value::Object(sections(&frames)));
     // A part that names its whole contract in one text makes it the text of the system (the

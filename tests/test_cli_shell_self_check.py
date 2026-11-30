@@ -119,7 +119,8 @@ def test_a_contract_of_native_mounted_in_the_python_scan_decides_nothing(
     # A violation of the shell is a fact also in an incomplete scope; the shell has none.
     failing = {rule for rule, row in rows.items() if row[1] == "FAIL"}
     assert failing == set()
-    assert "PASS" not in {row[1] for row in rows.values()}
+    # The missing Rust namespace does not hide the files selected by the shell size rule.
+    assert {rule for rule, row in rows.items() if row[1] == "PASS"} == {"SHELL-FILE-SIZE"}
     assert "outside the namespace" in result["frame"]["scope"]
     assert (code, result["status"]) == (2, "UNKNOWN")
 
@@ -140,7 +141,7 @@ def test_the_summary_lists_a_planted_import_with_its_place(
         path = tmp_path / "validation-system/result.json"
         path.parent.mkdir(exist_ok=True)
         path.write_text(json.dumps(result["frame"]), encoding="utf-8")
-        text = self_check_summary.summary(tmp_path, shell_tree, 0, "x.log")
+        text = self_check_summary.summary(tmp_path, 0, "x.log")
         assert len(text) <= self_check_summary.MAX_LINES
         return text
 

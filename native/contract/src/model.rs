@@ -159,8 +159,10 @@ record!(
 );
 
 closed_enum!(
-    /// The 23 rule kinds of the grammar (`ArchitectureRuleKind`).
+    /// The rule kinds of the grammar (`ArchitectureRuleKind`).
     RuleKind {
+        /// A rule on the physical line count of a file.
+        FileSize,
         /// A rule on who may call a target.
         CallOwner,
         /// A rule on an argument that no call may pass.

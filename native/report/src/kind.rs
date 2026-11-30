@@ -38,5 +38,6 @@ pub(crate) fn word(kind: RuleKind) -> &'static str {
         RuleKind::BoundedNumericOperand => "bounded_numeric_operand",
         RuleKind::ProtocolDeclarations => "protocol_declarations",
         RuleKind::UnusedPublic => "unused_public",
+        RuleKind::FileSize => "file_size",
     }
 }

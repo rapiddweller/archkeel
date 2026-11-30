@@ -56,6 +56,7 @@ pub(crate) fn planned(components: &[Component]) -> impl Iterator<Item = &str> {
 pub(crate) fn check(rule: &Rule, components: &[Component], names: &Names<'_>) -> Subjects {
     let count = |selectors: &[&str]| any_in(&names.subjects, selectors);
     let sides: Vec<Vec<&str>> = match rule {
+        Rule::FileSize(_) => Vec::new(),
         Rule::ForbiddenDependency(rule) => return forbidden(rule, components, names),
         // `_rule_subject_matches`: a target side reads every module, each other side the source
         // subjects.

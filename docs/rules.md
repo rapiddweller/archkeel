@@ -5,7 +5,7 @@
 > `rule_kind_not_ported`, never PASS. See [baselines](reference.md#baselines) for the current workflow.
 > The core line refuses amendments and `check`.
 
-Choose policy from observable evidence. Use the [current contract schema](../schema/architecture-contract-3.24.schema.json)
+Choose policy from observable evidence. Use the [current contract schema](../schema/architecture-contract-3.26.schema.json)
 for field values and the catalog for rule availability. The
 [unversioned schema](../schema/architecture-contract.schema.json) serves contracts 2.1–2.4.
 [Valid examples](../tests/contracts/valid/) show accepted syntax.
@@ -47,6 +47,7 @@ Every contract rule requires `decided_by`, `id`, `kind`, `provenance`, `rational
 
 | Rule kind | Need | Since | python | dart | typescript | rust | Decides doors | Windows | Other required fields | Optional fields |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `file_size` | Limit the physical line count of each selected file. | 3.26.0 | decided | decided | decided | decided | yes | — | `source`, `max_lines` | — |
 | `forbidden_dependency` | Reject an import or an import chain across a selected boundary. | 2.1.0 | decided | decided | decided | decided | yes | `pair_dispatch`, `dynamic_import`, `edges`, `symbols`, `modules`, `every_module` | `source`, `target`, `include_type_checking` | `target_symbol`, `source_symbol_only`, `allowed_sources`, `source_match`, `target_match`, `target_kind`, `indirect` |
 | `allowed_dependency` | Record a permitted direction without a verdict. | 2.1.0 | refused | refused | refused | refused | no | — | `source`, `target` | — |
 | `forbidden_construct` | Reject selected source constructs. | 2.1.0 | decided | refused | decided | refused | yes | `pair_dispatch`, `edges`, `symbols`, `modules`, `every_module` | `source`, `constructs` | `allowed_sources`, `exact_sources`, `allowed_type_ignores`, `selector` |
@@ -89,6 +90,23 @@ Every contract rule requires `decided_by`, `id`, `kind`, `provenance`, `rational
 <!-- END GENERATED RULE CATALOG -->
 
 ### Rule details
+
+`file_size` checks a project budget for physical lines in UTF-8 files. Set `max_lines` to a
+positive integer. It has no default. ArchKeel sets its own budget to 500.
+
+Use `source.include` for repository-relative Git globs and `source.exclude` to subtract paths.
+For example, `"source": {"include": ["src/**/*.dart", "assets/**/*.css"]}` selects Dart and CSS files.
+`*` matches within a path segment. Use `**` as a full segment to match across directories.
+The selector applies to tracked files and unignored untracked files. Include or exclude test and
+generated paths in the selector. The core has no built-in exemptions.
+
+Any file over the budget fails the rule. A missing input or an empty selection gives UNKNOWN when
+the scan finds no violation. See [AD-1870](architecture/decisions/ad-1870-file-size-is-a-contract-rule.md).
+
+[AD-4](architecture/decisions/ad-04-module-length-alone-does-not-justify-a-split.md) governs the
+fix. Split source only at a real responsibility seam. Never split by line number or publish an
+internal helper to make a split work. Change the source or generator for emitted files. Never
+split the output by hand.
 
 TypeScript has partial evidence for `string_literal_compare`. It can show a violation,
 but the partial inventory cannot prove absence. Dart can show an unused public item,

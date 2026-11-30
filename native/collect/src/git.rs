@@ -2,16 +2,14 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! The commit of `HEAD`, read from the Git directory without a `git` process (AD-406).
+//! The Git state and file inventory of a work tree (AD-406, AD-1870).
 //!
-//! The core starts no process, so `PATH` cannot select a program. It reads `HEAD`, the loose ref
-//! and `packed-refs` of the repository that holds the root, also of a linked work tree (`.git` is
-//! then a file with `gitdir:` and the Git directory has `commondir`). Any other form (a symbolic
-//! ref chain, a ref that is in no file) is an error, never a guess.
+//! Read `HEAD` and its ref directly, also for a linked work tree. A ref that no file proves is an
+//! error. For the dirty state and the file inventory, call the fixed Git executable without `PATH`.
 
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Output};
 
 /// The longest file of the Git directory that the core reads.
 const MAX_GIT_FILE: u64 = 64 << 20;
@@ -29,8 +27,7 @@ pub(crate) fn root(path: &Path) -> Result<PathBuf, String> {
         .ok_or_else(|| "the root is in no Git work tree".to_owned())
 }
 
-/// Read tracked and untracked changes through the fixed system executable, never PATH.
-pub(crate) fn dirty(root: &Path) -> Result<bool, String> {
+fn work_tree(root: &Path) -> Command {
     let mut command = Command::new(GIT);
     command.env_clear();
     // Keep normal user excludes and the system loader, but no Git redirection variable.
@@ -45,7 +42,7 @@ pub(crate) fn dirty(root: &Path) -> Result<bool, String> {
             command.env(key, value);
         }
     }
-    let output = command
+    command
         .args([
             "--no-optional-locks",
             "-c",
@@ -54,7 +51,13 @@ pub(crate) fn dirty(root: &Path) -> Result<bool, String> {
             "core.untrackedCache=false",
         ])
         .arg("-C")
-        .arg(root)
+        .arg(root);
+    command
+}
+
+/// Read tracked and untracked changes through the fixed system executable, never PATH.
+pub(crate) fn dirty(root: &Path) -> Result<bool, String> {
+    let output = work_tree(root)
         .args(["status", "--porcelain=v1", "--untracked-files=normal"])
         .output()
         .map_err(|error| format!("cannot run the fixed Git executable: {error}"))?;
@@ -65,6 +68,28 @@ pub(crate) fn dirty(root: &Path) -> Result<bool, String> {
         ));
     }
     Ok(!output.stdout.is_empty())
+}
+
+/// List tracked files and unignored untracked files through Git, with literal pathspec magic
+/// supplied here. Paths and globs come from the contract; they cannot add Git options.
+pub(crate) fn files(
+    root: &Path,
+    include: &[String],
+    exclude: &[String],
+) -> std::io::Result<Output> {
+    work_tree(root)
+        .args([
+            "ls-files",
+            "--cached",
+            "--others",
+            "--exclude-standard",
+            "--deduplicate",
+            "-z",
+            "--",
+        ])
+        .args(include.iter().map(|path| format!(":(glob){path}")))
+        .args(exclude.iter().map(|path| format!(":(exclude,glob){path}")))
+        .output()
 }
 
 /// The commit id of `HEAD` of the repository that holds `root`.

@@ -181,6 +181,17 @@ impl Model {
         &self.graph
     }
 
+    /// The linked scan's physical line counts for this rule.
+    pub fn file_size(
+        &self,
+        rule: &archkeel_contract::FileSize,
+    ) -> Option<&archkeel_facts::data::file_sizes::FileSizes> {
+        self.graph
+            .settings()
+            .file_sizes()
+            .get(rule.head().id().as_text())
+    }
+
     /// The components of the contract, in contract order.
     pub fn components(&self) -> &Table<ComponentId, Component> {
         &self.components

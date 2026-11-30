@@ -96,6 +96,63 @@ def test_an_unknown_source_gap_names_its_collector_cause_and_file(built: Path) -
     assert "Gaps in the scan" in done.stdout and "Next:" in done.stdout
 
 
+def test_file_size_keeps_a_failure_beside_a_missing_input(core_binary: Path) -> None:
+    with case_root(HONEST) as root:
+        contract_path = root / "architecture-contract.json"
+        contract = json.loads(contract_path.read_text())
+        contract["schema_version"] = "3.26.0"
+        contract["rules"].append(
+            {
+                "id": "FILE-SIZE",
+                "kind": "file_size",
+                "source": {
+                    "include": ["extra/**/*.css", "extra/**/*.dart"],
+                    "exclude": ["extra/vendor/**"],
+                },
+                "max_lines": 2,
+                "rationale": "Keep each file at two physical lines.",
+                "provenance": ["README.md"],
+                "decided_by": "architect",
+            }
+        )
+        contract_path.write_text(json.dumps(contract))
+        (root / "extra/vendor").mkdir(parents=True)
+        (root / "extra/vendor/big.css").write_bytes(b"x\n" * 3)
+        (root / ".gitignore").write_text("extra/ignored.dart\nextra/generated/site.css\n")
+        (root / "extra/ignored.dart").write_bytes(b"x\n" * 3)
+        site = root / "extra/generated/site.css"
+        site.parent.mkdir()
+        site.write_bytes("a\r\nb\u2028".encode())
+        subprocess.run(["git", "add", "-f", "extra/generated/site.css"], cwd=root, check=True)
+
+        passed = command(core_binary, root, "--json")
+        frame = json.loads(passed.stdout)["frame"]
+        assert frame["rules"]["FILE-SIZE"] == ["file_size", "PASS"], passed.stdout
+        assert frame["rules"]["REQUIRES"][1] == "PASS"
+        assert frame["file_sizes"]["FILE-SIZE"]["lines"] == {"extra/generated/site.css": 2}
+
+        (root / "extra/bad.dart").write_bytes(b"\xff")
+        missing = command(core_binary, root, "--json")
+        frame = json.loads(missing.stdout)["frame"]
+        assert frame["rules"]["FILE-SIZE"][1] == "UNKNOWN", missing.stdout
+        assert "extra/bad.dart" in frame["explained"]["FILE-SIZE"]
+
+        site.write_bytes("a\r\nb\u2028c".encode())
+        test = root / "extra/test/new.dart"
+        test.parent.mkdir()
+        test.write_bytes(b"x\n" * 3)
+        failed = command(core_binary, root, "--json")
+        assert failed.returncode == 1, failed.stdout + failed.stderr
+        frame = json.loads(failed.stdout)["frame"]
+        assert frame["rules"]["FILE-SIZE"][1] == "FAIL"
+        assert frame["file_sizes"]["FILE-SIZE"]["unreadable"] == ["extra/bad.dart"]
+        assert {row["source"]: row["line_count"] for row in frame["details"]["FILE-SIZE"]} == {
+            "extra/generated/site.css": 3,
+            "extra/test/new.dart": 3,
+        }
+        assert "FILE-SIZE" not in frame.get("rule_windows", {})
+
+
 def test_a_construct_failure_from_main_keeps_its_cause_and_location(built: Path) -> None:
     with case_root(HONEST) as root:
         (root / "src/a/a.ts").write_text('export function a(x: string) { return x === "a"; }\n')

@@ -144,18 +144,12 @@ pub(crate) fn scan_proof<'id, 'm>(model: &'m Model) -> Result<ScanProof<'id, 'm>
     Ok(ScanProof::of(Roots::new(roots, files)))
 }
 
-/// The receipt of a rule (`rules.py` `_rule_evaluation_facts_for_rule`): the rule selects a
-/// module of the reply. Only the kinds that the evaluator decides have one here.
+/// Find evidence that covers the selected subjects of a decided rule (AD-378).
 pub(crate) fn receipt(model: &Model, rule: &Rule) -> Result<(), Reason> {
-    // `_observed_rule_modules`: the modules of the source domain of the model (AD-385).
-    let observed = || {
-        model
-            .graph()
-            .modules()
-            .iter()
-            .filter(|(id, _)| model.holds(*id))
-    };
+    let modules = model.graph().modules();
+    let observed = || modules.iter().filter(|(id, _)| model.holds(*id));
     let selected = match rule {
+        Rule::FileSize(rule) => file_size_receipt(model, rule)?,
         Rule::CompleteAssignment(rule) | Rule::CompleteExternalScope(rule) => {
             !model.source_modules(rule.source().as_text()).is_empty()
         }
@@ -254,6 +248,19 @@ pub(crate) fn receipt(model: &Model, rule: &Rule) -> Result<(), Reason> {
     } else {
         Err(Reason::NoSubjects)
     }
+}
+
+fn file_size_receipt(model: &Model, rule: &archkeel_contract::FileSize) -> Result<bool, Reason> {
+    let sizes = model
+        .file_size(rule)
+        .ok_or_else(|| Reason::MissingSource("no file size inventory".to_owned()))?;
+    if let Some(problem) = &sizes.listing_error {
+        return Err(Reason::MissingSource(problem.clone()));
+    }
+    if let Some(path) = sizes.unreadable.first() {
+        return Err(Reason::MissingSource(format!("read {path} as UTF-8")));
+    }
+    Ok(!sizes.lines.is_empty())
 }
 
 /// The proved calls that break this rule, even if another call is open.
@@ -369,6 +376,7 @@ pub(crate) fn reads_dynamic_imports(kind: RuleKind) -> bool {
     !matches!(
         kind,
         RuleKind::CompleteAssignment
+            | RuleKind::FileSize
             | RuleKind::RootLayout
             | RuleKind::LayerOrder
             | RuleKind::AllowedDependency
