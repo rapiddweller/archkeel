@@ -229,7 +229,7 @@ fn targets_of(found: &crate::survey::Survey) -> BTreeSet<String> {
 
 fn open_sites(found: &crate::survey::Survey) {
     let rest = reasons(found);
-    for name in ["getattr", "globals", "import_module"] {
+    for name in ["__spec__", "globals", "import_module"] {
         assert!(
             rest.contains(&format!("dynamic_import: {name}")),
             "{rest:?}"
