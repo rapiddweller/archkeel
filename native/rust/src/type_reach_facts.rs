@@ -27,6 +27,7 @@ pub(crate) struct ImplFacts {
 ///
 /// A plain value, as the others of this module are: a derive would add a trait impl here, and a gap to each module
 /// that reaches it (AD-806).
+#[derive(Clone)]
 pub(crate) struct SelectedFacts {
     pub(crate) from: String,
     pub(crate) to: String,
@@ -37,6 +38,30 @@ pub(crate) struct SelectedFacts {
     pub(crate) impl_file: String,
     pub(crate) line: i64,
     pub(crate) column: i64,
+    /// The compiler's nominal definition and the written path of a bound operand.
+    pub(crate) operand: Option<Operand>,
+}
+
+#[derive(Clone, PartialEq, Eq)]
+pub(crate) struct Operand {
+    pub(crate) module: String,
+    pub(crate) name: String,
+    pub(crate) file: String,
+    pub(crate) path: Vec<String>,
+}
+
+fn operand(record: &Value, names: &[String]) -> Option<Operand> {
+    let fields = record.get("operand")?.as_array()?;
+    let get = |value: &Value| names.get(usize::try_from(value.as_u64()?).ok()?).cloned();
+    let [module, name, file, path @ ..] = fields.as_slice() else {
+        return None;
+    };
+    Some(Operand {
+        module: get(module)?,
+        name: get(name)?,
+        file: get(file)?,
+        path: path.iter().map(get).collect::<Option<_>>()?,
+    })
 }
 
 /// A method call `x.m()` whose callee the compiler resolved (AD-1185): the place of `m(..)`, and the file that holds
@@ -237,6 +262,7 @@ impl Facts {
                     impl_file,
                     line,
                     column,
+                    operand: operand(v, names),
                 },
                 false,
             );
@@ -403,6 +429,7 @@ fn selected(v: &Value, names: &[String]) -> Option<SelectedFacts> {
         impl_file: one(v, "impl_file", names)?,
         line: number("line")?,
         column: number("col")?,
+        operand: operand(v, names),
     })
 }
 

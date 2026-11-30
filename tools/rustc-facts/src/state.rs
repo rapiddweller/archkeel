@@ -61,6 +61,8 @@ pub(crate) struct Selected {
     /// The line of the call (1-based) and its column (0-based).
     pub(crate) line: u32,
     pub(crate) column: u32,
+    /// The span and nominal type to join to the written operand.
+    pub(crate) operand: Option<crate::publication::Operand>,
 }
 
 /// The impls of the workspace by self type, as the ids of the files that hold them (AD-1185).
@@ -93,6 +95,8 @@ pub(crate) struct Resolved {
     /// The line (1-based) and the column (0-based) of `m(..)`.
     pub(crate) line: u32,
     pub(crate) column: u32,
+    /// The span and nominal type to join to the written receiver.
+    pub(crate) operand: Option<crate::publication::Operand>,
 }
 
 /// The types that flow into a generic function: ADTs, and the `dyn` traits of its type arguments

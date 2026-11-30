@@ -10,6 +10,7 @@ use crate::collect::tests::{APP, BASE, WORKSPACE};
 use crate::reply::Collected;
 use crate::type_reach::{Announced, Reached};
 use crate::type_reach_facts::Facts;
+use crate::type_reach_filter::Filter;
 use archkeel_facts::envelope::{Dirty, Profile, Provenance, Target};
 use archkeel_facts::request::{RustRequest, RustSettings, Scope, Snapshot};
 use archkeel_facts::ImportFact;
@@ -154,6 +155,21 @@ fn facts_without_the_site_give_no_edge() {
     let found = collect(announced(false, &[IMPL]));
     assert!(selected(&found).is_empty());
     assert!(gap_from_a_to_b(&found));
+}
+
+#[test]
+fn a_competing_callee_keeps_the_physical_edge_but_vetoes_its_operand() {
+    let written = r#"{"k":"sel","from":0,"to":1,"impl":6,"file":3,"impl_file":9,"line":1,"col":28,"operand":[1,4,9,4]}"#;
+    let other = r#"{"k":"sel","from":0,"to":1,"impl":5,"file":3,"impl_file":9,"line":1,"col":28}"#;
+    let ordinary = ["ns.app.a".to_owned(), "ns.app.b".to_owned()].into();
+    let first = facts_of(false, &[written]);
+    let files = [first, facts_of(false, &[written, other])];
+    let one = Filter::new(&files[..1], &ordinary, true, |_, _, _| Err(Vec::new()));
+    assert!(one.selected()[0].operand.is_some());
+    let filter = Filter::new(&files, &ordinary, true, |_, _, _| Err(Vec::new()));
+    let sites = filter.selected();
+    assert_eq!(sites.len(), 1);
+    assert!(sites[0].operand.is_none());
 }
 
 #[test]

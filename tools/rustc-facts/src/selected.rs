@@ -29,7 +29,7 @@ pub(crate) fn module_of(tcx: TyCtxt<'_>, d: DefId) -> DefId {
 pub(crate) fn eq_site<'tcx>(
     st: &mut State,
     tcx: TyCtxt<'tcx>,
-    (owner, caller): (DefId, u32),
+    ((owner, caller), body): ((DefId, u32), DefId),
     func_ty: Ty<'tcx>,
     span: Span,
 ) {
@@ -76,6 +76,9 @@ pub(crate) fn eq_site<'tcx>(
     let impl_file = crate::items::file(tcx, st, selected);
     let imp = st.names.def(tcx, selected);
     st.selected.insert(Selected {
+        operand: (args.type_at(0) == args.type_at(1))
+            .then(|| crate::publication::at(tcx, body, (def, selected), span))
+            .flatten(),
         from: caller,
         to,
         imp,

@@ -439,11 +439,21 @@ pub fn crossings<'m>(model: &'m Model, rule: &CompleteRequires) -> Vec<Crossing<
             && import.symbol() != Some("*");
         let (module, symbol) = (import.target_module(), import.symbol());
         let mut judged = assessment(source, target, module, symbol, named);
-        if judged == Judged::Fail
-            && import.selected_impl()
-            && may_publish(source, target, module, (components, &reexports))
-        {
-            judged = Judged::Undecided;
+        let assess = |publisher, module, symbol| {
+            components
+                .get(publisher)
+                .map_or(Judged::Undecided, |publisher| {
+                    assessment(source, publisher, module, Some(symbol), symbols)
+                })
+        };
+        if judged != Judged::Pass && import.selected_impl() {
+            if let Some(port) = operand_port(import, &mut owner, (from, to), assess) {
+                judged = port;
+            } else if judged == Judged::Fail
+                && may_publish(source, target, module, (components, &reexports))
+            {
+                judged = Judged::Undecided;
+            }
         }
         found.push(Crossing {
             import,
@@ -453,6 +463,31 @@ pub fn crossings<'m>(model: &'m Model, rule: &CompleteRequires) -> Vec<Crossing<
         });
     }
     found
+}
+
+/// The first crossing is the actual port. The last hop must belong to the owner of the impl.
+fn operand_port<'a>(
+    import: &'a Import,
+    owner: &mut impl FnMut(&'a str) -> Option<ComponentId>,
+    (source, implementation): (ComponentId, ComponentId),
+    assess: impl FnOnce(ComponentId, &'a str, &'a str) -> Judged,
+) -> Option<Judged> {
+    if !import.route_complete() {
+        return None;
+    }
+    let chain = import.reexport_chain();
+    let (definition, _) = chain.last()?.rsplit_once('.')?;
+    if owner(definition)? != implementation {
+        return Some(Judged::Fail);
+    }
+    for hop in chain {
+        let (module, symbol) = hop.rsplit_once('.')?;
+        let publisher = owner(module)?;
+        if publisher != source {
+            return Some(assess(publisher, module, symbol));
+        }
+    }
+    None
 }
 
 /// Assess a known import or a possible edge without a proven symbol.

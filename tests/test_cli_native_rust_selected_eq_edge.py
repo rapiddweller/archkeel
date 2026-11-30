@@ -435,6 +435,108 @@ def test_an_impl_that_no_allowed_route_publishes_still_fails(
     assert statuses(validate(root))["REQUIRES"] == "FAIL"
 
 
+@pytest.mark.parametrize(
+    ("comparison", "expected"),
+    [
+        ("Alias == Alias", "PASS"),
+        ("crate::d::Y == crate::d::Y", "FAIL"),
+        ("crate::d::Y == Alias", "FAIL"),
+        ("crate::b::make() == crate::b::make()", "UNKNOWN"),
+        ('read(Alias) == ""', "PASS"),
+        ("copy(Alias)", "PASS"),
+        ("Wrapped(Alias) == Wrapped(Alias)", "UNKNOWN"),
+    ],
+)
+def test_a_type_port_needs_the_operation_to_use_the_written_route(
+    tmp_path: Path,
+    release_core: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    comparison: str,
+    expected: str,
+) -> None:
+    files = {
+        **FACADE_SOURCES,
+        "crates/app/src/d.rs": B + "\nimpl Y { pub fn as_str(&self) -> &'static str { "
+        'HITS.fetch_add(1, Ordering::SeqCst); "" } }\n',
+        "crates/app/src/a.rs": (
+            f"use crate::b::Y as Alias;\npub fn same() -> bool {{ {comparison} }}\n"
+        ),
+    }
+    if "make()" in comparison:
+        files["crates/app/src/a.rs"] = f"pub fn same() -> bool {{ {comparison} }}\n"
+        files["crates/app/src/b.rs"] = (
+            "pub use crate::d::hits;\npub fn make() -> crate::d::Y { crate::d::Y }\n"
+        )
+    if comparison.startswith("read("):
+        files["crates/app/src/a.rs"] += (
+            "#[derive(Default)]\nstruct Extra;\n"
+            "fn read(value: Alias) -> &'static str { value.as_str() }\n"
+        )
+    if comparison.startswith("copy("):
+        files["crates/app/src/a.rs"] += "fn copy(value: Alias) -> bool { value.clone(); true }\n"
+        files["crates/app/src/d.rs"] += (
+            "impl Clone for Y { fn clone(&self) -> Self { "
+            "HITS.fetch_add(1, Ordering::SeqCst); Y } }\n"
+        )
+    if comparison.startswith("Wrapped("):
+        files["crates/app/src/a.rs"] += "#[derive(PartialEq)]\nstruct Wrapped(Alias);\n"
+    monkeypatch.setenv("ARCHKEEL_FACTS_CACHE", str(tmp_path / "cache"))
+    parts = _facade_parts(("b",))
+    parts[2]["requires"][0]["through"] = (
+        ["native.app.b:make"] if "make()" in comparison else ["native.app.b:Y"]
+    )
+    root = repository(
+        tmp_path / "repo",
+        release_core,
+        files,
+        components=parts,
+        rules=CRATE_RULES[1:],
+        type_reach=True,
+    )
+    assert _cargo_run(root) == "1"
+    frame = validate(root)["frame"]
+    assert frame["rules"]["REQUIRES"][1] == expected, frame["explained"]
+    if expected == "PASS":
+        assert frame["rule_windows"]["REQUIRES"]["ids"]
+
+
+def test_a_type_port_does_not_cover_an_impl_owned_by_another_component(
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    type_source, rest = B.split("impl PartialEq", 1)
+    impl_body, hits = rest.split("pub fn hits", 1)
+    files = {
+        **FACADE_SOURCES,
+        "crates/app/src/lib.rs": "pub mod a;\npub mod b;\npub mod d;\nmod e;\n",
+        "crates/app/src/a.rs": "use crate::b::Y as Alias;\n"
+        "pub fn same() -> bool { Alias == Alias }\n",
+        "crates/app/src/d.rs": type_source.replace("static HITS", "pub(crate) static HITS")
+        + "pub fn hits"
+        + hits,
+        "crates/app/src/e.rs": "use crate::d::{HITS, Y};\n"
+        "use std::sync::atomic::Ordering;\nimpl PartialEq" + impl_body,
+    }
+    parts = list(_facade_parts(("b",)))
+    parts[1]["requires"].append({"component": "e", "rationale": "The root declares the module."})
+    parts[2]["requires"][0]["through"] = ["native.app.b:Y"]
+    parts.append(
+        {**component("e", "app", ("d",)), "packages": [], "exact_modules": ["native.app.e"]}
+    )
+    monkeypatch.setenv("ARCHKEEL_FACTS_CACHE", str(tmp_path / "cache"))
+    root = repository(
+        tmp_path / "repo",
+        release_core,
+        files,
+        components=tuple(parts),
+        rules=CRATE_RULES[1:],
+        type_reach=True,
+    )
+    assert _cargo_run(root) == "1"
+    frame = validate(root)["frame"]
+    assert frame["rules"]["REQUIRES"][1] == "FAIL"
+    assert {row["target"] for row in frame["details"]["REQUIRES"]} == {"native.app.e"}
+
+
 def test_an_impl_behind_a_two_hop_facade_is_unknown(
     tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

@@ -21,9 +21,13 @@ use crate::crates::{Crate, Workspace};
 use crate::manifest::Kind;
 use crate::modules::Index;
 use crate::resolve::Named;
+use crate::routes::Route;
 use crate::scan::{Reference, Site};
 use crate::tree::Module;
 use crate::type_reach_filter::Filter;
+
+/// Exact dot-call edges that can replace the corresponding named doubt.
+pub(crate) type SelectedMethods = BTreeSet<(u32, u32, u32, i64, i64)>;
 
 impl Builder {
     /// A dependency that a manifest declares is an edge of its crate, in the section that it is
@@ -97,16 +101,19 @@ impl Builder {
     }
 
     /// One `selected_impl` import for each call that the compiler resolved to the impl of another scan module.
-    /// The call is the evidence. The record names no symbol: the compiler gives the module of the impl.
-    /// The edge comes after the gaps are settled and no gap leaves for it: a site that the compiler did not
-    /// resolve stays a gap (AD-806, AD-1136).
+    /// The physical edge stays out of value flow. Its proven operand route can replace only the
+    /// named doubt of that dot call (AD-2080). An unresolved site stays open (AD-1136).
     pub(crate) fn selected_edges(
         &mut self,
         index: &Index<'_>,
         modules: &[Module],
         reach: Option<&Filter<'_>>,
-    ) {
-        for found in reach.map(Filter::selected).unwrap_or_default() {
+    ) -> SelectedMethods {
+        let mut methods = SelectedMethods::new();
+        let Some(reach) = reach else {
+            return methods;
+        };
+        for found in reach.selected() {
             let source = modules.iter().find(|m| m.module == found.from);
             // The store requires the evidence file to be the file of the source module. A call in another
             // file (an `include!`, a `#[path]` module) has no such evidence: it stays a gap.
@@ -139,12 +146,31 @@ impl Builder {
             let evidence = self.cite(&found.file, &site);
             let local = Target::local(identity.as_str(), found.to.as_str(), target_rel);
             self.targets.push(local);
+            let route = found.operand.as_ref().and_then(|operand| {
+                Route::operand(
+                    (index, modules),
+                    &found.from,
+                    &operand.path,
+                    (&operand.module, &operand.name, &operand.file),
+                )
+            });
+            if route.is_some() && reach.closed_method(&found) {
+                methods.insert((
+                    self.intern_text(&found.from),
+                    self.intern_text(&found.to),
+                    self.intern_text(&found.file),
+                    found.line,
+                    found.column,
+                ));
+            }
             let data = ImportData {
                 source_module: ModuleName::new(&found.from),
                 source_package: PackageName::new(from.package()),
                 target_module: ModuleName::new(&found.to),
                 target_package: PackageName::new(target_package),
                 specifier: Some(found.imp.clone()),
+                route_complete: route.as_ref().map(|_| true),
+                reexport_chain: route,
                 ..ImportData::statement()
             };
             let subjects = vec![found.from.clone(), found.to.clone()];
@@ -153,5 +179,6 @@ impl Builder {
             self.imports
                 .push(import_record((&identity, evidence), at, subjects, fact));
         }
+        methods
     }
 }
