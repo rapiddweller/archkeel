@@ -41,7 +41,7 @@ impl<'a, 't> Tree<'a, 't> {
     }
 
     /// `_script_wrapper`: only a direct, synchronous function that the script calls once.
-    pub(crate) fn wrapper(&self, node: Node<'t>) -> Option<Wrapper<'t>> {
+    pub(crate) fn wrapper(&self, node: Node<'t>) -> Option<Wrapper> {
         if !matches!(self.k(node), K::FunctionExpression | K::ArrowFunction) {
             return None;
         }
@@ -57,7 +57,7 @@ impl<'a, 't> Tree<'a, 't> {
     }
 
     /// `_script_wrapper`, read from the tree.
-    fn find_wrapper(&self, node: Node<'t>) -> Option<Wrapper<'t>> {
+    fn find_wrapper(&self, node: Node<'t>) -> Option<Wrapper> {
         if !matches!(self.k(node), K::FunctionExpression | K::ArrowFunction)
             || self.has_child_kind(node, K::Async)
         {
@@ -114,7 +114,7 @@ impl<'a, 't> Tree<'a, 't> {
         }
         let names = aliases.iter().cloned().collect();
         Some(Wrapper {
-            call,
+            call_id: call.id(),
             aliases,
             names,
         })

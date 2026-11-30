@@ -16,7 +16,7 @@ use crate::tree::nodes::named_children;
 
 /// `_script_destructures`: `const { a, b } = window.object`.
 pub(crate) fn destructures(tree: &Tree<'_, '_>) -> Vec<ScriptDestructure> {
-    tree.nodes
+    tree.nodes()
         .iter()
         .filter_map(|node| destructure(tree, *node))
         .collect()

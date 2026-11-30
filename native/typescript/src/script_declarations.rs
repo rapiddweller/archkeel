@@ -222,7 +222,9 @@ impl<'x, 'a, 't> Producer<'x, 'a, 't> {
         }
         let info = self.wrappers.get(&node.id())?;
         let body = tree.field(node, F::Body)?;
-        let parent = tree.parent(info.call)?;
+        let parent = tree
+            .node_by_id(info.call_id)
+            .and_then(|call| tree.parent(call))?;
         let (_, value) = tree.only_returned_object(body)?;
         Some((tree.span(parent), value))
     }
@@ -233,13 +235,13 @@ impl<'x, 'a, 't> Producer<'x, 'a, 't> {
         let tree: &Tree<'_, '_> = self.tree;
         let mut found = Gathered::default();
         let mut values = HashMap::new();
-        for node in tree.nodes.iter().rev().copied() {
+        for node in tree.nodes().iter().rev().copied() {
             if let Some(inner) = tree.cx.unwrap_one(node) {
                 values.insert(node.id(), values.get(&inner.id()).copied().unwrap_or(inner));
             }
         }
         let mut targets = self.targets.iter().peekable();
-        for node in tree.nodes.iter().copied() {
+        for node in tree.nodes().iter().copied() {
             if let Some(write) = tree.declaration_write(node) {
                 found.writes.push((write, None));
             }

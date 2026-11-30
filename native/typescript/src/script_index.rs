@@ -61,7 +61,7 @@ impl<'t> DeclIndex<'t> {
             variables: HashMap::new(),
             written: HashSet::new(),
         };
-        for node in tree.nodes.iter().copied() {
+        for node in tree.nodes().iter().copied() {
             found.declare(tree, node);
         }
         for (_, target) in targets {

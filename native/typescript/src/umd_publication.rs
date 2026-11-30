@@ -137,7 +137,8 @@ fn factory_writes(
     factory: Node,
     templates: &Templates,
 ) -> Option<BTreeSet<String>> {
-    let mut tree = Tree::from_layout(cx, root, Layout::of(&cx, root));
+    let mut layout = Layout::of(&cx, root);
+    let mut tree = Tree::from_layout(cx, root, &mut layout);
     let inside: Vec<Node> = tree.subtree(factory).to_vec();
     if inside
         .iter()

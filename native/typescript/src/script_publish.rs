@@ -115,9 +115,12 @@ impl<'x, 'a, 't> Producer<'x, 'a, 't> {
     /// assignments that the wrapper makes.
     fn free_arguments(&self, wrapper: Node<'t>) -> bool {
         let tree: &Tree<'_, '_> = self.tree;
-        let call = self.wrappers.get(&wrapper.id()).map(|info| info.call);
         let mut known = self.free_arguments.borrow_mut();
         *known.entry(wrapper.id()).or_insert_with(|| {
+            let call = self
+                .wrappers
+                .get(&wrapper.id())
+                .and_then(|info| tree.node_by_id(info.call_id));
             let arguments = call.and_then(|call| tree.field(call, F::Arguments));
             arguments.is_some_and(|arguments| {
                 named_children(arguments)
@@ -254,7 +257,7 @@ impl<'x, 'a, 't> Producer<'x, 'a, 't> {
 pub(crate) fn globals<'t>(producer: &Producer<'_, '_, 't>) -> (Vec<ScriptGlobal>, Vec<Write>) {
     let tree: &Tree<'_, '_> = producer.tree;
     let mut found = Found::default();
-    let wrapper_calls: HashSet<usize> = producer.wrappers.values().map(|w| w.call.id()).collect();
+    let wrapper_calls: HashSet<usize> = producer.wrappers.values().map(|w| w.call_id).collect();
     let mut roots: HashSet<&str> = crate::source_input::WALK_ROOTS.into_iter().collect();
     roots.extend(
         producer
@@ -264,13 +267,16 @@ pub(crate) fn globals<'t>(producer: &Producer<'_, '_, 't>) -> (Vec<ScriptGlobal>
             .map(String::as_str),
     );
     let mut targets = producer.targets.iter().peekable();
-    for node in tree.nodes.iter().copied() {
+    for node in tree.nodes().iter().copied() {
         producer.visit(node, &roots, &mut found);
         while let Some((_, target)) = targets.next_if(|(owner, _)| owner.id() == node.id()) {
             producer.assign(node, *target, &mut found);
         }
         found.writes.extend(tree.call_writes(node, &wrapper_calls));
-        let call = producer.wrappers.get(&node.id()).map(|info| info.call);
+        let call = producer
+            .wrappers
+            .get(&node.id())
+            .and_then(|info| tree.node_by_id(info.call_id));
         let returned = call.and_then(|call| producer.return_publication(node, call));
         if let Some(publication) = returned {
             found

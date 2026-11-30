@@ -38,7 +38,7 @@ pub(crate) fn bound_scope<'t>(tree: &Tree<'_, 't>, node: Node<'t>, name: &str) -
     while let Some(index) = found {
         let entry = list.get(index)?;
         if at < entry.end {
-            return tree.nodes.get(entry.scope as usize).copied();
+            return tree.node_at(entry.scope as usize);
         }
         found = (entry.up != NONE).then_some(entry.up as usize);
     }
@@ -49,19 +49,16 @@ impl<'a, 't> Tree<'a, 't> {
     /// The scopes of the file are known: index them by name, and mark the nodes that lie inside a
     /// scope that is not statically known.
     pub(crate) fn index_scopes(&mut self) {
-        let mut flags = std::mem::take(&mut self.flags);
         for (at, above) in self.parents.iter().enumerate() {
             let own = self
-                .nodes
-                .get(at)
+                .node_at(at)
                 .is_some_and(|node| self.ambiguous.contains(&node.id()));
-            let up = flags.get(*above as usize).copied().unwrap_or(0);
+            let up = self.flags.get(*above as usize).copied().unwrap_or(0);
             let inherited = *above != NONE && up & IN_AMBIGUOUS != 0;
-            if let Some(slot) = flags.get_mut(at).filter(|_| own || inherited) {
+            if let Some(slot) = self.flags.get_mut(at).filter(|_| own || inherited) {
                 *slot |= IN_AMBIGUOUS;
             }
         }
-        self.flags = flags;
         let mut scopes: Vec<(usize, &Names)> = self
             .bindings
             .iter()

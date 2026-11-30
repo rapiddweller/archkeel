@@ -430,7 +430,8 @@ impl<'x, 'a, 't> Producer<'x, 'a, 't> {
     /// The arguments of the call of a script wrapper.
     fn wrapper_argument(&self, arguments: Node<'t>) -> bool {
         let call = self.tree.parent(arguments);
-        call.is_some_and(|call| self.wrappers.values().any(|w| w.call.id() == call.id()))
+        let call_id = call.map(|call| call.id());
+        call_id.is_some_and(|id| self.wrappers.values().any(|w| w.call_id == id))
     }
 }
 
