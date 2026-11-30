@@ -68,12 +68,53 @@ fn work_cache_evicts_the_oldest_unused_path() {
         file.set_times(std::fs::FileTimes::new().set_modified(time))
             .unwrap();
     }
-    super::prune_work(&paths[0]);
-    super::prune_work(&paths[3]);
+    super::cache::prune_work(&paths[0]);
+    super::cache::prune_work(&paths[3]);
     assert!(paths[0].exists());
     assert!(!paths[1].exists());
     assert!(paths[2].exists());
     assert!(paths[3].exists());
+}
+
+#[cfg(unix)]
+#[test]
+fn another_driver_reuses_dependencies_after_cleaning_the_workspace() {
+    let _guard = FAKE_TOOL_LOCK.lock().unwrap();
+    let dir = scratch("new-driver");
+    let (manifest, cache) = project(&dir);
+    let tools = fake(&dir, &WORKS);
+    let before = tools
+        .produce(&dir, &manifest, &cache)
+        .map_err(|error| error.describe())
+        .unwrap();
+    let work = before.runs[0].dir.parent().unwrap().parent().unwrap();
+    let scope = work
+        .file_name()
+        .unwrap()
+        .to_str()
+        .unwrap()
+        .rsplit('-')
+        .next()
+        .unwrap();
+    let donor = work.with_file_name(format!("{}-0000000000000000-{scope}", channel().unwrap()));
+    let target = work.join("default/target");
+    std::fs::create_dir_all(&target).unwrap();
+    std::fs::write(target.join("workspace-unit"), b"old Cargo output").unwrap();
+    std::fs::write(target.join("dependency"), b"cached dependency").unwrap();
+    std::fs::write(work.join("default/raw/old.jsonl"), b"old receipt").unwrap();
+    std::fs::rename(work, &donor).unwrap();
+
+    let after = tools
+        .produce(&dir, &manifest, &cache)
+        .map_err(|error| error.describe())
+        .unwrap();
+    assert_eq!(
+        std::fs::read(target.join("dependency")).unwrap(),
+        b"cached dependency"
+    );
+    assert!(!target.join("workspace-unit").exists());
+    assert!(!work.join("default/raw/old.jsonl").exists());
+    assert!(after.runs[0].dir.join("t-abc.jsonl").is_file());
 }
 
 /// The behaviour of the fake `rustup`: each field is the exit status of one command.
@@ -125,6 +166,9 @@ case "$1" in
             while [ $# -gt 0 ]; do [ "$1" = "--manifest-path" ] && manifest="$2"; shift; done
             printf '{{"packages":[{{"id":"t 0.0.0","name":"t","manifest_path":"%s","features":{{{features}}},"targets":[{{"kind":["lib"],"name":"t"}}]}},{{"id":"d 0.0.0","name":"d","manifest_path":"/elsewhere/Cargo.toml","features":{{}},"targets":[]}}],"workspace_members":["t 0.0.0"]}}\n' "$manifest"
             exit 0 ;;
+          clean) need --offline --locked --workspace --target-dir
+            while [ $# -gt 0 ]; do [ "$1" = "--target-dir" ] && target="$2"; shift; done
+            rm -f "$target/workspace-unit"; exit 0 ;;
           check) need --offline --locked --message-format=json
             for a in "$@"; do [ "$a" = "{fails_with}" ] && exit {check}; done
             [ -z "{fails_with}" ] && [ {check} -ne 0 ] && exit {check}

@@ -22,6 +22,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
+use crate::rustc_facts_cache as cache;
 use crate::rustc_facts_members::{configs, flags, members, set_driver_vars, Members, KEPT_ENV};
 use crate::rustc_facts_merge::compact;
 
@@ -78,43 +79,6 @@ pub(crate) fn sha256() -> String {
     sha256_hex(&all)
 }
 
-const WORK_CACHE_LIMIT: usize = 3;
-
-fn prune_work(work: &Path) {
-    let Some(parent) = work.parent() else { return };
-    if let Err(error) = std::fs::create_dir_all(work) {
-        eprintln!("rustc facts: cannot prepare work cache: {error}");
-        return;
-    }
-    let marker = work.join("last-used");
-    if let Err(error) = std::fs::File::create(marker) {
-        eprintln!("rustc facts: cannot update work cache marker: {error}");
-    }
-    let entries = match std::fs::read_dir(parent) {
-        Ok(entries) => entries,
-        Err(error) => {
-            eprintln!("rustc facts: cannot read work cache: {error}");
-            return;
-        }
-    };
-    let mut others: Vec<_> = entries
-        .filter_map(Result::ok)
-        .map(|entry| entry.path())
-        .filter(|path| path != work && path.is_dir())
-        .collect();
-    others.sort_by_key(|path| {
-        std::fs::metadata(path.join("last-used"))
-            .and_then(|metadata| metadata.modified())
-            .ok()
-    });
-    let remove = others.len().saturating_sub(WORK_CACHE_LIMIT - 1);
-    for path in others.into_iter().take(remove) {
-        if let Err(error) = std::fs::remove_dir_all(&path) {
-            eprintln!("rustc facts: cannot remove {}: {error}", path.display());
-        }
-    }
-}
-
 /// `rustup run <channel> cargo <subcommand> --offline` with a clean environment. An empty `RUSTFLAGS`
 /// beats the `build.rustflags` and `target.<triple>.rustflags` of each config file; the options below
 /// set the rest of `[build]` that could change the compiler or the flags.
@@ -135,10 +99,15 @@ pub(crate) fn sealed(rustup: &Path, channel: &str, subcommand: &str) -> Command 
 }
 
 /// The driver binary for this source and channel. It is built on first use.
-fn ensure(rustup: &Path, channel: &str, sha: &str, cache: &Path) -> Result<PathBuf, Unavailable> {
+pub(super) fn ensure(
+    rustup: &Path,
+    channel: &str,
+    sha: &str,
+    cache: &Path,
+) -> Result<PathBuf, Unavailable> {
     let dir = cache.join(format!("{channel}-{sha}"));
     let name = format!("archkeel-rustc-facts{}", std::env::consts::EXE_SUFFIX);
-    let binary = dir.join("target/release").join(name);
+    let binary = dir.join("target/release").join(&name);
     if binary.is_file() {
         return Ok(binary);
     }
@@ -148,17 +117,24 @@ fn ensure(rustup: &Path, channel: &str, sha: &str, cache: &Path) -> Result<PathB
         std::fs::create_dir_all(file.parent().unwrap_or(&dir)).map_err(fail)?;
         std::fs::write(&file, text).map_err(fail)?;
     }
+    let target = cache.join("driver-target");
     let built = sealed(rustup, channel, "build")
         .args(["--release", "--locked", "--manifest-path"])
         .arg(dir.join("Cargo.toml"))
         // `rustc_private` is unstable: this is the stated limit of the driver on a stable toolchain.
         .env("RUSTC_BOOTSTRAP", "1")
-        .env("CARGO_TARGET_DIR", dir.join("target"))
+        .env("CARGO_TARGET_DIR", &target)
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .status();
     match built {
-        Ok(status) if status.success() && binary.is_file() => Ok(binary),
+        Ok(status) if status.success() => {
+            std::fs::create_dir_all(dir.join("target/release")).map_err(fail)?;
+            let staged = binary.with_extension("staged");
+            std::fs::copy(target.join("release").join(name), &staged).map_err(fail)?;
+            std::fs::rename(staged, &binary).map_err(fail)?;
+            Ok(binary)
+        }
         Err(error) => Err(Unavailable::SpawnFailed {
             cause: Box::new(Unavailable::DriverBuildFailed),
             error,
@@ -264,6 +240,7 @@ struct Job<'a> {
     driver_sha256: &'a str,
     lock_sha256: &'a str,
     work: &'a Path,
+    donors: Vec<PathBuf>,
     members: &'a Members,
     excludes_tests: bool,
 }
@@ -322,6 +299,22 @@ fn run_check(
     if std::fs::create_dir_all(raw).is_err() {
         return Ok(None);
     }
+    let target = base.join("target");
+    if let Some(old_target) = job
+        .donors
+        .iter()
+        .map(|donor| donor.join(config.dir_name()).join("target"))
+        .find(|target| target.is_dir())
+    {
+        cache::reuse_target(
+            &old_target,
+            &target,
+            sealed(&job.tools.rustup, job.channel, "clean")
+                .args(["--workspace", "--locked", "--manifest-path"])
+                .arg(job.manifest)
+                .current_dir(job.manifest.parent().unwrap_or(job.manifest)),
+        )?;
+    }
     let Ok(log) = std::fs::File::create(base.join("cargo.log")) else {
         return Ok(None);
     };
@@ -336,7 +329,7 @@ fn run_check(
     .arg("--manifest-path")
     .arg(job.manifest)
     .current_dir(job.manifest.parent().unwrap_or(job.manifest))
-    .env("CARGO_TARGET_DIR", base.join("target"))
+    .env("CARGO_TARGET_DIR", target)
     .env("RUSTC_WORKSPACE_WRAPPER", job.driver)
     .stderr(log);
     let base_vars = [
@@ -440,7 +433,7 @@ fn produce(
             .map_err(|_| Unavailable::CargoCheckFailed(Config::Default))?;
     }
 
-    prune_work(&work);
+    cache::prune_work(&work);
     let configs = configs(&members)?;
     let root = format!("{}/", scan_root.display());
     let job = Job {
@@ -452,6 +445,7 @@ fn produce(
         driver_sha256: &sha,
         lock_sha256: &lock_sha256,
         work: &work,
+        donors: cache::donors(&work, channel, &key[..16], &identity),
         members: &members,
         excludes_tests,
     };

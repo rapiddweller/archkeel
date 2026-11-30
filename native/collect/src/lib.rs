@@ -30,6 +30,7 @@ mod refusal;
 mod repository;
 mod run;
 mod rustc_facts;
+mod rustc_facts_cache;
 mod rustc_facts_members;
 mod rustc_facts_merge;
 mod system;
@@ -322,10 +323,7 @@ fn build_allowed() -> bool {
     std::env::var_os(ALLOW_BUILD).is_some_and(|value| value == "1")
 }
 
-fn type_reach_descriptor(
-    root: &repository::Root,
-    config: &config::Config,
-) -> Result<(PathBuf, std::fs::File), Refusal> {
+fn lock_facts_cache() -> Result<(PathBuf, std::fs::File), Refusal> {
     let base = std::env::var_os("ARCHKEEL_FACTS_CACHE")
         .map(PathBuf::from)
         .or_else(|| {
@@ -343,6 +341,26 @@ fn type_reach_descriptor(
         .map_err(|why| refused("type reach", format!("cannot open cache lock: {why}")))?;
     lock.lock()
         .map_err(|why| refused("type reach", format!("cannot lock cache: {why}")))?;
+    Ok((base, lock))
+}
+
+/// Build the embedded compiler driver before a scan and return its source digest.
+pub fn prepare_rustc_facts() -> Result<String, Refusal> {
+    let (base, _lock) = lock_facts_cache()?;
+    let tools = rustc_facts::FactsTools::system();
+    let channel = rustc_facts::channel()
+        .ok_or_else(|| refused("type reach", "the driver has no toolchain pin"))?;
+    let sha = rustc_facts::sha256();
+    rustc_facts::ensure(&tools.rustup, channel, &sha, &base)
+        .map_err(|cause| refused("type reach", cause.describe()))?;
+    Ok(sha)
+}
+
+fn type_reach_descriptor(
+    root: &repository::Root,
+    config: &config::Config,
+) -> Result<(PathBuf, std::fs::File), Refusal> {
+    let (base, lock) = lock_facts_cache()?;
     let manifest = config
         .roots
         .iter()
