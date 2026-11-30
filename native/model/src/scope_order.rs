@@ -251,6 +251,7 @@ fn pair_gaps<'id>(
                 .pairs()
                 .kept
                 .iter()
+                .filter(|gap| crate::window_effects::keeps_pair(model, gap))
                 .map(|gap| (gap.source.as_str(), gap.target.as_str()));
             holds(kept, Cause::PairGaps)
         }
@@ -274,9 +275,10 @@ fn dropped(model: &Model, subject: Subject<'_>) -> Result<(), Reason> {
             let rules = model.contract().rules();
             let components = model.contract().components();
             let dropped = model.pairs().dropped.iter().filter(|gap| {
-                rules
-                    .iter()
-                    .any(|rule| dropped_gaps::holds(gap, rule, &reads(rule, components, rules)))
+                crate::window_effects::keeps_pair(model, gap)
+                    && rules
+                        .iter()
+                        .any(|rule| dropped_gaps::holds(gap, rule, &reads(rule, components, rules)))
             });
             holds(
                 dropped.map(|gap| (gap.source.as_str(), gap.target.as_str())),

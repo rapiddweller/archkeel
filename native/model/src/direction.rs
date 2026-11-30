@@ -499,7 +499,7 @@ pub(crate) fn assessment(
 }
 
 /// `_required_port_assessment`: a module prefix, or an exact `module:symbol` port.
-fn port_judged(port: &str, module: &str, symbol: Option<&str>, known: bool) -> Judged {
+pub(crate) fn port_judged(port: &str, module: &str, symbol: Option<&str>, known: bool) -> Judged {
     let Some((port_module, port_symbol)) = port.split_once(':') else {
         return if in_scope(module, port) {
             Judged::Pass
