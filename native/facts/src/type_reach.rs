@@ -141,6 +141,13 @@ pub enum Unavailable {
     TooManyFeatures(usize),
     /// `cargo metadata` failed or named no workspace member.
     MetadataFailed,
+    /// A tool process could not start.
+    SpawnFailed {
+        /// The original stage-specific refusal.
+        cause: Box<Unavailable>,
+        /// The OS error from starting the process.
+        error: std::io::Error,
+    },
 }
 
 impl Unavailable {
@@ -164,6 +171,7 @@ impl Unavailable {
                 "the workspace members have {count} features: the matrix covers each feature alone up to {MAX_FEATURES}"
             ),
             Unavailable::MetadataFailed => "cargo metadata failed for the workspace".to_string(),
+            Unavailable::SpawnFailed { cause, .. } => cause.describe(),
             Unavailable::BindingMismatch(field) => {
                 format!("the facts do not match the scan: {}", field.describe())
             }

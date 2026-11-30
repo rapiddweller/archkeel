@@ -157,6 +157,10 @@ fn ensure(rustup: &Path, channel: &str, sha: &str, cache: &Path) -> Result<PathB
         .status();
     match built {
         Ok(status) if status.success() && binary.is_file() => Ok(binary),
+        Err(error) => Err(Unavailable::SpawnFailed {
+            cause: Box::new(Unavailable::DriverBuildFailed),
+            error,
+        }),
         _ => Err(Unavailable::DriverBuildFailed),
     }
 }
@@ -207,21 +211,30 @@ pub(crate) struct FactsProduced {
     pub(crate) runs: Vec<FactsRun>,
 }
 
-fn output_of(tools: &FactsTools, args: &[&str]) -> Option<String> {
-    let out = Command::new(&tools.rustup).args(args).output().ok()?;
-    out.status
+fn output_of(tools: &FactsTools, args: &[&str]) -> Result<Option<String>, std::io::Error> {
+    let out = Command::new(&tools.rustup).args(args).output()?;
+    Ok(out
+        .status
         .success()
-        .then(|| String::from_utf8_lossy(&out.stdout).to_string())
+        .then(|| String::from_utf8_lossy(&out.stdout).to_string()))
 }
 
 /// The text of `rustc -vV` of the pinned toolchain, and whether it has `rustc-dev`.
 pub(crate) fn toolchain(tools: &FactsTools, channel: &str) -> Result<String, Unavailable> {
-    let rustc =
-        output_of(tools, &["run", channel, "rustc", "-vV"]).ok_or(Unavailable::ToolchainMissing)?;
+    let rustc = output_of(tools, &["run", channel, "rustc", "-vV"])
+        .map_err(|error| Unavailable::SpawnFailed {
+            cause: Box::new(Unavailable::ToolchainMissing),
+            error,
+        })?
+        .ok_or(Unavailable::ToolchainMissing)?;
     let installed = output_of(
         tools,
         &["component", "list", "--installed", "--toolchain", channel],
-    );
+    )
+    .map_err(|error| Unavailable::SpawnFailed {
+        cause: Box::new(Unavailable::RustcDevMissing),
+        error,
+    })?;
     let has_dev = installed.is_some_and(|list| list.lines().any(|l| l.starts_with("rustc-dev")));
     if has_dev {
         Ok(rustc)
@@ -285,10 +298,20 @@ pub(crate) fn units_of(stdout: &str, members: &BTreeSet<String>) -> BTreeSet<Str
 }
 
 /// Run `cargo check` for one configuration: the units that it reported, or `None` when it fails.
-fn run_check(job: &Job<'_>, config: &Config, raw: &Path) -> Option<BTreeSet<String>> {
-    let base = raw.parent()?;
-    std::fs::create_dir_all(raw).ok()?;
-    let log = std::fs::File::create(base.join("cargo.log")).ok()?;
+fn run_check(
+    job: &Job<'_>,
+    config: &Config,
+    raw: &Path,
+) -> Result<Option<BTreeSet<String>>, std::io::Error> {
+    let Some(base) = raw.parent() else {
+        return Ok(None);
+    };
+    if std::fs::create_dir_all(raw).is_err() {
+        return Ok(None);
+    }
+    let Ok(log) = std::fs::File::create(base.join("cargo.log")) else {
+        return Ok(None);
+    };
     let mut cmd = sealed(&job.tools.rustup, job.channel, "check");
     cmd.args([
         "--workspace",
@@ -310,13 +333,15 @@ fn run_check(job: &Job<'_>, config: &Config, raw: &Path) -> Option<BTreeSet<Stri
         ("AK_FACTS_DRIVER_SHA256", job.driver_sha256.to_string()),
         ("AK_FACTS_LOCK_SHA256", job.lock_sha256.to_string()),
     ];
-    set_driver_vars(&mut cmd, base, job.members, &base_vars)?;
-    let output = cmd.output().ok()?;
+    if set_driver_vars(&mut cmd, base, job.members, &base_vars).is_none() {
+        return Ok(None);
+    }
+    let output = cmd.output()?;
     let text = String::from_utf8_lossy(&output.stdout);
-    output
+    Ok(output
         .status
         .success()
-        .then(|| units_of(&text, &job.members.manifests))
+        .then(|| units_of(&text, &job.members.manifests)))
 }
 
 /// Run `cargo check` for one configuration, then write the facts directory.
@@ -324,8 +349,15 @@ fn check(job: &Job<'_>, config: Config) -> Result<FactsRun, Unavailable> {
     let base = job.work.join(config.dir_name());
     let (raw, facts) = (base.join("raw"), base.join("facts"));
     let started = Instant::now();
-    let Some(units) = run_check(job, &config, &raw) else {
-        return Err(Unavailable::CargoCheckFailed(config));
+    let units = match run_check(job, &config, &raw) {
+        Ok(Some(units)) => units,
+        Ok(None) => return Err(Unavailable::CargoCheckFailed(config)),
+        Err(error) => {
+            return Err(Unavailable::SpawnFailed {
+                cause: Box::new(Unavailable::CargoCheckFailed(config)),
+                error,
+            })
+        }
     };
     compact(&raw, &facts, &units)?;
     let units = units.into_iter().collect();
@@ -370,9 +402,13 @@ fn produce(
         ])
         .arg(manifest)
         .output()
-        .ok()
-        .filter(|out| out.status.success())
-        .ok_or(Unavailable::MetadataFailed)?;
+        .map_err(|error| Unavailable::SpawnFailed {
+            cause: Box::new(Unavailable::MetadataFailed),
+            error,
+        })?;
+    if !metadata.status.success() {
+        return Err(Unavailable::MetadataFailed);
+    }
     let members = members(&metadata.stdout, scan_root)?;
     // Cargo keeps a unit fresh when only `Cargo.lock` changed, and its raw file would carry the old hash. A
     // fresh member does not run the driver, so its registry entry (its crate id) must be of this member set:
