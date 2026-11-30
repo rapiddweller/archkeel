@@ -16,7 +16,7 @@
 //! unit read is listed too, because its `cfg(not(test))` code is not seen.
 
 use crate::type_reach_facts::Facts;
-use archkeel_facts::type_reach::{Config, Field, Unavailable, ENV};
+use archkeel_facts::type_reach::{Config, FactsRefusal, Field, RefusalCause, Unavailable, ENV};
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -261,7 +261,7 @@ pub struct Reached {
 }
 
 /// The facts of the producer and their provenance, or the cause why a scan that asked has none.
-pub type Announced = Option<Result<(Vec<Facts>, Reached), String>>;
+pub type Announced = Option<Result<(Vec<Facts>, Reached), FactsRefusal>>;
 
 /// The facts that the producer announced in the descriptor that `ARCHKEEL_TYPE_REACH` names, checked
 /// against the scan, with their provenance. `None` when the variable is unset: the scan asks for no facts.
@@ -271,17 +271,39 @@ pub fn announced(scanned: impl FnOnce() -> BTreeMap<String, String>) -> Announce
     Some(read_descriptor(Path::new(&path), &scanned()))
 }
 
+fn descriptor(path: &Path) -> Result<Value, FactsRefusal> {
+    let text = std::fs::read_to_string(path).map_err(|error| {
+        FactsRefusal::new(
+            RefusalCause::DescriptorUnreadable,
+            format!("cannot read the descriptor: {error}"),
+        )
+    })?;
+    let descriptor: Value = serde_json::from_str(&text).map_err(|error| {
+        FactsRefusal::new(
+            RefusalCause::DescriptorInvalid,
+            format!("the descriptor is no JSON: {error}"),
+        )
+    })?;
+    if let Some(why) = descriptor.get("unavailable") {
+        let refusal = match why {
+            Value::String(message) => FactsRefusal::new(RefusalCause::LegacyDescriptor, message),
+            typed => serde_json::from_value(typed.clone()).map_err(|error| {
+                FactsRefusal::new(
+                    RefusalCause::DescriptorInvalid,
+                    format!("the descriptor has an invalid refusal: {error}"),
+                )
+            })?,
+        };
+        return Err(refusal);
+    }
+    Ok(descriptor)
+}
+
 fn read_descriptor(
     path: &Path,
     scanned: &BTreeMap<String, String>,
-) -> Result<(Vec<Facts>, Reached), String> {
-    let text =
-        std::fs::read_to_string(path).map_err(|e| format!("cannot read the descriptor: {e}"))?;
-    let descriptor: Value =
-        serde_json::from_str(&text).map_err(|e| format!("the descriptor is no JSON: {e}"))?;
-    if let Some(why) = descriptor.get("unavailable").and_then(Value::as_str) {
-        return Err(why.to_string());
-    }
+) -> Result<(Vec<Facts>, Reached), FactsRefusal> {
+    let descriptor = descriptor(path)?;
     let word = |key: &str| {
         descriptor
             .get(key)
@@ -311,8 +333,12 @@ fn read_descriptor(
                 .unwrap_or_default()
                 .to_string()
         };
-        let config = Config::named(&field("name"))
-            .ok_or_else(|| "the descriptor names an unknown configuration".to_string())?;
+        let config = Config::named(&field("name")).ok_or_else(|| {
+            FactsRefusal::new(
+                RefusalCause::UnknownConfiguration,
+                "the descriptor names an unknown configuration",
+            )
+        })?;
         let units: Vec<String> = entry
             .get("units")
             .and_then(Value::as_array)
@@ -338,14 +364,20 @@ fn read_descriptor(
         let dir = field("dir");
         names.push(config.cfg_name());
         want.verify_dir(Path::new(&dir), scanned)
-            .map_err(|e| e.describe())?;
-        let mut facts = Facts::load_dir(Path::new(&dir), &units)
-            .ok_or_else(|| "the facts cannot be read".to_string())?;
+            .map_err(|why| why.refusal())?;
+        let mut facts = Facts::load_dir(Path::new(&dir), &units).ok_or_else(|| FactsRefusal {
+            cause: RefusalCause::FactsUnreadable,
+            site: Some(config.cfg_name()),
+            message: "the facts cannot be read".to_owned(),
+        })?;
         facts.configuration = Some(config.cfg_name());
         all.push(facts);
     }
     if all.is_empty() {
-        return Err("the descriptor names no configuration".to_string());
+        return Err(FactsRefusal::new(
+            RefusalCause::NoConfiguration,
+            "the descriptor names no configuration",
+        ));
     }
     let fact = Reached {
         rustc: word("rustc"),

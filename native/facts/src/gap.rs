@@ -13,6 +13,7 @@ use crate::identity::{stable_id, Part};
 use crate::ids::{EvidenceId, FactId, ModuleName};
 use crate::record::Record;
 use crate::sections::GapFact;
+use crate::type_reach::{FactsRefusal, PREMISE};
 use crate::vocab::{Area, EvidenceClass, ResolutionDimension};
 
 impl GapData {
@@ -61,6 +62,31 @@ impl GapFact {
 }
 
 impl Record<GapFact> {
+    /// A missing set of compiler facts. Only the typed cause, subject and site identify it.
+    pub fn compiler_facts_refusal(refusal: &FactsRefusal) -> Self {
+        let cause = refusal.cause.as_str();
+        let mut parts = vec![
+            Part::Text("compiler_facts_refusal"),
+            Part::Text(PREMISE),
+            Part::Text(cause),
+        ];
+        parts.extend(refusal.site.as_deref().map(Part::Text));
+        let id = stable_id("UNKNOWN", &parts);
+        let gap = GapFact::collection(cause, "");
+        let title = format!(
+            "The compiler type-reach facts are unavailable: {}. Each trait-impl, destructor and receiver gap stays (AD-1047).",
+            refusal.message
+        );
+        let mut record = Self::unknown(FactId::new(id), &title, None, "", gap);
+        record.subjects.push(
+            refusal
+                .site
+                .as_ref()
+                .map_or_else(|| PREMISE.to_owned(), |site| format!("{PREMISE} ({site})")),
+        );
+        record
+    }
+
     /// The UNKNOWN record of a gap. An empty module is no subject, and no evidence is no id.
     pub fn unknown(
         id: FactId,

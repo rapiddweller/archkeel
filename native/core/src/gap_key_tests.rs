@@ -6,6 +6,7 @@
 
 use serde_json::json;
 
+use archkeel_facts::type_reach::{Config, FactsRefusal, RefusalCause, Unavailable};
 use archkeel_facts::{GapFact, Record};
 
 use super::{collector, strip_line, Key};
@@ -75,6 +76,31 @@ fn the_same_reason_in_another_module_or_another_reason_is_another_key() {
     let base = at("pkg.a", "dynamic_import: pickle");
     assert_ne!(base, at("pkg.b", "dynamic_import: pickle"));
     assert_ne!(base, at("pkg.a", "dynamic_import: eval"));
+}
+
+#[test]
+fn compiler_refusal_keys_keep_the_cause_and_site_but_not_the_message() {
+    let original = Unavailable::CargoCheckFailed(Config::Default).refusal();
+    let other_site = Unavailable::CargoCheckFailed(Config::AllFeatures).refusal();
+    let reworded = FactsRefusal {
+        cause: original.cause,
+        site: original.site.clone(),
+        message: "Cargo could not check this configuration".to_owned(),
+    };
+    let other_cause = FactsRefusal {
+        cause: RefusalCause::FactsUnreadable,
+        site: original.site.clone(),
+        message: original.message.clone(),
+    };
+    let record = Record::compiler_facts_refusal(&original);
+    let revised = Record::compiler_facts_refusal(&reworded);
+    assert_eq!(record.id, revised.id);
+    assert_eq!(collector(&record), collector(&revised));
+    for refusal in [other_site, other_cause] {
+        let different = Record::compiler_facts_refusal(&refusal);
+        assert_ne!(record.id, different.id);
+        assert_ne!(collector(&record), collector(&different));
+    }
 }
 
 #[test]

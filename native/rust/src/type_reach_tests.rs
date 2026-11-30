@@ -222,7 +222,7 @@ fn a_directory_is_read_for_the_expected_units_only() {
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
-fn descriptor(text: &str) -> Result<Vec<Facts>, String> {
+fn descriptor(text: &str) -> Result<Vec<Facts>, FactsRefusal> {
     let dir = std::env::temp_dir().join(format!(
         "archkeel-descriptor-{}-{}",
         std::process::id(),
@@ -240,18 +240,24 @@ fn descriptor(text: &str) -> Result<Vec<Facts>, String> {
 fn a_descriptor_that_names_no_facts_says_why_and_never_gives_empty_facts() {
     let why = descriptor("{\"unavailable\": \"the pinned Rust toolchain is not installed\"}");
     assert_eq!(
-        why.err().unwrap(),
+        why.err().unwrap().message,
         "the pinned Rust toolchain is not installed"
     );
-    assert!(descriptor("not json").err().unwrap().contains("no JSON"));
+    assert!(descriptor("not json")
+        .err()
+        .unwrap()
+        .message
+        .contains("no JSON"));
     assert!(descriptor("{\"configs\": []}")
         .err()
         .unwrap()
+        .message
         .contains("no configuration"));
     let unknown = "{\"configs\": [{\"name\": \"other\", \"dir\": \"x\", \"units\": []}]}";
     assert!(descriptor(unknown)
         .err()
         .unwrap()
+        .message
         .contains("unknown configuration"));
 }
 
@@ -272,7 +278,7 @@ fn a_descriptor_whose_facts_do_not_match_the_scan_names_the_field() {
     );
     let why = descriptor(&text).err().unwrap();
     std::fs::remove_dir_all(&dir).unwrap();
-    assert!(why.contains("file a/src/lib.rs"), "{why}");
+    assert!(why.message.contains("file a/src/lib.rs"), "{why:?}");
 }
 
 #[test]

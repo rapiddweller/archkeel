@@ -4,8 +4,7 @@
 
 //! The cause when the compiler type-reach facts are not available, and the configs of the matrix (AD-1047).
 //!
-//! The values are plain: no derive and no trait impl, only inherent methods (a `Copy` value would need a `Clone` impl). A reply that carries them
-//! gets its wire form in a later stage.
+//! The compiler inputs are plain Rust values. The private worker descriptor carries refusals.
 
 /// The environment variable that names the descriptor of the facts for the Rust worker (AD-1047).
 pub const ENV: &str = "ARCHKEEL_TYPE_REACH";
@@ -106,21 +105,91 @@ pub enum Field {
 }
 
 impl Field {
+    fn key(&self) -> (&'static str, Option<&str>) {
+        match self {
+            Field::Build => ("build", None),
+            Field::Schema => ("schema", None),
+            Field::Rustc => ("rustc", None),
+            Field::DriverSha256 => ("driver_sha256", None),
+            Field::TargetTriple => ("target_triple", None),
+            Field::Cfg => ("cfg", None),
+            Field::CargoLockSha256 => ("cargo_lock_sha256", None),
+            Field::CfgArgs => ("cfg_args", None),
+            Field::Unit(unit) => ("unit", Some(unit)),
+            Field::End(unit) => ("end", Some(unit)),
+            Field::NonMember(path) => ("non_member", Some(path)),
+            Field::SourceFile(path) => ("source_file", Some(path)),
+        }
+    }
+
     /// The field as a short text.
     pub fn describe(&self) -> String {
         match self {
-            Field::Build => "build".to_string(),
-            Field::Schema => "schema".to_string(),
-            Field::Rustc => "rustc".to_string(),
-            Field::DriverSha256 => "driver_sha256".to_string(),
-            Field::TargetTriple => "target_triple".to_string(),
-            Field::Cfg => "cfg".to_string(),
-            Field::CargoLockSha256 => "cargo_lock_sha256".to_string(),
-            Field::CfgArgs => "cfg_args".to_string(),
             Field::Unit(unit) => format!("unit {unit}"),
             Field::End(unit) => format!("end of unit {unit}"),
             Field::NonMember(path) => format!("file {path} is of no workspace member"),
             Field::SourceFile(path) => format!("file {path}"),
+            _ => self.key().0.to_owned(),
+        }
+    }
+}
+
+closed! {
+    /// The stable cause of an unavailable compiler fact.
+    pub enum RefusalCause {
+        /// The operator did not allow compiler builds.
+        OperatorNotAllowed = "operator_not_allowed",
+        /// The contract did not declare the compiler premise.
+        MissingPremise = "missing_premise",
+        /// The worker cannot read the descriptor.
+        DescriptorUnreadable = "descriptor_unreadable",
+        /// The descriptor does not have the expected structure.
+        DescriptorInvalid = "descriptor_invalid",
+        /// An older descriptor names only a message.
+        LegacyDescriptor = "legacy_descriptor",
+        /// The descriptor does not name a configuration.
+        NoConfiguration = "no_configuration",
+        /// The descriptor names an unrecognized configuration.
+        UnknownConfiguration = "unknown_configuration",
+        /// A verified configuration does not give readable facts.
+        FactsUnreadable = "facts_unreadable",
+        /// The pinned toolchain is unavailable.
+        ToolchainMissing = "toolchain_missing",
+        /// The pinned toolchain has no rustc-dev component.
+        RustcDevMissing = "rustc_dev_missing",
+        /// The driver did not build.
+        DriverBuildFailed = "driver_build_failed",
+        /// Cargo could not check a configuration.
+        CargoCheckFailed = "cargo_check_failed",
+        /// The compiler facts do not bind to this scan.
+        BindingMismatch = "binding_mismatch",
+        /// The workspace has more features than the matrix accepts.
+        TooManyFeatures = "too_many_features",
+        /// Cargo metadata did not give the workspace members.
+        MetadataFailed = "metadata_failed",
+    }
+}
+
+/// A compiler facts refusal on the private descriptor channel.
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FactsRefusal {
+    /// The typed cause that the gap identity reads.
+    pub cause: RefusalCause,
+    /// The configuration or binding site, when the cause identifies one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub site: Option<String>,
+    /// The diagnostic for display only.
+    pub message: String,
+}
+
+impl FactsRefusal {
+    /// A refusal with no narrower site.
+    pub fn new(cause: RefusalCause, message: impl Into<String>) -> Self {
+        Self {
+            cause,
+            site: None,
+            message: message.into(),
         }
     }
 }
@@ -151,6 +220,31 @@ pub enum Unavailable {
 }
 
 impl Unavailable {
+    /// Carry the typed cause and stable site to the worker with the display text.
+    pub fn refusal(&self) -> FactsRefusal {
+        let (cause, site) = match self {
+            Self::ToolchainMissing => (RefusalCause::ToolchainMissing, None),
+            Self::RustcDevMissing => (RefusalCause::RustcDevMissing, None),
+            Self::DriverBuildFailed => (RefusalCause::DriverBuildFailed, None),
+            Self::CargoCheckFailed(config) => {
+                (RefusalCause::CargoCheckFailed, Some(config.cfg_name()))
+            }
+            Self::BindingMismatch(field) => {
+                let (field, key) = field.key();
+                let site = key.map_or_else(|| field.to_owned(), |key| format!("{field}:{key}"));
+                (RefusalCause::BindingMismatch, Some(site))
+            }
+            Self::TooManyFeatures(_) => (RefusalCause::TooManyFeatures, None),
+            Self::MetadataFailed => (RefusalCause::MetadataFailed, None),
+            Self::SpawnFailed { cause, .. } => return cause.refusal(),
+        };
+        FactsRefusal {
+            cause,
+            site,
+            message: self.describe(),
+        }
+    }
+
     /// One sentence that names the exact cause.
     pub fn describe(&self) -> String {
         match self {
