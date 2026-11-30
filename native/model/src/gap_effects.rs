@@ -18,7 +18,7 @@ use archkeel_contract::{
     ProtocolVisibility, Rule, RuleKind,
 };
 use archkeel_facts::data::GapEffect;
-use archkeel_facts::standard::ProtocolMembers;
+use archkeel_facts::standard::{ProtocolInventory, ProtocolMembers};
 
 use crate::boundary_facts::BoundaryFacts;
 use crate::causes::Cause;
@@ -409,17 +409,15 @@ fn read_protocol(
         )))?;
     let target = rule.protocol().as_text();
     let standard = facts.standard();
-    if !BoundaryFacts::canonical_protocol(facts, target)
-        || !archkeel_contract::declared_premises(model.contract())
-            .contains(&PremiseName::StandardLibraryUnchanged)
-    {
-        return Err(Cause::Receipt(
+    let declared = archkeel_contract::declared_premises(model.contract())
+        .contains(&PremiseName::StandardLibraryUnchanged);
+    let closed_protocol = BoundaryFacts::canonical_protocol(facts, target)
+        .filter(|_| declared)
+        .ok_or(Cause::Receipt(
             "canonical Protocol needs the unchanged standard library proof",
-        )
-        .into());
-    }
+        ))?;
     let modules = Model::source_modules(model, ProtocolDeclarations::source(rule).as_text());
-    let selected: Vec<&(bool, ProtocolMembers)> = IntoIterator::into_iter(Vec::as_slice(&modules))
+    let selected: Vec<&ProtocolInventory> = IntoIterator::into_iter(Vec::as_slice(&modules))
         .filter_map(|id| {
             let module = graph.modules().get(*id)?;
             standard
@@ -428,10 +426,11 @@ fn read_protocol(
         })
         .collect();
     let mut rows = Vec::new();
-    let mut complete = standard.protocol_initialization_closed
+    let mut complete = closed_protocol
+        && standard.protocol_initialization_closed
         && !modules.is_empty()
         && selected.len() == modules.len()
-        && IntoIterator::into_iter(Vec::as_slice(&selected)).all(|(closed, _)| *closed);
+        && IntoIterator::into_iter(Vec::as_slice(&selected)).all(|inventory| inventory.complete);
     for selector in rule.selectors() {
         complete &= read_selector(facts, target, &selected, selector, &mut rows);
     }
@@ -443,7 +442,7 @@ fn read_protocol(
 fn read_selector(
     facts: &BoundaryFacts,
     target: &str,
-    selected: &[&(bool, ProtocolMembers)],
+    selected: &[&ProtocolInventory],
     selector: &ProtocolSelector,
     rows: &mut ProtocolMembers,
 ) -> bool {
@@ -451,7 +450,7 @@ fn read_selector(
         return false;
     }
     let matches = IntoIterator::into_iter(selected)
-        .flat_map(|(_, members)| Vec::as_slice(members))
+        .flat_map(|inventory| Vec::as_slice(&inventory.members))
         .filter(|(owner, name, _, _)| {
             name == ProtocolSelector::name(selector)
                 && (*selector.visibility() != ProtocolVisibility::Public
