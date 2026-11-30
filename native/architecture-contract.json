@@ -997,6 +997,7 @@
         "native.archkeel_model.limits:stated_hold",
         "native.archkeel_model.limits:undecided_kind",
         "native.archkeel_model.limits:word",
+        "native.archkeel_model.pair_gaps:PairGap",
         "native.archkeel_model.pair_gaps:Pairs",
         "native.archkeel_model.pair_gaps:Reads",
         "native.archkeel_model.pair_gaps:hold",
@@ -1105,6 +1106,7 @@
       ],
       "public": [
         "native.archkeel_model.model:Model",
+        "native.archkeel_model.model:PairWindowEffect",
         "native.archkeel_model.proof:State",
         "native.archkeel_model.proof:hold_rule",
         "native.archkeel_model.proof:hold_run",
@@ -1255,7 +1257,8 @@
         "native.archkeel_model.published:Unused",
         "native.archkeel_model.published:receipt",
         "native.archkeel_model.published:stated_users",
-        "native.archkeel_model.published:unused"
+        "native.archkeel_model.published:unused",
+        "native.archkeel_model.published:window_targets_without_door_users"
       ],
       "decided_by": "architect"
     },
@@ -1272,7 +1275,8 @@
         "native.archkeel_model.scope",
         "native.archkeel_model.scope_order",
         "native.archkeel_model.scope_receipt",
-        "native.archkeel_model.verdict"
+        "native.archkeel_model.verdict",
+        "native.archkeel_model.window_effects"
       ],
       "responsibilities": [
         "Prove that a rule and a run saw their whole scope, and make the only PASS: the scope, the receipts, the verdict and the run proof (AD-363, AD-378, AD-384)."
@@ -1338,21 +1342,23 @@
         },
         {
           "component": "model-graph",
-          "rationale": "Read the modules, owners, imports, edges and symbols of the reply, and the namespace, roots and contract evidence of its settings.",
+          "rationale": "Read the reply model and settings for the scope proof. Read the window finding to record its no-effect proof (AD-1860).",
           "through": [
             "native.archkeel_model.boundary_facts:BoundaryFacts",
             "native.archkeel_model.door_reach",
+            "native.archkeel_model.gaps:Window",
             "native.archkeel_model.graph",
             "native.archkeel_model.imports:FixedRuntimeLoad",
             "native.archkeel_model.modules",
             "native.archkeel_model.ownership",
             "native.archkeel_model.published_items",
             "native.archkeel_model.settings"
-          ]
+          ],
+          "decided_by": "agent"
         },
         {
           "component": "model-selection",
-          "rationale": "Read what a rule selects: its sides, subjects, limits, roots and pair gaps.",
+          "rationale": "Read the rule scope and each bounded pair for the window proof (AD-1860).",
           "through": [
             "native.archkeel_model.dropped_gaps",
             "native.archkeel_model.limits",

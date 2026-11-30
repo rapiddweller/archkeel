@@ -226,6 +226,7 @@ class CoreFrame:
     trojan_horses: tuple[TrojanHorseRow, ...] = ()
     premises: Premises = Premises({}, None)
     windows: Mapping[str, tuple[Window, ...]] = field(default_factory=dict)
+    window_findings: Mapping[str, tuple[Window, ...]] = field(default_factory=dict)
     window_counts: Mapping[str, int] = field(default_factory=dict)
     pattern_counts: Mapping[str, Mapping[str, tuple[int, int]]] = field(default_factory=dict)
 
@@ -464,11 +465,8 @@ def read_frame(
         raise CoreError("the core frame is PASS and names a part that it does not decide")
     if named != (exit_code == CoreExit.NAMES_A_GAP):
         raise CoreError(f"the core exits with {exit_code} for a frame that names {len(gaps)} parts")
-    windows = read_windows(frame.get("windows", {}))
-    for rule, findings in windows.items():
-        open_windows = any(window.approval is None for window in findings)
-        if rule not in rules or (open_windows and rules[rule].status is not RuleStatus.UNKNOWN):
-            raise CoreError(f"the core frame has inconsistent windows for {rule}")
+    allow_open = {rule: row.status is RuleStatus.UNKNOWN for rule, row in rules.items()}
+    findings, windows = read_windows(frame.get("windows", {}), allow_open)
     return CoreFrame(
         engine=engine,
         status=status,
@@ -494,6 +492,7 @@ def read_frame(
         trojan_horses=read_trojan_horses(frame),
         premises=read_premises(frame, passing),
         windows=windows,
-        window_counts=read_window_counts(frame.get("rule_windows", {}), windows),
-        pattern_counts=read_pattern_counts(frame.get("window_patterns", {}), windows),
+        window_findings=findings,
+        window_counts=read_window_counts(frame.get("rule_windows", {}), findings),
+        pattern_counts=read_pattern_counts(frame.get("window_patterns", {}), findings),
     )

@@ -280,8 +280,8 @@ def _waiting_lines(frame: CoreFrame, show_all: bool) -> list[str]:
 
 def _window_lines(frame: CoreFrame, show_all: bool) -> list[str]:
     lines: list[str] = []
-    for rule, windows in frame.windows.items():
-        count = sum(window.approval is None for window in windows)
+    for rule, windows in frame.window_findings.items():
+        count = sum(window.is_open for window in windows)
         approved = frame.premises.approved(rule)
         label = (
             "; ".join(decision.qualifier for decision in approved)
@@ -304,6 +304,7 @@ def _window_lines(frame: CoreFrame, show_all: bool) -> list[str]:
             )
             pattern = f" [{decision.pattern_id}]" if decision and decision.pattern_id else ""
             lines.append(f"  {at}{pattern}: {window.cause}. {action}")
+            lines.extend(f"    {rule}: {why}" for rule, why in (window.no_effect or {}).items())
         if more := rest(len(windows), SHOWN, show_all):
             lines.append(f"  {more.strip()}")
     for rule, count in frame.window_counts.items():

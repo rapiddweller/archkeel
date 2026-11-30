@@ -257,8 +257,9 @@ impl Rows {
         self.explain.built_in(&id, kind);
         let decision = match models {
             Ok(tree) => {
-                self.window_inventory(&id, tree.root());
-                Model::windows_accepted(tree.root(), rule)
+                let (decision, findings) = ModelTree::windows_accepted(tree, rule);
+                self.window_inventory(&id, tree.root(), findings);
+                decision
             }
             Err(reason) => Decision::unknown(reason.clone()),
         };
@@ -290,18 +291,15 @@ impl Rows {
         Ok(())
     }
 
-    fn window_inventory(&mut self, id: &str, root: &Model) {
-        let found = root.graph().windows();
-        self.windows
-            .insert(id.to_owned(), found.values().cloned().collect());
+    fn window_inventory(&mut self, id: &str, root: &Model, findings: Vec<Window>) {
         let patterns = root
             .contract()
             .declarations()
             .iter()
             .flat_map(|declarations| declarations.window_patterns());
         for pattern in patterns {
-            let ids: Vec<_> = found
-                .values()
+            let ids: Vec<_> = findings
+                .iter()
                 .filter(|window| {
                     window
                         .approval
@@ -325,6 +323,7 @@ impl Rows {
                     },
                 );
         }
+        self.windows.insert(id.to_owned(), findings);
     }
 
     fn unknown(&mut self, id: &str, reason: &Reason) -> Result<(), BuildError> {

@@ -55,18 +55,22 @@ A **window** is runtime behavior that the scan cannot bound. For example, `eval(
 trojan horse: the text can run code that the scan cannot see. Computed imports, reflection
 writes, plugins and unseen dispatch can also be windows. Each open window is UNKNOWN.
 The built-in rule `WINDOWS-ACCEPTED` lists its site, cause and first action.
+A Rust dispatch window that cannot change a rule stays visible as `no effect` with a reason for
+each reading rule. It needs no approval. It reopens when the proof no longer holds.
 A missing input, such as an unreadable file, is neither a door nor a window. It can keep a rule UNKNOWN.
 
-Close a window in one of two ways:
+Resolve an open window in one of two ways:
 
 1. Add an approved contract entry. The result says `PASS under assumption` and names the premise.
    The entry binds the site and approved content. It survives line shifts but becomes stale when the site changes.
 2. Change the code to turn the window into a door.
 
-Today, approved entries close only eligible Python `eval` and `exec` sites.
-The entry needs `authored_by`, `decided_by`, `approved_by`, a rationale and a premise ID.
+An exact approval can close an eligible Python `eval` or `exec` site. An approved
+`window_patterns` entry can cover eligible TypeScript platform global sites.
+Each entry needs `authored_by`, `decided_by`, `approved_by`, a rationale and a premise ID.
 See [AD-1810](docs/architecture/decisions/ad-1810-independent-approval-closes-one-runtime-window.md)
-for the full fields and limits. Approval patterns for other window kinds are in work.
+and [AD-1820](docs/architecture/decisions/ad-1820-a-window-pattern-accepts-a-finite-set-of-sites.md)
+for the fields and limits.
 Never hide a window to obtain PASS.
 
 ## Quick start

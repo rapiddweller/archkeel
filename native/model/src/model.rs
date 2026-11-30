@@ -4,8 +4,8 @@
 
 //! The model of one run: what the contract and the reply give, derived once.
 
-use std::collections::HashMap;
-use std::sync::Arc;
+use std::collections::{BTreeMap, HashMap};
+use std::sync::{Arc, OnceLock};
 
 use archkeel_contract::{Component, Contract};
 use archkeel_store::Ingested;
@@ -39,8 +39,21 @@ pub struct Model {
     scope: State,
     layout_scope: State,
     pairs: Pairs,
+    pub(crate) pair_window_effects: OnceLock<BTreeMap<String, PairWindowEffect>>,
     serial: u64,
     domain: Option<Domain>,
+}
+
+#[derive(Debug, Default)]
+pub(crate) struct PairWindowEffect {
+    pub(crate) unproven: bool,
+    pub(crate) rules: BTreeMap<String, Option<&'static str>>,
+}
+
+impl PairWindowEffect {
+    pub(crate) fn open(&self) -> bool {
+        self.unproven || self.rules.values().any(Option::is_none)
+    }
 }
 
 /// The serial of the next model: a PASS decision names the model that made it (AD-378).
@@ -113,6 +126,7 @@ impl Model {
             scope,
             layout_scope,
             pairs,
+            pair_window_effects: OnceLock::new(),
             serial: SERIALS.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
             domain,
         }
