@@ -114,7 +114,7 @@ pub struct RustSettings {}
 #[serde(deny_unknown_fields)]
 pub struct DartSettings {}
 
-/// The settings of the Python collector (AD-334). Only protocol 10.0.0 carries them.
+/// The settings of the Python collector (AD-334).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct PythonSettings {
@@ -128,6 +128,9 @@ pub struct PythonSettings {
     )]
     #[schemars(schema_with = "always_true")]
     pub import_roots_ambiguous: bool,
+    /// Exact repository-relative `.py` paths excluded by the scan configuration.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub exclude_generated_sources: Option<Vec<String>>,
     /// The configured target version, when the scan names one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub python: Option<String>,
@@ -247,16 +250,41 @@ impl Request {
         self.check()?;
         let python = matches!(self.resolver, Resolver::Python(_));
         match (python, self.protocol_version.is_python()) {
-            (true, false) => return Err("the Python resolver requires protocol 10.0.0".into()),
-            (false, true) => return Err("protocol 10.0.0 requires the Python resolver".into()),
+            (true, false) => return Err("the Python resolver requires protocol 10".into()),
+            (false, true) => return Err("protocol 10 requires the Python resolver".into()),
             _ => {}
         }
         if let Resolver::Python(settings) = &self.resolver {
             if settings.import_roots_ambiguous && !self.scope.namespace.is_empty() {
                 return Err("import_roots_ambiguous needs Python import roots".into());
             }
+            settings.check_generated(self.protocol_version)?;
         }
         self.resolver.check()
+    }
+}
+
+impl PythonSettings {
+    fn check_generated(&self, version: Version) -> Result<(), String> {
+        let Some(paths) = &self.exclude_generated_sources else {
+            return Ok(());
+        };
+        if version != Version::V10_1 {
+            return Err("exclude_generated_sources requires protocol 10.1.0".into());
+        }
+        let mut seen = std::collections::HashSet::new();
+        let field = "resolver.exclude_generated_sources";
+        for path in paths {
+            relative(path, field)?;
+            if !path.ends_with(".py")
+                || path.contains(['*', '?', '[', ']', '{', '}', '!'])
+                || path.split('/').any(|part| part.is_empty() || part == ".")
+                || !seen.insert(path)
+            {
+                return Err(format!("{field} requires unique exact relative .py paths"));
+            }
+        }
+        Ok(())
     }
 }
 

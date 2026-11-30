@@ -44,13 +44,17 @@ pub(crate) fn schema() -> Value {
 /// The path of the committed request schema, relative to the crate.
 pub(crate) const REQUEST_PATH: &str = "schema/archkeel-request.schema.json";
 
-/// The schema of the collection request of the protocols 3, 8 and 9.
+/// The schema of the collection request.
 pub(crate) fn request_schema() -> Value {
     let mut generator = SchemaSettings::draft2020_12().into_generator();
     let root = generator.subschema_for::<Request>();
     let mut definitions = generator.take_definitions(true);
     let mut rules = test_scope_rule();
     rules.push(python_rule());
+    rules.push(json!({
+        "if": {"properties": {"protocol_version": {"const": Version::V10_1.as_str()}}},
+        "else": {"properties": {"resolver": {"not": {"required": ["exclude_generated_sources"]}}}},
+    }));
     definitions["Request"]["allOf"] = Value::Array(rules);
     json!({
         "$schema": "https://json-schema.org/draft/2020-12/schema",

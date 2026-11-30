@@ -5407,6 +5407,11 @@
           "type": "string",
           "const": "10.0.0",
           "description": "Protocol 10: the request of the native Python collector."
+        },
+        {
+          "type": "string",
+          "const": "10.1.0",
+          "description": "Protocol 10.1: a Python request can state generated source exclusions."
         }
       ],
       "description": "A request version that the host sends to a native collector."
@@ -5538,6 +5543,16 @@
             "import_roots_ambiguous": {
               "const": true,
               "description": "Conflicting build metadata leaves the runtime import roots unknown."
+            },
+            "exclude_generated_sources": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "string"
+              },
+              "description": "Exact repository-relative `.py` paths excluded by the scan configuration."
             },
             "python": {
               "type": [

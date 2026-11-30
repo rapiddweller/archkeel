@@ -427,12 +427,16 @@ fn read_config(root: &repository::Root, path: &str) -> Result<config::Config, Re
 
 /// The request that the shell sends to a bundled collector (`observer_for`,
 /// `collection_request`, `ProcessCollector`): 8.0.0, or 9.0.0 with the test scope. A Python
-/// request is 10.0.0 and always states its test scope (AD-450).
+/// request always states its test scope (AD-450). A generated source exclusion needs 10.1.0.
 fn request(identity: &Identity<'_>, config: &config::Config) -> Value {
     let mut scope = json!({"roots": config.roots, "namespace": config.namespace});
     let version = if config.profile == Profile::Python {
         scope["exclude_test_sources"] = Value::Bool(config.exclude_test_sources);
-        "10.0.0"
+        if config.exclude_generated_sources.is_empty() {
+            "10.0.0"
+        } else {
+            "10.1.0"
+        }
     } else if config.exclude_test_sources {
         scope["exclude_test_sources"] = Value::Bool(true);
         "9.0.0"
@@ -450,6 +454,9 @@ fn request(identity: &Identity<'_>, config: &config::Config) -> Value {
     }
     if config.import_roots_ambiguous {
         resolver["import_roots_ambiguous"] = Value::Bool(true);
+    }
+    if !config.exclude_generated_sources.is_empty() {
+        resolver["exclude_generated_sources"] = json!(config.exclude_generated_sources);
     }
     json!({
         "protocol_version": version,

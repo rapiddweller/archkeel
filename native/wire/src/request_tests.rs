@@ -273,7 +273,7 @@ fn the_python_resolver_and_version_10_need_each_other() {
     let mut old = python("9.0.0");
     assert_eq!(
         decoded_python(&old).unwrap_err(),
-        "the Python resolver requires protocol 10.0.0"
+        "the Python resolver requires protocol 10"
     );
     old["protocol_version"] = json!("8.0.0");
     old["scope"]
@@ -285,8 +285,31 @@ fn the_python_resolver_and_version_10_need_each_other() {
     typescript["scope"]["exclude_test_sources"] = json!(false);
     assert_eq!(
         decoded(&typescript).unwrap_err(),
-        "protocol 10.0.0 requires the Python resolver"
+        "protocol 10 requires the Python resolver"
     );
+}
+
+#[test]
+fn only_the_new_python_request_can_exclude_exact_generated_files() {
+    let mut value = python("10.0.0");
+    value["resolver"]["exclude_generated_sources"] = json!(["src/_version.py"]);
+    assert!(decoded_python(&value).is_err());
+    value["protocol_version"] = json!("10.1.0");
+    assert_eq!(
+        decoded_python(&value)
+            .unwrap()
+            .resolver
+            .exclude_generated_sources,
+        Some(vec!["src/_version.py".to_owned()])
+    );
+    for files in [
+        json!(["../src/_version.py"]),
+        json!(["src/*.py"]),
+        json!(["src/_version.py", "src/_version.py"]),
+    ] {
+        value["resolver"]["exclude_generated_sources"] = files;
+        assert!(decoded_python(&value).is_err());
+    }
 }
 
 #[test]
@@ -425,7 +448,7 @@ fn a_dart_request_decodes_with_each_protocol_that_the_host_sends_for_dart() {
 fn protocol_10_stays_python_only_and_each_collector_refuses_another_language() {
     assert_eq!(
         decoded_dart(&dart("10.0.0")).unwrap_err(),
-        "protocol 10.0.0 requires the Python resolver"
+        "protocol 10 requires the Python resolver"
     );
     assert_eq!(
         decoded_dart(&request("8.0.0")).unwrap_err(),

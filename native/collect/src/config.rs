@@ -15,7 +15,7 @@ use toml::{Table, Value};
 
 /// The fields that `[scan]` must have and may have (`_REQUIRED_SCAN`, `_OPTIONAL_SCAN`).
 const REQUIRED: [&str; 3] = ["roots", "namespace", "contract"];
-const OPTIONAL: [&str; 11] = [
+const OPTIONAL: [&str; 12] = [
     "language",
     "tsconfig",
     "collector_argv",
@@ -23,6 +23,7 @@ const OPTIONAL: [&str; 11] = [
     "collector_timeout_seconds",
     "bundler",
     "exclude_test_sources",
+    "exclude_generated_sources",
     "python",
     "import_roots_ambiguous",
     // AD-1047: the Rust scan asks for the compiler type-reach facts.
@@ -56,6 +57,7 @@ pub(crate) struct Config {
     pub tsconfig: String,
     pub bundler: bool,
     pub exclude_test_sources: bool,
+    pub exclude_generated_sources: Vec<String>,
     /// The config states `exclude_test_sources`, true or false: the Explorer default then does not apply.
     pub test_scope_set: bool,
     pub python: Option<String>,
@@ -83,7 +85,8 @@ pub(crate) fn parse(payload: &[u8], name: &str) -> Result<Config, Refused> {
         return Err(invalid(
             "[scan] requires roots, namespace, and contract; language, tsconfig, \
              collector_argv, collector_output_limit_bytes, collector_timeout_seconds, \
-             bundler, exclude_test_sources, python, import_roots_ambiguous and root are optional",
+             bundler, exclude_test_sources, exclude_generated_sources, python, \
+             import_roots_ambiguous and root are optional",
         ));
     }
     stated_root(scan)?;
@@ -158,11 +161,26 @@ pub(crate) fn parse(payload: &[u8], name: &str) -> Result<Config, Refused> {
         tsconfig,
         bundler,
         exclude_test_sources,
+        exclude_generated_sources: generated_sources(scan, language)?,
         test_scope_set: scan.contains_key("exclude_test_sources"),
         python,
         import_roots_ambiguous,
         rust_type_reach,
     })
+}
+
+fn generated_sources(scan: &Table, language: &str) -> Result<Vec<String>, Refused> {
+    let field = "scan.exclude_generated_sources";
+    match scan.get("exclude_generated_sources") {
+        None => Ok(Vec::new()),
+        Some(Value::Array(paths)) if language == "python" => paths
+            .iter()
+            .map(|path| safe_path(path, field, false).map(|checked| posix(&checked)))
+            .collect(),
+        Some(_) => Err(invalid(
+            "scan.exclude_generated_sources requires a Python path list",
+        )),
+    }
 }
 
 fn type_reach_flag(scan: &Table, language: &str) -> Result<bool, Refused> {

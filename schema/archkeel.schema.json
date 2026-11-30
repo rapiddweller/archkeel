@@ -81,6 +81,15 @@
           "default": false,
           "description": "Leave recognized test sources out of the scan. Each collector defines the test sources it recognizes."
         },
+        "exclude_generated_sources": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/relativePath",
+            "pattern": "\\.py$"
+          },
+          "description": "Python only. Name exact generated source paths. Each path stays a scope gap, even if the file is absent."
+        },
         "collector_output_limit_bytes": {
           "type": "integer",
           "minimum": 1,
@@ -147,6 +156,20 @@
                 "const": ""
               }
             }
+          },
+          "then": {
+            "properties": {
+              "language": {
+                "const": "python"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "exclude_generated_sources"
+            ]
           },
           "then": {
             "properties": {

@@ -67,14 +67,16 @@ pub(super) fn parse_unshadowed(
     }
     parsed.gaps.extend(shadowed.iter().map(failures::shadowed));
     for item in &unseen {
-        let (Unseen::NotUtf8(rel)
-        | Unseen::Oversized(rel)
-        | Unseen::Missing(rel)
-        | Unseen::Special(rel)) = item;
+        let rel = item.path();
         let reason = item
             .reason(snapshot)
             .unwrap_or_else(|| format!("Source unseen: {rel}"));
-        parsed.gaps.push(failures::unseen(rel, &reason));
+        let gap = if matches!(item, Unseen::Generated(_)) {
+            failures::file_gap(rel, "generated_source_excluded", reason)
+        } else {
+            failures::unseen(rel, &reason)
+        };
+        parsed.gaps.push(gap);
     }
     parsed
 }
@@ -130,10 +132,17 @@ pub(crate) fn modules(prepared: &crate::requirement::Prepared) -> Result<Modules
     let request: &archkeel_facts::request::PythonRequest = &prepared.request;
     let mut snapshot = Snapshot::new(&request.snapshot.root);
     let minor: PyMinor = prepared.interpreter.version.minor();
-    let scope = discover::scope(
+    let mut scope = discover::scope(
         &mut snapshot,
         &request.scope.roots,
         archkeel_facts::request::PythonRequest::excludes_test_sources(request),
+    );
+    scope.exclude_generated(
+        request
+            .resolver
+            .exclude_generated_sources
+            .as_deref()
+            .unwrap_or_default(),
     );
     let naming = (
         String::as_str(&request.scope.namespace),

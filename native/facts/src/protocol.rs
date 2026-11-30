@@ -23,19 +23,20 @@ closed! {
         V9 = "9.0.0",
         /// Protocol 10: the request of the native Python collector.
         V10 = "10.0.0",
+        /// Protocol 10.1: a Python request can state generated source exclusions.
+        V10_1 = "10.1.0",
     }
 }
 
 impl Version {
     /// Whether the request scope carries `exclude_test_sources`.
     pub fn has_test_scope(self) -> bool {
-        matches!(self, Self::V9 | Self::V10)
+        matches!(self, Self::V9 | Self::V10 | Self::V10_1)
     }
 
-    /// Whether the request is for the native Python collector. Only 10.0.0 carries the Python
-    /// resolver, and 10.0.0 carries no other resolver.
+    /// Whether the request is for the native Python collector.
     pub fn is_python(self) -> bool {
-        self == Self::V10
+        matches!(self, Self::V10 | Self::V10_1)
     }
 
     /// The version of the compressed reply for this request version, or `None` when the version
@@ -45,7 +46,7 @@ impl Version {
     pub fn compressed(self) -> Option<ProtocolVersion> {
         match self {
             Self::V3 => None,
-            Self::V8 | Self::V9 | Self::V10 => Some(ProtocolVersion::V11),
+            Self::V8 | Self::V9 | Self::V10 | Self::V10_1 => Some(ProtocolVersion::V11),
         }
     }
 }
@@ -57,5 +58,6 @@ pub fn reply_version(request: Version) -> Version {
         Version::V3 | Version::V8 => Version::V8,
         Version::V9 => Version::V9,
         Version::V10 => Version::V10,
+        Version::V10_1 => Version::V10_1,
     }
 }

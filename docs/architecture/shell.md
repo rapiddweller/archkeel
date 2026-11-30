@@ -7,6 +7,10 @@ Archkeel checks the shell with its own core and the contract in
 The target checks the shell, `native/` and the Studio UI in one run. The gate fails only on a missing, malformed or
 refused result, a FAIL or a violation; UNKNOWN and gaps never fail it (AD-1260).
 
+`docs/architecture/shell.toml` excludes the version module that Hatch generates. The scan
+names this scope gap whether the generated file exists or not
+([AD-1991](decisions/ad-1991-state-generated-python-files-outside-the-scan.md)).
+
 ## Parts
 
 | Part | Modules | Task |

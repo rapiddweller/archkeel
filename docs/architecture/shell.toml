@@ -5,3 +5,5 @@ language = "python"
 namespace = "archkeel"
 contract = "docs/architecture/target/shell-contract.json"
 roots = ["src/archkeel"]
+# AD-1991: Hatch writes the version during packaging. It does not define shell architecture.
+exclude_generated_sources = ["src/archkeel/_version.py"]

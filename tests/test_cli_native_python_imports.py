@@ -112,6 +112,29 @@ def rows(result: dict[str, Any]) -> dict[str, str]:
     return {rule: row[1] for rule, row in result["frame"]["rules"].items()}
 
 
+def test_declared_generated_source_cannot_change_the_frame(
+    release_core: Path, tmp_path: Path
+) -> None:
+    path = "src/app/_version.py"
+    root = project(tmp_path, {**BASE, ".gitignore": f"/{path}\n"})
+    with (root / "archkeel.toml").open("a") as config:
+        config.write(f'exclude_generated_sources = ["{path}"]\n')
+
+    absent = verdict(release_core, root)["frame"]
+    assert absent["status"] == "UNKNOWN"
+    assert "Generated source excluded by scan configuration" in json.dumps(
+        absent["collection_gaps"]
+    )
+    for source in ('__version__ = "1.2.3"\n', "import app.client\napp.client.VALUE = 1\n"):
+        (root / path).write_text(source)
+        assert verdict(release_core, root)["frame"] == absent
+
+    planted = "import app.service\n"
+    compile(planted, "client.py", "exec")
+    (root / "src/app/client.py").write_text(planted)
+    assert rows(verdict(release_core, root))["FORBID"] == "FAIL"
+
+
 @pytest.mark.parametrize("verb", ["validate", "report"])
 def test_a_clean_project_passes_each_import_rule(
     release_core: Path, tmp_path: Path, verb: str

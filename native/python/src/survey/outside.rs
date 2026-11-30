@@ -133,17 +133,21 @@ struct Files {
 /// The modules of `scan` that code of the repository outside the scan can write.
 pub(super) fn written(
     snapshot: &mut Snapshot,
-    (scan, selected): (&mut Vec<Module>, &[String]),
+    (scan, selected, excluded): (&mut Vec<Module>, &[String], &[String]),
     namespace: &str,
     writes: &mut ClassWrites,
 ) -> (HashSet<String>, Vec<Withheld>) {
     let names: HashSet<String> = scan.iter().map(|module| module.name.clone()).collect();
-    let selected: HashSet<&str> = selected.iter().map(String::as_str).collect();
-    let mut files = walk(snapshot, &selected);
+    let skipped = selected
+        .iter()
+        .chain(excluded)
+        .map(String::as_str)
+        .collect();
+    let mut files = walk(snapshot, &skipped);
     let roots = import_roots(scan);
     let paths = selected
         .iter()
-        .copied()
+        .map(String::as_str)
         .chain(files.python.iter().chain(&files.native).map(String::as_str));
     paths.for_each(|rel| writes.add_path(&roots, rel));
     let mut outside = Vec::new();

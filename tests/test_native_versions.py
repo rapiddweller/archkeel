@@ -83,6 +83,9 @@ def test_the_schema_accepts_what_the_collector_accepts(version: str) -> None:
         ({"language": "python", "namespace": "app..invalid"}, False),
         ({"language": "dart", "exclude_test_sources": True}, True),
         ({"language": "rust", "exclude_test_sources": True}, True),
+        ({"exclude_generated_sources": ["src/_version.py"]}, True),
+        ({"language": "rust", "exclude_generated_sources": ["src/_version.py"]}, False),
+        ({"exclude_generated_sources": ["src/*.py"]}, False),
     ],
 )
 def test_configuration_schema_matches_native_import_root_settings(

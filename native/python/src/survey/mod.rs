@@ -108,7 +108,13 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
     let namespace = &request.scope.namespace;
     let roots = &request.scope.roots;
     let exclude = request.excludes_test_sources();
-    let scope = discover::scope(&mut snapshot, roots, exclude);
+    let generated = request
+        .resolver
+        .exclude_generated_sources
+        .as_deref()
+        .unwrap_or_default();
+    let mut scope = discover::scope(&mut snapshot, roots, exclude);
+    scope.exclude_generated(generated);
     let naming = (namespace.as_str(), roots.as_slice());
     let mut parsed = parse_unshadowed(&mut snapshot, &scope, naming, minor);
     let project = layout::project_names(&scope.selected, namespace, roots, minor);
@@ -122,7 +128,7 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
     let mut writes = class_writes::ClassWrites::default();
     let (outside, withheld_by) = outside::written(
         &mut snapshot,
-        (&mut parsed.modules, &scope.selected),
+        (&mut parsed.modules, &scope.selected, generated),
         namespace,
         &mut writes,
     );

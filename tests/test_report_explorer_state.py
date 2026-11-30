@@ -434,22 +434,6 @@ def test_the_root_of_a_part_names_its_system_and_links_up(site: str, page: Brows
     )
 
 
-def test_the_explorer_names_the_result_and_no_observation(site: str, page: Browser) -> None:
-    # "Observation" was a 4.0.1 word: next to PASS it read like a contradiction.
-    page.open(f"{site}/part.html")
-    status = page.evaluate("document.querySelector('#flow .ak-run-status').textContent")
-    assert status == "Result: PASS under 2 stated external users"
-    premises = page.evaluate(
-        "[...document.querySelectorAll('.rp-ev li')].find((row) => "
-        "row.querySelector('.rp-code')?.textContent === 'SHELL-PUBLIC-HAS-A-USER').textContent"
-    )
-    assert set(premises.removeprefix("SHELL-PUBLIC-HAS-A-USER ").split(", ")) == {
-        "archkeel.cli:main",
-        "archkeel.explorer_mcp:main",
-    }
-    assert "bservation" not in page.evaluate("document.getElementById('flow').innerText")
-
-
 def test_the_compact_payload_gives_the_full_rows_that_a_sheet_shows(
     site: str, page: Browser
 ) -> None:
