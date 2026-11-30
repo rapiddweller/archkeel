@@ -377,7 +377,7 @@ fn declarations(
     admitted: impl Fn(usize, &Module) -> bool,
 ) -> Symbols {
     let (mut found, kinds) = (Vec::new(), declared::project(modules, binders, &admitted));
-    let mut escapes = declared::scan_escapes(modules, binders, imports).into_iter();
+    let mut escapes = declared::scan_escapes(modules, imports).into_iter();
     for (index, (module, binders)) in modules.iter().zip(binders).enumerate() {
         let own = escapes.next().unwrap_or_default();
         if admitted(index, module) {

@@ -14,6 +14,8 @@ behavior as harmless without a checked premise.
   window and cite the write in the affected import gap.
 - PY_LAZY: literal lazy-table targets are door evidence; kept. Remove lazy publication proofs
   (AD-654 and AD-1700) and the window exemptions of AD-560. Non-literal targets stay open.
+- PY_ESCAPE: a receiver attribute write opens the class inventory. Keep written violations
+  when their evidence still holds (AD-1760).
 
 | Case | Decision | Evidence |
 |---|---|---|
@@ -34,6 +36,7 @@ behavior as harmless without a checked premise.
 | `setattr` or `delattr` on a copied local | Window | Runtime copy hooks can return a scanned module. The gap cites the write. |
 | A lazy table's literal import target | Door | The source names the target. Both `NO-LIB` regressions keep their FAIL. |
 | A lazy export or a computed loader call | Window | The named targets do not prove which value the function publishes or how it uses the namespace. |
+| An attribute write on a method receiver | Window | A descriptor or class hook can change the class. The receiver name does not prove an instance-only effect. |
 
 **Reason.** A runtime value can differ from its written import. A metadata read can invoke a
 custom distribution finder. A name or annotation does not establish the runtime value.

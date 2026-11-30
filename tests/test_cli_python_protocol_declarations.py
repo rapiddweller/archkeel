@@ -19,8 +19,8 @@ RULE = "STORE-READER-DECLARATION"
 DEAD_STARTUP = "\n\nif False:\n    unread_startup()\n"
 
 
-def open_inventory(text: str) -> str:
-    return text.replace("self._root = root", "receiver = self\n        receiver._root = root")
+def without_receiver_write(text: str) -> str:
+    return text.replace("self._root = root", "pass")
 
 
 @pytest.mark.parametrize("escaped", [False, True], ids=["closed-inventory", "escaped-inventory"])
@@ -44,8 +44,8 @@ def test_live_protocol_member_declaration(
     with fixture_tree(SHOP) as root:
         source = root / "shop/store/repository.py"
         text = source.read_text(encoding="utf-8")
-        if escaped:
-            text = open_inventory(text)
+        if not escaped:
+            text = without_receiver_write(text)
         source.write_text(
             text.replace("    reader: RepositoryReader", replacement) + startup,
             encoding="utf-8",
@@ -64,8 +64,8 @@ def test_protocol_class_can_disable_canonical_identity(release_core: Path, escap
     with fixture_tree(SHOP) as root:
         source = root / "shop/store/repository.py"
         text = source.read_text(encoding="utf-8")
-        if escaped:
-            text = open_inventory(text)
+        if not escaped:
+            text = without_receiver_write(text)
         source.write_text(
             text.replace(
                 "class RepositoryReader(Protocol):",
@@ -85,7 +85,7 @@ def test_only_the_protocol_inventory_is_open(
 ) -> None:
     with fixture_tree(SHOP) as root:
         source = root / "shop/store/repository.py"
-        text = source.read_text(encoding="utf-8")
+        text = without_receiver_write(source.read_text(encoding="utf-8"))
         start = text.index("class RepositoryReader(Protocol):")
         end = text.index("class OrderRepository:")
         text = (text[:start] + text[end:]).replace(
@@ -114,6 +114,10 @@ def test_only_the_protocol_inventory_is_open(
 def test_unread_initialization_outside_the_selected_module_holds_pass(release_core: Path) -> None:
     overlay = [{"path": "shop/store/codec.py", "append": DEAD_STARTUP}]
     with fixture_tree(SHOP, overlay) as root:
+        source = root / "shop/store/repository.py"
+        source.write_text(
+            without_receiver_write(source.read_text(encoding="utf-8")), encoding="utf-8"
+        )
         frame = verdict(release_core, root, "report")["frame"]
     assert frame["rules"][RULE] == ["protocol_declarations", "UNKNOWN"]
 
@@ -126,8 +130,8 @@ def test_known_member_violation_survives_an_unread_class(
     with fixture_tree(SHOP) as root:
         source = root / "shop/store/repository.py"
         text = source.read_text(encoding="utf-8")
-        if escaped:
-            text = open_inventory(text)
+        if not escaped:
+            text = without_receiver_write(text)
         source.write_text(
             text.replace("    reader: RepositoryReader", "    reader: object")
             + "\n\nclass Unread:\n    if True:\n        reader: RepositoryReader\n"

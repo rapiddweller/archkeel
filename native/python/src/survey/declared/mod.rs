@@ -58,7 +58,7 @@ pub(crate) use found::{Decorated, Found, Source};
 pub(crate) use shapes::{attach as attach_shapes, collection_names, FORMS};
 pub(crate) use sites::{site_records, Context, Sites};
 
-pub(in crate::survey) use escapes::{all as scan_escapes, receiver, Escapes};
+pub(in crate::survey) use escapes::{all as scan_escapes, Escapes};
 
 /// The declarations of one module. A module that native cannot read completely has none.
 pub(crate) fn records<'m>(

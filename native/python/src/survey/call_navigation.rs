@@ -10,15 +10,34 @@ use archkeel_facts::envelope::{SourceCallCandidate, Target};
 use archkeel_facts::ids::{EvidenceId, FactId, ModuleName};
 use archkeel_facts::{vocab::Status, CallFact, ImportFact, Record};
 use ruff_python_ast::helpers::any_over_body;
-use ruff_python_ast::{Expr, ExprAttribute, ExprCall, Identifier, Stmt, StmtClassDef};
+use ruff_python_ast::{
+    Expr, ExprAttribute, ExprCall, Identifier, Stmt, StmtClassDef, StmtFunctionDef,
+};
 use ruff_text_size::Ranged;
 
 use super::binders::Binders;
 use super::bound::Bound;
-use super::declared::{self, scope::Uses};
+use super::declared::scope::Uses;
 use crate::module::{EvidenceMap, Module};
 
 type Declarations<'m> = HashMap<(&'m str, &'m str), (&'m Module, &'m Identifier)>;
+
+fn receiver(node: &StmtFunctionDef) -> Option<&str> {
+    let first = node
+        .parameters
+        .posonlyargs
+        .iter()
+        .chain(&node.parameters.args)
+        .next()?;
+    let name = first.parameter.name.as_str();
+    let instance_method = node.decorator_list.is_empty()
+        && !matches!(
+            node.name.as_str(),
+            "__init_subclass__" | "__class_getitem__" | "__new__"
+        )
+        && !Bound::of(&node.body).names().contains(name);
+    instance_method.then_some(name)
+}
 
 pub(super) fn collect(
     modules: &[Module],
@@ -209,10 +228,10 @@ impl Calls<'_, '_> {
             if !methods.contains_key(method.name.as_ref()) {
                 continue;
             }
-            let Some(receiver) = declared::receiver(method) else {
+            let Some(receiver) = receiver(method) else {
                 continue;
             };
-            self.method_calls(class, &receiver, Uses::of(method), &methods);
+            self.method_calls(class, receiver, Uses::of(method), &methods);
         }
     }
 

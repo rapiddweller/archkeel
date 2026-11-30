@@ -19,12 +19,7 @@ fn declared(text: &str, minor: u32) -> Vec<Record<SymbolFact>> {
     records(
         &module,
         &binders,
-        escapes::all(
-            std::slice::from_ref(&module),
-            std::slice::from_ref(&binders),
-            &[],
-        )
-        .remove(0),
+        escapes::all(std::slice::from_ref(&module), &[]).remove(0),
         None,
         (&mut EvidenceMap::new(), &Project::empty()),
     )
@@ -113,14 +108,14 @@ fn a_member_list_is_never_stated_complete() {
 }
 
 #[test]
-fn an_attribute_write_with_another_base_than_self_writes_no_member() {
+fn both_class_and_receiver_writes_open_the_inventory() {
     let open = declared("class A:\n    x = 1\n\n\nA.y = 2\n", 11);
     assert_eq!(names(&open), ["app.probe.A"]);
     let own = declared(
         "class A:\n    x = 1\n\n    def m(self):\n        self.y = 2\n",
         11,
     );
-    assert_eq!(names(&own), ["app.probe.A", "app.probe.A.m"]);
+    assert_eq!(names(&own), ["app.probe.A"]);
 }
 
 #[test]
@@ -188,14 +183,6 @@ fn a_write_through_a_base_that_may_be_a_class_opens_the_module() {
     assert_eq!(names(&hook), ["app.probe.A"]);
     let setter = declared(&format!("class A:{M}\n\ntype.__setattr__(A, 'm', 2)\n"), 11);
     assert_eq!(names(&setter), ["app.probe.A"]);
-    let own = declared(
-        &format!("class A:{M}\n    def n(self):\n        self.y = 1\n"),
-        11,
-    );
-    assert_eq!(
-        names(&own),
-        ["app.probe.A", "app.probe.A.m", "app.probe.A.n"]
-    );
 }
 
 #[test]
@@ -225,12 +212,7 @@ fn a_bare_annotation_is_a_declaration_but_mangled_names_and_aliases_are_not() {
 fn sites_of(text: &str) -> (Vec<archkeel_facts::Record<archkeel_facts::CallFact>>, usize) {
     let module = crate::test_module(text, 12);
     let binders = Binders::of(&module.tree);
-    let escapes = escapes::all(
-        std::slice::from_ref(&module),
-        std::slice::from_ref(&binders),
-        &[],
-    )
-    .remove(0);
+    let escapes = escapes::all(std::slice::from_ref(&module), &[]).remove(0);
     let mut evidence = EvidenceMap::new();
     let found = records(
         &module,
