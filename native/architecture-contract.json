@@ -1239,6 +1239,7 @@
         "native.archkeel_model.direction:forbidden",
         "native.archkeel_model.direction:forbidden_chains",
         "native.archkeel_model.direction:peers",
+        "native.archkeel_model.direction:port_judged",
         "native.archkeel_model.direction:published_impl",
         "native.archkeel_model.direction:symbol_named",
         "native.archkeel_model.direction:undecided",
@@ -1379,7 +1380,7 @@
         },
         {
           "component": "model-match",
-          "rationale": "Ask a matcher what the facts say for one rule.",
+          "rationale": "Ask a matcher what the facts say for one rule. Apply the same port check to written imports and execution windows (AD-1860).",
           "through": [
             "native.archkeel_model.boundary_positions",
             "native.archkeel_model.boundary_surface",

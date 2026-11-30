@@ -10,7 +10,7 @@ this state does not enter the open count or need approval. Recompute the proof o
 
 - `complete_requires`: The modules share an owner, or the implementation module is inside a
   named `through` port of the caller. A bare `requires` entry does not give this proof. Use the
-  module part of a symbol port for execution only. A separate dependency prohibition still applies.
+  exact symbol identity for a symbol port. A module-only gap gives no symbol proof.
 - `interface_boundary`: Pure execution adds no written name. A written violation still fails.
 - `unused_public`: Every selected public item that the window can reach has a written user.
   A premise does not prove a written user. An unread route or inventory can keep the window open.

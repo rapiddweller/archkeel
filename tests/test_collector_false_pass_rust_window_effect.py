@@ -40,7 +40,7 @@ def _fixture(
     second=False,
     public=False,
     user=False,
-    symbol=False,
+    clone_type: str | None = None,
     extra_item=False,
 ) -> Path:
     monkeypatch.setenv("ARCHKEEL_FACTS_CACHE", str(tmp_path / "cache"))
@@ -50,6 +50,22 @@ def _fixture(
     factory = "pub fn make() -> crate::item::Item { crate::item::Item }\n"
     oracle = 'fn main() { assert_eq!(app::caller::render(), "item");'
     files = {f"{APP}item.rs": IMPLEMENTATION}
+    if clone_type is not None:
+        modules = ["native.app.b", "native.app.b.api"]
+        lib = "pub mod caller;\npub mod factory;\npub mod b;\n"
+        caller = "pub fn render() -> &'static str { crate::factory::make().clone().0 }\n"
+        factory = (
+            f'pub fn make() -> crate::b::api::{clone_type} {{ crate::b::api::{clone_type}("") }}\n'
+        )
+        oracle = f'fn main() {{ assert_eq!(app::caller::render(), "{clone_type}");'
+        files = {
+            f"{APP}b.rs": "pub mod api;\n",
+            f"{APP}b/api.rs": "\n".join(
+                f"pub struct {name}(pub &'static str);\n"
+                f'impl Clone for {name} {{ fn clone(&self) -> Self {{ Self("{name}") }} }}'
+                for name in ("Foo", "Other")
+            ),
+        }
     if second:
         modules.append("native.app.other")
         lib += "pub mod other;\n"
@@ -74,7 +90,9 @@ def _fixture(
         }
     )
     calls = _part("caller", ["native.app.caller"], ("factory", "items"))
-    calls["requires"][1]["through"] = ["native.app.item:Item" if symbol else "native.app.item"]
+    calls["requires"][1]["through"] = [
+        "native.app.b.api:Foo" if clone_type is not None else "native.app.item"
+    ]
     parts = (
         component("base", "base_crate"),
         _part(
@@ -112,11 +130,8 @@ def _fixture(
     return root
 
 
-@pytest.mark.parametrize("symbol", [False, True])
-def test_removing_the_through_port_reopens_the_same_window(
-    tmp_path, release_core, monkeypatch, symbol
-):
-    root = _fixture(tmp_path, release_core, monkeypatch, symbol=symbol)
+def test_removing_the_through_port_reopens_the_same_window(tmp_path, release_core, monkeypatch):
+    root = _fixture(tmp_path, release_core, monkeypatch)
     frame = report(root)["frame"]
     assert frame["rules"][WINDOWS][1] == "PASS"
     assert frame["status"] == "PASS"
@@ -139,6 +154,19 @@ def test_removing_the_through_port_reopens_the_same_window(
     assert open_window["id"] == closed["id"]
     assert open_window["evidence"] == closed["evidence"]
     assert "no_effect" not in open_window
+
+
+@pytest.mark.parametrize("clone_type", ["Other", "Foo"])
+def test_a_symbol_port_needs_a_proven_implementation_symbol(
+    tmp_path, release_core, monkeypatch, clone_type
+):
+    root = _fixture(tmp_path, release_core, monkeypatch, clone_type=clone_type)
+    frame = report(root)["frame"]
+    assert frame["rules"][WINDOWS][1] == "UNKNOWN"
+    [window] = frame["windows"][WINDOWS]
+    assert "no_effect" not in window
+    assert frame["rule_windows"]["REQUIRES"]["ids"] == [window["id"]]
+    assert_open_pair(frame, "REQUIRES", "native.app.caller", "native.app.b.api")
 
 
 def test_second_target_outside_the_port_stays_open(tmp_path, release_core, monkeypatch):
