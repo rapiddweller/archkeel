@@ -14,6 +14,7 @@ use serde::Serialize;
 
 use crate::coverage::data_of;
 use crate::gap_class::{has_site, Class, Nature};
+use crate::window_approval::{self, Decision};
 
 /// One coverage gap of the reply.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -68,11 +69,9 @@ pub struct Window {
     pub file: Option<String>,
     /// The line of that site, if available.
     pub line: Option<i64>,
-    /// The declaration ID of an accepted window.
+    /// The decision that closed this window.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub premise_id: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    approval: Option<crate::window_approval::ApprovalSite>,
+    pub approval: Option<crate::window_approval::WindowDecision>,
 }
 
 pub(crate) fn windows(
@@ -80,7 +79,7 @@ pub(crate) fn windows(
     classes: &[Class],
     observed: impl Fn(&str) -> bool,
     trojan_horses: &crate::door_reach::TrojanHorses,
-    settings: &crate::settings::Settings,
+    declarations: &[archkeel_contract::TrojanHorseReach],
 ) -> BTreeMap<String, Window> {
     let coverage = facts
         .coverage
@@ -100,17 +99,24 @@ pub(crate) fn windows(
         .flatten()
         .filter(|gap| matches!(gap.data, GapFact::DynamicImportLimit(_)) && has_site(gap));
     let mut windows: BTreeMap<_, _> = coverage.chain(dynamic).map(window).collect();
-    for applied in trojan_horses.applied() {
-        let (Some(found), Some(site)) = (windows.get_mut(&applied.gap), &applied.approval) else {
+    let decisions = window_approval::decisions(
+        |id| windows.contains_key(id),
+        declarations,
+        trojan_horses,
+        facts,
+    );
+    for (gap, decision) in decisions {
+        let Some(window) = windows.get_mut(gap) else {
             continue;
         };
-        found.approval = Some(site.clone());
-        if settings.approvals().accepts(site) {
-            found.premise_id = Some(applied.id.clone());
-            found.action = "Accepted under an independent approval.";
-        } else {
-            found.action = "Entry not approved: supply the matching independent approval.";
-        }
+        window.action = match decision {
+            Decision::Approved(approval) => {
+                window.approval = Some(approval);
+                "Accepted under a contract decision."
+            }
+            Decision::Stale => "Entry stale: review the current site and entry content.",
+            Decision::Open => "Entry not approved: review the contract decision.",
+        };
     }
     windows
 }
@@ -129,7 +135,6 @@ fn window(gap: &Record<GapFact>) -> (String, Window) {
             .collect(),
         file: data.file.clone(),
         line: data.line,
-        premise_id: None,
         approval: None,
     };
     (id, found)

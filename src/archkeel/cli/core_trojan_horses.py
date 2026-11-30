@@ -18,6 +18,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Final
 
+from .core_evidence import WindowDecision
 from .core_json import CoreError, as_count, as_object, as_text, as_texts
 
 
@@ -41,6 +42,7 @@ class TrojanHorseRow:
 #: The word of a premise kind: `trojan_horse_reach`, `external_user` or the name of a declared
 # premise.
 _KIND: Final = re.compile(r"[a-z][a-z_]*")
+_APPROVED_WINDOW: Final = "approved_window"
 
 
 @dataclass(frozen=True, slots=True)
@@ -53,28 +55,39 @@ class Premises:
     fails: Mapping[str, tuple[str, ...]] = field(default_factory=dict)
     #: The notes of the run (code, text): facts that change no verdict (AD-1054).
     notes: tuple[tuple[str, str], ...] = ()
+    approvals: Mapping[str, tuple[WindowDecision, ...]] = field(default_factory=dict)
 
-    def approved(self, rule: str) -> tuple[str, ...]:
-        """The IDs of independently approved assumptions on this rule."""
-        return tuple(
-            subject for kind, subject in self.rules.get(rule, ()) if kind == "approved_window"
-        )
+    def approved(self, rule: str) -> tuple[WindowDecision, ...]:
+        """The approved decisions on this rule."""
+        return self.approvals.get(rule, ())
 
 
 def read_premises(frame: Mapping[str, object], passing: set[str]) -> Premises:
     """The premises of each PASS rule and the words of the run (#1549)."""
     rules: dict[str, tuple[tuple[str, str], ...]] = {}
+    approvals: dict[str, tuple[WindowDecision, ...]] = {}
     for rule, rows in as_object(frame.get("premises", {}), "premises").items():
         if not isinstance(rows, list) or not rows:
             raise CoreError(f"the core frame field premises.{rule} is not a list of premises")
         pairs = []
+        decisions = []
         for row in rows:
             fields = as_object(row, f"premises.{rule}[]")
             kind = as_text(fields["kind"], "premises.kind")
             if not _KIND.fullmatch(kind):
                 raise CoreError(f"the core frame names a premise of the kind {kind!r}")
-            pairs.append((kind, as_text(fields["subject"], "premises.subject")))
+            subject = as_text(fields["subject"], "premises.subject")
+            decision = WindowDecision.read(fields.get("approval"))
+            if (kind == _APPROVED_WINDOW) != (decision is not None):
+                raise CoreError("the core frame names an approved premise without its decision")
+            if decision is not None:
+                if decision.premise_id != subject:
+                    raise CoreError("the core frame names an approval with a different premise ID")
+                decisions.append(decision)
+            pairs.append((kind, subject))
         rules[rule] = tuple(pairs)
+        if decisions:
+            approvals[rule] = tuple(decisions)
     if not passing.issuperset(rules):
         raise CoreError("the core frame names a rule under a premise that is not PASS")
     words = frame.get("assuming")
@@ -94,7 +107,7 @@ def read_premises(frame: Mapping[str, object], passing: set[str]) -> Premises:
         )
         for note in _list(frame.get("notes", []), "notes")
     )
-    return Premises(rules, assuming, fails, notes)
+    return Premises(rules, assuming, fails, notes, approvals)
 
 
 def _list(value: object, where: str) -> list[object]:
@@ -240,13 +253,15 @@ def trojan_horse_lines(
     listed = rules if show_all else rules[:shown]
     for rule in listed:
         # The number of the header is for the whole run; each rule names its own premises.
-        names = {subject.split(" ")[0] for _, subject in premises.rules[rule]}
-        approved = premises.approved(rule)
-        words = (
-            f"PASS under assumption {', '.join(approved)}"
-            if approved
-            else f"under {', '.join(sorted(names))}"
-        )
+        names = {
+            subject.split(" ")[0]
+            for kind, subject in premises.rules[rule]
+            if kind != _APPROVED_WINDOW
+        }
+        qualifiers = [decision.qualifier for decision in premises.approved(rule)]
+        if names:
+            qualifiers.append(f"under {', '.join(sorted(names))}")
+        words = "; ".join(qualifiers)
         lines.append(f"  {rule}: {words}")
     if not show_all and len(rules) > shown:
         lines.append(f"  and {len(rules) - shown} more rules")

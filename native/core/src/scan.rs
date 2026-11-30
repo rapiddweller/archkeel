@@ -17,13 +17,18 @@ use serde::Deserialize;
 #[cfg(test)]
 use serde_json::Value;
 
-use crate::baseline_frame;
-use crate::contract::{ContractInput, ContractState, InsideFile, MAX_INSIDE_FILES};
-use crate::dual_run::{self, Answered, Phases, ReplyInput, Run};
-use crate::scan_trust::{in_process, ApprovalInput};
 use archkeel_collect::{Identity, Over, Refusal, RefusalKind, Scanned};
 use archkeel_contract::fixed_runtime_load::FixedRuntimeLoadRule;
+use archkeel_facts::envelope::validation::library_family;
+use archkeel_model::{Producer, Settings};
+use archkeel_store::Ingested;
 
+use crate::baseline_frame;
+use crate::contract::{ContractInput, ContractState, InsideFile, MAX_INSIDE_FILES};
+use crate::dual_run::{self, Answered, Phases, ReplyInput, Run, Trust, TrustOf, CODE_DIGEST};
+
+/// The first words of the reason of a reply that the core cannot verify. The shell counts it.
+pub(crate) const PRODUCER_NOT_VERIFIED: &str = "producer not verified";
 /// The protocol of the scan request.
 const PROTOCOL: &str = "archkeel-core-scan-1";
 /// The bounds of the shell on the inside contracts (`cli/native_core.py`): the rounds of a chain
@@ -60,8 +65,6 @@ struct ScanRequest {
     /// Write the baseline of this run: the frame carries the bytes (AD-546).
     #[serde(default)]
     write_baseline: bool,
-    #[serde(default)]
-    approvals: Option<ApprovalInput>,
     /// The system document that this configuration is a part of, and the page of the system: the
     /// report page names them and links up (E4, #1451).
     #[serde(default)]
@@ -324,7 +327,7 @@ fn decide(
             topology: options.topology,
             explorer: options.explorer,
             base: None,
-            trust: in_process(collector, options.approvals.clone()),
+            trust: in_process(collector),
             collect: Some(crate::dual_run::Collect::Derived {
                 request,
                 contract_files,
@@ -381,6 +384,53 @@ fn baseline_input(
 /// `collect` part names why. The frame decides nothing, so the shell gives UNKNOWN.
 fn refused(refusal: &Refusal, html: bool) -> Result<Answered, String> {
     dual_run::refused_scan(&refusal.to_string(), html)
+}
+
+/// The trust of the scan request: the reply comes from the collector that this process ran.
+/// The reply must still name the collector of the profile that ran and the code digest of this
+/// build; anything else names the whole contract.
+fn in_process(collector: &'static str) -> TrustOf {
+    Box::new(move |namespace, reply: Option<&Ingested>| {
+        let Some(reply) = reply else {
+            return Trust {
+                settings: Settings::new(namespace, String::new(), Vec::new()),
+                gap: None,
+            };
+        };
+        let facts = &reply.reply().facts;
+        let key = facts.validation.standard_library.clone();
+        let Some(standard_library) = archkeel_store::standard_library_at(&key) else {
+            let names = archkeel_store::standard_library_everywhere(&key)
+                .into_iter()
+                .map(str::to_owned)
+                .collect();
+            return Trust {
+                settings: Settings::new(namespace, collector.to_owned(), names),
+                gap: Some("the target has no standard library table".to_owned()),
+            };
+        };
+        let standard_library = standard_library.into_iter().map(str::to_owned).collect();
+        let settings = Settings::new(namespace, collector.to_owned(), standard_library);
+        let adapter = &facts.adapter;
+        if facts.profile.as_str() == collector
+            && adapter.name == collector
+            && library_family(&key) == adapter.name
+            && adapter.code_digest == CODE_DIGEST
+        {
+            return Trust {
+                settings: settings.with_producer(Producer::Trusted),
+                gap: None,
+            };
+        }
+        Trust {
+            settings,
+            gap: Some(format!(
+                "{PRODUCER_NOT_VERIFIED}: the core ran the collector for {} and its \
+                 reply names the adapter {} with the code digest {}",
+                collector, adapter.name, adapter.code_digest
+            )),
+        }
+    })
 }
 
 /// The inside contracts of the root contract, read in the rounds of the shell (AD-379): each

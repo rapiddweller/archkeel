@@ -1,69 +1,47 @@
-# AD-1810: Independent approval closes one runtime window
+# AD-1810: A contract decision closes one runtime window
 
-Status: accepted design (owner decision D2=A). The CI producer requires separate approval.
+Status: accepted (owner decision, 2026-11-30). This revises D2: the contract holds the approval.
 
-## Contract and scope
+## Entry and trust
 
-Reuse `declarations.trojan_horse_reach` with `user_code: true` and the existing
-`user_code_outside_product` premise. The entry ID identifies the approved assumption. A closure
-needs a typed Python `eval` or `exec` site, the existing scope and statement hash, and exactly
-one match. A line hint cannot resolve an ambiguous match. The scanner must still accept the
-declaration. For example, a shared namespace or a write to the import system contradicts it.
+Contract schema 3.24.0 adds these fields to `declarations.trojan_horse_reach`:
 
-The approval also binds the observed file path. The declaration binds the module, scope, statement
-hash and rationale. The contract digest includes the named premise and its rationale.
+| Field | Meaning |
+|---|---|
+| `authored_by` | Author role: `architect` or `agent`. |
+| `decided_by` | Decision role: `architect` or `agent`. |
+| `approved_by` | The person or agent role that approved the decision. |
+| `premise_id` | ID of the `user_code_outside_product` premise in the same contract. |
+| `path` | The repository-relative path of the observed site. |
+| `entry_digest` | SHA-256 of the approved entry and premise content. |
 
-Not closable yet: loaders, computed keys, reflective writes, outside writers, Dart mirrors
-and isolates, Rust runtime dispatch, and other runtime hazards. General reach declarations can
-leave effects unknown. They have no approved closure rule in this slice. A frame premise alone
-cannot close a site. These windows stay UNKNOWN.
+The entry also needs its existing `rationale`, `scope`, `statement`, and form. Use `user_code: true`
+and name one Python `eval` or `exec` site. An architect or an agent, including the lead, can approve.
+The author and approver can have the same role. Normal PR review and merge govern what enters the contract.
+M3.3 will show new and widened approvals against the trusted base.
 
-## Approval input
+## Content binding
 
-The caller supplies `--window-approvals FILE` and `--window-approvals-sha256 HEX` together.
-The SHA-256 comes from a trusted channel outside the repository. The core hashes the bytes it
-parses. The scanned repository cannot select the file or its digest through its contract or
-configuration. This is a caller trust boundary. An untrusted file and a digest from the same
-untrusted source provide no approval.
+Compute SHA-256 over the UTF-8 form of `{"entry": <entry>, "premise": <premise>}`. Omit
+`entry_digest` from the entry. Sort object keys at every level. Keep array order and use compact
+JSON with no trailing newline and non-ASCII characters written as UTF-8. This includes both
+rationales and the declared path, scope, statement hash, and form. Changes to other entries,
+JSON layout, or Git history do not affect the digest. A decision remains valid after a squash
+merge if the approved content and site still match.
 
-The JSON document has an `approvals` array. Each row has `site`, `pr`, `author`, and `reviewer`.
-Copy `site` from the finding's `approval` field. It holds `entry_digest`, `contract_path`, `path`,
-`kind`, `source_digest`, and `commit`. `kind` is the typed form `eval` or `exec`. `pr`, `author`
-and `reviewer` are positive GitHub numeric IDs. Author and reviewer must differ.
+The core checks the observed path, scope, statement hash, and form. A line hint cannot resolve
+ambiguity. When it can still identify a site whose content changed, the window says `Entry stale`.
+When it cannot identify one site, the declaration diagnostic names the ambiguity or missing site.
+Missing approval fields, a widened or duplicate entry, and contradicted declarations close
+nothing. Existing checks still reject missing rationale, shared namespaces and import-system
+writes. An `eval` form also needs call namespace evidence because annotation evaluation shares the form.
+Legacy declarations still provide their door receipts but close no window.
 
-The entry digest is SHA-256 of `archkeel-window-v1:<contract SHA-256>:<entry ID>` in UTF-8.
-This binds the exact contract bytes and selects one entry. Any contract edit, including a
-premise edit, requires new approval. The approval applies only to the clean, exact Git commit
-and source digest of its linked scan. The scan's source digest binds the inputs that the
-collector read. A duplicate digest, missing or invalid evidence, widen, or contradiction closes
-nothing. The core retains legacy door receipts.
+## Verdict and scope
 
-Closed findings keep their site and carry `premise_id`. The acceptance row and affected passing
-rows carry the same premise. The acceptance row is UNKNOWN while any window is open or the
-inventory is incomplete. A proved violation still wins.
+An approved finding stays visible with its premise ID and both roles. Passing rows that read
+it say `PASS under assumption <premise id> (decided_by: agent|architect)`. `WINDOWS-ACCEPTED` stays
+UNKNOWN when one open window remains or the inventory is incomplete. A proved violation still wins.
 
-## CI proposal
-
-Add a dedicated `window-approvals.yml` workflow with `workflow_dispatch` on protected `main`
-and a single job, `verify_window_approvals`.
-The existing `PR gate` checks a merge checkout; it must not issue trusted approval evidence.
-The new job uses `contents: read` and `pull-requests: read`. It uses the job token to read PR
-metadata and `GET /repos/{owner}/{repo}/pulls/{number}/reviews`. It does not run code from the PR.
-
-1. Require the workflow ref and expected PR base to be protected `main`. Pin the base and PR head.
-2. Read `CODEOWNERS` at the protected base, never from the PR. Require explicit user owners for
-   eligible contract paths. Treat unsupported ownership patterns as no approval.
-3. Require a current `APPROVED` review on the exact head from an effective owner of the contract
-   file. Use each reviewer's latest decisive state. Reject dismissed or superseded approvals.
-4. Read PR commits and their changed paths through the GitHub API. For commits that change the
-   contract, require a verified GitHub signature whose signer and author IDs match the PR author.
-   Reject self-approval and ambiguous attribution.
-5. Use the trusted base scanner on the clean Python head as data. Bind the contract bytes,
-   window path and kind, source digest, and exact PR head. Check that the PR head is still current.
-6. Write the JSON and its SHA-256 to the runner's temporary directory. Run the trusted scanner
-   again in that job with the file and the digest as explicit arguments. Publish the evidence
-   with the job result. An artifact from a PR job cannot approve windows.
-
-ArchKeel has no `CODEOWNERS` file at the protected base. The lead must approve the new workflow,
-the explicit owner handles and the protected artifact handoff. Until then use fixture evidence
-only. A changed head, including a squash merge, needs new evidence.
+All other window kinds stay open. A following change will consider approvals for specific
+patterns within each kind. That change is outside AD-1810.

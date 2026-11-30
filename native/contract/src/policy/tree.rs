@@ -8,7 +8,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::canonical::canonical_digest;
-use crate::contract::{digest_of, parse_file};
+use crate::contract::parse_file;
 use crate::document::{Contract, ParsedContract};
 use crate::model::{Component, ContractDigest};
 use crate::policy::issue::{IssueKind, Place, SourceProblem, TreeError, TreeIssue};
@@ -203,7 +203,7 @@ fn joined(first: ContractDigest, rest: impl Iterator<Item = ContractDigest>) -> 
         any = true;
     }
     if any {
-        digest_of(text.as_bytes())
+        ContractDigest::of_bytes(text.as_bytes())
     } else {
         first
     }
@@ -378,7 +378,7 @@ impl Walk<'_> {
             path: place.path,
             identity: key,
             contract: scoped,
-            digest: digest_of(bytes),
+            digest: ContractDigest::of_bytes(bytes),
             canonical_digest: canonical_digest(&contract),
         })
     }

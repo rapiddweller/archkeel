@@ -131,7 +131,7 @@ pub(crate) fn every(model: &Model) -> Option<Scoped> {
                 .graph()
                 .windows()
                 .get(id)
-                .is_none_or(|window| window.premise_id.is_none())
+                .is_none_or(|window| window.approval.is_none())
         },
         |_| ReadSet::ALL,
     )

@@ -49,9 +49,7 @@ options:
   --baseline FILE        Compare with this baseline file below the root, in both directions: a
                          new gap or violation, and an accepted item that is gone, exit 1.
   --write-baseline FILE  Write the baseline of this run to this file below the root.
-                          A baseline records UNKNOWN items; it does not decide them.
-  --window-approvals FILE --window-approvals-sha256 HEX
-                          Read the approval file pinned by the trusted caller.
+                         A baseline records UNKNOWN items; it does not decide them.
 
 {output}
 
@@ -91,9 +89,7 @@ options:
                   With an HTML --output: the system document that names this configuration as
                   one part. The page then reads "<part> of <system>".
   --system-href URL
-                   With --part-of: the link from this page to the page of the system.
-  --window-approvals FILE --window-approvals-sha256 HEX
-                   Read the approval file pinned by the trusted caller.
+                  With --part-of: the link from this page to the page of the system.
 
 {output}
 With --output and no --json or --text, the command prints one line: the verdict and the file.
@@ -122,8 +118,6 @@ Press Ctrl-C to stop the server.
   --no-open      Print the local URL without opening a browser.
   --scip PATH    Store Rust call evidence from a SCIP index in the snapshot (fail closed).
   --no-scip      Skip automatic SCIP index discovery under .archkeel/scip/.
-  --window-approvals FILE --window-approvals-sha256 HEX
-                 Read the approval file pinned by the trusted caller.
   --json         Print one JSON object with the local URL.
 
 The command exits 0 after the Explorer stops, or 2 if it cannot start.

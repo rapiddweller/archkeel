@@ -141,7 +141,7 @@ impl Model {
             graph
                 .windows()
                 .values()
-                .filter(|window| window.premise_id.is_none())
+                .filter(|window| window.approval.is_none())
                 .map(|window| window.id.clone())
                 .collect(),
             vec![crate::gap_class::Doubt::RuntimeEffect],
@@ -177,7 +177,17 @@ impl Model {
             .chain(&pairs.dropped)
             .filter(|gap| self.selects(&gap.source) && gap.holds(&reading))
             .map(|gap| gap.id.as_str());
+        let approved = crate::gap_effects::assumed(self, rule)
+            .into_iter()
+            .filter(|horse| {
+                self.graph()
+                    .windows()
+                    .get(&horse.gap)
+                    .is_some_and(|window| window.approval.is_some())
+            })
+            .map(|horse| horse.gap.as_str());
         crate::gap_effects::window_ids(self, rule)
+            .chain(approved)
             .chain(
                 pair_ids
                     .chain(crate::scope_receipt::dynamic_imports(self, rule))

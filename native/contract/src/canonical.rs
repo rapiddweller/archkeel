@@ -11,7 +11,6 @@
 
 use serde_json::{Map, Value};
 
-use crate::contract::digest_of;
 use crate::document::Contract;
 use crate::model::{ContractDigest, RuleKind};
 use crate::rule::{body_of, head_of, kind_of, Rule};
@@ -42,7 +41,7 @@ pub fn canonical_bytes(contract: &Contract) -> Vec<u8> {
 
 /// The digest that an amendment binds to: the SHA-256 of the canonical bytes (AD-61).
 pub(crate) fn canonical_digest(contract: &Contract) -> ContractDigest {
-    digest_of(&canonical_bytes(contract))
+    ContractDigest::of_bytes(&canonical_bytes(contract))
 }
 
 /// The serde value of a type of this crate. It holds no map with a key that is not text, so it

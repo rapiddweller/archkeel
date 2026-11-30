@@ -167,9 +167,9 @@ pub(crate) fn later_records(object: &Object, version: ContractVersion) -> Parsed
         return Err(invalid("contract.declarations.modules repeats a path"));
     }
     let uml = uml(object, version)?;
-    let (trojan_horse_reach, deprecated) =
-        crate::trojan_horse_reach::trojan_horse_reach(object, version)?;
     let premises = crate::premises::premises(object, version)?;
+    let (trojan_horse_reach, deprecated) =
+        crate::trojan_horse_reach::trojan_horse_reach(object, version, &premises)?;
     let user_code = trojan_horse_reach.iter().any(|item| item.user_code);
     if user_code
         && !premises

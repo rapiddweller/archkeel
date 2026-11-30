@@ -5,8 +5,6 @@
 //! `parse_contract`: the checks run in the order of the Python parser, so that the first error
 //! has the same kind in both parsers.
 
-use sha2::{Digest, Sha256};
-
 use crate::budgets::check_interface_budgets;
 use crate::component::parse_component;
 use crate::declarations::{
@@ -84,7 +82,7 @@ pub(crate) fn parse_file(bytes: &[u8]) -> Result<Contract, ParseError> {
         components,
         rules,
         declarations,
-        digest: digest_of(bytes),
+        digest: ContractDigest::of_bytes(bytes),
         mount: None,
     })
 }
@@ -105,12 +103,6 @@ fn parse_rules(version: ContractVersion, rules_raw: &[Json]) -> Parsed<Vec<Rule>
         .collect::<Parsed<Vec<_>>>()?;
     check_boundary_features(version, &rules)?;
     Ok(rules)
-}
-
-/// The SHA-256 of bytes in lower-case hex.
-pub(crate) fn digest_of(bytes: &[u8]) -> ContractDigest {
-    let digest = Sha256::digest(bytes);
-    ContractDigest(digest.iter().map(|byte| format!("{byte:02x}")).collect())
 }
 
 /// Any failure to read the version is a version error, as in Python.

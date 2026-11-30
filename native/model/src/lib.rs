@@ -76,7 +76,7 @@ pub use door_reach::{Applied, TrojanHorseProblem, TrojanHorses};
 mod edges;
 mod gap_class;
 mod window_approval;
-pub use window_approval::WindowApprovals;
+pub use window_approval::WindowDecision;
 mod gap_effects;
 mod premises;
 pub use gap_effects::protocol_violations;

@@ -155,7 +155,7 @@ impl Graph {
                 &classes,
                 |name| names.contains(name),
                 &trojan_horses,
-                &settings,
+                declared,
             )
         } else {
             std::collections::BTreeMap::new()

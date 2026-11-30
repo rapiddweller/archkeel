@@ -2,114 +2,166 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! The exact identity that an independent approval binds (AD-1810).
+//! Match contract approvals to the current runtime sites (AD-1810).
 
-use archkeel_contract::TrojanHorseReach;
+use std::collections::BTreeMap;
+
+use archkeel_contract::{DecidedBy, TrojanHorseReach};
 use archkeel_facts::data::TrojanHorseForm;
-use archkeel_facts::envelope::{Dirty, Source};
-use archkeel_facts::identity::sha256_hex;
+use archkeel_facts::envelope::Facts;
 use archkeel_facts::vocab::SiteNamespace;
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 
-use crate::door_match::TrojanHorse;
+use crate::door_match::{trojan_horse, TrojanHorse};
+use crate::door_reach::TrojanHorses;
 
-#[derive(Clone, Debug, Deserialize, PartialEq, Eq, Serialize, schemars::JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub(crate) struct ApprovalSite {
-    entry_digest: String,
-    contract_path: String,
-    path: String,
-    kind: TrojanHorseForm,
-    source_digest: String,
-    commit: String,
+/// The approved contract decision that a finding or a passing row uses.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+pub struct WindowDecision {
+    /// The premise of the decision.
+    pub premise_id: String,
+    /// The role that made the decision.
+    #[schemars(with = "String")]
+    pub decided_by: DecidedBy,
+    /// The role of the author.
+    #[schemars(with = "String")]
+    pub authored_by: DecidedBy,
+    /// The person or agent role that approved the decision.
+    pub approved_by: String,
 }
 
-impl ApprovalSite {
-    pub(crate) fn of(
-        declaration: &TrojanHorseReach,
-        horse: &TrojanHorse<'_>,
-        horses: &[TrojanHorse<'_>],
-        source: &Source,
-        path: Option<&str>,
-        contract: Option<(&str, &str)>,
-    ) -> Option<Self> {
-        let kind = horse.form?;
-        let (contract_path, contract_digest) = contract?;
-        if !*declaration.user_code()
-            || !matches!(kind, TrojanHorseForm::Eval | TrojanHorseForm::Exec)
-            || !matches!(
-                horse.namespace,
-                Some(SiteNamespace::Fresh | SiteNamespace::Unknown)
-            )
-            || declaration.scope().is_none()
-            || declaration.statement().is_none()
-            || declaration.site_count().is_some_and(|count| count != 1)
-            || !declaration.covers().is_empty()
-            || source.dirty != Dirty::Known(false)
-            || !matches!(source.git_head.len(), 40 | 64)
-            || !crate::door_match::unique_anchor(horses, declaration, kind)
-        {
-            return None;
-        }
-        let id = declaration.id().as_text();
-        let entry = format!("archkeel-window-v1:{contract_digest}:{id}");
-        Some(Self {
-            entry_digest: sha256_hex(entry.as_bytes()),
-            contract_path: contract_path.to_owned(),
-            path: path?.to_owned(),
-            kind,
-            source_digest: source.source_digest.clone(),
-            commit: source.git_head.clone(),
-        })
+pub(crate) enum Decision {
+    Approved(WindowDecision),
+    Stale,
+    Open,
+}
+
+pub(crate) fn decisions<'f>(
+    is_window: impl Fn(&str) -> bool,
+    declarations: &[TrojanHorseReach],
+    matched: &TrojanHorses,
+    facts: &'f Facts,
+) -> BTreeMap<&'f str, Decision> {
+    let candidates = declarations.iter().filter(|entry| *entry.user_code());
+    let mut candidates = candidates.peekable();
+    if candidates.peek().is_none() {
+        return BTreeMap::new();
     }
-}
-
-#[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
-#[serde(deny_unknown_fields)]
-struct Approval {
-    site: ApprovalSite,
-    pr: u64,
-    author: u64,
-    reviewer: u64,
-}
-
-/// Evidence from an explicit trusted caller, after checking the digest of its bytes.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct WindowApprovals {
-    approvals: Vec<Approval>,
-}
-
-impl WindowApprovals {
-    /// Read only evidence whose bytes match the digest supplied by the trusted caller.
-    pub fn checked(bytes: &[u8], digest: &str) -> Self {
-        #[derive(Deserialize)]
-        #[serde(deny_unknown_fields)]
-        struct Document {
-            approvals: Vec<Approval>,
+    let sites: Vec<_> = facts
+        .coverage
+        .gaps
+        .iter()
+        .filter_map(trojan_horse)
+        .collect();
+    let mut decisions = BTreeMap::new();
+    for entry in candidates {
+        let Some(kind @ (TrojanHorseForm::Eval | TrojanHorseForm::Exec)) =
+            TrojanHorseForm::of_word(entry.trojan_horse())
+        else {
+            continue;
+        };
+        let Some((site, exact)) = select(&sites, entry, kind) else {
+            continue;
+        };
+        if !is_window(site.gap) {
+            continue;
         }
-        if sha256_hex(bytes) != digest {
-            return Self::default();
-        }
-        serde_json::from_slice::<Document>(bytes).map_or_else(
-            |_| Self::default(),
-            |doc| Self {
-                approvals: doc.approvals,
-            },
-        )
-    }
-
-    pub(crate) fn accepts(&self, site: &ApprovalSite) -> bool {
-        let mut entries = self
-            .approvals
+        let path = facts
+            .evidence
             .iter()
-            .filter(|approval| approval.site.entry_digest == site.entry_digest);
-        entries.next().is_some_and(|approval| {
-            entries.next().is_none()
-                && &approval.site == site
-                && approval.pr > 0
-                && approval.author > 0
-                && approval.reviewer > 0
-                && approval.author != approval.reviewer
-        })
+            .find(|evidence| {
+                site.evidence
+                    .first()
+                    .is_some_and(|id| evidence.id.as_str() == id)
+            })
+            .map(|evidence| evidence.file.as_str());
+        let decision = decide(entry, site, exact, path, matched);
+        decisions
+            .entry(site.gap)
+            .and_modify(|prior| *prior = Decision::Open)
+            .or_insert(decision);
     }
+    decisions
+}
+
+// A related site can explain a stale entry, but only an exact unique match can close it.
+fn select<'a, 'f>(
+    sites: &'a [TrojanHorse<'f>],
+    entry: &TrojanHorseReach,
+    kind: TrojanHorseForm,
+) -> Option<(&'a TrojanHorse<'f>, bool)> {
+    let module = entry.module().as_text();
+    let scope = entry.scope().as_deref();
+    let statement = entry.statement().as_deref();
+    let anchor = |site: &TrojanHorse<'_>| {
+        scope.is_some()
+            && scope == site.scope
+            && statement.is_some()
+            && statement == site.statement
+            && site.form == Some(kind)
+    };
+    let mut exact = sites
+        .iter()
+        .filter(|site| site.module == module && anchor(site));
+    if let Some(site) = exact.next() {
+        return exact.next().is_none().then_some((site, true));
+    }
+    let mut related = sites.iter().filter(|site| {
+        anchor(site)
+            || (site.module == module
+                && (scope.is_some() && scope == site.scope
+                    || *entry.line() == Some(u64::from(site.line))))
+    });
+    let site = related.next()?;
+    related.next().is_none().then_some((site, false))
+}
+
+fn decide(
+    entry: &TrojanHorseReach,
+    site: &TrojanHorse<'_>,
+    exact: bool,
+    path: Option<&str>,
+    matched: &TrojanHorses,
+) -> Decision {
+    let approval = entry.approval();
+    let (
+        Some(authored_by),
+        Some(decided_by),
+        Some(approved_by),
+        Some(premise_id),
+        Some(expected_path),
+        Some(digest_matches),
+    ) = (
+        *approval.authored_by(),
+        *approval.decided_by(),
+        approval.approved_by(),
+        approval.premise_id(),
+        approval.path().as_deref(),
+        *approval.digest_matches(),
+    )
+    else {
+        return Decision::Open;
+    };
+    if entry.scope().is_none() || entry.statement().is_none() || !entry.covers().is_empty() {
+        return Decision::Open;
+    }
+    if !exact || !digest_matches || path != Some(expected_path) {
+        return Decision::Stale;
+    }
+    // Annotation evaluation can also have the Eval form, but has no call namespace.
+    if !matches!(
+        site.namespace,
+        Some(SiteNamespace::Fresh | SiteNamespace::Unknown)
+    ) || !matched
+        .of_gap(site.gap)
+        .is_some_and(|applied| applied.id == entry.id().as_text())
+    {
+        return Decision::Open;
+    }
+    Decision::Approved(WindowDecision {
+        premise_id: premise_id.clone(),
+        decided_by,
+        authored_by,
+        approved_by: approved_by.clone(),
+    })
 }

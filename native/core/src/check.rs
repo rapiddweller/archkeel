@@ -35,7 +35,7 @@ use crate::base::Base;
 use crate::decode::{self, InsideJson, ReplyBytes};
 use crate::dual_run::CODE_DIGEST;
 use crate::dual_run::{self, Answered, BaseOf, Run, Trust};
-use crate::scan_trust::PRODUCER_NOT_VERIFIED;
+use crate::scan::PRODUCER_NOT_VERIFIED;
 
 /// The protocol of the check request.
 /// Version 2 removes `baseline` and adds `base` (AD-399).

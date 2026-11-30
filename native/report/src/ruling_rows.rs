@@ -10,7 +10,7 @@ use archkeel_contract::fixed_runtime_load::FixedRuntimeLoadRule;
 use archkeel_eval::Outcome;
 use archkeel_model::{
     Cause, Decision, Model, ModelTree, Reason, UmlGap, UmlOutcome, UmlTarget,
-    Verdict as ModelVerdict, Window,
+    Verdict as ModelVerdict, Window, WindowDecision,
 };
 
 use crate::{
@@ -46,17 +46,17 @@ pub(super) struct RuleWindows {
 
 impl Rows {
     pub(super) fn link_windows(&mut self, rule: &str, model: &Model, mut ids: Vec<String>) {
-        let mut approved = BTreeSet::new();
+        let mut approved = Vec::new();
         ids.retain(|id| {
             let Some(premise) = model
                 .graph()
                 .windows()
                 .get(id)
-                .and_then(|w| w.premise_id.as_deref())
+                .and_then(|w| w.approval.as_ref())
             else {
                 return true;
             };
-            approved.insert(premise);
+            approved.push(premise);
             false
         });
         self.approved(rule, approved);
@@ -71,7 +71,11 @@ impl Rows {
         }
     }
 
-    fn approved<'a>(&mut self, rule: &str, ids: impl IntoIterator<Item = &'a str>) {
+    fn approved<'a>(
+        &mut self,
+        rule: &str,
+        decisions: impl IntoIterator<Item = &'a WindowDecision>,
+    ) {
         if !self
             .rules
             .get(rule)
@@ -79,15 +83,20 @@ impl Rows {
         {
             return;
         }
-        for id in ids {
-            self.premises
-                .entry(rule.to_owned())
-                .or_default()
-                .push(crate::assumed::Premise {
-                    kind: archkeel_model::kind_word(archkeel_model::PremiseKind::ApprovedWindow)
-                        .to_owned(),
-                    subject: id.to_owned(),
-                });
+        for decision in decisions {
+            let premises = self.premises.entry(rule.to_owned()).or_default();
+            if premises
+                .iter()
+                .any(|premise| premise.approval.as_ref() == Some(decision))
+            {
+                continue;
+            }
+            premises.push(crate::assumed::Premise {
+                kind: archkeel_model::kind_word(archkeel_model::PremiseKind::ApprovedWindow)
+                    .to_owned(),
+                subject: decision.premise_id.clone(),
+                approval: Some(decision.clone()),
+            });
         }
     }
 
@@ -267,7 +276,7 @@ impl Rows {
                     .graph()
                     .windows()
                     .values()
-                    .filter_map(|w| w.premise_id.as_deref()),
+                    .filter_map(|w| w.approval.as_ref()),
             );
         }
         Ok(())

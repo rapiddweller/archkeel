@@ -395,22 +395,16 @@
           "format": "int64",
           "description": "The line of that site, if available."
         },
-        "premise_id": {
-          "type": [
-            "string",
-            "null"
-          ],
-          "description": "The declaration ID of an accepted window."
-        },
         "approval": {
           "anyOf": [
             {
-              "$ref": "#/$defs/ApprovalSite"
+              "$ref": "#/$defs/WindowDecision"
             },
             {
               "type": "null"
             }
-          ]
+          ],
+          "description": "The decision that closed this window."
         }
       },
       "required": [
@@ -424,77 +418,34 @@
       "description": "A runtime effect that the scan cannot bound.",
       "additionalProperties": false
     },
-    "ApprovalSite": {
+    "WindowDecision": {
       "type": "object",
-      "additionalProperties": false,
       "properties": {
-        "entry_digest": {
-          "type": "string"
+        "premise_id": {
+          "type": "string",
+          "description": "The premise of the decision."
         },
-        "contract_path": {
-          "type": "string"
+        "decided_by": {
+          "type": "string",
+          "description": "The role that made the decision."
         },
-        "path": {
-          "type": "string"
+        "authored_by": {
+          "type": "string",
+          "description": "The role of the author."
         },
-        "kind": {
-          "$ref": "#/$defs/TrojanHorseForm"
-        },
-        "source_digest": {
-          "type": "string"
-        },
-        "commit": {
-          "type": "string"
+        "approved_by": {
+          "type": "string",
+          "description": "The person or agent role that approved the decision."
         }
       },
       "required": [
-        "entry_digest",
-        "contract_path",
-        "path",
-        "kind",
-        "source_digest",
-        "commit"
-      ]
-    },
-    "TrojanHorseForm": {
-      "oneOf": [
-        {
-          "type": "string",
-          "const": "eval",
-          "description": "A reference to the builtin that evaluates a text as an expression."
-        },
-        {
-          "type": "string",
-          "const": "exec",
-          "description": "A reference to the builtin that runs a text as statements."
-        },
-        {
-          "type": "string",
-          "const": "compile",
-          "description": "A reference to the builtin that compiles a text to code."
-        },
-        {
-          "type": "string",
-          "const": "unpickle",
-          "description": "A function that loads objects from bytes and imports the module that the bytes name."
-        },
-        {
-          "type": "string",
-          "const": "loader",
-          "description": "A loader function that imports the module of a name that the scan does not know."
-        },
-        {
-          "type": "string",
-          "const": "dunder_import",
-          "description": "A reference to the builtin import function."
-        },
-        {
-          "type": "string",
-          "const": "computed_key",
-          "description": "A call through a key that the scan does not know and that can name the constructor."
-        }
+        "premise_id",
+        "decided_by",
+        "authored_by",
+        "approved_by"
       ],
-      "description": "The form of a trojan horse whose reach a contract can declare. A site of another form has no trojan horse\nrecord: its gap stays as it is."
+      "description": "The approved contract decision that a finding or a passing row uses.",
+      "additionalProperties": false
     },
     "RuleWindows": {
       "type": "object",
@@ -754,6 +705,17 @@
         "subject": {
           "type": "string",
           "description": "The site, the item or the scope that the premise covers."
+        },
+        "approval": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WindowDecision"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The roles and premise ID of an approved window."
         }
       },
       "required": [

@@ -8,6 +8,8 @@
 //! The fields are private to the crate and each has a read accessor. So a `Contract` and each value
 //! in it come only from `parse`: a caller cannot build or change one.
 
+use sha2::{Digest, Sha256};
+
 pub(crate) use crate::macros::{wrap_all, Wrap};
 
 text_type!(
@@ -45,6 +47,13 @@ text_type!(
     /// The SHA-256 of bytes in lower-case hex.
     ContractDigest
 );
+
+impl ContractDigest {
+    pub(crate) fn of_bytes(bytes: &[u8]) -> Self {
+        let digest = Sha256::digest(bytes);
+        Self(digest.iter().map(|byte| format!("{byte:02x}")).collect())
+    }
+}
 
 closed_enum!(
     /// Who decided a component, an edge or a rule.

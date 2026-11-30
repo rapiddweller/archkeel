@@ -32,7 +32,7 @@ pub enum PremiseKind {
     TrojanHorseReach,
     /// A stated user outside the scan of a public item; the subject is `module:name`.
     ExternalUser,
-    /// A closed runtime window; the subject is the approved declaration ID.
+    /// A closed runtime window; the subject is the premise ID.
     ApprovedWindow,
     /// A premise that the contract declares by name; the subject names what it covers.
     Declared(PremiseName),
@@ -81,7 +81,7 @@ pub fn rule_premises(model: &Model, rule: &Rule) -> Vec<UsedPremise> {
             .graph()
             .windows()
             .get(&horse.gap)
-            .is_none_or(|window| window.premise_id.is_none())
+            .is_none_or(|window| window.approval.is_none())
     });
     let trojan_horses = legacy.map(|trojan_horse| {
         if trojan_horse.user_code {

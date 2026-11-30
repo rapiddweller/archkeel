@@ -5,6 +5,8 @@
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from enum import StrEnum
+from typing import Self
 
 from .core_json import CoreError, as_count, as_object, as_text
 
@@ -54,6 +56,44 @@ class CollectionGap:
     detail: str | None = None
 
 
+class _DecisionRole(StrEnum):
+    """A contract decision role."""
+
+    AGENT = "agent"
+    ARCHITECT = "architect"
+
+
+@dataclass(frozen=True, slots=True)
+class WindowDecision:
+    """The approval of one exact runtime site."""
+
+    premise_id: str
+    decided_by: _DecisionRole
+    authored_by: _DecisionRole
+    approved_by: str
+
+    @property
+    def qualifier(self) -> str:
+        """The verdict text for a passing row that uses this decision."""
+        return f"PASS under assumption {self.premise_id} (decided_by: {self.decided_by})"
+
+    @classmethod
+    def read(cls, value: object) -> Self | None:
+        """Read the approval when the core reports one."""
+        if value is None:
+            return None
+        fields = as_object(value, "approval")
+        try:
+            return cls(
+                as_text(fields["premise_id"], "approval.premise_id"),
+                _DecisionRole(as_text(fields["decided_by"], "approval.decided_by")),
+                _DecisionRole(as_text(fields["authored_by"], "approval.authored_by")),
+                as_text(fields["approved_by"], "approval.approved_by"),
+            )
+        except ValueError as error:
+            raise CoreError("the core frame names an invalid approval role") from error
+
+
 @dataclass(frozen=True, slots=True)
 class Window:
     """An open runtime effect and its first action."""
@@ -64,7 +104,7 @@ class Window:
     evidence: tuple[str, ...]
     file: str | None
     line: int | None
-    premise_id: str | None = None
+    approval: WindowDecision | None = None
 
     def at(self, locations: Mapping[str, Location]) -> str | None:
         """Read the observed site, with the direct file first when present."""
@@ -93,7 +133,7 @@ def _window(value: object) -> Window:
         _strings(row["evidence"], "window.evidence"),
         None if row["file"] is None else as_text(row["file"], "window.file"),
         None if row["line"] is None else as_count(row["line"], "window.line"),
-        as_text(row["premise_id"], "window.premise_id") if "premise_id" in row else None,
+        WindowDecision.read(row.get("approval")),
     )
 
 

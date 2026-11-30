@@ -135,7 +135,7 @@ def _verdict_rows(
             Unknown("window", rule, window.cause, window.at(frame.locations), window.action)
             for rule, windows in frame.windows.items()
             for window in windows
-            if window.premise_id is None
+            if window.approval is None
         ),
     )
     digest = document.get("contract_digest")
@@ -155,10 +155,12 @@ def _verdict_rows(
                 rule,
                 verdict.kind,
                 verdict.status.value,
-                sum(window.premise_id is None for window in frame.windows[rule])
+                sum(window.approval is None for window in frame.windows[rule])
                 if rule in frame.windows
                 else frame.window_counts.get(rule, 0),
-                frame.premises.approved(rule),
+                tuple(
+                    dict.fromkeys(decision.premise_id for decision in frame.premises.approved(rule))
+                ),
             )
             for rule, verdict in frame.rules.items()
         ),

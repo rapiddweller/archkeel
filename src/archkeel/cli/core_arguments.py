@@ -129,8 +129,6 @@ class Options(argparse.Namespace):
     format: str = "html"
     baseline: str | None = None
     write_baseline: str | None = None
-    window_approvals: Path | None = None
-    window_approvals_sha256: str | None = None
     no_init: bool = False
     part_of: str | None = None
     system_href: str | None = None
@@ -302,8 +300,6 @@ def parse(argv: Sequence[str]) -> Options:
             _add_preset_arguments(parser)
         else:
             parser.add_argument("--config", default="archkeel.toml")
-            parser.add_argument("--window-approvals", type=Path)
-            parser.add_argument("--window-approvals-sha256")
         if command is Command.EXPLORE:
             parser.add_argument("project", nargs="?", type=Path)
             parser.add_argument("--port", type=_port, default=0)
@@ -341,8 +337,6 @@ def parse(argv: Sequence[str]) -> Options:
         options.root = options.project
     if options.scip_index is not None and options.no_scip:
         raise ValueError("use either --scip or --no-scip, not both")
-    if (options.window_approvals is None) != (options.window_approvals_sha256 is None):
-        raise ValueError("use --window-approvals and --window-approvals-sha256 together")
     if options.baseline is not None and options.baseline == options.write_baseline:
         raise ValueError(
             "--baseline and --write-baseline name the same file; "
