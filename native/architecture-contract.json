@@ -5966,6 +5966,7 @@
       "layer": "collector",
       "packages": [
         "native.archkeel_rust_collector.type_reach",
+        "native.archkeel_rust_collector.type_reach_artifacts",
         "native.archkeel_rust_collector.type_reach_facts",
         "native.archkeel_rust_collector.type_reach_filter",
         "native.archkeel_rust_collector.type_reach_fold",

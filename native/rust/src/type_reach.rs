@@ -15,7 +15,8 @@
 //! not a mismatch: it is listed as not built, and its modules keep their gaps. A file that only a test
 //! unit read is listed too, because its `cfg(not(test))` code is not seen.
 
-use crate::type_reach_facts::{ArtifactSources, Facts};
+use crate::type_reach_artifacts::ArtifactSources;
+use crate::type_reach_facts::Facts;
 use archkeel_facts::type_reach::{Config, FactsRefusal, Field, RefusalCause, Unavailable, ENV};
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};

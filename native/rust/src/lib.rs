@@ -51,6 +51,7 @@ mod tokens;
 mod toml;
 mod tree;
 pub mod type_reach;
+mod type_reach_artifacts;
 pub mod type_reach_facts;
 pub mod type_reach_filter;
 pub mod type_reach_fold;
