@@ -2,6 +2,8 @@
 
 Status: accepted. Decided by the owner, 2026-12-01.
 
+**ArchKeel never claims more than it can prove.** An honest UNKNOWN is worth more than an unproven PASS.
+
 This is the single source for every agent. Anything that goes against it is corrected at once.
 
 1. **Door.** A dependency that the code writes and that the resolver binds: an import, a path, a type
@@ -26,12 +28,11 @@ This is the single source for every agent. Anything that goes against it is corr
 8. **Hours, not weeks.** A task that needs more than a few hours means the approach is wrong. Stop and
    simplify the design.
 
-9. **Three results, one meaning each.** A door is PASS or FAIL. A window is PASS under its premise
-   (approved in the contract) or FAIL (not approved). UNKNOWN means only that ArchKeel could not measure:
-   a missing compiler fact, a parser failure, a configuration that was not built. An UNKNOWN is a defect of
-   ArchKeel, not of the checked code, and must be 0 at release. The report shows a PASS under a premise
-   apart from a proven PASS.
-
+9. **Four results, one meaning each.** PASS: conformity proven within the checked scope. CONDITIONAL PASS:
+   conformity holds under explicitly approved premises (approved windows); it is never shown as a plain PASS.
+   FAIL: a violation is proven. UNKNOWN: the evidence is not enough for a verdict; it is a defect of ArchKeel
+   or missing coverage, and must be 0 at release. Aggregation is fixed: FAIL > UNKNOWN > CONDITIONAL PASS > PASS.
+   One FAIL makes the project FAIL; any UNKNOWN forbids an unconditional PASS.
 10. **Measure, do not prove.** ArchKeel decides from facts that the resolver gives at once. It builds no proof
    machinery: no data flow, no value flow, no reach closure, no pattern search to show that unclear code is a
    door. If a decision needs a long or complex analysis, the code is not measurable: it is a window or a
@@ -43,6 +44,19 @@ This is the single source for every agent. Anything that goes against it is corr
    test, gate or tool contradicts the model, do not build a workaround to satisfy it: change or remove the rule,
    test or gate. Record the contradiction and tell the owner. Never bend checked code, never weaken a check, and
    never hide a result to make a gate green.
+
+12. **Coverage is evidence.** Not found does not mean absent. Each collector reports the scope it really examined
+   (files, build configurations, rule domains). A gap in coverage gives UNKNOWN only for the rules whose domain it
+   touches; it never gives PASS, and it never holds unrelated rules.
+13. **One authority for verdicts, one for applicability.** Only `eval` produces architecture verdicts. Only contract
+   validation decides whether a contract can be checked at all. Parsers, resolvers and the model make technical
+   classifications (bound, dynamic, unrecognized, owner), not verdicts. How many functions `eval` uses inside is free.
+14. **Contract validation versus evidence validation.** If the collector (its capability profile: language, version,
+   configuration) cannot check a rule in principle, the contract load refuses the rule. If it can, but the evidence of
+   this project is not enough, the rule is UNKNOWN.
+15. **The compiler is an instrument, not the authority.** ArchKeel records what each fact kind guarantees and what it
+   does not: a statically bound reference does not prove run-time behaviour; code in an unbuilt `cfg` branch or
+   feature is not covered.
 
 ## Superseded once the rebuild lands
 
