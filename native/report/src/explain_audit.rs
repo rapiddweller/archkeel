@@ -272,10 +272,10 @@ pub(super) fn audit_uml(
 }
 
 /// The blocker text of a held import and the module where its route is withheld.
-pub(super) fn route_blocker<'a>(
+pub(super) fn route_blocker(
     gap: impl std::fmt::Display,
-    cause: Option<&'a (RouteWithheld, Option<String>)>,
-) -> (String, Option<&'a str>) {
+    cause: Option<&(RouteWithheld, Option<String>)>,
+) -> (String, Option<&str>) {
     match cause {
         None => (gap.to_string(), None),
         Some((class, at)) => (format!("{gap}: {}", class.as_str()), at.as_deref()),

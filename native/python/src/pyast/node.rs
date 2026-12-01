@@ -5,16 +5,20 @@
 //! One CPython node over the ruff tree, its class name and the names and texts of the contexts
 //! and the operators (AD-377).
 
+#[cfg(any(test, feature = "dump"))]
 use std::rc::Rc;
 
+use ruff_python_ast::{BoolOp, CmpOp, Operator, UnaryOp};
+#[cfg(any(test, feature = "dump"))]
 use ruff_python_ast::{
-    BoolOp, CmpOp, Comprehension, ElifElseClause, ExceptHandler, Expr, ExprContext, Keyword,
-    MatchCase, Operator, Parameter, Parameters, Pattern, Stmt, TypeParam, TypeParams, UnaryOp,
-    WithItem,
+    Comprehension, ElifElseClause, ExceptHandler, Expr, ExprContext, Keyword, MatchCase, Parameter,
+    Parameters, Pattern, Stmt, TypeParam, TypeParams, WithItem,
 };
 
+#[cfg(any(test, feature = "dump"))]
 use super::fstring::Piece;
 
+#[cfg(any(test, feature = "dump"))]
 /// One CPython node over the ruff tree.
 #[derive(Clone)]
 pub enum Node<'a> {
@@ -42,6 +46,7 @@ pub enum Node<'a> {
     Leaf(&'static str),
 }
 
+#[cfg(any(test, feature = "dump"))]
 impl<'a> Node<'a> {
     /// The expression of an expression node.
     pub fn expr(&self) -> Option<&'a Expr> {
@@ -78,6 +83,7 @@ impl<'a> Node<'a> {
     }
 }
 
+#[cfg(any(test, feature = "dump"))]
 fn stmt_kind(stmt: &Stmt) -> &'static str {
     match stmt {
         Stmt::FunctionDef(node) if node.is_async => "AsyncFunctionDef",
@@ -112,6 +118,7 @@ fn stmt_kind(stmt: &Stmt) -> &'static str {
     }
 }
 
+#[cfg(any(test, feature = "dump"))]
 fn expr_kind(expr: &Expr) -> &'static str {
     match expr {
         Expr::BoolOp(_) => "BoolOp",
@@ -150,6 +157,7 @@ fn expr_kind(expr: &Expr) -> &'static str {
     }
 }
 
+#[cfg(any(test, feature = "dump"))]
 fn pattern_kind(pattern: &Pattern) -> &'static str {
     match pattern {
         Pattern::MatchValue(_) => "MatchValue",
@@ -163,6 +171,7 @@ fn pattern_kind(pattern: &Pattern) -> &'static str {
     }
 }
 
+#[cfg(any(test, feature = "dump"))]
 /// The class name of a context: `Load`, `Store` or `Del`.
 pub(crate) fn context(ctx: ExprContext) -> &'static str {
     match ctx {
@@ -225,6 +234,7 @@ pub fn cmp_op(op: CmpOp) -> (&'static str, &'static str) {
     }
 }
 
+#[cfg(any(test, feature = "dump"))]
 /// The type parameters of a definition, empty without brackets.
 pub(crate) fn type_params(params: Option<&TypeParams>) -> &[TypeParam] {
     params.map_or(&[], |params| params.type_params.as_slice())

@@ -19,10 +19,13 @@ pub(crate) mod literal;
 mod outcome;
 mod writer;
 
+#[cfg(any(test, feature = "dump"))]
 pub(crate) use hazard::{replaced, string_failure};
 use outcome::Prec;
+#[cfg(any(test, feature = "dump"))]
 pub(crate) use outcome::TextFailure;
 use outcome::TextFailure as Failure;
+#[cfg(any(test, feature = "dump"))]
 pub(crate) use outcome::MAX_DEPTH;
 use writer::Writer;
 
@@ -34,6 +37,7 @@ pub(crate) fn unparse(expr: &Expr, minor: PyMinor, source: &str) -> Result<Strin
     Ok(writer.out)
 }
 
+#[cfg(any(test, feature = "dump"))]
 /// `annotation_text`: the name of a `Name`, `None` without an expression or for `ValueError`.
 pub(crate) fn annotation_text(
     expr: Option<&Expr>,
