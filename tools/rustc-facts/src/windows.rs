@@ -4,11 +4,12 @@
 
 //! Indirect call sites of one codegen unit's compiler session (AD-2260).
 
+use rustc_hir::def::DefKind;
+use rustc_hir::def_id::DefId;
 use rustc_middle::mir::TerminatorKind;
-use rustc_middle::mono::MonoItem;
-use rustc_middle::ty::{self, EarlyBinder, Instance, InstanceKind, Ty, TyCtxt, TypingEnv};
+use rustc_middle::ty::{self, Ty, TyCtxt};
 use rustc_span::{FileName, Span};
-use std::collections::{BTreeSet, HashSet};
+use std::collections::BTreeSet;
 
 use crate::{body, items, names::Names, selected::module_of, state::State};
 
@@ -19,18 +20,18 @@ enum Call {
     Unread,
 }
 
+/// Classify a call before monomorphization. A trait method whose `Self` is `dyn Trait` is a vtable call, and
+/// `dyn Fn*` is one of them. A generic `T: Trait` call is a door: the written bound names it.
 fn classify<'tcx>(tcx: TyCtxt<'tcx>, operand: Ty<'tcx>) -> Call {
     match *operand.kind() {
         ty::FnPtr(..) => Call::Pointer,
-        ty::FnDef(def, args) => {
-            match Instance::try_resolve(tcx, TypingEnv::fully_monomorphized(), def, args) {
-                Ok(Some(instance)) if matches!(instance.def, InstanceKind::Virtual(..)) => {
-                    Call::Virtual
-                }
-                Ok(Some(_)) => Call::Direct,
-                _ => Call::Unread,
+        ty::FnDef(def, args) if tcx.trait_of_assoc(def).is_some() => {
+            match args.first().and_then(|arg| arg.as_type()) {
+                Some(own) if matches!(own.kind(), ty::Dynamic(..)) => Call::Virtual,
+                _ => Call::Direct,
             }
         }
+        ty::FnDef(..) => Call::Direct,
         _ => Call::Unread,
     }
 }
@@ -54,20 +55,15 @@ fn site(tcx: TyCtxt<'_>, root: &str, span: Span, names: &mut Names) -> Option<St
 }
 
 pub(crate) fn read(tcx: TyCtxt<'_>, st: &mut State) -> Vec<String> {
-    let mut instances = HashSet::new();
     let mut sites = BTreeSet::new();
     let mut complete = true;
-    let parts = tcx.collect_and_partition_mono_items(());
-    for item in parts
-        .codegen_units
-        .iter()
-        .flat_map(|unit| unit.items().keys())
-    {
-        let MonoItem::Fn(instance) = *item else {
-            continue;
-        };
-        if instances.insert(instance) && body::inside(st, tcx, instance.def_id()) {
-            complete &= add_instance(tcx, st, instance, &mut sites);
+    // Every local body, instantiated or not: an unused generic function still holds its call sites.
+    for owner in tcx.hir_body_owners() {
+        if matches!(
+            tcx.def_kind(owner),
+            DefKind::Fn | DefKind::AssocFn | DefKind::Closure
+        ) {
+            complete &= add_body(tcx, st, owner.to_def_id(), &mut sites);
         }
     }
     let mut rows = vec![format!(
@@ -77,13 +73,13 @@ pub(crate) fn read(tcx: TyCtxt<'_>, st: &mut State) -> Vec<String> {
     rows
 }
 
-fn add_instance<'tcx>(
-    tcx: TyCtxt<'tcx>,
+fn add_body(
+    tcx: TyCtxt<'_>,
     st: &mut State,
-    instance: Instance<'tcx>,
+    body_def: DefId,
     sites: &mut BTreeSet<String>,
 ) -> bool {
-    let mir = tcx.instance_mir(instance.def);
+    let mir = tcx.optimized_mir(body_def);
     let mut complete = true;
     for block in mir.basic_blocks.iter() {
         let term = block.terminator();
@@ -92,12 +88,7 @@ fn add_instance<'tcx>(
             TerminatorKind::TailCall { func, .. } => (func, term.source_info.span),
             _ => continue,
         };
-        let ty = instance.instantiate_mir_and_normalize_erasing_regions(
-            tcx,
-            TypingEnv::fully_monomorphized(),
-            EarlyBinder::bind(func.ty(mir, tcx)),
-        );
-        let kind = match classify(tcx, ty) {
+        let kind = match classify(tcx, func.ty(mir, tcx)) {
             Call::Direct => continue,
             Call::Unread => {
                 complete = false;
@@ -116,7 +107,7 @@ fn add_instance<'tcx>(
             .inlined_instance(&mir.source_scopes)
             .map(|inlined| inlined.def_id())
             .filter(|&def| body::inside(st, tcx, def))
-            .unwrap_or_else(|| instance.def_id());
+            .unwrap_or(body_def);
         let source = module_of(tcx, origin);
         let module = st.names.def(tcx, source);
         let owner_file = match origin.as_local() {

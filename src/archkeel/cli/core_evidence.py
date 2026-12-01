@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import Self
 
-from .core_json import CoreError, as_count, as_object, as_text, as_texts
+from .core_json import CoreError, as_count, as_object, as_text
 
 
 @dataclass(frozen=True, slots=True)
@@ -113,13 +113,12 @@ class Window:
     line: int | None
     approval: WindowDecision | None = None
     read_path: str | None = None
-    no_effect: Mapping[str, str] | None = None
     diagnosis: str | None = None
 
     @property
     def is_open(self) -> bool:
         """True if the window still needs a proof or approval."""
-        return self.approval is None and self.no_effect is None
+        return self.approval is None
 
     def at(self, locations: Mapping[str, Location]) -> str | None:
         """Read the observed site, with the direct file first when present."""
@@ -151,17 +150,12 @@ def read_windows(
     for rule, rows in findings.items():
         if rule not in allow_open or (not allow_open[rule] and any(row.is_open for row in rows)):
             raise CoreError(f"the core frame has inconsistent windows for {rule}")
-    for_review = {
-        rule: tuple(window for window in rows if window.no_effect is None)
-        for rule, rows in findings.items()
-    }
-    return findings, for_review
+    return findings, findings
 
 
 def _window(value: object) -> Window:
     row = as_object(value, "window")
     site = as_object(row["pattern_site"], "pattern_site") if "pattern_site" in row else None
-    no_effect = row.get("no_effect")
     diagnosis = row.get("diagnosis")
     return Window(
         as_text(row["id"], "window.id"),
@@ -172,7 +166,6 @@ def _window(value: object) -> Window:
         None if row["line"] is None else as_count(row["line"], "window.line"),
         WindowDecision.read(row.get("approval")),
         None if site is None else as_text(site["path"], "pattern_site.path"),
-        None if no_effect is None else as_texts(no_effect, "window.no_effect"),
         None if diagnosis is None else as_text(diagnosis, "window.diagnosis"),
     )
 

@@ -181,6 +181,7 @@ pub fn virtual_call(value: &dyn Work) -> u32 { value.run() }
 pub fn fn_call(value: &dyn Fn() -> u32) -> u32 { value() }
 pub fn generic_call<F: Fn() -> u32>(value: F) -> u32 { value() }
 pub fn direct() -> u32 { generic_call(|| 5) }
+pub fn never_used<T>(value: &dyn Work, _t: T) -> u32 { value.run() }
 pub fn show(x: u32) -> String { format!("{x} {:?}", "a") }
 """
 
@@ -256,7 +257,9 @@ def test_indirect_calls_use_the_caller_and_span_and_require_exact_approval(
     assert len({tuple(row["site"][field] for field in span) for row in pointers}) == 1
     assert len({row["anchor"] for row in pointers}) == 2
     virtual = [row for row in windows if row["kinds"] == ["virtual"]]
-    assert len(virtual) == 3, windows
+    assert len(virtual) == 4, windows
+    # An uninstantiated generic function still holds its dyn call.
+    assert sum(row["site"]["line"] == 12 for row in virtual) == 1, windows
     [child] = [row for row in virtual if row["site"]["caller"].endswith("::other")]
     assert child["site"]["owner_file"] == "crates/app/src/other.rs"
     assert child["module"].endswith(".other")
