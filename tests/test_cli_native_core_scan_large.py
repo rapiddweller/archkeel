@@ -178,6 +178,11 @@ def assert_unguarded_frame(built: Path, core: Path, frame: dict) -> None:
         "A plain import makes the dependency explicit."
     )
     assert frame.pop("windows") == {"WINDOWS-ACCEPTED": []}
+    assert frame.pop("window_inventory") == {"WINDOWS-ACCEPTED": {"complete": True, "count": 0}}
+    receipts = frame.pop("scope_holds")
+    assert set(receipts) == {"WINDOWS-ACCEPTED"}
+    receipt = receipts["WINDOWS-ACCEPTED"]
+    assert receipt["complete"] is True and receipt["count"] == len(receipt["holds"])
     assert frame == plain
 
 
@@ -219,6 +224,18 @@ def unguarded_frame(built: Path, core: Path, frame: dict) -> dict:
     assert row["reason"] == hygiene and plain["gaps"] == []
     # AD-484: the part `explain` names the same cause once more, without a gap.
     assert plain["explain"]["holds"]["rules"].pop("hygiene:request")["kind"] == "other"
+    assert plain["explain"].pop("audit") == {
+        "pages": [
+            [
+                {
+                    "rule": "hygiene:request",
+                    "blocker": hygiene,
+                    "first_action": "Resolve the named blocker and run the scan again.",
+                }
+            ]
+        ],
+        "total": 1,
+    }
     assert plain.pop("status") != "PASS"
     return plain
 
