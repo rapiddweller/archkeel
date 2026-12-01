@@ -5,6 +5,8 @@
 //! `parse_contract`: the checks run in the order of the Python parser, so that the first error
 //! has the same kind in both parsers.
 
+use std::collections::BTreeMap;
+
 use crate::budgets::check_interface_budgets;
 use crate::component::parse_component;
 use crate::declarations::{
@@ -20,12 +22,29 @@ use crate::read::{fields, given, nonempty, present, repeats};
 use crate::rule::{head_of, Rule};
 use crate::rules::{check_boundary_features, check_rule_features, parse_rule, rule_kind};
 use crate::version::{version_of, ContractVersion};
+use crate::window_patterns::PatternScope;
 
 /// Parse contract bytes. The bytes are the whole file; this crate reads no file. A contract whose
 /// components mount inside contracts comes back as `ParsedContract::NeedsTree`: it is complete
 /// only after the tree assembly of the inside contracts has checked the mounted contracts.
 pub fn parse(bytes: &[u8]) -> Result<ParsedContract, ParseError> {
     parse_file(bytes).map(classify)
+}
+
+/// Project the approved preload inputs of a root contract for the collection host.
+pub fn approved_node_launch(bytes: &[u8]) -> Option<BTreeMap<String, String>> {
+    let contract = parse_file(bytes).ok()?;
+    contract
+        .declarations()
+        .as_ref()?
+        .window_patterns()
+        .iter()
+        .find_map(|pattern| match &pattern.scope {
+            PatternScope::NodeLaunch { node_launch } => {
+                pattern.is_approved().then(|| node_launch.inputs.clone())
+            }
+            PatternScope::Bound { .. } => None,
+        })
 }
 
 /// Parse the bytes of one contract file, without its inside tree. The digest of the contract is

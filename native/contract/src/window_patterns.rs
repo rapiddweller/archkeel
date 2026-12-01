@@ -100,22 +100,6 @@ pub fn inputs_match(
         .all(|(path, hash)| observed.get(path).and_then(Option::as_ref) == Some(hash))
 }
 
-/// Project the approved preload inputs of a root contract for the collection host.
-pub fn approved_node_launch(bytes: &[u8]) -> Option<BTreeMap<String, String>> {
-    let contract = crate::contract::parse_file(bytes).ok()?;
-    contract
-        .declarations()
-        .as_ref()?
-        .window_patterns()
-        .iter()
-        .find_map(|pattern| match &pattern.scope {
-            PatternScope::NodeLaunch { node_launch } => {
-                pattern.is_approved().then(|| node_launch.inputs.clone())
-            }
-            PatternScope::Bound { .. } => None,
-        })
-}
-
 /// The exact content anchors and current witness of one member.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]

@@ -307,7 +307,7 @@ fn the_streamed_reply_and_the_lists_run_one_producer() {
     let mut streamed = Vec::new();
     crate::collect::reply(&request, provenance(), Version::V9, &mut streamed).unwrap();
     let listed = collect(&request, provenance());
-    let typed = crate::typed_reply(&request, provenance(), Version::V9).unwrap();
+    let typed = crate::typed_reply(&request, provenance(), Version::V9, None).unwrap();
     assert_eq!(streamed[0], 0x78);
     assert_eq!(listed.sections.len(), 7);
     assert_eq!(listed.sections, typed.facts.sections);
