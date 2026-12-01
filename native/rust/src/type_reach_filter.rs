@@ -4,7 +4,7 @@
 
 //! The filter of a scan over the type reach (AD-1047).
 
-// Consumer: the trait-impl, destructor and receiver gaps of `impl_flow` (AD-1047).
+// Consumer: `Builder::compiler_edges` of `declared.rs` (AD-1047).
 
 use crate::type_reach_facts::{Facts, Names, Operand, SelectedFacts};
 use crate::type_reach_fold::Reach;
