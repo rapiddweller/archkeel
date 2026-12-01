@@ -6,6 +6,7 @@
 import json
 import os
 import subprocess
+import sys
 import tomllib
 from pathlib import Path
 
@@ -32,7 +33,7 @@ mod client {
 """
 
 
-def test_variant_and_lexical_macro_bindings(tmp_path: Path, release_core: Path) -> None:
+def _receipt(tmp_path: Path, release_core: Path, text: str, proc_macro: str | None = None):
     root = tmp_path.resolve()
     cache = root / "cache"
     channel = tomllib.loads(DRIVER_TOOLCHAIN.read_text())["toolchain"]["channel"]
@@ -52,13 +53,40 @@ def test_variant_and_lexical_macro_bindings(tmp_path: Path, release_core: Path) 
         ).strip()
     )
     source = root / "lib.rs"
-    source.write_text(SOURCE)
+    source.write_text(text)
     facts, registry = root / "facts", root / "registry"
     facts.mkdir()
     registry.mkdir()
     members = root / "members.tsv"
     members.write_text(f"{root.as_posix()}\t{source.as_posix()}\tother\n")
     lib = rustc.parent.parent / "lib"
+    extra = []
+    if proc_macro is not None:
+        macro = root / "macro.rs"
+        macro.write_text(proc_macro)
+        suffix = (
+            ".dll" if sys.platform == "win32" else ".dylib" if sys.platform == "darwin" else ".so"
+        )
+        library = root / f"libproc_hidden{suffix}"
+        built_macro = subprocess.run(
+            [
+                rustc,
+                "--edition",
+                "2021",
+                "--crate-name",
+                "proc_hidden",
+                "--crate-type",
+                "proc-macro",
+                macro,
+                "-o",
+                library,
+            ],
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        assert built_macro.returncode == 0, built_macro.stderr
+        extra = ["--extern", f"proc_hidden={library}"]
     compiled = subprocess.run(
         [
             driver,
@@ -70,6 +98,7 @@ def test_variant_and_lexical_macro_bindings(tmp_path: Path, release_core: Path) 
             "--crate-type",
             "lib",
             "--emit=metadata",
+            *extra,
             source,
         ],
         cwd=root,
@@ -95,6 +124,11 @@ def test_variant_and_lexical_macro_bindings(tmp_path: Path, release_core: Path) 
     [receipt] = facts.glob("*.jsonl")
     rows = [json.loads(line) for line in receipt.read_text().splitlines()]
     names = next(row["v"] for row in rows if row["k"] == "str")
+    return rows, names
+
+
+def test_variant_and_lexical_macro_bindings(tmp_path: Path, release_core: Path) -> None:
+    rows, names = _receipt(tmp_path, release_core, SOURCE)
     bindings = {
         (names[row["key"]], names[name], names[identity])
         for row in rows
@@ -134,3 +168,32 @@ def test_variant_and_lexical_macro_bindings(tmp_path: Path, release_core: Path) 
         for site in macros
     )
     assert all(name != "block" for _, name, _ in bindings)
+
+
+def test_generated_enum_import_does_not_create_an_authored_route(
+    tmp_path: Path, release_core: Path
+) -> None:
+    macro = """
+extern crate proc_macro;
+use proc_macro::{Delimiter, Group, TokenStream, TokenTree};
+#[proc_macro]
+pub fn generate(input: TokenStream) -> TokenStream {
+    let mut body: TokenStream = "use crate::facade::Choice; pub fn run()".parse().unwrap();
+    body.extend([TokenTree::Group(Group::new(Delimiter::Brace, input))]);
+    let mut outer: TokenStream = "mod generated".parse().unwrap();
+    outer.extend([TokenTree::Group(Group::new(Delimiter::Brace, body))]);
+    outer
+}
+"""
+    source = """
+mod provider { pub enum Choice { First } }
+mod facade { pub(crate) use crate::provider::Choice; }
+proc_hidden::generate!(use Choice::First; let _ = First;);
+"""
+    rows, _ = _receipt(tmp_path, release_core, source, macro)
+    line = (
+        source.splitlines().index("proc_hidden::generate!(use Choice::First; let _ = First;);") + 1
+    )
+    sites = [row for row in rows if row["k"] == "door_site" and row["line"] == line]
+    assert sites
+    assert all(row["site"] is None and row["cause"] == "unresolved_binding" for row in sites)
