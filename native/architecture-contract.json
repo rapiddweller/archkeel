@@ -522,12 +522,7 @@
         },
         {
           "component": "model-terms",
-          "rationale": "Name an id, a section, a coverage fact or the reason that a part has no result."
-        },
-        {
-          "component": "model-terms",
-          "rationale": "Publish Scoped directly from its defining module at the model root (AD-2140).",
-          "decided_by": "agent"
+          "rationale": "Name an id, a section, a coverage fact or the reason that a part has no result. Publish Scoped directly from its defining module at the model root (AD-2140)."
         },
         {
           "component": "model-graph",
@@ -897,11 +892,6 @@
       ],
       "requires": [
         {
-          "component": "model-graph",
-          "rationale": "Read the recorded module names to bind the ends of held pairs.",
-          "decided_by": "agent"
-        },
-        {
           "component": "contract",
           "rationale": "Read the typed components and rules of the parsed contract (AD-359)."
         },
@@ -916,7 +906,7 @@
         },
         {
           "component": "model-graph",
-          "rationale": "Read the modules, owners, imports, edges and symbols of the reply."
+          "rationale": "Read the recorded module names to bind the ends of held pairs. Read the modules, owners, imports, edges and symbols of the reply."
         }
       ],
       "public": [
@@ -978,18 +968,8 @@
       ],
       "requires": [
         {
-          "component": "model-graph",
-          "rationale": "Read module names and the blank-file flag for subject checks, unassigned modules and inside mounts.",
-          "decided_by": "agent"
-        },
-        {
           "component": "contract",
-          "rationale": "Read pattern IDs for the declared window inventory.",
-          "decided_by": "agent"
-        },
-        {
-          "component": "contract",
-          "rationale": "Read the typed components and rules of the parsed contract (AD-359).",
+          "rationale": "Read pattern IDs for the declared window inventory. Read the typed components and rules of the parsed contract (AD-359).",
           "decided_by": "agent"
         },
         {
@@ -1002,7 +982,7 @@
         },
         {
           "component": "model-graph",
-          "rationale": "Read the modules, owners, imports, edges, settings and construct symbols of the reply."
+          "rationale": "Read module names and the blank-file flag for subject checks, unassigned modules and inside mounts. Read the modules, owners, imports, edges, settings and construct symbols of the reply."
         },
         {
           "component": "model-selection",
@@ -1155,7 +1135,7 @@
         "native.archkeel_model.window_effects"
       ],
       "responsibilities": [
-        "Prove that a rule and a run saw their whole scope, and make the only PASS: the scope, the receipts, the verdict and the run proof (AD-363, AD-378, AD-384)."
+        "Assess the scope and receipts of a rule and a run; eval decides each verdict (AD-2260)."
       ],
       "forbidden_responsibilities": [
         "Writing a violation and reading a record of the reply that the model did not derive.",
@@ -1169,7 +1149,7 @@
       "requires": [
         {
           "component": "model-graph",
-          "rationale": "Distinguish type-only dynamic imports when proving scope.",
+          "rationale": "Distinguish type-only dynamic imports when proving scope. Read the reply model and settings for the scope proof. Read the window finding to record its no-effect proof (AD-1860).",
           "decided_by": "agent"
         },
         {
@@ -1185,11 +1165,6 @@
         {
           "component": "model-terms",
           "rationale": "Name an id, a section, a coverage fact or the reason that a part has no result."
-        },
-        {
-          "component": "model-graph",
-          "rationale": "Read the reply model and settings for the scope proof. Read the window finding to record its no-effect proof (AD-1860).",
-          "decided_by": "agent"
         },
         {
           "component": "model-selection",
@@ -1261,12 +1236,7 @@
       "requires": [
         {
           "component": "contract",
-          "rationale": "Read entity and relationship IDs when matching UML endpoints or naming a mismatch (AD-2200).",
-          "decided_by": "agent"
-        },
-        {
-          "component": "contract",
-          "rationale": "Read the typed components and rules of the parsed contract (AD-359)."
+          "rationale": "Read entity and relationship IDs when matching UML endpoints or naming a mismatch (AD-2200). Read the typed components and rules of the parsed contract (AD-359)."
         },
         {
           "component": "model-terms",
@@ -1464,17 +1434,7 @@
       "requires": [
         {
           "component": "model",
-          "rationale": "Read the members and cited imports of a matched cycle when writing a violation.",
-          "decided_by": "agent"
-        },
-        {
-          "component": "model",
-          "rationale": "Read module names to find the internal roots for the external-scope rule.",
-          "decided_by": "agent"
-        },
-        {
-          "component": "model",
-          "rationale": "Read the modules, packages, owners and the scope proof of the run (AD-363). Read only projected rows for complete_assignment (AD-1890)."
+          "rationale": "Read the members and cited imports of a matched cycle when writing a violation. Read module names to find the internal roots for the external-scope rule. Read the modules, packages, owners and the scope proof of the run (AD-363). Read only projected rows for complete_assignment (AD-1890)."
         },
         {
           "component": "contract",
@@ -1924,27 +1884,7 @@
       "requires": [
         {
           "component": "model",
-          "rationale": "Write the direction word from the rule shape.",
-          "decided_by": "agent"
-        },
-        {
-          "component": "model",
-          "rationale": "Copy gap IDs from the typed scope reason into the audit.",
-          "decided_by": "agent"
-        },
-        {
-          "component": "model",
-          "rationale": "Write the declared UML counts when the comparison did not run.",
-          "decided_by": "agent"
-        },
-        {
-          "component": "model",
-          "rationale": "Read the held pairs and their origins for the rule explanation (AD-2200).",
-          "decided_by": "agent"
-        },
-        {
-          "component": "model",
-          "rationale": "Copy the Decision of each rule and of the run, and name the slice of a table that is not produced (AD-363)."
+          "rationale": "Write the direction word from the rule shape. Copy gap IDs from the typed scope reason into the audit. Write the declared UML counts when the comparison did not run. Read the held pairs and their origins for the rule explanation (AD-2200). Copy the Decision of each rule and of the run, and name the slice of a table that is not produced (AD-363)."
         },
         {
           "component": "eval",
@@ -2161,12 +2101,7 @@
       "requires": [
         {
           "component": "model",
-          "rationale": "Read a module name for the topology ownership projection.",
-          "decided_by": "agent"
-        },
-        {
-          "component": "model",
-          "rationale": "Derive the model of the run and ask it for each section (AD-363)."
+          "rationale": "Read a module name for the topology ownership projection. Derive the model of the run and ask it for each section (AD-363)."
         },
         {
           "component": "eval",
@@ -2261,12 +2196,7 @@
       "requires": [
         {
           "component": "model",
-          "rationale": "Read the graph import symbol when counting private crossings for the baseline.",
-          "decided_by": "agent"
-        },
-        {
-          "component": "model",
-          "rationale": "Derive the model of the run and ask it for each section (AD-363). The baseline reads every cause of a rule from the models of the tree (AD-1330)."
+          "rationale": "Read the graph import symbol when counting private crossings for the baseline. Derive the model of the run and ask it for each section (AD-363). The baseline reads every cause of a rule from the models of the tree (AD-1330)."
         },
         {
           "component": "model-proof",
@@ -2352,12 +2282,7 @@
       "requires": [
         {
           "component": "model",
-          "rationale": "Read the scanned module names when checking declared packages.",
-          "decided_by": "agent"
-        },
-        {
-          "component": "model",
-          "rationale": "Derive the model of the run and ask it for each section (AD-363)."
+          "rationale": "Read the scanned module names when checking declared packages. Derive the model of the run and ask it for each section (AD-363)."
         },
         {
           "component": "contract",
@@ -2427,30 +2352,6 @@
       ],
       "requires": [
         {
-          "component": "report",
-          "rationale": "Take the finished frame bytes for the one write of the core (AD-388).",
-          "through": [
-            "native.archkeel_report:EngineFrame"
-          ],
-          "decided_by": "agent"
-        },
-        {
-          "component": "report",
-          "rationale": "Check if the ruling has unsupported reasons when naming a gap in the frame.",
-          "through": [
-            "native.archkeel_report:RuleReasons"
-          ],
-          "decided_by": "agent"
-        },
-        {
-          "component": "report",
-          "rationale": "Ask the ruling to write the frame without changing its verdict (AD-388).",
-          "through": [
-            "native.archkeel_report:Ruling"
-          ],
-          "decided_by": "agent"
-        },
-        {
           "component": "core-decode",
           "rationale": "Decode the shared request protocol and byte fields."
         },
@@ -2460,8 +2361,11 @@
         },
         {
           "component": "report",
-          "rationale": "Write the status of the run and each rule verdict only through the ruling of the report (AD-388).",
+          "rationale": "Take the finished frame bytes for the one write of the core (AD-388). Check if the ruling has unsupported reasons when naming a gap in the frame. Ask the ruling to write the frame without changing its verdict (AD-388). Write the status of the run and each rule verdict only through the ruling of the report (AD-388).",
           "through": [
+            "native.archkeel_report:EngineFrame",
+            "native.archkeel_report:RuleReasons",
+            "native.archkeel_report:Ruling",
             "native.archkeel_report:Explain",
             "native.archkeel_report:Named",
             "native.archkeel_report:Status",
@@ -2901,7 +2805,7 @@
         "native.archkeel_dart_collector.tree"
       ],
       "responsibilities": [
-        "Parse one Dart source with the vendored grammar into its syntax, as analyzer/dart/parse.py does: the definitions, the directives, the sites with their scopes, the concerns, the first error and the language version (AD-369, AD-376).",
+        "Parse Dart directives, concerns, syntax errors and the language version of each source (AD-454).",
         "Return the observed language form, its location and the limit of the read to the record writer (AD-1720)."
       ],
       "forbidden_responsibilities": [
@@ -3018,7 +2922,7 @@
         "native.archkeel_dart_collector.import_survey.uri"
       ],
       "responsibilities": [
-        "The survey of one Dart package (AD-454, AD-796): resolve each directive URI, find the owner of each part, write the import records with their targets, resolve the names of each library and write its symbol records, name each case that it does not prove as a gap, and assemble the typed reply with the sections imports, unknowns and symbols.",
+        "Resolve Dart directives and part ownership, record imports and gaps, and assemble the import-level reply (AD-2390).",
         "Retain each observed candidate and its source evidence, and report competing candidates, unread inputs and effects with their sites (AD-1720)."
       ],
       "forbidden_responsibilities": [
@@ -3058,10 +2962,6 @@
         {
           "component": "dart-records",
           "rationale": "Write the inputs, the evidence and the gap records as the discovery sections do."
-        },
-        {
-          "component": "pytext",
-          "rationale": "The symbol survey cites the first line of each file as the collection does."
         }
       ],
       "public": [
@@ -3295,7 +3195,7 @@
         "native.archkeel_typescript_collector.import_bindings"
       ],
       "responsibilities": [
-        "Find the declarations of one file: definitions, exports, scopes, import bindings, class members, constructors and the file layout.",
+        "Read import and re-export bindings from TypeScript syntax (AD-2390).",
         "Return the observed language form, its location and the limit of the read to the record writer (AD-1720).",
         "Publish of_export so the parser can read the names in a re-export."
       ],
@@ -3334,7 +3234,7 @@
         "native.archkeel_typescript_collector.scan"
       ],
       "responsibilities": [
-        "The one traversal of a file: visit the nodes, scan the literals and references, and hold the script types of the result."
+        "Walk each TypeScript file once and collect its import references and syntax concerns."
       ],
       "forbidden_responsibilities": [
         "Resolving a path, building facts and reading the snapshot."
@@ -3387,7 +3287,7 @@
         "native.archkeel_typescript_collector.export_names"
       ],
       "responsibilities": [
-        "Parse one file into its syntax facts: join the traversal, the scripts, the concerns and the JSDoc.",
+        "Parse each TypeScript file into import bindings, written exports and syntax concerns (AD-2390).",
         "Publish Syntax so the collection and record writer can read the parsed bindings.",
         "Publish LocalExports so the collection and record writer can read the written export names."
       ],
@@ -3548,7 +3448,7 @@
         "native.archkeel_typescript_collector.records"
       ],
       "responsibilities": [
-        "Build the records of the TypeScript collector: symbols, import and site records, the symbol table and the citations.",
+        "Build TypeScript import records and retain the evidence for each written export (AD-2390).",
         "Retain each observed candidate and its source evidence, and report competing candidates, unread inputs and effects with their sites (AD-1720)."
       ],
       "forbidden_responsibilities": [
@@ -3560,11 +3460,6 @@
         "docs/architecture/decisions/ad-1720-the-self-contract-states-the-evidence-first-target.md"
       ],
       "requires": [
-        {
-          "component": "ts-walk",
-          "rationale": "Read the parser's script mode before writing records.",
-          "decided_by": "agent"
-        },
         {
           "component": "facts",
           "rationale": "Write and read the typed facts that the reply holds (AD-345).",
@@ -3588,7 +3483,7 @@
         },
         {
           "component": "ts-walk",
-          "rationale": "Read the script facts and the form of a reference that the walk holds."
+          "rationale": "Read the form of a reference that the walk holds."
         }
       ],
       "public": [
@@ -3943,11 +3838,6 @@
       ],
       "requires": [
         {
-          "component": "rs-workspace",
-          "rationale": "Apply the crate's edition rules when deriving module identities and following paths.",
-          "decided_by": "agent"
-        },
-        {
           "component": "snapshot",
           "rationale": "Read the snapshot through the one owner of paths, symlink rules and limits."
         },
@@ -3957,7 +3847,7 @@
         },
         {
           "component": "rs-workspace",
-          "rationale": "Read the crates and the manifests of the workspace."
+          "rationale": "Apply the crate's edition rules when deriving module identities and following paths. Read the crates and the manifests of the workspace."
         }
       ],
       "public": [
@@ -4026,7 +3916,7 @@
         },
         {
           "component": "rs-type-reach",
-          "rationale": "Hold the facts of each configuration until the value flow settles (AD-1047)."
+          "rationale": "Hold the verified compiler facts of each configuration (AD-1047)."
         }
       ],
       "public": [
@@ -4068,16 +3958,6 @@
       ],
       "requires": [
         {
-          "component": "rs-workspace",
-          "rationale": "Cite the manifest line for a declared dependency.",
-          "decided_by": "agent"
-        },
-        {
-          "component": "rs-text",
-          "rationale": "Check whether a macro item can add an impl in another module.",
-          "decided_by": "agent"
-        },
-        {
           "component": "facts",
           "rationale": "Write and read the typed facts that the reply holds (AD-345).",
           "decided_by": "architect"
@@ -4088,11 +3968,11 @@
         },
         {
           "component": "rs-text",
-          "rationale": "Read the lexical shape of a source file."
+          "rationale": "Check whether a macro item can add an impl in another module. Read the lexical shape of a source file."
         },
         {
           "component": "rs-workspace",
-          "rationale": "Read the crates and the manifests of the workspace."
+          "rationale": "Cite the manifest line for a declared dependency. Read the crates and the manifests of the workspace."
         },
         {
           "component": "rs-modules",
@@ -4104,7 +3984,7 @@
         },
         {
           "component": "rs-type-reach",
-          "rationale": "Drop a pair gap that the compiler type-reach facts exclude (AD-1047)."
+          "rationale": "Read the compiler fact filter for declared imports and impl globs (AD-1047)."
         }
       ],
       "public": [
@@ -5086,13 +4966,8 @@
         "native.archkeel_python_collector.survey.declared.reader",
         "native.archkeel_python_collector.survey.uses",
         "native.archkeel_python_collector.survey.uses_scan",
-        "native.archkeel_python_collector.survey.lazy",
-        "native.archkeel_python_collector.survey.lazy_binds",
-        "native.archkeel_python_collector.survey.lazy_flow",
-        "native.archkeel_python_collector.survey.lazy_table",
         "native.archkeel_python_collector.survey.globals_locals",
         "native.archkeel_python_collector.survey.value",
-        "native.archkeel_python_collector.survey.uses_typing_guard",
         "native.archkeel_python_collector.survey.module_uses",
         "native.archkeel_python_collector.survey.module_scopes",
         "native.archkeel_python_collector.survey.external_loader",
@@ -5166,9 +5041,6 @@
         "native.archkeel_python_collector.survey.constructs",
         "native.archkeel_python_collector.survey.imports",
         "native.archkeel_python_collector.survey.bound",
-        "native.archkeel_python_collector.survey.lazy_binds",
-        "native.archkeel_python_collector.survey.lazy_flow",
-        "native.archkeel_python_collector.survey.lazy_table",
         "native.archkeel_python_collector.survey.declared",
         "native.archkeel_python_collector.survey.declared.kind",
         "native.archkeel_python_collector.survey.declared.members",
@@ -5453,7 +5325,7 @@
       {
         "id": "PREMISE-RUST-TYPE-REACH",
         "name": "rust_type_reach",
-        "rationale": "The self-check reads the Rust of native/ with compiler facts. The facts come from the rustc of native/rust-toolchain.toml, over the files with the hashes that the check compares, under the three cfg sets of the matrix (default, no default features, all features), the Cargo.lock of native/ and the host target. The type-reach rule holds for exactly these facts: a gap is dropped only when no body of the module can hold a value of the self type of any impl of the target. native/ is the whole program of its binaries and has no downstream crate. The repository is trusted: cargo check runs its build scripts and proc macros, and --offline does not stop their network access.",
+        "rationale": "The self-check reads the Rust of native/ with compiler facts. The facts come from the rustc of native/rust-toolchain.toml, over the files with the hashes that the check compares, under the three cfg sets of the matrix (default, no default features, all features), the Cargo.lock of native/ and the host target. native/ is the whole program of its binaries and has no downstream crate. The repository is trusted: cargo check runs its build scripts and proc macros, and --offline does not stop their network access.",
         "provenance": [
           "docs/architecture/decisions/ad-1047-rust-dispatch-gaps-use-compiler-type-reach.md"
         ]
