@@ -83,6 +83,10 @@ enum Context {
     Bracket(usize),
 }
 
+#[cfg(feature = "dump")]
+pub(crate) fn stack_bound(text: &str, lines: &Lines, minor: PyMinor) -> usize {
+    scan(text, lines, minor).stack
+}
 /// Scan `text` for the minor version `minor` of Python 3.
 pub(crate) fn scan(text: &str, lines: &Lines, minor: PyMinor) -> Scan {
     let mut work = super::work::Work::new();
@@ -487,14 +491,9 @@ impl State<'_> {
 }
 
 const TAB_MESSAGE: &str = "inconsistent use of tabs and spaces in indentation";
-
 fn modern(minor: PyMinor) -> bool {
-    match minor {
-        PyMinor::Py311 => false,
-        PyMinor::Py312 | PyMinor::Py313 | PyMinor::Py314 => true,
-    }
+    !matches!(minor, PyMinor::Py311)
 }
-
 #[cfg(test)]
 #[path = "limits_tests.rs"]
 mod tests;

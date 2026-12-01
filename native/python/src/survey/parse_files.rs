@@ -116,15 +116,16 @@ fn parsed_module(
     Ok(Module::new(rel.to_owned(), name, text.into_owned(), tree))
 }
 
-/// The parsed modules of a request and their binders, as the survey reads them (the dump of
-/// the definition table, AD-377).
+/// The parsed modules and their exported names, in survey order.
 #[cfg(feature = "dump")]
 pub(crate) struct Modules {
     pub minor: PyMinor,
     pub modules: Vec<Module>,
-    pub binders: Vec<super::binders::Binders>,
+    pub exports: Vec<std::collections::HashSet<String>>,
     pub gaps: Vec<Record<GapFact>>,
 }
+
+/// The parsed modules, their exported names and their gaps, in survey order.
 #[cfg(feature = "dump")]
 pub(crate) fn modules(prepared: &crate::requirement::Prepared) -> Result<Modules, String> {
     let request: &archkeel_facts::request::PythonRequest = &prepared.request;
@@ -140,15 +141,15 @@ pub(crate) fn modules(prepared: &crate::requirement::Prepared) -> Result<Modules
         Vec::as_slice(&request.scope.roots),
     );
     let parsed = parse_unshadowed(&mut snapshot, &scope, naming, minor);
-    let binders = parsed
+    let exports = parsed
         .modules
         .iter()
-        .map(|module| super::binders::Binders::of(&module.tree))
+        .map(|module| super::binders::Binders::of(&module.tree).all_exports)
         .collect();
     Ok(Modules {
         minor,
         modules: parsed.modules,
-        binders,
+        exports,
         gaps: parsed.gaps,
     })
 }

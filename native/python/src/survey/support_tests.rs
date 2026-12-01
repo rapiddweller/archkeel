@@ -275,8 +275,12 @@ fn each_form_that_can_hide_a_construct_is_a_record_of_its_module() {
     }
     let compare = survey("value = item in ('ready', 'done')\n");
     assert_eq!(
-        compare.support.of(Construct::StringLiteralCompare),
-        Seen::Partial
+        compare
+            .construct_capabilities
+            .iter()
+            .find(|(name, _)| *name == Construct::StringLiteralCompare.word())
+            .map(|(_, status)| *status),
+        Some(Seen::Partial.word())
     );
 }
 

@@ -339,13 +339,13 @@ pub fn publishes(
 /// The hops of the route that the collector could not prove (#2203), through each re-export under
 /// its public name: the held route may reach each of them.
 pub fn withheld_hops(import: &Import) -> &[String] {
-    &import.published.hops
+    import.route_withheld().1
 }
 
 /// The word of the cause that the collector states for the withheld route of an import
 /// (AD-1210), and the module or hop that it names, when it names one (#2089).
 pub fn withheld_cause(import: &Import) -> Option<(&'static str, Option<&str>)> {
-    let (cause, at) = import.route_withheld()?;
+    let (cause, at) = import.route_withheld().0?;
     Some((cause.as_str(), at.as_deref()))
 }
 
@@ -357,7 +357,7 @@ pub(crate) fn opaque_surface(import: &Import) -> Option<&(RouteWithheld, Option<
     use archkeel_facts::vocab::RouteWithheld::{
         AmbiguousReexport, TypeCheckingReexport, UncertainHop,
     };
-    let withheld = import.route_withheld()?;
+    let withheld = import.route_withheld().0?;
     match withheld.0 {
         AmbiguousReexport | UncertainHop | TypeCheckingReexport => None,
         _ => Some(withheld),

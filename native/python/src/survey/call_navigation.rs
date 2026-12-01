@@ -298,7 +298,7 @@ mod tests {
         let plain = survey_of(&tree, &["src"], "pkg", false);
         let detailed = survey_of(&tree, &["src"], "pkg", true);
         assert_eq!(plain.coverage, detailed.coverage);
-        assert_eq!(plain.sites.calls, detailed.sites.calls);
+        assert_eq!(plain.calls, detailed.calls);
         assert!(plain.source_call_candidates.is_empty());
         let rows = &detailed.source_call_candidates;
         let names: Vec<_> = rows
