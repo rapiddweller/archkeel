@@ -101,8 +101,8 @@ def _bytes(value: object) -> str:
 
 def test_verdict_has_status_exit_code_and_counts_in_equal_bytes(broken: Scan) -> None:  # item 1
     first = broken.ask("verdict")
-    assert (first["status"], first["exit_code"], first["violations"]) == ("FAIL", 1, 3)
-    assert first["rules_violated"] == 3
+    assert (first["status"], first["exit_code"], first["violations"]) == ("FAIL", 1, 5)
+    assert first["rules_violated"] == 4
     assert first["freshness"] == "fresh"
     assert _bytes(broken.ask("verdict")) == _bytes(first)
 
@@ -115,6 +115,8 @@ def test_findings_list_each_violation_as_proven_in_rule_order(broken: Scan) -> N
         "CALL-DESCRIBE-NO-MAINTENANCE",
         "COMPONENT-NO-CYCLES",
         "DEP-MODEL-NO-STORE",
+        "INTERFACE-BOUNDARY",
+        "INTERFACE-BOUNDARY",
     ]
     assert {item["basis"] for item in items} == {"proven"}
     by_rule = {item["rule"]: item for item in items}
@@ -124,7 +126,13 @@ def test_findings_list_each_violation_as_proven_in_rule_order(broken: Scan) -> N
     )
     assert str(by_rule["DEP-MODEL-NO-STORE"]["at"]).startswith(f"{ENTITIES}:")
     assert str(by_rule["CALL-DESCRIBE-NO-MAINTENANCE"]["at"]).startswith(f"{ORDERS}:")
-    assert (answer["total"], answer["truncated"]) == (3, False)
+    assert [
+        (item["subject"], item["at"]) for item in items if item["rule"] == "INTERFACE-BOUNDARY"
+    ] == [
+        ("shop.app.orders -> shop.store:OrderRepository", f"{ORDERS}:14"),
+        ("shop.cli.main -> shop.render.text:render_order", "shop/cli/main.py:11"),
+    ]
+    assert (answer["total"], answer["truncated"]) == (5, False)
     only = broken.ask("findings", rule="DEP-MODEL-NO-STORE", component="COMP-MODEL")
     assert [item["rule"] for item in only["items"]] == ["DEP-MODEL-NO-STORE"]
     in_store = broken.ask("findings", component="COMP-STORE")
@@ -149,7 +157,7 @@ def test_unknowns_name_the_dynamic_import_with_its_place(dynamic: Scan) -> None:
 def test_rules_and_windows_use_the_core_frame(dynamic: Scan) -> None:
     rows = {row["rule"]: row for row in dynamic.ask("rules", limit=100)["items"]}
     acceptance = rows["WINDOWS-ACCEPTED"]
-    assert acceptance["status"] == "UNKNOWN"
+    assert acceptance["status"] == "FAIL"
     assert rows["DEP-MODEL-NO-STORE"]["status"] == "PASS"
     assert rows["DEP-MODEL-NO-STORE"]["windows"] == acceptance["windows"] == 1
     [window] = dynamic.ask("unknowns", kind="window")["items"]

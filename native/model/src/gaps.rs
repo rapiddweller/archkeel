@@ -160,8 +160,8 @@ pub(crate) fn windows(
                 window.diagnosis = None;
                 "Accepted under a contract decision."
             }
-            Decision::Stale => "Entry stale: review the current site and entry content.",
-            Decision::Open => "Entry not approved: review the contract decision.",
+            Decision::Stale => "Entry stale: review the current site and entry content. Make it a door: replace the runtime effect with written structure. Or approve it in the contract with a reason.",
+            Decision::Open => "Entry not approved: review the contract decision. Make it a door: replace the runtime effect with written structure. Or approve it in the contract with a reason.",
         };
     }
     windows
@@ -173,7 +173,7 @@ fn window(gap: &Record<GapFact>) -> (String, Window) {
     let found = Window {
         id: id.clone(),
         cause: gap.title.clone(),
-        action: "Make it a door: replace the runtime effect with written structure.",
+        action: "Make it a door: replace the runtime effect with written structure. Or approve it in the contract with a reason.",
         evidence: gap
             .evidence_ids
             .iter()
