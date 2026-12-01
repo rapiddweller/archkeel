@@ -1,6 +1,7 @@
 name: Shared area checks
 
 on:
+  workflow_dispatch:
   workflow_call:
     inputs:
       base:
@@ -35,7 +36,7 @@ jobs:
       - name: Check out source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # AD-1222: a PR reads the merge base and `origin/main` only. A push to main keeps all branches.
+          # AD-1222: an area run with a base reads its merge base and `origin/main` only.
           fetch-depth: ${{ inputs.base != '' && 1 || 0 }}
           persist-credentials: false
 
@@ -130,7 +131,7 @@ jobs:
 
       # AD-1062: the fixture matrix pins the result of two real projects (FastAPI, bazel_worker).
       # A PR that can change such a result fetches their pinned sources, so no PASS to UNKNOWN
-      # change reaches the nightly run unseen. Other PRs and each push to main stay offline.
+      # change reaches the nightly run unseen. Runs without a selected base stay offline.
       - name: Decide whether to fetch the pinned sources of the real projects
         id: fetch
         if: steps.select.outputs.selected == 'run' && matrix.area == 'CLI and core' && inputs.base != ''

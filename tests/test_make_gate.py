@@ -25,6 +25,30 @@ def _jobs(workflow: str) -> dict[str, str]:
     return dict(zip(parts[1::2], parts[2::2], strict=True))
 
 
+def test_workflow_inventory_has_only_the_reviewed_triggers() -> None:
+    expected = {
+        "area-checks.yml": {"workflow_call", "workflow_dispatch"},
+        "ci.yml": {"schedule", "workflow_dispatch"},
+        "full-verification.yml": {"schedule", "workflow_call", "workflow_dispatch"},
+        "main-build.yml": {"workflow_dispatch"},
+        "native-wheels.yml": {"workflow_call"},
+        "pages.yml": {"schedule", "workflow_dispatch"},
+        "pr-gate.yml": {"workflow_dispatch"},
+        "release.yml": {"push"},
+        "windows-cache.yml": {"schedule", "workflow_dispatch"},
+    }
+    found = {}
+    for path in (ROOT / ".github/workflows").iterdir():
+        if path.suffix not in {".yml", ".yaml"}:
+            continue
+        on = re.search(r"^on:\n((?: +[^\n]+\n)+)", path.read_text(), re.MULTILINE)
+        assert on is not None, path.name
+        found[path.name] = set(re.findall(r"^  (\w+):", on[1], re.MULTILINE))
+        if path.name == "release.yml":
+            assert "    tags:\n" in on[1] and "    branches:" not in on[1]
+    assert found == expected
+
+
 @pytest.mark.parametrize(
     ("workflow", "aggregate"),
     [("ci.yml", "check"), ("full-verification.yml", "verified")],

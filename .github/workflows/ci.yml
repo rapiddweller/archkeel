@@ -1,8 +1,8 @@
 name: CI
 
 on:
-  push:
-    branches: [main]
+  schedule:
+    - cron: "0 2 * * *"
   workflow_dispatch:
 
 permissions:
@@ -12,8 +12,7 @@ permissions:
 env:
   ARCHKEEL_CORE_PROFILE: gate
 
-# AD-674: a run on main finishes. The running run is not cancelled; GitHub keeps only the newest waiting
-# run behind it and drops older waiting ones. Pull requests are cancelled by `pr-gate.yml`.
+# AD-674: a running job on main finishes. GitHub keeps only the newest waiting run.
 concurrency:
   group: ci-main
   cancel-in-progress: false
@@ -89,10 +88,7 @@ jobs:
         run: make core
 
       - name: Check architecture, format, lint and Python types
-        env:
-          # A dispatch has no previous push; one squash merge is one commit on main.
-          BASE: ${{ github.event_name == 'push' && github.event.before || 'HEAD~1' }}
-        run: make ci-pr-static BASE="$BASE"
+        run: make ci-pr-static
 
       - name: Build the compiler facts driver
         run: make rustc-facts-driver
@@ -206,7 +202,7 @@ jobs:
           for result in $RESULTS; do
             case "$result" in
               success) ;;
-              cancelled) echo "A check job was cancelled (a newer push or a person cancelled the run): run it again; this is not a failure of the code" >&2; exit 1 ;;
+              cancelled) echo "A check job was cancelled: run it again; this is not a failure of the code" >&2; exit 1 ;;
               skipped) echo "A check job was skipped: GitHub counts a skipped required job as passed, so this gate refuses it" >&2; exit 1 ;;
               *) echo "A check job failed: $result" >&2; exit 1 ;;
             esac
