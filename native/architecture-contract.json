@@ -1285,7 +1285,8 @@
         "native.archkeel_eval.cargo_toml"
       ],
       "responsibilities": [
-        "Publish the evaluator to the report and the core through one root: one outcome for each rule of the contract, and the manifest of the crate (AD-363, AD-370)."
+        "Publish the evaluator to the report and the core through one root: one outcome for each rule of the contract, and the manifest of the crate (AD-363, AD-370).",
+        "Fold a decision and its approved windows into one of the four results, and fold results in the fixed order FAIL, UNKNOWN, CONDITIONAL PASS, PASS (AD-2260 rule 9)."
       ],
       "forbidden_responsibilities": [
         "Holding the violations of a rule kind.",
@@ -1501,7 +1502,6 @@
       ],
       "responsibilities": [
         "Fold the violations and the scope proof of one rule into its decision (AD-363).",
-        "Fold a decision and its premises into one of the four results, and fold the results of rules, parts and systems in the fixed order FAIL, UNKNOWN, CONDITIONAL PASS, PASS (AD-2260 rule 9).",
         "Decide the built-in rows: the fixed runtime load rule and the window inventory (AD-2260, rule 13)."
       ],
       "forbidden_responsibilities": [

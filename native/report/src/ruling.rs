@@ -24,8 +24,11 @@ use serde::Serialize;
 
 #[path = "ruling_rows.rs"]
 mod rows;
+#[path = "ruling_status.rs"]
+mod status;
 pub use explain::Explain;
 use rows::{explain, InventoryCoverage, PatternCoverage, Rows, RuleWindows};
+use status::run_status;
 
 use crate::{
     build_error::BuildError,
@@ -33,7 +36,6 @@ use crate::{
     head::{RuleVerdict, Status},
     report::{Decided, RunStatus},
     run_scope::{link_door, RunScope, ScopeHolds},
-    status::run_status,
     violation_detail::ViolationDetail,
     why::WhyUnknown,
 };

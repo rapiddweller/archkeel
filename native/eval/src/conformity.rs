@@ -9,54 +9,12 @@
 //! The order, from the strongest to the weakest claim, is PASS, CONDITIONAL PASS, UNKNOWN, FAIL.
 //! One FAIL makes the scope FAIL, and any UNKNOWN forbids an unconditional PASS.
 
-use archkeel_model::Verdict;
-
-/// The result of a rule, a part or a system. The order of the variants is the order of the
-/// aggregation: the greater result wins.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub enum Conformity {
-    /// Conformity is proven in the checked scope, with no premise.
-    Pass,
-    /// Conformity holds under named premises or approved windows.
-    ConditionalPass,
-    /// The evidence is not enough for a verdict.
-    Unknown,
-    /// A violation is proven.
-    Fail,
-}
-
-impl Conformity {
-    /// The result of a rule with this verdict that rests on `premises` premises. A violation or a
-    /// missing measurement is never softened by a premise.
-    pub fn of(verdict: &Verdict, premises: usize) -> Self {
-        match verdict {
-            Verdict::Fail => Self::Fail,
-            Verdict::Unknown => Self::Unknown,
-            Verdict::Pass(_) => Self::passing(premises),
-        }
-    }
-
-    /// The result of a rule that the model decided PASS and that rests on `premises` premises.
-    pub fn passing(premises: usize) -> Self {
-        if premises == 0 {
-            Self::Pass
-        } else {
-            Self::ConditionalPass
-        }
-    }
-
-    /// The result of a scope from the results of its parts. A scope without a part is PASS.
-    pub fn fold(parts: impl IntoIterator<Item = Self>) -> Self {
-        parts.into_iter().max().unwrap_or(Self::Pass)
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use archkeel_model::Verdict;
 
-    use super::Conformity::{ConditionalPass, Fail, Pass, Unknown};
-    use super::*;
+    use crate::Conformity;
+    use crate::Conformity::{ConditionalPass, Fail, Pass, Unknown};
 
     #[test]
     fn a_premise_never_softens_a_fail_or_an_unknown() {

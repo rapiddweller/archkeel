@@ -45,23 +45,6 @@ _KIND: Final = re.compile(r"[a-z][a-z_]*")
 _APPROVED_WINDOW: Final = "approved_window"
 
 
-def scope_premise(frame: Mapping[str, object], scan: bool, passes: bool) -> str | None:
-    """Read the collector's scope statement and require it for passing Python and TS scans."""
-    if "premise" not in frame:
-        collect = as_object(
-            as_object(frame.get("self_test", {}), "self_test").get("collect", {}), "collect"
-        )
-        request = as_object(collect.get("request", {}), "request")
-        resolver = as_object(request.get("resolver", {}), "resolver")
-        if scan and passes and resolver.get("language") in {"typescript", "python"}:
-            raise CoreError("the core frame of a TypeScript or Python scan states no premise")
-        return None
-    value = frame["premise"]
-    if not isinstance(value, str) or not value.strip():
-        raise CoreError("the core frame has a premise that is not a non-empty text")
-    return value
-
-
 @dataclass(frozen=True, slots=True)
 class Premises:
     """The premises of the PASS rules: each rule with its (kind, subject) pairs, and the words."""
@@ -147,7 +130,7 @@ def _texts(value: object, where: str) -> tuple[str, ...]:
     return tuple(as_text(item, f"{where}[]") for item in value)
 
 
-def read_beyond(frame: Mapping[str, object], passing: set[str]) -> dict[str, str]:
+def pass_qualifiers(frame: Mapping[str, object], passing: set[str]) -> dict[str, str]:
     """The rules that pass beyond the reference engine: each is a PASS or a CONDITIONAL PASS."""
     beyond = as_texts(frame["beyond"], "beyond")
     if not passing.issuperset(beyond):

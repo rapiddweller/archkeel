@@ -7,21 +7,6 @@ from dataclasses import dataclass
 from enum import IntEnum, StrEnum
 
 
-class RuleStatus(StrEnum):
-    """The status of a rule: a permission declaration has no verdict."""
-
-    PASS = "PASS"
-    CONDITIONAL_PASS = "CONDITIONAL_PASS"
-    FAIL = "FAIL"
-    UNKNOWN = "UNKNOWN"
-    DECLARATION = "DECLARATION"
-
-    @property
-    def word(self) -> str:
-        """The word that a person reads."""
-        return self.value.replace("_", " ")
-
-
 class CoreExit(IntEnum):
     """The exit codes of the core binary (AD-735). Each other code is a dead core."""
 
