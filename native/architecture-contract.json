@@ -2818,7 +2818,6 @@
         "native.archkeel_dart_collector.pytext:is_space",
         "native.archkeel_dart_collector.pytext:is_space_byte",
         "native.archkeel_dart_collector.pytext:is_word",
-        "native.archkeel_dart_collector.pytext:lstrip",
         "native.archkeel_dart_collector.pytext:rstrip",
         "native.archkeel_dart_collector.pytext:strip"
       ],
@@ -3109,8 +3108,6 @@
         }
       ],
       "public": [
-        "native.archkeel_dart_collector.dump:collection",
-        "native.archkeel_dart_collector.dump:declarations",
         "native.archkeel_dart_collector.dump:run",
         "native.archkeel_dart_collector.dump:sdk",
         "native.archkeel_dart_collector.dump:survey",
