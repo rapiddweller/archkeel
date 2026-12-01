@@ -196,6 +196,19 @@ impl Model {
                 "the collector did not read and parse each selected file",
             )
             .into()),
+            State::Complete
+                if self
+                    .graph()
+                    .observed()
+                    .rust_indirect_calls
+                    .as_ref()
+                    .is_some_and(|inventory| !inventory.complete) =>
+            {
+                Err(Cause::Receipt(
+                    "the Rust production build did not enumerate every indirect call site",
+                )
+                .into())
+            }
             State::Complete => Ok(()),
         }
     }

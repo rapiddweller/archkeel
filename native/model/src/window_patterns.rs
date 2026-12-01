@@ -85,7 +85,7 @@ pub(crate) fn indirect_report(
     }
 }
 
-fn indirect_approval(
+pub(crate) fn indirect_approval(
     call: &IndirectCall,
     anchor: &str,
     patterns: &[WindowPattern],
@@ -332,6 +332,6 @@ fn page(path: &str) -> bool {
     })
 }
 
-fn digest(value: &impl serde::Serialize) -> Option<String> {
+pub(crate) fn digest(value: &impl serde::Serialize) -> Option<String> {
     Some(sha256_hex(&serde_json::to_vec(value).ok()?))
 }

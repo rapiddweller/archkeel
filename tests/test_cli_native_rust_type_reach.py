@@ -236,8 +236,15 @@ def test_indirect_calls_use_the_caller_and_span_and_require_exact_approval(
     result = frame["rust_indirect_calls"]
     assert result["verdict"] == "FAIL", result
     assert result["complete"], result
-    assert frame["rules"] == before["rules"]
-    assert frame.get("windows") == before.get("windows")
+    # No build, no receipt: UNKNOWN, never PASS and never a window of the inventory.
+    assert before["rules"]["WINDOWS-ACCEPTED"][1] == "UNKNOWN", before["rules"]
+    assert before["windows"]["WINDOWS-ACCEPTED"] == []
+    # An unapproved site is a FAIL of the inventory that cites the site.
+    assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL", frame["rules"]
+    inventory = frame["windows"]["WINDOWS-ACCEPTED"]
+    assert len(inventory) == len(result["windows"]) and all(
+        window["id"].startswith("INDIRECT-") and "approval" not in window for window in inventory
+    ), inventory
     windows = result["windows"]
     # Library code inlined into our units (core::fmt) is a door, not a window.
     assert all((root / row["site"]["file"]).is_file() for row in windows), windows
@@ -254,7 +261,9 @@ def test_indirect_calls_use_the_caller_and_span_and_require_exact_approval(
     assert child["site"]["owner_file"] == "crates/app/src/other.rs"
     assert child["module"].endswith(".other")
     _approve_indirect(root, windows)
-    approved = validate(root)["frame"]["rust_indirect_calls"]
+    after = validate(root)["frame"]
+    assert all("approval" in window for window in after["windows"]["WINDOWS-ACCEPTED"])
+    approved = after["rust_indirect_calls"]
     assert approved["verdict"] == "PASS", approved
     assert approved["premise_ids"] == ["PREMISE-INDIRECT"]
     assert all(row["approval"]["premise_id"] == "PREMISE-INDIRECT" for row in approved["windows"])
@@ -287,3 +296,25 @@ def test_an_attested_empty_build_passes_but_a_failed_build_does_not(
     partial = validate(root)["frame"]["rust_indirect_calls"]
     assert partial["verdict"] == "FAIL" and not partial["complete"]
     assert [row["kinds"] for row in partial["windows"]] == [["fn_pointer"]]
+
+
+@needs_rustc_dev
+def test_an_approved_site_passes_the_inventory_and_a_missing_receipt_does_not(
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _facts_run(tmp_path, monkeypatch)
+    source = (
+        "pub trait Work { fn run(&self) -> u32; }\npub fn call(w: &dyn Work) -> u32 { w.run() }\n"
+    )
+    root = repository(
+        tmp_path / "repo", release_core, type_reach=False, files={"crates/app/src/lib.rs": source}
+    )
+    frame = validate(root)["frame"]
+    assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL", frame["rules"]
+    [window] = frame["rust_indirect_calls"]["windows"]
+    assert frame["windows"]["WINDOWS-ACCEPTED"][0]["file"] == window["site"]["file"]
+    _approve_indirect(root, [window])
+    approved = validate(root)["frame"]
+    assert approved["rules"]["WINDOWS-ACCEPTED"][1] == "PASS", approved["rules"]
+    unbuilt = validate(root, allow_build=False)["frame"]
+    assert unbuilt["rules"]["WINDOWS-ACCEPTED"][1] == "UNKNOWN", unbuilt["rules"]
