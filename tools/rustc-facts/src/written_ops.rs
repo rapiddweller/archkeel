@@ -90,7 +90,16 @@ impl<'tcx> Written<'_, 'tcx> {
 
     pub(super) fn expression(&mut self, expr: &'tcx Expr<'tcx>) {
         let at = expr.hir_id;
-        let Some(types) = self.typeck(at) else { return };
+        let Some(types) = self.typeck(at) else {
+            // A silent skip would let the rules over this module PASS without evidence (AD-2260 rule 12).
+            // The body span is equal for every expression of the body, so the reader keeps one row.
+            self.unresolved(
+                at.owner.def_id.to_def_id(),
+                self.tcx.def_span(at.owner.def_id),
+                super::Cause::NoTypeck,
+            );
+            return;
+        };
         let source = at.owner.def_id.to_def_id();
         // A derive writes this code. It belongs to the door of the type (AD-2260 rule 2), not to an author.
         let tcx = self.tcx;
@@ -135,6 +144,8 @@ impl<'tcx> Written<'_, 'tcx> {
                     types.type_dependent_def_id(at),
                 ) {
                     self.bound_operation(source, span, at, def, types.node_args(at), true);
+                // A `ty::Closure` callee is a closure written in this body: its own body is visited where it is
+                // written, and an outside closure arrives as `F: Fn` (a bound door) or an opaque type.
                 } else if !matches!(types.expr_ty(callee).kind(), ty::Closure(..)) {
                     self.unresolved(source, span, super::Cause::UnresolvedOperation);
                 }
