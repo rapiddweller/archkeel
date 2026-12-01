@@ -272,7 +272,7 @@ fn premise(frames: &[Map<String, Value>]) -> Option<String> {
 }
 
 /// The scope of one part: complete, or open with the value that the frame of the part carries.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, PartialEq)]
 enum PartScope {
     Absent,
     Complete,

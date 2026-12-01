@@ -32,7 +32,7 @@ pub(crate) struct Violation {
 }
 
 /// What the run has, for the compare and for the writer.
-#[derive(Debug, Default)]
+#[derive(Default)]
 pub(crate) struct Observed {
     pub(crate) gaps: Gaps,
     pub(crate) violations: BTreeMap<Violation, u64>,
