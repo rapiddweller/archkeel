@@ -241,6 +241,13 @@ impl Graph {
         self.exact_calls.as_ref()
     }
 
+    /// Written doors of a recorded graph, for unit tests only: a live run reads them from the reply.
+    #[cfg(test)]
+    pub(crate) fn with_written(mut self, sites: &archkeel_facts::door::WrittenSites) -> Self {
+        self.written_doors = Some(DoorInventory::read(sites));
+        self
+    }
+
     pub(crate) fn written_doors(&self) -> Option<&DoorInventory> {
         self.written_doors.as_ref()
     }

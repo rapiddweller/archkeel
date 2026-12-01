@@ -251,6 +251,7 @@ impl<'tcx> Written<'_, 'tcx> {
                 | ty::Tuple(_)
                 | ty::RawPtr(..)
                 | ty::Ref(..)
+                | ty::Dynamic(..)
                 | ty::Param(_) => {
                     self.operation(source, span, callee, None, Some(implementation), false)
                 }
@@ -289,25 +290,41 @@ impl<'tcx> Written<'_, 'tcx> {
         let Some(source) = self.origin(ty.hir_id.owner.def_id.to_def_id(), span) else {
             return;
         };
-        // `lower_ty` can fail inside a body, so a type there keeps a typed row.
-        let in_body = self.tcx.hir_parent_iter(ty.hir_id).any(|(_, node)| {
-            matches!(
-                node,
-                Node::Expr(_)
-                    | Node::Stmt(_)
-                    | Node::LetStmt(_)
-                    | Node::Block(_)
-                    | Node::Arm(_)
-                    | Node::Pat(_)
-                    | Node::AnonConst(_)
-                    | Node::ConstBlock(_)
-            )
-        });
-        if in_body {
+        // `lower_ty` can fail inside a body: the type that its typeck recorded is the compiler fact there.
+        // The walk stops at an item: the signature of an item nested in a body is lowered like any signature.
+        let in_body = self
+            .tcx
+            .hir_parent_iter(ty.hir_id)
+            .take_while(|(_, node)| {
+                !matches!(
+                    node,
+                    Node::Item(_) | Node::ImplItem(_) | Node::TraitItem(_) | Node::ForeignItem(_)
+                )
+            })
+            .any(|(_, node)| {
+                matches!(
+                    node,
+                    Node::Expr(_)
+                        | Node::Stmt(_)
+                        | Node::LetStmt(_)
+                        | Node::Block(_)
+                        | Node::Arm(_)
+                        | Node::Pat(_)
+                        | Node::AnonConst(_)
+                        | Node::ConstBlock(_)
+                )
+            });
+        let lowered = if in_body {
+            self.typeck(ty.hir_id)
+                .and_then(|types| types.node_type_opt(ty.hir_id))
+        } else {
+            Some(rustc_hir_analysis::lower_ty(self.tcx, ty))
+        };
+        let Some(lowered) = lowered else {
             self.unresolved(source, span, super::Cause::UnresolvedBinding);
             return;
-        }
-        match rustc_hir_analysis::lower_ty(self.tcx, ty).kind() {
+        };
+        match lowered.kind() {
             ty::Alias(alias) if matches!(alias.kind, ty::AliasTyKind::Projection { .. }) => {
                 let item = alias.kind.def_id();
                 let owner = self.tcx.parent(item);

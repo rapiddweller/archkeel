@@ -40,7 +40,7 @@ const LAYOUT: ReadSet = ReadSet {
     layout: true,
 };
 
-fn contract() -> Result<Contract, Box<dyn std::error::Error>> {
+pub(crate) fn contract() -> Result<Contract, Box<dyn std::error::Error>> {
     let path = format!("{ROOT}/fixtures/F-architecture/architecture-contract.json");
     let mut value: Value = serde_json::from_slice(&std::fs::read(path)?)?;
     // A mount needs its tree; the rules of the root contract are what this test reads.
@@ -74,6 +74,10 @@ fn contract() -> Result<Contract, Box<dyn std::error::Error>> {
 }
 
 fn model(contract: &Contract) -> Result<Model, Box<dyn std::error::Error>> {
+    model_of(contract, &facts()?)
+}
+
+pub(crate) fn facts() -> Result<Facts, Box<dyn std::error::Error>> {
     let mut text = String::new();
     let path = format!("{ROOT}/tests/golden/typescript/h-typescript.json.gz");
     flate2::read::GzDecoder::new(std::fs::File::open(path)?).read_to_string(&mut text)?;
@@ -88,11 +92,13 @@ fn model(contract: &Contract) -> Result<Model, Box<dyn std::error::Error>> {
     reply["facts"]["validation"] = serde_json::from_str(include_str!(
         "../../../tests/golden/typescript/validation.json"
     ))?;
-    let facts: Facts = serde_json::from_value(reply["facts"].clone())?;
-    model_of(contract, &facts)
+    Ok(serde_json::from_value(reply["facts"].clone())?)
 }
 
-fn model_of(contract: &Contract, facts: &Facts) -> Result<Model, Box<dyn std::error::Error>> {
+pub(crate) fn model_of(
+    contract: &Contract,
+    facts: &Facts,
+) -> Result<Model, Box<dyn std::error::Error>> {
     let settings = Settings::new("shop".to_owned(), facts.profile.as_str().to_owned(), vec![])
         .with_producer(Producer::Trusted);
     let graph = Graph::recorded(facts, settings).map_err(|reason| reason.to_string())?;
@@ -100,8 +106,8 @@ fn model_of(contract: &Contract, facts: &Facts) -> Result<Model, Box<dyn std::er
 }
 
 /// A module of the component `app`, a module of `store`, and a module that no component claims.
-const APP: &str = "shop.app.orders";
-const STORE: &str = "shop.store.sqlite";
+pub(crate) const APP: &str = "shop.app.orders";
+pub(crate) const STORE: &str = "shop.store.sqlite";
 const LOOSE: &str = "shop.loose";
 
 /// What each rule reads of some module, of `APP`, of `STORE` and of `LOOSE`.

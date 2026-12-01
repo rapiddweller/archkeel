@@ -19,6 +19,10 @@ STATIC = [
     "pub fn f(p: impl Fn() -> u32) -> u32 {\n    p()\n}\n",
     "pub fn f(p: &mut impl FnMut() -> u32) -> u32 {\n    p()\n}\n",
     "pub struct W(pub u32);\nimpl W {\n    pub fn make() -> Self {\n        Self(1)\n    }\n}\n",
+    "pub fn f(p: &(dyn std::any::Any + Send)) -> bool {\n"
+    "    p.downcast_ref::<u32>().is_some()\n}\n",
+    "pub trait Src {\n    type Error;\n}\npub fn f<D: Src>(_d: D) -> u32 {\n"
+    "    let _e: Option<D::Error> = None;\n    1\n}\n",
     "pub fn f(x: &(String, String)) -> (String, String) {\n    x.clone()\n}\n",
 ]
 

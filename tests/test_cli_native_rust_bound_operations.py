@@ -6,7 +6,7 @@
 from pathlib import Path
 
 import pytest
-from rust_repository import CRATE_RULES, component, repository, validate
+from rust_repository import APP, CRATE_RULES, component, repository, validate
 from rustc_dev_support import use_worker_facts_cache
 from test_cli_native_rust_selected_eq_edge import _facade_parts
 from test_cli_native_rust_selected_eq_edge import pytestmark as pytestmark
@@ -227,7 +227,7 @@ ASSOCIATED_CONST_USE = (
 ASSOCIATED_CONST = "pub struct Walk {\n    pub x: [u8; crate::d::Loader::ALL.len()],\n}\n"
 
 
-def _associated(tmp_path, release_core, monkeypatch, source, port):  # noqa: ANN001, ANN202
+def _associated(tmp_path, release_core, monkeypatch, source, port, files=None):  # noqa: ANN001, ANN202
     use_worker_facts_cache(tmp_path, monkeypatch)
     parts = list(_facade_parts(("b", "d")))
     parts[2]["requires"][0]["through"] = ["native.app.b:opaque"]
@@ -245,6 +245,7 @@ def _associated(tmp_path, release_core, monkeypatch, source, port):  # noqa: ANN
             "crates/app/src/a.rs": source,
             "crates/app/src/b.rs": "pub fn opaque() -> u32 { 1 }\n",
             "crates/app/src/d.rs": D_ITEMS,
+            **(files or {}),
         },
         components=tuple(parts),
         rules=(CRATE_RULES[1],),
@@ -291,26 +292,36 @@ def test_a_super_path_is_no_unresolved_binding(
     assert frame["rules"]["REQUIRES"][1] == "PASS", frame["explained"]
 
 
-def test_an_associated_type_in_a_body_keeps_a_typed_row(
+def test_an_associated_type_in_a_body_binds_to_its_trait(
     tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """A type in a body is not lowered: the site keeps its typed row and the rule stays UNKNOWN."""
+    """A type in a body has the type that typeck recorded: the trait of the item is the door."""
     source = "pub fn f<T: Iterator>() {\n    let _: Option<T::Item> = None;\n}\n"
     frame = _associated(tmp_path, release_core, monkeypatch, source, None)
-    assert frame["rules"]["REQUIRES"][1] == "UNKNOWN", frame["explained"]
+    assert frame["rules"]["REQUIRES"][1] == "PASS", frame["explained"]
     rows = [row for page in frame["explain"]["audit"]["pages"] for row in page]
-    assert any(row.get("written_cause") == "unresolved_binding" for row in rows), rows
+    assert not any(row.get("written_cause") for row in rows), rows
 
 
 def test_a_failed_rule_still_lists_its_unresolved_written_site(
     tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """AD-2260 rule 12: coverage stays visible whatever the verdict of the rule."""
-    source = ASSOCIATED_TYPE + "pub fn f<T: Iterator>() {\n    let _: Option<T::Item> = None;\n}\n"
-    frame = _associated(tmp_path, release_core, monkeypatch, source, None)
+    """AD-2260 rule 12: coverage stays visible whatever the verdict of the rule.
+
+    A call through a `fn` pointer in code behind a feature is written code of the written build.
+    The default production build does not compile it, so no MIR window exists at its site and the
+    written row stays. A MIR-closed form could not carry this guard.
+    """
+    manifest = APP + "[features]\ndump = []\n"
+    source = ASSOCIATED_TYPE + (
+        '#[cfg(feature = "dump")]\npub fn g(p: fn() -> u32) -> u32 {\n    p()\n}\n'
+    )
+    frame = _associated(
+        tmp_path, release_core, monkeypatch, source, None, {"crates/app/Cargo.toml": manifest}
+    )
     assert frame["rules"]["REQUIRES"][1] == "FAIL", frame["explained"]
     rows = [row for page in frame["explain"]["audit"]["pages"] for row in page]
-    assert any(row.get("written_cause") == "unresolved_binding" for row in rows), rows
+    assert any(row.get("written_cause") == "closure_call" for row in rows), rows
 
 
 @pytest.mark.parametrize(

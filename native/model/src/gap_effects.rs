@@ -362,7 +362,7 @@ fn sourced(model: &Model, source: &str, module: &str) -> bool {
 
 #[cfg(test)]
 #[path = "gap_effects_tests.rs"]
-mod tests;
+pub(crate) mod tests;
 
 /// A member whose written type differs from the canonical Protocol.
 pub struct ProtocolMemberViolation {
