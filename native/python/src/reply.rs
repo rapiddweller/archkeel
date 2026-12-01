@@ -78,8 +78,8 @@ fn validation(version: &str) -> Validation {
     let mut all = constructs.with_construct(Construct::Getattr.word(), &either);
     all.sections.push(TypingSignals);
     registered.push(all.clone());
-    let partial = [ConstructSupport::Partial];
-    all = all.with_construct(Construct::AnyAnnotation.word(), &partial);
+    let written = [ConstructSupport::Partial, ConstructSupport::Decided];
+    all = all.with_construct(Construct::AnyAnnotation.word(), &written);
     registered.push(all.clone());
     all = all.with_construct(Construct::DynamicImport.word(), &either);
     registered.push(all.clone());

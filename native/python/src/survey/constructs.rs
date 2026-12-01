@@ -16,6 +16,8 @@ use crate::module::{EvidenceMap, Module};
 
 #[path = "constructs_aliases.rs"]
 mod aliases;
+#[path = "constructs_annotation.rs"]
+mod annotation;
 #[path = "constructs_ignores.rs"]
 mod ignores;
 #[path = "constructs_imports.rs"]
@@ -37,16 +39,13 @@ pub(super) fn collect(
     stdlib: &HashSet<&str>,
     evidence: &mut EvidenceMap,
 ) -> Findings {
-    // AD-880, AD-1640: no write replaces `typing`. A site that changes the import system or runs a
-    // trojan horse is no part of this fact: the model reads `any_annotation` as supported only when
-    // each such site has a declared reach that changes nothing, and a site without one holds the rule.
-    let typing_unchanged = writes.typing_unchanged();
     let protocol_if_declared =
         all_inputs_read && declarations::standard_protocol(modules, imports, stdlib, writes);
     let protocol_unchanged = closed_initialization && protocol_if_declared;
     let mut records = Vec::new();
     let mut signals = Vec::new();
     let mut support = Support::start();
+    let typing_shadowed = writes.shadows("typing") || writes.shadows("typing_extensions");
     let by_module = declarations::by_module(imports);
     let mut own: BTreeMap<String, BTreeMap<String, BTreeSet<Construct>>> = BTreeMap::new();
     for (module, binders) in modules.iter().zip(binders) {
@@ -55,7 +54,7 @@ pub(super) fn collect(
             .map_or(&[][..], Vec::as_slice);
         let decisions =
             declarations::decisions(module, binders, source_imports, sets, protocol_unchanged);
-        let mut found = nodes::one(module, binders, typing_unchanged, evidence);
+        let mut found = nodes::one(module, binders, typing_shadowed, evidence);
         let (placeholders, coverage) = placeholder::collect(module, evidence, &decisions);
         found.records.extend(placeholders);
         found.support.observe_placeholder(coverage);

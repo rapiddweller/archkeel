@@ -35,9 +35,13 @@ pub fn matches<'a>(
         if !selected(model, rule, site) {
             continue;
         }
-        // The survey states an `Any` only under a `typing` that nothing replaces; a site without a
-        // declared reach that changes nothing leaves that open, so it is no found use (AD-1640).
-        if site.construct == "any_annotation" && !model.graph().trojan_horses().change_nothing() {
+        // Legacy receipts require stable `typing`; a decided written receipt does not.
+        if site.construct == "any_annotation"
+            && !model.graph().trojan_horses().change_nothing()
+            && !inventory.capabilities.iter().any(|(name, support)| {
+                name == &site.construct && *support == ConstructSupport::Decided
+            })
+        {
             continue;
         }
         if let Some(known) = matching(rule, site) {

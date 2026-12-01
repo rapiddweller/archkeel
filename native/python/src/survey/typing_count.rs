@@ -237,7 +237,7 @@ pub(super) fn any_complete(
     writes: &ClassWrites,
     comments: impl Fn(&str) -> Vec<std::ops::Range<usize>>,
 ) -> bool {
-    if !writes.annotation_classes_unchanged() {
+    if !writes.typing_unchanged() || !writes.annotation_classes_unchanged() {
         return false;
     }
     let sources: HashMap<&str, Source<'_>> = modules

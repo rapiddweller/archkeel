@@ -147,7 +147,7 @@ fn the_reply_declares_only_the_sections_of_the_import_survey() {
         .all(|item| item.status == archkeel_facts::envelope::ConstructSupport::Supported));
     assert_eq!(
         capabilities.constructs[6].status,
-        archkeel_facts::envelope::ConstructSupport::Partial
+        archkeel_facts::envelope::ConstructSupport::Decided
     );
     // #1537: the run states a construct of a module `supported`; the module carries the gap.
     assert_eq!(
@@ -195,7 +195,7 @@ fn the_reply_has_protocol_11_and_echoes_the_interpreter() {
 }
 
 #[test]
-fn the_validation_table_only_admits_partial_any_annotations() {
+fn the_validation_table_admits_written_any_annotations() {
     use archkeel_facts::envelope::ConstructSupport;
     let table = validation("3.12");
     let entries: Vec<_> = table
@@ -207,7 +207,7 @@ fn the_validation_table_only_admits_partial_any_annotations() {
     assert_eq!(entries.len(), 6);
     assert!(entries
         .iter()
-        .all(|entry| entry.statuses == [ConstructSupport::Partial]));
+        .all(|entry| entry.statuses == [ConstructSupport::Partial, ConstructSupport::Decided]));
 }
 
 #[test]
