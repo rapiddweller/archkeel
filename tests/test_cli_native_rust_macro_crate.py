@@ -25,9 +25,7 @@ PORTABLE = HEAD + "        $crate::shapes::Circle\n    };\n}\n"
 BARE = HEAD + "        crate::shapes::Circle\n    };\n}\n"
 LIB = "pub mod shapes;\n"
 SHAPES = "pub struct Circle;\n"
-EXPANDED = (
-    "BOUNDARY: native.app -> native.base_crate.shapes:Circle: import outside the public interface"
-)
+EXPANDED = "BOUNDARY: native.app -> native.base_crate.shapes:Circle: missing provider publication"
 # (name, macro, call in app, public of base, status of the rule)
 PLANTS = [
     (

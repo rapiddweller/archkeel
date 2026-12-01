@@ -4,6 +4,7 @@
 
 //! The compiler's binding of written paths and its selected operations (AD-2190).
 
+use rustc_hir::attrs::CrateType;
 use rustc_hir::def::{DefKind, Res};
 use rustc_hir::def_id::{DefId, CRATE_DEF_ID};
 use rustc_hir::intravisit::{self, Visitor};
@@ -363,7 +364,13 @@ impl<'tcx> Visitor<'tcx> for Written<'_, 'tcx> {
                     self.path(path, source, &resolutions, true);
                 }
                 if let Some(author) = self.origin(source, item.span) {
-                    let public = self.tcx.visibility(source).is_public();
+                    let public = self.tcx.parent(source) == CRATE_DEF_ID.to_def_id()
+                        && self.tcx.visibility(source).is_public()
+                        && self
+                            .tcx
+                            .crate_types()
+                            .iter()
+                            .any(|kind| *kind != CrateType::Executable);
                     match kind {
                         UseKind::Glob => {
                             self.glob(author, source, path.span, &resolutions);

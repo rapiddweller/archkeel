@@ -137,8 +137,7 @@ fn row(violation: &Violation) -> Value {
                 "{} imports {dependency} outside its allowed scope",
                 cited.source_module
             ),
-            json!({"source_module": cited.source_module, "target_module": cited.target_module,
-                   "dependency": dependency}),
+            json!({"dependency": dependency}),
         ),
         Violation::Undeclared {
             id,
@@ -151,8 +150,7 @@ fn row(violation: &Violation) -> Value {
             cited,
             "complete_external_scope",
             format!("{} imports undeclared {dependency}", cited.source_module),
-            json!({"source": source, "source_module": cited.source_module,
-                   "target_module": cited.target_module, "dependency": dependency}),
+            json!({"source": source, "dependency": dependency}),
         ),
         Violation::PrivateImport { .. }
         | Violation::Publication(_)
@@ -285,7 +283,6 @@ fn cycle_record(cyclic: &Cyclic) -> Value {
         "data": data,
     })
 }
-/// The record of a direction violation that cites one import (slice S5, AD-380).
 fn direction_record(violation: &Violation) -> Value {
     match violation {
         Violation::PrivateImport {
@@ -354,8 +351,7 @@ fn direction_record(violation: &Violation) -> Value {
                 "{} imports its peer {}",
                 cited.source_module, cited.target_module
             ),
-            json!({"source_module": cited.source_module, "target_module": cited.target_module,
-                   "source": source}),
+            json!({"source": source}),
         ),
         Violation::Unrequired {
             id,
@@ -363,13 +359,18 @@ fn direction_record(violation: &Violation) -> Value {
             cited,
             source_component,
             target_component,
+            has_grant,
+            symbol,
         } => import_record(
             [id, rule],
             cited,
             "complete_requires",
-            format!("{source_component} imports {target_component} without requiring it"),
-            json!({"source_module": cited.source_module, "target_module": cited.target_module,
-                   "source_component": source_component, "target_component": target_component}),
+            format!(
+                "{source_component} uses {target_component}: {}",
+                Violation::requires_cause(*has_grant)
+            ),
+            json!({"source_component": source_component, "target_component": target_component,
+                   "symbol": symbol}),
         ),
         _ => row(violation),
     }
@@ -454,12 +455,11 @@ fn named_record(
     )
 }
 fn import_record(ids: [&str; 2], cited: &Cited, kind: &str, title: String, data: Value) -> Value {
-    let [id, rule] = ids;
-    record(
-        [id, rule, &cited.import],
-        &cited.evidence,
+    named_record(
+        ids,
+        cited,
         ["dependency_violations", kind],
-        &[&cited.source_module, &cited.target_module],
+        &cited.target_module,
         title,
         data,
     )

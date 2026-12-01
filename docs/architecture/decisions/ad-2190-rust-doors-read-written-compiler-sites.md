@@ -4,6 +4,7 @@
 verified Rust build. A named path uses the compiler binding at the provider
 the caller names. A local alias delegates to its binding site. Each qualified
 suffix still needs its own check. A re-export is also a site of its provider.
+Only a public re-export at the library root checks its destination publication.
 
 A method, overloaded operator, or field selector uses its compiler-resolved
 owner. An operation on a nominal type uses that type's definition identity.

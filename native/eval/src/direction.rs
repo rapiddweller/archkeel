@@ -19,7 +19,7 @@ use archkeel_contract::{CompleteRequires, ForbiddenDependency, LayerOrder, Sibli
 use archkeel_facts::identity::{stable_id, Part as IdPart};
 use archkeel_model::{Import, Input, Judged, Model, Part, Reason};
 
-use crate::violation::{CycleStep, Layered, Violation};
+use crate::violation::{Cited, CycleStep, Layered, Violation};
 
 /// The violations of a `forbidden_dependency` rule: each direct import, and with `indirect` the
 /// chains of the sources that have none (AD-1085).
@@ -87,8 +87,23 @@ pub(crate) fn requires(id: &str, rule: &CompleteRequires, model: &Model) -> Vec<
             .into_iter()
             .filter(|crossing| crossing.judged == Judged::Fail)
             .map(|crossing| {
-                let labels = [crossing.source.label(), crossing.target.label()];
-                Violation::unrequired(id, labels.map(|label| label.as_text()), crossing.import)
+                let target = crossing.target.label();
+                let has_grant = crossing
+                    .source
+                    .requires()
+                    .iter()
+                    .flatten()
+                    .any(|entry| entry.component() == target);
+                let (id, rule, cited) = Cited::of(id, crossing.import);
+                Violation::Unrequired {
+                    id,
+                    rule,
+                    cited,
+                    source_component: crossing.source.label().as_text().to_owned(),
+                    target_component: target.as_text().to_owned(),
+                    has_grant,
+                    symbol: crossing.import.symbol().map(str::to_owned),
+                }
             })
             .collect(),
     )

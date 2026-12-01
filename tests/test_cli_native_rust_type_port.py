@@ -86,6 +86,7 @@ def test_a_type_port_covers_the_operation_and_only_its_written_entry(
         [site] = [frame["locations"][key] for key in row["evidence"]]
         assert (site["path"], site["line"]) == ("crates/app/src/a.rs", 2)
         assert row["target"] == "native.app.d"
+        assert row["cause"] == "undeclared component dependency"
 
 
 @pytest.mark.parametrize(
@@ -269,6 +270,13 @@ def test_a_factory_grant_does_not_grant_its_return_type(
     frame = validate(root)["frame"]
     assert frame["rules"]["REQUIRES"][1] == "FAIL"
     assert frame["rules"]["INTERFACE"][1] == ("PASS" if published else "FAIL")
+    assert {(row["target"], row["cause"]) for row in frame["details"]["REQUIRES"]} == {
+        ("native.app.b:Hidden", "missing dependency port")
+    }
+    if not published:
+        assert {(row["target"], row["cause"]) for row in frame["details"]["INTERFACE"]} == {
+            ("native.app.b:Hidden", "missing provider publication")
+        }
     for key in ("REQUIRES",) if published else ("REQUIRES", "INTERFACE"):
         locations = {
             (frame["locations"][evidence]["path"], frame["locations"][evidence]["line"])
@@ -276,6 +284,50 @@ def test_a_factory_grant_does_not_grant_its_return_type(
             for evidence in row["evidence"]
         }
         assert locations == {("crates/app/src/a.rs", 3), ("crates/app/src/a.rs", 4)}
+
+
+@pytest.mark.parametrize(
+    ("at_root", "published", "target"),
+    [(False, True, None), (False, False, "native.app.d:Y"), (True, True, "native.app:Y")],
+)
+def test_only_the_library_root_checks_the_reexport_destination(
+    tmp_path: Path,
+    release_core: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    at_root: bool,
+    published: bool,
+    target: str | None,
+) -> None:
+    use_worker_facts_cache(tmp_path, monkeypatch)
+    parts = _facade_parts(("b",))
+    parts[1]["public"] = []
+    parts[3]["public"] = []
+    parts[4]["public"] = ["native.app.d:Y"] if published else []
+    reexport = "pub use crate::d::Y;\n"
+    root = repository(
+        tmp_path / "reexport",
+        release_core,
+        {
+            **FACADE_SOURCES,
+            "crates/app/src/lib.rs": "pub mod a;\npub mod b;\npub mod d;\n"
+            + (reexport if at_root else ""),
+            "crates/app/src/a.rs": "",
+            "crates/app/src/b.rs": "" if at_root else reexport,
+            "crates/app/src/d.rs": "pub struct Y;\n",
+        },
+        components=parts,
+        rules=(rule("INTERFACE", "interface_boundary"),),
+        type_reach=True,
+    )
+    frame = validate(root)["frame"]
+    assert frame["rules"]["INTERFACE"][1] == ("PASS" if target is None else "FAIL")
+    if target is not None:
+        [row] = frame["details"]["INTERFACE"]
+        assert row["target"] == target
+        [site] = [frame["locations"][key] for key in row["evidence"]]
+        assert (site["path"], site["line"]) == (
+            ("crates/app/src/lib.rs", 4) if at_root else ("crates/app/src/b.rs", 1)
+        )
 
 
 def test_a_standard_blanket_impl_does_not_use_its_substituted_type_as_owner(

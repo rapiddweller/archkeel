@@ -22,7 +22,7 @@ CASES = (
     "probe/full-test-a-changed-reply-gives-no-pass-for-each-rule-family-inte",
 )
 MAIN = "shop.src.main_x2e_ts"
-PRIVATE = "import outside the public interface"
+PRIVATE = "missing provider publication"
 
 
 def scan(built: Path, root: Path) -> dict[str, Any]:
