@@ -39,30 +39,7 @@ fn explorer_projects_the_same_scan_without_changing_its_ruling() {
             assert!(detailed["locations"][id.as_str().unwrap()]["path"].is_string());
         }
     }
-    let symbols = part["symbols"].as_array().unwrap();
-    let invoice = symbols
-        .iter()
-        .find(|row| {
-            row["qualified_name"]
-                .as_str()
-                .is_some_and(|n| n.ends_with(".Invoice"))
-        })
-        .unwrap();
-    let method = symbols
-        .iter()
-        .find(|row| row["lexical_parent_id"] == invoice["id"])
-        .unwrap();
-    assert_eq!(method["method_kind"], "static");
-    let attr = &invoice["attributes"][0];
-    assert_eq!(attr["name"], "amount");
-    assert!(detailed["locations"][attr["evidence_ids"][0].as_str().unwrap()]["path"].is_string());
-    assert!(invoice["member_inventories"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .any(|i| i["kind"] == "attribute"
-            && i["status"] == "complete"
-            && i.get("reason") == Some(&Value::Null)
-            && i["definition_ids"][0] == attr["definition_id"]));
+    // TypeScript is import level in 5.0: the part states imports and files, and no symbols.
+    assert!(part["symbols"].as_array().is_none_or(Vec::is_empty));
     assert!(!part["files"].as_array().unwrap().is_empty());
 }
