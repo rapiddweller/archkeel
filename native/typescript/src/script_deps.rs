@@ -15,8 +15,9 @@ use crate::kept::Kept;
 use crate::script_project::{stable_publication, Project, Write};
 use crate::source::FileSiteKey;
 use archkeel_facts::identity::{evidence_id, stable_id, Part};
+use archkeel_facts::GapFact;
 
-use crate::script_records::Effect;
+use crate::script_records::{Effect, GapRecord};
 use crate::script_state::{leading_roots, Probe, Run};
 use crate::script_types::{ScriptAlias, ScriptDestructure};
 use crate::sites::{Site, SiteKind};
@@ -100,11 +101,13 @@ impl<'a, 'p> Run<'a, 'p> {
     /// `_script_dependencies`: every use of a global in the files that can use one.
     pub(crate) fn analyze(&mut self, import_sites: &HashSet<FileSiteKey<'_>>) {
         let loaders = self.loader_sites(import_sites);
+        self.umd_windows(None);
         let project = self.project;
         for (rel, file) in &project.files {
             if !file.script.dependency_scope {
                 continue;
             }
+            self.umd_windows(Some(&file.module));
             self.file_sites(rel, file, &loaders);
             for (reason, sites) in std::mem::take(&mut self.sink.unpublished) {
                 let sites: Vec<_> = sites.into_iter().collect();
@@ -112,6 +115,39 @@ impl<'a, 'p> Run<'a, 'p> {
             }
         }
         self.state_blockers();
+    }
+
+    /// An opaque provider can affect the whole scan without a readable publication or caller.
+    fn umd_windows(&mut self, module: Option<&str>) {
+        for (source, span) in &self.vendors.effects {
+            let (reason, module, evidence, line) = match (module, span) {
+                (Some(module), Some(span)) => (
+                    "UMD branch and factory effects are not statically bounded".to_owned(),
+                    module,
+                    Some(self.sink.cite(source, span)),
+                    Some(span.line),
+                ),
+                (None, None) => (
+                    format!("Runtime effects of declared script provider {source} are not statically bounded"),
+                    "",
+                    None,
+                    None,
+                ),
+                _ => continue,
+            };
+            let mut fact = GapFact::resolution(&reason, module);
+            if let GapFact::SourceResolutionGap(data) = &mut fact {
+                data.runtime_hazard = true;
+                data.file = Some(source.clone());
+                data.line = line;
+            }
+            self.sink.gaps.push(GapRecord::unknown_gap(
+                &reason,
+                evidence.as_deref(),
+                module,
+                fact,
+            ));
+        }
     }
 
     /// The uses of globals in one file; a call that an import record stands for is skipped.

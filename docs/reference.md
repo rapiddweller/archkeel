@@ -94,9 +94,10 @@ For supported UMD vendors, the `tsconfig` extension `archkeel` declares
 `provenance` paths relative to `--root`. See the
 [provenance example](https://github.com/rapiddweller/archkeel/blob/4.0.1/src/archkeel/render/assets/ELKJS-LICENSE.md).
 Provenance records the package, version, bundle SHA-256 and license; the hash binds
-the exact bundle bytes. Publication identity does not bound factory effects: unproved
-calls or constructors leave standard-global and vendor dependencies UNKNOWN.
-Missing, invalid or competing evidence stays UNKNOWN.
+the exact bundle bytes. The written publication can establish a vendor dependency.
+The runtime branch and factory effects stay open. A declared vendor can replace standard
+globals, so its written publication does not prove those reads. A declared provider with
+missing, invalid or unrecognized source evidence still opens a runtime window.
 
 Named ES imports can prove exact local ports when the destination has one witnessed
 runtime declaration and a direct or same-name export. Import aliases retain that

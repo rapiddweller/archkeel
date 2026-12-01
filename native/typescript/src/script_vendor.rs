@@ -16,6 +16,7 @@ use crate::options::Options;
 use crate::pytext::decode;
 use crate::script_environment::{ScriptEnvironment, ScriptProvider};
 use crate::script_project::LOADER_NAMES;
+use crate::source::Span;
 use crate::syntax::Parsers;
 use crate::umd_publication::publication;
 
@@ -24,12 +25,12 @@ use crate::umd_publication::publication;
 pub(crate) struct Vendors {
     /// The packages that publish each name.
     pub packages: HashMap<String, Vec<String>>,
-    /// Every provider was read and published one name.
-    pub complete: bool,
-    /// The names that the vendors write on the global object.
+    /// Written names that can compete with a declared vendor publication.
     pub writes: HashSet<String>,
-    /// A vendor may write names that the file cannot know.
+    /// An opaque write or call prevents the scan from naming a sole vendor.
     pub unbounded: bool,
+    /// Each declared provider, with the publication span only when the envelope is known.
+    pub effects: Vec<(String, Option<Span>)>,
 }
 
 /// What the resolver may use to read a provider.
@@ -157,25 +158,25 @@ fn provider(
 /// `collect._script_vendor_publications`.
 pub(crate) fn read(snapshot: &mut Snapshot, parsers: &mut Parsers, setting: &Setting) -> Vendors {
     let mut found = Vendors::default();
-    let mut packages: HashMap<String, Vec<String>> = HashMap::new();
     for declared in &setting.environment.providers {
-        let Some((package, content)) = provider(snapshot, setting, declared) else {
-            return found;
+        let recognized = provider(snapshot, setting, declared).and_then(|(package, content)| {
+            let item = publication(parsers, &declared.source, &content)?;
+            (!LOADER_NAMES.contains(&item.name.as_str())).then_some((package, item))
+        });
+        let Some((package, item)) = recognized else {
+            found.effects.push((declared.source.clone(), None));
+            found.unbounded = true;
+            continue;
         };
-        let Some(item) = publication(parsers, &declared.source, &content) else {
-            return found;
-        };
-        if LOADER_NAMES.contains(&item.name.as_str()) {
-            return found;
-        }
-        packages.entry(item.name).or_default().push(package);
+        found
+            .effects
+            .push((declared.source.clone(), Some(item.span)));
+        found.packages.entry(item.name).or_default().push(package);
         match item.writes {
             None => found.unbounded = true,
             Some(writes) => found.writes.extend(writes_of(writes)),
         }
     }
-    found.packages = packages;
-    found.complete = true;
     found
 }
 
