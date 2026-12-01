@@ -28,6 +28,8 @@ mod nodes;
 mod placeholder;
 #[path = "constructs_records.rs"]
 mod records;
+#[path = "constructs_walk.rs"]
+mod walk;
 
 use imports::through_imports;
 use records::Findings;

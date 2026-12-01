@@ -15,9 +15,10 @@ use std::collections::HashSet;
 
 use super::super::binders::Binders;
 use super::super::support::Construct;
-use super::aliases::{builtin_construct, named_calls, Aliases, NamedCalls};
+use super::aliases::{builtin_construct, named_calls, Aliases};
 use super::ignores;
 use super::records::{Findings, Records};
+use super::walk::Walk;
 use crate::module::{EvidenceMap, Module};
 
 #[path = "constructs_calls.rs"]
@@ -65,17 +66,6 @@ pub(super) fn one(
         walk.rows.hide(Construct::TypeIgnore, &at);
     }
     walk.rows.finish(walk.aliases.exports(module, binders))
-}
-
-struct Walk<'a> {
-    rows: Records<'a>,
-    binders: &'a Binders,
-    typing_shadowed: bool,
-    calls: NamedCalls,
-    aliases: Aliases,
-    /// The callee of each recorded site has no hidden use (#1537).
-    consumed: HashSet<(usize, usize)>,
-    comments: ignores::Comments,
 }
 
 fn span(node: &impl Ranged) -> (usize, usize) {
