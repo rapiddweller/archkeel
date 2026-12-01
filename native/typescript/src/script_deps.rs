@@ -216,7 +216,7 @@ impl<'a, 'p> Run<'a, 'p> {
             && probe
                 .path
                 .first()
-                .is_some_and(|first| file.shadow.shadows(site.shadow.chain, first));
+                .is_some_and(|first| file.shadow.shadows(site.shadow_chain(), first));
         if path.is_empty() || !(site.script_free || alias_call.is_some()) || shadowed {
             return;
         }

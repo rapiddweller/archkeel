@@ -157,7 +157,7 @@ impl Resolver<'_> {
         let shadowed = site.local
             || name
                 .as_deref()
-                .is_some_and(|name| kept.shadow.shadows(site.shadow.chain, name));
+                .is_some_and(|name| kept.shadow.shadows(site.shadow_chain(), name));
         let rebound = name
             .as_deref()
             .is_some_and(|name| kept.rebound.contains(name));

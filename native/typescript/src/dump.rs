@@ -122,8 +122,8 @@ type Shadowed = HashMap<Option<u32>, Value>;
 fn site(item: &Site, found: &Syntax, data: &[u8], shadowed: &mut Shadowed) -> Value {
     let place = item.scope.and_then(|at| found.scopes.describe(at));
     let names = shadowed
-        .entry(item.shadow.chain)
-        .or_insert_with(|| json!(found.sites.names.shadowed(item.shadow.chain, data)))
+        .entry(item.shadow_chain())
+        .or_insert_with(|| json!(found.sites.names.shadowed(item.shadow_chain(), data)))
         .clone();
     let expression = match item.expression {
         Expression::Node(node) => node.decode(data),

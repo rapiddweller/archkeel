@@ -18,6 +18,31 @@ use crate::scan::{Concern, Reference, Via};
 use crate::tree::Module;
 use std::collections::BTreeSet;
 
+impl Module {
+    /// The helper-bearing types whose derives are proven in this workspace.
+    pub(crate) fn proven_helper_types(
+        &self,
+        workspace: &Workspace,
+        index: &Index<'_>,
+        modules: &[Module],
+    ) -> Vec<String> {
+        if self.scan.helper_types.is_empty() {
+            return Vec::new();
+        }
+        let local = Local::of(self);
+        self.scan
+            .helper_types
+            .iter()
+            .filter(|(_, concerns)| {
+                concerns
+                    .iter()
+                    .all(|concern| proven(workspace, index, &local, concern, modules))
+            })
+            .map(|(name, _)| name.clone())
+            .collect()
+    }
+}
+
 pub(crate) fn proven(
     workspace: &Workspace,
     index: &Index<'_>,

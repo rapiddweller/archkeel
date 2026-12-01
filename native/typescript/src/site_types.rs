@@ -89,6 +89,11 @@ pub(crate) struct Common {
 }
 
 impl Site {
+    /// The last scope of the site's shadow chain.
+    pub(crate) fn shadow_chain(&self) -> Option<u32> {
+        self.shadow.chain
+    }
+
     pub(crate) fn new(common: Common) -> Self {
         let Common {
             kind,

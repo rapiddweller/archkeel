@@ -40,6 +40,11 @@ pub(crate) struct Module {
 }
 
 impl Module {
+    /// Add the helper-bearing types proven by the workspace.
+    pub(crate) fn add_exact_types(&mut self, names: Vec<String>) {
+        self.scan.exact_types.extend(names);
+    }
+
     /// The file of a crate or an enclosing module belongs to its own module package.
     pub(crate) fn package(&self) -> &str {
         if self.module == self.target

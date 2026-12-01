@@ -358,7 +358,7 @@ fn result_binding(
         site.assignment_annotation.as_deref(),
         Some("any" | "unknown")
     );
-    let written = kept.shadow.writes(site.shadow.chain, &name) > 1;
+    let written = kept.shadow.writes(site.shadow_chain(), &name) > 1;
     if loose || written || kept.rebound.contains(&name) {
         return Vec::new();
     }
