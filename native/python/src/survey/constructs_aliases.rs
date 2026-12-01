@@ -121,29 +121,35 @@ impl Aliases {
         }
     }
 
+    /// The name that an import binds here: its scope and the range of the enclosing body.
+    fn bound(&self, name: &str) -> (String, String, Option<TextRange>) {
+        (name.to_owned(), self.scope.clone(), self.body_range)
+    }
+
     fn import(&mut self, node: &ruff_python_ast::StmtImport, at: TextRange) {
         for alias in &node.names {
             let first = alias.name.as_str().split('.').next().unwrap_or_default();
             let bound = alias.asname.as_ref().map_or(first, |name| name.as_str());
-            match first {
-                "typing" | "typing_extensions" => {
-                    self.typing.insert(bound.to_owned());
-                    if alias.name.as_str() == first {
-                        self.annotation_modules.push((
-                            bound.to_owned(),
-                            self.scope.clone(),
-                            self.body_range,
-                        ));
-                    }
+            self.import_module(first, bound, alias.name.as_str() == first, at);
+        }
+    }
+
+    fn import_module(&mut self, first: &str, bound: &str, whole: bool, at: TextRange) {
+        match first {
+            "typing" | "typing_extensions" => {
+                self.typing.insert(bound.to_owned());
+                if whole {
+                    let entry = self.bound(bound);
+                    self.annotation_modules.push(entry);
                 }
-                "importlib" => {
-                    self.importlib.insert(bound.to_owned());
-                }
-                "builtins" => {
-                    self.builtins.get_or_insert(at);
-                }
-                _ => {}
             }
+            "importlib" => {
+                self.importlib.insert(bound.to_owned());
+            }
+            "builtins" => {
+                self.builtins.get_or_insert(at);
+            }
+            _ => {}
         }
     }
 
@@ -154,65 +160,53 @@ impl Aliases {
         let module = node.module.as_ref().map_or("", |name| name.as_str());
         for alias in &node.names {
             let bound = alias.asname.as_ref().unwrap_or(&alias.name).as_str();
-            match (module, alias.name.as_str()) {
-                ("typing" | "typing_extensions", "Any") => {
-                    self.annotation_names.push((
-                        bound.to_owned(),
-                        self.scope.clone(),
-                        self.body_range,
-                    ));
-                }
-                ("typing" | "typing_extensions", "Literal") if self.depth == 0 => {
-                    self.literal.insert(bound.to_owned());
-                }
-                ("typing" | "typing_extensions", "Annotated") if self.depth == 0 => {
-                    self.annotated.insert(bound.to_owned());
-                }
-                ("typing" | "typing_extensions", "cast") => {
-                    self.cast.insert(bound.to_owned());
-                    self.callable_names.push((
-                        bound.to_owned(),
-                        Construct::Cast,
-                        self.scope.clone(),
-                        self.body_range,
-                    ));
-                }
-                ("typing" | "typing_extensions", "*") => {
-                    self.typing_star.get_or_insert(at);
-                    if module == "typing" && self.depth == 0 {
-                        self.annotation_star = true;
-                    }
-                }
-                ("importlib", "import_module" | "__import__") => {
-                    self.loaders.insert(bound.to_owned());
-                    self.callable_names.push((
-                        bound.to_owned(),
-                        Construct::DynamicImport,
-                        self.scope.clone(),
-                        self.body_range,
-                    ));
-                }
-                ("importlib", "*") => {
-                    self.importlib_star.get_or_insert(at);
-                }
-                ("builtins", name) => {
-                    self.builtins.get_or_insert(at);
-                    let construct = if name == "__import__" {
-                        Some(Construct::DynamicImport)
-                    } else {
-                        builtin_construct(name)
-                    };
-                    if let Some(construct) = construct {
-                        self.callable_names.push((
-                            bound.to_owned(),
-                            construct,
-                            self.scope.clone(),
-                            self.body_range,
-                        ));
-                    }
-                }
-                _ => {}
+            self.import_name(module, alias.name.as_str(), bound, at);
+        }
+    }
+
+    fn callable(&mut self, bound: &str, construct: Construct) {
+        let (name, scope, body) = self.bound(bound);
+        self.callable_names.push((name, construct, scope, body));
+    }
+
+    fn import_name(&mut self, module: &str, name: &str, bound: &str, at: TextRange) {
+        let top = self.depth == 0;
+        match (module, name) {
+            ("typing" | "typing_extensions", "Any") => {
+                let entry = self.bound(bound);
+                self.annotation_names.push(entry);
             }
+            ("typing" | "typing_extensions", "Literal") if top => {
+                self.literal.insert(bound.to_owned());
+            }
+            ("typing" | "typing_extensions", "Annotated") if top => {
+                self.annotated.insert(bound.to_owned());
+            }
+            ("typing" | "typing_extensions", "cast") => {
+                self.cast.insert(bound.to_owned());
+                self.callable(bound, Construct::Cast);
+            }
+            ("typing" | "typing_extensions", "*") => {
+                self.typing_star.get_or_insert(at);
+                self.annotation_star |= module == "typing" && top;
+            }
+            ("importlib", "import_module" | "__import__") => {
+                self.loaders.insert(bound.to_owned());
+                self.callable(bound, Construct::DynamicImport);
+            }
+            ("importlib", "*") => {
+                self.importlib_star.get_or_insert(at);
+            }
+            ("builtins", name) => {
+                self.builtins.get_or_insert(at);
+                let found = (name == "__import__")
+                    .then_some(Construct::DynamicImport)
+                    .or_else(|| builtin_construct(name));
+                if let Some(construct) = found {
+                    self.callable(bound, construct);
+                }
+            }
+            _ => {}
         }
     }
 }
@@ -282,16 +276,8 @@ pub(super) fn named_calls(module: &Module, binders: &Binders) -> NamedCalls {
     let mut typing_modules = HashSet::new();
     let mut builtin_modules = HashSet::new();
     for stmt in &module.tree.body {
-        match stmt {
-            Stmt::Import(node) => {
-                for alias in &node.names {
-                    let name = alias.asname.as_ref().unwrap_or(&alias.name).as_str();
-                    if alias.name.as_str() == "builtins" && unique.contains(name) {
-                        builtin_modules.insert(name.to_owned());
-                    }
-                }
-            }
-            _ => {}
+        if let Stmt::Import(node) = stmt {
+            builtin_modules.extend(builtin_names(node, &unique));
         }
         let (aliases, wanted, target) = match stmt {
             Stmt::ImportFrom(node)
@@ -339,4 +325,17 @@ pub(super) fn named_calls(module: &Module, binders: &Binders) -> NamedCalls {
         typing_modules,
         builtin_modules,
     }
+}
+
+/// The names that `import builtins` binds once in the module.
+fn builtin_names(node: &ruff_python_ast::StmtImport, unique: &HashSet<String>) -> Vec<String> {
+    let names = node
+        .names
+        .iter()
+        .filter(|alias| alias.name.as_str() == "builtins");
+    names
+        .map(|alias| alias.asname.as_ref().unwrap_or(&alias.name).as_str())
+        .filter(|name| unique.contains(*name))
+        .map(str::to_owned)
+        .collect()
 }
