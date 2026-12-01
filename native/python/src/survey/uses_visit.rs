@@ -7,10 +7,9 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
-use archkeel_facts::data::gap_data::GapData;
 use archkeel_facts::data::GapEffect;
 use archkeel_facts::ids::ModuleName;
-use archkeel_facts::vocab::{ResolutionDimension, RouteWithheld};
+use archkeel_facts::vocab::RouteWithheld;
 use archkeel_facts::{GapFact, Record};
 use ruff_python_ast::visitor::{self, Visitor};
 use ruff_python_ast::{Expr, ExprAttribute, ExprContext};
@@ -94,15 +93,19 @@ impl Escapes {
         sites
             .into_iter()
             .map(|((source, id, kind), targets)| {
-                let reason = format!("{kind}: module namespace can change");
-                let mut data = GapData::at(&reason, &source);
-                data.runtime_hazard = true;
-                data.resolution_dimension = Some(ResolutionDimension::Imports);
-                data.effect = Some(GapEffect::Symbols {
-                    modules: targets.into_iter().map(ModuleName::new).collect(),
-                });
-                let gap = GapFact::SourceResolutionGap(data);
-                Record::unknown_gap(&reason, Some(&id), &source, gap).1
+                let (_, mut gap) = super::super::targets::site_gap(
+                    kind,
+                    "module namespace can change",
+                    &source,
+                    &id,
+                );
+                if let GapFact::SourceResolutionGap(data) = &mut gap.data {
+                    data.runtime_hazard = true;
+                    data.effect = Some(GapEffect::Symbols {
+                        modules: targets.into_iter().map(ModuleName::new).collect(),
+                    });
+                }
+                gap
             })
             .collect()
     }
