@@ -264,6 +264,23 @@ impl Graph {
         self.packages.rows().iter().map(Package::name)
     }
 
+    /// The package name, record ID, member record IDs, and (fan-in, fan-out, rank), in name order.
+    pub fn package_rows(
+        &self,
+    ) -> impl Iterator<Item = (&str, &str, Vec<&str>, (usize, usize, usize))> {
+        let packages = self.packages.rows();
+        packages.iter().enumerate().map(|(index, package)| {
+            let members = package
+                .modules()
+                .iter()
+                .filter_map(|&id| self.module(id))
+                .map(Module::fact_id)
+                .collect();
+            let measure = self.package_measure(id_of(index));
+            (package.name(), package.fact_id(), members, measure)
+        })
+    }
+
     /// The name of the recorded package of this module.
     pub fn module_package_name(&self, id: ModuleId) -> Option<&str> {
         let module = self.modules.get(id)?;
@@ -355,13 +372,13 @@ impl Graph {
         }
     }
 
-    /// The fan counts and the rank of a module.
-    pub fn module_measure(&self, module: ModuleId) -> Measure {
+    /// The fan-in, fan-out and rank of a module. The fan counts include macro body pairs.
+    pub fn module_measure(&self, module: ModuleId) -> (usize, usize, usize) {
         topology::of(&self.module_measures, module)
     }
 
-    /// The fan counts and the rank of a package.
-    pub fn package_measure(&self, package: PackageId) -> Measure {
+    /// The fan-in, fan-out and rank of a package.
+    pub fn package_measure(&self, package: PackageId) -> (usize, usize, usize) {
         topology::of(&self.package_measures, package)
     }
 

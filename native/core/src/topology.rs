@@ -107,14 +107,10 @@ fn edge_row(edge: &Edge) -> Value {
 /// The rows of the modules (`module_records` and `count_macro_bodies`).
 fn module_rows(graph: &Graph) -> Vec<Value> {
     graph
-        .modules()
-        .iter()
+        .module_rows()
         .map(|(id, module)| {
-            let package = graph
-                .packages()
-                .get(module.package())
-                .map_or("", |p| p.name());
-            let measure = graph.module_measure(id);
+            let package = graph.module_package_name(id).unwrap_or("");
+            let (fan_in, fan_out, rank) = graph.module_measure(id);
             record(
                 [module.fact_id(), "module_topology", "module", module.name()],
                 &[module.name(), package],
@@ -125,9 +121,9 @@ fn module_rows(graph: &Graph) -> Vec<Value> {
                     "package": package,
                     "file": module.file(),
                     "symbol_count": graph.symbol_count(id),
-                    "fan_in": measure.fan_in(),
-                    "fan_out": measure.fan_out(),
-                    "rank": measure.rank(),
+                    "fan_in": fan_in,
+                    "fan_out": fan_out,
+                    "rank": rank,
                     "all_exports": module.exports(),
                     "all_literal": module.exports_literal(),
                     "compatibility_logic_free": module.compatibility_logic_free(),
@@ -141,16 +137,8 @@ fn module_rows(graph: &Graph) -> Vec<Value> {
 fn package_rows(graph: &Graph) -> Vec<Value> {
     let edges = graph.edges(Level::Package);
     graph
-        .packages()
-        .iter()
-        .map(|(id, package)| {
-            let name = package.name();
-            let modules: Vec<&str> = package
-                .modules()
-                .iter()
-                .filter_map(|&module| graph.modules().get(module))
-                .map(|module| module.fact_id())
-                .collect();
+        .package_rows()
+        .map(|(name, fact_id, modules, (fan_in, fan_out, rank))| {
             let dependencies: Vec<&str> = sorted(
                 edges
                     .iter()
@@ -158,18 +146,17 @@ fn package_rows(graph: &Graph) -> Vec<Value> {
                     .map(|edge| edge.target())
                     .collect(),
             );
-            let measure = graph.package_measure(id);
             record(
-                [package.fact_id(), "package_topology", "package", name],
+                [fact_id, "package_topology", "package", name],
                 &[name],
                 &[],
                 &modules,
                 json!({
                     "qualified_name": name,
                     "module_count": modules.len(),
-                    "fan_in": measure.fan_in(),
-                    "fan_out": measure.fan_out(),
-                    "rank": measure.rank(),
+                    "fan_in": fan_in,
+                    "fan_out": fan_out,
+                    "rank": rank,
                     "dependencies": dependencies,
                 }),
             )

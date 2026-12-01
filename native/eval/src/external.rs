@@ -74,8 +74,7 @@ pub(crate) fn complete_scope(
         .collect();
     let internal: HashSet<&str> = model
         .graph()
-        .modules()
-        .iter()
+        .module_rows()
         .map(|(_, module)| root_of(module.name()))
         .collect();
     let mut violations: Vec<Violation> = Vec::new();
