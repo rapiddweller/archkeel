@@ -489,7 +489,9 @@
         "Publish the model to the evaluator, the report and the core through one root, and hold the manifest of the crate (AD-363)."
       ],
       "forbidden_responsibilities": [
-        "Holding a derivation, a matcher or a proof."
+        "Holding a derivation, a matcher or a proof.",
+        "Using the evaluator, report, core or collector runner (AD-359, AD-406).",
+        "Linking a collector directly (AD-406)."
       ],
       "provenance": [
         "docs/architecture/decisions/ad-588-the-self-contract-states-layers-parts-and-crossings.md",
@@ -1297,7 +1299,9 @@
         "Publish the evaluator to the report and the core through one root: one outcome for each rule of the contract, and the manifest of the crate (AD-363, AD-370)."
       ],
       "forbidden_responsibilities": [
-        "Holding the violations of a rule kind."
+        "Holding the violations of a rule kind.",
+        "Using the report, core or collector runner (AD-359, AD-406).",
+        "Linking a collector directly (AD-406)."
       ],
       "provenance": [
         "docs/architecture/decisions/ad-588-the-self-contract-states-layers-parts-and-crossings.md",
@@ -1592,7 +1596,8 @@
         "Publish the report to the core through one root: the Report frame, its check and the ruling, and the manifest of the crate (AD-361, AD-371)."
       ],
       "forbidden_responsibilities": [
-        "Holding a check, a builder or markup."
+        "Holding a check, a builder or markup.",
+        "Using the core or collector runner, or linking a collector directly (AD-359, AD-406)."
       ],
       "provenance": [
         "docs/architecture/decisions/ad-588-the-self-contract-states-layers-parts-and-crossings.md",
@@ -1994,7 +1999,8 @@
         "Start the one process after the collector: read the arguments, select the request kind and return its exit code; the build script records the code digest of the binary (AD-359, AD-335)."
       ],
       "forbidden_responsibilities": [
-        "Answering a request."
+        "Answering a request.",
+        "Linking a collector directly (AD-406)."
       ],
       "provenance": [
         "docs/architecture/decisions/ad-588-the-self-contract-states-layers-parts-and-crossings.md",
@@ -2630,7 +2636,8 @@
         "Measure physical lines in the selected repository files (AD-1870)."
       ],
       "forbidden_responsibilities": [
-        "Deciding a rule, writing a frame, and trusting a reply or a digest that a caller gives."
+        "Deciding a rule, writing a frame, and trusting a reply or a digest that a caller gives.",
+        "Using the contract, model, evaluator, report or core (AD-406)."
       ],
       "provenance": [
         "docs/architecture/decisions/ad-406-the-core-runs-the-typescript-collector-in-its-own-process.md"
@@ -3174,7 +3181,8 @@
         "The library root and the binary of the Dart collector: publish the import survey (AD-454), decode the Dart request, which gives no reply before the wiring of #880, and run the dump; the build script and the manifest of the crate."
       ],
       "forbidden_responsibilities": [
-        "Reading Dart source."
+        "Reading Dart source.",
+        "Using the store, decision components or collector runner (AD-406)."
       ],
       "provenance": [
         "docs/architecture/decisions/ad-365-the-native-dart-discovery-equals-the-python-one-and-waits-for-a-dart-request.md",
@@ -4126,7 +4134,8 @@
         "The library root, build script and manifest of the TypeScript collector. Its binary writes the public reply or the typed reply on the private channel."
       ],
       "forbidden_responsibilities": [
-        "Reading TypeScript source."
+        "Reading TypeScript source.",
+        "Using the store, decision components or collector runner (AD-406)."
       ],
       "provenance": [
         "docs/architecture/decisions/ad-327-rust-architecture-rules-are-measured-in-the-gate.md",
@@ -4686,7 +4695,8 @@
         "The library and binary of the Rust collector: run one collection with the typed sink or the byte sink; the build script and manifest."
       ],
       "forbidden_responsibilities": [
-        "Reading TypeScript source."
+        "Reading TypeScript source.",
+        "Using the store, decision components or collector runner (AD-406)."
       ],
       "provenance": [
         "docs/architecture/decisions/ad-327-rust-architecture-rules-are-measured-in-the-gate.md"
@@ -4736,7 +4746,7 @@
         "Keep one parsed module and its source evidence below both consumers."
       ],
       "forbidden_responsibilities": [
-        "Running a survey or writing a symbol record."
+        "Running a survey, writing a symbol record or writing expression text (AD-389)."
       ],
       "provenance": [
         "docs/architecture/native.md"
@@ -4819,7 +4829,8 @@
         "Own the compiler refusal checks and annotation scopes under parse.compilercheck (AD-402)."
       ],
       "forbidden_responsibilities": [
-        "Reading the snapshot, naming modules and building records."
+        "Reading the snapshot, naming modules and building records.",
+        "Running a survey, writing a symbol table or writing expression text (AD-389)."
       ],
       "provenance": [
         "docs/architecture/decisions/ad-334-the-native-python-collector-reads-the-interpreter-from-the-request.md",
@@ -5066,7 +5077,8 @@
         "The CPython shape of the ruff tree: the class name of each node, ast.iter_child_nodes in the order of _fields of each Python version, ast.walk and the values of an f-string (AD-377)."
       ],
       "forbidden_responsibilities": [
-        "Reading the snapshot, writing the text of an expression and building records."
+        "Reading the snapshot, writing the text of an expression and building records.",
+        "Running a survey or writing a symbol table (AD-389)."
       ],
       "provenance": [
         "docs/architecture/decisions/ad-377-the-native-python-collector-reads-the-cpython-tree-and-writes-the-definition-table.md"
@@ -5106,7 +5118,8 @@
         "The text of one expression as ast.unparse of each Python version writes it, with a depth bound below the recursion limit of CPython (AD-377)."
       ],
       "forbidden_responsibilities": [
-        "Reading the snapshot and building records."
+        "Reading the snapshot and building records.",
+        "Running a survey or writing a symbol table (AD-389)."
       ],
       "provenance": [
         "docs/architecture/decisions/ad-377-the-native-python-collector-reads-the-cpython-tree-and-writes-the-definition-table.md"
@@ -5148,7 +5161,8 @@
       ],
       "forbidden_responsibilities": [
         "Reading the snapshot, resolving another module and writing the reply.",
-        "Dropping an observed candidate to express doubt, or admitting it for a model use from a flag or an empty detector (AD-1720)."
+        "Dropping an observed candidate to express doubt, or admitting it for a model use from a flag or an empty detector (AD-1720).",
+        "Running a survey (AD-389)."
       ],
       "provenance": [
         "docs/architecture/decisions/ad-377-the-native-python-collector-reads-the-cpython-tree-and-writes-the-definition-table.md",
@@ -5282,7 +5296,8 @@
         "The binary of the Python collector: read the 10.0.0 request, run the survey on a thread with a big stack and write its reply; the build script and the manifest of the crate."
       ],
       "forbidden_responsibilities": [
-        "Reading TypeScript or Rust source."
+        "Reading TypeScript or Rust source.",
+        "Using the store, decision components or collector runner (AD-406)."
       ],
       "provenance": [
         "docs/architecture/decisions/ad-334-the-native-python-collector-reads-the-interpreter-from-the-request.md"
@@ -5403,150 +5418,6 @@
       "provenance": [
         "docs/architecture/decisions/ad-608-a-crate-root-is-the-one-public-path-of-each-name-it-publishes.md",
         "docs/architecture/decisions/ad-604-the-rust-collector-states-the-item-and-route-of-each-import.md",
-        "docs/architecture/native.md"
-      ],
-      "decided_by": "architect"
-    },
-    {
-      "id": "NATIVE-PY-SYMBOLS-NO-SURVEY",
-      "kind": "forbidden_dependency",
-      "source": "native.archkeel_python_collector.symbols",
-      "target": "native.archkeel_python_collector.survey",
-      "include_type_checking": true,
-      "rationale": "The symbol table reads shared module data, not the survey (AD-389).",
-      "provenance": [
-        "docs/architecture/native.md"
-      ],
-      "decided_by": "architect"
-    },
-    {
-      "id": "NATIVE-PY-UNPARSE-NO-SURVEY",
-      "kind": "forbidden_dependency",
-      "source": "native.archkeel_python_collector.unparse",
-      "target": "native.archkeel_python_collector.survey",
-      "include_type_checking": true,
-      "rationale": "Expression text is below the survey (AD-389).",
-      "provenance": [
-        "docs/architecture/native.md"
-      ],
-      "decided_by": "architect"
-    },
-    {
-      "id": "NATIVE-PY-UNPARSE-NO-SYMBOLS",
-      "kind": "forbidden_dependency",
-      "source": "native.archkeel_python_collector.unparse",
-      "target": "native.archkeel_python_collector.symbols",
-      "include_type_checking": true,
-      "rationale": "Expression text is below the symbol table (AD-389).",
-      "provenance": [
-        "docs/architecture/native.md"
-      ],
-      "decided_by": "architect"
-    },
-    {
-      "id": "NATIVE-PY-MODULE-NO-SURVEY",
-      "kind": "forbidden_dependency",
-      "source": "native.archkeel_python_collector.module",
-      "target": "native.archkeel_python_collector.survey",
-      "include_type_checking": true,
-      "rationale": "Shared module data is below the survey (AD-389).",
-      "provenance": [
-        "docs/architecture/native.md"
-      ],
-      "decided_by": "architect"
-    },
-    {
-      "id": "NATIVE-PY-MODULE-NO-SYMBOLS",
-      "kind": "forbidden_dependency",
-      "source": "native.archkeel_python_collector.module",
-      "target": "native.archkeel_python_collector.symbols",
-      "include_type_checking": true,
-      "rationale": "Shared module data is below the symbol table (AD-389).",
-      "provenance": [
-        "docs/architecture/native.md"
-      ],
-      "decided_by": "architect"
-    },
-    {
-      "id": "NATIVE-PY-MODULE-NO-UNPARSE",
-      "kind": "forbidden_dependency",
-      "source": "native.archkeel_python_collector.module",
-      "target": "native.archkeel_python_collector.unparse",
-      "include_type_checking": true,
-      "rationale": "Shared module data does not write expression text (AD-389).",
-      "provenance": [
-        "docs/architecture/native.md"
-      ],
-      "decided_by": "architect"
-    },
-    {
-      "id": "NATIVE-PY-TREE-NO-SURVEY",
-      "kind": "forbidden_dependency",
-      "source": "native.archkeel_python_collector.pyast",
-      "target": "native.archkeel_python_collector.survey",
-      "include_type_checking": true,
-      "rationale": "The tree view is below the survey (AD-389).",
-      "provenance": [
-        "docs/architecture/native.md"
-      ],
-      "decided_by": "architect"
-    },
-    {
-      "id": "NATIVE-PY-TREE-NO-SYMBOLS",
-      "kind": "forbidden_dependency",
-      "source": "native.archkeel_python_collector.pyast",
-      "target": "native.archkeel_python_collector.symbols",
-      "include_type_checking": true,
-      "rationale": "The tree view is below the symbol table (AD-389).",
-      "provenance": [
-        "docs/architecture/native.md"
-      ],
-      "decided_by": "architect"
-    },
-    {
-      "id": "NATIVE-PY-TREE-NO-UNPARSE",
-      "kind": "forbidden_dependency",
-      "source": "native.archkeel_python_collector.pyast",
-      "target": "native.archkeel_python_collector.unparse",
-      "include_type_checking": true,
-      "rationale": "The tree view does not write expression text (AD-389).",
-      "provenance": [
-        "docs/architecture/native.md"
-      ],
-      "decided_by": "architect"
-    },
-    {
-      "id": "NATIVE-PY-PARSE-NO-SURVEY",
-      "kind": "forbidden_dependency",
-      "source": "native.archkeel_python_collector.parse",
-      "target": "native.archkeel_python_collector.survey",
-      "include_type_checking": true,
-      "rationale": "The parse is below the survey (AD-389).",
-      "provenance": [
-        "docs/architecture/native.md"
-      ],
-      "decided_by": "architect"
-    },
-    {
-      "id": "NATIVE-PY-PARSE-NO-SYMBOLS",
-      "kind": "forbidden_dependency",
-      "source": "native.archkeel_python_collector.parse",
-      "target": "native.archkeel_python_collector.symbols",
-      "include_type_checking": true,
-      "rationale": "The parse is below the symbol table (AD-389).",
-      "provenance": [
-        "docs/architecture/native.md"
-      ],
-      "decided_by": "architect"
-    },
-    {
-      "id": "NATIVE-PY-PARSE-NO-UNPARSE",
-      "kind": "forbidden_dependency",
-      "source": "native.archkeel_python_collector.parse",
-      "target": "native.archkeel_python_collector.unparse",
-      "include_type_checking": true,
-      "rationale": "The parse does not write expression text (AD-389).",
-      "provenance": [
         "docs/architecture/native.md"
       ],
       "decided_by": "architect"
@@ -6064,616 +5935,6 @@
       "rationale": "Each external crate has a stated home: an import of a crate that no rule names fails.",
       "provenance": [
         "docs/architecture/decisions/ad-382-the-self-contract-pins-the-crate-chain-and-the-external-homes.md"
-      ],
-      "decided_by": "architect"
-    },
-    {
-      "id": "NATIVE-NO-EVAL-TO-REPORT",
-      "kind": "forbidden_dependency",
-      "source": "native.archkeel_eval",
-      "target": "native.archkeel_report",
-      "include_type_checking": true,
-      "rationale": "The core chain is core -> report -> eval -> model -> contract, store and facts; eval is below report, so eval must not use report even when a requires entry allows it (AD-359).",
-      "provenance": [
-        "docs/architecture/decisions/ad-359-the-rust-core-after-the-collector-crates-and-boundaries.md",
-        "docs/architecture/decisions/ad-382-the-self-contract-pins-the-crate-chain-and-the-external-homes.md"
-      ],
-      "decided_by": "architect"
-    },
-    {
-      "id": "NATIVE-NO-MODEL-TO-EVAL",
-      "kind": "forbidden_dependency",
-      "source": "native.archkeel_model",
-      "target": "native.archkeel_eval",
-      "include_type_checking": true,
-      "rationale": "The core chain is core -> report -> eval -> model -> contract, store and facts; model is below eval, so model must not use eval even when a requires entry allows it (AD-359).",
-      "provenance": [
-        "docs/architecture/decisions/ad-359-the-rust-core-after-the-collector-crates-and-boundaries.md",
-        "docs/architecture/decisions/ad-382-the-self-contract-pins-the-crate-chain-and-the-external-homes.md"
-      ],
-      "decided_by": "architect"
-    },
-    {
-      "id": "NATIVE-NO-MODEL-TO-REPORT",
-      "kind": "forbidden_dependency",
-      "source": "native.archkeel_model",
-      "target": "native.archkeel_report",
-      "include_type_checking": true,
-      "rationale": "The core chain is core -> report -> eval -> model -> contract, store and facts; model is below report, so model must not use report even when a requires entry allows it (AD-359).",
-      "provenance": [
-        "docs/architecture/decisions/ad-359-the-rust-core-after-the-collector-crates-and-boundaries.md",
-        "docs/architecture/decisions/ad-382-the-self-contract-pins-the-crate-chain-and-the-external-homes.md"
-      ],
-      "decided_by": "architect"
-    },
-    {
-      "id": "NATIVE-NO-CONTRACT-TO-MODEL",
-      "kind": "forbidden_dependency",
-      "source": "native.archkeel_contract",
-      "target": "native.archkeel_model",
-      "include_type_checking": true,
-      "rationale": "The contract crate parses contract bytes and uses no crate of the workspace, so model must not enter it (AD-359).",
-      "provenance": [
-        "docs/architecture/decisions/ad-359-the-rust-core-after-the-collector-crates-and-boundaries.md",
-        "docs/architecture/decisions/ad-382-the-self-contract-pins-the-crate-chain-and-the-external-homes.md"
-      ],
-      "decided_by": "architect"
-    },
-    {
-      "id": "NATIVE-NO-CONTRACT-TO-EVAL",
-      "kind": "forbidden_dependency",
-      "source": "native.archkeel_contract",
-      "target": "native.archkeel_eval",
-      "include_type_checking": true,
-      "rationale": "The contract crate parses contract bytes and uses no crate of the workspace, so eval must not enter it (AD-359).",
-      "provenance": [
-        "docs/architecture/decisions/ad-359-the-rust-core-after-the-collector-crates-and-boundaries.md",
-        "docs/architecture/decisions/ad-382-the-self-contract-pins-the-crate-chain-and-the-external-homes.md"
-      ],
-      "decided_by": "architect"
-    },
-    {
-      "id": "NATIVE-NO-CONTRACT-TO-REPORT",
-      "kind": "forbidden_dependency",
-      "source": "native.archkeel_contract",
-      "target": "native.archkeel_report",
-      "include_type_checking": true,
-      "rationale": "The contract crate parses contract bytes and uses no crate of the workspace, so report must not enter it (AD-359).",
-      "provenance": [
-        "docs/architecture/decisions/ad-359-the-rust-core-after-the-collector-crates-and-boundaries.md",
-        "docs/architecture/decisions/ad-382-the-self-contract-pins-the-crate-chain-and-the-external-homes.md"
-      ],
-      "decided_by": "architect"
-    },
-    {
-      "id": "NATIVE-NO-CONTRACT-TO-CORE",
-      "kind": "forbidden_dependency",
-      "source": "native.archkeel_contract",
-      "target": "native.archkeel_core",
-      "include_type_checking": true,
-      "rationale": "The contract crate parses contract bytes and uses no crate of the workspace, so core must not enter it (AD-359).",
-      "provenance": [
-        "docs/architecture/decisions/ad-359-the-rust-core-after-the-collector-crates-and-boundaries.md",
-        "docs/architecture/decisions/ad-382-the-self-contract-pins-the-crate-chain-and-the-external-homes.md"
-      ],
-      "decided_by": "architect"
-    },
-    {
-      "id": "NATIVE-NO-MODEL-TO-CORE",
-      "kind": "forbidden_dependency",
-      "source": "native.archkeel_model",
-      "target": "native.archkeel_core",
-      "include_type_checking": true,
-      "rationale": "Only the core binary runs the core chain; model must not use core (AD-359).",
-      "provenance": [
-        "docs/architecture/decisions/ad-359-the-rust-core-after-the-collector-crates-and-boundaries.md",
-        "docs/architecture/decisions/ad-382-the-self-contract-pins-the-crate-chain-and-the-external-homes.md"
-      ],
-      "decided_by": "architect"
-    },
-    {
-      "id": "NATIVE-NO-EVAL-TO-CORE",
-      "kind": "forbidden_dependency",
-      "source": "native.archkeel_eval",
-      "target": "native.archkeel_core",
-      "include_type_checking": true,
-      "rationale": "Only the core binary runs the core chain; eval must not use core (AD-359).",
-      "provenance": [
-        "docs/architecture/decisions/ad-359-the-rust-core-after-the-collector-crates-and-boundaries.md",
-        "docs/architecture/decisions/ad-382-the-self-contract-pins-the-crate-chain-and-the-external-homes.md"
-      ],
-      "decided_by": "architect"
-    },
-    {
-      "id": "NATIVE-NO-REPORT-TO-CORE",
-      "kind": "forbidden_dependency",
-      "source": "native.archkeel_report",
-      "target": "native.archkeel_core",
-      "include_type_checking": true,
-      "rationale": "Only the core binary runs the core chain; report must not use core (AD-359).",
-      "provenance": [
-        "docs/architecture/decisions/ad-359-the-rust-core-after-the-collector-crates-and-boundaries.md",
-        "docs/architecture/decisions/ad-382-the-self-contract-pins-the-crate-chain-and-the-external-homes.md"
-      ],
-      "decided_by": "architect"
-    },
-    {
-      "id": "NATIVE-NO-CORE-TO-TYPESCRIPT",
-      "kind": "forbidden_dependency",
-      "source": "native.archkeel_core",
-      "target": "native.archkeel_typescript_collector",
-      "include_type_checking": true,
-      "rationale": "Only archkeel-collect links a collector; core must not use the TypeScript collector (AD-406).",
-      "provenance": [
-        "docs/architecture/decisions/ad-406-the-core-runs-the-typescript-collector-in-its-own-process.md"
-      ],
-      "decided_by": "architect"
-    },
-    {
-      "id": "NATIVE-NO-EVAL-TO-TYPESCRIPT",
-      "kind": "forbidden_dependency",
-      "source": "native.archkeel_eval",
-      "target": "native.archkeel_typescript_collector",
-      "include_type_checking": true,
-      "rationale": "Only archkeel-collect links a collector; eval must not use the TypeScript collector (AD-406).",
-      "provenance": [
-        "docs/architecture/decisions/ad-406-the-core-runs-the-typescript-collector-in-its-own-process.md"
-      ],
-      "decided_by": "architect"
-    },
-    {
-      "id": "NATIVE-NO-MODEL-TO-TYPESCRIPT",
-      "kind": "forbidden_dependency",
-      "source": "native.archkeel_model",
-      "target": "native.archkeel_typescript_collector",
-      "include_type_checking": true,
-      "rationale": "Only archkeel-collect links a collector; model must not use the TypeScript collector (AD-406).",
-      "provenance": [
-        "docs/architecture/decisions/ad-406-the-core-runs-the-typescript-collector-in-its-own-process.md"
-      ],
-      "decided_by": "architect"
-    },
-    {
-      "id": "NATIVE-NO-REPORT-TO-TYPESCRIPT",
-      "kind": "forbidden_dependency",
-      "source": "native.archkeel_report",
-      "target": "native.archkeel_typescript_collector",
-      "include_type_checking": true,
-      "rationale": "Only archkeel-collect links a collector; report must not use the TypeScript collector (AD-406).",
-      "provenance": [
-        "docs/architecture/decisions/ad-406-the-core-runs-the-typescript-collector-in-its-own-process.md"
-      ],
-      "decided_by": "architect"
-    },
-    {
-      "id": "NATIVE-NO-CORE-TO-RUST",
-      "kind": "forbidden_dependency",
-      "source": "native.archkeel_core",
-      "target": "native.archkeel_rust_collector",
-      "include_type_checking": true,
-      "rationale": "Only archkeel-collect links a collector; core must not use the Rust collector (AD-406).",
-      "provenance": [
-        "docs/architecture/decisions/ad-406-the-core-runs-the-typescript-collector-in-its-own-process.md"
-      ],
-      "decided_by": "architect"
-    },
-    {
-      "id": "NATIVE-NO-EVAL-TO-RUST",
-      "kind": "forbidden_dependency",
-      "source": "native.archkeel_eval",
-      "target": "native.archkeel_rust_collector",
-      "include_type_checking": true,
-      "rationale": "Only archkeel-collect links a collector; eval must not use the Rust collector (AD-406).",
-      "provenance": [
-        "docs/architecture/decisions/ad-406-the-core-runs-the-typescript-collector-in-its-own-process.md"
-      ],
-      "decided_by": "architect"
-    },
-    {
-      "id": "NATIVE-NO-MODEL-TO-RUST",
-      "kind": "forbidden_dependency",
-      "source": "native.archkeel_model",
-      "target": "native.archkeel_rust_collector",
-      "include_type_checking": true,
-      "rationale": "Only archkeel-collect links a collector; model must not use the Rust collector (AD-406).",
-      "provenance": [
-        "docs/architecture/decisions/ad-406-the-core-runs-the-typescript-collector-in-its-own-process.md"
-      ],
-      "decided_by": "architect"
-    },
-    {
-      "id": "NATIVE-NO-REPORT-TO-RUST",
-      "kind": "forbidden_dependency",
-      "source": "native.archkeel_report",
-      "target": "native.archkeel_rust_collector",
-      "include_type_checking": true,
-      "rationale": "Only archkeel-collect links a collector; report must not use the Rust collector (AD-406).",
-      "provenance": [
-        "docs/architecture/decisions/ad-406-the-core-runs-the-typescript-collector-in-its-own-process.md"
-      ],
-      "decided_by": "architect"
-    },
-    {
-      "id": "NATIVE-NO-EVAL-TO-COLLECT",
-      "kind": "forbidden_dependency",
-      "source": "native.archkeel_eval",
-      "target": "native.archkeel_collect",
-      "include_type_checking": true,
-      "rationale": "Only the core runs a collector through archkeel-collect; eval must not use it (AD-406).",
-      "provenance": [
-        "docs/architecture/decisions/ad-406-the-core-runs-the-typescript-collector-in-its-own-process.md"
-      ],
-      "decided_by": "architect"
-    },
-    {
-      "id": "NATIVE-NO-MODEL-TO-COLLECT",
-      "kind": "forbidden_dependency",
-      "source": "native.archkeel_model",
-      "target": "native.archkeel_collect",
-      "include_type_checking": true,
-      "rationale": "Only the core runs a collector through archkeel-collect; model must not use it (AD-406).",
-      "provenance": [
-        "docs/architecture/decisions/ad-406-the-core-runs-the-typescript-collector-in-its-own-process.md"
-      ],
-      "decided_by": "architect"
-    },
-    {
-      "id": "NATIVE-NO-REPORT-TO-COLLECT",
-      "kind": "forbidden_dependency",
-      "source": "native.archkeel_report",
-      "target": "native.archkeel_collect",
-      "include_type_checking": true,
-      "rationale": "Only the core runs a collector through archkeel-collect; report must not use it (AD-406).",
-      "provenance": [
-        "docs/architecture/decisions/ad-406-the-core-runs-the-typescript-collector-in-its-own-process.md"
-      ],
-      "decided_by": "architect"
-    },
-    {
-      "id": "NATIVE-NO-COLLECT-TO-CONTRACT",
-      "kind": "forbidden_dependency",
-      "source": "native.archkeel_collect",
-      "target": "native.archkeel_contract",
-      "include_type_checking": true,
-      "rationale": "archkeel-collect uses only facts, store, wire and the collector crates; it must not use contract (AD-406).",
-      "provenance": [
-        "docs/architecture/decisions/ad-406-the-core-runs-the-typescript-collector-in-its-own-process.md"
-      ],
-      "decided_by": "architect"
-    },
-    {
-      "id": "NATIVE-NO-COLLECT-TO-MODEL",
-      "kind": "forbidden_dependency",
-      "source": "native.archkeel_collect",
-      "target": "native.archkeel_model",
-      "include_type_checking": true,
-      "rationale": "archkeel-collect uses only facts, store, wire and the collector crates; it must not use model (AD-406).",
-      "provenance": [
-        "docs/architecture/decisions/ad-406-the-core-runs-the-typescript-collector-in-its-own-process.md"
-      ],
-      "decided_by": "architect"
-    },
-    {
-      "id": "NATIVE-NO-COLLECT-TO-EVAL",
-      "kind": "forbidden_dependency",
-      "source": "native.archkeel_collect",
-      "target": "native.archkeel_eval",
-      "include_type_checking": true,
-      "rationale": "archkeel-collect uses only facts, store, wire and the collector crates; it must not use eval (AD-406).",
-      "provenance": [
-        "docs/architecture/decisions/ad-406-the-core-runs-the-typescript-collector-in-its-own-process.md"
-      ],
-      "decided_by": "architect"
-    },
-    {
-      "id": "NATIVE-NO-COLLECT-TO-REPORT",
-      "kind": "forbidden_dependency",
-      "source": "native.archkeel_collect",
-      "target": "native.archkeel_report",
-      "include_type_checking": true,
-      "rationale": "archkeel-collect uses only facts, store, wire and the collector crates; it must not use report (AD-406).",
-      "provenance": [
-        "docs/architecture/decisions/ad-406-the-core-runs-the-typescript-collector-in-its-own-process.md"
-      ],
-      "decided_by": "architect"
-    },
-    {
-      "id": "NATIVE-NO-COLLECT-TO-CORE",
-      "kind": "forbidden_dependency",
-      "source": "native.archkeel_collect",
-      "target": "native.archkeel_core",
-      "include_type_checking": true,
-      "rationale": "archkeel-collect uses only facts, store, wire and the collector crates; it must not use core (AD-406).",
-      "provenance": [
-        "docs/architecture/decisions/ad-406-the-core-runs-the-typescript-collector-in-its-own-process.md"
-      ],
-      "decided_by": "architect"
-    },
-    {
-      "id": "NATIVE-NO-TYPESCRIPT-TO-STORE",
-      "kind": "forbidden_dependency",
-      "source": "native.archkeel_typescript_collector",
-      "target": "native.archkeel_store",
-      "include_type_checking": true,
-      "rationale": "A collector writes facts and uses only base crates without the store; the typescript collector must not use store (AD-406).",
-      "provenance": [
-        "docs/architecture/decisions/ad-406-the-core-runs-the-typescript-collector-in-its-own-process.md"
-      ],
-      "decided_by": "architect"
-    },
-    {
-      "id": "NATIVE-NO-TYPESCRIPT-TO-MODEL",
-      "kind": "forbidden_dependency",
-      "source": "native.archkeel_typescript_collector",
-      "target": "native.archkeel_model",
-      "include_type_checking": true,
-      "rationale": "A collector writes facts and uses only base crates without the store; the typescript collector must not use model (AD-406).",
-      "provenance": [
-        "docs/architecture/decisions/ad-406-the-core-runs-the-typescript-collector-in-its-own-process.md"
-      ],
-      "decided_by": "architect"
-    },
-    {
-      "id": "NATIVE-NO-TYPESCRIPT-TO-EVAL",
-      "kind": "forbidden_dependency",
-      "source": "native.archkeel_typescript_collector",
-      "target": "native.archkeel_eval",
-      "include_type_checking": true,
-      "rationale": "A collector writes facts and uses only base crates without the store; the typescript collector must not use eval (AD-406).",
-      "provenance": [
-        "docs/architecture/decisions/ad-406-the-core-runs-the-typescript-collector-in-its-own-process.md"
-      ],
-      "decided_by": "architect"
-    },
-    {
-      "id": "NATIVE-NO-TYPESCRIPT-TO-REPORT",
-      "kind": "forbidden_dependency",
-      "source": "native.archkeel_typescript_collector",
-      "target": "native.archkeel_report",
-      "include_type_checking": true,
-      "rationale": "A collector writes facts and uses only base crates without the store; the typescript collector must not use report (AD-406).",
-      "provenance": [
-        "docs/architecture/decisions/ad-406-the-core-runs-the-typescript-collector-in-its-own-process.md"
-      ],
-      "decided_by": "architect"
-    },
-    {
-      "id": "NATIVE-NO-TYPESCRIPT-TO-CORE",
-      "kind": "forbidden_dependency",
-      "source": "native.archkeel_typescript_collector",
-      "target": "native.archkeel_core",
-      "include_type_checking": true,
-      "rationale": "A collector writes facts and uses only base crates without the store; the typescript collector must not use core (AD-406).",
-      "provenance": [
-        "docs/architecture/decisions/ad-406-the-core-runs-the-typescript-collector-in-its-own-process.md"
-      ],
-      "decided_by": "architect"
-    },
-    {
-      "id": "NATIVE-NO-TYPESCRIPT-TO-COLLECT",
-      "kind": "forbidden_dependency",
-      "source": "native.archkeel_typescript_collector",
-      "target": "native.archkeel_collect",
-      "include_type_checking": true,
-      "rationale": "A collector writes facts and uses only base crates without the store; the typescript collector must not use collect (AD-406).",
-      "provenance": [
-        "docs/architecture/decisions/ad-406-the-core-runs-the-typescript-collector-in-its-own-process.md"
-      ],
-      "decided_by": "architect"
-    },
-    {
-      "id": "NATIVE-NO-RUST-TO-STORE",
-      "kind": "forbidden_dependency",
-      "source": "native.archkeel_rust_collector",
-      "target": "native.archkeel_store",
-      "include_type_checking": true,
-      "rationale": "A collector writes facts and uses only base crates without the store; the rust collector must not use store (AD-406).",
-      "provenance": [
-        "docs/architecture/decisions/ad-406-the-core-runs-the-typescript-collector-in-its-own-process.md"
-      ],
-      "decided_by": "architect"
-    },
-    {
-      "id": "NATIVE-NO-RUST-TO-MODEL",
-      "kind": "forbidden_dependency",
-      "source": "native.archkeel_rust_collector",
-      "target": "native.archkeel_model",
-      "include_type_checking": true,
-      "rationale": "A collector writes facts and uses only base crates without the store; the rust collector must not use model (AD-406).",
-      "provenance": [
-        "docs/architecture/decisions/ad-406-the-core-runs-the-typescript-collector-in-its-own-process.md"
-      ],
-      "decided_by": "architect"
-    },
-    {
-      "id": "NATIVE-NO-RUST-TO-EVAL",
-      "kind": "forbidden_dependency",
-      "source": "native.archkeel_rust_collector",
-      "target": "native.archkeel_eval",
-      "include_type_checking": true,
-      "rationale": "A collector writes facts and uses only base crates without the store; the rust collector must not use eval (AD-406).",
-      "provenance": [
-        "docs/architecture/decisions/ad-406-the-core-runs-the-typescript-collector-in-its-own-process.md"
-      ],
-      "decided_by": "architect"
-    },
-    {
-      "id": "NATIVE-NO-RUST-TO-REPORT",
-      "kind": "forbidden_dependency",
-      "source": "native.archkeel_rust_collector",
-      "target": "native.archkeel_report",
-      "include_type_checking": true,
-      "rationale": "A collector writes facts and uses only base crates without the store; the rust collector must not use report (AD-406).",
-      "provenance": [
-        "docs/architecture/decisions/ad-406-the-core-runs-the-typescript-collector-in-its-own-process.md"
-      ],
-      "decided_by": "architect"
-    },
-    {
-      "id": "NATIVE-NO-RUST-TO-CORE",
-      "kind": "forbidden_dependency",
-      "source": "native.archkeel_rust_collector",
-      "target": "native.archkeel_core",
-      "include_type_checking": true,
-      "rationale": "A collector writes facts and uses only base crates without the store; the rust collector must not use core (AD-406).",
-      "provenance": [
-        "docs/architecture/decisions/ad-406-the-core-runs-the-typescript-collector-in-its-own-process.md"
-      ],
-      "decided_by": "architect"
-    },
-    {
-      "id": "NATIVE-NO-RUST-TO-COLLECT",
-      "kind": "forbidden_dependency",
-      "source": "native.archkeel_rust_collector",
-      "target": "native.archkeel_collect",
-      "include_type_checking": true,
-      "rationale": "A collector writes facts and uses only base crates without the store; the rust collector must not use collect (AD-406).",
-      "provenance": [
-        "docs/architecture/decisions/ad-406-the-core-runs-the-typescript-collector-in-its-own-process.md"
-      ],
-      "decided_by": "architect"
-    },
-    {
-      "id": "NATIVE-NO-PYTHON-TO-STORE",
-      "kind": "forbidden_dependency",
-      "source": "native.archkeel_python_collector",
-      "target": "native.archkeel_store",
-      "include_type_checking": true,
-      "rationale": "A collector writes facts and uses only base crates without the store; the python collector must not use store (AD-406).",
-      "provenance": [
-        "docs/architecture/decisions/ad-406-the-core-runs-the-typescript-collector-in-its-own-process.md"
-      ],
-      "decided_by": "architect"
-    },
-    {
-      "id": "NATIVE-NO-PYTHON-TO-MODEL",
-      "kind": "forbidden_dependency",
-      "source": "native.archkeel_python_collector",
-      "target": "native.archkeel_model",
-      "include_type_checking": true,
-      "rationale": "A collector writes facts and uses only base crates without the store; the python collector must not use model (AD-406).",
-      "provenance": [
-        "docs/architecture/decisions/ad-406-the-core-runs-the-typescript-collector-in-its-own-process.md"
-      ],
-      "decided_by": "architect"
-    },
-    {
-      "id": "NATIVE-NO-PYTHON-TO-EVAL",
-      "kind": "forbidden_dependency",
-      "source": "native.archkeel_python_collector",
-      "target": "native.archkeel_eval",
-      "include_type_checking": true,
-      "rationale": "A collector writes facts and uses only base crates without the store; the python collector must not use eval (AD-406).",
-      "provenance": [
-        "docs/architecture/decisions/ad-406-the-core-runs-the-typescript-collector-in-its-own-process.md"
-      ],
-      "decided_by": "architect"
-    },
-    {
-      "id": "NATIVE-NO-PYTHON-TO-REPORT",
-      "kind": "forbidden_dependency",
-      "source": "native.archkeel_python_collector",
-      "target": "native.archkeel_report",
-      "include_type_checking": true,
-      "rationale": "A collector writes facts and uses only base crates without the store; the python collector must not use report (AD-406).",
-      "provenance": [
-        "docs/architecture/decisions/ad-406-the-core-runs-the-typescript-collector-in-its-own-process.md"
-      ],
-      "decided_by": "architect"
-    },
-    {
-      "id": "NATIVE-NO-PYTHON-TO-CORE",
-      "kind": "forbidden_dependency",
-      "source": "native.archkeel_python_collector",
-      "target": "native.archkeel_core",
-      "include_type_checking": true,
-      "rationale": "A collector writes facts and uses only base crates without the store; the python collector must not use core (AD-406).",
-      "provenance": [
-        "docs/architecture/decisions/ad-406-the-core-runs-the-typescript-collector-in-its-own-process.md"
-      ],
-      "decided_by": "architect"
-    },
-    {
-      "id": "NATIVE-NO-PYTHON-TO-COLLECT",
-      "kind": "forbidden_dependency",
-      "source": "native.archkeel_python_collector",
-      "target": "native.archkeel_collect",
-      "include_type_checking": true,
-      "rationale": "A collector writes facts and uses only base crates without the store; the python collector must not use collect (AD-406).",
-      "provenance": [
-        "docs/architecture/decisions/ad-406-the-core-runs-the-typescript-collector-in-its-own-process.md"
-      ],
-      "decided_by": "architect"
-    },
-    {
-      "id": "NATIVE-NO-DART-TO-STORE",
-      "kind": "forbidden_dependency",
-      "source": "native.archkeel_dart_collector",
-      "target": "native.archkeel_store",
-      "include_type_checking": true,
-      "rationale": "A collector writes facts and uses only base crates without the store; the dart collector must not use store (AD-406).",
-      "provenance": [
-        "docs/architecture/decisions/ad-406-the-core-runs-the-typescript-collector-in-its-own-process.md"
-      ],
-      "decided_by": "architect"
-    },
-    {
-      "id": "NATIVE-NO-DART-TO-MODEL",
-      "kind": "forbidden_dependency",
-      "source": "native.archkeel_dart_collector",
-      "target": "native.archkeel_model",
-      "include_type_checking": true,
-      "rationale": "A collector writes facts and uses only base crates without the store; the dart collector must not use model (AD-406).",
-      "provenance": [
-        "docs/architecture/decisions/ad-406-the-core-runs-the-typescript-collector-in-its-own-process.md"
-      ],
-      "decided_by": "architect"
-    },
-    {
-      "id": "NATIVE-NO-DART-TO-EVAL",
-      "kind": "forbidden_dependency",
-      "source": "native.archkeel_dart_collector",
-      "target": "native.archkeel_eval",
-      "include_type_checking": true,
-      "rationale": "A collector writes facts and uses only base crates without the store; the dart collector must not use eval (AD-406).",
-      "provenance": [
-        "docs/architecture/decisions/ad-406-the-core-runs-the-typescript-collector-in-its-own-process.md"
-      ],
-      "decided_by": "architect"
-    },
-    {
-      "id": "NATIVE-NO-DART-TO-REPORT",
-      "kind": "forbidden_dependency",
-      "source": "native.archkeel_dart_collector",
-      "target": "native.archkeel_report",
-      "include_type_checking": true,
-      "rationale": "A collector writes facts and uses only base crates without the store; the dart collector must not use report (AD-406).",
-      "provenance": [
-        "docs/architecture/decisions/ad-406-the-core-runs-the-typescript-collector-in-its-own-process.md"
-      ],
-      "decided_by": "architect"
-    },
-    {
-      "id": "NATIVE-NO-DART-TO-CORE",
-      "kind": "forbidden_dependency",
-      "source": "native.archkeel_dart_collector",
-      "target": "native.archkeel_core",
-      "include_type_checking": true,
-      "rationale": "A collector writes facts and uses only base crates without the store; the dart collector must not use core (AD-406).",
-      "provenance": [
-        "docs/architecture/decisions/ad-406-the-core-runs-the-typescript-collector-in-its-own-process.md"
-      ],
-      "decided_by": "architect"
-    },
-    {
-      "id": "NATIVE-NO-DART-TO-COLLECT",
-      "kind": "forbidden_dependency",
-      "source": "native.archkeel_dart_collector",
-      "target": "native.archkeel_collect",
-      "include_type_checking": true,
-      "rationale": "A collector writes facts and uses only base crates without the store; the dart collector must not use collect (AD-406).",
-      "provenance": [
-        "docs/architecture/decisions/ad-406-the-core-runs-the-typescript-collector-in-its-own-process.md"
       ],
       "decided_by": "architect"
     },

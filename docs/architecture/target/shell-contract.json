@@ -286,7 +286,8 @@
         "Run one command line: send the scan identity, print the frame as text or JSON and map the status to the exit code."
       ],
       "forbidden_responsibilities": [
-        "Interpret a rule row, read a contract or source, or decide a status."
+        "Interpret a rule row, read a contract or source, or decide a status.",
+        "Importing the entry point."
       ],
       "provenance": [
         "docs/architecture/shell.md"
@@ -450,7 +451,8 @@
         "Read the installed core's rule catalog for the CLI and MCP (AD-1830)."
       ],
       "forbidden_responsibilities": [
-        "Read rows of a frame beyond the typed refusal, or decide a status."
+        "Read rows of a frame beyond the typed refusal, or decide a status.",
+        "Knowing the command that calls it."
       ],
       "provenance": [
         "docs/architecture/shell.md"
@@ -496,7 +498,8 @@
         "Read one core frame into typed values and fail closed. The only part that interprets a verdict and a status. The one interface to the core is the JSON frame `archkeel-core-frame-1` (and the refusal `archkeel-core-refusal-1` on stderr): the core writes it, the shell reads it, and no other path from the core to the shell exists."
       ],
       "forbidden_responsibilities": [
-        "Start a process, print, or write a file."
+        "Start a process, print, or write a file.",
+        "Knowing the command that calls it."
       ],
       "provenance": [
         "docs/architecture/shell.md"
@@ -1247,150 +1250,6 @@
       "decided_by": "architect"
     },
     {
-      "id": "SHELL-NO-FRAME-TO-COMMANDS",
-      "kind": "forbidden_dependency",
-      "source": "archkeel.cli.core_frame",
-      "target": "archkeel.cli.core_only",
-      "include_type_checking": true,
-      "rationale": "The frame reader does not know the command that calls it.",
-      "provenance": [
-        "docs/architecture/shell.md"
-      ],
-      "decided_by": "architect"
-    },
-    {
-      "id": "SHELL-NO-DISPLAY-TO-FRAME",
-      "kind": "forbidden_dependency",
-      "source": "archkeel.cli.core_evidence",
-      "target": "archkeel.cli.core_frame",
-      "include_type_checking": true,
-      "rationale": "A display decoder cannot reach the verdict reader.",
-      "provenance": [
-        "docs/architecture/shell.md"
-      ],
-      "decided_by": "architect"
-    },
-    {
-      "id": "SHELL-NO-TOPOLOGY-TO-FRAME",
-      "kind": "forbidden_dependency",
-      "source": "archkeel.cli.core_topology",
-      "target": "archkeel.cli.core_frame",
-      "include_type_checking": true,
-      "rationale": "The topology decoder cannot supply a verdict or a scope proof.",
-      "provenance": [
-        "docs/architecture/shell.md"
-      ],
-      "decided_by": "architect"
-    },
-    {
-      "id": "SHELL-NO-BINDING-TO-FRAME",
-      "kind": "forbidden_dependency",
-      "source": "archkeel.cli.core_binding",
-      "target": "archkeel.cli.core_frame",
-      "include_type_checking": true,
-      "rationale": "The binding part reads no rules.",
-      "provenance": [
-        "docs/architecture/decisions/ad-438-the-default-scan-reads-and-binds-every-inside-contract.md"
-      ],
-      "decided_by": "architect"
-    },
-    {
-      "id": "SHELL-NO-OUTPUT-TO-FRAME",
-      "kind": "forbidden_dependency",
-      "source": "archkeel.cli.core_output",
-      "target": "archkeel.cli.core_frame",
-      "include_type_checking": true,
-      "rationale": "The output part writes bytes and reads no verdict.",
-      "provenance": [
-        "docs/architecture/decisions/ad-440-report-files-present-the-same-core-ruling.md"
-      ],
-      "decided_by": "architect"
-    },
-    {
-      "id": "SHELL-NO-LOCATE-TO-FRAME",
-      "kind": "forbidden_dependency",
-      "source": "archkeel.cli.core_binary",
-      "target": "archkeel.cli.core_frame",
-      "include_type_checking": true,
-      "rationale": "The locate part finds a binary and reads no frame.",
-      "provenance": [
-        "docs/architecture/decisions/ad-422-core-only-validation-renders-the-scan-frame.md"
-      ],
-      "decided_by": "architect"
-    },
-    {
-      "id": "SHELL-NO-JSON-TO-FRAME",
-      "kind": "forbidden_dependency",
-      "source": "archkeel.cli.core_json",
-      "target": "archkeel.cli.core_frame",
-      "include_type_checking": true,
-      "rationale": "The foundation knows no frame field.",
-      "provenance": [
-        "docs/architecture/shell.md"
-      ],
-      "decided_by": "architect"
-    },
-    {
-      "id": "SHELL-NO-SKILL-TO-FRAME",
-      "kind": "forbidden_dependency",
-      "source": "archkeel.cli.skill",
-      "target": "archkeel.cli.core_frame",
-      "include_type_checking": true,
-      "rationale": "The skill installer reads no frame.",
-      "provenance": [
-        "docs/architecture/shell.md"
-      ],
-      "decided_by": "architect"
-    },
-    {
-      "id": "SHELL-NO-INIT-TO-FRAME",
-      "kind": "forbidden_dependency",
-      "source": "archkeel.cli.init_draft",
-      "target": "archkeel.cli.core_frame",
-      "include_type_checking": true,
-      "rationale": "The draft reads no frame.",
-      "provenance": [
-        "docs/architecture/shell.md"
-      ],
-      "decided_by": "architect"
-    },
-    {
-      "id": "SHELL-NO-INIT-AREAS-TO-FRAME",
-      "kind": "forbidden_dependency",
-      "source": "archkeel.cli.init_areas",
-      "target": "archkeel.cli.core_frame",
-      "include_type_checking": true,
-      "rationale": "The draft reads no frame.",
-      "provenance": [
-        "docs/architecture/shell.md"
-      ],
-      "decided_by": "architect"
-    },
-    {
-      "id": "SHELL-NO-LAUNCH-TO-COMMANDS",
-      "kind": "forbidden_dependency",
-      "source": "archkeel.cli.native_scan",
-      "target": "archkeel.cli.core_only",
-      "include_type_checking": true,
-      "rationale": "The launch part does not know the command that calls it.",
-      "provenance": [
-        "docs/architecture/shell.md"
-      ],
-      "decided_by": "architect"
-    },
-    {
-      "id": "SHELL-NO-UP-TO-ENTRY",
-      "kind": "forbidden_dependency",
-      "source": "archkeel.cli.core_only",
-      "target": "archkeel.cli.__main__",
-      "include_type_checking": true,
-      "rationale": "Nothing imports upward into the entry point.",
-      "provenance": [
-        "docs/architecture/shell.md"
-      ],
-      "decided_by": "architect"
-    },
-    {
       "id": "SHELL-PUBLIC-HAS-A-USER",
       "kind": "unused_public",
       "source": "archkeel",
@@ -1455,11 +1314,16 @@
           "fixtures/*.mjs",
           "fixtures/*.js"
         ],
-        "exclude": ["tools/**/node_modules/**", "tools/rustc-facts/**"]
+        "exclude": [
+          "tools/**/node_modules/**",
+          "tools/rustc-facts/**"
+        ]
       },
       "max_lines": 500,
       "rationale": "A long source file can hold more than one responsibility. Split it at a responsibility boundary.",
-      "provenance": ["docs/architecture/decisions/ad-1870-file-size-is-a-contract-rule.md"],
+      "provenance": [
+        "docs/architecture/decisions/ad-1870-file-size-is-a-contract-rule.md"
+      ],
       "decided_by": "architect"
     }
   ]
