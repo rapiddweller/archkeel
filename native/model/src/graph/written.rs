@@ -11,6 +11,14 @@ use archkeel_facts::identity::{stable_id, Part};
 
 use crate::imports::{Import, Published, Resolved};
 
+#[cfg(test)]
+impl super::Graph {
+    pub(crate) fn with_written(mut self, sites: &WrittenSites) -> Self {
+        self.written_doors = Some(DoorInventory::read(sites));
+        self
+    }
+}
+
 #[derive(Debug, Default)]
 pub(crate) struct DoorInventory {
     complete: bool,
