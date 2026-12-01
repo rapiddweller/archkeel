@@ -14,6 +14,8 @@ use crate::source::FileSite;
 /// What one parsed file keeps.
 pub(crate) struct Kept {
     pub has_error: bool,
+    /// The file has an `export ... from` statement, so a name of it may come from another module.
+    pub reexports: bool,
     /// The names that each import statement binds, by the line and column of the statement.
     pub bindings: HashMap<(i64, i64), Vec<ImportBinding>>,
 }
@@ -27,6 +29,7 @@ impl Kept {
         }
         Self {
             has_error: parsed.first_error.is_some(),
+            reexports: parsed.syntax.reexports,
             bindings,
         }
     }

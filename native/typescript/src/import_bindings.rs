@@ -34,6 +34,42 @@ fn binding(span: &Span, imported: String, local: String, type_only: bool) -> Imp
     }
 }
 
+/// The names that one `export ... from` statement publishes, as bindings: `imported` is the name
+/// in the source module (`*` for a whole module), `local` is the exported name.
+pub(crate) fn of_export(cx: &Cx, statement: Node) -> Vec<ImportBinding> {
+    let parts = children(statement);
+    let span = cx.span(statement);
+    let statement_type = parts.iter().any(|part| cx.k(*part) == K::Type);
+    let mut result = Vec::new();
+    if let Some(clause) = parts.iter().find(|part| cx.k(**part) == K::ExportClause) {
+        for item in children(*clause) {
+            if cx.k(item) != K::ExportSpecifier {
+                continue;
+            }
+            let imported = cx.field(item, F::Name);
+            let exported = cx.field(item, F::Alias).or(imported);
+            if let (Some(imported), Some(exported)) = (imported, exported) {
+                let type_only = statement_type || cx.has_child(item, K::Type);
+                let mut found = binding(&span, cx.text(imported), cx.text(exported), type_only);
+                found.aliased = cx.field(item, F::Alias).is_some();
+                result.push(found);
+            }
+        }
+    } else if let Some(named) = parts.iter().find(|part| cx.k(**part) == K::NamespaceExport) {
+        let exported = named
+            .named_child(0)
+            .map_or_else(String::new, |name| cx.text(name));
+        let mut item = binding(&span, "*".to_owned(), exported, statement_type);
+        item.namespace = true;
+        result.push(item);
+    } else {
+        let mut item = binding(&span, "*".to_owned(), "*".to_owned(), statement_type);
+        item.namespace = true;
+        result.push(item);
+    }
+    result
+}
+
 /// The bindings of one `import_statement`, in the order of the default, named and namespace names.
 pub(crate) fn of_statement(cx: &Cx, statement: Node) -> Vec<ImportBinding> {
     let parts = children(statement);

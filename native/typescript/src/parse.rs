@@ -5,7 +5,7 @@
 //! Read the module references and the unprovable patterns of one file (`parse.parse`).
 
 use crate::concerns::{self, Concern};
-use crate::import_bindings::{of_statement, ImportBinding};
+use crate::import_bindings::{of_export, of_statement, ImportBinding};
 use crate::kinds::K;
 use crate::references::{self, Reference};
 use crate::scan::scan;
@@ -22,6 +22,8 @@ pub(crate) struct Syntax {
     pub import_bindings: Vec<ImportBinding>,
     /// The file has `import` or `export` syntax.
     pub module_syntax: bool,
+    /// The file has an `export ... from` statement.
+    pub reexports: bool,
 }
 
 pub(crate) struct Parsed {
@@ -89,7 +91,14 @@ pub(crate) fn parse_for(
             .imports
             .iter()
             .flat_map(|statement| of_statement(&cx, *statement))
+            .chain(
+                found_nodes
+                    .exports
+                    .iter()
+                    .flat_map(|statement| of_export(&cx, *statement)),
+            )
             .collect(),
+        reexports: !found_nodes.exports.is_empty(),
         module_syntax: top.iter().any(|item| {
             matches!(
                 cx.k(*item),

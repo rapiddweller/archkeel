@@ -35,7 +35,6 @@ _SCHEMA = (
     "CREATE TABLE gap(id TEXT PRIMARY KEY,kind TEXT,body TEXT)",
     "CREATE INDEX gap_kind ON gap(kind,id)",
     "CREATE TABLE source(path TEXT PRIMARY KEY,digest TEXT)",
-    "CREATE TABLE pattern_input(path TEXT NOT NULL,digest TEXT)",
     "CREATE TABLE excluded(path TEXT PRIMARY KEY)",
 )
 
@@ -54,7 +53,6 @@ class _Freshness(StrEnum):
 
     FRESH = "fresh"
     STALE = "stale"
-    UNVERIFIED = "unverified"
 
 
 _Shape = Callable[[list[Row], _Freshness], Row]
@@ -100,7 +98,6 @@ class VerdictRows:
     excluded: tuple[str, ...] = ()
     rules: tuple[Mapping[str, object], ...] = ()
     presentation: Mapping[str, object] | None = None
-    pattern_inputs: tuple[tuple[str, str | None], ...] = ()
 
 
 def _located(at: str | None) -> Row:
@@ -131,7 +128,6 @@ def _store(connection: sqlite3.Connection, rows: VerdictRows | None) -> None:
         [(row["rule"], json.dumps(row)) for row in rows.rules],
     )
     connection.executemany("INSERT INTO source VALUES (?,?)", sorted(rows.sources.items()))
-    connection.executemany("INSERT INTO pattern_input VALUES (?,?)", rows.pattern_inputs)
     connection.executemany(
         "INSERT INTO excluded VALUES (?)", [(p,) for p in sorted(set(rows.excluded))]
     )
@@ -210,10 +206,6 @@ def _same_input(root: Path, name: str, digest: str | None) -> bool:
 
 def _freshness(db: sqlite3.Connection, root: Path) -> _Freshness:
     inputs = "SELECT path,digest FROM source"
-    if db.execute("SELECT 1 FROM sqlite_schema WHERE name='pattern_input'").fetchone():
-        inputs += " UNION SELECT path,digest FROM pattern_input"
-    elif db.execute("SELECT 1 FROM sqlite_schema WHERE name='verdict_view'").fetchone():
-        return _Freshness.UNVERIFIED
     if not all(_same_input(root, name, digest) for name, digest in db.execute(inputs)):
         return _Freshness.STALE
     return _Freshness.FRESH

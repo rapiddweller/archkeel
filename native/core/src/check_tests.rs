@@ -12,7 +12,8 @@ use serde_json::{json, Value};
 use archkeel_model::Producer;
 
 use super::{answer, stage_one_shell_trust, CODE_DIGEST, PRODUCER_NOT_VERIFIED};
-use crate::engine::tests::{golden_reply, import_level_contract, import_level_rule_count};
+use crate::engine::import_level::{import_level_contract, import_level_rule_count};
+use crate::engine::tests::golden_reply;
 
 fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|byte| format!("{byte:02x}")).collect()

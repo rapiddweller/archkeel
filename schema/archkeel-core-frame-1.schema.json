@@ -5647,29 +5647,6 @@
                 "type": "string"
               }
             },
-            "pattern_inputs": {
-              "type": [
-                "array",
-                "null"
-              ],
-              "items": {
-                "type": "array",
-                "prefixItems": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": [
-                      "string",
-                      "null"
-                    ]
-                  }
-                ],
-                "minItems": 2,
-                "maxItems": 2
-              },
-              "description": "Verified browser launch inputs for Explorer. A null digest records an absence."
-            },
             "target": {
               "type": [
                 "string",

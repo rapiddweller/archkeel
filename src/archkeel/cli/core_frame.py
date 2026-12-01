@@ -375,7 +375,7 @@ def _gaps(
             {
                 key: value
                 for key, value in collect.items()
-                if key not in ("contract_files", "pattern_inputs", "target")
+                if key not in ("contract_files", "target")
             },
             "self_test.collect",
             _CollectRead,

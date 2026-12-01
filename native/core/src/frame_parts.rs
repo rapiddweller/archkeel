@@ -93,9 +93,6 @@ pub(crate) enum Collect {
         #[schemars(with = "archkeel_facts::request::Request")]
         request: serde_json::Value,
         contract_files: BTreeMap<String, String>,
-        /// Verified browser launch inputs for Explorer. A null digest records an absence.
-        #[serde(skip_serializing_if = "Option::is_none")]
-        pattern_inputs: Option<Vec<(String, Option<String>)>>,
         #[serde(skip_serializing_if = "Option::is_none")]
         target: Option<String>,
     },

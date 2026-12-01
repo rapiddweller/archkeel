@@ -138,7 +138,7 @@ pub(crate) fn typed_reply(
     reply.facts.profile_limits = Some(ProfileLimits {
         dependency_symbols: LimitSupport::Unsupported,
         interface_boundary: LimitSupport::Supported,
-        publication_surface: LimitSupport::Unsupported,
+        publication_surface: LimitSupport::Supported,
     });
     Ok(reply)
 }

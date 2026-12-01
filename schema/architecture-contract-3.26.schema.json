@@ -3268,7 +3268,6 @@
         },
         "window_kind": {
           "enum": [
-            "typescript_platform_global_rebinding",
             "dynamic_import",
             "python_runtime",
             "typescript_runtime",
@@ -3368,71 +3367,6 @@
         "entry_digest": {
           "type": "string",
           "pattern": "^[0-9a-f]{64}$"
-        },
-        "browser": {
-          "type": "object",
-          "additionalProperties": false,
-          "required": [
-            "entry",
-            "inputs",
-            "pages_digest",
-            "globals"
-          ],
-          "properties": {
-            "entry": {
-              "type": "string",
-              "minLength": 1
-            },
-            "inputs": {
-              "type": "object",
-              "minProperties": 1,
-              "additionalProperties": {
-                "type": "string",
-                "pattern": "^[0-9a-f]{64}$"
-              }
-            },
-            "absent_inputs": {
-              "type": "array",
-              "minItems": 1,
-              "uniqueItems": true,
-              "items": {
-                "type": "string",
-                "minLength": 1
-              }
-            },
-            "pages_digest": {
-              "type": "string",
-              "pattern": "^[0-9a-f]{64}$"
-            },
-            "globals": {
-              "type": "array",
-              "minItems": 1,
-              "uniqueItems": true,
-              "items": {
-                "type": "string",
-                "minLength": 1
-              }
-            }
-          }
-        }
-      },
-      "if": {
-        "properties": {
-          "window_kind": {
-            "const": "typescript_platform_global_rebinding"
-          }
-        }
-      },
-      "then": {
-        "required": [
-          "browser"
-        ]
-      },
-      "else": {
-        "not": {
-          "required": [
-            "browser"
-          ]
         }
       }
     },

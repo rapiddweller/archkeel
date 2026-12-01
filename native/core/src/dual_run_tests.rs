@@ -5,9 +5,8 @@
 use serde_json::{json, Value};
 
 use super::{answer, hex};
-use crate::engine::tests::{
-    golden_profile, golden_reply, import_level_contract, import_level_rule_count,
-};
+use crate::engine::import_level::{import_level_contract, import_level_rule_count};
+use crate::engine::tests::{golden_profile, golden_reply};
 
 fn request(reply: Option<&[u8]>, sections: &[&str]) -> Value {
     request_with(&import_level_contract(), reply, sections)

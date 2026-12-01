@@ -228,11 +228,11 @@ fn file_approval_matches_only_the_exact_outside_script() {
     let mut facts = crate::edges::tests::golden().unwrap().facts;
     facts.coverage.gaps.clear();
     let mut data = GapFact::resolution("outside write", "app.main");
-    let GapFact::SourceResolutionGap(site) = &mut data else {
-        unreachable!()
-    };
-    site.file = Some("outside/boot.js".to_owned());
-    site.runtime_hazard = true;
+    // A different gap kind leaves the site unmarked, and the approved assertion below fails.
+    if let GapFact::SourceResolutionGap(site) = &mut data {
+        site.file = Some("outside/boot.js".to_owned());
+        site.runtime_hazard = true;
+    }
     facts.coverage.gaps.push(Record::unknown(
         FactId::new(outside_script_id("outside/boot.js")),
         "outside write",

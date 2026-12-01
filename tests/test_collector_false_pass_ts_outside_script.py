@@ -58,3 +58,44 @@ def test_the_core_refuses_a_symbol_rule_for_typescript(tmp_path: Path, release_c
     text = json.dumps(result)
     assert "TypeScript is supported at import level in 5.0" in text, text[:600]
     assert "TYPES" in text
+
+
+def _interface(tmp_path: Path, release_core: Path, use: str, public: list[str]) -> dict:
+    a, b = CONTRACT["components"]
+    rule = {**CONTRACT["rules"][0], "id": "IFACE", "kind": "interface_boundary"}
+    contract = {
+        **CONTRACT,
+        "components": [a, {**b, "public": public}],
+        "rules": [*CONTRACT["rules"], rule],
+    }
+    files = {
+        "architecture-contract.json": json.dumps(contract),
+        "src/a/a.ts": use,
+        "src/b/public.ts": "export const visible = 1;\nexport const secret = 2;\n",
+    }
+    return _validate(tmp_path, release_core, files)["frame"]
+
+
+def test_a_named_import_of_a_public_name_passes_the_interface_rule(
+    tmp_path: Path, release_core: Path
+) -> None:
+    # AD-2260 rule 1: the written name is a door. The public entry `module:name` lists it.
+    frame = _interface(
+        tmp_path,
+        release_core,
+        'import { visible } from "../b/public";\nexport const a = visible;\n',
+        ["app.src.b.public_x2e_ts:visible"],
+    )
+    assert frame["rules"]["IFACE"][1] == "PASS", frame["explained"]
+
+
+def test_a_named_import_of_a_name_that_is_not_public_fails_the_interface_rule(
+    tmp_path: Path, release_core: Path
+) -> None:
+    frame = _interface(
+        tmp_path,
+        release_core,
+        'import { secret } from "../b/public";\nexport const a = secret;\n',
+        ["app.src.b.public_x2e_ts:visible"],
+    )
+    assert frame["rules"]["IFACE"][1] == "FAIL", frame["explained"]
