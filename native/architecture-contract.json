@@ -3603,12 +3603,11 @@
       "packages": [
         "native.archkeel_typescript_collector.outside_forms",
         "native.archkeel_typescript_collector.outside_names",
-        "native.archkeel_typescript_collector.outside_page",
-        "native.archkeel_typescript_collector.outside_scripts"
+        "native.archkeel_typescript_collector.outside_page"
       ],
       "responsibilities": [
-        "Find each script outside the scan roots that can write a global, and report it as one window (AD-2390).",
-        "Name the script and the line of its first write as the site of the window."
+        "Read the writes that replace or patch a global in a script outside the scan roots (AD-2390).",
+        "Read the inline scripts of a page outside the scan roots."
       ],
       "forbidden_responsibilities": [
         "Walking a scanned file, resolving an import and writing the reply.",
@@ -3616,25 +3615,8 @@
       ],
       "requires": [
         {
-          "component": "facts",
-          "rationale": "Write and read the typed facts that the reply holds (AD-345).",
-          "decided_by": "architect"
-        },
-        {
-          "component": "snapshot",
-          "rationale": "Read the vendored library, its provenance and the repository files outside the scan roots (AD-788) through the one owner of paths and limits."
-        },
-        {
           "component": "ts-input",
           "rationale": "Use the typed source, spans and node kinds."
-        },
-        {
-          "component": "ts-parse",
-          "rationale": "Read a vendored library as a closed UMD envelope, and read a file outside the scan roots with the write detector of the scan (AD-788)."
-        },
-        {
-          "component": "ts-discover",
-          "rationale": "Read the options, the script environment, the standard globals and the test-source rule."
         }
       ],
       "provenance": [
@@ -3654,7 +3636,8 @@
         "native.archkeel_typescript_collector.collect.import_target",
         "native.archkeel_typescript_collector.collect.imports",
         "native.archkeel_typescript_collector.collect.package_closure",
-        "native.archkeel_typescript_collector.collection"
+        "native.archkeel_typescript_collector.collection",
+        "native.archkeel_typescript_collector.outside_scripts"
       ],
       "responsibilities": [
         "Orchestrate one collection: select the files, parse them, resolve the imports and write the reply.",
@@ -3725,6 +3708,7 @@
       "layer": "collector-entry",
       "packages": [
         "native.archkeel_typescript_collector.bin_archkeel_typescript_collector",
+        "native.archkeel_typescript_collector.build_script",
         "native.archkeel_typescript_collector.cargo_toml"
       ],
       "exact_modules": [
@@ -4966,8 +4950,7 @@
         "native.archkeel_dart_collector.parse",
         "native.archkeel_dart_collector.cargo_toml",
         "native.archkeel_typescript_collector.outside_forms",
-        "native.archkeel_typescript_collector.outside_names",
-        "native.archkeel_typescript_collector.outside_scripts"
+        "native.archkeel_typescript_collector.outside_names"
       ],
       "rationale": "Only a collector parses source with Tree-sitter; no library crate does.",
       "provenance": [

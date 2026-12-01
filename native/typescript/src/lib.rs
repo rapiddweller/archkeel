@@ -19,6 +19,7 @@ mod collection;
 mod concerns;
 mod config;
 mod discover;
+mod export_names;
 mod glob;
 mod import_bindings;
 mod installed;

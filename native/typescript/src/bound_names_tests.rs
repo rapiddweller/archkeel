@@ -97,7 +97,7 @@ fn a_named_re_export_adds_one_hop_to_the_route_of_an_import() {
 }
 
 #[test]
-fn a_target_with_export_star_has_an_incomplete_route() {
+fn a_name_behind_export_star_has_a_route_through_the_hop() {
     let reply = reply_of(&[
         (
             "src/a.ts",
@@ -106,23 +106,101 @@ fn a_target_with_export_star_has_an_incomplete_route() {
         ("src/m.ts", "export * from './y';\n"),
         ("src/y.ts", "export const X = 1;\n"),
     ]);
-    assert_eq!(rows(&reply, "src/a.ts")[0].3, Some(false));
+    let found = rows(&reply, "src/a.ts");
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0].2, ["shop.src.m_x2e_ts.X", "shop.src.y_x2e_ts.X"]);
+    assert_eq!(found[0].3, Some(true));
 }
 
 #[test]
-fn a_namespace_import_and_export_star_name_no_symbol() {
+fn a_namespace_import_is_one_record_for_each_exported_name() {
     let reply = reply_of(&[
         (
             "src/a.ts",
             "import * as ns from './m';\nexport const a = ns;\n",
         ),
-        ("src/m.ts", "export * from './y';\n"),
-        ("src/y.ts", "export const X = 1;\n"),
+        (
+            "src/m.ts",
+            "export const A = 1;\nexport function B() {}\nexport default 3;\nexport { A as C };\n",
+        ),
     ]);
-    let import = rows(&reply, "src/a.ts");
-    assert_eq!((import[0].0.clone(), import[0].1), (None, false));
-    let star = rows(&reply, "src/m.ts");
-    assert_eq!((star[0].0.clone(), star[0].1), (None, false));
+    let names: Vec<_> = rows(&reply, "src/a.ts")
+        .into_iter()
+        .map(|row| (row.0.unwrap_or_default(), row.1))
+        .collect();
+    assert_eq!(
+        names,
+        [("A", true), ("B", true), ("C", true), ("default", true)].map(|(n, k)| (n.to_owned(), k))
+    );
+}
+
+#[test]
+fn a_namespace_import_follows_export_star_and_leaves_default_out() {
+    let reply = reply_of(&[
+        (
+            "src/a.ts",
+            "import * as ns from './m';\nexport const a = ns;\n",
+        ),
+        ("src/m.ts", "export * from './y';\nexport const own = 1;\n"),
+        ("src/y.ts", "export const X = 1;\nexport default 2;\n"),
+    ]);
+    let found = rows(&reply, "src/a.ts");
+    let names: Vec<_> = found
+        .iter()
+        .map(|row| row.0.as_deref().unwrap_or(""))
+        .collect();
+    assert_eq!(names, ["X", "own"]);
+    assert_eq!(found[0].2, ["shop.src.m_x2e_ts.X", "shop.src.y_x2e_ts.X"]);
+}
+
+#[test]
+fn an_export_star_record_is_one_record_for_each_name_of_its_target() {
+    let reply = reply_of(&[
+        ("src/m.ts", "export * from './y';\n"),
+        ("src/y.ts", "export const X = 1;\nexport const Z = 2;\n"),
+    ]);
+    let names: Vec<_> = rows(&reply, "src/m.ts")
+        .into_iter()
+        .map(|row| row.0.unwrap_or_default())
+        .collect();
+    assert_eq!(names, ["X", "Z"]);
+}
+
+#[test]
+fn a_hop_that_cannot_be_read_leaves_the_route_incomplete() {
+    let reply = reply_of(&[
+        (
+            "src/a.ts",
+            "import * as ns from './m';\nexport const a = ns;\n",
+        ),
+        (
+            "src/m.ts",
+            "export * from 'not-installed-package';\nexport const own = 1;\n",
+        ),
+    ]);
+    let found = rows(&reply, "src/a.ts");
+    assert_eq!(found.len(), 1);
+    assert_eq!(
+        (found[0].0.clone(), found[0].1, found[0].3),
+        (None, false, Some(false))
+    );
+}
+
+#[test]
+fn a_cycle_of_re_exports_ends() {
+    let reply = reply_of(&[
+        (
+            "src/a.ts",
+            "import * as ns from './m';\nexport const a = ns;\n",
+        ),
+        ("src/m.ts", "export * from './y';\nexport const M = 1;\n"),
+        ("src/y.ts", "export * from './m';\nexport const Y = 1;\n"),
+    ]);
+    let names: Vec<_> = rows(&reply, "src/a.ts")
+        .into_iter()
+        .map(|row| row.0.unwrap_or_default())
+        .collect();
+    assert_eq!(names, ["M", "Y"]);
 }
 
 #[test]

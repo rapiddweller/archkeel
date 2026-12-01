@@ -2,12 +2,15 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! The imports expanded to one record for each name that the statement writes (`_named_imports`).
-//! A named import and a named re-export carry the written name and its route: the name in the
-//! target module, and one more hop where the target module re-exports it by name. The route
-//! needs no symbol table (import level, AD-2390).
+//! The imports expanded to one record for each name that the code binds (`_named_imports`).
+//!
+//! A named import binds one name. A namespace import (`import * as ns`) and `export * from` bind
+//! the whole export set of the target module, so each exported name is one record: the interface
+//! rule then decides each name. The export set is read from the written `export` statements, and
+//! the hops `export { X } from` and `export * from` are followed with the targets of the module
+//! resolver. No symbol table is needed (import level, AD-2390).
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 use archkeel_facts::envelope::Target;
 use archkeel_facts::identity::{stable_id, Part};
@@ -16,11 +19,30 @@ use archkeel_facts::ImportFact;
 
 use crate::collected::{import_section, Facts, ImportRecord, Records};
 use crate::import_bindings::ImportBinding;
-use crate::kept::{Kept, Pending};
+use crate::kept::Pending;
 
-/// The names that a module re-exports by name: `(file, exported name)` to the name in the source
-/// module and the target of the re-export.
-type Reexports<'a> = HashMap<(&'a str, &'a str), (&'a str, &'a Target)>;
+/// The most re-export hops that one export set follows.
+const MAX_HOPS: usize = 16;
+
+/// A written `export ... from` statement of a file.
+struct Hop<'a> {
+    binding: &'a ImportBinding,
+    target: &'a Target,
+}
+
+/// The export set of one module: each exported name with the route of the name, one `module.name`
+/// for each hop. The set is incomplete when a hop has no readable target or the module exports a
+/// run-time value.
+#[derive(Default)]
+struct Names {
+    routes: BTreeMap<String, Vec<String>>,
+    complete: bool,
+}
+
+struct Context<'a> {
+    pending: &'a Pending,
+    hops: HashMap<&'a str, Vec<Hop<'a>>>,
+}
 
 /// `_named_imports`.
 pub(crate) fn expand(facts: &Facts, pending: &Pending, records: &mut Records) {
@@ -28,7 +50,10 @@ pub(crate) fn expand(facts: &Facts, pending: &Pending, records: &mut Records) {
         .iter()
         .map(|record| (record.id.as_str(), record))
         .collect();
-    let reexports = reexports(facts, pending, &by_id);
+    let context = Context {
+        pending,
+        hops: hops(facts, pending, &by_id),
+    };
     for target in &facts.imports {
         let Some(item) = by_id.get(target.import_id().as_str()) else {
             continue;
@@ -44,26 +69,86 @@ pub(crate) fn expand(facts: &Facts, pending: &Pending, records: &mut Records) {
             records.targets.push(target.clone());
             continue;
         };
-        for (ordinal, binding) in (0_i64..).zip(own.iter()) {
-            let bound_id = stable_id(
+        let mut ordinal = 0_i64;
+        let mut push = |record: ImportRecord, records: &mut Records| {
+            let id = stable_id(
                 "IMP_BINDING",
                 &[Part::Text(item.id.as_str()), Part::Number(ordinal)],
             );
-            let mut record = bound_record(item, &bound_id, binding);
-            route(&mut record, pending, &reexports, target, binding);
+            ordinal += 1;
+            let mut record = record;
+            record.id = FactId::new(id.as_str());
             records.imports.push(record);
-            records.targets.push(target.with_import_id(&bound_id));
+            records.targets.push(target.with_import_id(&id));
+        };
+        for binding in own {
+            for record in written(item, binding, target, &context) {
+                push(record, records);
+            }
         }
     }
 }
 
-/// The named re-exports of each module, from the `export ... from` records.
-fn reexports<'a>(
+/// The records of one binding: one for a name, one for each exported name of a whole module.
+fn written(
+    item: &ImportRecord,
+    binding: &ImportBinding,
+    target: &Target,
+    context: &Context,
+) -> Vec<ImportRecord> {
+    let Target::Local {
+        module,
+        file,
+        runtime_file: Some(_),
+        ..
+    } = target
+    else {
+        return vec![bound_record(item, binding)];
+    };
+    let names = names_of(module.as_str(), file, context, &mut Vec::new());
+    if binding.namespace {
+        if !names.complete || names.routes.is_empty() {
+            let mut record = bound_record(item, binding);
+            record.data.data_mut().route_complete = Some(names.complete);
+            return vec![record];
+        }
+        return names
+            .routes
+            .iter()
+            .map(|(name, route)| {
+                let mut record = bound_record(item, binding);
+                let data = record.data.data_mut();
+                data.symbol = Some(name.clone());
+                data.symbols_known = true;
+                data.reexport_chain = Some(route.clone());
+                data.route_complete = Some(true);
+                record
+            })
+            .collect();
+    }
+    let mut record = bound_record(item, binding);
+    let data = record.data.data_mut();
+    data.symbols_known = true;
+    match names.routes.get(&binding.imported) {
+        Some(route) => {
+            data.reexport_chain = Some(route.clone());
+            data.route_complete = Some(true);
+        }
+        None => {
+            data.reexport_chain = Some(vec![format!("{}.{}", module.as_str(), binding.imported)]);
+            data.route_complete = Some(names.complete);
+        }
+    }
+    vec![record]
+}
+
+/// The `export ... from` statements of each file, with the target of each.
+fn hops<'a>(
     facts: &'a Facts,
     pending: &'a Pending,
     by_id: &HashMap<&str, &'a ImportRecord>,
-) -> Reexports<'a> {
-    let mut found = HashMap::new();
+) -> HashMap<&'a str, Vec<Hop<'a>>> {
+    let mut found: HashMap<&str, Vec<Hop>> = HashMap::new();
     for target in &facts.imports {
         let Some(item) = by_id.get(target.import_id().as_str()) else {
             continue;
@@ -78,61 +163,101 @@ fn reexports<'a>(
             .kept
             .get(&site.rel)
             .and_then(|kept| kept.bindings.get(&(site.line, site.column)));
-        for binding in own
-            .into_iter()
-            .flatten()
-            .filter(|binding| !binding.namespace)
-        {
-            found.insert(
-                (site.rel.as_str(), binding.local.as_str()),
-                (binding.imported.as_str(), target),
-            );
+        for binding in own.into_iter().flatten() {
+            found
+                .entry(site.rel.as_str())
+                .or_default()
+                .push(Hop { binding, target });
         }
     }
     found
 }
 
-/// Write the route of a name into the record: the name in the target module, then the hop of a
-/// named re-export of the target module. The route is incomplete where the last module also
-/// re-exports (a `export *` can give the name through another module).
-fn route(
-    record: &mut ImportRecord,
-    pending: &Pending,
-    reexports: &Reexports,
-    target: &Target,
-    binding: &ImportBinding,
-) {
+/// The export set of a module (`file`), followed through its re-export hops.
+fn names_of(module: &str, file: &str, context: &Context, seen: &mut Vec<String>) -> Names {
+    if seen.iter().any(|visited| visited == file) {
+        // A cycle of re-exports gives names that the first visit has already counted.
+        return Names {
+            complete: true,
+            ..Names::default()
+        };
+    }
+    let mut names = Names::default();
+    let Some(kept) = context.pending.kept.get(file) else {
+        return names;
+    };
+    if seen.len() >= MAX_HOPS || kept.has_error || kept.equals {
+        return names;
+    }
+    names.complete = true;
+    seen.push(file.to_owned());
+    for local in &kept.locals {
+        names
+            .routes
+            .insert(local.clone(), vec![format!("{module}.{local}")]);
+    }
+    let hops = context.hops.get(file).map_or(&[][..], Vec::as_slice);
+    let (stars, named): (Vec<&Hop>, Vec<&Hop>) = hops
+        .iter()
+        .partition(|hop| hop.binding.namespace && hop.binding.local == "*");
+    for hop in named {
+        let exported = &hop.binding.local;
+        let mut route = vec![format!("{module}.{exported}")];
+        let (rest, complete) = follow(hop, context, seen);
+        route.extend(rest);
+        names.complete &= complete;
+        names.routes.entry(exported.clone()).or_insert(route);
+    }
+    for hop in stars {
+        let Target::Local {
+            module: next_module,
+            file: next_file,
+            runtime_file: Some(_),
+            ..
+        } = hop.target
+        else {
+            // The names of a module that the scan cannot read are unknown.
+            names.complete = false;
+            continue;
+        };
+        let next = names_of(next_module.as_str(), next_file, context, seen);
+        names.complete &= next.complete;
+        for (name, rest) in next
+            .routes
+            .into_iter()
+            .filter(|(name, _)| name != "default")
+        {
+            let mut route = vec![format!("{module}.{name}")];
+            route.extend(rest);
+            names.routes.entry(name).or_insert(route);
+        }
+    }
+    seen.pop();
+    names
+}
+
+/// The route that continues behind one named re-export, and whether it is complete.
+fn follow(hop: &Hop, context: &Context, seen: &mut Vec<String>) -> (Vec<String>, bool) {
     let Target::Local {
         module,
         file,
         runtime_file: Some(_),
         ..
-    } = target
+    } = hop.target
     else {
-        return;
+        return (Vec::new(), true);
     };
-    let data = record.data.data_mut();
-    let reexports_of = |file: &str| {
-        pending
-            .kept
-            .get(file)
-            .is_none_or(|kept: &Kept| kept.reexports)
-    };
-    if binding.namespace {
-        data.route_complete = Some(!reexports_of(file));
-        return;
+    if hop.binding.namespace {
+        return (Vec::new(), true);
     }
-    let mut chain = vec![format!("{}.{}", module.as_str(), binding.imported)];
-    let mut complete = !reexports_of(file);
-    if let Some((imported, Target::Local { module, file, .. })) =
-        reexports.get(&(file.as_str(), binding.imported.as_str()))
-    {
-        chain.push(format!("{}.{}", module.as_str(), imported));
-        complete = !reexports_of(file);
-    }
-    data.symbols_known = true;
-    data.reexport_chain = Some(chain);
-    data.route_complete = Some(complete);
+    let next = names_of(module.as_str(), file, context, seen);
+    let imported = &hop.binding.imported;
+    let route = next
+        .routes
+        .get(imported)
+        .cloned()
+        .unwrap_or_else(|| vec![format!("{}.{imported}", module.as_str())]);
+    (route, next.complete || next.routes.contains_key(imported))
 }
 
 /// Only a static import without bindings proves a whole-module import.
@@ -156,8 +281,8 @@ fn module_object(pending: &Pending, item: &ImportRecord, target: &Target) -> boo
         && pending.kept.get(file).is_some_and(|d| !d.has_error)
 }
 
-/// One expanded record: the statement record with the written name in its data.
-fn bound_record(item: &ImportRecord, id: &str, binding: &ImportBinding) -> ImportRecord {
+/// One record: the statement record with the written name in its data.
+fn bound_record(item: &ImportRecord, binding: &ImportBinding) -> ImportRecord {
     let mut record = item.clone();
     let data = record.data.data_mut();
     data.symbol = (!binding.namespace).then(|| binding.imported.clone());
@@ -166,7 +291,6 @@ fn bound_record(item: &ImportRecord, id: &str, binding: &ImportBinding) -> Impor
     data.reexport_chain = Some(Vec::new());
     data.type_only = Some(binding.type_only);
     data.under_type_checking = binding.type_only;
-    record.id = FactId::new(id);
     record.fact_ids = Vec::new();
     record
 }
