@@ -24,7 +24,7 @@ mod gap_index;
 mod interface;
 #[path = "explain_limits.rs"]
 mod limits;
-use audit_rows::{audit_uml, gap_holds, Audit, AuditRow, GapHolds};
+use audit_rows::{audit_reason, gap_holds, Audit, AuditRow, GapHolds};
 use cycles::Cycles;
 use interface::{distinct, interface_value, origin_counts, uml_value};
 use limits::{budgets_schema, version_schema, Budgets, BUDGETS, MAX_GAPS, MAX_HELD, VERSION};
@@ -431,76 +431,4 @@ fn audit<'a>(
         }
     }
     Audit::of(rows)
-}
-
-fn audit_reason(
-    rows: &mut Vec<AuditRow>,
-    rule: &str,
-    reason: &Reason,
-    gaps: &[CoverageGap],
-    gap_by_id: &BTreeMap<&String, &CoverageGap>,
-    visited: &mut BTreeSet<String>,
-) {
-    match reason {
-        Reason::Uml(UmlGap::Undecided {
-            count,
-            kinds,
-            absent,
-        }) => {
-            return audit_uml(rows, rule, *count, kinds, absent);
-        }
-        Reason::NotComplete(Cause::WrittenSites(sites)) => {
-            return rows.extend(sites.iter().map(|site| {
-                AuditRow::written(
-                    rule,
-                    &site.source,
-                    site.name.as_deref(),
-                    site.cause,
-                    &site.evidence,
-                )
-            }));
-        }
-        _ => {}
-    }
-    let imports = match reason {
-        Reason::Interface(hold) => hold.all_imports(),
-        Reason::NotComplete(Cause::ItemRoute(held)) => std::slice::from_ref(held.as_ref()),
-        _ => &[],
-    };
-    if let [_, ..] = imports {
-        rows.extend(imports.iter().map(|import| {
-            let (class, withheld_at) = import.cause.as_ref().map_or((None, None), |(class, at)| {
-                (
-                    Some(archkeel_facts::vocab::RouteWithheld::as_str(*class)),
-                    at.as_deref(),
-                )
-            });
-            let blocker = class.map_or_else(
-                || import.gap.to_string(),
-                |class| format!("{}: {class}", import.gap),
-            );
-            AuditRow::import(
-                rule,
-                blocker,
-                &import.evidence,
-                &import.source,
-                &import.target,
-                import.name.as_deref(),
-                withheld_at,
-            )
-        }));
-        return;
-    }
-    let ids = ids_of(&Held::of(reason), gaps);
-    if Vec::is_empty(&ids) {
-        rows.push(AuditRow::reason(rule, reason.to_string()));
-    }
-    for id in ids {
-        if !visited.insert(id.clone()) {
-            continue;
-        }
-        let gap = gap_by_id.get(&id).copied();
-        let blocker = gap.map_or_else(|| reason.to_string(), |gap| gap.title.clone());
-        rows.push(AuditRow::gap(rule, blocker, id, gap));
-    }
 }

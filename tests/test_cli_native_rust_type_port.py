@@ -409,7 +409,11 @@ def test_a_standard_blanket_impl_does_not_use_its_substituted_type_as_owner(
             "PASS",
             None,
         ),
-        ("pub fn check<T: Clone>(x: &T) -> T { x.clone() }", "UNKNOWN", None),
+        (
+            "pub fn check<T: Iterator>(x: &T::Item) -> T::Item where T::Item: Clone { x.clone() }",
+            "UNKNOWN",
+            None,
+        ),
     ],
 )
 def test_written_sites_keep_their_own_binding_span_and_configuration(

@@ -7,10 +7,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use archkeel_contract::{Component, Rule};
-use archkeel_facts::door::{Binding, UnresolvedCause, Use};
+use archkeel_facts::door::{Binding, Use};
 
-use crate::causes::Cause;
-use crate::direction_types::{Crossing, Judged, Publication, WrittenHold};
+use crate::causes::{Cause, HeldImport, InterfaceGap};
+use crate::direction_types::{Crossing, Judged, Publication};
 use crate::graph::DoorInventory;
 use crate::ids::ComponentId;
 use crate::imports::Import;
@@ -126,12 +126,13 @@ pub(crate) fn written_receipt(model: &Model, rule: &Rule) -> Result<(), Reason> 
         .crossings(model, policy)
         .into_iter()
         .filter(|site| site.judged == Judged::Undecided)
-        .map(|site| WrittenHold {
+        .map(|site| HeldImport {
+            gap: InterfaceGap::UnreadBinding,
             source: site.import.source_module().to_owned(),
+            target: site.import.target_module().to_owned(),
             name: site.import.symbol().map(str::to_owned),
-            cause: site
-                .written_cause
-                .unwrap_or(UnresolvedCause::MissingCompilerBinding),
+            cause: None,
+            written_cause: site.written_cause,
             evidence: site.import.evidence().to_vec(),
         })
         .collect();
