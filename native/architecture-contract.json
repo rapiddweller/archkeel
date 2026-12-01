@@ -261,10 +261,7 @@
       "requires": [
         {
           "component": "facts",
-          "rationale": "Write and read the typed facts that the reply holds (AD-345).",
-          "through": [
-            "native.archkeel_facts"
-          ]
+          "rationale": "Write and read the typed facts that the reply holds (AD-345)."
         }
       ],
       "public": [
@@ -309,10 +306,7 @@
       "requires": [
         {
           "component": "facts",
-          "rationale": "Write and read the typed facts that the reply holds (AD-345).",
-          "through": [
-            "native.archkeel_facts"
-          ]
+          "rationale": "Write and read the typed facts that the reply holds (AD-345)."
         }
       ],
       "public": [
@@ -475,123 +469,48 @@
       "requires": [
         {
           "component": "contract",
-          "rationale": "Read the typed components and rules of the parsed contract (AD-359).",
-          "through": [
-            "native.archkeel_contract"
-          ]
+          "rationale": "Read the typed components and rules of the parsed contract (AD-359)."
         },
         {
           "component": "store",
-          "rationale": "Read the records of the validated reply in their typed form (AD-359).",
-          "through": [
-            "native.archkeel_store"
-          ]
+          "rationale": "Read the records of the validated reply in their typed form (AD-359)."
         },
         {
           "component": "facts",
-          "rationale": "Read the records of the reply through the typed facts, the one read path of the model (AD-363 amendment).",
-          "through": [
-            "native.archkeel_facts"
-          ]
+          "rationale": "Read the records of the reply through the typed facts, the one read path of the model (AD-363 amendment)."
         },
         {
           "component": "model-terms",
-          "rationale": "Name an id, a section, a coverage fact or the reason that a part has no result.",
-          "through": [
-            "native.archkeel_model.causes",
-            "native.archkeel_model.coverage",
-            "native.archkeel_model.ids",
-            "native.archkeel_model.needs",
-            "native.archkeel_model.reason",
-            "native.archkeel_model.reason_key",
-            "native.archkeel_model.section"
-          ]
+          "rationale": "Name an id, a section, a coverage fact or the reason that a part has no result."
         },
         {
           "component": "model-terms",
           "rationale": "Publish Scoped directly from its defining module at the model root (AD-2140).",
-          "through": [
-            "native.archkeel_model.gap_class:Scoped"
-          ],
           "decided_by": "agent"
         },
         {
           "component": "model-graph",
-          "rationale": "Read the modules, owners, imports, edges and symbols of the reply.",
-          "through": [
-            "native.archkeel_model.constructs",
-            "native.archkeel_model.cycles",
-            "native.archkeel_model.door_reach",
-            "native.archkeel_model.edges",
-            "native.archkeel_model.gaps",
-            "native.archkeel_model.graph",
-            "native.archkeel_model.imports",
-            "native.archkeel_model.measures",
-            "native.archkeel_model.modules",
-            "native.archkeel_model.ownership",
-            "native.archkeel_model.placement_facts",
-            "native.archkeel_model.published_items",
-            "native.archkeel_model.settings",
-            "native.archkeel_model.symbols",
-            "native.archkeel_model.topology",
-            "native.archkeel_model.window_approval:WindowDecision"
-          ]
+          "rationale": "Read the modules, owners, imports, edges and symbols of the reply."
         },
         {
           "component": "model-selection",
-          "rationale": "Read what a rule selects: its sides, subjects, limits, roots and pair gaps.",
-          "through": [
-            "native.archkeel_model.limits:undecided_kind",
-            "native.archkeel_model.pair_gaps",
-            "native.archkeel_model.selection",
-            "native.archkeel_model.sides"
-          ]
+          "rationale": "Read what a rule selects: its sides, subjects, limits, roots and pair gaps."
         },
         {
           "component": "model-run",
-          "rationale": "Read the model of the run or of a mount of its contract tree.",
-          "through": [
-            "native.archkeel_model.model",
-            "native.archkeel_model.tree"
-          ]
+          "rationale": "Read the model of the run or of a mount of its contract tree."
         },
         {
           "component": "model-match",
-          "rationale": "Ask a matcher what the facts say for one rule.",
-          "through": [
-            "native.archkeel_model.boundary_judge",
-            "native.archkeel_model.boundary_positions",
-            "native.archkeel_model.closed_path",
-            "native.archkeel_model.component_cycles",
-            "native.archkeel_model.construct_match",
-            "native.archkeel_model.direction",
-            "native.archkeel_model.facade_reach",
-            "native.archkeel_model.interface",
-            "native.archkeel_model.placement",
-            "native.archkeel_model.published"
-          ]
+          "rationale": "Ask a matcher what the facts say for one rule."
         },
         {
           "component": "model-proof",
-          "rationale": "Take the scope proof, a receipt or the verdict that only the proof gives (AD-363).",
-          "through": [
-            "native.archkeel_model.gap_effects",
-            "native.archkeel_model.premises",
-            "native.archkeel_model.receipts",
-            "native.archkeel_model.run",
-            "native.archkeel_model.scope",
-            "native.archkeel_model.scope_receipt",
-            "native.archkeel_model.verdict"
-          ]
+          "rationale": "Take the scope proof, a receipt or the verdict that only the proof gives (AD-363)."
         },
         {
           "component": "model-uml",
-          "rationale": "Publish the comparison of a UML target (AD-494).",
-          "through": [
-            "native.archkeel_model.uml",
-            "native.archkeel_model.uml_declared",
-            "native.archkeel_model.uml_tree"
-          ]
+          "rationale": "Publish the comparison of a UML target (AD-494)."
         }
       ],
       "public": [
@@ -724,20 +643,11 @@
       "requires": [
         {
           "component": "contract",
-          "rationale": "Name the rule kind in a reason (AD-359).",
-          "through": [
-            "native.archkeel_contract:RuleKind",
-            "native.archkeel_contract:TrojanHorseReach",
-            "native.archkeel_contract:Component",
-            "native.archkeel_contract.window_patterns"
-          ]
+          "rationale": "Name the rule kind in a reason (AD-359)."
         },
         {
           "component": "facts",
           "rationale": "Read the coverage and the gap facts of the reply through the typed facts (AD-363 amendment).",
-          "through": [
-            "native.archkeel_facts"
-          ],
           "decided_by": "architect"
         }
       ],
@@ -833,53 +743,20 @@
       "requires": [
         {
           "component": "contract",
-          "rationale": "Read the typed components and window decisions of the parsed contract (AD-359, AD-1810).",
-          "through": [
-            "native.archkeel_contract:BudgetName",
-            "native.archkeel_contract:Component",
-            "native.archkeel_contract:DecidedBy",
-            "native.archkeel_contract:EntityKind",
-            "native.archkeel_contract:ModifierKind",
-            "native.archkeel_contract:ParameterKind",
-            "native.archkeel_contract:PublicItemKind",
-            "native.archkeel_contract:RelationshipKind",
-            "native.archkeel_contract:ResolutionKind",
-            "native.archkeel_contract:TrojanHorseReach",
-            "native.archkeel_contract:VisibilityBasis",
-            "native.archkeel_contract:VisibilityKind",
-            "native.archkeel_contract:WindowApproval",
-            "native.archkeel_contract.window_patterns"
-          ]
+          "rationale": "Read the typed components and window decisions of the parsed contract (AD-359, AD-1810)."
         },
         {
           "component": "store",
-          "rationale": "Read the records of the validated reply in their typed form (AD-359).",
-          "through": [
-            "native.archkeel_store.call_owners",
-            "native.archkeel_store:CallOwners",
-            "native.archkeel_store:Ingested",
-            "native.archkeel_store:OwnedCall",
-            "native.archkeel_store:standard_library"
-          ]
+          "rationale": "Read the records of the validated reply in their typed form (AD-359)."
         },
         {
           "component": "facts",
           "rationale": "Read the records of the reply through the typed facts, the one read path of the model (AD-363 amendment).",
-          "through": [
-            "native.archkeel_facts"
-          ],
           "decided_by": "architect"
         },
         {
           "component": "model-terms",
-          "rationale": "Name an id, a section, a coverage fact or the reason that a part has no result.",
-          "through": [
-            "native.archkeel_model.coverage",
-            "native.archkeel_model.gap_class",
-            "native.archkeel_model.ids",
-            "native.archkeel_model.needs",
-            "native.archkeel_model.reason"
-          ]
+          "rationale": "Name an id, a section, a coverage fact or the reason that a part has no result."
         }
       ],
       "public": [
@@ -972,58 +849,24 @@
         {
           "component": "model-graph",
           "rationale": "Read the recorded module names to bind the ends of held pairs.",
-          "through": [
-            "native.archkeel_model.modules:Module"
-          ],
           "decided_by": "agent"
         },
         {
           "component": "contract",
-          "rationale": "Read the typed components and rules of the parsed contract (AD-359).",
-          "through": [
-            "native.archkeel_contract:BudgetName",
-            "native.archkeel_contract:Component",
-            "native.archkeel_contract:ComponentLabel",
-            "native.archkeel_contract:Contract",
-            "native.archkeel_contract:CycleLevel",
-            "native.archkeel_contract:ForbiddenDependency",
-            "native.archkeel_contract:LayerOrder",
-            "native.archkeel_contract:NoComponentCycles",
-            "native.archkeel_contract:Rule",
-            "native.archkeel_contract:RuleKind",
-            "native.archkeel_contract:Selector",
-            "native.archkeel_contract:SelectorMatch",
-            "native.archkeel_contract:TargetKind",
-            "native.archkeel_contract:head_of",
-            "native.archkeel_contract:kind_of"
-          ]
+          "rationale": "Read the typed components and rules of the parsed contract (AD-359)."
         },
         {
           "component": "facts",
           "rationale": "Read the records of the reply through the typed facts, the one read path of the model (AD-363 amendment).",
-          "through": [
-            "native.archkeel_facts"
-          ],
           "decided_by": "architect"
         },
         {
           "component": "model-terms",
-          "rationale": "Name an id, a section, a coverage fact or the reason that a part has no result.",
-          "through": [
-            "native.archkeel_model.causes:Held",
-            "native.archkeel_model.coverage:PairOrigin",
-            "native.archkeel_model.ids"
-          ]
+          "rationale": "Name an id, a section, a coverage fact or the reason that a part has no result."
         },
         {
           "component": "model-graph",
-          "rationale": "Read the modules, owners, imports, edges and symbols of the reply.",
-          "through": [
-            "native.archkeel_model.graph",
-            "native.archkeel_model.imports",
-            "native.archkeel_model.observed",
-            "native.archkeel_model.ownership"
-          ]
+          "rationale": "Read the modules, owners, imports, edges and symbols of the reply."
         }
       ],
       "public": [
@@ -1087,78 +930,37 @@
         {
           "component": "model-graph",
           "rationale": "Read module names and the blank-file flag for subject checks, unassigned modules and inside mounts.",
-          "through": [
-            "native.archkeel_model.modules:Module"
-          ],
           "decided_by": "agent"
         },
         {
           "component": "contract",
           "rationale": "Read pattern IDs for the declared window inventory.",
-          "through": [
-            "native.archkeel_contract.window_patterns:WindowPattern"
-          ],
           "decided_by": "agent"
         },
         {
           "component": "contract",
           "rationale": "Read the typed components and rules of the parsed contract (AD-359).",
-          "through": [
-            "native.archkeel_contract.policy",
-            "native.archkeel_contract:Component",
-            "native.archkeel_contract:Contract",
-            "native.archkeel_contract:FileSize",
-            "native.archkeel_contract:Package",
-            "native.archkeel_contract:Rule",
-            "native.archkeel_contract:head_of",
-            "native.archkeel_contract:kind_of"
-          ],
           "decided_by": "agent"
         },
         {
           "component": "store",
-          "rationale": "Read the records of the validated reply in their typed form (AD-359).",
-          "through": [
-            "native.archkeel_store:Ingested"
-          ]
+          "rationale": "Read the records of the validated reply in their typed form (AD-359)."
         },
         {
           "component": "model-terms",
-          "rationale": "Name an id, a section, a coverage fact or the reason that a part has no result.",
-          "through": [
-            "native.archkeel_model.causes",
-            "native.archkeel_model.ids",
-            "native.archkeel_model.reason",
-            "native.archkeel_model.section"
-          ]
+          "rationale": "Name an id, a section, a coverage fact or the reason that a part has no result."
         },
         {
           "component": "model-graph",
-          "rationale": "Read the modules, owners, imports, edges, settings and construct symbols of the reply.",
-          "through": [
-            "native.archkeel_model.constructs",
-            "native.archkeel_model.graph",
-            "native.archkeel_model.observed",
-            "native.archkeel_model.ownership",
-            "native.archkeel_model.settings"
-          ]
+          "rationale": "Read the modules, owners, imports, edges, settings and construct symbols of the reply."
         },
         {
           "component": "model-selection",
-          "rationale": "Read what a rule selects: its sides, subjects, limits, roots and pair gaps.",
-          "through": [
-            "native.archkeel_model.domain",
-            "native.archkeel_model.limits",
-            "native.archkeel_model.pair_gaps",
-            "native.archkeel_model.subjects"
-          ]
+          "rationale": "Read what a rule selects: its sides, subjects, limits, roots and pair gaps."
         },
         {
           "component": "facts",
           "rationale": "Uses the shared kernel vocabulary (AD-1840).",
-          "through": [
-            "native.archkeel_facts"
-          ],
           "decided_by": "architect"
         }
       ],
@@ -1208,76 +1010,28 @@
         {
           "component": "contract",
           "rationale": "Read the typed components and rules of the parsed contract (AD-359). Read a declared premise name when matching a boundary type (AD-1840).",
-          "through": [
-            "native.archkeel_contract:BoundaryAllowance",
-            "native.archkeel_contract:BoundaryTypes",
-            "native.archkeel_contract:CompleteRequires",
-            "native.archkeel_contract:Component",
-            "native.archkeel_contract:ConstructSelector",
-            "native.archkeel_contract:ExternalDependencyScope",
-            "native.archkeel_contract:ForbiddenConstruct",
-            "native.archkeel_contract:ForbiddenDependency",
-            "native.archkeel_contract:InterfaceBoundary",
-            "native.archkeel_contract:PremiseName",
-            "native.archkeel_contract:PublicItemKind",
-            "native.archkeel_contract:Rule",
-            "native.archkeel_contract:RuleKind",
-            "native.archkeel_contract:SiblingIsolation",
-            "native.archkeel_contract:SymbolClassKind",
-            "native.archkeel_contract:SymbolPlacement",
-            "native.archkeel_contract:UnusedPublic",
-            "native.archkeel_contract:declared_premises",
-            "native.archkeel_contract.premises"
-          ],
           "decided_by": "agent"
         },
         {
           "component": "facts",
           "rationale": "Read the records of the reply through the typed facts, the one read path of the model (AD-363 amendment).",
-          "through": [
-            "native.archkeel_facts"
-          ],
           "decided_by": "architect"
         },
         {
           "component": "model-terms",
-          "rationale": "Name an id, a section, a coverage fact or the reason that a part has no result.",
-          "through": [
-            "native.archkeel_model.causes",
-            "native.archkeel_model.ids",
-            "native.archkeel_model.reason"
-          ]
+          "rationale": "Name an id, a section, a coverage fact or the reason that a part has no result."
         },
         {
           "component": "model-graph",
-          "rationale": "Read the modules, owners, imports, edges and symbols of the reply.",
-          "through": [
-            "native.archkeel_model.boundary_facts",
-            "native.archkeel_model.condensation",
-            "native.archkeel_model.constructs",
-            "native.archkeel_model.door_reach",
-            "native.archkeel_model.graph",
-            "native.archkeel_model.imports",
-            "native.archkeel_model.modules",
-            "native.archkeel_model.ownership",
-            "native.archkeel_model.placement_facts",
-            "native.archkeel_model.published_items"
-          ]
+          "rationale": "Read the modules, owners, imports, edges and symbols of the reply."
         },
         {
           "component": "model-selection",
-          "rationale": "Read what a rule selects: its sides, subjects, limits, roots and pair gaps.",
-          "through": [
-            "native.archkeel_model.limits",
-            "native.archkeel_model.selection"
-          ]
+          "rationale": "Read what a rule selects: its sides, subjects, limits, roots and pair gaps."
         },
         {
           "component": "model-run",
-          "rationale": "Read the model of the run or of a mount of its contract tree.",
-          "through": [
-            "native.archkeel_model.model"
-          ]
+          "rationale": "Read the model of the run or of a mount of its contract tree."
         }
       ],
       "public": [
@@ -1357,110 +1111,38 @@
         {
           "component": "model-graph",
           "rationale": "Distinguish type-only dynamic imports when proving scope.",
-          "through": [
-            "native.archkeel_model.observed:Dynamic"
-          ],
           "decided_by": "agent"
         },
         {
           "component": "contract",
           "rationale": "Read the typed components and rules of the parsed contract (AD-359). Read the declared premise names for scope and run proofs (AD-1840).",
-          "through": [
-            "native.archkeel_contract:CallOwner",
-            "native.archkeel_contract:CycleLevel",
-            "native.archkeel_contract:FileSize",
-            "native.archkeel_contract:ForbiddenCallArgument",
-            "native.archkeel_contract:Lifecycle",
-            "native.archkeel_contract:NoComponentCycles",
-            "native.archkeel_contract:PREMISE_NAMES",
-            "native.archkeel_contract:PremiseName",
-            "native.archkeel_contract:ProtocolDeclarations",
-            "native.archkeel_contract:ProtocolRole",
-            "native.archkeel_contract:ProtocolSelector",
-            "native.archkeel_contract:ProtocolVisibility",
-            "native.archkeel_contract:Rule",
-            "native.archkeel_contract:RuleKind",
-            "native.archkeel_contract:Selector",
-            "native.archkeel_contract:SymbolPlacement",
-            "native.archkeel_contract:assumption_words",
-            "native.archkeel_contract:declared_premises",
-            "native.archkeel_contract:head_of",
-            "native.archkeel_contract.fixed_runtime_load",
-            "native.archkeel_contract:kind_of",
-            "native.archkeel_contract:premise_word",
-            "native.archkeel_contract.premises"
-          ],
           "decided_by": "agent"
         },
         {
           "component": "facts",
           "rationale": "Read the records of the reply through the typed facts, the one read path of the model (AD-363 amendment).",
-          "through": [
-            "native.archkeel_facts"
-          ],
           "decided_by": "architect"
         },
         {
           "component": "model-terms",
-          "rationale": "Name an id, a section, a coverage fact or the reason that a part has no result.",
-          "through": [
-            "native.archkeel_model.brand",
-            "native.archkeel_model.causes",
-            "native.archkeel_model.coverage",
-            "native.archkeel_model.gap_class",
-            "native.archkeel_model.ids",
-            "native.archkeel_model.reason"
-          ]
+          "rationale": "Name an id, a section, a coverage fact or the reason that a part has no result."
         },
         {
           "component": "model-graph",
           "rationale": "Read the reply model and settings for the scope proof. Read the window finding to record its no-effect proof (AD-1860).",
-          "through": [
-            "native.archkeel_model.boundary_facts:BoundaryFacts",
-            "native.archkeel_model.door_reach",
-            "native.archkeel_model.gaps:Window",
-            "native.archkeel_model.graph",
-            "native.archkeel_model.imports:FixedRuntimeLoad",
-            "native.archkeel_model.modules",
-            "native.archkeel_model.ownership",
-            "native.archkeel_model.published_items",
-            "native.archkeel_model.settings"
-          ],
           "decided_by": "agent"
         },
         {
           "component": "model-selection",
-          "rationale": "Read the rule scope and each bounded pair for the window proof (AD-1860).",
-          "through": [
-            "native.archkeel_model.dropped_gaps",
-            "native.archkeel_model.limits",
-            "native.archkeel_model.pair_gaps",
-            "native.archkeel_model.roots",
-            "native.archkeel_model.rule_kinds",
-            "native.archkeel_model.selection"
-          ]
+          "rationale": "Read the rule scope and each bounded pair for the window proof (AD-1860)."
         },
         {
           "component": "model-run",
-          "rationale": "Read the model of the run or of a mount of its contract tree.",
-          "through": [
-            "native.archkeel_model.model",
-            "native.archkeel_model.proof",
-            "native.archkeel_model.tree"
-          ]
+          "rationale": "Read the model of the run or of a mount of its contract tree."
         },
         {
           "component": "model-match",
-          "rationale": "Ask a matcher what the facts say for one rule. Apply the same port check to written imports and execution windows (AD-1860).",
-          "through": [
-            "native.archkeel_model.boundary_positions",
-            "native.archkeel_model.boundary_surface",
-            "native.archkeel_model.construct_match",
-            "native.archkeel_model.direction",
-            "native.archkeel_model.interface",
-            "native.archkeel_model.placement",
-            "native.archkeel_model.published"
-          ]
+          "rationale": "Ask a matcher what the facts say for one rule. Apply the same port check to written imports and execution windows (AD-1860)."
         }
       ],
       "public": [
@@ -1520,79 +1202,35 @@
         {
           "component": "contract",
           "rationale": "Read entity and relationship IDs when matching UML endpoints or naming a mismatch (AD-2200).",
-          "through": [
-            "native.archkeel_contract:ItemId"
-          ],
           "decided_by": "agent"
         },
         {
           "component": "contract",
-          "rationale": "Read the typed components and rules of the parsed contract (AD-359).",
-          "through": [
-            "native.archkeel_contract:CompletenessMode",
-            "native.archkeel_contract:Entity",
-            "native.archkeel_contract:EntityKind",
-            "native.archkeel_contract:ModifierKind",
-            "native.archkeel_contract:ParameterKind",
-            "native.archkeel_contract:PresenceKind",
-            "native.archkeel_contract:Relationship",
-            "native.archkeel_contract:RelationshipKind",
-            "native.archkeel_contract:ResolutionKind",
-            "native.archkeel_contract:Signature",
-            "native.archkeel_contract:Target",
-            "native.archkeel_contract:TargetScope",
-            "native.archkeel_contract:VisibilityBasis",
-            "native.archkeel_contract:VisibilityKind",
-            "native.archkeel_contract:bare_reference",
-            "native.archkeel_contract:merge_targets"
-          ]
+          "rationale": "Read the typed components and rules of the parsed contract (AD-359)."
         },
         {
           "component": "model-terms",
-          "rationale": "Name an id, a section, a coverage fact or the reason that a part has no result.",
-          "through": [
-            "native.archkeel_model.reason"
-          ]
+          "rationale": "Name an id, a section, a coverage fact or the reason that a part has no result."
         },
         {
           "component": "model-graph",
-          "rationale": "Read the modules, packages, imports, symbols and observed facts of the model graph that a UML target is compared with (AD-804).",
-          "through": [
-            "native.archkeel_model.graph",
-            "native.archkeel_model.imports",
-            "native.archkeel_model.modules",
-            "native.archkeel_model.symbols"
-          ]
+          "rationale": "Read the modules, packages, imports, symbols and observed facts of the model graph that a UML target is compared with (AD-804)."
         },
         {
           "component": "model-run",
-          "rationale": "Read the model of the run or of a mount of its contract tree.",
-          "through": [
-            "native.archkeel_model.model",
-            "native.archkeel_model.tree"
-          ]
+          "rationale": "Read the model of the run or of a mount of its contract tree."
         },
         {
           "component": "model-proof",
-          "rationale": "Take the scope proof, a receipt or the verdict that only the proof gives (AD-363).",
-          "through": [
-            "native.archkeel_model.scope",
-            "native.archkeel_model.verdict"
-          ]
+          "rationale": "Take the scope proof, a receipt or the verdict that only the proof gives (AD-363)."
         },
         {
           "component": "model-match",
-          "rationale": "Name the cause that an import states for a module whose symbol records are withheld (#2089).",
-          "through": [
-            "native.archkeel_model.interface"
-          ]
+          "rationale": "Name the cause that an import states for a module whose symbol records are withheld (#2089)."
         },
         {
           "component": "facts",
           "rationale": "Uses the shared kernel vocabulary (AD-1840).",
-          "through": [
-            "native.archkeel_facts"
-          ],
           "decided_by": "architect"
         }
       ],
@@ -1629,72 +1267,36 @@
       "requires": [
         {
           "component": "model",
-          "rationale": "Read the modules, packages, owners and the scope proof of the run (AD-363).",
-          "through": [
-            "native.archkeel_model"
-          ]
+          "rationale": "Read the modules, packages, owners and the scope proof of the run (AD-363)."
         },
         {
           "component": "contract",
-          "rationale": "Read the typed rules of the parsed contract (AD-359).",
-          "through": [
-            "native.archkeel_contract"
-          ]
+          "rationale": "Read the typed rules of the parsed contract (AD-359)."
         },
         {
           "component": "facts",
-          "rationale": "Give a violation the record id of Python with the one stable_id of the typed facts (AD-370).",
-          "through": [
-            "native.archkeel_facts"
-          ]
+          "rationale": "Give a violation the record id of Python with the one stable_id of the typed facts (AD-370)."
         },
         {
           "component": "model-run",
-          "rationale": "Call the methods of the model and of its contract tree (#953: a method of another module is a use of that module).",
-          "through": [
-            "native.archkeel_model.model",
-            "native.archkeel_model.tree"
-          ]
+          "rationale": "Call the methods of the model and of its contract tree (#953: a method of another module is a use of that module)."
         },
         {
           "component": "model-proof",
-          "rationale": "Call the methods of the scope, the verdict and the run proof (#953: a method of another module is a use of that module).",
-          "through": [
-            "native.archkeel_model.verdict"
-          ]
+          "rationale": "Call the methods of the scope, the verdict and the run proof (#953: a method of another module is a use of that module)."
         },
         {
           "component": "eval-violation",
           "rationale": "Write a violation of the rule.",
-          "through": [
-            "native.archkeel_eval.file_size:OversizedFile",
-            "native.archkeel_eval.placement_row",
-            "native.archkeel_eval.violation"
-          ],
           "decided_by": "architect"
         },
         {
           "component": "eval-rules",
-          "rationale": "Publish the rule families of the evaluator.",
-          "through": [
-            "native.archkeel_eval.assignment",
-            "native.archkeel_eval.boundary_types",
-            "native.archkeel_eval.constructs",
-            "native.archkeel_eval.cycles",
-            "native.archkeel_eval.direction",
-            "native.archkeel_eval.external",
-            "native.archkeel_eval.interface",
-            "native.archkeel_eval.layout",
-            "native.archkeel_eval.placement",
-            "native.archkeel_eval.unused_public"
-          ]
+          "rationale": "Publish the rule families of the evaluator."
         },
         {
           "component": "eval-decide",
-          "rationale": "Publish the status fold of one rule.",
-          "through": [
-            "native.archkeel_eval.decide"
-          ]
+          "rationale": "Publish the status fold of one rule."
         }
       ],
       "public": [
@@ -1736,36 +1338,20 @@
       "requires": [
         {
           "component": "model",
-          "rationale": "Read module and import evidence. Read an UnassignedModule to write the assignment violation without access to the graph (AD-1890).",
-          "through": [
-            "native.archkeel_model:Import",
-            "native.archkeel_model:Module",
-            "native.archkeel_model:ModuleId",
-            "native.archkeel_model:UnassignedModule"
-          ]
+          "rationale": "Read module and import evidence. Read an UnassignedModule to write the assignment violation without access to the graph (AD-1890)."
         },
         {
           "component": "contract",
-          "rationale": "Read the typed rules of the parsed contract (AD-359).",
-          "through": [
-            "native.archkeel_contract:ConstructSelector"
-          ]
+          "rationale": "Read the typed rules of the parsed contract (AD-359)."
         },
         {
           "component": "facts",
           "rationale": "Give a violation the record id of Python with the one stable_id of the typed facts (AD-370).",
-          "through": [
-            "native.archkeel_facts"
-          ],
           "decided_by": "architect"
         },
         {
           "component": "model-graph",
-          "rationale": "Call the methods of the modules, the imports and the graph of the model (#953: a method of another module is a use of that module).",
-          "through": [
-            "native.archkeel_model.imports",
-            "native.archkeel_model.modules"
-          ]
+          "rationale": "Call the methods of the modules, the imports and the graph of the model (#953: a method of another module is a use of that module)."
         }
       ],
       "public": [
@@ -1814,110 +1400,38 @@
         {
           "component": "model",
           "rationale": "Read the members and cited imports of a matched cycle when writing a violation.",
-          "through": [
-            "native.archkeel_model:ComponentCycle"
-          ],
           "decided_by": "agent"
         },
         {
           "component": "model",
           "rationale": "Read module names to find the internal roots for the external-scope rule.",
-          "through": [
-            "native.archkeel_model:Module"
-          ],
           "decided_by": "agent"
         },
         {
           "component": "model",
-          "rationale": "Read the modules, packages, owners and the scope proof of the run (AD-363). Read only projected rows for complete_assignment (AD-1890).",
-          "through": [
-            "native.archkeel_model:Import",
-            "native.archkeel_model:Input",
-            "native.archkeel_model:Judged",
-            "native.archkeel_model:Level",
-            "native.archkeel_model:Link",
-            "native.archkeel_model:Model",
-            "native.archkeel_model:Part",
-            "native.archkeel_model:Position",
-            "native.archkeel_model:PublicItem",
-            "native.archkeel_model:Reason",
-            "native.archkeel_model:Resolved",
-            "native.archkeel_model:UnassignedModule",
-            "native.archkeel_model:Unused",
-            "native.archkeel_model:boundary_reading",
-            "native.archkeel_model:claims",
-            "native.archkeel_model:construct_matches",
-            "native.archkeel_model:crossings",
-            "native.archkeel_model:cycle_path",
-            "native.archkeel_model:cycles_of_components",
-            "native.archkeel_model:forbidden",
-            "native.archkeel_model:forbidden_chains",
-            "native.archkeel_model:in_scope",
-            "native.archkeel_model:interface_crossings",
-            "native.archkeel_model:interface_publications",
-            "native.archkeel_model:peers",
-            "native.archkeel_model:placement_violations",
-            "native.archkeel_model:protocol_violations",
-            "native.archkeel_model:unused_public"
-          ]
+          "rationale": "Read the modules, packages, owners and the scope proof of the run (AD-363). Read only projected rows for complete_assignment (AD-1890)."
         },
         {
           "component": "contract",
-          "rationale": "Read the typed rules of the parsed contract (AD-359).",
-          "through": [
-            "native.archkeel_contract:BoundaryTypes",
-            "native.archkeel_contract:CompleteRequires",
-            "native.archkeel_contract:Component",
-            "native.archkeel_contract:CycleLevel",
-            "native.archkeel_contract:ExternalDependencyScope",
-            "native.archkeel_contract:ForbiddenConstruct",
-            "native.archkeel_contract:ForbiddenDependency",
-            "native.archkeel_contract:InterfaceBoundary",
-            "native.archkeel_contract:LayerOrder",
-            "native.archkeel_contract:NoComponentCycles",
-            "native.archkeel_contract:ProtocolDeclarations",
-            "native.archkeel_contract:RootLayout",
-            "native.archkeel_contract:Rule",
-            "native.archkeel_contract:SiblingIsolation",
-            "native.archkeel_contract:SourceRule",
-            "native.archkeel_contract:SymbolPlacement",
-            "native.archkeel_contract:UnusedPublic"
-          ]
+          "rationale": "Read the typed rules of the parsed contract (AD-359)."
         },
         {
           "component": "facts",
           "rationale": "Give a violation the record id of Python with the one stable_id of the typed facts (AD-370).",
-          "through": [
-            "native.archkeel_facts"
-          ],
           "decided_by": "architect"
         },
         {
           "component": "model-graph",
           "rationale": "Read the modules, packages, imports, cycles and settings of the model graph that the rules decide on (#953, AD-804). Read the level of an edge when evaluating a cycle rule (AD-1840).",
-          "through": [
-            "native.archkeel_model.cycles",
-            "native.archkeel_model.graph",
-            "native.archkeel_model.imports",
-            "native.archkeel_model.settings",
-            "native.archkeel_model.edges"
-          ],
           "decided_by": "agent"
         },
         {
           "component": "model-run",
-          "rationale": "Call the methods of the model and of its contract tree (#953: a method of another module is a use of that module).",
-          "through": [
-            "native.archkeel_model.model"
-          ]
+          "rationale": "Call the methods of the model and of its contract tree (#953: a method of another module is a use of that module)."
         },
         {
           "component": "eval-violation",
-          "rationale": "Write a violation of the rule.",
-          "through": [
-            "native.archkeel_eval.placement_row",
-            "native.archkeel_eval.violation"
-          ]
+          "rationale": "Write a violation of the rule."
         }
       ],
       "public": [
@@ -1960,40 +1474,23 @@
       "requires": [
         {
           "component": "model",
-          "rationale": "Read the modules, packages, owners and the scope proof of the run (AD-363).",
-          "through": [
-            "native.archkeel_model:Decision",
-            "native.archkeel_model:Model"
-          ]
+          "rationale": "Read the modules, packages, owners and the scope proof of the run (AD-363)."
         },
         {
           "component": "contract",
-          "rationale": "Read the typed rules of the parsed contract (AD-359).",
-          "through": [
-            "native.archkeel_contract:Rule"
-          ]
+          "rationale": "Read the typed rules of the parsed contract (AD-359)."
         },
         {
           "component": "model-proof",
-          "rationale": "Call the methods of the scope, the verdict and the run proof (#953: a method of another module is a use of that module).",
-          "through": [
-            "native.archkeel_model.scope",
-            "native.archkeel_model.verdict"
-          ]
+          "rationale": "Call the methods of the scope, the verdict and the run proof (#953: a method of another module is a use of that module)."
         },
         {
           "component": "eval-violation",
-          "rationale": "Write a violation of the rule.",
-          "through": [
-            "native.archkeel_eval.violation"
-          ]
+          "rationale": "Write a violation of the rule."
         },
         {
           "component": "facts",
           "rationale": "Uses the shared kernel vocabulary (AD-1840).",
-          "through": [
-            "native.archkeel_facts"
-          ],
           "decided_by": "architect"
         }
       ],
@@ -2022,17 +1519,11 @@
       "requires": [
         {
           "component": "model",
-          "rationale": "Try to build a PASS Decision, a proof or a scope of the model from outside it (AD-378).",
-          "through": [
-            "native.archkeel_model"
-          ]
+          "rationale": "Try to build a PASS Decision, a proof or a scope of the model from outside it (AD-378)."
         },
         {
           "component": "contract",
-          "rationale": "Name the rule that a proof is for (AD-378).",
-          "through": [
-            "native.archkeel_contract"
-          ]
+          "rationale": "Name the rule that a proof is for (AD-378)."
         }
       ],
       "public": [],
@@ -2063,71 +1554,39 @@
       "requires": [
         {
           "component": "model",
-          "rationale": "Copy rule decisions, scope blockers and referring import sites into the report (AD-363, AD-1930).",
-          "through": [
-            "native.archkeel_model"
-          ]
+          "rationale": "Copy rule decisions, scope blockers and referring import sites into the report (AD-363, AD-1930)."
         },
         {
           "component": "eval",
-          "rationale": "Take each rule row from an outcome of the evaluator, so that the rule id and its decision come together (AD-359, AD-381).",
-          "through": [
-            "native.archkeel_eval"
-          ]
+          "rationale": "Take each rule row from an outcome of the evaluator, so that the rule id and its decision come together (AD-359, AD-381)."
         },
         {
           "component": "contract",
-          "rationale": "Write the contract word of each rule kind with an exhaustive match (AD-381).",
-          "through": [
-            "native.archkeel_contract"
-          ]
+          "rationale": "Write the contract word of each rule kind with an exhaustive match (AD-381)."
         },
         {
           "component": "report-payload",
-          "rationale": "Read and write the typed payload: codes, head and tables.",
-          "through": [
-            "native.archkeel_report.head"
-          ]
+          "rationale": "Read and write the typed payload: codes, head and tables."
         },
         {
           "component": "report-check",
-          "rationale": "Check a payload against the status rule and name its problems (AD-371).",
-          "through": [
-            "native.archkeel_report.report",
-            "native.archkeel_report.status"
-          ]
+          "rationale": "Check a payload against the status rule and name its problems (AD-371)."
         },
         {
           "component": "report-build",
-          "rationale": "Use the inputs, the rule kind word, the reason code and the build error of the frame builder.",
-          "through": [
-            "native.archkeel_report.build_error",
-            "native.archkeel_report.construct",
-            "native.archkeel_report.why"
-          ]
+          "rationale": "Use the inputs, the rule kind word, the reason code and the build error of the frame builder."
         },
         {
           "component": "report-frame",
-          "rationale": "Write the bytes of the engine frame (AD-388).",
-          "through": [
-            "native.archkeel_report.engine_frame"
-          ]
+          "rationale": "Write the bytes of the engine frame (AD-388)."
         },
         {
           "component": "report-ruling",
-          "rationale": "Publish the ruling, the one writer of a status and a rule verdict (AD-388).",
-          "through": [
-            "native.archkeel_report.assumed:words",
-            "native.archkeel_report.ruling",
-            "native.archkeel_report.run_scope"
-          ]
+          "rationale": "Publish the ruling, the one writer of a status and a rule verdict (AD-388)."
         },
         {
           "component": "facts",
-          "rationale": "The manifest declares the typed facts that the page reads back (#1617).",
-          "through": [
-            "native.archkeel_facts"
-          ]
+          "rationale": "The manifest declares the typed facts that the page reads back (#1617)."
         }
       ],
       "public": [
@@ -2198,25 +1657,15 @@
       "requires": [
         {
           "component": "model",
-          "rationale": "Hold the Decision and the run proof that a PASS of the frame needs (AD-381).",
-          "through": [
-            "native.archkeel_model:Decision",
-            "native.archkeel_model:RunPass"
-          ]
+          "rationale": "Hold the Decision and the run proof that a PASS of the frame needs (AD-381)."
         },
         {
           "component": "report-payload",
-          "rationale": "Read and write the typed payload: codes, head and tables.",
-          "through": [
-            "native.archkeel_report.head"
-          ]
+          "rationale": "Read and write the typed payload: codes, head and tables."
         },
         {
           "component": "facts",
           "rationale": "Uses the shared kernel vocabulary (AD-1840).",
-          "through": [
-            "native.archkeel_facts"
-          ],
           "decided_by": "architect"
         }
       ],
@@ -2255,64 +1704,31 @@
       "requires": [
         {
           "component": "model",
-          "rationale": "Copy the Decision of each rule and of the run, and name the slice of a table that is not produced (AD-363).",
-          "through": [
-            "native.archkeel_model:Cause",
-            "native.archkeel_model:Decision",
-            "native.archkeel_model:Model",
-            "native.archkeel_model:ModelTree",
-            "native.archkeel_model:Reason",
-            "native.archkeel_model:RunGap",
-            "native.archkeel_model:RunPass",
-            "native.archkeel_model:Unsupported",
-            "native.archkeel_model:Verdict"
-          ]
+          "rationale": "Copy the Decision of each rule and of the run, and name the slice of a table that is not produced (AD-363)."
         },
         {
           "component": "eval",
-          "rationale": "Take each rule row from an outcome of the evaluator, so that the rule id and its decision come together (AD-359, AD-381).",
-          "through": [
-            "native.archkeel_eval:ConstructViolation",
-            "native.archkeel_eval:Outcome"
-          ]
+          "rationale": "Take each rule row from an outcome of the evaluator, so that the rule id and its decision come together (AD-359, AD-381)."
         },
         {
           "component": "contract",
-          "rationale": "Write the contract word of each rule kind with an exhaustive match (AD-381).",
-          "through": [
-            "native.archkeel_contract:RuleKind"
-          ]
+          "rationale": "Write the contract word of each rule kind with an exhaustive match (AD-381)."
         },
         {
           "component": "model-proof",
-          "rationale": "Call the methods of the scope, the verdict and the run proof (#953: a method of another module is a use of that module).",
-          "through": [
-            "native.archkeel_model.run",
-            "native.archkeel_model.scope",
-            "native.archkeel_model.verdict"
-          ]
+          "rationale": "Call the methods of the scope, the verdict and the run proof (#953: a method of another module is a use of that module)."
         },
         {
           "component": "report-payload",
-          "rationale": "Read and write the typed payload: codes, head and tables.",
-          "through": [
-            "native.archkeel_report.head"
-          ]
+          "rationale": "Read and write the typed payload: codes, head and tables."
         },
         {
           "component": "report-check",
-          "rationale": "Check a payload against the status rule and name its problems (AD-371).",
-          "through": [
-            "native.archkeel_report.report",
-            "native.archkeel_report.status"
-          ]
+          "rationale": "Check a payload against the status rule and name its problems (AD-371)."
         },
         {
           "component": "facts",
           "rationale": "Uses the shared kernel vocabulary (AD-1840).",
-          "through": [
-            "native.archkeel_facts"
-          ],
           "decided_by": "architect"
         }
       ],
@@ -2350,18 +1766,11 @@
       "requires": [
         {
           "component": "report-payload",
-          "rationale": "Read the status of the run and the verdict of each rule row as the typed wire form of the frame, not as words (AD-730).",
-          "through": [
-            "native.archkeel_report.head:RuleVerdict",
-            "native.archkeel_report.head:Status"
-          ]
+          "rationale": "Read the status of the run and the verdict of each rule row as the typed wire form of the frame, not as words (AD-730)."
         },
         {
           "component": "facts",
           "rationale": "Read a module identity back to the characters of its path for the page (#1617).",
-          "through": [
-            "native.archkeel_facts"
-          ],
           "decided_by": "architect"
         }
       ],
@@ -2390,17 +1799,11 @@
       "requires": [
         {
           "component": "report-page",
-          "rationale": "Render the page of the frame (AD-496).",
-          "through": [
-            "native.archkeel_report.html"
-          ]
+          "rationale": "Render the page of the frame (AD-496)."
         },
         {
           "component": "facts",
           "rationale": "Uses the shared kernel vocabulary (AD-1840).",
-          "through": [
-            "native.archkeel_facts"
-          ],
           "decided_by": "architect"
         }
       ],
@@ -2441,161 +1844,67 @@
         {
           "component": "model",
           "rationale": "Write the direction word from the rule shape.",
-          "through": [
-            "native.archkeel_model:Direction"
-          ],
           "decided_by": "agent"
         },
         {
           "component": "model",
           "rationale": "Copy gap IDs from the typed scope reason into the audit.",
-          "through": [
-            "native.archkeel_model:Scoped"
-          ],
           "decided_by": "agent"
         },
         {
           "component": "model",
           "rationale": "Write the declared UML counts when the comparison did not run.",
-          "through": [
-            "native.archkeel_model:UmlDeclared"
-          ],
           "decided_by": "agent"
         },
         {
           "component": "model",
           "rationale": "Read the held pairs and their origins for the rule explanation (AD-2200).",
-          "through": [
-            "native.archkeel_model:Held"
-          ],
           "decided_by": "agent"
         },
         {
           "component": "model",
-          "rationale": "Copy the Decision of each rule and of the run, and name the slice of a table that is not produced (AD-363).",
-          "through": [
-            "native.archkeel_model:AbsentSymbol",
-            "native.archkeel_model:Applied",
-            "native.archkeel_model:Cause",
-            "native.archkeel_model:CoverageGap",
-            "native.archkeel_model:Decision",
-            "native.archkeel_model:FixedRuntimeLoad",
-            "native.archkeel_model:Incomplete",
-            "native.archkeel_model:InterfaceGap",
-            "native.archkeel_model:InterfaceHold",
-            "native.archkeel_model:Model",
-            "native.archkeel_model:ModelTree",
-            "native.archkeel_model:Window",
-            "native.archkeel_model:WindowDecision",
-            "native.archkeel_model:PairOrigin",
-            "native.archkeel_model:PremiseKind",
-            "native.archkeel_model:Reason",
-            "native.archkeel_model:RunPass",
-            "native.archkeel_model:Shape",
-            "native.archkeel_model:UmlDiff",
-            "native.archkeel_model:UmlGap",
-            "native.archkeel_model:UmlOutcome",
-            "native.archkeel_model:UmlTarget",
-            "native.archkeel_model:UnresolvedImport",
-            "native.archkeel_model:Unsupported",
-            "native.archkeel_model:UsedPremise",
-            "native.archkeel_model:Verdict",
-            "native.archkeel_model:compare_uml_tree",
-            "native.archkeel_model:kind_word",
-            "native.archkeel_model:of_kind_word",
-            "native.archkeel_model:premise_words",
-            "native.archkeel_model:rule_premises",
-            "native.archkeel_model:shape"
-          ]
+          "rationale": "Copy the Decision of each rule and of the run, and name the slice of a table that is not produced (AD-363)."
         },
         {
           "component": "eval",
-          "rationale": "Take each rule row from an outcome of the evaluator, so that the rule id and its decision come together (AD-359, AD-381).",
-          "through": [
-            "native.archkeel_eval:Cited",
-            "native.archkeel_eval:CycleStep",
-            "native.archkeel_eval:Cyclic",
-            "native.archkeel_eval:Outcome",
-            "native.archkeel_eval:PlacedClass",
-            "native.archkeel_eval:Violation",
-            "native.archkeel_eval:evaluate"
-          ]
+          "rationale": "Take each rule row from an outcome of the evaluator, so that the rule id and its decision come together (AD-359, AD-381)."
         },
         {
           "component": "contract",
-          "rationale": "Write rule kinds and the typed identity of the mandatory runtime load rule (AD-1770).",
-          "through": [
-            "native.archkeel_contract.fixed_runtime_load",
-            "native.archkeel_contract:Rule",
-            "native.archkeel_contract:head_of"
-          ]
+          "rationale": "Write rule kinds and the typed identity of the mandatory runtime load rule (AD-1770)."
         },
         {
           "component": "model-run",
-          "rationale": "Call the methods of the model and of its contract tree: the UML decision asks the root model of the tree (#953, AD-804).",
-          "through": [
-            "native.archkeel_model.model",
-            "native.archkeel_model.tree"
-          ]
+          "rationale": "Call the methods of the model and of its contract tree: the UML decision asks the root model of the tree (#953, AD-804)."
         },
         {
           "component": "model-proof",
-          "rationale": "Call the methods of the scope, the verdict and the run proof: read the verdict and the reason of each decision (#953, AD-804).",
-          "through": [
-            "native.archkeel_model.gap_effects",
-            "native.archkeel_model.run",
-            "native.archkeel_model.scope",
-            "native.archkeel_model.verdict"
-          ]
+          "rationale": "Call the methods of the scope, the verdict and the run proof: read the verdict and the reason of each decision (#953, AD-804)."
         },
         {
           "component": "report-payload",
-          "rationale": "Read and write the typed payload: codes, head and tables.",
-          "through": [
-            "native.archkeel_report.head"
-          ]
+          "rationale": "Read and write the typed payload: codes, head and tables."
         },
         {
           "component": "report-check",
-          "rationale": "Check a payload against the status rule and name its problems (AD-371).",
-          "through": [
-            "native.archkeel_report.report",
-            "native.archkeel_report.status"
-          ]
+          "rationale": "Check a payload against the status rule and name its problems (AD-371)."
         },
         {
           "component": "report-build",
-          "rationale": "Use the inputs, the rule kind word, the reason code and the build error of the frame builder.",
-          "through": [
-            "native.archkeel_report.build_error",
-            "native.archkeel_report.kind",
-            "native.archkeel_report.why"
-          ]
+          "rationale": "Use the inputs, the rule kind word, the reason code and the build error of the frame builder."
         },
         {
           "component": "report-frame",
-          "rationale": "Write the bytes of the engine frame (AD-388).",
-          "through": [
-            "native.archkeel_report.engine_frame"
-          ]
+          "rationale": "Write the bytes of the engine frame (AD-388)."
         },
         {
           "component": "model-graph",
           "rationale": "Read the applied trojan horse declarations of the run to write the premise of a PASS (AD-664). Read window evidence and approval decisions for the ruling (AD-1840).",
-          "through": [
-            "native.archkeel_model.door_reach",
-            "native.archkeel_model.graph",
-            "native.archkeel_model.gaps",
-            "native.archkeel_model.window_approval"
-          ],
           "decided_by": "agent"
         },
         {
           "component": "facts",
           "rationale": "Read the cause of a held import and the compiler evidence of a held Rust pair (AD-1210, AD-1791).",
-          "through": [
-            "native.archkeel_facts"
-          ],
           "decided_by": "architect"
         }
       ],
@@ -2636,76 +1945,43 @@
       "requires": [
         {
           "component": "model",
-          "rationale": "Derive the model of the run and ask it for each section (AD-363).",
-          "through": [
-            "native.archkeel_model"
-          ]
+          "rationale": "Derive the model of the run and ask it for each section (AD-363)."
         },
         {
           "component": "eval",
-          "rationale": "Decide the rules of the run and write the violation rows of the decided kinds (AD-370).",
-          "through": [
-            "native.archkeel_eval"
-          ]
+          "rationale": "Decide the rules of the run and write the violation rows of the decided kinds (AD-370)."
         },
         {
           "component": "report",
-          "rationale": "Write the status of the run and each rule verdict only through the ruling of the report (AD-388).",
-          "through": [
-            "native.archkeel_report"
-          ]
+          "rationale": "Write the status of the run and each rule verdict only through the ruling of the report (AD-388)."
         },
         {
           "component": "contract",
-          "rationale": "Parse the contract bytes that the shell sends (AD-359).",
-          "through": [
-            "native.archkeel_contract"
-          ]
+          "rationale": "Parse the contract bytes that the shell sends (AD-359)."
         },
         {
           "component": "store",
-          "rationale": "Validate the collector reply once before the model reads it (AD-346).",
-          "through": [
-            "native.archkeel_store"
-          ]
+          "rationale": "Validate the collector reply once before the model reads it (AD-346)."
         },
         {
           "component": "facts",
-          "rationale": "Link frame locations to validated evidence and the root contract source identity without another verdict (AD-422).",
-          "through": [
-            "native.archkeel_facts"
-          ]
+          "rationale": "Link frame locations to validated evidence and the root contract source identity without another verdict (AD-422)."
         },
         {
           "component": "build",
-          "rationale": "Record the build digest and check local binaries before a test or self-check (AD-2030).",
-          "through": [
-            "native.archkeel_build_support"
-          ]
+          "rationale": "Record the build digest and check local binaries before a test or self-check (AD-2030)."
         },
         {
           "component": "collect",
-          "rationale": "Run the linked collector of the scan request in the process of the core and take its typed reply (AD-406).",
-          "through": [
-            "native.archkeel_collect"
-          ]
+          "rationale": "Run the linked collector of the scan request in the process of the core and take its typed reply (AD-406)."
         },
         {
           "component": "core-frame",
-          "rationale": "Build the engine frame of one request (AD-360).",
-          "through": [
-            "native.archkeel_core.dual_run"
-          ]
+          "rationale": "Build the engine frame of one request (AD-360)."
         },
         {
           "component": "core-requests",
-          "rationale": "Serve the request kind that the arguments name.",
-          "through": [
-            "native.archkeel_core.check",
-            "native.archkeel_core.refusal",
-            "native.archkeel_core.rule_catalog",
-            "native.archkeel_core.scan"
-          ]
+          "rationale": "Serve the request kind that the arguments name."
         }
       ],
       "public": [],
@@ -2733,47 +2009,20 @@
       "requires": [
         {
           "component": "model",
-          "rationale": "Name the needs of the run and the declared UML target for the model (AD-512, AD-526).",
-          "through": [
-            "native.archkeel_model:Need",
-            "native.archkeel_model:Needs",
-            "native.archkeel_model:Reason",
-            "native.archkeel_model:UmlDeclared",
-            "native.archkeel_model:UmlGap",
-            "native.archkeel_model:UmlPart",
-            "native.archkeel_model:UmlTarget",
-            "native.archkeel_model:Unsupported"
-          ]
+          "rationale": "Name the needs of the run and the declared UML target for the model (AD-512, AD-526)."
         },
         {
           "component": "contract",
           "rationale": "Parse the contract bytes that the shell sends (AD-359). Keep the parsed contract while assembling the contract tree (AD-1840).",
-          "through": [
-            "native.archkeel_contract.policy",
-            "native.archkeel_contract:Contract",
-            "native.archkeel_contract:ParsedContract",
-            "native.archkeel_contract:RuleKind",
-            "native.archkeel_contract:head_of",
-            "native.archkeel_contract:kind_of",
-            "native.archkeel_contract:parse",
-            "native.archkeel_contract:uml_target_id",
-            "native.archkeel_contract.document"
-          ],
           "decided_by": "agent"
         },
         {
           "component": "model-terms",
-          "rationale": "Add the declared reach of the trojan horse sites of the root contract to the needs of the run (AD-664, AD-804).",
-          "through": [
-            "native.archkeel_model.needs"
-          ]
+          "rationale": "Add the declared reach of the trojan horse sites of the root contract to the needs of the run (AD-664, AD-804)."
         },
         {
           "component": "facts",
           "rationale": "Uses the shared kernel vocabulary (AD-1840).",
-          "through": [
-            "native.archkeel_facts"
-          ],
           "decided_by": "architect"
         }
       ],
@@ -2820,46 +2069,15 @@
         {
           "component": "model",
           "rationale": "Read a module name for the topology ownership projection.",
-          "through": [
-            "native.archkeel_model:Module"
-          ],
           "decided_by": "agent"
         },
         {
           "component": "model",
-          "rationale": "Derive the model of the run and ask it for each section (AD-363).",
-          "through": [
-            "native.archkeel_model:Cycle",
-            "native.archkeel_model:Edge",
-            "native.archkeel_model:Graph",
-            "native.archkeel_model:Input",
-            "native.archkeel_model:Level",
-            "native.archkeel_model:Model",
-            "native.archkeel_model:ModelTree",
-            "native.archkeel_model:Needs",
-            "native.archkeel_model:Reason",
-            "native.archkeel_model:Resolved",
-            "native.archkeel_model:Section",
-            "native.archkeel_model:Settings",
-            "native.archkeel_model:Unsupported",
-            "native.archkeel_model:claims",
-            "native.archkeel_model:gap_kind",
-            "native.archkeel_model:undecided_kind"
-          ]
+          "rationale": "Derive the model of the run and ask it for each section (AD-363)."
         },
         {
           "component": "eval",
-          "rationale": "Decide the rules of the run and write the violation rows of the decided kinds (AD-370).",
-          "through": [
-            "native.archkeel_eval:Cited",
-            "native.archkeel_eval:Cyclic",
-            "native.archkeel_eval:Layered",
-            "native.archkeel_eval:Outcome",
-            "native.archkeel_eval:PlacedClass",
-            "native.archkeel_eval:Published",
-            "native.archkeel_eval:Violation",
-            "native.archkeel_eval:evaluate_tree"
-          ]
+          "rationale": "Decide the rules of the run and write the violation rows of the decided kinds (AD-370)."
         },
         {
           "component": "report",
@@ -2876,71 +2094,36 @@
         {
           "component": "contract",
           "rationale": "Parse the contract bytes that the shell sends (AD-359). Keep the parsed contract for typed engine requests (AD-1840).",
-          "through": [
-            "native.archkeel_contract.policy",
-            "native.archkeel_contract:Contract",
-            "native.archkeel_contract:Lifecycle",
-            "native.archkeel_contract:Rule",
-            "native.archkeel_contract:RuleKind",
-            "native.archkeel_contract:head_of",
-            "native.archkeel_contract:kind_of",
-            "native.archkeel_contract.document"
-          ],
           "decided_by": "agent"
         },
         {
           "component": "store",
-          "rationale": "Validate the collector reply once before the model reads it (AD-346).",
-          "through": [
-            "native.archkeel_store:Ingested",
-            "native.archkeel_store:ingest_reply"
-          ]
+          "rationale": "Validate the collector reply once before the model reads it (AD-346)."
         },
         {
           "component": "facts",
           "rationale": "Link frame locations to validated evidence and the root contract source identity without another verdict (AD-422).",
-          "through": [
-            "native.archkeel_facts"
-          ],
           "decided_by": "architect"
         },
         {
           "component": "model-run",
-          "rationale": "Call the methods of the model and of its contract tree: the root model gives the graph of the run (#953, AD-804).",
-          "through": [
-            "native.archkeel_model.model",
-            "native.archkeel_model.tree"
-          ]
+          "rationale": "Call the methods of the model and of its contract tree: the root model gives the graph of the run (#953, AD-804)."
         },
         {
           "component": "report-ruling",
-          "rationale": "Call the methods of the ruling (#953: a method of another module is a use of that module).",
-          "through": [
-            "native.archkeel_report.ruling"
-          ]
+          "rationale": "Call the methods of the ruling (#953: a method of another module is a use of that module)."
         },
         {
           "component": "core-contract",
-          "rationale": "Read the parsed contract tree of the run.",
-          "through": [
-            "native.archkeel_core.contract"
-          ]
+          "rationale": "Read the parsed contract tree of the run."
         },
         {
           "component": "collect",
-          "rationale": "Run the checks of the collector of a reply after the store, also for the byte trojan horse of the harness (AD-688).",
-          "through": [
-            "native.archkeel_collect:check"
-          ]
+          "rationale": "Run the checks of the collector of a reply after the store, also for the byte trojan horse of the harness (AD-688)."
         },
         {
           "component": "model-graph",
           "rationale": "Read the modules and the imports of the model graph, with their resolution and evidence, for the topology projection (AD-804). Read edges and their levels for topology rows (AD-1840).",
-          "through": [
-            "native.archkeel_model.graph",
-            "native.archkeel_model.imports",
-            "native.archkeel_model.edges"
-          ],
           "decided_by": "agent"
         }
       ],
@@ -2981,31 +2164,15 @@
         {
           "component": "model",
           "rationale": "Read the graph import symbol when counting private crossings for the baseline.",
-          "through": [
-            "native.archkeel_model:Import"
-          ],
           "decided_by": "agent"
         },
         {
           "component": "model",
-          "rationale": "Derive the model of the run and ask it for each section (AD-363). The baseline reads every cause of a rule from the models of the tree (AD-1330).",
-          "through": [
-            "native.archkeel_model:Graph",
-            "native.archkeel_model:Hygiene",
-            "native.archkeel_model:Measures",
-            "native.archkeel_model:Model",
-            "native.archkeel_model:ModelTree",
-            "native.archkeel_model:Reason",
-            "native.archkeel_model:gap_kind",
-            "native.archkeel_model:stable"
-          ]
+          "rationale": "Derive the model of the run and ask it for each section (AD-363). The baseline reads every cause of a rule from the models of the tree (AD-1330)."
         },
         {
           "component": "model-proof",
-          "rationale": "Ask the scope of a model for every cause of a rule (AD-1330). The call is written as `Model::scope(model, ..)` so that the scan names the callee.",
-          "through": [
-            "native.archkeel_model.scope"
-          ]
+          "rationale": "Ask the scope of a model for every cause of a rule (AD-1330). The call is written as `Model::scope(model, ..)` so that the scan names the callee."
         },
         {
           "component": "report",
@@ -3018,56 +2185,32 @@
         },
         {
           "component": "contract",
-          "rationale": "Read the budgets of the contract.",
-          "through": [
-            "native.archkeel_contract.policy",
-            "native.archkeel_contract:BudgetName",
-            "native.archkeel_contract:head_of"
-          ]
+          "rationale": "Read the budgets of the contract."
         },
         {
           "component": "store",
-          "rationale": "Validate the collector reply once before the model reads it (AD-346).",
-          "through": [
-            "native.archkeel_store:Ingested"
-          ]
+          "rationale": "Validate the collector reply once before the model reads it (AD-346)."
         },
         {
           "component": "facts",
           "rationale": "Link frame locations to validated evidence and the root contract source identity without another verdict (AD-422).",
-          "through": [
-            "native.archkeel_facts"
-          ],
           "decided_by": "architect"
         },
         {
           "component": "model-graph",
-          "rationale": "Read the modules, the imports, the graph and the cycles of the model: the baseline counts the internal edges of each cycle (#953, AD-804).",
-          "through": [
-            "native.archkeel_model.cycles",
-            "native.archkeel_model.graph"
-          ]
+          "rationale": "Read the modules, the imports, the graph and the cycles of the model: the baseline counts the internal edges of each cycle (#953, AD-804)."
         },
         {
           "component": "report-ruling",
-          "rationale": "Call the methods of the ruling (#953: a method of another module is a use of that module).",
-          "through": [
-            "native.archkeel_report.ruling"
-          ]
+          "rationale": "Call the methods of the ruling (#953: a method of another module is a use of that module)."
         },
         {
           "component": "report-check",
-          "rationale": "Read the decided status of the ruling to mark a baseline part of an UNKNOWN run (AD-546, AD-804).",
-          "through": [
-            "native.archkeel_report.report"
-          ]
+          "rationale": "Read the decided status of the ruling to mark a baseline part of an UNKNOWN run (AD-546, AD-804)."
         },
         {
           "component": "model-terms",
-          "rationale": "Read the action word of a hygiene reason for a gap row (#1963).",
-          "through": [
-            "native.archkeel_model.reason:Hygiene"
-          ]
+          "rationale": "Read the action word of a hygiene reason for a gap row (#1963)."
         }
       ],
       "public": [
@@ -3111,98 +2254,40 @@
         {
           "component": "model",
           "rationale": "Read the scanned module names when checking declared packages.",
-          "through": [
-            "native.archkeel_model:Module"
-          ],
           "decided_by": "agent"
         },
         {
           "component": "model",
-          "rationale": "Derive the model of the run and ask it for each section (AD-363).",
-          "through": [
-            "native.archkeel_model:ComponentId",
-            "native.archkeel_model:Graph",
-            "native.archkeel_model:Hygiene",
-            "native.archkeel_model:Import",
-            "native.archkeel_model:Model",
-            "native.archkeel_model:ModelTree",
-            "native.archkeel_model:Reason",
-            "native.archkeel_model:TrojanHorseProblem",
-            "native.archkeel_model:TrojanHorses",
-            "native.archkeel_model:Unsupported",
-            "native.archkeel_model:boundary_hygiene",
-            "native.archkeel_model:claims",
-            "native.archkeel_model:facade_types",
-            "native.archkeel_model:in_scope",
-            "native.archkeel_model:publishes",
-            "native.archkeel_model:unused_allowances",
-            "native.archkeel_model:withheld_cause",
-            "native.archkeel_model:withheld_hops"
-          ]
+          "rationale": "Derive the model of the run and ask it for each section (AD-363)."
         },
         {
           "component": "contract",
-          "rationale": "Parse the contract bytes that the shell sends (AD-359).",
-          "through": [
-            "native.archkeel_contract.policy",
-            "native.archkeel_contract:BudgetName",
-            "native.archkeel_contract:Component",
-            "native.archkeel_contract:Contract",
-            "native.archkeel_contract:DecidedBy",
-            "native.archkeel_contract:ForbiddenDependency",
-            "native.archkeel_contract:Rule",
-            "native.archkeel_contract:SelectorMatch",
-            "native.archkeel_contract:TargetKind",
-            "native.archkeel_contract:canonical_bytes",
-            "native.archkeel_contract:head_of"
-          ]
+          "rationale": "Parse the contract bytes that the shell sends (AD-359)."
         },
         {
           "component": "facts",
           "rationale": "Link frame locations to validated evidence and the root contract source identity without another verdict (AD-422).",
-          "through": [
-            "native.archkeel_facts"
-          ],
           "decided_by": "architect"
         },
         {
           "component": "collect",
-          "rationale": "Read each provenance document with the safe reader of the scan (AD-466).",
-          "through": [
-            "native.archkeel_collect:Over",
-            "native.archkeel_collect:Scanned"
-          ]
+          "rationale": "Read each provenance document with the safe reader of the scan (AD-466)."
         },
         {
           "component": "model-graph",
-          "rationale": "Call the methods of the modules, the imports and the graph of the model (#953: a method of another module is a use of that module).",
-          "through": [
-            "native.archkeel_model.door_reach",
-            "native.archkeel_model.graph",
-            "native.archkeel_model.imports"
-          ]
+          "rationale": "Call the methods of the modules, the imports and the graph of the model (#953: a method of another module is a use of that module)."
         },
         {
           "component": "model-run",
-          "rationale": "Call the methods of the model and of its contract tree (#953: a method of another module is a use of that module).",
-          "through": [
-            "native.archkeel_model.model",
-            "native.archkeel_model.tree"
-          ]
+          "rationale": "Call the methods of the model and of its contract tree (#953: a method of another module is a use of that module)."
         },
         {
           "component": "core-contract",
-          "rationale": "Read the parsed contract tree of the run.",
-          "through": [
-            "native.archkeel_core.contract"
-          ]
+          "rationale": "Read the parsed contract tree of the run."
         },
         {
           "component": "model-terms",
-          "rationale": "Name the action that a hygiene defect asks for (#1963).",
-          "through": [
-            "native.archkeel_model.reason:Hygiene"
-          ]
+          "rationale": "Name the action that a hygiene defect asks for (#1963)."
         }
       ],
       "public": [
@@ -3263,24 +2348,11 @@
         },
         {
           "component": "core-decode",
-          "rationale": "Decode the shared request protocol and byte fields.",
-          "through": [
-            "native.archkeel_core.decode"
-          ]
+          "rationale": "Decode the shared request protocol and byte fields."
         },
         {
           "component": "model",
-          "rationale": "Derive the model of the run and ask it for each section (AD-363).",
-          "through": [
-            "native.archkeel_model:Input",
-            "native.archkeel_model:Measures",
-            "native.archkeel_model:Producer",
-            "native.archkeel_model:Reason",
-            "native.archkeel_model:Section",
-            "native.archkeel_model:Settings",
-            "native.archkeel_model:Unsupported",
-            "native.archkeel_model:measure_facts"
-          ]
+          "rationale": "Derive the model of the run and ask it for each section (AD-363)."
         },
         {
           "component": "report",
@@ -3294,69 +2366,36 @@
         },
         {
           "component": "contract",
-          "rationale": "Name the kinds and the typed identity of the mandatory rule in the scan frame (AD-1770).",
-          "through": [
-            "native.archkeel_contract.fixed_runtime_load",
-            "native.archkeel_contract:RuleKind"
-          ]
+          "rationale": "Name the kinds and the typed identity of the mandatory rule in the scan frame (AD-1770)."
         },
         {
           "component": "store",
-          "rationale": "Read validated collector records and fresh-receiver witnesses for Explorer (AD-1031).",
-          "through": [
-            "native.archkeel_store.call_owners",
-            "native.archkeel_store:CallOwners",
-            "native.archkeel_store:Ingested",
-            "native.archkeel_store:OwnedCall"
-          ]
+          "rationale": "Read validated collector records and fresh-receiver witnesses for Explorer (AD-1031)."
         },
         {
           "component": "facts",
           "rationale": "Link frame locations to validated evidence and the root contract source identity without another verdict (AD-422). Name the request in a self-test (AD-600). Show source and compiler evidence in the frame (AD-1017, AD-1791).",
-          "through": [
-            "native.archkeel_facts"
-          ],
           "decided_by": "architect"
         },
         {
           "component": "core-contract",
-          "rationale": "Read the parsed contract tree of the run.",
-          "through": [
-            "native.archkeel_core.contract"
-          ]
+          "rationale": "Read the parsed contract tree of the run."
         },
         {
           "component": "core-engine",
-          "rationale": "Send a typed request to the engine of the run.",
-          "through": [
-            "native.archkeel_core.engine",
-            "native.archkeel_core.ingest",
-            "native.archkeel_core.request",
-            "native.archkeel_core.sections",
-            "native.archkeel_core.topology_projection"
-          ]
+          "rationale": "Send a typed request to the engine of the run."
         },
         {
           "component": "core-baseline",
-          "rationale": "Write the baseline part of the frame (AD-546).",
-          "through": [
-            "native.archkeel_core.baseline_frame"
-          ]
+          "rationale": "Write the baseline part of the frame (AD-546)."
         },
         {
           "component": "core-hygiene",
-          "rationale": "Read the provenance documents and the hygiene of the contract tree (AD-466).",
-          "through": [
-            "native.archkeel_core.hygiene",
-            "native.archkeel_core.provenance"
-          ]
+          "rationale": "Read the provenance documents and the hygiene of the contract tree (AD-466)."
         },
         {
           "component": "model-graph",
-          "rationale": "Hand the budgets that the baseline compares to the settings of the run, which the model reads for its scope proof (AD-1231).",
-          "through": [
-            "native.archkeel_model.settings"
-          ]
+          "rationale": "Hand the budgets that the baseline compares to the settings of the run, which the model reads for its scope proof (AD-1231)."
         }
       ],
       "public": [
@@ -3399,17 +2438,11 @@
       "requires": [
         {
           "component": "core-contract",
-          "rationale": "Name the decoded inside-contract input.",
-          "through": [
-            "native.archkeel_core.contract"
-          ]
+          "rationale": "Name the decoded inside-contract input."
         },
         {
           "component": "facts",
           "rationale": "Uses the shared kernel vocabulary (AD-1840).",
-          "through": [
-            "native.archkeel_facts"
-          ],
           "decided_by": "architect"
         }
       ],
@@ -3453,132 +2486,58 @@
       "requires": [
         {
           "component": "core-decode",
-          "rationale": "Decode the shared request protocol and byte fields.",
-          "through": [
-            "native.archkeel_core.decode"
-          ]
+          "rationale": "Decode the shared request protocol and byte fields."
         },
         {
           "component": "model",
-          "rationale": "Derive the model of the run and ask it for each section (AD-363). Publish the window diagnoses that the model reports (AD-1900).",
-          "through": [
-            "native.archkeel_model:Producer",
-            "native.archkeel_model:Settings",
-            "native.archkeel_model:WindowDiagnosis",
-            "native.archkeel_model:WindowKind",
-            "native.archkeel_model:rule_window_kinds",
-            "native.archkeel_model:undecided_kind"
-          ]
+          "rationale": "Derive the model of the run and ask it for each section (AD-363). Publish the window diagnoses that the model reports (AD-1900)."
         },
         {
           "component": "contract",
           "rationale": "Read the scan policy, catalog forms and file size rules (AD-1770, AD-1830, AD-1870).",
-          "through": [
-            "native.archkeel_contract.fixed_runtime_load",
-            "native.archkeel_contract.policy",
-            "native.archkeel_contract:ContractVersion",
-            "native.archkeel_contract:DeclarationForm",
-            "native.archkeel_contract:FieldVersion",
-            "native.archkeel_contract:Rule",
-            "native.archkeel_contract:RuleForm",
-            "native.archkeel_contract:RuleKind",
-            "native.archkeel_contract:declaration_forms",
-            "native.archkeel_contract:rule_field_versions",
-            "native.archkeel_contract:rule_forms"
-          ],
           "decided_by": "architect"
         },
         {
           "component": "store",
-          "rationale": "Validate the collector reply once before the model reads it (AD-346).",
-          "through": [
-            "native.archkeel_store:Ingested",
-            "native.archkeel_store:sdk_libraries",
-            "native.archkeel_store:standard_library",
-            "native.archkeel_store:standard_library_at",
-            "native.archkeel_store:standard_library_everywhere"
-          ]
+          "rationale": "Validate the collector reply once before the model reads it (AD-346)."
         },
         {
           "component": "facts",
           "rationale": "Read frame identity, the standard library key and the catalog profiles (AD-422, AD-688, AD-1830).",
-          "through": [
-            "native.archkeel_facts"
-          ],
           "decided_by": "architect"
         },
         {
           "component": "collect",
           "rationale": "Run the linked collector of the scan request in the process of the core and take its typed reply or its refusal (AD-406, AD-420). Read the typed collection refusal to answer the scan request (AD-1840).",
-          "through": [
-            "native.archkeel_collect:Identity",
-            "native.archkeel_collect:Over",
-            "native.archkeel_collect:Refusal",
-            "native.archkeel_collect:RefusalKind",
-            "native.archkeel_collect:Scanned",
-            "native.archkeel_collect:System",
-            "native.archkeel_collect:SystemPart",
-            "native.archkeel_collect:read_system",
-            "native.archkeel_collect:scan",
-            "native.archkeel_collect:scan_with_clock",
-            "native.archkeel_collect:scan_with_options",
-            "native.archkeel_collect.refusal"
-          ],
           "decided_by": "agent"
         },
         {
           "component": "core-contract",
-          "rationale": "Read the parsed contract tree of the run.",
-          "through": [
-            "native.archkeel_core.contract"
-          ]
+          "rationale": "Read the parsed contract tree of the run."
         },
         {
           "component": "core-engine",
-          "rationale": "Send a typed request to the engine of the run.",
-          "through": [
-            "native.archkeel_core.engine",
-            "native.archkeel_core.ingest",
-            "native.archkeel_core.request"
-          ]
+          "rationale": "Send a typed request to the engine of the run."
         },
         {
           "component": "core-baseline",
-          "rationale": "Write the baseline part of the frame (AD-546).",
-          "through": [
-            "native.archkeel_core.baseline_frame"
-          ]
+          "rationale": "Write the baseline part of the frame (AD-546)."
         },
         {
           "component": "core-hygiene",
-          "rationale": "Read the provenance documents and the hygiene of the contract tree (AD-466).",
-          "through": [
-            "native.archkeel_core.provenance"
-          ]
+          "rationale": "Read the provenance documents and the hygiene of the contract tree (AD-466)."
         },
         {
           "component": "core-frame",
-          "rationale": "Build the engine frame of one request (AD-360).",
-          "through": [
-            "native.archkeel_core.dual_run"
-          ]
+          "rationale": "Build the engine frame of one request (AD-360)."
         },
         {
           "component": "report",
-          "rationale": "Join the statuses of the parts of a system by the status rule of the report, and draw the one page of the joined frame (AD-616, AD-618).",
-          "through": [
-            "native.archkeel_report:Status",
-            "native.archkeel_report:page",
-            "native.archkeel_report:premise_words",
-            "native.archkeel_report:system_status"
-          ]
+          "rationale": "Join the statuses of the parts of a system by the status rule of the report, and draw the one page of the joined frame (AD-616, AD-618)."
         },
         {
           "component": "model-graph",
-          "rationale": "Configure the producer trust of the run settings (#953, AD-804).",
-          "through": [
-            "native.archkeel_model.settings"
-          ]
+          "rationale": "Configure the producer trust of the run settings (#953, AD-804)."
         }
       ],
       "public": [
@@ -3610,53 +2569,31 @@
       "requires": [
         {
           "component": "facts",
-          "rationale": "Name the profile of the reply with the typed facts (AD-345).",
-          "through": [
-            "native.archkeel_facts"
-          ]
+          "rationale": "Name the profile of the reply with the typed facts (AD-345)."
         },
         {
           "component": "store",
-          "rationale": "Validate the typed reply through the same validation as a reply of bytes (AD-406).",
-          "through": [
-            "native.archkeel_store"
-          ]
+          "rationale": "Validate the typed reply through the same validation as a reply of bytes (AD-406)."
         },
         {
           "component": "snapshot",
-          "rationale": "Bound every read on the collector thread before any linked collector parses bytes (AD-420).",
-          "through": [
-            "native.archkeel_snapshot"
-          ]
+          "rationale": "Bound every read on the collector thread before any linked collector parses bytes (AD-420)."
         },
         {
           "component": "wire",
-          "rationale": "Decode linked requests and read the private reply of an installed worker (AD-406, AD-881).",
-          "through": [
-            "native.archkeel_wire"
-          ]
+          "rationale": "Decode linked requests and read the private reply of an installed worker (AD-406, AD-881)."
         },
         {
           "component": "py-entry",
-          "rationale": "Run the Python import survey through its typed library path and bind its digests to the snapshot (AD-450).",
-          "through": [
-            "native.archkeel_python_collector"
-          ]
+          "rationale": "Run the Python import survey through its typed library path and bind its digests to the snapshot (AD-450)."
         },
         {
           "component": "dart-entry",
-          "rationale": "Run the Dart import survey through its typed library path, its provenance and its test features (AD-468).",
-          "through": [
-            "native.archkeel_dart_collector"
-          ]
+          "rationale": "Run the Dart import survey through its typed library path, its provenance and its test features (AD-468)."
         },
         {
           "component": "pytext",
           "rationale": "Use the Pytext API module as a Cargo dependency. Call line_count for Python splitlines semantics (AD-1870).",
-          "through": [
-            "native.archkeel_pytext",
-            "native.archkeel_pytext:line_count"
-          ],
           "decided_by": "architect"
         }
       ],
@@ -3801,10 +2738,7 @@
       "requires": [
         {
           "component": "pytext",
-          "rationale": "Split a text into lines where Python str.splitlines splits.",
-          "through": [
-            "native.archkeel_pytext:splitlines"
-          ]
+          "rationale": "Split a text into lines where Python str.splitlines splits."
         }
       ]
     },
@@ -3828,31 +2762,16 @@
       "requires": [
         {
           "component": "snapshot",
-          "rationale": "Read the snapshot through the one owner of paths, symlink rules and limits.",
-          "through": [
-            "native.archkeel_snapshot.paths",
-            "native.archkeel_snapshot.snapshot",
-            "native.archkeel_snapshot:Entry",
-            "native.archkeel_snapshot:MAX_FILE_BYTES",
-            "native.archkeel_snapshot:RootCheck",
-            "native.archkeel_snapshot:Snapshot"
-          ]
+          "rationale": "Read the snapshot through the one owner of paths, symlink rules and limits."
         },
         {
           "component": "facts",
           "rationale": "Digest the pubspec.yaml with the shared hash.",
-          "through": [
-            "native.archkeel_facts"
-          ],
           "decided_by": "architect"
         },
         {
           "component": "dart-text",
-          "rationale": "Name the module of a path and decode pubspec.yaml.",
-          "through": [
-            "native.archkeel_dart_collector.module",
-            "native.archkeel_dart_collector.pubspec"
-          ]
+          "rationale": "Name the module of a path and decode pubspec.yaml."
         }
       ],
       "public": [
@@ -3903,18 +2822,11 @@
       "requires": [
         {
           "component": "dart-grammar",
-          "rationale": "Load the vendored Dart grammar that the Python collector also loads (AD-342).",
-          "through": [
-            "native.archkeel_dart_grammar:LANGUAGE"
-          ]
+          "rationale": "Load the vendored Dart grammar that the Python collector also loads (AD-342)."
         },
         {
           "component": "dart-text",
-          "rationale": "Use the Python str rules and the byte rules of Dart strings and comments.",
-          "through": [
-            "native.archkeel_dart_collector.dartstr",
-            "native.archkeel_dart_collector.pytext"
-          ]
+          "rationale": "Use the Python str rules and the byte rules of Dart strings and comments."
         }
       ],
       "public": [
@@ -3973,39 +2885,23 @@
         {
           "component": "facts",
           "rationale": "Write the typed facts that the reply holds (AD-345).",
-          "through": [
-            "native.archkeel_facts"
-          ],
           "decided_by": "architect"
         },
         {
           "component": "dart-discover",
-          "rationale": "Read the sources and the problems of the discovery.",
-          "through": [
-            "native.archkeel_dart_collector.discover"
-          ]
+          "rationale": "Read the sources and the problems of the discovery."
         },
         {
           "component": "dart-text",
-          "rationale": "Split and strip a text as Python does.",
-          "through": [
-            "native.archkeel_dart_collector.pubspec",
-            "native.archkeel_dart_collector.pytext"
-          ]
+          "rationale": "Split and strip a text as Python does."
         },
         {
           "component": "pytext",
-          "rationale": "Split a text into lines where Python str.splitlines splits.",
-          "through": [
-            "native.archkeel_pytext:splitlines"
-          ]
+          "rationale": "Split a text into lines where Python str.splitlines splits."
         },
         {
           "component": "dart-parse",
-          "rationale": "Read the first error and the concerns of each parse.",
-          "through": [
-            "native.archkeel_dart_collector.syntax"
-          ]
+          "rationale": "Read the first error and the concerns of each parse."
         }
       ],
       "public": [
@@ -4091,68 +2987,35 @@
         {
           "component": "facts",
           "rationale": "Write the typed import, gap, file and coverage facts (AD-345).",
-          "through": [
-            "native.archkeel_facts"
-          ],
           "decided_by": "architect"
         },
         {
           "component": "snapshot",
-          "rationale": "Open the snapshot, read pubspec.yaml and find a file that is not selected, through the one owner of reads.",
-          "through": [
-            "native.archkeel_snapshot.paths",
-            "native.archkeel_snapshot.snapshot",
-            "native.archkeel_snapshot:Snapshot"
-          ]
+          "rationale": "Open the snapshot, read pubspec.yaml and find a file that is not selected, through the one owner of reads."
         },
         {
           "component": "wire",
-          "rationale": "Decode the Dart request and assemble the typed reply with the shared wire (AD-406).",
-          "through": [
-            "native.archkeel_wire.protocol",
-            "native.archkeel_wire.request",
-            "native.archkeel_wire.stream",
-            "native.archkeel_wire.typed"
-          ]
+          "rationale": "Decode the Dart request and assemble the typed reply with the shared wire (AD-406)."
         },
         {
           "component": "dart-text",
-          "rationale": "Name the module of a path, check a package name and strip a line.",
-          "through": [
-            "native.archkeel_dart_collector.module",
-            "native.archkeel_dart_collector.pytext"
-          ]
+          "rationale": "Name the module of a path, check a package name and strip a line."
         },
         {
           "component": "dart-discover",
-          "rationale": "Select and read the sources and the package files of the request.",
-          "through": [
-            "native.archkeel_dart_collector.discover"
-          ]
+          "rationale": "Select and read the sources and the package files of the request."
         },
         {
           "component": "dart-parse",
-          "rationale": "Parse the directives and the concerns of each source.",
-          "through": [
-            "native.archkeel_dart_collector.parse",
-            "native.archkeel_dart_collector.syntax"
-          ]
+          "rationale": "Parse the directives and the concerns of each source."
         },
         {
           "component": "dart-records",
-          "rationale": "Write the inputs, the evidence and the gap records as the discovery sections do.",
-          "through": [
-            "native.archkeel_dart_collector.collection",
-            "native.archkeel_dart_collector.declarations",
-            "native.archkeel_dart_collector.records"
-          ]
+          "rationale": "Write the inputs, the evidence and the gap records as the discovery sections do."
         },
         {
           "component": "pytext",
-          "rationale": "The symbol survey cites the first line of each file as the collection does.",
-          "through": [
-            "native.archkeel_pytext:splitlines"
-          ]
+          "rationale": "The symbol survey cites the first line of each file as the collection does."
         }
       ],
       "public": [
@@ -4185,54 +3048,31 @@
       "requires": [
         {
           "component": "snapshot",
-          "rationale": "Open the snapshot and normalize the scan roots.",
-          "through": [
-            "native.archkeel_snapshot:Snapshot"
-          ]
+          "rationale": "Open the snapshot and normalize the scan roots."
         },
         {
           "component": "dart-text",
-          "rationale": "Name the state of the SDK requirement.",
-          "through": [
-            "native.archkeel_dart_collector.pubspec"
-          ]
+          "rationale": "Name the state of the SDK requirement."
         },
         {
           "component": "dart-discover",
-          "rationale": "Run the discovery.",
-          "through": [
-            "native.archkeel_dart_collector.discover"
-          ]
+          "rationale": "Run the discovery."
         },
         {
           "component": "dart-records",
-          "rationale": "Build the sections.",
-          "through": [
-            "native.archkeel_dart_collector.collection",
-            "native.archkeel_dart_collector.declarations",
-            "native.archkeel_dart_collector.records"
-          ]
+          "rationale": "Build the sections."
         },
         {
           "component": "dart-parse",
-          "rationale": "Parse each source for the sections and for the syntax dump.",
-          "through": [
-            "native.archkeel_dart_collector.parse"
-          ]
+          "rationale": "Parse each source for the sections and for the syntax dump."
         },
         {
           "component": "dart-survey",
-          "rationale": "Run the import survey for the survey dump (AD-454).",
-          "through": [
-            "native.archkeel_dart_collector.import_survey"
-          ]
+          "rationale": "Run the import survey for the survey dump (AD-454)."
         },
         {
           "component": "facts",
           "rationale": "Uses the shared kernel vocabulary (AD-1840).",
-          "through": [
-            "native.archkeel_facts"
-          ],
           "decided_by": "architect"
         }
       ],
@@ -4271,59 +3111,35 @@
       "requires": [
         {
           "component": "facts",
-          "rationale": "The manifest declares the typed facts that the collector writes (AD-345).",
-          "through": [
-            "native.archkeel_facts"
-          ]
+          "rationale": "The manifest declares the typed facts that the collector writes (AD-345)."
         },
         {
           "component": "snapshot",
-          "rationale": "The manifest declares the one owner of snapshot reads.",
-          "through": [
-            "native.archkeel_snapshot"
-          ]
+          "rationale": "The manifest declares the one owner of snapshot reads."
         },
         {
           "component": "wire",
-          "rationale": "Decode the Dart request with the shared wire (AD-368).",
-          "through": [
-            "native.archkeel_wire"
-          ]
+          "rationale": "Decode the Dart request with the shared wire (AD-368)."
         },
         {
           "component": "build",
-          "rationale": "Call the shared helper that digests the sources, so one script owns the digest.",
-          "through": [
-            "native.archkeel_build_support"
-          ]
+          "rationale": "Call the shared helper that digests the sources, so one script owns the digest."
         },
         {
           "component": "dart-dump",
-          "rationale": "Run the dump.",
-          "through": [
-            "native.archkeel_dart_collector.dump"
-          ]
+          "rationale": "Run the dump."
         },
         {
           "component": "dart-survey",
-          "rationale": "Publish the survey and the typed reply as the library API (AD-454).",
-          "through": [
-            "native.archkeel_dart_collector.import_survey"
-          ]
+          "rationale": "Publish the survey and the typed reply as the library API (AD-454)."
         },
         {
           "component": "pytext",
-          "rationale": "The manifest declares the shared Python text rules.",
-          "through": [
-            "native.archkeel_pytext"
-          ]
+          "rationale": "The manifest declares the shared Python text rules."
         },
         {
           "component": "dart-grammar",
-          "rationale": "The manifest declares the vendored Dart grammar.",
-          "through": [
-            "native.archkeel_dart_grammar"
-          ]
+          "rationale": "The manifest declares the vendored Dart grammar."
         }
       ],
       "public": [
@@ -4413,11 +3229,7 @@
       "requires": [
         {
           "component": "ts-input",
-          "rationale": "Use the typed source, spans and node kinds.",
-          "through": [
-            "native.archkeel_typescript_collector.kinds",
-            "native.archkeel_typescript_collector.source"
-          ]
+          "rationale": "Use the typed source, spans and node kinds."
         }
       ],
       "public": [
@@ -4474,21 +3286,11 @@
       "requires": [
         {
           "component": "ts-input",
-          "rationale": "Use the typed source, spans and node kinds.",
-          "through": [
-            "native.archkeel_typescript_collector.kinds",
-            "native.archkeel_typescript_collector.pytext",
-            "native.archkeel_typescript_collector.source"
-          ]
+          "rationale": "Use the typed source, spans and node kinds."
         },
         {
           "component": "ts-tree",
-          "rationale": "Read the tree through the generic tree helpers.",
-          "through": [
-            "native.archkeel_typescript_collector.ancestors",
-            "native.archkeel_typescript_collector.tree.cx",
-            "native.archkeel_typescript_collector.tree.nodes"
-          ]
+          "rationale": "Read the tree through the generic tree helpers."
         }
       ],
       "public": [
@@ -4561,30 +3363,15 @@
       "requires": [
         {
           "component": "ts-input",
-          "rationale": "Use the typed source, spans and node kinds.",
-          "through": [
-            "native.archkeel_typescript_collector.kinds",
-            "native.archkeel_typescript_collector.pytext",
-            "native.archkeel_typescript_collector.source",
-            "native.archkeel_typescript_collector.source_input"
-          ]
+          "rationale": "Use the typed source, spans and node kinds."
         },
         {
           "component": "ts-tree",
-          "rationale": "Read the tree through the generic tree helpers.",
-          "through": [
-            "native.archkeel_typescript_collector.ancestors",
-            "native.archkeel_typescript_collector.tree.cx",
-            "native.archkeel_typescript_collector.tree.nodes"
-          ]
+          "rationale": "Read the tree through the generic tree helpers."
         },
         {
           "component": "ts-declarations",
-          "rationale": "Read the declarations of a file.",
-          "through": [
-            "native.archkeel_typescript_collector.members",
-            "native.archkeel_typescript_collector.scope"
-          ]
+          "rationale": "Read the declarations of a file."
         }
       ],
       "public": [
@@ -4628,48 +3415,23 @@
         {
           "component": "facts",
           "rationale": "Write and read the typed facts that the reply holds (AD-345).",
-          "through": [
-            "native.archkeel_facts"
-          ],
           "decided_by": "architect"
         },
         {
           "component": "ts-input",
-          "rationale": "Use the typed source, spans and node kinds.",
-          "through": [
-            "native.archkeel_typescript_collector.kinds",
-            "native.archkeel_typescript_collector.source",
-            "native.archkeel_typescript_collector.source_input"
-          ]
+          "rationale": "Use the typed source, spans and node kinds."
         },
         {
           "component": "ts-tree",
-          "rationale": "Read the tree through the generic tree helpers.",
-          "through": [
-            "native.archkeel_typescript_collector.ancestors",
-            "native.archkeel_typescript_collector.tree.cx",
-            "native.archkeel_typescript_collector.tree.nodes"
-          ]
+          "rationale": "Read the tree through the generic tree helpers."
         },
         {
           "component": "ts-declarations",
-          "rationale": "Read the declarations of a file.",
-          "through": [
-            "native.archkeel_typescript_collector.bind_kinds",
-            "native.archkeel_typescript_collector.definitions",
-            "native.archkeel_typescript_collector.exports",
-            "native.archkeel_typescript_collector.import_bindings",
-            "native.archkeel_typescript_collector.layout",
-            "native.archkeel_typescript_collector.member_additions",
-            "native.archkeel_typescript_collector.scope"
-          ]
+          "rationale": "Read the declarations of a file."
         },
         {
           "component": "ts-sites",
-          "rationale": "Read the use sites of a file.",
-          "through": [
-            "native.archkeel_typescript_collector.sites"
-          ]
+          "rationale": "Read the use sites of a file."
         }
       ],
       "public": [
@@ -4746,48 +3508,23 @@
       "requires": [
         {
           "component": "ts-input",
-          "rationale": "Use the typed source, spans and node kinds.",
-          "through": [
-            "native.archkeel_typescript_collector.kinds",
-            "native.archkeel_typescript_collector.source",
-            "native.archkeel_typescript_collector.source_input"
-          ]
+          "rationale": "Use the typed source, spans and node kinds."
         },
         {
           "component": "ts-tree",
-          "rationale": "Read the tree through the generic tree helpers.",
-          "through": [
-            "native.archkeel_typescript_collector.tree.cx",
-            "native.archkeel_typescript_collector.tree.nodes"
-          ]
+          "rationale": "Read the tree through the generic tree helpers."
         },
         {
           "component": "ts-declarations",
-          "rationale": "Read the declarations of a file.",
-          "through": [
-            "native.archkeel_typescript_collector.bind_kinds",
-            "native.archkeel_typescript_collector.constructors",
-            "native.archkeel_typescript_collector.definitions",
-            "native.archkeel_typescript_collector.import_bindings",
-            "native.archkeel_typescript_collector.layout",
-            "native.archkeel_typescript_collector.scope"
-          ]
+          "rationale": "Read the declarations of a file."
         },
         {
           "component": "ts-walk",
-          "rationale": "Run the one traversal of a file.",
-          "through": [
-            "native.archkeel_typescript_collector.references",
-            "native.archkeel_typescript_collector.script_types",
-            "native.archkeel_typescript_collector.walk"
-          ]
+          "rationale": "Run the one traversal of a file."
         },
         {
           "component": "facts",
           "rationale": "Uses the shared kernel vocabulary (AD-1840).",
-          "through": [
-            "native.archkeel_facts"
-          ],
           "decided_by": "architect"
         }
       ],
@@ -4825,59 +3562,27 @@
       "requires": [
         {
           "component": "ts-input",
-          "rationale": "Use the typed source, spans and node kinds.",
-          "through": [
-            "native.archkeel_typescript_collector.kinds",
-            "native.archkeel_typescript_collector.pytext",
-            "native.archkeel_typescript_collector.source",
-            "native.archkeel_typescript_collector.source_input"
-          ]
+          "rationale": "Use the typed source, spans and node kinds."
         },
         {
           "component": "ts-tree",
-          "rationale": "Read the tree through the generic tree helpers.",
-          "through": [
-            "native.archkeel_typescript_collector.tree.cx",
-            "native.archkeel_typescript_collector.tree.nodes"
-          ]
+          "rationale": "Read the tree through the generic tree helpers."
         },
         {
           "component": "ts-declarations",
-          "rationale": "Read the declarations of a file.",
-          "through": [
-            "native.archkeel_typescript_collector.constructors",
-            "native.archkeel_typescript_collector.definitions",
-            "native.archkeel_typescript_collector.layout"
-          ]
+          "rationale": "Read the declarations of a file."
         },
         {
           "component": "ts-walk",
-          "rationale": "Run the one traversal of a file.",
-          "through": [
-            "native.archkeel_typescript_collector.references",
-            "native.archkeel_typescript_collector.scan",
-            "native.archkeel_typescript_collector.walk"
-          ]
+          "rationale": "Run the one traversal of a file."
         },
         {
           "component": "ts-scripts",
-          "rationale": "Read the globals of a classic script.",
-          "through": [
-            "native.archkeel_typescript_collector.script",
-            "native.archkeel_typescript_collector.script_bind",
-            "native.archkeel_typescript_collector.script_declare",
-            "native.archkeel_typescript_collector.script_names",
-            "native.archkeel_typescript_collector.script_syntax",
-            "native.archkeel_typescript_collector.script_tree",
-            "native.archkeel_typescript_collector.umd"
-          ]
+          "rationale": "Read the globals of a classic script."
         },
         {
           "component": "facts",
           "rationale": "Uses the shared kernel vocabulary (AD-1840).",
-          "through": [
-            "native.archkeel_facts"
-          ],
           "decided_by": "architect"
         }
       ],
@@ -4921,19 +3626,11 @@
       "requires": [
         {
           "component": "snapshot",
-          "rationale": "Read the snapshot through the one owner of paths, symlink rules and limits.",
-          "through": [
-            "native.archkeel_snapshot.paths",
-            "native.archkeel_snapshot.snapshot",
-            "native.archkeel_snapshot:Snapshot"
-          ]
+          "rationale": "Read the snapshot through the one owner of paths, symlink rules and limits."
         },
         {
           "component": "ts-input",
-          "rationale": "Use the typed source, spans and node kinds.",
-          "through": [
-            "native.archkeel_typescript_collector.source_input"
-          ]
+          "rationale": "Use the typed source, spans and node kinds."
         }
       ],
       "public": [
@@ -4989,27 +3686,15 @@
       "requires": [
         {
           "component": "snapshot",
-          "rationale": "Read the snapshot through the one owner of paths, symlink rules and limits.",
-          "through": [
-            "native.archkeel_snapshot.paths",
-            "native.archkeel_snapshot.snapshot",
-            "native.archkeel_snapshot:Snapshot"
-          ]
+          "rationale": "Read the snapshot through the one owner of paths, symlink rules and limits."
         },
         {
           "component": "ts-input",
-          "rationale": "Use the typed source, spans and node kinds.",
-          "through": [
-            "native.archkeel_typescript_collector.source_input"
-          ]
+          "rationale": "Use the typed source, spans and node kinds."
         },
         {
           "component": "ts-discover",
-          "rationale": "Select the files of the scan and read their configuration.",
-          "through": [
-            "native.archkeel_typescript_collector.manifest",
-            "native.archkeel_typescript_collector.options"
-          ]
+          "rationale": "Select the files of the scan and read their configuration."
         }
       ],
       "public": [
@@ -5057,72 +3742,36 @@
         {
           "component": "ts-walk",
           "rationale": "Read the parser's script mode before writing records.",
-          "through": [
-            "native.archkeel_typescript_collector.walk:Syntax"
-          ],
           "decided_by": "agent"
         },
         {
           "component": "facts",
           "rationale": "Write and read the typed facts that the reply holds (AD-345).",
-          "through": [
-            "native.archkeel_facts"
-          ],
           "decided_by": "architect"
         },
         {
           "component": "wire",
-          "rationale": "Decode the request and encode the reply with the shared wire.",
-          "through": [
-            "native.archkeel_wire.protocol",
-            "native.archkeel_wire.stream",
-            "native.archkeel_wire.typed"
-          ]
+          "rationale": "Decode the request and encode the reply with the shared wire."
         },
         {
           "component": "ts-input",
-          "rationale": "Use the typed source, spans and node kinds.",
-          "through": [
-            "native.archkeel_typescript_collector.source"
-          ]
+          "rationale": "Use the typed source, spans and node kinds."
         },
         {
           "component": "ts-declarations",
-          "rationale": "Read the declarations of a file.",
-          "through": [
-            "native.archkeel_typescript_collector.definitions",
-            "native.archkeel_typescript_collector.exports",
-            "native.archkeel_typescript_collector.import_bindings",
-            "native.archkeel_typescript_collector.member_additions",
-            "native.archkeel_typescript_collector.members"
-          ]
+          "rationale": "Read the declarations of a file."
         },
         {
           "component": "ts-sites",
-          "rationale": "Read the use sites of a file.",
-          "through": [
-            "native.archkeel_typescript_collector.site_charge",
-            "native.archkeel_typescript_collector.site_names",
-            "native.archkeel_typescript_collector.site_paths",
-            "native.archkeel_typescript_collector.site_syntax",
-            "native.archkeel_typescript_collector.sites"
-          ]
+          "rationale": "Read the use sites of a file."
         },
         {
           "component": "ts-parse",
-          "rationale": "Parse a file into its syntax facts.",
-          "through": [
-            "native.archkeel_typescript_collector.parse"
-          ]
+          "rationale": "Parse a file into its syntax facts."
         },
         {
           "component": "ts-walk",
-          "rationale": "Read the script facts and the form of a reference that the walk holds.",
-          "through": [
-            "native.archkeel_typescript_collector.file_mode",
-            "native.archkeel_typescript_collector.references",
-            "native.archkeel_typescript_collector.script_types"
-          ]
+          "rationale": "Read the script facts and the form of a reference that the walk holds."
         }
       ],
       "public": [
@@ -5180,87 +3829,44 @@
         {
           "component": "facts",
           "rationale": "Write and read the typed facts that the reply holds (AD-345).",
-          "through": [
-            "native.archkeel_facts"
-          ],
           "decided_by": "architect"
         },
         {
           "component": "snapshot",
-          "rationale": "Read the vendored library, its provenance and the repository files outside the scan roots (AD-788) through the one owner of paths and limits.",
-          "through": [
-            "native.archkeel_snapshot.paths",
-            "native.archkeel_snapshot.snapshot",
-            "native.archkeel_snapshot:Snapshot"
-          ]
+          "rationale": "Read the vendored library, its provenance and the repository files outside the scan roots (AD-788) through the one owner of paths and limits."
         },
         {
           "component": "ts-input",
-          "rationale": "Use the typed source, spans and node kinds.",
-          "through": [
-            "native.archkeel_typescript_collector.pytext",
-            "native.archkeel_typescript_collector.source",
-            "native.archkeel_typescript_collector.source_input"
-          ]
+          "rationale": "Use the typed source, spans and node kinds."
         },
         {
           "component": "ts-sites",
           "rationale": "Read the name index, path, kind and scope of a use site (AD-1820, AD-1840).",
-          "through": [
-            "native.archkeel_typescript_collector.sites",
-            "native.archkeel_typescript_collector.site_names",
-            "native.archkeel_typescript_collector.site_paths",
-            "native.archkeel_typescript_collector.site_types"
-          ],
           "decided_by": "agent"
         },
         {
           "component": "ts-walk",
-          "rationale": "Read the script facts that the walk holds.",
-          "through": [
-            "native.archkeel_typescript_collector.file_mode",
-            "native.archkeel_typescript_collector.script_types"
-          ]
+          "rationale": "Read the script facts that the walk holds."
         },
         {
           "component": "ts-parse",
-          "rationale": "Read a vendored library as a closed UMD envelope, and read a file outside the scan roots with the write detector of the scan (AD-788).",
-          "through": [
-            "native.archkeel_typescript_collector.parse",
-            "native.archkeel_typescript_collector.syntax",
-            "native.archkeel_typescript_collector.umd_publication"
-          ]
+          "rationale": "Read a vendored library as a closed UMD envelope, and read a file outside the scan roots with the write detector of the scan (AD-788)."
         },
         {
           "component": "ts-discover",
-          "rationale": "Read the options, the script environment, the standard globals and the test-source rule.",
-          "through": [
-            "native.archkeel_typescript_collector.options",
-            "native.archkeel_typescript_collector.script_environment",
-            "native.archkeel_typescript_collector.test_sources"
-          ]
+          "rationale": "Read the options, the script environment, the standard globals and the test-source rule."
         },
         {
           "component": "ts-records",
-          "rationale": "Read what each file kept and write the records that the later passes read.",
-          "through": [
-            "native.archkeel_typescript_collector.kept",
-            "native.archkeel_typescript_collector.script_records"
-          ]
+          "rationale": "Read what each file kept and write the records that the later passes read."
         },
         {
           "component": "ts-declarations",
-          "rationale": "Read the lexical scope of a runtime site to bind a window independently of its line (AD-1820).",
-          "through": [
-            "native.archkeel_typescript_collector.definitions"
-          ]
+          "rationale": "Read the lexical scope of a runtime site to bind a window independently of its line (AD-1820)."
         },
         {
           "component": "pytext",
-          "rationale": "Split a provenance file into lines where Python str.splitlines splits.",
-          "through": [
-            "native.archkeel_pytext:splitlines"
-          ]
+          "rationale": "Split a provenance file into lines where Python str.splitlines splits."
         }
       ],
       "provenance": [
@@ -5311,97 +3917,43 @@
         {
           "component": "facts",
           "rationale": "Write and read the typed facts that the reply holds (AD-345).",
-          "through": [
-            "native.archkeel_facts"
-          ],
           "decided_by": "architect"
         },
         {
           "component": "snapshot",
-          "rationale": "Read the snapshot through the one owner of paths, symlink rules and limits.",
-          "through": [
-            "native.archkeel_snapshot.paths",
-            "native.archkeel_snapshot.snapshot",
-            "native.archkeel_snapshot.work",
-            "native.archkeel_snapshot:Snapshot"
-          ]
+          "rationale": "Read the snapshot through the one owner of paths, symlink rules and limits."
         },
         {
           "component": "wire",
-          "rationale": "Decode the request and encode the reply with the shared wire.",
-          "through": [
-            "native.archkeel_wire.protocol"
-          ]
+          "rationale": "Decode the request and encode the reply with the shared wire."
         },
         {
           "component": "ts-input",
-          "rationale": "Use the typed source, spans and node kinds.",
-          "through": [
-            "native.archkeel_typescript_collector.pytext",
-            "native.archkeel_typescript_collector.source",
-            "native.archkeel_typescript_collector.source_input"
-          ]
+          "rationale": "Use the typed source, spans and node kinds."
         },
         {
           "component": "ts-walk",
-          "rationale": "Run the one traversal of a file.",
-          "through": [
-            "native.archkeel_typescript_collector.file_mode",
-            "native.archkeel_typescript_collector.references"
-          ]
+          "rationale": "Run the one traversal of a file."
         },
         {
           "component": "ts-parse",
-          "rationale": "Parse a file into its syntax facts.",
-          "through": [
-            "native.archkeel_typescript_collector.parse",
-            "native.archkeel_typescript_collector.syntax"
-          ]
+          "rationale": "Parse a file into its syntax facts."
         },
         {
           "component": "ts-discover",
-          "rationale": "Select the files of the scan and read their configuration.",
-          "through": [
-            "native.archkeel_typescript_collector.config",
-            "native.archkeel_typescript_collector.installed",
-            "native.archkeel_typescript_collector.manifest",
-            "native.archkeel_typescript_collector.options",
-            "native.archkeel_typescript_collector.script_environment",
-            "native.archkeel_typescript_collector.std_globals",
-            "native.archkeel_typescript_collector.test_sources",
-            "native.archkeel_typescript_collector.unselected"
-          ]
+          "rationale": "Select the files of the scan and read their configuration."
         },
         {
           "component": "ts-resolve",
-          "rationale": "Resolve an import specifier to its target.",
-          "through": [
-            "native.archkeel_typescript_collector.resolve",
-            "native.archkeel_typescript_collector.resolver"
-          ]
+          "rationale": "Resolve an import specifier to its target."
         },
         {
           "component": "ts-records",
-          "rationale": "Build the typed records.",
-          "through": [
-            "native.archkeel_typescript_collector.collected",
-            "native.archkeel_typescript_collector.kept",
-            "native.archkeel_typescript_collector.kept_script",
-            "native.archkeel_typescript_collector.records",
-            "native.archkeel_typescript_collector.records_lists",
-            "native.archkeel_typescript_collector.script_records"
-          ]
+          "rationale": "Build the typed records."
         },
         {
           "component": "ts-script-deps",
-          "rationale": "Run the analysis of the script dependencies over the files that were read.",
-          "through": [
-            "native.archkeel_typescript_collector.script_deps",
-            "native.archkeel_typescript_collector.script_outside",
-            "native.archkeel_typescript_collector.script_project",
-            "native.archkeel_typescript_collector.script_state",
-            "native.archkeel_typescript_collector.script_vendor"
-          ]
+          "rationale": "Run the analysis of the script dependencies over the files that were read."
         }
       ],
       "public": [
@@ -5432,82 +3984,45 @@
         {
           "component": "ts-sites",
           "rationale": "Report the names that enclosing scopes shadow in the syntax dump.",
-          "through": [
-            "native.archkeel_typescript_collector.site_names:Names"
-          ],
           "decided_by": "agent"
         },
         {
           "component": "ts-input",
           "rationale": "Report the grammar kinds of the nodes in the syntax dump.",
-          "through": [
-            "native.archkeel_typescript_collector.kinds:KindMap"
-          ],
           "decided_by": "agent"
         },
         {
           "component": "facts",
           "rationale": "Write and read the typed facts that the reply holds (AD-345).",
-          "through": [
-            "native.archkeel_facts"
-          ],
           "decided_by": "architect"
         },
         {
           "component": "ts-input",
-          "rationale": "Use the typed source, spans and node kinds.",
-          "through": [
-            "native.archkeel_typescript_collector.source",
-            "native.archkeel_typescript_collector.source_input"
-          ]
+          "rationale": "Use the typed source, spans and node kinds."
         },
         {
           "component": "ts-declarations",
-          "rationale": "Read the declarations of a file.",
-          "through": [
-            "native.archkeel_typescript_collector.definitions",
-            "native.archkeel_typescript_collector.members"
-          ]
+          "rationale": "Read the declarations of a file."
         },
         {
           "component": "ts-sites",
-          "rationale": "Read the use sites of a file.",
-          "through": [
-            "native.archkeel_typescript_collector.site_paths",
-            "native.archkeel_typescript_collector.site_syntax",
-            "native.archkeel_typescript_collector.sites"
-          ]
+          "rationale": "Read the use sites of a file."
         },
         {
           "component": "ts-walk",
-          "rationale": "Run the one traversal of a file.",
-          "through": [
-            "native.archkeel_typescript_collector.script_types",
-            "native.archkeel_typescript_collector.walk"
-          ]
+          "rationale": "Run the one traversal of a file."
         },
         {
           "component": "ts-parse",
-          "rationale": "Parse a file into its syntax facts.",
-          "through": [
-            "native.archkeel_typescript_collector.parse",
-            "native.archkeel_typescript_collector.syntax",
-            "native.archkeel_typescript_collector.umd_publication"
-          ]
+          "rationale": "Parse a file into its syntax facts."
         },
         {
           "component": "ts-records",
-          "rationale": "Build the typed records.",
-          "through": [
-            "native.archkeel_typescript_collector.symbol_table"
-          ]
+          "rationale": "Build the typed records."
         },
         {
           "component": "ts-flow",
-          "rationale": "Run one collection.",
-          "through": [
-            "native.archkeel_typescript_collector.collect"
-          ]
+          "rationale": "Run one collection."
         }
       ],
       "public": [
@@ -5543,59 +4058,35 @@
       "requires": [
         {
           "component": "facts",
-          "rationale": "Write and read the typed facts that the reply holds (AD-345).",
-          "through": [
-            "native.archkeel_facts"
-          ]
+          "rationale": "Write and read the typed facts that the reply holds (AD-345)."
         },
         {
           "component": "snapshot",
-          "rationale": "Read the snapshot through the one owner of paths, symlink rules and limits.",
-          "through": [
-            "native.archkeel_snapshot"
-          ]
+          "rationale": "Read the snapshot through the one owner of paths, symlink rules and limits."
         },
         {
           "component": "wire",
-          "rationale": "Decode the request and encode the reply with the shared wire.",
-          "through": [
-            "native.archkeel_wire"
-          ]
+          "rationale": "Decode the request and encode the reply with the shared wire."
         },
         {
           "component": "build",
-          "rationale": "Call the shared helper that digests the sources, so one script owns the digest.",
-          "through": [
-            "native.archkeel_build_support"
-          ]
+          "rationale": "Call the shared helper that digests the sources, so one script owns the digest."
         },
         {
           "component": "ts-flow",
-          "rationale": "Run one collection.",
-          "through": [
-            "native.archkeel_typescript_collector.collect"
-          ]
+          "rationale": "Run one collection."
         },
         {
           "component": "ts-dump",
-          "rationale": "Dump the facts of one file for development.",
-          "through": [
-            "native.archkeel_typescript_collector.dump"
-          ]
+          "rationale": "Dump the facts of one file for development."
         },
         {
           "component": "pytext",
-          "rationale": "The manifest declares the shared Python text rules.",
-          "through": [
-            "native.archkeel_pytext"
-          ]
+          "rationale": "The manifest declares the shared Python text rules."
         },
         {
           "component": "ts-records",
-          "rationale": "Give the typed reply from the one producer of the records (AD-406).",
-          "through": [
-            "native.archkeel_typescript_collector.records"
-          ]
+          "rationale": "Give the typed reply from the one producer of the records (AD-406)."
         }
       ],
       "public": [
@@ -5711,13 +4202,7 @@
       "requires": [
         {
           "component": "snapshot",
-          "rationale": "Read the snapshot through the one owner of paths, symlink rules and limits.",
-          "through": [
-            "native.archkeel_snapshot.paths",
-            "native.archkeel_snapshot.snapshot",
-            "native.archkeel_snapshot:Entry",
-            "native.archkeel_snapshot:Snapshot"
-          ]
+          "rationale": "Read the snapshot through the one owner of paths, symlink rules and limits."
         }
       ],
       "public": [
@@ -5774,44 +4259,19 @@
         {
           "component": "rs-workspace",
           "rationale": "Apply the crate's edition rules when deriving module identities and following paths.",
-          "through": [
-            "native.archkeel_rust_collector.manifest:Manifest"
-          ],
           "decided_by": "agent"
         },
         {
           "component": "snapshot",
-          "rationale": "Read the snapshot through the one owner of paths, symlink rules and limits.",
-          "through": [
-            "native.archkeel_snapshot.paths",
-            "native.archkeel_snapshot.snapshot",
-            "native.archkeel_snapshot:Snapshot"
-          ]
+          "rationale": "Read the snapshot through the one owner of paths, symlink rules and limits."
         },
         {
           "component": "rs-text",
-          "rationale": "Read the lexical shape of a source file.",
-          "through": [
-            "native.archkeel_rust_collector.attrs.kinds",
-            "native.archkeel_rust_collector.attrs.model",
-            "native.archkeel_rust_collector.definitions",
-            "native.archkeel_rust_collector.macro_items:published",
-            "native.archkeel_rust_collector.nesting",
-            "native.archkeel_rust_collector.scan",
-            "native.archkeel_rust_collector.std_macros",
-            "native.archkeel_rust_collector.tokens"
-          ]
+          "rationale": "Read the lexical shape of a source file."
         },
         {
           "component": "rs-workspace",
-          "rationale": "Read the crates and the manifests of the workspace.",
-          "through": [
-            "native.archkeel_rust_collector.crates",
-            "native.archkeel_rust_collector.paths",
-            "native.archkeel_rust_collector.registry_overrides",
-            "native.archkeel_rust_collector.source",
-            "native.archkeel_rust_collector.test_scope"
-          ]
+          "rationale": "Read the crates and the manifests of the workspace."
         }
       ],
       "public": [
@@ -5862,42 +4322,23 @@
         {
           "component": "facts",
           "rationale": "Write and read the typed facts that the reply holds (AD-345).",
-          "through": [
-            "native.archkeel_facts"
-          ],
           "decided_by": "architect"
         },
         {
           "component": "rs-text",
-          "rationale": "Read the lexical shape of a source file.",
-          "through": [
-            "native.archkeel_rust_collector.definitions",
-            "native.archkeel_rust_collector.scan",
-            "native.archkeel_rust_collector.site"
-          ]
+          "rationale": "Read the lexical shape of a source file."
         },
         {
           "component": "rs-workspace",
-          "rationale": "Read the crates and the manifests of the workspace.",
-          "through": [
-            "native.archkeel_rust_collector.crates"
-          ]
+          "rationale": "Read the crates and the manifests of the workspace."
         },
         {
           "component": "rs-modules",
-          "rationale": "Resolve a path against the module tree.",
-          "through": [
-            "native.archkeel_rust_collector.modules",
-            "native.archkeel_rust_collector.routes",
-            "native.archkeel_rust_collector.tree"
-          ]
+          "rationale": "Resolve a path against the module tree."
         },
         {
           "component": "rs-type-reach",
-          "rationale": "Hold the facts of each configuration until the value flow settles (AD-1047).",
-          "through": [
-            "native.archkeel_rust_collector.type_reach_facts"
-          ]
+          "rationale": "Hold the facts of each configuration until the value flow settles (AD-1047)."
         }
       ],
       "public": [
@@ -5941,84 +4382,41 @@
         {
           "component": "rs-workspace",
           "rationale": "Cite the manifest line for a declared dependency.",
-          "through": [
-            "native.archkeel_rust_collector.manifest_lines:LineIndex"
-          ],
           "decided_by": "agent"
         },
         {
           "component": "rs-text",
           "rationale": "Check whether a macro item can add an impl in another module.",
-          "through": [
-            "native.archkeel_rust_collector.macro_items:ItemLevel"
-          ],
           "decided_by": "agent"
         },
         {
           "component": "facts",
           "rationale": "Write and read the typed facts that the reply holds (AD-345).",
-          "through": [
-            "native.archkeel_facts"
-          ],
           "decided_by": "architect"
         },
         {
           "component": "snapshot",
-          "rationale": "Read the snapshot through the one owner of paths, symlink rules and limits.",
-          "through": [
-            "native.archkeel_snapshot.paths",
-            "native.archkeel_snapshot.snapshot",
-            "native.archkeel_snapshot:Snapshot"
-          ]
+          "rationale": "Read the snapshot through the one owner of paths, symlink rules and limits."
         },
         {
           "component": "rs-text",
-          "rationale": "Read the lexical shape of a source file.",
-          "through": [
-            "native.archkeel_rust_collector.attrs.model",
-            "native.archkeel_rust_collector.definitions",
-            "native.archkeel_rust_collector.macro_items:published",
-            "native.archkeel_rust_collector.plant",
-            "native.archkeel_rust_collector.scan",
-            "native.archkeel_rust_collector.site",
-            "native.archkeel_rust_collector.std_macros",
-            "native.archkeel_rust_collector.tokens"
-          ]
+          "rationale": "Read the lexical shape of a source file."
         },
         {
           "component": "rs-workspace",
-          "rationale": "Read the crates and the manifests of the workspace.",
-          "through": [
-            "native.archkeel_rust_collector.crates",
-            "native.archkeel_rust_collector.manifest",
-            "native.archkeel_rust_collector.registry_overrides"
-          ]
+          "rationale": "Read the crates and the manifests of the workspace."
         },
         {
           "component": "rs-modules",
-          "rationale": "Resolve a path against the module tree.",
-          "through": [
-            "native.archkeel_rust_collector.derive_identity",
-            "native.archkeel_rust_collector.derive_imports",
-            "native.archkeel_rust_collector.modules",
-            "native.archkeel_rust_collector.resolve",
-            "native.archkeel_rust_collector.routes",
-            "native.archkeel_rust_collector.tree"
-          ]
+          "rationale": "Resolve a path against the module tree."
         },
         {
           "component": "rs-builder",
-          "rationale": "Add a record to the builder.",
-          "through": [
-            "native.archkeel_rust_collector.builder"
-          ]
+          "rationale": "Add a record to the builder."
         },
         {
           "component": "rs-type-reach",
-          "rationale": "Drop a pair gap that the compiler type-reach facts exclude (AD-1047).",
-          "through": [
-            "native.archkeel_rust_collector.type_reach_filter"
-          ]
+          "rationale": "Drop a pair gap that the compiler type-reach facts exclude (AD-1047)."
         }
       ],
       "public": [
@@ -6052,47 +4450,27 @@
         {
           "component": "facts",
           "rationale": "Write and read the typed facts that the reply holds (AD-345).",
-          "through": [
-            "native.archkeel_facts"
-          ],
           "decided_by": "architect"
         },
         {
           "component": "snapshot",
-          "rationale": "Read the snapshot through the one owner of paths, symlink rules and limits.",
-          "through": [
-            "native.archkeel_snapshot:Snapshot"
-          ]
+          "rationale": "Read the snapshot through the one owner of paths, symlink rules and limits."
         },
         {
           "component": "wire",
-          "rationale": "Decode the request and encode the reply with the shared wire.",
-          "through": [
-            "native.archkeel_wire.protocol",
-            "native.archkeel_wire.stream",
-            "native.archkeel_wire.typed"
-          ]
+          "rationale": "Decode the request and encode the reply with the shared wire."
         },
         {
           "component": "rs-modules",
-          "rationale": "Resolve a path against the module tree.",
-          "through": [
-            "native.archkeel_rust_collector.tree"
-          ]
+          "rationale": "Resolve a path against the module tree."
         },
         {
           "component": "rs-builder",
-          "rationale": "Add a record to the builder.",
-          "through": [
-            "native.archkeel_rust_collector.builder"
-          ]
+          "rationale": "Add a record to the builder."
         },
         {
           "component": "rs-type-reach",
-          "rationale": "State the verified type-reach facts as the provenance fact of the reply (AD-1116).",
-          "through": [
-            "native.archkeel_rust_collector.type_reach"
-          ]
+          "rationale": "State the verified type-reach facts as the provenance fact of the reply (AD-1116)."
         }
       ],
       "public": [
@@ -6128,9 +4506,6 @@
         {
           "component": "facts",
           "rationale": "Name why compiler facts do not match the scan or cannot exclude a Rust pair (AD-1047, AD-1791).",
-          "through": [
-            "native.archkeel_facts"
-          ],
           "decided_by": "architect"
         }
       ],
@@ -6168,75 +4543,35 @@
         {
           "component": "facts",
           "rationale": "Write and read the typed facts that the reply holds (AD-345).",
-          "through": [
-            "native.archkeel_facts"
-          ],
           "decided_by": "architect"
         },
         {
           "component": "snapshot",
-          "rationale": "Read the snapshot through the one owner of paths, symlink rules and limits.",
-          "through": [
-            "native.archkeel_snapshot.paths",
-            "native.archkeel_snapshot.snapshot",
-            "native.archkeel_snapshot:Snapshot"
-          ]
+          "rationale": "Read the snapshot through the one owner of paths, symlink rules and limits."
         },
         {
           "component": "rs-workspace",
-          "rationale": "Read the crates and the manifests of the workspace.",
-          "through": [
-            "native.archkeel_rust_collector.crates",
-            "native.archkeel_rust_collector.manifest",
-            "native.archkeel_rust_collector.registry",
-            "native.archkeel_rust_collector.registry_overrides",
-            "native.archkeel_rust_collector.source",
-            "native.archkeel_rust_collector.test_scope",
-            "native.archkeel_rust_collector.toml"
-          ]
+          "rationale": "Read the crates and the manifests of the workspace."
         },
         {
           "component": "rs-modules",
-          "rationale": "Resolve a path against the module tree.",
-          "through": [
-            "native.archkeel_rust_collector.derive_identity",
-            "native.archkeel_rust_collector.derive_imports",
-            "native.archkeel_rust_collector.modules",
-            "native.archkeel_rust_collector.tree"
-          ]
+          "rationale": "Resolve a path against the module tree."
         },
         {
           "component": "rs-builder",
-          "rationale": "Add a record to the builder.",
-          "through": [
-            "native.archkeel_rust_collector.builder"
-          ]
+          "rationale": "Add a record to the builder."
         },
         {
           "component": "rs-edges",
-          "rationale": "Call the builder methods that edges, declared, module_edges and impl_edges define (#953: an impl method of another module is a use of that module).",
-          "through": [
-            "native.archkeel_rust_collector.calls",
-            "native.archkeel_rust_collector.declared",
-            "native.archkeel_rust_collector.edges",
-            "native.archkeel_rust_collector.edges_extracted",
-            "native.archkeel_rust_collector.impl_edges",
-            "native.archkeel_rust_collector.module_edges"
-          ]
+          "rationale": "Call the builder methods that edges, declared, module_edges and impl_edges define (#953: an impl method of another module is a use of that module)."
         },
         {
           "component": "rs-reply",
-          "rationale": "Encode the reply.",
-          "through": [
-            "native.archkeel_rust_collector.reply"
-          ]
+          "rationale": "Encode the reply."
         },
         {
           "component": "rs-type-reach",
-          "rationale": "Read verified compiler facts and bind conditional source files to their compiled artifacts (AD-1047, AD-2040).",
-          "through": [
-            "native.archkeel_rust_collector.type_reach"
-          ]
+          "rationale": "Read verified compiler facts and bind conditional source files to their compiled artifacts (AD-1047, AD-2040)."
         }
       ],
       "public": [
@@ -6272,45 +4607,27 @@
       "requires": [
         {
           "component": "facts",
-          "rationale": "Write and read the typed facts that the reply holds (AD-345).",
-          "through": [
-            "native.archkeel_facts"
-          ]
+          "rationale": "Write and read the typed facts that the reply holds (AD-345)."
         },
         {
           "component": "snapshot",
-          "rationale": "Read the snapshot through the one owner of paths, symlink rules and limits.",
-          "through": [
-            "native.archkeel_snapshot"
-          ]
+          "rationale": "Read the snapshot through the one owner of paths, symlink rules and limits."
         },
         {
           "component": "wire",
-          "rationale": "Decode the request and encode the reply with the shared wire.",
-          "through": [
-            "native.archkeel_wire"
-          ]
+          "rationale": "Decode the request and encode the reply with the shared wire."
         },
         {
           "component": "build",
-          "rationale": "Call the shared helper that digests the sources, so one script owns the digest.",
-          "through": [
-            "native.archkeel_build_support"
-          ]
+          "rationale": "Call the shared helper that digests the sources, so one script owns the digest."
         },
         {
           "component": "rs-flow",
-          "rationale": "Run one collection.",
-          "through": [
-            "native.archkeel_rust_collector.collect"
-          ]
+          "rationale": "Run one collection."
         },
         {
           "component": "rs-reply",
-          "rationale": "Encode the reply that one collection builds (AD-345, AD-804).",
-          "through": [
-            "native.archkeel_rust_collector.reply"
-          ]
+          "rationale": "Encode the reply that one collection builds (AD-345, AD-804)."
         }
       ],
       "public": [
@@ -6341,31 +4658,19 @@
         {
           "component": "facts",
           "rationale": "Build typed source evidence.",
-          "through": [
-            "native.archkeel_facts"
-          ],
           "decided_by": "architect"
         },
         {
           "component": "py-text",
-          "rationale": "Read source positions.",
-          "through": [
-            "native.archkeel_python_collector.source"
-          ]
+          "rationale": "Read source positions."
         },
         {
           "component": "py-scope",
-          "rationale": "Name the package of a module.",
-          "through": [
-            "native.archkeel_python_collector.names"
-          ]
+          "rationale": "Name the package of a module."
         },
         {
           "component": "pytext",
-          "rationale": "Strip Python white space with its one implementation.",
-          "through": [
-            "native.archkeel_pytext:rstrip"
-          ]
+          "rationale": "Strip Python white space with its one implementation."
         }
       ],
       "public": [
@@ -6437,17 +4742,11 @@
         {
           "component": "facts",
           "rationale": "Write and read the typed facts that the reply holds (AD-345).",
-          "through": [
-            "native.archkeel_facts"
-          ],
           "decided_by": "architect"
         },
         {
           "component": "py-text",
-          "rationale": "Read the line of a byte offset.",
-          "through": [
-            "native.archkeel_python_collector.source"
-          ]
+          "rationale": "Read the line of a byte offset."
         }
       ],
       "public": [
@@ -6484,20 +4783,11 @@
         {
           "component": "facts",
           "rationale": "Write and read the typed facts that the reply holds (AD-345).",
-          "through": [
-            "native.archkeel_facts"
-          ],
           "decided_by": "architect"
         },
         {
           "component": "snapshot",
-          "rationale": "Read the snapshot through the one owner of paths, symlink rules and limits.",
-          "through": [
-            "native.archkeel_snapshot.paths",
-            "native.archkeel_snapshot.snapshot",
-            "native.archkeel_snapshot:Hidden",
-            "native.archkeel_snapshot:Snapshot"
-          ]
+          "rationale": "Read the snapshot through the one owner of paths, symlink rules and limits."
         }
       ],
       "public": [
@@ -6539,18 +4829,11 @@
         {
           "component": "facts",
           "rationale": "Write and read the typed facts that the reply holds (AD-345).",
-          "through": [
-            "native.archkeel_facts"
-          ],
           "decided_by": "architect"
         },
         {
           "component": "snapshot",
-          "rationale": "Read the snapshot through the one owner of paths, symlink rules and limits.",
-          "through": [
-            "native.archkeel_snapshot.snapshot",
-            "native.archkeel_snapshot:Snapshot"
-          ]
+          "rationale": "Read the snapshot through the one owner of paths, symlink rules and limits."
         }
       ],
       "public": [
@@ -6589,73 +4872,40 @@
       "requires": [
         {
           "component": "py-module",
-          "rationale": "Read the parsed module and file its evidence.",
-          "through": [
-            "native.archkeel_python_collector.module"
-          ]
+          "rationale": "Read the parsed module and file its evidence."
         },
         {
           "component": "facts",
           "rationale": "Write and read the typed facts that the reply holds (AD-345).",
-          "through": [
-            "native.archkeel_facts"
-          ],
           "decided_by": "architect"
         },
         {
           "component": "snapshot",
-          "rationale": "Read the files through the one owner of snapshot reads.",
-          "through": [
-            "native.archkeel_snapshot.paths",
-            "native.archkeel_snapshot.snapshot",
-            "native.archkeel_snapshot:Entry",
-            "native.archkeel_snapshot:Hidden",
-            "native.archkeel_snapshot:Snapshot"
-          ]
+          "rationale": "Read the files through the one owner of snapshot reads."
         },
         {
           "component": "py-text",
-          "rationale": "Decode the text of a file and read the line of a byte offset.",
-          "through": [
-            "native.archkeel_python_collector.source"
-          ]
+          "rationale": "Decode the text of a file and read the line of a byte offset."
         },
         {
           "component": "py-parse",
-          "rationale": "Parse a file.",
-          "through": [
-            "native.archkeel_python_collector.parse"
-          ]
+          "rationale": "Parse a file."
         },
         {
           "component": "py-scope",
-          "rationale": "Read the selected files, the module names and the shadowed modules.",
-          "through": [
-            "native.archkeel_python_collector.discover",
-            "native.archkeel_python_collector.names"
-          ]
+          "rationale": "Read the selected files, the module names and the shadowed modules."
         },
         {
           "component": "py-declare",
-          "rationale": "Read the text of a signature and the id of a definition for the symbol declarations (AD-518).",
-          "through": [
-            "native.archkeel_python_collector.declare"
-          ]
+          "rationale": "Read the text of a signature and the id of a definition for the symbol declarations (AD-518)."
         },
         {
           "component": "py-inputs",
-          "rationale": "Read the request with its selected target (AD-753) and cite the manifest when its import roots conflict.",
-          "through": [
-            "native.archkeel_python_collector.inputs:PYPROJECT",
-            "native.archkeel_python_collector.requirement:Prepared"
-          ]
+          "rationale": "Read the request with its selected target (AD-753) and cite the manifest when its import roots conflict."
         },
         {
           "component": "py-inputs",
-          "rationale": "Read whether the requirement allows Python 3.14, where method annotations are lazy (#1523).",
-          "through": [
-            "native.archkeel_python_collector.requirement:lazy_annotations"
-          ]
+          "rationale": "Read whether the requirement allows Python 3.14, where method annotations are lazy (#1523)."
         }
       ],
       "public": [
@@ -6690,41 +4940,23 @@
         {
           "component": "facts",
           "rationale": "Write and read the typed facts that the reply holds (AD-345).",
-          "through": [
-            "native.archkeel_facts"
-          ],
           "decided_by": "architect"
         },
         {
           "component": "snapshot",
-          "rationale": "Read the inputs through the one owner of snapshot reads.",
-          "through": [
-            "native.archkeel_snapshot:Snapshot"
-          ]
+          "rationale": "Read the inputs through the one owner of snapshot reads."
         },
         {
           "component": "wire",
-          "rationale": "Encode the reply with the shared stream.",
-          "through": [
-            "native.archkeel_wire.protocol",
-            "native.archkeel_wire.stream",
-            "native.archkeel_wire.typed"
-          ]
+          "rationale": "Encode the reply with the shared stream."
         },
         {
           "component": "py-inputs",
-          "rationale": "Digest the inputs and read the Python requirement.",
-          "through": [
-            "native.archkeel_python_collector.inputs",
-            "native.archkeel_python_collector.requirement"
-          ]
+          "rationale": "Digest the inputs and read the Python requirement."
         },
         {
           "component": "py-survey",
-          "rationale": "Write the records of the survey.",
-          "through": [
-            "native.archkeel_python_collector.survey"
-          ]
+          "rationale": "Write the records of the survey."
         }
       ],
       "public": [
@@ -6756,9 +4988,6 @@
         {
           "component": "facts",
           "rationale": "Read the decoded CPython minor.",
-          "through": [
-            "native.archkeel_facts"
-          ],
           "decided_by": "architect"
         }
       ],
@@ -6799,17 +5028,11 @@
         {
           "component": "facts",
           "rationale": "Read the characters that repr escapes in Unicode 14 (pyrepr).",
-          "through": [
-            "native.archkeel_facts"
-          ],
           "decided_by": "architect"
         },
         {
           "component": "py-tree",
-          "rationale": "Read the values of an f-string as CPython joins them.",
-          "through": [
-            "native.archkeel_python_collector.pyast"
-          ]
+          "rationale": "Read the values of an f-string as CPython joins them."
         }
       ],
       "public": [
@@ -6848,45 +5071,27 @@
         {
           "component": "facts",
           "rationale": "Write and read the typed facts that the reply holds (AD-345).",
-          "through": [
-            "native.archkeel_facts"
-          ],
           "decided_by": "architect"
         },
         {
           "component": "py-tree",
-          "rationale": "Walk the tree in the order of ast.walk.",
-          "through": [
-            "native.archkeel_python_collector.pyast"
-          ]
+          "rationale": "Walk the tree in the order of ast.walk."
         },
         {
           "component": "py-unparse",
-          "rationale": "Write the text of an annotation, a default, a base and a decorator.",
-          "through": [
-            "native.archkeel_python_collector.unparse"
-          ]
+          "rationale": "Write the text of an annotation, a default, a base and a decorator."
         },
         {
           "component": "py-module",
-          "rationale": "Read the parsed module and file its evidence.",
-          "through": [
-            "native.archkeel_python_collector.module"
-          ]
+          "rationale": "Read the parsed module and file its evidence."
         },
         {
           "component": "py-parse",
-          "rationale": "Charge binding scans against the shared work budget.",
-          "through": [
-            "native.archkeel_python_collector.parse.work"
-          ]
+          "rationale": "Charge binding scans against the shared work budget."
         },
         {
           "component": "py-declare",
-          "rationale": "Read the signature, the visibility and the id of a definition as the declarations do.",
-          "through": [
-            "native.archkeel_python_collector.declare"
-          ]
+          "rationale": "Read the signature, the visibility and the id of a definition as the declarations do."
         }
       ],
       "public": [
@@ -6919,84 +5124,48 @@
       "requires": [
         {
           "component": "py-module",
-          "rationale": "Keep the cited evidence by id.",
-          "through": [
-            "native.archkeel_python_collector.module"
-          ]
+          "rationale": "Keep the cited evidence by id."
         },
         {
           "component": "snapshot",
-          "rationale": "Read the files through the one owner of snapshot reads.",
-          "through": [
-            "native.archkeel_snapshot:Snapshot"
-          ]
+          "rationale": "Read the files through the one owner of snapshot reads."
         },
         {
           "component": "py-text",
-          "rationale": "Decode the text of a file.",
-          "through": [
-            "native.archkeel_python_collector.source"
-          ]
+          "rationale": "Decode the text of a file."
         },
         {
           "component": "py-parse",
-          "rationale": "Parse a file.",
-          "through": [
-            "native.archkeel_python_collector.parse"
-          ]
+          "rationale": "Parse a file."
         },
         {
           "component": "facts",
           "rationale": "Write and read the typed facts that the reply holds (AD-345).",
-          "through": [
-            "native.archkeel_facts"
-          ],
           "decided_by": "architect"
         },
         {
           "component": "py-scope",
-          "rationale": "Print the scope of a request.",
-          "through": [
-            "native.archkeel_python_collector.discover",
-            "native.archkeel_python_collector.names"
-          ]
+          "rationale": "Print the scope of a request."
         },
         {
           "component": "py-inputs",
-          "rationale": "Print the inputs and the requirement of a request.",
-          "through": [
-            "native.archkeel_python_collector.inputs",
-            "native.archkeel_python_collector.requirement"
-          ]
+          "rationale": "Print the inputs and the requirement of a request."
         },
         {
           "component": "py-survey",
-          "rationale": "Print the survey of a request.",
-          "through": [
-            "native.archkeel_python_collector.survey"
-          ]
+          "rationale": "Print the survey of a request."
         },
         {
           "component": "py-tree",
-          "rationale": "Print the walk of each file.",
-          "through": [
-            "native.archkeel_python_collector.pyast"
-          ]
+          "rationale": "Print the walk of each file."
         },
         {
           "component": "py-unparse",
-          "rationale": "Print the text of each expression.",
-          "through": [
-            "native.archkeel_python_collector.unparse"
-          ]
+          "rationale": "Print the text of each expression."
         },
         {
           "component": "py-symbols",
-          "rationale": "Print the definition table of each module.",
-          "through": [
-            "native.archkeel_python_collector.bindings",
-            "native.archkeel_python_collector.symbols"
-          ]
+          "rationale": "Print the definition table of each module."
         }
       ],
       "public": [
@@ -7034,70 +5203,39 @@
       "requires": [
         {
           "component": "pytext",
-          "rationale": "Declare the shared Python text dependency of the crate.",
-          "through": [
-            "native.archkeel_pytext"
-          ]
+          "rationale": "Declare the shared Python text dependency of the crate."
         },
         {
           "component": "facts",
-          "rationale": "Write and read the typed facts that the reply holds (AD-345).",
-          "through": [
-            "native.archkeel_facts"
-          ]
+          "rationale": "Write and read the typed facts that the reply holds (AD-345)."
         },
         {
           "component": "snapshot",
-          "rationale": "Read the snapshot through the one owner of paths, symlink rules and limits.",
-          "through": [
-            "native.archkeel_snapshot"
-          ]
+          "rationale": "Read the snapshot through the one owner of paths, symlink rules and limits."
         },
         {
           "component": "wire",
-          "rationale": "Decode the request with the shared wire.",
-          "through": [
-            "native.archkeel_wire"
-          ]
+          "rationale": "Decode the request with the shared wire."
         },
         {
           "component": "build",
-          "rationale": "Call the shared helper that digests the sources, so one script owns the digest.",
-          "through": [
-            "native.archkeel_build_support"
-          ]
+          "rationale": "Call the shared helper that digests the sources, so one script owns the digest."
         },
         {
           "component": "py-survey",
-          "rationale": "Run the survey of the request.",
-          "through": [
-            "native.archkeel_python_collector.survey"
-          ]
+          "rationale": "Run the survey of the request."
         },
         {
           "component": "py-reply",
-          "rationale": "Encode the reply of the survey.",
-          "through": [
-            "native.archkeel_python_collector.claims",
-            "native.archkeel_python_collector.reply"
-          ]
+          "rationale": "Encode the reply of the survey."
         },
         {
           "component": "py-dump",
-          "rationale": "Run the development dump (feature dump).",
-          "through": [
-            "native.archkeel_python_collector.dump"
-          ]
+          "rationale": "Run the development dump (feature dump)."
         },
         {
           "component": "py-inputs",
-          "rationale": "Read the declared Python requirement before deriving the target version.",
-          "through": [
-            "native.archkeel_python_collector.requirement:Prepared",
-            "native.archkeel_python_collector.requirement:Script",
-            "native.archkeel_python_collector.requirement:ScriptTable",
-            "native.archkeel_python_collector.requirement:scripts"
-          ]
+          "rationale": "Read the declared Python requirement before deriving the target version."
         }
       ],
       "public": [
@@ -7132,17 +5270,11 @@
       "requires": [
         {
           "component": "py-module",
-          "rationale": "Read the parsed module and file its evidence.",
-          "through": [
-            "native.archkeel_python_collector.module"
-          ]
+          "rationale": "Read the parsed module and file its evidence."
         },
         {
           "component": "facts",
           "rationale": "Build the stable id of a definition.",
-          "through": [
-            "native.archkeel_facts"
-          ],
           "decided_by": "architect"
         }
       ],
