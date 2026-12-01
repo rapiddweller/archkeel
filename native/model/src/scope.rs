@@ -342,7 +342,7 @@ pub(crate) fn uml_pass(model: &Model, id: &str, modules: &[&str]) -> Result<Deci
 }
 
 /// True when UML can decide an absence in its written inventory.
-pub(crate) fn uml_written(model: &Model, modules: &[&str]) -> bool {
+pub(crate) fn uml_run(model: &Model, modules: &[&str]) -> bool {
     model
         .scope(|scope| scope.uml_run(modules, RunCoverage::Written))
         .is_ok()
