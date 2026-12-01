@@ -6,13 +6,12 @@
 //! incomplete, and a part of the proof that the core cannot read. `proof.rs` finds them; a
 //! `Reason` carries them.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::fmt;
 
 use archkeel_facts::vocab::RouteWithheld;
 
-mod held_pairs;
-pub(crate) use held_pairs::Held;
+use crate::coverage::PairOrigin;
 
 /// A cause that holds a rule or makes the scope of a run incomplete.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -73,6 +72,107 @@ const HELD_SHOWN: usize = 5;
 /// The most imports that the compact explanation can show.
 const HELD_KEPT: usize = 50_000;
 
+type PairRecord<'a> = (&'a str, &'a str, Option<&'a str>, Option<PairOrigin>);
+
+/// The module pairs that hold a scope. Several records can name the same pair.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Held {
+    shown: Vec<String>,
+    distinct: usize,
+    pairs: Vec<(String, String)>,
+    ids: Vec<Option<String>>,
+    origins: Vec<PairOrigin>,
+}
+
+impl Held {
+    /// The gap records `(source, target)` of a reason without a bound gap ID.
+    #[cfg(test)]
+    pub(crate) fn of<'a>(gaps: impl Iterator<Item = (&'a str, &'a str)>) -> Option<Self> {
+        Self::collect(gaps.map(|(source, target)| (source, target, None, None)))
+    }
+
+    pub(crate) fn with_ids<'a>(
+        gaps: impl Iterator<Item = (&'a str, &'a str, &'a str)>,
+    ) -> Option<Self> {
+        Self::collect(gaps.map(|(source, target, id)| (source, target, Some(id), None)))
+    }
+
+    pub(crate) fn collect<'a>(gaps: impl Iterator<Item = PairRecord<'a>>) -> Option<Self> {
+        let mut shown = Vec::new();
+        let mut pairs = Vec::new();
+        let mut ids = Vec::new();
+        let mut origins = Vec::new();
+        let mut seen = HashSet::new();
+        for (source, target, id, origin) in gaps {
+            pairs.push((source.to_owned(), target.to_owned()));
+            ids.push(id.map(str::to_owned));
+            origins.extend(origin);
+            if seen.insert((source, target)) && shown.len() < HELD_SHOWN {
+                shown.push(format!("{source} -> {target}"));
+            }
+        }
+        (!pairs.is_empty()).then_some(Self {
+            shown,
+            distinct: seen.len(),
+            pairs,
+            ids,
+            origins,
+        })
+    }
+
+    /// The origin of each record, in pair order, or empty when the rule does not state it.
+    pub fn origins(&self) -> &[PairOrigin] {
+        &self.origins
+    }
+
+    /// The number of distinct module pairs.
+    pub fn count(&self) -> usize {
+        self.distinct
+    }
+
+    /// Each gap record `(source, target)` that holds the rule (AD-484).
+    pub fn pairs(&self) -> &[(String, String)] {
+        &self.pairs
+    }
+
+    /// Each gap ID, in pair order. A named position can lack an ID.
+    pub fn ids(&self) -> &[Option<String>] {
+        &self.ids
+    }
+
+    /// The first pairs in the display.
+    pub fn shown(&self) -> &[String] {
+        &self.shown
+    }
+
+    fn write(&self, formatter: &mut fmt::Formatter<'_>, what: &str) -> fmt::Result {
+        let unit = if self.distinct == 1 { "pair" } else { "pairs" };
+        let records = self.pairs.len();
+        write!(formatter, "{} module {unit} {what}", self.distinct)?;
+        if records != self.distinct {
+            write!(formatter, " (from {records} gap records)")?;
+        }
+        write_preview(formatter, &self.shown, self.distinct, " pairs")
+    }
+}
+
+fn write_preview(
+    f: &mut fmt::Formatter<'_>,
+    lines: &[String],
+    total: usize,
+    suffix: &str,
+) -> fmt::Result {
+    let shown = lines.len();
+    if total > shown {
+        write!(f, " (showing {shown})")?;
+    }
+    write!(f, ": {}", lines.join(", "))?;
+    match total - shown {
+        0 => Ok(()),
+        more => write!(f, " and {more} more{suffix}"),
+    }
+}
+
 /// A part of the scope proof that the core cannot read. The rule is a named gap.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Part {
@@ -84,12 +184,9 @@ pub enum Part {
     ConstructSubjects(String),
     /// The rule is not a rule of the contract of this model.
     ForeignRule,
-    /// The contract mounts inside contracts, and the model reads no mount (`Model::of`, AD-379).
-    /// The reference engine reads the mounts for the root verdicts; `ModelTree::tree` reads them
-    /// (AD-385).
+    /// The contract mounts inside contracts, but the model reads no mount (AD-379, AD-385).
     MountedTree,
-    /// The receipt needs the scan roots of the configuration, and the request has none
-    /// (`scope_receipts_complete`, `_cycle_scan_coverage`).
+    /// The receipt needs the scan roots, and the request has none.
     ScanRoots,
     /// `complete_requires`: a coverage gap that the dependency scope proof of the host can
     /// accept (`ir/decisions.py` `_scoped_dependency_receipt`). Only a runtime that can carry the
@@ -103,8 +200,7 @@ pub enum Part {
     /// `complete_requires`: the receipt scope of a rule of a kind that no slice decides
     /// (`scope_receipts_complete` reads the sources of selector rules).
     ReceiptSources,
-    /// A `layer_order` rule of an inside contract: its row and receipt cite the file of the inside
-    /// contract, which the core does not bind (AD-385).
+    /// The core cannot bind the contract file of a mounted `layer_order` rule (AD-385).
     MountedLayerOrder,
     /// A mount whose parent the core does not find in the clipped contract of its owner: the
     /// parent key (AD-385). The assembly of the tree makes this case impossible today.
@@ -393,20 +489,12 @@ impl fmt::Display for InterfaceHold {
         }
         let unit = if total == 1 { "import" } else { "imports" };
         write!(f, ": {total} {unit}")?;
-        let shown = total.min(HELD_SHOWN);
-        if total > shown {
-            write!(f, " (showing {shown})")?;
-        }
         let lines: Vec<String> = self
             .imports
             .iter()
-            .take(shown)
+            .take(HELD_SHOWN)
             .map(HeldImport::line)
             .collect();
-        write!(f, ": {}", lines.join(", "))?;
-        match total - shown {
-            0 => Ok(()),
-            more => write!(f, " and {more} more"),
-        }
+        write_preview(f, &lines, total, "")
     }
 }
