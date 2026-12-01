@@ -1,0 +1,121 @@
+# Archkeel
+# Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
+# SPDX-License-Identifier: MIT
+"""AD-2260 rule 12: code that no build examined holds the rules that read it, and never passes.
+
+Each case has a control: the same tree without the orphan file or the unbuilt module gives PASS.
+"""
+
+from __future__ import annotations
+
+import shutil
+from pathlib import Path
+
+import pytest
+from rust_repository import CRATE_RULES, component, repository, validate
+from rustc_dev_support import needs_rustc_dev
+
+pytestmark = pytest.mark.skipif(shutil.which("cargo") is None, reason="rustc is the oracle")
+
+USES_BASE = "use base_crate::make;\npub fn go() { make(); }\n"
+CLEAN = USES_BASE
+
+
+def _frame(
+    tmp_path: Path, release_core: Path, monkeypatch, source: str, files=None, requires=("base",)
+) -> dict:
+    monkeypatch.setenv("ARCHKEEL_FACTS_CACHE", str(tmp_path / "cache"))
+    root = repository(
+        tmp_path / "repo",
+        release_core,
+        rules=CRATE_RULES,
+        type_reach=True,
+        components=(component("base", "base_crate"), component("app", "app", requires)),
+        files={"crates/app/src/lib.rs": source, **(files or {})},
+    )
+    return validate(root)["frame"]
+
+
+def _holds(frame: dict, cause: str) -> list[str]:
+    """The cited files of the REQUIRES audit rows that state this typed cause."""
+    rows = [
+        row
+        for page in frame["explain"]["audit"]["pages"]
+        for row in page
+        if row["rule"] == "REQUIRES" and row.get("written_cause") == cause
+    ]
+    return [frame["locations"][evidence]["path"] for row in rows for evidence in row["evidence"]]
+
+
+@needs_rustc_dev
+def test_the_control_tree_passes(tmp_path: Path, release_core: Path, monkeypatch) -> None:
+    frame = _frame(tmp_path, release_core, monkeypatch, CLEAN)
+    assert frame["rules"]["REQUIRES"][1] == "PASS", frame["rules"]
+
+
+@needs_rustc_dev
+def test_a_source_file_in_no_module_tree_holds_the_rules_that_read_it(
+    tmp_path: Path, release_core: Path, monkeypatch
+) -> None:
+    frame = _frame(
+        tmp_path,
+        release_core,
+        monkeypatch,
+        CLEAN,
+        {"crates/app/src/orphan.rs": "pub fn lost() {}\n"},
+    )
+    assert frame["rules"]["REQUIRES"][1] == "UNKNOWN", frame["rules"]
+    assert _holds(frame, "outside_module_tree") == ["crates/app/src/orphan.rs"], frame["explain"]
+
+
+@needs_rustc_dev
+def test_a_module_under_an_unbuilt_cfg_holds_the_rules_that_read_it(
+    tmp_path: Path, release_core: Path, monkeypatch
+) -> None:
+    source = CLEAN + "#[cfg(any())]\nmod win;\n"
+    frame = _frame(
+        tmp_path, release_core, monkeypatch, source, {"crates/app/src/win.rs": "pub fn w() {}\n"}
+    )
+    assert frame["rules"]["REQUIRES"][1] == "UNKNOWN", frame["rules"]
+    assert _holds(frame, "outside_configuration") == ["crates/app/src/win.rs"], frame["explain"]
+    # The cfg condition is named by the gap of the gated module (AD-383).
+    assert any("cfg(any" in gap["reason"] for gap in frame["collection_gaps"]), frame[
+        "collection_gaps"
+    ]
+
+@needs_rustc_dev
+def test_an_item_under_an_unbuilt_cfg_holds_the_rules_that_read_it(
+    tmp_path: Path, release_core: Path, monkeypatch
+) -> None:
+    source = "#[cfg(any())]\npub fn hidden() { base_crate::make(); }\n"
+    frame = _frame(tmp_path, release_core, monkeypatch, source, requires=())
+    assert frame["rules"]["REQUIRES"][1] == "UNKNOWN", frame["rules"]
+    assert _holds(frame, "outside_configuration") == ["crates/app/src/lib.rs"], frame["explain"]
+
+
+APP_WITH_FEATURE = """[package]
+name = "app"
+version = "0.0.0"
+edition = "2021"
+[dependencies]
+base-crate = { path = "../base" }
+[features]
+dump = []
+"""
+
+
+@needs_rustc_dev
+def test_an_indirect_call_behind_a_feature_is_one_window(
+    tmp_path: Path, release_core: Path, monkeypatch
+) -> None:
+    """The window inventory reads the same configurations as the written facts."""
+    source = CLEAN + '#[cfg(feature = "dump")]\npub fn dump(call: fn()) { call(); }\n'
+    frame = _frame(
+        tmp_path, release_core, monkeypatch, source, {"crates/app/Cargo.toml": APP_WITH_FEATURE}
+    )
+    [window] = frame["windows"]["WINDOWS-ACCEPTED"]
+    assert window["id"].startswith("INDIRECT-") and window["file"] == "crates/app/src/lib.rs"
+    assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL", frame["rules"]
+    assert frame["rules"]["REQUIRES"][1] == "PASS", frame["rules"]
+    receipt = frame["rust_indirect_calls"]
+    assert receipt["complete"], receipt

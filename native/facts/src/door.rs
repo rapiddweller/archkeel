@@ -23,8 +23,10 @@ closed! {
         MacroGenerated = "macro_generated",
         /// The compiler cannot locate the source span.
         UnlocatedSpan = "unlocated_span",
-        /// The site is outside the built configuration.
+        /// The module exists only under a configuration that no verified build compiled.
         OutsideConfiguration = "outside_configuration",
+        /// The source file is in no module tree, so no build and no scan examined it.
+        OutsideModuleTree = "outside_module_tree",
         /// The compiler did not resolve the written binding.
         UnresolvedBinding = "unresolved_binding",
         /// The compiler did not resolve the operation.

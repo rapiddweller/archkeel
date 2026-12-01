@@ -93,10 +93,11 @@ pub(crate) fn collect_with(
     let modules_index = index(&workspace, &walked.modules);
     let builder_ref: &mut Builder = &mut builder;
     // A source file in no module tree was not examined: no door rule over this scan can PASS.
-    let unexamined = rust_sources(&files, &walked)
-        .iter()
-        .any(|rel| !walked.is_excluded(rel) && !walked.claimed.contains(rel));
-    let written_sites = Some(builder_ref.written_sites(&modules_index, &walked.modules, unexamined));
+    let orphans: Vec<String> = rust_sources(&files, &walked)
+        .into_iter()
+        .filter(|rel| !walked.is_excluded(rel) && !walked.claimed.contains(rel))
+        .collect();
+    let written_sites = Some(builder_ref.written_sites(&modules_index, &walked.modules, &orphans));
     for module in &walked.modules {
         builder_ref.module(&workspace, &modules_index, module, &walked.modules);
     }

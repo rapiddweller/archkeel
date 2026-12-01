@@ -5,7 +5,7 @@
 //! Collect a separate production receipt for Rust indirect call sites (AD-2260).
 
 use crate::rustc_facts_command::{sealed, Job};
-use crate::rustc_facts_members::set_driver_vars;
+use crate::rustc_facts_members::{configs, flags, set_driver_vars};
 use crate::rustc_facts_merge::load;
 use archkeel_facts::envelope::Facts;
 use archkeel_facts::identity::sha256_hex;
@@ -18,19 +18,28 @@ use std::time::Instant;
 
 pub(super) fn build(job: &Job<'_>) -> Value {
     let start = Instant::now();
-    let mut result = build_receipt(job).unwrap_or(Value::Null);
-    if let Some(fields) = result.as_object_mut() {
-        fields.insert(
-            "milliseconds".to_owned(),
-            json!(start.elapsed().as_millis()),
-        );
-    }
-    result
+    // The window inventory reads the same configurations as the written facts (AD-2260, rule 12).
+    // More features than the cap give no configurations, and the receipt is then incomplete.
+    let matrix = configs(job.members);
+    let runs: Vec<Value> = matrix
+        .iter()
+        .flatten()
+        .map(|config| {
+            build_receipt(job, config).unwrap_or_else(
+                || json!({"name": config.cfg_name(), "dir": "", "units": [], "complete": false}),
+            )
+        })
+        .collect();
+    json!({
+        "configs": runs,
+        "complete": matrix.is_ok(),
+        "milliseconds": start.elapsed().as_millis(),
+    })
 }
 
-fn build_receipt(job: &Job<'_>) -> Option<Value> {
+fn build_receipt(job: &Job<'_>, config: &Config) -> Option<Value> {
     let base = job.work.join("indirect-release");
-    let raw = base.join("raw");
+    let raw = base.join(config.dir_name()).join("raw");
     let target = base.join("target");
     let run = |subcommand| {
         let mut cmd = sealed(job.rustup, job.channel, subcommand);
@@ -40,6 +49,7 @@ fn build_receipt(job: &Job<'_>) -> Option<Value> {
             .env("CARGO_TARGET_DIR", &target);
         cmd
     };
+    // Clean only the workspace members: each configuration rebuilds them and keeps the dependencies.
     if target.is_dir()
         && !run("clean")
             .arg("--release")
@@ -56,15 +66,16 @@ fn build_receipt(job: &Job<'_>) -> Option<Value> {
     std::fs::create_dir_all(&raw).ok()?;
     let mut cmd = run("build");
     cmd.args(["--release", "--message-format=json"])
+        .args(flags(config))
         .env("RUSTC_WORKSPACE_WRAPPER", job.driver)
-        .stderr(std::fs::File::create(base.join("cargo.log")).ok()?);
+        .stderr(std::fs::File::create(base.join(format!("{}.log", config.dir_name()))).ok()?);
     set_driver_vars(
         &mut cmd,
         &base,
         job.members,
         &[
             ("AK_FACTS_DIR", raw.display().to_string()),
-            ("AK_FACTS_CFG", Config::Default.cfg_name()),
+            ("AK_FACTS_CFG", config.cfg_name()),
             ("AK_FACTS_ROOT", job.root.to_owned()),
             ("AK_FACTS_DRIVER_SHA256", job.driver_sha256.to_owned()),
             ("AK_FACTS_LOCK_SHA256", job.lock_sha256.to_owned()),
@@ -75,7 +86,7 @@ fn build_receipt(job: &Job<'_>) -> Option<Value> {
     let output = crate::progress::output(&mut cmd, Some(&base.join("cargo.log"))).ok()?;
     let (units, matched) = units(&raw, job, std::str::from_utf8(&output.stdout).ok()?)?;
     let complete = output.status.success() && matched;
-    Some(json!({"dir": raw, "units": units, "complete": complete}))
+    Some(json!({"name": config.cfg_name(), "dir": raw, "units": units, "complete": complete}))
 }
 
 /// Cargo reports target roots even when the final artifact name has no metadata suffix.
@@ -150,42 +161,51 @@ pub(crate) fn read(descriptor: Option<&Path>, facts: &Facts) -> IndirectCalls {
 
 fn verified(descriptor: &Value, facts: &Facts) -> Option<IndirectCalls> {
     let inventory = descriptor.get("indirect")?;
-    let dir = Path::new(inventory.get("dir")?.as_str()?);
-    let units = inventory.get("units")?.as_array()?;
-    let mut names = BTreeSet::new();
+    let runs = inventory.get("configs")?.as_array()?;
+    let mut complete = inventory.get("complete")?.as_bool()? && !runs.is_empty();
     let mut sites = BTreeMap::<_, BTreeSet<_>>::new();
-    let mut complete = inventory.get("complete")?.as_bool()?;
     let mut digests = BTreeMap::new();
     let inputs: BTreeMap<_, _> = facts
         .inputs
         .iter()
         .map(|input| (input.path.as_str(), input.digest.as_str()))
         .collect();
-    for unit in units {
-        let Some(unit) = unit
-            .as_str()
-            .filter(|unit| !unit.is_empty() && unit.bytes().all(unit_byte) && names.insert(*unit))
-        else {
+    let mut names = BTreeSet::new();
+    let mut configurations = BTreeSet::new();
+    for run in runs {
+        let name = run.get("name")?.as_str()?;
+        if Config::named(name).is_none() || !configurations.insert(name) {
             complete = false;
-            continue;
-        };
-        let read = || {
-            let text = std::fs::read_to_string(dir.join(format!("{unit}.jsonl"))).ok()?;
-            let (header, rows) = load(&text)?;
-            let files = check_header(&header, unit, descriptor, &inputs)?;
-            let mut observed = BTreeMap::new();
-            let finished = observe(&rows, &mut observed)?;
-            Some((files, observed, finished))
-        };
-        let Some((files, observed, finished)) = read() else {
-            complete = false;
-            continue;
-        };
-        digests.extend(files);
-        for (site, kinds) in observed {
-            sites.entry(site).or_default().extend(kinds);
         }
-        complete &= finished;
+        complete &= run.get("complete")?.as_bool()?;
+        let dir = Path::new(run.get("dir")?.as_str()?);
+        let units = run.get("units")?.as_array()?;
+        complete &= !units.is_empty();
+        for unit in units {
+            let Some(unit) = unit.as_str().filter(|unit| {
+                !unit.is_empty() && unit.bytes().all(unit_byte) && names.insert((name, *unit))
+            }) else {
+                complete = false;
+                continue;
+            };
+            let read = || {
+                let text = std::fs::read_to_string(dir.join(format!("{unit}.jsonl"))).ok()?;
+                let (header, rows) = load(&text)?;
+                let files = check_header(&header, (unit, name), descriptor, &inputs)?;
+                let mut observed = BTreeMap::new();
+                let finished = observe(&rows, &mut observed)?;
+                Some((files, observed, finished))
+            };
+            let Some((files, observed, finished)) = read() else {
+                complete = false;
+                continue;
+            };
+            digests.extend(files);
+            for (site, kinds) in observed {
+                sites.entry(site).or_default().extend(kinds);
+            }
+            complete &= finished;
+        }
     }
     complete &= !names.is_empty();
     let mut rows = Vec::new();
@@ -243,7 +263,7 @@ fn unit_byte(byte: u8) -> bool {
 
 fn check_header(
     header: &str,
-    unit: &str,
+    (unit, config): (&str, &str),
     descriptor: &Value,
     inputs: &BTreeMap<&str, &str>,
 ) -> Option<Vec<(String, String)>> {
@@ -252,7 +272,7 @@ fn check_header(
         || build.get("schema")?.as_u64()? != 1
         || build.get("unit")?.as_str()? != unit
         || build.get("test")?.as_bool()?
-        || build.get("cfg")?.as_str()? != Config::Default.cfg_name()
+        || build.get("cfg")?.as_str()? != config
     {
         return None;
     }

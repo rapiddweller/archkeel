@@ -114,9 +114,15 @@ impl Written {
         // A site without a span is a measured gap of its module: one row, held only for the rules that
         // read that module. It never makes the whole inventory incomplete.
         for key in &self.unlocated {
-            let (Some(source), Some(inventory)) =
-                (modules.get(key.as_str()), self.modules.get(key))
-            else {
+            let Some(inventory) = self.modules.get(key) else {
+                complete = false;
+                continue;
+            };
+            if !selected.contains(inventory.file.as_str()) {
+                continue;
+            }
+            let Some(source) = modules.get(key.as_str()) else {
+                complete = false;
                 continue;
             };
             output.sites.push(archkeel_facts::door::Site {
