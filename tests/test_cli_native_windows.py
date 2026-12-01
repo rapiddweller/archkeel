@@ -61,6 +61,11 @@ def test_open_loader_and_written_import(release_core: Path, tmp_path: Path, viol
         assert "FORBID: PASS (doors), windows: 1" in text
         assert "src/app/client.py:3" in text
         assert "Diagnosis: runtime_selection" in text
+        line = next(line for line in text.splitlines() if window["cause"] in line)
+        assert "src/app/client.py:3" in line
+        assert "Diagnosis: runtime_selection" in line
+        assert "Make it a door:" in line
+        assert "approve it in the contract with a reason" in line
 
 
 def test_missing_input_does_not_pass_the_door(release_core: Path, tmp_path: Path):
@@ -91,7 +96,8 @@ def test_a_window_does_not_displace_a_missing_input(release_core: Path, tmp_path
     assert original["diagnosis"] == "runtime_selection"
     assert window["first_action"] == original["action"]
     assert (
-        original["action"] == "Make it a door: replace the runtime effect with written structure."
+        original["action"] == "Make it a door: replace the runtime effect with written structure. "
+        "Or approve it in the contract with a reason."
     )
     assert "app.missing" in missing["blocker"]
     assert missing["first_action"].startswith("Provide the missing input")

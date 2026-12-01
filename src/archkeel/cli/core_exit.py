@@ -162,7 +162,10 @@ def rule_views(frame: CoreFrame) -> list[RuleView]:
             "kind": verdict.kind,
             "windows": len(linked),
         }
-        if verdict.status is RuleStatus.UNKNOWN and linked:
+        if linked and (
+            verdict.status is RuleStatus.UNKNOWN
+            or (verdict.status is RuleStatus.FAIL and rule in frame.windows)
+        ):
             row["reason"] = " ".join(sorted({window.action for window in linked}))
         rows.append(row)
     return rows

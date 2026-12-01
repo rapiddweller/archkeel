@@ -107,7 +107,7 @@ def test_core_verdicts_agree_across_the_surfaces(
     expected = {
         "FIXED-RUNTIME-LOAD": ("PASS", []),
         ACCEPTANCE: (
-            "PASS under premise P-PAGE-GLOBALS" if approved else "UNKNOWN",
+            "PASS under premise P-PAGE-GLOBALS" if approved else "FAIL",
             ["P-PAGE-GLOBALS"] if approved else [],
         ),
     }
@@ -225,7 +225,7 @@ def test_snapshot_rechecks_exact_launch_inputs(
         (root / "disabled.js").write_text("")
     else:
         (root / "aux.js").unlink()
-    assert scan(release_core, root)["rules"][ACCEPTANCE][1] == "UNKNOWN"
+    assert scan(release_core, root)["rules"][ACCEPTANCE][1] == "FAIL"
     rules, verdict = _mcp_verdicts(path, root)
     assert rules["freshness"] == verdict["freshness"] == "stale"
     rule = next(row for row in rules["items"] if row["rule"] == ACCEPTANCE)
