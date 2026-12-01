@@ -36,6 +36,7 @@ fn a_rule_with_a_violation_still_lists_its_unresolved_written_site(
     };
     let written = WrittenSites {
         complete: true,
+        unavailable: None,
         configurations: vec![Configuration {
             name: "default".to_owned(),
             bindings: vec![Binding {

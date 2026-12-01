@@ -88,6 +88,7 @@ mod tests {
         let closure = || Use::Unresolved(UnresolvedCause::ClosureCall);
         let mut written = WrittenSites {
             complete: true,
+            unavailable: None,
             configurations: vec![Configuration {
                 name: "default".to_owned(),
                 bindings: Vec::new(),
