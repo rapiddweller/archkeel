@@ -8,6 +8,16 @@ The contract is the one truth. Use one resolver per language. No cameras.
 Fix the instrument, not user code. Work in hours, not weeks.
 The older rules below describe the current implementation until the rebuild lands.
 
+## The principles
+
+- Write in [Simplified Technical English](CONTRIBUTING.md#write-in-simplified-technical-english), about 80 %
+  of ASD-STE100: docs, decision records, contract rationales, commit and PR text, agent briefs and agent reports.
+- Engineering: one source of truth (SPOT), separation of concerns (SoC), no duplicated knowledge (DRY),
+  the simplest design that works (KISS). Keep the code maintainable, extendable and scalable where evidence
+  asks for it. Build nothing speculative.
+- Eat your own dog food: ArchKeel checks itself on every change. Keep the contracts like code: one truth,
+  as simple as possible, a short rationale in plain technical English for each entry.
+
 Guidance for coding agents that change Archkeel. People and agents follow the same rules.
 
 - Read [CONTRIBUTING.md](CONTRIBUTING.md) before you change code. It owns the setup, the
