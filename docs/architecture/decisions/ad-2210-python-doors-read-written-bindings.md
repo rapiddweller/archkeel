@@ -16,6 +16,8 @@ It reports the first escape of each directed pair of known modules. An escape in
 already has a window for that pair uses the existing window. An imported object of unknown kind
 does not identify a target namespace. It still limits receipts that need a closed namespace.
 The outside-file effect still has a window.
+An unaliased dotted import binds the top-level package. An escape covers that package and its
+scanned descendants, not only the imported submodule.
 Signature rules can read the declarations that the collector restores. They keep their checks for
 type shapes, class members, and standard-library premises.
 
