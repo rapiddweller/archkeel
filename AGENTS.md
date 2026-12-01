@@ -7,6 +7,7 @@ doors are written dependencies; windows are run-time choices.
 The contract is the one truth. Use one resolver per language. No cameras.
 Fix the instrument, not user code. Work in hours, not weeks.
 A door is PASS or FAIL. A window is PASS under its premise or FAIL. UNKNOWN only means ArchKeel could not measure.
+Measure, do not prove: code that needs a long analysis to decide is a window; tell the agent at the site.
 The older rules below describe the current implementation until the rebuild lands.
 
 ## The principles

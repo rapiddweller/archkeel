@@ -32,6 +32,13 @@ This is the single source for every agent. Anything that goes against it is corr
    ArchKeel, not of the checked code, and must be 0 at release. The report shows a PASS under a premise
    apart from a proven PASS.
 
+10. **Measure, do not prove.** ArchKeel decides from facts that the resolver gives at once. It builds no proof
+   machinery: no data flow, no value flow, no reach closure, no pattern search to show that unclear code is a
+   door. If a decision needs a long or complex analysis, the code is not measurable: it is a window or a
+   measurement gap. The report tells the agent so, at the site: code that is hard to measure, brittle code
+   (computed names, casts, string-driven control flow) and architecture errors (a FAIL door), each with the
+   smallest fix (make it a door). A contract approves an exception only with a good reason.
+
 ## Superseded once the rebuild lands
 
 - Holder-reach windows for orphan implementations: [AD-516](ad-516-a-trait-impl-in-a-third-module-gives-a-pair-gap-in-rust.md).
