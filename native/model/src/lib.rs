@@ -159,7 +159,7 @@ mod proof;
 mod subjects;
 pub use scope::rule_window_kinds;
 
-pub use causes::{Cause, Part};
+pub use causes::{Cause, Held, Part};
 pub use causes::{InterfaceGap, InterfaceHold};
 pub use coverage::PairOrigin;
 pub use gap_class::Scoped;

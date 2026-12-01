@@ -13,7 +13,7 @@
 
 use std::collections::BTreeMap;
 
-use archkeel_contract::policy::{assemble_tree, ContractTree};
+use archkeel_contract::policy::{assemble_tree, ContractTree, TreeError};
 use archkeel_contract::{head_of, kind_of, uml_target_id, Contract, ParsedContract, RuleKind};
 use archkeel_model::{Need, Needs, Reason, UmlDeclared, UmlGap, UmlPart, UmlTarget, Unsupported};
 
@@ -61,6 +61,15 @@ pub(crate) enum ContractState {
     Missing(Vec<String>),
     /// The bytes are not a valid contract, or the tree has a named error.
     Refused(String),
+}
+
+impl From<TreeError> for ContractState {
+    fn from(error: TreeError) -> Self {
+        match error.missing_paths() {
+            Some(paths) if !paths.is_empty() => Self::Missing(paths),
+            _ => Self::Refused(format!("inside-contract tree: {error}")),
+        }
+    }
 }
 
 /// A contract that the core can use: the root, the rules of its inside contracts and the
@@ -216,13 +225,9 @@ fn tree(input: &ContractInput, parsed: ParsedContract) -> Result<Usable, Contrac
             )
         })
         .collect();
-    match assemble_tree(&input.path, parsed, &files) {
-        Ok(tree) => Ok(usable(tree)),
-        Err(error) => Err(match error.missing_paths() {
-            Some(paths) if !paths.is_empty() => ContractState::Missing(paths),
-            _ => ContractState::Refused(format!("inside-contract tree: {error}")),
-        }),
-    }
+    assemble_tree(&input.path, parsed, &files)
+        .map(usable)
+        .map_err(ContractState::from)
 }
 
 fn usable(tree: ContractTree) -> Usable {

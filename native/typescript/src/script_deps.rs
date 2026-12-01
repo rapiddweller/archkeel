@@ -87,12 +87,10 @@ impl<'a> AliasIndex<'a> {
 impl<'a, 'p> Run<'a, 'p> {
     /// The probe of a site of `file`.
     fn probe(file: &Kept, site: &Site) -> Probe {
-        let data = &file.text;
-        let path = site.path.map(|at| file.sites.paths.names(at, data));
         Probe {
             kind: site.kind,
             span: site.span.clone(),
-            path: path.unwrap_or_default(),
+            path: file.sites.path_names(site, &file.text),
             scope_ambiguous: site.scope_ambiguous,
             anchor: site.anchor.map(|(text, offset)| (text, offset, site.scope)),
         }
@@ -344,16 +342,12 @@ impl<'a, 'p> Run<'a, 'p> {
 
 /// A published name that a site reads as a value that escapes: an unknown write of the name.
 fn escaped<'a>(project: &Project<'a>, rel: &'a str, file: &'a Kept) -> Vec<Write<'a>> {
-    let data = &file.text;
     let mut found = Vec::new();
     for site in &file.sites.sites {
         if site.kind != SiteKind::Reference || !site.script_escape {
             continue;
         }
-        let path = site
-            .path
-            .map(|at| file.sites.paths.names(at, data))
-            .unwrap_or_default();
+        let path = file.sites.path_names(site, &file.text);
         let skip = leading_roots(&path);
         let [name] = path.get(skip..).unwrap_or(&[]) else {
             continue;

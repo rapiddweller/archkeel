@@ -181,9 +181,13 @@ fn the_second_line_names_a_pass_of_a_tree_whose_models_do_not_hold_every_mount()
     let mut engine = engine(LEAF);
     let (whole, _) = ruled(&mut engine, Named::default());
     assert_eq!(whole["rules"]["ASSIGNMENT"][1], "PASS");
-    let (contract, derived) = engine.derived();
+    let (contract, models) = engine.inputs();
     // The tree has one mount; a count of two is a tree that the models do not hold.
-    let named = crate::rules::named(contract, derived.models(), Some(Tree::new(Vec::new(), 2)));
+    let named = crate::rules::named(
+        contract.map(|usable| &usable.root),
+        models,
+        Some(Tree::new(Vec::new(), 2)),
+    );
     let scope = Reason::Unsupported(Unsupported::TreeScope);
     assert_eq!(named.hold, Some(scope.clone()));
     let (found, reasons) = ruled(&mut engine, named);

@@ -86,7 +86,7 @@ fn expands_to_no_binding(
         _ => return false,
     };
     let items = &def.item_level;
-    def.local.is_none()
+    def.is_crate_wide()
         && !items.writes_use
         && !items.path_calls
         && !items.defines_macros

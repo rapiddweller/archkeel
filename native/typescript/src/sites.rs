@@ -37,7 +37,7 @@ use crate::tree::cx::Cx;
 pub(crate) struct Sites {
     pub sites: Vec<Site>,
     pub comparisons: Vec<Comparison>,
-    pub paths: Paths,
+    paths: Paths,
     pub names: Names,
     /// The ids of the function expressions and arrow functions that wrap a script.
     wrappers: HashSet<usize>,
@@ -460,6 +460,13 @@ impl Sites {
         }
         self.sites
             .sort_by_key(|site| (site.span.line, site.span.column, site.kind));
+    }
+
+    /// Decode the names of the site's written path, or return an empty list.
+    pub(crate) fn path_names(&self, site: &Site, data: &[u8]) -> Vec<String> {
+        site.path
+            .map(|path| self.paths.names(path, data))
+            .unwrap_or_default()
     }
 }
 

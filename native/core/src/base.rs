@@ -67,9 +67,8 @@ fn read(
     // The base has the contract bytes of the candidate, so the frame already names a contract
     // that the core cannot use; without it, the base has no model.
     engine.answer(Request::Contract(shared.input));
-    let (_, derived) = engine.derived();
-    derived
-        .models()
+    let (_, models) = engine.inputs();
+    models
         .map(|_| ())
         .map_err(|reason| format!("it gives no model: {reason}"))
 }

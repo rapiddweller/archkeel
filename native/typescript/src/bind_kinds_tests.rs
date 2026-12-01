@@ -19,12 +19,8 @@ fn sites(rel: &str, source: &str) -> Vec<String> {
         .sites
         .iter()
         .filter_map(|site| {
-            let path = site.path?;
-            Some(format!(
-                "{}={}",
-                sites.paths.names(path, data).join("."),
-                site.script_free
-            ))
+            let names = sites.path_names(site, data);
+            (!names.is_empty()).then(|| format!("{}={}", names.join("."), site.script_free))
         })
         .collect()
 }

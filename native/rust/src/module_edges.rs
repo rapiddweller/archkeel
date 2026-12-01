@@ -74,12 +74,9 @@ fn visible<'a>(
     name: &str,
 ) -> Vec<(&'a Module, &'a MacroDef)> {
     let all = defs.get(&(module.crate_index, name)).into_iter().flatten();
-    all.filter(|(owner, def)| {
-        def.local
-            .is_none_or(|local| owner.module == module.module && local.sees(&call.site))
-    })
-    .copied()
-    .collect()
+    all.filter(|(owner, def)| def.visible_at(&call.site, owner.module == module.module))
+        .copied()
+        .collect()
 }
 
 impl Builder {

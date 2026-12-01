@@ -164,7 +164,7 @@ pub(crate) struct MacroDef {
     pub members: BTreeSet<String>,
     pub unknowns: Vec<String>,
     /// A definition in a function body is visible only in the rest of that body.
-    pub local: Option<Local>,
+    pub(super) local: Option<Local>,
     /// What its expansion writes at item level (AD-608).
     pub item_level: crate::macro_items::ItemLevel,
     /// An exported macro whose body names only `$crate` paths and `std` expression macros: it
@@ -175,16 +175,29 @@ pub(crate) struct MacroDef {
 /// The text where a `macro_rules!` of a block is visible: from its definition to the end of the
 /// block. A position is a line and a column.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) struct Local {
-    pub from: (i64, i64),
-    pub until: (i64, i64),
+pub(super) struct Local {
+    pub(super) from: (i64, i64),
+    pub(super) until: (i64, i64),
 }
 
 impl Local {
     /// Whether the call at `site` is in the text of the block after the definition.
-    pub(crate) fn sees(&self, site: &Site) -> bool {
+    fn sees(&self, site: &Site) -> bool {
         let at = (site.line, site.column);
         self.from < at && at <= self.until
+    }
+}
+
+impl MacroDef {
+    /// Whether a call can see the definition at this site.
+    pub(crate) fn visible_at(&self, site: &Site, same_module: bool) -> bool {
+        self.local
+            .is_none_or(|local| same_module && local.sees(site))
+    }
+
+    /// Whether the definition can be seen throughout the crate.
+    pub(crate) fn is_crate_wide(&self) -> bool {
+        self.local.is_none()
     }
 }
 

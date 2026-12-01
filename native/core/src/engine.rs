@@ -46,7 +46,7 @@ pub(crate) struct Engine {
 
 /// What the inputs of a run derive: the model, or only its reply part, or neither, with the
 /// reason of each missing part.
-pub(crate) enum Derived {
+enum Derived {
     Model(Box<ModelTree>),
     Graph(Box<Graph>, Reason),
     Neither { graph: Reason, model: Reason },
@@ -54,7 +54,7 @@ pub(crate) enum Derived {
 
 impl Derived {
     /// The reply part of the model, or the reason that the run has none.
-    pub(crate) fn graph(&self) -> Result<&Graph, Reason> {
+    fn graph(&self) -> Result<&Graph, Reason> {
         match self {
             Derived::Model(models) => Ok(models.root().graph()),
             Derived::Graph(graph, _) => Ok(graph.as_ref()),
@@ -64,12 +64,12 @@ impl Derived {
 
     /// The model of the root contract, or the reason that the run has none: a missing contract,
     /// reply or settings.
-    pub(crate) fn model(&self) -> Result<&Model, Reason> {
+    fn model(&self) -> Result<&Model, Reason> {
         self.models().map(ModelTree::root)
     }
 
     /// The model of each contract of the tree (AD-385), or the reason that the run has none.
-    pub(crate) fn models(&self) -> Result<&ModelTree, Reason> {
+    fn models(&self) -> Result<&ModelTree, Reason> {
         match self {
             Derived::Model(models) => Ok(models),
             Derived::Graph(_, model) | Derived::Neither { model, .. } => Err(model.clone()),
@@ -201,7 +201,7 @@ impl Engine {
 
     /// The contract and the derivation of the inputs. The derivation is made one time and kept
     /// until an input changes.
-    pub(crate) fn derived(&mut self) -> (Option<&Contract>, &Derived) {
+    fn derived(&mut self) -> (Option<&Contract>, &Derived) {
         let contract = self.contract.as_ref().map(|usable| &usable.root);
         let tree = self
             .contract
