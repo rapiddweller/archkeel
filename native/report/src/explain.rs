@@ -466,7 +466,17 @@ fn audit_reason(
         Reason::NotComplete(Cause::WrittenSites(_)) => return written_rows(rows, rule, reason),
         Reason::Interface(hold) => hold.all_imports(),
         Reason::NotComplete(Cause::ItemRoute(held)) => std::slice::from_ref(held.as_ref()),
-        _ => &[],
+        Reason::Unsupported(_)
+        | Reason::TooManyRows(_)
+        | Reason::MissingInput(_)
+        | Reason::MissingSource(_)
+        | Reason::Incomplete(_)
+        | Reason::NoSubjects
+        | Reason::UncitedChild(_)
+        | Reason::Refused(_)
+        | Reason::NotComplete(_)
+        | Reason::Hygiene(_)
+        | Reason::Uml(_) => &[],
     };
     if !imports.is_empty() {
         return rows.extend(imports.iter().map(|import| {
