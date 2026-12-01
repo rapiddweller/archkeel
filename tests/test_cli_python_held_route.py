@@ -305,14 +305,14 @@ ALIAS = {
 }
 
 
-def test_an_outside_window_keeps_a_renamed_written_entry(
+def test_an_outside_script_does_not_hide_a_renamed_written_entry(
     release_core: Path, tmp_path: Path
 ) -> None:
     entries = ["app.service:run", "app.facade:public_run"]
     root = tree(tmp_path, facade_in_service=True, script=HOLD, public=entries, **ALIAS)
     result = verdict(release_core, root)
     assert result["frame"]["rules"]["INTERFACE"][1] == "PASS"
-    assert result["frame"]["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL"
+    assert "writes no binding" in result["frame"]["premise"]
     assert holds(result) == {}
 
 

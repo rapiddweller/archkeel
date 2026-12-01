@@ -106,7 +106,7 @@ pub fn typed_reply_with_navigation(
     });
     let premise = if any { TYPING_PREMISE } else { PREMISE };
     reply.facts.scope_premise = Some(format!(
-        "{premise} A namespace package receives no portion from outside the configured import roots."
+        "{premise} A namespace package receives no portion from outside the configured import roots. No code outside the scan roots rewrites a scanned source file."
     ));
     Ok(reply)
 }

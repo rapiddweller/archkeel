@@ -17,5 +17,5 @@ source file". ArchKeel checks files as they are at scan time.
 
 Do not treat every namespace package as a coverage gap. Do not infer outside portions from a
 runtime import-root inventory. A `sys.path` write remains a runtime window, not a resolved door.
-The source-rewrite premise is a lead decision; its collector text is not yet present at this base.
+An in-scan source rewrite has no window in 5.0; the next scan checks the rewritten file.
 `native/model/src/roots_tests.rs` and `tests/test_cli_python_syspath.py` check namespace scope.
