@@ -4,14 +4,55 @@
 
 //! The compiler's module bindings for written doors.
 
-use rustc_hir::def::Res;
+use rustc_hir::def::{DefKind, Res};
 use rustc_hir::def_id::DefId;
+use rustc_hir::Path;
 use rustc_middle::ty;
-use rustc_span::Span;
+use rustc_span::{Span, Symbol};
 
 use super::Written;
 
 impl Written<'_, '_> {
+    pub(super) fn record_enum_route<R>(
+        &mut self,
+        source: DefId,
+        path: &Path<'_, R>,
+        alias: Symbol,
+        resolutions: &[Res],
+    ) {
+        let Some(Res::Def(DefKind::Enum, enumeration)) = resolutions.first() else {
+            return;
+        };
+        let Some((last, prefix)) = path.segments.split_last() else {
+            return;
+        };
+        let Some(module) = prefix.iter().rev().find_map(|segment| match segment.res {
+            Res::Def(DefKind::Mod, module) => Some(module),
+            _ => None,
+        }) else {
+            return;
+        };
+        self.enum_routes.insert(
+            (self.tcx.parent(source), alias, *enumeration),
+            (module, last.ident.name),
+        );
+    }
+
+    pub(super) fn enum_route(
+        &self,
+        source: DefId,
+        name: Symbol,
+        enumeration: DefId,
+    ) -> Option<(DefId, Symbol)> {
+        let mut scope = source;
+        loop {
+            if let Some(route) = self.enum_routes.get(&(scope, name, enumeration)) {
+                return Some(*route);
+            }
+            scope = self.tcx.opt_parent(scope)?;
+        }
+    }
+
     pub(super) fn bindings(&mut self, module: DefId, span: Span) {
         let id = self.state.names.def(self.tcx, module);
         let key = self.identity(module);

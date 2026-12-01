@@ -11,7 +11,7 @@ use rustc_hir::intravisit::{self, Visitor};
 use rustc_hir::{Expr, HirId, Item, ItemKind, Path, QPath, TyKind, UseKind};
 use rustc_middle::hir::nested_filter::OnlyBodies;
 use rustc_middle::ty::{self, TyCtxt, TypeVisitableExt};
-use rustc_span::{kw, FileName, Span};
+use rustc_span::{kw, FileName, Span, Symbol};
 use std::collections::{BTreeSet, HashMap};
 
 use crate::items::absolute;
@@ -34,6 +34,7 @@ struct Written<'a, 'tcx> {
     macros: BTreeSet<Span>,
     macro_bindings: HashMap<DefId, Vec<DefId>>,
     modules: Vec<(DefId, Span)>,
+    enum_routes: HashMap<(DefId, Symbol, DefId), (DefId, Symbol)>,
 }
 
 pub(crate) fn write(tcx: TyCtxt<'_>, state: &mut State, lines: &mut Vec<String>) {
@@ -44,6 +45,7 @@ pub(crate) fn write(tcx: TyCtxt<'_>, state: &mut State, lines: &mut Vec<String>)
         macros: BTreeSet::new(),
         macro_bindings: HashMap::new(),
         modules: Vec::new(),
+        enum_routes: HashMap::new(),
     };
     walk.modules.push((
         CRATE_DEF_ID.to_def_id(),
@@ -136,18 +138,6 @@ impl<'tcx> Written<'_, 'tcx> {
             return;
         }
         let definition = self.nominal(def);
-        let (definition, name) = if self.tcx.def_kind(definition) == DefKind::Variant
-            && self.tcx.item_name(definition) == name
-        {
-            let enumeration = self.tcx.parent(definition);
-            if module_of(self.tcx, enumeration) == provider {
-                (enumeration, self.tcx.item_name(enumeration))
-            } else {
-                (definition, name)
-            }
-        } else {
-            (definition, name)
-        };
         let key = self.identity(definition);
         let (module, file) = self.module_ref(provider);
         let name = self.state.names.text(name.as_str());
@@ -171,6 +161,7 @@ impl<'tcx> Written<'_, 'tcx> {
     }
     fn path<R>(&mut self, path: &Path<'tcx, R>, source: DefId, end: &[Res], import: bool) {
         let mut provider = None;
+        let mut enum_route = None;
         let segments = path.segments;
         for (index, segment) in segments.iter().enumerate() {
             let span = segment.ident.span;
@@ -192,6 +183,11 @@ impl<'tcx> Written<'_, 'tcx> {
                     continue;
                 };
                 let module = kind == DefKind::Mod;
+                if kind == DefKind::Enum && !last {
+                    enum_route = provider
+                        .map(|module| (module, name, def))
+                        .or_else(|| self.enum_route(source, name, def).map(|(m, n)| (m, n, def)));
+                }
                 let root = matches!(name, kw::Crate | kw::SelfLower | kw::Super | kw::PathRoot);
                 if let Some(source) = author {
                     if let Some(provider) = provider {
@@ -210,6 +206,15 @@ impl<'tcx> Written<'_, 'tcx> {
                     } else if last && import && !root {
                         if module {
                             self.namespace(source, span, def);
+                        } else if let Some((module, enum_name, enumeration)) = enum_route {
+                            let variant = self.nominal(def);
+                            if self.tcx.def_kind(variant) == DefKind::Variant
+                                && self.tcx.parent(variant) == enumeration
+                            {
+                                self.entry(source, span, module, enum_name, enumeration, false);
+                            } else {
+                                self.unresolved(source, span, Cause::UnresolvedBinding);
+                            }
                         } else {
                             let parent = module_of(self.tcx, def);
                             self.entry(source, span, parent, name, def, false);
@@ -346,6 +351,9 @@ impl<'tcx> Visitor<'tcx> for Written<'_, 'tcx> {
             ItemKind::Mod(_, body) => self.modules.push((source, body.spans.inner_span)),
             ItemKind::Use(path, kind) => {
                 let resolutions: Vec<_> = path.res.iter().flatten().copied().collect();
+                if let UseKind::Single(ident) = kind {
+                    self.record_enum_route(source, path, ident.name, &resolutions);
+                }
                 if kind != UseKind::ListStem {
                     self.path(path, source, &resolutions, true);
                 }
