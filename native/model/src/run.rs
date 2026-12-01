@@ -28,10 +28,8 @@
 
 use std::marker::PhantomData;
 
-use archkeel_contract::fixed_runtime_load::FixedRuntimeLoadRule;
 use archkeel_contract::{head_of, kind_of, Rule, RuleKind};
 
-use crate::gaps::Window;
 use crate::model::Model;
 use crate::reason::Reason;
 use crate::scope::Scope;
@@ -116,19 +114,6 @@ impl<'id> Scope<'id, '_> {
 }
 
 impl ModelTree {
-    /// Decide the open windows, keep every finding, and report whether the inventory is complete.
-    pub fn windows_accepted(&self, rule: &FixedRuntimeLoadRule) -> (Decision, Vec<Window>, bool) {
-        let root = ModelTree::root(self);
-        let findings: Vec<_> = root.graph().windows().values().cloned().collect();
-        let inventory = Model::window_inventory(root);
-        let complete = inventory.is_ok();
-        (
-            Model::windows_decision(root, rule, &findings, inventory),
-            findings,
-            complete,
-        )
-    }
-
     /// The PASS of the run of a tree (AD-385): each decision is a PASS of a rule of one model of
     /// the tree, and each model gives its own run proof over its own decisions in its own scope
     /// (`Scope::run_complete`). So each rule of each mount needs a PASS of the model of that

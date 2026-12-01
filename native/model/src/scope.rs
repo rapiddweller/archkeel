@@ -95,12 +95,10 @@ pub struct Scope<'id, 'm> {
 }
 
 impl Model {
-    /// Decide a rule with no observed violations using its branded scope proof.
-    pub fn decide_scope(&self, rule: &Rule) -> Decision {
-        self.scope(|scope| match scope.complete(rule) {
-            Ok(proof) => scope.pass(proof),
-            Err(reason) => Decision::unknown(reason),
-        })
+    /// The PASS of a rule with no observed violations, or the reason it has none. Only the model
+    /// can mint the PASS; `eval` turns the reason into an UNKNOWN (AD-2260, rule 13).
+    pub fn prove_scope(&self, rule: &Rule) -> Result<Decision, Reason> {
+        self.scope(|scope| scope.complete(rule).map(|proof| scope.pass(proof)))
     }
 
     /// The ordered causes that hold a rule.
@@ -134,16 +132,9 @@ impl Model {
             _brand: PhantomData,
         })
     }
-    /// Decide the fixed runtime load rule and return the observed calls that fail it.
-    pub fn fixed_runtime_load(
-        &self,
-        rule: &FixedRuntimeLoadRule,
-    ) -> (Decision, &[crate::imports::FixedRuntimeLoad]) {
-        let loads = self.graph().fixed_runtime_loads();
-        if !loads.is_empty() {
-            return (Decision::fail(), loads);
-        }
-        if let Some(held) = crate::gap_class::Scoped::of(
+    /// The hold of the fixed runtime load rule: loader gaps that no window states.
+    pub fn runtime_load_hold(&self) -> Option<Reason> {
+        crate::gap_class::Scoped::of(
             self.graph()
                 .observed()
                 .runtime_load_gaps
@@ -152,20 +143,22 @@ impl Model {
                 .cloned()
                 .collect(),
             vec![crate::gap_class::Doubt::RuntimeLoad],
-        ) {
-            return (Decision::unknown(Cause::ScopedGaps(held).into()), loads);
-        }
-        let decision = match self.layout_state() {
-            crate::proof::State::Complete => self.scope(|scope| {
+        )
+        .map(|held| Cause::ScopedGaps(held).into())
+    }
+
+    /// The PASS of a rule that reads only the layout, or the reason it has none.
+    pub fn prove_layout(&self, rule: String) -> Result<Decision, Reason> {
+        match self.layout_state() {
+            crate::proof::State::Complete => Ok(self.scope(|scope| {
                 scope.pass(ScopeComplete {
                     brand: PhantomData,
-                    rule: rule.id(),
+                    rule,
                 })
-            }),
-            crate::proof::State::Incomplete(reason) => Decision::unknown(reason.clone()),
-            crate::proof::State::Unread(part) => Decision::unknown(part.clone().into()),
-        };
-        (decision, loads)
+            })),
+            crate::proof::State::Incomplete(reason) => Err(reason.clone()),
+            crate::proof::State::Unread(part) => Err(part.clone().into()),
+        }
     }
 
     /// The runtime loader windows that the mandatory fixed-load rule reads.
@@ -179,24 +172,23 @@ impl Model {
             .collect()
     }
 
-    pub(crate) fn windows_decision(
-        &self,
-        rule: &FixedRuntimeLoadRule,
-        _findings: &[Window],
-        inventory: Result<(), Reason>,
-    ) -> Decision {
-        match inventory {
-            Err(reason) => Decision::unknown(reason),
-            Ok(()) => self.scope(|scope| {
-                scope.pass(ScopeComplete {
-                    brand: PhantomData,
-                    rule: rule.windows_id(),
-                })
-            }),
-        }
+    /// The PASS of the window inventory, or why the inventory is not complete.
+    pub fn prove_window_inventory(&self, rule: &FixedRuntimeLoadRule) -> Result<Decision, Reason> {
+        self.window_inventory()?;
+        Ok(self.scope(|scope| {
+            scope.pass(ScopeComplete {
+                brand: PhantomData,
+                rule: rule.windows_id(),
+            })
+        }))
     }
 
-    pub(crate) fn window_inventory(&self) -> Result<(), Reason> {
+    /// Every window of the run, approved or open.
+    pub fn window_findings(&self) -> Vec<Window> {
+        self.graph().windows().values().cloned().collect()
+    }
+
+    fn window_inventory(&self) -> Result<(), Reason> {
         use crate::proof::State;
         match self.layout_state() {
             State::Incomplete(reason) => Err(reason.clone()),

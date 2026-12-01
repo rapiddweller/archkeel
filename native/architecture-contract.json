@@ -1365,6 +1365,7 @@
         "native.archkeel_eval:ConstructViolation",
         "native.archkeel_eval:CycleStep",
         "native.archkeel_eval:Cyclic",
+        "native.archkeel_eval:Inventory",
         "native.archkeel_eval:Layered",
         "native.archkeel_eval:Outcome",
         "native.archkeel_eval:OversizedFile",
@@ -1372,7 +1373,9 @@
         "native.archkeel_eval:Published",
         "native.archkeel_eval:Violation",
         "native.archkeel_eval:evaluate",
-        "native.archkeel_eval:evaluate_tree"
+        "native.archkeel_eval:evaluate_tree",
+        "native.archkeel_eval:fixed_runtime_load",
+        "native.archkeel_eval:windows_accepted"
       ],
       "decided_by": "architect"
     },
@@ -1530,10 +1533,12 @@
       "role": "component",
       "layer": "evaluation",
       "packages": [
+        "native.archkeel_eval.builtin",
         "native.archkeel_eval.decide"
       ],
       "responsibilities": [
-        "Fold the violations and the scope proof of one rule into its decision (AD-363)."
+        "Fold the violations and the scope proof of one rule into its decision (AD-363).",
+        "Decide the built-in rows: the fixed runtime load rule and the window inventory (AD-2260, rule 13)."
       ],
       "forbidden_responsibilities": [
         "Finding a violation."
@@ -1566,6 +1571,9 @@
         }
       ],
       "public": [
+        "native.archkeel_eval.builtin:Inventory",
+        "native.archkeel_eval.builtin:fixed_runtime_load",
+        "native.archkeel_eval.builtin:windows_accepted",
         "native.archkeel_eval.decide:decide"
       ],
       "decided_by": "architect"
