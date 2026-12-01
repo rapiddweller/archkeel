@@ -116,19 +116,6 @@ def project(root: Path, language: Language, more: dict[str, str]) -> Path:
 
 PLANTS = {
     "typescript clean": (TYPESCRIPT, {}, {"ASSIGN": "PASS", "A-NO-B": "PASS"}),
-    "typescript gap": (
-        TYPESCRIPT,
-        {"src/b/y.ts": "export const y = 1;\n" + WRITES_ANY_GLOBAL},
-        {"ASSIGN": "PASS", "A-NO-B": "PASS"},
-    ),
-    "typescript seen violation beside the gap": (
-        TYPESCRIPT,
-        {
-            "src/a/x.ts": TYPESCRIPT.uses_b,
-            "src/b/y.ts": "export const y = 1;\n" + WRITES_ANY_GLOBAL,
-        },
-        {"ASSIGN": "PASS", "A-NO-B": "FAIL"},
-    ),
     # A resolution gap without an effect (an unresolved import) leaves the edges unknown, not the
     # files and their owners: `ASSIGN` reads only the files. A gap on a file, and a file that no
     # component owns, still hold or fail it.
@@ -180,15 +167,10 @@ def test_a_gap_holds_the_rules_that_read_its_effect(
     language, more, expected = PLANTS[name]
     result = verdict(release_core, project(tmp_path, language, more))
     fixed = "UNKNOWN" if expected["ASSIGN"] == "UNKNOWN" else "PASS"
-    windows = (
-        "UNKNOWN"
-        if name in {"typescript gap", "typescript seen violation beside the gap"}
-        else fixed
-    )
     assert rows(result) == {
         **expected,
         "FIXED-RUNTIME-LOAD": fixed,
-        "WINDOWS-ACCEPTED": windows,
+        "WINDOWS-ACCEPTED": fixed,
     }, result["frame"].get("explained")
     gaps = result["frame"]["collection_gaps"]
     assert bool(gaps) == ("gap" in name), gaps

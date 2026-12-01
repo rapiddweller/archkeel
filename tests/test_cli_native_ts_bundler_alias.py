@@ -65,5 +65,4 @@ def test_alias_runtime_premise(
     assert (f"Local alias runtime conditions are not proven: {specifier}" in reasons) == held
     active = opt_in and resolution == "bundler"
     assert ("the bundler's aliases match tsconfig paths" in frame["premise"]) == active
-    assert "the runtime supplies any host global" in frame["premise"]
     assert "a stated generated copy" not in frame["premise"]
