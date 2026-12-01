@@ -13,6 +13,8 @@ use archkeel_model::{Decision, RunPass};
 pub(crate) enum RunStatus {
     /// Every rule passes and the model proves the scope.
     Pass(RunPass),
+    /// Every rule passes and the model proves the scope, and a rule rests on a premise.
+    ConditionalPass(RunPass),
     /// A rule is violated.
     Fail,
     /// Something is not decided.
@@ -32,6 +34,7 @@ impl Decided {
     pub fn status(&self) -> Status {
         match self.run {
             RunStatus::Pass(_) => Status::Pass,
+            RunStatus::ConditionalPass(_) => Status::ConditionalPass,
             RunStatus::Fail => Status::Fail,
             RunStatus::Unknown => Status::Unknown,
         }
@@ -40,7 +43,7 @@ impl Decided {
     /// The run proof of the model; only a PASS status has one.
     pub fn pass(&self) -> Option<&RunPass> {
         match &self.run {
-            RunStatus::Pass(proof) => Some(proof),
+            RunStatus::Pass(proof) | RunStatus::ConditionalPass(proof) => Some(proof),
             RunStatus::Fail | RunStatus::Unknown => None,
         }
     }

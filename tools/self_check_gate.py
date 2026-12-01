@@ -9,7 +9,7 @@ part on its own. It reads the JSON of `archkeel report --json` too.
 
 The gate fails only when the run did not give a usable answer, or when the core says FAIL:
 the file is missing, empty or not a result; the result is a refusal; it has no rule rows; a
-status is not PASS, FAIL or UNKNOWN; the core reports a FAIL or a violation; the counted
+status is not PASS, CONDITIONAL_PASS, FAIL or UNKNOWN; the core reports a FAIL or a violation; the counted
 violations differ from the listed ones; or the exit code is not the one that the statuses give.
 An UNKNOWN rule and a gap never fail the gate and never turn into a PASS: the core decides them.
 There is no comparison with another commit, no baseline and no label.
@@ -24,7 +24,10 @@ from pathlib import Path
 from typing import Any
 
 SHOWN = 10
-STATUSES = ("PASS", "FAIL", "UNKNOWN")
+STATUSES = ("PASS", "CONDITIONAL_PASS", "FAIL", "UNKNOWN")
+# The exit code of each status of the frame. The core aggregates the statuses once (FAIL, UNKNOWN,
+# CONDITIONAL PASS, PASS, AD-2260 rule 9); the gate reads the result and does not fold again.
+EXIT_OF = {"PASS": 0, "CONDITIONAL_PASS": 0, "FAIL": 1, "UNKNOWN": 2}
 
 
 def one(text: object) -> str:
@@ -57,7 +60,7 @@ def one_part(frame: dict[str, Any], rules: list[str], label: str) -> list[str]:
     except (TypeError, IndexError, KeyError):
         return [f"{label}a rule row of the result has the wrong shape"]
     found = [
-        f"{label}rule {rule} has the status {status}, not PASS, FAIL or UNKNOWN"
+        f"{label}rule {rule} has the status {status}, not PASS, CONDITIONAL_PASS, FAIL or UNKNOWN"
         for rule, status in sorted(statuses.items())
         if status not in STATUSES
     ]
@@ -108,8 +111,10 @@ def problems(result: dict[str, Any]) -> list[str]:
         return found
     found = one_part(frame, list(rows), "")
     gaps = len(frame.get("collection_gaps") or ()) + len(result.get("gaps") or ())
-    values = {str(row[1]) for row in rows.values() if isinstance(row, list) and len(row) > 1}
-    expected = 1 if "FAIL" in values else 2 if values - {"PASS"} or gaps else 0
+    status = str(frame.get("status"))
+    if status not in EXIT_OF:
+        return [*found, f"the frame has the status {status}, not one of {', '.join(EXIT_OF)}"]
+    expected = 2 if gaps and not EXIT_OF[status] else EXIT_OF[status]
     if "frame" in result and result.get("exit_code") != expected:
         found.append(
             f"exit code {result.get('exit_code')} differs from {expected}, which its statuses give"
@@ -123,8 +128,9 @@ def counts(result: dict[str, Any]) -> str:
     gaps = len(frame.get("collection_gaps") or ()) + len(result.get("gaps") or ())
     violations = sum(len(group) for group in (frame.get("details") or {}).values())
     return (
-        f"self-check: {tally['PASS']} rules PASS, {tally['FAIL']} FAIL, "
-        f"{tally['UNKNOWN']} UNKNOWN; {gaps} gap records, {violations} violations"
+        f"self-check: {tally['PASS']} rules PASS, {tally['CONDITIONAL_PASS']} CONDITIONAL PASS, "
+        f"{tally['FAIL']} FAIL, {tally['UNKNOWN']} UNKNOWN; {gaps} gap records, "
+        f"{violations} violations"
     )
 
 

@@ -5,11 +5,12 @@
 //! The premises of a PASS: what the contract states and the facts do not prove (AD-664, AD-764).
 //!
 //! A premise (a declared trojan horse reach, a stated external user, a premise that the contract declares
-//! by name) is a claim of the contract, not a proof. A PASS of a rule that rests on one is never a
-//! plain PASS: the frame names each premise of the rule in `premises`, the trojan horse sites also in
-//! `assumed` (AD-664), each applied trojan horse declaration in `trojan_horse_reach`, and the premises of the run
-//! in words in `assuming`. The text and the page print "PASS under <assuming>". The model
-//! decides which premises a rule rests on (`archkeel_model::rule_premises`).
+//! by name, an approved window) is a claim of the contract, not a proof. A rule that passes and rests
+//! on one is a CONDITIONAL PASS (AD-2260 rule 9): the frame names each premise of the rule once, in
+//! `premises`. `trojan_horse_reach` holds the applied declarations as evidence of those premises, and
+//! `assuming` holds the premises of the run in words. The text and the page print
+//! "CONDITIONAL PASS under <assuming>". The model decides which premises a rule rests on
+//! (`archkeel_model::rule_premises`).
 
 use std::collections::BTreeMap;
 
@@ -71,10 +72,6 @@ const DEPRECATED_SPELLING: Note = Note {
 /// The premises of a run as the frame writes them. The first two keys are the keys of AD-664.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, schemars::JsonSchema)]
 pub(crate) struct Premises {
-    /// Each PASS rule that holds only under the declared reach of trojan horse sites, with the sites
-    /// (AD-664): never a plain PASS.
-    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
-    assumed: BTreeMap<String, Vec<String>>,
     /// The notes of the run: facts that change no verdict (AD-1054).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     notes: Vec<Note>,
@@ -105,24 +102,13 @@ impl Premises {
         let trojan_horse_reach = once(rows(models));
         let notes = notes_of(models);
         let fail_from_declared_reach = declared_fails(&trojan_horse_reach, (details, cycles));
-        let trojan_horse = archkeel_model::kind_word(PremiseKind::TrojanHorseReach);
-        let mut assumed: BTreeMap<String, Vec<String>> = BTreeMap::new();
         let mut pairs: Vec<(&str, &str)> = Vec::new();
-        for (rule, found) in &premises {
-            let found: &Vec<Premise> = found;
+        for found in premises.values() {
             pairs.extend(found.iter().map(|p| {
                 let kind: &str = &p.kind;
                 let subject: &str = &p.subject;
                 (kind, subject)
             }));
-            let sites: Vec<String> = found
-                .iter()
-                .filter(|p| p.kind == trojan_horse)
-                .map(|p| p.subject.clone())
-                .collect();
-            if let [_, ..] = sites.as_slice() {
-                assumed.insert(rule.clone(), sites);
-            }
         }
         // Each kind word comes from `PremiseKind::kind_word` in `of`, so it reads back.
         // A user-code site is no declared reach: its premise has its own words.
@@ -132,7 +118,6 @@ impl Premises {
             .count();
         let assuming = words(reaches, pairs.into_iter()).unwrap_or_default();
         Premises {
-            assumed,
             notes,
             trojan_horse_reach,
             fail_from_declared_reach,

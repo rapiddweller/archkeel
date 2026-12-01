@@ -115,7 +115,8 @@ def _reason_of(frame: CoreFrame, code: int, outcome: Outcome) -> str:
     total = len(frame.rules)
     if not frame.rules and any(gap.kind in PROBLEM_KINDS for gap in frame.gaps):
         return "no rule could be read: see the problem below"
-    if frame.status is Status.PASS and (words := frame.premises.assuming) is not None:
+    if frame.status is Status.CONDITIONAL_PASS:
+        words = frame.premises.assuming or "a premise of the contract"
         return f"all {total} rules pass; {len(frame.premises.rules)} pass under {words}"
     if frame.status is Status.PASS:
         return f"all {total} rules pass"
@@ -149,7 +150,7 @@ def header(
     and the configuration that the run scanned."""
     invalid = frame.baseline is not None and frame.baseline.state is BaselineState.INVALID
     word = "REFUSED" if invalid else word_of(code)
-    if word == "PASS" and frame.status is Status.PASS:
+    if word == "PASS" and frame.status in {Status.PASS, Status.CONDITIONAL_PASS}:
         word = verdict_view(frame)["label"]
     return readable(
         f"{command}: {word} -> exit {code} ({_reason_of(frame, code, outcome)}){scanned}"

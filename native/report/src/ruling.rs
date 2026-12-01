@@ -278,6 +278,7 @@ pub fn rule_with_edge_links(
             && reasons.is_empty())
         .then(|| Reason::Unsupported(Unsupported::NoRules).to_string())
     });
+    rows.apply_premises();
     let decided = decide_run(
         &scope,
         &mut rows,
@@ -383,10 +384,18 @@ fn decide_run(
     unsupported: bool,
 ) -> Result<Decided, BuildError> {
     let open = unsupported || rows.rules.values().any(|(_, v)| *v == RuleVerdict::Unknown);
+    let conditional = rows
+        .rules
+        .values()
+        .any(|(_, v)| *v == RuleVerdict::ConditionalPass);
     let failed = rows.rules.values().any(|(_, v)| *v == RuleVerdict::Fail);
     let complete = scope.is_complete();
-    let run = match run_status(true, failed, complete, open) {
+    let run = match run_status(true, failed, complete, open, conditional) {
         Status::Pass => RunStatus::Pass(run_pass(
+            &rows.decisions,
+            models.map_err(|_| BuildError::PassWithoutProof(None))?,
+        )?),
+        Status::ConditionalPass => RunStatus::ConditionalPass(run_pass(
             &rows.decisions,
             models.map_err(|_| BuildError::PassWithoutProof(None))?,
         )?),

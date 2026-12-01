@@ -38,7 +38,7 @@ def _window_lines(frame: CoreFrame, show_all: bool) -> list[str]:
         verdict = frame.rules.get(rule)
         if verdict is not None:
             label = labels[rule]
-            if verdict.status is RuleStatus.PASS and label == verdict.status:
+            if verdict.status is RuleStatus.PASS and label == verdict.status.word:
                 label = "PASS (doors)"
             lines.append(f"  {rule}: {label}, windows: {len(ids)}")
     return lines

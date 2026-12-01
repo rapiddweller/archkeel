@@ -52,6 +52,7 @@
 mod assignment;
 mod boundary_types;
 mod builtin;
+mod conformity;
 mod constructs;
 mod cycles;
 mod decide;
@@ -76,6 +77,7 @@ use archkeel_facts::identity::{stable_id, Part as IdentityPart};
 use archkeel_facts::ids::{EvidenceId, FactId};
 use archkeel_model::{Decision, Model, ModelTree, Part, Reason, Unsupported, Verdict};
 
+pub use conformity::Conformity;
 pub use builtin::{fixed_runtime_load, windows_accepted, Inventory};
 pub use file_size::OversizedFile;
 pub use placement_row::PlacedClass;

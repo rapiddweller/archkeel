@@ -106,16 +106,6 @@
       },
       "description": "Each PASS rule of a run with kept pair gaps: the reference engine gives it UNKNOWN, and\nthe model proves that no kept gap can change it (AD-384 point 4)."
     },
-    "assumed": {
-      "type": "object",
-      "additionalProperties": {
-        "type": "array",
-        "items": {
-          "type": "string"
-        }
-      },
-      "description": "Each PASS rule that holds only under the declared reach of trojan horse sites, with the sites\n(AD-664): never a plain PASS."
-    },
     "notes": {
       "type": "array",
       "items": {
@@ -360,6 +350,11 @@
         },
         {
           "type": "string",
+          "const": "CONDITIONAL_PASS",
+          "description": "Every rule passes, and at least one rests on a premise or an approved window (AD-2260 rule 9)."
+        },
+        {
+          "type": "string",
           "const": "FAIL",
           "description": "At least one rule fails."
         },
@@ -377,6 +372,11 @@
           "type": "string",
           "const": "PASS",
           "description": "The rule holds."
+        },
+        {
+          "type": "string",
+          "const": "CONDITIONAL_PASS",
+          "description": "The rule holds under a premise or an approved window."
         },
         {
           "type": "string",

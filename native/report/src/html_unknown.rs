@@ -334,7 +334,10 @@ pub(super) fn section(frame: &Frame, names: &Names<'_>) -> String {
     let unknown = frame.rules_with(RuleVerdict::Unknown);
     // A decided run without a cause has no section; an open run and a frame without a status
     // name their cause (AD-730).
-    let decided = matches!(frame.status, Some(Status::Pass | Status::Fail));
+    let decided = matches!(
+        frame.status,
+        Some(Status::Pass | Status::ConditionalPass | Status::Fail)
+    );
     if cards.is_empty() && decided {
         return String::new();
     }

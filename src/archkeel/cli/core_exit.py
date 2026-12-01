@@ -23,7 +23,8 @@ from .core_frame import CoreError, CoreFrame, GapKind, RuleStatus, Status
 EXIT_TABLE: Final[Mapping[int, tuple[str, str]]] = {
     0: (
         "PASS",
-        "every rule is decided and passes (with a baseline: nothing differs, nothing UNKNOWN)",
+        "every rule is decided and passes, or passes under approved premises: read `status` for"
+        " PASS or CONDITIONAL PASS (with a baseline: nothing differs, nothing UNKNOWN)",
     ),
     1: (
         "FAIL",
@@ -31,7 +32,12 @@ EXIT_TABLE: Final[Mapping[int, tuple[str, str]]] = {
     ),
     2: ("UNKNOWN", "something is not decided (UNKNOWN is not PASS), or the command could not run"),
 }
-_STATUS_EXIT: Final[Mapping[Status, int]] = {Status.PASS: 0, Status.FAIL: 1, Status.UNKNOWN: 2}
+STATUS_EXIT: Final[Mapping[Status, int]] = {
+    Status.PASS: 0,
+    Status.CONDITIONAL_PASS: 0,
+    Status.FAIL: 1,
+    Status.UNKNOWN: 2,
+}
 
 
 class Outcome(StrEnum):
@@ -72,7 +78,7 @@ def verdict_code(frame: CoreFrame) -> int:
     """The exit code of the verdict of the frame. With a baseline part, the core decided it."""
     if frame.baseline is not None:
         return frame.baseline.exit_code
-    return _STATUS_EXIT[frame.status]
+    return STATUS_EXIT[frame.status]
 
 
 def exit_for(outcome: Outcome, frame: CoreFrame | None, *, baseline: bool) -> int:
@@ -108,7 +114,7 @@ class RuleView(VerdictView):
 def _view(
     status: Status | RuleStatus, ids: tuple[str, ...] = (), other: str | None = None
 ) -> VerdictView:
-    label = status.value
+    label = status.word
     if ids:
         label += " under premise " + ", ".join(ids)
     if other:
@@ -118,7 +124,7 @@ def _view(
 
 def verdict_view(frame: CoreFrame) -> VerdictView:
     """Project the run verdict without making a new decision."""
-    if frame.status is not Status.PASS:
+    if frame.status not in {Status.PASS, Status.CONDITIONAL_PASS}:
         return _view(frame.status)
     ids = tuple(
         sorted(

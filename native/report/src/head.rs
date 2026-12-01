@@ -12,6 +12,9 @@ pub enum Status {
     /// Every rule passes.
     #[serde(rename = "PASS")]
     Pass,
+    /// Every rule passes, and at least one rests on a premise or an approved window (AD-2260 rule 9).
+    #[serde(rename = "CONDITIONAL_PASS")]
+    ConditionalPass,
     /// At least one rule fails.
     #[serde(rename = "FAIL")]
     Fail,
@@ -27,6 +30,9 @@ pub(crate) enum RuleVerdict {
     /// The rule holds.
     #[serde(rename = "PASS")]
     Pass,
+    /// The rule holds under a premise or an approved window.
+    #[serde(rename = "CONDITIONAL_PASS")]
+    ConditionalPass,
     /// The rule is broken.
     #[serde(rename = "FAIL")]
     Fail,

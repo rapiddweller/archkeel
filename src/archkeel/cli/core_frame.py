@@ -42,7 +42,7 @@ from .core_topology import Topology, frame_topology, require_topology
 from .core_trojan_horses import (
     Premises,
     TrojanHorseRow,
-    pass_qualifiers,
+    read_beyond,
     read_premises,
     read_trojan_horses,
 )
@@ -52,8 +52,14 @@ class Status(StrEnum):
     """The status of a run."""
 
     PASS = "PASS"
+    CONDITIONAL_PASS = "CONDITIONAL_PASS"
     FAIL = "FAIL"
     UNKNOWN = "UNKNOWN"
+
+    @property
+    def word(self) -> str:
+        """The word that a person reads: CONDITIONAL PASS."""
+        return self.value.replace("_", " ")
 
 
 class RefusalKind(StrEnum):
@@ -102,9 +108,15 @@ class RuleStatus(StrEnum):
     """The status of a rule: a permission declaration has no verdict."""
 
     PASS = "PASS"
+    CONDITIONAL_PASS = "CONDITIONAL_PASS"
     FAIL = "FAIL"
     UNKNOWN = "UNKNOWN"
     DECLARATION = "DECLARATION"
+
+    @property
+    def word(self) -> str:
+        """The word that a person reads: CONDITIONAL PASS."""
+        return self.value.replace("_", " ")
 
 
 class _UnknownKind(StrEnum):
@@ -183,7 +195,11 @@ def _premise(frame: Mapping[str, object], scan: bool, status: Status) -> str | N
         )
         request = as_object(collect.get("request", {}), "request")
         resolver = as_object(request.get("resolver", {}), "resolver")
-        if scan and status is Status.PASS and resolver.get("language") in {"typescript", "python"}:
+        if (
+            scan
+            and status in {Status.PASS, Status.CONDITIONAL_PASS}
+            and resolver.get("language") in {"typescript", "python"}
+        ):
             raise CoreError("the core frame of a TypeScript or Python scan states no premise")
         return None
     value = frame["premise"]
@@ -406,6 +422,7 @@ def _explained(
             RuleStatus.FAIL: count > 0 and not reason,
             RuleStatus.UNKNOWN: count == 0 and reason,
             RuleStatus.PASS: count == 0 and not reason,
+            RuleStatus.CONDITIONAL_PASS: count == 0 and not reason,
             RuleStatus.DECLARATION: count == 0 and not reason,
         }[verdict.status]
         if not fits:
@@ -447,25 +464,41 @@ def read_frame(
     gaps, missing, derived = _gaps(frame, scan)
     if request is not None and derived is not None:
         bind_request(frame, request, derived, started_ns)
-    passing = {rule for rule, verdict in rules.items() if verdict.status is RuleStatus.PASS}
-    beyond, _ = pass_qualifiers(frame, passing)
+    by_status = {
+        wanted: {rule for rule, verdict in rules.items() if verdict.status is wanted}
+        for wanted in (RuleStatus.PASS, RuleStatus.CONDITIONAL_PASS)
+    }
+    conditional = by_status[RuleStatus.CONDITIONAL_PASS]
+    beyond = read_beyond(frame, by_status[RuleStatus.PASS] | conditional)
     engine = as_text(frame["engine"], "engine")
-    if status is Status.PASS and not rules:
-        raise CoreError("the core frame is PASS with zero rules")
-    if status is Status.PASS and frame["scope"] != _ScopeWord.COMPLETE:
-        raise CoreError("the core frame is PASS without a complete scope")
-    # A run PASS needs each row PASS or a declaration, and one PASS row (AD-390, review S1).
+    passes = status in {Status.PASS, Status.CONDITIONAL_PASS}
+    if passes and not rules:
+        raise CoreError(f"the core frame is {status.word} with zero rules")
+    if passes and frame["scope"] != _ScopeWord.COMPLETE:
+        raise CoreError(f"the core frame is {status.word} without a complete scope")
+    # A run PASS needs each row PASS or a declaration, and one PASS row (AD-390, review S1). A
+    # CONDITIONAL PASS run has the same rows and at least one CONDITIONAL PASS row (AD-2260 rule 9).
     verdicts = {verdict.status for verdict in rules.values()}
-    if status is Status.PASS and not verdicts <= {RuleStatus.PASS, RuleStatus.DECLARATION}:
-        raise CoreError("the core frame is PASS with a rule that is not PASS")
-    if status is Status.PASS and RuleStatus.PASS not in verdicts:
-        raise CoreError("the core frame is PASS without a PASS rule")
+    allowed = {RuleStatus.PASS, RuleStatus.DECLARATION}
+    if status is Status.CONDITIONAL_PASS:
+        allowed.add(RuleStatus.CONDITIONAL_PASS)
+    if passes and not verdicts <= allowed:
+        raise CoreError(f"the core frame is {status.word} with a rule that is not a pass")
+    if passes and not verdicts & {RuleStatus.PASS, RuleStatus.CONDITIONAL_PASS}:
+        raise CoreError(f"the core frame is {status.word} without a PASS rule")
+    if status is Status.CONDITIONAL_PASS and not conditional:
+        raise CoreError("the core frame is CONDITIONAL PASS without a CONDITIONAL PASS rule")
+    if status is Status.PASS and conditional:
+        raise CoreError("the core frame is PASS with a CONDITIONAL PASS rule")
     named = bool(gaps or missing)
-    if status is Status.PASS and named:
-        raise CoreError("the core frame is PASS and names a part that it does not decide")
+    if passes and named:
+        raise CoreError(f"the core frame is {status.word} and names a part that it does not decide")
     if exit_code is not None and named != (exit_code == CoreExit.NAMES_A_GAP):
         raise CoreError(f"the core exits with {exit_code} for a frame that names {len(gaps)} parts")
-    allow_open = {rule: row.status is not RuleStatus.PASS for rule, row in rules.items()}
+    allow_open = {
+        rule: row.status not in {RuleStatus.PASS, RuleStatus.CONDITIONAL_PASS}
+        for rule, row in rules.items()
+    }
     findings, windows = read_windows(frame.get("windows", {}), allow_open)
     return CoreFrame(
         engine=engine,
@@ -490,7 +523,7 @@ def read_frame(
         premise=_premise(frame, scan, status),
         excluded_sources=_as_text_list(frame.get("excluded_sources", []), "excluded_sources"),
         trojan_horses=read_trojan_horses(frame),
-        premises=read_premises(frame, passing),
+        premises=read_premises(frame, conditional),
         windows=windows,
         window_findings=findings,
         window_links=read_window_links(frame.get("rule_windows", {}), findings),

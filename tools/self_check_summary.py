@@ -18,9 +18,8 @@ from pathlib import Path
 from typing import Any
 
 from file_size import sizes
-from self_check_gate import one
+from self_check_gate import EXIT_OF, one
 
-from archkeel.cli.core_exit import EXIT_TABLE
 from archkeel.cli.core_frame import Status
 from archkeel.cli.core_words import plain
 
@@ -28,7 +27,6 @@ MAX_LINES = 40
 LISTED = 5
 # A frame lists its rules as [kind, status]. This kind is the only rule kind that finds cycles.
 CYCLE_KIND = "no_component_cycles"
-EXIT_OF = {word: code for code, (word, _) in EXIT_TABLE.items()}
 # The one result: the frame of the system run, which holds the parts (AD-1380).
 RESULT = "validation-system"
 

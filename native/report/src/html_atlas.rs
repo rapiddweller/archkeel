@@ -415,7 +415,7 @@ pub(super) fn payload(frame: &Frame, places: &Places, names: &Names<'_>) -> Opti
 fn result(frame: &Frame) -> String {
     let premised = super::rules::qualifier(frame).filter(|_| !frame.premises.is_empty());
     match (frame.status, premised) {
-        (Some(crate::head::Status::Pass), Some(words)) => words,
+        (Some(crate::head::Status::ConditionalPass), Some(words)) => words,
         (status, _) => run_word(status).to_string(),
     }
 }

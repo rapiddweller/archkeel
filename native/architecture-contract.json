@@ -1333,6 +1333,7 @@
       ],
       "public": [
         "native.archkeel_eval:Cited",
+        "native.archkeel_eval:Conformity",
         "native.archkeel_eval:ConstructViolation",
         "native.archkeel_eval:CycleStep",
         "native.archkeel_eval:Cyclic",
