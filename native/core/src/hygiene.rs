@@ -144,11 +144,10 @@ pub(crate) fn check(
                 .graph()
                 .windows()
                 .get(&id)
-                .is_some_and(|window| {
-                    window.approval.as_ref().is_some_and(|decision| {
-                        decision.premise_id == approval.premise_id.as_text()
-                            && decision.approved_by == approval.approved_by
-                    })
+                .and_then(|window| window.approval.as_ref())
+                .is_some_and(|decision| {
+                    decision.premise_id == approval.premise_id.as_text()
+                        && decision.approved_by == approval.approved_by
                 });
             if !accepted {
                 found.defect(
