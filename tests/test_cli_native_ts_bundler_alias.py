@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 from test_collector_false_pass_sources import BASE
-from test_collector_false_pass_ts_preload import _validate
+from ts_validate import _validate
 
 
 @pytest.mark.parametrize(

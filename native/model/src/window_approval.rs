@@ -39,6 +39,44 @@ pub(crate) enum Decision {
     Open,
 }
 
+pub(crate) fn file_decisions<'f>(
+    facts: &'f Facts,
+    approvals: &[archkeel_contract::SiteApproval],
+) -> BTreeMap<&'f str, Decision> {
+    let mut decisions = BTreeMap::new();
+    for gap in &facts.coverage.gaps {
+        let data = gap.data.data();
+        let Some(global) = data.attribute.as_deref() else {
+            continue;
+        };
+        if !data.runtime_hazard
+            || gap.id.as_str() != archkeel_facts::identity::outside_global_id(global)
+        {
+            continue;
+        }
+        for approval in approvals {
+            if approval.kind != archkeel_contract::SiteKind::TypescriptOutsideGlobal
+                || approval.global != global
+            {
+                continue;
+            }
+            let decision = if approval.is_approved() {
+                Decision::Approved(WindowDecision {
+                    premise_id: approval.premise_id.as_text().to_owned(),
+                    decided_by: approval.decided_by,
+                    authored_by: approval.authored_by,
+                    approved_by: approval.approved_by.clone(),
+                    pattern_id: None,
+                })
+            } else {
+                Decision::Stale
+            };
+            decisions.insert(gap.id.as_str(), decision);
+        }
+    }
+    decisions
+}
+
 pub(crate) fn decisions<'f>(
     is_window: impl Fn(&str) -> bool,
     declarations: &[TrojanHorseReach],
@@ -168,4 +206,53 @@ fn decide(
         approved_by: approved_by.clone(),
         pattern_id: None,
     })
+}
+
+#[cfg(test)]
+#[test]
+fn file_approval_matches_only_the_exact_outside_global() {
+    use archkeel_facts::identity::{outside_global_id, sha256_hex};
+    use archkeel_facts::ids::FactId;
+    use archkeel_facts::{GapFact, Record};
+    use serde_json::json;
+
+    let mut entry = json!({
+        "id": "SITE-1", "global": "document",
+        "kind": "typescript_outside_global", "premise_id": "P-SITE",
+        "rationale": "The reviewed file has a bounded effect.",
+        "authored_by": "agent", "decided_by": "agent", "approved_by": "lead"
+    });
+    entry.sort_all_objects();
+    entry["entry_digest"] = json!(sha256_hex(&serde_json::to_vec(&entry).unwrap()));
+    let approval: archkeel_contract::SiteApproval = serde_json::from_value(entry).unwrap();
+    let mut facts = crate::edges::tests::golden().unwrap().facts;
+    facts.coverage.gaps.clear();
+    let mut data = GapFact::resolution("outside write", "app.main");
+    let GapFact::SourceResolutionGap(site) = &mut data else {
+        unreachable!()
+    };
+    site.attribute = Some("document".to_owned());
+    site.runtime_hazard = true;
+    facts.coverage.gaps.push(Record::unknown(
+        FactId::new(outside_global_id("document")),
+        "outside write",
+        None,
+        "app.main",
+        data,
+    ));
+    assert!(matches!(
+        file_decisions(&facts, &[approval.clone()]).values().next(),
+        Some(Decision::Approved(_))
+    ));
+    if let GapFact::SourceResolutionGap(site) = &mut facts.coverage.gaps[0].data {
+        site.attribute = Some("location".to_owned());
+    }
+    facts.coverage.gaps[0].id = FactId::new(outside_global_id("location"));
+    assert!(file_decisions(&facts, &[approval.clone()]).is_empty());
+    if let GapFact::SourceResolutionGap(site) = &mut facts.coverage.gaps[0].data {
+        site.attribute = Some("document".to_owned());
+        site.runtime_hazard = false;
+    }
+    facts.coverage.gaps[0].id = FactId::new(outside_global_id("document"));
+    assert!(file_decisions(&facts, &[approval]).is_empty());
 }

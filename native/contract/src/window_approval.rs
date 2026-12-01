@@ -8,10 +8,96 @@ use serde_json::Value;
 
 use crate::error::{invalid, Parsed};
 use crate::json::{entries, field, Json, Object};
-use crate::model::{ContractDigest, DecidedBy};
+use crate::model::{ContractDigest, DecidedBy, ItemId};
 use crate::premises::{DeclaredPremise, PremiseName};
 use crate::read::{decided_by, nonempty_field};
 use crate::version::{supports, ContractVersion, Feature};
+
+/// The kind of runtime site that a file approval accepts.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SiteKind {
+    /// An outside script that can change a global used by the scan.
+    TypescriptOutsideGlobal,
+}
+
+/// One approval for one exact runtime site.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SiteApproval {
+    /// The identity of the decision.
+    #[serde(deserialize_with = "site_id")]
+    pub id: ItemId,
+    /// The name of the global that code outside the scan provides.
+    pub global: String,
+    /// The kind of the site.
+    pub kind: SiteKind,
+    /// The premise under which the site is accepted.
+    #[serde(deserialize_with = "site_id")]
+    pub premise_id: ItemId,
+    /// The reason for the decision.
+    pub rationale: String,
+    /// The author of the decision.
+    pub authored_by: DecidedBy,
+    /// The role that decided it.
+    pub decided_by: DecidedBy,
+    /// The person who approved it.
+    pub approved_by: String,
+    /// The digest of this decision.
+    pub entry_digest: String,
+}
+
+fn site_id<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<ItemId, D::Error> {
+    let value = <String as serde::Deserialize>::deserialize(deserializer)?;
+    if value.trim().is_empty() {
+        return Err(serde::de::Error::custom(
+            "the decision id must not be empty",
+        ));
+    }
+    Ok(crate::macros::Wrap::wrap(value))
+}
+
+impl SiteApproval {
+    /// An edited decision cannot approve a site.
+    pub fn is_approved(&self) -> bool {
+        let Ok(mut value) = serde_json::to_value(self) else {
+            return false;
+        };
+        let Some(entry) = value.as_object_mut() else {
+            return false;
+        };
+        entry.remove("entry_digest");
+        value.sort_all_objects();
+        serde_json::to_vec(&value)
+            .is_ok_and(|bytes| ContractDigest::of_bytes(&bytes).as_text() == self.entry_digest)
+    }
+}
+
+pub(crate) fn read_site(raw: &Json, label: &str, version: ContractVersion) -> Parsed<SiteApproval> {
+    if !supports(version, Feature::WindowApproval) {
+        return Err(invalid(
+            "window_approvals require contract schema_version 3.24.0",
+        ));
+    }
+    let value = value(raw).ok_or_else(|| invalid(format!("{label}: invalid window approval")))?;
+    let approval: SiteApproval =
+        serde_json::from_value(value).map_err(|why| invalid(format!("{label}: {why}")))?;
+    let item = crate::read::object(raw, label)?;
+    let _: ItemId = nonempty_field(item, "id", label)?;
+    let _: ItemId = nonempty_field(item, "premise_id", label)?;
+    if approval.global.trim().is_empty()
+        || approval.rationale.trim().is_empty()
+        || approval.approved_by.trim().is_empty()
+        || approval.entry_digest.len() != 64
+        || !approval
+            .entry_digest
+            .bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+    {
+        return Err(invalid(format!("{label}: invalid window approval fields")));
+    }
+    Ok(approval)
+}
 
 record!(
     pub(crate),
@@ -131,4 +217,50 @@ pub(crate) fn value(raw: &Json) -> Option<Value> {
                 .collect::<Option<_>>()?,
         ),
     })
+}
+
+#[cfg(test)]
+#[test]
+fn a_site_approval_does_not_follow_a_renamed_global() {
+    let mut entry = serde_json::json!({
+        "id": "SITE-1",
+        "global": "document",
+        "kind": "typescript_outside_global",
+        "premise_id": "P-SITE",
+        "rationale": "The reviewed file has a bounded effect.",
+        "authored_by": "agent",
+        "decided_by": "agent",
+        "approved_by": "lead"
+    });
+    entry.sort_all_objects();
+    let digest = ContractDigest::of_bytes(&serde_json::to_vec(&entry).unwrap());
+    entry["entry_digest"] = serde_json::json!(digest.as_text());
+    let original: SiteApproval = serde_json::from_value(entry.clone()).unwrap();
+    assert!(original.is_approved());
+    entry["global"] = serde_json::json!("location");
+    let changed: SiteApproval = serde_json::from_value(entry).unwrap();
+    assert!(!changed.is_approved());
+}
+
+#[cfg(test)]
+#[test]
+fn site_approvals_require_a_unique_global_and_kind() {
+    let approval = serde_json::json!({
+        "id": "SITE-1",
+        "global": "document",
+        "kind": "typescript_outside_global",
+        "premise_id": "P-SITE",
+        "rationale": "The reviewed file has a bounded effect.",
+        "authored_by": "agent",
+        "decided_by": "agent",
+        "approved_by": "lead",
+        "entry_digest": "0".repeat(64)
+    });
+    let mut contract = serde_json::json!({
+        "schema_version": "3.26.0", "components": [], "rules": [],
+        "declarations": {"window_approvals": [approval.clone()]}
+    });
+    assert!(crate::contract::parse_file(contract.to_string().as_bytes()).is_ok());
+    contract["declarations"]["window_approvals"] = serde_json::json!([approval.clone(), approval]);
+    assert!(crate::contract::parse_file(contract.to_string().as_bytes()).is_err());
 }

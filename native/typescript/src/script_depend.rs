@@ -16,12 +16,11 @@ use archkeel_facts::identity::{stable_id, Part};
 use archkeel_facts::ids::{EvidenceId, FactId, ModuleName};
 use archkeel_facts::GapFact;
 
-use crate::script_global::global_target;
+use crate::script_global::{global_target, Withheld};
 use crate::script_project::{source_origin, stable_publication, Publisher};
 use crate::script_records::{binding, global_id, import_record, GapRecord, Use};
 use crate::script_state::{Probe, Run};
 use crate::script_types::{key_form, ScriptAlias, ScriptGlobal};
-use crate::source::Span;
 
 /// ` has no unique unconditional publication` (`GapTitle.UNPUBLISHED_GLOBAL`).
 const UNPUBLISHED: &str = " has no unique unconditional publication";
@@ -224,7 +223,12 @@ impl<'a, 'p> Run<'a, 'p> {
             .flatten();
         if let Some(found) = patched.or_else(|| self.withheld(first)) {
             let target = global_target(identity, first, &found.reason, slot);
-            self.withheld_target(&module, target, evidence, (found, platform));
+            // A scanned write of the same global stays its own window beside the outside one.
+            if slot {
+                let scanned = self.scanned_writer_windows(first, &module, &evidence);
+                self.sink.gaps.extend(scanned);
+            }
+            self.withheld_target(&module, target, evidence, (found, platform), (first, path));
             return first.to_owned();
         }
         let reason = format!("Script global {first}{UNPUBLISHED}");
@@ -354,35 +358,6 @@ impl<'a, 'p> Run<'a, 'p> {
 }
 
 impl<'a, 'p> Run<'a, 'p> {
-    /// Why the native proof of `name` is withheld, and the write that withholds it: a file of
-    /// the repository outside the scan roots that replaces the global (#1546), or a member patch of
-    /// the global in a scanned file (#1674).
-    fn withheld(&self, name: &str) -> Option<Withheld> {
-        if let Some(cause) = Option::as_ref(&self.outside.incomplete) {
-            return Some(Withheld {
-                reason: format!("Script global {name} has no native proof: {cause}"),
-                site: None,
-                observed_write: false,
-            });
-        }
-        if let Some((rel, span)) = crate::script_outside::Outside::withholds(&self.outside, name) {
-            let named = crate::script_outside::Outside::named(&self.outside, name);
-            let verb = if named { "is" } else { "can be" };
-            let address = crate::script_outside::Outside::is_address(&self.outside, (rel, span));
-            let reason = if address {
-                format!("Script global {name} can be replaced by a code address in a data file")
-            } else {
-                format!("Script global {name} {verb} replaced by a file outside the scan roots")
-            };
-            return Some(Withheld {
-                reason,
-                site: Some((rel.clone(), span.clone())),
-                observed_write: self.outside.observed_writer(name),
-            });
-        }
-        None
-    }
-
     /// A member patch that a use can read (#1674): a patch of the member that the use names, a
     /// patch whose key is no literal, or any patch for a use of the global as a whole. The written
     /// member itself is no read of the patched value.
@@ -433,9 +408,34 @@ impl<'a, 'p> Run<'a, 'p> {
         target: Target,
         evidence: String,
         (found, platform): (Withheld, Option<Box<PlatformGlobalRead>>),
+        (name, path): (&str, &[String]),
     ) {
         let written = matches!(&target, Target::Builtin { .. });
         self.sink.targets.push(target);
+        let sites = self.outside.sites(name, path);
+        if self.outside.incomplete.is_none()
+            && found.observed_write
+            && found
+                .site
+                .as_ref()
+                .is_some_and(|site| sites.iter().any(|other| other.0 == site.0))
+        {
+            let mut cited: Vec<String> = sites
+                .iter()
+                .map(|(rel, span)| self.sink.cite(rel, span))
+                .collect();
+            cited.push(evidence);
+            if let Some((rel, span)) = sites.first() {
+                self.sink.gaps.push(crate::script_outside::global_window(
+                    module,
+                    name,
+                    (rel, span),
+                    &found.reason,
+                    &cited,
+                ));
+            }
+            return;
+        }
         let mut fact = GapFact::resolution(&found.reason, module);
         let runtime = found.observed_write && self.outside.incomplete.is_none();
         if let GapFact::SourceResolutionGap(data) = &mut fact {
@@ -456,13 +456,6 @@ impl<'a, 'p> Run<'a, 'p> {
         }
         Vec::push(&mut self.sink.gaps, (id, record));
     }
-}
-
-/// Why a use has no native proof, and the write that withholds it, if the write is citable.
-struct Withheld {
-    reason: String,
-    site: Option<(String, Span)>,
-    observed_write: bool,
 }
 
 /// A member that the file declares: its local name and where.

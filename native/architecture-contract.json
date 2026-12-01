@@ -108,6 +108,7 @@
         "native.archkeel_facts.identity:inside",
         "native.archkeel_facts.identity:is_identifier",
         "native.archkeel_facts.identity:module_identity",
+        "native.archkeel_facts.identity:outside_global_id",
         "native.archkeel_facts.identity:package_of",
         "native.archkeel_facts.identity:readable",
         "native.archkeel_facts.identity:sha256_hex",
@@ -445,6 +446,8 @@
         "native.archkeel_contract:TargetKind",
         "native.archkeel_contract:TargetScope",
         "native.archkeel_contract:TrojanHorseReach",
+        "native.archkeel_contract:SiteApproval",
+        "native.archkeel_contract:SiteKind",
         "native.archkeel_contract:WindowApproval",
         "native.archkeel_contract:UnusedPublic",
         "native.archkeel_contract:VisibilityBasis",
@@ -3857,6 +3860,7 @@
         "native.archkeel_typescript_collector.script_outside_names",
         "native.archkeel_typescript_collector.script_outside_page",
         "native.archkeel_typescript_collector.script_project",
+        "native.archkeel_typescript_collector.script_scanned_window",
         "native.archkeel_typescript_collector.script_state",
         "native.archkeel_typescript_collector.script_vendor"
       ],
@@ -3941,8 +3945,6 @@
         "native.archkeel_typescript_collector.collect.imports",
         "native.archkeel_typescript_collector.collect.package_closure",
         "native.archkeel_typescript_collector.collect.package_closure.names",
-        "native.archkeel_typescript_collector.collect.preloads",
-        "native.archkeel_typescript_collector.collect.preloads.script_context",
         "native.archkeel_typescript_collector.collect.script_run",
         "native.archkeel_typescript_collector.collection"
       ],

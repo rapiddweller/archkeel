@@ -204,6 +204,13 @@ impl Usable {
                 .collect(),
             self.root.components(),
         )
+        .with_window_approvals(
+            self.root
+                .declarations()
+                .iter()
+                .flat_map(|d| d.window_approvals().iter().cloned())
+                .collect(),
+        )
     }
 }
 

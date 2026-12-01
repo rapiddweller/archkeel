@@ -40,6 +40,8 @@ pub(crate) struct Outside {
     pub any: Option<Site>,
     /// Every observed writer file, including writes with no known name.
     pub writers: BTreeMap<Option<String>, BTreeSet<String>>,
+    /// The observed write sites, grouped by the name that the write can replace.
+    pub writer_sites: BTreeMap<Option<String>, Vec<Site>>,
     /// Top-level bindings of classic scripts whose order the scan does not know.
     pub bindings: BTreeSet<String>,
     /// Why the guard did not read every candidate file: then no global has a native proof.
@@ -52,6 +54,31 @@ pub(crate) struct Outside {
 }
 
 impl Outside {
+    /// The outside writes that can affect this use, once per writer file.
+    pub(crate) fn sites(&self, name: &str, path: &[String]) -> Vec<Site> {
+        let used = path.get(1..).unwrap_or_default();
+        let mut sites = BTreeMap::new();
+        for site in self
+            .writer_sites
+            .get(&Some(name.to_owned()))
+            .into_iter()
+            .flatten()
+            .chain(self.writer_sites.get(&None).into_iter().flatten())
+        {
+            sites
+                .entry(site.0.clone())
+                .or_insert_with(|| site.1.clone());
+        }
+        for (member, site) in self.patches.get(name).into_iter().flatten() {
+            if member.starts_with(used) || used.starts_with(member) {
+                sites
+                    .entry(site.0.clone())
+                    .or_insert_with(|| site.1.clone());
+            }
+        }
+        sites.into_iter().collect()
+    }
+
     /// The write that withholds the proof of `name`, if any.
     pub(crate) fn withholds(&self, name: &str) -> Option<&Site> {
         BTreeMap::get(&self.names, name)
@@ -87,6 +114,10 @@ impl Outside {
             .entry(found.name.clone())
             .or_default()
             .insert(rel.to_owned());
+        self.writer_sites
+            .entry(found.name.clone())
+            .or_default()
+            .push(site.clone());
         match found.name {
             Some(name) => {
                 self.names.entry(name).or_insert(site);
@@ -98,16 +129,46 @@ impl Outside {
     }
 }
 
-/// Read repository files outside `roots` and repository-named preload closures for global writes.
-pub(crate) fn read(
-    snapshot: &mut Snapshot,
-    parsers: &mut Parsers,
-    roots: &[String],
-    preloads: &[String],
-) -> Outside {
+/// The window of one global that code outside the scan provides: its writers (first one as the
+/// place) are evidence, the readers are doors.
+pub(crate) fn global_window(
+    module: &str,
+    name: &str,
+    first: (&str, &Span),
+    reason: &str,
+    evidence: &[String],
+) -> (String, crate::script_records::GapRecord) {
+    use archkeel_facts::data::GapEffect;
+    use archkeel_facts::identity::outside_global_id;
+    use archkeel_facts::ids::{EvidenceId, FactId};
+    use archkeel_facts::GapFact;
+
+    let id = outside_global_id(name);
+    let mut fact = GapFact::resolution(reason, module);
+    if let GapFact::SourceResolutionGap(data) = &mut fact {
+        data.runtime_hazard = true;
+        data.effect = Some(GapEffect::EveryModule);
+        data.attribute = Some(name.to_owned());
+        data.file = Some(first.0.to_owned());
+        data.line = Some(first.1.line);
+    }
+    let mut record = crate::script_records::GapRecord::unknown(
+        FactId::new(id.clone()),
+        reason,
+        evidence.first().map(String::as_str),
+        module,
+        fact,
+    );
+    for cited in evidence.iter().skip(1) {
+        record.evidence_ids.push(EvidenceId::new(cited));
+    }
+    (id, record)
+}
+
+/// Read repository files outside `roots` for global writes.
+pub(crate) fn read(snapshot: &mut Snapshot, parsers: &mut Parsers, roots: &[String]) -> Outside {
     let mut found = Outside::default();
-    let mut files = outside_files(snapshot, roots);
-    Vec::extend(&mut files, preloads.iter().cloned());
+    let files = outside_files(snapshot, roots);
     let count = Vec::len(&files);
     // The code address of a data file below a scan root (#1662, AD-810).
     found.address = addresses(snapshot, roots);
@@ -119,14 +180,9 @@ pub(crate) fn read(
             continue;
         };
         let page = classify_file(&rel).is_none();
-        let preload = preloads.contains(&rel);
         for (typescript, module, program) in programs(&rel, &data) {
-            // Node loads preloads as modules, not classic scripts.
-            let module = module || preload;
             let named = if page {
                 format!("{rel}.js")
-            } else if preload {
-                format!("{rel}.cjs")
             } else {
                 rel.clone()
             };
