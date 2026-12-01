@@ -5966,6 +5966,7 @@
       "layer": "collector",
       "packages": [
         "native.archkeel_rust_collector.type_reach",
+        "native.archkeel_rust_collector.type_reach_artifacts",
         "native.archkeel_rust_collector.type_reach_facts",
         "native.archkeel_rust_collector.type_reach_filter",
         "native.archkeel_rust_collector.type_reach_fold",
@@ -5996,6 +5997,7 @@
         "native.archkeel_rust_collector.type_reach:Announced",
         "native.archkeel_rust_collector.type_reach:Reached",
         "native.archkeel_rust_collector.type_reach:announced",
+        "native.archkeel_rust_collector.type_reach:bind_artifact_source",
         "native.archkeel_rust_collector.type_reach_facts:Facts",
         "native.archkeel_rust_collector.type_reach_filter:Filter"
       ]
@@ -6089,7 +6091,7 @@
         },
         {
           "component": "rs-type-reach",
-          "rationale": "Read the compiler type-reach facts that the producer announced, checked against the scan (AD-1047).",
+          "rationale": "Read verified compiler facts and bind conditional source files to their compiled artifacts (AD-1047, AD-2040).",
           "through": [
             "native.archkeel_rust_collector.type_reach"
           ]

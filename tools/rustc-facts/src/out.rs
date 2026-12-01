@@ -10,6 +10,7 @@
 //! - `build`: `schema`, `crate`, `unit`, `test`, `crate_types`, `rustc` (the text of `rustc -vV`),
 //!   `driver_sha256`, `target_triple`, `cfg`, `cfg_args`, `cargo_lock_sha256`, and `files`:
 //!   `[[path, sha256]]` for each source file that rustc read, with the hash that rustc made.
+//!   `artifact_sources` holds the root and `[[name, file]]` of its direct modules after expansion.
 //! - `str`: `v`, the string table. `end`: `lines`, the number of lines before it; always the last line.
 //! - `mod`: `m`, `file`, `mentions`, `dyn`, `opaque`, `dyn_in`: the type reach of one module.
 //!   A binary definition ID starts with its Cargo target file and a NUL. `binary_body` marks the
@@ -50,6 +51,7 @@ const TEST_SCOPE_SCHEMA: u32 = 2;
 /// What the driver knows about its unit before it compiles.
 pub(crate) struct Unit {
     pub(crate) root: String,
+    target_source: Option<String>,
     file: String,
     stem: String,
     krate: String,
@@ -115,7 +117,7 @@ fn member_targets(text: &str) -> BTreeMap<String, BTreeMap<String, TargetRole>> 
 impl Unit {
     /// This run is a verified member: its `CARGO_MANIFEST_DIR` is the manifest directory of a workspace member,
     /// and its root source file is a root file of that same member. Nothing else makes a crate workspace code.
-    pub(crate) fn bind_member(&self, root_file: &str, st: &mut State) -> Option<()> {
+    pub(crate) fn bind_member(&mut self, root_file: &str, st: &mut State) -> Option<()> {
         let real = |text: &str| {
             std::fs::canonicalize(text)
                 .map(|p| p.to_string_lossy().replace('\\', "/"))
@@ -124,9 +126,9 @@ impl Unit {
         let dir = env("CARGO_MANIFEST_DIR").and_then(|d| real(&d))?;
         let file = real(&items::absolute(root_file))?;
         let role = self.members.get(&dir)?.get(&file)?;
+        self.target_source = file.strip_prefix(&self.root).map(str::to_owned);
         if matches!(role, TargetRole::Binary) {
-            let relative = file.strip_prefix(&self.root)?;
-            st.names.binary_root = Some(relative.to_owned());
+            st.names.binary_root = Some(self.target_source.clone()?);
         }
         Some(())
     }
@@ -165,6 +167,7 @@ impl Unit {
             .to_string();
         Some(Unit {
             root: canonical_root(&env("AK_FACTS_ROOT")?),
+            target_source: None,
             file: format!("{dir}/{stem}.jsonl"),
             stem,
             krate,
@@ -184,7 +187,7 @@ impl Unit {
     }
 }
 
-fn build_line(u: &Unit, files: &[(String, String)]) -> String {
+fn build_line(u: &Unit, files: &[(String, String)], artifact_sources: &str) -> String {
     let pairs: Vec<String> = files
         .iter()
         .map(|(p, h)| format!("[{},{}]", json::text(p), json::text(h)))
@@ -197,7 +200,7 @@ fn build_line(u: &Unit, files: &[(String, String)]) -> String {
         SCHEMA
     };
     format!(
-        "{{\"k\":\"build\",\"schema\":{schema},\"crate\":{},\"unit\":{},\"test\":{},\"exclude_test_registrations\":{},\"crate_types\":{},\"rustc\":{},\"driver_sha256\":{},\"target_triple\":{},\"cfg\":{},\"cfg_args\":{},\"cargo_lock_sha256\":{},\"files\":[{}]}}",
+        "{{\"k\":\"build\",\"schema\":{schema},\"crate\":{},\"unit\":{},\"test\":{},\"exclude_test_registrations\":{},\"crate_types\":{},\"rustc\":{},\"driver_sha256\":{},\"target_triple\":{},\"cfg\":{},\"cfg_args\":{},\"cargo_lock_sha256\":{},\"files\":[{}],\"artifact_sources\":{artifact_sources}}}",
         json::text(&u.krate),
         json::text(&u.stem),
         u.test,
@@ -235,6 +238,29 @@ fn source_files(tcx: TyCtxt<'_>, root: &str) -> Vec<(String, String)> {
         .collect();
     files.sort();
     files
+}
+
+fn artifact_sources(tcx: TyCtxt<'_>, root: &str, target: &str) -> String {
+    let source_map = tcx.sess.source_map();
+    let mut children: Vec<String> = tcx
+        .hir_root_module()
+        .item_ids
+        .iter()
+        .filter_map(|&id| {
+            let rustc_hir::ItemKind::Mod(name, body) = tcx.hir_item(id).kind else {
+                return None;
+            };
+            let file = source_map.span_to_filename(body.spans.inner_span);
+            let path = items::relative(root, &file.prefer_local_unconditionally().to_string());
+            Some(format!(
+                "[{},{}]",
+                json::text(name.as_str()),
+                json::text(&path)
+            ))
+        })
+        .collect();
+    children.sort();
+    format!("[{},[{}]]", json::text(target), children.join(","))
 }
 
 /// Write the facts of the whole crate. A failure to write stops the build: no file means no facts.
@@ -361,8 +387,17 @@ pub(crate) fn write(u: &Unit, tcx: TyCtxt<'_>, st: &mut State) {
     ));
     lines.extend(st.formatting.iter().map(|witness| witness.line(unit)));
     let strings = json::texts(st.names.list());
+    let scope = u
+        .target_source
+        .as_deref()
+        .filter(|_| !u.test)
+        .map(|target| artifact_sources(tcx, &u.root, target));
     let head = [
-        build_line(u, &source_files(tcx, &u.root)),
+        build_line(
+            u,
+            &source_files(tcx, &u.root),
+            scope.as_deref().unwrap_or("null"),
+        ),
         format!("{{\"k\":\"str\",\"v\":{strings}}}"),
     ];
     // The `end` record counts the lines before it, so a reader finds a cut-off file. The file is

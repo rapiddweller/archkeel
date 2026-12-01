@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 from core_support import runtime_status
-from rust_repository import assert_open_pair, repository, rule, statuses, validate
+from rust_repository import APP, assert_open_pair, repository, rule, statuses, validate
 from rustc_dev_support import needs_rustc_dev
 
 
@@ -242,3 +242,153 @@ def test_a_test_only_binary_module_cannot_hold_a_product_pair(
     assert runtime_status(validate(root, allow_build=False)["frame"], "A-TO-B") == "UNKNOWN"
     frame = validate(root)["frame"]
     assert runtime_status(frame, "A-TO-B") == "PASS", frame["explained"]
+
+
+@needs_rustc_dev
+def test_a_conditional_binary_source_needs_a_verdict_in_each_active_build(
+    release_core: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("ARCHKEEL_FACTS_CACHE", str(tmp_path / "facts"))
+    target = "native.app.bin_app.worker"
+    root = repository(
+        tmp_path / "repo",
+        release_core,
+        files={
+            "crates/app/Cargo.toml": APP + "[features]\nharness = []\n",
+            "crates/app/src/main.rs": (
+                "mod worker;\nmod types;\n"
+                '#[cfg(any(test, feature = "harness"))]\nmod control;\n'
+                '#[cfg(feature = "harness")]\nmod feature;\n'
+                "mod shared;\n"
+                '#[cfg(test)]\n#[path = "shared.rs"]\nmod test_alias;\n'
+                "fn main() {\n"
+                '#[cfg(feature = "harness")]\n{ control::run(); feature::run(); }\n'
+                "shared::run();\n}\n"
+            ),
+            "crates/app/src/control.rs": "pub fn run() { crate::types::other(); }\n",
+            "crates/app/src/feature.rs": "pub fn run() { drop(crate::types::make()); }\n",
+            "crates/app/src/shared.rs": "pub fn run() { drop(crate::types::make()); }\n",
+            "crates/app/src/types.rs": (
+                "use crate::worker::Value;\npub fn make() -> Value { Value }\npub fn other() {}\n"
+            ),
+            "crates/app/src/worker.rs": (
+                "pub struct Value;\n"
+                'impl Drop for Value { fn drop(&mut self) { println!("reached worker"); } }\n'
+            ),
+        },
+        rules=tuple(
+            rule(
+                name.upper(),
+                "forbidden_dependency",
+                source=f"native.app.bin_app.{name}",
+                target=target,
+                include_type_checking=True,
+            )
+            for name in ("control", "feature", "shared")
+        ),
+        type_reach=True,
+    )
+    with (root / "archkeel.toml").open("a") as config:
+        config.write("exclude_test_sources = true\n")
+    for flags, count in (([], 1), (["--features", "app/harness"], 2)):
+        run = subprocess.run(
+            [
+                "cargo",
+                "run",
+                "--offline",
+                "--locked",
+                "-p",
+                "app",
+                "--target-dir",
+                str(tmp_path / "run"),
+                *flags,
+            ],
+            cwd=root / "crates",
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        assert run.stdout.splitlines() == ["reached worker"] * count
+
+    assert runtime_status(validate(root, allow_build=False)["frame"], "CONTROL") == "UNKNOWN"
+    frame = validate(root)["frame"]
+    for name in ("feature", "shared"):
+        source = f"native.app.bin_app.{name}"
+        assert runtime_status(frame, name.upper()) == "UNKNOWN"
+        assert_open_pair(frame, name.upper(), source, target)
+        hold = next(
+            gap["rust_dispatch"]
+            for gap in frame["collection_gaps"]
+            if gap.get("rust_dispatch", {}).get("source") == source
+            and gap["rust_dispatch"]["target"] == target
+        )
+        assert hold["cause"] == "Reached", hold
+        assert hold["configuration"] == ("all-features" if name == "feature" else "default")
+    assert runtime_status(frame, "CONTROL") == "PASS", frame["explained"]
+
+
+@needs_rustc_dev
+def test_a_build_script_can_supply_the_module_of_an_inactive_file(
+    release_core: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("ARCHKEEL_FACTS_CACHE", str(tmp_path / "facts"))
+    source, target = "native.app.bin_app.generated", "native.app.bin_app.worker"
+    root = repository(
+        tmp_path / "repo",
+        release_core,
+        files={
+            "crates/app/Cargo.toml": APP + "[features]\nharness = []\n",
+            "crates/app/build.rs": (
+                'fn main() { std::fs::write(std::path::Path::new(&std::env::var_os("OUT_DIR")'
+                '.unwrap()).join("generated.rs"),\n'
+                'r#"mod generated { pub fn run() { drop(crate::types::make()); } }"#).unwrap(); }\n'
+            ),
+            "crates/app/src/main.rs": (
+                "mod worker;\nmod types;\n"
+                '#[cfg(feature = "harness")]\nmod generated;\n'
+                '#[cfg(not(feature = "harness"))]\n'
+                'include!(concat!(env!("OUT_DIR"), "/generated.rs"));\n'
+                "fn main() { generated::run(); }\n"
+            ),
+            "crates/app/src/generated.rs": "pub fn run() {}\n",
+            "crates/app/src/types.rs": (
+                "use crate::worker::Value;\npub fn make() -> Value { Value }\n"
+            ),
+            "crates/app/src/worker.rs": (
+                "pub struct Value;\n"
+                'impl Drop for Value { fn drop(&mut self) { println!("reached worker"); } }\n'
+            ),
+        },
+        rules=(
+            rule(
+                "GENERATED",
+                "forbidden_dependency",
+                source=source,
+                target=target,
+                include_type_checking=True,
+            ),
+        ),
+        type_reach=True,
+    )
+    with (root / "archkeel.toml").open("a") as config:
+        config.write("exclude_test_sources = true\n")
+    run = subprocess.run(
+        [
+            "cargo",
+            "run",
+            "--offline",
+            "--locked",
+            "-p",
+            "app",
+            "--target-dir",
+            str(tmp_path / "run"),
+        ],
+        cwd=root / "crates",
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert run.stdout.splitlines() == ["reached worker"]
+    frame = validate(root)["frame"]
+    assert runtime_status(frame, "GENERATED") == "UNKNOWN"
+    assert_open_pair(frame, "GENERATED", source, target)

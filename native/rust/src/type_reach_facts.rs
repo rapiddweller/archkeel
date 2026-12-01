@@ -4,6 +4,7 @@
 
 //! The facts of one configuration, with the ids of each file resolved to text (AD-1047).
 
+use crate::type_reach_artifacts::ArtifactSources;
 use crate::type_reach_format::Formatting;
 use archkeel_facts::data::DispatchSite;
 use serde_json::Value;
@@ -116,6 +117,8 @@ pub(crate) struct BinaryFiles {
 pub struct Facts {
     pub(crate) configuration: Option<String>,
     pub(crate) formatting: Formatting,
+    pub(crate) artifact_sources: ArtifactSources,
+    pub(crate) inactive_sources: Names,
     pub(crate) mods: BTreeMap<String, Held>,
     pub(crate) binary_files: BTreeMap<String, BinaryFiles>,
     pub(crate) binary_bodies: Names,
@@ -173,6 +176,8 @@ impl Facts {
         Facts {
             configuration: None,
             formatting: Formatting::default(),
+            artifact_sources: ArtifactSources::new(),
+            inactive_sources: blank(),
             mods: blank(),
             binary_files: blank(),
             binary_bodies: blank(),
@@ -218,6 +223,9 @@ impl Facts {
 
     pub(crate) fn absorb(&mut self, text: &str) -> Option<()> {
         let lines: Vec<&str> = text.lines().collect();
+        let build: Value = serde_json::from_str(lines.first()?).ok()?;
+        let test_unit = build.get("test")?.as_bool()?;
+        ArtifactSources::absorb(&mut self.artifact_sources, &build, test_unit);
         let table: Value = serde_json::from_str(lines.get(1)?).ok()?;
         // A test unit that was merged into its library file has `merged` here and no records.
         if table.get("k")?.as_str()? == "merged" {
@@ -229,8 +237,6 @@ impl Facts {
             .iter()
             .filter_map(|s| s.as_str().map(str::to_string))
             .collect();
-        let build: Value = serde_json::from_str(lines.first()?).ok()?;
-        let test_unit = build.get("test")?.as_bool()?;
         for line in lines.get(2..)? {
             let v: Value = serde_json::from_str(line).ok()?;
             let test = test_unit || v.get("test").map_or(Some(false), Value::as_bool)?;
