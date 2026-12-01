@@ -499,10 +499,10 @@ flowchart LR
     n_52 --> n_43
     n_46 --> n_52
     n_46 --> n_55
+    n_46 --> n_50
     n_55["py-declare"]
     n_55 --> n_4
     n_55 --> n_52
-    n_49 --> n_4
     n_40 --> n_43
     n_56["core-baseline"]
     n_57["core-contract"]

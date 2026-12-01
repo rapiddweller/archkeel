@@ -2321,6 +2321,7 @@
       "packages": [
         "native.archkeel_core.hygiene",
         "native.archkeel_core.hygiene_boundary",
+        "native.archkeel_core.hygiene_entries",
         "native.archkeel_core.hygiene_graph",
         "native.archkeel_core.hygiene_interface",
         "native.archkeel_core.hygiene_pairs",
@@ -5039,13 +5040,7 @@
       "provenance": [
         "docs/architecture/decisions/ad-377-the-native-python-collector-reads-the-cpython-tree-and-writes-the-definition-table.md"
       ],
-      "requires": [
-        {
-          "component": "facts",
-          "rationale": "Read the decoded CPython minor.",
-          "decided_by": "architect"
-        }
-      ],
+      "requires": [],
       "public": [
         "native.archkeel_python_collector.pyast.fstring:MAX_SPEC_DEPTH",
         "native.archkeel_python_collector.pyast.fstring:fstring",
