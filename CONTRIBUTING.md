@@ -248,7 +248,8 @@ contract.
 
 ## Write in Simplified Technical English
 
-Write issues, pull request text, commit messages, docs, decision records and code comments in
+Write issues, pull request text, commit messages, docs, decision records, contract rationales, code comments,
+agent briefs and agent reports in
 [ASD-STE100](https://www.asd-ste100.org/) (Simplified Technical English). Aim for about 80 % of
 the spec. The full spec is very strict, and 80 % already makes text much easier to read. This
 applies to people and to coding agents. Agents receive it through [AGENTS.md](AGENTS.md).
