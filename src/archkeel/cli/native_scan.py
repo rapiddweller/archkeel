@@ -29,7 +29,8 @@ from .core_frame import read_refusal
 from .core_json import CoreError, CoreExit
 
 SCAN_PROTOCOL: Final = "archkeel-core-scan-1"
-_TIMEOUT_SECONDS: Final = 600
+# A cold run builds the Rust workspace for compiler facts (MIR windows); 600 s refused under load.
+_TIMEOUT_SECONDS: Final = 1800
 # The fixed executable and the environment names of `native/collect/src/git.rs`, never `PATH`.
 _GIT: Final = "C:/Program Files/Git/cmd/git.exe" if sys.platform == "win32" else "/usr/bin/git"
 _GIT_ENVIRONMENT: Final = ("HOME", "USERPROFILE", "XDG_CONFIG_HOME", "SystemRoot", "SYSTEMROOT")
