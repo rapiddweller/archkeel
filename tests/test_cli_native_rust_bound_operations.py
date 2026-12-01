@@ -154,3 +154,54 @@ def test_a_granted_generic_or_dyn_call_passes_without_an_unresolved_site(
     frame = validate(root)["frame"]
     assert frame["rules"]["REQUIRES"][1] == "PASS", frame["explained"]
     assert "unresolved Rust written sites" not in frame["explained"].get("REQUIRES", "")
+
+
+DERIVE_NEXT_TO_AUTHORED = (
+    "#[derive(Clone, PartialEq)]\n"
+    "pub struct W<T>(pub T);\n"
+    "impl<T: crate::d::Run> W<T> {\n"
+    "    pub fn go(&self) -> u32 {\n"
+    "        self.0.run()\n"
+    "    }\n"
+    "}\n"
+    "impl<T: crate::d::Run> std::fmt::Display for W<T> {\n"
+    "    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {\n"
+    '        write!(f, "{}", self.0.run())\n'
+    "    }\n"
+    "}\n"
+)
+
+
+def test_a_derive_hides_no_authored_call_on_the_same_type(
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The filter reads the compiler fact `automatically_derived`: it skips derived code only."""
+    use_worker_facts_cache(tmp_path, monkeypatch)
+    parts = _facade_parts(("b",))
+    parts[2]["requires"][0]["through"] = ["native.app.b:opaque"]
+    parts[3]["public"] = ["native.app.b:opaque"]
+    root = repository(
+        tmp_path / "derive",
+        release_core,
+        {
+            "crates/app/src/lib.rs": "pub mod a;\npub mod b;\npub mod d;\n",
+            "crates/app/src/a.rs": DERIVE_NEXT_TO_AUTHORED,
+            "crates/app/src/b.rs": "pub fn opaque() -> u32 { 1 }\n",
+            "crates/app/src/d.rs": "pub trait Run { fn run(&self) -> u32; }\n",
+        },
+        components=parts,
+        rules=(CRATE_RULES[1],),
+        type_reach=True,
+    )
+    frame = validate(root)["frame"]
+    assert frame["rules"]["REQUIRES"][1] == "FAIL", frame["explained"]
+    lines = {
+        frame["locations"][key]["line"]
+        for row in frame["details"]["REQUIRES"]
+        for key in row["evidence"]
+        if frame["locations"][key]["path"] == "crates/app/src/a.rs"
+    }
+    # (a) the inherent method and (b) the hand-written trait impl stay doors.
+    # (c) the derived impl gives no row.
+    assert {5, 10} <= lines, lines
+    assert not lines & {1, 2}, lines
