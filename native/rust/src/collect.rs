@@ -49,7 +49,9 @@ pub(crate) fn collect_with(
     let mut source = Snapshot::new(&request.snapshot.root);
     let mut builder = Builder::with_exclude_tests(request.excludes_test_sources());
     let (scope, files) = list(&mut source, &request.scope.roots, &mut builder);
-    let (unavailable, reached) = load_facts(announce(&mut source, &files), &mut builder);
+    let announced = announce(&mut source, &files);
+    builder.facts_missing = missing_facts(&announced);
+    let (unavailable, reached) = load_facts(announced, &mut builder);
     let (files, foreign) = workspace_files(files, &mut source, &mut builder);
     let overrides = crate::registry_overrides::configs(&mut source);
     let mut workspace = discover(&mut source, &files, &request.scope.namespace);
@@ -154,6 +156,15 @@ fn bind_artifact_sources(builder: &mut Builder, workspace: &Workspace, modules: 
                 &module.rel,
             );
         }
+    }
+}
+
+/// The typed reason why a scan has no compiler facts: none were announced, or the check failed.
+fn missing_facts(announced: &Announced) -> Option<archkeel_facts::door::Unavailability> {
+    match announced {
+        None => Some(archkeel_facts::door::Unavailability::NotConfigured),
+        Some(Err(why)) => Some(archkeel_facts::door::Unavailability::of(why)),
+        Some(Ok(_)) => None,
     }
 }
 

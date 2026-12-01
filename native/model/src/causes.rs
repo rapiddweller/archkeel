@@ -42,6 +42,9 @@ pub enum Cause {
     Receipt(&'static str),
     /// Written Rust sites whose compiler binding is not proved.
     WrittenSites(Vec<HeldImport>),
+    /// The compiler facts were configured and the check failed for this typed cause (AD-2260
+    /// rule 14): the evidence is missing, so the rule is UNKNOWN.
+    FactsFailed(archkeel_facts::type_reach::RefusalCause),
     /// A written form can hide a site of a construct that the rule forbids, in a module that the
     /// rule judges (#1537): the construct and the first such module, as `construct in module`.
     UnseenForm(String),
@@ -248,6 +251,11 @@ impl fmt::Display for Cause {
             }
             Cause::ItemRoute(held) => formatter.write_str(&held.line()),
             Cause::WrittenSites(sites) => write!(formatter, "{} unresolved Rust written sites", sites.len()),
+            Cause::FactsFailed(cause) => write!(
+                formatter,
+                "the compiler facts failed ({}): a Rust door rule needs them",
+                cause.as_str()
+            ),
             Cause::ContractHold(why) => formatter.write_str(why),
             Cause::Receipt(why) => {
                 write!(formatter, "the receipt of the rule is not complete: {why}")

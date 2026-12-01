@@ -116,6 +116,9 @@ pub(crate) fn written_receipt(model: &Model, rule: &Rule) -> Result<(), Reason> 
             "Missing Rust written site coverage",
         )));
     };
+    if let Some(archkeel_facts::door::Unavailability::Failed { cause }) = doors.unavailable() {
+        return Err(Reason::NotComplete(Cause::FactsFailed(cause)));
+    }
     if !doors.complete() || doors.missing_owner(model) {
         return Err(Reason::NotComplete(Cause::Receipt(
             "Missing Rust written site coverage",

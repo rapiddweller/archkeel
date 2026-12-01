@@ -6,6 +6,8 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::type_reach::{FactsRefusal, RefusalCause};
+
 closed! {
     /// The compiler evidence that is missing for a written site.
     pub enum UnresolvedCause {
@@ -109,9 +111,40 @@ pub struct Configuration {
     pub sites: Vec<Site>,
 }
 
+/// Why a Rust reply has no compiler facts for its written sites (AD-2260 rules 5 and 14).
+///
+/// `NotConfigured` means that the configured collector cannot check a door rule: the operator
+/// did not allow builds, or the contract does not state the compiler premise. The core refuses
+/// such a rule at contract load. `Failed` means that facts were configured and did not come: the
+/// evidence is missing, so a rule that reads them is UNKNOWN with this cause.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum Unavailability {
+    /// No compiler facts were asked for or allowed.
+    NotConfigured,
+    /// Compiler facts were asked for and the check failed for this typed cause.
+    Failed {
+        /// The stable cause of the failure.
+        cause: RefusalCause,
+    },
+}
+
+impl Unavailability {
+    /// The state that one typed refusal of the facts producer means.
+    pub fn of(refusal: &FactsRefusal) -> Self {
+        match refusal.cause {
+            RefusalCause::OperatorNotAllowed | RefusalCause::MissingPremise => Self::NotConfigured,
+            cause => Self::Failed { cause },
+        }
+    }
+}
+
 /// Available only from the linked Rust worker. An incomplete inventory keeps a door held.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WrittenSites {
+    /// Why there are no compiler facts, when there are none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unavailable: Option<Unavailability>,
     /// The verified builds cover the requested inventory.
     pub complete: bool,
     /// One inventory per verified configuration.

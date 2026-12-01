@@ -84,7 +84,7 @@ fn unsupported(part: &Unsupported) -> WhyUnknown {
 fn not_complete(cause: &Cause) -> WhyUnknown {
     match cause {
         Cause::Undecided(_) | Cause::ItemRoute(_) => WhyUnknown::Undecided,
-        Cause::DynamicImport | Cause::Receipt(_) | Cause::WrittenSites(_) | Cause::UnseenForm(_) | Cause::ClassSite(_) => {
+        Cause::DynamicImport | Cause::Receipt(_) | Cause::WrittenSites(_) | Cause::FactsFailed(_) | Cause::UnseenForm(_) | Cause::ClassSite(_) => {
             WhyUnknown::NoReceipt
         }
         Cause::PairGaps(_)

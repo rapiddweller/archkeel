@@ -14,6 +14,7 @@ impl Builder {
         let selected = modules.iter().map(|module| module.rel.as_str()).collect();
         let mut facts = std::mem::take(&mut self.type_reach);
         let mut result = WrittenSites {
+            unavailable: self.facts_missing,
             complete: !facts.is_empty(),
             configurations: Vec::new(),
         };
