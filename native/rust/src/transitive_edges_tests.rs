@@ -20,7 +20,7 @@ const LEAF_TRAIT_IMPL: &str =
 const ORPHAN: &str = "defines neither its trait nor its type";
 
 /// The method-call pair gaps of `app -> mid -> leaf`, where `mid` is `mid_lib` and `app.a` is `a`.
-/// `LEAF_TRAIT_IMPL` is an orphan-module impl: its gaps (AD-516) are in `orphans`.
+/// `LEAF_TRAIT_IMPL` is an impl in a separate module.
 fn pairs(mid_lib: &str, a: &str) -> Vec<(String, String)> {
     gaps(mid_lib, a, false)
 }
@@ -122,32 +122,39 @@ fn a_method_call_on_a_generic_parameter_names_the_member() {
     assert_eq!(found, leaf());
 }
 
-/// A trait method of a trait `impl` (`impl Trait` return, `Box<dyn Trait>`) has no member
-/// candidate. The impl is an orphan of `leaf.t`: every module of `leaf`, `mid` and `app` gets a
-/// pair gap to it (AD-516, #1004).
 #[test]
-fn a_trait_method_through_impl_trait_or_dyn_gives_the_orphan_pair_gap_1004() {
-    let all = [
-        ("ns.app", "ns.leaf.t"),
-        ("ns.app.a", "ns.leaf.t"),
-        ("ns.leaf", "ns.leaf.t"),
-        ("ns.leaf.b", "ns.leaf.t"),
-        ("ns.mid", "ns.leaf.t"),
-    ];
-    let all: Vec<(String, String)> = (all.iter())
-        .map(|(from, to)| ((*from).to_owned(), (*to).to_owned()))
-        .collect();
+fn a_trait_impl_does_not_add_holder_reach_pairs() {
     let impl_trait = orphans(
         "pub fn get() -> impl leaf::Tr {\n    leaf::S\n}\n",
         "pub fn f() -> u8 {\n    mid::get().t()\n}\n",
     );
-    assert_eq!(impl_trait, all);
+    assert!(impl_trait.is_empty());
     let boxed = orphans(
         "pub fn get() -> Box<dyn leaf::Tr> {\n    Box::new(leaf::S)\n}\n",
         "pub fn f() -> u8 {\n    mid::get().t()\n}\n",
     );
-    assert_eq!(boxed, all);
+    assert!(boxed.is_empty());
     assert_eq!(pairs("", "pub fn f() {}\n"), vec![]);
+}
+
+#[test]
+fn deriving_and_dropping_a_type_adds_no_holder_pair() {
+    let files = [
+        ("crates/Cargo.toml", "[workspace]\nmembers = [\"app\"]\n"),
+        ("crates/app/Cargo.toml", "[package]\nname = \"app\"\n"),
+        ("crates/app/src/lib.rs", "mod a;\nmod b;\n"),
+        ("crates/app/src/a.rs", "fn f(_: crate::b::Thing) {}\n"),
+        (
+            "crates/app/src/b.rs",
+            "#[derive(Debug)]\npub struct Thing;\nimpl Drop for Thing { fn drop(&mut self) {} }\n",
+        ),
+    ];
+    let facts = run(&files, false);
+    assert!(!facts.gaps.iter().any(|gap| {
+        let data = gap.data.data();
+        data.source_module.as_ref().map(|name| name.as_str()) == Some("ns.app.a")
+            && data.module.as_ref().map(|name| name.as_str()) == Some("ns.app.b")
+    }));
 }
 
 /// A member of a block in the file of its type is a candidate too (#1571): a value that `mid`

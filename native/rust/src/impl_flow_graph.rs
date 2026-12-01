@@ -7,8 +7,6 @@
 use std::collections::{HashSet, VecDeque};
 
 use crate::builder::Builder;
-use crate::modules::Index;
-use crate::tree::Module;
 
 /// Dot-prefix module ancestors indexed by `Builder` interned id (#1942).
 pub(super) fn build_ancestors(builder: &Builder) -> Vec<Vec<u32>> {
@@ -58,33 +56,6 @@ impl BitSet {
             .get(index / 64)
             .is_some_and(|word| (*word & (1u64 << (index % 64))) != 0)
     }
-
-    pub(super) fn has_bits(&self) -> bool {
-        self.words.iter().any(|&word| word != 0)
-    }
-}
-
-pub(super) fn build_ingress(builder: &Builder, index: &Index<'_>, modules: &[Module]) -> BitSet {
-    let mut names = builder.opaque_values.clone();
-    names.extend(
-        modules
-            .iter()
-            .filter(|module| module.scan.has_static)
-            .map(|module| module.module.clone()),
-    );
-    let count = builder.interned_count();
-    let mut bits = BitSet::new(count);
-    if names.is_empty() {
-        return bits;
-    }
-    for raw in 0..count {
-        let id = u32::try_from(raw).unwrap_or(u32::MAX);
-        let module = builder.interned_text(id);
-        if names.contains(index.file_of(module).unwrap_or(module)) {
-            bits.set(id);
-        }
-    }
-    bits
 }
 
 pub(super) static EMPTY_REACH: Reach = Reach {

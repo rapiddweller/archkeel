@@ -88,39 +88,17 @@ pub(crate) struct ImplBlock {
     pub exact: bool,
 }
 
-/// An `impl Trait for T` block at any depth (AD-516): the path of the outermost nominal type of
-/// its self type after `&` (`None` for any other self type, a type parameter or a qualified
-/// path), the path of its trait, the inline modules and the blocks (their ends) that enclose
-/// it, and its place.
+/// The nominal self type and trait of an `impl Trait for T` block.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct TraitImpl {
     pub self_path: Option<Vec<String>>,
     pub trait_path: Option<Vec<String>>,
-    pub scope: Vec<String>,
-    pub blocks: Vec<(i64, i64)>,
-    pub site: Site,
-    /// The block holds an item other than an associated type (a `fn`, a `const`, a macro call):
-    /// a caller that runs the impl runs code of its module (AD-806).
-    pub runs: bool,
-    /// An impl whose members do not rule out a destructor.
-    pub may_drop: bool,
 }
 
-/// An item that a block declares, with the end of the block: a struct, enum or union (`nominal`),
-/// any other item, or a `use` (`name` is `None`: it can bind any name).
-#[derive(Clone, Debug, PartialEq)]
-pub(crate) struct BlockItem {
-    pub name: Option<String>,
-    pub end: (i64, i64),
-    pub nominal: bool,
-}
-
-/// What the scan keeps for the pair gaps of trait impls in a third module (AD-516): the trait
-/// impls, and the items of each block.
+/// The trait implementations used to identify dereference types.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct OrphanFacts {
     impls: Vec<TraitImpl>,
-    block_items: Vec<BlockItem>,
 }
 
 impl OrphanFacts {
@@ -128,39 +106,9 @@ impl OrphanFacts {
         self.impls.push(found);
     }
 
-    pub(crate) fn add_block_item(&mut self, item: BlockItem) {
-        self.block_items.push(item);
-    }
-
     /// The trait implementations recorded in the file.
     pub(crate) fn trait_impls(&self) -> impl Iterator<Item = &TraitImpl> {
         self.impls.iter()
-    }
-
-    /// Whether a block around the impl decides the path's first name.
-    pub(crate) fn in_blocks(&self, found: &TraitImpl, path: &[String]) -> Option<bool> {
-        if found.blocks.is_empty() {
-            return None;
-        }
-        if !found.scope.is_empty() {
-            return Some(false);
-        }
-        let around: Vec<_> = self
-            .block_items
-            .iter()
-            .filter(|item| found.blocks.contains(&item.end))
-            .collect();
-        if around.iter().any(|item| item.name.is_none()) {
-            return Some(false);
-        }
-        let mut named = around
-            .iter()
-            .filter(|item| item.name.as_ref() == path.first());
-        match (named.next(), named.next(), path.len()) {
-            (None, _, _) => None,
-            (Some(item), None, 1) => Some(item.nominal),
-            _ => Some(false),
-        }
     }
 }
 

@@ -124,7 +124,6 @@ pub(crate) struct Builder {
     /// The modules where a macro call may write an impl that is not anchored there, with the file
     /// and the site of the first such call: each module that may reach one gets a pair gap
     /// (#1371, AD-516).
-    pub(crate) macro_impl_homes: BTreeMap<String, (String, crate::site::Site)>,
     /// The pairs that have a pair gap: one gap is enough for each pair.
     pub(crate) gapped: HashMap<(u32, u32), u32>,
     /// The outcomes that the edges ended, for the invariant of the extraction
@@ -136,7 +135,6 @@ pub(crate) struct Builder {
     /// The names that each crate root publishes, for the route of a member (AD-608).
     pub(crate) publications: crate::routes::Publications,
     /// Modules with a path to code whose value transfers the scan does not read.
-    pub(crate) opaque_values: BTreeSet<String>,
     /// The compiler type-reach facts of each configuration, or none (AD-1047).
     pub(crate) type_reach: Vec<crate::type_reach_facts::Facts>,
     /// The filter used the facts: they name a module of the scan (AD-1116).

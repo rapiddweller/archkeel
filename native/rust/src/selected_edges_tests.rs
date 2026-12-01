@@ -111,7 +111,7 @@ fn gap_from_a_to_b(found: &Collected) -> bool {
 }
 
 #[test]
-fn a_selected_eq_gives_an_edge_that_cites_the_call_and_keeps_the_pair_gap() {
+fn a_selected_eq_gives_an_edge_that_cites_the_call() {
     let found = collect(announced(false, &[IMPL, SITE]));
     let edges = selected(&found);
     assert_eq!(edges.len(), 1, "one selected_impl edge");
@@ -146,15 +146,14 @@ fn a_selected_eq_gives_an_edge_that_cites_the_call_and_keeps_the_pair_gap() {
         .iter()
         .find(|t| t.import_id().as_str() == edge.id.as_str());
     assert!(matches!(target, Some(Target::Local { module, .. }) if module.as_str() == "ns.app.b"));
-    // The compiler resolved one site. Another site of the pair (a drop, a format) stays open.
-    assert!(gap_from_a_to_b(&found), "the pair gap a -> b stays");
+    assert!(!gap_from_a_to_b(&found), "holding a type is not a window");
 }
 
 #[test]
 fn facts_without_the_site_give_no_edge() {
     let found = collect(announced(false, &[IMPL]));
     assert!(selected(&found).is_empty());
-    assert!(gap_from_a_to_b(&found));
+    assert!(!gap_from_a_to_b(&found));
 }
 
 #[test]
@@ -227,7 +226,7 @@ fn a_site_that_one_configuration_lacks_gives_no_edge() {
         selected(&found).is_empty(),
         "a feature alone cannot make an edge"
     );
-    assert!(gap_from_a_to_b(&found), "the pair stays open");
+    assert!(!gap_from_a_to_b(&found), "holding a type is not a window");
 }
 
 #[test]

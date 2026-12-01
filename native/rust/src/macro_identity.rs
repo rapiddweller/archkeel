@@ -44,8 +44,7 @@ pub(crate) fn inner(call: &MacroCall, name: &str) -> MacroCall {
 }
 
 impl Builder {
-    /// A call whose expansion the scan does not read: a gap of its module, and the module may
-    /// hold an impl that the scan does not see. A proved call is read through its tokens.
+    /// A call whose expansion the scan does not read gives a gap in its module.
     pub(crate) fn unread_call(
         &mut self,
         (workspace, index, modules): (&Workspace, &Index<'_>, &[Module]),
@@ -67,15 +66,6 @@ impl Builder {
             .collect::<Vec<_>>()
             .join(".");
         self.pair_gap(&reason, &evidence, (&source, ""), None, false);
-        self.impl_home(module, call);
-    }
-
-    /// The module of the call may hold an impl that is not anchored there (AD-516).
-    pub(crate) fn impl_home(&mut self, module: &Module, call: &MacroCall) {
-        let home = (module.rel.clone(), call.site.clone());
-        self.macro_impl_homes
-            .entry(module.module.clone())
-            .or_insert(home);
     }
 }
 

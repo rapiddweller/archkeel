@@ -23,11 +23,9 @@ use crate::site::Site;
 use crate::tree::Module;
 use crate::type_reach_filter::Filter;
 
-pub(super) use super::orphans::{Anchors, LazyHome, LazyHomes};
-
 #[path = "impl_flow_graph.rs"]
 mod graph;
-use graph::{build_ancestors, build_ingress, import_edges, BitSet, Graph, Reach, EMPTY_REACH};
+use graph::{build_ancestors, import_edges, BitSet, Graph, Reach, EMPTY_REACH};
 
 /// Compact pending candidate waiting for value-flow settlement (#1942).
 pub(super) struct Pending {
@@ -126,17 +124,10 @@ impl PendingPool {
     }
 }
 
-struct CallerEntry {
-    id: u32,
-    crate_index: usize,
-}
-
 struct FlowContext<'a> {
     index: &'a Index<'a>,
     edges: HashSet<(u32, u32)>,
     ancestors: Vec<Vec<u32>>,
-    callers: Vec<CallerEntry>,
-    crate_deps: &'a [Vec<bool>],
     named: HashSet<(u32, u32)>,
     ingress: BitSet,
     pool: &'a PendingPool,
@@ -149,15 +140,7 @@ pub(super) fn settle(
     builder: &mut Builder,
     mut pool: PendingPool,
     (index, modules): (&Index<'_>, &[Module]),
-    homes: &LazyHomes,
 ) {
-    let callers: Vec<CallerEntry> = modules
-        .iter()
-        .map(|module| CallerEntry {
-            id: builder.intern_text(&module.module),
-            crate_index: module.crate_index,
-        })
-        .collect();
     let facts = std::mem::take(&mut builder.type_reach);
     let ordinary = index.ordinary_modules(modules);
     let binary_owner =
@@ -192,30 +175,16 @@ pub(super) fn settle(
             }
         }
     });
-    let mut ctx = FlowContext {
+    let ctx = FlowContext {
         index,
         edges,
         ancestors: build_ancestors(builder),
-        callers,
-        crate_deps: &homes.crate_deps,
         named: named_pairs(&open),
         ingress: BitSet::new(builder.interned_count()),
         pool: &pool,
         reach: filter.as_ref(),
     };
-    seed_impls(builder, &ctx, &homes.trait_homes);
-    open = settle_pending(builder, open, &ctx, &homes.trait_homes, false);
-    if homes.drop_homes.is_empty() {
-        return;
-    }
-    let ingress = build_ingress(builder, index, modules);
-    if !ingress.has_bits() {
-        return;
-    }
-    ctx.ancestors = build_ancestors(builder);
-    ctx.named = named_pairs(&open);
-    ctx.ingress = ingress;
-    drop(settle_pending(builder, open, &ctx, &homes.drop_homes, true));
+    settle_pending(builder, open, &ctx);
 }
 
 fn named_pairs(open: &[Pending]) -> HashSet<(u32, u32)> {
@@ -225,38 +194,7 @@ fn named_pairs(open: &[Pending]) -> HashSet<(u32, u32)> {
         .collect()
 }
 
-fn seed_impls(builder: &mut Builder, ctx: &FlowContext<'_>, homes: &[LazyHome]) {
-    let has_facts = builder.reach_used;
-    for home in homes
-        .iter()
-        .filter(|home| home.anchors.needs_seed(has_facts))
-    {
-        for caller in &ctx.callers {
-            if !crate_reaches(ctx.crate_deps, caller.crate_index, home.crate_index) {
-                continue;
-            }
-            let source = builder.interned_text(caller.id).to_owned();
-            let target = builder.interned_text(home.target).to_owned();
-            dispatch_gap(
-                builder,
-                &ctx.edges,
-                (&source, &target),
-                ((&home.rel, &home.site), None),
-                &home.reason,
-                (ctx.reach.map(|_| ResolutionDimension::Imports), false, true),
-                (ctx.index, ctx.reach),
-            );
-        }
-    }
-}
-
-fn settle_pending(
-    builder: &mut Builder,
-    mut open: Vec<Pending>,
-    ctx: &FlowContext<'_>,
-    homes: &[LazyHome],
-    erased_homes: bool,
-) -> Vec<Pending> {
+fn settle_pending(builder: &mut Builder, mut open: Vec<Pending>, ctx: &FlowContext<'_>) {
     let size = builder.interned_count();
     loop {
         let graph = Graph::of(builder, &ctx.edges, size);
@@ -272,20 +210,8 @@ fn settle_pending(
         for pending in &ready {
             emit_pending(builder, pending, ctx);
         }
-        let added = !homes.is_empty()
-            && ctx.callers.iter().fold(false, |any, caller| {
-                any | settle_caller_homes(
-                    builder,
-                    &mut reach,
-                    &graph,
-                    ctx,
-                    caller,
-                    homes,
-                    erased_homes,
-                )
-            });
-        if ready.is_empty() && !added {
-            return waiting;
+        if ready.is_empty() {
+            return;
         }
         open = waiting;
     }
@@ -343,68 +269,6 @@ fn emit_pending(builder: &mut Builder, pending: &Pending, ctx: &FlowContext<'_>)
     );
 }
 
-fn settle_caller_homes(
-    builder: &mut Builder,
-    reach: &mut [Option<Reach>],
-    graph: &Graph,
-    ctx: &FlowContext<'_>,
-    caller: &CallerEntry,
-    homes: &[LazyHome],
-    erased: bool,
-) -> bool {
-    let mut added = false;
-    for home in homes {
-        let pair = (caller.id, home.target);
-        if caller.id == home.target
-            || ctx.edges.contains(&pair)
-            || builder.gapped.contains_key(&pair)
-            || home.anchors.needs_seed(builder.reach_used)
-        {
-            continue;
-        }
-        if !erased && !crate_reaches(ctx.crate_deps, caller.crate_index, home.crate_index) {
-            continue;
-        }
-        let found = reach_of(reach, caller.id, graph, ctx);
-        let ready = if erased {
-            found.any || found.ingress
-        } else {
-            found.any
-                || match &home.anchors {
-                    Anchors::Here => found.targets.has_bit(home.target),
-                    Anchors::Elsewhere(origins) => origins
-                        .iter()
-                        .flatten()
-                        .any(|&anchor| anchor == caller.id || found.targets.has_bit(anchor)),
-                    Anchors::Unresolved => false,
-                }
-        };
-        let (source, target) = (
-            builder.interned_text(caller.id),
-            builder.interned_text(home.target),
-        );
-        if !ready {
-            continue;
-        }
-        let (source, target) = (source.to_owned(), target.to_owned());
-        let dimension = if ctx.named.contains(&pair) {
-            ResolutionDimension::Imports
-        } else {
-            ResolutionDimension::RuntimeEffects
-        };
-        added |= dispatch_gap(
-            builder,
-            &ctx.edges,
-            (&source, &target),
-            ((&home.rel, &home.site), None),
-            &home.reason,
-            (Some(dimension), true, true),
-            (ctx.index, ctx.reach),
-        );
-    }
-    added
-}
-
 /// Record pending gaps of an unresolved call directly into the compact candidate pool (#1942).
 pub(super) fn push_own_candidates(
     builder: &mut Builder,
@@ -439,10 +303,6 @@ pub(super) fn push_own_candidates(
 
 /// Whether the type of a receiver lets a call reach the members of a block of this type (#1571).
 pub(super) type Keep<'k> = &'k dyn Fn(&Foreign<'_>) -> bool;
-
-fn crate_reaches(deps: &[Vec<bool>], from: usize, to: usize) -> bool {
-    from == to || deps.get(from).and_then(|row| row.get(to)).copied() == Some(true)
-}
 
 #[cfg(test)]
 #[path = "impl_flow_tests.rs"]
