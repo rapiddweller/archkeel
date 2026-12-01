@@ -17,6 +17,23 @@ def _project(root: Path, source: str) -> Path:
     return amend(root, lambda contract: contract.update(components=[component("app", ["app"])]))
 
 
+def test_table_driven_import_is_a_window_at_the_call(release_core: Path, tmp_path: Path):
+    source = (
+        "from importlib import import_module\n"
+        "T = {'service': 'app.service'}\n"
+        "def __getattr__(name):\n"
+        "    return import_module(T[name])\n"
+    )
+    root = _project(tmp_path, source)
+    frame = verdict(release_core, root)["frame"]
+    assert frame["rules"][WINDOWS][1] == "FAIL"
+    assert any(
+        "dynamic_import" in window["cause"]
+        and any(frame["locations"][site]["line"] == 4 for site in window["evidence"])
+        for window in frame["windows"][WINDOWS]
+    )
+
+
 @pytest.mark.parametrize("violation", [False, True])
 def test_open_loader_and_written_import(release_core: Path, tmp_path: Path, violation: bool):
     written = "import app.service\n" if violation else "import os\n"

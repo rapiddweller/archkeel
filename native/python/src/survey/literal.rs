@@ -181,17 +181,9 @@ fn plain_alias(alias: &ruff_python_ast::Alias) -> bool {
     alias.asname.is_none() && alias.name.as_str() == "importlib"
 }
 
-/// The number of plain `import importlib` statements of a module.
-pub(super) fn plain_importlib(tree: &ModModule) -> usize {
-    let mut walk = Walk::default();
-    walk.visit_body(&tree.body);
-    walk.plain
-}
-
 /// The plain `import importlib` statements and the calls that read or write a namespace.
 #[derive(Default)]
 struct Walk {
-    plain: usize,
     namespace: bool,
     bindings: HashMap<(String, Binding), usize>,
 }
@@ -218,8 +210,6 @@ impl<'a> Visitor<'a> for Walk {
                     .bindings
                     .entry((local.to_owned(), binding))
                     .or_default() += 1;
-                self.plain +=
-                    usize::from(matches!(binding, Binding::Module(_)) && plain_alias(alias));
             }
         }
         visitor::walk_stmt(self, stmt);
