@@ -39,11 +39,12 @@ Guidance for coding agents that change Archkeel. People and agents follow the sa
   (`tools/file_size.py`); explicit interfaces and typed data. `Any`, `object` as a data type, `cast`,
   `type: ignore`, `getattr`/`setattr`/`hasattr` with a computed name, string-shaped types and string-driven
   control flow are windows: make them visible, then make them doors or put them under an approved contract.
-- Interfaces and ports. Each component publishes a small public interface; other components use only that
-  interface, never its internals. Keep `requires … through` ports narrow: name the API modules or symbols,
-  never a whole component. A shared kernel (a component that every caller may use in full, such as FACTS,
-  [AD-1840](docs/architecture/decisions/ad-1840-facts-is-the-native-shared-kernel.md)) needs an explicit
-  architect decision. Every new permission is a visible contract decision with `decided_by`.
+- Interfaces and ports. Each component publishes a small public interface. Its `public` list is the narrow door
+  and the one source of truth ([AD-2220](docs/architecture/decisions/ad-2220-put-the-narrow-door-at-the-provider.md)).
+  Other components use only that interface, never its internals. A `requires A -> B` entry grants A the public
+  interface of B, not its internals. A per-caller `through` list narrows a grant only as a deliberate, visible
+  exception with its reason. A shared kernel (FACTS, [AD-1840](docs/architecture/decisions/ad-1840-facts-is-the-native-shared-kernel.md))
+  needs an explicit architect decision. Every new permission is a visible contract decision with `decided_by`.
 - Why ArchKeel exists: agents write much of the code now, so the beauty and quality of the architecture and the
   implementation matter more. A person and agents use ArchKeel to build beautiful systems of high quality together.
 - When in doubt, decide for a clean object-oriented architecture in the spirit of Java Enterprise
