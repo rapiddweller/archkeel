@@ -323,7 +323,6 @@ impl Rows {
             ]));
         }
         self.explained.insert(id.to_owned(), why);
-        self.explain.unknown(id, reason);
         self.unknown_kinds
             .insert(id.to_owned(), WhyUnknown::of(reason));
         self.causes.insert(id.to_owned(), reason.clone());
@@ -378,7 +377,6 @@ impl Rows {
             }
             UmlOutcome::Unknown(gap) => {
                 let reason = Reason::Uml(gap);
-                self.explain.unknown(&id, &reason);
                 self.explained.insert(id.clone(), reason.to_string());
                 self.unknown_kinds
                     .insert(id.clone(), WhyUnknown::of(&reason));
