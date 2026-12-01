@@ -4,9 +4,8 @@
 
 // Consumer: the repository guard of AD-788 and a generated copy of a scanned source (#1735
 // follow-up). `src/a.ts` calls `window.open()`. `dist/a.runtime.js`, outside the scan roots,
-// writes `window.open` and states that it is generated from `src/a.ts`. The statement holds only
-// when the digest is the digest of the source and the generator and the check are files; then the
-// copy is the code of its source and the premise says so. Otherwise the copy is read.
+// writes `window.open` and states that it is generated from `src/a.ts`. The footer can match
+// the source and tools without establishing the bytes of the shipped script.
 
 use archkeel_facts::identity::sha256_hex;
 use archkeel_snapshot::test_tree::Tree;
@@ -40,10 +39,10 @@ fn holds(runtime: &str) -> bool {
 }
 
 #[test]
-fn a_stated_generated_copy_is_the_code_of_its_source() {
+fn a_matching_footer_does_not_hide_the_shipped_write() {
     let digest = sha256_hex(A.as_bytes());
     assert!(
-        !holds(&copy("../src/a.ts", &digest, "tools/check.py")),
+        holds(&copy("../src/a.ts", &digest, "tools/check.py")),
         "a stated copy"
     );
 }

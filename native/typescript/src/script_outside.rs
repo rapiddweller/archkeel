@@ -45,8 +45,6 @@ pub(crate) struct Outside {
     /// The member patches of each global (#1674): the written path (see `Found::patch`) and the
     /// write.
     pub patches: BTreeMap<String, Vec<(Vec<String>, Site)>>,
-    /// The stated generated copies of scanned sources that the guard does not read.
-    pub generated: Vec<String>,
     /// The first code address of a data file below a scan root (#1662, AD-810).
     pub address: Option<Site>,
 }
@@ -118,11 +116,6 @@ pub(crate) fn read(
             found.incomplete.get_or_insert_with(|| unread(&rel, count));
             continue;
         };
-        // A stated generated copy of scanned sources is the code of its sources (AD-788).
-        if crate::script_outside_generated::stated_copy(snapshot, &rel, &data, roots) {
-            Vec::push(&mut found.generated, rel);
-            continue;
-        }
         let page = classify_file(&rel).is_none();
         let preload = preloads.contains(&rel);
         for (typescript, module, program) in programs(&rel, &data) {
@@ -307,6 +300,10 @@ fn programs(rel: &str, data: &[u8]) -> Vec<(bool, bool, Vec<u8>)> {
 #[cfg(test)]
 #[path = "script_outside_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "script_outside_generated_tests.rs"]
+mod generated_tests;
 
 #[cfg(test)]
 #[path = "script_member_patch_tests.rs"]
