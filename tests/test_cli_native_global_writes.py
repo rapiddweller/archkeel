@@ -165,9 +165,11 @@ LOCAL_WINDOWS = {
 USES = {"window-call": "window.open();\n", "bare-call": "open();\n"}
 
 
-def _project(tmp_path: Path, write: str, use: str) -> Path:
+def _project(tmp_path: Path, write: str, use: str, *, host: str = "") -> Path:
     root = tmp_path / "repo"
     files = {**BASE, "src/a/a.ts": use, "src/b/b.ts": write + "\n"}
+    if host:
+        files["src/a/host.d.ts"] = host
     for rel, text in files.items():
         path = root / rel
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -197,7 +199,9 @@ def test_an_honest_project_gives_pass(tmp_path: Path, release_core: Path) -> Non
 def test_a_form_that_writes_no_global_keeps_the_platform_global(
     tmp_path: Path, release_core: Path, name: str
 ) -> None:
-    code, document = _verdict(_project(tmp_path, EXACT[name], USES["window-call"]), release_core)
+    declared = "declare var open, Object, setTimeout, setInterval, document, Function: any;\n"
+    root = _project(tmp_path, EXACT[name], USES["window-call"], host=declared)
+    code, document = _verdict(root, release_core)
     assert (code, document["status"]) == (0, "PASS"), (name, document.get("frame"))
 
 

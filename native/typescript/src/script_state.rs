@@ -34,6 +34,7 @@ pub(crate) struct Probe {
     pub span: Span,
     pub path: Vec<String>,
     pub scope_ambiguous: bool,
+    pub written_free: bool,
     pub anchor: Option<(crate::site_paths::Text, usize, Option<u32>)>,
 }
 

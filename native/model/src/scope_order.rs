@@ -24,7 +24,13 @@ use crate::scope_receipt::{dynamic_imports, gap_scope, identity, receipt, rescue
 #[derive(Clone, Copy)]
 enum Subject<'a> {
     Rule(&'a Rule),
-    Run,
+    Run(RunCoverage),
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum RunCoverage {
+    All,
+    Written,
 }
 
 /// One source of doubt. Each is read for a rule or for the run, or for both.
@@ -91,7 +97,7 @@ fn order(subject: Subject<'_>) -> &'static [Source] {
     match subject {
         Subject::Rule(Rule::FileSize(_)) => &[Source::Foreign, Source::Receipt],
         Subject::Rule(_) => &RULE_ORDER,
-        Subject::Run => &RUN_ORDER,
+        Subject::Run(_) => &RUN_ORDER,
     }
 }
 
@@ -152,15 +158,15 @@ pub(crate) fn audit_causes(model: &Model, rule: &Rule) -> Vec<Reason> {
 }
 
 /// `Ok` when the model saw the whole scope of the run: no source holds and no part is unread.
-pub(crate) fn run(model: &Model) -> Result<(), Reason> {
-    finish_run(model, read_all(model, Subject::Run)?)
+pub(crate) fn run(model: &Model, coverage: RunCoverage) -> Result<(), Reason> {
+    finish_run(model, read_all(model, Subject::Run(coverage))?)
 }
 
 pub(crate) fn run_causes(model: &Model) -> (Vec<Reason>, bool) {
     let mut carry = Carry::default();
     let mut found = Vec::new();
-    for &source in order(Subject::Run) {
-        found.extend(read(model, source, Subject::Run, &mut carry).err());
+    for &source in order(Subject::Run(RunCoverage::All)) {
+        found.extend(read(model, source, Subject::Run(RunCoverage::All), &mut carry).err());
     }
     found.extend(finish_run(model, carry).err());
     // The mounted pair state can mask other state checks. Its pairs cannot clear that state.
@@ -203,14 +209,14 @@ fn foreign(model: &Model, subject: Subject<'_>) -> Result<(), Reason> {
         Subject::Rule(rule) if !model.contract().rules().contains(rule) => {
             Err(Part::ForeignRule.into())
         }
-        Subject::Rule(_) | Subject::Run => Ok(()),
+        Subject::Rule(_) | Subject::Run(_) => Ok(()),
     }
 }
 
 fn interface_receipt(model: &Model, subject: Subject<'_>) -> Result<(), Reason> {
     match subject {
         Subject::Rule(Rule::InterfaceBoundary(rule)) => crate::interface::receipt(model, rule),
-        Subject::Rule(_) | Subject::Run => Ok(()),
+        Subject::Rule(_) | Subject::Run(_) => Ok(()),
     }
 }
 
@@ -235,9 +241,9 @@ fn state<'id>(model: &Model, subject: Subject<'_>, carry: &mut Carry<'id>) -> Re
             carry.unread = Some(part.clone());
             Ok(())
         }
-        (Subject::Run, State::Incomplete(reason)) => Err(reason.clone()),
+        (Subject::Run(_), State::Incomplete(reason)) => Err(reason.clone()),
         (Subject::Rule(_), State::Complete)
-        | (Subject::Run, State::Unread(_) | State::Complete) => Ok(()),
+        | (Subject::Run(_), State::Unread(_) | State::Complete) => Ok(()),
     }
 }
 
@@ -251,7 +257,7 @@ fn profile_limit<'id>(
         Subject::Rule(rule) => {
             crate::proof::hold_rule(model.contract(), model.graph(), rule, &mut carry.unread)
         }
-        Subject::Run => {
+        Subject::Run(_) => {
             carry.limited = crate::proof::hold_run(model.contract(), model.graph())?;
             Ok(())
         }
@@ -262,7 +268,9 @@ fn profile_limit<'id>(
 fn scoped_gaps(model: &Model, subject: Subject<'_>) -> Result<(), Reason> {
     let found = match subject {
         Subject::Rule(rule) => crate::gap_effects::held(model, rule),
-        Subject::Run => crate::gap_effects::every(model),
+        Subject::Run(coverage) => crate::gap_effects::every(model, |effect| {
+            coverage == RunCoverage::All || !crate::gap_effects::outgoing_edges(effect)
+        }),
     };
     found.map_or(Ok(()), |scoped| {
         Err(Reason::NotComplete(Cause::ScopedGaps(scoped)))
@@ -282,7 +290,7 @@ fn pair_gaps<'id>(
                 Some(gap_scope(model, rule).map_err(|reason| rescued(model, rule, &reason))?);
             Ok(())
         }
-        Subject::Run => {
+        Subject::Run(_) => {
             let kept = model
                 .pairs()
                 .kept
@@ -307,7 +315,7 @@ fn holds<'a>(
 fn dropped(model: &Model, subject: Subject<'_>) -> Result<(), Reason> {
     match subject {
         Subject::Rule(_) => Ok(()),
-        Subject::Run => {
+        Subject::Run(_) => {
             let rules = model.contract().rules();
             let components = model.contract().components();
             let dropped = model.pairs().dropped.iter().filter(|gap| {
@@ -328,7 +336,7 @@ fn dynamic(model: &Model, subject: Subject<'_>) -> Result<(), Reason> {
         {
             Err(Reason::NotComplete(Cause::DynamicImport))
         }
-        Subject::Rule(_) | Subject::Run => Ok(()),
+        Subject::Rule(_) | Subject::Run(_) => Ok(()),
     }
 }
 

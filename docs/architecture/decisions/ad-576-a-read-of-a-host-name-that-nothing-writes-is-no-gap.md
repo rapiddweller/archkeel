@@ -1,6 +1,6 @@
 # AD-576: A read of a host name that nothing writes is no gap
 
-Status: accepted. Part of #880. It amends AD-460 and AD-540.
+Status: superseded by AD-2160 for runtime binding. The read shape still helps name the cause.
 
 ## Context
 graphql-js has 6 gaps on main. Four are `process` in `jsutils/instanceOf.ts:5,7`:

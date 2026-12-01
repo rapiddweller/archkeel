@@ -400,6 +400,7 @@ impl Rows {
         };
         self.rules
             .insert(id.clone(), ("uml_target".to_owned(), verdict));
+        self.link_windows(&id, tree.root(), tree.root().uml_edge_windows());
         self.approved_inventory(&id, tree.root());
         Ok(true)
     }

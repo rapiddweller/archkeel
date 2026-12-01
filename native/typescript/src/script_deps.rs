@@ -5,9 +5,8 @@
 //! The dependencies of the global scripts of a project on one another, on the platform and on
 //! vendored libraries (`collect._script_dependencies` and the helpers that it calls).
 //!
-//! A script that uses `Lib.run()` depends on whatever publishes `Lib`: another script of the
-//! project, a standard `lib` file, a `declare` or a vendored library. The result is one import
-//! record for each use, with a target, or an UNKNOWN gap where nothing proves the publisher.
+//! A use can name a global slot and a separate written publication. Keep the written dependency
+//! and report a gap for the value when the scan cannot bound it.
 
 use std::collections::{HashMap, HashSet};
 
@@ -92,6 +91,7 @@ impl<'a, 'p> Run<'a, 'p> {
             span: site.span.clone(),
             path: file.sites.path_names(site, &file.text),
             scope_ambiguous: site.scope_ambiguous,
+            written_free: site.written_free,
             anchor: site.anchor.map(|(text, offset)| (text, offset, site.scope)),
         }
     }
@@ -239,6 +239,7 @@ impl<'a, 'p> Run<'a, 'p> {
                 span: span.clone(),
                 path: path.clone(),
                 scope_ambiguous: probe.scope_ambiguous,
+                written_free: false,
                 anchor: None,
             };
             let publishers = self.publishers(path.first());

@@ -40,6 +40,8 @@ pub(crate) struct Outside {
     pub any: Option<Site>,
     /// Every observed writer file, including writes with no known name.
     pub writers: BTreeMap<Option<String>, BTreeSet<String>>,
+    /// Top-level bindings of classic scripts whose order the scan does not know.
+    pub bindings: BTreeSet<String>,
     /// Why the guard did not read every candidate file: then no global has a native proof.
     pub incomplete: Option<String>,
     /// The member patches of each global (#1674): the written path (see `Found::patch`) and the
@@ -128,7 +130,13 @@ pub(crate) fn read(
             } else {
                 rel.clone()
             };
-            for write in crate::script_outside_detector::detected(parsers, &named, &program) {
+            for write in crate::script_outside_detector::detected(
+                parsers,
+                &named,
+                &program,
+                module,
+                &mut found.bindings,
+            ) {
                 found.add(&rel, write);
             }
             let Some((tree, _)) = parsers

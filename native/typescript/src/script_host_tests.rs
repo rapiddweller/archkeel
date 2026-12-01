@@ -4,9 +4,7 @@
 
 // Consumer: the script globals of a project (AD-540). File A reads `Math.min`. File B is the
 // plant. `reads_math` states what TypeScript and the host do: whether the read of `Math` in A can
-// be changed by B. The expected answer of the collector is `gap` when that is possible or when the
-// form is not proven away; `complete` only for a form that cannot write a global without a host
-// entry. Each plant says which one it is.
+// be changed by B. The tests distinguish a write from the open binding of an implicit name.
 
 use archkeel_snapshot::test_tree::Tree;
 
@@ -15,7 +13,7 @@ use crate::collect::tests::{provenance, request};
 
 const A: &str = "export const least = Math.min(1, 2);\n";
 
-/// Whether the project has a gap for the global `Math`.
+/// Whether the project reports a form that can change `Math`.
 fn gap(files: &[(&str, &str)]) -> bool {
     let mut all = vec![("tsconfig.json", "{}"), ("src/a.ts", A)];
     all.extend_from_slice(files);
@@ -39,7 +37,7 @@ fn module(body: &str) -> String {
 }
 
 #[test]
-fn a_project_of_inert_names_has_no_gap() {
+fn inert_names_do_not_report_a_global_write() {
     assert!(!with_b("export const x = Object.keys({});"));
     assert!(!gap(&[]));
 }
@@ -292,7 +290,7 @@ fn process_gap(files: &[(&str, &str)]) -> bool {
 }
 
 #[test]
-fn a_contained_read_of_a_host_name_that_nothing_writes_is_no_gap() {
+fn a_contained_read_without_a_writer_has_no_window() {
     let reads = [
         "export const p = globalThis.process && process.env.NODE_ENV === 'production';",
         "export const t = typeof process !== 'undefined';",
@@ -301,7 +299,8 @@ fn a_contained_read_of_a_host_name_that_nothing_writes_is_no_gap() {
         "export const q = process.env.A == 'x' ? 1 : 2;",
     ];
     for read in reads {
-        assert!(!process_gap(&[("src/b.ts", read)]), "a read: {read}");
+        let clean = titles_of(&[("src/b.ts", read)]);
+        assert!(clean.is_empty(), "{clean:?}");
         // A direct form of the project could write the name, so the read is stated under it.
         let with_form = [
             ("src/b.ts", read),
@@ -347,7 +346,7 @@ fn a_host_name_that_a_file_writes_keeps_its_gap_for_a_read() {
 }
 
 #[test]
-fn the_instance_of_shape_of_graphql_js_is_no_gap() {
+fn the_instance_of_shape_of_graphql_js_has_no_writer() {
     let source = "import { inspect } from './inspect';\n\
         const isProduction =\n  globalThis.process &&\n  // eslint-disable-next-line no-undef\n  process.env.NODE_ENV === 'production';\n\
         export const f = (v: unknown) => (isProduction ? inspect(v) : v);\n";
@@ -358,7 +357,8 @@ fn the_instance_of_shape_of_graphql_js_is_no_gap() {
             "export const inspect = (v: unknown) => String(v);",
         ),
     ];
-    assert!(!process_gap(&files), "{:?}", titles_of(&files));
+    let clean = titles_of(&files);
+    assert!(clean.is_empty(), "{clean:?}");
 }
 
 #[test]

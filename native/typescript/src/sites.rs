@@ -43,6 +43,9 @@ pub(crate) struct Sites {
     wrappers: HashSet<usize>,
 }
 
+// Runtime resolution keeps its guard even when the frame models the written binding.
+const NESTED_SYNTAX: u8 = 8;
+
 /// What the walk offers about the node that it enters.
 pub(crate) struct Visit<'a, 't> {
     pub node: Node<'t>,
@@ -202,15 +205,14 @@ impl Sites {
         }
         let mut shadow = near.0.map_or_else(Shadow::default, |parent| parent.shadow);
         match visit.kind {
-            K::InternalModule | K::ClassExpression | K::Object => {
-                shadow.ambiguous |= HARD_AMBIGUOUS
-            }
+            K::InternalModule | K::ClassExpression => shadow.ambiguous |= HARD_AMBIGUOUS,
+            K::Object => shadow.ambiguous |= NESTED_SYNTAX,
             K::StatementBlock => {
                 let modeled = near
                     .0
                     .is_some_and(|owner| cx.field(owner.node, F::Body) == Some(node));
                 if !modeled {
-                    shadow.ambiguous |= HARD_AMBIGUOUS;
+                    shadow.ambiguous |= NESTED_SYNTAX;
                 }
             }
             kind if is_function_scope(kind) => {
@@ -456,7 +458,9 @@ impl Sites {
             } else {
                 CROSSED_FUNCTION
             };
-            site.scope_ambiguous = bits & (HARD_AMBIGUOUS | plain) != 0;
+            let unmodeled = bits & (HARD_AMBIGUOUS | plain) != 0;
+            site.written_free = site.script_free && !unmodeled;
+            site.scope_ambiguous = unmodeled || bits & NESTED_SYNTAX != 0;
         }
         self.sites
             .sort_by_key(|site| (site.span.line, site.span.column, site.kind));

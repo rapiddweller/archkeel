@@ -587,12 +587,12 @@ concerns remain
 A JSDoc-import concern needs a JavaScript file and an `@import` tag or `import()` in the type
 of a tag: tsc 5.9.3 ignores JSDoc types in TypeScript files, and prose is no type (#744).
 See [adapter limits](architecture/typescript-foundation-proposal.md#evidence-and-limits).
-Standard globals follow the pinned TypeScript lib files
-([AD-261](architecture/decisions/ad-261-typescript-standard-globals-from-lib-files.md)):
-a `lib` value the pinned compiler does not name, `noLib` or `libReplacement` leaves them unproved.
+The pinned TypeScript lib files identify standard global names
+([AD-261](architecture/decisions/ad-261-typescript-standard-globals-from-lib-files.md)).
+A library name or a contained host read does not establish a runtime binding (AD-1780).
 `types` and `typeRoots` add names the catalog does not hold, so those names stay unproved
 ([AD-274](architecture/decisions/ad-274-types-add-and-project-declarations-publish.md)); a
-project `declare` of a name, in a global script or a `declare global` block, proves that name.
+project `declare` in a global script or a `declare global` block supplies written evidence.
 For Node, first check which declarations the project's locked compiler selects
 (`tsc --noEmit --listFiles`). For example, `@types/node` can declare `process` even with
 `lib: ["ES2022"]`. That is type evidence, not a runtime publisher.
