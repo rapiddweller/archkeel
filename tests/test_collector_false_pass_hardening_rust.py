@@ -68,6 +68,7 @@ def rust(
         components=parts or rust_parts(),
         rules=rules,
         drawn="    a --> b",
+        type_reach=True,
     )
     rust_check(root, tmp_path)
     result = validate(root)
