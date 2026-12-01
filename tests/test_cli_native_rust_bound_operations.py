@@ -18,6 +18,18 @@ from test_cli_native_rust_selected_eq_edge import pytestmark as pytestmark
         ("use crate::d::Run;\npub fn run() -> u32 { crate::b::opaque().run() }\n", "FAIL", 2),
         ("pub fn run<T: crate::d::Run>(x: &T) -> u32 {\n    x.run()\n}\n", "FAIL", 2),
         ("pub fn run<F: Fn() -> u32>(f: F) -> u32 { f() }\n", "PASS", None),
+        (
+            "pub fn run<T: crate::d::Run>(x: &T) -> u32 {\n    <T as crate::d::Run>::run(x)\n}\n",
+            "FAIL",
+            2,
+        ),
+        ("pub fn run(x: &dyn crate::d::Run) -> u32 {\n    x.run()\n}\n", "FAIL", 2),
+        (
+            "pub fn run<T: crate::d::Run>(x: Vec<T>) -> u32 {\n"
+            "    x.iter().map(|y| y.run()).sum()\n}\n",
+            "FAIL",
+            2,
+        ),
     ],
 )
 def test_bound_operation_names_the_authored_trait(
@@ -107,3 +119,37 @@ def test_opaque_operation_needs_the_trait_grant_and_no_hidden_impl_grant(
             )
             for row in frame["details"]["REQUIRES"]
         )
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "use crate::d::Run;\npub fn run<T: Run>(x: &T) -> u32 { x.run() }\n",
+        "use crate::d::Run;\npub fn run(x: &dyn Run) -> u32 { x.run() }\n",
+    ],
+)
+def test_a_granted_generic_or_dyn_call_passes_without_an_unresolved_site(
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch, source: str
+) -> None:
+    use_worker_facts_cache(tmp_path, monkeypatch)
+    parts = list(_facade_parts(("b", "d")))
+    parts[2]["requires"][0]["through"] = ["native.app.b:opaque"]
+    parts[2]["requires"][1]["through"] = ["native.app.d:Run"]
+    parts[3]["public"] = ["native.app.b:opaque"]
+    parts[4]["public"] = ["native.app.d:Run"]
+    root = repository(
+        tmp_path / "granted",
+        release_core,
+        {
+            "crates/app/src/lib.rs": "pub mod a;\npub mod b;\npub mod d;\n",
+            "crates/app/src/a.rs": source,
+            "crates/app/src/b.rs": "pub fn opaque() -> u32 { 1 }\n",
+            "crates/app/src/d.rs": "pub trait Run { fn run(&self) -> u32; }\n",
+        },
+        components=tuple(parts),
+        rules=(CRATE_RULES[1],),
+        type_reach=True,
+    )
+    frame = validate(root)["frame"]
+    assert frame["rules"]["REQUIRES"][1] == "PASS", frame["explained"]
+    assert "unresolved Rust written sites" not in frame["explained"].get("REQUIRES", "")

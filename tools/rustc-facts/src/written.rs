@@ -423,7 +423,7 @@ impl<'tcx> Visitor<'tcx> for Written<'_, 'tcx> {
                 if let Some(types) = self.typeck(at) {
                     match types.qpath_res(path, at) {
                         Res::Def(DefKind::AssocFn, def) => {
-                            self.instance(
+                            self.bound_operation(
                                 source,
                                 segment.ident.span,
                                 at,
