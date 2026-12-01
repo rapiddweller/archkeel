@@ -10,7 +10,7 @@ use rustc_hir::def_id::{DefId, CRATE_DEF_ID};
 use rustc_hir::intravisit::{self, Visitor};
 use rustc_hir::{AmbigArg, Expr, HirId, Item, ItemKind, Node, Path, QPath, TyKind, UseKind};
 use rustc_middle::hir::nested_filter::OnlyBodies;
-use rustc_middle::ty::{self, TyCtxt, TypeVisitableExt};
+use rustc_middle::ty::{self, TyCtxt};
 use rustc_span::{kw, FileName, Span, Symbol};
 use std::collections::{BTreeSet, HashMap};
 
@@ -283,58 +283,6 @@ impl<'tcx> Written<'_, 'tcx> {
             "[1,{module},{owner_file},{name},{owner_id},{callable_id},{external},{nominal},{facade},{implementation}]"
         ));
     }
-    fn instance(
-        &mut self,
-        source: DefId,
-        span: Span,
-        at: HirId,
-        def: DefId,
-        args: ty::GenericArgsRef<'tcx>,
-        nominal: bool,
-    ) {
-        let tcx = self.tcx;
-        let env = ty::TypingEnv::post_analysis(tcx, at.owner.def_id);
-        let Some((callee, implementation)) = ops::selected(tcx, env, def, args) else {
-            let cause = if args.has_param() || args.has_infer() {
-                Cause::GenericOrVirtual
-            } else {
-                Cause::UnresolvedOperation
-            };
-            self.unresolved(source, span, cause);
-            return;
-        };
-        if let Some((implementation, self_ty)) = implementation {
-            match *self_ty.peel_refs().kind() {
-                ty::Adt(adt, _) => self.operation(
-                    source,
-                    span,
-                    callee,
-                    Some(adt.did()),
-                    Some(implementation),
-                    nominal,
-                ),
-                ty::Bool
-                | ty::Char
-                | ty::Int(_)
-                | ty::Uint(_)
-                | ty::Float(_)
-                | ty::Str
-                | ty::Slice(_)
-                | ty::Array(..)
-                | ty::Tuple(_)
-                | ty::RawPtr(..)
-                | ty::Ref(..)
-                | ty::Param(_) => {
-                    self.operation(source, span, callee, None, Some(implementation), false)
-                }
-                _ => self.unresolved(source, span, Cause::UnresolvedOperation),
-            }
-        } else if tcx.def_kind(callee) == DefKind::Fn {
-            self.operation(source, span, callee, Some(callee), None, nominal);
-        } else {
-            self.unresolved(source, span, Cause::UnresolvedOperation);
-        }
-    }
 }
 
 impl<'tcx> Visitor<'tcx> for Written<'_, 'tcx> {
@@ -416,6 +364,9 @@ impl<'tcx> Visitor<'tcx> for Written<'_, 'tcx> {
         };
         if let Some((segment, implicit_owner)) = associated {
             let source = at.owner.def_id.to_def_id();
+            if self.derived(source) {
+                return;
+            }
             if let Some(source) = self.origin(source, segment.ident.span) {
                 if let Some(types) = self.typeck(at) {
                     match types.qpath_res(path, at) {

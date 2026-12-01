@@ -4,7 +4,7 @@
 
 //! Resolve the callable and implementation of an authored operation.
 
-use rustc_hir::def::Res;
+use rustc_hir::def::{DefKind, Res};
 use rustc_hir::def_id::DefId;
 use rustc_hir::def_id::LocalDefId;
 use rustc_hir::{Expr, ExprKind, HirId, Node, QPath, TyKind};
@@ -108,11 +108,7 @@ impl<'tcx> Written<'_, 'tcx> {
         };
         let source = at.owner.def_id.to_def_id();
         // A derive writes this code. It belongs to the door of the type (AD-2260 rule 2), not to an author.
-        let tcx = self.tcx;
-        if tcx
-            .impl_of_assoc(tcx.typeck_root_def_id(source))
-            .is_some_and(|implementation| tcx.is_automatically_derived(implementation))
-        {
+        if self.derived(source) {
             return;
         }
         let span = match expr.kind {
@@ -175,6 +171,93 @@ pub(super) fn body_owner(tcx: TyCtxt<'_>, at: HirId) -> Option<LocalDefId> {
 }
 
 impl<'tcx> Written<'_, 'tcx> {
+    /// Derived code belongs to the door of its type (AD-2260 rule 2). The compiler marks it.
+    pub(super) fn derived(&self, source: DefId) -> bool {
+        let tcx = self.tcx;
+        tcx.impl_of_assoc(tcx.typeck_root_def_id(source))
+            .is_some_and(|implementation| tcx.is_automatically_derived(implementation))
+    }
+
+    /// The compiler selects no impl while a type parameter is open. A trait call then names the trait item:
+    /// the trait is the door, and a workspace type that carries the parameter is a second door. The impl
+    /// that the parameter selects belongs to the door of the caller that picks the type (AD-2260 rule 2).
+    fn generic_door(
+        &mut self,
+        source: DefId,
+        span: rustc_span::Span,
+        def: DefId,
+        args: ty::GenericArgsRef<'tcx>,
+        nominal: bool,
+    ) -> bool {
+        let Some(trait_id) = self.tcx.trait_of_assoc(def) else {
+            return false;
+        };
+        self.operation(source, span, def, Some(trait_id), None, nominal);
+        if let Some(&ty::Adt(adt, _)) = args.types().next().map(|ty| ty.peel_refs().kind()) {
+            self.operation(source, span, def, Some(adt.did()), None, nominal);
+        }
+        true
+    }
+
+    pub(super) fn instance(
+        &mut self,
+        source: DefId,
+        span: rustc_span::Span,
+        at: HirId,
+        def: DefId,
+        args: ty::GenericArgsRef<'tcx>,
+        nominal: bool,
+    ) {
+        let tcx = self.tcx;
+        let env = ty::TypingEnv::post_analysis(tcx, at.owner.def_id);
+        let Some((callee, implementation)) = selected(tcx, env, def, args) else {
+            if args.has_param()
+                && !args.has_infer()
+                && self.generic_door(source, span, def, args, nominal)
+            {
+                return;
+            }
+            let cause = if args.has_param() || args.has_infer() {
+                super::Cause::GenericOrVirtual
+            } else {
+                super::Cause::UnresolvedOperation
+            };
+            self.unresolved(source, span, cause);
+            return;
+        };
+        if let Some((implementation, self_ty)) = implementation {
+            match *self_ty.peel_refs().kind() {
+                ty::Adt(adt, _) => self.operation(
+                    source,
+                    span,
+                    callee,
+                    Some(adt.did()),
+                    Some(implementation),
+                    nominal,
+                ),
+                ty::Bool
+                | ty::Char
+                | ty::Int(_)
+                | ty::Uint(_)
+                | ty::Float(_)
+                | ty::Str
+                | ty::Slice(_)
+                | ty::Array(..)
+                | ty::Tuple(_)
+                | ty::RawPtr(..)
+                | ty::Ref(..)
+                | ty::Param(_) => {
+                    self.operation(source, span, callee, None, Some(implementation), false)
+                }
+                _ => self.unresolved(source, span, super::Cause::UnresolvedOperation),
+            }
+        } else if tcx.def_kind(callee) == DefKind::Fn {
+            self.operation(source, span, callee, Some(callee), None, nominal);
+        } else {
+            self.unresolved(source, span, super::Cause::UnresolvedOperation);
+        }
+    }
+
     pub(super) fn typeck(&self, at: HirId) -> Option<&'tcx ty::TypeckResults<'tcx>> {
         let owner = body_owner(self.tcx, at)?;
         self.tcx
