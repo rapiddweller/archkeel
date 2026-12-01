@@ -162,6 +162,7 @@ pub use scope::rule_window_kinds;
 pub use causes::{Cause, Part};
 pub use causes::{InterfaceGap, InterfaceHold};
 pub use coverage::PairOrigin;
+pub use gap_class::Scoped;
 
 // Slice S5: the import matchers of the direction kinds and the sides they share (AD-380).
 mod direction;
@@ -184,10 +185,10 @@ mod receipts;
 mod roots;
 
 pub use closed_path::{cycle_path, Link};
-pub use component_cycles::cycles_of_components;
+pub use component_cycles::{cycles_of_components, ComponentCycle};
 
 pub use gaps::{CoverageGap, Window, WindowDiagnosis};
-pub use sides::{shape, Shape};
+pub use sides::{shape, Direction, Shape};
 
 // The models of an inside-contract tree (AD-385): one model for each contract of the tree.
 mod domain;

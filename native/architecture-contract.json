@@ -505,6 +505,14 @@
           ]
         },
         {
+          "component": "model-terms",
+          "rationale": "Publish Scoped directly from its defining module at the model root (AD-2140).",
+          "through": [
+            "native.archkeel_model.gap_class:Scoped"
+          ],
+          "decided_by": "agent"
+        },
+        {
           "component": "model-graph",
           "rationale": "Read the modules, owners, imports, edges and symbols of the reply.",
           "through": [
@@ -587,10 +595,12 @@
         "native.archkeel_model:AbsentSymbol",
         "native.archkeel_model:Applied",
         "native.archkeel_model:Cause",
+        "native.archkeel_model:ComponentCycle",
         "native.archkeel_model:ComponentId",
         "native.archkeel_model:CoverageGap",
         "native.archkeel_model:Cycle",
         "native.archkeel_model:Decision",
+        "native.archkeel_model:Direction",
         "native.archkeel_model:Edge",
         "native.archkeel_model:ExactCall",
         "native.archkeel_model:FixedRuntimeLoad",
@@ -621,6 +631,7 @@
         "native.archkeel_model:Resolved",
         "native.archkeel_model:RunGap",
         "native.archkeel_model:RunPass",
+        "native.archkeel_model:Scoped",
         "native.archkeel_model:Section",
         "native.archkeel_model:Settings",
         "native.archkeel_model:Shape",
@@ -954,6 +965,14 @@
       ],
       "requires": [
         {
+          "component": "model-graph",
+          "rationale": "Read the recorded module names to bind the ends of held pairs.",
+          "through": [
+            "native.archkeel_model.modules:Module"
+          ],
+          "decided_by": "agent"
+        },
+        {
           "component": "contract",
           "rationale": "Read the typed components and rules of the parsed contract (AD-359).",
           "through": [
@@ -1029,6 +1048,7 @@
         "native.archkeel_model.selection:layer_components",
         "native.archkeel_model.selection:unused_by_module",
         "native.archkeel_model.selection:unused_entries",
+        "native.archkeel_model.sides:Direction",
         "native.archkeel_model.sides:Shape",
         "native.archkeel_model.sides:shape",
         "native.archkeel_model.subjects:Names",
@@ -1059,6 +1079,14 @@
         "docs/architecture/decisions/ad-363-a-pass-needs-a-scope-proof-that-only-the-model-can-make.md"
       ],
       "requires": [
+        {
+          "component": "model-graph",
+          "rationale": "Read module names and the blank-file flag for subject checks, unassigned modules and inside mounts.",
+          "through": [
+            "native.archkeel_model.modules:Module"
+          ],
+          "decided_by": "agent"
+        },
         {
           "component": "contract",
           "rationale": "Read pattern IDs for the declared window inventory.",
@@ -1255,6 +1283,7 @@
         "native.archkeel_model.boundary_surface:unused_allowances",
         "native.archkeel_model.closed_path:Link",
         "native.archkeel_model.closed_path:cycle_path",
+        "native.archkeel_model.component_cycles:ComponentCycle",
         "native.archkeel_model.component_cycles:cycles_of_components",
         "native.archkeel_model.construct_match:matches",
         "native.archkeel_model.construct_match:receipt",
@@ -1771,6 +1800,22 @@
       "requires": [
         {
           "component": "model",
+          "rationale": "Read the members and cited imports of a matched cycle when writing a violation.",
+          "through": [
+            "native.archkeel_model:ComponentCycle"
+          ],
+          "decided_by": "agent"
+        },
+        {
+          "component": "model",
+          "rationale": "Read module names to find the internal roots for the external-scope rule.",
+          "through": [
+            "native.archkeel_model:Module"
+          ],
+          "decided_by": "agent"
+        },
+        {
+          "component": "model",
           "rationale": "Read the modules, packages, owners and the scope proof of the run (AD-363). Read only projected rows for complete_assignment (AD-1890).",
           "through": [
             "native.archkeel_model:Import",
@@ -2073,6 +2118,7 @@
         }
       ],
       "public": [
+        "native.archkeel_report:EngineFrame",
         "native.archkeel_report:Explain",
         "native.archkeel_report:Named",
         "native.archkeel_report:RuleReasons",
@@ -2379,6 +2425,30 @@
         "docs/architecture/decisions/ad-371-the-report-crate-owns-the-payload-and-builds-only-an-explained-frame.md"
       ],
       "requires": [
+        {
+          "component": "model",
+          "rationale": "Write the direction word from the rule shape.",
+          "through": [
+            "native.archkeel_model:Direction"
+          ],
+          "decided_by": "agent"
+        },
+        {
+          "component": "model",
+          "rationale": "Copy gap IDs from the typed scope reason into the audit.",
+          "through": [
+            "native.archkeel_model:Scoped"
+          ],
+          "decided_by": "agent"
+        },
+        {
+          "component": "model",
+          "rationale": "Write the declared UML counts when the comparison did not run.",
+          "through": [
+            "native.archkeel_model:UmlDeclared"
+          ],
+          "decided_by": "agent"
+        },
         {
           "component": "model",
           "rationale": "Copy the Decision of each rule and of the run, and name the slice of a table that is not produced (AD-363).",
@@ -2728,6 +2798,14 @@
       "requires": [
         {
           "component": "model",
+          "rationale": "Read a module name for the topology ownership projection.",
+          "through": [
+            "native.archkeel_model:Module"
+          ],
+          "decided_by": "agent"
+        },
+        {
+          "component": "model",
           "rationale": "Derive the model of the run and ask it for each section (AD-363).",
           "through": [
             "native.archkeel_model:Cycle",
@@ -2881,6 +2959,14 @@
       "requires": [
         {
           "component": "model",
+          "rationale": "Read the graph import symbol when counting private crossings for the baseline.",
+          "through": [
+            "native.archkeel_model:Import"
+          ],
+          "decided_by": "agent"
+        },
+        {
+          "component": "model",
           "rationale": "Derive the model of the run and ask it for each section (AD-363). The baseline reads every cause of a rule from the models of the tree (AD-1330).",
           "through": [
             "native.archkeel_model:Graph",
@@ -3003,6 +3089,14 @@
       "requires": [
         {
           "component": "model",
+          "rationale": "Read the scanned module names when checking declared packages.",
+          "through": [
+            "native.archkeel_model:Module"
+          ],
+          "decided_by": "agent"
+        },
+        {
+          "component": "model",
           "rationale": "Derive the model of the run and ask it for each section (AD-363).",
           "through": [
             "native.archkeel_model:ComponentId",
@@ -3122,6 +3216,30 @@
         "docs/architecture/decisions/ad-1017-query-one-local-explorer-snapshot.md"
       ],
       "requires": [
+        {
+          "component": "report",
+          "rationale": "Take the finished frame bytes for the one write of the core (AD-388).",
+          "through": [
+            "native.archkeel_report:EngineFrame"
+          ],
+          "decided_by": "agent"
+        },
+        {
+          "component": "report",
+          "rationale": "Check if the ruling has unsupported reasons when naming a gap in the frame.",
+          "through": [
+            "native.archkeel_report:RuleReasons"
+          ],
+          "decided_by": "agent"
+        },
+        {
+          "component": "report",
+          "rationale": "Ask the ruling to write the frame without changing its verdict (AD-388).",
+          "through": [
+            "native.archkeel_report:Ruling"
+          ],
+          "decided_by": "agent"
+        },
         {
           "component": "core-decode",
           "rationale": "Decode the shared request protocol and byte fields.",
