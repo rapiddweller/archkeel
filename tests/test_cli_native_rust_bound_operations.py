@@ -292,3 +292,48 @@ def test_an_associated_type_in_a_body_keeps_a_typed_row(
     assert frame["rules"]["REQUIRES"][1] == "UNKNOWN", frame["explained"]
     rows = [row for page in frame["explain"]["audit"]["pages"] for row in page]
     assert any(row.get("written_cause") == "unresolved_binding" for row in rows), rows
+
+
+@pytest.mark.parametrize(
+    ("file", "source", "line"),
+    [
+        ("a.rs", "use super::b::Thing;\n", 1),
+        ("a.rs", "use crate::b::Thing;\n", 1),
+        ("lib.rs", "pub mod a;\npub mod b;\npub mod d;\nuse self::b::Thing;\n", 4),
+    ],
+)
+def test_a_keyword_segment_hides_no_denied_path(
+    tmp_path: Path,
+    release_core: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    file: str,
+    source: str,
+    line: int,
+) -> None:
+    """The keyword segment is no row, but the path after it is still checked."""
+    use_worker_facts_cache(tmp_path, monkeypatch)
+    parts = list(_facade_parts(()))
+    parts[1]["requires"] = [r for r in parts[1]["requires"] if r["component"] != "b"]
+    files = {
+        "crates/app/src/lib.rs": "pub mod a;\npub mod b;\npub mod d;\n",
+        "crates/app/src/a.rs": "pub struct Mine;\n",
+        "crates/app/src/b.rs": "pub struct Thing;\n",
+        "crates/app/src/d.rs": D_ITEMS,
+    }
+    files[f"crates/app/src/{file}"] = source
+    root = repository(
+        tmp_path / "keyword",
+        release_core,
+        files,
+        components=tuple(parts),
+        rules=(CRATE_RULES[1],),
+        type_reach=True,
+    )
+    frame = validate(root)["frame"]
+    assert frame["rules"]["REQUIRES"][1] == "FAIL", frame["explained"]
+    assert any(
+        frame["locations"][key]["path"] == f"crates/app/src/{file}"
+        and frame["locations"][key]["line"] == line
+        for row in frame["details"]["REQUIRES"]
+        for key in row["evidence"]
+    )
