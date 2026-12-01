@@ -18,7 +18,7 @@ use crate::pair_gaps::{self, Pairs};
 use crate::proof::{self, State};
 use crate::reason::{Reason, Unsupported};
 use crate::section::Section;
-use crate::settings::Settings;
+use crate::settings::{Producer, Settings};
 
 /// The rows of one derived section that the model holds. The rows of the sections of slice S3
 /// come from the `Graph`; each other section has no rows yet, and a section that is not ported
@@ -215,6 +215,27 @@ impl Model {
     /// The reply part of the model.
     pub fn graph(&self) -> &Graph {
         &self.graph
+    }
+
+    /// The comparison inventory of compiler-observed indirect Rust calls.
+    pub fn rust_indirect_calls(&self) -> Option<crate::window_patterns::IndirectReport> {
+        if self.graph.settings().producer() != Producer::Trusted {
+            return None;
+        }
+        let inventory = self.graph.observed().rust_indirect_calls.as_ref()?;
+        let patterns = self
+            .contract
+            .declarations()
+            .as_ref()
+            .map_or(&[][..], |declared| declared.window_patterns().as_slice());
+        let owns = |module: &str, expected: &str| {
+            ownership::owner_of(self.components(), module)
+                .and_then(|id| self.component_by_id(id))
+                .is_some_and(|component| component.id().as_text() == expected)
+        };
+        Some(crate::window_patterns::indirect_report(
+            inventory, patterns, owns,
+        ))
     }
 
     /// The linked scan's physical line counts for this rule.

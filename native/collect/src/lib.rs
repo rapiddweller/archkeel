@@ -31,6 +31,7 @@ mod repository;
 mod run;
 mod rustc_facts;
 mod rustc_facts_cache;
+mod rustc_facts_command;
 mod rustc_facts_members;
 mod rustc_facts_merge;
 mod system;
@@ -234,10 +235,10 @@ pub fn scan_with_options(
     let prepared = clock
         .zip(started)
         .map_or(Duration::ZERO, |(now, start)| now() - start);
-    let descriptor = config
-        .rust_type_reach
-        .then(|| type_reach_descriptor(&root, &config))
-        .transpose()?;
+    let descriptor = (config.rust_type_reach
+        || (config.profile == Profile::Rust && build_allowed()))
+    .then(|| rust_facts_descriptor(&root, &config))
+    .transpose()?;
     let members = matches!(config.profile, Profile::Rust)
         .then(|| rustc_facts_members::for_worker(root.path(), &config.roots, build_allowed()));
     let collected_reply = run::collect_timed(
@@ -249,6 +250,7 @@ pub fn scan_with_options(
             descriptor.as_ref().map(|(path, _)| path.as_path()),
             members.as_deref(),
         ),
+        config.rust_type_reach,
     );
     if let Some((path, _)) = &descriptor {
         let _ = std::fs::remove_file(path);
@@ -292,15 +294,10 @@ fn descriptor_of(made: &rustc_facts::FactsProduced) -> Value {
         .iter()
         .map(|run| json!({"name": run.config.cfg_name(), "dir": run.dir, "units": run.units, "seconds": run.elapsed.as_secs_f64()}))
         .collect();
-    json!({"rustc": made.rustc, "target_triple": made.target_triple, "driver_sha256": made.driver_sha256, "cargo_lock_sha256": made.cargo_lock_sha256, "members": made.members, "configs": configs})
+    json!({"rustc": made.rustc, "target_triple": made.target_triple, "driver_sha256": made.driver_sha256, "cargo_lock_sha256": made.cargo_lock_sha256, "members": made.members, "configs": configs, "indirect": made.indirect})
 }
 
-/// AD-1047: produce the compiler facts of the Rust workspace and write the descriptor that the Rust worker
-/// reads (`ARCHKEEL_TYPE_REACH`). A missing toolchain, a failed build or a failed check is written into the
-/// descriptor as its cause: the worker keeps every gap and says why. Only a descriptor that cannot be
-/// written refuses the scan, because the worker would then run without facts and without a reason.
-/// The reason why the facts may not be used: the compiler type reach is a premise (AD-1047), and a
-/// contract that does not declare it must not get a PASS that rests on it. `None` when it is declared.
+/// The legacy type-reach checks need the premise (AD-1047). The production build does not (AD-2260).
 fn premise_missing(root: &Path, contract: &str) -> Option<String> {
     let word = archkeel_facts::type_reach::PREMISE;
     let read = std::fs::read(root.join(contract)).ok();
@@ -356,7 +353,7 @@ pub fn prepare_rustc_facts() -> Result<String, Refusal> {
     Ok(sha)
 }
 
-fn type_reach_descriptor(
+fn rust_facts_descriptor(
     root: &repository::Root,
     config: &config::Config,
 ) -> Result<(PathBuf, std::fs::File), Refusal> {
@@ -367,19 +364,28 @@ fn type_reach_descriptor(
         .map(|r| root.path().join(r).join("Cargo.toml"))
         .find(|m| m.is_file())
         .unwrap_or_else(|| root.path().join("Cargo.toml"));
-    let text = match premise_missing(root.path(), &config.contract) {
-        _ if !build_allowed() => {
-            json!({"unavailable": FactsRefusal::new(RefusalCause::OperatorNotAllowed, NOT_ALLOWED)})
+    let missing = config
+        .rust_type_reach
+        .then(|| premise_missing(root.path(), &config.contract))
+        .flatten();
+    let legacy =
+        (config.rust_type_reach && missing.is_none()).then_some(config.exclude_test_sources);
+    let text = if build_allowed() {
+        let tools = rustc_facts::FactsTools::system();
+        let produced = tools.produce_for_scan(root.path(), &manifest, &base, legacy);
+        let (mut text, failure) = match produced {
+            Ok(made) => (descriptor_of(&made), made.legacy_failure),
+            Err(cause) => (json!({}), Some(cause)),
+        };
+        if let Some(refusal) = missing
+            .map(|why| FactsRefusal::new(RefusalCause::MissingPremise, why))
+            .or_else(|| failure.map(|cause| cause.refusal()))
+        {
+            text["unavailable"] = json!(refusal);
         }
-        Some(why) => json!({"unavailable": FactsRefusal::new(RefusalCause::MissingPremise, why)}),
-        None => match if config.exclude_test_sources {
-            rustc_facts::FactsTools::system().produce_for_scope(root.path(), &manifest, &base, true)
-        } else {
-            rustc_facts::FactsTools::system().produce(root.path(), &manifest, &base)
-        } {
-            Err(cause) => json!({"unavailable": cause.refusal()}),
-            Ok(made) => descriptor_of(&made),
-        },
+        text
+    } else {
+        json!({"unavailable": FactsRefusal::new(RefusalCause::OperatorNotAllowed, NOT_ALLOWED)})
     };
     static COUNT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
     let unique = COUNT.fetch_add(1, std::sync::atomic::Ordering::SeqCst);

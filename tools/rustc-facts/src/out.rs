@@ -50,6 +50,7 @@ const TEST_SCOPE_SCHEMA: u32 = 2;
 
 /// What the driver knows about its unit before it compiles.
 pub(crate) struct Unit {
+    pub(crate) indirect_calls: bool,
     pub(crate) root: String,
     target_source: Option<String>,
     file: String,
@@ -166,6 +167,14 @@ impl Unit {
             .unwrap_or("")
             .to_string();
         Some(Unit {
+            indirect_calls: env("AK_FACTS_INDIRECT_CALLS").as_deref() == Some("1")
+                && !test
+                && args.iter().any(|arg| {
+                    arg.starts_with("--emit=")
+                        && arg
+                            .split(',')
+                            .any(|part| part == "link" || part == "--emit=link")
+                }),
             root: canonical_root(&env("AK_FACTS_ROOT")?),
             target_source: None,
             file: format!("{dir}/{stem}.jsonl"),
@@ -389,6 +398,10 @@ pub(crate) fn write(u: &Unit, tcx: TyCtxt<'_>, st: &mut State) {
     if !u.test {
         crate::written::write(tcx, st, &mut lines);
     }
+    write_rows(u, tcx, st, &lines);
+}
+
+pub(crate) fn write_rows(u: &Unit, tcx: TyCtxt<'_>, st: &State, lines: &[String]) {
     let strings = json::texts(st.names.list());
     let scope = u
         .target_source

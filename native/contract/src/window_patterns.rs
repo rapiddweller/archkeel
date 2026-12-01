@@ -31,7 +31,7 @@ pub enum WindowKind {
     DartMirror,
     /// A Dart isolate operation.
     DartIsolate,
-    /// A Rust pair that can dispatch at runtime.
+    /// An exact Rust compiler-observed indirect call site.
     RustDispatch,
 }
 

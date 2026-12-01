@@ -1,0 +1,322 @@
+// Archkeel
+// Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
+// SPDX-License-Identifier: MIT
+
+//! Collect a separate production receipt for Rust indirect call sites (AD-2260).
+
+use crate::rustc_facts_command::{sealed, Job};
+use crate::rustc_facts_members::set_driver_vars;
+use crate::rustc_facts_merge::load;
+use archkeel_facts::envelope::Facts;
+use archkeel_facts::identity::sha256_hex;
+use archkeel_facts::indirect_calls::{IndirectCall, IndirectCalls, IndirectKind, IndirectSite};
+use archkeel_facts::type_reach::Config;
+use serde_json::{json, Value};
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::Path;
+use std::time::Instant;
+
+pub(super) fn build(job: &Job<'_>) -> Value {
+    let start = Instant::now();
+    let mut result = build_receipt(job).unwrap_or(Value::Null);
+    if let Some(fields) = result.as_object_mut() {
+        fields.insert(
+            "milliseconds".to_owned(),
+            json!(start.elapsed().as_millis()),
+        );
+    }
+    result
+}
+
+fn build_receipt(job: &Job<'_>) -> Option<Value> {
+    let base = job.work.join("indirect-release");
+    let raw = base.join("raw");
+    let target = base.join("target");
+    let run = |subcommand| {
+        let mut cmd = sealed(job.rustup, job.channel, subcommand);
+        cmd.args(["--workspace", "--locked", "--manifest-path"])
+            .arg(job.manifest)
+            .current_dir(job.manifest.parent().unwrap_or(job.manifest))
+            .env("CARGO_TARGET_DIR", &target);
+        cmd
+    };
+    if target.is_dir()
+        && !run("clean")
+            .arg("--release")
+            .output()
+            .ok()?
+            .status
+            .success()
+    {
+        return None;
+    }
+    if raw.is_dir() {
+        std::fs::remove_dir_all(&raw).ok()?;
+    }
+    std::fs::create_dir_all(&raw).ok()?;
+    let mut cmd = run("build");
+    cmd.args(["--release", "--message-format=json"])
+        .env("RUSTC_WORKSPACE_WRAPPER", job.driver)
+        .stderr(std::fs::File::create(base.join("cargo.log")).ok()?);
+    set_driver_vars(
+        &mut cmd,
+        &base,
+        job.members,
+        &[
+            ("AK_FACTS_DIR", raw.display().to_string()),
+            ("AK_FACTS_CFG", Config::Default.cfg_name()),
+            ("AK_FACTS_ROOT", job.root.to_owned()),
+            ("AK_FACTS_DRIVER_SHA256", job.driver_sha256.to_owned()),
+            ("AK_FACTS_LOCK_SHA256", job.lock_sha256.to_owned()),
+            ("AK_FACTS_EXCLUDE_TEST_REGISTRATIONS", "0".to_owned()),
+            ("AK_FACTS_INDIRECT_CALLS", "1".to_owned()),
+        ],
+    )?;
+    let output = cmd.output().ok()?;
+    let (units, matched) = units(&raw, job, std::str::from_utf8(&output.stdout).ok()?)?;
+    let complete = output.status.success() && matched;
+    Some(json!({"dir": raw, "units": units, "complete": complete}))
+}
+
+/// Cargo reports target roots even when the final artifact name has no metadata suffix.
+fn cargo_targets(job: &Job<'_>, stdout: &str) -> Option<BTreeMap<(String, String), usize>> {
+    let mut expected = BTreeMap::new();
+    for line in stdout.lines() {
+        let row: Value = serde_json::from_str(line).ok()?;
+        if row.get("reason")?.as_str()? != "compiler-artifact" {
+            continue;
+        }
+        let manifest = row.get("manifest_path")?.as_str()?;
+        let kinds = row.pointer("/target/kind")?.as_array()?;
+        if !job.members.manifests.contains(manifest)
+            || kinds.iter().any(|kind| kind == "custom-build")
+        {
+            continue;
+        }
+        let path = Path::new(row.pointer("/target/src_path")?.as_str()?)
+            .canonicalize()
+            .ok()?;
+        let root = path
+            .strip_prefix(job.root)
+            .ok()?
+            .to_str()?
+            .replace('\\', "/");
+        let name = row.pointer("/target/name")?.as_str()?.replace('-', "_");
+        *expected.entry((name, root)).or_insert(0usize) += 1;
+    }
+    Some(expected)
+}
+
+fn units(raw: &Path, job: &Job<'_>, stdout: &str) -> Option<(Vec<String>, bool)> {
+    let mut found = BTreeMap::new();
+    let mut names = Vec::new();
+    let mut complete = true;
+    for file in std::fs::read_dir(raw).ok()? {
+        let path = file.ok()?.path();
+        if path.extension()?.to_str()? != "jsonl" {
+            complete = false;
+            continue;
+        }
+        names.push(path.file_stem()?.to_str()?.to_owned());
+        if let Some(target) = unit_target(&path) {
+            *found.entry(target).or_insert(0usize) += 1;
+        } else {
+            complete = false;
+        }
+    }
+    names.sort_unstable();
+    complete &=
+        !names.is_empty() && cargo_targets(job, stdout).is_some_and(|expected| found == expected);
+    Some((names, complete))
+}
+
+fn unit_target(path: &Path) -> Option<(String, String)> {
+    let source = std::fs::read_to_string(path).ok()?;
+    let build: Value = serde_json::from_str(source.lines().next()?).ok()?;
+    let name = build.get("crate")?.as_str()?.to_owned();
+    let root = build.pointer("/artifact_sources/0")?.as_str()?.to_owned();
+    Some((name, root))
+}
+
+/// Bind the separate production files to the inputs that the Rust worker actually read.
+pub(crate) fn read(descriptor: Option<&Path>, facts: &Facts) -> IndirectCalls {
+    let read = || {
+        let text = std::fs::read_to_string(descriptor?).ok()?;
+        let descriptor = serde_json::from_str(&text).ok()?;
+        verified(&descriptor, facts)
+    };
+    read().unwrap_or_default()
+}
+
+fn verified(descriptor: &Value, facts: &Facts) -> Option<IndirectCalls> {
+    let inventory = descriptor.get("indirect")?;
+    let dir = Path::new(inventory.get("dir")?.as_str()?);
+    let units = inventory.get("units")?.as_array()?;
+    let mut names = BTreeSet::new();
+    let mut sites = BTreeMap::<_, BTreeSet<_>>::new();
+    let mut complete = inventory.get("complete")?.as_bool()?;
+    let mut digests = BTreeMap::new();
+    let inputs: BTreeMap<_, _> = facts
+        .inputs
+        .iter()
+        .map(|input| (input.path.as_str(), input.digest.as_str()))
+        .collect();
+    for unit in units {
+        let Some(unit) = unit
+            .as_str()
+            .filter(|unit| !unit.is_empty() && unit.bytes().all(unit_byte) && names.insert(*unit))
+        else {
+            complete = false;
+            continue;
+        };
+        let read = || {
+            let text = std::fs::read_to_string(dir.join(format!("{unit}.jsonl"))).ok()?;
+            let (header, rows) = load(&text)?;
+            let files = check_header(&header, unit, descriptor, &inputs)?;
+            let mut observed = BTreeMap::new();
+            let finished = observe(&rows, &mut observed)?;
+            Some((files, observed, finished))
+        };
+        let Some((files, observed, finished)) = read() else {
+            complete = false;
+            continue;
+        };
+        digests.extend(files);
+        for (site, kinds) in observed {
+            sites.entry(site).or_default().extend(kinds);
+        }
+        complete &= finished;
+    }
+    complete &= !names.is_empty();
+    let mut rows = Vec::new();
+    let mut external_sites = 0;
+    for (site, kinds) in sites {
+        // A span in no source file of a verified workspace unit is library code that our code
+        // calls statically: a door, no window. The compiler lists the sources of each unit.
+        if !digests.contains_key(&site.file) {
+            external_sites += 1;
+            continue;
+        }
+        let mut owners = facts
+            .files
+            .iter()
+            .filter(|file| file.rel_path == site.owner_file);
+        let module = match (
+            inputs.get(site.owner_file.as_str()),
+            owners.next(),
+            owners.next(),
+        ) {
+            (Some(_), Some(owner), None) => Some(owner.module.as_str().to_owned()),
+            _ => None,
+        };
+        let witness = (|| {
+            let material = serde_json::to_vec(&(
+                &site,
+                &kinds,
+                digests.get(&site.owner_file)?,
+                digests.get(&site.file)?,
+                descriptor.get("rustc")?,
+                descriptor.get("cargo_lock_sha256")?,
+            ))
+            .ok()?;
+            Some(sha256_hex(&material))
+        })();
+        complete &= module.is_some() && witness.is_some();
+        rows.push(IndirectCall {
+            site,
+            kinds,
+            module,
+            witness,
+        });
+    }
+    Some(IndirectCalls {
+        complete,
+        sites: rows,
+        external_sites,
+        milliseconds: Some(inventory.get("milliseconds")?.as_u64()?),
+    })
+}
+
+fn unit_byte(byte: u8) -> bool {
+    byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_')
+}
+
+fn check_header(
+    header: &str,
+    unit: &str,
+    descriptor: &Value,
+    inputs: &BTreeMap<&str, &str>,
+) -> Option<Vec<(String, String)>> {
+    let build: Value = serde_json::from_str(header).ok()?;
+    if build.get("k")?.as_str()? != "build"
+        || build.get("schema")?.as_u64()? != 1
+        || build.get("unit")?.as_str()? != unit
+        || build.get("test")?.as_bool()?
+        || build.get("cfg")?.as_str()? != Config::Default.cfg_name()
+    {
+        return None;
+    }
+    for key in [
+        "rustc",
+        "target_triple",
+        "driver_sha256",
+        "cargo_lock_sha256",
+    ] {
+        if build.get(key)?.as_str()?.trim() != descriptor.get(key)?.as_str()?.trim() {
+            return None;
+        }
+    }
+    let files = build.get("files")?.as_array()?;
+    files
+        .iter()
+        .map(|file| {
+            let [path, digest] = file.as_array()?.as_slice() else {
+                return None;
+            };
+            let (path, digest) = (path.as_str()?, digest.as_str()?);
+            if inputs.get(path).is_some_and(|observed| *observed != digest) {
+                return None;
+            }
+            Some((path.to_owned(), digest.to_owned()))
+        })
+        .collect()
+}
+
+fn observe(
+    rows: &[String],
+    sites: &mut BTreeMap<IndirectSite, BTreeSet<IndirectKind>>,
+) -> Option<bool> {
+    let (inventory, calls) = rows.split_first()?;
+    let inventory: Value = serde_json::from_str(inventory).ok()?;
+    if inventory.get("k")?.as_str()? != "indirect_inventory" {
+        return None;
+    }
+    for call in calls {
+        let row: Value = serde_json::from_str(call).ok()?;
+        if row.get("k")?.as_str()? != "indirect_call" {
+            return None;
+        }
+        let name = |field| {
+            row.get(field)?
+                .as_str()
+                .filter(|name| !name.is_empty())
+                .map(str::to_owned)
+        };
+        let number = |field| row.get(field)?.as_u64();
+        let site = IndirectSite {
+            caller: name("module")?,
+            owner_file: name("owner_file")?,
+            file: name("file")?,
+            line: number("line")?,
+            col: number("col")?,
+            end_line: number("end_line")?,
+            end_col: number("end_col")?,
+        };
+        if site.line == 0 || (site.line, site.col) > (site.end_line, site.end_col) {
+            return None;
+        }
+        let kind = serde_json::from_value(row.get("kind")?.clone()).ok()?;
+        sites.entry(site).or_default().insert(kind);
+    }
+    inventory.get("complete")?.as_bool()
+}

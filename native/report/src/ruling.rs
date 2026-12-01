@@ -99,6 +99,8 @@ pub struct Ruling {
     rule_windows: BTreeMap<String, RuleWindows>,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     window_patterns: BTreeMap<String, BTreeMap<String, PatternCoverage>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    rust_indirect_calls: Option<archkeel_model::IndirectReport>,
     #[serde(skip)]
     fixed_runtime_load: Option<RuleVerdict>,
     /// The reason of each UNKNOWN rule.
@@ -311,6 +313,7 @@ pub fn rule_with_edge_links(
         window_inventory: rows.window_inventory,
         rule_windows: rows.rule_windows,
         window_patterns: rows.window_patterns,
+        rust_indirect_calls: observed.and_then(|tree| tree.root().rust_indirect_calls()),
         fixed_runtime_load,
         explained: rows.explained,
         violations: rows.violations,

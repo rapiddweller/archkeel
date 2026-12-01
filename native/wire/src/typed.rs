@@ -87,6 +87,7 @@ pub fn assemble(
             standard: None,
             type_reach: None,
             written_sites: None,
+            indirect_calls: None,
             adapter: provenance.adapter,
             runtime: provenance.runtime,
             source,

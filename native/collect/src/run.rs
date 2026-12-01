@@ -30,6 +30,7 @@ pub(crate) fn collect(profile: Profile, request: &[u8]) -> Result<Ingested, Refu
         request,
         None::<&fn() -> Duration>,
         (false, None, None),
+        false,
     )
     .map(|(ingested, _, _)| ingested)
 }
@@ -40,10 +41,14 @@ pub(crate) fn collect_timed(
     request: &[u8],
     clock: Option<&impl Fn() -> Duration>,
     (explorer, facts, members): (bool, Option<&std::path::Path>, Option<&str>),
+    legacy_reach: bool,
 ) -> Result<(Ingested, Duration, Duration), Refusal> {
     let started = clock.map(|now| now());
-    let reply = match profile {
-        Profile::Rust => worker::read(Worker::Rust, request, facts, members)?,
+    let mut reply = match profile {
+        Profile::Rust => {
+            let descriptor = if legacy_reach { facts } else { None };
+            worker::read(Worker::Rust, request, descriptor, members)?
+        }
         Profile::TypeScript => worker::read(Worker::TypeScript, request, None, None)?,
         Profile::Python | Profile::Dart => {
             let request = request.to_vec();
@@ -51,6 +56,9 @@ pub(crate) fn collect_timed(
                 .map_err(|why| refused("collector", why.reason()))?
         }
     };
+    if profile == Profile::Rust {
+        reply.facts.indirect_calls = Some(crate::rustc_facts::read_indirect(facts, &reply.facts));
+    }
     let collected = clock
         .zip(started)
         .map_or(Duration::ZERO, |(now, start)| now() - start);

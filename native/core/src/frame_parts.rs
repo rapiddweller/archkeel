@@ -430,4 +430,8 @@ pub(crate) struct PartRow {
     pub(crate) status: archkeel_report::Status,
     /// The ids of the rules of the part.
     pub(crate) rules: Vec<String>,
+    /// The comparison inventory, when the part requests a Rust production build.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schemars(with = "Option<archkeel_model::IndirectReport>")]
+    pub(crate) rust_indirect_calls: Option<serde_json::Value>,
 }
