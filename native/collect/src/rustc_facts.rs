@@ -337,17 +337,7 @@ fn run_check(
     let done = std::sync::atomic::AtomicBool::new(false);
     let output = std::thread::scope(|scope| {
         // Cargo writes a line to its log for each crate that it builds: that is progress.
-        scope.spawn(|| {
-            let mut seen = 0;
-            while !done.load(std::sync::atomic::Ordering::Relaxed) {
-                let now = std::fs::metadata(&log_path).map_or(0, |meta| meta.len());
-                if now != seen {
-                    seen = now;
-                    crate::progress::step();
-                }
-                std::thread::sleep(std::time::Duration::from_secs(1));
-            }
-        });
+        scope.spawn(|| watch_progress(&log_path, &done));
         let output = cmd.output();
         done.store(true, std::sync::atomic::Ordering::Relaxed);
         output
@@ -358,6 +348,19 @@ fn run_check(
         .status
         .success()
         .then(|| units_of(&text, &job.members.manifests)))
+}
+
+/// Count a step each time the log of cargo grows, until `done` is set.
+fn watch_progress(log_path: &Path, done: &std::sync::atomic::AtomicBool) {
+    let mut seen = 0;
+    while !done.load(std::sync::atomic::Ordering::Relaxed) {
+        let now = std::fs::metadata(log_path).map_or(0, |meta| meta.len());
+        if now != seen {
+            seen = now;
+            crate::progress::step();
+        }
+        std::thread::sleep(std::time::Duration::from_secs(1));
+    }
 }
 
 /// Run `cargo check` for one configuration, then write the facts directory.

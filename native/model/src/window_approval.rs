@@ -228,11 +228,11 @@ fn file_approval_matches_only_the_exact_outside_global() {
     let mut facts = crate::edges::tests::golden().unwrap().facts;
     facts.coverage.gaps.clear();
     let mut data = GapFact::resolution("outside write", "app.main");
-    let GapFact::SourceResolutionGap(site) = &mut data else {
-        unreachable!()
-    };
-    site.attribute = Some("document".to_owned());
-    site.runtime_hazard = true;
+    // A different gap kind leaves the site unmarked, and the approved assertion below fails.
+    if let GapFact::SourceResolutionGap(site) = &mut data {
+        site.attribute = Some("document".to_owned());
+        site.runtime_hazard = true;
+    }
     facts.coverage.gaps.push(Record::unknown(
         FactId::new(outside_global_id("document")),
         "outside write",
@@ -241,14 +241,16 @@ fn file_approval_matches_only_the_exact_outside_global() {
         data,
     ));
     assert!(matches!(
-        file_decisions(&facts, &[approval.clone()]).values().next(),
+        file_decisions(&facts, std::slice::from_ref(&approval))
+            .values()
+            .next(),
         Some(Decision::Approved(_))
     ));
     if let GapFact::SourceResolutionGap(site) = &mut facts.coverage.gaps[0].data {
         site.attribute = Some("location".to_owned());
     }
     facts.coverage.gaps[0].id = FactId::new(outside_global_id("location"));
-    assert!(file_decisions(&facts, &[approval.clone()]).is_empty());
+    assert!(file_decisions(&facts, std::slice::from_ref(&approval)).is_empty());
     if let GapFact::SourceResolutionGap(site) = &mut facts.coverage.gaps[0].data {
         site.attribute = Some("document".to_owned());
         site.runtime_hazard = false;
