@@ -5163,9 +5163,10 @@
       "kind": "external_dependency_scope",
       "dependency": "sysinfo",
       "allowed_sources": [
+        "native.archkeel_collect.cargo_toml",
         "native.archkeel_collect.progress"
       ],
-      "rationale": "The collector measures compiler process activity for the inactivity timeout.",
+      "rationale": "The collect manifest declares sysinfo, and progress measures compiler process activity.",
       "provenance": [
         "docs/architecture/decisions/ad-2411-count-compiler-process-activity.md"
       ],
