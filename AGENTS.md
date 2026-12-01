@@ -1,5 +1,13 @@
 # AGENTS.md
 
+## The model
+
+The [one model](docs/architecture/decisions/ad-2260-doors-and-windows-the-one-model.md) is the owner decision:
+doors are written dependencies; windows are run-time choices.
+The contract is the one truth. Use one resolver per language. No cameras.
+Fix the instrument, not user code. Work in hours, not weeks.
+The older rules below describe the current implementation until the rebuild lands.
+
 Guidance for coding agents that change Archkeel. People and agents follow the same rules.
 
 - Read [CONTRIBUTING.md](CONTRIBUTING.md) before you change code. It owns the setup, the
