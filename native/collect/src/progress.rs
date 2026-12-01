@@ -119,6 +119,7 @@ fn watch(activity: &mut ProcessActivity, log: Option<&Path>, wait: &mpsc::Receiv
 #[cfg(all(test, unix))]
 mod tests {
     use super::{output, steps, ProcessActivity};
+    use std::io::{BufRead, BufReader};
     use std::process::{Command, Stdio};
     use std::thread::sleep;
     use std::time::Duration;
@@ -138,9 +139,21 @@ mod tests {
         busy.wait().unwrap();
         assert!(busy_moved);
 
-        let mut idle = Command::new("sleep").arg("3").spawn().unwrap();
+        let mut idle = Command::new("python3")
+            .args([
+                "-c",
+                "import time; print('ready', flush=True); time.sleep(60)",
+            ])
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let mut line = String::new();
+        BufReader::new(idle.stdout.take().unwrap())
+            .read_line(&mut line)
+            .unwrap();
+        assert_eq!(line, "ready\n");
         let mut activity = ProcessActivity::new(idle.id());
-        sleep(Duration::from_millis(300));
+        sleep(Duration::from_millis(100));
         activity.changed();
         sleep(Duration::from_secs(2));
         let idle_moved = activity.changed();
