@@ -16,7 +16,7 @@ use serde_json::{json, Map, Value};
 use crate::dual_run::{InterfaceRow, PartRow, SystemFrame};
 
 /// The keys whose maps of all parts the system frame holds; a key that two parts use refuses it.
-const RULE_MAPS: [&str; 11] = [
+const RULE_MAPS: [&str; 12] = [
     "rules",
     "rule_rationales",
     "explained",
@@ -28,6 +28,7 @@ const RULE_MAPS: [&str; 11] = [
     "window_inventory",
     "rule_windows",
     "window_patterns",
+    "scope_holds",
 ];
 
 /// The frame bytes of the system from the frame bytes of its parts.

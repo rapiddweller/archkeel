@@ -67,68 +67,60 @@ pub enum Cause {
     ContractHold(String),
 }
 
-/// The module pairs that hold a rule: the first ones as `a -> b`, the number of distinct pairs and
-/// the number of gap records. A pair can have several gap records, so the two numbers can differ.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Held {
-    shown: Vec<String>,
-    distinct: usize,
-    records: usize,
-    pairs: Vec<(String, String)>,
-    /// The origin of each record, when the rule states it (an interface rule); else empty.
-    origins: Vec<PairOrigin>,
-}
-
 /// The largest number of gaps that a reason shows.
 const HELD_SHOWN: usize = 5;
 /// The most imports that the compact explanation can show.
 const HELD_KEPT: usize = 50_000;
 
+type PairRecord<'a> = (&'a str, &'a str, Option<&'a str>, Option<PairOrigin>);
+
+/// The module pairs that hold a scope. Several records can name the same pair.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Held {
+    shown: Vec<String>,
+    distinct: usize,
+    pairs: Vec<(String, String)>,
+    ids: Vec<Option<String>>,
+    origins: Vec<PairOrigin>,
+}
+
 impl Held {
-    /// The gap records `(source, target)` that hold a rule, or `None` for no gap. A `Held` is a
-    /// reason, not a proof: it can only make a rule UNKNOWN.
-    pub fn of<'a>(gaps: impl Iterator<Item = (&'a str, &'a str)>) -> Option<Held> {
-        Held::collect(gaps.map(|(source, target)| (source, target, None)))
+    /// The gap records `(source, target)` of a reason without a bound gap ID.
+    #[cfg(test)]
+    pub(crate) fn of<'a>(gaps: impl Iterator<Item = (&'a str, &'a str)>) -> Option<Self> {
+        Self::collect(gaps.map(|(source, target)| (source, target, None, None)))
     }
 
-    /// The records of an interface rule, each with its origin.
-    pub fn with_origins<'a>(
-        gaps: impl Iterator<Item = (&'a str, &'a str, PairOrigin)>,
-    ) -> Option<Held> {
-        Held::collect(gaps.map(|(source, target, origin)| (source, target, Some(origin))))
+    pub(crate) fn with_ids<'a>(
+        gaps: impl Iterator<Item = (&'a str, &'a str, &'a str)>,
+    ) -> Option<Self> {
+        Self::collect(gaps.map(|(source, target, id)| (source, target, Some(id), None)))
     }
 
-    fn collect<'a>(
-        gaps: impl Iterator<Item = (&'a str, &'a str, Option<PairOrigin>)>,
-    ) -> Option<Held> {
+    pub(crate) fn collect<'a>(gaps: impl Iterator<Item = PairRecord<'a>>) -> Option<Self> {
         let mut shown = Vec::new();
         let mut pairs = Vec::new();
+        let mut ids = Vec::new();
         let mut origins = Vec::new();
-        let mut seen: HashSet<(&str, &str)> = HashSet::new();
-        let mut distinct = 0;
-        let mut records = 0;
-        for (source, target, origin) in gaps {
+        let mut seen = HashSet::new();
+        for (source, target, id, origin) in gaps {
             pairs.push((source.to_owned(), target.to_owned()));
+            ids.push(id.map(str::to_owned));
             origins.extend(origin);
-            records += 1;
-            if !seen.insert((source, target)) {
-                continue;
-            }
-            distinct += 1;
-            if shown.len() < HELD_SHOWN {
+            if seen.insert((source, target)) && shown.len() < HELD_SHOWN {
                 shown.push(format!("{source} -> {target}"));
             }
         }
-        (records > 0).then_some(Held {
+        (!pairs.is_empty()).then_some(Self {
             shown,
-            distinct,
-            records,
+            distinct: seen.len(),
             pairs,
+            ids,
             origins,
         })
     }
 
-    /// The origin of each record, in the order of `pairs`; empty when the rule states none.
+    /// The origin of each record, in pair order, or empty when the rule does not state it.
     pub fn origins(&self) -> &[PairOrigin] {
         &self.origins
     }
@@ -143,30 +135,41 @@ impl Held {
         &self.pairs
     }
 
-    /// The pairs that the reason shows, as `a -> b`.
+    /// Each gap ID, in pair order. A named position can lack an ID.
+    pub fn ids(&self) -> &[Option<String>] {
+        &self.ids
+    }
+
+    /// The first pairs in the display.
     pub fn shown(&self) -> &[String] {
         &self.shown
     }
 
-    /// `{pairs} module pairs {what}: a -> b, ...`. When the pairs have more records, the text adds
-    /// `from {records} gap records`. A cut list says `(showing N)` and ends with the number of the
-    /// pairs that it leaves out.
     fn write(&self, formatter: &mut fmt::Formatter<'_>, what: &str) -> fmt::Result {
-        let shown = self.shown.len();
-        let hidden = self.distinct - shown;
         let unit = if self.distinct == 1 { "pair" } else { "pairs" };
+        let records = self.pairs.len();
         write!(formatter, "{} module {unit} {what}", self.distinct)?;
-        if self.records != self.distinct {
-            write!(formatter, " (from {} gap records)", self.records)?;
+        if records != self.distinct {
+            write!(formatter, " (from {records} gap records)")?;
         }
-        if hidden > 0 {
-            write!(formatter, " (showing {shown})")?;
-        }
-        write!(formatter, ": {}", self.shown.join(", "))?;
-        match hidden {
-            0 => Ok(()),
-            more => write!(formatter, " and {more} more pairs"),
-        }
+        write_preview(formatter, &self.shown, self.distinct, " pairs")
+    }
+}
+
+fn write_preview(
+    f: &mut fmt::Formatter<'_>,
+    lines: &[String],
+    total: usize,
+    suffix: &str,
+) -> fmt::Result {
+    let shown = lines.len();
+    if total > shown {
+        write!(f, " (showing {shown})")?;
+    }
+    write!(f, ": {}", lines.join(", "))?;
+    match total - shown {
+        0 => Ok(()),
+        more => write!(f, " and {more} more{suffix}"),
     }
 }
 
@@ -181,12 +184,9 @@ pub enum Part {
     ConstructSubjects(String),
     /// The rule is not a rule of the contract of this model.
     ForeignRule,
-    /// The contract mounts inside contracts, and the model reads no mount (`Model::of`, AD-379).
-    /// The reference engine reads the mounts for the root verdicts; `ModelTree::tree` reads them
-    /// (AD-385).
+    /// The contract mounts inside contracts, but the model reads no mount (AD-379, AD-385).
     MountedTree,
-    /// The receipt needs the scan roots of the configuration, and the request has none
-    /// (`scope_receipts_complete`, `_cycle_scan_coverage`).
+    /// The receipt needs the scan roots, and the request has none.
     ScanRoots,
     /// `complete_requires`: a coverage gap that the dependency scope proof of the host can
     /// accept (`ir/decisions.py` `_scoped_dependency_receipt`). Only a runtime that can carry the
@@ -200,8 +200,7 @@ pub enum Part {
     /// `complete_requires`: the receipt scope of a rule of a kind that no slice decides
     /// (`scope_receipts_complete` reads the sources of selector rules).
     ReceiptSources,
-    /// A `layer_order` rule of an inside contract: its row and receipt cite the file of the inside
-    /// contract, which the core does not bind (AD-385).
+    /// The core cannot bind the contract file of a mounted `layer_order` rule (AD-385).
     MountedLayerOrder,
     /// A mount whose parent the core does not find in the clipped contract of its owner: the
     /// parent key (AD-385). The assembly of the tree makes this case impossible today.
@@ -490,20 +489,12 @@ impl fmt::Display for InterfaceHold {
         }
         let unit = if total == 1 { "import" } else { "imports" };
         write!(f, ": {total} {unit}")?;
-        let shown = total.min(HELD_SHOWN);
-        if total > shown {
-            write!(f, " (showing {shown})")?;
-        }
         let lines: Vec<String> = self
             .imports
             .iter()
-            .take(shown)
+            .take(HELD_SHOWN)
             .map(HeldImport::line)
             .collect();
-        write!(f, ": {}", lines.join(", "))?;
-        match total - shown {
-            0 => Ok(()),
-            more => write!(f, " and {more} more"),
-        }
+        write_preview(f, &lines, total, "")
     }
 }

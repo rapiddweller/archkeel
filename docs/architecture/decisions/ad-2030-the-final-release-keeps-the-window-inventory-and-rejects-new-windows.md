@@ -16,7 +16,8 @@ Reject a count budget because it lets a removed window hide a new one.
 
 - Require zero FAIL, zero refusals and a decision for every required door rule.
   Each premise still needs approval from a code owner who did not write the claim.
-- Block each unsupported rule, including each contract hygiene finding, and each undecided scope.
+- Block each unsupported rule, including each contract hygiene finding. Apply
+  [AD-2120](ad-2120-the-release-gate-reads-typed-scope-holds.md) to undecided scope.
   Refuse unknown fields or blocker kinds. The core reports system scope completeness separately
   from the display text, which can explain an UNKNOWN inventory even when the scope is complete.
 - Read `WINDOWS-ACCEPTED` as the window inventory. Require a complete inventory for each part.

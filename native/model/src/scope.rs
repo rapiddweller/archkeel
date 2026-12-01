@@ -265,6 +265,11 @@ impl<'id, 'm> Scope<'id, 'm> {
         crate::scope_order::run(self.model)
     }
 
+    /// The run holds in proof order, and whether a pair state can hide another hold.
+    pub fn run_causes(&self) -> (Vec<Reason>, bool) {
+        crate::scope_order::run_causes(self.model)
+    }
+
     /// The scope proof of the UML target row `id` (AD-494): the scope of the whole run must be
     /// complete, because a target can name each component. The caller passes only a target whose
     /// every assessment passes (`uml::compare`).
@@ -285,7 +290,7 @@ impl<'id, 'm> Scope<'id, 'm> {
         let touched = self.model.pairs().dropped.iter().filter(|gap| {
             modules.contains(&gap.source.as_str()) || modules.contains(&gap.target.as_str())
         });
-        match Held::of(touched.map(|gap| (gap.source.as_str(), gap.target.as_str()))) {
+        match Held::with_ids(touched.map(crate::scope_receipt::identity)) {
             Some(held) => Err(Reason::NotComplete(Cause::AllowedPairGaps(held))),
             None => Ok(()),
         }

@@ -18,7 +18,7 @@ use crate::pair_gaps::reads;
 use crate::proof::State;
 use crate::reason::Reason;
 use crate::receipts::{self, GapScope};
-use crate::scope_receipt::{dynamic_imports, gap_scope, receipt, rescued, scan_proof};
+use crate::scope_receipt::{dynamic_imports, gap_scope, identity, receipt, rescued, scan_proof};
 
 /// What a scope proof is for: one rule of the contract, or the whole run.
 #[derive(Clone, Copy)]
@@ -153,7 +153,25 @@ pub(crate) fn audit_causes(model: &Model, rule: &Rule) -> Vec<Reason> {
 
 /// `Ok` when the model saw the whole scope of the run: no source holds and no part is unread.
 pub(crate) fn run(model: &Model) -> Result<(), Reason> {
-    let carry = read_all(model, Subject::Run)?;
+    finish_run(model, read_all(model, Subject::Run)?)
+}
+
+pub(crate) fn run_causes(model: &Model) -> (Vec<Reason>, bool) {
+    let mut carry = Carry::default();
+    let mut found = Vec::new();
+    for &source in order(Subject::Run) {
+        found.extend(read(model, source, Subject::Run, &mut carry).err());
+    }
+    found.extend(finish_run(model, carry).err());
+    // The mounted pair state can mask other state checks. Its pairs cannot clear that state.
+    let complete = !matches!(
+        model.scope_state(),
+        State::Incomplete(Reason::NotComplete(Cause::PairGaps(_)))
+    );
+    (found, complete)
+}
+
+fn finish_run(model: &Model, carry: Carry<'_>) -> Result<(), Reason> {
     match model.scope_state() {
         State::Unread(part) => Err(part.clone().into()),
         _ => carry.limited.map_or(Ok(()), |part| Err(part.into())),
@@ -270,7 +288,7 @@ fn pair_gaps<'id>(
                 .kept
                 .iter()
                 .filter(|gap| crate::window_effects::keeps_pair(model, gap))
-                .map(|gap| (gap.source.as_str(), gap.target.as_str()));
+                .map(identity);
             holds(kept, Cause::PairGaps)
         }
     }
@@ -278,10 +296,10 @@ fn pair_gaps<'id>(
 
 /// The pair gaps that hold, as the cause that `cause` makes of them; `Ok` for no gap.
 fn holds<'a>(
-    gaps: impl Iterator<Item = (&'a str, &'a str)>,
+    gaps: impl Iterator<Item = (&'a str, &'a str, &'a str)>,
     cause: fn(Held) -> Cause,
 ) -> Result<(), Reason> {
-    Held::of(gaps).map_or(Ok(()), |held| Err(Reason::NotComplete(cause(held))))
+    Held::with_ids(gaps).map_or(Ok(()), |held| Err(Reason::NotComplete(cause(held))))
 }
 
 // The gaps that the drop rule drops hold the run when they can change a rule of the contract; a
@@ -298,10 +316,7 @@ fn dropped(model: &Model, subject: Subject<'_>) -> Result<(), Reason> {
                         .iter()
                         .any(|rule| dropped_gaps::holds(gap, rule, &reads(rule, components, rules)))
             });
-            holds(
-                dropped.map(|gap| (gap.source.as_str(), gap.target.as_str())),
-                Cause::AllowedPairGaps,
-            )
+            holds(dropped.map(identity), Cause::AllowedPairGaps)
         }
     }
 }

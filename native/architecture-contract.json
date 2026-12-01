@@ -718,7 +718,8 @@
       ],
       "provenance": [
         "docs/architecture/decisions/ad-588-the-self-contract-states-layers-parts-and-crossings.md",
-        "docs/architecture/decisions/ad-363-a-pass-needs-a-scope-proof-that-only-the-model-can-make.md"
+        "docs/architecture/decisions/ad-363-a-pass-needs-a-scope-proof-that-only-the-model-can-make.md",
+        "docs/architecture/decisions/ad-2120-the-release-gate-reads-typed-scope-holds.md"
       ],
       "requires": [
         {
@@ -1039,11 +1040,11 @@
         "native.archkeel_model.pair_gaps:Pairs",
         "native.archkeel_model.pair_gaps:Reads",
         "native.archkeel_model.pair_gaps:hold",
+        "native.archkeel_model.pair_gaps:identity",
         "native.archkeel_model.pair_gaps:pairs",
         "native.archkeel_model.pair_gaps:reads",
         "native.archkeel_model.pair_gaps:reads_dispatch_windows",
         "native.archkeel_model.pair_gaps:sides_match",
-        "native.archkeel_model.pair_gaps:triple",
         "native.archkeel_model.roots:Roots",
         "native.archkeel_model.rule_kinds:undecided_rule",
         "native.archkeel_model.selection:Selection",

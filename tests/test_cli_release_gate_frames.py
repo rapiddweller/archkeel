@@ -251,7 +251,7 @@ def test_an_inventory_does_not_explain_another_parts_unknown(release_frame):
     [studio] = parts
     studio["rules"] = [INVENTORY]
     parts.append({**studio, "id": "shell", "rules": [DOOR]})
-    [row] = scan_blockers(envelope, base=False)
+    [row] = scan_blockers(envelope, base=False).blockers
     assert (row.code, row.subject) == (Code.SCOPE_UNDECIDED, "shell")
 
 
@@ -259,3 +259,46 @@ def test_an_inventory_does_not_explain_another_parts_unknown(release_frame):
 def test_a_scan_process_must_finish_with_the_status_in_its_envelope(exit_code, returncode):
     with pytest.raises(ValueError, match="differs from a valid envelope exit"):
         read_scan_result(json.dumps({"exit_code": exit_code}), returncode)
+
+
+@pytest.mark.parametrize(
+    ("link", "id_", "count", "expected"),
+    [
+        (None, "EXISTING", 1, "scope_undecided"),
+        ({"kind": "window", "rule": INVENTORY}, "ABSENT", 1, "scope_undecided"),
+        ({"kind": "window", "rule": INVENTORY}, "EXISTING", 1, None),
+        ({"kind": "door", "rule": DOOR}, "HELD", 1, "door_undecided"),
+        ({"kind": "window", "rule": INVENTORY}, "EXISTING", 1, "door_undecided"),
+        ({"kind": "door", "rule": DOOR}, "ABSENT", 1, "scope_undecided"),
+        ({"kind": "window", "rule": INVENTORY}, "EXISTING", 2, "refusal"),
+    ],
+)
+def test_scope_holds_need_complete_typed_links(release_frame, link, id_, count, expected):
+    envelope, run = release_frame
+    frame = envelope["frame"]
+    frame["system"]["scope_complete"] = False
+    hold = {
+        "kind": "pair_gaps",
+        "id": id_,
+        "pair": ["pkg.caller", "pkg.target"],
+        "cause": "Unproved call.",
+    }
+    if link is not None:
+        hold["link"] = link
+    if expected == "door_undecided":
+        frame["rules"][DOOR][1] = "UNKNOWN"
+        frame["explained"][DOOR] = hold["cause"]
+        frame["unknown_kinds"][DOOR] = "scope_incomplete"
+    frame["scope_holds"] = {INVENTORY: {"complete": True, "count": count, "holds": [hold]}}
+
+    code, _, rows = run()
+    if expected is None:
+        assert code == 0 and not rows
+        return
+    assert code == 2
+    [row] = rows
+    assert row["code"] == expected
+    if expected == "scope_undecided":
+        assert (row["subject"], row["detail"]) == ("pkg.caller -> pkg.target", hold["cause"])
+    if expected == "door_undecided":
+        assert row["rule"] == DOOR

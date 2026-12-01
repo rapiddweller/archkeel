@@ -151,6 +151,13 @@
       "type": "string",
       "description": "Why the scope of the run is not complete, or `complete`."
     },
+    "scope_holds": {
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/ScopeHolds"
+      },
+      "description": "The complete scope reasons, with the exact gap ID when one exists."
+    },
     "premise": {
       "type": [
         "string",
@@ -922,6 +929,126 @@
       ],
       "description": "One premise of a PASS rule as the frame writes it: its kind word and its subject.",
       "additionalProperties": false
+    },
+    "ScopeHolds": {
+      "type": "object",
+      "properties": {
+        "complete": {
+          "type": "boolean"
+        },
+        "count": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "holds": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ScopeHold"
+          }
+        }
+      },
+      "required": [
+        "complete",
+        "count",
+        "holds"
+      ],
+      "additionalProperties": false
+    },
+    "ScopeHold": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/HoldKind"
+        },
+        "id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "pair": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "prefixItems": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "cause": {
+          "type": "string"
+        },
+        "link": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ScopeLink"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "kind",
+        "cause"
+      ],
+      "additionalProperties": false
+    },
+    "HoldKind": {
+      "type": "string",
+      "enum": [
+        "pair_gaps",
+        "allowed_pair_gaps",
+        "scoped_gaps",
+        "other"
+      ]
+    },
+    "ScopeLink": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "window"
+            },
+            "rule": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "rule"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "door"
+            },
+            "rule": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "rule"
+          ],
+          "additionalProperties": false
+        }
+      ]
     },
     "InterfaceRow": {
       "type": "object",
@@ -2429,7 +2556,7 @@
           "$ref": "#/$defs/WhyUnknown"
         },
         "kind": {
-          "$ref": "#/$defs/HoldKind"
+          "$ref": "#/$defs/HoldKind2"
         },
         "gaps": {
           "type": "array",
@@ -2494,7 +2621,7 @@
       "description": "The gaps that hold one rule.",
       "additionalProperties": false
     },
-    "HoldKind": {
+    "HoldKind2": {
       "oneOf": [
         {
           "type": "string",

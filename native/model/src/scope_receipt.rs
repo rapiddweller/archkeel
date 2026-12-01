@@ -2,10 +2,8 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! What the scope proof reads about one rule (AD-363, AD-378): its receipt, its undecided
-//! positions, a dynamic import that reaches it, the reason that the model rescues, the gap scope
-//! of its reading and the scan proof of the model. `scope_order.rs` reads these in its one order;
-//! `scope.rs` keeps the brand and the proof.
+//! The rule's scope receipt and the evidence it reads (AD-363, AD-378).
+//! `scope_order.rs` reads these in order; `scope.rs` keeps the brand and the proof.
 
 use archkeel_contract::{kind_of, CallOwner, CycleLevel, PremiseName, Rule, RuleKind};
 
@@ -15,14 +13,19 @@ use crate::graph::{ExactCall, Graph};
 use crate::model::Model;
 use crate::modules::Module;
 use crate::ownership::{in_scope, owner_of};
-use crate::pair_gaps::{reads, sides_match, Reads};
+use crate::pair_gaps::{reads, sides_match, PairGap, Reads};
 use crate::reason::{Reason, Unsupported};
-use crate::receipts::{call_allowed, live_calls, named_calls, unused_call_allowances};
-use crate::receipts::{GapScope, ScanProof};
+use crate::receipts::{
+    call_allowed, live_calls, named_calls, unused_call_allowances, GapScope, ScanProof,
+};
 use crate::roots::Roots;
 use crate::selection::{self, UnusedAllowance};
 use crate::{boundary_surface, construct_match, direction, dropped_gaps, placement};
 use archkeel_facts::profile_traits::Layout;
+
+pub(crate) fn identity(gap: &PairGap) -> (&str, &str, &str) {
+    (&gap.source, &gap.target, &gap.id)
+}
 
 /// The gap scope of one rule, or the kept gaps that can change what it reads.
 pub(crate) fn gap_scope<'id>(model: &Model, rule: &Rule) -> Result<GapScope<'id>, Reason> {
@@ -70,8 +73,7 @@ pub(crate) fn gap_scope<'id>(model: &Model, rule: &Rule) -> Result<GapScope<'id>
             direction::assessment(source, target, &gap.target, None, false)
                 != direction::Judged::Pass
         })
-        .filter(|gap| gap.holds(&reading))
-        .map(crate::pair_gaps::triple);
+        .filter(|gap| gap.holds(&reading));
     let named = matches!(reading, Reads::Interface | Reads::SourceNames(_))
         .then(|| open_sites(model, &reading))
         .into_iter()
@@ -86,8 +88,8 @@ pub(crate) fn gap_scope<'id>(model: &Model, rule: &Rule) -> Result<GapScope<'id>
         .filter(|gap| missing(&gap.id))
         .filter(|gap| reads_pair(gap.observed, gap.dispatch))
         .filter(|gap| dropped_gaps::holds(gap, rule, &reading))
-        .map(|gap| (gap.source.as_str(), gap.target.as_str()));
-    match Held::of(dropped) {
+        .map(identity);
+    match Held::with_ids(dropped) {
         Some(held) => Err(Reason::NotComplete(Cause::AllowedPairGaps(held))),
         None => Ok(GapScope::of()),
     }
@@ -482,10 +484,8 @@ pub(crate) fn rescued(model: &Model, rule: &Rule, reason: &Reason) -> Reason {
     }
 }
 
-/// The exception entries of `rule` that no subject of the rule uses (AD-1070): an entry of
-/// `allowed_sources`, `exact_sources` or `allowed_type_ignores` that names no import, class, call,
-/// construct or facade that the rule judges. Each matcher reads its subjects before its exceptions
-/// apply, so the check and the verdict share one definition of a subject.
+/// Exception entries that no subject of the rule uses (AD-1070).
+/// Each matcher reads subjects before exceptions, so the check and verdict share their definition.
 pub fn unused_allowances(model: &Model, rule: &Rule) -> Vec<UnusedAllowance> {
     match rule {
         Rule::ForbiddenDependency(rule) => direction::unused_dependency_allowances(model, rule),

@@ -7,12 +7,14 @@ from collections import defaultdict
 from dataclasses import dataclass
 from enum import StrEnum
 from hashlib import sha256
+from typing import TypeAlias
 
 from tools.release_inputs import Object, array, obj, optional_text, text
 from tools.release_window_moves import MoveEvidence, WindowKey
 
 SOURCE_RESOLUTION = "source_resolution_gap"
 TYPESCRIPT = "typescript"
+WINDOW_INVENTORY_KIND = "windows_accepted"
 
 
 class Diagnosis(StrEnum):
@@ -38,6 +40,9 @@ class WindowPair:
     caller: str
     target: str
     target_kind: TargetKind
+
+
+PairKey: TypeAlias = tuple[str, WindowPair]
 
 
 @dataclass(frozen=True)
@@ -74,6 +79,12 @@ class PairChange:
 class PairChanges:
     changed_on_open_pair: tuple[PairChange, ...] = ()
     changed_on_closed_pair: tuple[PairChange, ...] = ()
+    door_hold_became_window: tuple[PairChange, ...] = ()
+
+    def all(self) -> tuple[PairChange, ...]:
+        return (
+            self.changed_on_open_pair + self.changed_on_closed_pair + self.door_hold_became_window
+        )
 
 
 class PairEvidence:
@@ -141,23 +152,33 @@ def new_identity(window: Window, old: Window | None) -> bool:
     )
 
 
-def compare_pairs(base: dict[WindowKey, Window], new: dict[WindowKey, Window]) -> PairChanges:
+def compare_pairs(
+    base: dict[WindowKey, Window],
+    new: dict[WindowKey, Window],
+    door_pairs: dict[PairKey, set[str]],
+) -> PairChanges:
     """Remove only windows whose directed pair already has an adequate base state."""
-    known: dict[tuple[str, WindowPair], list[Window]] = defaultdict(list)
+    known: dict[PairKey, list[Window]] = defaultdict(list)
     for window in base.values():
         if window.pair is not None:
             known[window.inventory, window.pair].append(window)
     open_changes = []
     closed_changes = []
+    door_changes = []
     for key, window in sorted(new.items()):
         if window.pair is None:
             continue
-        old = known.get((window.inventory, window.pair), [])
+        pair_key = (window.inventory, window.pair)
+        old = known.get(pair_key, [])
         open_ids = sorted(row.id for row in old if row.state == WindowState.OPEN)
         closed_ids = sorted(row.id for row in old if row.state == window.state)
         if open_ids:
             open_changes.append(
                 PairChange(window.inventory, window.pair, tuple(open_ids), window.id)
+            )
+        elif hold_ids := door_pairs.get(pair_key):
+            door_changes.append(
+                PairChange(window.inventory, window.pair, tuple(sorted(hold_ids)), window.id)
             )
         elif closed_ids and window.state != WindowState.OPEN:
             closed_changes.append(
@@ -166,4 +187,4 @@ def compare_pairs(base: dict[WindowKey, Window], new: dict[WindowKey, Window]) -
         else:
             continue
         del new[key]
-    return PairChanges(tuple(open_changes), tuple(closed_changes))
+    return PairChanges(tuple(open_changes), tuple(closed_changes), tuple(door_changes))

@@ -14,7 +14,7 @@ from pathlib import Path
 from archkeel.cli.core_exit import EXIT_TABLE
 from archkeel.cli.core_frame import CoreError, GapKind, RuleStatus, read_frame
 from archkeel.cli.core_frame import Status as CoreStatus
-from tools.release_compare import WINDOW_INVENTORY_KIND, Comparison, Snapshot, Status
+from tools.release_compare import Comparison, Snapshot, Status
 from tools.release_inputs import (
     Object,
     array,
@@ -26,7 +26,8 @@ from tools.release_inputs import (
     require,
     text,
 )
-from tools.release_windows import WindowState
+from tools.release_scope import read_scope
+from tools.release_windows import WINDOW_INVENTORY_KIND, WindowState
 
 
 class Code(StrEnum):
@@ -143,7 +144,16 @@ class Blocker:
     line: int | None = None
 
 
+@dataclass(frozen=True)
+class ScanFindings:
+    blockers: tuple[Blocker, ...] = ()
+    has_scope_holds: bool = False
+
+
+EMPTY_SCAN = ScanFindings()
 FRAME = "(frame)"
+
+
 REFUSAL_GAPS = {
     GapKind.COLLECT,
     GapKind.CONTRACT_REFUSED,
@@ -165,7 +175,7 @@ def read_scan_result(stdout: str, returncode: int) -> Object:
     return result
 
 
-def scan_blockers(result: Object, *, base: bool) -> tuple[Blocker, ...]:
+def scan_blockers(result: Object, *, base: bool) -> ScanFindings:
     """Read the closed core protocol and keep each blocker outside the rule inventory."""
     require(
         result.get("outcome") == "verdict" and not ({"refusal", "refusals"} & result.keys()),
@@ -177,7 +187,7 @@ def scan_blockers(result: Object, *, base: bool) -> tuple[Blocker, ...]:
     except CoreError as error:
         raise ValueError(str(error)) from error
     require(core.baseline is None, "release scans must not use a baseline")
-    verify_inventory(frame)
+    scope = read_scope(frame, complete=core.complete_scope)
     # The frame reader binds gaps to unsupported.rules and also reads section and scan refusals.
     found = [
         Blocker(
@@ -198,15 +208,25 @@ def scan_blockers(result: Object, *, base: bool) -> tuple[Blocker, ...]:
     if base and (refusal := next((row for row in found if row.code == Code.REFUSAL), None)):
         raise ValueError(f"trusted base refused: {refusal.subject}: {refusal.detail}")
     system = obj(frame["system"]) if "system" in frame else {}
-    if system.get("scope_complete", core.complete_scope) is not True:
+    parts = [obj(raw) for raw in array(system.get("parts", []))]
+    if "scope_holds" not in frame and system.get("scope_complete", core.complete_scope) is not True:
         found.append(Blocker(Code.SCOPE_UNDECIDED, FRAME, Code.SCOPE_UNDECIDED, FRAME, core.scope))
-    for raw in array(system.get("parts", [])):
-        part = obj(raw)
+    found.extend(
+        Blocker(Code.SCOPE_UNDECIDED, FRAME, Code.SCOPE_UNDECIDED, subject or FRAME, cause)
+        for subject, cause in scope.unmatched
+    )
+    for part in parts:
         name, status = text(part["id"]), CoreStatus(text(part["status"]))
-        decided = {core.rules[id_].status for id_ in map(text, array(part["rules"]))}
+        rules = set(map(text, array(part["rules"])))
+        decided = {core.rules[id_].status for id_ in rules}
         if status == CoreStatus.FAIL and RuleStatus.FAIL not in decided:
             found.append(Blocker(Code.RULE_FAIL, FRAME, Code.RULE_FAIL, name, "The part failed."))
-        elif status == CoreStatus.UNKNOWN and RuleStatus.UNKNOWN not in decided and not core.gaps:
+        elif (
+            status == CoreStatus.UNKNOWN
+            and RuleStatus.UNKNOWN not in decided
+            and not core.gaps
+            and not (scope.open_inventories & rules)
+        ):
             found.append(
                 Blocker(
                     Code.SCOPE_UNDECIDED,
@@ -216,7 +236,7 @@ def scan_blockers(result: Object, *, base: bool) -> tuple[Blocker, ...]:
                     "The part is undecided.",
                 )
             )
-    return tuple(found)
+    return ScanFindings(tuple(found), bool(scope.open_inventories))
 
 
 def _claim_id(frame: str, part: str, id_: str, kind: str) -> str:
@@ -259,19 +279,6 @@ def requirements(pin: FramePin, snapshot: Snapshot) -> tuple[ApprovalRequired, .
     )
 
 
-def verify_inventory(frame: Object) -> None:
-    """Bind all window rows to the core's independent coverage count for each part."""
-    windows = obj(frame["windows"])
-    require("window_inventory" in frame, "window inventory coverage is missing")
-    coverage = obj(frame["window_inventory"])
-    require(bool(windows) and coverage.keys() == windows.keys(), "window inventories differ")
-    for id_, rows in windows.items():
-        receipt = obj(coverage[id_])
-        count = receipt["count"]
-        require(receipt["complete"] is True, f"window inventory incomplete: {id_}")
-        require(type(count) is int and count == len(array(rows)), f"window count differs: {id_}")
-
-
 def frame_evidence(pin: FramePin, snapshot: Snapshot) -> Object:
     """Keep the core's status, open findings, and approval requirements in the report."""
     required = requirements(pin, snapshot)
@@ -293,7 +300,7 @@ def blockers(
     snapshot: Snapshot,
     comparison: Comparison,
     approvals: dict[str, Approval],
-    scan_findings: tuple[Blocker, ...] = (),
+    scan_findings: ScanFindings = EMPTY_SCAN,
 ) -> tuple[Blocker, ...]:
     frame = snapshot.frame
     explained = obj(frame.get("explained", {}))
@@ -302,7 +309,7 @@ def blockers(
         window.inventory for window in snapshot.windows.values() if window.state == WindowState.OPEN
     }
     inventory_unknown = False
-    result = list(scan_findings)
+    result = list(scan_findings.blockers)
     for id_, rule in snapshot.rules.items():
         if rule.status == Status.UNKNOWN or (
             rule.status == Status.DECLARATION and rule.definition is None
@@ -325,7 +332,11 @@ def blockers(
             Blocker(Code.RULE_FAIL, FRAME, Code.RULE_FAIL, FRAME, "The core reports FAIL.")
         )
     # Only a bound inventory can explain an otherwise unaccounted UNKNOWN.
-    elif status == Status.UNKNOWN and not result and not inventory_unknown:
+    elif (
+        status == Status.UNKNOWN
+        and not result
+        and not (inventory_unknown or scan_findings.has_scope_holds)
+    ):
         result.append(
             Blocker(Code.SCOPE_UNDECIDED, FRAME, Code.SCOPE_UNDECIDED, FRAME, text(frame["scope"]))
         )
