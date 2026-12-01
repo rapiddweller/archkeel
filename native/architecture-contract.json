@@ -1471,6 +1471,16 @@
         {
           "component": "eval-violation",
           "rationale": "Write a violation of the rule."
+        },
+        {
+          "component": "model-match",
+          "rationale": "Read matching and boundary assessment results to build violations.",
+          "decided_by": "agent"
+        },
+        {
+          "component": "model-proof",
+          "rationale": "Read protocol assessment results to build violations.",
+          "decided_by": "agent"
         }
       ],
       "public": [
@@ -1945,6 +1955,16 @@
           "component": "facts",
           "rationale": "Read the cause of a held import and the compiler evidence of a held Rust pair (AD-1210, AD-1791).",
           "decided_by": "architect"
+        },
+        {
+          "component": "eval-violation",
+          "rationale": "Read typed violation details for report explanations.",
+          "decided_by": "agent"
+        },
+        {
+          "component": "model-terms",
+          "rationale": "Read held import reasons and interface gaps for explanations.",
+          "decided_by": "agent"
         }
       ],
       "public": [
@@ -2164,6 +2184,11 @@
           "component": "model-graph",
           "rationale": "Read the modules and the imports of the model graph, with their resolution and evidence, for the topology projection (AD-804). Read edges and their levels for topology rows (AD-1840).",
           "decided_by": "agent"
+        },
+        {
+          "component": "eval-violation",
+          "rationale": "Read the typed violation rows to construct the engine frame.",
+          "decided_by": "agent"
         }
       ],
       "public": [
@@ -2327,6 +2352,11 @@
         {
           "component": "model-terms",
           "rationale": "Name the action that a hygiene defect asks for (#1963)."
+        },
+        {
+          "component": "model-selection",
+          "rationale": "Read unused allowance rows to report contract hygiene.",
+          "decided_by": "agent"
         }
       ],
       "public": [
@@ -4350,7 +4380,8 @@
         "native.archkeel_rust_collector.tree:Module",
         "native.archkeel_rust_collector.tree:Walked",
         "native.archkeel_rust_collector.tree:walk",
-        "native.archkeel_rust_collector.modules:Frame"
+        "native.archkeel_rust_collector.modules:Frame",
+        "native.archkeel_rust_collector.modules:Index"
       ],
       "decided_by": "architect"
     },
