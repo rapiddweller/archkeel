@@ -58,6 +58,7 @@
         "native.archkeel_facts.door:Binding",
         "native.archkeel_facts.door:Configuration",
         "native.archkeel_facts.door:Site",
+        "native.archkeel_facts.door:Unavailability",
         "native.archkeel_facts.door:UnresolvedCause",
         "native.archkeel_facts.door:Use",
         "native.archkeel_facts.door:WrittenSites",
@@ -2136,6 +2137,7 @@
       "role": "component",
       "layer": "core",
       "packages": [
+        "native.archkeel_core.capability",
         "native.archkeel_core.engine",
         "native.archkeel_core.ingest",
         "native.archkeel_core.report",
@@ -2147,7 +2149,7 @@
         "native.archkeel_core.topology_projection"
       ],
       "responsibilities": [
-        "Keep the contract and the reply of one run and answer each typed request: ingest, rules, sections, report and the topology projection (design WP6-0, AD-359)."
+        "Keep the contract and the reply of one run and answer each typed request: ingest, rules, sections, report and the topology projection (design WP6-0, AD-359). Refuse at the contract load a rule that the configured collector cannot check (AD-2260 rule 14)."
       ],
       "forbidden_responsibilities": [
         "Reading a file and writing a verdict that the ruling of the report did not give."
