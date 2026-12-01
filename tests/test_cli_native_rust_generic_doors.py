@@ -137,10 +137,11 @@ def test_an_impl_in_a_third_module_is_the_door_of_its_type_and_names_its_own_gra
     impl_needs: tuple[str, ...],
     expected: str,
 ) -> None:
-    """AD-2260 rule 2: code that runs because a type exists belongs to the door of that type.
+    """AD-2260 rules 1 and 2; AD-516 is superseded (the model decides, no pair gap).
 
-    The caller `ca` has grants to the trait and the type and none to the impl module `im`:
-    the call is no door of `im`. The impl names the trait and the type, so `im` needs both grants.
+    Rule 1: the owner is the resolved one. With `T` open, rustc resolves the call to the trait `ta`.
+    Rule 2: generic instantiation belongs to the door of the type `ty`. The call is no door of `im`.
+    The impl names the trait and the type, so `im` needs both grants of its own.
     """
     frame = _impl_elsewhere(tmp_path, release_core, monkeypatch, impl_needs)
     assert frame["rules"]["REQUIRES"][1] == expected, frame["explained"]
