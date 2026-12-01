@@ -227,26 +227,7 @@ impl<'m> Writer<'m, '_> {
         // A text that native cannot write leaves the signature unread, not the module: the names
         // and kinds of the parameters stay, `signature_complete` is false (AD-550) and the written
         // types ride in the shapes.
-        let text = |expr: Option<&Expr>| {
-            self.scan.text(expr).or_else(|_| {
-                let expr = expr.ok_or(Unwritable)?;
-                let versions = [
-                    archkeel_facts::pyminor::PyMinor::Py311,
-                    archkeel_facts::pyminor::PyMinor::Py312,
-                    archkeel_facts::pyminor::PyMinor::Py313,
-                    archkeel_facts::pyminor::PyMinor::Py314,
-                ];
-                let mut values = versions
-                    .into_iter()
-                    .map(|minor| crate::unparse::unparse(expr, minor, self.scan.module.text()));
-                let first = values.next().ok_or(Unwritable)?.map_err(|_| Unwritable)?;
-                if values.all(|value| value.as_ref().is_ok_and(|value| value == &first)) {
-                    Ok(Some(first))
-                } else {
-                    Err(Unwritable)
-                }
-            })
-        };
+        let text = |expr: Option<&Expr>| self.scan.written_text(expr);
         let complete = signature(&text, node, &mut map).is_ok();
         if !complete {
             map.clear();
@@ -306,16 +287,8 @@ impl<'m> Writer<'m, '_> {
         let qualname = format!("{holder}.{name}");
         let id = definition_id(module, Def::Class(node), &qualname);
         let bound = Bound::of(&node.body);
-        let open = false;
-        if open && owner.is_none() && !found.foreign {
-            self.escaped_classes.insert(name);
-        }
-        let (attributes, methods) = if open {
-            (members::open(), Vec::new())
-        } else {
-            let attributes = members::attributes(&mut self.scan, node, &bound, class_kind)?;
-            (attributes, self.methods(node, &bound, &qualname, &id)?)
-        };
+        let attributes = members::attributes(&mut self.scan, node, &bound, class_kind)?;
+        let methods = self.methods(node, &bound, &qualname, &id)?;
         let parent = owner.map(|frame| (frame.qualname.as_str(), frame.id.as_str()));
         let header = self.header(name, holder, parent);
         let word = match class_kind {
@@ -330,12 +303,10 @@ impl<'m> Writer<'m, '_> {
         data.enum_members = attributes.literals;
         // Each name that the class body binds, with a record or not: a method with a decorator
         // that this reader does not admit has no record, and `boundary_types` must not pass it
-        // by (AD-550). A class whose members are withheld states none.
-        data.class_members = (!open).then(|| {
-            let mut names: Vec<String> = bound.names().into_iter().collect();
-            names.sort();
-            names
-        });
+        // by (AD-550).
+        let mut names: Vec<String> = bound.names().into_iter().collect();
+        names.sort();
+        data.class_members = Some(names);
         data.member_inventories = vec![
             inventory(
                 MemberKind::Attribute,
@@ -358,7 +329,6 @@ impl<'m> Writer<'m, '_> {
         let constructible = class_kind == Kind::Plain
             && found.constructible
             && node.decorator_list.is_empty()
-            && !open
             && !bound.names().contains("__new__");
         self.push(Def::Class(node), (holder, name), SymbolFact::Class(data))?;
         for (record, _) in methods {
@@ -369,7 +339,7 @@ impl<'m> Writer<'m, '_> {
             qualname,
             id,
             bound,
-            open,
+            open: false,
         };
         if owner.is_none() && constructible {
             self.constructible.insert(frame.qualname.clone());

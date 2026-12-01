@@ -54,6 +54,24 @@ impl Reader<'_, '_> {
         expr.map(|expr| plain(expr, &self.shadowed)).transpose()
     }
 
+    /// The plain text, or the `ast.unparse` text when every supported Python writes the same one.
+    pub(super) fn written_text(&self, expr: Option<&Expr>) -> Result<Option<String>, Unwritable> {
+        self.text(expr).or_else(|_| {
+            use archkeel_facts::pyminor::PyMinor::{Py311, Py312, Py313, Py314};
+            let expr = expr.ok_or(Unwritable)?;
+            let source = self.module.text();
+            let mut texts = [Py311, Py312, Py313, Py314]
+                .into_iter()
+                .map(|minor| crate::unparse::unparse(expr, minor, source).map_err(|_| Unwritable));
+            let first = texts.next().ok_or(Unwritable)??;
+            if texts.all(|text| text.is_ok_and(|text| text == first)) {
+                Ok(Some(first))
+            } else {
+                Err(Unwritable)
+            }
+        })
+    }
+
     /// `add_evidence`.
     pub(super) fn evidence(&mut self, node: &impl Ranged) -> String {
         self.module.evidence(self.evidence_map, node)
