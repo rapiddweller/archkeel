@@ -5,7 +5,7 @@
 //! Rule shapes, cycle paths, gap links and reasons, without changing verdicts (AD-484).
 //! Each budgeted list keeps its exact total and marks truncation.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use archkeel_contract::{head_of, Rule};
 use archkeel_eval::{Outcome, Violation};
@@ -24,7 +24,7 @@ mod gap_index;
 mod interface;
 #[path = "explain_limits.rs"]
 mod limits;
-use audit_rows::{audit, gap_holds, Audit, GapHolds};
+use audit_rows::{audit_uml, gap_holds, route_blocker, written_rows, Audit, AuditRow, GapHolds};
 use cycles::Cycles;
 use interface::{distinct, interface_value, origin_counts, uml_value};
 use limits::{budgets_schema, version_schema, Budgets, BUDGETS, MAX_GAPS, MAX_HELD, VERSION};
@@ -61,7 +61,7 @@ enum HoldKind {
 
 /// What the reason of one rule says about the gaps that hold it.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(super) struct Held {
+struct Held {
     cause: WhyUnknown,
     kind: HoldKind,
     pairs: Vec<(String, String, Option<PairOrigin>)>,
@@ -286,7 +286,7 @@ pub struct Explain {
 }
 
 /// The gap IDs that the rule reason holds.
-pub(super) fn ids_of(held: &Held, gaps: &[CoverageGap]) -> Vec<String> {
+fn ids_of(held: &Held, gaps: &[CoverageGap]) -> Vec<String> {
     match held.kind {
         HoldKind::CoverageGaps => gap_index::whole_ids(gaps),
         HoldKind::PairGaps | HoldKind::AllowedPairGaps => gap_index::pair_ids(&held.pairs, gaps),
@@ -387,5 +387,112 @@ impl Collected {
             },
             audit,
         }
+    }
+}
+
+fn audit<'a>(
+    gaps: &[CoverageGap],
+    unresolved_imports: &[archkeel_model::UnresolvedImport],
+    causes: &BTreeMap<String, Reason>,
+    (secondary, written): (&BTreeMap<String, Vec<Reason>>, &BTreeMap<String, Reason>),
+    windows: &BTreeMap<String, Vec<archkeel_model::Window>>,
+    links: impl Iterator<Item = (&'a String, &'a [String])>,
+) -> Option<Audit> {
+    let window_by_id: BTreeMap<_, _> = windows.values().flatten().map(|w| (&w.id, w)).collect();
+    let gap_by_id: BTreeMap<_, _> = gaps.iter().map(|gap| (&gap.id, gap)).collect();
+    let links: BTreeMap<_, _> = links.collect();
+    let rules: BTreeSet<_> = causes
+        .keys()
+        .chain(windows.keys())
+        .chain(written.keys())
+        .chain(links.keys().copied())
+        .collect();
+    let mut rows = Vec::new();
+    for rule in rules {
+        let inventory = windows.get(rule).into_iter().flatten();
+        let linked = links.get(rule).into_iter().flat_map(|ids| *ids);
+        let read = linked.filter_map(|id| window_by_id.get(id).copied());
+        let mut visited = BTreeSet::new();
+        for window in inventory.chain(read) {
+            if !visited.insert(window.id.clone()) {
+                continue;
+            }
+            let gap = gap_by_id.get(&window.id).copied();
+            rows.push(AuditRow::window(rule, window, gap));
+        }
+        let Some(first) = causes.get(rule) else {
+            if let Some(held) = written.get(rule) {
+                written_rows(&mut rows, rule, held);
+            }
+            continue;
+        };
+        let reasons = match secondary.get(rule).map(Vec::as_slice) {
+            Some(reasons @ [primary, ..]) if primary == first => reasons,
+            _ => std::slice::from_ref(first),
+        };
+        let listed = reasons
+            .iter()
+            .any(|reason| matches!(reason, Reason::NotComplete(Cause::WrittenSites(_))));
+        if let (false, Some(held)) = (listed, written.get(rule)) {
+            written_rows(&mut rows, rule, held);
+        }
+        for reason in reasons {
+            if let (Reason::Incomplete(Incomplete::UnknownImports(_)), [_, ..]) =
+                (reason, unresolved_imports)
+            {
+                rows.extend(AuditRow::unresolved(rule, unresolved_imports));
+            } else {
+                audit_reason(&mut rows, rule, reason, gaps, &gap_by_id, &mut visited);
+            }
+        }
+    }
+    Audit::of(rows)
+}
+
+fn audit_reason(
+    rows: &mut Vec<AuditRow>,
+    rule: &str,
+    reason: &Reason,
+    gaps: &[CoverageGap],
+    gap_by_id: &BTreeMap<&String, &CoverageGap>,
+    visited: &mut BTreeSet<String>,
+) {
+    let imports = match reason {
+        Reason::Uml(UmlGap::Undecided {
+            count,
+            kinds,
+            absent,
+        }) => return audit_uml(rows, rule, *count, kinds, absent),
+        Reason::NotComplete(Cause::WrittenSites(_)) => return written_rows(rows, rule, reason),
+        Reason::Interface(hold) => hold.all_imports(),
+        Reason::NotComplete(Cause::ItemRoute(held)) => std::slice::from_ref(held.as_ref()),
+        _ => &[],
+    };
+    if !imports.is_empty() {
+        return rows.extend(imports.iter().map(|import| {
+            let (blocker, at) = route_blocker(import.gap, import.cause.as_ref());
+            let (source, target) = (&import.source, &import.target);
+            AuditRow::import(
+                rule,
+                blocker,
+                &import.evidence,
+                source,
+                target,
+                import.name.as_deref(),
+                at,
+            )
+        }));
+    }
+    let ids = ids_of(&Held::of(reason), gaps);
+    if ids.is_empty() {
+        rows.push(AuditRow::reason(rule, reason.to_string()));
+    }
+    for id in ids {
+        if !visited.insert(id.clone()) {
+            continue;
+        }
+        let gap = gap_by_id.get(&id).copied();
+        let blocker = gap.map_or_else(|| reason.to_string(), |gap| gap.title.clone());
+        rows.push(AuditRow::gap(rule, blocker, id, gap));
     }
 }
