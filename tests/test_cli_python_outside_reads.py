@@ -269,7 +269,8 @@ SHADOWED = (
 def test_files_of_a_name_that_a_package_beside_the_script_shadows_keeps_the_hold(
     release_core: Path, tmp_path: Path
 ) -> None:
-    assert check(release_core, tmp_path, SHADOWED, SHADOW, window=True)["WINDOWS-ACCEPTED"] == "PASS"
+    found = check(release_core, tmp_path, SHADOWED, SHADOW, window=True)
+    assert found["WINDOWS-ACCEPTED"] == "PASS"
     run(tmp_path, SHADOWED)
     assert "hooked" in (tmp_path / "src/app/service.py").read_text()
 
