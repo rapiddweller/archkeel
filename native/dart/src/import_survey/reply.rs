@@ -82,11 +82,11 @@ pub fn typed_reply(
         evidence: found.evidence,
     };
     let mut reply = archkeel_wire::typed::assemble(version, head, |writer| {
-        writer.write_typed_section::<ImportFact>(|emit| imports.iter().for_each(emit))?;
-        writer.write_typed_section::<GapFact>(|emit| tail.gaps.iter().for_each(emit))?;
-        writer.write_typed_section::<SymbolFact>(|emit| symbols.iter().for_each(emit))?;
-        writer.write_typed_section::<CallFact>(|emit| calls.iter().for_each(emit))?;
-        writer.write_typed_section::<ReferenceFact>(|emit| references.iter().for_each(emit))?;
+        writer.write_typed_section::<ImportFact>(|out| out.write_all(&imports))?;
+        writer.write_typed_section::<GapFact>(|out| out.write_all(&tail.gaps))?;
+        writer.write_typed_section::<SymbolFact>(|out| out.write_all(&symbols))?;
+        writer.write_typed_section::<CallFact>(|out| out.write_all(&calls))?;
+        writer.write_typed_section::<ReferenceFact>(|out| out.write_all(&references))?;
         Ok(tail)
     })?;
     // AD-749: the survey states the publication surface of each import, so the interface rule

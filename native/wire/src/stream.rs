@@ -21,7 +21,7 @@
 
 use std::io::{self, Write};
 
-use archkeel_facts::IntoSection;
+use archkeel_facts::{IntoSection, Record};
 use serde::ser::{SerializeMap, Serializer};
 use serde::Serialize;
 use serde_json::Value;
@@ -86,40 +86,66 @@ pub struct Sections<'a> {
     written: usize,
 }
 
-/// The function that a section gives each record of archkeel-facts to (AD-345).
-pub type TypedEmit<'e, D> = &'e mut dyn FnMut(&archkeel_facts::Record<D>);
+/// Writes records of one section in the order the producer gives them.
+pub struct RecordWriter<'a, D> {
+    target: RecordTarget<'a, D>,
+    failure: Option<io::Error>,
+}
 
-/// Where the records of a section go: the compressed reply, or the lists of a test.
+enum RecordTarget<'a, D> {
+    Stream { out: &'a mut Piece, first: bool },
+    List(&'a mut Vec<Record<D>>),
+}
+
+impl<'a, D: IntoSection> RecordWriter<'a, D> {
+    /// Collect records in a list, without serializing them.
+    pub fn list(records: &'a mut Vec<Record<D>>) -> Self {
+        Self {
+            target: RecordTarget::List(records),
+            failure: None,
+        }
+    }
+
+    /// Write one record. The section returns the first write error after the producer returns.
+    pub fn write(&mut self, record: &Record<D>) {
+        if self.failure.is_some() {
+            return;
+        }
+        match &mut self.target {
+            RecordTarget::Stream { out, first } => {
+                let comma = if *first { Ok(()) } else { out.write_all(b",") };
+                *first = false;
+                self.failure = comma
+                    .and_then(|()| Ok(serde_json::to_writer(&mut **out, record)?))
+                    .err();
+            }
+            RecordTarget::List(records) => records.push(record.clone()),
+        }
+    }
+
+    /// Write the records of a slice in order.
+    pub fn write_all(&mut self, records: &[Record<D>]) {
+        for record in records {
+            self.write(record);
+        }
+    }
+}
+
+/// Where the sections go: the compressed or typed reply, or the lists of a test.
 pub trait SectionSink {
     /// Take the next section, with records of archkeel-facts. The data type decides the name of the
     /// section (`IntoSection::section_name()`), and the types write the wire.
-    fn typed_section<D: IntoSection>(
-        &mut self,
-        fill: &mut dyn FnMut(TypedEmit<'_, D>),
-    ) -> io::Result<()>;
-
-    /// `typed_section` with a function that is called once.
     fn write_typed_section<D: IntoSection>(
         &mut self,
-        fill: impl FnOnce(TypedEmit<'_, D>),
-    ) -> io::Result<()>
-    where
-        Self: Sized,
-    {
-        let mut fill = Some(fill);
-        self.typed_section(&mut |emit| {
-            if let Some(fill) = fill.take() {
-                fill(emit);
-            }
-        })
-    }
+        fill: impl FnOnce(&mut RecordWriter<'_, D>),
+    ) -> io::Result<()>;
 }
 
 impl SectionSink for Sections<'_> {
     /// The section must be the next one that the head declared.
-    fn typed_section<D: IntoSection>(
+    fn write_typed_section<D: IntoSection>(
         &mut self,
-        fill: &mut dyn FnMut(TypedEmit<'_, D>),
+        fill: impl FnOnce(&mut RecordWriter<'_, D>),
     ) -> io::Result<()> {
         let name = D::section_name();
         if self.expected.get(self.written) != Some(&name) {
@@ -134,20 +160,15 @@ impl SectionSink for Sections<'_> {
         section.put(&mut *self.out, "name", &name)?;
         section.key(&mut *self.out, "records")?;
         self.out.write_all(b"[")?;
-        let mut first = true;
-        let mut failure = None;
-        let out = &mut *self.out;
-        fill(&mut |record: &archkeel_facts::Record<D>| {
-            if failure.is_some() {
-                return;
-            }
-            let comma = if first { Ok(()) } else { out.write_all(b",") };
-            first = false;
-            failure = comma
-                .and_then(|()| Ok(serde_json::to_writer(&mut *out, record)?))
-                .err();
-        });
-        if let Some(error) = failure {
+        let mut writer = RecordWriter {
+            target: RecordTarget::Stream {
+                out: &mut *self.out,
+                first: true,
+            },
+            failure: None,
+        };
+        fill(&mut writer);
+        if let Some(error) = writer.failure {
             return Err(error);
         }
         self.out.write_all(b"]")?;

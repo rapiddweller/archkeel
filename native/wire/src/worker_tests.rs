@@ -48,7 +48,7 @@ fn minimal_reply(first_gaps: Vec<Record<GapFact>>, extra_gaps: Vec<Record<GapFac
     };
     let coverage_gaps = first_gaps.clone();
     let mut reply = assemble(Version::V9, head, |writer| {
-        writer.write_typed_section::<GapFact>(|emit| first_gaps.iter().for_each(emit))?;
+        writer.write_typed_section::<GapFact>(|out| out.write_all(&first_gaps))?;
         Ok(Tail {
             measures: None,
             selected_files: Vec::new(),

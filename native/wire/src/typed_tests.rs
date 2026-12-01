@@ -69,7 +69,7 @@ fn decoded(version: Version) -> Reply {
     let mut bytes = Vec::new();
     encode_stream(version, head(), &mut bytes, |writer| {
         writer.write_typed_section::<ImportFact>(|_| {})?;
-        writer.write_typed_section::<GapFact>(|emit| emit(&gap()))?;
+        writer.write_typed_section::<GapFact>(|out| out.write(&gap()))?;
         Ok(tail())
     })
     .unwrap();
@@ -83,7 +83,7 @@ fn decoded(version: Version) -> Reply {
 fn typed(version: Version) -> Result<Reply, String> {
     assemble(version, head(), |sink| {
         sink.write_typed_section::<ImportFact>(|_| {})?;
-        sink.write_typed_section::<GapFact>(|emit| emit(&gap()))?;
+        sink.write_typed_section::<GapFact>(|out| out.write(&gap()))?;
         Ok(tail())
     })
 }

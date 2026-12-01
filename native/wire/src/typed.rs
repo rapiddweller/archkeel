@@ -14,10 +14,10 @@
 use std::io;
 
 use archkeel_facts::envelope::{Facts, NoEntries, Reply, State};
-use archkeel_facts::{IntoSection, Record, Section};
+use archkeel_facts::{IntoSection, Section};
 
 use crate::protocol::Version;
-use crate::stream::{compressed, counted, source_of, Head, SectionSink, Tail, TypedEmit};
+use crate::stream::{compressed, counted, source_of, Head, RecordWriter, SectionSink, Tail};
 
 /// The sections of one typed reply, in the order that the head declared.
 pub struct TypedSections {
@@ -27,17 +27,17 @@ pub struct TypedSections {
 
 impl SectionSink for TypedSections {
     /// The section must be the next one that the head declared, as for the stream.
-    fn typed_section<D: IntoSection>(
+    fn write_typed_section<D: IntoSection>(
         &mut self,
-        fill: &mut dyn FnMut(TypedEmit<'_, D>),
+        fill: impl FnOnce(&mut RecordWriter<'_, D>),
     ) -> io::Result<()> {
         let name = D::section_name();
         if self.expected.get(self.sections.len()) != Some(&name) {
             let reason = format!("the section {name} is not the next declared section");
             return Err(io::Error::new(io::ErrorKind::InvalidData, reason));
         }
-        let mut records: Vec<Record<D>> = Vec::new();
-        fill(&mut |record: &Record<D>| records.push(record.clone()));
+        let mut records = Vec::new();
+        fill(&mut RecordWriter::list(&mut records));
         self.sections.push(D::section(records));
         Ok(())
     }
