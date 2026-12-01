@@ -1080,6 +1080,7 @@
         "native.archkeel_model.placement:unused_allowances",
         "native.archkeel_model.placement:violations",
         "native.archkeel_model.published:Unused",
+        "native.archkeel_model.published:reads_pair",
         "native.archkeel_model.published:receipt",
         "native.archkeel_model.published:stated_users",
         "native.archkeel_model.published:unused",

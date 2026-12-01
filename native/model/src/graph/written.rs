@@ -4,6 +4,8 @@
 
 //! Bind compiler sites to the evidence used by a direction violation.
 
+use std::collections::BTreeMap;
+
 use archkeel_facts::door::{Binding, Site, Use, WrittenSites};
 use archkeel_facts::identity::{stable_id, Part};
 
@@ -44,6 +46,37 @@ impl DoorInventory {
 
     pub(crate) fn sites(&self) -> impl Iterator<Item = (&Use, &[Import])> {
         self.configurations().flat_map(|(_, sites)| sites)
+    }
+
+    /// Written entries with a matching compiler binding in their configuration.
+    pub(crate) fn named_uses(&self) -> impl Iterator<Item = &Import> {
+        self.configurations().flat_map(|(bindings, sites)| {
+            let mut bound = BTreeMap::new();
+            for entry in bindings {
+                let identity = entry.identity.as_str();
+                bound
+                    .entry((entry.module.as_str(), entry.name.as_str()))
+                    .and_modify(|known: &mut Option<&str>| *known = known.filter(|old| *old == identity))
+                    .or_insert(Some(identity));
+            }
+            sites
+                .filter(move |(used, _)| {
+                    matches!(used, Use::Entry { module, name: Some(name), identity, .. }
+                        if bound.get(&(module.as_str(), name.as_str())) == Some(&Some(identity.as_str())))
+                })
+                .flat_map(|(_, imports)| imports)
+        })
+    }
+
+    /// Observed caller and implementation modules of a compiler-selected operation.
+    pub(crate) fn selected_pairs(&self) -> impl Iterator<Item = (&str, &str)> {
+        self.sites().filter_map(|(used, imports)| match used {
+            Use::Operation {
+                implementation: Some(module),
+                ..
+            } => Some((imports.first()?.source_module(), module.as_str())),
+            _ => None,
+        })
     }
 
     pub(super) fn read(facts: &WrittenSites) -> Self {
@@ -123,5 +156,40 @@ fn imports(site: &Site) -> Vec<Import> {
         }
         Use::Unresolved => vec![import(&site.source, None)],
         Use::Publication { name } => vec![import(&site.source, Some(name))],
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_written_user_needs_an_unambiguous_binding_to_the_named_item() {
+        let binding = |identity: &str| Binding {
+            module: "app.provider".to_owned(),
+            name: "read".to_owned(),
+            identity: identity.to_owned(),
+            exposed: true,
+        };
+        let mut facts = WrittenSites {
+            complete: true,
+            configurations: vec![archkeel_facts::door::Configuration {
+                bindings: vec![binding("function")],
+                sites: vec![Site {
+                    source: "app.caller".to_owned(),
+                    evidence: "EVD-call".to_owned(),
+                    used: Use::Entry {
+                        module: "app.provider".to_owned(),
+                        name: Some("read".to_owned()),
+                        identity: "function".to_owned(),
+                        prefix: false,
+                    },
+                }],
+                ..archkeel_facts::door::Configuration::default()
+            }],
+        };
+        assert_eq!(DoorInventory::read(&facts).named_uses().count(), 1);
+        facts.configurations[0].bindings.push(binding("type_alias"));
+        assert_eq!(DoorInventory::read(&facts).named_uses().count(), 0);
     }
 }

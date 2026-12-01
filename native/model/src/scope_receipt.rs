@@ -32,26 +32,19 @@ pub(crate) fn gap_scope<'id>(model: &Model, rule: &Rule) -> Result<GapScope<'id>
     let contract = model.contract();
     let reading = reads(rule, contract.components(), contract.rules());
     let pairs = model.pairs();
-    // Dispatch can add a user, but cannot undo a known use or add an item to the inventory.
-    let users_proven = match rule {
-        Rule::UnusedPublic(rule) => {
-            pairs
-                .kept
-                .iter()
-                .chain(&pairs.dropped)
-                .any(|gap| gap.observed && gap.dispatch)
-                && model.graph().published().is_some()
-                && crate::published::unused(model, rule).is_empty()
-        }
-        _ => false,
-    };
-    let reads_pair = |observed, dispatch| !(users_proven && observed && dispatch);
+    let has_observed_dispatch = matches!(rule, Rule::UnusedPublic(_))
+        && pairs
+            .kept
+            .iter()
+            .chain(&pairs.dropped)
+            .any(|gap| gap.observed && gap.dispatch);
+    let reads_pair = crate::published::reads_pair(model, rule, has_observed_dispatch);
     let missing = |id: &str| !model.graph().windows().contains_key(id);
     let held = pairs
         .kept
         .iter()
         .filter(|gap| missing(&gap.id))
-        .filter(|gap| reads_pair(gap.observed, gap.dispatch))
+        .filter(|gap| reads_pair(gap.observed, gap.dispatch, (&gap.source, &gap.target)))
         .filter(|gap| {
             if !matches!(rule, Rule::CompleteRequires(_)) || !gap.observed {
                 return true;
@@ -86,7 +79,7 @@ pub(crate) fn gap_scope<'id>(model: &Model, rule: &Rule) -> Result<GapScope<'id>
         .dropped
         .iter()
         .filter(|gap| missing(&gap.id))
-        .filter(|gap| reads_pair(gap.observed, gap.dispatch))
+        .filter(|gap| reads_pair(gap.observed, gap.dispatch, (&gap.source, &gap.target)))
         .filter(|gap| dropped_gaps::holds(gap, rule, &reading))
         .map(identity);
     match Held::with_ids(dropped) {

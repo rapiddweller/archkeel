@@ -28,6 +28,9 @@ boundary. A request for compiler facts without a verified build cannot prove
 PASS. Other collectors and lexical-only requests retain their existing rules.
 The matcher reads bindings and sites for each configuration. The scope reads
 only the receipt for the typed rule. The graph owns the stored configurations.
+`unused_public` uses the same resolved sites to find written users. When every
+selected item has a known user, a proved caller and implementation pair cannot
+change that verdict. Its runtime window stays in the inventory.
 The same physical edges still feed cycles and forbidden dependencies.
 Their collector reads selected calls and agreed operands through borrowed
 iterators. The type-reach component owns the stored facts and indices.

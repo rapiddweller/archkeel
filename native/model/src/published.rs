@@ -25,7 +25,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use archkeel_contract::{PublicItemKind, UnusedPublic};
+use archkeel_contract::{PublicItemKind, Rule, UnusedPublic};
 
 use crate::imports::{Import, Resolved};
 use crate::model::Model;
@@ -57,6 +57,28 @@ pub(crate) fn stated_users<'m>(model: &'m Model, rule: &UnusedPublic) -> Vec<&'m
         .into_iter()
         .map(|(item, _)| item)
         .collect()
+}
+
+/// An observed pair can add a user. It cannot remove a proven user or add a public item.
+pub(crate) fn reads_pair<'m>(
+    model: &'m Model,
+    rule: &Rule,
+    has_observed_dispatch: bool,
+) -> impl Fn(bool, bool, (&str, &str)) -> bool + 'm {
+    let graph = model.graph();
+    let mut selected = HashSet::new();
+    let users_proven = match rule {
+        Rule::UnusedPublic(rule) if graph.published().is_some() => {
+            if let Some(doors) = graph.written_doors() {
+                selected.extend(doors.selected_pairs());
+            }
+            (!selected.is_empty() || has_observed_dispatch) && unused(model, rule).is_empty()
+        }
+        _ => false,
+    };
+    move |observed, dispatch, pair| {
+        !(users_proven && observed && (dispatch || selected.contains(&pair)))
+    }
 }
 
 /// The items of the rule without a proven user: those that no `external_users` entry names, or
@@ -253,6 +275,26 @@ impl<'a> Users<'a> {
         for (source, target) in model.graph().macro_bodies() {
             if crossing(source, target) {
                 users.open.insert(target.clone());
+            }
+        }
+        let compiled = model
+            .graph()
+            .written_doors()
+            .into_iter()
+            .flat_map(crate::graph::DoorInventory::named_uses);
+        for import in compiled {
+            let target = import.target_module();
+            let (Some(from), Some(to), Some(name)) = (
+                owner(import.source_module()),
+                owner(target),
+                import.symbol(),
+            ) else {
+                continue;
+            };
+            if from != to {
+                let key = format!("{target}.{name}");
+                users.written.insert(key.clone());
+                users.named.insert(key);
             }
         }
         users.close(imports);
