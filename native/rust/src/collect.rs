@@ -71,32 +71,11 @@ pub(crate) fn collect_with(
         walked
             .modules
             .iter()
-            .map(|module| {
-                if module.scan.helper_types.is_empty() {
-                    return Vec::new();
-                }
-                let local = crate::derive_imports::Local::of(module);
-                let prove = |concern| {
-                    crate::derive_identity::proven(
-                        &workspace,
-                        &index,
-                        &local,
-                        concern,
-                        &walked.modules,
-                    )
-                };
-                module
-                    .scan
-                    .helper_types
-                    .iter()
-                    .filter(|(_, concerns)| concerns.iter().all(&prove))
-                    .map(|(name, _)| name.clone())
-                    .collect()
-            })
+            .map(|module| module.proven_helper_types(&workspace, &index, &walked.modules))
             .collect()
     };
     for (module, names) in walked.modules.iter_mut().zip(proven) {
-        module.scan.exact_types.extend(names);
+        module.add_exact_types(names);
     }
     let modules: BTreeMap<&str, &str> = walked
         .modules
