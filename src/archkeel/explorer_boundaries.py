@@ -6,9 +6,9 @@
 import ast
 import hashlib
 import re
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping, Sequence
 from pathlib import Path
-from typing import Any
+from typing import TypedDict
 
 _CALL = re.compile(
     r"\b(?:axios|comHandler(?:Datamimic\w+)?)\.(get|post|put|patch|delete)\s*\(\s*([^,)]*)", re.I
@@ -17,14 +17,29 @@ _ROUTE = re.compile(r"^\s*@\w+\.(get|post|put|patch|delete)\(\s*(['\"])(/[^'\"]*
 _LITERAL = re.compile(r"^(['\"])(/[^'\"]*)\1$")
 
 
+class _Location(TypedDict):
+    path: str
+    line: int
+
+
+class _BoundaryRow(TypedDict):
+    id: str
+    source: str
+    target: str | None
+    kind: str
+    resolution: str
+    evidence: list[_Location]
+    reason: str
+
+
 def _row(
     source: str,
     target: str | None,
     kind: str,
-    evidence: list[dict[str, Any]],
+    evidence: list[_Location],
     reason: str,
     column: int = 0,
-) -> dict[str, Any]:
+) -> _BoundaryRow:
     identity = repr((source, target, kind, evidence, column)).encode()
     return {
         "id": "boundary:" + hashlib.sha256(identity).hexdigest(),
@@ -37,9 +52,12 @@ def _row(
     }
 
 
-def _files(root: Path, modules: list[dict[str, Any]]) -> Iterator[tuple[str, str, str]]:
+def _files(root: Path, modules: Sequence[Mapping[str, object]]) -> Iterator[tuple[str, str, str]]:
     for module in modules[:10000]:
-        relative = Path(module["path"])
+        name, raw_path = module["name"], module["path"]
+        if not isinstance(name, str) or not isinstance(raw_path, str):
+            raise ValueError("boundary modules need a name and path")
+        relative = Path(raw_path)
         if relative.is_absolute() or ".." in relative.parts:
             continue
         path = root / relative
@@ -49,10 +67,10 @@ def _files(root: Path, modules: list[dict[str, Any]]) -> Iterator[tuple[str, str
             text = path.read_text(encoding="utf-8")
         except (OSError, UnicodeError):
             continue
-        yield module["name"], relative.as_posix(), text
+        yield name, relative.as_posix(), text
 
 
-def boundary_rows(root: Path, modules: list[dict[str, Any]]) -> list[dict[str, Any]]:
+def boundary_rows(root: Path, modules: Sequence[Mapping[str, object]]) -> list[_BoundaryRow]:
     """Find sites in supplied modules; candidates do not assert a runtime connection."""
     routes: dict[tuple[str, str], list[tuple[str, str, int]]] = {}
     for name, path, text in _files(root, modules):
@@ -93,7 +111,7 @@ def boundary_rows(root: Path, modules: list[dict[str, Any]]) -> list[dict[str, A
                 for match in _CALL.finditer(line):
                     literal = _LITERAL.fullmatch(match[2].strip())
                     matches = routes.get((match[1].lower(), literal[2]), []) if literal else []
-                    evidence = [{"path": path, "line": number}]
+                    evidence: list[_Location] = [{"path": path, "line": number}]
                     if len(matches) == 1:
                         target, route_path, route_line = matches[0]
                         rows.append(
