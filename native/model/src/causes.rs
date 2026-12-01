@@ -16,14 +16,11 @@ use crate::coverage::PairOrigin;
 /// A cause that holds a rule or makes the scope of a run incomplete.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Cause {
-    /// Gaps between two modules that the contract does not allow and that can change the rule
-    /// (slice S7, AD-384): or, for the run, every such gap.
+    /// Unallowed module-pair gaps that can change the rule, or every such gap for the run (AD-384).
     PairGaps(Held),
-    /// Gaps that the drop rule drops for the profile and that can change the rule (AD-418): or,
-    /// for the run, that can change a rule of the contract.
+    /// Dropped profile gaps that can change the rule or a rule of the run (AD-418).
     AllowedPairGaps(Held),
-    /// Gaps that state their effect, and the effect meets what the rule reads (AD-564): or,
-    /// for the run, every such gap.
+    /// Gaps whose effect meets what the rule reads, or every such gap for the run (AD-564).
     ScopedGaps(crate::gap_class::Scoped),
     /// The host could not read the head or the state of the work tree.
     WorkTree,
@@ -44,6 +41,8 @@ pub enum Cause {
     Undecided(usize),
     /// The receipt of the rule is not complete: why (slice S7, AD-384).
     Receipt(&'static str),
+    /// Written Rust sites whose compiler binding is not proved.
+    WrittenSites(Vec<HeldImport>),
     /// A written form can hide a site of a construct that the rule forbids, in a module that the
     /// rule judges (#1537): the construct and the first such module, as `construct in module`.
     UnseenForm(String),
@@ -249,6 +248,7 @@ impl fmt::Display for Cause {
                 write!(formatter, "the rule left {count} imports undecided")
             }
             Cause::ItemRoute(held) => formatter.write_str(&held.line()),
+            Cause::WrittenSites(sites) => write!(formatter, "{} unresolved Rust written sites", sites.len()),
             Cause::ContractHold(why) => formatter.write_str(why),
             Cause::Receipt(why) => {
                 write!(formatter, "the receipt of the rule is not complete: {why}")

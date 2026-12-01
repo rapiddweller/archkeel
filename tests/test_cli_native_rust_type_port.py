@@ -445,6 +445,23 @@ def test_written_sites_keep_their_own_binding_span_and_configuration(
     )
     frame = validate(root)["frame"]
     assert frame["rules"]["REQUIRES"][1] == expected, frame["explained"]
+    if expected == "UNKNOWN":
+        rows = [
+            row
+            for page in frame["explain"]["audit"]["pages"]
+            for row in page
+            if row["rule"] == "REQUIRES"
+        ]
+        assert any(
+            "native.app.a" in row["blocker"]
+            and "raw cause not retained by the collector" in row["blocker"]
+            and any(
+                frame["locations"].get(evidence, {}).get("path") == "crates/app/src/a.rs"
+                and frame["locations"][evidence].get("line") == 1
+                for evidence in row.get("evidence", [])
+            )
+            for row in rows
+        ), rows
     if line is not None:
         rows = frame["details"]["REQUIRES"]
         locations = {

@@ -168,6 +168,30 @@ impl AuditRow {
         }
     }
 
+    pub(super) fn written(
+        rule: &str,
+        source: &str,
+        name: Option<&str>,
+        evidence: &[String],
+    ) -> Self {
+        let cause = if name.is_some() {
+            "no matching compiler binding"
+        } else {
+            "raw cause not retained by the collector"
+        };
+        let name = name.map_or_else(String::new, |name| format!(": {name}"));
+        Self {
+            rule: rule.to_owned(),
+            blocker: format!("unresolved Rust written site in {source}{name}: {cause}"),
+            id: None,
+            evidence: evidence.to_vec(),
+            site: None,
+            route: None,
+            uml: None,
+            first_action: "Inspect the compiler binding for this written site.",
+        }
+    }
+
     pub(super) fn reason(rule: &str, blocker: String) -> Self {
         Self {
             rule: rule.to_owned(),
