@@ -48,6 +48,19 @@ def test_a_planted_report_cycle_fails_the_native_component_rule(
 
 
 @needs_rustc_dev
+def test_a_forbidden_survey_import_fails_complete_requires(
+    tmp_path: Path, frozen_root: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = shutil.copytree(frozen_root, tmp_path / "planted")
+    with (root / "native/python/src/module.rs").open("a", encoding="utf-8") as source:
+        source.write("\n#[allow(unused_imports)]\nuse crate::survey::Survey;\n")
+    monkeypatch.setattr(core_only, "locate_core", lambda: release_core)
+    monkeypatch.setenv("ARCHKEEL_ALLOW_BUILD", "1")
+    code, result = run("validate", "--root", str(root), "--config", "native/archkeel.toml")
+    assert (code, result["frame"]["rules"]["NATIVE-REQUIRES-COMPLETE"][1]) == (1, "FAIL")
+
+
+@needs_rustc_dev
 def test_routing_the_body_walk_through_params_restores_the_module_cycle(
     tmp_path: Path, frozen_root: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

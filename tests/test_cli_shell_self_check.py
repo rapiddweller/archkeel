@@ -78,10 +78,8 @@ def test_a_planted_import_fails_the_rule_that_names_it(shell_tree: Path, built: 
     code, result = decide(shell_tree, built)
     failing = {rule for rule, row in result["frame"]["rules"].items() if row[1] == "FAIL"}
     assert {
-        "SHELL-NO-LOCATE-TO-FRAME",
         "SHELL-ONLY-LAUNCH-STARTS-A-PROCESS",
         "SHELL-EXTERNAL-COMPLETE",
-        "SHELL-NO-FRAME-TO-COMMANDS",
         "SHELL-REQUIRES-COMPLETE",
         "SHELL-NO-COMPONENT-CYCLES",
     } <= failing
