@@ -2,23 +2,40 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! A global that the platform, a `declare`, a vendored library or a namespace publishes
-//! (`collect._script_external_dependency`, `_script_standard_global`, `_script_declared_global`,
-//! `_script_vendor_package`, `_script_namespace_dependency`, `_script_global_stable`).
+//! The written name of a global, the gaps in its runtime binding, and the dependencies that a
+//! `declare`, a vendored library or a namespace supplies.
 
 use std::collections::BTreeSet;
 
 use archkeel_facts::data::{BindingData, PlatformGlobalRead};
 use archkeel_facts::envelope::Target;
 use archkeel_facts::identity::{sha256_hex, stable_id, Part};
-use archkeel_facts::ids::{FactId, ModuleName, PackageName};
+use archkeel_facts::ids::{EvidenceId, FactId, ModuleName, PackageName};
+use archkeel_facts::GapFact;
 
 use crate::script_project::{Publisher, HOST_NAMES, LOADER_NAMES};
-use crate::script_records::{binding, global_id, import_record, Use};
+use crate::script_records::{binding, global_id, import_record, GapRecord, Use};
 use crate::script_state::{leading_roots, Probe, Run};
 use crate::script_types::ScriptAlias;
 use crate::source::Span;
 use crate::source_input::{is_window_name, FRAME_ROOTS};
+
+/// `Builtin` carries the written slot name. A separate window covers the value read from it.
+pub(crate) fn global_target(identity: String, name: &str, reason: &str, slot: bool) -> Target {
+    let import_id = FactId::new(identity);
+    if slot {
+        Target::Builtin {
+            import_id,
+            name: name.to_owned(),
+        }
+    } else {
+        Target::Unresolved {
+            import_id,
+            specifier: name.to_owned(),
+            reason: reason.to_owned(),
+        }
+    }
+}
 
 impl<'a, 'p> Run<'a, 'p> {
     /// The project has no competing publisher or declared vendor whose code can replace the name.
@@ -113,20 +130,101 @@ impl<'a, 'p> Run<'a, 'p> {
         name: &str,
         publishers: &[Publisher],
     ) -> bool {
-        let standard =
-            self.standard.contains(name) && !self.project.bound_in_scripts.contains_key(name);
-        // A read of a host name (AD-576) is behind the same forms: they could write the name.
-        let read = self.read_but_for(rel, probe, name);
         self.project.paths.blockers_named()
-            && (standard || read)
+            && self.implicit_read(rel, probe, name)
             && self.stable_but_for_blockers(name, publishers)
     }
 
-    /// `_script_standard_global`.
-    fn standard_global(&self, name: &str, publishers: &[Publisher]) -> bool {
-        self.standard.contains(name)
-            && self.global_stable(name, publishers)
-            && !self.project.bound_in_scripts.contains_key(name)
+    /// A free identifier names a global slot even when a writer can replace its value.
+    pub(crate) fn written_global_slot(&self, rel: &str, probe: &Probe, path: &[String]) -> bool {
+        let Some(name) = path.first() else {
+            return false;
+        };
+        probe.written_free
+            && !probe.scope_ambiguous
+            && probe.path.as_slice() == path
+            && self.implicit_read(rel, probe, name)
+            && !self.partial
+            && !self.project.any_error
+            && !self.project.paths.blocks_all()
+            && !self.project.bound_in_scripts.contains_key(name.as_str())
+            && !self.outside.bindings.contains(name)
+            && self.outside.incomplete.is_none()
+            && self.outside.any.is_none()
+            && self.outside.address.is_none()
+            && self.vendors.effects.is_empty()
+    }
+
+    /// Keep a slot restriction beside a separate written dependency on a published value.
+    pub(crate) fn record_global_slot(
+        &mut self,
+        probe: &Probe,
+        path: &[String],
+        module: &str,
+        evidence: &str,
+    ) {
+        let Some(name) = path.first() else {
+            return;
+        };
+        let mut record = import_record(&Use {
+            module,
+            kind: probe.kind,
+            span: &probe.span,
+            path,
+            target_module: name,
+            target_package: Some(name),
+            symbol: None,
+            known: false,
+            evidence: vec![evidence.to_owned()],
+            binding: None,
+            facts: Vec::new(),
+        });
+        let use_id = global_id(module, probe.kind, &probe.span);
+        record.id = FactId::new(stable_id("TSGLOBALSLOT", &[Part::Text(&use_id)]));
+        self.sink.targets.push(Target::Builtin {
+            import_id: record.id.clone(),
+            name: name.to_owned(),
+        });
+        self.sink.imports.push(record);
+    }
+
+    /// A catalog entry or a contained use does not establish the value in a global slot.
+    pub(crate) fn implicit_window(
+        &mut self,
+        (rel, probe): (&str, &Probe),
+        name: &str,
+        (slot, publishers): (bool, &[Publisher]),
+        module: &str,
+        evidence: &str,
+    ) -> Option<(String, GapRecord)> {
+        if !slot && !(self.implicit_read(rel, probe, name) && self.global_stable(name, publishers))
+        {
+            return None;
+        }
+        let replaces = self.project.paths.singles.contains_key(name);
+        let writer = match publishers {
+            [(source, publication)] => Some((*source, &publication.span)),
+            _ if replaces => self.writes.sole(name),
+            _ => None,
+        };
+        let reason = if replaces || writer.is_some() {
+            format!("Script global {name} can be replaced by a scanned write")
+        } else {
+            format!("Runtime binding of script global {name} is not statically bounded")
+        };
+        let mut fact = GapFact::resolution(&reason, module);
+        if let GapFact::SourceResolutionGap(data) = &mut fact {
+            data.runtime_hazard = true;
+            data.file = Some(rel.to_owned());
+            data.line = Some(probe.span.line);
+        }
+        let (id, mut record) = GapRecord::unknown_gap(&reason, Some(evidence), module, fact);
+        if let Some((source, span)) = writer {
+            record
+                .evidence_ids
+                .push(EvidenceId::new(self.sink.cite(source, span)));
+        }
+        Some((id, record))
     }
 
     /// `_script_declared_global`: the first `declare` of the name in the project, when nothing else
@@ -138,15 +236,11 @@ impl<'a, 'p> Run<'a, 'p> {
         free.then_some((*rel, declared.span))
     }
 
-    /// A name that nothing in the project publishes, writes or binds and that this use only reads
-    /// (AD-576): it is a name of the host, no module of the scan, and the read builds no code. A
-    /// root, a loader name and a use that is called, passed, stored or keyed keep their gap.
-    fn host_read(&self, rel: &str, probe: &Probe, name: &str, publishers: &[Publisher]) -> bool {
-        self.read_but_for(rel, probe, name) && self.global_stable(name, publishers)
-    }
-
-    /// The use only reads a name that is no root, no loader name and no binding of a file.
-    fn read_but_for(&self, rel: &str, probe: &Probe, name: &str) -> bool {
+    /// Recognize implicit reads for diagnostics, including the direct forms that can replace them.
+    fn implicit_read(&self, rel: &str, probe: &Probe, name: &str) -> bool {
+        if self.standard.contains(name) && !self.project.bound_in_scripts.contains_key(name) {
+            return true;
+        }
         let file = self.file(rel);
         let at = (probe.span.line, probe.span.column);
         let read = file.is_some_and(|file| file.script.script.contained_reads.contains(&at));
@@ -201,13 +295,7 @@ impl<'a, 'p> Run<'a, 'p> {
         let first = path.first().map_or("", String::as_str);
         let mut facts: Vec<String> = Vec::new();
         let package;
-        if self.standard_global(first, publishers) {
-            self.sink.targets.push(Target::Builtin {
-                import_id: FactId::new(identity),
-                name: first.to_owned(),
-            });
-            package = first.to_owned();
-        } else if let Some((declared_rel, span)) = self.declared_global(first, publishers) {
+        if let Some((declared_rel, span)) = self.declared_global(first, publishers) {
             self.sink.targets.push(Target::Builtin {
                 import_id: FactId::new(identity),
                 name: first.to_owned(),
@@ -215,12 +303,6 @@ impl<'a, 'p> Run<'a, 'p> {
             package = first.to_owned();
             // The declaration sits in another file, so it is a fact, not evidence of this record.
             facts.push(self.declaration_fact(declared_rel, span, first));
-        } else if self.host_read(rel, probe, first, publishers) {
-            self.sink.targets.push(Target::Builtin {
-                import_id: FactId::new(identity),
-                name: first.to_owned(),
-            });
-            package = first.to_owned();
         } else if let Some(vendor) = self.vendor_package(first, publishers) {
             self.sink.targets.push(Target::External {
                 import_id: FactId::new(identity),

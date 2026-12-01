@@ -6,7 +6,7 @@
 Module `a` calls `Math.max(1, 2)`. A write `Math.max = hidden`, with `hidden` a function of
 component `b`, makes that call run `b` (node v26: `Math.max = () => 777; Math.max(1, 2)` gives
 777). In a scanned file and in a repository file outside the scan roots the write must hold
-`REQUIRES`; a literal value keeps the PASS.
+`REQUIRES`; a literal value leaves an explicit declaration in use.
 """
 
 from __future__ import annotations
@@ -58,5 +58,12 @@ def test_a_member_patch_of_a_standard_global_cannot_pass(
 
 
 def test_a_literal_member_write_keeps_the_pass(tmp_path: Path, release_core: Path) -> None:
-    document = _validate(tmp_path, release_core, {"src/b/b.ts": HIDDEN + "(Math as any).x = 1;\n"})
+    document = _validate(
+        tmp_path,
+        release_core,
+        {
+            "src/b/b.ts": HIDDEN + "(Math as any).x = 1;\n",
+            "src/a/host.d.ts": "declare var Math: any;\n",
+        },
+    )
     assert document["frame"]["rules"]["REQUIRES"][1] == "PASS", document["frame"]

@@ -16,6 +16,7 @@ use archkeel_facts::identity::{stable_id, Part};
 use archkeel_facts::ids::{EvidenceId, FactId, ModuleName};
 use archkeel_facts::GapFact;
 
+use crate::script_global::global_target;
 use crate::script_project::{source_origin, stable_publication, Publisher};
 use crate::script_records::{binding, global_id, import_record, GapRecord, Use};
 use crate::script_state::{Probe, Run};
@@ -178,12 +179,24 @@ impl<'a, 'p> Run<'a, 'p> {
         let identity = global_id(&module, probe.kind, &probe.span);
         let evidence = self.sink.cite(rel, &probe.span);
         let first = path.first().map_or("", String::as_str);
+        let slot = self.written_global_slot(rel, probe, path);
         let origin = source_origin(first, publishers, &self.source_writes);
         let written = !origin
             && !probe.scope_ambiguous
             && patched.is_none()
             && self.written_dependency(first, publishers);
         if let (true, Some((target_rel, publication))) = (origin || written, publishers.first()) {
+            if slot {
+                self.record_global_slot(probe, path, &module, &evidence);
+                let window = self.implicit_window(
+                    (rel, probe),
+                    first,
+                    (slot, publishers),
+                    &module,
+                    &evidence,
+                );
+                self.sink.gaps.extend(window);
+            }
             if written {
                 let reason = format!("Script global {first}{UNPUBLISHED}");
                 self.sink
@@ -211,16 +224,20 @@ impl<'a, 'p> Run<'a, 'p> {
             .then(|| Run::platform_global(self, rel, probe, path, publishers))
             .flatten();
         if let Some(found) = patched.or_else(|| self.withheld(first)) {
-            return self.withheld_target(&module, identity, first, evidence, (found, platform));
+            let target = global_target(identity, first, &found.reason, slot);
+            self.withheld_target(&module, target, evidence, (found, platform));
+            return first.to_owned();
         }
         let reason = format!("Script global {first}{UNPUBLISHED}");
-        self.sink.targets.push(Target::Unresolved {
-            import_id: FactId::new(identity),
-            specifier: first.to_owned(),
-            reason: reason.clone(),
-        });
+        self.sink
+            .targets
+            .push(global_target(identity, first, &reason, slot));
         if Self::behind_named_blockers(self, (rel, probe), first, publishers) {
             self.sink.blocked.push((first.to_owned(), evidence));
+        } else if let Some(window) =
+            self.implicit_window((rel, probe), first, (slot, publishers), &module, &evidence)
+        {
+            self.sink.gaps.push(window);
         } else {
             self.sink
                 .unpublished
@@ -410,21 +427,15 @@ impl<'a, 'p> Run<'a, 'p> {
         None
     }
 
-    /// A use whose native proof is withheld: an unresolved target and a gap that cites the use
-    /// and the write.
+    /// Keep a written target when known, and cite the write that leaves its runtime value open.
     fn withheld_target(
         &mut self,
         module: &str,
-        identity: String,
-        name: &str,
+        target: Target,
         evidence: String,
         (found, platform): (Withheld, Option<Box<PlatformGlobalRead>>),
-    ) -> String {
-        self.sink.targets.push(Target::Unresolved {
-            import_id: FactId::new(identity),
-            specifier: name.to_owned(),
-            reason: found.reason.clone(),
-        });
+    ) {
+        self.sink.targets.push(target);
         let mut fact = GapFact::resolution(&found.reason, module);
         let runtime = found.observed_write && self.outside.incomplete.is_none();
         if let GapFact::SourceResolutionGap(data) = &mut fact {
@@ -441,7 +452,6 @@ impl<'a, 'p> Run<'a, 'p> {
             }
         }
         Vec::push(&mut self.sink.gaps, (id, record));
-        name.to_owned()
     }
 }
 

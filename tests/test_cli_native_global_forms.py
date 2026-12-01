@@ -297,5 +297,7 @@ def test_a_form_that_was_a_gap_stays_a_gap(tmp_path: Path, release_core: Path, n
 def test_a_form_without_the_risk_keeps_its_pass(
     tmp_path: Path, release_core: Path, name: str
 ) -> None:
-    code, status, document = _gives_pass(tmp_path, release_core, PRECISION[name])
-    assert (code, status) == (0, "PASS"), (name, document.get("frame", {}).get("scope"))
+    declared = "declare var open, Math, location: any;\n"
+    root = _project(tmp_path, MODULE + DECLARE + PRECISION[name], "window.open();\n", host=declared)
+    code, document = _verdict(root, release_core)
+    assert (code, document["status"]) == (0, "PASS"), (name, document.get("frame"))

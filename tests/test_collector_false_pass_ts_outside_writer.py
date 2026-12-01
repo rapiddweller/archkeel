@@ -6,7 +6,7 @@
 `boot.ts` sits at the root of the repository, outside the scan root `src`. It writes
 `window.open = hidden`, where `hidden` is code of component `b`. Component `a` calls
 `window.open()`. The frame stays UNKNOWN and the window names the file and line. Without the writer,
-the rule passes under the assumption that code outside the scan roots replaces no global.
+an explicit declaration lets the rule pass under the printed assumption.
 """
 
 from __future__ import annotations
@@ -74,7 +74,9 @@ def test_an_outside_writer_in_the_repository_opens_a_window(
 def test_without_the_outside_writer_the_rule_passes_under_the_printed_assumption(
     tmp_path: Path, release_core: Path
 ) -> None:
-    document = _validate(tmp_path, release_core, {})
+    document = _validate(
+        tmp_path, release_core, {"src/a/host.d.ts": "declare var open: () => void;\n"}
+    )
     frame = document["frame"]
     assert frame["rules"]["REQUIRES"][1] == "PASS", frame["rules"]
     assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "PASS"

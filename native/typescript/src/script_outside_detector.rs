@@ -9,6 +9,8 @@
 //! withhold every global. A path that the file writes on the global object (also through an
 //! alias, a pattern or a `for` target) withholds its first name.
 
+use std::collections::BTreeSet;
+
 use crate::file_mode::FileMode;
 use crate::parse::parse_for;
 use crate::script_outside_forms::Found;
@@ -19,8 +21,17 @@ use crate::syntax::Parsers;
 
 /// The writes that the scan's detector finds in one program of a file outside the scan roots.
 /// `rel` names the program for the grammar (a page program is read as JavaScript).
-pub(crate) fn detected(parsers: &mut Parsers, rel: &str, program: &[u8]) -> Vec<Found> {
+pub(crate) fn detected(
+    parsers: &mut Parsers,
+    rel: &str,
+    program: &[u8],
+    module: bool,
+    bindings: &mut BTreeSet<String>,
+) -> Vec<Found> {
     let parsed = parse_for(parsers, rel, program, Reach::default(), None);
+    if !module && !parsed.syntax.module_file() {
+        bindings.extend(parsed.syntax.script_bindings);
+    }
     let script: &Script = &parsed.syntax.script;
     // A top-level binding is a global only in a classic script.
     let classic = FileMode::is_script(parsed.syntax.mode);

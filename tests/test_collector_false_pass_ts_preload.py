@@ -109,11 +109,13 @@ QUIET: dict[str, dict[str, str]] = {
 }
 
 
-def _validate(tmp_path: Path, release_core: Path, extra: dict[str, str]) -> dict[str, Any]:
+def _validate(
+    tmp_path: Path, release_core: Path, extra: dict[str, str], *, caller: str = "src/a/a.ts"
+) -> dict[str, Any]:
     root = tmp_path / "repo"
     files = {
         **BASE,
-        "src/a/a.ts": "window.open();\n",
+        caller: "window.open();\n",
         "src/b/b.ts": "export function hidden() {}\n",
         **extra,
     }
@@ -178,7 +180,8 @@ def test_a_loader_patch_or_an_unknown_preload_holds_every_rule(
 
 @pytest.mark.parametrize("name", sorted(QUIET))
 def test_a_quiet_preload_keeps_the_pass(tmp_path: Path, release_core: Path, name: str) -> None:
-    frame = _validate(tmp_path, release_core, QUIET[name])["frame"]
+    files = {**QUIET[name], "src/a/host.d.ts": "declare var open: () => void;\n"}
+    frame = _validate(tmp_path, release_core, files)["frame"]
     assert frame["rules"]["REQUIRES"][1] == "PASS", (name, frame["collection_gaps"])
 
 
@@ -210,6 +213,7 @@ def test_package_preload_exports_are_not_resolved_to_types_or_the_wrong_runtime(
         "node_modules/hook/types.d.ts": "export {};\n",
         "node_modules/hook/runtime.cjs": "globalThis.__runtime = 'require';\n",
         "node_modules/hook/runtime.mjs": "globalThis.__runtime = 'import';\n",
+        "src/a/host.d.ts": "declare var open: () => void;\n",
     }
     frame = _validate(tmp_path, release_core, extra)["frame"]
     assert frame["rules"]["REQUIRES"][1] == "PASS", frame["collection_gaps"]

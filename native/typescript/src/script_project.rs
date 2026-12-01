@@ -50,7 +50,7 @@ impl<'a> WriteIndex<'a> {
     }
 
     /// The only write that is of the name or of no known name: its file and place.
-    fn sole(&self, name: &str) -> Option<(&'a str, &'a Span)> {
+    pub(crate) fn sole(&self, name: &str) -> Option<(&'a str, &'a Span)> {
         let count = |slot: Option<&(Write<'a>, usize)>| slot.map_or(0, |(_, count)| *count);
         let named = self.named.get(name);
         let total = count(named).saturating_add(count(self.unknown.as_ref()));
