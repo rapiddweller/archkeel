@@ -96,13 +96,12 @@ pub(crate) fn findings(tree: &ModelTree, mounts: &[InsideMount], index: Option<u
                             && !written
                                 .get(component.label().as_text())
                                 .is_some_and(|records| {
-                                    records.iter().any(|record| {
+                                    records.iter().any(|(module, name)| {
                                         match entry.as_text().split_once(':') {
-                                            Some((module, name)) => {
-                                                record.target_module() == module
-                                                    && record.symbol() == Some(name)
+                                            Some((entry_module, entry_name)) => {
+                                                module == entry_module && name == entry_name
                                             }
-                                            None => record.target_module() == entry.as_text(),
+                                            None => module == entry.as_text(),
                                         }
                                     })
                                 })
@@ -142,20 +141,51 @@ pub(crate) fn findings(tree: &ModelTree, mounts: &[InsideMount], index: Option<u
     found
 }
 
-fn written_uses(model: &Model) -> HashMap<String, Vec<&Import>> {
-    let mut found: HashMap<String, Vec<&Import>> = HashMap::new();
-    for import in model.graph().written_named_uses() {
+fn written_uses(model: &Model) -> HashMap<String, Vec<(String, String)>> {
+    let mut found: HashMap<String, Vec<(String, String)>> = HashMap::new();
+    let mut operations: HashMap<&str, HashSet<(String, String, String)>> = HashMap::new();
+    for (import, binding, facade, operation) in model.graph().written_named_uses() {
         if !model.selects(import.source_module()) {
             continue;
         }
         let Some(from) = owner_name(model, import.source_module()) else {
             continue;
         };
-        let Some(to) = owner_name(model, import.target_module()) else {
+        let Some(to) = owner_name(model, &binding.module) else {
             continue;
         };
-        if from != to {
-            found.entry(to).or_default().push(import);
+        let target = owner_name(model, import.target_module());
+        if from != to
+            && target.as_ref().is_some_and(|target| *target != from)
+            && (target.as_ref() == Some(&to) || facade == Some(&binding.module))
+        {
+            if operation {
+                let listed = model.contract().components().iter().any(|component| {
+                    component.label().as_text() == to
+                        && component.public().iter().flatten().any(|entry| {
+                            entry.as_text() == binding.module
+                                || entry.as_text().split_once(':')
+                                    == Some((binding.module.as_str(), binding.name.as_str()))
+                        })
+                });
+                if listed {
+                    operations.entry(import.id()).or_default().insert((
+                        to,
+                        binding.module.clone(),
+                        binding.name.clone(),
+                    ));
+                }
+            } else {
+                found
+                    .entry(to)
+                    .or_default()
+                    .push((binding.module.clone(), binding.name.clone()));
+            }
+        }
+    }
+    for names in operations.into_values().filter(|names| names.len() == 1) {
+        for (owner, module, name) in names {
+            found.entry(owner).or_default().push((module, name));
         }
     }
     found

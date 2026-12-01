@@ -49,23 +49,81 @@ impl DoorInventory {
     }
 
     /// Written entries with a matching compiler binding in their configuration.
-    pub(crate) fn named_uses(&self) -> impl Iterator<Item = &Import> {
-        self.configurations().flat_map(|(bindings, sites)| {
+    pub(crate) fn named_uses(&self) -> Vec<(&Import, &Binding, Option<&str>, bool)> {
+        let mut found = Vec::new();
+        for (bindings, sites) in self.configurations() {
             let mut bound = BTreeMap::new();
+            let mut identities: BTreeMap<&str, Vec<&Binding>> = BTreeMap::new();
             for entry in bindings {
                 let identity = entry.identity.as_str();
+                identities.entry(identity).or_default().push(entry);
                 bound
                     .entry((entry.module.as_str(), entry.name.as_str()))
-                    .and_modify(|known: &mut Option<&str>| *known = known.filter(|old| *old == identity))
+                    .and_modify(|known: &mut Option<&str>| {
+                        *known = known.filter(|old| *old == identity)
+                    })
                     .or_insert(Some(identity));
             }
-            sites
-                .filter(move |(used, _)| {
-                    matches!(used, Use::Entry { module, name: Some(name), identity, .. }
-                        if bound.get(&(module.as_str(), name.as_str())) == Some(&Some(identity.as_str())))
-                })
-                .flat_map(|(_, imports)| imports)
-        })
+            for (used, imports) in sites {
+                let identity = match used {
+                    Use::Entry { identity, .. } => identity,
+                    Use::Operation {
+                        owner: Some(identity),
+                        nominal: true,
+                        ..
+                    } => identity,
+                    _ => continue,
+                };
+                let candidates = identities
+                    .get(identity.as_str())
+                    .into_iter()
+                    .flatten()
+                    .filter(|binding| {
+                        if bound.get(&(binding.module.as_str(), binding.name.as_str()))
+                            != Some(&Some(binding.identity.as_str()))
+                        {
+                            return false;
+                        }
+                        match used {
+                            Use::Entry {
+                                module,
+                                name: Some(name),
+                                identity,
+                                ..
+                            } => {
+                                binding.module == *module
+                                    && binding.name == *name
+                                    && binding.identity == *identity
+                            }
+                            Use::Operation {
+                                owner: Some(identity),
+                                nominal: true,
+                                ..
+                            } => binding.identity == *identity,
+                            _ => false,
+                        }
+                    });
+                let facade = match used {
+                    Use::Operation { facade, .. } => facade.as_deref(),
+                    _ => None,
+                };
+                for binding in candidates {
+                    for import in imports {
+                        if matches!(used, Use::Operation { module, .. } if module.as_deref() != Some(import.target_module()))
+                        {
+                            continue;
+                        }
+                        found.push((
+                            import,
+                            *binding,
+                            facade,
+                            matches!(used, Use::Operation { .. }),
+                        ));
+                    }
+                }
+            }
+        }
+        found
     }
 
     /// Observed caller and implementation modules of a compiler-selected operation.
@@ -188,8 +246,38 @@ mod tests {
                 ..archkeel_facts::door::Configuration::default()
             }],
         };
-        assert_eq!(DoorInventory::read(&facts).named_uses().count(), 1);
+        assert_eq!(DoorInventory::read(&facts).named_uses().len(), 1);
         facts.configurations[0].bindings.push(binding("type_alias"));
-        assert_eq!(DoorInventory::read(&facts).named_uses().count(), 0);
+        assert_eq!(DoorInventory::read(&facts).named_uses().len(), 0);
+    }
+
+    #[test]
+    fn a_written_operation_uses_its_compiler_owner() {
+        let facts = WrittenSites {
+            complete: true,
+            configurations: vec![archkeel_facts::door::Configuration {
+                bindings: vec![Binding {
+                    module: "app.provider".to_owned(),
+                    name: "Value".to_owned(),
+                    identity: "type".to_owned(),
+                    exposed: true,
+                }],
+                sites: vec![Site {
+                    source: "app.caller".to_owned(),
+                    evidence: "EVD-field".to_owned(),
+                    used: Use::Operation {
+                        module: Some("app.provider".to_owned()),
+                        facade: Some("app.provider".to_owned()),
+                        name: "Value".to_owned(),
+                        owner: Some("type".to_owned()),
+                        callable: "field".to_owned(),
+                        nominal: true,
+                        implementation: None,
+                    },
+                }],
+                ..archkeel_facts::door::Configuration::default()
+            }],
+        };
+        assert_eq!(DoorInventory::read(&facts).named_uses().len(), 1);
     }
 }
