@@ -169,7 +169,23 @@ impl Profile {
     /// as a symbol record, and gives a gap or a record with an unread name for each one that it
     /// cannot read (AD-670, AD-718). `unused_public` needs it for a PASS.
     pub fn public_symbols(self) -> bool {
-        !matches!(self, Profile::Dart)
+        !self.import_level_only()
+    }
+
+    /// True when 5.0 supports this language at import level only: its collector states imports
+    /// and no symbol facts, so the core refuses each rule that needs symbols at contract load.
+    pub fn import_level_only(self) -> bool {
+        matches!(self, Profile::Dart | Profile::TypeScript)
+    }
+
+    /// The name of the language in a message to a person.
+    pub fn display_name(self) -> &'static str {
+        match self {
+            Profile::Python => "Python",
+            Profile::Dart => "Dart",
+            Profile::TypeScript => "TypeScript",
+            Profile::Rust => "Rust",
+        }
     }
 
     /// True when a public signature of this language needs public types (AD-670): a type that a

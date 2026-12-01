@@ -5,8 +5,6 @@
 //! The data of a gap of the coverage or of the `unknowns` section. It has a file of its own, with
 //! no macro call at module level, so the scan of the Rust collector places the type.
 
-use std::collections::BTreeSet;
-
 use crate::data::gap_effect::GapEffect;
 use crate::data::trojan_horse::TrojanHorseSite;
 use crate::ids::ModuleName;
@@ -87,27 +85,6 @@ pub struct GapData {
     /// Compiler evidence that explains a retained Rust pair. It does not affect the decision.
     #[serde(skip)]
     pub rust_dispatch: Option<Box<DispatchHold>>,
-    /// A linked collector's typed witness for a window pattern. Saved facts carry no authority.
-    #[serde(skip)]
-    pub platform_global: Option<Box<PlatformGlobalRead>>,
-}
-
-/// A standard platform name held only by writes outside the scanned source.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct PlatformGlobalRead {
-    /// The standard name.
-    pub global: String,
-    /// The path of the read.
-    pub path: String,
-    /// The line-independent anchor of the read.
-    pub anchor: String,
-    /// All inputs that the guard found can rebind this name.
-    pub writers: BTreeSet<String>,
-    /// Outside files that write this exact name.
-    pub named_writers: BTreeSet<String>,
-    /// Scanned inputs with a write that the collector cannot bound to a name.
-    pub source_blockers: BTreeSet<String>,
 }
 
 /// The first compiler result that keeps a Rust module pair.

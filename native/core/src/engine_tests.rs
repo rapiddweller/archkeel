@@ -42,10 +42,62 @@ pub(crate) fn ruled(engine: &mut Engine, named: Named) -> (Value, BTreeMap<Strin
 /// The contract of the native workspace: only structural rule kinds.
 pub(crate) const NATIVE_CONTRACT: &str = include_str!("../../architecture-contract.json");
 
+/// The native contract without the rules that need symbol facts: a TypeScript reply is import
+/// level only, and the core refuses such rules at contract load.
+pub(crate) fn import_level_contract() -> String {
+    const SYMBOL_RULES: [&str; 12] = [
+        "call_owner",
+        "forbidden_call_argument",
+        "catalog_argument",
+        "catalog_use",
+        "forbidden_effect_under_condition",
+        "forbidden_construct",
+        "source_ownership",
+        "symbol_placement",
+        "boundary_types",
+        "bounded_numeric_operand",
+        "protocol_declarations",
+        "unused_public",
+    ];
+    let mut document: Value =
+        serde_json::from_str(NATIVE_CONTRACT).expect("the native contract is JSON");
+    if let Some(rules) = document["rules"].as_array_mut() {
+        rules.retain(|rule| {
+            let kind = rule["kind"].as_str().unwrap_or_default();
+            !SYMBOL_RULES.contains(&kind) && rule.get("target_symbol").is_none()
+        });
+    }
+    if let Some(components) = document["components"].as_array_mut() {
+        for component in components {
+            let Some(requires) = component.get_mut("requires").and_then(Value::as_array_mut) else {
+                continue;
+            };
+            for required in requires {
+                if let Some(through) = required.get_mut("through").and_then(Value::as_array_mut) {
+                    through.retain(|port| !port.as_str().is_some_and(|port| port.contains(':')));
+                    if through.is_empty() {
+                        required
+                            .as_object_mut()
+                            .map(|entry| entry.remove("through"));
+                    }
+                }
+            }
+        }
+    }
+    document.to_string()
+}
+
 /// The number of rules of the native contract, read from the file and not pinned.
 pub(crate) fn native_rule_count() -> usize {
     let document: Value =
         serde_json::from_str(NATIVE_CONTRACT).expect("the native contract is JSON");
+    document["rules"].as_array().map_or(0, Vec::len)
+}
+
+/// The number of rules of the import-level native contract.
+pub(crate) fn import_level_rule_count() -> usize {
+    let document: Value =
+        serde_json::from_str(&import_level_contract()).expect("the native contract is JSON");
     document["rules"].as_array().map_or(0, Vec::len)
 }
 

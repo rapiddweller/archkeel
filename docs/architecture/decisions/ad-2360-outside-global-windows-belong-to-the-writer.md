@@ -1,6 +1,6 @@
 # AD-2360: One window for each global that code outside the scan provides
 
-Status: accepted. Decided by the owner, 2026-12-01.
+Status: superseded by [AD-2390](ad-2390-language-support-in-5-0.md). Decided by the owner, 2026-12-01.
 
 Code outside the scan roots can write a script global. A scanned file that reads this global
 then runs a value that the scan cannot see. This is a window.

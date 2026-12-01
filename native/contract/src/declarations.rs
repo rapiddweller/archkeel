@@ -192,7 +192,7 @@ pub(crate) fn later_records(object: &Object, version: ContractVersion) -> Parsed
     for (index, approval) in window_approvals.iter().enumerate() {
         if window_approvals[..index]
             .iter()
-            .any(|prior| prior.global == approval.global && prior.kind == approval.kind)
+            .any(|prior| prior.path == approval.path && prior.kind == approval.kind)
         {
             return Err(invalid("window_approvals repeat a site"));
         }

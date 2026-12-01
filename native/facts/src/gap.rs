@@ -42,7 +42,6 @@ impl GapData {
             effect: None,
             trojan_horse: None,
             rust_dispatch: None,
-            platform_global: None,
         }
     }
 }

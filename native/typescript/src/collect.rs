@@ -19,17 +19,11 @@ use archkeel_facts::request::TypeScriptRequest;
 use archkeel_facts::{GapFact, Record, Section};
 
 use crate::collected::Facts;
-#[cfg(any(test, feature = "dump"))]
-use crate::collected::Records;
 use crate::collection::{Collection, GapKind};
 use crate::config::load_config;
 use crate::kept::Pending;
 use crate::options::Resolution;
 use crate::records::write_reply;
-#[cfg(any(test, feature = "dump"))]
-use crate::records_lists::listed;
-#[cfg(any(test, feature = "dump"))]
-use crate::records_lists::records_of;
 use crate::resolver::Resolver;
 use crate::syntax::Parsers;
 use crate::test_sources::NO_PRODUCTION_SOURCE;
@@ -65,23 +59,10 @@ pub fn reply(
     done
 }
 
-/// The same facts with every section in a list, for the unit tests: the producer of `reply`.
+/// The facts of a request for the unit tests: the targets, the gaps and the evidence.
 #[cfg(test)]
 pub(crate) fn collect(request: &TypeScriptRequest, provenance: Provenance) -> Facts {
-    let (facts, pending) = gather(request, provenance);
-    listed(facts, &pending).unwrap().0
-}
-
-/// The facts as `collect` gives them and the records by the names of the tests and the dump.
-#[cfg(any(test, feature = "dump"))]
-pub(crate) fn records(
-    request: &TypeScriptRequest,
-    provenance: Provenance,
-) -> Result<(Facts, Records), String> {
-    let (facts, pending) = gather(request, provenance);
-    let (facts, touched) = listed(facts, &pending)?;
-    let records = records_of(&facts, touched);
-    Ok((facts, records))
+    gather(request, provenance).0
 }
 
 pub(crate) fn gather(request: &TypeScriptRequest, provenance: Provenance) -> (Facts, Pending) {
@@ -99,7 +80,6 @@ pub(crate) fn gather(request: &TypeScriptRequest, provenance: Provenance) -> (Fa
         && resolver.options.resolution() == Resolution::Bundler;
     let partial = config.partial;
     let reach = config.reach;
-    let script = config.script;
     let listed = config.files;
     let mut collection = Collection {
         request,
@@ -122,8 +102,6 @@ pub(crate) fn gather(request: &TypeScriptRequest, provenance: Provenance) -> (Fa
         kept: BTreeMap::new(),
         order: Vec::new(),
         sites: HashMap::new(),
-        script,
-        pending_effects: Vec::new(),
         installed: Vec::new(),
     };
     collection.queue = listed
@@ -159,7 +137,7 @@ pub(crate) fn gather(request: &TypeScriptRequest, provenance: Provenance) -> (Fa
     }
     Collection::package_closure(&mut collection);
     collection.unselected();
-    let (script, dependency_scope) = Collection::script_dependencies(&mut collection, partial);
+    Collection::outside_scripts(&mut collection);
     let problems: Vec<String> = collection.snapshot.problems.iter().cloned().collect();
     for problem in problems {
         collection.gap(&problem, None, "", GapKind::Collection);
@@ -182,19 +160,14 @@ pub(crate) fn gather(request: &TypeScriptRequest, provenance: Provenance) -> (Fa
     let mut imports = collection.imports;
     imports.sort_by(|left, right| left.id.cmp(&right.id));
     let mut features = FEATURES.to_vec();
-    // The records of the inner-UML capability come after the four features of the imports.
-    features.insert(FEATURES.len(), "inner-uml-v1");
     if collection.bundler {
         features.push("bundler-mode-v1");
     }
     let pending = Pending {
         kept: collection.kept,
-        order: collection.order,
         sites: collection.sites,
         bundler: collection.bundler,
         partial,
-        script,
-        dependency_scope,
     };
     let facts = Facts {
         provenance,
@@ -308,9 +281,6 @@ mod imports;
 
 #[path = "package_closure.rs"]
 mod package_closure;
-
-#[path = "script_run.rs"]
-mod script_run;
 
 #[cfg(test)]
 #[path = "collect_tests.rs"]

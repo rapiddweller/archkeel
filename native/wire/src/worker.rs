@@ -98,8 +98,6 @@ struct Packet {
     coverage_name_free: Vec<u32>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     rust_dispatch: BTreeMap<FactId, Box<DispatchHold>>,
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    platform_globals: BTreeMap<FactId, Box<archkeel_facts::data::PlatformGlobalRead>>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     unknown_runtime_hazards: Vec<u32>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -170,10 +168,6 @@ impl Packet {
             .iter()
             .filter_map(|gap| Some((gap.id.clone(), gap.data.data().rust_dispatch.clone()?)))
             .collect();
-        let platform_globals = gaps
-            .iter()
-            .filter_map(|gap| Some((gap.id.clone(), gap.data.data().platform_global.clone()?)))
-            .collect();
         let unknown_dispatch = flag_slots(all_unknowns(&reply.facts.sections), |g| {
             g.data.data().dispatch
         })?;
@@ -243,7 +237,6 @@ impl Packet {
             coverage_dispatch,
             coverage_name_free,
             rust_dispatch,
-            platform_globals,
             unknown_runtime_hazards,
             coverage_runtime_hazards,
             inferred_receivers,
@@ -269,7 +262,6 @@ impl Packet {
             coverage_dispatch,
             coverage_name_free,
             mut rust_dispatch,
-            mut platform_globals,
             unknown_runtime_hazards,
             coverage_runtime_hazards,
             mut inferred_receivers,
@@ -304,9 +296,6 @@ impl Packet {
             if let Some(hold) = rust_dispatch.get(&gap.id) {
                 put_compiler_hold(gap, hold.clone())?;
             }
-            if let Some(read) = platform_globals.get(&gap.id) {
-                put_platform_global(gap, read.clone())?;
-            }
         }
         if let Some(count) = coverage_prefix {
             let first = first_unknowns(&reply.facts.sections)
@@ -323,11 +312,8 @@ impl Packet {
             if let Some(hold) = rust_dispatch.remove(&gap.id) {
                 put_compiler_hold(gap, hold)?;
             }
-            if let Some(read) = platform_globals.remove(&gap.id) {
-                put_platform_global(gap, read)?;
-            }
         }
-        if !rust_dispatch.is_empty() || !platform_globals.is_empty() {
+        if !rust_dispatch.is_empty() {
             return Err("unbound worker window fact".into());
         }
         if !inferred_receivers.is_empty() || !receiver_publications.is_empty() {
@@ -347,17 +333,6 @@ impl Packet {
         reply.facts.written_sites = written_sites;
         Ok(reply)
     }
-}
-
-fn put_platform_global(
-    gap: &mut Record<GapFact>,
-    read: Box<archkeel_facts::data::PlatformGlobalRead>,
-) -> Result<(), String> {
-    let GapFact::SourceResolutionGap(data) = &mut gap.data else {
-        return Err("a platform global witness must name a source resolution gap".into());
-    };
-    data.platform_global = Some(read);
-    Ok(())
 }
 
 fn put_compiler_hold(gap: &mut Record<GapFact>, hold: Box<DispatchHold>) -> Result<(), String> {

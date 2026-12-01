@@ -11,8 +11,8 @@ use crate::source_input::Reach;
 use serde_json::{Map, Value};
 
 use crate::layer::Layer;
-use crate::options_target::{detection_kind, target_kind};
-pub(crate) use crate::options_target::{Detection, Target};
+use crate::options_target::target_kind;
+pub(crate) use crate::options_target::Target;
 
 use crate::layer::CONFIG_DIRECTORY;
 
@@ -58,12 +58,6 @@ pub(crate) struct Options {
     pub paths_base: String,
     pub unmodeled: Vec<String>,
     pub json_modules: Option<bool>,
-    /// The `lib` values, each once; `None` when the option is not set.
-    pub libs: Option<Vec<String>>,
-    pub no_lib: bool,
-    /// A `lib` value that the pinned compiler does not know, or `libReplacement`.
-    pub lib_unmodeled: bool,
-    pub module_detection: Option<Detection>,
     /// A `typeRoots` entry is not under `node_modules`, so it may name a directory of the project.
     pub project_type_roots: bool,
     /// `typeRoots` is set, to any list: the compiler then looks for a type package in those
@@ -82,24 +76,6 @@ impl Options {
             (None, None | Some(Target::Es3 | Target::Es5)) => ModuleKind::CommonJs,
             (None, Some(_)) => ModuleKind::Es2015,
         }
-    }
-
-    /// The compiler's target when none is set: by the module, and ES5 without one.
-    pub(crate) fn module_default_target(&self) -> Target {
-        match self.module {
-            Some(ModuleKind::Node16 | ModuleKind::Node18) => Target::Es2022,
-            Some(ModuleKind::Node20) => Target::Es2023,
-            Some(ModuleKind::NodeNext) => Target::EsNext,
-            _ => Target::Es5,
-        }
-    }
-
-    /// Whether a source file without `import` or `export` still is a global script. Under `force`
-    /// and under the Node module modes the compiler treats every source file as a module.
-    pub(crate) fn scripts_are_global(&self) -> bool {
-        self.module_detection != Some(Detection::Force)
-            && !NODE16_MODULES.contains(&self.emit_module())
-            && self.emit_module() != ModuleKind::NodeNext
     }
 
     /// Which options can map a bare name to a file of the project.
@@ -331,15 +307,6 @@ fn project_type_roots(raw: &Map<String, Value>) -> bool {
     })
 }
 
-/// `raw.get(name) not in (None, False)`: a zero counts as false, an empty list as set.
-fn replaced(raw: &Map<String, Value>, name: &str) -> bool {
-    match raw.get(name) {
-        None | Some(Value::Null | Value::Bool(false)) => false,
-        Some(Value::Number(number)) => number.as_f64() != Some(0.0),
-        Some(_) => true,
-    }
-}
-
 // `raw.get(name) not in (None, False, [])`: Python also counts a zero as false.
 fn declared(raw: &Map<String, Value>, name: &str) -> bool {
     match raw.get(name) {
@@ -378,12 +345,6 @@ pub(crate) fn build(layer: &Layer, problems: &mut Vec<String>) -> Options {
             .unwrap_or_else(|| layer.paths_directory.clone()),
         unmodeled,
         json_modules: raw.get("resolveJsonModule").and_then(Value::as_bool),
-        libs: None,
-        no_lib: raw.get("noLib") == Some(&Value::Bool(true)),
-        // `types` and `typeRoots` only add globals to the catalog (AD-274); a replacement lib can
-        // change what a lib name means.
-        lib_unmodeled: replaced(raw, "libReplacement"),
-        module_detection: detection_kind(&normalized(raw, "moduleDetection")),
         project_type_roots: project_type_roots(raw),
         type_roots_set: raw.get("typeRoots").is_some_and(|roots| !roots.is_null()),
     };

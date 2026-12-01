@@ -9,34 +9,18 @@ use std::collections::HashSet;
 
 use tree_sitter::Node;
 
-use crate::script_outside_names::declares;
+use crate::outside_names::declares;
 use crate::source::{Source, Span};
 use crate::source_input::is_window_name;
 
-/// A write that replaces a global: its name, or `None` where the reader cannot read the name.
+/// A write that replaces a global: its place.
 pub(crate) struct Found {
-    pub name: Option<String>,
     pub span: Span,
-    /// `Some(path)` for a member patch of the global `name` (#1674): `Math.max = f` patches the
-    /// path `max`; a key that is no literal ends the path. `None` for a write of the global itself.
-    pub patch: Option<Vec<String>>,
 }
 
 impl Found {
-    pub(crate) fn global(name: Option<String>, span: Span) -> Self {
-        Found {
-            name,
-            span,
-            patch: None,
-        }
-    }
-
-    fn patch(global: String, member: Option<String>, span: Span) -> Self {
-        Found {
-            name: Some(global),
-            span,
-            patch: Some(member.into_iter().collect()),
-        }
+    pub(crate) fn global(_name: Option<String>, span: Span) -> Self {
+        Found { span }
     }
 }
 
@@ -98,10 +82,9 @@ pub(crate) fn writes_of(root: Node, bytes: &[u8], module: bool) -> Vec<Found> {
             }
             _ => None,
         };
-        let value = node.child_by_field_name("right");
-        if let Some((name, patch)) = target.and_then(|target| reader.target(target, value)) {
+        if target.and_then(|target| reader.target(target)).is_some() {
             let span = reader.source.span(node, None);
-            Vec::push(&mut found, Found { name, span, patch });
+            Vec::push(&mut found, Found { span });
         }
     }
     found
@@ -161,7 +144,7 @@ impl Reader<'_> {
     }
 
     /// The global that a write target replaces: `Some(None)` for a name that cannot be read.
-    fn target(&self, target: Node, value: Option<Node>) -> Option<(Option<String>, Patched)> {
+    fn target(&self, target: Node) -> Option<(Option<String>, Patched)> {
         let target = unwrapped(target);
         if Node::kind(&target) == "identifier" {
             let name = Reader::text(self, target);
@@ -190,8 +173,6 @@ impl Reader<'_> {
         // value. A literal value can be no function.
         let name = Reader::text(self, root);
         let global = Node::kind(&root) == "identifier" && !self.declared.contains(&name);
-        let literal =
-            value.is_some_and(|value| crate::script_types::no_function(value, &unwrapped));
         let path = accessors
             .iter()
             .rev()
@@ -199,7 +180,7 @@ impl Reader<'_> {
             .take_while(Option::is_some)
             .flatten()
             .collect();
-        (global && !literal).then_some((Some(name), Some(path)))
+        global.then_some((Some(name), Some(path)))
     }
 
     /// `Some(Some(name))` for an undeclared name, `None` for any other node.
@@ -245,7 +226,7 @@ impl Reader<'_> {
             return self
                 .free(object)
                 .flatten()
-                .map(|global| Found::patch(global, key, span()))
+                .map(|_| Found::global(None, span()))
                 .into_iter()
                 .collect();
         }
@@ -274,13 +255,13 @@ impl Reader<'_> {
                     Node::kind(first) == "identifier"
                         && !self.declared.contains(&Reader::text(self, *first))
                 });
-            let Some(global) = patched.map(|first| Reader::text(self, first)) else {
+            let Some(_global) = patched.map(|first| Reader::text(self, first)) else {
                 return Vec::new();
             };
             return self
                 .written_keys(&method, &arguments)
                 .into_iter()
-                .map(|member| Found::patch(global.clone(), member, span()))
+                .map(|_| Found::global(None, span()))
                 .collect();
         }
         if !reflective {

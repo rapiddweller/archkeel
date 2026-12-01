@@ -32,8 +32,6 @@ pub(crate) struct Config {
     /// What the TSConfig reaches in an installed-package directory: each file that it selects
     /// there, which the collector does not read, and what its type options reach (AD-488).
     pub reach: Vec<String>,
-    /// The script host and the vendored libraries that the project declares.
-    pub script: crate::script_environment::ScriptEnvironment,
 }
 
 impl Layer {
@@ -78,9 +76,7 @@ pub(crate) fn load_config(snapshot: &mut Snapshot, tsconfig: &str, roots: &[Stri
         problems.push("Project references require separately observed projects".to_owned());
     }
     let options_before = problems.len();
-    let mut options = options::build(&layer, &mut problems);
-    crate::std_globals::apply(&mut options, &layer.compiler);
-    let script = crate::script_environment::read(raw.as_ref(), &mut problems);
+    let options = options::build(&layer, &mut problems);
     let options_partial = problems.len() > options_before;
     let listed = discover(snapshot, &layer, own, &mut problems);
     if listed.is_empty() && !references {
@@ -120,7 +116,6 @@ pub(crate) fn load_config(snapshot: &mut Snapshot, tsconfig: &str, roots: &[Stri
         files: chosen.into_iter().collect(),
         partial: layer.partial || options_partial,
         reach: held,
-        script,
     }
 }
 

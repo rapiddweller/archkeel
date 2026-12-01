@@ -44,9 +44,9 @@ pub fn stable_id(prefix: &str, parts: &[Part<'_>]) -> String {
     format!("{prefix}-{}", &digest[..16])
 }
 
-/// The identity of a global that code outside the scan provides.
-pub fn outside_global_id(global: &str) -> String {
-    stable_id("UNKNOWN_GLOBAL_WRITER", &[Part::Text(global)])
+/// The identity of the window of a script outside the scan roots.
+pub fn outside_script_id(path: &str) -> String {
+    stable_id("UNKNOWN_OUTSIDE_SCRIPT", &[Part::Text(path)])
 }
 
 /// `archkeel.ir.source_records.evidence_id`: the identity of one source location.

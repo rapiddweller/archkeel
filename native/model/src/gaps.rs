@@ -84,9 +84,6 @@ pub struct Window {
     /// The decision that closed this window.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub approval: Option<crate::window_approval::WindowDecision>,
-    /// The typed site facts available for a candidate pattern.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pattern_site: Option<crate::window_patterns::PatternSite>,
     /// The kind of evidence that keeps this window open.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) diagnosis: Option<WindowDiagnosis>,
@@ -110,7 +107,6 @@ pub(crate) fn windows(
     observed: impl Fn(&str) -> bool,
     trojan_horses: &crate::door_reach::TrojanHorses,
     needs: &crate::needs::Needs,
-    pattern_inputs: &BTreeMap<String, Option<String>>,
 ) -> BTreeMap<String, Window> {
     let coverage = facts
         .coverage
@@ -141,19 +137,6 @@ pub(crate) fn windows(
             .entry(id)
             .and_modify(|prior| *prior = Decision::Open)
             .or_insert(decision);
-    }
-    for (id, site, decision) in
-        crate::window_patterns::observed(facts, coverage, needs, pattern_inputs)
-    {
-        if let Some(window) = windows.get_mut(id) {
-            window.pattern_site = Some(site);
-        }
-        if let Some(decision) = decision {
-            decisions
-                .entry(id)
-                .and_modify(|prior| *prior = Decision::Open)
-                .or_insert(decision);
-        }
     }
     for (gap, decision) in decisions {
         let Some(window) = windows.get_mut(gap) else {
@@ -232,7 +215,6 @@ pub(crate) fn indirect_window(
         file: Some(site.file.clone()),
         line: i64::try_from(site.line).ok(),
         approval,
-        pattern_site: None,
         diagnosis: None,
     };
     (id, window)
@@ -253,7 +235,6 @@ fn window(gap: &Record<GapFact>) -> (String, Window) {
         file: data.file.clone(),
         line: data.line,
         approval: None,
-        pattern_site: None,
         diagnosis: Some(WindowDiagnosis::of(&gap.data)),
     };
     (id, found)

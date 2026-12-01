@@ -339,7 +339,7 @@ fn decide(
             topology: options.topology,
             explorer: options.explorer,
             base: None::<fn(Option<&Ingested>, Shared) -> Option<String>>,
-            trust: in_process(collector, inputs, file_sizes),
+            trust: in_process(collector, file_sizes),
             collect: Some(crate::dual_run::Collect::Derived {
                 request,
                 contract_files,
@@ -404,7 +404,6 @@ fn refused(refusal: &Refusal, html: bool) -> Result<Answered, String> {
 /// build; anything else names the whole contract.
 fn in_process(
     collector: &'static str,
-    inputs: std::collections::BTreeMap<String, Option<String>>,
     file_sizes: FileSizeInventory,
 ) -> impl FnOnce(String, Option<&Ingested>) -> Trust {
     move |namespace, reply: Option<&Ingested>| {
@@ -437,7 +436,6 @@ fn in_process(
             return Trust {
                 settings: settings
                     .with_producer(Producer::Trusted)
-                    .with_pattern_inputs(inputs)
                     .with_file_sizes(file_sizes),
                 gap: None,
             };

@@ -88,8 +88,8 @@ pub(crate) struct Usable {
 }
 
 impl Usable {
-    /// The rules that need Dart symbol facts. Dart is supported at import level only in 5.0.
-    pub(crate) fn dart_symbol_rules(&self) -> Vec<String> {
+    /// The rules that need symbol facts. Dart and TypeScript are supported at import level only in 5.0.
+    pub(crate) fn symbol_rules(&self) -> Vec<String> {
         let contract = self;
         let contracts = || {
             std::iter::once(&contract.root).chain(

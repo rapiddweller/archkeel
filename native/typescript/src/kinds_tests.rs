@@ -50,7 +50,7 @@ fn a_named_kind_and_a_token_of_the_same_text_are_one_kind() {
         .collect();
     assert!(ids.len() >= 2, "{ids:?}");
     for id in ids {
-        assert_eq!(map.table[usize::from(id)].0, K::Module);
+        assert_eq!(map.table[usize::from(id)], K::Module);
     }
     let unknown = (0..language.node_kind_count() as u16)
         .find(|id| language.node_kind_for_id(*id) == Some("jsx_element"));
@@ -58,6 +58,6 @@ fn a_named_kind_and_a_token_of_the_same_text_are_one_kind() {
     assert!(unknown.is_none());
     let other = (0..language.node_kind_count() as u16)
         .find(|id| language.node_kind_for_id(*id) == Some("regex"))
-        .map(|id| map.table[usize::from(id)].0);
+        .map(|id| map.table[usize::from(id)]);
     assert_eq!(other, Some(K::Other));
 }

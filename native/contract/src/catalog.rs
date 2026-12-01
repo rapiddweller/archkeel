@@ -179,11 +179,11 @@ pub fn declaration_forms() -> Vec<DeclarationForm> {
         DeclarationForm {
             id: "window_site_approval",
             path: "declarations.window_approvals[]",
-            need: "Approve one global that code outside the scan provides under a stated premise.",
+            need: "Approve one script outside the scan roots under a stated premise.",
             since: start(Feature::WindowApproval),
             required: vec![
                 "id",
-                "global",
+                "path",
                 "kind",
                 "premise_id",
                 "rationale",

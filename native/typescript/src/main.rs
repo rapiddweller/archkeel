@@ -12,8 +12,6 @@
 #![forbid(unsafe_code)]
 
 use std::io::Read;
-#[cfg(feature = "dump")]
-use std::io::Write;
 use std::process::ExitCode;
 
 use archkeel_typescript_collector::{provenance, reply, typed_reply, TEST_FEATURES};
@@ -37,40 +35,6 @@ fn run() -> Result<(), String> {
     )
 }
 
-/// Test only: print the syntax facts of the files named on stdin, or with `--dump-records` the
-/// records of the request on stdin (`dump.rs`).
-#[cfg(feature = "dump")]
-fn dump_requested() -> Option<ExitCode> {
-    let mode = std::env::args().nth(1)?;
-    let stdin = std::io::stdin();
-    let mut stdout = std::io::stdout().lock();
-    let result = match mode.as_str() {
-        "--dump" => archkeel_typescript_collector::dump::run(stdin.lock(), &mut stdout),
-        "--dump-count" => archkeel_typescript_collector::dump::count(stdin.lock(), &mut stdout),
-        "--dump-umd" => archkeel_typescript_collector::dump::umd(stdin.lock(), &mut stdout),
-        "--dump-records" => dump_records(stdin.lock(), &mut stdout),
-        _ => return None,
-    };
-    Some(match result {
-        Ok(()) => ExitCode::SUCCESS,
-        Err(reason) => {
-            eprintln!("archkeel-typescript-collector: {reason}");
-            ExitCode::FAILURE
-        }
-    })
-}
-
-#[cfg(feature = "dump")]
-fn dump_records(mut input: impl Read, output: &mut impl Write) -> Result<(), String> {
-    let mut payload = Vec::new();
-    input
-        .read_to_end(&mut payload)
-        .map_err(|error| format!("cannot read the request: {error}"))?;
-    let request = decode(&payload)?;
-    let value = archkeel_typescript_collector::dump::records(&request, provenance())?;
-    writeln!(output, "{value}").map_err(|error| error.to_string())
-}
-
 fn main() -> ExitCode {
     if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--build-tree")) {
         println!("{}", env!("ARCHKEEL_CODE_DIGEST"));
@@ -82,10 +46,6 @@ fn main() -> ExitCode {
         })
     {
         return exit;
-    }
-    #[cfg(feature = "dump")]
-    if let Some(code) = dump_requested() {
-        return code;
     }
     match run() {
         Ok(()) => ExitCode::SUCCESS,

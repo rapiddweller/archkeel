@@ -48,20 +48,6 @@ impl Target {
     }
 }
 
-/// `moduleDetection`: whether a file without `import` or `export` is a script.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Detection {
-    Auto,
-    Legacy,
-    Force,
-}
-
 pub(crate) fn target_kind(name: &str) -> Option<Target> {
     Target::ALL.into_iter().find(|target| target.name() == name)
-}
-
-pub(crate) fn detection_kind(name: &str) -> Option<Detection> {
-    let all = [Detection::Auto, Detection::Legacy, Detection::Force];
-    all.into_iter()
-        .find(|kind| format!("{kind:?}").to_lowercase() == name)
 }
