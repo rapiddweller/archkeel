@@ -3399,6 +3399,7 @@
         "native.archkeel_typescript_collector.definitions:Defs",
         "native.archkeel_typescript_collector.definitions:Scopes",
         "native.archkeel_typescript_collector.exports:ExportBinding",
+        "native.archkeel_typescript_collector.exports:ModuleExports",
         "native.archkeel_typescript_collector.exports:Named",
         "native.archkeel_typescript_collector.exports:TypeExports",
         "native.archkeel_typescript_collector.exports:ambient",
@@ -3424,6 +3425,7 @@
         "native.archkeel_typescript_collector.members:Parameter",
         "native.archkeel_typescript_collector.members:Visibility",
         "native.archkeel_typescript_collector.scope:Frames",
+        "native.archkeel_typescript_collector.scope:FreeIndex",
         "native.archkeel_typescript_collector.scope:ROOT",
         "native.archkeel_typescript_collector.scope:assignment_targets",
         "native.archkeel_typescript_collector.scope:is_function",
@@ -3687,10 +3689,12 @@
       ],
       "public": [
         "native.archkeel_typescript_collector.syntax:Grammar",
+        "native.archkeel_typescript_collector.concerns:Concern",
         "native.archkeel_typescript_collector.parse:Parsed",
         "native.archkeel_typescript_collector.parse:parse",
         "native.archkeel_typescript_collector.parse:parse_for",
         "native.archkeel_typescript_collector.syntax:Parsers",
+        "native.archkeel_typescript_collector.umd_publication:Publication",
         "native.archkeel_typescript_collector.umd_publication:publication"
       ],
       "decided_by": "architect"
@@ -3734,6 +3738,7 @@
         }
       ],
       "public": [
+        "native.archkeel_typescript_collector.config:Config",
         "native.archkeel_typescript_collector.config:load_config",
         "native.archkeel_typescript_collector.installed:in_node_modules",
         "native.archkeel_typescript_collector.installed:installed",
