@@ -21,8 +21,10 @@ pub(super) fn bound<'tcx>(
     if args.has_infer() {
         return None;
     }
+    // The written trait is the door. A hidden implementation belongs to the door of the factory (AD-2260 rule 2).
     match args.types().next()?.peel_refs().kind() {
         ty::Param(_) => Some(trait_id),
+        ty::Alias(alias) if alias.is_opaque() => Some(trait_id),
         _ => None,
     }
 }
