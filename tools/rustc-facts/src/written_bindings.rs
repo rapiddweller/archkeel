@@ -26,6 +26,9 @@ impl Written<'_, '_> {
         let Some((last, prefix)) = path.segments.split_last() else {
             return;
         };
+        if self.origin(source, last.ident.span).is_none() {
+            return;
+        }
         let Some(module) = prefix.iter().rev().find_map(|segment| match segment.res {
             Res::Def(DefKind::Mod, module) => Some(module),
             _ => None,

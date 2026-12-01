@@ -162,6 +162,7 @@ impl<'tcx> Written<'_, 'tcx> {
     fn path<R>(&mut self, path: &Path<'tcx, R>, source: DefId, end: &[Res], import: bool) {
         let mut provider = None;
         let mut enum_route = None;
+        let mut enum_prefix = None;
         let segments = path.segments;
         for (index, segment) in segments.iter().enumerate() {
             let span = segment.ident.span;
@@ -184,6 +185,9 @@ impl<'tcx> Written<'_, 'tcx> {
                 };
                 let module = kind == DefKind::Mod;
                 if kind == DefKind::Enum && !last {
+                    if crate::body::inside(self.state, self.tcx, def) {
+                        enum_prefix = Some(def);
+                    }
                     enum_route = provider
                         .map(|module| (module, name, def))
                         .or_else(|| self.enum_route(source, name, def).map(|(m, n)| (m, n, def)));
@@ -215,6 +219,12 @@ impl<'tcx> Written<'_, 'tcx> {
                             } else {
                                 self.unresolved(source, span, Cause::UnresolvedBinding);
                             }
+                        } else if enum_prefix.is_some_and(|enumeration| {
+                            let variant = self.nominal(def);
+                            self.tcx.def_kind(variant) == DefKind::Variant
+                                && self.tcx.parent(variant) == enumeration
+                        }) {
+                            self.unresolved(source, span, Cause::UnresolvedBinding);
                         } else {
                             let parent = module_of(self.tcx, def);
                             self.entry(source, span, parent, name, def, false);
