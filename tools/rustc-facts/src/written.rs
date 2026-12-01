@@ -34,7 +34,7 @@ struct Written<'a, 'tcx> {
     macros: BTreeSet<Span>,
     macro_bindings: HashMap<DefId, Vec<DefId>>,
     modules: Vec<(DefId, Span)>,
-    enum_routes: HashMap<(DefId, Symbol, DefId), (DefId, Symbol)>,
+    enum_routes: HashMap<(DefId, Symbol, DefId), Option<(DefId, Symbol)>>,
 }
 
 pub(crate) fn write(tcx: TyCtxt<'_>, state: &mut State, lines: &mut Vec<String>) {

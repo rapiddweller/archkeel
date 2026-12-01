@@ -35,10 +35,9 @@ impl Written<'_, '_> {
         }) else {
             return;
         };
-        self.enum_routes.insert(
-            (self.tcx.parent(source), alias, *enumeration),
-            (module, last.ident.name),
-        );
+        let scope = self.tcx.parent(source);
+        let route = (self.tcx.def_kind(scope) == DefKind::Mod).then_some((module, last.ident.name));
+        self.enum_routes.insert((scope, alias, *enumeration), route);
     }
 
     pub(super) fn enum_route(
@@ -50,7 +49,7 @@ impl Written<'_, '_> {
         let mut scope = source;
         loop {
             if let Some(route) = self.enum_routes.get(&(scope, name, enumeration)) {
-                return Some(*route);
+                return *route;
             }
             scope = self.tcx.opt_parent(scope)?;
         }
