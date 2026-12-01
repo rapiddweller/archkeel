@@ -8,7 +8,9 @@
 
 use std::collections::BTreeMap;
 
+use crate::needs::Needs;
 use archkeel_facts::envelope::{Coverage, Facts};
+use archkeel_facts::indirect_calls::IndirectCalls;
 use archkeel_facts::{GapFact, Record, Section};
 use serde::Serialize;
 
@@ -164,7 +166,74 @@ pub(crate) fn windows(
             Decision::Open => "Entry not approved: review the contract decision. Make it a door: replace the runtime effect with written structure. Or approve it in the contract with a reason.",
         };
     }
+    if let Some(inventory) = &facts.indirect_calls {
+        windows.extend(indirect_windows(inventory, needs));
+    }
     windows
+}
+
+/// One typed window for each workspace indirect call site of the build receipt. The key is the caller
+/// module and the full span. The contract approves it by that exact key, or the window stays open.
+pub(crate) fn indirect_windows(inventory: &IndirectCalls, needs: &Needs) -> Vec<(String, Window)> {
+    let owns = |module: &str, expected: &str| {
+        let mut owners = needs
+            .components
+            .iter()
+            .filter(|component| crate::ownership::claims(component, module));
+        owners
+            .next()
+            .is_some_and(|owner| owner.id().as_text() == expected)
+            && owners.next().is_none()
+    };
+    inventory
+        .sites
+        .iter()
+        .map(|call| {
+            let site = &call.site;
+            let anchor = crate::window_patterns::digest(site).unwrap_or_default();
+            let id = format!("INDIRECT-{anchor}");
+            let approval = crate::window_patterns::indirect_approval(
+                call,
+                &anchor,
+                &needs.window_patterns,
+                owns,
+            );
+            let kinds: Vec<_> = call.kinds.iter().map(|kind| format!("{kind:?}")).collect();
+            let cause = format!(
+                "A Rust call chooses its callee at run time ({}) in {}",
+                kinds.join(", "),
+                site.caller
+            );
+            indirect_window(cause, site, id, approval)
+        })
+        .collect()
+}
+
+/// A window that the compiler observed: a Rust call whose callee the run time chooses (AD-2260).
+pub(crate) fn indirect_window(
+    cause: String,
+    site: &archkeel_facts::indirect_calls::IndirectSite,
+    id: String,
+    approval: Option<crate::window_approval::WindowDecision>,
+) -> (String, Window) {
+    let action = if approval.is_some() {
+        "Accepted under a contract decision."
+    } else {
+        "Approve this exact call site in the contract with a reason, or replace the indirect call with written structure."
+    };
+    let window = Window {
+        id: id.clone(),
+        cause,
+        action,
+        evidence: Vec::new(),
+        file: Some(site.file.clone()),
+        line: i64::try_from(site.line).ok(),
+        approval,
+        pattern_site: None,
+        no_effect: None,
+        diagnosis: None,
+    };
+    (id, window)
 }
 
 fn window(gap: &Record<GapFact>) -> (String, Window) {
