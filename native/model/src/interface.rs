@@ -242,28 +242,6 @@ fn assess(
     }
 }
 
-/// The entry at the source token, before following a re-export or executing it.
-pub(crate) struct WrittenEntry<'a> {
-    pub(crate) module: &'a str,
-    pub(crate) name: Option<&'a str>,
-    pub(crate) prefix: bool,
-    pub(crate) exposed: bool,
-}
-
-pub(crate) fn written_entry_public(provider: &Component, site: WrittenEntry<'_>) -> bool {
-    provider
-        .public()
-        .iter()
-        .flatten()
-        .any(|entry| match entry.as_text().split_once(':') {
-            Some((module, name)) => {
-                module == site.module
-                    && (site.name == Some(name) || site.prefix && site.name.is_none())
-            }
-            None => entry.as_text() == site.module && (site.name.is_none() || site.exposed),
-        })
-}
-
 fn python_written_entry(
     rule: &InterfaceBoundary,
     provider: &Component,
@@ -279,13 +257,14 @@ fn python_written_entry(
         return Ok(false);
     }
     let exposure = import.published.written_exposure;
-    let site = WrittenEntry {
+    if crate::written_doors::Policy::Interface.path(
+        provider,
+        provider,
         module,
         name,
-        prefix: name.is_none() && !import.call_form(),
-        exposed: exposure == Some(true),
-    };
-    if written_entry_public(provider, site) || name.is_none() && module_object_granted(rule, import)
+        name.is_none() && !import.call_form(),
+        exposure == Some(true),
+    ) || name.is_none() && module_object_granted(rule, import)
     {
         return Ok(true);
     }
