@@ -126,7 +126,8 @@ impl Builder {
             else {
                 continue;
             };
-            let target_package = index.frame(&found.to).map_or("", |f| f.module.package());
+            let target = index.frame(&found.to);
+            let target_package = target.as_ref().map_or("", |f| f.module.package());
             let site = Site {
                 line: found.line,
                 end_line: found.line,
@@ -171,6 +172,11 @@ impl Builder {
                 specifier: Some(found.imp.clone()),
                 route_complete: route.as_ref().map(|_| true),
                 reexport_chain: route,
+                receiver_publication: found
+                    .receiver_publication
+                    .as_deref()
+                    .zip(target)
+                    .map(|(name, target)| format!("{}.{name}", target.module.target)),
                 ..ImportData::statement()
             };
             let subjects = vec![found.from.clone(), found.to.clone()];

@@ -111,7 +111,11 @@ impl<'f> Filter<'f> {
                         && other.imp == site.imp
                         && other.impl_file == site.impl_file
                 };
+                let same_receiver = |other: &&SelectedFacts| {
+                    !same_callee(other) || other.receiver_publication == site.receiver_publication
+                };
                 let mut agreed = true;
+                let mut receiver_agreed = true;
                 for model in &sites {
                     let receipts = model
                         .get(&at)
@@ -119,6 +123,7 @@ impl<'f> Filter<'f> {
                     agreed &= receipts
                         .iter()
                         .all(|other| same_callee(other) && other.operand == site.operand);
+                    receiver_agreed &= receipts.iter().all(same_receiver);
                 }
                 if !seen.insert((at, &site.to, &site.imp, &site.impl_file)) {
                     return None;
@@ -126,6 +131,9 @@ impl<'f> Filter<'f> {
                 let mut found = site.clone();
                 if !agreed {
                     found.operand = None;
+                }
+                if !receiver_agreed {
+                    found.receiver_publication = None;
                 }
                 Some(found)
             })
