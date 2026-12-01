@@ -72,6 +72,10 @@ fn dump_records(mut input: impl Read, output: &mut impl Write) -> Result<(), Str
 }
 
 fn main() -> ExitCode {
+    if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--build-tree")) {
+        println!("{}", env!("ARCHKEEL_CODE_DIGEST"));
+        return ExitCode::SUCCESS;
+    }
     if let Some(exit) =
         archkeel_wire::worker::serve_v1(decode, TEST_FEATURES, |request, version| {
             archkeel_snapshot::work::bounded(|| typed_reply(request, provenance(), version))

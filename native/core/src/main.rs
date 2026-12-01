@@ -58,6 +58,7 @@ const SCAN_REQUEST_LIMIT: u64 = 1 << 20;
 const REPLY_REQUEST_LIMIT: u64 = 1 << 30;
 
 use std::io::{self, Read, Write};
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 // The request kinds that carry a reply (#1095): test builds and the feature `harness` only.
@@ -81,6 +82,9 @@ fn main() -> ExitCode {
         };
     }
     let catalog = match arguments.as_slice() {
+        [kind, native] if kind == "--check-build-tree" => {
+            return check_build_tree(Path::new(native))
+        }
         [kind] if kind == "rules" => Some(false),
         [kind, form] if kind == "rules" && form == "--text" => Some(true),
         _ => None,
@@ -133,6 +137,31 @@ fn main() -> ExitCode {
         eprintln!("{message}");
     }
     ExitCode::from(code)
+}
+
+fn check_build_tree(native: &Path) -> ExitCode {
+    let checked = std::env::current_exe()
+        .map_err(|error| error.to_string())
+        .and_then(|core| {
+            let binaries = core.parent().ok_or("the core has no parent directory")?;
+            archkeel_build_support::check_tree(
+                native,
+                &worker_paths(binaries),
+                env!("ARCHKEEL_CODE_DIGEST"),
+            )
+        });
+    match checked {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("archkeel-core: {error}; run `make core` for this checkout");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn worker_paths(directory: &Path) -> [PathBuf; 2] {
+    ["archkeel-rust-collector", "archkeel-typescript-collector"]
+        .map(|name| directory.join(format!("{name}{}", std::env::consts::EXE_SUFFIX)))
 }
 
 fn scan_answer(input: &[u8]) -> Result<dual_run::Answered, refusal::Error> {

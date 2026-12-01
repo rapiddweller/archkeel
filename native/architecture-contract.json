@@ -2587,7 +2587,7 @@
         },
         {
           "component": "build",
-          "rationale": "Record the code digest of the binary when it is built (AD-335).",
+          "rationale": "Record the build digest and check local binaries before a test or self-check (AD-2030).",
           "through": [
             "native.archkeel_build_support"
           ]
@@ -3547,15 +3547,18 @@
         "native.archkeel_build_support"
       ],
       "responsibilities": [
-        "Record the digest of the sources of native/ when a collector builds."
+        "Record the native tree digest at build time and check it for local build tools (AD-2030)."
       ],
       "forbidden_responsibilities": [
-        "Reading source at run time, and using a collector crate."
+        "Reading the source of a scanned project or deciding a verdict.",
+        "Importing a collector crate."
       ],
       "provenance": [
-        "docs/architecture/decisions/ad-327-rust-architecture-rules-are-measured-in-the-gate.md"
+        "docs/architecture/decisions/ad-327-rust-architecture-rules-are-measured-in-the-gate.md",
+        "docs/architecture/decisions/ad-2030-local-build-tools-check-worker-tree-identity.md"
       ],
       "public": [
+        "native.archkeel_build_support:check_tree",
         "native.archkeel_build_support:emit"
       ],
       "decided_by": "architect",

@@ -159,9 +159,28 @@ def built(tmp_path_factory: pytest.TempPathFactory) -> Path:
     _build(*packages, "--target-dir", str(target))
     copied = tmp_path_factory.mktemp("core-binaries")
     with FileLock(str(NATIVE / "target" / ".pytest-native-build.lock")):
+        check_build_tree(target / "debug" / f"archkeel-core{SUFFIX}")
         for name in ("archkeel-core", *COLLECTORS):
             shutil.copy2(target / "debug" / f"{name}{SUFFIX}", copied)
     return copied
+
+
+def check_build_tree(binary: Path) -> None:
+    """Reject a core or worker from another checkout snapshot before the test runs a scan."""
+    try:
+        done = subprocess.run(
+            [str(binary), "--check-build-tree", str(NATIVE)],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=15,
+        )
+    except (OSError, subprocess.TimeoutExpired) as error:
+        pytest.fail(f"{binary}: cannot check build identity: {error}; run `make core`")
+    if done.returncode:
+        pytest.fail(
+            f"{binary}: build identity check failed; run `make core`\n{done.stderr.rstrip()}"
+        )
 
 
 def prebuilt_core(binary: Path) -> Path | None:
@@ -176,6 +195,7 @@ def prebuilt_core(binary: Path) -> Path | None:
         return None
     if not binary.is_file():
         pytest.fail(f"{binary} is missing: run `make core` before the tests (#1205)")
+    check_build_tree(binary)
     return binary
 
 
@@ -186,6 +206,7 @@ def release_core() -> Path:
     if (prebuilt := prebuilt_core(binary)) is not None:
         return prebuilt
     _build("--release", *(argument for name in COLLECTORS for argument in ("-p", name)))
+    check_build_tree(binary)
     return binary
 
 

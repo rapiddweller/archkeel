@@ -45,6 +45,10 @@ fn run() -> Result<Vec<u8>, String> {
 }
 
 fn main() -> ExitCode {
+    if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--build-tree")) {
+        println!("{}", env!("ARCHKEEL_CODE_DIGEST"));
+        return ExitCode::SUCCESS;
+    }
     if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("scip-evidence")) {
         return finish(scip_evidence::run(STACK_BYTES).map(|()| Vec::new()));
     }

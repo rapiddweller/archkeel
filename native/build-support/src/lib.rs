@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! Record the provenance of a collector binary when it is built.
+//! Record the provenance of a native binary when it is built.
 //!
 //! The `build.rs` of each collector crate calls `emit`, so that one script owns the digest (AD-335).
 //!
@@ -10,24 +10,19 @@
 //! `analyzer/runtime.collector_provenance` digests the Python collector: the relative path, a NUL,
 //! the bytes, a NUL. It is the same on every platform.
 //!
-//! The inputs come from the workspace tree, not from a list: every `.rs`, `.c` and `.h` file and
-//! every `Cargo.toml` under `native/`, plus `Cargo.lock` and `rust-toolchain.toml`. The C files
-//! are the vendored parser of a grammar crate (AD-342), which the binary links. A new crate or a
-//! new directory of a crate therefore changes the digest. Each input and each directory under
-//! `native/` is a `rerun-if-changed` path, so cargo runs this script again when an input changes
-//! or a file or directory appears. The root directory is not a rerun path: it holds `target/`,
-//! and cargo would scan that for changes.
+//! The inputs are the native tree and the build inputs it embeds from outside `native/`.
+//! This includes report assets and lookup tables as well as code. Cargo watches files and
+//! subdirectories. Watching either workspace root would also watch its `target/`.
 //!
 //! Walk rules:
 //! - A directory named `target` is skipped at any depth. It holds build output, not sources.
-//! - A hidden directory (name starts with `.`) is skipped.
-//! - A hidden file is hashed when its name matches the rules above. Extra input only causes a
-//!   rebuild, which is safe.
+//! - Hidden files and directories (names starting with `.`) are skipped.
+//! - Python bytecode caches are skipped.
 //! - A symbolic link is ignored. It is neither followed nor hashed.
 //!
 //! The enabled cargo features of the crate are part of the digest (`CARGO_FEATURE_*`): a build with
-//! the test feature `dump` has another digest than the build without it (#1095). A build without
-//! a feature hashes the same bytes as before. The feature `harness` of the core is the one
+//! the test feature `dump` has another digest than the build without it (#1095).
+//! The feature `harness` of the core is the one
 //! exception: it adds request kinds to the core and changes no collector, and the core must keep
 //! the digest of the collectors that it checks against.
 //!
@@ -37,56 +32,139 @@
 // A build script that fails stops the build, not a scan, so it may expect.
 #![allow(clippy::expect_used)]
 #![forbid(unsafe_code)]
-// The one public item is `emit`; a crate-private item stays private (AD-327).
 #![deny(unreachable_pub)]
 
-use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::{fs, io};
 
 use sha2::{Digest, Sha256};
 
-/// Print the `cargo:` lines of one collector crate. Run it from the `build.rs` of that crate.
+/// Print the `cargo:` lines from a native crate's `build.rs`.
 pub fn emit() {
-    // The build script of a collector runs in its crate directory, one below `native/`.
+    // Cargo runs each build script one directory below `native/`.
     let manifest = std::env::var("CARGO_MANIFEST_DIR").expect("cargo sets the manifest directory");
     let native = Path::new(&manifest)
         .parent()
-        .expect("the crate is in native/")
-        .to_path_buf();
-    let mut inputs = Vec::new();
-    let mut directories = Vec::new();
-    walk(&native, &mut inputs, &mut directories);
-    inputs.sort();
-    directories.sort();
-    let mut digest = Sha256::new();
-    for path in &inputs {
+        .expect("the crate is in native/");
+    let tree = Tree::read(native).expect("the native build inputs are readable");
+    for path in &tree.inputs {
         println!("cargo:rerun-if-changed={}", path.display());
-        let relative = path.strip_prefix(&native).expect("an input is in native/");
-        let name: Vec<String> = relative
-            .components()
-            .map(|part| part.as_os_str().to_string_lossy().into_owned())
-            .collect();
-        digest.update(name.join("/").as_bytes());
-        digest.update(b"\0");
-        digest.update(fs::read(path).expect("an input file is readable"));
-        digest.update(b"\0");
     }
-    digest.update(feature_bytes(std::env::vars().map(|(name, _)| name)));
-    for directory in directories.iter().filter(|directory| **directory != native) {
+    for directory in &tree.directories {
         println!("cargo:rerun-if-changed={}", directory.display());
     }
-    let hex: String = digest
-        .finalize()
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect();
+    let features = feature_bytes(std::env::vars().map(|(name, _)| name));
+    let hex = tree
+        .digest(&features)
+        .expect("the native build inputs are readable");
     println!("cargo:rustc-env=ARCHKEEL_CODE_DIGEST={hex}");
     println!("cargo:rustc-env=ARCHKEEL_RUSTC_VERSION={}", rustc_version());
+    // Let `make core` rerun this script if Cargo misses a new input at a workspace root.
+    println!("cargo:rerun-if-env-changed=ARCHKEEL_REFRESH_BUILD_TREE");
     // The wheel build sets the Archkeel version; a local build reports an unknown version.
     println!("cargo:rerun-if-env-changed=ARCHKEEL_VERSION");
     let version = std::env::var("ARCHKEEL_VERSION").unwrap_or_else(|_| "0+unknown".to_owned());
     println!("cargo:rustc-env=ARCHKEEL_VERSION={version}");
+}
+
+/// Check the core and its workers before a build tool uses them on this checkout.
+/// `built` is the digest embedded in the core or its Rust test executable.
+pub fn check_tree(native: &Path, workers: &[PathBuf], built: &str) -> Result<(), String> {
+    let expected = Tree::read(native)
+        .and_then(|tree| tree.digest(&[]))
+        .map_err(|error| format!("cannot read native tree at {}: {error}", native.display()))?;
+    if built != expected {
+        return Err(format!(
+            "core is from a different native tree: built {built}, expected {expected}"
+        ));
+    }
+    for path in workers {
+        let reply = Command::new(path)
+            .arg("--build-tree")
+            .output()
+            .map_err(|error| format!("cannot check worker {}: {error}", path.display()))?;
+        if !reply.status.success() {
+            return Err(format!("worker {} has no build identity", path.display()));
+        }
+        if reply.stdout.strip_suffix(b"\n") != Some(expected.as_bytes()) {
+            return Err(format!(
+                "worker {} does not match the native tree (expected {expected})",
+                path.display()
+            ));
+        }
+    }
+    Ok(())
+}
+
+struct Tree {
+    root: PathBuf,
+    inputs: Vec<PathBuf>,
+    directories: Vec<PathBuf>,
+}
+
+impl Tree {
+    fn read(native: &Path) -> io::Result<Self> {
+        let native = native.canonicalize()?;
+        let root = native
+            .parent()
+            .ok_or(io::ErrorKind::InvalidInput)?
+            .to_path_buf();
+        let mut tree = Self {
+            root,
+            inputs: Vec::new(),
+            directories: Vec::new(),
+        };
+        tree.walk(&native)?;
+        let driver = tree.root.join("tools/rustc-facts");
+        if driver.try_exists()? {
+            tree.walk(&driver)?;
+        }
+        tree.directories
+            .retain(|path| *path != native && *path != driver);
+        let suffixes = tree.root.join("schema/archkeel-source-suffixes.txt");
+        if suffixes.try_exists()? {
+            tree.inputs.push(suffixes);
+        }
+        tree.inputs.sort();
+        tree.directories.sort();
+        Ok(tree)
+    }
+
+    fn walk(&mut self, directory: &Path) -> io::Result<()> {
+        self.directories.push(directory.to_path_buf());
+        for entry in fs::read_dir(directory)? {
+            let entry = entry?;
+            let name = entry.file_name();
+            if name.to_string_lossy().starts_with('.') || name == "__pycache__" {
+                continue;
+            }
+            let file_type = entry.file_type()?;
+            if file_type.is_dir() && name != "target" {
+                self.walk(&entry.path())?;
+            } else if file_type.is_file() {
+                self.inputs.push(entry.path());
+            }
+        }
+        Ok(())
+    }
+
+    fn digest(&self, features: &[u8]) -> io::Result<String> {
+        let mut digest = Sha256::new();
+        for path in &self.inputs {
+            let relative = path.strip_prefix(&self.root).map_err(io::Error::other)?;
+            let name: Vec<_> = relative
+                .components()
+                .map(|part| part.as_os_str().to_string_lossy())
+                .collect();
+            digest.update(name.join("/").as_bytes());
+            digest.update(b"\0");
+            digest.update(fs::read(path)?);
+            digest.update(b"\0");
+        }
+        digest.update(features);
+        Ok(format!("{:x}", digest.finalize()))
+    }
 }
 
 /// The bytes that the enabled features add to the digest: nothing without a feature, else the
@@ -107,34 +185,6 @@ fn feature_bytes(names: impl Iterator<Item = String>) -> Vec<u8> {
         bytes.push(0);
     }
     bytes
-}
-
-/// Collect the inputs and the directories below `directory`, which starts at the root `native`.
-fn walk(directory: &Path, inputs: &mut Vec<PathBuf>, directories: &mut Vec<PathBuf>) {
-    directories.push(directory.to_path_buf());
-    let entries = fs::read_dir(directory).expect("a source directory is readable");
-    for entry in entries {
-        let entry = entry.expect("a directory entry is readable");
-        let path = entry.path();
-        let file_type = entry.file_type().expect("a directory entry has a type");
-        let name = entry.file_name();
-        if file_type.is_dir() {
-            // `DirEntry::file_type` does not follow a symbolic link, so a link is not walked.
-            let hidden = name.to_string_lossy().starts_with('.');
-            if !hidden && name != "target" {
-                walk(&path, inputs, directories);
-            }
-        } else if file_type.is_file() && is_input(&name.to_string_lossy()) {
-            inputs.push(path);
-        }
-    }
-}
-
-fn is_input(name: &str) -> bool {
-    [".rs", ".c", ".h"]
-        .iter()
-        .any(|suffix| name.ends_with(suffix))
-        || matches!(name, "Cargo.toml" | "Cargo.lock" | "rust-toolchain.toml")
 }
 
 // `rustc 1.88.0 (6b00bc388 2025-06-23)` gives `1.88.0`.
