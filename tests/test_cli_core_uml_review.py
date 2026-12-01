@@ -250,6 +250,29 @@ PLANTS: dict[str, tuple[tuple, str | None, str]] = {
         None,
         "UNKNOWN",
     ),
+    # Open (UML follow-up): a window in another module must not hold the target. Today the result is
+    # UNKNOWN: "module entity without one module".
+    "w1-python-window-elsewhere": (
+        (
+            PY,
+            {**PY_FILES, "app/a/other.py": "import importlib\nimportlib.import_module(input())\n"},
+            two("app"),
+            uml(PY_MODULES, [imports("one", "t")], [scope("one", ["imports"])]),
+        ),
+        None,
+        "UNKNOWN",
+    ),
+    # AD-2260: a script that withholds the symbols of a target module still holds the target.
+    "w2-python-withheld-symbols-in-target": (
+        (
+            PY,
+            {**PY_FILES, "scripts/tool.py": "import app.b.t\ngetattr(app.b.t, 'f')\n"},
+            two("app"),
+            uml(PY_MODULES, [imports("one", "t")], [scope("one", ["imports"])]),
+        ),
+        None,
+        "UNKNOWN",
+    ),
     # R1 (closed, AD-536): a call is an import edge (AD-472), but not the statement that the target
     # declares; 4.0.1 reads statements only, so the core gives its row.
     "r1-python-importlib-declared": (

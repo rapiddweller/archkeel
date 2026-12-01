@@ -52,6 +52,7 @@ const ENUM_BASES: [&str; 5] = ["Enum", "IntEnum", "StrEnum", "Flag", "IntFlag"];
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Local {
     pub kind: Kind,
+    pub kind_known: bool,
     pub constructible: bool,
     /// The class, or a local base of it, has a base of another module (#2129): the members are withheld.
     pub foreign: bool,
@@ -209,6 +210,7 @@ fn add_classes(table: &mut Project, (module, binders): (&Module, &Binders), boun
             name.to_owned(),
             Local {
                 kind,
+                kind_known: true,
                 constructible,
                 foreign,
             },
@@ -374,7 +376,7 @@ fn classify(base: &Expr, reading: &Reading<'_>) -> Option<Found> {
         if let Some(local) = reading
             .local
             .get(name)
-            .filter(|_| reading.enclosing.is_none())
+            .filter(|local| local.kind_known && reading.enclosing.is_none())
         {
             // A class that derives from a protocol class is no protocol itself.
             return Some(Found {

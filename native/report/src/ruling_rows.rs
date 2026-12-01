@@ -287,6 +287,8 @@ impl Rows {
             Err(reason) => Decision::unknown(reason.clone()),
         };
         let verdict = match (decision.verdict(), decision.reason(), hold) {
+            // An observed unapproved window is a FAIL, whatever the inventory says (AD-2260).
+            _ if self.violations.contains_key(&id) => RuleVerdict::Fail,
             (ModelVerdict::Pass(_), _, _)
                 if !models.is_ok_and(|tree| decision.passes(tree.root(), &id)) =>
             {

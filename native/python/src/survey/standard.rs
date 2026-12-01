@@ -5,9 +5,9 @@
 //! The standard library names that the survey states for the premise `standard_library_unchanged`
 //! (AD-782).
 //!
-//! The premise says that code outside the scan leaves the standard library unchanged. It does not
-//! cover code of the repository, so a name that a file of the repository may change is listed as
-//! changed, with the reason. The names are closed tables:
+//! The premise says that code outside the scan leaves the standard library unchanged. Attribute
+//! stores in the repository can mark a name as changed. Runtime namespace effects stay windows.
+//! The names are closed tables:
 //!
 //! - `TYPES`: types that hold no open record: value types and markers. A mapping, `object`, a
 //!   callable type or any other name of the standard library is not here: it stays a type outside
@@ -64,7 +64,7 @@ pub(super) fn changed(writes: &ClassWrites, qualified: &str) -> Option<String> {
         .match_indices('.')
         .filter_map(|(end, _)| qualified.get(..end))
         .chain(std::iter::once(name))
-        .find_map(|part| writes.change_of(part))?;
+        .find_map(|part| writes.attribute_change_of(part))?;
     Some(reason.to_owned())
 }
 

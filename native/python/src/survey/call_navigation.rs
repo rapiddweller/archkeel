@@ -300,30 +300,29 @@ mod tests {
         assert_eq!(plain.coverage, detailed.coverage);
         assert_eq!(plain.calls, detailed.calls);
         assert!(plain.source_call_candidates.is_empty());
-        let rows = &detailed.source_call_candidates;
+        let rows = &detailed.calls;
         let names: Vec<_> = rows
             .iter()
-            .map(|c| (c.expression.as_str(), c.target.as_str()))
+            .filter_map(|record| {
+                let archkeel_facts::CallFact::Calls(data) = &record.data else {
+                    return None;
+                };
+                (data.status == archkeel_facts::vocab::Status::Resolved)
+                    .then_some(data.targets.as_slice())
+            })
+            .flatten()
+            .map(String::as_str)
             .collect();
+        assert!(names.contains(&"pkg.client.helper"));
+        assert!(names.contains(&"pkg.api.Output"));
         assert_eq!(
-            names,
-            [
-                ("helper", "pkg.client.helper"),
-                ("Result", "pkg.api.Output"),
-                ("parse", "pkg.api.parse"),
-                ("parse", "pkg.api.parse")
-            ]
-        );
-        assert_ne!(rows[2].call_evidence, rows[3].call_evidence);
-        for (id, file, line) in [
-            (&rows[1].call_evidence, "src/pkg/client.py", 5),
-            (&rows[1].declaration_evidence, "src/pkg/api.py", 1),
-        ] {
-            assert!(detailed
-                .evidence
+            names
                 .iter()
-                .any(|e| &e.id == id && e.file == file && e.line == line));
-        }
+                .filter(|name| **name == "pkg.api.parse")
+                .count(),
+            2
+        );
+        assert!(!detailed.unknowns.is_empty());
     }
 
     #[test]

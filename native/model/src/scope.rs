@@ -173,12 +173,9 @@ impl Model {
     pub(crate) fn windows_decision(
         &self,
         rule: &FixedRuntimeLoadRule,
-        findings: &[Window],
+        _findings: &[Window],
         inventory: Result<(), Reason>,
     ) -> Decision {
-        if findings.iter().any(|window| window.approval.is_none()) {
-            return Decision::fail();
-        }
         match inventory {
             Err(reason) => Decision::unknown(reason),
             Ok(()) => self.scope(|scope| {
