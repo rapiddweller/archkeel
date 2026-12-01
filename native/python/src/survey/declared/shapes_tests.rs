@@ -268,7 +268,7 @@ fn a_class_attribute_with_a_subscript_does_not_withhold_the_module() {
 }
 
 #[test]
-fn a_function_with_an_unwritable_text_still_has_shapes_and_an_incomplete_signature() {
+fn a_function_with_a_complex_signature_keeps_its_written_text_and_shapes() {
     let found = surveyed(&[
         ("src/app/__init__.py", ""),
         (
@@ -284,7 +284,7 @@ fn a_function_with_an_unwritable_text_still_has_shapes_and_an_incomplete_signatu
             _ => None,
         })
         .expect("the function has a record");
-    assert_eq!(record.signature_complete, Some(false));
+    assert_eq!(record.signature_complete, Some(true));
     assert!(record.parameters.iter().all(|item| item.shape.is_some()));
 }
 
@@ -295,14 +295,14 @@ fn a_decorated_function_has_no_record_and_so_no_shape() {
 }
 
 #[test]
-fn a_dataclass_has_no_record_and_so_no_shape_for_its_fields() {
+fn a_dataclass_has_a_written_record() {
     let source = "from dataclasses import dataclass\n\n\n@dataclass\nclass D:\n    x: int\n\n\ndef f(a: D) -> D: ...\n";
     let found = positions(source, "f");
     assert_eq!(found, ["defined:app.m.D", "defined:app.m.D"]);
     let symbols = surveyed(&[("src/app/__init__.py", ""), ("src/app/m.py", source)]).symbols;
     assert!(symbols
         .iter()
-        .all(|record| record.data.fields().qualified_name != Some("app.m.D")));
+        .any(|record| record.data.fields().qualified_name == Some("app.m.D")));
 }
 
 #[test]

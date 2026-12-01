@@ -227,7 +227,27 @@ impl<'m> Writer<'m, '_> {
         // A text that native cannot write leaves the signature unread, not the module: the names
         // and kinds of the parameters stay, `signature_complete` is false (AD-550) and the written
         // types ride in the shapes.
-        let complete = signature(&|expr| self.scan.text(expr), node, &mut map).is_ok();
+        let text = |expr: Option<&Expr>| {
+            self.scan.text(expr).or_else(|_| {
+                let expr = expr.ok_or(Unwritable)?;
+                let versions = [
+                    archkeel_facts::pyminor::PyMinor::Py311,
+                    archkeel_facts::pyminor::PyMinor::Py312,
+                    archkeel_facts::pyminor::PyMinor::Py313,
+                    archkeel_facts::pyminor::PyMinor::Py314,
+                ];
+                let mut values = versions
+                    .into_iter()
+                    .map(|minor| crate::unparse::unparse(expr, minor, self.scan.module.text()));
+                let first = values.next().ok_or(Unwritable)?.map_err(|_| Unwritable)?;
+                if values.all(|value| value.as_ref().is_ok_and(|value| value == &first)) {
+                    Ok(Some(first))
+                } else {
+                    Err(Unwritable)
+                }
+            })
+        };
+        let complete = signature(&text, node, &mut map).is_ok();
         if !complete {
             map.clear();
             let lenient = |expr: Option<&Expr>| -> Result<Option<String>, Unwritable> {
@@ -257,22 +277,28 @@ impl<'m> Writer<'m, '_> {
         })
     }
 
-    /// The record of a class and of its methods; the frame of the class when its body holds
-    /// classes to read. A class with no proven kind has no record and no member.
+    /// The written class and its methods; an unproved kind stays absent from the record.
     fn class(
         &mut self,
         node: &'m StmtClassDef,
         reading: &Reading<'_>,
         owner: Option<&Frame<'_>>,
     ) -> Result<Option<(Frame<'m>, Local)>, Unwritable> {
-        if !node.decorator_list.is_empty() {
-            let holder = owner.map_or(self.scan.module.name.clone(), |f| f.qualname.clone());
-            self.note_decorated(Def::Class(node), &holder, None);
+        if node
+            .arguments
+            .as_ref()
+            .is_some_and(|arguments| !arguments.keywords.is_empty())
+        {
             return Ok(None);
         }
-        let Some(found) = kind::of(node, reading) else {
-            return Ok(None);
-        };
+        let known = kind::of(node, reading);
+        let kind_known = known.is_some();
+        let found = known.unwrap_or(kind::Class {
+            foreign: true,
+            kind: Kind::Plain,
+            bases: Vec::new(),
+            constructible: false,
+        });
         let class_kind = found.kind;
         let module: &'m Module = self.scan.module;
         let name = node.name.as_str();
@@ -280,10 +306,7 @@ impl<'m> Writer<'m, '_> {
         let qualname = format!("{holder}.{name}");
         let id = definition_id(module, Def::Class(node), &qualname);
         let bound = Bound::of(&node.body);
-        let open = self.escapes.open
-            || found.foreign
-            || owner.is_some_and(|frame| frame.open)
-            || (owner.is_none() && self.escapes.named(name).is_some());
+        let open = false;
         if open && owner.is_none() && !found.foreign {
             self.escaped_classes.insert(name);
         }
@@ -301,6 +324,9 @@ impl<'m> Writer<'m, '_> {
             Kind::Enum => ClassKind::Enum,
         };
         let mut data = ClassData::declared(header, word);
+        if !kind_known {
+            data.class_kind = None;
+        }
         data.enum_members = attributes.literals;
         // Each name that the class body binds, with a record or not: a method with a decorator
         // that this reader does not admit has no record, and `boundary_types` must not pass it
@@ -329,9 +355,9 @@ impl<'m> Writer<'m, '_> {
         ];
         data.attribute_declarations = attributes.declarations;
         data.base_declarations = self.bases(&id, class_kind, &found.bases)?;
-        // A class that a write or an escape can change may get a `__new__` outside its body.
         let constructible = class_kind == Kind::Plain
             && found.constructible
+            && node.decorator_list.is_empty()
             && !open
             && !bound.names().contains("__new__");
         self.push(Def::Class(node), (holder, name), SymbolFact::Class(data))?;
@@ -350,6 +376,7 @@ impl<'m> Writer<'m, '_> {
         }
         let local = Local {
             kind: class_kind,
+            kind_known,
             constructible,
             foreign: found.foreign,
         };

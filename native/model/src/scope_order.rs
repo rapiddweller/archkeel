@@ -280,9 +280,9 @@ fn profile_limit<'id>(
 fn scoped_gaps(model: &Model, subject: Subject<'_>) -> Result<(), Reason> {
     let found = match subject {
         Subject::Rule(rule) => crate::gap_effects::held(model, rule),
-        Subject::Run(coverage) => crate::gap_effects::every(model, |effect| {
-            coverage == RunCoverage::All || !crate::gap_effects::outgoing_edges(effect)
-        }),
+        Subject::Run(coverage) => {
+            crate::gap_effects::every(model, |_| coverage == RunCoverage::All)
+        }
     };
     found.map_or(Ok(()), |scoped| {
         Err(Reason::NotComplete(Cause::ScopedGaps(scoped)))

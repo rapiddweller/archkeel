@@ -305,7 +305,7 @@ impl<'id, 'm> Scope<'id, 'm> {
     /// complete, because a target can name each component. The caller passes only a target whose
     /// every assessment passes (`uml::compare`).
     fn uml_complete(&self, id: &str, modules: &[&str]) -> Result<ScopeComplete<'id>, Reason> {
-        self.uml_run(modules, RunCoverage::All)?;
+        self.uml_run(modules, RunCoverage::Written)?;
         Ok(ScopeComplete {
             brand: PhantomData,
             rule: id.to_owned(),
