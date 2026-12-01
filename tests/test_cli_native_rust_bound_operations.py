@@ -6,7 +6,7 @@
 from pathlib import Path
 
 import pytest
-from rust_repository import CRATE_RULES, repository, validate
+from rust_repository import CRATE_RULES, component, repository, validate
 from rustc_dev_support import use_worker_facts_cache
 from test_cli_native_rust_selected_eq_edge import _facade_parts
 from test_cli_native_rust_selected_eq_edge import pytestmark as pytestmark
@@ -15,6 +15,7 @@ from test_cli_native_rust_selected_eq_edge import pytestmark as pytestmark
 @pytest.mark.parametrize(
     ("source", "expected", "line"),
     [
+        ("use crate::d::Run;\npub fn run() -> u32 { crate::b::opaque().run() }\n", "FAIL", 2),
         ("pub fn run<T: crate::d::Run>(x: &T) -> u32 {\n    x.run()\n}\n", "FAIL", 2),
         ("pub fn run<F: Fn() -> u32>(f: F) -> u32 { f() }\n", "PASS", None),
     ],
@@ -56,4 +57,53 @@ def test_bound_operation_names_the_authored_trait(
             and frame["locations"][key]["line"] == line
             for row in frame["details"]["REQUIRES"]
             for key in row["evidence"]
+        )
+
+
+@pytest.mark.parametrize("grant_trait", [False, True])
+def test_opaque_operation_needs_the_trait_grant_and_no_hidden_impl_grant(
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch, grant_trait: bool
+) -> None:
+    use_worker_facts_cache(tmp_path, monkeypatch)
+    parts = list(_facade_parts(("b", "d")))
+    parts[1]["requires"].append({"component": "e", "rationale": "The root declares the module."})
+    parts[2]["requires"][0]["through"] = ["native.app.b:opaque"]
+    parts[2]["requires"][1]["through"] = ["native.app.d:Run"]
+    parts[3]["public"] = ["native.app.b:opaque"]
+    parts[3]["requires"].append({"component": "e", "rationale": "The factory makes the value."})
+    parts[4]["public"] = ["native.app.d:Run"]
+    if not grant_trait:
+        del parts[2]["requires"][1]
+    parts.append(
+        {**component("e", "app", ("d",)), "packages": [], "exact_modules": ["native.app.e"]}
+    )
+    root = repository(
+        tmp_path / "opaque-impl",
+        release_core,
+        {
+            "crates/app/src/lib.rs": "pub mod a;\npub mod b;\npub mod d;\npub mod e;\n",
+            "crates/app/src/a.rs": (
+                "use crate::d::Run;\npub fn run() -> u32 { crate::b::opaque().run() }\n"
+            ),
+            "crates/app/src/b.rs": "pub fn opaque() -> impl crate::d::Run { crate::e::Value }\n",
+            "crates/app/src/d.rs": "pub trait Run { fn run(&self) -> u32; }\n",
+            "crates/app/src/e.rs": (
+                "pub struct Value;\nimpl crate::d::Run for Value { fn run(&self) -> u32 { 1 } }\n"
+            ),
+        },
+        components=tuple(parts),
+        rules=(CRATE_RULES[1],),
+        type_reach=True,
+    )
+    frame = validate(root)["frame"]
+    assert frame["rules"]["REQUIRES"][1] == ("PASS" if grant_trait else "FAIL"), frame["explained"]
+    if not grant_trait:
+        assert any(
+            row["target"] == "native.app.d"
+            and any(
+                frame["locations"][key]["path"] == "crates/app/src/a.rs"
+                and frame["locations"][key]["line"] == 2
+                for key in row["evidence"]
+            )
+            for row in frame["details"]["REQUIRES"]
         )
