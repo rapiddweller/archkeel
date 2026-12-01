@@ -18,8 +18,10 @@ use archkeel_facts::type_shape::{Binding, Family, TypeShape, Unproven};
 use archkeel_facts::vocab::ClassKind;
 
 use crate::boundary_facts::{
-    positions_of, standard_of, wrapped_of, BoundaryFacts, Entry, Origin, RouteBlock, Standard,
+    positions_of, standard_of, wrapped_of, BoundaryFacts, Entry, Origin, Standard,
 };
+
+mod route;
 
 /// Why a position or an entry of a facade is not decided by syntax. The causes are closed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -98,39 +100,6 @@ impl GapCause {
             GapCause::ShapesNotWritten => "shapes_not_written",
             GapCause::Other => "other",
         }
-    }
-
-    /// The report cause and detail for a route that the model could not follow.
-    pub(crate) fn blocked(
-        qualified: &str,
-        (block, sites): (RouteBlock, &[String]),
-    ) -> (Self, String) {
-        let (cause, detail) = match block {
-            RouteBlock::SourceBindingNotUnique => (
-                Self::SourceBindingNotUnique,
-                "source binding not proved unique",
-            ),
-            RouteBlock::UnreadTargetBinding => (
-                Self::UnresolvedName,
-                "written target binding not proved unique",
-            ),
-            RouteBlock::MultipleImports => (
-                Self::MultipleImports,
-                "the scan records more than one import for this name",
-            ),
-            RouteBlock::NonModuleImport => (Self::ImportScope, "import is outside module level"),
-            RouteBlock::TypeCheckingImport => (Self::ImportScope, "import is under TYPE_CHECKING"),
-            RouteBlock::HopLimit => (
-                Self::RouteHopLimit,
-                "the import route reached the hop limit",
-            ),
-        };
-        let mut text = format!("{qualified}: {detail}");
-        if !sites.is_empty() {
-            let cites = sites.join(", ");
-            text.push_str(&format!(" (import evidence: {cites})"));
-        }
-        (cause, text)
     }
 }
 
