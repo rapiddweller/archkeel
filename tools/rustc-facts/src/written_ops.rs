@@ -23,7 +23,6 @@ pub(super) fn bound<'tcx>(
     }
     match args.types().next()?.peel_refs().kind() {
         ty::Param(_) => Some(trait_id),
-        ty::Alias(alias) if alias.is_opaque() => Some(trait_id),
         _ => None,
     }
 }

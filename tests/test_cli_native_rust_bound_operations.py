@@ -1,7 +1,7 @@
 # Archkeel
 # Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 # SPDX-License-Identifier: MIT
-"""Compiler-bound operations on opaque and generic values."""
+"""Compiler-bound operations on generic values."""
 
 from pathlib import Path
 
@@ -15,7 +15,6 @@ from test_cli_native_rust_selected_eq_edge import pytestmark as pytestmark
 @pytest.mark.parametrize(
     ("source", "expected", "line"),
     [
-        ("pub fn run() -> u32 { crate::b::opaque().run() }\n", "FAIL", 1),
         ("pub fn run<T: crate::d::Run>(x: &T) -> u32 {\n    x.run()\n}\n", "FAIL", 2),
         ("pub fn run<F: Fn() -> u32>(f: F) -> u32 { f() }\n", "PASS", None),
     ],
