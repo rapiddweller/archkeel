@@ -1,6 +1,6 @@
 # AD-2180: CI runs nightly and by hand
 
-Status: accepted and temporary. Owner decision, 2026-12-01.
+Status: ended by [AD-2240](ad-2240-restore-automatic-ci.md). Owner decision, 2026-12-01.
 Pauses the automatic CI triggers and the required check in [AD-674](ad-674-three-gate-tiers-and-merge-only-on-green.md)
 and [AD-1270](ad-1270-the-merge-tools-are-deleted-and-github-enforces-the-pr-gate.md).
 

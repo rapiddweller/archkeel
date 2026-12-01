@@ -27,13 +27,13 @@ def _jobs(workflow: str) -> dict[str, str]:
 
 def test_workflow_inventory_has_only_the_reviewed_triggers() -> None:
     expected = {
-        "area-checks.yml": {"workflow_call", "workflow_dispatch"},
-        "ci.yml": {"schedule", "workflow_dispatch"},
+        "area-checks.yml": {"pull_request", "workflow_call", "workflow_dispatch"},
+        "ci.yml": {"push", "schedule", "workflow_dispatch"},
         "full-verification.yml": {"schedule", "workflow_call", "workflow_dispatch"},
         "main-build.yml": {"workflow_dispatch"},
         "native-wheels.yml": {"workflow_call"},
         "pages.yml": {"schedule", "workflow_dispatch"},
-        "pr-gate.yml": {"workflow_dispatch"},
+        "pr-gate.yml": {"pull_request", "workflow_dispatch"},
         "release.yml": {"push"},
         "windows-cache.yml": {"schedule", "workflow_dispatch"},
     }
@@ -47,6 +47,16 @@ def test_workflow_inventory_has_only_the_reviewed_triggers() -> None:
         if path.name == "release.yml":
             assert "    tags:\n" in on[1] and "    branches:" not in on[1]
     assert found == expected
+
+
+def test_pr_and_manual_runs_keep_their_base_commit() -> None:
+    gate = (ROOT / ".github/workflows/pr-gate.yml").read_text()
+    areas = (ROOT / ".github/workflows/area-checks.yml").read_text()
+    assert gate.count("github.event.pull_request.base.sha || inputs.base") == 5
+    assert "required: true" in gate.split("\npermissions:", 1)[0]
+    assert areas.count("inputs.base || github.event.pull_request.base.sha") == 12
+    for workflow in (gate, areas):
+        assert "types: [opened, synchronize, reopened]" in workflow.split("\npermissions:", 1)[0]
 
 
 @pytest.mark.parametrize(

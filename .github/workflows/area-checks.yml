@@ -1,6 +1,9 @@
 name: Shared area checks
 
 on:
+  pull_request:
+    branches: [main, "ci/**"]
+    types: [opened, synchronize, reopened]
   workflow_dispatch:
   workflow_call:
     inputs:
@@ -31,27 +34,27 @@ jobs:
           - self-check and CI
     runs-on: ubuntu-24.04
     # The native collector suite reached 91% before its 15-minute PR cutoff in run 44550424848.
-    timeout-minutes: ${{ inputs.base != '' && (matrix.area == 'native collectors' && 20 || 15) || 40 }}
+    timeout-minutes: ${{ (inputs.base || github.event.pull_request.base.sha) != '' && (matrix.area == 'native collectors' && 20 || 15) || 40 }}
     steps:
       - name: Check out source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # AD-1222: an area run with a base reads its merge base and `origin/main` only.
-          fetch-depth: ${{ inputs.base != '' && 1 || 0 }}
+          fetch-depth: ${{ (inputs.base || github.event.pull_request.base.sha) != '' && 1 || 0 }}
           persist-credentials: false
 
       # The tests of this area read the history of paths (`tests/test_doc_references_exist.py`).
       - name: Fetch the history that the selection reads
-        if: inputs.base != ''
+        if: (inputs.base || github.event.pull_request.base.sha) != ''
         env:
-          BASE: ${{ inputs.base }}
+          BASE: ${{ inputs.base || github.event.pull_request.base.sha }}
           WHOLE: ${{ matrix.area == 'self-check and CI' && '--whole' || '' }}
         run: python3 tools/fetch_history.py "$BASE" $WHOLE
 
       - name: Select this area
         id: select
         env:
-          BASE: ${{ inputs.base }}
+          BASE: ${{ inputs.base || github.event.pull_request.base.sha }}
           AREA: ${{ matrix.area }}
         run: |
           set -euo pipefail
@@ -134,9 +137,9 @@ jobs:
       # change reaches the nightly run unseen. Runs without a selected base stay offline.
       - name: Decide whether to fetch the pinned sources of the real projects
         id: fetch
-        if: steps.select.outputs.selected == 'run' && matrix.area == 'CLI and core' && inputs.base != ''
+        if: steps.select.outputs.selected == 'run' && matrix.area == 'CLI and core' && (inputs.base || github.event.pull_request.base.sha) != ''
         env:
-          BASE: ${{ inputs.base }}
+          BASE: ${{ inputs.base || github.event.pull_request.base.sha }}
         run: |
           set -euo pipefail
           decision="$(python3 tools/select_areas.py --fetch "$BASE")"
@@ -191,25 +194,25 @@ jobs:
     name: "Native: Rust checks and dependency policy"
     runs-on: ubuntu-24.04
     # Main keeps its hang guard. PR checks must finish within the 15-minute target.
-    timeout-minutes: ${{ inputs.base != '' && 15 || 30 }}
+    timeout-minutes: ${{ (inputs.base || github.event.pull_request.base.sha) != '' && 15 || 30 }}
     steps:
       - name: Check out source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # AD-1222: a PR reads the merge base and `origin/main` only. A push to main keeps all branches.
-          fetch-depth: ${{ inputs.base != '' && 1 || 0 }}
+          fetch-depth: ${{ (inputs.base || github.event.pull_request.base.sha) != '' && 1 || 0 }}
           persist-credentials: false
 
       - name: Fetch the history that the selection reads
-        if: inputs.base != ''
+        if: (inputs.base || github.event.pull_request.base.sha) != ''
         env:
-          BASE: ${{ inputs.base }}
+          BASE: ${{ inputs.base || github.event.pull_request.base.sha }}
         run: python3 tools/fetch_history.py "$BASE"
 
       - name: Select native checks
         id: select
         env:
-          BASE: ${{ inputs.base }}
+          BASE: ${{ inputs.base || github.event.pull_request.base.sha }}
         run: |
           set -euo pipefail
           if [ -z "$BASE" ]; then selected=run; else selected="$(python3 tools/select_areas.py --job native "$BASE")"; fi
