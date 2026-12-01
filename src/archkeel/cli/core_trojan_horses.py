@@ -45,6 +45,23 @@ _KIND: Final = re.compile(r"[a-z][a-z_]*")
 _APPROVED_WINDOW: Final = "approved_window"
 
 
+def scope_premise(frame: Mapping[str, object], scan: bool, passes: bool) -> str | None:
+    """Read the collector's scope statement and require it for passing Python and TS scans."""
+    if "premise" not in frame:
+        collect = as_object(
+            as_object(frame.get("self_test", {}), "self_test").get("collect", {}), "collect"
+        )
+        request = as_object(collect.get("request", {}), "request")
+        resolver = as_object(request.get("resolver", {}), "resolver")
+        if scan and passes and resolver.get("language") in {"typescript", "python"}:
+            raise CoreError("the core frame of a TypeScript or Python scan states no premise")
+        return None
+    value = frame["premise"]
+    if not isinstance(value, str) or not value.strip():
+        raise CoreError("the core frame has a premise that is not a non-empty text")
+    return value
+
+
 @dataclass(frozen=True, slots=True)
 class Premises:
     """The premises of the PASS rules: each rule with its (kind, subject) pairs, and the words."""
@@ -68,8 +85,10 @@ class Premises:
         )
 
 
-def read_premises(frame: Mapping[str, object], conditional: set[str]) -> Premises:
-    """The premises of each CONDITIONAL PASS rule and the words of the run (#1549)."""
+def read_premises(
+    frame: Mapping[str, object], conditional: set[str], passing: set[str]
+) -> Premises:
+    """The premises of passing rules and the words of the run (#1549)."""
     rules: dict[str, tuple[tuple[str, str], ...]] = {}
     approvals: dict[str, tuple[WindowDecision, ...]] = {}
     for rule, rows in as_object(frame.get("premises", {}), "premises").items():
@@ -94,8 +113,8 @@ def read_premises(frame: Mapping[str, object], conditional: set[str]) -> Premise
         rules[rule] = tuple(pairs)
         if decisions:
             approvals[rule] = tuple(decisions)
-    if set(rules) != conditional:
-        raise CoreError("the core frame premises and its CONDITIONAL PASS rules differ")
+    if set(approvals) != conditional or not set(rules) <= passing | conditional:
+        raise CoreError("the core frame premises and its passing rules differ")
     words = frame.get("assuming")
     assuming = None if words is None else as_text(words, "assuming")
     if rules and assuming is None:
@@ -192,7 +211,10 @@ def trojan_horse_lines(
     if premises.assuming is not None and premises.rules:
         count = len(premises.rules)
         noun = "rule" if count == 1 else "rules"
-        lines.append(f"CONDITIONAL PASS under {premises.assuming} ({count} {noun}); a premise is not a proof:")
+        label = "CONDITIONAL PASS" if premises.approvals else "PASS"
+        lines.append(
+            f"{label} under {premises.assuming} ({count} {noun}); a premise is not a proof:"
+        )
     elif trojan_horses or premises.fails:
         lines.append("Declared reach (a premise, not a proof):")
     if trojan_horses:

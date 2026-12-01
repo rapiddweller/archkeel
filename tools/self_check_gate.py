@@ -9,8 +9,8 @@ part on its own. It reads the JSON of `archkeel report --json` too.
 
 The gate fails only when the run did not give a usable answer, or when the core says FAIL:
 the file is missing, empty or not a result; the result is a refusal; it has no rule rows; a
-status is not PASS, CONDITIONAL_PASS, FAIL or UNKNOWN; the core reports a FAIL or a violation; the counted
-violations differ from the listed ones; or the exit code is not the one that the statuses give.
+status is not PASS, CONDITIONAL_PASS, FAIL or UNKNOWN; the core reports a FAIL or a violation;
+the counted violations differ from the listed ones; or the exit code differs from the frame status.
 An UNKNOWN rule and a gap never fail the gate and never turn into a PASS: the core decides them.
 There is no comparison with another commit, no baseline and no label.
 """
@@ -25,8 +25,7 @@ from typing import Any
 
 SHOWN = 10
 STATUSES = ("PASS", "CONDITIONAL_PASS", "FAIL", "UNKNOWN")
-# The exit code of each status of the frame. The core aggregates the statuses once (FAIL, UNKNOWN,
-# CONDITIONAL PASS, PASS, AD-2260 rule 9); the gate reads the result and does not fold again.
+# The exit code of each status.
 EXIT_OF = {"PASS": 0, "CONDITIONAL_PASS": 0, "FAIL": 1, "UNKNOWN": 2}
 
 
@@ -110,15 +109,11 @@ def problems(result: dict[str, Any]) -> list[str]:
             found += one_part(frame, rules or [], f"{part.get('id')}: " if rules else "part: ")
         return found
     found = one_part(frame, list(rows), "")
-    gaps = len(frame.get("collection_gaps") or ()) + len(result.get("gaps") or ())
-    status = str(frame.get("status"))
+    status = frame.get("status")
     if status not in EXIT_OF:
-        return [*found, f"the frame has the status {status}, not one of {', '.join(EXIT_OF)}"]
-    expected = 2 if gaps and not EXIT_OF[status] else EXIT_OF[status]
-    if "frame" in result and result.get("exit_code") != expected:
-        found.append(
-            f"exit code {result.get('exit_code')} differs from {expected}, which its statuses give"
-        )
+        found.append(f"the frame has an invalid status: {status}")
+    elif "frame" in result and result.get("exit_code") != EXIT_OF[status]:
+        found.append(f"exit code {result.get('exit_code')} differs from {EXIT_OF[status]}")
     return found
 
 

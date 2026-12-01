@@ -3,89 +3,90 @@
 # SPDX-License-Identifier: MIT
 """AD-2260 rule 9: the four results and their fixed aggregation, made by `eval` (rule 13).
 
-The fixture is the TypeScript page of `test_cli_typescript_window_patterns`: one window, which a
-contract decision approves or does not approve. Each expectation comes from the model, not from
-the frame that the code gives today.
+The fixture is the user-code site of `test_cli_python_user_code_site`: one `eval` window that a
+contract entry approves. The approval and the refusal of the same window are in that file (the
+cases `agent` and `missing`). Here a premise stands beside a violation and beside a missing input.
+Each expectation comes from the model, not from the frame that the code gives today.
 """
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
 
-from test_cli_core_only_scan import command
-from test_cli_typescript_window_patterns import (
-    ACCEPTANCE,
-    SOURCE,
-    browser_project,
-    entry,
-    write_pattern,
-)
+from test_cli_native_python_imports import rows, verdict
+from test_cli_python_trojan_horse_reach import with_statement
+from test_cli_python_user_code_site import PREMISE, RECORD, site, stamp, stated
 
-# From the weakest claim to the strongest finding: a greater result wins.
+PATH = "src/app/service/model.py"
+ACCEPTANCE = "WINDOWS-ACCEPTED"
+# From the weakest claim to the strongest finding: a greater result wins (AD-2260 rule 9).
 ORDER = ("PASS", "CONDITIONAL_PASS", "UNKNOWN", "FAIL")
 
 
-def document(core: Path, root: Path) -> dict:
-    return json.loads(command(core, root, "--json").stdout)
-
-
-def rows(frame: dict) -> dict[str, str]:
-    return {rule: status for rule, (_, status) in frame["rules"].items() if status != "DECLARATION"}
+def approved(core: Path, tmp_path: Path, page: str) -> Path:
+    """A project whose one `eval` window is approved by a current contract entry."""
+    files = {PATH: site(", {}"), "src/app/client/page.py": page}
+    anchor = RECORD | {"trojan_horse": "eval", "user_code": False, "loads": [], "scope": "run"}
+    found = with_statement(core, tmp_path / "anchor", files, anchor, version="3.23.0")
+    decision = {
+        "premise_id": PREMISE["id"],
+        # A person approves: the architect decides, and the agent only drafts the entry.
+        "authored_by": "agent",
+        "decided_by": "architect",
+        "approved_by": "Project architect",
+    }
+    entry = RECORD | {
+        "trojan_horse": "eval",
+        "scope": found["scope"],
+        "statement": found["statement"],
+        **decision,
+        "path": PATH,
+    }
+    premise = dict(PREMISE)
+    stamp(entry, premise)
+    root = tmp_path / "project"
+    stated(root, files, [entry], [premise], version="3.24.0")
+    return root
 
 
 def aggregate(frame: dict) -> str:
-    return max(rows(frame).values(), key=ORDER.index)
+    found = (status for _, status in frame["rules"].values() if status != "DECLARATION")
+    return max(found, key=ORDER.index)
 
 
-def approved(core: Path, root: Path) -> dict:
-    """Approve the one window of the tree that is already written."""
-    before = document(core, root)["frame"]
-    write_pattern(root, entry(root, before))
-    return document(core, root)
-
-
-def test_an_approved_window_is_a_conditional_pass_and_the_unapproved_window_is_a_fail(
-    release_core: Path, tmp_path: Path
-) -> None:
-    root = browser_project(tmp_path)
-    open_window = document(release_core, root)
-    assert open_window["frame"]["rules"][ACCEPTANCE][1] == "FAIL"
-    assert open_window["status"] == "FAIL" and open_window["exit_code"] == 1
-
-    closed = approved(release_core, root)
-    frame = closed["frame"]
-    assert frame["rules"][ACCEPTANCE][1] == "CONDITIONAL_PASS"
+def test_an_approved_window_alone_is_a_conditional_pass(release_core: Path, tmp_path: Path) -> None:
+    root = approved(release_core, tmp_path, "import app.service.model as model\n")
+    result = verdict(release_core, root)
+    frame = result["frame"]
+    assert rows(result)[ACCEPTANCE] == "CONDITIONAL_PASS"
     assert [row["kind"] for row in frame["premises"][ACCEPTANCE]] == ["approved_window"]
-    # The run takes the strongest result of its rules; the exit code of a conditional pass is 0.
-    assert frame["status"] == aggregate(frame)
-    row = next(r for r in closed["rule_verdicts"] if r["rule"] == ACCEPTANCE)
-    assert row["label"].startswith("CONDITIONAL PASS under premise ")
-    if frame["status"] == "CONDITIONAL_PASS":
-        assert closed["exit_code"] == 0 and closed["label"].startswith("CONDITIONAL PASS")
+    assert frame["status"] == aggregate(frame) == "CONDITIONAL_PASS"
+    assert (result["status"], result["exit_code"]) == ("CONDITIONAL_PASS", 0)
 
 
 def test_one_violation_beside_a_premise_is_a_fail_never_a_conditional_pass(
     release_core: Path, tmp_path: Path
 ) -> None:
-    root = browser_project(tmp_path)
-    # `a` imports `b` without a `requires` entry: the rule REQUIRES has one violation.
-    (root / SOURCE).write_text("import '../b/t';\nMath.abs(-1);\n")
-    closed = approved(release_core, root)
-    frame = closed["frame"]
-    assert frame["rules"][ACCEPTANCE][1] == "CONDITIONAL_PASS"
-    assert frame["rules"]["REQUIRES"][1] == "FAIL"
-    assert frame["status"] == "FAIL" == aggregate(frame)
-    assert closed["exit_code"] == 1
+    page = "import app.service.model as model\nimport app.service.secret\n"
+    result = verdict(release_core, approved(release_core, tmp_path, page))
+    frame = result["frame"]
+    assert rows(result)[ACCEPTANCE] == "CONDITIONAL_PASS"
+    assert frame["premises"][ACCEPTANCE][0]["kind"] == "approved_window"
+    assert rows(result)["CLIENT-NO-SECRET"] == "FAIL"
+    assert "CLIENT-NO-SECRET" not in frame.get("premises", {})
+    assert frame["status"] == aggregate(frame) == "FAIL"
+    assert (result["status"], result["exit_code"]) == ("FAIL", 1)
 
 
 def test_a_missing_measurement_beside_a_premise_is_unknown(
     release_core: Path, tmp_path: Path
 ) -> None:
-    root = browser_project(tmp_path)
-    (root / SOURCE).write_text("import '../b/missing';\nMath.abs(-1);\n")
-    closed = approved(release_core, root)
-    frame = closed["frame"]
-    assert frame["rules"]["REQUIRES"][1] == "UNKNOWN"
-    assert frame["status"] == "UNKNOWN" == aggregate(frame)
-    assert closed["exit_code"] == 2
+    page = "import app.service.model as model\nimport app.missing\n"
+    result = verdict(release_core, approved(release_core, tmp_path, page))
+    frame = result["frame"]
+    assert rows(result)[ACCEPTANCE] == "CONDITIONAL_PASS"
+    assert frame["premises"][ACCEPTANCE][0]["kind"] == "approved_window"
+    assert rows(result)["CLIENT-NO-SECRET"] == "UNKNOWN"
+    assert "CLIENT-NO-SECRET" not in frame.get("premises", {})
+    assert frame["status"] == aggregate(frame) == "UNKNOWN"
+    assert (result["status"], result["exit_code"]) == ("UNKNOWN", 2)

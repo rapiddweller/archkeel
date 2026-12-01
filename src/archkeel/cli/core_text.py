@@ -115,7 +115,7 @@ def _reason_of(frame: CoreFrame, code: int, outcome: Outcome) -> str:
     total = len(frame.rules)
     if not frame.rules and any(gap.kind in PROBLEM_KINDS for gap in frame.gaps):
         return "no rule could be read: see the problem below"
-    if frame.status is Status.CONDITIONAL_PASS:
+    if frame.status in {Status.PASS, Status.CONDITIONAL_PASS} and frame.premises.rules:
         words = frame.premises.assuming or "a premise of the contract"
         return f"all {total} rules pass; {len(frame.premises.rules)} pass under {words}"
     if frame.status is Status.PASS:

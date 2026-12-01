@@ -35,6 +35,7 @@ from .core_json import CoreError as CoreError
 from .core_json import CoreExit, GapAction, as_count, as_object, as_text, as_texts, check_measures
 from .core_json import Gap as Gap
 from .core_json import GapKind as GapKind
+from .core_json import RuleStatus as RuleStatus
 from .core_json import as_text_list as _as_text_list
 from .core_output import read_html
 from .core_schema import check_frame, check_refusal
@@ -45,6 +46,7 @@ from .core_trojan_horses import (
     read_beyond,
     read_premises,
     read_trojan_horses,
+    scope_premise,
 )
 
 
@@ -102,21 +104,6 @@ class CheckKind(StrEnum):
     SELECTED_CHANGES = "selected changes and empty declaration"
     GIT = "Git order and accepted policy checks"
     HOST = "host publication order"
-
-
-class RuleStatus(StrEnum):
-    """The status of a rule: a permission declaration has no verdict."""
-
-    PASS = "PASS"
-    CONDITIONAL_PASS = "CONDITIONAL_PASS"
-    FAIL = "FAIL"
-    UNKNOWN = "UNKNOWN"
-    DECLARATION = "DECLARATION"
-
-    @property
-    def word(self) -> str:
-        """The word that a person reads: CONDITIONAL PASS."""
-        return self.value.replace("_", " ")
 
 
 class _UnknownKind(StrEnum):
@@ -183,29 +170,6 @@ def read_refusal(stderr: bytes) -> Gap | None:
     if kind is not GapKind.PARSE_WORK_LIMIT:
         raise CoreError(f"the core refusal has an unsupported kind {kind}")
     return Gap(kind, as_text(fields["subject"], "subject"), as_text(fields["reason"], "reason"))
-
-
-def _premise(frame: Mapping[str, object], scan: bool, status: Status) -> str | None:
-    """The assumption text of the frame: absent, or a non-empty string. Anything else is refused.
-    A PASS of a TypeScript or a Python scan always states it (AD-530, AD-540): a PASS without one
-    is refused."""
-    if "premise" not in frame:
-        collect = as_object(
-            as_object(frame.get("self_test", {}), "self_test").get("collect", {}), "collect"
-        )
-        request = as_object(collect.get("request", {}), "request")
-        resolver = as_object(request.get("resolver", {}), "resolver")
-        if (
-            scan
-            and status in {Status.PASS, Status.CONDITIONAL_PASS}
-            and resolver.get("language") in {"typescript", "python"}
-        ):
-            raise CoreError("the core frame of a TypeScript or Python scan states no premise")
-        return None
-    value = frame["premise"]
-    if not isinstance(value, str) or not value.strip():
-        raise CoreError("the core frame has a premise that is not a non-empty text")
-    return value
 
 
 @dataclass(frozen=True, slots=True)
@@ -520,10 +484,10 @@ def read_frame(
         html=read_html(frame, status, request),
         baseline=read_baseline(frame["baseline"], status) if "baseline" in frame else None,
         measures=measures,
-        premise=_premise(frame, scan, status),
+        premise=scope_premise(frame, scan, passes),
         excluded_sources=_as_text_list(frame.get("excluded_sources", []), "excluded_sources"),
         trojan_horses=read_trojan_horses(frame),
-        premises=read_premises(frame, conditional),
+        premises=read_premises(frame, conditional, by_status[RuleStatus.PASS]),
         windows=windows,
         window_findings=findings,
         window_links=read_window_links(frame.get("rule_windows", {}), findings),

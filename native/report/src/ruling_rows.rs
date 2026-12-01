@@ -286,7 +286,7 @@ impl Rows {
                 self.window_inventory(&id, tree.root().window_pattern_inventory(), findings);
                 decision
             }
-            Err(decision) => decision,
+            Err(decision) => *decision,
         };
         let verdict = match (decision.verdict(), decision.reason(), hold) {
             (ModelVerdict::Pass(_), _, _)
@@ -324,7 +324,9 @@ impl Rows {
             if *verdict != RuleVerdict::Pass {
                 continue;
             }
-            let premises = self.premises.get(id).map_or(0, Vec::len);
+            let premises = self.premises.get(id).map_or(0, |rows| {
+                rows.iter().filter(|row| row.approval.is_some()).count()
+            });
             if archkeel_eval::Conformity::passing(premises)
                 == archkeel_eval::Conformity::ConditionalPass
             {

@@ -19,7 +19,7 @@ fn title(frame: &Frame, places: &Places) -> String {
     );
     let pass = frame.rules_with(RuleVerdict::Pass) + frame.rules_with(RuleVerdict::ConditionalPass);
     match frame.status {
-        Some(Status::ConditionalPass) => format!(
+        Some(Status::Pass | Status::ConditionalPass) if !frame.premises.is_empty() => format!(
             "All {} hold; {} hold under {}",
             count(pass, "rule"),
             frame.premises.len(),
@@ -28,7 +28,7 @@ fn title(frame: &Frame, places: &Places) -> String {
                 .as_deref()
                 .unwrap_or("a premise of the contract")
         ),
-        Some(Status::Pass) => format!("All {} hold", count(pass, "rule")),
+        Some(Status::Pass | Status::ConditionalPass) => format!("All {} hold", count(pass, "rule")),
         // An unported rule or a named gap has no row: it is no UNKNOWN row, and it is not
         // decided either, so the title counts it (#1507).
         Some(Status::Fail) if !frame.named.is_empty() => format!(
@@ -97,7 +97,8 @@ contract; a premise is not a proof.</p>",
 fn badge(frame: &Frame) -> String {
     match super::rules::qualifier(frame) {
         Some(qualified)
-            if frame.status == Some(Status::ConditionalPass) && !frame.premises.is_empty() =>
+            if matches!(frame.status, Some(Status::Pass | Status::ConditionalPass))
+                && !frame.premises.is_empty() =>
         {
             escape(&qualified)
         }

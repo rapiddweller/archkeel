@@ -4,9 +4,8 @@
 
 //! The premises of a PASS: what the contract states and the facts do not prove (AD-664, AD-764).
 //!
-//! A premise (a declared trojan horse reach, a stated external user, a premise that the contract declares
-//! by name, an approved window) is a claim of the contract, not a proof. A rule that passes and rests
-//! on one is a CONDITIONAL PASS (AD-2260 rule 9): the frame names each premise of the rule once, in
+//! A premise is a claim of the contract, not a proof. A rule that passes and rests on an approved
+//! window is a CONDITIONAL PASS (AD-2260 rule 9): the frame names each premise of the rule once, in
 //! `premises`. `trojan_horse_reach` holds the applied declarations as evidence of those premises, and
 //! `assuming` holds the premises of the run in words. The text and the page print
 //! "CONDITIONAL PASS under <assuming>". The model decides which premises a rule rests on

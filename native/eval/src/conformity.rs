@@ -4,8 +4,8 @@
 
 //! The four results of a conformity and their fixed order (AD-2260 rules 9 and 13).
 //!
-//! `eval` is the only maker of a verdict. A PASS that rests on a premise (an approved window, a
-//! declared reach, a premise of the contract) is a CONDITIONAL PASS: it is never a plain PASS.
+//! `eval` is the only maker of a verdict. A PASS that rests on an approved window is a CONDITIONAL
+//! PASS: it is never a plain PASS.
 //! The order, from the strongest to the weakest claim, is PASS, CONDITIONAL PASS, UNKNOWN, FAIL.
 //! One FAIL makes the scope FAIL, and any UNKNOWN forbids an unconditional PASS.
 
