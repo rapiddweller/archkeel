@@ -113,7 +113,8 @@ impl Engine {
                 reply,
                 inflate_limit,
             } => {
-                let (state, ingested) = crate::ingest::answer(&reply, inflate_limit);
+                let (state, ingested) =
+                    crate::ingest::collected(Self::validate_reply(&reply, inflate_limit));
                 self.reply = ingested;
                 self.derived = None;
                 Answer::Reply(state)
@@ -239,6 +240,31 @@ impl Engine {
     /// The model of each contract of the tree, when the run derived models (AD-1330: the baseline keys read them).
     pub(crate) fn tree(&self) -> Option<&ModelTree> {
         self.derived.as_ref()?.models().ok()
+    }
+
+    /// Validate the collector facts at the harness byte boundary too (AD-688).
+    #[cfg(any(test, feature = "harness"))]
+    pub(crate) fn validate_reply(reply: &[u8], inflate_limit: u64) -> Result<Ingested, String> {
+        archkeel_store::ingest_reply(reply, inflate_limit).and_then(|ingested| {
+            archkeel_collect::check(&ingested.reply().facts).map(|()| ingested)
+        })
+    }
+
+    /// Derive the model for the accepted commit and return only its availability.
+    #[cfg(any(test, feature = "harness"))]
+    pub(crate) fn require_model(
+        reply: Ingested,
+        settings: Settings,
+        input: ContractInput,
+    ) -> Result<(), Reason> {
+        let mut engine = Self {
+            reply: Some(reply),
+            settings: Some(settings),
+            ..Self::default()
+        };
+        engine.take_contract(input);
+        let (_, derived) = engine.derived();
+        derived.models().map(|_| ())
     }
 
     /// The number of derivations of this run.

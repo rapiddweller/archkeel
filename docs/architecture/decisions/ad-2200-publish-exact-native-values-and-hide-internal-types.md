@@ -12,6 +12,6 @@
 | `model-uml` | `contract` | `native.archkeel_contract:ItemId` | Publish the contract item ID at the crate root. UML compares endpoint IDs and names the entity ID in a mismatch. The same grant covers both reads in `uml_symbols.rs`. |
 
 Use the Boolean `MacroDef::visible_at` view for macro visibility. Use `Sites::path_names` for the
-decoded names of a site. Use the model result of `Engine::inputs` to check the accepted commit.
-The scan bounds, path arena and engine cache stay with their owners. No scan or reply behavior
-changes.
+decoded names of a site. Use `Engine::require_model` to check the accepted commit. It returns only
+success or the reason the model is missing. The engine owns and drops that model. The scan bounds
+and path arena stay with their owners. No scan or reply behavior changes.

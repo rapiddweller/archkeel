@@ -16,9 +16,7 @@
 use archkeel_store::Ingested;
 
 use crate::dual_run::{self, Shared, Trust};
-use crate::engine::{Answer, Engine};
-use crate::ingest::ReplyState;
-use crate::request::Request;
+use crate::engine::Engine;
 
 /// The first words of each reason of the base. The shell counts them.
 const BASE: &str = "the base reply";
@@ -45,31 +43,18 @@ fn read(
     candidate: Option<&Ingested>,
     shared: Shared,
 ) -> Result<(), String> {
-    let mut engine = Engine::default();
-    match engine.answer(Request::Ingest {
-        reply: base.reply,
-        inflate_limit: crate::decode::INFLATE_LIMIT,
-    }) {
-        Answer::Reply(ReplyState::Ingested(_)) => {}
-        Answer::Reply(ReplyState::Refused(message)) => {
-            return Err(format!("the store refuses it: {message}"));
-        }
-        other => return Err(format!("unexpected answer {other:?}")),
-    }
-    let trust = (base.trust)(shared.namespace, engine.reply());
+    let reply = Engine::validate_reply(&base.reply, crate::decode::INFLATE_LIMIT)
+        .map_err(|message| format!("the store refuses it: {message}"))?;
+    let trust = (base.trust)(shared.namespace, Some(&reply));
     if let Some(gap) = trust.gap {
         return Err(gap);
     }
     let profile = |reply: &Ingested| reply.reply().facts.profile.as_str();
-    same_profile(engine.reply().map(profile), candidate.map(profile))?;
+    same_profile(Some(profile(&reply)), candidate.map(profile))?;
     let settings = dual_run::settings_of(trust.settings, &shared.input, shared.roots);
-    engine.answer(Request::Settings(settings));
     // The base has the contract bytes of the candidate, so the frame already names a contract
     // that the core cannot use; without it, the base has no model.
-    engine.answer(Request::Contract(shared.input));
-    let (_, models) = engine.inputs();
-    models
-        .map(|_| ())
+    Engine::require_model(reply, settings, shared.input)
         .map_err(|reason| format!("it gives no model: {reason}"))
 }
 
