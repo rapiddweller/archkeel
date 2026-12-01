@@ -20,7 +20,7 @@ RUNS = {
     # AD-1260: a self run has no pinned status; the page must show the status of its own result.
     "shell": (None, "docs/architecture/shell.toml", None),
     "H-typescript": ("fixtures/H-typescript", "archkeel.toml", "UNKNOWN"),
-    "L-nest-realworld": ("fixtures/L-nest-realworld", "archkeel.toml", "UNKNOWN"),
+    "L-nest-realworld": ("fixtures/L-nest-realworld", "archkeel.toml", "FAIL"),
     "I-flutter-shop": ("fixtures/I-flutter-shop", "archkeel.toml", "UNKNOWN"),
 }
 
@@ -175,11 +175,11 @@ def test_every_link_inside_the_core_self_page_has_its_target(
 def test_the_page_of_an_unknown_run_names_its_cause_and_at_most_five_held_rules(
     release_core: Path, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, name: str
 ) -> None:
-    folder, config, _ = RUNS[name]
+    folder, config, status = RUNS[name]
     _, text, found = write_page(
         release_core, monkeypatch, ROOT / folder, config, tmp_path / "p.html"
     )
-    assert found["status"] == "FAIL"
+    assert found["status"] == status
     held = [rule for rule, row in found["frame"]["rules"].items() if row[1] == "UNKNOWN"]
     cards = text.split('id="unknown"', 1)[1].split("</section>", 1)[0]
     assert 'class="rp-cause"' in cards
@@ -195,11 +195,11 @@ def test_no_box_cell_or_edge_of_an_unknown_run_shows_pass(
     release_core: Path, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, name: str
 ) -> None:
     """AD-730 (#1468): a run that does not decide every rule draws no PASS in the Explorer."""
-    folder, config, _ = RUNS[name]
+    folder, config, status = RUNS[name]
     _, text, found = write_page(
         release_core, monkeypatch, ROOT / folder, config, tmp_path / "p.html"
     )
-    assert found["status"] == "FAIL"
+    assert found["status"] == status
     data = re.search(r'<script id="flow-data" type="application/json">(.*?)</script>', text)
     assert data
     atlas = json.loads(data.group(1))["atlas"]

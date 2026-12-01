@@ -399,9 +399,9 @@ def opens() -> list[Plant]:
             "import sys\nsys.modules['app.lib'].f = 1\n",
             ("app.lib",),
             {LIB: "def f(): pass\n"},
-            core=("UNKNOWN",),
+            core=("FAIL",),
             truth="FAIL",
-            why="sys.modules is an import-system gap of the survey (AD-450)",
+            why="a sys.modules write is an unapproved import-system window (AD-2260 rule 3)",
         ),
     ]
 
