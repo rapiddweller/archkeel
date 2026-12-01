@@ -455,16 +455,6 @@
           ],
           "description": "The typed site facts available for a candidate pattern."
         },
-        "no_effect": {
-          "type": [
-            "object",
-            "null"
-          ],
-          "additionalProperties": {
-            "type": "string"
-          },
-          "description": "Each reading rule and the reason the window cannot change it."
-        },
         "diagnosis": {
           "anyOf": [
             {
