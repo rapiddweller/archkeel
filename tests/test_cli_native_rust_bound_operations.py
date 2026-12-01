@@ -302,6 +302,17 @@ def test_an_associated_type_in_a_body_keeps_a_typed_row(
     assert any(row.get("written_cause") == "unresolved_binding" for row in rows), rows
 
 
+def test_a_failed_rule_still_lists_its_unresolved_written_site(
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """AD-2260 rule 12: coverage stays visible whatever the verdict of the rule."""
+    source = ASSOCIATED_TYPE + "pub fn f<T: Iterator>() {\n    let _: Option<T::Item> = None;\n}\n"
+    frame = _associated(tmp_path, release_core, monkeypatch, source, None)
+    assert frame["rules"]["REQUIRES"][1] == "FAIL", frame["explained"]
+    rows = [row for page in frame["explain"]["audit"]["pages"] for row in page]
+    assert any(row.get("written_cause") == "unresolved_binding" for row in rows), rows
+
+
 @pytest.mark.parametrize(
     ("file", "source", "line"),
     [

@@ -121,6 +121,19 @@ def test_the_counts_equal_the_counts_of_the_result_files(tmp_path: Path) -> None
     assert lines[0] == "self-check: system UNKNOWN (exit 2)"
 
 
+def test_unresolved_written_sites_are_counted_by_cause_whatever_the_verdict(
+    tmp_path: Path,
+) -> None:
+    inner = frame(status="FAIL")
+    rows = [{"rule": "R", "written_cause": cause} for cause in ("no_typeck", "no_typeck", "x")]
+    inner["explain"] = {"audit": {"total": 4, "pages": [[*rows, {"rule": "R", "blocker": "w"}]]}}
+    write(tmp_path, "system", inner)
+    lines = tool.summary(tmp_path, 1, "x.log")
+    assert "unresolved written sites (measured, 3 in all): no_typeck 2, x 1" in lines
+    write(tmp_path, "system", frame(status="PASS"))
+    assert "unresolved written sites (measured, 0 in all): none" in tool.summary(tmp_path, 0, "x")
+
+
 def test_a_gap_without_subjects_keeps_its_cause_and_gate_result(tmp_path: Path) -> None:
     inner = frame(status="UNKNOWN")
     inner["collection_gaps"] = [

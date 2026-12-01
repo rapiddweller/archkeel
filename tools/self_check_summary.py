@@ -97,6 +97,18 @@ def unknown_causes(frames: dict[str, dict[str, Any]]) -> list[str]:
     return lines
 
 
+def written_sites(frames: dict[str, dict[str, Any]]) -> list[str]:
+    """The unresolved Rust written sites by cause, whatever the verdict of their rules (AD-2260)."""
+    causes: Counter[str] = Counter()
+    for frame in frames.values():
+        for page in ((frame.get("explain") or {}).get("audit") or {}).get("pages") or ():
+            causes.update(row["written_cause"] for row in page if row.get("written_cause"))
+    return [
+        f"unresolved written sites (measured, {sum(causes.values())} in all): "
+        f"{', '.join(f'{name} {count}' for name, count in sorted(causes.items())) or 'none'}"
+    ]
+
+
 def top(counter: Counter[str]) -> str:
     return ", ".join(f"{name} {count}" for name, count in counter.most_common(LISTED)) or "none"
 
@@ -166,6 +178,7 @@ def summary(dir_: Path, status: int, log: str) -> list[str]:
     lines += violation_lines
     lines.append("  next: fix each violation." if found else "  next: none.")
     lines += unknown_causes(frames)
+    lines += written_sites(frames)
     lines += sizes(result.get("file_sizes", {}) if result else {})
     lines += hotspots(frames)
     lines += cycles(frames)

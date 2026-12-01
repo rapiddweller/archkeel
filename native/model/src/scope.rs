@@ -108,6 +108,15 @@ impl Model {
         self.scope(|scope| scope.causes(rule))
     }
 
+    /// The unresolved Rust written sites that a rule reads, whatever the verdict of the rule
+    /// (AD-2260 rule 12: coverage stays visible).
+    pub fn written_site_holds(&self, rule: &Rule) -> Option<Reason> {
+        match crate::written_doors::written_receipt(self, rule) {
+            Err(held @ Reason::NotComplete(Cause::WrittenSites(_))) => Some(held),
+            _ => None,
+        }
+    }
+
     /// The ordered causes for the audit, including masked imports.
     pub fn audit_rule_causes(&self, rule: &Rule) -> Vec<Reason> {
         self.scope(|scope| scope.audit_causes(rule))
