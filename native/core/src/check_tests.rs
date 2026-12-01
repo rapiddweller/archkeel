@@ -12,7 +12,8 @@ use serde_json::{json, Value};
 use archkeel_model::Producer;
 
 use super::{answer, stage_one_shell_trust, CODE_DIGEST, PRODUCER_NOT_VERIFIED};
-use crate::engine::tests::{golden_reply, native_rule_count, NATIVE_CONTRACT};
+use crate::engine::import_level::{import_level_contract, import_level_rule_count};
+use crate::engine::tests::golden_reply;
 
 fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|byte| format!("{byte:02x}")).collect()
@@ -35,7 +36,7 @@ fn reply_with(name: Option<&str>, digest: &str) -> Vec<u8> {
 fn request(reply: Option<&[u8]>) -> Value {
     json!({
         "protocol": "archkeel-core-check-2",
-        "contract": {"path": "architecture-contract.json", "hex": hex(NATIVE_CONTRACT.as_bytes())},
+        "contract": {"path": "architecture-contract.json", "hex": hex(import_level_contract().as_bytes())},
         "insides": [],
         "reply": reply.map(|bytes| json!({"hex": hex(bytes)})),
         "roots": [],
@@ -71,7 +72,7 @@ fn a_reply_of_the_collector_of_this_build_is_decided_without_a_gap() {
     assert_eq!(got["unsupported"]["report"], Value::Null);
     assert_eq!(
         got["rules"].as_object().map_or(0, |rules| rules.len()),
-        native_rule_count()
+        import_level_rule_count()
     );
     // The contract does not fit this reply: each rule is a decided UNKNOWN with its reason.
     assert_eq!(got["status"], "UNKNOWN");

@@ -6,10 +6,6 @@
 //!
 //! One table owns the file suffixes: discovery, resolution and parsing all read it.
 
-/// The classic script host names, also reserved for UMD factory and root parameters.
-pub(crate) const HOST_NAMES: [&str; 6] =
-    ["exports", "module", "define", "window", "global", "self"];
-
 /// `syntax.WALK_ROOTS`: roots that the file walk can publish through.
 pub(crate) const WALK_ROOTS: [&str; 4] = ["window", "globalThis", "self", "frames"];
 
@@ -32,11 +28,6 @@ const NON_CODE_DIRECTORIES: [&str; 8] = [
 /// Whether a child directory is outside the repository-source walks.
 pub(crate) fn skipped_directory(name: &str) -> bool {
     INSTALLED_DIRECTORIES.contains(&name) || NON_CODE_DIRECTORIES.contains(&name)
-}
-
-/// Whether a directory is an installed package tree.
-pub(crate) fn installed_directory(name: &str) -> bool {
-    INSTALLED_DIRECTORIES.contains(&name)
 }
 
 /// The other global names whose value is a window: the window that opened this one, and the
@@ -449,25 +440,4 @@ pub(crate) struct Reach {
     pub type_roots: bool,
     /// The name by which the file can import its own package (#1632), if it has one.
     pub own_package: Option<String>,
-}
-
-/// The schemes whose address runs as code in a page (AD-810).
-const CODE_SCHEMES: [&str; 3] = ["javascript:", "vbscript:", "data:text/html"];
-
-/// The escapes of a tab or a line end, which an address parser drops after the data is decoded.
-const ADDRESS_ESCAPES: [&str; 6] = ["\\t", "\\n", "\\r", "\\u0009", "\\u000a", "\\u000d"];
-
-/// The text holds a code address (AD-810): `javascript:`, `vbscript:` or `data:text/html`, in any
-/// letter case, also with a tab or a line end (or an escape of one) inside it, as an address
-/// parser reads it.
-pub(crate) fn code_address(text: &str) -> bool {
-    let mut lower: String = text.to_ascii_lowercase();
-    for escape in ADDRESS_ESCAPES {
-        lower = lower.replace(escape, "");
-    }
-    let kept: String = lower
-        .chars()
-        .filter(|c| !matches!(c, '\t' | '\n' | '\r'))
-        .collect();
-    CODE_SCHEMES.iter().any(|scheme| kept.contains(scheme))
 }

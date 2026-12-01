@@ -5,10 +5,11 @@
 use serde_json::{json, Value};
 
 use super::{answer, hex};
-use crate::engine::tests::{golden_profile, golden_reply, native_rule_count, NATIVE_CONTRACT};
+use crate::engine::import_level::{import_level_contract, import_level_rule_count};
+use crate::engine::tests::{golden_profile, golden_reply};
 
 fn request(reply: Option<&[u8]>, sections: &[&str]) -> Value {
-    request_with(NATIVE_CONTRACT, reply, sections)
+    request_with(&import_level_contract(), reply, sections)
 }
 
 fn request_with(contract: &str, reply: Option<&[u8]>, sections: &[&str]) -> Value {
@@ -46,7 +47,7 @@ fn the_frame_shows_what_the_core_read_and_decides_the_s1_kinds() {
         Some(&reply),
         &["metrics", "evidence", "violations"],
     ));
-    let contract: Value = serde_json::from_str(NATIVE_CONTRACT).unwrap();
+    let contract: Value = serde_json::from_str(&import_level_contract()).unwrap();
     let rule = contract["rules"].as_array().unwrap().first().unwrap();
     assert_eq!(
         got["rule_rationales"][rule["id"].as_str().unwrap()],
@@ -56,7 +57,7 @@ fn the_frame_shows_what_the_core_read_and_decides_the_s1_kinds() {
     // the reference engine refuses such a contract, so the scope is not complete and each
     // decided rule is UNKNOWN with its reason (AD-378, AD-450).
     let decided = got["rules"].as_object().cloned().unwrap_or_default();
-    assert_eq!(decided.len(), native_rule_count());
+    assert_eq!(decided.len(), import_level_rule_count());
     assert!(decided.values().all(|value| value[1] == "UNKNOWN"));
     assert_eq!(
         got["explained"]["NATIVE-EXTERNAL-SYN"],

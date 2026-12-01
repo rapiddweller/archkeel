@@ -30,36 +30,8 @@ impl Cx<'_> {
         self.source.span(node, None)
     }
 
-    pub(crate) fn bytes(&self, node: Node) -> &[u8] {
-        self.source
-            .data
-            .get(node.start_byte()..node.end_byte())
-            .unwrap_or(&[])
-    }
-
     pub(crate) fn field<'t>(&self, node: Node<'t>, field: F) -> Option<Node<'t>> {
         self.kinds.field(node, field)
-    }
-
-    /// The expression inside parentheses, `as`, `satisfies`, `!` and `<T>`: the value is the same
-    /// at run time. Each reader of a write target uses this one helper.
-    pub(crate) fn unwrap_one<'t>(&self, node: Node<'t>) -> Option<Node<'t>> {
-        match node.kind() {
-            "parenthesized_expression"
-            | "as_expression"
-            | "satisfies_expression"
-            | "non_null_expression" => node.named_child(0),
-            "type_assertion" => node.named_child(node.named_child_count().saturating_sub(1)),
-            _ => None,
-        }
-    }
-
-    pub(crate) fn unwrapped<'t>(&self, node: Node<'t>) -> Node<'t> {
-        let mut node = node;
-        while let Some(inner) = self.unwrap_one(node) {
-            node = inner;
-        }
-        node
     }
 
     /// Whether a child of `node` has the kind `kind`.

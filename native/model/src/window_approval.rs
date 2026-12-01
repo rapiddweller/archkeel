@@ -46,17 +46,17 @@ pub(crate) fn file_decisions<'f>(
     let mut decisions = BTreeMap::new();
     for gap in &facts.coverage.gaps {
         let data = gap.data.data();
-        let Some(global) = data.attribute.as_deref() else {
+        let Some(path) = data.file.as_deref() else {
             continue;
         };
         if !data.runtime_hazard
-            || gap.id.as_str() != archkeel_facts::identity::outside_global_id(global)
+            || gap.id.as_str() != archkeel_facts::identity::outside_script_id(path)
         {
             continue;
         }
         for approval in approvals {
-            if approval.kind != archkeel_contract::SiteKind::TypescriptOutsideGlobal
-                || approval.global != global
+            if approval.kind != archkeel_contract::SiteKind::TypescriptOutsideScript
+                || approval.path != path
             {
                 continue;
             }
@@ -210,15 +210,15 @@ fn decide(
 
 #[cfg(test)]
 #[test]
-fn file_approval_matches_only_the_exact_outside_global() {
-    use archkeel_facts::identity::{outside_global_id, sha256_hex};
+fn file_approval_matches_only_the_exact_outside_script() {
+    use archkeel_facts::identity::{outside_script_id, sha256_hex};
     use archkeel_facts::ids::FactId;
     use archkeel_facts::{GapFact, Record};
     use serde_json::json;
 
     let mut entry = json!({
-        "id": "SITE-1", "global": "document",
-        "kind": "typescript_outside_global", "premise_id": "P-SITE",
+        "id": "SITE-1", "path": "outside/boot.js",
+        "kind": "typescript_outside_script", "premise_id": "P-SITE",
         "rationale": "The reviewed file has a bounded effect.",
         "authored_by": "agent", "decided_by": "agent", "approved_by": "lead"
     });
@@ -230,11 +230,11 @@ fn file_approval_matches_only_the_exact_outside_global() {
     let mut data = GapFact::resolution("outside write", "app.main");
     // A different gap kind leaves the site unmarked, and the approved assertion below fails.
     if let GapFact::SourceResolutionGap(site) = &mut data {
-        site.attribute = Some("document".to_owned());
+        site.file = Some("outside/boot.js".to_owned());
         site.runtime_hazard = true;
     }
     facts.coverage.gaps.push(Record::unknown(
-        FactId::new(outside_global_id("document")),
+        FactId::new(outside_script_id("outside/boot.js")),
         "outside write",
         None,
         "app.main",
@@ -247,14 +247,14 @@ fn file_approval_matches_only_the_exact_outside_global() {
         Some(Decision::Approved(_))
     ));
     if let GapFact::SourceResolutionGap(site) = &mut facts.coverage.gaps[0].data {
-        site.attribute = Some("location".to_owned());
+        site.file = Some("outside/other.js".to_owned());
     }
-    facts.coverage.gaps[0].id = FactId::new(outside_global_id("location"));
+    facts.coverage.gaps[0].id = FactId::new(outside_script_id("outside/other.js"));
     assert!(file_decisions(&facts, std::slice::from_ref(&approval)).is_empty());
     if let GapFact::SourceResolutionGap(site) = &mut facts.coverage.gaps[0].data {
-        site.attribute = Some("document".to_owned());
+        site.file = Some("outside/boot.js".to_owned());
         site.runtime_hazard = false;
     }
-    facts.coverage.gaps[0].id = FactId::new(outside_global_id("document"));
+    facts.coverage.gaps[0].id = FactId::new(outside_script_id("outside/boot.js"));
     assert!(file_decisions(&facts, &[approval]).is_empty());
 }

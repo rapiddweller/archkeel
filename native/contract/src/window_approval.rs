@@ -17,8 +17,8 @@ use crate::version::{supports, ContractVersion, Feature};
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum SiteKind {
-    /// An outside script that can change a global used by the scan.
-    TypescriptOutsideGlobal,
+    /// A script outside the scan roots that can write a global.
+    TypescriptOutsideScript,
 }
 
 /// One approval for one exact runtime site.
@@ -28,8 +28,8 @@ pub struct SiteApproval {
     /// The identity of the decision.
     #[serde(deserialize_with = "site_id")]
     pub id: ItemId,
-    /// The name of the global that code outside the scan provides.
-    pub global: String,
+    /// The exact path of the script outside the scan roots.
+    pub path: String,
     /// The kind of the site.
     pub kind: SiteKind,
     /// The premise under which the site is accepted.
@@ -85,7 +85,7 @@ pub(crate) fn read_site(raw: &Json, label: &str, version: ContractVersion) -> Pa
     let item = crate::read::object(raw, label)?;
     let _: ItemId = nonempty_field(item, "id", label)?;
     let _: ItemId = nonempty_field(item, "premise_id", label)?;
-    if approval.global.trim().is_empty()
+    if !crate::paths::normal_relative_path(&approval.path)
         || approval.rationale.trim().is_empty()
         || approval.approved_by.trim().is_empty()
         || approval.entry_digest.len() != 64
@@ -221,11 +221,11 @@ pub(crate) fn value(raw: &Json) -> Option<Value> {
 
 #[cfg(test)]
 #[test]
-fn a_site_approval_does_not_follow_a_renamed_global() {
+fn a_site_approval_does_not_follow_an_edited_path() {
     let mut entry = serde_json::json!({
         "id": "SITE-1",
-        "global": "document",
-        "kind": "typescript_outside_global",
+        "path": "outside/boot.js",
+        "kind": "typescript_outside_script",
         "premise_id": "P-SITE",
         "rationale": "The reviewed file has a bounded effect.",
         "authored_by": "agent",
@@ -237,18 +237,18 @@ fn a_site_approval_does_not_follow_a_renamed_global() {
     entry["entry_digest"] = serde_json::json!(digest.as_text());
     let original: SiteApproval = serde_json::from_value(entry.clone()).unwrap();
     assert!(original.is_approved());
-    entry["global"] = serde_json::json!("location");
+    entry["path"] = serde_json::json!("outside/other.js");
     let changed: SiteApproval = serde_json::from_value(entry).unwrap();
     assert!(!changed.is_approved());
 }
 
 #[cfg(test)]
 #[test]
-fn site_approvals_require_a_unique_global_and_kind() {
+fn site_approvals_require_a_unique_path_and_kind() {
     let approval = serde_json::json!({
         "id": "SITE-1",
-        "global": "document",
-        "kind": "typescript_outside_global",
+        "path": "outside/boot.js",
+        "kind": "typescript_outside_script",
         "premise_id": "P-SITE",
         "rationale": "The reviewed file has a bounded effect.",
         "authored_by": "agent",

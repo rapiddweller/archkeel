@@ -4,7 +4,7 @@
 
 //! The closed declaration of a reviewed set of runtime windows (AD-1820).
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};
 
@@ -23,8 +23,6 @@ pub enum WindowKind {
     DynamicImport,
     /// A Python runtime effect.
     PythonRuntime,
-    /// A TypeScript platform global read that an outside write can change.
-    TypescriptPlatformGlobalRebinding,
     /// Another TypeScript runtime effect.
     TypescriptRuntime,
     /// A Dart mirror operation.
@@ -43,23 +41,6 @@ pub enum PatternBound {
     Modules(BTreeSet<String>),
     /// The ID of the one component that must own each member.
     Component(String),
-}
-
-/// The launch and names that a browser approval reads.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct BrowserFacts {
-    /// The repository path of the browser entry.
-    pub entry: String,
-    /// The reviewed inputs of the entry (path to SHA-256).
-    pub inputs: BTreeMap<String, String>,
-    /// Paths that must not shadow a reviewed launch input.
-    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
-    pub absent_inputs: BTreeSet<String>,
-    /// The digest of the scanned HTML inventory (paths and content).
-    pub pages_digest: String,
-    /// The closed set of browser globals.
-    pub globals: BTreeSet<String>,
 }
 
 /// The exact content anchors and current witness of one member.
@@ -90,9 +71,6 @@ pub struct WindowPattern {
     pub bound: PatternBound,
     /// The approved members.
     pub members: Vec<PatternMember>,
-    /// Kind-specific facts for a platform global rebinding.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub browser: Option<BrowserFacts>,
     /// The role that made the decision.
     pub decided_by: DecidedBy,
     /// The reviewer who approved the decision.
@@ -156,7 +134,6 @@ pub(crate) fn read(raw: &Json, label: &str, version: ContractVersion) -> Parsed<
         || unique.len() != pattern.members.len()
         || !pattern.members.iter().all(valid_member)
         || !valid_bound(&pattern.bound, &pattern.members)
-        || !valid_browser(&pattern)
     {
         return Err(invalid(format!(
             "{label}: window pattern needs closed, unique facts and approval metadata"
@@ -181,31 +158,6 @@ fn valid_bound(bound: &PatternBound, members: &[PatternMember]) -> bool {
                     .all(|member| modules.contains(&member.module))
         }
         PatternBound::Component(id) => !id.trim().is_empty() && literal(id),
-    }
-}
-
-fn valid_browser(pattern: &WindowPattern) -> bool {
-    match (pattern.window_kind, &pattern.browser) {
-        (WindowKind::TypescriptPlatformGlobalRebinding, Some(browser)) => {
-            exact_path(&browser.entry)
-                && browser.inputs.contains_key(&browser.entry)
-                && browser
-                    .inputs
-                    .iter()
-                    .all(|(path, digest)| exact_path(path) && sha(digest))
-                && browser
-                    .absent_inputs
-                    .iter()
-                    .all(|path| exact_path(path) && !browser.inputs.contains_key(path))
-                && sha(&browser.pages_digest)
-                && !browser.globals.is_empty()
-                && browser
-                    .globals
-                    .iter()
-                    .all(|name| exact_module(name) && !name.contains('.'))
-        }
-        (WindowKind::TypescriptPlatformGlobalRebinding, None) | (_, Some(_)) => false,
-        (_, None) => true,
     }
 }
 

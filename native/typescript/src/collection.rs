@@ -23,6 +23,7 @@ pub(crate) enum GapKind {
     Collection,
     Resolution,
     ComputedImport(u32),
+    RuntimeExport,
 }
 
 pub(crate) struct Collection<'a> {
@@ -49,10 +50,6 @@ pub(crate) struct Collection<'a> {
     pub(crate) kept: BTreeMap<String, Kept>,
     pub(crate) order: Vec<String>,
     pub(crate) sites: HashMap<String, crate::source::FileSite>,
-    /// The script host and the vendored libraries of the project.
-    pub(crate) script: crate::script_environment::ScriptEnvironment,
-    /// `script_pending_effects` of the files: writes that no publication bounds.
-    pub(crate) pending_effects: Vec<(String, crate::source::Span)>,
     /// Each installed file that an import of the scan reaches, with the module and the evidence
     /// of that import (#1529).
     pub(crate) installed: Vec<(String, String, String)>,
@@ -101,8 +98,14 @@ impl Collection<'_> {
     ) {
         let mut fact = match kind {
             GapKind::Collection => GapFact::collection(reason, module),
-            GapKind::Resolution | GapKind::ComputedImport(_) => GapFact::resolution(reason, module),
+            GapKind::Resolution | GapKind::ComputedImport(_) | GapKind::RuntimeExport => {
+                GapFact::resolution(reason, module)
+            }
         };
+        if let (GapKind::RuntimeExport, GapFact::SourceResolutionGap(data)) = (&kind, &mut fact) {
+            data.effect = Some(GapEffect::EveryModule);
+            data.runtime_hazard = true;
+        }
         if let (GapKind::ComputedImport(line), GapFact::SourceResolutionGap(data)) =
             (kind, &mut fact)
         {

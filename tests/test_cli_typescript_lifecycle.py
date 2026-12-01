@@ -101,7 +101,8 @@ def codes(result: dict[str, object]) -> set[str]:
     ("source", "expected"),
     [
         ("import { t } from '../b/missing';\nexport const used = t;\n", "UNKNOWN"),
-        ("export const load = (name: string) => import(name);\n", "UNKNOWN"),
+        # A computed import is a window; no owner approved it, so the rule is FAIL (AD-2260 rule 9).
+        ("export const load = (name: string) => import(name);\n", "FAIL"),
         ("export const alone = 1;\n", "PASS"),
     ],
 )
@@ -111,7 +112,7 @@ def test_requires_with_typescript_import_limits(
     result = verdict(release_core, tree(tmp_path, source, requires_only=True))
     frame = result["frame"]
     assert runtime_status(frame, "REQUIRES") == expected
-    if expected == "UNKNOWN":
+    if expected != "PASS":
         assert frame["explained"].get("REQUIRES") or frame["rule_windows"]["REQUIRES"]["ids"]
     else:
         assert result["status"] == "PASS"

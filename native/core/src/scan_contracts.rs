@@ -4,12 +4,9 @@
 
 //! Read the inside contracts and checked launch inputs of a scan contract.
 
-use std::collections::{BTreeMap, BTreeSet};
-
 use archkeel_collect::{Over, Scanned};
 use archkeel_contract::Rule;
 use archkeel_facts::data::file_sizes::FileSizeInventory;
-use archkeel_facts::identity::sha256_hex;
 
 use crate::contract::{ContractInput, ContractState, InsideFile, Usable, MAX_INSIDE_FILES};
 
@@ -95,50 +92,4 @@ pub(crate) fn tree(
         }
     }
     Err(format!("the tree needs more than {MAX_ROUNDS} rounds"))
-}
-
-/// The digests and verified absences for the exact paths that approved patterns name.
-pub(crate) fn pattern_inputs(
-    scanned: &Scanned,
-    contract: &Usable,
-    max_bytes: u64,
-) -> BTreeMap<String, Option<String>> {
-    let browsers: Vec<_> = contract
-        .root
-        .declarations()
-        .iter()
-        .flat_map(|declarations| declarations.window_patterns())
-        .filter_map(|pattern| pattern.browser.as_ref())
-        .collect();
-    let paths: BTreeSet<_> = browsers
-        .iter()
-        .flat_map(|browser| browser.inputs.keys())
-        .collect();
-    let absent: BTreeSet<_> = browsers
-        .iter()
-        .flat_map(|browser| &browser.absent_inputs)
-        .collect();
-    let mut remaining = max_bytes;
-    let found = paths.into_iter().filter_map(|path| {
-        let (identity, bytes) = match scanned.read_inside(path, remaining) {
-            Ok(found) => found?,
-            Err(Over(_)) => {
-                remaining = 0;
-                return None;
-            }
-        };
-        remaining = remaining.checked_sub(u64::try_from(bytes.len()).ok()?)?;
-        if &identity != path {
-            return None;
-        }
-        Some((path.clone(), Some(sha256_hex(&bytes))))
-    });
-    found
-        .chain(
-            absent
-                .into_iter()
-                .filter(|path| scanned.absent_input(path))
-                .map(|path| (path.clone(), None)),
-        )
-        .collect()
 }

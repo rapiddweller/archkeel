@@ -73,7 +73,6 @@ def _verdict_rows(
     document: Mapping[str, object],
     digests: Mapping[str, str],
     assessed: Iterable[str],
-    pattern_inputs: tuple[tuple[str, str | None], ...],
 ) -> VerdictRows:
     """Copy the verdict rows of the frame. The core decided them; nothing is decided again."""
     topology = frame.topology
@@ -153,7 +152,6 @@ def _verdict_rows(
         frame.excluded_sources,
         tuple(rule_views(frame)),
         verdict_view(frame),
-        pattern_inputs,
     )
 
 
@@ -172,20 +170,6 @@ def _drop_contract(topology: dict[str, object]) -> None:
             {key: value for key, value in as_object(row, section).items() if key not in drop}
             for row in rows
         ]
-
-
-def _pattern_inputs(collect: dict[str, object]) -> tuple[tuple[str, str | None], ...]:
-    raw = collect.get("pattern_inputs")
-    if not isinstance(raw, list):
-        raise CoreError("the core frame does not record the verified launch inputs")
-    inputs: list[tuple[str, str | None]] = []
-    for pair in raw:
-        if not isinstance(pair, list) or len(pair) != 2:
-            raise CoreError("invalid verified launch input in the core frame")
-        name = as_text(pair[0], "pattern input path")
-        digest = None if pair[1] is None else as_text(pair[1], "pattern input digest")
-        inputs.append((name, digest))
-    return tuple(inputs)
 
 
 def _publish(
@@ -246,8 +230,7 @@ def _publish(
     rows = None
     if not observed:
         assessed = {*paths, Path(project.config).as_posix()}
-        inputs = _pattern_inputs(collect) if frame.premises.approvals else ()
-        rows = _verdict_rows(frame, document, digests, assessed, inputs)
+        rows = _verdict_rows(frame, document, digests, assessed)
 
     def build(connection: sqlite3.Connection) -> None:
         display = topology | {

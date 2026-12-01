@@ -10,7 +10,6 @@
 use crate::collection::{Collection, GapKind};
 use crate::installed::in_node_modules;
 use crate::kept::Kept;
-use crate::kept_script::ScriptFile;
 use crate::manifest::Lookup;
 use crate::options::ModuleKind;
 use crate::parse::{parse_for, Parsed};
@@ -54,34 +53,27 @@ impl Collection<'_> {
                 GapKind::Collection,
             );
         }
+        for span in &parsed.syntax.exports.runtime_exports {
+            let evidence = self.cite(rel, span);
+            self.gap(
+                "Runtime export value is not bounded",
+                Some(&evidence),
+                module,
+                GapKind::RuntimeExport,
+            );
+        }
         let format = format_of(&mut self.resolver, &mut self.snapshot, rel);
         let explicit = self.resolver.options.module;
-        // `collect._global_dependency_scope`: a file that is neither a declaration nor CommonJS.
         let suffix = classify_file(rel);
-        let global_scope = suffix.is_some_and(|suffix| {
-            suffix.source_kind() != Some(SourceKind::Declaration)
-                && suffix.format_hint() != Some(ModuleFormat::Cjs)
-        }) && matches!(format, Lookup::Missing | Lookup::Hit(ModuleFormat::Esm));
-        let format_known = !matches!(format, Lookup::Missing);
-        let script = ScriptFile::take(&mut parsed, format_known, global_scope);
-        self.script_file_effects(rel, module, &script);
-        let kept = Kept::from_parsed(module, &mut parsed, text, script);
-        if let Some((reason, span)) = &kept.record_refusal {
-            let evidence = self.cite(rel, span);
-            let reason = format!("{reason}: {rel}");
-            self.gap(&reason, Some(&evidence), module, GapKind::Collection);
-        }
         self.order.push(rel.to_owned());
-        self.kept.insert(rel.to_owned(), kept);
+        self.kept
+            .insert(rel.to_owned(), Kept::from_parsed(&mut parsed));
         let cjs = suffix.and_then(|suffix| suffix.format_hint()) == Some(ModuleFormat::Cjs)
             || explicit == Some(ModuleKind::CommonJs)
             || (format == Lookup::Hit(ModuleFormat::Cjs)
                 && matches!(explicit, Some(ModuleKind::NodeNext | ModuleKind::Node16)));
         let mut handled = 0usize;
-        for (index, reference) in parsed.references.iter().enumerate() {
-            if planted_skip(rel, index) {
-                continue;
-            }
+        for reference in &parsed.references {
             let evidence = self.cite(rel, &reference.span);
             if reference.form == Form::Require && (!cjs || parsed.shadows_require) {
                 let reason = "Unproven or shadowed require call";
@@ -198,17 +190,4 @@ impl Collection<'_> {
             self.gap(&reason, Some(evidence), module, GapKind::Collection);
         }
     }
-}
-
-/// Whether the dump build skips reference `index` of `rel`, as the `ARCHKEEL_PLANT_SKIP` setting
-/// `rel:index` asks. The normal build never skips.
-#[cfg(feature = "dump")]
-fn planted_skip(rel: &str, index: usize) -> bool {
-    std::env::var("ARCHKEEL_PLANT_SKIP").is_ok_and(|planted| planted == format!("{rel}:{index}"))
-}
-
-/// The normal build never skips a reference.
-#[cfg(not(feature = "dump"))]
-fn planted_skip(_rel: &str, _index: usize) -> bool {
-    false
 }

@@ -21,7 +21,7 @@ fn ours(value: &mut Value) {
 #[test]
 fn the_in_process_trust_needs_the_profile_the_adapter_and_the_digest_of_this_build() {
     let trust = |profile, reply: &Ingested| {
-        in_process(profile, Default::default(), Default::default())("shop".to_owned(), Some(reply))
+        in_process(profile, Default::default())("shop".to_owned(), Some(reply))
     };
     assert_eq!(
         trust("archkeel-typescript-imports", &ingested(ours)).gap,
@@ -74,11 +74,10 @@ fn the_in_process_trust_refuses_a_reply_of_another_profile_with_the_adapter_of_t
         foreign.reply().facts.adapter.name,
         "archkeel-typescript-imports"
     );
-    let gap = in_process(
-        "archkeel-typescript-imports",
-        Default::default(),
-        Default::default(),
-    )("shop".to_owned(), Some(&foreign))
+    let gap = in_process("archkeel-typescript-imports", Default::default())(
+        "shop".to_owned(),
+        Some(&foreign),
+    )
     .gap;
     assert!(gap.is_some_and(|gap| gap.starts_with(PRODUCER_NOT_VERIFIED)));
 }

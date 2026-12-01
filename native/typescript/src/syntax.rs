@@ -13,7 +13,6 @@ use tree_sitter_typescript::{LANGUAGE_TSX, LANGUAGE_TYPESCRIPT};
 use crate::kinds::KindMap;
 use crate::places::PlaceQuery;
 use crate::scan::Kinds;
-use crate::umd::Templates;
 
 /// One grammar with the node kinds that import extraction matches.
 pub(crate) struct Grammar {
@@ -21,8 +20,6 @@ pub(crate) struct Grammar {
     pub kinds: Kinds,
     /// The kind of each node id, for the syntax walk.
     pub map: KindMap,
-    /// The templates that a script matches exactly (`umd.rs`).
-    pub templates: Templates,
     /// Counts the import-bearing nodes with the query of `parse.py`, apart from the walk.
     pub places: PlaceQuery,
 }
@@ -32,7 +29,6 @@ impl Grammar {
         Self {
             kinds: Kinds::new(&language),
             map: KindMap::new(&language),
-            templates: Templates::new(&language),
             places: PlaceQuery::new(&language),
             language,
         }

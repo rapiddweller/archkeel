@@ -16,12 +16,12 @@ use crate::contract::Usable;
 /// The reason to refuse the contract for this reply, or `None` when the collector can check it.
 pub(crate) fn refusal(reply: &Ingested, contract: &Usable) -> Option<String> {
     let facts = &reply.reply().facts;
-    // Dart is supported at import level in 5.0: its collector states no symbol facts.
-    if !facts.profile.public_symbols() {
-        let symbols = contract.dart_symbol_rules();
+    if facts.profile.import_level_only() {
+        let symbols = contract.symbol_rules();
         if !symbols.is_empty() {
+            let language = facts.profile.display_name();
             return Some(format!(
-                "Dart is supported at import level in 5.0; rules that need Dart symbol facts are refused: {}",
+                "{language} is supported at import level in 5.0; rules that need {language} symbol facts are refused: {}",
                 symbols.join(", ")
             ));
         }

@@ -12,118 +12,42 @@
 #![forbid(unsafe_code)]
 #![deny(unreachable_pub)]
 
-mod ancestors;
-mod bind_kinds;
 mod bound_names;
-mod cited;
-mod class_data;
-mod class_members;
 mod collect;
 mod collected;
 mod collection;
 mod concerns;
 mod config;
-mod construct_records;
-mod constructors;
-mod decorators;
-mod definitions;
 mod discover;
-#[cfg(feature = "dump")]
-pub mod dump;
-mod exports;
-mod file_mode;
+mod export_names;
 mod glob;
 mod import_bindings;
 mod installed;
 mod jsdoc;
 mod kept;
-mod kept_script;
 mod kinds;
 mod layer;
-mod layout;
 mod manifest;
-mod member_additions;
-mod members;
 mod options;
 mod options_target;
+mod outside_forms;
+mod outside_names;
+mod outside_page;
+mod outside_scripts;
 mod parse;
 mod places;
 mod pytext;
 mod records;
-#[cfg(any(test, feature = "dump"))]
-mod records_lists;
 mod references;
-mod resolution;
 mod resolve;
 mod resolver;
 mod scan;
-mod scope;
-mod script;
-mod script_alias;
-mod script_bind;
-mod script_code;
-mod script_declarations;
-mod script_declare;
-mod script_depend;
-mod script_deps;
-mod script_dom;
-mod script_effects;
-mod script_environment;
-mod script_factory;
-mod script_flags;
-mod script_forms;
-mod script_global;
-mod script_host;
-mod script_index;
-mod script_keys;
-mod script_lookup;
-mod script_names;
-mod script_namespace;
-mod script_numeric;
-mod script_outside;
-mod script_outside_detector;
-mod script_outside_forms;
-mod script_outside_names;
-mod script_outside_page;
-mod script_patch;
-mod script_project;
-mod script_prototype;
-mod script_publish;
-mod script_records;
-mod script_reflective;
-mod script_refs;
-mod script_scanned_window;
-mod script_scope;
-mod script_state;
-mod script_syntax;
-mod script_tree;
-mod script_types;
-mod script_vendor;
-mod script_window;
-mod script_wrapper;
-mod script_writes;
-mod site_charge;
-mod site_local;
-mod site_names;
-mod site_paths;
-mod site_records;
-mod site_syntax;
-mod site_text;
-mod site_types;
-mod sites;
 mod source;
 mod source_input;
-mod std_globals;
-mod symbol_table;
-mod symbols;
 mod syntax;
 mod test_sources;
 mod tree;
-mod umd;
-#[cfg_attr(not(feature = "dump"), allow(dead_code))]
-mod umd_publication;
 mod unselected;
-mod walk;
 
 use archkeel_facts::envelope::{test_features, Provenance, Reply};
 use archkeel_facts::request::TypeScriptRequest;
@@ -132,7 +56,7 @@ use archkeel_wire::protocol::Version;
 pub use crate::collect::reply;
 
 /// Test features read planted faults, so the private worker refuses a build with one (AD-406).
-pub const TEST_FEATURES: &[&str] = test_features(cfg!(feature = "dump"));
+pub const TEST_FEATURES: &[&str] = test_features(false);
 
 /// The provenance of this build: the collector of its profile with the code digest of the workspace.
 pub fn provenance() -> Provenance {

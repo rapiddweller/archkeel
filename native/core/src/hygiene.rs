@@ -135,8 +135,8 @@ pub(crate) fn check(
     if let (Ok(tree), Some(declarations)) = (models.as_ref(), usable.root.declarations().as_ref()) {
         for (index, approval) in declarations.window_approvals().iter().enumerate() {
             let id = match approval.kind {
-                archkeel_contract::SiteKind::TypescriptOutsideGlobal => {
-                    archkeel_facts::identity::outside_global_id(&approval.global)
+                archkeel_contract::SiteKind::TypescriptOutsideScript => {
+                    archkeel_facts::identity::outside_script_id(&approval.path)
                 }
             };
             let accepted = tree

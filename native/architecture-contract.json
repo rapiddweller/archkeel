@@ -46,7 +46,6 @@
         "native.archkeel_facts.data:DispatchSite",
         "native.archkeel_facts.data:GapEffect",
         "native.archkeel_facts.data:ImportData",
-        "native.archkeel_facts.data:PlatformGlobalRead",
         "native.archkeel_facts.data:PlaceholderData",
         "native.archkeel_facts.data:PlainConstructData",
         "native.archkeel_facts.data:ReferenceData",
@@ -109,7 +108,7 @@
         "native.archkeel_facts.identity:inside",
         "native.archkeel_facts.identity:is_identifier",
         "native.archkeel_facts.identity:module_identity",
-        "native.archkeel_facts.identity:outside_global_id",
+        "native.archkeel_facts.identity:outside_script_id",
         "native.archkeel_facts.identity:package_of",
         "native.archkeel_facts.identity:readable",
         "native.archkeel_facts.identity:sha256_hex",
@@ -3260,7 +3259,6 @@
       "role": "component",
       "layer": "collector",
       "packages": [
-        "native.archkeel_typescript_collector.ancestors",
         "native.archkeel_typescript_collector.tree",
         "native.archkeel_typescript_collector.tree.cx",
         "native.archkeel_typescript_collector.tree.nodes"
@@ -3281,19 +3279,6 @@
         }
       ],
       "public": [
-        "native.archkeel_typescript_collector.ancestors:CROSSED_FUNCTION",
-        "native.archkeel_typescript_collector.ancestors:CROSSED_PLAIN_FUNCTION",
-        "native.archkeel_typescript_collector.ancestors:ERROR_ABOVE",
-        "native.archkeel_typescript_collector.ancestors:Entry",
-        "native.archkeel_typescript_collector.ancestors:HARD_AMBIGUOUS",
-        "native.archkeel_typescript_collector.ancestors:INSIDE_NAMESPACE",
-        "native.archkeel_typescript_collector.ancestors:IN_FUNCTION_LIKE",
-        "native.archkeel_typescript_collector.ancestors:IN_PUBLICATION",
-        "native.archkeel_typescript_collector.ancestors:IN_REBOUND_FUNCTION",
-        "native.archkeel_typescript_collector.ancestors:IN_TYPE",
-        "native.archkeel_typescript_collector.ancestors:IN_UNMODELED_BLOCK",
-        "native.archkeel_typescript_collector.ancestors:IN_WITH",
-        "native.archkeel_typescript_collector.ancestors:Shadow",
         "native.archkeel_typescript_collector.tree.cx:Cx",
         "native.archkeel_typescript_collector.tree.nodes:children",
         "native.archkeel_typescript_collector.tree.nodes:each_child",
@@ -3307,21 +3292,12 @@
       "role": "component",
       "layer": "collector",
       "packages": [
-        "native.archkeel_typescript_collector.bind_kinds",
-        "native.archkeel_typescript_collector.class_members",
-        "native.archkeel_typescript_collector.constructors",
-        "native.archkeel_typescript_collector.decorators",
-        "native.archkeel_typescript_collector.definitions",
-        "native.archkeel_typescript_collector.exports",
-        "native.archkeel_typescript_collector.import_bindings",
-        "native.archkeel_typescript_collector.layout",
-        "native.archkeel_typescript_collector.member_additions",
-        "native.archkeel_typescript_collector.members",
-        "native.archkeel_typescript_collector.scope"
+        "native.archkeel_typescript_collector.import_bindings"
       ],
       "responsibilities": [
         "Find the declarations of one file: definitions, exports, scopes, import bindings, class members, constructors and the file layout.",
-        "Return the observed language form, its location and the limit of the read to the record writer (AD-1720)."
+        "Return the observed language form, its location and the limit of the read to the record writer (AD-1720).",
+        "Publish of_export so the parser can read the names in a re-export."
       ],
       "forbidden_responsibilities": [
         "Walking a whole file, resolving a path and building facts.",
@@ -3342,103 +3318,9 @@
         }
       ],
       "public": [
-        "native.archkeel_typescript_collector.bind_kinds:ARGUMENTS",
-        "native.archkeel_typescript_collector.bind_kinds:is_ambient",
-        "native.archkeel_typescript_collector.bind_kinds:owns_arguments",
-        "native.archkeel_typescript_collector.bind_kinds:runtime_name",
-        "native.archkeel_typescript_collector.constructors:Cx",
-        "native.archkeel_typescript_collector.definitions:Definition",
-        "native.archkeel_typescript_collector.definitions:DefinitionKind",
-        "native.archkeel_typescript_collector.definitions:Defs",
-        "native.archkeel_typescript_collector.definitions:Scopes",
-        "native.archkeel_typescript_collector.exports:ExportBinding",
-        "native.archkeel_typescript_collector.exports:ModuleExports",
-        "native.archkeel_typescript_collector.exports:Named",
-        "native.archkeel_typescript_collector.exports:TypeExports",
-        "native.archkeel_typescript_collector.exports:ambient",
-        "native.archkeel_typescript_collector.exports:export_bindings",
-        "native.archkeel_typescript_collector.exports:module_exports",
-        "native.archkeel_typescript_collector.exports:type_exports",
         "native.archkeel_typescript_collector.import_bindings:ImportBinding",
         "native.archkeel_typescript_collector.import_bindings:of_statement",
-        "native.archkeel_typescript_collector.layout:IN_AMBIGUOUS",
-        "native.archkeel_typescript_collector.layout:IN_ERROR",
-        "native.archkeel_typescript_collector.layout:IN_FUNCTION",
-        "native.archkeel_typescript_collector.layout:IN_TYPE",
-        "native.archkeel_typescript_collector.layout:IdHasher",
-        "native.archkeel_typescript_collector.layout:IdMap",
-        "native.archkeel_typescript_collector.layout:Layout",
-        "native.archkeel_typescript_collector.layout:NONE",
-        "native.archkeel_typescript_collector.layout:is_function_like",
-        "native.archkeel_typescript_collector.member_additions:Additions",
-        "native.archkeel_typescript_collector.member_additions:PATCHED",
-        "native.archkeel_typescript_collector.members:Base",
-        "native.archkeel_typescript_collector.members:Cx",
-        "native.archkeel_typescript_collector.members:Member",
-        "native.archkeel_typescript_collector.members:Parameter",
-        "native.archkeel_typescript_collector.members:Visibility",
-        "native.archkeel_typescript_collector.scope:Frames",
-        "native.archkeel_typescript_collector.scope:FreeIndex",
-        "native.archkeel_typescript_collector.scope:ROOT",
-        "native.archkeel_typescript_collector.scope:assignment_targets",
-        "native.archkeel_typescript_collector.scope:is_function",
-        "native.archkeel_typescript_collector.scope:scope_kind",
-        "native.archkeel_typescript_collector.definitions:ScopeDescription"
-      ],
-      "decided_by": "architect"
-    },
-    {
-      "id": "COMP-NATIVE-TS-SITES",
-      "label": "ts-sites",
-      "role": "component",
-      "layer": "collector",
-      "packages": [
-        "native.archkeel_typescript_collector.site_charge",
-        "native.archkeel_typescript_collector.site_local",
-        "native.archkeel_typescript_collector.site_names",
-        "native.archkeel_typescript_collector.site_paths",
-        "native.archkeel_typescript_collector.site_syntax",
-        "native.archkeel_typescript_collector.site_text",
-        "native.archkeel_typescript_collector.site_types",
-        "native.archkeel_typescript_collector.sites"
-      ],
-      "responsibilities": [
-        "Read the use sites of a file: the names, the paths and the syntax of each site. The site_text module keeps only the referenced source bytes and releases per-file parse state (AD-420). The site_charge module counts the expression bytes that the records of a file copy and hash (AD-778)."
-      ],
-      "forbidden_responsibilities": [
-        "Resolving a site to a target and building facts."
-      ],
-      "provenance": [
-        "docs/architecture/decisions/ad-327-rust-architecture-rules-are-measured-in-the-gate.md"
-      ],
-      "requires": [
-        {
-          "component": "ts-input",
-          "rationale": "Use the typed source, spans and node kinds."
-        },
-        {
-          "component": "ts-tree",
-          "rationale": "Read the tree through the generic tree helpers."
-        },
-        {
-          "component": "ts-declarations",
-          "rationale": "Read the declarations of a file."
-        }
-      ],
-      "public": [
-        "native.archkeel_typescript_collector.site_charge:over",
-        "native.archkeel_typescript_collector.site_names:NameIndex",
-        "native.archkeel_typescript_collector.site_names:Names",
-        "native.archkeel_typescript_collector.site_paths:Text",
-        "native.archkeel_typescript_collector.site_syntax:ReceiverKind",
-        "native.archkeel_typescript_collector.sites:Comparison",
-        "native.archkeel_typescript_collector.sites:Expression",
-        "native.archkeel_typescript_collector.sites:Site",
-        "native.archkeel_typescript_collector.sites:SiteKind",
-        "native.archkeel_typescript_collector.sites:SiteUse",
-        "native.archkeel_typescript_collector.sites:Sites",
-        "native.archkeel_typescript_collector.sites:Visit",
-        "native.archkeel_typescript_collector.sites:Extension"
+        "native.archkeel_typescript_collector.import_bindings:of_export"
       ],
       "decided_by": "architect"
     },
@@ -3448,11 +3330,8 @@
       "role": "component",
       "layer": "collector",
       "packages": [
-        "native.archkeel_typescript_collector.file_mode",
         "native.archkeel_typescript_collector.references",
-        "native.archkeel_typescript_collector.scan",
-        "native.archkeel_typescript_collector.script_types",
-        "native.archkeel_typescript_collector.walk"
+        "native.archkeel_typescript_collector.scan"
       ],
       "responsibilities": [
         "The one traversal of a file: visit the nodes, scan the literals and references, and hold the script types of the result."
@@ -3480,14 +3359,9 @@
         {
           "component": "ts-declarations",
           "rationale": "Read the declarations of a file."
-        },
-        {
-          "component": "ts-sites",
-          "rationale": "Read the use sites of a file."
         }
       ],
       "public": [
-        "native.archkeel_typescript_collector.file_mode:FileMode",
         "native.archkeel_typescript_collector.references:Form",
         "native.archkeel_typescript_collector.references:Reference",
         "native.archkeel_typescript_collector.references:literal",
@@ -3495,99 +3369,7 @@
         "native.archkeel_typescript_collector.scan:Kinds",
         "native.archkeel_typescript_collector.scan:Scan",
         "native.archkeel_typescript_collector.scan:scan",
-        "native.archkeel_typescript_collector.script_types:Blocker",
-        "native.archkeel_typescript_collector.script_types:FreshReceiver",
-        "native.archkeel_typescript_collector.script_types:Member",
-        "native.archkeel_typescript_collector.script_types:Patch",
-        "native.archkeel_typescript_collector.script_types:Script",
-        "native.archkeel_typescript_collector.script_types:ScriptAlias",
-        "native.archkeel_typescript_collector.script_types:ScriptDestructure",
-        "native.archkeel_typescript_collector.script_types:ScriptGlobal",
-        "native.archkeel_typescript_collector.script_types:ScriptNamespace",
-        "native.archkeel_typescript_collector.script_types:Write",
-        "native.archkeel_typescript_collector.script_types:key_form",
-        "native.archkeel_typescript_collector.script_types:no_function",
-        "native.archkeel_typescript_collector.walk:Syntax",
-        "native.archkeel_typescript_collector.walk:Walk",
         "native.archkeel_typescript_collector.references:Extracted"
-      ],
-      "decided_by": "architect"
-    },
-    {
-      "id": "COMP-NATIVE-TS-SCRIPTS",
-      "label": "ts-scripts",
-      "role": "component",
-      "layer": "collector",
-      "packages": [
-        "native.archkeel_typescript_collector.script",
-        "native.archkeel_typescript_collector.script_alias",
-        "native.archkeel_typescript_collector.script_bind",
-        "native.archkeel_typescript_collector.script_code",
-        "native.archkeel_typescript_collector.script_declarations",
-        "native.archkeel_typescript_collector.script_declare",
-        "native.archkeel_typescript_collector.script_dom",
-        "native.archkeel_typescript_collector.script_factory",
-        "native.archkeel_typescript_collector.script_flags",
-        "native.archkeel_typescript_collector.script_forms",
-        "native.archkeel_typescript_collector.script_host",
-        "native.archkeel_typescript_collector.script_index",
-        "native.archkeel_typescript_collector.script_keys",
-        "native.archkeel_typescript_collector.script_lookup",
-        "native.archkeel_typescript_collector.script_names",
-        "native.archkeel_typescript_collector.script_namespace",
-        "native.archkeel_typescript_collector.script_numeric",
-        "native.archkeel_typescript_collector.script_patch",
-        "native.archkeel_typescript_collector.script_prototype",
-        "native.archkeel_typescript_collector.script_publish",
-        "native.archkeel_typescript_collector.script_reflective",
-        "native.archkeel_typescript_collector.script_refs",
-        "native.archkeel_typescript_collector.script_scope",
-        "native.archkeel_typescript_collector.script_syntax",
-        "native.archkeel_typescript_collector.script_tree",
-        "native.archkeel_typescript_collector.script_window",
-        "native.archkeel_typescript_collector.script_wrapper",
-        "native.archkeel_typescript_collector.script_writes",
-        "native.archkeel_typescript_collector.umd"
-      ],
-      "responsibilities": [
-        "Read the scopes, global declarations, publications, aliases, destructuring and UMD wrappers of classic scripts."
-      ],
-      "forbidden_responsibilities": [
-        "Resolving an import and building facts."
-      ],
-      "provenance": [
-        "docs/architecture/decisions/ad-327-rust-architecture-rules-are-measured-in-the-gate.md"
-      ],
-      "requires": [
-        {
-          "component": "ts-input",
-          "rationale": "Use the typed source, spans and node kinds."
-        },
-        {
-          "component": "ts-tree",
-          "rationale": "Read the tree through the generic tree helpers."
-        },
-        {
-          "component": "ts-declarations",
-          "rationale": "Read the declarations of a file."
-        },
-        {
-          "component": "ts-walk",
-          "rationale": "Run the one traversal of a file."
-        },
-        {
-          "component": "facts",
-          "rationale": "Uses the shared kernel vocabulary (AD-1840).",
-          "decided_by": "architect"
-        }
-      ],
-      "public": [
-        "native.archkeel_typescript_collector.script:read",
-        "native.archkeel_typescript_collector.script_names:bound_scope",
-        "native.archkeel_typescript_collector.script_syntax:Producer",
-        "native.archkeel_typescript_collector.script_tree:Tree",
-        "native.archkeel_typescript_collector.umd:Templates",
-        "native.archkeel_typescript_collector.umd:Captures"
       ],
       "decided_by": "architect"
     },
@@ -3602,10 +3384,12 @@
         "native.archkeel_typescript_collector.parse",
         "native.archkeel_typescript_collector.places",
         "native.archkeel_typescript_collector.syntax",
-        "native.archkeel_typescript_collector.umd_publication"
+        "native.archkeel_typescript_collector.export_names"
       ],
       "responsibilities": [
-        "Parse one file into its syntax facts: join the traversal, the scripts, the concerns and the JSDoc."
+        "Parse one file into its syntax facts: join the traversal, the scripts, the concerns and the JSDoc.",
+        "Publish Syntax so the collection and record writer can read the parsed bindings.",
+        "Publish LocalExports so the collection and record writer can read the written export names."
       ],
       "forbidden_responsibilities": [
         "Resolving an import and building facts."
@@ -3631,10 +3415,6 @@
           "rationale": "Run the one traversal of a file."
         },
         {
-          "component": "ts-scripts",
-          "rationale": "Read the globals of a classic script."
-        },
-        {
           "component": "facts",
           "rationale": "Uses the shared kernel vocabulary (AD-1840).",
           "decided_by": "architect"
@@ -3647,8 +3427,8 @@
         "native.archkeel_typescript_collector.parse:parse",
         "native.archkeel_typescript_collector.parse:parse_for",
         "native.archkeel_typescript_collector.syntax:Parsers",
-        "native.archkeel_typescript_collector.umd_publication:Publication",
-        "native.archkeel_typescript_collector.umd_publication:publication"
+        "native.archkeel_typescript_collector.parse:Syntax",
+        "native.archkeel_typescript_collector.export_names:LocalExports"
       ],
       "decided_by": "architect"
     },
@@ -3666,8 +3446,6 @@
         "native.archkeel_typescript_collector.manifest",
         "native.archkeel_typescript_collector.options",
         "native.archkeel_typescript_collector.options_target",
-        "native.archkeel_typescript_collector.script_environment",
-        "native.archkeel_typescript_collector.std_globals",
         "native.archkeel_typescript_collector.test_sources",
         "native.archkeel_typescript_collector.unselected"
       ],
@@ -3708,9 +3486,6 @@
         "native.archkeel_typescript_collector.options:ModuleKind",
         "native.archkeel_typescript_collector.options:Options",
         "native.archkeel_typescript_collector.options:Resolution",
-        "native.archkeel_typescript_collector.script_environment:ScriptEnvironment",
-        "native.archkeel_typescript_collector.script_environment:ScriptProvider",
-        "native.archkeel_typescript_collector.std_globals:standard_globals",
         "native.archkeel_typescript_collector.test_sources:NO_PRODUCTION_SOURCE",
         "native.archkeel_typescript_collector.test_sources:is_test_source",
         "native.archkeel_typescript_collector.unselected:is_page",
@@ -3729,7 +3504,6 @@
       "layer": "collector",
       "packages": [
         "native.archkeel_typescript_collector.resolve",
-        "native.archkeel_typescript_collector.resolve.package",
         "native.archkeel_typescript_collector.resolver"
       ],
       "responsibilities": [
@@ -3769,20 +3543,9 @@
       "layer": "collector",
       "packages": [
         "native.archkeel_typescript_collector.bound_names",
-        "native.archkeel_typescript_collector.cited",
-        "native.archkeel_typescript_collector.class_data",
         "native.archkeel_typescript_collector.collected",
-        "native.archkeel_typescript_collector.construct_records",
         "native.archkeel_typescript_collector.kept",
-        "native.archkeel_typescript_collector.kept_script",
-        "native.archkeel_typescript_collector.records",
-        "native.archkeel_typescript_collector.records_lists",
-        "native.archkeel_typescript_collector.resolution",
-        "native.archkeel_typescript_collector.script_effects",
-        "native.archkeel_typescript_collector.script_records",
-        "native.archkeel_typescript_collector.site_records",
-        "native.archkeel_typescript_collector.symbol_table",
-        "native.archkeel_typescript_collector.symbols"
+        "native.archkeel_typescript_collector.records"
       ],
       "responsibilities": [
         "Build the records of the TypeScript collector: symbols, import and site records, the symbol table and the citations.",
@@ -3820,10 +3583,6 @@
           "rationale": "Read the declarations of a file."
         },
         {
-          "component": "ts-sites",
-          "rationale": "Read the use sites of a file."
-        },
-        {
           "component": "ts-parse",
           "rationale": "Parse a file into its syntax facts."
         },
@@ -3838,22 +3597,8 @@
         "native.archkeel_typescript_collector.collected:Records",
         "native.archkeel_typescript_collector.kept:Kept",
         "native.archkeel_typescript_collector.kept:Pending",
-        "native.archkeel_typescript_collector.kept_script:ScriptFile",
         "native.archkeel_typescript_collector.records:typed_reply",
-        "native.archkeel_typescript_collector.records:write_reply",
-        "native.archkeel_typescript_collector.records_lists:listed",
-        "native.archkeel_typescript_collector.records_lists:records_of",
-        "native.archkeel_typescript_collector.script_records:Effect",
-        "native.archkeel_typescript_collector.script_records:GapRecord",
-        "native.archkeel_typescript_collector.script_records:ScriptFacts",
-        "native.archkeel_typescript_collector.script_records:Sink",
-        "native.archkeel_typescript_collector.script_records:SiteKey",
-        "native.archkeel_typescript_collector.script_records:UNBOUNDED_EFFECT",
-        "native.archkeel_typescript_collector.script_records:Use",
-        "native.archkeel_typescript_collector.script_records:binding",
-        "native.archkeel_typescript_collector.script_records:global_id",
-        "native.archkeel_typescript_collector.script_records:import_record",
-        "native.archkeel_typescript_collector.symbol_table:kind_value"
+        "native.archkeel_typescript_collector.records:write_reply"
       ],
       "decided_by": "architect"
     },
@@ -3863,85 +3608,33 @@
       "role": "component",
       "layer": "collector",
       "packages": [
-        "native.archkeel_typescript_collector.script_depend",
-        "native.archkeel_typescript_collector.script_deps",
-        "native.archkeel_typescript_collector.script_global",
-        "native.archkeel_typescript_collector.script_outside",
-        "native.archkeel_typescript_collector.script_outside_detector",
-        "native.archkeel_typescript_collector.script_outside_forms",
-        "native.archkeel_typescript_collector.script_outside_names",
-        "native.archkeel_typescript_collector.script_outside_page",
-        "native.archkeel_typescript_collector.script_project",
-        "native.archkeel_typescript_collector.script_scanned_window",
-        "native.archkeel_typescript_collector.script_state",
-        "native.archkeel_typescript_collector.script_vendor"
+        "native.archkeel_typescript_collector.outside_forms",
+        "native.archkeel_typescript_collector.outside_names",
+        "native.archkeel_typescript_collector.outside_page"
       ],
       "responsibilities": [
-        "Find what each global script of the project depends on: the script that publishes a global, a standard library, a declaration or a vendored library, with the records that prove it.",
-        "Retain each observed candidate and its source evidence, and report competing candidates, unread inputs and effects with their sites (AD-1720)."
+        "Read the writes that replace or patch a global in a script outside the scan roots (AD-2390).",
+        "Read the inline scripts of a page outside the scan roots.",
+        "Publish inline_scripts so the collection can scan each outside script.",
+        "Publish writes_of and Found so the collection can report an outside script window."
       ],
       "forbidden_responsibilities": [
-        "Walking a file, resolving an import and writing the reply.",
-        "Dropping an observed candidate to express doubt, or admitting it for a model use from a flag or an empty detector (AD-1720)."
+        "Walking a scanned file, resolving an import and writing the reply.",
+        "Resolving which scanned code reads which global (TypeScript is supported at import level in 5.0)."
       ],
       "requires": [
         {
-          "component": "facts",
-          "rationale": "Write and read the typed facts that the reply holds (AD-345).",
-          "decided_by": "architect"
-        },
-        {
-          "component": "snapshot",
-          "rationale": "Read the vendored library, its provenance and the repository files outside the scan roots (AD-788) through the one owner of paths and limits."
-        },
-        {
           "component": "ts-input",
           "rationale": "Use the typed source, spans and node kinds."
-        },
-        {
-          "component": "ts-sites",
-          "rationale": "Read the name index, path, kind and scope of a use site (AD-1820, AD-1840).",
-          "decided_by": "agent"
-        },
-        {
-          "component": "ts-walk",
-          "rationale": "Read the script facts that the walk holds."
-        },
-        {
-          "component": "ts-parse",
-          "rationale": "Read a vendored library as a closed UMD envelope, and read a file outside the scan roots with the write detector of the scan (AD-788)."
-        },
-        {
-          "component": "ts-discover",
-          "rationale": "Read the options, the script environment, the standard globals and the test-source rule."
-        },
-        {
-          "component": "ts-records",
-          "rationale": "Read what each file kept and write the records that the later passes read."
-        },
-        {
-          "component": "ts-declarations",
-          "rationale": "Read the lexical scope of a runtime site to bind a window independently of its line (AD-1820)."
-        },
-        {
-          "component": "pytext",
-          "rationale": "Split a provenance file into lines where Python str.splitlines splits."
         }
       ],
       "provenance": [
-        "docs/architecture/decisions/ad-352-the-native-typescript-collector-equals-the-python-one-and-is-bundled.md",
-        "docs/architecture/decisions/ad-1720-the-self-contract-states-the-evidence-first-target.md"
+        "docs/architecture/decisions/ad-2390-language-support-in-5-0.md"
       ],
       "public": [
-        "native.archkeel_typescript_collector.script_outside:Outside",
-        "native.archkeel_typescript_collector.script_project:WritePaths",
-        "native.archkeel_typescript_collector.script_outside:read",
-        "native.archkeel_typescript_collector.script_project:Project",
-        "native.archkeel_typescript_collector.script_project:Write",
-        "native.archkeel_typescript_collector.script_project:WriteIndex",
-        "native.archkeel_typescript_collector.script_state:Run",
-        "native.archkeel_typescript_collector.script_vendor:Setting",
-        "native.archkeel_typescript_collector.script_vendor:read"
+        "native.archkeel_typescript_collector.outside_page:inline_scripts",
+        "native.archkeel_typescript_collector.outside_forms:writes_of",
+        "native.archkeel_typescript_collector.outside_forms:Found"
       ],
       "decided_by": "architect"
     },
@@ -3956,9 +3649,8 @@
         "native.archkeel_typescript_collector.collect.import_target",
         "native.archkeel_typescript_collector.collect.imports",
         "native.archkeel_typescript_collector.collect.package_closure",
-        "native.archkeel_typescript_collector.collect.package_closure.names",
-        "native.archkeel_typescript_collector.collect.script_run",
-        "native.archkeel_typescript_collector.collection"
+        "native.archkeel_typescript_collector.collection",
+        "native.archkeel_typescript_collector.outside_scripts"
       ],
       "responsibilities": [
         "Orchestrate one collection: select the files, parse them, resolve the imports and write the reply.",
@@ -4023,86 +3715,17 @@
       "decided_by": "architect"
     },
     {
-      "id": "COMP-NATIVE-TS-DUMP",
-      "label": "ts-dump",
-      "role": "component",
-      "layer": "collector",
-      "packages": [
-        "native.archkeel_typescript_collector.dump"
-      ],
-      "responsibilities": [
-        "The development dump of the syntax facts of one file (feature dump)."
-      ],
-      "forbidden_responsibilities": [
-        "Production collection."
-      ],
-      "provenance": [
-        "docs/architecture/decisions/ad-327-rust-architecture-rules-are-measured-in-the-gate.md"
-      ],
-      "requires": [
-        {
-          "component": "ts-sites",
-          "rationale": "Report the names that enclosing scopes shadow in the syntax dump.",
-          "decided_by": "agent"
-        },
-        {
-          "component": "ts-input",
-          "rationale": "Report the grammar kinds of the nodes in the syntax dump.",
-          "decided_by": "agent"
-        },
-        {
-          "component": "facts",
-          "rationale": "Write and read the typed facts that the reply holds (AD-345).",
-          "decided_by": "architect"
-        },
-        {
-          "component": "ts-input",
-          "rationale": "Use the typed source, spans and node kinds."
-        },
-        {
-          "component": "ts-declarations",
-          "rationale": "Read the declarations of a file."
-        },
-        {
-          "component": "ts-sites",
-          "rationale": "Read the use sites of a file."
-        },
-        {
-          "component": "ts-walk",
-          "rationale": "Run the one traversal of a file."
-        },
-        {
-          "component": "ts-parse",
-          "rationale": "Parse a file into its syntax facts."
-        },
-        {
-          "component": "ts-records",
-          "rationale": "Build the typed records."
-        },
-        {
-          "component": "ts-flow",
-          "rationale": "Run one collection."
-        }
-      ],
-      "public": [
-        "native.archkeel_typescript_collector.dump:count",
-        "native.archkeel_typescript_collector.dump:records",
-        "native.archkeel_typescript_collector.dump:run",
-        "native.archkeel_typescript_collector.dump:umd"
-      ],
-      "decided_by": "architect"
-    },
-    {
       "id": "COMP-NATIVE-TS-ENTRY",
       "label": "ts-entry",
       "role": "component",
       "layer": "collector-entry",
-      "packages": [],
-      "exact_modules": [
-        "native.archkeel_typescript_collector",
+      "packages": [
         "native.archkeel_typescript_collector.bin_archkeel_typescript_collector",
         "native.archkeel_typescript_collector.build_script",
         "native.archkeel_typescript_collector.cargo_toml"
+      ],
+      "exact_modules": [
+        "native.archkeel_typescript_collector"
       ],
       "responsibilities": [
         "The library root, build script and manifest of the TypeScript collector. Its binary writes the public reply or the typed reply on the private channel."
@@ -4135,10 +3758,6 @@
         {
           "component": "ts-flow",
           "rationale": "Run one collection."
-        },
-        {
-          "component": "ts-dump",
-          "rationale": "Dump the facts of one file for development."
         },
         {
           "component": "pytext",
@@ -5329,70 +4948,23 @@
       "allowed_sources": [
         "native.archkeel_typescript_collector.source",
         "native.archkeel_typescript_collector.kinds",
-        "native.archkeel_typescript_collector.members",
         "native.archkeel_typescript_collector.tree.cx",
         "native.archkeel_typescript_collector.tree.nodes",
-        "native.archkeel_typescript_collector.ancestors",
-        "native.archkeel_typescript_collector.definitions",
-        "native.archkeel_typescript_collector.exports",
-        "native.archkeel_typescript_collector.scope",
         "native.archkeel_typescript_collector.import_bindings",
-        "native.archkeel_typescript_collector.class_members",
-        "native.archkeel_typescript_collector.member_additions",
-        "native.archkeel_typescript_collector.constructors",
-        "native.archkeel_typescript_collector.decorators",
-        "native.archkeel_typescript_collector.layout",
-        "native.archkeel_typescript_collector.sites",
-        "native.archkeel_typescript_collector.site_local",
-        "native.archkeel_typescript_collector.site_paths",
-        "native.archkeel_typescript_collector.site_syntax",
-        "native.archkeel_typescript_collector.walk",
         "native.archkeel_typescript_collector.scan",
         "native.archkeel_typescript_collector.references",
-        "native.archkeel_typescript_collector.script",
-        "native.archkeel_typescript_collector.script_alias",
-        "native.archkeel_typescript_collector.script_bind",
-        "native.archkeel_typescript_collector.bind_kinds",
-        "native.archkeel_typescript_collector.script_code",
-        "native.archkeel_typescript_collector.script_declarations",
-        "native.archkeel_typescript_collector.script_declare",
-        "native.archkeel_typescript_collector.script_factory",
-        "native.archkeel_typescript_collector.script_flags",
-        "native.archkeel_typescript_collector.script_forms",
-        "native.archkeel_typescript_collector.script_host",
-        "native.archkeel_typescript_collector.script_index",
-        "native.archkeel_typescript_collector.script_keys",
-        "native.archkeel_typescript_collector.script_dom",
-        "native.archkeel_typescript_collector.script_lookup",
-        "native.archkeel_typescript_collector.script_reflective",
-        "native.archkeel_typescript_collector.script_names",
-        "native.archkeel_typescript_collector.script_namespace",
-        "native.archkeel_typescript_collector.script_numeric",
-        "native.archkeel_typescript_collector.script_patch",
-        "native.archkeel_typescript_collector.script_outside",
-        "native.archkeel_typescript_collector.script_outside_forms",
-        "native.archkeel_typescript_collector.script_publish",
-        "native.archkeel_typescript_collector.script_refs",
-        "native.archkeel_typescript_collector.script_scope",
-        "native.archkeel_typescript_collector.script_syntax",
-        "native.archkeel_typescript_collector.script_tree",
-        "native.archkeel_typescript_collector.script_window",
-        "native.archkeel_typescript_collector.script_prototype",
-        "native.archkeel_typescript_collector.script_wrapper",
-        "native.archkeel_typescript_collector.script_writes",
-        "native.archkeel_typescript_collector.umd",
         "native.archkeel_typescript_collector.parse",
         "native.archkeel_typescript_collector.syntax",
         "native.archkeel_typescript_collector.concerns",
-        "native.archkeel_typescript_collector.umd_publication",
         "native.archkeel_typescript_collector.cargo_toml",
         "native.archkeel_typescript_collector.places",
         "native.archkeel_dart_collector.tree",
         "native.archkeel_dart_collector.directives",
         "native.archkeel_dart_collector.parse",
         "native.archkeel_dart_collector.cargo_toml",
-        "native.archkeel_typescript_collector.script_outside_names",
-        "native.archkeel_typescript_collector.script_types"
+        "native.archkeel_typescript_collector.outside_forms",
+        "native.archkeel_typescript_collector.outside_names",
+        "native.archkeel_typescript_collector.export_names"
       ],
       "rationale": "Only a collector parses source with Tree-sitter; no library crate does.",
       "provenance": [
@@ -5870,7 +5442,9 @@
       },
       "max_lines": 500,
       "rationale": "A long source file can hold more than one responsibility. Split it at a responsibility boundary.",
-      "provenance": ["docs/architecture/decisions/ad-1870-file-size-is-a-contract-rule.md"],
+      "provenance": [
+        "docs/architecture/decisions/ad-1870-file-size-is-a-contract-rule.md"
+      ],
       "decided_by": "architect"
     }
   ],

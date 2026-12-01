@@ -350,20 +350,9 @@ const FIELD_NAMES: &[(F, &str)] = &[
     (F::Value, "value"),
 ];
 
-/// The id of the node kind that the parser gives to a repaired region (`ts_builtin_sym_error`).
-const ERROR_ID: u16 = u16::MAX;
-
-/// What the walk needs to know about a node id: its kind and whether the grammar names it.
-#[derive(Clone, Copy)]
-pub(crate) struct Info {
-    pub kind: K,
-    pub named: bool,
-    pub error: bool,
-}
-
 /// The kind of each node id of one grammar.
 pub(crate) struct KindMap {
-    table: Vec<(K, bool)>,
+    table: Vec<K>,
     fields: Vec<u16>,
 }
 
@@ -376,7 +365,7 @@ impl KindMap {
                     .iter()
                     .find(|(name, _)| *name == text)
                     .map_or(K::Other, |(_, kind)| *kind);
-                (kind, language.node_kind_is_named(id))
+                kind
             })
             .collect();
         let fields = FIELD_NAMES
@@ -390,21 +379,6 @@ impl KindMap {
         Self { table, fields }
     }
 
-    /// The kind, the name flag and the repair flag of a node, from one read of its id.
-    pub(crate) fn info(&self, node: Node) -> Info {
-        let id = node.kind_id();
-        let (kind, named) = self
-            .table
-            .get(usize::from(id))
-            .copied()
-            .unwrap_or((K::Other, id == ERROR_ID));
-        Info {
-            kind,
-            named,
-            error: id == ERROR_ID,
-        }
-    }
-
     /// `node.child_by_field_name`, by the id of the field.
     pub(crate) fn field<'t>(&self, node: Node<'t>, field: F) -> Option<Node<'t>> {
         match self.fields.get(field as usize) {
@@ -413,8 +387,12 @@ impl KindMap {
         }
     }
 
+    /// The kind of a node, from its id.
     pub(crate) fn of(&self, node: Node) -> K {
-        self.info(node).kind
+        self.table
+            .get(usize::from(node.kind_id()))
+            .copied()
+            .unwrap_or(K::Other)
     }
 }
 

@@ -444,17 +444,6 @@
           ],
           "description": "The decision that closed this window."
         },
-        "pattern_site": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/PatternSite"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "description": "The typed site facts available for a candidate pattern."
-        },
         "diagnosis": {
           "anyOf": [
             {
@@ -512,74 +501,6 @@
         "approved_by"
       ],
       "description": "The approved contract decision that a finding or a passing row uses.",
-      "additionalProperties": false
-    },
-    "PatternSite": {
-      "type": "object",
-      "properties": {
-        "window_kind": {
-          "type": "string",
-          "description": "The typed kind of the witness."
-        },
-        "module": {
-          "type": "string",
-          "description": "The module that contains the read."
-        },
-        "path": {
-          "type": "string",
-          "description": "The path that contains the read."
-        },
-        "anchor": {
-          "type": "string",
-          "description": "The content anchor, independent of source lines."
-        },
-        "witness": {
-          "type": "string",
-          "description": "The digest of the typed effect facts."
-        },
-        "global": {
-          "type": "string",
-          "description": "The global that the site reads."
-        },
-        "writers": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          },
-          "description": "The files that can rebind this name."
-        },
-        "named_writers": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          },
-          "description": "Outside files that write the exact name."
-        },
-        "source_blockers": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          },
-          "description": "Scanned files with a write that the collector cannot bound to a name."
-        },
-        "pages_digest": {
-          "type": "string",
-          "description": "The digest of the scanned HTML inventory."
-        }
-      },
-      "required": [
-        "window_kind",
-        "module",
-        "path",
-        "anchor",
-        "witness",
-        "global",
-        "writers",
-        "named_writers",
-        "source_blockers",
-        "pages_digest"
-      ],
-      "description": "The facts a reviewer can bind to a window pattern.",
       "additionalProperties": false
     },
     "WindowDiagnosis": {
@@ -5725,29 +5646,6 @@
               "additionalProperties": {
                 "type": "string"
               }
-            },
-            "pattern_inputs": {
-              "type": [
-                "array",
-                "null"
-              ],
-              "items": {
-                "type": "array",
-                "prefixItems": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": [
-                      "string",
-                      "null"
-                    ]
-                  }
-                ],
-                "minItems": 2,
-                "maxItems": 2
-              },
-              "description": "Verified browser launch inputs for Explorer. A null digest records an absence."
             },
             "target": {
               "type": [

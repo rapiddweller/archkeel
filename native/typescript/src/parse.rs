@@ -5,14 +5,27 @@
 //! Read the module references and the unprovable patterns of one file (`parse.parse`).
 
 use crate::concerns::{self, Concern};
+use crate::export_names::{local_exports, LocalExports};
+use crate::import_bindings::{of_export, of_statement, ImportBinding};
+use crate::kinds::K;
 use crate::references::{self, Reference};
 use crate::scan::scan;
-use crate::script;
 use crate::source::Source;
 use crate::source_input::{classify_file, Reach};
 use crate::syntax::Parsers;
 use crate::tree::cx::Cx;
-use crate::walk::{Syntax, Walk};
+use crate::tree::nodes::named_children;
+
+/// What the import records read from the syntax of a file.
+#[derive(Default)]
+pub(crate) struct Syntax {
+    /// The names that each import statement binds.
+    pub import_bindings: Vec<ImportBinding>,
+    /// The file has `import` or `export` syntax.
+    pub module_syntax: bool,
+    /// The names that its own `export` statements declare.
+    pub exports: LocalExports,
+}
 
 pub(crate) struct Parsed {
     /// The composition must discard the run when the requested bracket-nesting limit was hit.
@@ -27,14 +40,11 @@ pub(crate) struct Parsed {
     pub shadows_require: bool,
     /// The line of the first repair that the parser made.
     pub first_error: Option<i64>,
-    /// The scopes, definitions, import bindings and exports of the file. The reply carries
-    /// them under `inner-uml-v1`; the `dump` feature prints them (AD-323).
-    #[cfg_attr(not(feature = "dump"), allow(dead_code))]
     pub syntax: Syntax,
 }
 
-/// Parse one file of a project without `paths` and `baseUrl`; the dump and the tests read it.
-#[cfg(any(test, feature = "dump"))]
+/// Parse one file of a project without `paths` and `baseUrl`; the tests read it.
+#[cfg(test)]
 pub(crate) fn parse(parsers: &mut Parsers, rel: &str, data: &[u8]) -> Parsed {
     let reach = Reach::default();
     parse_for(parsers, rel, data, reach, None)
@@ -66,7 +76,7 @@ pub(crate) fn parse_for(
             concerns: Vec::new(),
             shadows_require: false,
             first_error: Some(1),
-            syntax: Syntax::empty(),
+            syntax: Syntax::default(),
         };
     };
     let source = Source::new(data);
@@ -75,16 +85,32 @@ pub(crate) fn parse_for(
         kinds: &grammar.map,
         source: &source,
     };
-    let mut walk = Walk::new(cx);
-    let found_nodes = scan(&grammar.kinds, &source, root, &mut walk);
-    let layout = walk.take_layout();
-    let mut syntax = walk.finish(root, suffix);
-    let (found_script, ambiguous) = script::read(cx, root, layout, &syntax, &grammar.templates);
-    syntax.script = found_script;
+    let found_nodes = scan(&grammar.kinds, &source, root);
+    let top = named_children(root);
+    let syntax = Syntax {
+        import_bindings: found_nodes
+            .imports
+            .iter()
+            .flat_map(|statement| of_statement(&cx, *statement))
+            .chain(
+                found_nodes
+                    .exports
+                    .iter()
+                    .flat_map(|statement| of_export(&cx, *statement)),
+            )
+            .collect(),
+        exports: local_exports(root, &source),
+        module_syntax: top.iter().any(|item| {
+            matches!(
+                cx.k(*item),
+                K::ExportStatement | K::ImportStatement | K::ImportAlias
+            )
+        }),
+    };
     let extracted = references::trusted(&source, root, &found_nodes);
     let references = extracted.trusted;
     let directives = concerns::type_directives(&source, root, &found_nodes, reach.type_roots);
-    let mut found = concerns::read(
+    let found = concerns::read(
         &source,
         root,
         &found_nodes,
@@ -92,13 +118,6 @@ pub(crate) fn parse_for(
         suffix,
         (syntax.module_syntax, reach),
     );
-    // `parse.parse`: after the comment concerns, one for each scope that binds names unknowably.
-    found
-        .list
-        .extend(ambiguous.into_iter().map(|span| concerns::Concern {
-            reason: "Script binding scope is not statically known".to_owned(),
-            span,
-        }));
     let first_error = found_nodes
         .errors
         .iter()

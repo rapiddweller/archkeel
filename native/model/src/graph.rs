@@ -180,7 +180,6 @@ impl Graph {
                 |name| names.contains(name),
                 &trojan_horses,
                 needs,
-                &settings.pattern_inputs,
             )
         } else {
             std::collections::BTreeMap::new()
