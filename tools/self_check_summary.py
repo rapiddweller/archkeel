@@ -98,14 +98,23 @@ def unknown_causes(frames: dict[str, dict[str, Any]]) -> list[str]:
 
 
 def written_sites(frames: dict[str, dict[str, Any]]) -> list[str]:
-    """The unresolved Rust written sites by cause, whatever the verdict of their rules (AD-2260)."""
-    causes: Counter[str] = Counter()
+    """The distinct unresolved Rust written sites by cause, whatever the verdict (AD-2260).
+
+    A site is its evidence and its cause. Each rule that reads it has its own audit row, so the
+    rows are counted apart.
+    """
+    sites: dict[tuple[tuple[str, ...], str], set[str]] = {}
     for frame in frames.values():
         for page in ((frame.get("explain") or {}).get("audit") or {}).get("pages") or ():
-            causes.update(row["written_cause"] for row in page if row.get("written_cause"))
+            for row in page:
+                if cause := row.get("written_cause"):
+                    key = (tuple(sorted(row.get("evidence") or [row["blocker"]])), cause)
+                    sites.setdefault(key, set()).add(row["rule"])
+    causes = Counter(cause for _, cause in sites)
+    rows = sum(len(rules) for rules in sites.values())
+    by_cause = ", ".join(f"{name} {count}" for name, count in sorted(causes.items())) or "none"
     return [
-        f"unresolved written sites (measured, {sum(causes.values())} in all): "
-        f"{', '.join(f'{name} {count}' for name, count in sorted(causes.items())) or 'none'}"
+        f"unresolved written sites (measured, {len(sites)} distinct): {by_cause} ({rows} rule rows)"
     ]
 
 

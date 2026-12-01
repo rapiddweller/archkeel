@@ -121,17 +121,26 @@ def test_the_counts_equal_the_counts_of_the_result_files(tmp_path: Path) -> None
     assert lines[0] == "self-check: system UNKNOWN (exit 2)"
 
 
-def test_unresolved_written_sites_are_counted_by_cause_whatever_the_verdict(
-    tmp_path: Path,
-) -> None:
+def test_a_written_site_read_by_two_rules_counts_once(tmp_path: Path) -> None:
     inner = frame(status="FAIL")
-    rows = [{"rule": "R", "written_cause": cause} for cause in ("no_typeck", "no_typeck", "x")]
-    inner["explain"] = {"audit": {"total": 4, "pages": [[*rows, {"rule": "R", "blocker": "w"}]]}}
+    rows = [
+        {"rule": rule, "blocker": "w", "evidence": evidence, "written_cause": cause}
+        for rule in ("R1", "R2")
+        for evidence, cause in (
+            (["EVD-1"], "no_typeck"),
+            (["EVD-2"], "no_typeck"),
+            (["EVD-3"], "x"),
+        )
+    ]
+    inner["explain"] = {"audit": {"total": 7, "pages": [[*rows, {"rule": "R1", "blocker": "w"}]]}}
     write(tmp_path, "system", inner)
     lines = tool.summary(tmp_path, 1, "x.log")
-    assert "unresolved written sites (measured, 3 in all): no_typeck 2, x 1" in lines
+    assert (
+        "unresolved written sites (measured, 3 distinct): no_typeck 2, x 1 (6 rule rows)" in lines
+    )
     write(tmp_path, "system", frame(status="PASS"))
-    assert "unresolved written sites (measured, 0 in all): none" in tool.summary(tmp_path, 0, "x")
+    found = tool.summary(tmp_path, 0, "x")
+    assert "unresolved written sites (measured, 0 distinct): none (0 rule rows)" in found
 
 
 def test_a_gap_without_subjects_keeps_its_cause_and_gate_result(tmp_path: Path) -> None:
