@@ -12,7 +12,7 @@ export CARGO_TERM_PROGRESS_WHEN := never
 export CARGO_TERM_QUIET := true
 endif
 
-.PHONY: type-reach-setup gate full-test ci ci-check ci-core-check ci-pr-check ci-pr-static decision-index fast-test pr-native-lint pr-gate pr-gate-report pr-precheck pr-selected-test ci-artifacts-clean check test typescript-compiler-check lint typecheck flutter-demo-check compass-pinned-build plugin plugin-release build sdist smoke release-check browser-runtime-install browser-runtime-generate studio-ui-generate studio-ui-check browser-architecture-check typescript-libs-check core native-check native-test self-validate self-validate-system self-check native-report rustc-facts-e2e rustc-facts-clippy native-tools cargo-deny-install native-wheel report-gallery
+.PHONY: type-reach-setup gate full-test ci ci-check ci-core-check ci-pr-check ci-pr-static decision-index fast-test pr-native-lint pr-gate pr-gate-report pr-precheck pr-selected-test ci-artifacts-clean check test typescript-compiler-check lint typecheck flutter-demo-check compass-pinned-build plugin plugin-release build sdist smoke release-check browser-runtime-install browser-runtime-generate studio-ui-generate studio-ui-check browser-architecture-check typescript-libs-check core native-check native-test native-fmt native-driver-fmt native-clippy native-clippy-min native-clippy-features native-deny self-validate self-validate-system self-check native-report rustc-facts-e2e rustc-facts-clippy native-tools cargo-deny-install native-wheel report-gallery
 
 # These stages consume the previous stage's success, even with make -j.
 .NOTPARALLEL: gate full-test release-check ci ci-check ci-core-check ci-pr-check ci-pr-static pr-gate
@@ -73,14 +73,15 @@ pr-gate-report: core browser-runtime-install
 pr-native-lint:
 	@crates="$$($(UV) run --locked python tools/native_touched.py "$(PR_BASE)")"; \
 	if [ -z "$$crates" ]; then echo "native lint: native/ is unchanged, nothing to check"; exit 0; fi; \
+	status=0; \
 	echo "native lint: fmt and clippy for '$$crates'"; \
 	if [ -z "$(PR_HOSTED)" ]; then \
-		(cd native && cargo fmt --all -- --check) && \
-		(cd native && rustfmt --edition 2021 --check ../tools/rustc-facts/src/main.rs) || exit $$?; \
+		(cd native && cargo fmt --all -- --check) || status=1; \
+		(cd native && rustfmt --edition 2021 --check ../tools/rustc-facts/src/main.rs) || status=1; \
 	fi; \
 	if [ "$$crates" != "-" ] && { [ -z "$(PR_HOSTED)" ] || [ "$$crates" != "--workspace" ]; }; then \
-		(cd native && cargo clippy --locked --all-targets $$crates -- -D warnings) || exit $$?; \
-	fi
+		(cd native && cargo clippy --locked --all-targets $$crates -- -D warnings) || status=1; \
+	fi; exit $$status
 
 pr-selected-test: core browser-runtime-install
 	@if [ -n "$(PR_PARALLEL)" ]; then echo "tests run in parallel jobs"; exit 0; fi; \
@@ -89,8 +90,10 @@ pr-selected-test: core browser-runtime-install
 	echo "areas: $$areas"; \
 	if [ "$$parallel" = run ]; then \
 		native=$$($(UV) run --locked python tools/select_areas.py --job native "$(PR_BASE)") || exit $$?; \
-		if [ "$$native" = run ]; then $(MAKE) native-test || exit $$?; fi; \
-		eval "$(FAST_TEST) -m 'not native_wheel and not slow' $$areas"; \
+		status=0; \
+		if [ "$$native" = run ]; then $(MAKE) native-test || status=1; fi; \
+		eval "$(FAST_TEST) -m 'not native_wheel and not slow' $$areas" || status=1; \
+		exit $$status; \
 	else \
 		eval "$(FAST_TEST) -m 'not native_wheel and not slow and not debug_build and not heavy' $$areas"; \
 	fi
@@ -111,15 +114,27 @@ CARGO_AUDITABLE_VERSION := 0.7.7
 # compiler facts (AD-1047) its 9 cold `cargo check` runs do not fit into the 15-minute job of native-check.
 # Rust code in native/ (AD-316). Run from native/ so that rust-toolchain.toml selects the toolchain.
 native-check:
+	$(MAKE) -k native-fmt native-driver-fmt native-clippy native-clippy-min native-clippy-features native-deny native-test
+
+native-fmt:
+	cd native && cargo fmt --all --check
+
+native-driver-fmt:
+	cd native && rustfmt --edition 2021 --check ../tools/rustc-facts/src/main.rs
+
+native-clippy:
+	cd native && cargo clippy --locked --all-targets -- -D warnings
+
+native-clippy-min:
+	cd native && cargo clippy --locked --all-targets --no-default-features -- -D warnings
+
+native-clippy-features:
+	cd native && cargo clippy --locked --all-targets --features dump,harness -- -D warnings
+
+native-deny:
 	@cargo deny --version 2>/dev/null | grep -qx "cargo-deny $(CARGO_DENY_VERSION)" || \
 		{ echo "native-check needs cargo-deny $(CARGO_DENY_VERSION): run make native-tools"; exit 2; }
-	cd native && cargo fmt --all --check
-	cd native && rustfmt --edition 2021 --check ../tools/rustc-facts/src/main.rs
-	cd native && cargo clippy --locked --all-targets -- -D warnings
-	cd native && cargo clippy --locked --all-targets --no-default-features -- -D warnings
-	cd native && cargo clippy --locked --all-targets --features dump,harness -- -D warnings
 	cd native && cargo deny --locked check
-	$(MAKE) native-test
 
 # AD-1047: the compiler type-reach facts (`[scan] rust_type_reach`) need the pinned channel with the
 # components of tools/rustc-facts/rust-toolchain.toml: `rustc-dev` for the driver and `llvm-tools`, which
@@ -143,8 +158,8 @@ rustc-facts-driver:
 # The collect tests produce the facts and write descriptors; the reader tests of the Rust collector read them.
 rustc-facts-e2e:
 	rm -rf native/target/e2e-facts && mkdir -p native/target/e2e-facts
-	cd native && ARCHKEEL_E2E_OUT=$(CURDIR)/native/target/e2e-facts cargo test --locked -p archkeel-collect --lib -- --ignored --test-threads=1 --nocapture rustc_facts
-	cd native && ARCHKEEL_E2E_OUT=$(CURDIR)/native/target/e2e-facts cargo test --locked -p archkeel-rust-collector --lib -- --ignored --test-threads=1 --nocapture type_reach::real_tests
+	cd native && ARCHKEEL_E2E_OUT=$(CURDIR)/native/target/e2e-facts cargo test --locked --no-fail-fast -p archkeel-collect --lib -- --ignored --test-threads=1 --nocapture rustc_facts
+	cd native && ARCHKEEL_E2E_OUT=$(CURDIR)/native/target/e2e-facts cargo test --locked --no-fail-fast -p archkeel-rust-collector --lib -- --ignored --test-threads=1 --nocapture type_reach::real_tests
 
 # AD-1047: the driver is outside the workspace, so `native-check` does not lint it. Needs `rustc-dev`.
 rustc-facts-clippy:
@@ -154,7 +169,7 @@ native-test:
 	cd native && cargo build --locked -p archkeel-rust-collector -p archkeel-typescript-collector
 	# Cargo puts the core test executable under deps/. Give it the same sibling as the installed core.
 	cd native && mkdir -p target/debug/deps && ln -sf ../archkeel-rust-collector ../archkeel-typescript-collector target/debug/deps/
-	cd native && cargo test --locked
+	cd native && cargo test --locked --no-fail-fast
 
 # AD-754: the gate builds the core with a fast profile: no LTO, 16 codegen units, opt-level 1. The verdicts do not depend
 # on it; the shipped wheel, the nightly run and a build without ARCHKEEL_CORE_PROFILE keep the release profile.
@@ -255,15 +270,15 @@ LINT_PATHS := src tests tools/package_plugin.py \
 	tools/release_scope.py tools/release_windows.py native/hatch_build.py
 
 lint:
-	$(UV) run --locked ruff format --check $(LINT_PATHS)
-	$(UV) run --locked ruff check $(LINT_PATHS)
+	@status=0; $(UV) run --locked ruff format --check $(LINT_PATHS) || status=1; \
+	$(UV) run --locked ruff check $(LINT_PATHS) || status=1; exit $$status
 
 # The build hook imports hatchling, which is a build requirement, not a locked dependency.
 HATCHLING_VERSION := 1.33.0
 
 typecheck:
-	$(UV) run --locked mypy src/archkeel tools/publish_release.py tools/ci_budget.py tools/ci_daily.py tools/phase_timings.py tools/self_check_gate.py tools/self_check_summary.py tools/file_size.py tools/release_core.py tools/release_system.py tools/dart_grammar_parity.py tools/dart_unicode_tables.py tools/report_gallery.py tools/compass_build.py
-	$(UV) run --locked --with hatchling==$(HATCHLING_VERSION) mypy --strict native/hatch_build.py
+	@status=0; $(UV) run --locked mypy src/archkeel tools/publish_release.py tools/ci_budget.py tools/ci_daily.py tools/phase_timings.py tools/self_check_gate.py tools/self_check_summary.py tools/file_size.py tools/release_core.py tools/release_system.py tools/dart_grammar_parity.py tools/dart_unicode_tables.py tools/report_gallery.py tools/compass_build.py || status=1; \
+	$(UV) run --locked --with hatchling==$(HATCHLING_VERSION) mypy --strict native/hatch_build.py || status=1; exit $$status
 
 flutter-demo-check:
 	@command -v "$(FLUTTER_EXECUTABLE)" >/dev/null 2>&1 || test -x "$(FLUTTER_EXECUTABLE)" || { echo "Flutter SDK not found: $(FLUTTER_EXECUTABLE)"; exit 2; }

@@ -16,6 +16,8 @@ import pytest
 from areas import AREAS, area_of
 from timeout_support import run_bounded
 
+from tools.ci_failure_collection import report
+
 ROOT = Path(__file__).parents[1]
 
 
@@ -27,13 +29,13 @@ def _jobs(workflow: str) -> dict[str, str]:
 
 def test_workflow_inventory_has_only_the_reviewed_triggers() -> None:
     expected = {
-        "area-checks.yml": {"workflow_call", "workflow_dispatch"},
-        "ci.yml": {"schedule", "workflow_dispatch"},
+        "area-checks.yml": {"pull_request", "workflow_call", "workflow_dispatch"},
+        "ci.yml": {"push", "schedule", "workflow_dispatch"},
         "full-verification.yml": {"schedule", "workflow_call", "workflow_dispatch"},
         "main-build.yml": {"workflow_dispatch"},
         "native-wheels.yml": {"workflow_call"},
         "pages.yml": {"schedule", "workflow_dispatch"},
-        "pr-gate.yml": {"workflow_dispatch"},
+        "pr-gate.yml": {"pull_request", "workflow_dispatch"},
         "release.yml": {"push"},
         "windows-cache.yml": {"schedule", "workflow_dispatch"},
     }
@@ -47,6 +49,88 @@ def test_workflow_inventory_has_only_the_reviewed_triggers() -> None:
         if path.name == "release.yml":
             assert "    tags:\n" in on[1] and "    branches:" not in on[1]
     assert found == expected
+
+
+def test_pr_and_manual_runs_keep_their_base_commit() -> None:
+    gate = (ROOT / ".github/workflows/pr-gate.yml").read_text()
+    areas = (ROOT / ".github/workflows/area-checks.yml").read_text()
+    assert gate.count("github.event.pull_request.base.sha || inputs.base") == 5
+    assert "required: true" in gate.split("\npermissions:", 1)[0]
+    assert areas.count("inputs.base || github.event.pull_request.base.sha") == 12
+    for workflow in (gate, areas):
+        assert "types: [opened, synchronize, reopened]" in workflow.split("\npermissions:", 1)[0]
+
+
+def test_failure_collection_lists_all_jobs_and_tests(tmp_path: Path) -> None:
+    (tmp_path / "fast.xml").write_text(
+        '<testsuite><testcase classname="a" name="one"><failure/></testcase>'
+        '<testcase classname="b" name="two"><error/></testcase></testsuite>'
+    )
+    (tmp_path / "check.log").write_text(
+        "test crate::three ... FAILED\nmake[1]: *** [native-fmt] Error 1\n"
+    )
+    jobs = [
+        {
+            "name": "first",
+            "conclusion": "failure",
+            "steps": [
+                {"name": "lint", "conclusion": "failure"},
+                {"name": "types", "conclusion": "failure"},
+            ],
+        },
+        {"name": "second", "conclusion": "failure", "steps": []},
+    ]
+    text = report(jobs, tmp_path)
+    for name in (
+        "first",
+        "second",
+        "lint",
+        "types",
+        "a::one",
+        "b::two",
+        "crate::three",
+        "native-fmt",
+    ):
+        assert name in text
+
+
+def test_native_checks_keep_going_after_failure(tmp_path: Path) -> None:
+    override = tmp_path / "override.mk"
+    targets = (
+        "native-fmt",
+        "native-driver-fmt",
+        "native-clippy",
+        "native-clippy-min",
+        "native-clippy-features",
+        "native-deny",
+        "native-test",
+    )
+    override.write_text(
+        "\n".join(
+            f"{target}: ; @echo {target} >> {tmp_path}/ran"
+            + ("; false" if target == targets[0] else "")
+            for target in targets
+        )
+        + "\n"
+    )
+    result = subprocess.run(
+        [
+            "make",
+            "-f",
+            str(ROOT / "Makefile"),
+            "-f",
+            str(override),
+            "native-check",
+            f"MAKE=make -f {ROOT / 'Makefile'} -f {override}",
+        ],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=15,
+    )
+    assert result.returncode != 0
+    assert (tmp_path / "ran").read_text().splitlines() == list(targets)
 
 
 @pytest.mark.parametrize(

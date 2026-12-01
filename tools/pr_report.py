@@ -3,10 +3,9 @@
 # SPDX-License-Identifier: MIT
 """Run the steps of the PR gate one by one and report all failures at the end (AD-756).
 
-`make pr-gate` stops at the first failure, so an author who has four problems needs four runs.
 `make pr-precheck` runs only the cheap static checks (under 30 s); `make pr-gate-report` runs every
 step of the gate, cheap ones first, and prints one summary table with the first lines of each
-failure and the fix hint. The CI gate stays fail-fast (AD-674: at most 3 minutes).
+failure and the fix hint.
 """
 
 from __future__ import annotations

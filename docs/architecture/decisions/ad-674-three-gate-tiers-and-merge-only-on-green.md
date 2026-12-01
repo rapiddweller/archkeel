@@ -1,6 +1,6 @@
 # AD-674 Three gate tiers, and a merge only on green
 
-The hosted triggers and required check are paused by [AD-2180](ad-2180-ci-runs-nightly-and-by-hand.md).
+[AD-2240](ad-2240-restore-automatic-ci.md) ends the trigger and required-check pause of AD-2180.
 
 **Status.** Accepted. Owner decision of 2026-11-16. Part of #880. It amends AD-348 and AD-341. The merge-tool part (`tools/merge_pr.py` refuses a red check) is superseded by [AD-1270](ad-1270-the-merge-tools-are-deleted-and-github-enforces-the-pr-gate.md): the merge tools are deleted.
 
