@@ -231,6 +231,10 @@ impl<'tcx> Written<'_, 'tcx> {
             return;
         };
         if let Some((implementation, self_ty)) = implementation {
+            if tcx.inherent_impl_of_assoc(def).is_some() {
+                self.operation(source, span, callee, Some(callee), None, true);
+                return;
+            }
             match *self_ty.peel_refs().kind() {
                 ty::Adt(adt, _) => self.operation(
                     source,
