@@ -205,12 +205,6 @@ pub(crate) fn method_names(stream: TokenStream, depth: usize, found: &mut BTreeS
     });
 }
 
-pub(crate) fn method_idents(stream: TokenStream) -> Vec<proc_macro2::Ident> {
-    let mut found = Vec::new();
-    each_name(stream, 0, method_ident, &mut |ident| found.push(ident));
-    found
-}
-
 fn method_ident(token: &TokenTree, rest: &Rest) -> Option<proc_macro2::Ident> {
     if !matches!(token, TokenTree::Punct(dot) if dot.as_char() == '.') {
         return None;

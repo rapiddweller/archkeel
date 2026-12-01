@@ -114,7 +114,6 @@ impl Index<'_> {
             lexical: cur,
             symbol: rest.get(used).cloned(),
             level,
-            member_of: None,
         })
     }
     fn bare(

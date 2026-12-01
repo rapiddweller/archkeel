@@ -26,9 +26,6 @@ use crate::scan::{Reference, Site};
 use crate::tree::Module;
 use crate::type_reach_filter::Filter;
 
-/// Exact dot-call edges that can replace the corresponding named doubt.
-pub(crate) type SelectedMethods = BTreeSet<(u32, u32, u32, i64, i64)>;
-
 impl Builder {
     /// A dependency that a manifest declares is an edge of its crate, in the section that it is
     /// declared in. Source can hide a use (a macro, a generated token), but it cannot use a crate
@@ -100,18 +97,32 @@ impl Builder {
         }
     }
 
+    /// Read the compiler facts of the scan once: count the modules that they name, then give the
+    /// `selected_impl` edges.
+    pub(crate) fn compiler_edges(&mut self, index: &Index<'_>, modules: &[Module]) {
+        let facts = std::mem::take(&mut self.type_reach);
+        let ordinary = index.ordinary_modules(modules);
+        let binary_owner =
+            |root: &str, path: &str, file: Option<&str>| index.binary_owner(root, path, file);
+        let filter = (!facts.is_empty())
+            .then(|| Filter::new(&facts, &ordinary, self.exclude_tests, binary_owner));
+        if filter.as_ref().is_some_and(|f| Filter::matched(f) == 0) {
+            self.gap(Filter::no_module(), None, "");
+        }
+        self.reach_used = filter.as_ref().is_some_and(|f| Filter::matched(f) > 0);
+        self.selected_edges(index, modules, filter.as_ref());
+    }
+
     /// One `selected_impl` import for each call that the compiler resolved to the impl of another scan module.
-    /// The physical edge stays out of value flow. Its proven operand route can replace only the
-    /// named doubt of that dot call (AD-2080). An unresolved site stays open (AD-1136).
-    pub(crate) fn selected_edges(
+    /// An unresolved site gives no edge (AD-1136).
+    fn selected_edges(
         &mut self,
         index: &Index<'_>,
         modules: &[Module],
         reach: Option<&Filter<'_>>,
-    ) -> SelectedMethods {
-        let mut methods = SelectedMethods::new();
+    ) {
         let Some(reach) = reach else {
-            return methods;
+            return;
         };
         for found in reach.selected_calls() {
             let source = modules.iter().find(|m| m.module == found.from);
@@ -154,15 +165,6 @@ impl Builder {
                     (&operand.module, &operand.name, &operand.file),
                 )
             });
-            if route.is_some() && reach.closed_method(&found) {
-                methods.insert((
-                    self.intern_text(found.from),
-                    self.intern_text(found.to),
-                    self.intern_text(found.file),
-                    found.line,
-                    found.column,
-                ));
-            }
             let data = ImportData {
                 source_module: ModuleName::new(found.from),
                 source_package: PackageName::new(from.package()),
@@ -183,6 +185,5 @@ impl Builder {
             self.imports
                 .push(import_record((&identity, evidence), at, subjects, fact));
         }
-        methods
     }
 }

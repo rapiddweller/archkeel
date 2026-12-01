@@ -186,15 +186,6 @@ impl Formatting {
         self.0.get(module)?.debug_trait.as_deref()
     }
 
-    pub(crate) fn first_stop(&self, modules: &[String]) -> Option<&Stop> {
-        modules
-            .iter()
-            .filter_map(|module| self.0.get(module))
-            .filter(|module| !module.roots.is_empty())
-            .filter_map(|module| module.stop.as_ref())
-            .min()
-    }
-
     pub(crate) fn closed(&self) -> BTreeSet<String> {
         self.0
             .iter()

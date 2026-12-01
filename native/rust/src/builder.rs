@@ -7,7 +7,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
-use archkeel_facts::data::{DispatchHold, DispatchSite, GapData, GapEffect};
+use archkeel_facts::data::{GapData, GapEffect};
 use archkeel_facts::envelope::Target;
 use archkeel_facts::envelope::{Evidence, FileFact};
 use archkeel_facts::ids::{EvidenceId, FactId, ModuleName, PackageName};
@@ -15,7 +15,6 @@ use archkeel_facts::vocab::{Area, EvidenceClass, ResolutionDimension};
 use archkeel_facts::{GapFact, ImportFact, Record, SymbolFact};
 
 use crate::crates::Problem;
-use crate::definitions::MethodCall;
 use crate::modules::Edge;
 use crate::scan::{Reference, Site};
 use crate::tree::Module;
@@ -84,7 +83,7 @@ impl<'a> Origin<'a> {
     }
 }
 
-type ImportKey = (String, String, String, Option<(String, String)>);
+type ImportKey = (String, String, String);
 
 #[derive(Default)]
 pub(crate) struct Builder {
@@ -112,15 +111,6 @@ pub(crate) struct Builder {
     pub(crate) macro_uses: BTreeMap<(String, usize), Vec<(Edge, Reference)>>,
     /// The reasons why the scan cannot read the body of each `macro_rules!`, by the same key.
     pub(crate) macro_unknowns: BTreeMap<(String, usize), Vec<String>>,
-    /// The methods that the macros called in each module call there, at the place of the call.
-    pub(crate) macro_methods: BTreeMap<String, Vec<MethodCall>>,
-    /// Each function name that a macro body defines, and the modules that call the macro
-    /// (AD-383): a call on `self` of that name is not resolved, since the expansion may be a
-    /// member that the scan does not see.
-    pub(crate) macro_members: BTreeMap<String, BTreeSet<String>>,
-    /// The members that a macro call can add to an `impl` block outside the file of its type,
-    /// by name, with the modules of the calls: a method call gets a pair gap to each (#1196).
-    pub(crate) macro_foreign_members: BTreeMap<String, BTreeSet<String>>,
     /// The modules where a macro call may write an impl that is not anchored there, with the file
     /// and the site of the first such call: each module that may reach one gets a pair gap
     /// (#1371, AD-516).
@@ -131,9 +121,6 @@ pub(crate) struct Builder {
     pub(crate) ended: usize,
     pub(crate) ended_references: BTreeMap<String, usize>,
     pub(crate) ended_calls: BTreeMap<String, usize>,
-    pub(crate) ended_methods: BTreeMap<String, usize>,
-    /// The names that each crate root publishes, for the route of a member (AD-608).
-    pub(crate) publications: crate::routes::Publications,
     /// Modules with a path to code whose value transfers the scan does not read.
     /// The compiler type-reach facts of each configuration, or none (AD-1047).
     pub(crate) type_reach: Vec<crate::type_reach_facts::Facts>,
@@ -149,22 +136,6 @@ impl Builder {
             exclude_tests,
             ..Self::default()
         }
-    }
-
-    pub(crate) fn intern_text(&mut self, value: &str) -> u32 {
-        self.strings.intern(value)
-    }
-
-    pub(crate) fn find_text(&self, value: &str) -> Option<u32> {
-        self.strings.index.get(value).copied()
-    }
-
-    pub(crate) fn interned_text(&self, id: u32) -> &str {
-        pool_str(&self.strings.values, id)
-    }
-
-    pub(crate) fn interned_count(&self) -> usize {
-        Vec::len(&self.strings.values)
     }
 
     /// Take materialized gaps and return a lightweight `Builder` holding only compact named sites.
@@ -224,42 +195,6 @@ impl Builder {
         }
     }
 
-    /// Keep one coverage record, but do not let a later path inherit a proof from an earlier call.
-    pub(crate) fn pair_already_reported(
-        &mut self,
-        source: &str,
-        target: &str,
-        no_name_route: bool,
-    ) -> bool {
-        let (Some(src), Some(dst)) = (self.find_text(source), self.find_text(target)) else {
-            return false;
-        };
-        self.pair_already_reported_ids((src, dst), no_name_route)
-    }
-
-    pub(crate) fn pair_already_reported_ids(
-        &mut self,
-        pair: (u32, u32),
-        no_name_route: bool,
-    ) -> bool {
-        let Some(&slot) = self.gapped.get(&pair) else {
-            return false;
-        };
-        if let Some(entry) = usize::try_from(slot)
-            .ok()
-            .and_then(|index| self.pair_gaps.get_mut(index))
-        {
-            entry.no_name_route &= no_name_route;
-        }
-        true
-    }
-
-    pub(crate) fn mark_gapped(&mut self, source: &str, target: &str, slot: u32) {
-        let src = self.strings.intern(source);
-        let dst = self.strings.intern(target);
-        self.gapped.insert((src, dst), slot);
-    }
-
     pub(crate) fn gap(&mut self, reason: &str, evidence: Option<&str>, module: &str) {
         let fact = GapFact::collection(reason, module);
         let (id, record) = Record::unknown_gap(reason, evidence, module, fact);
@@ -309,7 +244,6 @@ impl Builder {
             reason: reason_id,
             evidence: evidence_id,
             other_calls: BTreeSet::new(),
-            implementation_evidence: false,
             dispatch: dispatch.is_some(),
             runtime_effects: dispatch == Some(ResolutionDimension::RuntimeEffects),
             no_name_route,
@@ -318,124 +252,6 @@ impl Builder {
         self.pair_gap_index
             .insert((reason_id, evidence_id, source_id), slot);
         slot
-    }
-
-    pub(crate) fn record_dispatch_hold(&mut self, slot: u32, hold: DispatchHold) {
-        if let Some(gap) = usize::try_from(slot)
-            .ok()
-            .and_then(|i| self.pair_gaps.get_mut(i))
-        {
-            gap.rust_dispatch = Some(Box::new(hold));
-        }
-    }
-
-    pub(crate) fn mark_implementation_evidence(&mut self, slot: u32) {
-        if let Some(gap) = usize::try_from(slot)
-            .ok()
-            .and_then(|i| self.pair_gaps.get_mut(i))
-        {
-            gap.implementation_evidence = true;
-        }
-    }
-
-    /// Keep a written location for each open call without adding a second pair gap.
-    pub(crate) fn record_pair_call(
-        &mut self,
-        (source, target): (&str, &str),
-        (rel, site): (&str, &Site),
-        reason: &str,
-    ) {
-        let Some(&slot) = self
-            .find_text(source)
-            .zip(self.find_text(target))
-            .and_then(|pair| self.gapped.get(&pair))
-        else {
-            return;
-        };
-        let Ok(index) = usize::try_from(slot) else {
-            return;
-        };
-        if self
-            .pair_gaps
-            .get(index)
-            .is_none_or(|gap| gap.runtime_effects)
-        {
-            return;
-        }
-        let evidence = self.cite(rel, site);
-        let evidence = self.strings.intern(&evidence);
-        let Some(gap) = self.pair_gaps.get_mut(index) else {
-            return;
-        };
-        if gap.implementation_evidence {
-            let reason = self.strings.intern(reason);
-            self.pair_gap_index
-                .remove(&(gap.reason, gap.evidence, gap.source));
-            self.pair_gap_index
-                .insert((reason, evidence, gap.source), slot);
-            gap.reason = reason;
-            gap.evidence = evidence;
-            gap.implementation_evidence = false;
-            if let Some(hold) = &mut gap.rust_dispatch {
-                hold.caller = Some(DispatchSite {
-                    file: rel.to_owned(),
-                    line: Some(site.line),
-                });
-            }
-        } else if evidence != gap.evidence {
-            gap.other_calls.insert(evidence);
-        }
-    }
-
-    /// A known edge does not prove which name a separate call uses.
-    pub(crate) fn named_site(
-        &mut self,
-        (source, target): (&str, &str),
-        (rel, site): (&str, &Site),
-        reason: &str,
-        no_name_route: bool,
-    ) {
-        let evidence = self.cite(rel, site);
-        let reason_id = self.strings.intern(reason);
-        let evidence_id = self.strings.intern(&evidence);
-        let source_id = self.strings.intern(source);
-        if let Some(&slot) = self
-            .named_site_index
-            .get(&(reason_id, evidence_id, source_id))
-        {
-            if let Some(earlier) = usize::try_from(slot)
-                .ok()
-                .and_then(|index| self.named_sites.get_mut(index))
-            {
-                earlier.no_name_route &= no_name_route;
-            }
-            return;
-        }
-        let target_id = self.strings.intern(target);
-        let slot = u32::try_from(Vec::len(&self.named_sites)).unwrap_or(u32::MAX);
-        self.named_sites.push(CompactNamedSite {
-            source: source_id,
-            target: target_id,
-            reason: reason_id,
-            evidence: evidence_id,
-            no_name_route,
-        });
-        self.named_site_index
-            .insert((reason_id, evidence_id, source_id), slot);
-    }
-
-    #[cfg(test)]
-    pub(crate) fn materialize_test_gaps(&self) -> Vec<Record<GapFact>> {
-        let mut all = Vec::with_capacity(BTreeMap::len(&self.gaps) + Vec::len(&self.pair_gaps));
-        all.extend(self.gaps.values().cloned());
-        all.extend(
-            self.pair_gaps
-                .iter()
-                .map(|entry| entry.to_record(&self.strings.values)),
-        );
-        all.sort_by(|left, right| left.id.cmp(&right.id));
-        all.dedup_by(|later, earlier| later.id == earlier.id);
-        all
     }
 
     pub(crate) fn cite(&mut self, rel: &str, site: &Site) -> String {

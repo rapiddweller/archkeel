@@ -26,9 +26,8 @@ mod filled;
 mod outcome;
 mod state;
 mod walk;
-pub(crate) use climb::inside;
 pub(crate) use filled::binds_nothing;
-pub(crate) use outcome::{Edge, Outcome, TypeOf};
+pub(crate) use outcome::{Edge, Outcome};
 use state::lexical;
 pub(crate) use state::MAX_HOPS;
 pub(crate) use state::{index, Frame, Index};
@@ -44,7 +43,7 @@ impl<'a> Index<'a> {
     /// the file declares the name more than once, or a glob or a macro at module level of the
     /// parent can add it. A glob path names a module or an enum only and never asks this.
     pub(crate) fn module_or_item(&self, edge: &Edge) -> Option<String> {
-        if edge.symbol.is_some() || edge.member_of.is_some() {
+        if edge.symbol.is_some() {
             return None;
         }
         let (parent, name) = edge.lexical.rsplit_once('.')?;
@@ -61,54 +60,6 @@ impl<'a> Index<'a> {
                 edge.lexical
             )
         })
-    }
-    /// The type that `ty` names at `scope` of the file of `frame`. It is `Known` only when the
-    /// module defines a struct, enum, union or trait of that name. A type alias, a re-export, a
-    /// type that a macro or a function body defines, and a name that a glob may bring in are
-    /// `Unknown`: the scan cannot say which type they are (#953).
-    pub(crate) fn type_of(&self, frame: &Frame<'_>, scope: &[String], ty: &[String]) -> TypeOf {
-        let local = self.local_type_of(frame, scope, ty);
-        if matches!(local, TypeOf::Known(..)) {
-            return local;
-        }
-        let no_macro_bind = binds_nothing(self, frame);
-        self.cross_type(frame, scope, ty, no_macro_bind)
-            .unwrap_or(local)
-    }
-    pub(crate) fn local_type_of(
-        &self,
-        frame: &Frame<'_>,
-        scope: &[String],
-        ty: &[String],
-    ) -> TypeOf {
-        let Some(name) = ty.last().filter(|name| *name != "Self") else {
-            return TypeOf::Other;
-        };
-        let mut names = ty.to_vec();
-        names.push(String::new());
-        let path = Reference {
-            names,
-            scope: scope.to_vec(),
-            ..Reference::default()
-        };
-        let declared = frame.module.scan.counts.contains_key(name);
-        let (at, ty_name) = match self.resolve_mode(frame, &path, true) {
-            // A renamed `use` binds one name to the type of the path.
-            Outcome::Edge(edge) => match edge.symbol {
-                Some(symbol) if !symbol.is_empty() && (ty.len() == 1 || symbol == *name) => {
-                    (edge.lexical, symbol)
-                }
-                _ => return TypeOf::Other,
-            },
-            Outcome::None if ty.len() == 1 && declared => (lexical(frame, scope), name.clone()),
-            Outcome::None if ty.len() != 1 || frame.globs.is_empty() => return TypeOf::Other,
-            _ => return TypeOf::Unknown,
-        };
-        if self.defines_type(&at, &ty_name) {
-            TypeOf::Known(at, ty_name)
-        } else {
-            TypeOf::Unknown
-        }
     }
     /// What the path of `reference`, written in `frame`, names.
     pub(crate) fn resolve(&self, frame: &Frame<'_>, reference: &Reference) -> Outcome {

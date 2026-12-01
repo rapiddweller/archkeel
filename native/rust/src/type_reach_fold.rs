@@ -8,18 +8,6 @@
 use crate::type_reach_facts::{Facts, Names, Parts, SelectedFacts};
 use std::collections::{BTreeMap, BTreeSet};
 
-/// What the configuration knows of the resolved method calls at one place (AD-1185): the files of the callees, the files
-/// that the type arguments can run, whether an argument is open, and whether a library unit holds the place. A plain value.
-pub(crate) struct Place {
-    pub(crate) callees: BTreeSet<Option<String>>,
-    pub(crate) touch: BTreeSet<String>,
-    pub(crate) open: bool,
-    pub(crate) library: bool,
-    pub(crate) macro_receipt: Option<((i64, i64), String)>,
-}
-
-type Callees = BTreeMap<(String, i64, i64), Place>;
-
 fn exact_module(scan: &str, compiler: &str) -> bool {
     scan.split_once('.')
         .is_some_and(|(_, name)| name.split('.').eq(compiler.split("::")))
@@ -45,10 +33,6 @@ pub struct Reach<'f> {
     pub(crate) incomplete: BTreeMap<String, String>,
     /// The selected impls whose two ends are scan modules, with the scan names (AD-1136).
     selected: Vec<SelectedFacts>,
-    /// The file that holds the callee of each resolved method call at a place (file, line, column): `None` for a
-    /// foreign callee. Two callees at one place stay both, and a place that only test code holds is kept for the
-    /// veto alone (AD-1185).
-    callees: Callees,
 }
 
 fn owners(
@@ -121,10 +105,6 @@ fn owners(
 }
 
 impl<'f> Reach<'f> {
-    pub(crate) fn callee_at(&self, key: &(String, i64, i64)) -> Option<&Place> {
-        self.callees.get(key)
-    }
-
     pub(crate) fn selected(&self) -> impl Iterator<Item = &SelectedFacts> {
         self.selected.iter()
     }
@@ -202,27 +182,8 @@ impl<'f> Reach<'f> {
             })
             .filter(|s| s.from != s.to)
             .collect();
-        let mut callees = Callees::new();
-        for c in &facts.calls {
-            let key = (c.file.clone(), c.line, c.column);
-            let entry = callees.entry(key).or_insert_with(|| Place {
-                callees: BTreeSet::new(),
-                touch: BTreeSet::new(),
-                open: false,
-                library: false,
-                macro_receipt: c.macro_receipt.clone(),
-            });
-            if entry.macro_receipt != c.macro_receipt {
-                entry.macro_receipt = None;
-            }
-            entry.callees.insert(c.callee_file.clone());
-            entry.touch.extend(c.touch.iter().cloned());
-            entry.open |= c.open;
-            entry.library |= !c.test;
-        }
         let mut reach = Reach {
             selected,
-            callees,
             facts,
             inst: BTreeMap::new(),
             coerced: BTreeMap::new(),

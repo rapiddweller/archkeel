@@ -108,11 +108,6 @@ fn a_binary_body_missing_in_one_configuration_keeps_its_pair() {
     let matrix = [covered, test_only];
     let filter = Filter::new(&matrix, &ordinary, true, bind);
     assert!(!filter.excluded(source, "native.k.b"));
-    let hold = filter
-        .dispatch_hold((source, "native.k.b"), (None, None))
-        .unwrap();
-    assert_eq!(hold.cause, Cause::NoFacts);
-    assert_eq!(hold.configuration, "no-default-features");
 }
 
 fn binary_module(module: &str, file: &str) -> Value {

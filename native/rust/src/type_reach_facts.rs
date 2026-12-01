@@ -65,24 +65,6 @@ fn operand(record: &Value, names: &[String]) -> Option<Operand> {
     })
 }
 
-/// A method call `x.m()` whose callee the compiler resolved (AD-1185): the place of `m(..)`, and the file that holds
-/// the callee when it is workspace code. The file decides, not a module name: a mapping of names can be wrong
-/// (a binary target has other module names). A plain value, like `SelectedFacts`.
-pub(crate) struct CallFacts {
-    pub(crate) callee_file: Option<String>,
-    /// The call is in a unit of test code: it can only veto.
-    pub(crate) test: bool,
-    /// The files that the type arguments of the call can run (their types, closures and impls).
-    pub(crate) touch: Vec<String>,
-    /// An argument is not fully known: nothing is proven for the call.
-    pub(crate) open: bool,
-    pub(crate) file: String,
-    pub(crate) line: i64,
-    pub(crate) column: i64,
-    /// The invocation position and exact compiler callee for a linked macro argument.
-    pub(crate) macro_receipt: Option<((i64, i64), String)>,
-}
-
 /// What a module, an opaque type or a coroutine holds: ADTs, `dyn` traits and opaque types.
 pub(crate) struct Held {
     pub(crate) adts: Names,
@@ -150,8 +132,6 @@ pub struct Facts {
     pub(crate) impls: Vec<ImplFacts>,
     /// The selected impls of the non-test units.
     selected: Vec<SelectedFacts>,
-    /// The resolved method calls of the non-test units.
-    pub(crate) calls: Vec<CallFacts>,
 }
 
 fn blank<T: Default>() -> T {
@@ -201,7 +181,6 @@ impl Facts {
             adts: blank(),
             impls: blank(),
             selected: blank(),
-            calls: blank(),
         }
     }
 
@@ -258,20 +237,10 @@ impl Facts {
         Some(())
     }
 
-    /// One resolved method call. A workspace callee is also a selected edge of its caller (AD-1185).
+    /// One resolved method call. A workspace callee is a selected edge of its caller (AD-1185).
     fn call(&mut self, v: &Value, names: &[String], test_unit: bool) -> Option<()> {
-        // A call of test code decides no edge, but it can veto: the same place can run another callee (AD-1185).
         let number = |key: &str| v.get(key)?.as_i64();
         let (file, line, column) = (one(v, "file", names)?, number("line")?, number("col")?);
-        let macro_receipt = match v.get("macro_site") {
-            None => None,
-            Some(site) => {
-                let [line, col] = site.as_array()?.as_slice() else {
-                    return None;
-                };
-                Some(((line.as_i64()?, col.as_i64()?), one(v, "callee", names)?))
-            }
-        };
         let to = one(v, "to", names);
         let edge = (!test_unit).then(|| (to, one(v, "callee_file", names)));
         if let Some((Some(to), Some(impl_file))) = edge {
@@ -291,17 +260,6 @@ impl Facts {
                 false,
             );
         }
-        self.calls.push(CallFacts {
-            callee_file: one(v, "callee_file", names),
-            test: test_unit,
-            touch: many(v, "touch", names).into_iter().collect(),
-            // `open` names the first type that made an argument unknown, or is `null`.
-            open: v.get("open").is_none_or(|why| !why.is_null()),
-            file,
-            line,
-            column,
-            macro_receipt,
-        });
         Some(())
     }
 

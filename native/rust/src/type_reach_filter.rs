@@ -7,11 +7,9 @@
 // Consumer: the trait-impl, destructor and receiver gaps of `impl_flow` (AD-1047).
 
 use crate::type_reach_facts::{Facts, Names, Operand, SelectedFacts};
-use crate::type_reach_fold::{Place, Reach};
+use crate::type_reach_fold::Reach;
 use crate::type_reach_model::{Cause, Mode, Verdict};
-use archkeel_facts::data::{DispatchHold, DispatchSite};
 use archkeel_facts::type_reach::matrix;
-use std::borrow::Cow;
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -76,20 +74,6 @@ impl<'f> Filter<'f> {
             memo: RefCell::new(BTreeMap::new()),
             matched,
         }
-    }
-
-    /// A selected edge with no other callee or open argument at the dot-call site.
-    pub(crate) fn closed_method(&self, site: &SelectedCall<'_>) -> bool {
-        let key = (site.file.to_owned(), site.line, site.column);
-        let callee = Some(site.impl_file.to_owned());
-        self.models.iter().all(|model| {
-            model.callee_at(&key).is_some_and(|place| {
-                place.library
-                    && !place.open
-                    && place.callees.len() == 1
-                    && place.callees.contains(&callee)
-            })
-        })
     }
 
     /// How many modules of the scan the facts name, over all configurations. Zero means that the facts
@@ -162,61 +146,6 @@ impl<'f> Filter<'f> {
             })
     }
 
-    /// The compiler resolved the method call at `(file, line, column)` to a function that another file than
-    /// `target` holds, in a library unit of every configuration with the same callee (AD-1185). The named doubt
-    /// of the call is then settled: `Some(runs)`. `runs` is the execution doubt: a type argument of the call is
-    /// open, is defined in `target`, or carries an impl from it, so code of `target` can still run (AD-1550).
-    pub(crate) fn resolved_elsewhere(
-        reach: Option<&Filter<'_>>,
-        target: &str,
-        (file, line, column): (&str, i64, i64),
-        macro_site: Option<(i64, i64)>,
-    ) -> Option<bool> {
-        let this = reach?;
-        let key = (file.to_owned(), line, column);
-        let mut places = this
-            .models
-            .iter()
-            .map(|m| m.callee_at(&key).filter(|p| p.library));
-        let first = places.next()??;
-        let mut one = first.callees.iter();
-        let (Some(callee), None) = (one.next(), one.next()) else {
-            return None;
-        };
-        let witness = match macro_site {
-            Some(site) => Some(first.macro_receipt.as_ref().filter(|(at, _)| *at == site)?),
-            None => None,
-        };
-        let same = |p: Option<&Place>| {
-            p.is_some_and(|p| {
-                p.callees.len() == 1
-                    && p.callees.contains(callee)
-                    && witness.is_none_or(|proof| p.macro_receipt.as_ref() == Some(proof))
-            })
-        };
-        let all: Vec<Option<&Place>> = std::iter::once(Some(first)).chain(places).collect();
-        let held = all.iter().copied().all(same);
-        let runs = |p: &Place| p.open || p.touch.contains(target);
-        (held && callee.as_deref() != Some(target)).then(|| all.iter().flatten().any(|p| runs(p)))
-    }
-
-    pub(crate) fn note_incomplete<'a>(
-        reach: Option<&Filter<'_>>,
-        pair: (&str, &str),
-        reason: &'a str,
-    ) -> Cow<'a, str> {
-        let missing = reach.and_then(|filter| {
-            filter
-                .models
-                .iter()
-                .find_map(|m| Reach::incompleteness(m, pair))
-        });
-        match missing {
-            Some(site) => Cow::Owned(format!("{reason}; compiler facts incomplete: {site}")),
-            None => Cow::Borrowed(reason),
-        }
-    }
-
     /// True when no body of `a` can hold the self type of an impl of `b` that runs code.
     pub fn excluded(&self, a: &str, b: &str) -> bool {
         !self.models.is_empty() && Filter::retention(self, (a, b)).is_none()
@@ -247,46 +176,6 @@ impl<'f> Filter<'f> {
         self.memo.borrow_mut().insert(key, kept);
         kept
     }
-
-    pub(crate) fn dispatch_hold(
-        &self,
-        pair: (&str, &str),
-        (caller, candidate): (Option<DispatchSite>, Option<DispatchSite>),
-    ) -> Option<DispatchHold> {
-        let (config, cause, imp) = Filter::retention(self, pair)?;
-        let model = self.models.get(config)?;
-        let implementation = imp
-            .and_then(|i| model.facts.impls.get(i))
-            .and_then(|i| i.site.clone())
-            .or(candidate);
-        Some(DispatchHold {
-            source: pair.0.to_owned(),
-            target: pair.1.to_owned(),
-            cause,
-            configuration: model.facts.configuration.clone()?,
-            detail: Reach::incompleteness(model, pair)
-                .map(str::to_owned)
-                .or_else(|| {
-                    (cause == Cause::Reached)
-                        .then(|| formatting_detail(&self.models, pair.0))
-                        .flatten()
-                }),
-            caller,
-            implementation,
-        })
-    }
-}
-
-fn formatting_detail(models: &[Reach<'_>], source: &str) -> Option<String> {
-    models.iter().find_map(|model| {
-        let (modules, _, _) = model.parts.get(source)?;
-        let stop = model.facts.formatting.first_stop(modules)?;
-        Some(format!(
-            "{} in {}",
-            stop,
-            model.facts.configuration.as_deref()?
-        ))
-    })
 }
 
 fn closed_roots(facts: &[Facts]) -> Names {

@@ -10,7 +10,7 @@ use archkeel_facts::vocab::RouteWithheld;
 use archkeel_facts::{ImportFact, Record};
 
 use crate::modules::{Edge, Index};
-use crate::routes::{route, Publications, Route, RouteEnd};
+use crate::routes::{route, Route, RouteEnd};
 use crate::scan::{Reference, Via};
 
 /// What an import names (AD-604): the item, the type of a member, a glob (`*`) or a whole module
@@ -43,26 +43,9 @@ impl ImportName {
     }
 }
 
-pub(crate) fn named(
-    index: &Index<'_>,
-    roots: &mut Publications,
-    edge: &Edge,
-    via: &Via,
-) -> ImportName {
+pub(crate) fn named(index: &Index<'_>, edge: &Edge, via: &Via) -> ImportName {
     if matches!(via, Via::Glob { .. }) {
         return glob_of(item(index, &edge.lexical, edge.symbol.as_deref()));
-    }
-    // A member of an `impl` block: the type in the module of the block, and its publications.
-    if let Some((at, ty)) = &edge.member_of {
-        let route = if edge.lexical == edge.module {
-            roots.member(index, &edge.module, at, ty)
-        } else {
-            Route::walked(Vec::new(), false, at, ty)
-        };
-        return ImportName {
-            symbol: Some(ty.clone()),
-            route,
-        };
     }
     item(index, &edge.lexical, edge.symbol.as_deref())
 }
