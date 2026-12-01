@@ -92,6 +92,14 @@ impl<'tcx> Written<'_, 'tcx> {
         let at = expr.hir_id;
         let Some(types) = self.typeck(at) else { return };
         let source = at.owner.def_id.to_def_id();
+        // A derive writes this code. It belongs to the door of the type (AD-2260 rule 2), not to an author.
+        let tcx = self.tcx;
+        if tcx
+            .impl_of_assoc(tcx.typeck_root_def_id(source))
+            .is_some_and(|implementation| tcx.is_automatically_derived(implementation))
+        {
+            return;
+        }
         let span = match expr.kind {
             ExprKind::MethodCall(segment, ..) => segment.ident.span,
             ExprKind::Binary(op, ..) => op.span,

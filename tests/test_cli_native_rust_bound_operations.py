@@ -126,6 +126,7 @@ def test_opaque_operation_needs_the_trait_grant_and_no_hidden_impl_grant(
     [
         "use crate::d::Run;\npub fn run<T: Run>(x: &T) -> u32 { x.run() }\n",
         "use crate::d::Run;\npub fn run(x: &dyn Run) -> u32 { x.run() }\n",
+        "#[derive(Clone, PartialEq)]\npub struct Wrap<T>(pub T);\n",
     ],
 )
 def test_a_granted_generic_or_dyn_call_passes_without_an_unresolved_site(
