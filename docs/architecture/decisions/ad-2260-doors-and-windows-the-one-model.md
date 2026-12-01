@@ -26,6 +26,12 @@ This is the single source for every agent. Anything that goes against it is corr
 8. **Hours, not weeks.** A task that needs more than a few hours means the approach is wrong. Stop and
    simplify the design.
 
+9. **Three results, one meaning each.** A door is PASS or FAIL. A window is PASS under its premise
+   (approved in the contract) or FAIL (not approved). UNKNOWN means only that ArchKeel could not measure:
+   a missing compiler fact, a parser failure, a configuration that was not built. An UNKNOWN is a defect of
+   ArchKeel, not of the checked code, and must be 0 at release. The report shows a PASS under a premise
+   apart from a proven PASS.
+
 ## Superseded once the rebuild lands
 
 - Holder-reach windows for orphan implementations: [AD-516](ad-516-a-trait-impl-in-a-third-module-gives-a-pair-gap-in-rust.md).
