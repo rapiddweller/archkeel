@@ -7,7 +7,7 @@
 pub(crate) const MAX_WORK: usize = 2_000_000;
 
 pub(crate) struct Work {
-    #[cfg(any(test, feature = "dump"))]
+    #[cfg(test)]
     limit: usize,
     left: usize,
     exceeded: bool,
@@ -20,7 +20,7 @@ impl Work {
 
     pub(crate) fn with_limit(limit: usize) -> Self {
         Self {
-            #[cfg(any(test, feature = "dump"))]
+            #[cfg(test)]
             limit,
             left: limit,
             exceeded: false,
@@ -46,7 +46,7 @@ impl Work {
             .then_some("CPython validation work limit exceeded")
     }
 
-    #[cfg(any(test, feature = "dump"))]
+    #[cfg(test)]
     pub(crate) fn used(&self) -> usize {
         self.limit.saturating_sub(self.left)
     }

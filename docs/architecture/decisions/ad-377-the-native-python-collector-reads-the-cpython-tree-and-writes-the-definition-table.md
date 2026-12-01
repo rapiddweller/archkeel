@@ -1,6 +1,6 @@
 # AD-377 The native Python collector reads the CPython tree and writes the definition table
 
-**Status.** Accepted. PR 5 slice 2a of #880. It extends the closed list of AD-367 (13 to 16).
+**Status.** Superseded by the owner decision of 2026-12-01. No reply reads the CPython view, the definition table or the binding proofs, so `symbols/`, `bindings/`, `pyast/children.rs` and the dump modes `--dump-texts`, `--dump-printable`, `--dump-bindings`, `--dump-proofs`, `--dump-symbols`, `--dump-survey` and `--dump-scope` are deleted. `unparse::unparse` stays: the survey reads it (`survey/declared/reader.rs`). Was: Accepted. PR 5 slice 2a of #880. It extends the closed list of AD-367 (13 to 16).
 
 **Measurement.** `symbols.py` (1 397 lines) needs 2 113 lines of `source.py` and two inputs from
 other modules (`resolve_reexports`, `explicit_factory_unsafe_providers`). Its order follows

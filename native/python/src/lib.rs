@@ -15,19 +15,14 @@
 pub mod dump;
 mod reply;
 
-mod survey;
-// AD-377: the binding proofs have no caller in the reply yet; the test dump reads them.
-#[cfg(any(test, feature = "dump"))]
-mod bindings;
 mod declare;
-#[cfg(any(test, feature = "dump"))]
-mod symbols;
+mod survey;
 mod unparse;
 
 mod module;
 #[expect(
     unreachable_pub,
-    reason = "the CPython node view of the tests and the dump keeps its operator tables as they are"
+    reason = "the operator tables of the unparser keep the names that CPython writes"
 )]
 mod pyast;
 

@@ -4,6 +4,7 @@
 
 use ruff_python_ast::Stmt;
 
+use super::outcome::MAX_DEPTH;
 use super::*;
 
 /// The text of the expression of the one statement `source`.
