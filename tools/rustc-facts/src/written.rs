@@ -10,16 +10,18 @@ use rustc_hir::def_id::{DefId, CRATE_DEF_ID};
 use rustc_hir::intravisit::{self, Visitor};
 use rustc_hir::{Expr, HirId, Item, ItemKind, Path, QPath, TyKind, UseKind};
 use rustc_middle::hir::nested_filter::OnlyBodies;
-use rustc_middle::ty::{self, TyCtxt};
+use rustc_middle::ty::{self, TyCtxt, TypeVisitableExt};
 use rustc_span::{kw, FileName, Span};
 use std::collections::BTreeSet;
 
 use crate::items::absolute;
 use crate::selected::module_of;
 use crate::state::State;
-
+#[path = "written_cause.rs"]
+mod cause;
 #[path = "written_ops.rs"]
 mod ops;
+use cause::Cause;
 
 struct Written<'a, 'tcx> {
     tcx: TyCtxt<'tcx>,
@@ -51,7 +53,6 @@ impl<'tcx> Written<'_, 'tcx> {
             hash.local_hash().as_u64()
         ))
     }
-
     fn nominal(&self, def: DefId) -> DefId {
         match self.tcx.def_kind(def) {
             DefKind::Ctor(..) => self.tcx.parent(def),
@@ -70,12 +71,10 @@ impl<'tcx> Written<'_, 'tcx> {
             _ => def,
         }
     }
-
     fn module_ref(&mut self, module: DefId) -> (u32, u32) {
         let name = self.state.names.def(self.tcx, module);
         (name, self.identity(module))
     }
-
     fn bindings(&mut self, module: DefId, span: Span) {
         let id = self.state.names.def(self.tcx, module);
         let key = self.identity(module);
@@ -96,8 +95,13 @@ impl<'tcx> Written<'_, 'tcx> {
             bindings.join(",")
         ));
     }
-
     fn site(&mut self, source: DefId, span: Span, value: &str) {
+        self.site_with_cause(source, span, value, None);
+    }
+    fn unresolved(&mut self, source: DefId, span: Span, cause: Cause) {
+        self.site_with_cause(source, span, "null", Some(cause));
+    }
+    fn site_with_cause(&mut self, source: DefId, span: Span, value: &str, cause: Option<Cause>) {
         let from = self.identity(module_of(self.tcx, source));
         let sm = self.tcx.sess.source_map();
         let (start, end) = (sm.lookup_char_pos(span.lo()), sm.lookup_char_pos(span.hi()));
@@ -105,23 +109,27 @@ impl<'tcx> Written<'_, 'tcx> {
             || start.file.name != end.file.name
             || !matches!(start.file.name, FileName::Real(_))
         {
-            self.lines
-                .push(format!(r#"{{"k":"door_unlocated","from":{from}}}"#));
+            self.lines.push(format!(
+                r#"{{"k":"door_unlocated","from":{from},"cause":"unlocated_span"}}"#
+            ));
             return;
         }
         let path = absolute(&start.file.name.prefer_local_unconditionally().to_string());
         let Some(rel) = path.strip_prefix(&self.state.root) else {
-            self.lines
-                .push(format!(r#"{{"k":"door_unlocated","from":{from}}}"#));
+            self.lines.push(format!(
+                r#"{{"k":"door_unlocated","from":{from},"cause":"unlocated_span"}}"#
+            ));
             return;
         };
         let file = self.state.names.text(rel);
+        let cause = cause.map_or(String::new(), |cause| {
+            format!(",\"cause\":\"{}\"", cause.name())
+        });
         self.lines.push(format!(
-            "{{\"k\":\"door_site\",\"from\":{from},\"file\":{file},\"line\":{},\"col\":{},\"end_line\":{},\"end_col\":{},\"site\":{value}}}",
+            "{{\"k\":\"door_site\",\"from\":{from},\"file\":{file},\"line\":{},\"col\":{},\"end_line\":{},\"end_col\":{},\"site\":{value}{cause}}}",
             start.line, start.col.0, end.line, end.col.0
         ));
     }
-
     fn origin(&mut self, source: DefId, span: Span) -> Option<DefId> {
         if span.is_dummy() {
             return None;
@@ -147,12 +155,11 @@ impl<'tcx> Written<'_, 'tcx> {
             return None;
         }
         if span.source_equal(data.call_site) {
-            self.site(source, data.call_site, "null");
+            self.unresolved(source, data.call_site, Cause::MacroGenerated);
             return None;
         }
         Some(definition)
     }
-
     fn entry(
         &mut self,
         source: DefId,
@@ -177,7 +184,6 @@ impl<'tcx> Written<'_, 'tcx> {
             &format!("[0,{module},{file},{name},{key},{prefix}]"),
         );
     }
-
     fn namespace(&mut self, source: DefId, span: Span, module: DefId) {
         if crate::body::inside(self.state, self.tcx, module)
             && module_of(self.tcx, source) != module
@@ -186,12 +192,10 @@ impl<'tcx> Written<'_, 'tcx> {
             self.site(source, span, &format!("[0,{name},{key},null,{key},true]"));
         }
     }
-
     fn publication(&mut self, source: DefId, span: Span, name: rustc_span::Symbol) {
         let name = self.state.names.text(name.as_str());
         self.site(source, span, &format!("[2,{name}]"));
     }
-
     fn path<R>(&mut self, path: &Path<'tcx, R>, source: DefId, end: &[Res], import: bool) {
         let mut provider = None;
         let segments = path.segments;
@@ -210,7 +214,7 @@ impl<'tcx> Written<'_, 'tcx> {
                 let Res::Def(kind, def) = res else {
                     if let Some(author) = author.filter(|_| res == Res::Err && name != kw::PathRoot)
                     {
-                        self.site(author, span, "null");
+                        self.unresolved(author, span, Cause::UnresolvedBinding);
                     }
                     continue;
                 };
@@ -246,7 +250,6 @@ impl<'tcx> Written<'_, 'tcx> {
             provider = next;
         }
     }
-
     fn operation(
         &mut self,
         source: DefId,
@@ -290,14 +293,12 @@ impl<'tcx> Written<'_, 'tcx> {
             "[1,{module},{owner_file},{name},{owner_id},{callable_id},{external},{nominal},{facade},{implementation}]"
         ));
     }
-
     fn typeck(&self, at: HirId) -> Option<&'tcx ty::TypeckResults<'tcx>> {
         let owner = at.owner.def_id;
         self.tcx
             .has_typeck_results(owner)
             .then(|| self.tcx.typeck(owner))
     }
-
     fn instance(
         &mut self,
         source: DefId,
@@ -310,7 +311,12 @@ impl<'tcx> Written<'_, 'tcx> {
         let tcx = self.tcx;
         let env = ty::TypingEnv::post_analysis(tcx, at.owner.def_id);
         let Some((callee, implementation)) = ops::selected(tcx, env, def, args) else {
-            self.site(source, span, "null");
+            let cause = if args.has_param() || args.has_infer() {
+                Cause::GenericOrVirtual
+            } else {
+                Cause::UnresolvedOperation
+            };
+            self.unresolved(source, span, cause);
             return;
         };
         if let Some((implementation, self_ty)) = implementation {
@@ -337,12 +343,12 @@ impl<'tcx> Written<'_, 'tcx> {
                 | ty::Param(_) => {
                     self.operation(source, span, callee, None, Some(implementation), false)
                 }
-                _ => self.site(source, span, "null"),
+                _ => self.unresolved(source, span, Cause::UnresolvedOperation),
             }
         } else if tcx.def_kind(callee) == DefKind::Fn {
             self.operation(source, span, callee, Some(callee), None, nominal);
         } else {
-            self.site(source, span, "null");
+            self.unresolved(source, span, Cause::UnresolvedOperation);
         }
     }
 }
@@ -353,7 +359,6 @@ impl<'tcx> Visitor<'tcx> for Written<'_, 'tcx> {
     fn maybe_tcx(&mut self) -> TyCtxt<'tcx> {
         self.tcx
     }
-
     fn visit_item(&mut self, item: &'tcx Item<'tcx>) {
         let source = item.owner_id.def_id.to_def_id();
         match item.kind {
@@ -397,12 +402,10 @@ impl<'tcx> Visitor<'tcx> for Written<'_, 'tcx> {
         }
         intravisit::walk_item(self, item);
     }
-
     fn visit_path(&mut self, path: &Path<'tcx>, at: HirId) {
         self.path(path, at.owner.def_id.to_def_id(), &[path.res], false);
         intravisit::walk_path(self, path);
     }
-
     fn visit_qpath(&mut self, path: &'tcx QPath<'tcx>, at: HirId, _: Span) {
         let associated = match path {
             QPath::TypeRelative(base, segment) => {
@@ -430,17 +433,18 @@ impl<'tcx> Visitor<'tcx> for Written<'_, 'tcx> {
                                 implicit_owner,
                             );
                         }
-                        Res::Err => self.site(source, segment.ident.span, "null"),
+                        Res::Err => {
+                            self.unresolved(source, segment.ident.span, Cause::UnresolvedBinding)
+                        }
                         _ => {}
                     }
                 } else if segment.res == Res::Err {
-                    self.site(source, segment.ident.span, "null");
+                    self.unresolved(source, segment.ident.span, Cause::NoTypeck);
                 }
             }
         }
         intravisit::walk_qpath(self, path, at);
     }
-
     fn visit_expr(&mut self, expr: &'tcx Expr<'tcx>) {
         self.expression(expr);
         intravisit::walk_expr(self, expr);
@@ -453,7 +457,7 @@ impl<'tcx> Written<'_, 'tcx> {
             return; // The written enum path checks the owner of all of its variants.
         }
         let [Res::Def(DefKind::Mod, module)] = resolutions else {
-            self.site(source, span, "null");
+            self.unresolved(source, span, Cause::UnresolvedBinding);
             return;
         };
         if !crate::body::inside(self.state, self.tcx, *module) {
@@ -461,7 +465,7 @@ impl<'tcx> Written<'_, 'tcx> {
         }
         let parent = self.tcx.parent(declaration);
         if self.tcx.def_kind(parent) != DefKind::Mod {
-            self.site(source, span, "null");
+            self.unresolved(source, span, Cause::UnresolvedBinding);
             return;
         }
         let parent = parent.expect_local();
@@ -479,7 +483,7 @@ impl<'tcx> Written<'_, 'tcx> {
                     .any(|child| imported(&child.main) || imported(&child.second))
             });
         if ambiguous {
-            self.site(source, span, "null");
+            self.unresolved(source, span, Cause::UnresolvedBinding);
         }
         for child in self
             .tcx

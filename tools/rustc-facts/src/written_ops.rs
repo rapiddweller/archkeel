@@ -91,13 +91,13 @@ impl<'tcx> Written<'_, 'tcx> {
                 if let ty::FnDef(def, args) = *types.expr_ty(callee).kind() {
                     self.instance(source, span, at, def, args, true);
                 } else if !matches!(types.expr_ty(callee).kind(), ty::Closure(..)) {
-                    self.site(source, span, "null");
+                    self.unresolved(source, span, super::Cause::UnresolvedOperation);
                 }
             }
             _ => match types.type_dependent_def_id(at) {
                 Some(def) => self.instance(source, span, at, def, types.node_args(at), true),
                 None if matches!(expr.kind, ExprKind::MethodCall(..)) => {
-                    self.site(source, span, "null")
+                    self.unresolved(source, span, super::Cause::UnresolvedOperation)
                 }
                 None => {}
             },
