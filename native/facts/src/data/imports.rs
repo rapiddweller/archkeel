@@ -50,6 +50,10 @@ facts_data! {
         /// The hops of the route that the collector could not prove, through each re-export
         /// (also under another name): the names that the held route may reach (#2203).
         [live never] route_withheld_hops: Option<Vec<String>>,
+        /// Whether the linked collector resolves the written entry in its named module.
+        [live never] written_binding: Option<bool>,
+        /// Whether a literal export list covers the written name. Absent for an unread list.
+        [live never] written_exposure: Option<bool>,
         /// `false` when the collector proves only the first hops of `reexport_chain`: a later
         /// hop may follow (AD-604). Absent: the route is complete, or there is none.
         [read skip] route_complete: Option<bool>,
@@ -136,6 +140,8 @@ impl ImportData {
             route_withheld: None,
             route_withheld_at: None,
             route_withheld_hops: None,
+            written_binding: None,
+            written_exposure: None,
             published_as: None,
             other_crate: None,
             inferred_receiver: false,

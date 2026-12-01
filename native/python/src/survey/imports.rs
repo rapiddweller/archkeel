@@ -57,7 +57,7 @@ pub(super) struct Collected {
     pub sole: HashSet<String>,
 }
 
-/// `collect`, with the ambiguous records. `written` holds the escaped modules.
+/// `collect`, with the ambiguous written bindings.
 pub(super) fn collect_all(
     modules: &[Module],
     binders: &[Binders],
@@ -128,7 +128,7 @@ pub(super) fn literal_records(
         HashMap::new(),
     );
     let (mut records, mut aliases, mut ambiguous) = (Vec::new(), Aliases::new(), HashSet::new());
-    let (bound, mut sole, no_writes) = (Bound::default(), HashSet::new(), HashSet::new());
+    let (bound, mut sole, written) = (Bound::default(), HashSet::new(), HashSet::new());
     for (index, load) in sites {
         let (module, binders) = (&modules[*index], &binders[*index]);
         let mut collector = Collector {
@@ -136,7 +136,7 @@ pub(super) fn literal_records(
             binders,
             bound: &bound,
             sole: &mut sole,
-            written: &no_writes,
+            written: &written,
             unique: HashSet::new(),
             names: &names,
             directories: &directories,
@@ -187,7 +187,6 @@ struct Collector<'m, 'e> {
     binders: &'m Binders,
     bound: &'m Bound,
     sole: &'e mut HashSet<String>,
-    /// The modules that a use of a module binding may change (`uses.rs`).
     written: &'m HashSet<String>,
     unique: HashSet<String>,
     names: &'m HashSet<&'m str>,
@@ -325,9 +324,14 @@ impl Collector<'_, '_> {
                 attribute: false,
             };
             self.record(place, &found, false);
-            let last = self.records.last().filter(|_| ambiguous);
-            self.ambiguous
-                .extend(last.map(|record| record.id.as_str().to_owned()));
+            self.note_ambiguity(ambiguous);
+        }
+    }
+
+    fn note_ambiguity(&mut self, ambiguous: bool) {
+        if let Some(record) = self.records.last_mut().filter(|_| ambiguous) {
+            self.ambiguous.insert(record.id.as_str().to_owned());
+            record.data.data_mut().written_binding = Some(false);
         }
     }
 
@@ -452,8 +456,7 @@ fn resolve(c: &Collector<'_, '_>, anchor: &str, name: &str) -> (String, bool, bo
     let exists = c.names.contains(submodule.as_str()) || c.directories.contains(submodule.as_str());
     let local = !shadowed && exists;
     let open = (c.open.get(anchor)).is_some_and(|own| !own.contains(&submodule));
-    let written = c.written.contains(anchor);
-    let ambiguous = exists && (shadowed || open || written);
+    let ambiguous = exists && (shadowed || open || c.written.contains(anchor));
     (submodule, local, ambiguous)
 }
 
@@ -469,9 +472,7 @@ fn attribute(c: &mut Collector<'_, '_>, found: &crate::survey::module_uses::Use)
         attribute: true,
     };
     c.record((&found.range, false, found.guarded), &binding, false);
-    let last = c.records.last().filter(|_| ambiguous);
-    c.ambiguous
-        .extend(last.map(|record| record.id.as_str().to_owned()));
+    c.note_ambiguity(ambiguous);
 }
 
 #[cfg(test)]

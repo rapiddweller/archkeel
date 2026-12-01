@@ -1,13 +1,12 @@
 # Archkeel
 # Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 # SPDX-License-Identifier: MIT
-"""#1522: a writer outside the scan roots that changes a public import binding is never PASS.
+"""#1522 and AD-2210: a writer outside the scan roots leaves a runtime window.
 
 Consumer: `archkeel validate`. `app.consumer` imports `f` from the public package `app.lib`, which
 re-exports `app.lib.pub.f`. Code of the repository outside `src` replaces `app.lib.f` with the
-private `app.lib._priv.secret`, so the consumer gets a private function: BOUNDARY must not PASS
-(AD-770). A test file is under the stated premise of the run, so the same write there keeps PASS,
-and the frame states the premise.
+private `app.lib._priv.secret`. The written entry passes, and the window records the runtime
+uncertainty. A test file is under the stated premise of the run.
 """
 
 from __future__ import annotations
@@ -56,13 +55,13 @@ def _validate(
 ) -> dict:
     root = tmp_path / "repo"
     root.mkdir()
-    build(root, Plant("writer", consumer, ("app.lib.pub",), {**LIBRARY, **files}))
+    build(root, Plant("writer", consumer, ("app.lib:f",), {**LIBRARY, **files}))
     monkeypatch.setattr(core_only, "locate_core", lambda: release_core)
     return run("validate", "--root", str(root))[1]
 
 
 @pytest.mark.skipif(shutil.which("python3.12") is None, reason="Python is the oracle")
-def test_an_outside_python_writer_cannot_pass(
+def test_an_outside_python_writer_keeps_a_window(
     tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     result = _validate(
@@ -81,10 +80,13 @@ def test_an_outside_python_writer_cannot_pass(
     )
     assert truth.returncode == 0, truth.stderr
 
-    assert result["frame"]["rules"]["BOUNDARY"][1] in {"FAIL", "UNKNOWN"}, result["frame"]
+    frame = result["frame"]
+    assert frame["rules"]["BOUNDARY"][1] == "PASS", frame
+    assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "UNKNOWN", frame
+    assert any(window["file"] == "outside.py" for window in frame["windows"]["WINDOWS-ACCEPTED"])
 
 
-def test_a_native_writer_that_names_the_module_cannot_pass(
+def test_a_native_writer_that_names_the_module_keeps_a_window(
     tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     consumer = "import native_patch\nfrom app.lib import f\n"
@@ -92,7 +94,12 @@ def test_a_native_writer_that_names_the_module_cannot_pass(
         tmp_path, release_core, monkeypatch, consumer, {"vendor/native_patch.c": NATIVE}
     )
 
-    assert result["frame"]["rules"]["BOUNDARY"][1] in {"FAIL", "UNKNOWN"}, result["frame"]
+    frame = result["frame"]
+    assert frame["rules"]["BOUNDARY"][1] == "PASS", frame
+    assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "UNKNOWN", frame
+    assert any(
+        window["file"] == "vendor/native_patch.c" for window in frame["windows"]["WINDOWS-ACCEPTED"]
+    )
 
 
 def test_a_test_file_writer_is_the_stated_premise(

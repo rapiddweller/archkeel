@@ -5,14 +5,17 @@
 //! The walk that finds the uses of a module binding that can change the module (AD-566, #2117):
 //! each use that escapes a module is kept with its kind and its place.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
+use archkeel_facts::data::GapEffect;
+use archkeel_facts::ids::ModuleName;
 use archkeel_facts::vocab::RouteWithheld;
+use archkeel_facts::{GapFact, Record};
 use ruff_python_ast::visitor::{self, Visitor};
 use ruff_python_ast::{Expr, ExprAttribute, ExprContext};
 
 use super::super::uses_scan::Scan;
-use crate::module::Module;
+use crate::module::{EvidenceMap, Module};
 
 /// The attributes of a module that are its namespace.
 pub(super) const NAMESPACE: [&str; 4] = ["__dict__", "__all__", "__setattr__", "__delattr__"];
@@ -25,8 +28,88 @@ pub(super) enum Binding {
     Attribute(String, String),
 }
 
-/// The first use that escapes each module: the kind of the use and where it is (#2117).
-pub(crate) type Escapes = HashMap<String, (RouteWithheld, String)>;
+/// The modules that escape and the written sites that expose their namespaces.
+#[derive(Default)]
+pub(crate) struct Escapes {
+    pub(in crate::survey) modules: HashSet<String>,
+    pairs: BTreeMap<(String, String), (Site, &'static str)>,
+    evidence: EvidenceMap,
+}
+
+pub(super) struct Site {
+    pub(super) id: String,
+    pub(super) span: Option<std::ops::Range<usize>>,
+}
+
+impl Escapes {
+    pub(super) fn record(
+        &mut self,
+        source: &str,
+        site: Site,
+        kind: RouteWithheld,
+        affected: Vec<String>,
+    ) {
+        self.modules.extend(affected.iter().cloned());
+        for target in affected {
+            self.pairs
+                .entry((source.to_owned(), target))
+                .or_insert_with(|| {
+                    (
+                        Site {
+                            id: site.id.clone(),
+                            span: site.span.clone(),
+                        },
+                        kind.as_str(),
+                    )
+                });
+        }
+    }
+
+    pub(in crate::survey) fn gaps(
+        self,
+        covered: &HashMap<&str, Vec<std::ops::Range<usize>>>,
+        evidence: &mut EvidenceMap,
+    ) -> Vec<Record<GapFact>> {
+        let mut sites: BTreeMap<_, BTreeSet<_>> = BTreeMap::new();
+        let mut cited = self.evidence;
+        for ((source, target), (site, kind)) in self.pairs {
+            let enclosed = site.span.is_some_and(|span| {
+                covered
+                    .get(source.as_str())
+                    .into_iter()
+                    .flatten()
+                    .any(|outer| outer.start <= span.start && outer.end >= span.end)
+            });
+            if !enclosed {
+                if let Some(location) = cited.remove(&site.id) {
+                    evidence.insert(site.id.clone(), location);
+                }
+                sites
+                    .entry((source, site.id, kind))
+                    .or_default()
+                    .insert(target);
+            }
+        }
+        sites
+            .into_iter()
+            .map(|((source, id, kind), targets)| {
+                let (_, mut gap) = super::super::targets::site_gap(
+                    kind,
+                    "module namespace can change",
+                    &source,
+                    &id,
+                );
+                if let GapFact::SourceResolutionGap(data) = &mut gap.data {
+                    data.runtime_hazard = true;
+                    data.effect = Some(GapEffect::Symbols {
+                        modules: targets.into_iter().map(ModuleName::new).collect(),
+                    });
+                }
+                gap
+            })
+            .collect()
+    }
+}
 
 pub(super) struct Uses<'s, 'm> {
     pub(super) module: &'m Module,
@@ -81,7 +164,7 @@ impl Uses<'_, '_> {
                 modules
                     .filter_map(|kind| match kind {
                         Binding::Module(module) => Some(module.clone()),
-                        Binding::Attribute(..) => None,
+                        Binding::Attribute(anchor, name) => self.scan.module_value(anchor, name, 0),
                     })
                     .collect()
             }
@@ -101,14 +184,33 @@ impl Uses<'_, '_> {
     }
 
     /// Record the use `at` that hands each of `modules` on, and each module below it.
-    fn escape(&mut self, modules: Vec<String>, kind: RouteWithheld, line: i64) {
-        let place = format!("{}:{line}", self.module.rel);
-        for module in modules {
-            for below in self.scan.below(&module) {
-                let use_of = (kind, format!("{module} <- {place}"));
-                self.found.entry(below).or_insert(use_of);
-            }
+    fn escape(
+        &mut self,
+        possible: Vec<String>,
+        exact: Vec<String>,
+        kind: RouteWithheld,
+        expr: &Expr,
+    ) {
+        self.found
+            .modules
+            .extend(possible.iter().flat_map(|name| self.scan.below(name)));
+        let affected: Vec<_> = exact
+            .iter()
+            .flat_map(|name| self.scan.below(name))
+            .collect();
+        if affected.is_empty() {
+            return;
         }
+        let id = self.module.evidence(&mut self.found.evidence, expr);
+        self.found.record(
+            &self.module.name,
+            Site {
+                id,
+                span: Some(Module::span(expr)),
+            },
+            kind,
+            affected,
+        );
     }
 }
 
@@ -130,12 +232,13 @@ impl Uses<'_, '_> {
             } else {
                 RouteWithheld::EscapedWrite
             };
-            self.escape(base, kind, self.module.location(node).line);
+            self.escape(base, self.exact(&node.value), kind, expr);
         } else if !child.is_empty() {
             self.escape(
                 child,
+                self.exact(expr),
                 RouteWithheld::EscapedChildModule,
-                self.module.location(node).line,
+                expr,
             );
         }
         true
@@ -157,7 +260,13 @@ impl<'a> Visitor<'a> for Uses<'_, '_> {
             } else {
                 RouteWithheld::EscapedValue
             };
-            self.escape(bare, kind, self.module.location(expr).line);
+            // A load alone does not hand its result on; the loader has its own receipt.
+            let exact = match expr {
+                Expr::Call(_) => Vec::new(),
+                Expr::Name(node) if node.ctx != ExprContext::Load => Vec::new(),
+                _ => self.exact(expr),
+            };
+            self.escape(bare, exact, kind, expr);
         }
         visitor::walk_expr(self, expr);
     }

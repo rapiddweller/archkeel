@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 //! The import scope of `interface_boundary` (AD-428). Lifecycle checks are separate.
-//! Each selected crossing needs a known binding and a witnessed publication route.
+//! Each selected crossing needs a known binding and evidence for the entry that it uses.
 
 use std::collections::HashSet;
 
@@ -74,7 +74,8 @@ pub fn interface_crossings<'m>(model: &'m Model, rule: &InterfaceBoundary) -> Ve
 /// AD-604: an import of a whole module binds no name when the collector writes each use through
 /// it as a record of its own. The uses are the crossings; the import itself publishes nothing.
 fn namespace(model: &Model, import: &Import) -> bool {
-    import.symbols_known()
+    import.written_binding().is_none()
+        && import.symbols_known()
         && import.symbol().is_none()
         && model.graph().observed().analysis.namespace_uses
 }
@@ -175,6 +176,9 @@ fn assess(
     target: &Component,
     import: &Import,
 ) -> Result<bool, InterfaceGap> {
+    if let Some(resolved) = import.written_binding() {
+        return python_written_entry(rule, target, import, resolved);
+    }
     if import.under_type_checking()
         && (!import.symbols_known()
             || import.symbol().is_none_or(|n| n == "*" || n == "default")
@@ -202,11 +206,7 @@ fn assess(
         return Err(InterfaceGap::UnreadBinding);
     }
     let Some(name) = import.symbol() else {
-        let granted = rule.module_object_grants().iter().flatten().any(|g| {
-            g.source_module().as_text() == import.source_module()
-                && g.target_module().as_text() == module
-        });
-        return Ok(public.contains(&module) || granted);
+        return Ok(public.contains(&module) || module_object_granted(rule, import));
     };
     if name.starts_with('_') {
         return Ok(false);
@@ -240,6 +240,52 @@ fn assess(
         None if !import.route_complete() => Err(InterfaceGap::PublicationRoute),
         None => Ok(false),
     }
+}
+
+fn python_written_entry(
+    rule: &InterfaceBoundary,
+    provider: &Component,
+    import: &Import,
+    resolved: bool,
+) -> Result<bool, InterfaceGap> {
+    if !resolved {
+        return Err(InterfaceGap::UnreadBinding);
+    }
+    let module = import.target_module();
+    let name = import.symbol();
+    if name.is_some_and(|name| name.starts_with('_')) {
+        return Ok(false);
+    }
+    let exposure = import.written_exposure();
+    if crate::written_doors::Policy::Interface.path(
+        provider,
+        provider,
+        module,
+        name,
+        name.is_none() && !import.call_form(),
+        exposure == Some(true),
+    ) || name.is_none() && module_object_granted(rule, import)
+    {
+        return Ok(true);
+    }
+    if name.is_some()
+        && exposure.is_none()
+        && provider
+            .public()
+            .iter()
+            .flatten()
+            .any(|entry| entry.as_text() == module)
+    {
+        return Err(InterfaceGap::PublicationSurface);
+    }
+    Ok(false)
+}
+
+fn module_object_granted(rule: &InterfaceBoundary, import: &Import) -> bool {
+    rule.module_object_grants().iter().flatten().any(|grant| {
+        grant.source_module().as_text() == import.source_module()
+            && grant.target_module().as_text() == import.target_module()
+    })
 }
 
 /// AD-1601: a module that a declared `loads` list names binds no known name; its owner decides it

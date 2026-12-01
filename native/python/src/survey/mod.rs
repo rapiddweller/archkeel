@@ -18,7 +18,7 @@ use archkeel_snapshot::Snapshot;
 use binders::Binders;
 use excluded::Excluded;
 use parse_files::parse_unshadowed;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 pub(crate) mod binders;
 pub(crate) mod bound;
 pub(crate) mod bound_kind;
@@ -74,10 +74,11 @@ pub(crate) struct Survey {
     pub unknowns: Vec<Record<GapFact>>,
     pub coverage: Coverage,
     pub evidence: Vec<Evidence>,
-    /// The modules whose `__all__` the survey cannot read (`routes`).
+    /// Runtime checks cannot use these module namespaces as closed.
+    #[cfg(test)]
     pub opaque_surface: HashSet<String>,
-    /// Why a module is opaque (`routes`).
-    pub surface: routes::SurfaceCauses,
+    /// Modules with a written but unreadable `__all__`.
+    pub unread_all: HashSet<String>,
     pub sole_binders: HashSet<String>,
     /// The ids of each `from pkg import name` where `pkg` binds `name` or can give it (AD-450):
     /// the name may be the attribute or the submodule, so no route is written for it.
@@ -151,12 +152,17 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
     let local_literals = parsed.gaps.is_empty() && found.is_empty() && writes.importlib_unchanged();
     let (literals, hazards) =
         hazards_split::split(modules, &binders, (&lazy, &replaced), local_literals);
-    let (collected, written) = collect((modules, &binders), namespace, &mut evidence, &outside);
-    let (mut imports, aliases) = (collected.records, collected.aliases);
-    let (sole_binders, ambiguous) = (collected.sole, collected.ambiguous.clone());
+    let (collected, mut written) = collect((modules, &binders), namespace, &mut evidence, outside);
+    let imports::Collected {
+        records: mut imports,
+        aliases,
+        sole: sole_binders,
+        ambiguous,
+    } = collected;
     let calls = imports::literal_records(modules, &binders, namespace, &mut evidence, &literals);
     imports.extend(calls);
     imports.sort_by(|a, b| a.id.as_str().cmp(b.id.as_str()));
+    routes::written(&mut imports, modules, &binders);
     let stdlib: HashSet<&str> = interpreter
         .stdlib_module_names
         .iter()
@@ -183,34 +189,23 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
     let protocol_unchanged = constructs.protocol_if_declared
         && (closed_initialization || initialization_closed(&initialization::Scope::Executed));
     let unread_all = binders::unread_all(modules, &binders);
+    let escapes = uses::escaped(modules, &imports);
+    written.extend(escapes.modules.iter().cloned());
     let mut opaque_surface = unread_all.clone();
     opaque_surface.extend(written.iter().cloned());
-    let escapes = uses::escaped(modules, &imports);
-    opaque_surface.extend(escapes.keys().cloned());
+    let unresolved_names: HashSet<_> = hazards.iter().map(|(index, _)| *index).collect();
     let symbols = declarations(
         (modules, &binders),
         &imports,
         (&sole_binders, &ambiguous),
-        (&writes, lazy_314, closed_initialization),
+        (
+            &writes,
+            lazy_314,
+            closed_initialization && opaque_surface.is_empty(),
+        ),
         &mut evidence,
-        |index, module| {
-            !hazards.iter().any(|(site, _)| *site == index)
-                && !opaque_surface.contains(&module.name)
-        },
+        (&unresolved_names, &opaque_surface),
     );
-    let withheld: HashSet<&str> = modules
-        .iter()
-        .enumerate()
-        .filter(|(index, module)| {
-            hazards.iter().any(|(site, _)| site == index) || opaque_surface.contains(&module.name)
-        })
-        .map(|(_, module)| module.name.as_str())
-        .collect();
-    for record in &mut imports {
-        if withheld.contains(record.data.data().source_module.as_str()) {
-            record.data.data_mut().source_binding_unique = Some(false);
-        }
-    }
     let class_namespace_safe = modules
         .iter()
         .all(|module| stable::class_inventory::namespace_safe(&module.tree))
@@ -240,17 +235,24 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
         &files,
         &stdlib,
         (&project, namespace.is_empty(), uncertain),
-        &collected.ambiguous,
+        &ambiguous,
         (modules, &written, &mut evidence),
     );
     let mut sites = resolved.gaps;
+    let mut covered = HashMap::<_, Vec<_>>::new();
     let mut hashes = statement::Hashes::default();
     for (index, site) in hazards {
         let module = &modules[index];
+        let span = Module::span(site.statement.as_ref().unwrap_or(&site.range));
         let id = module.evidence(&mut evidence, &site.range);
         let exposed = hazards::exposed(modules, &imports, (&module.name, &site.binding));
         let stated = hashes.of(index, module, &site);
         let (key, gap) = targets::hazard_gap(site, module, (&id, exposed, stated));
+        if matches!(&gap.data, archkeel_facts::GapFact::SourceResolutionGap(data)
+            if matches!(data.effect, Some(archkeel_facts::data::GapEffect::EveryModule)))
+        {
+            covered.entry(module.name.as_str()).or_default().push(span);
+        }
         sites.insert(key, gap);
     }
     for (index, range, target) in external_loader::find(modules, &stdlib, &project) {
@@ -265,6 +267,7 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
     }
     let unambiguous_layout = found.is_empty();
     unknowns.extend(found.into_iter().chain(outside::gaps(&withheld_by)));
+    unknowns.extend(escapes.gaps(&covered, &mut evidence));
     unknowns.extend(sites.into_values());
     unknowns.extend(layout::problems(&snapshot.problems));
     let selected: HashSet<&str> = scope.selected.iter().map(String::as_str).collect();
@@ -330,8 +333,9 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
         unknowns,
         coverage,
         evidence: evidence.into_values().collect(),
+        #[cfg(test)]
         opaque_surface,
-        surface: routes::SurfaceCauses::of(unread_all, outside, escapes),
+        unread_all,
         sole_binders,
         ambiguous,
         parsed: snapshot
@@ -383,20 +387,24 @@ fn declarations(
     sets: (&HashSet<String>, &HashSet<String>),
     (writes, lazy_314, closed_namespace): (&class_writes::ClassWrites, bool, bool),
     evidence: &mut EvidenceMap,
-    admitted: impl Fn(usize, &Module) -> bool,
+    (unresolved_names, open): (&HashSet<usize>, &HashSet<String>),
 ) -> Symbols {
-    let (mut found, kinds) = (Vec::new(), declared::project(modules, binders, &admitted));
+    let kinds = declared::project(modules, binders, |index, module| {
+        !unresolved_names.contains(&index) && !open.contains(&module.name)
+    });
+    let mut found = Vec::new();
     let escapes = declared::scan_escapes(modules, imports);
     for (index, ((module, binders), own)) in modules.iter().zip(binders).zip(&escapes).enumerate() {
-        if admitted(index, module) {
-            // #1714: a class annotation reads the class namespace on 3.14, and `get_type_hints`
-            // reads it for a string annotation on every version (AD-802).
-            let late = lazy_314 || class_writes::future_annotations(&module.tree);
-            let lazy = late.then_some(writes);
-            let mut item = declared::records(module, binders, own, lazy, (evidence, &kinds));
-            item.index = index;
-            found.push(item);
+        if unresolved_names.contains(&index) {
+            continue;
         }
+        // #1714: a class annotation reads the class namespace on 3.14, and `get_type_hints`
+        // reads it for a string annotation on every version (AD-802).
+        let late = lazy_314 || class_writes::future_annotations(&module.tree);
+        let lazy = late.then_some(writes);
+        let mut item = declared::records(module, binders, own, lazy, (evidence, &kinds));
+        item.index = index;
+        found.push(item);
     }
     let context = declared::Context::collect(&found, imports, sets);
     let lazy = lazy_314.then_some(writes);
@@ -455,13 +463,12 @@ fn declarations(
     }
 }
 
-/// Read escaped modules on the second pass because another module can shadow their submodules
-/// (AD-504).
+/// Resolve written module attribute uses on the second pass.
 fn collect(
     (modules, binders): (&[Module], &[Binders]),
     namespace: &str,
     evidence: &mut EvidenceMap,
-    outside: &HashSet<String>,
+    mut written: HashSet<String>,
 ) -> (imports::Collected, HashSet<String>) {
     let first = imports::collect_all(
         modules,
@@ -471,12 +478,11 @@ fn collect(
         &HashSet::new(),
         &[],
     );
-    let mut written: HashSet<_> = uses::escaped(modules, &first.records).into_keys().collect();
-    written.extend(outside.iter().cloned());
+    written.extend(uses::escaped(modules, &first.records).modules);
     // #1415: each use of a name through a module binding is a record of its own.
     let found = module_uses::find(modules, binders, &first.records);
     let mut collected =
         imports::collect_all(modules, binders, namespace, evidence, &written, &found.uses);
-    module_uses::unread_names(&mut collected.records, &found.escaped);
+    module_uses::unread_names(&mut collected.records, &found);
     (collected, written)
 }

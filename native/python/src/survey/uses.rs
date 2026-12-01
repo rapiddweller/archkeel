@@ -13,7 +13,7 @@
 //! an attribute store, `+=`, `del`, a call that passes the name (`setattr`, `getattr`, `vars`,
 //! `patch(lib)`), an assignment of the bare name, a container, a conditional, a return, a
 //! comprehension target, and an import of `__dict__` or `__all__` from the module. An escaped
-//! module and each module below it withhold every route through them.
+//! module and each module below it remain open to runtime changes.
 //!
 //! An imported name is harmless when its origin is a `def`, a `class`, a literal or a display.
 //! These values are not modules, so their use cannot directly change a module namespace.
@@ -33,7 +33,7 @@ use super::bound::Bound;
 use super::bound_kind::Kind;
 use super::uses_scan::{class_patch, Scan};
 pub(crate) use visit::Escapes;
-use visit::{Binding, Uses, NAMESPACE};
+use visit::{Binding, Site, Uses, NAMESPACE};
 
 #[path = "uses_visit.rs"]
 mod visit;
@@ -62,7 +62,7 @@ pub(super) fn escaped(modules: &[Module], imports: &[Record<ImportFact>]) -> Esc
         imports: HashMap::new(),
     };
     let mut bindings: HashMap<&str, HashMap<&str, Vec<Binding>>> = HashMap::new();
-    let mut found = Escapes::new();
+    let mut found = Escapes::default();
     for record in imports {
         let data = record.data.data();
         let source = data.source_module.as_str();
@@ -70,25 +70,33 @@ pub(super) fn escaped(modules: &[Module], imports: &[Record<ImportFact>]) -> Esc
             continue;
         };
         let (target, symbol) = (data.target_module.as_str(), data.symbol.as_deref());
+        let bound_target =
+            if symbol.is_none() && binding == target.split('.').next().unwrap_or(target) {
+                binding
+            } else {
+                target
+            };
         scan.imports
             .entry((source, binding))
             .or_default()
-            .push((target, symbol));
-        if symbol.is_some_and(|name| NAMESPACE.contains(&name)) {
-            let rel = (modules.iter()).find(|module| module.name == source);
-            let place = rel.map_or(source, |module| module.rel.as_str());
-            let name = symbol.unwrap_or_default();
-            let at = format!("{target} <- {place} (import of {name})");
-            let use_of = (RouteWithheld::EscapedNamespace, at);
-            for module in scan.below(target) {
-                found.entry(module).or_insert_with(|| use_of.clone());
-            }
+            .push((bound_target, symbol));
+        if let Some(id) = record
+            .evidence_ids
+            .first()
+            .filter(|_| symbol.is_some_and(|name| NAMESPACE.contains(&name)))
+        {
+            found.record(
+                source,
+                Site {
+                    id: id.as_str().to_owned(),
+                    span: None,
+                },
+                RouteWithheld::EscapedNamespace,
+                scan.below(target),
+            );
         }
         let kind = match symbol {
-            None if binding == target.split('.').next().unwrap_or(target) => {
-                Binding::Module(binding.to_owned())
-            }
-            None => Binding::Module(target.to_owned()),
+            None => Binding::Module(bound_target.to_owned()),
             Some(name) => Binding::Attribute(target.to_owned(), name.to_owned()),
         };
         bindings

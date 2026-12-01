@@ -21,3 +21,6 @@ def load_backend(name: str) -> Backend:
             f"unknown ORDERS_BACKEND {name!r}; expected one of ['cloud', 'file', 'memory']"
         )
     return BACKEND
+
+
+__all__ = ["Backend", "load_backend"]

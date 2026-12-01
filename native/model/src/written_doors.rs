@@ -209,7 +209,7 @@ impl Policy {
         })
     }
 
-    fn path(
+    pub(crate) fn path(
         &self,
         caller: &Component,
         provider: &Component,

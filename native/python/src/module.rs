@@ -80,6 +80,11 @@ pub(crate) struct Location {
 }
 
 impl Module {
+    /// Byte offsets allow a reader to compare a use with an enclosing effect site.
+    pub(crate) fn span(node: &impl Ranged) -> std::ops::Range<usize> {
+        node.start().to_usize()..node.end().to_usize()
+    }
+
     pub(crate) fn new(rel: String, name: String, text: String, tree: ModModule) -> Self {
         let lines = Lines::new(&text);
         let package = package_for(&name);

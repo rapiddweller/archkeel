@@ -52,7 +52,7 @@ def _verdict(
     root = tmp_path / "repo"
     root.mkdir()
     files = {**LIBRARY, "tools/run.py": script + ENTRY}
-    build(root, Plant("loader", CONSUMER, ("app.lib.pub",), files))
+    build(root, Plant("loader", CONSUMER, ("app.lib:f",), files))
     truth = subprocess.run(
         ["python3.12", "-I", "-c", PREPARE], cwd=root, capture_output=True, text=True
     )
