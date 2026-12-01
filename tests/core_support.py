@@ -59,7 +59,7 @@ def runtime_status(frame: dict[str, Any], rule: str) -> str:
     known = {
         window["id"]
         for acceptance, windows in frame["windows"].items()
-        if frame["rules"][acceptance] == ["windows_accepted", "UNKNOWN"]
+        if frame["rules"][acceptance] == ["windows_accepted", "FAIL"]
         for window in windows
     }
     assert known.issuperset(links), frame
