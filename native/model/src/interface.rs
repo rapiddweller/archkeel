@@ -74,7 +74,7 @@ pub fn interface_crossings<'m>(model: &'m Model, rule: &InterfaceBoundary) -> Ve
 /// AD-604: an import of a whole module binds no name when the collector writes each use through
 /// it as a record of its own. The uses are the crossings; the import itself publishes nothing.
 fn namespace(model: &Model, import: &Import) -> bool {
-    import.published.written_binding.is_none()
+    import.written_binding().is_none()
         && import.symbols_known()
         && import.symbol().is_none()
         && model.graph().observed().analysis.namespace_uses
@@ -176,7 +176,7 @@ fn assess(
     target: &Component,
     import: &Import,
 ) -> Result<bool, InterfaceGap> {
-    if let Some(resolved) = import.published.written_binding {
+    if let Some(resolved) = import.written_binding() {
         return python_written_entry(rule, target, import, resolved);
     }
     if import.under_type_checking()
@@ -256,7 +256,7 @@ fn python_written_entry(
     if name.is_some_and(|name| name.starts_with('_')) {
         return Ok(false);
     }
-    let exposure = import.published.written_exposure;
+    let exposure = import.written_exposure();
     if crate::written_doors::Policy::Interface.path(
         provider,
         provider,
