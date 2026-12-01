@@ -23,6 +23,7 @@ pub(crate) enum GapKind {
     Collection,
     Resolution,
     ComputedImport(u32),
+    RuntimeExport,
 }
 
 pub(crate) struct Collection<'a> {
@@ -97,8 +98,14 @@ impl Collection<'_> {
     ) {
         let mut fact = match kind {
             GapKind::Collection => GapFact::collection(reason, module),
-            GapKind::Resolution | GapKind::ComputedImport(_) => GapFact::resolution(reason, module),
+            GapKind::Resolution | GapKind::ComputedImport(_) | GapKind::RuntimeExport => {
+                GapFact::resolution(reason, module)
+            }
         };
+        if let (GapKind::RuntimeExport, GapFact::SourceResolutionGap(data)) = (&kind, &mut fact) {
+            data.effect = Some(GapEffect::EveryModule);
+            data.runtime_hazard = true;
+        }
         if let (GapKind::ComputedImport(line), GapFact::SourceResolutionGap(data)) =
             (kind, &mut fact)
         {

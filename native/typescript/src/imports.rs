@@ -53,6 +53,15 @@ impl Collection<'_> {
                 GapKind::Collection,
             );
         }
+        for span in &parsed.syntax.exports.runtime_exports {
+            let evidence = self.cite(rel, span);
+            self.gap(
+                "Runtime export value is not bounded",
+                Some(&evidence),
+                module,
+                GapKind::RuntimeExport,
+            );
+        }
         let format = format_of(&mut self.resolver, &mut self.snapshot, rel);
         let explicit = self.resolver.options.module;
         let suffix = classify_file(rel);

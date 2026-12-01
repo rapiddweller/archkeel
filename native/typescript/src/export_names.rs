@@ -8,7 +8,7 @@
 
 use tree_sitter::Node;
 
-use crate::source::Source;
+use crate::source::{Source, Span};
 use crate::tree::nodes::{children, named_children};
 
 /// The exports of one file that its own statements declare.
@@ -17,6 +17,7 @@ pub(crate) struct LocalExports {
     pub names: Vec<String>,
     /// `export = value`: the export set is one run-time value, not a list of names.
     pub equals: bool,
+    pub runtime_exports: Vec<Span>,
 }
 
 /// The declarations whose `name` field is an exported name.
@@ -45,6 +46,7 @@ pub(crate) fn local_exports(root: Node, source: &Source) -> LocalExports {
         let parts = children(statement);
         if parts.iter().any(|part| part.kind() == "=") {
             found.equals = true;
+            found.runtime_exports.push(source.span(statement, None));
         }
         if parts.iter().any(|part| part.kind() == "default") {
             found.names.push("default".to_owned());
