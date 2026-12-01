@@ -71,8 +71,28 @@ def test_a_binary_of_the_package_is_a_use_of_the_entry(
 
 
 @needs_rustc_dev
+@pytest.mark.parametrize(
+    ("extra_exports", "held"),
+    [
+        pytest.param("", set(), id="single-publication"),
+        pytest.param("pub type LiveAlias = Live;", {"Live"}, id="plain-alias"),
+        pytest.param(
+            "pub type LiveAlias = <() as Provider>::Output;", {"Live"}, id="projected-alias"
+        ),
+        pytest.param(
+            "pub type LiveAlias<T: Provider> = <T as Provider>::Output;",
+            {"Live", "OtherSame"},
+            id="unresolved-projection",
+        ),
+        pytest.param("pub type Number = u32;", set(), id="non-receiver-alias"),
+    ],
+)
 def test_compiler_counts_a_receiver_through_its_only_publication(
-    release_core: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    release_core: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    extra_exports: str,
+    held: set[str],
 ) -> None:
     monkeypatch.setenv("ARCHKEEL_FACTS_CACHE", str(tmp_path / "cache"))
     names = ("Live", "TestOnly", "Unused", "Same", "OtherSame", "Ambiguous", "Alias", "Erased")
@@ -88,7 +108,10 @@ pub use inner::{Ambiguous, Erased, Live, Same, TestOnly, Unused};
 pub use inner::Ambiguous as Alias;
 pub use other::Same as OtherSame;
 pub fn make() -> inner::Factory { inner::Factory }
-""",
+pub trait Provider { type Output; }
+impl Provider for () { type Output = Live; }
+"""
+        + extra_exports,
         "crates/base/src/inner.rs": """
 pub struct Ambiguous;
 pub struct Erased;
@@ -139,4 +162,5 @@ fn test_only() { make().test_only().read(); }
         for gap in result["gaps"]
         if gap["kind"] == "interface.usage_unknown"
     }
-    assert unknown == {"Ambiguous", "Alias", "Erased", "Same", "TestOnly", "Unused"}, result["gaps"]
+    expected = {"Ambiguous", "Alias", "Erased", "Same", "TestOnly", "Unused"} | held
+    assert unknown == expected, result["gaps"]

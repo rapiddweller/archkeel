@@ -6,7 +6,7 @@
 
 use crate::json;
 use crate::reach::{scan, Found};
-use crate::state::State;
+use crate::state::{Capture, State};
 use rustc_hir::def::{DefKind, Res};
 use rustc_hir::def_id::{DefId, LocalModDefId, CRATE_DEF_INDEX, LOCAL_CRATE};
 use rustc_hir::ItemKind;
@@ -15,7 +15,7 @@ use rustc_middle::ty::{self, TyCtxt, TyKind};
 use std::collections::{BTreeSet, HashMap, HashSet};
 
 /// Give an inherent call's receiver its sole public name in the defining crate.
-pub(crate) fn public_receiver(tcx: TyCtxt<'_>, st: &mut State, callee: DefId) -> Option<u32> {
+pub(crate) fn public_receiver(tcx: TyCtxt<'_>, st: &mut Capture, callee: DefId) -> Option<u32> {
     let imp = tcx.inherent_impl_of_assoc(callee)?;
     let self_ty = tcx.type_of(imp).instantiate_identity().skip_norm_wip();
     let TyKind::Adt(adt, _) = self_ty.kind() else {
@@ -25,11 +25,16 @@ pub(crate) fn public_receiver(tcx: TyCtxt<'_>, st: &mut State, callee: DefId) ->
     if nominal.is_local() || nominal.krate != callee.krate {
         return None;
     }
-    let symbols = st
+    if !st.receiver_publications.contains_key(&nominal.krate) {
+        let symbols = st.query(|| root_publications(tcx, nominal.krate));
+        st.receiver_publications
+            .entry(nominal.krate)
+            .or_insert(symbols);
+    }
+    let name = *st
         .receiver_publications
-        .entry(nominal.krate)
-        .or_insert_with(|| root_publications(tcx, nominal.krate));
-    let name = symbols.get(&nominal)?;
+        .get(&nominal.krate)?
+        .get(&nominal)?;
     Some(st.names.text(name.as_str()))
 }
 
@@ -61,8 +66,11 @@ fn root_publications(
                     pending.push(item);
                 }
             }
-            let Some(nominal) = nominal_export(tcx, kind, item).filter(|id| id.krate == krate)
-            else {
+            let Ok(nominal) = nominal_export(tcx, kind, item) else {
+                // An unresolved public alias can name any receiver in this crate.
+                return HashMap::new();
+            };
+            let Some(nominal) = nominal.filter(|id| id.krate == krate) else {
                 continue;
             };
             let root_name =
@@ -80,17 +88,32 @@ fn root_publications(
         .collect()
 }
 
-fn nominal_export(tcx: TyCtxt<'_>, kind: DefKind, item: DefId) -> Option<DefId> {
+fn nominal_export(tcx: TyCtxt<'_>, kind: DefKind, item: DefId) -> Result<Option<DefId>, ()> {
     match kind {
-        DefKind::Struct | DefKind::Enum | DefKind::Union => Some(item),
-        DefKind::TyAlias => {
-            let ty = tcx.type_of(item).instantiate_identity().skip_norm_wip();
-            match ty.kind() {
-                TyKind::Adt(adt, _) => Some(adt.did()),
-                _ => None,
-            }
-        }
-        _ => None,
+        DefKind::Struct | DefKind::Enum | DefKind::Union => Ok(Some(item)),
+        DefKind::TyAlias => alias_target(tcx, item),
+        _ => Ok(None),
+    }
+}
+
+fn alias_target(tcx: TyCtxt<'_>, item: DefId) -> Result<Option<DefId>, ()> {
+    let raw = tcx.type_of(item).instantiate_identity();
+    if let TyKind::Adt(adt, _) = raw.skip_norm_wip().kind() {
+        return Ok(Some(adt.did()));
+    }
+    let env = ty::TypingEnv::post_analysis(tcx, item);
+    let ty = tcx
+        .try_normalize_erasing_regions(env, raw)
+        .map_err(|_| ())?;
+    match ty.kind() {
+        TyKind::Adt(adt, _) => Ok(Some(adt.did())),
+        TyKind::Alias(_)
+        | TyKind::Param(_)
+        | TyKind::Bound(..)
+        | TyKind::Placeholder(_)
+        | TyKind::Infer(_)
+        | TyKind::Error(_) => Err(()),
+        _ => Ok(None),
     }
 }
 
