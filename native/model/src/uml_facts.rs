@@ -7,6 +7,7 @@
 use crate::reason::AbsentSymbol;
 use archkeel_contract::{Entity, Target, VisibilityKind};
 
+use crate::graph::Graph;
 use crate::imports::Import;
 use crate::model::Model;
 
@@ -87,9 +88,7 @@ impl<'m> Facts<'m> {
         if language != self.language {
             return Vec::new();
         }
-        let modules = self.model.graph().modules();
-        modules
-            .iter()
+        Graph::module_rows(self.model.graph())
             .map(|(_, module)| module)
             .filter(|module| module.name() == name)
             .collect()

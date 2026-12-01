@@ -10,7 +10,7 @@ use archkeel_contract::Lifecycle;
 use archkeel_facts::envelope::Target;
 use archkeel_facts::identity::{stable_id, Part};
 use archkeel_facts::Section;
-use archkeel_model::{claims, Model, ModelTree, Reason, Resolved};
+use archkeel_model::{claims, Graph, Model, ModelTree, Reason, Resolved};
 use archkeel_report::{Ruling, RunScope};
 use archkeel_store::Ingested;
 use serde::Serialize;
@@ -217,7 +217,7 @@ fn component_rows(models: &ModelTree) -> Vec<Component> {
     for model in models.models() {
         let mount = model.contract().mount();
         let parent = mount.as_ref().and_then(|key| keys.get(key)).cloned();
-        for (_, component) in model.components().iter() {
+        for component in Model::component_rows(model) {
             let id = component.id().as_text().to_owned();
             let name = component.label().as_text().to_owned();
             let key = mount
@@ -264,11 +264,7 @@ fn component_rows(models: &ModelTree) -> Vec<Component> {
 
 fn module_rows(models: &ModelTree, language: &'static str) -> Vec<Module> {
     let tree: Vec<&Model> = models.models().collect();
-    let mut rows: Vec<Module> = models
-        .root()
-        .graph()
-        .modules()
-        .iter()
+    let mut rows: Vec<Module> = Graph::module_rows(models.root().graph())
         .map(|(id, module)| {
             let model = tree
                 .iter()
@@ -278,15 +274,11 @@ fn module_rows(models: &ModelTree, language: &'static str) -> Vec<Module> {
                 .unwrap_or(models.root());
             let component = model
                 .owner(id)
-                .and_then(|owner| model.components().get(owner))
+                .and_then(|owner| model.component_by_id(owner))
                 .map(|component| component.id().as_text().to_owned());
             let ownership = if component.is_some() {
                 "owned"
-            } else if model
-                .components()
-                .iter()
-                .any(|(_, c)| claims(c, module.name()))
-            {
+            } else if model.component_rows().any(|c| claims(c, module.name())) {
                 "ambiguous"
             } else {
                 "unowned"

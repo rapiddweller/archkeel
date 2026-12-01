@@ -29,7 +29,8 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use archkeel_contract::policy::InsideMount;
 use archkeel_contract::Component;
 use archkeel_model::{
-    facade_types, publishes, withheld_cause, withheld_hops, ComponentId, Import, Model, ModelTree,
+    facade_types, publishes, withheld_cause, withheld_hops, ComponentId, Graph, Import, Model,
+    ModelTree,
 };
 
 use crate::hygiene_refs::Finding;
@@ -61,10 +62,7 @@ pub(crate) fn findings(tree: &ModelTree, mounts: &[InsideMount], index: Option<u
     };
     let uses = uses(tree, mounts, index, model);
     let signatures = facade_types(model);
-    let scanned: HashSet<&str> = model
-        .graph()
-        .modules()
-        .iter()
+    let scanned: HashSet<&str> = Graph::module_rows(model.graph())
         .map(|(_, module)| module.name())
         .collect();
     let root = match index.and_then(|at| mounts.get(at)) {
@@ -281,29 +279,22 @@ fn outside(
 
 /// The label of the component that owns a module of the model.
 fn owner_name(model: &Model, module: &str) -> Option<String> {
-    let (id, _) = model
-        .graph()
-        .modules()
-        .iter()
-        .find(|(_, m)| m.name() == module)?;
+    let (id, _) = Graph::module_rows(model.graph()).find(|(_, m)| m.name() == module)?;
     let owner = model.owner(id)?;
-    Some(model.components().get(owner)?.label().as_text().to_owned())
+    Some(model.component_by_id(owner)?.label().as_text().to_owned())
 }
 
 /// The component of the mount that an outside import reaches through a public entry or a planned
 /// entry, or `None` (`_inside_imports_by_target`, the second loop).
 fn reached(model: &Model, import: &Import, label: String) -> Option<String> {
     let id = model.component(&label)?;
-    let component = model.components().get(id)?;
+    let component = model.component_by_id(id)?;
     let owned: Vec<String> = import
         .reexport_chain()
         .iter()
         .filter(|hop| {
             hop.rsplit_once('.').is_some_and(|(module, _)| {
-                model
-                    .graph()
-                    .modules()
-                    .iter()
+                Graph::module_rows(model.graph())
                     .find(|(_, m)| m.name() == module)
                     .and_then(|(module_id, _)| model.owner(module_id))
                     == Some(id)
@@ -337,11 +328,7 @@ fn published(tree: &ModelTree, mounts: &[InsideMount], at: usize, import: &Impor
     let (source, target) = (import.source_module(), import.target_module());
     let hop = import.symbol().map(|name| vec![format!("{target}.{name}")]);
     let owned = |model: &Model, module: &str| -> Option<ComponentId> {
-        let (id, _) = model
-            .graph()
-            .modules()
-            .iter()
-            .find(|(_, m)| m.name() == module)?;
+        let (id, _) = Graph::module_rows(model.graph()).find(|(_, m)| m.name() == module)?;
         model.owner(id)
     };
     let mut ancestor = at;

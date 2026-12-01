@@ -23,7 +23,7 @@ use crate::cycles::{self, Cycle};
 use crate::door_reach::{self, TrojanHorses};
 use crate::edges::{self, Edge, Level};
 use crate::gap_class::{self, Class};
-use crate::ids::{Id, ModuleId, PackageId, Table};
+use crate::ids::{id_of, Id, ModuleId, PackageId, Table};
 use crate::imports::{self, FixedRuntimeLoad, Import};
 use crate::modules::{self, Module, Package};
 use crate::needs::Needs;
@@ -239,9 +239,35 @@ impl Graph {
         &self.modules
     }
 
+    /// The module IDs and rows, in the order of the reply.
+    pub fn module_rows(&self) -> impl Iterator<Item = (ModuleId, &Module)> {
+        // A nested opaque iterator can re-enter the compiler facts hook while it holds its lock.
+        self.modules
+            .rows()
+            .iter()
+            .enumerate()
+            .map(|(index, module)| (id_of(index), module))
+    }
+
+    /// The recorded module with this ID.
+    pub fn module(&self, id: ModuleId) -> Option<&Module> {
+        self.modules.get(id)
+    }
+
     /// The packages of the reply, in name order.
     pub fn packages(&self) -> &Table<PackageId, Package> {
         &self.packages
+    }
+
+    /// The package names of the reply, in name order.
+    pub fn package_names(&self) -> impl Iterator<Item = &str> {
+        self.packages.rows().iter().map(Package::name)
+    }
+
+    /// The name of the recorded package of this module.
+    pub fn module_package_name(&self, id: ModuleId) -> Option<&str> {
+        let module = self.modules.get(id)?;
+        self.packages.get(module.package()).map(Package::name)
     }
 
     /// What the reply proves not seen, if anything. It can only give UNKNOWN, never PASS.

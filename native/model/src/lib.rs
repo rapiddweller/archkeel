@@ -54,6 +54,7 @@ mod construct_tests;
 #[cfg(test)]
 mod construct_replay_tests;
 
+mod boundary_allowances;
 mod boundary_facts;
 mod boundary_judge;
 mod boundary_positions;
@@ -63,7 +64,7 @@ pub use published::{unused as unused_public, Unused};
 pub use published_items::PublicItem;
 mod boundary_surface;
 mod facade_reach;
-pub use boundary_positions::{read as boundary_reading, Position};
+pub use boundary_positions::{hygiene as boundary_hygiene, read as boundary_reading, Position};
 pub use facade_reach::facade_types;
 
 mod closed_path;

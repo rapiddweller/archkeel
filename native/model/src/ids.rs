@@ -103,6 +103,11 @@ impl<I: Id, T> Table<I, T> {
         self.rows.get(id.index())
     }
 
+    /// The stored rows in ID order.
+    pub(crate) fn rows(&self) -> &[T] {
+        &self.rows
+    }
+
     /// The number of rows.
     pub fn len(&self) -> usize {
         self.rows.len()

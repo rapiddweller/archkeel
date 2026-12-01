@@ -11,7 +11,7 @@
 //! back a PASS and never makes a verdict.
 
 use archkeel_contract::Rule;
-use archkeel_model::{boundary_reading, ModelTree};
+use archkeel_model::{boundary_hygiene, ModelTree};
 
 use crate::hygiene_refs::Finding;
 
@@ -29,29 +29,14 @@ pub(crate) fn findings(tree: &ModelTree, index: Option<usize>) -> Vec<Finding> {
         let Rule::BoundaryTypes(rule) = rule else {
             continue;
         };
-        let Ok(reading) = boundary_reading(model, rule) else {
+        let Ok(rows) = boundary_hygiene(model, rule) else {
             continue;
         };
         let pointer = format!("/rules/{position}");
-        for gap in &reading.gaps {
-            found.push((
-                "boundary_type_position",
-                pointer.clone(),
-                gap.subject.clone(),
-                gap.reason(),
-            ));
-        }
-        for stale in &reading.stale {
-            found.push((
-                "boundary_type_allowance_stale",
-                pointer.clone(),
-                stale.subject.clone(),
-                format!(
-                    "The exception for {} matches no position of the public surface.",
-                    stale.annotation
-                ),
-            ));
-        }
+        found.extend(
+            rows.into_iter()
+                .map(|(kind, subject, reason)| (kind, pointer.clone(), subject, reason)),
+        );
     }
     found
 }
