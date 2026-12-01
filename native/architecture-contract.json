@@ -3296,7 +3296,8 @@
       ],
       "responsibilities": [
         "Find the declarations of one file: definitions, exports, scopes, import bindings, class members, constructors and the file layout.",
-        "Return the observed language form, its location and the limit of the read to the record writer (AD-1720)."
+        "Return the observed language form, its location and the limit of the read to the record writer (AD-1720).",
+        "Publish of_export so the parser can read the names in a re-export."
       ],
       "forbidden_responsibilities": [
         "Walking a whole file, resolving a path and building facts.",
@@ -3318,7 +3319,8 @@
       ],
       "public": [
         "native.archkeel_typescript_collector.import_bindings:ImportBinding",
-        "native.archkeel_typescript_collector.import_bindings:of_statement"
+        "native.archkeel_typescript_collector.import_bindings:of_statement",
+        "native.archkeel_typescript_collector.import_bindings:of_export"
       ],
       "decided_by": "architect"
     },
@@ -3385,7 +3387,9 @@
         "native.archkeel_typescript_collector.export_names"
       ],
       "responsibilities": [
-        "Parse one file into its syntax facts: join the traversal, the scripts, the concerns and the JSDoc."
+        "Parse one file into its syntax facts: join the traversal, the scripts, the concerns and the JSDoc.",
+        "Publish Syntax so the collection and record writer can read the parsed bindings.",
+        "Publish LocalExports so the collection and record writer can read the written export names."
       ],
       "forbidden_responsibilities": [
         "Resolving an import and building facts."
@@ -3422,7 +3426,9 @@
         "native.archkeel_typescript_collector.parse:Parsed",
         "native.archkeel_typescript_collector.parse:parse",
         "native.archkeel_typescript_collector.parse:parse_for",
-        "native.archkeel_typescript_collector.syntax:Parsers"
+        "native.archkeel_typescript_collector.syntax:Parsers",
+        "native.archkeel_typescript_collector.parse:Syntax",
+        "native.archkeel_typescript_collector.export_names:LocalExports"
       ],
       "decided_by": "architect"
     },
@@ -3608,7 +3614,9 @@
       ],
       "responsibilities": [
         "Read the writes that replace or patch a global in a script outside the scan roots (AD-2390).",
-        "Read the inline scripts of a page outside the scan roots."
+        "Read the inline scripts of a page outside the scan roots.",
+        "Publish inline_scripts so the collection can scan each outside script.",
+        "Publish writes_of and Found so the collection can report an outside script window."
       ],
       "forbidden_responsibilities": [
         "Walking a scanned file, resolving an import and writing the reply.",
@@ -3623,7 +3631,11 @@
       "provenance": [
         "docs/architecture/decisions/ad-2390-language-support-in-5-0.md"
       ],
-      "public": [],
+      "public": [
+        "native.archkeel_typescript_collector.outside_page:inline_scripts",
+        "native.archkeel_typescript_collector.outside_forms:writes_of",
+        "native.archkeel_typescript_collector.outside_forms:Found"
+      ],
       "decided_by": "architect"
     },
     {
