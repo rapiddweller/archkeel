@@ -1497,7 +1497,6 @@
       "layer": "evaluation",
       "packages": [
         "native.archkeel_eval.builtin",
-        "native.archkeel_eval.conformity",
         "native.archkeel_eval.decide"
       ],
       "responsibilities": [
