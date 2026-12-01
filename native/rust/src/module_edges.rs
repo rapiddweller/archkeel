@@ -227,7 +227,6 @@ impl Builder {
         if let Some(reason) = reason {
             let evidence = self.cite(&module.rel, &call.site);
             self.gap(&reason, Some(&evidence), &module.module);
-            self.impl_home(module, call);
             return;
         }
         let mut seen = BTreeSet::new();
@@ -264,9 +263,6 @@ impl Builder {
         let declared =
             |name: &str| (module.scan.exact_items).contains(&(Vec::new(), name.to_owned()));
         let foreign = def.item_level.foreign_impl(&def.name, declared) || call.writes_impl;
-        if def.item_level.trait_home(declared) || call.writes_impl {
-            self.impl_home(module, call);
-        }
         let from_call = def.members.contains(NAME_FROM_CALL) && foreign;
         let named = def
             .members

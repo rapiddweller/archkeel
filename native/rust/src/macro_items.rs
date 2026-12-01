@@ -96,18 +96,6 @@ impl ItemLevel {
             || self.defines_macros
             || self.impls.iter().any(|head| !anchored(head, &declared))
     }
-
-    /// True when the expansion may write a trait impl that is not anchored in the module of the
-    /// call, which code may run without a name of the module (#1371, AD-516): such a trait impl,
-    /// or a path call or a macro definition, whose expansion this reading does not see. A member
-    /// of an inherent impl is reached only by its name, which `foreign_impl` covers. A call of a
-    /// plain name is read on its own.
-    pub(crate) fn trait_home(&self, declared: impl Fn(&str) -> bool) -> bool {
-        let trait_impl = |head: &&(Option<String>, String)| head.0.is_some();
-        self.path_calls
-            || self.defines_macros
-            || (self.impls.iter().filter(trait_impl)).any(|head| !anchored(head, &declared))
-    }
 }
 
 /// An impl is anchored when the module of the call declares its trait or its self type by that

@@ -14,14 +14,12 @@
 use syn::{Ident, Item, ItemImpl, ItemTrait, Signature, Type};
 
 use super::receivers::{
-    exact_path, generic_names, inert, item_name, kind_of, returned, type_inert, written,
-    written_type,
+    exact_path, generic_names, inert, kind_of, returned, type_inert, written, written_type,
 };
 use super::state::Walker;
 use crate::attrs::{impl_item_attributes, is_test_attributes};
 use crate::definitions::{
-    Access, BlockItem, Definition, Field, Form, Holder, ImplBlock, Member, Owner, SelfKind,
-    TraitImpl, Written,
+    Access, Definition, Field, Form, Holder, ImplBlock, Member, Owner, SelfKind, TraitImpl, Written,
 };
 use crate::tokens::plain;
 
@@ -214,7 +212,6 @@ pub(super) fn impl_block(walker: &mut Walker<'_>, item: &ItemImpl) {
 /// the prelude (#1276): `use m::rewrite as derive;` makes `#[derive(..)]` an attribute macro that
 /// can rewrite the type. Such a type waits for the proof of `collect.rs` (`helper_types`).
 pub(super) fn exact_type(walker: &mut Walker<'_>, item: &Item) {
-    block_type(walker, item);
     let (ident, attrs, is_type) = match item {
         Item::Struct(found) => (&found.ident, &found.attrs, true),
         Item::Enum(found) => (&found.ident, &found.attrs, true),
@@ -393,8 +390,6 @@ pub(super) fn foreign_name(item: &syn::ForeignItem) -> Option<String> {
     Some(plain(ident))
 }
 
-// What the scan keeps for the pair gaps of trait impls in a third module (AD-516).
-
 /// The path of the outermost nominal type of a self type, after `&`. A type parameter of the
 /// block, a qualified path, an absolute path and any other type give `None`.
 fn self_path(item: &ItemImpl) -> Option<Vec<String>> {
@@ -426,52 +421,6 @@ fn trait_impl(walker: &mut Walker<'_>, item: &ItemImpl) {
         trait_path: trait_path
             .filter(|path| path.leading_colon.is_none())
             .map(|path| path.segments.iter().map(|s| plain(&s.ident)).collect()),
-        scope: walker.inline.clone(),
-        blocks: walker.block_ends.clone(),
-        site: walker.site(item.impl_token.span),
-        runs: (item.items.iter()).any(|member| !matches!(member, syn::ImplItem::Type(_))),
-        may_drop: may_define_destructor(item),
     };
     walker.out.orphans.add_impl(found);
-}
-
-fn may_define_destructor(item: &ItemImpl) -> bool {
-    if !inert(&item.attrs) {
-        return true;
-    }
-    let mut possible = false;
-    for member in &item.items {
-        if !inert(impl_item_attributes(member)) {
-            possible = true;
-            continue;
-        }
-        match member {
-            syn::ImplItem::Fn(f) if plain(&f.sig.ident) == "drop" => possible = true,
-            // A destructor has no other member. A macro cannot remove an inert sibling.
-            syn::ImplItem::Fn(_) | syn::ImplItem::Type(_) | syn::ImplItem::Const(_) => {
-                return false
-            }
-            _ => possible = true,
-        }
-    }
-    possible
-}
-
-/// Keep each item that a block declares, and each `use` of a block.
-fn block_type(walker: &mut Walker<'_>, item: &Item) {
-    let Some(end) = walker.block_ends.last().copied() else {
-        return;
-    };
-    let nominal = matches!(item, Item::Struct(_) | Item::Enum(_) | Item::Union(_));
-    let name = match item {
-        Item::Use(_) => None,
-        other => match item_name(other) {
-            Some(name) => Some(name),
-            None => return,
-        },
-    };
-    walker
-        .out
-        .orphans
-        .add_block_item(BlockItem { name, end, nominal });
 }

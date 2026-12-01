@@ -84,7 +84,6 @@ pub(crate) struct Child {
 
 #[derive(Debug, Default)]
 pub(crate) struct Scan {
-    pub has_static: bool,
     pub(crate) calls: Calls,
     pub references: Vec<Reference>,
     pub concerns: Vec<Concern>,
@@ -153,15 +152,6 @@ impl Scan {
     /// The trait implementations recorded in the file.
     pub(crate) fn trait_impls(&self) -> impl Iterator<Item = &crate::definitions::TraitImpl> {
         self.orphans.trait_impls()
-    }
-
-    /// Whether the blocks around an impl decide the first name of its path.
-    pub(crate) fn impl_in_blocks(
-        &self,
-        found: &crate::definitions::TraitImpl,
-        path: &[String],
-    ) -> Option<bool> {
-        self.orphans.in_blocks(found, path)
     }
 
     /// The calls read from the file.

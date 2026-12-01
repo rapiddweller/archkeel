@@ -30,12 +30,7 @@ fn collect_pair(causes: &[bool], erased: bool) -> (Record<GapFact>, Vec<(String,
     let mut source = archkeel_snapshot::Snapshot::new(&root.path());
     let workspace = crate::crates::discover(&mut source, &[], "ns");
     let index = crate::modules::index(&workspace, &[]);
-    let homes = LazyHomes {
-        trait_homes: Vec::new(),
-        drop_homes: Vec::new(),
-        crate_deps: Vec::new(),
-    };
-    settle(&mut builder, pending, (&index, &[]), &homes);
+    settle(&mut builder, pending, (&index, &[]));
     let mut pairs = builder
         .materialize_test_gaps()
         .into_iter()
@@ -126,6 +121,3 @@ fn compact_named_sites_stream_in_unknown_id_order_and_merge_no_name_route() {
         .expect("merged site");
     assert!(!merged.data.data().no_name_route);
 }
-
-#[path = "impl_flow_differential_tests.rs"]
-mod differential;
