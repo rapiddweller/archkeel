@@ -24,7 +24,9 @@ mod dart;
 mod entry_points;
 mod file_sizes;
 mod git;
+mod implicit_scope;
 mod outside_reach;
+mod progress;
 mod python;
 mod refusal;
 mod repository;
@@ -46,6 +48,7 @@ use archkeel_facts::type_reach::{FactsRefusal, RefusalCause};
 use archkeel_store::Ingested;
 use serde_json::{json, Value};
 
+pub use crate::progress::steps;
 use crate::refusal::refused;
 pub use crate::refusal::{Refusal, RefusalKind};
 pub use crate::repository::Over;
@@ -111,21 +114,6 @@ impl Scanned {
             .map(|file| (file.module.as_str(), file.rel_path.as_str()))
             .collect();
         entry_points::read(&self.root, self.profile, &files)
-    }
-
-    /// AD-1119: a scan that left test sources out because the config states no scope holds the verdict. A file
-    /// that the naming rule took for a test can hold the only violation, so the run cannot read PASS.
-    pub fn test_scope_hold(&self) -> Option<String> {
-        let excluded = &self.reply.reply().facts.excluded_sources;
-        let first: Vec<&str> = excluded.iter().take(3).map(String::as_str).collect();
-        (self.implicit_test_exclusion && !excluded.is_empty()).then(|| {
-            format!(
-                "implicit test exclusion hides {} files ({}): the config states no exclude_test_sources, \
-                 so the verdict is held; state it in archkeel.toml to decide the scope",
-                excluded.len(),
-                first.join(", ")
-            )
-        })
     }
 
     /// The name of the collector that made the reply: the adapter name that its reply must have.

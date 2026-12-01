@@ -52,8 +52,11 @@ pub(crate) fn collect_timed(
         Profile::TypeScript => worker::read(Worker::TypeScript, request, None, None)?,
         Profile::Python | Profile::Dart => {
             let request = request.to_vec();
-            isolated(move || linked_reply(profile, &request, explorer))?
-                .map_err(|why| refused("collector", why.reason()))?
+            crate::progress::step();
+            let reply = isolated(move || linked_reply(profile, &request, explorer))?
+                .map_err(|why| refused("collector", why.reason()))?;
+            crate::progress::step();
+            reply
         }
     };
     if profile == Profile::Rust {
