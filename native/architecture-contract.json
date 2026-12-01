@@ -108,6 +108,7 @@
         "native.archkeel_facts.identity:inside",
         "native.archkeel_facts.identity:is_identifier",
         "native.archkeel_facts.identity:module_identity",
+        "native.archkeel_facts.identity:outside_global_id",
         "native.archkeel_facts.identity:package_of",
         "native.archkeel_facts.identity:readable",
         "native.archkeel_facts.identity:sha256_hex",
