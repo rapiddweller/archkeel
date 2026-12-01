@@ -21,12 +21,11 @@ no longer reads repository preload configuration (`preloads*.rs`, the preload pa
 ## Studio migration
 
 The old pattern `STUDIO-PAGE-GLOBALS` (premise `P-STUDIO-PAGE-GLOBALS`) approved 159 reader
-windows. It is removed. A global inherits one approval, with the same rationale and the same
-`decided_by`, only when every old reader window of this global was approved. The list is in
-`studio/architecture-contract.json` (`STUDIO-OUTSIDE-<global>`).
-
-Four globals had an open reader window and get no approval: `document`, `location`,
-`ArchkeelReportLayout`, `ArchkeelReportPlacement`. The owner decides them.
+windows. It is removed. Only the owner approves a window, and the old approval came from an
+agent. So the contract holds no approval for Studio now. All 30 globals are open windows.
+Each has a proposed rationale in the report of the change. For 26 globals every old reader
+window was approved. For `document`, `location`, `ArchkeelReportLayout` and
+`ArchkeelReportPlacement` at least one was open. The owner approves or rejects each one.
 
 ## Not done yet
 
