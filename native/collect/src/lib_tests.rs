@@ -269,9 +269,9 @@ fn the_profile_selects_its_strict_decoder_and_refuses_unlinked_collectors() {
     let scanned = scan(&identity(root.to_str().unwrap()), 1 << 26).unwrap();
     let request = serde_json::to_vec(&scanned.request).unwrap();
     assert!(run::collect(Profile::Rust, &request).is_err());
-    let error = reply_of(Profile::Dart, &request).unwrap_err();
+    let error = reply_of(Profile::Dart, &request).err().unwrap();
     assert!(error.contains("Dart resolver"), "{error}");
-    let error = reply_of(Profile::Python, &request).unwrap_err();
+    let error = reply_of(Profile::Python, &request).err().unwrap();
     assert!(error.contains("Python resolver"), "{error}");
 }
 

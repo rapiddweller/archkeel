@@ -271,6 +271,6 @@ fn a_file_that_changes_after_its_parse_gives_no_reply() {
     let prepared = Prepared::of(&request).unwrap();
     let survey = crate::survey::survey(&prepared).unwrap();
     std::fs::write(tree.root.join("src/app/a.py"), "import app\n").unwrap();
-    let error = typed(&prepared, survey, &BUILD).unwrap_err();
+    let error = typed(&prepared, survey, &BUILD).err().unwrap();
     assert_eq!(error, "the source changed during the scan: src/app/a.py");
 }

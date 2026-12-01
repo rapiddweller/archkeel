@@ -106,6 +106,6 @@ fn assert_worker_matches(
     stdin.flush()?;
     let actual = read_rust_v1(worker.stdout.take().ok_or("worker stdout is unavailable")?)??;
     assert!(worker.wait()?.success());
-    assert_eq!(actual, expected);
+    assert!(actual == expected, "the private worker reply differs");
     Ok(())
 }

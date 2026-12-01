@@ -97,7 +97,9 @@ pub(crate) fn model_of(
     } else {
         settings
     };
-    ModelTree::of(contract, Graph::derive(reply, settings).unwrap()).unwrap()
+    ModelTree::of(contract, Graph::derive(reply, settings).unwrap())
+        .map_err(|error| error.1)
+        .unwrap()
 }
 
 /// Point the first import of `shop.src.domain` at the undeclared package `transport.client`

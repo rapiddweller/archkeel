@@ -56,7 +56,8 @@ fn a_file_just_below_the_byte_cap_keeps_every_fact() {
         .unwrap();
     assert_eq!(refusal.kind, RefusalKind::ParseWork);
     assert!(reply_of(Profile::TypeScript, &request)
-        .unwrap_err()
+        .err()
+        .unwrap()
         .contains("parse_work_limit"));
 }
 

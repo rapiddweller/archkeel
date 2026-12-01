@@ -329,7 +329,7 @@ fn the_matcher_judges_a_named_symbol_as_fail_and_another_known_name_as_pass() {
             .into_iter()
             .map(|(_, j)| j)
             .collect();
-        assert_eq!(judged, vec![expected], "{target}");
+        assert!(judged == vec![expected], "{target}");
     }
 }
 

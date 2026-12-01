@@ -96,7 +96,7 @@ fn the_typed_reply_equals_the_decoded_stream_value_and_bytes() {
             serde_json::to_vec(&typed).unwrap(),
             serde_json::to_vec(&decoded).unwrap()
         );
-        assert_eq!(typed, decoded);
+        assert!(typed == decoded);
     }
 }
 
@@ -107,7 +107,7 @@ fn a_typed_reply_needs_each_declared_section_in_order() {
         Ok(tail())
     });
     assert_eq!(
-        missing.unwrap_err(),
+        missing.err().unwrap(),
         "cannot assemble the reply: a declared section was not given"
     );
     let swapped = assemble(Version::V8, head(), |sink| {
@@ -115,13 +115,15 @@ fn a_typed_reply_needs_each_declared_section_in_order() {
         Ok(tail())
     });
     assert!(swapped
-        .unwrap_err()
+        .err()
+        .unwrap()
         .contains("the section unknowns is not the next declared section"));
 }
 
 #[test]
 fn version_3_has_no_typed_reply() {
     assert!(typed(Version::V3)
-        .unwrap_err()
+        .err()
+        .unwrap()
         .contains("no compressed reply for version 3.0.0"));
 }

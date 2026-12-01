@@ -74,7 +74,7 @@ fn minimal_reply(first_gaps: Vec<Record<GapFact>>, extra_gaps: Vec<Record<GapFac
 fn the_frame_refuses_overflow_before_reading_the_body() {
     let header = u32::MAX.to_be_bytes();
     assert_eq!(
-        read_rust_v1(header.as_slice()).unwrap_err(),
+        read_rust_v1(header.as_slice()).err().unwrap(),
         "worker frame exceeds 1 GiB"
     );
 }
@@ -83,9 +83,10 @@ fn the_frame_refuses_overflow_before_reading_the_body() {
 fn a_refusal_frame_gives_its_reason_and_an_empty_stream_gives_no_frame() {
     let mut frame = Vec::new();
     write_v1(&mut frame, Ok(Err("the reason".into()))).unwrap();
-    assert_eq!(read_rust_v1(frame.as_slice()).unwrap_err(), "the reason");
+    assert_eq!(read_rust_v1(frame.as_slice()).err().unwrap(), "the reason");
     assert!(read_rust_v1(&[][..])
-        .unwrap_err()
+        .err()
+        .unwrap()
         .starts_with("the worker sent no frame"));
 }
 
@@ -94,7 +95,7 @@ fn only_a_complete_single_frame_can_return_a_work_refusal() {
     let mut frame = Vec::new();
     write_v1(&mut frame, Err("work limit".into())).unwrap();
     assert_eq!(
-        read_rust_v1(frame.as_slice()).unwrap().unwrap_err(),
+        read_rust_v1(frame.as_slice()).unwrap().err().unwrap(),
         "work limit"
     );
     for end in 0..frame.len() {

@@ -126,7 +126,9 @@ fn run_in(
         .unwrap_or_default();
     let needs = Needs::default().with_trojan_horses(trojan_horses);
     let graph = Graph::derive_for(&reply, rooted(), &needs).expect("the graph");
-    let model = Model::of(&contract, graph).expect("the model");
+    let model = Model::of(&contract, graph)
+        .map_err(|error| error.1)
+        .unwrap();
     let mut rules = BTreeMap::new();
     let mut assumed = BTreeMap::new();
     for outcome in evaluate(&model) {

@@ -40,7 +40,6 @@ pub use call_inventory::ExactCall;
 pub(crate) use written::DoorInventory;
 
 /// The reply part of the model of one run.
-#[derive(Debug)]
 pub struct Graph {
     modules: Table<ModuleId, Module>,
     packages: Table<PackageId, Package>,

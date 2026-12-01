@@ -42,7 +42,6 @@ pub struct UnassignedModule<'a> {
 /// the owner of each module and the state of the scope (made one time, slice S4). The model of
 /// an inside contract has the source domain of its mount (AD-385); the models of one tree share
 /// the reply part and the scope state.
-#[derive(Debug)]
 pub struct Model {
     contract: Contract,
     components: Table<ComponentId, Component>,

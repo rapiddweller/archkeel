@@ -11,13 +11,12 @@ use archkeel_facts::identity::{stable_id, Part};
 
 use crate::imports::{Import, Published, Resolved};
 
-#[derive(Debug, Default)]
+#[derive(Default)]
 pub(crate) struct DoorInventory {
     complete: bool,
     configurations: Vec<Configuration>,
 }
 
-#[derive(Debug)]
 struct Configuration {
     bindings: Vec<Binding>,
     sites: Vec<(Use, Vec<Import>)>,

@@ -9,7 +9,7 @@ use archkeel_contract::Component;
 use crate::imports::Import;
 
 /// The judgement of one import that a rule names.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Judged {
     /// The rule rejects the import.
     Fail,
@@ -20,7 +20,7 @@ pub enum Judged {
 }
 
 /// One import between two components that a dependency rule judges.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy)]
 pub struct Crossing<'m> {
     /// The import that crosses.
     pub import: &'m Import,

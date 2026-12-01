@@ -37,7 +37,6 @@ use crate::reason::Reason;
 
 /// The models of one run: the model of the root contract, and the model of each inside contract
 /// in the order of the walk of the tree. Only this module makes one.
-#[derive(Debug)]
 pub struct ModelTree {
     root: Model,
     mounts: Vec<Model>,

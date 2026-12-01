@@ -88,7 +88,6 @@ pub struct ScopeComplete<'id> {
 }
 
 /// The model of one `Model::scope` call, with its brand.
-#[derive(Debug)]
 pub struct Scope<'id, 'm> {
     pub(crate) model: &'m Model,
     _brand: Brand<'id>,

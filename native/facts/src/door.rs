@@ -7,7 +7,7 @@
 use serde::{Deserialize, Serialize};
 
 /// One binding in a module in one compiler configuration.
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub struct Binding {
     /// Scan module that binds the name.
     pub module: String,
@@ -20,7 +20,7 @@ pub struct Binding {
 }
 
 /// The item that a written entry or a selected operation uses.
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub enum Use {
     /// A binding reached through a written path.
     Entry {
@@ -60,7 +60,7 @@ pub enum Use {
 }
 
 /// One authored site; the compiler's configuration is the containing `Configuration`.
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub struct Site {
     /// Scan module where the author wrote the site.
     pub source: String,
@@ -71,7 +71,7 @@ pub struct Site {
 }
 
 /// Identities compare only inside this configuration.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Configuration {
     /// Build configuration ID.
     pub name: String,
@@ -82,7 +82,7 @@ pub struct Configuration {
 }
 
 /// Available only from the linked Rust worker. An incomplete inventory keeps a door held.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 pub struct WrittenSites {
     /// The verified builds cover the requested inventory.
     pub complete: bool,

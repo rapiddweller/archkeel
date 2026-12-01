@@ -28,7 +28,7 @@ pub use crate::nested::{
 macro_rules! object {
     ($(#[$doc:meta])* pub struct $name:ident { $($(#[$attr:meta])* pub $field:ident: $ty:ty,)* }) => {
         $(#[$doc])*
-        #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+        #[derive(Serialize, Deserialize)]
         #[serde(deny_unknown_fields)]
         pub struct $name {
             $($(#[$attr])* pub $field: $ty,)*
@@ -38,6 +38,7 @@ macro_rules! object {
 
 object! {
     /// One reply of a collector.
+    #[derive(Clone, PartialEq)]
     pub struct Reply {
         /// The protocol version of the reply.
         pub protocol_version: ProtocolVersion,
@@ -50,6 +51,7 @@ object! {
 
 object! {
     /// The facts of a reply.
+    #[derive(Clone, PartialEq)]
     pub struct Facts {
         /// The profile of the analyzer.
         pub profile: Profile,
@@ -135,6 +137,7 @@ pub struct OwnedFile {
 // Keep declaration order for serde to write the same sorted keys as the Python reply.
 object! {
     /// The adapter that wrote the reply.
+    #[derive(Clone, Debug, PartialEq)]
     pub struct Adapter {
         /// The digest of the code of the adapter.
         pub code_digest: String,
@@ -230,6 +233,7 @@ pub struct Capabilities {
 
 object! {
     /// The support of one construct kind.
+    #[derive(Clone, Debug, PartialEq)]
     pub struct ConstructCapability {
         /// The name as written.
         pub name: String,
@@ -240,6 +244,7 @@ object! {
 
 object! {
     /// One input that the scan digests.
+    #[derive(Clone, Debug, PartialEq)]
     pub struct Input {
         /// The digest of the content.
         pub digest: String,
@@ -393,7 +398,7 @@ pub struct Evidence {
 }
 
 /// The state facts of the Python collector. Only an empty state is read yet.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct State {
     /// Reserved for classes that only the Python collector writes; always empty.
