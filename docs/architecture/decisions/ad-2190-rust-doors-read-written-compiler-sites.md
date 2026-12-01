@@ -12,10 +12,11 @@ A selected implementation in another component needs a separate permission.
 A blanket implementation has no nominal owner for its type parameter.
 The compiler's stable definition hash includes the crate identity.
 
-An exact grant covers the identity that the compiler binds to that entry.
-A module grant covers its exposed entries. An exact interface entry publishes
-the bound identity of that provider, including a re-export at its crate root.
-A grant for the factory does not grant the type that the factory returns.
+A component grant covers operations on identities that the component owns
+or publishes. A re-export publishes the same compiler identity as its
+definition. An unlisted re-export does not cover an operation. A `through`
+restriction also has to match the identity. A whole-module publication
+covers its exposed entries. A factory does not publish the type it returns.
 
 The compiler inventory comes from items in the active build. Hygienic spans
 retain the source tokens inside a macro expansion. A source location without
@@ -25,7 +26,11 @@ UNKNOWN. A violation from a verified build wins over a missing proof.
 The compiler facts use the existing Rust build verification and worker
 boundary. A request for compiler facts without a verified build cannot prove
 PASS. Other collectors and lexical-only requests retain their existing rules.
+The matcher reads bindings and sites for each configuration. The scope reads
+only the receipt for the typed rule. The graph owns the stored configurations.
 The same physical edges still feed cycles and forbidden dependencies.
+Their collector reads selected calls and agreed operands through borrowed
+iterators. The type-reach component owns the stored facts and indices.
 Execution windows and hygiene use their independent facts.
 
 This decision supersedes the operand receipt of AD-2080 and the possible

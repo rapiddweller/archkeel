@@ -28,7 +28,6 @@ pub(crate) struct ImplFacts {
 ///
 /// A plain value, as the others of this module are: a derive would add a trait impl here, and a gap to each module
 /// that reaches it (AD-806).
-#[derive(Clone)]
 pub(crate) struct SelectedFacts {
     pub(crate) from: String,
     pub(crate) to: String,
@@ -150,7 +149,7 @@ pub struct Facts {
     pub(crate) foreign_dyn: BTreeMap<String, Names>,
     pub(crate) impls: Vec<ImplFacts>,
     /// The selected impls of the non-test units.
-    pub(crate) selected: Vec<SelectedFacts>,
+    selected: Vec<SelectedFacts>,
     /// The resolved method calls of the non-test units.
     pub(crate) calls: Vec<CallFacts>,
 }
@@ -172,6 +171,10 @@ fn many(v: &Value, key: &str, names: &[String]) -> Names {
 }
 
 impl Facts {
+    pub(crate) fn selected(&self) -> impl Iterator<Item = &SelectedFacts> {
+        self.selected.iter()
+    }
+
     /// No facts.
     pub fn empty() -> Facts {
         Facts {

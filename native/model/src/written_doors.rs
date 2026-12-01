@@ -6,15 +6,17 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use archkeel_contract::Component;
+use archkeel_contract::{Component, Rule};
 use archkeel_facts::door::{Binding, Use};
 
+use crate::causes::Cause;
 use crate::direction_types::{Crossing, Judged, Publication};
 use crate::graph::DoorInventory;
 use crate::ids::ComponentId;
 use crate::imports::Import;
 use crate::model::Model;
 use crate::ownership::{in_scope, owner_of};
+use crate::reason::Reason;
 
 /// The policy is the only difference between the two consumers of a written site.
 pub(crate) enum Policy {
@@ -40,15 +42,13 @@ impl DoorInventory {
                 .entry(module)
                 .or_insert_with(|| owner_of(components, module))
         };
-        for config in &self.configurations {
+        for (bound, sites) in self.configurations() {
             let mut bindings = BTreeMap::<&str, Vec<&Binding>>::new();
-            for binding in &config.bindings {
+            for binding in bound {
                 bindings.entry(&binding.identity).or_default().push(binding);
             }
-            let sites = config
-                .sites
-                .iter()
-                .flat_map(|(used, imports)| imports.iter().map(move |import| (used, import)));
+            let sites =
+                sites.flat_map(|(used, imports)| imports.iter().map(move |import| (used, import)));
             for (used, import) in sites.filter(|(_, import)| model.selects(import.source_module()))
             {
                 found.extend(
@@ -63,10 +63,7 @@ impl DoorInventory {
 
     pub(crate) fn missing_owner(&self, model: &Model) -> bool {
         let components = model.components();
-        let imports = self
-            .configurations
-            .iter()
-            .flat_map(|config| config.sites.iter().flat_map(|(_, imports)| imports));
+        let imports = self.sites().flat_map(|(_, imports)| imports);
         imports
             .filter(|import| model.selects(import.source_module()))
             .any(|import| {
@@ -78,14 +75,12 @@ impl DoorInventory {
     pub(crate) fn publications<'m>(&'m self, model: &'m Model) -> Vec<Publication<'m>> {
         let components = model.components();
         let mut seen = BTreeSet::new();
-        self.configurations
-            .iter()
-            .flat_map(|config| &config.sites)
+        self.sites()
             .filter_map(|(used, imports)| {
                 let Use::Publication { name } = used else {
                     return None;
                 };
-                let [import] = imports.as_slice() else {
+                let [import] = imports else {
                     return None;
                 };
                 let module = import.source_module();
@@ -107,31 +102,37 @@ impl DoorInventory {
             })
             .collect()
     }
+}
 
-    pub(crate) fn receipt(
-        &self,
-        model: &Model,
-        policy: Policy,
-    ) -> Result<(), crate::reason::Reason> {
-        use crate::causes::Cause;
-        use crate::reason::Reason;
-        if !self.complete || self.missing_owner(model) {
-            return Err(Reason::NotComplete(Cause::Receipt(
-                "Missing Rust written site coverage",
-            )));
-        }
-        let interface = matches!(policy, Policy::Interface);
-        let sites = self.crossings(model, policy);
-        if sites.iter().any(|site| site.judged == Judged::Undecided) {
-            return Err(Reason::NotComplete(Cause::Receipt(
-                "Unresolved Rust written site",
-            )));
-        }
-        if interface && !model.graph().module_rows().any(|(id, _)| model.holds(id)) {
-            return Err(Reason::NoSubjects);
-        }
-        Ok(())
+/// Check the written site receipt of a compiled Rust door rule.
+pub(crate) fn written_receipt(model: &Model, rule: &Rule) -> Result<(), Reason> {
+    let policy = match rule {
+        Rule::CompleteRequires(_) => Policy::Requires,
+        Rule::InterfaceBoundary(_) => Policy::Interface,
+        _ => return Ok(()),
+    };
+    let Some(doors) = model.graph().written_doors() else {
+        return Ok(());
+    };
+    if !doors.complete() || doors.missing_owner(model) {
+        return Err(Reason::NotComplete(Cause::Receipt(
+            "Missing Rust written site coverage",
+        )));
     }
+    let interface = matches!(policy, Policy::Interface);
+    if doors
+        .crossings(model, policy)
+        .iter()
+        .any(|site| site.judged == Judged::Undecided)
+    {
+        return Err(Reason::NotComplete(Cause::Receipt(
+            "Unresolved Rust written site",
+        )));
+    }
+    if interface && !model.graph().module_rows().any(|(id, _)| model.holds(id)) {
+        return Err(Reason::NoSubjects);
+    }
+    Ok(())
 }
 
 impl Policy {
@@ -282,30 +283,24 @@ impl Policy {
         facade: Option<&str>,
         bindings: &[&Binding],
     ) -> bool {
-        let matches =
-            |entry: &str, binding: &Binding, module_scope: bool| match entry.split_once(':') {
-                Some((at, name)) => at == binding.module && name == binding.name,
-                None => {
-                    binding.exposed
-                        && if module_scope {
-                            in_scope(&binding.module, entry)
-                        } else {
-                            binding.module == entry
-                        }
-                }
-            };
         let owner = |binding: &Binding| {
             owner_of(model.components(), &binding.module).and_then(|id| model.components().get(id))
+        };
+        let permits = |policy: &Self, publisher: &Component, binding: &Binding| {
+            policy.path(
+                caller,
+                publisher,
+                &binding.module,
+                Some(&binding.name),
+                false,
+                binding.exposed,
+            )
         };
         match self {
             Self::Interface => bindings.iter().copied().any(|binding| {
                 owner(binding).is_some_and(|publisher| {
                     (publisher == provider || facade == Some(&binding.module))
-                        && publisher
-                            .public()
-                            .iter()
-                            .flatten()
-                            .any(|entry| matches(entry.as_text(), binding, false))
+                        && permits(self, publisher, binding)
                 })
             }),
             Self::Requires => {
@@ -317,10 +312,8 @@ impl Policy {
                     .copied()
                     .filter_map(|binding| Some((owner(binding)?, binding)))
                     .any(|(publisher, binding)| {
-                        needs()
-                            .filter(|entry| entry.component() == publisher.label())
-                            .flat_map(|entry| entry.through())
-                            .any(|port| matches(port.as_text(), binding, true))
+                        (publisher == provider || permits(&Self::Interface, publisher, binding))
+                            && permits(self, publisher, binding)
                     })
             }
         }

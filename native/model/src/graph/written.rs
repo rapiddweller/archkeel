@@ -11,17 +11,41 @@ use crate::imports::{Import, Published, Resolved};
 
 #[derive(Debug, Default)]
 pub(crate) struct DoorInventory {
-    pub(crate) complete: bool,
-    pub(crate) configurations: Vec<Configuration>,
+    complete: bool,
+    configurations: Vec<Configuration>,
 }
 
 #[derive(Debug)]
-pub(crate) struct Configuration {
-    pub(crate) bindings: Vec<Binding>,
-    pub(crate) sites: Vec<(Use, Vec<Import>)>,
+struct Configuration {
+    bindings: Vec<Binding>,
+    sites: Vec<(Use, Vec<Import>)>,
+}
+
+impl Configuration {
+    fn sites(&self) -> impl Iterator<Item = (&Use, &[Import])> {
+        self.sites
+            .iter()
+            .map(|(used, imports)| (used, imports.as_slice()))
+    }
 }
 
 impl DoorInventory {
+    pub(crate) fn complete(&self) -> bool {
+        self.complete
+    }
+
+    pub(crate) fn configurations(
+        &self,
+    ) -> impl Iterator<Item = (&[Binding], impl Iterator<Item = (&Use, &[Import])>)> {
+        self.configurations
+            .iter()
+            .map(|config| (config.bindings.as_slice(), config.sites()))
+    }
+
+    pub(crate) fn sites(&self) -> impl Iterator<Item = (&Use, &[Import])> {
+        self.configurations().flat_map(|(_, sites)| sites)
+    }
+
     pub(super) fn read(facts: &WrittenSites) -> Self {
         let configurations = facts
             .configurations

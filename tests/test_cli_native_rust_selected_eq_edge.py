@@ -407,11 +407,13 @@ def test_an_impl_of_a_type_that_an_allowed_facade_re_exports_is_unknown(
 ) -> None:
     """`Y` and its `eq` live in `d`. The facade `b` re-exports `Y`; `a` may use `b` only (#2069)."""
     use_worker_facts_cache(tmp_path, monkeypatch)
+    parts = _facade_parts(("b",))
+    parts[3]["public"] = ["native.app.b:Y"]
     root = repository(
         tmp_path / "repo",
         release_core,
         FACADE_SOURCES,
-        components=_facade_parts(("b",)),
+        components=parts,
         rules=(*CRATE_RULES[1:],),
         type_reach=True,
     )
@@ -452,6 +454,7 @@ def test_an_impl_behind_a_two_hop_facade_is_unknown(
     )
     parts[1]["requires"].append({"component": "c", "rationale": "The root declares the module."})
     parts[3] = {**component("b", "app", ("c",)), "packages": [], "exact_modules": ["native.app.b"]}
+    parts[3]["public"] = ["native.app.b:Y"]
     root = repository(
         tmp_path / "repo",
         release_core,

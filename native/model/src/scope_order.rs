@@ -19,6 +19,7 @@ use crate::proof::State;
 use crate::reason::Reason;
 use crate::receipts::{self, GapScope};
 use crate::scope_receipt::{dynamic_imports, gap_scope, identity, receipt, rescued, scan_proof};
+use crate::written_doors::written_receipt;
 
 /// What a scope proof is for: one rule of the contract, or the whole run.
 #[derive(Clone, Copy)]
@@ -171,7 +172,7 @@ pub(crate) fn run(model: &Model, coverage: RunCoverage) -> Result<(), Reason> {
 pub(crate) fn run_causes(model: &Model) -> (Vec<Reason>, bool) {
     let mut carry = Carry::default();
     let mut found = Vec::new();
-    for &source in order(Subject::Run(RunCoverage::All)) {
+    for &source in order(model, Subject::Run(RunCoverage::All)) {
         found.extend(read(model, source, Subject::Run(RunCoverage::All), &mut carry).err());
     }
     found.extend(finish_run(model, carry).err());
@@ -199,14 +200,9 @@ fn read<'id>(
 ) -> Result<(), Reason> {
     match source {
         Source::Foreign => foreign(model, subject),
-        Source::WrittenDoors => match (model.graph().written_doors(), subject) {
-            (Some(doors), Subject::Rule(Rule::CompleteRequires(_))) => {
-                doors.receipt(model, crate::written_doors::Policy::Requires)
-            }
-            (Some(doors), Subject::Rule(Rule::InterfaceBoundary(_))) => {
-                doors.receipt(model, crate::written_doors::Policy::Interface)
-            }
-            _ => Ok(()),
+        Source::WrittenDoors => match subject {
+            Subject::Rule(rule) => written_receipt(model, rule),
+            Subject::Run(_) => Ok(()),
         },
         Source::InterfaceReceipt => interface_receipt(model, subject),
         Source::State => state(model, subject, carry),

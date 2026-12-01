@@ -6,7 +6,7 @@
 
 // Consumer: the trait-impl, destructor and receiver gaps of `impl_flow` (AD-1047).
 
-use crate::type_reach_facts::{Facts, Names, SelectedFacts};
+use crate::type_reach_facts::{Facts, Names, Operand, SelectedFacts};
 use crate::type_reach_fold::{Place, Reach};
 use crate::type_reach_model::{Cause, Mode, Verdict};
 use archkeel_facts::data::{DispatchHold, DispatchSite};
@@ -17,6 +17,25 @@ use std::collections::{BTreeMap, BTreeSet};
 
 type Retention = (usize, Cause, Option<usize>);
 type Decisions = BTreeMap<(String, String), Option<Retention>>;
+
+/// One selected call with scan module names and evidence agreed by the builds.
+pub(crate) struct SelectedCall<'a> {
+    pub(crate) from: &'a str,
+    pub(crate) to: &'a str,
+    pub(crate) imp: &'a str,
+    pub(crate) file: &'a str,
+    pub(crate) impl_file: &'a str,
+    pub(crate) line: i64,
+    pub(crate) column: i64,
+    pub(crate) receiver_publication: Option<&'a str>,
+    operand: Option<&'a Operand>,
+}
+
+impl SelectedCall<'_> {
+    pub(crate) fn operands(&self) -> impl Iterator<Item = &Operand> {
+        self.operand.into_iter()
+    }
+}
 
 /// The filter of a scan: a pair is excluded only when every configuration excludes it (class hierarchy `dyn`,
 /// all impls of the target). A pair without source facts stays unless the artifact excludes its source.
@@ -60,11 +79,11 @@ impl<'f> Filter<'f> {
     }
 
     /// A selected edge with no other callee or open argument at the dot-call site.
-    pub(crate) fn closed_method(&self, site: &SelectedFacts) -> bool {
-        let key = (site.file.clone(), site.line, site.column);
-        let callee = Some(site.impl_file.clone());
+    pub(crate) fn closed_method(&self, site: &SelectedCall<'_>) -> bool {
+        let key = (site.file.to_owned(), site.line, site.column);
+        let callee = Some(site.impl_file.to_owned());
         self.models.iter().all(|model| {
-            model.callees.get(&key).is_some_and(|place| {
+            model.callee_at(&key).is_some_and(|place| {
                 place.library
                     && !place.open
                     && place.callees.len() == 1
@@ -82,29 +101,27 @@ impl<'f> Filter<'f> {
     /// The calls that the compiler resolved to an impl in another scan module, in every
     /// configuration of the matrix. Two edges that a rule combines (a cycle) must come from one configuration,
     /// and an edge does not say which. A site that one configuration lacks stays a gap (AD-1136).
-    pub(crate) fn selected(&self) -> Vec<SelectedFacts> {
+    pub(crate) fn selected_calls(&self) -> impl Iterator<Item = SelectedCall<'_>> {
         fn key(site: &SelectedFacts) -> (&str, &str, i64, i64) {
             (&site.from, &site.file, site.line, site.column)
         }
-        let Some(first) = self.models.first() else {
-            return Vec::new();
-        };
         let sites: Vec<BTreeMap<_, Vec<_>>> = self
             .models
             .iter()
             .map(|model| {
                 let mut sites = BTreeMap::<_, Vec<_>>::new();
-                for site in &model.selected {
+                for site in model.selected() {
                     sites.entry(key(site)).or_default().push(site);
                 }
                 sites
             })
             .collect();
         let mut seen = BTreeSet::new();
-        first
-            .selected
-            .iter()
-            .filter_map(|site| {
+        self.models
+            .first()
+            .into_iter()
+            .flat_map(Reach::selected)
+            .filter_map(move |site| {
                 let at = key(site);
                 let same_callee = |other: &&SelectedFacts| {
                     other.to == site.to
@@ -128,16 +145,21 @@ impl<'f> Filter<'f> {
                 if !seen.insert((at, &site.to, &site.imp, &site.impl_file)) {
                     return None;
                 }
-                let mut found = site.clone();
-                if !agreed {
-                    found.operand = None;
-                }
-                if !receiver_agreed {
-                    found.receiver_publication = None;
-                }
-                Some(found)
+                Some(SelectedCall {
+                    from: &site.from,
+                    to: &site.to,
+                    imp: &site.imp,
+                    file: &site.file,
+                    impl_file: &site.impl_file,
+                    line: site.line,
+                    column: site.column,
+                    receiver_publication: site
+                        .receiver_publication
+                        .as_deref()
+                        .filter(|_| receiver_agreed),
+                    operand: site.operand.as_ref().filter(|_| agreed),
+                })
             })
-            .collect()
     }
 
     /// The compiler resolved the method call at `(file, line, column)` to a function that another file than
@@ -155,7 +177,7 @@ impl<'f> Filter<'f> {
         let mut places = this
             .models
             .iter()
-            .map(|m| m.callees.get(&key).filter(|p| p.library));
+            .map(|m| m.callee_at(&key).filter(|p| p.library));
         let first = places.next()??;
         let mut one = first.callees.iter();
         let (Some(callee), None) = (one.next(), one.next()) else {

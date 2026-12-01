@@ -65,6 +65,7 @@ def test_a_type_port_covers_the_operation_and_only_its_written_entry(
         files["crates/app/src/a.rs"] += "#[derive(PartialEq)]\nstruct Wrapped(Alias);\n"
     use_worker_facts_cache(tmp_path, monkeypatch)
     parts = _facade_parts(("b",))
+    parts[3]["public"] = ["native.app.b:Y"]
     parts[2]["requires"][0]["through"] = (
         ["native.app.b:make"] if "make()" in comparison else ["native.app.b:Y"]
     )
@@ -127,6 +128,7 @@ def test_operand_history_does_not_change_the_selected_owner(
         "HITS.fetch_add(1, Ordering::SeqCst); true } }\n",
     }
     parts = _facade_parts(("b",))
+    parts[3]["public"] = ["native.app.b:Y"]
     parts[2]["requires"][0]["through"] = [
         "native.app.b:Holder",
         "native.app.b:Y",
@@ -165,6 +167,7 @@ def test_a_type_port_does_not_cover_an_impl_owned_by_another_component(
         "use std::sync::atomic::Ordering;\nimpl PartialEq" + impl_body,
     }
     parts = list(_facade_parts(("b",)))
+    parts[3]["public"] = ["native.app.b:Y"]
     parts[1]["requires"].append({"component": "e", "rationale": "The root declares the module."})
     parts[2]["requires"][0]["through"] = ["native.app.b:Y"]
     parts.append(
@@ -202,6 +205,7 @@ def test_a_default_trait_method_checks_the_selected_impl_component(
 ) -> None:
     use_worker_facts_cache(tmp_path, monkeypatch)
     parts = list(_facade_parts(("b", "d")))
+    parts[3]["public"] = ["native.app.b:Y"]
     parts[1]["requires"].append({"component": "e", "rationale": "The root declares the module."})
     for grant, port in zip(
         parts[2]["requires"], ("native.app.b:Y", "native.app.d:Gate"), strict=True
@@ -419,6 +423,7 @@ def test_written_sites_keep_their_own_binding_span_and_configuration(
     use_worker_facts_cache(tmp_path, monkeypatch)
     parts = _facade_parts(("b",))
     parts[2]["requires"][0]["through"] = ["native.app.b:Y"]
+    parts[3]["public"] = ["native.app.b:Y"]
     root = repository(
         tmp_path / "written",
         release_core,

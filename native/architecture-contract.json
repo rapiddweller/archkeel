@@ -1084,7 +1084,7 @@
         "native.archkeel_model.published:stated_users",
         "native.archkeel_model.published:unused",
         "native.archkeel_model.published:window_targets_without_door_users",
-        "native.archkeel_model.written_doors:Policy"
+        "native.archkeel_model.written_doors:written_receipt"
       ],
       "decided_by": "architect"
     },
@@ -4527,6 +4527,7 @@
         "native.archkeel_rust_collector.type_reach:bind_artifact_source",
         "native.archkeel_rust_collector.type_reach_facts:Facts",
         "native.archkeel_rust_collector.type_reach_filter:Filter",
+        "native.archkeel_rust_collector.type_reach_filter:SelectedCall",
         "native.archkeel_rust_collector.type_reach_written:Written"
       ]
     },
