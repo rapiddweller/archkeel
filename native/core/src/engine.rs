@@ -186,9 +186,10 @@ impl Engine {
     fn take_contract(&mut self, input: ContractInput) -> Answer {
         let (state, contract) = crate::contract::answer(input);
         // The profile of the reply states no symbol facts (Dart in 5.0), so the refusal covers each request path.
-        let dart = self.reply.as_ref().is_some_and(|reply| {
-            reply.reply().facts.profile == archkeel_facts::envelope::Profile::Dart
-        });
+        let dart = self
+            .reply
+            .as_ref()
+            .is_some_and(|reply| !reply.reply().facts.profile.public_symbols());
         let symbols = contract
             .as_ref()
             .map(Usable::dart_symbol_rules)
