@@ -8,6 +8,7 @@ pub use crate::envelope_vocab::{
 };
 use crate::identity::sha256_hex;
 use crate::ids::{EvidenceId, FactId, ModuleName, PackageName};
+use crate::indirect_calls::IndirectCalls;
 use crate::measures::FileMeasures;
 use crate::record::Record;
 use crate::sections::{GapFact, Section};
@@ -88,6 +89,9 @@ object! {
         /// Compiler-resolved written sites, never supplied by a saved reply.
         #[serde(skip)]
         pub written_sites: Option<WrittenSites>,
+        /// Compiler-observed indirect calls, never supplied by a saved reply.
+        #[serde(skip)]
+        pub indirect_calls: Option<IndirectCalls>,
         /// The adapter that wrote the reply.
         pub adapter: Adapter,
         /// The runtime that ran the adapter.

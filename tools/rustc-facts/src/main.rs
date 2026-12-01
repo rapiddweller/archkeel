@@ -32,6 +32,7 @@ mod resolved;
 mod selected;
 mod state;
 mod test_registration;
+mod windows;
 mod written;
 
 use rustc_data_structures::steal::Steal;
@@ -70,6 +71,9 @@ struct Driver {
 
 impl rustc_driver::Callbacks for Driver {
     fn config(&mut self, config: &mut rustc_interface::interface::Config) {
+        if self.unit.indirect_calls {
+            return;
+        }
         config.override_queries = Some(|_s, p| {
             let _ = ORIGINAL.set(p.queries.mir_built);
             p.queries.mir_built = mir_built_hook;
@@ -90,6 +94,12 @@ impl rustc_driver::Callbacks for Driver {
         // only when the metadata of its dependency is there, and that comes after this callback.
         let id = tcx.stable_crate_id(rustc_hir::def_id::LOCAL_CRATE).as_u64();
         let _ = std::fs::write(format!("{}/{id:016x}", self.unit.registry), "");
+        if self.unit.indirect_calls {
+            let mut state = state::finish();
+            let sites = windows::read(tcx, &mut state);
+            out::write_rows(&self.unit, tcx, &state, &sites);
+            return Compilation::Continue;
+        }
         // A forced query is cached, so a body that analysis skipped is also covered.
         for d in tcx.hir_body_owners() {
             let covered = matches!(

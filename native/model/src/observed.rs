@@ -59,6 +59,7 @@ pub(crate) struct Observed {
     pub(crate) scope_premise: Option<String>,
     /// The provenance of the type-reach facts that the scan used, checked by `admitted` (AD-1116).
     pub(crate) type_reach: Option<archkeel_facts::envelope::TypeReach>,
+    pub(crate) rust_indirect_calls: Option<archkeel_facts::indirect_calls::IndirectCalls>,
     pub(crate) excluded_sources: Vec<String>,
     /// Each pair's source, target, dispatch flag, two scope proofs and gap identity.
     pub(crate) pair_gaps: Vec<ObservedPairGap>,
@@ -174,6 +175,7 @@ pub(crate) fn observed(
         named_sites: named_sites(unknowns().map(|gap| &gap.data)),
         scope_premise: facts.scope_premise.clone(),
         type_reach: facts.type_reach.clone(),
+        rust_indirect_calls: facts.indirect_calls.clone(),
         excluded_sources: facts.excluded_sources.clone(),
         pair_gaps,
         effect_gaps: gap_class::effect_gaps(&facts.coverage, classes),

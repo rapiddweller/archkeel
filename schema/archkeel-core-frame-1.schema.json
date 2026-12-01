@@ -58,6 +58,16 @@
         }
       }
     },
+    "rust_indirect_calls": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/IndirectReport"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "explained": {
       "type": "object",
       "additionalProperties": {
@@ -663,6 +673,182 @@
         "accepted"
       ],
       "additionalProperties": false
+    },
+    "IndirectReport": {
+      "type": "object",
+      "properties": {
+        "verdict": {
+          "$ref": "#/$defs/IndirectVerdict"
+        },
+        "complete": {
+          "type": "boolean"
+        },
+        "milliseconds": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0
+        },
+        "external_sites": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "premise_ids": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string"
+          }
+        },
+        "windows": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/IndirectWindow"
+          }
+        }
+      },
+      "required": [
+        "verdict",
+        "complete",
+        "milliseconds",
+        "external_sites",
+        "windows"
+      ],
+      "description": "The Rust windows observed by rustc, before this inventory replaces holder reach.",
+      "additionalProperties": false
+    },
+    "IndirectVerdict": {
+      "type": "string",
+      "enum": [
+        "PASS",
+        "FAIL",
+        "UNKNOWN"
+      ],
+      "description": "The comparison verdict for the production Rust call inventory."
+    },
+    "IndirectWindow": {
+      "type": "object",
+      "properties": {
+        "site": {
+          "$ref": "#/$defs/IndirectSite",
+          "description": "The exact caller and span."
+        },
+        "module": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The scan module proved to own the caller, when available."
+        },
+        "kinds": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/IndirectKind"
+          },
+          "description": "The kinds seen at the site across monomorphizations."
+        },
+        "witness": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The fingerprint of the verified sources and build inputs, when all are known."
+        },
+        "anchor": {
+          "type": "string"
+        },
+        "approval": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WindowDecision"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "site",
+        "module",
+        "kinds",
+        "witness",
+        "anchor",
+        "approval"
+      ],
+      "description": "One runtime choice. No implementation target is implied.",
+      "additionalProperties": false
+    },
+    "IndirectSite": {
+      "type": "object",
+      "properties": {
+        "caller": {
+          "type": "string",
+          "description": "Compiler caller module, including the target root when the target is a binary."
+        },
+        "owner_file": {
+          "type": "string",
+          "description": "The file that owns the caller."
+        },
+        "file": {
+          "type": "string",
+          "description": "The file that holds the span. An inlined call can cite an external file."
+        },
+        "line": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0,
+          "description": "Start line, counted from one."
+        },
+        "col": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0,
+          "description": "Start column, counted from zero."
+        },
+        "end_line": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0,
+          "description": "End line, counted from one."
+        },
+        "end_col": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0,
+          "description": "End column, counted from zero."
+        }
+      },
+      "required": [
+        "caller",
+        "owner_file",
+        "file",
+        "line",
+        "col",
+        "end_line",
+        "end_col"
+      ],
+      "description": "The caller and full source span that identify one indirect site.",
+      "additionalProperties": false
+    },
+    "IndirectKind": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "virtual",
+          "description": "rustc calls through a vtable. This includes `dyn Fn`."
+        },
+        {
+          "type": "string",
+          "const": "fn_pointer",
+          "description": "rustc calls a function pointer."
+        }
+      ],
+      "description": "What makes a MIR call indirect."
     },
     "ViolationDetail": {
       "type": "object",
@@ -6085,6 +6271,17 @@
             "type": "string"
           },
           "description": "The ids of the rules of the part."
+        },
+        "rust_indirect_calls": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/IndirectReport"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The comparison inventory, when the part requests a Rust production build."
         }
       },
       "required": [

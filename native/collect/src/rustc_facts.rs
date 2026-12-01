@@ -23,8 +23,13 @@ use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
 use crate::rustc_facts_cache as cache;
-use crate::rustc_facts_members::{configs, flags, members, set_driver_vars, Members, KEPT_ENV};
+use crate::rustc_facts_command::{sealed, Job};
+use crate::rustc_facts_members::{configs, flags, members, set_driver_vars};
 use crate::rustc_facts_merge::compact;
+
+#[path = "rustc_facts_indirect.rs"]
+mod indirect;
+pub(super) use indirect::read as read_indirect;
 
 /// Each file of `tools/rustc-facts` that a build needs, with its path inside that crate.
 macro_rules! driver_files {
@@ -56,6 +61,7 @@ pub(crate) const SOURCES: &[(&str, &str)] = &driver_files![
     "src/selected.rs",
     "src/state.rs",
     "src/test_registration.rs",
+    "src/windows.rs",
     "src/written.rs",
     "src/written_cause.rs",
     "src/written_ops.rs"
@@ -82,25 +88,6 @@ pub(crate) fn sha256() -> String {
         all.extend_from_slice(text.as_bytes());
     }
     sha256_hex(&all)
-}
-
-/// `rustup run <channel> cargo <subcommand> --offline` with a clean environment. An empty `RUSTFLAGS`
-/// beats the `build.rustflags` and `target.<triple>.rustflags` of each config file; the options below
-/// set the rest of `[build]` that could change the compiler or the flags.
-pub(crate) fn sealed(rustup: &Path, channel: &str, subcommand: &str) -> Command {
-    let mut cmd = Command::new(rustup);
-    cmd.args(["run", channel, "cargo", subcommand, "--offline"]);
-    cmd.args(["--config", "build.rustflags=[]"]);
-    cmd.args(["--config", "build.rustc-wrapper=\"\""]);
-    cmd.args(["--config", "build.rustc=\"rustc\""]);
-    cmd.args(["--config", "build.incremental=false"]);
-    cmd.env_clear().env("RUSTFLAGS", "");
-    for name in KEPT_ENV {
-        if let Some(value) = std::env::var_os(name) {
-            cmd.env(name, value);
-        }
-    }
-    cmd
 }
 
 /// The driver binary for this source and channel. It is built on first use.
@@ -165,23 +152,28 @@ impl FactsTools {
     ///
     /// `scan_root` is the root of the scan: the facts record each path relative to it. `cache` is the
     /// directory for the driver build and for the target and facts directories.
+    #[cfg(test)]
     pub(crate) fn produce(
         &self,
         scan_root: &Path,
         manifest: &Path,
         cache: &Path,
     ) -> Result<FactsProduced, Unavailable> {
-        self.produce_for_scope(scan_root, manifest, cache, false)
+        let mut made = self.produce_for_scan(scan_root, manifest, cache, Some(false))?;
+        match made.legacy_failure.take() {
+            Some(cause) => Err(cause),
+            None => Ok(made),
+        }
     }
 
-    pub(crate) fn produce_for_scope(
+    pub(crate) fn produce_for_scan(
         &self,
         scan_root: &Path,
         manifest: &Path,
         cache: &Path,
-        excludes_tests: bool,
+        legacy_excludes_tests: Option<bool>,
     ) -> Result<FactsProduced, Unavailable> {
-        produce(self, scan_root, manifest, cache, excludes_tests)
+        produce(self, scan_root, manifest, cache, legacy_excludes_tests)
     }
 }
 
@@ -202,6 +194,8 @@ pub(crate) struct FactsProduced {
     /// The directory of each workspace member, relative to the scan root, with a closing slash.
     pub(crate) members: Vec<String>,
     pub(crate) runs: Vec<FactsRun>,
+    pub(crate) legacy_failure: Option<Unavailable>,
+    pub(crate) indirect: Value,
 }
 
 fn output_of(tools: &FactsTools, args: &[&str]) -> Result<Option<String>, std::io::Error> {
@@ -234,20 +228,6 @@ pub(crate) fn toolchain(tools: &FactsTools, channel: &str) -> Result<String, Una
     } else {
         Err(Unavailable::RustcDevMissing)
     }
-}
-
-struct Job<'a> {
-    tools: &'a FactsTools,
-    channel: &'a str,
-    manifest: &'a Path,
-    driver: &'a Path,
-    root: &'a str,
-    driver_sha256: &'a str,
-    lock_sha256: &'a str,
-    work: &'a Path,
-    donors: Vec<PathBuf>,
-    members: &'a Members,
-    excludes_tests: bool,
 }
 
 /// The units of the workspace that `cargo check` reported, fresh ones too. The name of a unit is the
@@ -314,7 +294,7 @@ fn run_check(
         cache::reuse_target(
             &old_target,
             &target,
-            sealed(&job.tools.rustup, job.channel, "clean")
+            sealed(job.rustup, job.channel, "clean")
                 .args(["--workspace", "--locked", "--manifest-path"])
                 .arg(job.manifest)
                 .current_dir(job.manifest.parent().unwrap_or(job.manifest)),
@@ -323,7 +303,7 @@ fn run_check(
     let Ok(log) = std::fs::File::create(base.join("cargo.log")) else {
         return Ok(None);
     };
-    let mut cmd = sealed(&job.tools.rustup, job.channel, "check");
+    let mut cmd = sealed(job.rustup, job.channel, "check");
     cmd.args([
         "--workspace",
         "--all-targets",
@@ -389,8 +369,9 @@ fn produce(
     scan_root: &Path,
     manifest: &Path,
     cache: &Path,
-    excludes_tests: bool,
+    legacy_excludes_tests: Option<bool>,
 ) -> Result<FactsProduced, Unavailable> {
+    let excludes_tests = legacy_excludes_tests.unwrap_or_default();
     // Both sides are real paths: macOS `/var` is `/private/var`, and the driver compares text.
     let real = |path: &Path| {
         path.canonicalize()
@@ -439,10 +420,9 @@ fn produce(
     }
 
     cache::prune_work(&work);
-    let configs = configs(&members)?;
     let root = format!("{}/", scan_root.display());
     let job = Job {
-        tools,
+        rustup: &tools.rustup,
         channel,
         manifest,
         driver: &binary,
@@ -454,10 +434,17 @@ fn produce(
         members: &members,
         excludes_tests,
     };
-    let runs = configs
-        .into_iter()
-        .map(|config| check(&job, config))
-        .collect::<Result<Vec<_>, _>>()?;
+    let checked = |_| {
+        configs(&members)?
+            .into_iter()
+            .map(|config| check(&job, config))
+            .collect::<Result<Vec<_>, _>>()
+    };
+    let (runs, legacy_failure) = match legacy_excludes_tests.map(checked).transpose() {
+        Ok(runs) => (runs.unwrap_or_default(), None),
+        Err(cause) => (Vec::new(), Some(cause)),
+    };
+    let indirect = indirect::build(&job);
     let target_triple = rustc
         .lines()
         .find_map(|l| l.strip_prefix("host: "))
@@ -470,6 +457,8 @@ fn produce(
         cargo_lock_sha256: lock_sha256,
         members: members.dirs,
         runs,
+        legacy_failure,
+        indirect,
     })
 }
 
