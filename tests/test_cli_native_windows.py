@@ -26,13 +26,16 @@ def test_open_loader_and_written_import(release_core: Path, tmp_path: Path, viol
     result = verdict(release_core, root)
     frame = result["frame"]
     assert rows(result)["FORBID"] == ("FAIL" if violation else "PASS")
-    assert rows(result)[WINDOWS] == "UNKNOWN"
-    assert result["exit_code"] == (1 if violation else 2)
-    assert frame["status"] == ("FAIL" if violation else "UNKNOWN")
+    assert rows(result)[WINDOWS] == "FAIL"
+    assert result["exit_code"] == 1
+    assert frame["status"] == "FAIL"
     [window] = frame["windows"][WINDOWS]
     assert window["diagnosis"] == "runtime_selection"
     assert frame["rule_windows"]["FORBID"] == {"count": 1, "ids": [window["id"]]}
     [site] = window["evidence"]
+    assert frame["violations"][WINDOWS] == 1
+    [detail] = frame["details"][WINDOWS]
+    assert detail["source"] == window["id"] and detail["evidence"] == window["evidence"]
     assert frame["locations"][site]["path"] == "src/app/client.py"
     assert frame["locations"][site]["line"] == 3
     assert window["cause"] and window["action"]
@@ -56,10 +59,11 @@ def test_a_window_does_not_displace_a_missing_input(release_core: Path, tmp_path
     root = _project(tmp_path, "import app.missing\ndef load(name):\n    return __import__(name)\n")
     result = verdict(release_core, root)
     frame = result["frame"]
-    assert rows(result)["FORBID"] == rows(result)[WINDOWS] == "UNKNOWN"
+    assert rows(result)["FORBID"] == "UNKNOWN"
+    assert rows(result)[WINDOWS] == "FAIL"
     assert "the code of every module" in frame["explained"]["FORBID"]
     assert frame["rule_windows"]["FORBID"]["count"] == 1
-    assert result["exit_code"] == 2
+    assert result["exit_code"] == 1
     audit = frame["explain"]["audit"]
     records = [row for page in audit["pages"] for row in page]
     assert len(records) == audit["total"]
@@ -86,3 +90,14 @@ def test_no_open_window_passes(release_core: Path, tmp_path: Path):
     assert rows(result)[WINDOWS] == "PASS"
     assert result["frame"]["windows"][WINDOWS] == []
     assert result["exit_code"] == 0
+    row = next(row for row in result["rule_verdicts"] if row["rule"] == WINDOWS)
+    assert row["label"] == "PASS" and row["premise_ids"] == []
+
+
+def test_unread_source_keeps_an_empty_inventory_unknown(release_core: Path, tmp_path: Path):
+    root = _project(tmp_path, "def broken(:\n")
+    result = verdict(release_core, root)
+    frame = result["frame"]
+    assert frame["windows"][WINDOWS] == []
+    assert frame["window_inventory"][WINDOWS]["complete"] is False
+    assert rows(result)[WINDOWS] == "UNKNOWN"

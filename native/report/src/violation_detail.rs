@@ -81,6 +81,15 @@ fn detail(
 }
 
 impl ViolationDetail {
+    pub(crate) fn unapproved_window(window: &archkeel_model::Window) -> Self {
+        detail(
+            window.id.clone(),
+            None,
+            "runtime window is not approved",
+            &window.evidence,
+        )
+    }
+
     pub(crate) fn fixed_runtime_load(load: &archkeel_model::FixedRuntimeLoad) -> Self {
         detail(
             load.source.clone(),

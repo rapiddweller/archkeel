@@ -95,7 +95,7 @@ def test_a_pattern_accepts_only_the_reviewed_window(
 ) -> None:
     root = browser_project(tmp_path)
     before = scan(release_core, root)
-    assert before["rules"][ACCEPTANCE][1] == "UNKNOWN"
+    assert before["rules"][ACCEPTANCE][1] == "FAIL"
     write_pattern(root, entry(root, before))
     (root / SOURCE).write_text(prefix + BODY)
     after = scan(release_core, root)
@@ -106,6 +106,10 @@ def test_a_pattern_accepts_only_the_reviewed_window(
         "accepted": {"count": 1, "ids": [window["id"]]},
     }
     assert after["rules"][ACCEPTANCE][1] == "PASS"
+    result = json.loads(command(release_core, root, "--json").stdout)
+    row = next(row for row in result["rule_verdicts"] if row["rule"] == ACCEPTANCE)
+    assert row["label"] == "PASS under premise P-PAGE-GLOBALS"
+    assert row["premise_ids"] == ["P-PAGE-GLOBALS"]
     approval = after["premises"][ACCEPTANCE][0]["approval"]
     assert approval["premise_id"] == "P-PAGE-GLOBALS"
     assert approval["decided_by"] == "agent"
@@ -116,3 +120,7 @@ def test_a_pattern_accepts_only_the_reviewed_window(
     assert "PAGE-GLOBALS: 1 accepted, 1 expected" in text
     assert "PASS under assumption P-PAGE-GLOBALS" in text
     assert "src/a/one.ts:" in text
+    (root / SOURCE).write_text("Math.abs(-2);\n")
+    changed = scan(release_core, root)
+    assert changed["rules"][ACCEPTANCE][1] == "FAIL"
+    assert all("approval" not in window for window in changed["windows"][ACCEPTANCE])
