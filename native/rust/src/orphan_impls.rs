@@ -62,31 +62,6 @@ pub(super) struct LazyHomes {
     pub(super) crate_deps: Vec<Vec<bool>>,
 }
 
-/// What the blocks around an impl say of its self type: `Some(anchored)` when they decide it,
-/// `None` when no block item or `use` can bind its first name and the module decides.
-fn in_blocks(home: &Module, found: &TraitImpl, path: &[String]) -> Option<bool> {
-    if found.blocks.is_empty() {
-        return None;
-    }
-    if !found.scope.is_empty() {
-        return Some(false);
-    }
-    let around =
-        (home.scan.orphans.block_items.iter()).filter(|item| found.blocks.contains(&item.end));
-    let around: Vec<_> = around.collect();
-    if around.iter().any(|item| item.name.is_none()) {
-        return Some(false);
-    }
-    let mut named = around
-        .iter()
-        .filter(|item| item.name.as_ref() == path.first());
-    match (named.next(), named.next(), path.len()) {
-        (None, _, _) => None,
-        (Some(item), None, 1) => Some(item.nominal),
-        _ => Some(false),
-    }
-}
-
 /// The file and form of the nominal type or trait that the path names.
 fn definition<'a>(
     index: &'a Index<'_>,
@@ -116,7 +91,7 @@ fn definition<'a>(
 
 fn anchors(builder: &mut Builder, index: &Index<'_>, home: &Module, found: &TraitImpl) -> Anchors {
     let by_type = found.self_path.as_ref().and_then(|path| {
-        if let Some(local) = in_blocks(home, found, path) {
+        if let Some(local) = home.scan.impl_in_blocks(found, path) {
             return local.then_some(home.module.as_str());
         }
         let (file, form) = definition(index, home, found, path)?;
@@ -169,7 +144,7 @@ fn trait_impl_homes(builder: &mut Builder, index: &Index<'_>, modules: &[Module]
             });
         }
         let mut local = None;
-        for found in &module.scan.orphans.impls {
+        for found in module.scan.trait_impls() {
             let anchors = anchors(builder, index, module, found);
             if matches!(anchors, Anchors::Here) {
                 local = local.or(found.runs.then_some(&found.site));
@@ -206,7 +181,7 @@ fn trait_impl_homes(builder: &mut Builder, index: &Index<'_>, modules: &[Module]
 fn drop_impl_homes(builder: &mut Builder, modules: &[Module]) -> Vec<LazyHome> {
     let mut homes = Vec::new();
     for home in modules {
-        let Some(found) = home.scan.orphans.impls.iter().find(|found| found.may_drop) else {
+        let Some(found) = home.scan.trait_impls().find(|found| found.may_drop) else {
             continue;
         };
         let target = &home.module;

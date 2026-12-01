@@ -60,7 +60,7 @@ pub(crate) fn collect_with(
     builder.lock_premise = workspace
         .crates
         .iter()
-        .any(|krate| !krate.registry.packages.is_empty());
+        .any(|krate| krate.registry.has_packages());
     let mut walked = walk(&mut source, &workspace, request.excludes_test_sources());
     if request.excludes_test_sources() {
         bind_artifact_sources(&mut builder, &workspace, &walked.modules);

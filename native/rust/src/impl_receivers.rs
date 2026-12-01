@@ -58,7 +58,7 @@ impl<'a> Typed<'a> {
     /// Note what a module says of the types and the macros of the workspace (AD-524).
     pub(super) fn note(&mut self, module: &'a Module) {
         let scan = &module.scan;
-        for found in &scan.orphans.impls {
+        for found in scan.trait_impls() {
             let last = |path: &'a Option<Vec<String>>| path.as_ref()?.last().map(String::as_str);
             if let (Some("Deref" | "DerefMut"), Some(ty)) =
                 (last(&found.trait_path), last(&found.self_path))

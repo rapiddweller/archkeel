@@ -432,7 +432,7 @@ fn trait_impl(walker: &mut Walker<'_>, item: &ItemImpl) {
         runs: (item.items.iter()).any(|member| !matches!(member, syn::ImplItem::Type(_))),
         may_drop: may_define_destructor(item),
     };
-    walker.out.orphans.impls.push(found);
+    walker.out.orphans.add_impl(found);
 }
 
 fn may_define_destructor(item: &ItemImpl) -> bool {
@@ -473,6 +473,5 @@ fn block_type(walker: &mut Walker<'_>, item: &Item) {
     walker
         .out
         .orphans
-        .block_items
-        .push(BlockItem { name, end, nominal });
+        .add_block_item(BlockItem { name, end, nominal });
 }

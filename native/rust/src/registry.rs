@@ -17,12 +17,31 @@ use std::collections::{BTreeMap, BTreeSet};
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Registry {
     pub direct: BTreeSet<String>,
-    pub packages: BTreeMap<String, Locked>,
+    packages: BTreeMap<String, Locked>,
     /// The locked packages whose proof a setting of the repository withholds, with the setting.
     pub withheld: BTreeMap<String, Cited>,
 }
 
 impl Registry {
+    /// Whether this registry has any proven locked package.
+    pub(crate) fn has_packages(&self) -> bool {
+        !self.packages.is_empty()
+    }
+
+    /// The version of a uniquely locked registry package.
+    pub(crate) fn version(&self, package: &str) -> Option<&str> {
+        self.packages
+            .get(package)
+            .map(|locked| locked.version.as_str())
+    }
+
+    /// Whether the named locked package depends on the named implementation.
+    pub(crate) fn depends_on(&self, package: &str, dependency: &str) -> bool {
+        self.packages
+            .get(package)
+            .is_some_and(|locked| locked.dependencies.contains(dependency))
+    }
+
     /// Withhold the proof of each locked package that a setting of `overrides` can change.
     pub(crate) fn withhold(&mut self, overrides: &Overrides) {
         let names: Vec<String> = self.packages.keys().cloned().collect();
