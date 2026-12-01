@@ -20,12 +20,15 @@ mod audit_rows;
 mod cycles;
 #[path = "explain_gap_index.rs"]
 mod gap_index;
+#[path = "explain_holds.rs"]
+mod holds;
 #[path = "explain_interface.rs"]
 mod interface;
 #[path = "explain_limits.rs"]
 mod limits;
-use audit_rows::{audit_uml, gap_holds, route_blocker, written_rows, Audit, AuditRow, GapHolds};
+use audit_rows::{audit_uml, gap_holds, route_blocker, written_rows, Audit, AuditRow};
 use cycles::Cycles;
+use holds::{HoldKind, Holds, Pair, RuleHolds};
 use interface::{distinct, interface_value, origin_counts, uml_value};
 use limits::{budgets_schema, version_schema, Budgets, BUDGETS, MAX_GAPS, MAX_HELD, VERSION};
 
@@ -38,25 +41,6 @@ pub(crate) struct RuleShape {
     direction: &'static str,
     source: Vec<String>,
     target: Vec<String>,
-}
-
-/// What kind of gap holds a rule.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, schemars::JsonSchema)]
-#[serde(rename_all = "snake_case")]
-enum HoldKind {
-    CoverageGaps,
-    PairGaps,
-    AllowedPairGaps,
-    /// Gaps that state their effect, and the rule reads the effect (AD-564).
-    ScopedGaps,
-    UnknownImports,
-    /// The imports of an `interface_boundary` rule that it could not decide (`interface`).
-    InterfaceImports,
-    /// The assessments of a UML target that the core cannot decide (`uml`).
-    UmlAssessments,
-    NoSourceFiles,
-    /// Any other cause: the text of `explained` names it.
-    Other,
 }
 
 /// What the reason of one rule says about the gaps that hold it.
@@ -216,59 +200,6 @@ impl Collected {
             }
         }
     }
-}
-
-/// The pair of a gap between two modules.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, schemars::JsonSchema)]
-struct Pair {
-    source: String,
-    target: String,
-    /// Why the pair holds an interface rule; absent for the other rules.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    origin: Option<&'static str>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    rust_dispatch: Option<archkeel_facts::data::DispatchHold>,
-}
-
-/// The gaps that hold one rule.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, schemars::JsonSchema)]
-struct RuleHolds {
-    cause: WhyUnknown,
-    kind: HoldKind,
-    /// The ids of the coverage gaps of the reply that hold the rule.
-    gaps: Vec<String>,
-    /// The first module pairs that hold the rule (a pair is two modules with a gap between them).
-    pairs: Vec<Pair>,
-    /// Held pairs or scoped gaps with compiler evidence, including those outside the sample.
-    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
-    rust_dispatch_counts: BTreeMap<archkeel_facts::data::DispatchCause, usize>,
-    /// The number of module pairs that hold the rule. A pair can have several gap records. A
-    /// rule that no pair holds counts gap ids. `pairs` and `gaps` keep at most `held_per_rule`.
-    total: usize,
-    /// True when `total` is larger than the lists that this frame keeps.
-    truncated: bool,
-    /// The imports that the collector could not resolve and that no gap names.
-    unnamed_imports: usize,
-    /// The number of held pairs of each origin, for an interface rule.
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    origins: Vec<serde_json::Value>,
-    /// The held imports of an interface rule, each with its stated cause.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    interface: Option<serde_json::Value>,
-    /// The undecided assessments of a UML target rule, with the absent symbols and their causes.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    uml: Option<serde_json::Value>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, schemars::JsonSchema)]
-struct Holds {
-    rules: BTreeMap<String, RuleHolds>,
-    gaps: Vec<GapHolds>,
-    /// The number of coverage gaps of the reply.
-    gaps_total: usize,
-    /// The number of coverage gaps that hold at least one rule.
-    gaps_holding: usize,
-    gaps_truncated: bool,
 }
 
 /// The `explain` part of the frame.
