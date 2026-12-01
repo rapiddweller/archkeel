@@ -10,7 +10,7 @@ use ruff_python_ast::{Expr, ExprCall};
 use ruff_text_size::Ranged;
 
 use super::super::aliases::builtin_construct;
-use super::Walk;
+use super::super::walk::Walk;
 use crate::survey::binders::named_call;
 use crate::survey::support::Construct;
 
