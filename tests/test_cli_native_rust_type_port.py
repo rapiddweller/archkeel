@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 from rust_repository import CRATE_RULES, component, repository, validate
+from rustc_dev_support import use_worker_facts_cache
 from test_cli_native_rust_selected_eq_edge import (
     FACADE_SOURCES,
     NO_A_TO_D,
@@ -62,7 +63,7 @@ def test_a_type_port_needs_the_operation_to_use_the_written_route(
         )
     if comparison.startswith("Wrapped("):
         files["crates/app/src/a.rs"] += "#[derive(PartialEq)]\nstruct Wrapped(Alias);\n"
-    monkeypatch.setenv("ARCHKEEL_FACTS_CACHE", str(tmp_path / "cache"))
+    use_worker_facts_cache(tmp_path, monkeypatch)
     parts = _facade_parts(("b",))
     parts[2]["requires"][0]["through"] = (
         ["native.app.b:make"] if "make()" in comparison else ["native.app.b:Y"]
@@ -126,7 +127,7 @@ def test_each_operand_needs_its_own_type_route(
         "native.app.b:holder",
         "native.app.b:make",
     ]
-    monkeypatch.setenv("ARCHKEEL_FACTS_CACHE", str(tmp_path / "cache"))
+    use_worker_facts_cache(tmp_path, monkeypatch)
     root = repository(
         tmp_path / "repo",
         release_core,
@@ -165,7 +166,7 @@ def test_a_type_port_does_not_cover_an_impl_owned_by_another_component(
     parts.append(
         {**component("e", "app", ("d",)), "packages": [], "exact_modules": ["native.app.e"]}
     )
-    monkeypatch.setenv("ARCHKEEL_FACTS_CACHE", str(tmp_path / "cache"))
+    use_worker_facts_cache(tmp_path, monkeypatch)
     root = repository(
         tmp_path / "repo",
         release_core,

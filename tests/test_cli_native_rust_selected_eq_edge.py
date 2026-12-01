@@ -22,7 +22,7 @@ from typing import Any
 import pytest
 from core_support import runtime_statuses as statuses
 from rust_repository import CRATE_RULES, component, report, repository, rule, validate
-from rustc_dev_support import needs_rustc_dev
+from rustc_dev_support import needs_rustc_dev, use_worker_facts_cache
 
 pytestmark = [
     pytest.mark.skipif(shutil.which("cargo") is None, reason="cargo is the oracle"),
@@ -139,7 +139,7 @@ def _scan(
     rules: tuple[dict[str, Any], ...] = (),
     ports: dict[str, list[str]] | None = None,
 ) -> tuple[Path, dict[str, Any]]:
-    monkeypatch.setenv("ARCHKEEL_FACTS_CACHE", str(tmp_path / "cache"))
+    use_worker_facts_cache(tmp_path, monkeypatch)
     root = repository(
         tmp_path / "repo",
         core,
@@ -179,7 +179,7 @@ impl std::fmt::Display for Second {
             "d.rs": D + second,
         }
     )
-    monkeypatch.setenv("ARCHKEEL_FACTS_CACHE", str(tmp_path / "cache"))
+    use_worker_facts_cache(tmp_path, monkeypatch)
     root = repository(
         tmp_path / "repo",
         release_core,
@@ -406,7 +406,7 @@ def test_an_impl_of_a_type_that_an_allowed_facade_re_exports_is_unknown(
     tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """`Y` and its `eq` live in `d`. The facade `b` re-exports `Y`; `a` may use `b` only (#2069)."""
-    monkeypatch.setenv("ARCHKEEL_FACTS_CACHE", str(tmp_path / "cache"))
+    use_worker_facts_cache(tmp_path, monkeypatch)
     root = repository(
         tmp_path / "repo",
         release_core,
@@ -423,7 +423,7 @@ def test_an_impl_that_no_allowed_route_publishes_still_fails(
     tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """The same code, but `a` has no entry for `b`: no allowed facade re-exports the type."""
-    monkeypatch.setenv("ARCHKEEL_FACTS_CACHE", str(tmp_path / "cache"))
+    use_worker_facts_cache(tmp_path, monkeypatch)
     root = repository(
         tmp_path / "repo",
         release_core,
@@ -439,7 +439,7 @@ def test_an_impl_behind_a_two_hop_facade_is_unknown(
     tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """`b` re-exports from `c`, `c` re-exports from `d`, and `a` may use `b` only."""
-    monkeypatch.setenv("ARCHKEEL_FACTS_CACHE", str(tmp_path / "cache"))
+    use_worker_facts_cache(tmp_path, monkeypatch)
     files = {
         **FACADE_SOURCES,
         "crates/app/src/lib.rs": "pub mod a;\npub mod b;\npub mod c;\npub mod d;\n",

@@ -112,7 +112,7 @@ jobs:
           key: core-gate-${{ runner.os }}-${{ steps.native_tree.outputs.hash }}
 
       - name: Restore the Rust build cache of main
-        if: steps.select.outputs.selected == 'run' && (matrix.area == 'native collectors' || matrix.area == 'native collector evidence' || matrix.area == 'native impl oracle') && steps.core.outputs.cache-hit != 'true'
+        if: steps.select.outputs.selected == 'run' && (matrix.area == 'CLI and core' || matrix.area == 'native collectors' || matrix.area == 'native collector evidence' || matrix.area == 'native impl oracle') && steps.core.outputs.cache-hit != 'true'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |

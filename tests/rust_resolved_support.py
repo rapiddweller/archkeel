@@ -13,6 +13,7 @@ from typing import Any
 import pytest
 from core_support import runtime_statuses
 from rust_repository import CRATE_RULES, component, repository, rule, validate
+from rustc_dev_support import use_worker_facts_cache
 
 
 def _forbid(target: str) -> dict[str, Any]:
@@ -123,7 +124,7 @@ def _scan(
     a: str,
     manifest: str | None = None,
 ) -> tuple[Path, dict[str, str]]:
-    monkeypatch.setenv("ARCHKEEL_FACTS_CACHE", str(tmp_path / "cache"))
+    use_worker_facts_cache(tmp_path, monkeypatch)
     root = repository(
         tmp_path / "repo",
         core,
@@ -152,7 +153,7 @@ def _hit0_scan(
 ) -> tuple[Path, dict[str, str]]:
     """The fixture with `b::hit0` and the given `c`, `d` and `a`."""
     hit0 = "\npub fn hit0() {\n    HITS.fetch_add(1, Ordering::SeqCst);\n}\n"
-    monkeypatch.setenv("ARCHKEEL_FACTS_CACHE", str(tmp_path / "cache"))
+    use_worker_facts_cache(tmp_path, monkeypatch)
     root = repository(
         tmp_path / "repo",
         core,
