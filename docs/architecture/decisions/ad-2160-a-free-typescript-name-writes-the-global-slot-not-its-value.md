@@ -6,9 +6,15 @@
 
 A free identifier names a global slot when lexical scope excludes a local, parameter, module or
 import binding. A rule on that written name can fail. The name does not bind the value it reads
-or the member it calls. Report that value as a runtime window at the read.
+or the member it calls.
 
-A write to a known global slot can replace its value. Keep the written name and the window.
+A candidate writer can replace the value. Report a window at the read when the scan finds that
+writer. An unread script leaves the inventory UNKNOWN. A recognized read in a complete scan
+with no candidate writer does not open a window. This does not attest to the value in another
+environment.
+
+Keep the written name beside a writer-backed window. An outgoing runtime effect cannot erase a
+violation that a complete written inventory proves. It still prevents a UML PASS.
 Keep a separate dependency on a written script publication when the publication proves one.
 An explicit `declare` still supplies its stated premise. An ES import still names its written
 target.

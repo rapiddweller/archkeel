@@ -63,6 +63,7 @@ use crate::gaps::Window;
 use crate::model::Model;
 use crate::reason::Reason;
 use crate::receipts::{GapScope, ScanProof};
+use crate::scope_order::RunCoverage;
 use crate::verdict::Decision;
 use crate::window_effects;
 
@@ -223,6 +224,20 @@ impl Model {
             .map(str::to_owned)
             .collect()
     }
+
+    /// Runtime edge windows that leave the UML written inventory unchanged.
+    pub fn uml_edge_windows(&self) -> Vec<String> {
+        self.graph()
+            .observed()
+            .effect_gaps
+            .iter()
+            .filter(|gap| {
+                crate::gap_effects::outgoing_edges(&gap.effect)
+                    && self.graph().windows().contains_key(&gap.id)
+            })
+            .map(|gap| gap.id.clone())
+            .collect()
+    }
 }
 
 impl<'id, 'm> Scope<'id, 'm> {
@@ -262,7 +277,7 @@ impl<'id, 'm> Scope<'id, 'm> {
     /// drops holds the run when it can change a rule of the contract; one that changes no rule
     /// cannot change the run, as in the reference engine, which forgets it.
     pub fn run(&self) -> Result<(), Reason> {
-        crate::scope_order::run(self.model)
+        crate::scope_order::run(self.model, RunCoverage::All)
     }
 
     /// The run holds in proof order, and whether a pair state can hide another hold.
@@ -274,7 +289,7 @@ impl<'id, 'm> Scope<'id, 'm> {
     /// complete, because a target can name each component. The caller passes only a target whose
     /// every assessment passes (`uml::compare`).
     fn uml_complete(&self, id: &str, modules: &[&str]) -> Result<ScopeComplete<'id>, Reason> {
-        self.uml_run(modules)?;
+        self.uml_run(modules, RunCoverage::All)?;
         Ok(ScopeComplete {
             brand: PhantomData,
             rule: id.to_owned(),
@@ -285,8 +300,8 @@ impl<'id, 'm> Scope<'id, 'm> {
     /// gap that the drop rule drops touches a module that the target names. `run` lets such a
     /// gap hold only the rules of the contract, but the gap can be an import edge between two
     /// modules of the target, so it holds the row for a PASS and for a FAIL.
-    fn uml_run(&self, modules: &[&str]) -> Result<(), Reason> {
-        self.run()?;
+    fn uml_run(&self, modules: &[&str], coverage: RunCoverage) -> Result<(), Reason> {
+        crate::scope_order::run(self.model, coverage)?;
         let touched = self.model.pairs().dropped.iter().filter(|gap| {
             modules.contains(&gap.source.as_str()) || modules.contains(&gap.target.as_str())
         });
@@ -326,8 +341,9 @@ pub(crate) fn uml_pass(model: &Model, id: &str, modules: &[&str]) -> Result<Deci
     })
 }
 
-/// True when the scope of the run is complete for the UML target row that names `modules`
-/// (AD-494).
-pub(crate) fn uml_run(model: &Model, modules: &[&str]) -> bool {
-    model.scope(|scope| scope.uml_run(modules)).is_ok()
+/// True when UML can decide an absence in its written inventory.
+pub(crate) fn uml_written(model: &Model, modules: &[&str]) -> bool {
+    model
+        .scope(|scope| scope.uml_run(modules, RunCoverage::Written))
+        .is_ok()
 }

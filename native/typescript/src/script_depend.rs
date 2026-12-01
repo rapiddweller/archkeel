@@ -166,7 +166,6 @@ impl<'a, 'p> Run<'a, 'p> {
         self.sink.facts.module(module).fact_ids.insert(key, all);
     }
 
-    /// `_script_source_target`.
     fn source_target(
         &mut self,
         rel: &str,
@@ -229,16 +228,16 @@ impl<'a, 'p> Run<'a, 'p> {
             return first.to_owned();
         }
         let reason = format!("Script global {first}{UNPUBLISHED}");
-        self.sink
-            .targets
-            .push(global_target(identity, first, &reason, slot));
+        let quiet = self.unmodified_implicit(rel, probe, first, publishers);
+        let target = global_target(identity, first, &reason, slot || quiet);
+        self.sink.targets.push(target);
         if Self::behind_named_blockers(self, (rel, probe), first, publishers) {
             self.sink.blocked.push((first.to_owned(), evidence));
         } else if let Some(window) =
             self.implicit_window((rel, probe), first, (slot, publishers), &module, &evidence)
         {
             self.sink.gaps.push(window);
-        } else {
+        } else if !quiet {
             self.sink
                 .unpublished
                 .entry(reason)
@@ -435,12 +434,16 @@ impl<'a, 'p> Run<'a, 'p> {
         evidence: String,
         (found, platform): (Withheld, Option<Box<PlatformGlobalRead>>),
     ) {
+        let written = matches!(&target, Target::Builtin { .. });
         self.sink.targets.push(target);
         let mut fact = GapFact::resolution(&found.reason, module);
         let runtime = found.observed_write && self.outside.incomplete.is_none();
         if let GapFact::SourceResolutionGap(data) = &mut fact {
             data.runtime_hazard = runtime;
             data.platform_global = platform;
+            data.effect = (runtime && written).then(|| GapEffect::Edges {
+                sources: vec![ModuleName::new(module)],
+            });
         }
         let (id, mut record) = GapRecord::unknown_gap(&found.reason, Some(&evidence), module, fact);
         if let Some((rel, span)) = found.site {

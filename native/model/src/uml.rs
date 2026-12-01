@@ -154,7 +154,7 @@ fn entity_assessment(facts: &Facts<'_>, target: &Target, item: &Entity) -> Vec<A
 
 fn relationship(facts: &Facts<'_>, target: &Target, edge: &Relationship) -> Assessed {
     if *edge.kind() != RelationshipKind::Imports {
-        let complete = crate::scope::uml_run(facts.model, facts.read);
+        let complete = crate::scope::uml_written(facts.model, facts.read);
         return crate::uml_symbols::relationship(facts, target, edge, complete);
     }
     let ends = (
@@ -181,7 +181,7 @@ fn relationship(facts: &Facts<'_>, target: &Target, edge: &Relationship) -> Asse
         return Assessed::Pass;
     }
     // `_relationship`: a missing edge is FAIL only in a complete inventory.
-    if !crate::scope::uml_run(facts.model, facts.read) {
+    if !crate::scope::uml_written(facts.model, facts.read) {
         return Assessed::Unknown("imports relationship coverage".to_owned());
     }
     let only_call = facts.has_call_edge(from.name(), to.name());

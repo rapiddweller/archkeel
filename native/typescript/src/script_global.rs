@@ -7,7 +7,7 @@
 
 use std::collections::BTreeSet;
 
-use archkeel_facts::data::{BindingData, PlatformGlobalRead};
+use archkeel_facts::data::{BindingData, GapEffect, PlatformGlobalRead};
 use archkeel_facts::envelope::Target;
 use archkeel_facts::identity::{sha256_hex, stable_id, Part};
 use archkeel_facts::ids::{EvidenceId, FactId, ModuleName, PackageName};
@@ -188,7 +188,21 @@ impl<'a, 'p> Run<'a, 'p> {
         self.sink.imports.push(record);
     }
 
-    /// A catalog entry or a contained use does not establish the value in a global slot.
+    /// The scan has no writer for this recognized read.
+    pub(crate) fn unmodified_implicit(
+        &self,
+        rel: &str,
+        probe: &Probe,
+        name: &str,
+        publishers: &[Publisher],
+    ) -> bool {
+        !probe.scope_ambiguous
+            && self.implicit_read(rel, probe, name)
+            && self.global_stable(name, publishers)
+            && !self.outside.bindings.contains(name)
+    }
+
+    /// A writer can change the outgoing effect of a read without changing its written name.
     pub(crate) fn implicit_window(
         &mut self,
         (rel, probe): (&str, &Probe),
@@ -197,24 +211,22 @@ impl<'a, 'p> Run<'a, 'p> {
         module: &str,
         evidence: &str,
     ) -> Option<(String, GapRecord)> {
-        if !slot && !(self.implicit_read(rel, probe, name) && self.global_stable(name, publishers))
-        {
+        let replaces = self.project.paths.singles.contains_key(name);
+        if !slot || (!replaces && publishers.is_empty()) {
             return None;
         }
-        let replaces = self.project.paths.singles.contains_key(name);
         let writer = match publishers {
             [(source, publication)] => Some((*source, &publication.span)),
             _ if replaces => self.writes.sole(name),
             _ => None,
         };
-        let reason = if replaces || writer.is_some() {
-            format!("Script global {name} can be replaced by a scanned write")
-        } else {
-            format!("Runtime binding of script global {name} is not statically bounded")
-        };
+        let reason = format!("Script global {name} can be replaced by a scanned write");
         let mut fact = GapFact::resolution(&reason, module);
         if let GapFact::SourceResolutionGap(data) = &mut fact {
             data.runtime_hazard = true;
+            data.effect = Some(GapEffect::Edges {
+                sources: vec![ModuleName::new(module)],
+            });
             data.file = Some(rel.to_owned());
             data.line = Some(probe.span.line);
         }

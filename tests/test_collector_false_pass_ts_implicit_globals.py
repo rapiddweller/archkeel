@@ -1,7 +1,7 @@
 # Archkeel
 # Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 # SPDX-License-Identifier: MIT
-"""A catalog or a contained use does not bind a global at runtime (AD-1780)."""
+"""Written global names and writer-backed windows are separate evidence (AD-2160)."""
 
 import json
 from pathlib import Path
@@ -13,39 +13,58 @@ from test_collector_false_pass_ts_preload import _validate
 
 
 @pytest.mark.parametrize(
-    ("use", "name"),
+    "use",
     [
-        ("export const a = Math.max(1, 2);\n", "Math"),
-        ("export const a = typeof process?.versions?.node === 'string';\n", "process"),
+        "export const a = Math.max(1, 2);\n",
+        "export const a = typeof process?.versions?.node === 'string';\n",
     ],
 )
-def test_an_implicit_read_opens_a_runtime_window(
-    tmp_path: Path, release_core: Path, use: str, name: str
+def test_an_implicit_read_without_a_writer_has_no_window(
+    tmp_path: Path, release_core: Path, use: str
 ) -> None:
     frame = _validate(tmp_path, release_core, {"src/a/a.ts": use})["frame"]
-    assert runtime_status(frame, "REQUIRES") == "UNKNOWN", frame
-    assert any(
-        window["cause"] == f"Runtime binding of script global {name} is not statically bounded"
-        and (window["file"], window["line"]) == ("src/a/a.ts", 1)
-        for windows in frame["windows"].values()
-        for window in windows
-    ), frame["collection_gaps"]
+    assert runtime_status(frame, "REQUIRES") == "PASS", frame
+    assert not frame["collection_gaps"], frame
 
 
-def test_a_written_import_can_fail_beside_an_implicit_read(
-    tmp_path: Path, release_core: Path
+@pytest.mark.parametrize(
+    "rule",
+    [
+        {"kind": "interface_boundary"},
+        {
+            "kind": "forbidden_dependency",
+            "source": "app.src.a",
+            "target": "app.src.b",
+            "include_type_checking": True,
+        },
+    ],
+)
+def test_a_written_import_fails_beside_a_global_writer_window(
+    tmp_path: Path, release_core: Path, rule: dict[str, str | bool]
 ) -> None:
-    frame = _validate(
-        tmp_path,
-        release_core,
-        {"src/a/a.ts": 'import { hidden } from "../b/b";\nMath.max(hidden(), 2);\n'},
-    )["frame"]
+    a, b = CONTRACT["components"]
+    contract = {
+        **CONTRACT,
+        "components": [a, {**b, "public": ["app.src.b.public_x2e_ts"]}],
+        "rules": [
+            *CONTRACT["rules"],
+            {**CONTRACT["rules"][0], "id": "WRITTEN-IMPORT", **rule},
+        ],
+    }
+    files = {
+        "architecture-contract.json": json.dumps(contract),
+        "src/a/a.ts": 'import { hidden } from "../b/b";\nMath.max(hidden(), 2);\n',
+        "src/b/public.ts": "export const visible = 1;\n",
+        "boot.js": WRITER,
+    }
+    frame = _validate(tmp_path, release_core, files)["frame"]
     assert runtime_status(frame, "REQUIRES") == "FAIL", frame
+    assert runtime_status(frame, "WRITTEN-IMPORT") == "FAIL", frame
+    linked = frame["rule_windows"]["WRITTEN-IMPORT"]["ids"]
     assert any(
-        window["cause"] == "Runtime binding of script global Math is not statically bounded"
-        for windows in frame["windows"].values()
-        for window in windows
-    ), frame["collection_gaps"]
+        window["id"] in linked and window["file"] == "boot.js"
+        for window in frame["windows"]["WINDOWS-ACCEPTED"]
+    ), frame
 
 
 MATH_SCOPE = {
@@ -100,7 +119,10 @@ def test_a_scope_rule_reads_the_written_slot_separately_from_its_value(
         caller="src/a/a.js",
     )["frame"]
     assert runtime_status(frame, "MATH-SCOPE") == verdict, frame
-    if verdict == "FAIL":
+    if not extra and verdict == "FAIL":
+        assert not frame["collection_gaps"], frame
+        assert runtime_status(frame, "REQUIRES") == "PASS", frame
+    elif verdict == "FAIL":
         linked = frame["rule_windows"]["MATH-SCOPE"]["ids"]
         windows = [
             window for window in frame["windows"]["WINDOWS-ACCEPTED"] if window["id"] in linked

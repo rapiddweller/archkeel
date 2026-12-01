@@ -123,3 +123,23 @@ def test_the_symbol_row_is_the_pinned_row(release_core: Path, tmp_path: Path, na
                 "FAIL" if fixed_load else "PASS",
             ]
         assert done.returncode == (1 if fixed_load else 2)
+
+
+@pytest.mark.parametrize(
+    ("name", "verdict"), [("missing-base", "FAIL"), ("present-base", "UNKNOWN")]
+)
+def test_a_global_writer_holds_uml_pass_but_keeps_written_violation(
+    release_core: Path, tmp_path: Path, name: str, verdict: str
+) -> None:
+    files, uml, _, _ = PLANTS[name]
+    with_writer = {**files, "boot.js": "globalThis.String = () => 'runtime value';\n"}
+    done = command(release_core, project(tmp_path, with_writer, uml, None), "--json")
+    frame = json.loads(done.stdout)["frame"]
+    assert frame["rules"][ROW] == ["uml_target", verdict], frame
+    linked = frame["rule_windows"][ROW]["ids"]
+    assert any(
+        window["id"] in linked and window["file"] == "boot.js"
+        for window in frame["windows"]["WINDOWS-ACCEPTED"]
+    ), frame
+    if verdict == "FAIL":
+        assert [row["cause"] for row in frame["details"][ROW]] == ["declared base is absent"]

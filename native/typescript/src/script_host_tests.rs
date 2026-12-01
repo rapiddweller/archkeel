@@ -279,10 +279,7 @@ fn a_name_with_a_named_write_keeps_its_own_gap() {
         .iter()
         .any(|(title, _)| title.starts_with("A form that can write any global")));
     let clean = titles_of(&[("src/b.ts", "export const x = Object.keys({});\n")]);
-    assert_eq!(clean.len(), 2, "{clean:?}");
-    assert!(clean
-        .iter()
-        .all(|(reason, _)| reason.starts_with("Runtime binding of script global ")));
+    assert!(clean.is_empty(), "{clean:?}");
 }
 
 /// Whether the project has a gap for the free name `process`.
@@ -293,7 +290,7 @@ fn process_gap(files: &[(&str, &str)]) -> bool {
 }
 
 #[test]
-fn a_contained_read_without_a_publisher_opens_a_runtime_window() {
+fn a_contained_read_without_a_writer_has_no_window() {
     let reads = [
         "export const p = globalThis.process && process.env.NODE_ENV === 'production';",
         "export const t = typeof process !== 'undefined';",
@@ -302,9 +299,8 @@ fn a_contained_read_without_a_publisher_opens_a_runtime_window() {
         "export const q = process.env.A == 'x' ? 1 : 2;",
     ];
     for read in reads {
-        let open = titles_of(&[("src/b.ts", read)]);
-        assert!(open.iter().any(|(title, _)| title
-            == "Runtime binding of script global process is not statically bounded"));
+        let clean = titles_of(&[("src/b.ts", read)]);
+        assert!(clean.is_empty(), "{clean:?}");
         // A direct form of the project could write the name, so the read is stated under it.
         let with_form = [
             ("src/b.ts", read),
@@ -350,7 +346,7 @@ fn a_host_name_that_a_file_writes_keeps_its_gap_for_a_read() {
 }
 
 #[test]
-fn the_instance_of_shape_of_graphql_js_leaves_the_host_binding_open() {
+fn the_instance_of_shape_of_graphql_js_has_no_writer() {
     let source = "import { inspect } from './inspect';\n\
         const isProduction =\n  globalThis.process &&\n  // eslint-disable-next-line no-undef\n  process.env.NODE_ENV === 'production';\n\
         export const f = (v: unknown) => (isProduction ? inspect(v) : v);\n";
@@ -361,12 +357,8 @@ fn the_instance_of_shape_of_graphql_js_leaves_the_host_binding_open() {
             "export const inspect = (v: unknown) => String(v);",
         ),
     ];
-    let open = titles_of(&files);
-    assert!(
-        open.iter().any(|(title, _)| title
-            == "Runtime binding of script global process is not statically bounded"),
-        "{open:?}"
-    );
+    let clean = titles_of(&files);
+    assert!(clean.is_empty(), "{clean:?}");
 }
 
 #[test]

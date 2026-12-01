@@ -25,7 +25,7 @@ behavior as harmless without a checked premise.
 - TS_GENERATED: read the shipped script. A generation footer does not prove that the output matches its sources.
 - TS_FACTORY: keep the written call to the factory. Report branch effects and returned members as a window at the call.
 - TS_UMD: keep the written publication. Report branch and factory effects there; the envelope cannot prove standard globals.
-- TS_GLOBAL: keep written imports, declarations and lexically proved global names. Report the runtime value as a window (AD-2160).
+- TS_GLOBAL: keep written imports, declarations and lexically proved global names. Report a runtime window when a writer can change the value (AD-2160).
 
 | Case | Decision | Evidence |
 |---|---|---|

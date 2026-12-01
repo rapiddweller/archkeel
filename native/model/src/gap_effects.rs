@@ -25,7 +25,7 @@ use crate::causes::Cause;
 use crate::reason::{Reason, Unsupported};
 
 use crate::door_reach::Applied;
-use crate::gap_class::{Doubt, Scoped};
+use crate::gap_class::{Doubt, EffectGap, Scoped};
 use crate::model::Model;
 use crate::ownership::{claims, in_scope, owner_of};
 use crate::selection;
@@ -138,7 +138,7 @@ pub(crate) fn effect_window_kinds(kind: RuleKind) -> impl Iterator<Item = Window
 pub(crate) fn held(model: &Model, rule: &Rule) -> Option<Scoped> {
     scoped(
         model,
-        |id| !model.graph().windows().contains_key(id),
+        |gap| !model.graph().windows().contains_key(&gap.id),
         |module| reads(model, rule, module),
     )
 }
@@ -184,23 +184,27 @@ pub(crate) fn reads_layout_only(model: &Model, rule: &Rule) -> bool {
 }
 
 /// Each gap with an effect: with one, the scope of the whole run is not complete.
-pub(crate) fn every(model: &Model) -> Option<Scoped> {
+pub(crate) fn every(model: &Model, includes_window: impl Fn(&GapEffect) -> bool) -> Option<Scoped> {
     scoped(
         model,
-        |id| {
+        |gap| {
             model
                 .graph()
                 .windows()
-                .get(id)
-                .is_none_or(|window| window.approval.is_none())
+                .get(&gap.id)
+                .is_none_or(|window| window.approval.is_none() && includes_window(&gap.effect))
         },
         |_| ReadSet::ALL,
     )
 }
 
+pub(crate) fn outgoing_edges(effect: &GapEffect) -> bool {
+    matches!(effect, GapEffect::Edges { .. })
+}
+
 fn scoped(
     model: &Model,
-    include: impl Fn(&str) -> bool,
+    include: impl Fn(&EffectGap) -> bool,
     reads: impl Fn(Option<&str>) -> ReadSet,
 ) -> Option<Scoped> {
     let mut ids = Vec::new();
@@ -210,7 +214,7 @@ fn scoped(
         .observed()
         .effect_gaps
         .iter()
-        .filter(|gap| include(&gap.id))
+        .filter(|gap| include(gap))
     {
         let met = met(&gap.effect, &reads);
         if !met.is_empty() {
