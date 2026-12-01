@@ -73,6 +73,13 @@ impl Written {
         Some(())
     }
 
+    /// The files that some verified unit of this configuration examined.
+    pub(crate) fn examined(&self) -> impl Iterator<Item = &str> {
+        self.modules
+            .values()
+            .map(|inventory| inventory.file.as_str())
+    }
+
     pub(crate) fn resolve(
         &self,
         configuration: &str,
@@ -104,10 +111,20 @@ impl Written {
             }
             modules.insert(key.as_str(), module);
         }
-        complete &= self
-            .unlocated
-            .iter()
-            .all(|source| !modules.contains_key(source.as_str()));
+        // A site without a span is a measured gap of its module: one row, held only for the rules that
+        // read that module. It never makes the whole inventory incomplete.
+        for key in &self.unlocated {
+            let (Some(source), Some(inventory)) =
+                (modules.get(key.as_str()), self.modules.get(key))
+            else {
+                continue;
+            };
+            output.sites.push(archkeel_facts::door::Site {
+                source: source.clone(),
+                evidence: cite(&inventory.file, 1, 0, 1),
+                used: Use::Unresolved(UnresolvedCause::UnlocatedSpan),
+            });
+        }
 
         for site in &self.sites {
             if !selected.contains(site.file.as_str()) {
@@ -306,6 +323,41 @@ mod tests {
             .unwrap(),
             configuration.sites[0].used
         );
+    }
+
+    #[test]
+    fn an_unlocated_site_is_one_row_of_its_module_and_not_a_whole_hold() {
+        let names = vec![
+            "key-a".into(),
+            "app.a".into(),
+            "a.rs".into(),
+            "key-b".into(),
+            "app.b".into(),
+            "b.rs".into(),
+        ];
+        let mut written = Written::default();
+        for (key, module, file) in [(0, 1, 2), (3, 4, 5)] {
+            let record = json!({"key": key, "m": module, "file": file, "bindings": []});
+            written.read("door_bindings", &record, &names).unwrap();
+        }
+        written
+            .read("door_unlocated", &json!({"from": 0}), &names)
+            .unwrap();
+        let (configuration, complete) = written.resolve(
+            "default",
+            &BTreeSet::from(["a.rs", "b.rs"]),
+            |module, _| Some(module.to_owned()),
+            |file, _, _, _| file.to_owned(),
+        );
+        assert!(
+            complete,
+            "one unlocated site must not hold the whole inventory"
+        );
+        let [row] = configuration.sites.as_slice() else {
+            panic!("one row for the module with the unlocated site");
+        };
+        assert_eq!(row.source, "app.a");
+        assert_eq!(row.used, Use::Unresolved(UnresolvedCause::UnlocatedSpan));
     }
 
     #[test]

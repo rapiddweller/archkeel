@@ -92,8 +92,11 @@ pub(crate) fn collect_with(
     }
     let modules_index = index(&workspace, &walked.modules);
     let builder_ref: &mut Builder = &mut builder;
-    // Every Rust reply states its written sites, or why it has none (AD-2260 rule 14).
-    let written_sites = Some(builder_ref.written_sites(&modules_index, &walked.modules));
+    // A source file in no module tree was not examined: no door rule over this scan can PASS.
+    let unexamined = rust_sources(&files, &walked)
+        .iter()
+        .any(|rel| !walked.is_excluded(rel) && !walked.claimed.contains(rel));
+    let written_sites = Some(builder_ref.written_sites(&modules_index, &walked.modules, unexamined));
     for module in &walked.modules {
         builder_ref.module(&workspace, &modules_index, module, &walked.modules);
     }
