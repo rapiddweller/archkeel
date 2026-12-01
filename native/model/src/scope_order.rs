@@ -280,11 +280,11 @@ fn profile_limit<'id>(
 fn scoped_gaps(model: &Model, subject: Subject<'_>) -> Result<(), Reason> {
     let found = match subject {
         Subject::Rule(rule) => crate::gap_effects::held(model, rule),
-        // Written coverage ignores a runtime window that leaves symbols known; a gap that is no window
-        // (a measurement gap) and a window that withholds symbols still hold the run (AD-2260).
+        // `true` holds the run. Written coverage lets a runtime window hold it only when it withholds symbols;
+        // a gap that is no window (a measurement gap) always holds it (AD-2260).
         Subject::Run(coverage) => crate::gap_effects::every(model, |effect| {
             coverage == RunCoverage::All
-                || !matches!(effect, archkeel_facts::data::GapEffect::Symbols { .. })
+                || matches!(effect, archkeel_facts::data::GapEffect::Symbols { .. })
         }),
     };
     found.map_or(Ok(()), |scoped| {
