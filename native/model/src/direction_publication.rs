@@ -90,6 +90,7 @@ pub fn crossings<'m>(model: &'m Model, rule: &CompleteRequires) -> Vec<Crossing<
             source,
             target,
             judged,
+            written_cause: None,
         });
     }
     found

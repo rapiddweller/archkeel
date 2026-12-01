@@ -6,6 +6,34 @@
 
 use serde::{Deserialize, Serialize};
 
+closed! {
+    /// The compiler evidence that is missing for a written site.
+    pub enum UnresolvedCause {
+        /// An older receipt does not state a cause.
+        Unavailable = "unavailable",
+        /// The operand is generic or its dispatch is virtual.
+        GenericOrVirtual = "generic_or_virtual",
+        /// The site calls a closure.
+        ClosureCall = "closure_call",
+        /// The compiler has no type-checking result for the site.
+        NoTypeck = "no_typeck",
+        /// The site comes from a macro expansion.
+        MacroGenerated = "macro_generated",
+        /// The compiler cannot locate the source span.
+        UnlocatedSpan = "unlocated_span",
+        /// The site is outside the built configuration.
+        OutsideConfiguration = "outside_configuration",
+        /// The compiler did not resolve the written binding.
+        UnresolvedBinding = "unresolved_binding",
+        /// The compiler did not resolve the operation.
+        UnresolvedOperation = "unresolved_operation",
+        /// The model cannot join a compiler module.
+        MissingModuleBinding = "missing_module_binding",
+        /// The model cannot join a compiler item binding.
+        MissingCompilerBinding = "missing_compiler_binding",
+    }
+}
+
 /// One binding in a module in one compiler configuration.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub struct Binding {
@@ -56,7 +84,7 @@ pub enum Use {
         name: String,
     },
     /// The compiler facts do not prove a unique binding or owner.
-    Unresolved,
+    Unresolved(UnresolvedCause),
 }
 
 /// One authored site; the compiler's configuration is the containing `Configuration`.

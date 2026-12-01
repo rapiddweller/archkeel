@@ -9,10 +9,9 @@
 use std::collections::{BTreeMap, HashSet};
 use std::fmt;
 
-use archkeel_facts::vocab::RouteWithheld;
+use archkeel_facts::{door::UnresolvedCause, vocab::RouteWithheld};
 
 use crate::coverage::PairOrigin;
-
 /// A cause that holds a rule or makes the scope of a run incomplete.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Cause {
@@ -381,10 +380,11 @@ pub struct HeldImport {
     pub name: Option<String>,
     /// The cause that the collector states for the withheld route, and the module or hop it names.
     pub cause: Option<(RouteWithheld, Option<String>)>,
+    /// The missing compiler evidence for a written site.
+    pub written_cause: Option<UnresolvedCause>,
     /// The evidence ids of the import.
     pub evidence: Vec<String>,
 }
-
 impl HeldImport {
     /// The text of the import as one line of the hold.
     fn line(&self) -> String {

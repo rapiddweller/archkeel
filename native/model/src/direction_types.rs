@@ -5,6 +5,7 @@
 //! The judgements shared by the direction and interface matchers.
 
 use archkeel_contract::Component;
+use archkeel_facts::door::UnresolvedCause;
 
 use crate::imports::Import;
 
@@ -30,6 +31,8 @@ pub struct Crossing<'m> {
     pub target: &'m Component,
     /// How the rule judged the crossing.
     pub judged: Judged,
+    /// The missing compiler evidence for a written site.
+    pub written_cause: Option<UnresolvedCause>,
 }
 
 /// A name that a re-export publishes outside its package (AD-608).

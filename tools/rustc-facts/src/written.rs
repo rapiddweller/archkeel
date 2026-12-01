@@ -11,16 +11,20 @@ use rustc_hir::intravisit::{self, Visitor};
 use rustc_hir::{Expr, HirId, Item, ItemKind, Path, QPath, TyKind, UseKind};
 use rustc_middle::hir::nested_filter::OnlyBodies;
 use rustc_middle::ty::{self, TyCtxt, TypeVisitableExt};
-use rustc_span::{kw, FileName, Span};
-use std::collections::BTreeSet;
+use rustc_span::{kw, FileName, Span, Symbol};
+use std::collections::{BTreeSet, HashMap};
 
 use crate::items::absolute;
 use crate::selected::module_of;
 use crate::state::State;
+#[path = "written_bindings.rs"]
+mod bindings;
 #[path = "written_cause.rs"]
 mod cause;
 #[path = "written_ops.rs"]
 mod ops;
+#[path = "written_origin.rs"]
+mod origin;
 use cause::Cause;
 
 struct Written<'a, 'tcx> {
@@ -28,6 +32,9 @@ struct Written<'a, 'tcx> {
     state: &'a mut State,
     lines: &'a mut Vec<String>,
     macros: BTreeSet<Span>,
+    macro_bindings: HashMap<DefId, Vec<DefId>>,
+    modules: Vec<(DefId, Span)>,
+    enum_routes: HashMap<(DefId, Symbol, DefId), Option<(DefId, Symbol)>>,
 }
 
 pub(crate) fn write(tcx: TyCtxt<'_>, state: &mut State, lines: &mut Vec<String>) {
@@ -36,12 +43,18 @@ pub(crate) fn write(tcx: TyCtxt<'_>, state: &mut State, lines: &mut Vec<String>)
         state,
         lines,
         macros: BTreeSet::new(),
+        macro_bindings: HashMap::new(),
+        modules: Vec::new(),
+        enum_routes: HashMap::new(),
     };
-    walk.bindings(
+    walk.modules.push((
         CRATE_DEF_ID.to_def_id(),
         tcx.hir_root_module().spans.inner_span,
-    );
+    ));
     tcx.hir_visit_all_item_likes_in_crate(&mut walk);
+    for (module, span) in std::mem::take(&mut walk.modules) {
+        walk.bindings(module, span);
+    }
 }
 
 impl<'tcx> Written<'_, 'tcx> {
@@ -74,26 +87,6 @@ impl<'tcx> Written<'_, 'tcx> {
     fn module_ref(&mut self, module: DefId) -> (u32, u32) {
         let name = self.state.names.def(self.tcx, module);
         (name, self.identity(module))
-    }
-    fn bindings(&mut self, module: DefId, span: Span) {
-        let id = self.state.names.def(self.tcx, module);
-        let key = self.identity(module);
-        let source = crate::items::span_file(self.tcx, self.state, span);
-        let children = self.tcx.module_children_local(module.expect_local());
-        let mut bindings = Vec::new();
-        for child in children {
-            let Res::Def(_, def) = child.res else {
-                continue;
-            };
-            let name = self.state.names.text(child.ident.name.as_str());
-            let identity = self.identity(self.nominal(def));
-            let exposed = child.vis != ty::Visibility::Restricted(module);
-            bindings.push(format!("[{name},{identity},{exposed}]"));
-        }
-        self.lines.push(format!(
-            "{{\"k\":\"door_bindings\",\"m\":{id},\"key\":{key},\"file\":{source},\"bindings\":[{}]}}",
-            bindings.join(",")
-        ));
     }
     fn site(&mut self, source: DefId, span: Span, value: &str) {
         self.site_with_cause(source, span, value, None);
@@ -129,36 +122,6 @@ impl<'tcx> Written<'_, 'tcx> {
             "{{\"k\":\"door_site\",\"from\":{from},\"file\":{file},\"line\":{},\"col\":{},\"end_line\":{},\"end_col\":{},\"site\":{value}{cause}}}",
             start.line, start.col.0, end.line, end.col.0
         ));
-    }
-    fn origin(&mut self, source: DefId, span: Span) -> Option<DefId> {
-        if span.is_dummy() {
-            return None;
-        }
-        if !span.from_expansion() {
-            return Some(source);
-        }
-        let data = span.ctxt().outer_expn_data();
-        let definition = data.macro_def_id?;
-        if self.macros.insert(data.call_site) {
-            if let Some(author) = self.origin(source, data.call_site) {
-                self.operation(
-                    author,
-                    data.call_site,
-                    definition,
-                    Some(definition),
-                    None,
-                    true,
-                );
-            }
-        }
-        if !crate::body::inside(self.state, self.tcx, definition) {
-            return None;
-        }
-        if span.source_equal(data.call_site) {
-            self.unresolved(source, data.call_site, Cause::MacroGenerated);
-            return None;
-        }
-        Some(definition)
     }
     fn entry(
         &mut self,
@@ -198,6 +161,8 @@ impl<'tcx> Written<'_, 'tcx> {
     }
     fn path<R>(&mut self, path: &Path<'tcx, R>, source: DefId, end: &[Res], import: bool) {
         let mut provider = None;
+        let mut enum_route = None;
+        let mut enum_prefix = None;
         let segments = path.segments;
         for (index, segment) in segments.iter().enumerate() {
             let span = segment.ident.span;
@@ -219,6 +184,14 @@ impl<'tcx> Written<'_, 'tcx> {
                     continue;
                 };
                 let module = kind == DefKind::Mod;
+                if kind == DefKind::Enum && !last {
+                    if crate::body::inside(self.state, self.tcx, def) {
+                        enum_prefix = Some(def);
+                    }
+                    enum_route = provider
+                        .map(|module| (module, name, def))
+                        .or_else(|| self.enum_route(source, name, def).map(|(m, n)| (m, n, def)));
+                }
                 let root = matches!(name, kw::Crate | kw::SelfLower | kw::Super | kw::PathRoot);
                 if let Some(source) = author {
                     if let Some(provider) = provider {
@@ -237,6 +210,21 @@ impl<'tcx> Written<'_, 'tcx> {
                     } else if last && import && !root {
                         if module {
                             self.namespace(source, span, def);
+                        } else if let Some((module, enum_name, enumeration)) = enum_route {
+                            let variant = self.nominal(def);
+                            if self.tcx.def_kind(variant) == DefKind::Variant
+                                && self.tcx.parent(variant) == enumeration
+                            {
+                                self.entry(source, span, module, enum_name, enumeration, false);
+                            } else {
+                                self.unresolved(source, span, Cause::UnresolvedBinding);
+                            }
+                        } else if enum_prefix.is_some_and(|enumeration| {
+                            let variant = self.nominal(def);
+                            self.tcx.def_kind(variant) == DefKind::Variant
+                                && self.tcx.parent(variant) == enumeration
+                        }) {
+                            self.unresolved(source, span, Cause::UnresolvedBinding);
                         } else {
                             let parent = module_of(self.tcx, def);
                             self.entry(source, span, parent, name, def, false);
@@ -361,10 +349,21 @@ impl<'tcx> Visitor<'tcx> for Written<'_, 'tcx> {
     }
     fn visit_item(&mut self, item: &'tcx Item<'tcx>) {
         let source = item.owner_id.def_id.to_def_id();
+        if matches!(self.tcx.def_kind(source), DefKind::Macro(_))
+            && self.tcx.def_kind(self.tcx.parent(source)) == DefKind::Mod
+        {
+            self.macro_bindings
+                .entry(self.tcx.parent(source))
+                .or_default()
+                .push(source);
+        }
         match item.kind {
-            ItemKind::Mod(_, body) => self.bindings(source, body.spans.inner_span),
+            ItemKind::Mod(_, body) => self.modules.push((source, body.spans.inner_span)),
             ItemKind::Use(path, kind) => {
                 let resolutions: Vec<_> = path.res.iter().flatten().copied().collect();
+                if let UseKind::Single(ident) = kind {
+                    self.record_enum_route(source, path, ident.name, &resolutions);
+                }
                 if kind != UseKind::ListStem {
                     self.path(path, source, &resolutions, true);
                 }

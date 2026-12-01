@@ -58,6 +58,7 @@
         "native.archkeel_facts.door:Binding",
         "native.archkeel_facts.door:Configuration",
         "native.archkeel_facts.door:Site",
+        "native.archkeel_facts.door:UnresolvedCause",
         "native.archkeel_facts.door:Use",
         "native.archkeel_facts.door:WrittenSites",
         "native.archkeel_facts.envelope.validation:InterfaceNeed",

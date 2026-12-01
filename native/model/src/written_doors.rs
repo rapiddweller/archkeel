@@ -132,6 +132,7 @@ pub(crate) fn written_receipt(model: &Model, rule: &Rule) -> Result<(), Reason> 
             target: site.import.target_module().to_owned(),
             name: site.import.symbol().map(str::to_owned),
             cause: None,
+            written_cause: site.written_cause,
             evidence: site.import.evidence().to_vec(),
         })
         .collect();
@@ -157,7 +158,7 @@ impl Policy {
         let to = owner(import.target_module())?;
         let components = model.components();
         let (source, target) = (components.get(from)?, components.get(to)?);
-        let mut resolved = !matches!(used, Use::Unresolved);
+        let mut resolved = !matches!(used, Use::Unresolved(_));
         if resolved && (from == to || matches!(self, Self::Interface) && target.public().is_none())
         {
             return None;
@@ -202,7 +203,7 @@ impl Policy {
                     self.implementation(source, target, at, entries)
                 }
             }
-            Use::Unresolved => false,
+            Use::Unresolved(_) => false,
             Use::Publication { .. } => return None,
         };
         let judged = match (resolved, allowed) {
@@ -215,6 +216,10 @@ impl Policy {
             source,
             target,
             judged,
+            written_cause: match used {
+                Use::Unresolved(cause) => Some(*cause),
+                _ => None,
+            },
         })
     }
 

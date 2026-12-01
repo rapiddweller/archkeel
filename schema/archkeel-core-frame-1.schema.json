@@ -3109,6 +3109,16 @@
             }
           ]
         },
+        "written_cause": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/UnresolvedCause"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "first_action": {
           "type": "string"
         }
@@ -3295,6 +3305,66 @@
         }
       ],
       "description": "Why the collector withholds the publication route of an import (#2086, AD-1210)."
+    },
+    "UnresolvedCause": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "unavailable",
+          "description": "An older receipt does not state a cause."
+        },
+        {
+          "type": "string",
+          "const": "generic_or_virtual",
+          "description": "The operand is generic or its dispatch is virtual."
+        },
+        {
+          "type": "string",
+          "const": "closure_call",
+          "description": "The site calls a closure."
+        },
+        {
+          "type": "string",
+          "const": "no_typeck",
+          "description": "The compiler has no type-checking result for the site."
+        },
+        {
+          "type": "string",
+          "const": "macro_generated",
+          "description": "The site comes from a macro expansion."
+        },
+        {
+          "type": "string",
+          "const": "unlocated_span",
+          "description": "The compiler cannot locate the source span."
+        },
+        {
+          "type": "string",
+          "const": "outside_configuration",
+          "description": "The site is outside the built configuration."
+        },
+        {
+          "type": "string",
+          "const": "unresolved_binding",
+          "description": "The compiler did not resolve the written binding."
+        },
+        {
+          "type": "string",
+          "const": "unresolved_operation",
+          "description": "The compiler did not resolve the operation."
+        },
+        {
+          "type": "string",
+          "const": "missing_module_binding",
+          "description": "The model cannot join a compiler module."
+        },
+        {
+          "type": "string",
+          "const": "missing_compiler_binding",
+          "description": "The model cannot join a compiler item binding."
+        }
+      ],
+      "description": "The compiler evidence that is missing for a written site."
     },
     "SectionRow": {
       "type": "object",

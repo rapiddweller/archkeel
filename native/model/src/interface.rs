@@ -69,6 +69,7 @@ pub fn interface_crossings<'m>(model: &'m Model, rule: &InterfaceBoundary) -> Ve
                 source,
                 target,
                 judged,
+                written_cause: None,
             })
         })
         .collect()
