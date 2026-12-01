@@ -3,16 +3,24 @@
 // SPDX-License-Identifier: MIT
 
 use super::*;
+use archkeel_facts::{GapFact, Record};
 
-fn proofs(causes: &[bool], erased: bool) -> (Option<ResolutionDimension>, bool) {
+fn collect_pair(causes: &[bool], erased: bool) -> (Record<GapFact>, Vec<(String, i64, i64)>) {
     let mut builder = Builder::default();
     builder.gap("unread caller", None, "src");
     let mut pending = PendingPool::new();
-    for &execution in causes {
+    for (number, &execution) in (1..).zip(causes) {
+        let rel = if execution { "dst.rs" } else { "src.rs" };
+        let site = Site {
+            line: 4,
+            end_line: 4,
+            column: number,
+            excerpt: String::new(),
+        };
         pending.push(
             &mut builder,
             ("src", "dst"),
-            ("src.rs", &Site::default(), None),
+            (rel, &site, None),
             &format!("candidate {execution}"),
             (erased && execution, execution, execution),
             None,
@@ -28,12 +36,40 @@ fn proofs(causes: &[bool], erased: bool) -> (Option<ResolutionDimension>, bool) 
         crate_deps: Vec::new(),
     };
     settle(&mut builder, pending, (&index, &[]), &homes);
-    let gaps = builder.materialize_test_gaps();
-    let pair = gaps
+    let mut pairs = builder
+        .materialize_test_gaps()
+        .into_iter()
+        .filter(|gap| gap.data.data().source_module.is_some());
+    let pair = pairs.next().expect("the pair is reachable");
+    assert!(pairs.next().is_none());
+    let sites = pair
+        .evidence_ids
         .iter()
-        .find(|gap| gap.data.data().source_module.is_some());
-    let data = pair.expect("the pair is reachable").data.data();
+        .map(|id| {
+            let evidence = &builder.evidence[id.as_str()];
+            (evidence.file.clone(), evidence.line, evidence.column)
+        })
+        .collect();
+    (pair, sites)
+}
+
+fn proofs(causes: &[bool], erased: bool) -> (Option<ResolutionDimension>, bool) {
+    let (pair, _) = collect_pair(causes, erased);
+    let data = pair.data.data();
     (data.resolution_dimension, data.no_name_route)
+}
+
+#[test]
+fn the_pair_cites_each_open_call_after_the_first_candidate_moves_to_the_implementation() {
+    let (pair, sites) = collect_pair(&[true, false, false], false);
+    assert_eq!(pair.title, "candidate false");
+    assert_eq!(
+        sites,
+        [("src.rs".to_owned(), 4, 2), ("src.rs".to_owned(), 4, 3)]
+    );
+    assert_eq!(pair.data.data().resolution_dimension, None);
+    let (_, sites) = collect_pair(&[true, true], false);
+    assert_eq!(sites, [("dst.rs".to_owned(), 4, 1)]);
 }
 
 #[test]

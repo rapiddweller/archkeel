@@ -184,7 +184,7 @@ fn ref_settle_pass(
             } else {
                 ResolutionDimension::Imports
             };
-            once_gap(
+            let slot = once_gap(
                 builder,
                 edge_ids,
                 (&p.source, &p.target),
@@ -193,6 +193,13 @@ fn ref_settle_pass(
                 Some(dim),
                 p.no_name_route,
             );
+            match slot {
+                Some(slot) if p.execution => builder.mark_implementation_evidence(slot),
+                None if !p.execution => {
+                    builder.record_pair_call((&p.source, &p.target), (&p.rel, &p.site), &p.reason);
+                }
+                _ => {}
+            }
         }
         open = waiting;
     }
