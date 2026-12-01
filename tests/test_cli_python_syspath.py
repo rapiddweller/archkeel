@@ -54,7 +54,7 @@ def test_the_form_of_k_keeps_the_path_write_window(release_core: Path, tmp_path:
     control = Plant("control", CONTROL)
     result = verdict(release_core, tree(tmp_path, control))
     assert runtime_status(result["frame"], "FORBID") == "FAIL"
-    assert (result["status"], result["exit_code"]) == ("UNKNOWN", 2)
+    assert (result["status"], result["exit_code"]) == ("FAIL", 1)
     assert any(
         gap["reason"] == "import_system_change: sys.path" and gap["evidence"]
         for gap in result["frame"]["collection_gaps"]
@@ -181,4 +181,4 @@ def test_a_writer_below_a_linked_directory_keeps_the_gap(
     (root / "app" / "link").symlink_to("../shared")
     result = verdict(release_core, tree(root, Plant("link", CONTROL)))
     # The linked directory and the path write each keep their own gap.
-    assert result["status"] == "FAIL" and result["exit_code"] == 2
+    assert (result["status"], result["exit_code"]) == ("FAIL", 1)
