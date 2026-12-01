@@ -286,7 +286,7 @@ def test_a_super_path_is_no_unresolved_binding(
 def test_an_associated_type_in_a_body_keeps_a_typed_row(
     tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The type is not lowered inside a body, so the site keeps its typed row and the rule UNKNOWN."""
+    """A type in a body is not lowered: the site keeps its typed row and the rule stays UNKNOWN."""
     source = "pub fn f<T: Iterator>() {\n    let _: Option<T::Item> = None;\n}\n"
     frame = _associated(tmp_path, release_core, monkeypatch, source, None)
     assert frame["rules"]["REQUIRES"][1] == "UNKNOWN", frame["explained"]
