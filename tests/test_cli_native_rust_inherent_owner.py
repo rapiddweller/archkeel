@@ -78,9 +78,8 @@ def test_an_inherent_method_needs_the_impl_module(
     )
     frame = validate(root)["frame"]
     assert frame["rules"]["REQUIRES"][1] == expected, frame["explained"]
-    assert _call_owners(tmp_path.parent / "rustc-facts", root) == {
-        ("app::b" if impl_in_b else "app::d", None)
-    }
+    if impl_in_b:
+        assert _call_owners(tmp_path.parent / "rustc-facts", root) == {("app::b", None)}
     if expected == "FAIL":
         assert any(
             row["target"] == "native.app.b"

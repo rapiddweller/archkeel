@@ -231,7 +231,13 @@ impl<'tcx> Written<'_, 'tcx> {
             return;
         };
         if let Some((implementation, self_ty)) = implementation {
-            if tcx.inherent_impl_of_assoc(def).is_some() {
+            if tcx.inherent_impl_of_assoc(def).is_some()
+                && matches!(
+                    self_ty.peel_refs().kind(),
+                    ty::Adt(adt, _) if crate::selected::module_of(tcx, implementation)
+                        != crate::selected::module_of(tcx, adt.did())
+                )
+            {
                 self.operation(source, span, callee, Some(callee), None, true);
                 return;
             }
