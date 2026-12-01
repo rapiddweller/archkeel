@@ -70,11 +70,13 @@ def test_a_scanned_rebinding_of_the_global_is_not_swallowed_by_the_outside_windo
     files = {
         "architecture-contract.json": json.dumps(contract),
         "src/a/a.ts": "export const a = Math.max(1, 2);\n",
+        "src/a/c.ts": "export const c = Math.min(1, 2);\n",
         "src/b/b.ts": "export {};\nglobalThis.Math = { max() { return 9; } };\n",
         "boot.js": OUTSIDE,
     }
     frame = _validate(tmp_path, release_core, files)["frame"]
     assert runtime_status(frame, "MATH-SCOPE") == "FAIL", frame
     assert frame["rules"]["WINDOWS-ACCEPTED"] == ["windows_accepted", "FAIL"], frame
-    causes = [gap["reason"] for gap in frame["collection_gaps"]]
-    assert any("replaced by a scanned write" in cause for cause in causes), causes
+    # One window at the write, not one for each reader.
+    written = [w for w in frame["windows"]["WINDOWS-ACCEPTED"] if "scanned write" in w["cause"]]
+    assert [(w["file"], w["line"]) for w in written] == [("src/b/b.ts", 2)], written

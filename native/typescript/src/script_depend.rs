@@ -223,10 +223,11 @@ impl<'a, 'p> Run<'a, 'p> {
             .flatten();
         if let Some(found) = patched.or_else(|| self.withheld(first)) {
             let target = global_target(identity, first, &found.reason, slot);
-            // A scanned write of the same global stays its own site beside the outside window.
-            let scanned =
-                self.implicit_window((rel, probe), first, (slot, publishers), &module, &evidence);
-            self.sink.gaps.extend(scanned);
+            // A scanned write of the same global stays its own window beside the outside one.
+            if slot {
+                let scanned = self.scanned_writer_windows(first, &module, &evidence);
+                self.sink.gaps.extend(scanned);
+            }
             self.withheld_target(&module, target, evidence, (found, platform), (first, path));
             return first.to_owned();
         }

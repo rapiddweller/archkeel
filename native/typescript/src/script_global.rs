@@ -271,6 +271,44 @@ impl<'a, 'p> Run<'a, 'p> {
         Some((id, record))
     }
 
+    /// One window for each scanned write of the global, at the write. The readers are evidence.
+    pub(crate) fn scanned_writer_windows(
+        &mut self,
+        name: &str,
+        module: &str,
+        reader: &str,
+    ) -> Vec<(String, GapRecord)> {
+        let mut sites: Vec<(String, Span)> = self
+            .source_set
+            .iter()
+            .filter(|(_, written, _)| *written == Some(name))
+            .map(|(rel, _, span)| ((*rel).to_owned(), (*span).clone()))
+            .collect();
+        sites.sort_by(|a, b| (&a.0, a.1.line).cmp(&(&b.0, b.1.line)));
+        let mut found = Vec::new();
+        for (rel, span) in sites {
+            let line = span.line.to_string();
+            let id = stable_id(
+                "UNKNOWN_GLOBAL_WRITE",
+                &[Part::Text(&rel), Part::Text(&line), Part::Text(name)],
+            );
+            let reason = format!("Script global {name} can be replaced by a scanned write");
+            let mut fact = GapFact::resolution(&reason, module);
+            if let GapFact::SourceResolutionGap(data) = &mut fact {
+                data.runtime_hazard = true;
+                data.effect = Some(GapEffect::EveryModule);
+                data.file = Some(rel.clone());
+                data.line = Some(span.line);
+            }
+            let cited = self.sink.cite(&rel, &span);
+            let mut record =
+                GapRecord::unknown(FactId::new(id.clone()), &reason, Some(&cited), module, fact);
+            record.evidence_ids.push(EvidenceId::new(reader));
+            found.push((id, record));
+        }
+        found
+    }
+
     /// `_script_declared_global`: the first `declare` of the name in the project, when nothing else
     /// binds or writes it.
     fn declared_global(&self, name: &str, publishers: &[Publisher]) -> Option<(&'a str, &'a Span)> {
