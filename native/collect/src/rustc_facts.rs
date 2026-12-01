@@ -333,7 +333,26 @@ fn run_check(
     if set_driver_vars(&mut cmd, base, job.members, &base_vars).is_none() {
         return Ok(None);
     }
-    let output = cmd.output()?;
+    let log_path = base.join("cargo.log");
+    let done = std::sync::atomic::AtomicBool::new(false);
+    let output = std::thread::scope(|scope| {
+        // Cargo writes a line to its log for each crate that it builds: that is progress.
+        scope.spawn(|| {
+            let mut seen = 0;
+            while !done.load(std::sync::atomic::Ordering::Relaxed) {
+                let now = std::fs::metadata(&log_path).map_or(0, |meta| meta.len());
+                if now != seen {
+                    seen = now;
+                    crate::progress::step();
+                }
+                std::thread::sleep(std::time::Duration::from_secs(1));
+            }
+        });
+        let output = cmd.output();
+        done.store(true, std::sync::atomic::Ordering::Relaxed);
+        output
+    })?;
+    crate::progress::step();
     let text = String::from_utf8_lossy(&output.stdout);
     Ok(output
         .status

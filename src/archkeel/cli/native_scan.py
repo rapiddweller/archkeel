@@ -22,15 +22,21 @@ import threading
 from collections.abc import Iterator, Sequence
 from contextlib import AbstractContextManager, contextmanager
 from pathlib import Path
-from time import monotonic
+from time import monotonic, sleep
 from typing import BinaryIO, Final, TextIO
 
 from .core_frame import read_refusal
 from .core_json import CoreError, CoreExit
 
 SCAN_PROTOCOL: Final = "archkeel-core-scan-1"
-# A cold run builds the Rust workspace for compiler facts (MIR windows); 600 s refused under load.
-_TIMEOUT_SECONDS: Final = 1800
+# The core writes `HEARTBEAT` on standard error when the run made progress (AD-2380). The shell
+# stops it after `_TIMEOUT_SECONDS` of silence, so a long cold compiler-facts build is no timeout
+# and a hung collector is. The ceiling bounds a core that moves and never answers.
+HEARTBEAT: Final = b"archkeel-core-heartbeat\n"
+_TIMEOUT_SECONDS: Final = 600
+_CEILING_SECONDS: Final = 2 * 3600
+# Git calls have no heartbeat: they keep one fixed limit.
+_GIT_TIMEOUT_SECONDS: Final = 1800
 # The fixed executable and the environment names of `native/collect/src/git.rs`, never `PATH`.
 _GIT: Final = "C:/Program Files/Git/cmd/git.exe" if sys.platform == "win32" else "/usr/bin/git"
 _GIT_ENVIRONMENT: Final = ("HOME", "USERPROFILE", "XDG_CONFIG_HOME", "SystemRoot", "SYSTEMROOT")
@@ -61,7 +67,7 @@ def identity(root: Path, *, pathspec: Sequence[str] = ()) -> tuple[str, bool] | 
     environment = {key: os.environ[key] for key in _GIT_ENVIRONMENT if key in os.environ}
     try:
         done = subprocess.run(
-            command, env=environment, capture_output=True, check=False, timeout=_TIMEOUT_SECONDS
+            command, env=environment, capture_output=True, check=False, timeout=_GIT_TIMEOUT_SECONDS
         )
         lines = done.stdout.decode("utf-8").splitlines()
     except (OSError, subprocess.TimeoutExpired, UnicodeDecodeError):
@@ -91,7 +97,7 @@ def tracked_and_unignored(root: Path, *, pathspec: Sequence[str] = ()) -> set[Pa
     environment = {key: os.environ[key] for key in _GIT_ENVIRONMENT if key in os.environ}
     try:
         done = subprocess.run(
-            command, env=environment, capture_output=True, check=False, timeout=_TIMEOUT_SECONDS
+            command, env=environment, capture_output=True, check=False, timeout=_GIT_TIMEOUT_SECONDS
         )
     except subprocess.TimeoutExpired as error:
         raise CoreError("Git did not list the snapshot files in time") from error
@@ -129,7 +135,7 @@ def prepare_disposable_git(root: Path) -> None:
                 env=env,
                 capture_output=True,
                 check=False,
-                timeout=_TIMEOUT_SECONDS,
+                timeout=_GIT_TIMEOUT_SECONDS,
             )
         except subprocess.TimeoutExpired as error:
             raise CoreError("Git did not prepare the disposable copy in time") from error
@@ -154,7 +160,7 @@ def ignored_by(root: Path, paths: Sequence[str]) -> dict[str, str]:
             input="\0".join(paths).encode("utf-8"),
             capture_output=True,
             check=False,
-            timeout=_TIMEOUT_SECONDS,
+            timeout=_GIT_TIMEOUT_SECONDS,
         )
     except (OSError, subprocess.TimeoutExpired):
         return {}
@@ -181,29 +187,65 @@ def exchange(
     A stream destination keeps large worker output outside the shell heap. Progress is not shown
     here: the caller wraps the call in `scan_progress`, so the line names the scanned root."""
     try:
-        done = subprocess.run(
+        process = subprocess.Popen(
             [binary, kind, *arguments],
-            input=request,
+            stdin=subprocess.PIPE,
             stdout=subprocess.PIPE if output is None else output,
             stderr=subprocess.PIPE,
-            check=False,
-            timeout=_TIMEOUT_SECONDS,
         )
-    except subprocess.TimeoutExpired as error:
-        raise CoreError(f"the core did not answer in {_TIMEOUT_SECONDS} s") from error
     except OSError as error:
         raise CoreError(f"the core could not execute: {error}") from error
+    last_beat = [monotonic()]
+    pieces: dict[str, bytes] = {}
+    errors: list[bytes] = []
+
+    def read_stderr() -> None:
+        assert process.stderr is not None
+        for line in process.stderr:
+            last_beat[0] = monotonic()
+            if line != HEARTBEAT:
+                errors.append(line)
+
+    def read_stdout() -> None:
+        assert process.stdout is not None
+        pieces["out"] = process.stdout.read()
+
+    def write_stdin() -> None:
+        assert process.stdin is not None
+        try:
+            process.stdin.write(request)
+            process.stdin.close()
+        except OSError:  # the core exited before it read the request: its exit code speaks
+            pass
+
+    threads = [threading.Thread(target=run, daemon=True) for run in (read_stderr, write_stdin)]
+    if output is None:
+        threads.append(threading.Thread(target=read_stdout, daemon=True))
+    for thread in threads:
+        thread.start()
+    started = monotonic()
+    while process.poll() is None:
+        now = monotonic()
+        silent = now - last_beat[0] > _TIMEOUT_SECONDS
+        if silent or now - started > _CEILING_SECONDS:
+            process.kill()
+            process.wait()
+            what = f"{_TIMEOUT_SECONDS} s of silence" if silent else f"{_CEILING_SECONDS} s"
+            raise CoreError(f"the core did not answer in {what}")
+        sleep(min(0.05, _TIMEOUT_SECONDS / 4))
+    for thread in threads:
+        thread.join()
+
+    stdout, stderr, code = pieces.get("out", b""), b"".join(errors), process.returncode
     if stderr_sink is not None:
-        stderr_sink.append(done.stderr)
-    if done.returncode == CoreExit.REFUSED:
-        if done.stdout or (output is not None and output.tell()):
+        stderr_sink.append(stderr)
+    if code == CoreExit.REFUSED:
+        if stdout or (output is not None and output.tell()):
             raise CoreError("the core wrote frame bytes with exit 2")
-        gap = read_refusal(done.stderr)
-        message = (
-            gap.reason if gap else done.stderr.decode("utf-8", errors="replace").strip()[-2000:]
-        )
+        gap = read_refusal(stderr)
+        message = gap.reason if gap else stderr.decode("utf-8", errors="replace").strip()[-2000:]
         raise CoreError(f"the core refused the request (exit 2): {message}", gap=gap)
-    return done.stdout or b"", done.returncode
+    return stdout or b"", code
 
 
 _PROGRESS_DELAY: Final = 3.0

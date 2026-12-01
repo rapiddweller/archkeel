@@ -132,7 +132,9 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
+    let beating = heartbeat::start();
     let (code, message) = respond_with(answer, &input, &mut io::stdout().lock());
+    beating.stop();
     if let Some(message) = message {
         eprintln!("{message}");
     }
@@ -194,6 +196,45 @@ fn read_request(input: impl Read, limit: u64) -> Result<Vec<u8>, Unread> {
 /// The answer of one request kind: the frame and whether it names a gap, or why the core cannot
 /// read the request.
 type Answer = fn(&[u8]) -> Result<dual_run::Answered, refusal::Error>;
+
+/// The proof of progress on standard error while a request runs (AD-2380): the shell stops the core
+/// after a silence, not after a fixed total time. The core writes the line only when the run made
+/// progress since the last line: a collector or a phase started or ended, or the compiler-facts
+/// build wrote output. A hung collector gives no line. A frame never shares this line.
+mod heartbeat {
+    use std::sync::mpsc::{channel, RecvTimeoutError, Sender};
+    use std::thread::JoinHandle;
+    use std::time::Duration;
+
+    pub(super) const LINE: &str = "archkeel-core-heartbeat";
+    const EVERY: Duration = Duration::from_secs(10);
+
+    pub(super) struct Beating(Sender<()>, JoinHandle<()>);
+
+    pub(super) fn start() -> Beating {
+        let (stop, wait) = channel::<()>();
+        let thread = std::thread::spawn(move || {
+            // The first line says that the request reached the core and began.
+            eprintln!("{LINE}");
+            let mut seen = archkeel_collect::steps();
+            while wait.recv_timeout(EVERY) == Err(RecvTimeoutError::Timeout) {
+                let now = archkeel_collect::steps();
+                if now != seen {
+                    seen = now;
+                    eprintln!("{LINE}");
+                }
+            }
+        });
+        Beating(stop, thread)
+    }
+
+    impl Beating {
+        pub(super) fn stop(self) {
+            drop(self.0);
+            let _ = self.1.join();
+        }
+    }
+}
 
 /// Answer one dual-run request (the tests of the frame bytes call this).
 #[cfg(test)]

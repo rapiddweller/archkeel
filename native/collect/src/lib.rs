@@ -25,6 +25,7 @@ mod entry_points;
 mod file_sizes;
 mod git;
 mod outside_reach;
+mod progress;
 mod python;
 mod refusal;
 mod repository;
@@ -46,6 +47,7 @@ use archkeel_facts::type_reach::{FactsRefusal, RefusalCause};
 use archkeel_store::Ingested;
 use serde_json::{json, Value};
 
+pub use crate::progress::steps;
 use crate::refusal::refused;
 pub use crate::refusal::{Refusal, RefusalKind};
 pub use crate::repository::Over;

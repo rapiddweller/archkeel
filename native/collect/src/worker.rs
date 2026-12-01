@@ -57,6 +57,7 @@ pub(crate) fn read(
     if let Some(root) = std::env::var_os("SystemRoot") {
         cmd.env("SystemRoot", root);
     }
+    crate::progress::step();
     let mut child = cmd
         .arg(RUST_WORKER_V1)
         .stdin(Stdio::piped())
@@ -83,6 +84,7 @@ pub(crate) fn read(
         let _ = child.kill();
     }
     let status = child.wait().map_err(io)?;
+    crate::progress::step();
     let result = exchange?;
     if !status.success() {
         return Err(refused(part, format!("worker exited with {status}")));

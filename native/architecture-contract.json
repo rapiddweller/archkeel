@@ -2700,6 +2700,7 @@
         "native.archkeel_collect:check",
         "native.archkeel_collect:prepare_rustc_facts",
         "native.archkeel_collect:read_system",
+        "native.archkeel_collect:steps",
         "native.archkeel_collect:scan",
         "native.archkeel_collect:scan_with_clock",
         "native.archkeel_collect:scan_with_options"
