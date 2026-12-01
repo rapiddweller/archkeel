@@ -139,17 +139,24 @@ impl<'tcx> Written<'_, 'tcx> {
                         return;
                     }
                 }
-                if let ty::FnDef(def, args) = *types.expr_ty(callee).kind() {
-                    self.bound_operation(source, span, at, def, args, true);
-                } else if let (ty::Param(_), Some(def)) = (
-                    types.expr_ty(callee).kind(),
-                    types.type_dependent_def_id(at),
-                ) {
-                    self.bound_operation(source, span, at, def, types.node_args(at), true);
-                // A `ty::Closure` callee is a closure written in this body: its own body is visited where it is
-                // written, and an outside closure arrives as `F: Fn` (a bound door) or an opaque type.
-                } else if !matches!(types.expr_ty(callee).kind(), ty::Closure(..)) {
-                    self.unresolved(source, span, super::Cause::UnresolvedOperation);
+                // A reference to a callable is called through it, so the written type is the one behind the reference.
+                match *types.expr_ty(callee).peel_refs().kind() {
+                    ty::FnDef(def, args) => self.bound_operation(source, span, at, def, args, true),
+                    // The compiler binds `F: Fn*` and `impl Fn*` statically: the `Fn*` trait item is the door.
+                    ty::Param(_) | ty::Alias(..) => match types.type_dependent_def_id(at) {
+                        Some(def) => {
+                            self.bound_operation(source, span, at, def, types.node_args(at), true)
+                        }
+                        None => self.unresolved(source, span, super::Cause::UnresolvedOperation),
+                    },
+                    // The run time chooses the callee: a window. The collector drops this row only where the MIR
+                    // inventory holds a window at the same site.
+                    ty::FnPtr(..) | ty::Dynamic(..) => {
+                        self.unresolved(source, span, super::Cause::ClosureCall)
+                    }
+                    // A closure written in this body is visited where it is written.
+                    ty::Closure(..) => {}
+                    _ => self.unresolved(source, span, super::Cause::UnresolvedOperation),
                 }
             }
             _ => match types.type_dependent_def_id(at) {
@@ -178,10 +185,11 @@ impl<'tcx> Written<'_, 'tcx> {
             .is_some_and(|implementation| tcx.is_automatically_derived(implementation))
     }
 
-    /// The compiler selects no impl while a type parameter is open. A trait call then names the trait item:
-    /// the trait is the door, and a workspace type that carries the parameter is a second door. The impl
-    /// that the parameter selects belongs to the door of the caller that picks the type (AD-2260 rule 2).
-    fn generic_door(
+    /// `selected` names no impl: a type parameter is open, or the impl is built in (a tuple `clone`), or the
+    /// cause is not proven (`Visitor::visit_*` on a workspace type). A trait call then names the trait item: the trait is the door, and a
+    /// workspace type that is the receiver is a second door. The impl belongs to the door of the code that
+    /// picks the type (AD-2260 rule 2); its own component is not checked here (decided by the lead).
+    fn trait_door(
         &mut self,
         source: DefId,
         span: rustc_span::Span,
@@ -211,10 +219,7 @@ impl<'tcx> Written<'_, 'tcx> {
         let tcx = self.tcx;
         let env = ty::TypingEnv::post_analysis(tcx, at.owner.def_id);
         let Some((callee, implementation)) = selected(tcx, env, def, args) else {
-            if args.has_param()
-                && !args.has_infer()
-                && self.generic_door(source, span, def, args, nominal)
-            {
+            if !args.has_infer() && self.trait_door(source, span, def, args, nominal) {
                 return;
             }
             let cause = if args.has_param() || args.has_infer() {
@@ -253,6 +258,16 @@ impl<'tcx> Written<'_, 'tcx> {
             }
         } else if tcx.def_kind(callee) == DefKind::Fn {
             self.operation(source, span, callee, Some(callee), None, nominal);
+        } else if let (DefKind::Ctor(..), &ty::Adt(adt, _)) = (
+            tcx.def_kind(callee),
+            tcx.fn_sig(callee)
+                .skip_binder()
+                .output()
+                .skip_binder()
+                .kind(),
+        ) {
+            // `Self(..)` builds the type: the type is the door.
+            self.operation(source, span, callee, Some(adt.did()), None, nominal);
         } else {
             self.unresolved(source, span, super::Cause::UnresolvedOperation);
         }
