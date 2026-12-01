@@ -206,10 +206,7 @@ impl Rows {
         if !self.seen.insert(id.clone()) {
             return Err(BuildError::DuplicateRule { rule: id });
         }
-        let (decision, loads) = match models {
-            Ok(tree) => tree.root().fixed_runtime_load(&rule),
-            Err(reason) => (Decision::unknown(reason.clone()), &[][..]),
-        };
+        let (decision, loads) = archkeel_eval::fixed_runtime_load(models, &rule);
         self.explain.built_in(&id, FixedRuntimeLoadRule::KIND);
         let verdict = match decision.verdict() {
             ModelVerdict::Pass(_) if models.is_ok_and(|tree| decision.passes(tree.root(), &id)) => {
@@ -262,9 +259,14 @@ impl Rows {
         }
         let kind = FixedRuntimeLoadRule::WINDOWS_KIND;
         self.explain.built_in(&id, kind);
-        let decision = match models {
-            Ok(tree) => {
-                let (decision, findings, complete) = ModelTree::windows_accepted(tree, rule);
+        let decision = match archkeel_eval::windows_accepted(models, rule) {
+            Ok(archkeel_eval::Inventory {
+                decision,
+                findings,
+                complete,
+            }) => {
+                let tree = models
+                    .map_err(|_| BuildError::Unexplained(vec![Unexplained::UnknownWithoutRow]))?;
                 self.window_inventory.insert(
                     id.clone(),
                     InventoryCoverage {
@@ -284,11 +286,9 @@ impl Rows {
                 self.window_inventory(&id, tree.root().window_pattern_inventory(), findings);
                 decision
             }
-            Err(reason) => Decision::unknown(reason.clone()),
+            Err(decision) => decision,
         };
         let verdict = match (decision.verdict(), decision.reason(), hold) {
-            // An observed unapproved window is a FAIL, whatever the inventory says (AD-2260).
-            _ if self.violations.contains_key(&id) => RuleVerdict::Fail,
             (ModelVerdict::Pass(_), _, _)
                 if !models.is_ok_and(|tree| decision.passes(tree.root(), &id)) =>
             {

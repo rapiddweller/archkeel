@@ -20,5 +20,5 @@ pub(crate) fn decide(model: &Model, rule: &Rule, violations: &[Violation]) -> De
     if !violations.is_empty() {
         return Decision::fail();
     }
-    model.decide_scope(rule)
+    model.prove_scope(rule).unwrap_or_else(Decision::unknown)
 }
