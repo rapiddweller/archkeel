@@ -39,6 +39,7 @@ Merge only when local verification and the required `PR gate` check pass, and th
 Merge rules ([AD-341](docs/architecture/decisions/ad-341-ci-has-a-time-budget-and-a-test-runs-on-any-free-worker.md), updated by [AD-348](docs/architecture/decisions/ad-348-a-pr-gets-one-class-and-the-lead-dispatches-full.md), 2026-11-10):
 
 1. One review per PR. The review checks the responsibility of each new file, module and crate against the contract (see "Keep the contract true"), and the PR text shows the dog-food run (AGENTS.md). A PR that can enable a PASS also gets the false-PASS probes (`tests/test_collector_false_pass_*.py`); a probe expects UNKNOWN or FAIL, never PASS. See "Counter-examples for a PASS". The author fixes the findings and the lead checks the fixes. There is no second review round. A problem found later becomes a follow-up issue. The goal is a good solution, not perfection.
+   A change against [the one model](docs/architecture/decisions/ad-2260-doors-and-windows-the-one-model.md) is not accepted.
 2. Local gate on the final head: `make ci-pr-static BASE=origin/main`, the area tests, `make native-check` when `native/` changes, and the lead's merge-tree check. Push only on a green local gate.
 3. The required `PR gate` must pass before merge. The owner restores branch protection and `enforce_admins` after AD-2240 merges. Codex review stays active.
 4. Do not update the branch unless the merge-tree shows a real conflict.
