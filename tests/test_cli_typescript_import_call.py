@@ -87,12 +87,12 @@ TYPES = {
     [
         ("allowed", "PASS"),
         ("forbidden", "FAIL"),
-        ("open", "UNKNOWN"),
-        ("missing", "UNKNOWN"),
-        ("scope", "UNKNOWN"),
-        ("same-line", "UNKNOWN"),
+        ("open", "FAIL"),
+        ("missing", "FAIL"),
+        ("scope", "FAIL"),
+        ("same-line", "FAIL"),
         ("include", "UNKNOWN"),
-        ("inside", "UNKNOWN"),
+        ("inside", "FAIL"),
         ("system", "PASS"),
         ("system-open", "PASS"),
         ("exclusive", "FAIL"),
@@ -222,7 +222,9 @@ def test_computed_imports_use_declared_possible_targets(
     frame = result["frame"]
     for rule, kind in (("NO-SECRET", "forbidden_dependency"), ("NO-CYCLE", "no_component_cycles")):
         assert frame["rules"][rule][0] == kind
-        actual = runtime_status(frame, rule) if status == "UNKNOWN" else frame["rules"][rule][1]
+        # A declared reach gives a PASS row. An unapproved computed import is an open window of
+        # the rule (AD-2260 rules 3 and 9), so the combined status of a reach case is FAIL.
+        actual = frame["rules"][rule][1] if status == "PASS" else runtime_status(frame, rule)
         assert actual == status, result
     assert not [edge for edge in frame["topology"]["edges"] if edge["source"] == ONE]
     problems = {
@@ -246,7 +248,8 @@ def test_computed_imports_use_declared_possible_targets(
         fixed = "FIXED-RUNTIME-LOAD/web" if case == "system" else "FIXED-RUNTIME-LOAD"
         assert frame["rules"][fixed] == ["fixed_runtime_load", "PASS"]
         assert runtime_status(frame, fixed) == "FAIL"
-        assert result["status"] == "UNKNOWN", result
+        # The computed import is a window that no owner approved: the run is FAIL (rule 9).
+        assert result["status"] == "FAIL", result
     if case == "system":
         assert frame["system"]["parts"][0]["id"] == "web"
         assert frame["premises"]["NO-SECRET"][0]["kind"] == "trojan_horse_reach"
@@ -258,9 +261,9 @@ def test_computed_imports_use_declared_possible_targets(
         assert "PASS UNDER 1 DECLARED REACH" in target.read_text()
     if case == "system-open":
         assert result["status"] == "FAIL", result
-        assert runtime_status(frame, "OPEN-NO-SECRET") == "UNKNOWN"
+        assert runtime_status(frame, "OPEN-NO-SECRET") == "FAIL"
         assert set(frame["windows"]) == {"WINDOWS-ACCEPTED/web", "WINDOWS-ACCEPTED/open"}
-        assert all(frame["rules"][rule][1] == "UNKNOWN" for rule in frame["windows"])
+        assert all(frame["rules"][rule][1] == "FAIL" for rule in frame["windows"])
         assert "OPEN-NO-SECRET" not in frame["premises"]
         assert frame["assumed"]["NO-SECRET"] == [f"D-IMPORT ({ONE}:1 loader)"]
         assert len(frame["trojan_horse_reach"]) == 1
@@ -319,7 +322,7 @@ console.log(JSON.stringify([Boolean(await a.load(mode)), Boolean(await b.load(mo
     if case == "open":
         assert frame["assumed"]["NO-SECRET"] == [f"D-IMPORT ({ONE}:1 loader)"]
         assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL"
-    elif status == "UNKNOWN":
+    elif case in problems:
         assert "NO-SECRET" not in frame.get("assumed", {})
 
 
