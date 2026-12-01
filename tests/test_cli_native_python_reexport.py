@@ -75,6 +75,27 @@ WRITE_WINDOW = {
     "setattr-on-a-local-that-holds-the-getmodule-result",
 }
 DOOR_ONLY = NO_WINDOW | WRITE_WINDOW
+# AD-2260 rule 9: these plants hold the door PASS under an unapproved window, which is FAIL.
+OPEN_WINDOW = {
+    "frame-globals-write-at-import",
+    "globals-builtins-key",
+    "globals-computed-key",
+    "globals-copied-into-a-name-written-twice",
+    "globals-given-to-eval",
+    "globals-in-a-local-passed-to-a-lookup",
+    "globals-items",
+    "globals-passed-to-a-function-that-iterates",
+    "globals-passed-to-an-external-call",
+    "globals-passed-to-an-unknown-callee",
+    "globals-read-with-a-literal-key",
+    "globals-returned",
+    "globals-written",
+    "init-writes-globals",
+    "literal-getattr-of-a-door",
+    "the-door-module-itself",
+    "comprehension-variable-does-not-bind-outside",
+    "computed-getattr-of-a-module",
+}
 # The plants where the core is stricter than main was: a frame namespace is a door now.
 STRICTER = {
     "setattr-on-a-copied-local",
@@ -138,7 +159,7 @@ def test_the_core_row_is_the_pinned_row(release_core: Path, tmp_path: Path, name
         assert frame["rules"]["FORBID"][1] == "PASS"
         assert frame["rules"]["WINDOWS-ACCEPTED"][1] == ("FAIL" if name in WRITE_WINDOW else "PASS")
         return
-    assert runtime_status(frame, "FORBID") == row(name)
+    assert runtime_status(frame, "FORBID") == ("FAIL" if name in OPEN_WINDOW else row(name))
     gaps = [gap["reason"] for gap in frame.get("collection_gaps", [])]
     assert bool(gaps) == (row(name) == "UNKNOWN"), gaps
 
