@@ -91,6 +91,11 @@ impl<'tcx> Written<'_, 'tcx> {
     pub(super) fn expression(&mut self, expr: &'tcx Expr<'tcx>) {
         let at = expr.hir_id;
         let Some(types) = self.typeck(at) else {
+            // An item with no body of its own (a struct, an alias) holds only anonymous constants such as
+            // `[T; 3]` or `= 1`; the compiler types them apart from this owner.
+            if self.tcx.hir_maybe_body_owned_by(at.owner.def_id).is_none() {
+                return;
+            }
             // A silent skip would let the rules over this module PASS without evidence (AD-2260 rule 12).
             // The body span is equal for every expression of the body, so the reader keeps one row.
             self.unresolved(
