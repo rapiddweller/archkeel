@@ -50,80 +50,14 @@ impl DoorInventory {
 
     /// Written entries with a matching compiler binding in their configuration.
     pub(crate) fn named_uses(&self) -> Vec<(&Import, &Binding, Option<&str>, bool)> {
-        let mut found = Vec::new();
-        for (bindings, sites) in self.configurations() {
-            let mut bound = BTreeMap::new();
-            let mut identities: BTreeMap<&str, Vec<&Binding>> = BTreeMap::new();
-            for entry in bindings {
-                let identity = entry.identity.as_str();
-                identities.entry(identity).or_default().push(entry);
-                bound
-                    .entry((entry.module.as_str(), entry.name.as_str()))
-                    .and_modify(|known: &mut Option<&str>| {
-                        *known = known.filter(|old| *old == identity)
-                    })
-                    .or_insert(Some(identity));
-            }
-            for (used, imports) in sites {
-                let identity = match used {
-                    Use::Entry { identity, .. } => identity,
-                    Use::Operation {
-                        owner: Some(identity),
-                        nominal: true,
-                        ..
-                    } => identity,
-                    _ => continue,
-                };
-                let candidates = identities
-                    .get(identity.as_str())
-                    .into_iter()
-                    .flatten()
-                    .filter(|binding| {
-                        if bound.get(&(binding.module.as_str(), binding.name.as_str()))
-                            != Some(&Some(binding.identity.as_str()))
-                        {
-                            return false;
-                        }
-                        match used {
-                            Use::Entry {
-                                module,
-                                name: Some(name),
-                                identity,
-                                ..
-                            } => {
-                                binding.module == *module
-                                    && binding.name == *name
-                                    && binding.identity == *identity
-                            }
-                            Use::Operation {
-                                owner: Some(identity),
-                                nominal: true,
-                                ..
-                            } => binding.identity == *identity,
-                            _ => false,
-                        }
-                    });
-                let facade = match used {
-                    Use::Operation { facade, .. } => facade.as_deref(),
-                    _ => None,
-                };
-                for binding in candidates {
-                    for import in imports {
-                        if matches!(used, Use::Operation { module, .. } if module.as_deref() != Some(import.target_module()))
-                        {
-                            continue;
-                        }
-                        found.push((
-                            import,
-                            *binding,
-                            facade,
-                            matches!(used, Use::Operation { .. }),
-                        ));
-                    }
-                }
-            }
-        }
-        found
+        self.configurations()
+            .flat_map(|(bindings, sites)| {
+                let (bound, identities) = index_bindings(bindings);
+                sites
+                    .flat_map(|(used, imports)| site_uses(used, imports, &bound, &identities))
+                    .collect::<Vec<_>>()
+            })
+            .collect()
     }
 
     /// Observed caller and implementation modules of a compiler-selected operation.
@@ -157,6 +91,95 @@ impl DoorInventory {
             complete: facts.complete,
             configurations,
         }
+    }
+}
+
+type Bound<'a> = BTreeMap<(&'a str, &'a str), Option<&'a str>>;
+
+/// The bindings of one configuration by `(module, name)`, `None` where the identity differs, and by identity.
+fn index_bindings(bindings: &[Binding]) -> (Bound<'_>, BTreeMap<&str, Vec<&Binding>>) {
+    let mut bound = Bound::new();
+    let mut identities: BTreeMap<&str, Vec<&Binding>> = BTreeMap::new();
+    for entry in bindings {
+        let identity = entry.identity.as_str();
+        identities.entry(identity).or_default().push(entry);
+        bound
+            .entry((entry.module.as_str(), entry.name.as_str()))
+            .and_modify(|known| *known = known.filter(|old| *old == identity))
+            .or_insert(Some(identity));
+    }
+    (bound, identities)
+}
+
+type Found<'a> = (&'a Import, &'a Binding, Option<&'a str>, bool);
+
+/// The bound uses of one written site: each unique binding that it names, at each import that it reaches.
+fn site_uses<'a>(
+    used: &'a Use,
+    imports: &'a [Import],
+    bound: &Bound<'_>,
+    identities: &BTreeMap<&str, Vec<&'a Binding>>,
+) -> Vec<Found<'a>> {
+    let Some(identity) = used_identity(used) else {
+        return Vec::new();
+    };
+    let facade = match used {
+        Use::Operation { facade, .. } => facade.as_deref(),
+        _ => None,
+    };
+    let operation = matches!(used, Use::Operation { .. });
+    let bindings = identities.get(identity.as_str()).into_iter().flatten();
+    bindings
+        .filter(|binding| is_unique(bound, binding) && names_binding(used, binding))
+        .flat_map(|binding| {
+            imports
+                .iter()
+                .filter(|import| reaches(used, import))
+                .map(move |import| (import, *binding, facade, operation))
+        })
+        .collect()
+}
+
+/// The compiler identity that a written entry or a nominal operation names.
+fn used_identity(used: &Use) -> Option<&String> {
+    match used {
+        Use::Entry { identity, .. } => Some(identity),
+        Use::Operation {
+            owner: Some(identity),
+            nominal: true,
+            ..
+        } => Some(identity),
+        _ => None,
+    }
+}
+
+fn is_unique(bound: &Bound<'_>, binding: &Binding) -> bool {
+    bound.get(&(binding.module.as_str(), binding.name.as_str()))
+        == Some(&Some(binding.identity.as_str()))
+}
+
+fn names_binding(used: &Use, binding: &Binding) -> bool {
+    match used {
+        Use::Entry {
+            module,
+            name: Some(name),
+            identity,
+            ..
+        } => binding.module == *module && binding.name == *name && binding.identity == *identity,
+        Use::Operation {
+            owner: Some(identity),
+            nominal: true,
+            ..
+        } => binding.identity == *identity,
+        _ => false,
+    }
+}
+
+/// An operation counts only at the module that owns it.
+fn reaches(used: &Use, import: &Import) -> bool {
+    match used {
+        Use::Operation { module, .. } => module.as_deref() == Some(import.target_module()),
+        _ => true,
     }
 }
 
