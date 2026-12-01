@@ -13,12 +13,15 @@ use ruff_python_ast::{CmpOp, ExceptHandler, Expr, Parameter, Stmt};
 use ruff_text_size::{Ranged, TextRange};
 use std::collections::HashSet;
 
-use super::super::binders::{named_call, Binders};
+use super::super::binders::Binders;
 use super::super::support::Construct;
 use super::aliases::{builtin_construct, named_calls, Aliases, NamedCalls};
 use super::ignores;
 use super::records::{Findings, Records};
 use crate::module::{EvidenceMap, Module};
+
+#[path = "constructs_calls.rs"]
+mod calls;
 
 pub(super) fn one(
     module: &Module,
@@ -269,33 +272,8 @@ impl Walk<'_> {
 
     fn call(&mut self, expr: &Expr, call: &ruff_python_ast::ExprCall) {
         self.rows.support.downgrade(Construct::StringLiteralCompare);
-        let imported = match &*call.func {
-            Expr::Name(name) if self.binders.count(name.id.as_str()) == Some(1) => self
-                .aliases
-                .callable_names
-                .iter()
-                .find_map(|(id, construct, owner, body)| {
-                    let visible = owner == &self.rows.module.name
-                        || owner == &self.rows.owner
-                            && body.is_some_and(|body| body.contains(expr.start()));
-                    (id == name.id.as_str() && visible).then_some(*construct)
-                }),
-            _ => None,
-        };
-        let loader = matches!(&*call.func, Expr::Name(name)
-            if name.id.as_str() == "__import__" && self.binders.builtin_visible("__import__"))
-            || imported == Some(Construct::DynamicImport)
-            || matches!(&*call.func, Expr::Attribute(attr)
-                if attr.attr.as_str() == "__import__"
-                    && matches!(&*attr.value, Expr::Name(base)
-                        if self.calls.builtin_modules.contains(base.id.as_str())))
-            || named_call(
-                &call.func,
-                &self.calls.loaders,
-                &self.calls.importlibs,
-                "import_module",
-            );
-        if loader {
+        let imported = self.imported_callable(expr, call);
+        if self.is_loader(call, imported) {
             self.consumed.insert(span(&*call.func));
             self.rows.call_signal(
                 expr,
@@ -306,14 +284,7 @@ impl Walk<'_> {
                 SignalFact::DynamicImport,
             );
         }
-        if imported == Some(Construct::Cast)
-            || named_call(
-                &call.func,
-                &self.calls.casts,
-                &self.calls.typing_modules,
-                "cast",
-            )
-        {
+        if self.is_cast(call, imported) {
             self.consumed.insert(span(&*call.func));
             self.rows.call_signal(
                 expr,
@@ -324,22 +295,7 @@ impl Walk<'_> {
                 SignalFact::CastCall,
             );
         }
-        let builtin = match &*call.func {
-            Expr::Name(name) => imported.or_else(|| {
-                self.binders
-                    .builtin_visible(name.id.as_str())
-                    .then(|| builtin_construct(name.id.as_str()))
-                    .flatten()
-            }),
-            Expr::Attribute(attr) => match &*attr.value {
-                Expr::Name(base) if self.calls.builtin_modules.contains(base.id.as_str()) => {
-                    builtin_construct(attr.attr.as_str())
-                }
-                _ => None,
-            },
-            _ => None,
-        };
-        let Some(builtin) = builtin else {
+        let Some(builtin) = self.builtin_callee(call, imported) else {
             return;
         };
         self.consumed.insert(span(&*call.func));
@@ -347,23 +303,12 @@ impl Walk<'_> {
             builtin,
             Construct::Getattr | Construct::Setattr | Construct::Delattr
         ) {
-            if let Some(Expr::StringLiteral(name)) = call.arguments.args.get(1) {
-                if name.value.to_str() == "__dict__" {
-                    let place = self.rows.module.location(name);
-                    let evidence = self.rows.module.evidence(self.rows.evidence, name);
-                    self.rows.record(
-                        place,
-                        evidence,
-                        "dunder_dict",
-                        "dunder_dict",
-                        ConstructFact::DunderDict(PlainConstructData {
-                            construct: "dunder_dict".to_owned(),
-                            owner: self.rows.owner.clone(),
-                        }),
-                    );
-                }
-            }
+            self.dunder_dict_argument(call);
         }
+        self.builtin_site(expr, builtin);
+    }
+
+    fn builtin_site(&mut self, expr: &Expr, builtin: Construct) {
         match builtin {
             Construct::Vars => {
                 self.rows

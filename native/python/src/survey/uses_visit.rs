@@ -80,15 +80,16 @@ impl Escapes {
                     .flatten()
                     .any(|outer| outer.start <= span.start && outer.end >= span.end)
             });
-            if !enclosed {
-                if let Some(location) = cited.remove(&site.id) {
-                    evidence.insert(site.id.clone(), location);
-                }
-                sites
-                    .entry((source, site.id, kind))
-                    .or_default()
-                    .insert(target);
+            if enclosed {
+                continue;
             }
+            if let Some(location) = cited.remove(&site.id) {
+                evidence.insert(site.id.clone(), location);
+            }
+            sites
+                .entry((source, site.id, kind))
+                .or_default()
+                .insert(target);
         }
         sites
             .into_iter()
