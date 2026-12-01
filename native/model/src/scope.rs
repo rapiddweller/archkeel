@@ -95,6 +95,29 @@ pub struct Scope<'id, 'm> {
 }
 
 impl Model {
+    /// Decide a rule with no observed violations using its branded scope proof.
+    pub fn decide_scope(&self, rule: &Rule) -> Decision {
+        self.scope(|scope| match scope.complete(rule) {
+            Ok(proof) => scope.pass(proof),
+            Err(reason) => Decision::unknown(reason),
+        })
+    }
+
+    /// The ordered causes that hold a rule.
+    pub fn rule_causes(&self, rule: &Rule) -> Vec<Reason> {
+        self.scope(|scope| scope.causes(rule))
+    }
+
+    /// The ordered causes for the audit, including masked imports.
+    pub fn audit_rule_causes(&self, rule: &Rule) -> Vec<Reason> {
+        self.scope(|scope| scope.audit_causes(rule))
+    }
+
+    /// The run causes and whether they account for every incomplete scope.
+    pub fn run_causes(&self) -> (Vec<Reason>, bool) {
+        self.scope(|scope| scope.run_causes())
+    }
+
     /// Run `check` with the branded scope of this model.
     pub fn scope<R>(&self, check: impl for<'id> FnOnce(Scope<'id, '_>) -> R) -> R {
         check(Scope {

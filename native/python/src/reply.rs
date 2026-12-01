@@ -145,11 +145,11 @@ pub(crate) fn typed(
     );
     let mut standard = std::mem::take(&mut survey.standard);
     standard.placeholder_under_premise =
-        survey.coverage.full_scope && survey.support.placeholder_under_premise();
+        survey.coverage.full_scope && survey.placeholder_under_premise;
     let excluded_sources = std::mem::take(&mut survey.excluded_sources);
     let candidates = std::mem::take(&mut survey.source_call_candidates);
     let direct_calls = if survey.coverage.full_scope {
-        std::mem::take(&mut survey.sites.direct)
+        std::mem::take(&mut survey.direct_calls)
     } else {
         Vec::new()
     };
@@ -244,7 +244,7 @@ fn parts(
             .collect(),
         sections: SURVEY_SECTIONS.to_vec(),
         features: Vec::new(),
-        constructs: survey.support.reply(),
+        constructs: survey.construct_capabilities,
         inputs,
         source_digest: Some(source_digest),
         files: survey.files,
@@ -256,8 +256,8 @@ fn parts(
         imports: survey.imports,
         unknowns: survey.unknowns,
         symbols: survey.symbols,
-        calls: survey.sites.calls,
-        references: survey.sites.references,
+        calls: survey.calls,
+        references: survey.references,
         constructs: survey.constructs,
         signals: survey.signals,
         coverage: survey.coverage,

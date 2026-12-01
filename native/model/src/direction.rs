@@ -324,7 +324,7 @@ pub(super) fn held_import(import: &Import, gap: InterfaceGap, name: Option<&str>
         source: import.source_module().to_owned(),
         target: import.target_module().to_owned(),
         name: name.map(str::to_owned),
-        cause: import.route_withheld().cloned(),
+        cause: import.route_withheld().0.cloned(),
         evidence: import.evidence().to_vec(),
     }
 }

@@ -199,9 +199,9 @@ impl Import {
         self.published.complete
     }
 
-    /// The blocked hop or module that the collector states, when available (#2086).
-    pub fn route_withheld(&self) -> Option<&(RouteWithheld, Option<String>)> {
-        self.published.withheld.as_ref()
+    /// The blocked cause and the public names of its route, when recorded (#2086).
+    pub fn route_withheld(&self) -> (Option<&(RouteWithheld, Option<String>)>, &[String]) {
+        (self.published.withheld.as_ref(), &self.published.hops)
     }
 
     pub(crate) fn incomplete_item_route(&self) -> bool {

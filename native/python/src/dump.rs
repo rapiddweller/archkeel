@@ -16,7 +16,7 @@ use archkeel_facts::pyminor::PyMinor;
 use archkeel_snapshot::Snapshot;
 use serde_json::{json, Value};
 
-use crate::parse::limits::scan;
+use crate::parse::limits::stack_bound;
 use crate::parse::parse;
 use crate::pyast::{walk, Node};
 use crate::source::{decode, Lines};
@@ -62,7 +62,7 @@ fn each_file(
 pub fn run(minor: &str, root: &str) -> Result<(), String> {
     each_file(minor, root, |raw, rel, minor| {
         let text = raw.as_deref().and_then(decode);
-        let stack = text.map(|text| scan(text, &Lines::new(text), minor).stack);
+        let stack = text.map(|text| stack_bound(text, &Lines::new(text), minor));
         let found = outcome(raw, minor);
         Some(json!({"file": rel, "outcome": found, "stack": stack}))
     })
@@ -188,20 +188,14 @@ pub fn symbols(
     let crate::survey::Modules {
         minor,
         modules,
-        binders,
+        exports,
         gaps: parse_gaps,
     } = crate::survey::modules(&prepared)?;
     let mut evidence = crate::module::EvidenceMap::new();
     let mut records = Vec::new();
     let mut gaps = Vec::new();
-    for (module, binders) in modules.iter().zip(&binders) {
-        match crate::symbols::table(
-            module,
-            &binders.all_exports,
-            minor,
-            witnesses,
-            &mut evidence,
-        ) {
+    for (module, exports) in modules.iter().zip(&exports) {
+        match crate::symbols::table(module, exports, minor, witnesses, &mut evidence) {
             crate::symbols::Table::Records(found) => records.extend(found),
             crate::symbols::Table::Gap { file, reason } => {
                 gaps.push(json!({"file": file, "reason": reason}));

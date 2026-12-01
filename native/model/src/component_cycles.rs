@@ -12,7 +12,7 @@
 
 use std::collections::BTreeSet;
 
-use crate::condensation::condense;
+use crate::condensation::component_members;
 use crate::ids::{ComponentId, Id};
 use crate::imports::Import;
 use crate::model::Model;
@@ -88,7 +88,7 @@ pub fn cycles_of_components(model: &Model) -> Vec<ComponentCycle> {
         .map(|(source, target)| (source.index(), target.index()))
         .collect();
     let edges: Vec<(usize, usize)> = edges.into_iter().collect();
-    let condensation = condense(model.components().len(), &edges);
+    let components = component_members(model.components().len(), &edges);
     let label = |index: usize| {
         model
             .components()
@@ -96,8 +96,7 @@ pub fn cycles_of_components(model: &Model) -> Vec<ComponentCycle> {
             .find(|(id, _)| id.index() == index)
             .map(|(_, component)| component.label().as_text().to_owned())
     };
-    let mut found: Vec<ComponentCycle> = condensation
-        .components()
+    let mut found: Vec<ComponentCycle> = components
         .iter()
         .filter(|component| component.len() > 1)
         .map(|component| {

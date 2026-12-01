@@ -85,14 +85,18 @@ pub(crate) struct Survey {
     pub parsed: Vec<Input>,
     pub standard: archkeel_facts::standard::StandardFacts,
     pub symbols: Vec<Record<SymbolFact>>,
-    pub sites: declared::Sites,
+    pub calls: Vec<Record<archkeel_facts::CallFact>>,
+    pub references: Vec<Record<archkeel_facts::ReferenceFact>>,
+    pub direct_calls: Vec<archkeel_facts::envelope::DirectCall>,
     pub constructed: ConstructedCalls,
     pub function_call_counts: Vec<(String, u64)>,
     pub source_call_candidates: Vec<archkeel_facts::envelope::SourceCallCandidate>,
     pub constructs: Vec<Record<ConstructFact>>,
     pub signals: Vec<Record<SignalFact>>,
-    pub support: support::Support,
+    pub construct_capabilities: Vec<(&'static str, &'static str)>,
+    pub placeholder_under_premise: bool,
 }
+
 #[cfg(feature = "dump")]
 pub(crate) use parse_files::{modules, Modules};
 
@@ -314,6 +318,8 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
     } else {
         Vec::new()
     };
+    let placeholder_under_premise = constructs.support.placeholder_under_premise();
+    let construct_capabilities = constructs.support.reply();
     Ok(Survey {
         source_call_candidates,
         function_call_counts,
@@ -349,10 +355,13 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
             )
         },
         symbols: symbols.records,
-        sites: symbols.sites,
+        calls: symbols.sites.calls,
+        references: symbols.sites.references,
+        direct_calls: symbols.sites.direct,
         constructed: symbols.constructed,
         signals: constructs.signals,
-        support: constructs.support,
+        construct_capabilities,
+        placeholder_under_premise,
         constructs: constructs.records,
     })
 }

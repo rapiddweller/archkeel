@@ -56,6 +56,11 @@ pub(crate) fn condense(count: usize, edges: &[(usize, usize)]) -> Condensation {
     }
 }
 
+/// The sorted members of each strongly connected component, in walk order.
+pub(crate) fn component_members(count: usize, edges: &[(usize, usize)]) -> Vec<Vec<usize>> {
+    condense(count, edges).members
+}
+
 /// The successors of each node, in compressed rows: `starts[n]..starts[n + 1]` in `targets`.
 struct Adjacency {
     starts: Vec<usize>,

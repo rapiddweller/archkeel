@@ -20,8 +20,5 @@ pub(crate) fn decide(model: &Model, rule: &Rule, violations: &[Violation]) -> De
     if !violations.is_empty() {
         return Decision::fail();
     }
-    model.scope(|scope| match scope.complete(rule) {
-        Ok(proof) => scope.pass(proof),
-        Err(reason) => Decision::unknown(reason),
-    })
+    model.decide_scope(rule)
 }

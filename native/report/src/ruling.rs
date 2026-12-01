@@ -408,7 +408,7 @@ fn collect_secondary(
 ) {
     if let Some(primary) = rows.causes.get(id) {
         link_door(doors, id, primary);
-        let reasons = Model::scope(model, |scope| scope.audit_causes(rule));
+        let reasons = model.audit_rule_causes(rule);
         if reasons.first() == Some(primary) {
             for reason in reasons.iter().skip(1) {
                 link_door(doors, id, reason);
@@ -426,7 +426,7 @@ fn run_causes(models: Result<&ModelTree, &Reason>) -> (Vec<Reason>, bool) {
     let mut holds = Vec::new();
     let mut complete = true;
     for model in models.models() {
-        let (reasons, accounted) = model.scope(|scope| scope.run_causes());
+        let (reasons, accounted) = model.run_causes();
         holds.extend(reasons);
         complete &= accounted;
     }
