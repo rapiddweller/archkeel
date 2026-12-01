@@ -17,16 +17,19 @@ use std::collections::{BTreeMap, HashMap};
 use archkeel_contract::TrojanHorseReach as Declaration;
 use archkeel_facts::data::{GapEffect, TrojanHorseForm};
 use archkeel_facts::envelope::{Facts, FileFact};
-use archkeel_facts::identity::{stable_id, Part};
 use archkeel_facts::ids::ModuleName;
 use archkeel_facts::vocab::SiteNamespace;
 
 use crate::coverage::data_of;
 use crate::door_match::{near, sites_of, trojan_horse, TrojanHorse};
 use crate::gap_class::EffectGap;
-use crate::imports::{Import, Published, Resolved};
+use crate::imports::{Import, Resolved};
 use crate::ownership::in_scope;
 use crate::settings::Settings;
+
+#[path = "door_imports.rs"]
+mod imports;
+use imports::{declared, files_below, local_edges};
 
 /// One applied declaration: the site, the gap and the reach.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -406,18 +409,9 @@ fn apply(
     files: &HashMap<&str, &FileFact>,
     settings: &Settings,
 ) -> Result<(Applied, Vec<Import>), TrojanHorseProblem> {
-    let below = |prefix: &str| -> Vec<&str> {
-        let mut names: Vec<&str> = files
-            .keys()
-            .copied()
-            .filter(|module| in_scope(module, prefix))
-            .collect();
-        names.sort_unstable();
-        names
-    };
     let mut changed = Vec::new();
     for prefix in declaration.changes() {
-        let names = below(prefix.as_text());
+        let names = files_below(files, prefix.as_text());
         if names.is_empty() {
             return Err(TrojanHorseProblem::ChangesOutside(
                 prefix.as_text().to_owned(),
@@ -450,7 +444,7 @@ fn apply(
         .collect();
     for prefix in declaration.loads().iter().flatten() {
         let prefix = prefix.as_text();
-        let names = below(prefix);
+        let names = files_below(files, prefix);
         let top = prefix.split('.').next().unwrap_or(prefix);
         if names.is_empty() {
             let inside = files.keys().any(|module| in_scope(module, top));
@@ -486,13 +480,7 @@ fn apply(
             .flatten()
             .map(|p| p.as_text().to_owned())
             .collect(),
-        edges: imports
-            .iter()
-            .filter(|import| import.resolved() == &Resolved::Local)
-            .map(|import| (import.target_module().to_owned(), import.id().to_owned()))
-            .collect::<std::collections::BTreeSet<_>>()
-            .into_iter()
-            .collect(),
+        edges: local_edges(&imports),
         changes: declaration
             .changes()
             .iter()
@@ -504,47 +492,6 @@ fn apply(
         stated: horse.effect.clone(),
     };
     Ok((applied, imports))
-}
-
-/// The declared import from the module of the trojan horse to `target`: a call that may run, with no
-/// known name, cited by the evidence of the trojan horse site.
-fn declared(
-    declaration: &Declaration,
-    horse: &TrojanHorse<'_>,
-    (source_package, target, target_package): (&str, &str, &str),
-    resolved: Resolved,
-) -> Import {
-    let id = stable_id(
-        "DECLARED",
-        &[
-            Part::Text(declaration.id().as_text()),
-            Part::Text(horse.module),
-            Part::Text(target),
-        ],
-    );
-    let mut evidence = horse.evidence.clone();
-    evidence.sort_unstable();
-    Import {
-        id,
-        declared: true,
-        source_module: horse.module.to_owned(),
-        target_module: target.to_owned(),
-        source_package: source_package.to_owned(),
-        target_package: target_package.to_owned(),
-        under_type_checking: false,
-        symbol: None,
-        symbols_known: false,
-        inferred_receiver: false,
-        call_form: true,
-        call_by_name: true,
-        published: Published::complete(),
-        relative: false,
-        resolved,
-        evidence,
-        unbound_type: false,
-        selected_impl: false,
-        reexport: false,
-    }
 }
 
 #[cfg(test)]
