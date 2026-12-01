@@ -39,6 +39,11 @@ This is the single source for every agent. Anything that goes against it is corr
    (computed names, casts, string-driven control flow) and architecture errors (a FAIL door), each with the
    smallest fix (make it a door). A contract approves an exception only with a good reason.
 
+11. **The target has priority.** This model and the plan come before every other rule, test or gate. If a rule,
+   test, gate or tool contradicts the model, do not build a workaround to satisfy it: change or remove the rule,
+   test or gate. Record the contradiction and tell the owner. Never bend checked code, never weaken a check, and
+   never hide a result to make a gate green.
+
 ## Superseded once the rebuild lands
 
 - Holder-reach windows for orphan implementations: [AD-516](ad-516-a-trait-impl-in-a-third-module-gives-a-pair-gap-in-rust.md).
