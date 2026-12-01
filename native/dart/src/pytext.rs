@@ -7,12 +7,11 @@
 
 use std::sync::OnceLock;
 
-use crate::unicode_tables::{ALNUM, ASSIGNED, DECIMAL, SPACE, WORD};
+use crate::unicode_tables::{ASSIGNED, DECIMAL, SPACE, WORD};
 
 static WORD_RANGES: OnceLock<Vec<(u32, u32)>> = OnceLock::new();
 static SPACE_RANGES: OnceLock<Vec<(u32, u32)>> = OnceLock::new();
 static ASSIGNED_RANGES: OnceLock<Vec<(u32, u32)>> = OnceLock::new();
-static ALNUM_RANGES: OnceLock<Vec<(u32, u32)>> = OnceLock::new();
 static DECIMAL_RANGES: OnceLock<Vec<(u32, u32)>> = OnceLock::new();
 
 /// Python `int` reads each Unicode decimal digit; each generated range starts with zero.
@@ -56,13 +55,6 @@ pub(crate) fn is_assigned(c: char) -> bool {
     in_table(ASSIGNED_RANGES.get_or_init(|| ranges(ASSIGNED)), c)
 }
 
-/// `str.isalnum` for one code point, as Python 3.11 with Unicode 14 decides it (L-27). In Python
-/// 3.11 it equals `\w` without `_`; it differs from `char::is_alphanumeric`, for example at
-/// U+0345, which Rust reads as alphabetic.
-pub(crate) fn is_alnum(c: char) -> bool {
-    in_table(ALNUM_RANGES.get_or_init(|| ranges(ALNUM)), c)
-}
-
 /// The code point is in one of the sorted inclusive ranges of `table`.
 fn in_table(table: &[(u32, u32)], c: char) -> bool {
     let code = u32::from(c);
@@ -81,30 +73,6 @@ pub(crate) fn is_word_byte(value: u8) -> bool {
 /// `\s` of a `bytes` pattern and the white space of `bytes.strip`.
 pub(crate) fn is_space_byte(value: u8) -> bool {
     matches!(value, b' ' | b'\t' | b'\n' | b'\r' | 0x0b | 0x0c)
-}
-
-/// `re.search(rf"\b{word}\b", text)` for a word of word characters.
-pub(crate) fn has_word(text: &str, word: &str) -> bool {
-    text.match_indices(word).any(|(at, _)| {
-        let before = text.get(..at).and_then(|head| head.chars().next_back());
-        let after = text
-            .get(at.saturating_add(word.len())..)
-            .and_then(|tail| tail.chars().next());
-        !before.is_some_and(is_word) && !after.is_some_and(is_word)
-    })
-}
-
-/// `re.search(rb"\b{word}\b", data)`: the word test of a `bytes` pattern, ASCII only.
-pub(crate) fn has_ascii_word(data: &[u8], word: &[u8]) -> bool {
-    let is_word = |b: &u8| is_word_byte(*b);
-    data.windows(word.len()).enumerate().any(|(at, window)| {
-        window == word
-            && !at
-                .checked_sub(1)
-                .and_then(|before| data.get(before))
-                .is_some_and(is_word)
-            && !data.get(at.saturating_add(word.len())).is_some_and(is_word)
-    })
 }
 
 /// `text[:count]` for code points.

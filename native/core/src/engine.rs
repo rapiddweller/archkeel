@@ -185,6 +185,23 @@ impl Engine {
 
     fn take_contract(&mut self, input: ContractInput) -> Answer {
         let (state, contract) = crate::contract::answer(input);
+        // The reply of the run names the language, so the refusal covers each request path.
+        let dart = self.reply.as_ref().is_some_and(|reply| {
+            reply.reply().facts.profile == archkeel_facts::envelope::Profile::Dart
+        });
+        let symbols = contract
+            .as_ref()
+            .map(Usable::dart_symbol_rules)
+            .unwrap_or_default();
+        if dart && !symbols.is_empty() {
+            self.contract = None;
+            self.derived = None;
+            let why = format!(
+                "Dart is supported at import level in 5.0; rules that need Dart symbol facts are refused: {}",
+                symbols.join(", ")
+            );
+            return Answer::Contract(ContractState::Refused(why));
+        }
         self.contract = contract;
         self.derived = None;
         Answer::Contract(state)

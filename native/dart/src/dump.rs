@@ -37,20 +37,6 @@ pub fn sdk(text: &str) -> Result<String, String> {
     })
 }
 
-/// Build declaration results from JSON input lines.
-pub fn declarations(text: &str) -> Result<String, String> {
-    rows(text, |input: crate::declarations::types::Input| {
-        crate::declarations::build(&input)
-    })
-}
-
-/// Build collection results from JSON input lines.
-pub fn collection(text: &str) -> Result<String, String> {
-    rows(text, |input: crate::collection::types::Input| {
-        crate::collection::build(&input)
-    })
-}
-
 fn rows<T: serde::de::DeserializeOwned, R: serde::Serialize>(
     text: &str,
     build: impl Fn(T) -> R,
@@ -82,7 +68,7 @@ pub fn run(arguments: &[String]) -> Result<String, String> {
         let syntax: Vec<_> = found
             .sources
             .iter()
-            .map(|source| parser.parse(&source.content))
+            .map(|source| parser.directives(&source.content).0)
             .collect();
         let built = sections(&found, &roots, &syntax);
         Ok((found, built))
@@ -138,7 +124,7 @@ pub fn syntax(paths: &str) -> Result<String, String> {
         let content =
             std::fs::read(path).map_err(|error| format!("cannot read {path}: {error}"))?;
         let started = Instant::now();
-        let parsed = parser.parse(&content);
+        let parsed = parser.directives(&content).0;
         let nanos = started.elapsed().as_nanos();
         let value = json!({
             "syntax": parsed,

@@ -184,7 +184,7 @@ fn a_part_with_two_owners_is_refused() {
     assert!(refused(reply).contains("no unique owner"));
 }
 
-/// The survey registers each published section once; the interface statement needs no feature.
+/// The survey registers its import sections and no symbol section (Dart is import level in 5.0); the interface statement needs no feature.
 #[test]
 fn the_survey_registers_its_sections_and_the_interface_needs_no_feature() {
     use archkeel_facts::envelope::{LimitSupport, SectionName};
@@ -198,7 +198,7 @@ fn the_survey_registers_its_sections_and_the_interface_needs_no_feature() {
             .iter()
             .filter(|section| **section == SectionName::Symbols)
             .count(),
-        1
+        0
     );
     assert_eq!(
         symbols
@@ -207,7 +207,7 @@ fn the_survey_registers_its_sections_and_the_interface_needs_no_feature() {
             .iter()
             .filter(|section| matches!(section, archkeel_facts::Section::Symbols(_)))
             .count(),
-        1
+        0
     );
     archkeel_store::ingest_typed(symbols).expect("the published sections are registered");
     let mut interface = reply(&tree);

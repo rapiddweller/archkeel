@@ -10,20 +10,14 @@ use archkeel_facts::envelope::{
     LimitSupport, OwnedFile, Profile, ProfileLimits, Provenance, Reply, SectionName, Validation,
 };
 use archkeel_facts::request::DartRequest;
-use archkeel_facts::{CallFact, GapFact, ImportFact, ReferenceFact, SymbolFact};
+use archkeel_facts::{GapFact, ImportFact};
 use archkeel_wire::protocol::Version;
 use archkeel_wire::stream::{Head, SectionSink, Tail};
 
 use super::survey;
 
 /// The sections of the survey reply, in their order (AD-796). No other section is collected.
-const SURVEY_SECTIONS: [SectionName; 5] = [
-    SectionName::Imports,
-    SectionName::Unknowns,
-    SectionName::Symbols,
-    SectionName::Calls,
-    SectionName::References,
-];
+const SURVEY_SECTIONS: [SectionName; 2] = [SectionName::Imports, SectionName::Unknowns];
 
 /// The validation table of the survey (AD-688, AD-468, AD-796): exactly the sections `imports`,
 /// `unknowns`, `symbols`, `calls` and `references`, no feature and no construct capability. The interface statement needs no feature
@@ -71,9 +65,6 @@ pub fn typed_reply(
         validation: validation(),
     };
     let imports = found.imports;
-    let symbols = found.symbols;
-    let calls = found.calls;
-    let references = found.references;
     let tail = Tail {
         measures: None,
         selected_files: found.coverage.selected_files,
@@ -84,9 +75,6 @@ pub fn typed_reply(
     let mut reply = archkeel_wire::typed::assemble(version, head, |writer| {
         writer.write_typed_section::<ImportFact>(|out| out.write_all(&imports))?;
         writer.write_typed_section::<GapFact>(|out| out.write_all(&tail.gaps))?;
-        writer.write_typed_section::<SymbolFact>(|out| out.write_all(&symbols))?;
-        writer.write_typed_section::<CallFact>(|out| out.write_all(&calls))?;
-        writer.write_typed_section::<ReferenceFact>(|out| out.write_all(&references))?;
         Ok(tail)
     })?;
     // AD-749: the survey states the publication surface of each import, so the interface rule
