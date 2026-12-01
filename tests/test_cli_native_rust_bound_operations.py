@@ -230,7 +230,10 @@ def _associated(tmp_path, release_core, monkeypatch, source, port):  # noqa: ANN
     use_worker_facts_cache(tmp_path, monkeypatch)
     parts = list(_facade_parts(("b", "d")))
     parts[2]["requires"][0]["through"] = ["native.app.b:opaque"]
-    parts[2]["requires"][1]["through"] = [f"native.app.d:{port}"] if port else []
+    if port:
+        parts[2]["requires"][1]["through"] = [f"native.app.d:{port}"]
+    else:
+        del parts[2]["requires"][1]
     parts[3]["public"] = ["native.app.b:opaque"]
     parts[4]["public"] = ["native.app.d:Source", "native.app.d:Loader"]
     root = repository(

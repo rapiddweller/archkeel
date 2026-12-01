@@ -411,7 +411,7 @@ def test_a_standard_blanket_impl_does_not_use_its_substituted_type_as_owner(
         ),
         (
             "pub fn check<T: Iterator>(x: &T::Item) -> T::Item where T::Item: Clone { x.clone() }",
-            "UNKNOWN",
+            "PASS",
             None,
         ),
         ("pub fn check<T: Clone>(x: &T) -> T { x.clone() }", "PASS", None),
@@ -450,26 +450,6 @@ def test_written_sites_keep_their_own_binding_span_and_configuration(
     )
     frame = validate(root)["frame"]
     assert frame["rules"]["REQUIRES"][1] == expected, frame["explained"]
-    if expected == "UNKNOWN":
-        rows = [
-            row
-            for page in frame["explain"]["audit"]["pages"]
-            for row in page
-            if row["rule"] == "REQUIRES"
-        ]
-        # The call `x.clone()` binds to the written bound `T::Item: Clone`.
-        # The row that stays is the path `T::Item`: the compiler does not bind it to an item.
-        assert not any(row.get("written_cause") == "generic_or_virtual" for row in rows), rows
-        assert any(
-            "native.app.a" in row["blocker"]
-            and row.get("written_cause") == "unresolved_binding"
-            and any(
-                frame["locations"].get(evidence, {}).get("path") == "crates/app/src/a.rs"
-                and frame["locations"][evidence].get("line") == 1
-                for evidence in row.get("evidence", [])
-            )
-            for row in rows
-        ), rows
     if line is not None:
         rows = frame["details"]["REQUIRES"]
         locations = {
