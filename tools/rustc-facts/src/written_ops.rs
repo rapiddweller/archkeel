@@ -6,7 +6,8 @@
 
 use rustc_hir::def::Res;
 use rustc_hir::def_id::DefId;
-use rustc_hir::{Expr, ExprKind};
+use rustc_hir::def_id::LocalDefId;
+use rustc_hir::{Expr, ExprKind, HirId, Node, QPath, TyKind};
 use rustc_middle::traits::ImplSource;
 use rustc_middle::ty::{self, TyCtxt, TypeVisitableExt};
 
@@ -162,6 +163,61 @@ impl<'tcx> Written<'_, 'tcx> {
                 }
                 None => {}
             },
+        }
+    }
+}
+
+/// The body that types the node: a function, a constant or an anonymous constant such as an array length.
+pub(super) fn body_owner(tcx: TyCtxt<'_>, at: HirId) -> Option<LocalDefId> {
+    std::iter::once(tcx.hir_node(at))
+        .chain(tcx.hir_parent_iter(at).map(|(_, node)| node))
+        .find_map(|node| node.associated_body().map(|(owner, _)| owner))
+}
+
+impl<'tcx> Written<'_, 'tcx> {
+    pub(super) fn typeck(&self, at: HirId) -> Option<&'tcx ty::TypeckResults<'tcx>> {
+        let owner = body_owner(self.tcx, at)?;
+        self.tcx
+            .has_typeck_results(owner)
+            .then(|| self.tcx.typeck(owner))
+    }
+
+    /// An associated type written as a path (`T::Item`) names the item of its trait: that trait is the door.
+    pub(super) fn type_path(&mut self, ty: &'tcx rustc_hir::Ty<'tcx>) {
+        let TyKind::Path(QPath::TypeRelative(_, segment)) = ty.kind else {
+            return;
+        };
+        let span = segment.ident.span;
+        let Some(source) = self.origin(ty.hir_id.owner.def_id.to_def_id(), span) else {
+            return;
+        };
+        // `lower_ty` can fail inside a body, so a type there keeps a typed row.
+        let in_body = self.tcx.hir_parent_iter(ty.hir_id).any(|(_, node)| {
+            matches!(
+                node,
+                Node::Expr(_)
+                    | Node::Stmt(_)
+                    | Node::LetStmt(_)
+                    | Node::Block(_)
+                    | Node::Arm(_)
+                    | Node::Pat(_)
+                    | Node::AnonConst(_)
+                    | Node::ConstBlock(_)
+            )
+        });
+        if in_body {
+            self.unresolved(source, span, super::Cause::UnresolvedBinding);
+            return;
+        }
+        match rustc_hir_analysis::lower_ty(self.tcx, ty).kind() {
+            ty::Alias(alias) if matches!(alias.kind, ty::AliasTyKind::Projection { .. }) => {
+                let item = alias.kind.def_id();
+                let owner = self.tcx.parent(item);
+                self.operation(source, span, item, Some(owner), None, true);
+            }
+            ty::Error(_) => self.unresolved(source, span, super::Cause::UnresolvedBinding),
+            // A type that the compiler already normalized is bound by the paths that name it.
+            _ => {}
         }
     }
 }

@@ -8,7 +8,7 @@ use rustc_hir::attrs::CrateType;
 use rustc_hir::def::{DefKind, Res};
 use rustc_hir::def_id::{DefId, CRATE_DEF_ID};
 use rustc_hir::intravisit::{self, Visitor};
-use rustc_hir::{Expr, HirId, Item, ItemKind, Path, QPath, TyKind, UseKind};
+use rustc_hir::{AmbigArg, Expr, HirId, Item, ItemKind, Node, Path, QPath, TyKind, UseKind};
 use rustc_middle::hir::nested_filter::OnlyBodies;
 use rustc_middle::ty::{self, TyCtxt, TypeVisitableExt};
 use rustc_span::{kw, FileName, Span, Symbol};
@@ -177,8 +177,10 @@ impl<'tcx> Written<'_, 'tcx> {
             let mut next = None;
             for &res in resolutions {
                 let Res::Def(kind, def) = res else {
-                    if let Some(author) = author.filter(|_| res == Res::Err && name != kw::PathRoot)
-                    {
+                    if let Some(author) = author.filter(|_| {
+                        res == Res::Err
+                            && !matches!(name, kw::PathRoot | kw::Super | kw::SelfLower | kw::Crate)
+                    }) {
                         self.unresolved(author, span, Cause::UnresolvedBinding);
                     }
                     continue;
@@ -280,12 +282,6 @@ impl<'tcx> Written<'_, 'tcx> {
         self.site(source, span, &format!(
             "[1,{module},{owner_file},{name},{owner_id},{callable_id},{external},{nominal},{facade},{implementation}]"
         ));
-    }
-    fn typeck(&self, at: HirId) -> Option<&'tcx ty::TypeckResults<'tcx>> {
-        let owner = at.owner.def_id;
-        self.tcx
-            .has_typeck_results(owner)
-            .then(|| self.tcx.typeck(owner))
     }
     fn instance(
         &mut self,
@@ -407,6 +403,7 @@ impl<'tcx> Visitor<'tcx> for Written<'_, 'tcx> {
     }
     fn visit_qpath(&mut self, path: &'tcx QPath<'tcx>, at: HirId, _: Span) {
         let associated = match path {
+            QPath::TypeRelative(..) if matches!(self.tcx.hir_node(at), Node::Ty(_)) => None,
             QPath::TypeRelative(base, segment) => {
                 let implicit_owner = matches!(base.kind, TyKind::Path(QPath::Resolved(_, path))
                     if matches!(path.res, Res::SelfTyAlias { .. } | Res::SelfTyParam { .. }));
@@ -422,7 +419,7 @@ impl<'tcx> Visitor<'tcx> for Written<'_, 'tcx> {
             if let Some(source) = self.origin(source, segment.ident.span) {
                 if let Some(types) = self.typeck(at) {
                     match types.qpath_res(path, at) {
-                        Res::Def(DefKind::AssocFn, def) => {
+                        Res::Def(DefKind::AssocFn | DefKind::AssocConst { .. }, def) => {
                             self.bound_operation(
                                 source,
                                 segment.ident.span,
@@ -443,6 +440,10 @@ impl<'tcx> Visitor<'tcx> for Written<'_, 'tcx> {
             }
         }
         intravisit::walk_qpath(self, path, at);
+    }
+    fn visit_ty(&mut self, ty: &'tcx rustc_hir::Ty<'tcx, AmbigArg>) {
+        self.type_path(ty.as_unambig_ty());
+        intravisit::walk_ty(self, ty);
     }
     fn visit_expr(&mut self, expr: &'tcx Expr<'tcx>) {
         self.expression(expr);

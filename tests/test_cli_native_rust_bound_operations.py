@@ -211,3 +211,137 @@ def test_a_derive_hides_no_authored_call_on_the_same_type(
     # (c) the derived impl gives no row.
     assert {5, 10} <= lines, lines
     assert not lines & {1, 2}, lines
+
+
+D_ITEMS = (
+    "pub trait Source { type Out; }\n"
+    "pub struct Loader;\n"
+    "impl Loader { pub const ALL: [u8; 2] = [1, 2]; }\n"
+)
+ASSOCIATED_TYPE = (
+    "use crate::d::Source;\npub fn item<T>(x: T::Out) -> u32\nwhere\n    T: Source,\n{\n    1\n}\n"
+)
+ASSOCIATED_CONST_USE = (
+    "use crate::d::Loader;\npub struct Walk {\n    pub x: [u8; Loader::ALL.len()],\n}\n"
+)
+ASSOCIATED_CONST = "pub struct Walk {\n    pub x: [u8; crate::d::Loader::ALL.len()],\n}\n"
+
+
+def _associated(tmp_path, release_core, monkeypatch, source, port):  # noqa: ANN001, ANN202
+    use_worker_facts_cache(tmp_path, monkeypatch)
+    parts = list(_facade_parts(("b", "d")))
+    parts[2]["requires"][0]["through"] = ["native.app.b:opaque"]
+    if port:
+        parts[2]["requires"][1]["through"] = [f"native.app.d:{port}"]
+    else:
+        del parts[2]["requires"][1]
+    parts[3]["public"] = ["native.app.b:opaque"]
+    parts[4]["public"] = ["native.app.d:Source", "native.app.d:Loader"]
+    root = repository(
+        tmp_path / "assoc",
+        release_core,
+        {
+            "crates/app/src/lib.rs": "pub mod a;\npub mod b;\npub mod d;\n",
+            "crates/app/src/a.rs": source,
+            "crates/app/src/b.rs": "pub fn opaque() -> u32 { 1 }\n",
+            "crates/app/src/d.rs": D_ITEMS,
+        },
+        components=tuple(parts),
+        rules=(CRATE_RULES[1],),
+        type_reach=True,
+    )
+    return validate(root)["frame"]
+
+
+@pytest.mark.parametrize(
+    ("source", "port", "line"),
+    [
+        (ASSOCIATED_TYPE, "Source", 2),
+        (ASSOCIATED_CONST, "Loader", 2),
+        (ASSOCIATED_CONST_USE, "Loader", 1),
+    ],
+)
+def test_an_associated_path_is_a_door_and_not_an_unresolved_binding(
+    tmp_path: Path,
+    release_core: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    source: str,
+    port: str,
+    line: int,
+) -> None:
+    denied = _associated(tmp_path / "denied", release_core, monkeypatch, source, None)
+    assert denied["rules"]["REQUIRES"][1] == "FAIL", denied["explained"]
+    assert any(
+        denied["locations"][key]["path"] == "crates/app/src/a.rs"
+        and denied["locations"][key]["line"] == line
+        for row in denied["details"]["REQUIRES"]
+        for key in row["evidence"]
+    )
+    granted = _associated(tmp_path / "granted", release_core, monkeypatch, source, port)
+    assert granted["rules"]["REQUIRES"][1] == "PASS", granted["explained"]
+
+
+def test_a_super_path_is_no_unresolved_binding(
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    source = (
+        "pub struct Helper;\nmod inner {\n    use super::Helper;\n    pub fn f(_: Helper) {}\n}\n"
+    )
+    frame = _associated(tmp_path, release_core, monkeypatch, source, None)
+    assert frame["rules"]["REQUIRES"][1] == "PASS", frame["explained"]
+
+
+def test_an_associated_type_in_a_body_keeps_a_typed_row(
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A type in a body is not lowered: the site keeps its typed row and the rule stays UNKNOWN."""
+    source = "pub fn f<T: Iterator>() {\n    let _: Option<T::Item> = None;\n}\n"
+    frame = _associated(tmp_path, release_core, monkeypatch, source, None)
+    assert frame["rules"]["REQUIRES"][1] == "UNKNOWN", frame["explained"]
+    rows = [row for page in frame["explain"]["audit"]["pages"] for row in page]
+    assert any(row.get("written_cause") == "unresolved_binding" for row in rows), rows
+
+
+@pytest.mark.parametrize(
+    ("file", "source", "line"),
+    [
+        ("a.rs", "use super::b::Thing;\n", 1),
+        ("a.rs", "use crate::b::Thing;\n", 1),
+        ("lib.rs", "pub mod a;\npub mod b;\npub mod d;\nuse self::b::Thing;\n", 4),
+    ],
+)
+def test_a_keyword_segment_hides_no_denied_path(
+    tmp_path: Path,
+    release_core: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    file: str,
+    source: str,
+    line: int,
+) -> None:
+    """The keyword segment is no row, but the path after it is still checked."""
+    use_worker_facts_cache(tmp_path, monkeypatch)
+    parts = list(_facade_parts(()))
+    parts[1]["requires"] = [r for r in parts[1]["requires"] if r["component"] != "b"]
+    files = {
+        "crates/app/src/lib.rs": "pub mod a;\npub mod b;\npub mod d;\n",
+        "crates/app/src/a.rs": "pub struct Mine;\n",
+        "crates/app/src/b.rs": "pub struct Thing;\n",
+        "crates/app/src/d.rs": D_ITEMS,
+    }
+    files[f"crates/app/src/{file}"] = source
+    root = repository(
+        tmp_path / "keyword",
+        release_core,
+        files,
+        components=tuple(parts),
+        rules=(CRATE_RULES[1],),
+        type_reach=True,
+    )
+    frame = validate(root)["frame"]
+    assert frame["rules"]["REQUIRES"][1] == "FAIL", frame["explained"]
+    assert any(
+        frame["locations"][key]["path"] == f"crates/app/src/{file}"
+        and frame["locations"][key]["line"] == line
+        for row in frame["details"]["REQUIRES"]
+        for key in row["evidence"]
+    )
