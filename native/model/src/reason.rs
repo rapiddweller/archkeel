@@ -10,8 +10,8 @@ use archkeel_contract::RuleKind;
 
 use archkeel_facts::vocab::RouteWithheld;
 
-use crate::causes::InterfaceHold;
 use crate::causes::{Cause, Part};
+use crate::causes_interface::InterfaceHold;
 use crate::coverage::Incomplete;
 use crate::section::{Porting, Section};
 

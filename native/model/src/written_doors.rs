@@ -9,7 +9,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use archkeel_contract::{Component, Rule};
 use archkeel_facts::door::{Binding, Use};
 
-use crate::causes::{Cause, HeldImport, InterfaceGap};
+use crate::causes::Cause;
+use crate::causes_interface::{HeldImport, InterfaceGap};
 use crate::direction_types::{Crossing, Judged, Publication};
 use crate::graph::DoorInventory;
 use crate::ids::ComponentId;
@@ -116,9 +117,17 @@ pub(crate) fn written_receipt(model: &Model, rule: &Rule) -> Result<(), Reason> 
             "Missing Rust written site coverage",
         )));
     };
-    if !doors.complete() || doors.missing_owner(model) {
+    if let Some(archkeel_facts::door::Unavailability::Failed { cause }) = doors.unavailable() {
+        return Err(Reason::NotComplete(Cause::FactsFailed(cause)));
+    }
+    if !doors.complete() {
         return Err(Reason::NotComplete(Cause::Receipt(
             "Missing Rust written site coverage",
+        )));
+    }
+    if doors.missing_owner(model) {
+        return Err(Reason::NotComplete(Cause::Receipt(
+            "A written Rust site names a module that no component owns",
         )));
     }
     let interface = matches!(policy, Policy::Interface);

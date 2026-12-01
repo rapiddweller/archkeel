@@ -6,7 +6,7 @@
 //! a cut list says how many pairs it shows.
 
 use super::{Cause, Held};
-use crate::causes::{HeldImport, InterfaceGap, InterfaceHold};
+use crate::causes_interface::{HeldImport, InterfaceGap, InterfaceHold};
 use crate::coverage::PairOrigin;
 
 fn pairs(count: usize) -> Vec<(String, String)> {

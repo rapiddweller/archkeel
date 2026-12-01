@@ -14,6 +14,7 @@ use crate::imports::{Import, Published, Resolved};
 #[derive(Debug, Default)]
 pub(crate) struct DoorInventory {
     complete: bool,
+    unavailable: Option<archkeel_facts::door::Unavailability>,
     configurations: Vec<Configuration>,
 }
 
@@ -34,6 +35,10 @@ impl Configuration {
 impl DoorInventory {
     pub(crate) fn complete(&self) -> bool {
         self.complete
+    }
+
+    pub(crate) fn unavailable(&self) -> Option<archkeel_facts::door::Unavailability> {
+        self.unavailable
     }
 
     pub(crate) fn configurations(
@@ -89,6 +94,7 @@ impl DoorInventory {
             .collect();
         Self {
             complete: facts.complete,
+            unavailable: facts.unavailable,
             configurations,
         }
     }
@@ -253,6 +259,7 @@ mod tests {
             exposed: true,
         };
         let mut facts = WrittenSites {
+            unavailable: None,
             complete: true,
             configurations: vec![archkeel_facts::door::Configuration {
                 bindings: vec![binding("function")],
@@ -277,6 +284,7 @@ mod tests {
     #[test]
     fn a_written_operation_uses_its_compiler_owner() {
         let facts = WrittenSites {
+            unavailable: None,
             complete: true,
             configurations: vec![archkeel_facts::door::Configuration {
                 bindings: vec![Binding {
@@ -359,6 +367,7 @@ mod tests {
                     .with_producer(Producer::Trusted);
             let mut graph = Graph::recorded(&facts, settings).map_err(|r| r.to_string())?;
             graph.written_doors = Some(DoorInventory::read(&WrittenSites {
+                unavailable: None,
                 complete: true,
                 configurations: vec![archkeel_facts::door::Configuration {
                     sites,
