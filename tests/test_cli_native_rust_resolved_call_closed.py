@@ -30,7 +30,7 @@ from rust_resolved_support import (
     _scan,
     _sources,
 )
-from rustc_dev_support import needs_rustc_dev
+from rustc_dev_support import needs_rustc_dev, use_worker_facts_cache
 
 pytestmark = [
     pytest.mark.skipif(shutil.which("cargo") is None, reason="cargo is the oracle"),
@@ -63,7 +63,7 @@ def test_a_std_adapter_with_a_function_pointer_into_b_keeps_the_gap(
         "crates/app/src/b.rs": B.replace(closure, pointer),
         "crates/app/src/c.rs": C.replace("-> impl FnMut(()) -> usize", "-> fn(()) -> usize"),
     }
-    monkeypatch.setenv("ARCHKEEL_FACTS_CACHE", str(tmp_path / "cache"))
+    use_worker_facts_cache(tmp_path, monkeypatch)
     root = repository(
         tmp_path / "repo",
         release_core,
@@ -97,7 +97,7 @@ def test_a_std_adapter_over_a_type_that_holds_a_callback_into_b_keeps_the_gap(
         "crates/app/src/a.rs": "pub fn run() {\n    let _held = crate::c::other();\n"
         "    crate::c::make().map(|x| x).next();\n}\n",
     }
-    monkeypatch.setenv("ARCHKEEL_FACTS_CACHE", str(tmp_path / "cache"))
+    use_worker_facts_cache(tmp_path, monkeypatch)
     root = repository(
         tmp_path / "repo",
         release_core,
@@ -131,7 +131,7 @@ def test_an_inherent_method_of_a_type_that_holds_a_callback_into_b_keeps_the_gap
         "crates/app/src/a.rs": "pub fn run() {\n    let _held = crate::c::other();\n"
         "    let make = crate::c::make;\n    make().next();\n}\n",
     }
-    monkeypatch.setenv("ARCHKEEL_FACTS_CACHE", str(tmp_path / "cache"))
+    use_worker_facts_cache(tmp_path, monkeypatch)
     root = repository(
         tmp_path / "repo",
         release_core,
@@ -167,7 +167,7 @@ def test_a_method_of_a_std_type_that_holds_a_callback_into_b_keeps_the_gap(
         "crates/app/src/a.rs": "pub fn run() {\n    let _held = crate::c::other();\n"
         "    let make = crate::c::make;\n    make().wake();\n}\n",
     }
-    monkeypatch.setenv("ARCHKEEL_FACTS_CACHE", str(tmp_path / "cache"))
+    use_worker_facts_cache(tmp_path, monkeypatch)
     root = repository(
         tmp_path / "repo",
         release_core,
@@ -203,7 +203,7 @@ def test_a_std_adapter_whose_item_type_holds_a_callback_into_b_keeps_the_gap(
         "crates/app/src/a.rs": "pub fn run() {\n    let _held = crate::c::other();\n"
         "    let make = crate::c::make;\n    make().next();\n}\n",
     }
-    monkeypatch.setenv("ARCHKEEL_FACTS_CACHE", str(tmp_path / "cache"))
+    use_worker_facts_cache(tmp_path, monkeypatch)
     root = repository(
         tmp_path / "repo",
         release_core,
@@ -229,7 +229,7 @@ def test_a_type_that_grows_without_end_is_walked_with_a_bound(
         "crates/app/src/a.rs": "pub fn run() {\n    let _held = crate::c::other();\n"
         "    let r = crate::c::R { value: 1u32, next: None };\n    r.len();\n}\n",
     }
-    monkeypatch.setenv("ARCHKEEL_FACTS_CACHE", str(tmp_path / "cache"))
+    use_worker_facts_cache(tmp_path, monkeypatch)
     root = repository(
         tmp_path / "repo",
         release_core,
@@ -293,7 +293,7 @@ def test_a_receiver_that_a_closure_makes_does_not_stop_the_facts(
         "    let _held = crate::c::other();\n"
         "    let make = || crate::c::make();\n    make().m();\n}\n",
     }
-    monkeypatch.setenv("ARCHKEEL_FACTS_CACHE", str(tmp_path / "cache"))
+    use_worker_facts_cache(tmp_path, monkeypatch)
     root = repository(
         tmp_path / "repo",
         release_core,

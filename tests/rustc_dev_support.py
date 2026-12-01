@@ -19,6 +19,11 @@ import pytest
 DRIVER_TOOLCHAIN = Path(__file__).parents[1] / "tools/rustc-facts/rust-toolchain.toml"
 
 
+def use_worker_facts_cache(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Reuse the driver per pytest worker; the producer keys receipts by workspace and scope."""
+    monkeypatch.setenv("ARCHKEEL_FACTS_CACHE", str(tmp_path.parent / "rustc-facts"))
+
+
 def has_driver_components() -> bool:
     """True when the pinned channel has each component that the driver toolchain file names."""
     pinned = tomllib.loads(DRIVER_TOOLCHAIN.read_text())["toolchain"]
