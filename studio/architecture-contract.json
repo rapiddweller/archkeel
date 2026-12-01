@@ -9,8 +9,7 @@
       "packages": [],
       "exact_modules": [
         "studio.studio.src.explorer_x2e_ts",
-        "studio.studio.src.explorer_x2d_navigation_x2e_ts",
-        "studio.studio.src.explorer_x2d_scip_x2e_ts"
+        "studio.studio.src.explorer_x2d_navigation_x2e_ts"
       ],
       "public": [
         "studio.studio.src.explorer_x2d_navigation_x2e_ts:createNavigation",
@@ -384,7 +383,6 @@
             "src/archkeel/cli/assets/explorer-map-view.js": "e0aa7eb79eb5a3a773117ed60f7273c02ef356c1d19f1e4d39c86b62d74346cc",
             "src/archkeel/cli/assets/explorer-map.js": "863b91c05f5b7a39803d4c182f78429224549c78b697987d70a4833987d14fcd",
             "src/archkeel/cli/assets/explorer-navigation.js": "b7b08a2fb9ddb185e790996f3efab42879fc68c492812b30bbc68ba60703b71a",
-            "src/archkeel/cli/assets/explorer-scip.js": "258321ce69a81b713b5f0c70b2460a3158baba48499a90bd5b641b2664706428",
             "src/archkeel/cli/assets/explorer-startup.js": "8dd3f2f01a33f036a196671c551099405586d056b6f263bb47cc1df1ddced367",
             "src/archkeel/cli/assets/explorer-story-loading.js": "cba7e810939dcd5d902cec902124318f5122b68591b223be0b37e98d833f9a31",
             "src/archkeel/cli/assets/explorer-story-routes.js": "95d88c0d37ae284852b24374a672b565cc9bef3b4304be98cf132346062cf1b9",
@@ -392,7 +390,7 @@
             "src/archkeel/cli/assets/explorer-tree.js": "c7ae104798d5069dc4c05169f0348c508890832c7185cce1d53b90da674503ff",
             "src/archkeel/cli/assets/explorer-uml.js": "02fc856fc0de6704f6003cf11388d72b6f6681c9d22edea6c26a92a0024ae3e1",
             "src/archkeel/cli/assets/explorer.html": "4135e4d81528fbdbd7505c31fefdf4017a88bf9018b699e750c3d28e6e498775",
-            "src/archkeel/cli/assets/explorer.js": "91092364831866925ce645c855f10b291c0cea6d9f55ec5e0d649f78038a8401",
+            "src/archkeel/cli/assets/explorer.js": "adf2bfd6dd0011d2818790f9fea7dbbf98352656ef4427c03ef6db600bf363da",
             "src/archkeel/cli/assets/studio-api.js": "8baf17f40dfbdbe6d0ccc0769954faff6dfb1f052aafc9f0e469b770126c60b9",
             "src/archkeel/cli/assets/studio-dom.js": "e29d6d20a897c40f2fbfbea0d17de0320aeab6b703eb9e7bf1e568056eca5d33",
             "src/archkeel/cli/assets/studio-state.js": "789aa22491234a7434683db57b8064678b6ed43cd706c59da44d2c87cc77ceb6",

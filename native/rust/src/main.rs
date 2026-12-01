@@ -9,8 +9,6 @@
 
 #![forbid(unsafe_code)]
 
-mod scip_evidence;
-
 use std::io::{Read, Write};
 use std::process::ExitCode;
 
@@ -48,9 +46,6 @@ fn main() -> ExitCode {
     if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--build-tree")) {
         println!("{}", env!("ARCHKEEL_CODE_DIGEST"));
         return ExitCode::SUCCESS;
-    }
-    if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("scip-evidence")) {
-        return finish(scip_evidence::run(STACK_BYTES).map(|()| Vec::new()));
     }
     if let Some(exit) =
         archkeel_wire::worker::serve_v1(decode_rust, TEST_FEATURES, |request, version| {

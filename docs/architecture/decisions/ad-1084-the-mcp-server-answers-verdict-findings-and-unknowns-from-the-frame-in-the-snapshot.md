@@ -1,6 +1,6 @@
 # AD-1084 The MCP server answers verdict, findings and unknowns from the frame in the snapshot
 
-**Status.** Accepted (owner priority P1, 2026-11-25). Slice 1 of #1375. Closes #1984. It amends [AD-1038](ad-1038-explorer-surfaces-scip-call-resolution-separately.md): the snapshot has five more tables, and the format is 6.
+**Status.** Accepted (owner priority P1, 2026-11-25). Slice 1 of #1375. Closes #1984. The snapshot has five more tables, and the format is 6.
 
 **Reason.** An agent that builds ArchKeel must see violations and UNKNOWNs fast. The MCP server held structure only. The agent had to run `archkeel validate --json` and parse a frame of several MB.
 

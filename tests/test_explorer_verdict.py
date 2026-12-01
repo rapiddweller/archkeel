@@ -75,12 +75,10 @@ def _scan(core: Path, cache: Path, files: dict[str, str]) -> Iterator[Scan]:
         patch.setattr(core_only, "locate_core", lambda: core)
         patch.setenv("XDG_CACHE_HOME", str(cache))
         patch.setattr(core_explorer, "launch", lambda *args: launched.append(args) or 0)
-        options = parse(["explore", "--root", str(root), "--no-open", "--no-scip"])
+        options = parse(["explore", "--root", str(root), "--no-open"])
         core_only._explore(options, OutputMode.TEXT)
         options, _, project, binary, scan, render = launched[0]
-        path, _, _ = core_explorer._prepare_snapshot(
-            options, project, binary, scan, observed=render is None
-        )
+        path, _ = core_explorer._prepare_snapshot(project, binary, scan, observed=render is None)
         yield Scan(root.resolve(), path)
 
 
@@ -383,12 +381,10 @@ def _view_status(core: Path, cache: Path, root: Path) -> str:
         patch.setattr(core_only, "locate_core", lambda: core)
         patch.setenv("XDG_CACHE_HOME", str(cache))
         patch.setattr(core_explorer, "launch", lambda *args: launched.append(args) or 0)
-        options = parse(["explore", "--root", str(root), "--no-open", "--no-scip"])
+        options = parse(["explore", "--root", str(root), "--no-open"])
         core_only._explore(options, OutputMode.TEXT)
         options, _, project, binary, scan, render = launched[0]
-        path, _, _ = core_explorer._prepare_snapshot(
-            options, project, binary, scan, observed=render is None
-        )
+        path, _ = core_explorer._prepare_snapshot(project, binary, scan, observed=render is None)
     return str(query(path, root.resolve(), "verdict", {})["status"])
 
 

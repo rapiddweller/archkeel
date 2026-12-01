@@ -14,7 +14,6 @@ from .explorer_boundaries import boundary_rows
 from .explorer_hierarchy import _element_status
 from .explorer_map import _aggregate_relations, _call_scope, _map_search, _map_view, _open_targets
 from .explorer_source import (
-    _call_resolution,
     _number,
     _relation_evidence,
     _source,
@@ -411,8 +410,6 @@ def query(path: Path, root: Path, operation: str, args: Row) -> Row:
             return result | _source(db, root, args)
         if operation == "evidence":
             return result | _relation_evidence(db, args)
-        if operation == "call_resolution":
-            return result | _call_resolution(db, args, _call_scope, _element_status)
         if operation == "story":
             return result | _story_step(db, args)
         if operation == "relations" and "aggregate" in args:

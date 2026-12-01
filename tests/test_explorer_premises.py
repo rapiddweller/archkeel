@@ -33,10 +33,10 @@ def _snapshot(core: Path, cache: Path, root: Path, patch: pytest.MonkeyPatch) ->
     patch.setattr(core_only, "locate_core", lambda: core)
     patch.setenv("XDG_CACHE_HOME", str(cache))
     patch.setattr(core_explorer, "launch", lambda *args: launches.append(args) or 0)
-    options = parse(["explore", "--root", str(root), "--no-open", "--no-scip"])
+    options = parse(["explore", "--root", str(root), "--no-open"])
     assert core_only._explore(options, OutputMode.TEXT) == 0
     options, _, project, binary, run, render = launches[0]
-    path, _, _ = core_explorer._prepare_snapshot(options, project, binary, run, observed=False)
+    path, _ = core_explorer._prepare_snapshot(project, binary, run, observed=False)
     assert render is not None
     return path
 
