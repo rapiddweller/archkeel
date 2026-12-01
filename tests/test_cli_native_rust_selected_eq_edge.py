@@ -256,22 +256,22 @@ def test_a_symbol_port_keeps_the_edge_unknown(
     assert statuses(result)["REQUIRES"] == "UNKNOWN"
 
 
-def test_a_symbol_port_at_a_parent_module_keeps_the_edge_unknown(
+def test_a_symbol_port_at_a_parent_module_fails_without_a_binding(
     tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """A name can be published by a parent module and defined in the module of the impl."""
+    """The parent module does not bind `Y`, so the port cannot grant its identity."""
     ports = {"b": ["native.app:Y"]}
     _, result = _scan(tmp_path, release_core, monkeypatch, a_needs=("c", "b", "d"), ports=ports)
-    assert statuses(result)["REQUIRES"] == "UNKNOWN"
+    assert statuses(result)["REQUIRES"] == "FAIL"
 
 
-def test_a_facade_port_keeps_the_impl_in_another_module_unknown(
+def test_a_facade_port_fails_without_a_re_export_of_the_type(
     tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The entry for `b` has a port that misses the impl module: a facade can publish the type."""
+    """The port names a module that does not publish the type."""
     ports = {"b": ["native.app.c"]}
     _, result = _scan(tmp_path, release_core, monkeypatch, a_needs=("c", "b", "d"), ports=ports)
-    assert statuses(result)["REQUIRES"] == "UNKNOWN"
+    assert statuses(result)["REQUIRES"] == "FAIL"
 
 
 def test_a_module_port_that_covers_the_impl_passes(

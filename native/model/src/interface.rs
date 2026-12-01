@@ -11,7 +11,7 @@ use archkeel_contract::{Component, InterfaceBoundary, Rule};
 use archkeel_facts::envelope::LimitSupport;
 
 use crate::causes::{InterfaceGap, InterfaceHold};
-use crate::direction::{Crossing, Judged};
+use crate::direction_types::{Crossing, Judged, Publication};
 use crate::imports::Import;
 use crate::model::Model;
 use crate::ownership::owner_of;
@@ -20,6 +20,9 @@ use archkeel_facts::vocab::RouteWithheld;
 
 /// One judgement serves both violations and the existing scope proof.
 pub fn interface_crossings<'m>(model: &'m Model, rule: &InterfaceBoundary) -> Vec<Crossing<'m>> {
+    if let Some(doors) = model.graph().written_doors() {
+        return doors.crossings(model, crate::written_doors::Policy::Interface);
+    }
     let rejected: HashSet<&str> = model
         .contract()
         .rules()
@@ -76,19 +79,6 @@ fn namespace(model: &Model, import: &Import) -> bool {
         && model.graph().observed().analysis.namespace_uses
 }
 
-/// A name that a re-export publishes outside the package of its module (AD-608), judged against
-/// the `public` entries of the component of that module.
-pub struct Publication<'m> {
-    /// The re-export record.
-    pub import: &'m Import,
-    /// The component that publishes the name.
-    pub component: &'m Component,
-    /// The published name, `*` for a glob.
-    pub name: &'m str,
-    /// Pass when an entry lists the name, Undecided for a glob.
-    pub judged: Judged,
-}
-
 /// AD-608: a re-export that publishes a name outside its package must publish a name that its
 /// component lists in `public` (`module:name`, or the whole module). A component without
 /// `public` is no subject, as for an import.
@@ -96,6 +86,9 @@ pub fn interface_publications<'m>(
     model: &'m Model,
     rule: &InterfaceBoundary,
 ) -> Vec<Publication<'m>> {
+    if let Some(doors) = model.graph().written_doors() {
+        return doors.publications(model);
+    }
     let components = model.components();
     model
         .graph()

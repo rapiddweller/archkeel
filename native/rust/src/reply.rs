@@ -66,6 +66,7 @@ pub(crate) struct Collected {
     pub lock_premise: bool,
     /// The binding values of the type-reach facts that the scan verified and used (AD-1116).
     pub reached: Option<Reached>,
+    pub written_sites: Option<archkeel_facts::door::WrittenSites>,
 }
 
 impl Collected {
@@ -84,6 +85,7 @@ impl Collected {
     pub(crate) fn typed(mut self, version: Version) -> Result<Reply, String> {
         let premise = self.lock_premise;
         let reached = self.reached.take();
+        let written_sites = self.written_sites.take();
         let (head, records) = self.parts();
         let mut reply = assemble(version, head, |writer| records.produce(writer))?;
         reply.facts.profile_limits = Some(ProfileLimits {
@@ -101,6 +103,7 @@ impl Collected {
             members: found.members,
             configs: found.configs,
         });
+        reply.facts.written_sites = written_sites;
         reply.facts.scope_premise = Some(
             (if premise {
                 LOCK_PREMISE
@@ -125,6 +128,7 @@ impl Collected {
             evidence,
             lock_premise: _,
             reached: _,
+            written_sites: _,
         } = self;
         (
             head,
@@ -230,6 +234,7 @@ impl Builder {
             evidence: evidence.into_values().collect(),
             lock_premise,
             reached: None,
+            written_sites: None,
         }
     }
 }

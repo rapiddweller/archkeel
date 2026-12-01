@@ -1,12 +1,12 @@
 # Archkeel
 # Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 # SPDX-License-Identifier: MIT
-"""AD-2080: a compiler-selected operation needs proof of its written type port."""
+"""AD-2190: check the written entry and the selected operation separately."""
 
 from pathlib import Path
 
 import pytest
-from rust_repository import CRATE_RULES, component, repository, validate
+from rust_repository import CRATE_RULES, component, repository, rule, validate
 from rustc_dev_support import use_worker_facts_cache
 from test_cli_native_rust_selected_eq_edge import (
     FACADE_SOURCES,
@@ -24,13 +24,13 @@ from test_cli_native_rust_selected_eq_edge import pytestmark as pytestmark
         ("Alias == Alias", "PASS"),
         ("crate::d::Y == crate::d::Y", "FAIL"),
         ("crate::d::Y == Alias", "FAIL"),
-        ("crate::b::make() == crate::b::make()", "UNKNOWN"),
+        ("crate::b::make() == crate::b::make()", "FAIL"),
         ('read(Alias) == ""', "PASS"),
         ("copy(Alias)", "PASS"),
-        ("Wrapped(Alias) == Wrapped(Alias)", "UNKNOWN"),
+        ("Wrapped(Alias) == Wrapped(Alias)", "PASS"),
     ],
 )
-def test_a_type_port_needs_the_operation_to_use_the_written_route(
+def test_a_type_port_covers_the_operation_and_only_its_written_entry(
     tmp_path: Path,
     release_core: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -81,18 +81,23 @@ def test_a_type_port_needs_the_operation_to_use_the_written_route(
     assert frame["rules"]["REQUIRES"][1] == expected, frame["explained"]
     if expected == "PASS":
         assert frame["rule_windows"]["REQUIRES"]["ids"]
+    if comparison == "crate::d::Y == Alias":
+        [row] = frame["details"]["REQUIRES"]
+        [site] = [frame["locations"][key] for key in row["evidence"]]
+        assert (site["path"], site["line"]) == ("crates/app/src/a.rs", 2)
+        assert row["target"] == "native.app.d"
 
 
 @pytest.mark.parametrize(
     ("body", "expected"),
     [
-        ("let holder = crate::b::holder(); Alias == holder.value", "UNKNOWN"),
-        ("Alias == crate::b::holder().value", "UNKNOWN"),
-        ("let holder = crate::b::holder(); holder.value == Alias", "UNKNOWN"),
+        ("let holder = crate::b::holder(); Alias == holder.value", "PASS"),
+        ("Alias == crate::b::holder().value", "PASS"),
+        ("let holder = crate::b::holder(); holder.value == Alias", "PASS"),
         ("let value: Alias = Alias; Alias == value", "PASS"),
-        ("let holder: crate::b::Holder = crate::b::holder(); Alias == holder.value", "UNKNOWN"),
-        ("let value = crate::b::make(); let compare = || Alias == value; compare()", "UNKNOWN"),
-        ("Alias.matches(crate::b::make())", "UNKNOWN"),
+        ("let holder: crate::b::Holder = crate::b::holder(); Alias == holder.value", "PASS"),
+        ("let value = crate::b::make(); let compare = || Alias == value; compare()", "PASS"),
+        ("Alias.matches(crate::b::make())", "PASS"),
     ],
     ids=[
         "local-field",
@@ -104,7 +109,7 @@ def test_a_type_port_needs_the_operation_to_use_the_written_route(
         "method-argument",
     ],
 )
-def test_each_operand_needs_its_own_type_route(
+def test_operand_history_does_not_change_the_selected_owner(
     tmp_path: Path,
     release_core: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -140,8 +145,6 @@ def test_each_operand_needs_its_own_type_route(
     frame = validate(root)["frame"]
     assert frame["rules"]["REQUIRES"][1] == expected, frame["explained"]
     assert frame["rules"]["NO-A-TO-D"][1] == "FAIL"
-    if expected == "PASS":
-        assert frame["rule_windows"]["REQUIRES"]["ids"]
 
 
 def test_a_type_port_does_not_cover_an_impl_owned_by_another_component(
@@ -179,3 +182,177 @@ def test_a_type_port_does_not_cover_an_impl_owned_by_another_component(
     frame = validate(root)["frame"]
     assert frame["rules"]["REQUIRES"][1] == "FAIL"
     assert {row["target"] for row in frame["details"]["REQUIRES"]} == {"native.app.e"}
+
+
+@pytest.mark.parametrize("call", ["Y.selected()", "<Y as Gate>::selected(&Y)"])
+def test_a_default_trait_method_checks_the_selected_impl_component(
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch, call: str
+) -> None:
+    use_worker_facts_cache(tmp_path, monkeypatch)
+    parts = list(_facade_parts(("b", "d")))
+    parts[1]["requires"].append({"component": "e", "rationale": "The root declares the module."})
+    for grant, port in zip(
+        parts[2]["requires"], ("native.app.b:Y", "native.app.d:Gate"), strict=True
+    ):
+        grant["through"] = [port]
+    parts.append(
+        {**component("e", "app", ("d",)), "packages": [], "exact_modules": ["native.app.e"]}
+    )
+    root = repository(
+        tmp_path / "default-method",
+        release_core,
+        {
+            "crates/app/src/lib.rs": "pub mod a;\npub mod b;\npub mod d;\nmod e;\n",
+            "crates/app/src/a.rs": (
+                f"use crate::{{b::Y, d::Gate}};\npub fn check() {{ {call}; }}\n"
+            ),
+            "crates/app/src/b.rs": "pub use crate::d::Y;\n",
+            "crates/app/src/d.rs": "pub struct Y;\npub trait Gate { fn selected(&self) {} }\n",
+            "crates/app/src/e.rs": "impl crate::d::Gate for crate::d::Y {}\n",
+        },
+        components=tuple(parts),
+        rules=(CRATE_RULES[1],),
+        type_reach=True,
+    )
+    frame = validate(root)["frame"]
+    assert frame["rules"]["REQUIRES"][1] == "FAIL"
+    [row] = frame["details"]["REQUIRES"]
+    assert row["target"] == "native.app.e"
+    [site] = [frame["locations"][key] for key in row["evidence"]]
+    assert (site["path"], site["line"]) == ("crates/app/src/a.rs", 2)
+
+
+@pytest.mark.parametrize("published", [False, True])
+def test_a_factory_grant_does_not_grant_its_return_type(
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch, published: bool
+) -> None:
+    use_worker_facts_cache(tmp_path, monkeypatch)
+    parts = _facade_parts(("b",))
+    parts[2]["requires"][0]["through"] = ["native.app.b:make"]
+    parts[3]["public"] = ["native.app.b:make"]
+    if published:
+        parts[3]["public"].append("native.app.b:Hidden")
+    root = repository(
+        tmp_path / "factory",
+        release_core,
+        {
+            **FACADE_SOURCES,
+            "crates/app/src/b.rs": (
+                "pub struct Hidden { pub secret: u8 }\n"
+                "impl Hidden { pub fn read(&self) {} }\n"
+                "pub fn make() -> Hidden { Hidden { secret: 0 } }\n"
+            ),
+            "crates/app/src/a.rs": (
+                "pub fn check() {\n"
+                "    let x = crate::b::make();\n"
+                "    x.read();\n"
+                "    let _ = x.secret;\n"
+                "}\n"
+            ),
+            "crates/app/src/lib.rs": "pub mod a;\npub mod b;\npub mod d;\n",
+        },
+        components=parts,
+        rules=(CRATE_RULES[1], rule("INTERFACE", "interface_boundary")),
+        type_reach=True,
+    )
+    frame = validate(root)["frame"]
+    assert frame["rules"]["REQUIRES"][1] == "FAIL"
+    assert frame["rules"]["INTERFACE"][1] == ("PASS" if published else "FAIL")
+    for key in ("REQUIRES",) if published else ("REQUIRES", "INTERFACE"):
+        locations = {
+            (frame["locations"][evidence]["path"], frame["locations"][evidence]["line"])
+            for row in frame["details"][key]
+            for evidence in row["evidence"]
+        }
+        assert locations == {("crates/app/src/a.rs", 3), ("crates/app/src/a.rs", 4)}
+
+
+@pytest.mark.parametrize(
+    ("source", "expected", "line"),
+    [
+        ("pub fn check() { let _: Option<crate::b::Map<(), ()>> = None; }", "FAIL", 1),
+        ("use crate::b::*;\npub fn check() { let _ = Y; }", "FAIL", 1),
+        (
+            "use crate::b::*;\ntype Map = ();\npub fn check() { let _: Map = (); let _ = Y; }",
+            "PASS",
+            None,
+        ),
+        (
+            "use crate::b as facade;\n"
+            "pub fn check() { let _: Option<facade::Map<(), ()>> = None; }",
+            "FAIL",
+            2,
+        ),
+        (
+            "use crate::b::Y as Alias;\n"
+            "macro_rules! compare { ($x:expr) => { $x == Alias }; }\n"
+            "pub fn check() -> bool { compare!(crate::d::Y) }",
+            "FAIL",
+            3,
+        ),
+        (
+            "use crate::b::Y as Alias;\n"
+            '#[cfg(feature = "check")]\n'
+            "pub fn check() -> bool { Alias == Alias }",
+            "PASS",
+            None,
+        ),
+        (
+            "use crate::b::Y as Alias;\n"
+            '#[cfg(feature = "check")]\n'
+            "pub fn check() -> bool { crate::d::Y == Alias }",
+            "FAIL",
+            3,
+        ),
+        (
+            "struct Local;\n"
+            "impl Local {\n"
+            "    fn read() -> bool { crate::b::Y == crate::b::Y }\n"
+            "    pub fn check() -> bool { Self::read() }\n"
+            "}\n",
+            "PASS",
+            None,
+        ),
+        ("pub fn check<T: Clone>(x: &T) -> T { x.clone() }", "UNKNOWN", None),
+    ],
+)
+def test_written_sites_keep_their_own_binding_span_and_configuration(
+    tmp_path: Path,
+    release_core: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    source: str,
+    expected: str,
+    line: int | None,
+) -> None:
+    use_worker_facts_cache(tmp_path, monkeypatch)
+    parts = _facade_parts(("b",))
+    parts[2]["requires"][0]["through"] = ["native.app.b:Y"]
+    root = repository(
+        tmp_path / "written",
+        release_core,
+        {
+            "crates/app/Cargo.toml": (
+                '[package]\nname = "app"\nversion = "0.0.0"\nedition = "2021"\n'
+                "[features]\ncheck = []\n"
+            ),
+            "crates/app/src/lib.rs": "pub mod a;\npub mod b;\npub mod d;\n",
+            "crates/app/src/a.rs": source,
+            "crates/app/src/b.rs": (
+                "pub use crate::d::Y;\npub use std::collections::BTreeMap as Map;\n"
+            ),
+            "crates/app/src/d.rs": "#[derive(PartialEq)]\npub struct Y;\n",
+        },
+        components=parts,
+        rules=(CRATE_RULES[1],),
+        type_reach=True,
+    )
+    frame = validate(root)["frame"]
+    assert frame["rules"]["REQUIRES"][1] == expected, frame["explained"]
+    if line is not None:
+        rows = frame["details"]["REQUIRES"]
+        locations = {
+            (frame["locations"][evidence]["path"], frame["locations"][evidence]["line"])
+            for row in rows
+            for evidence in row["evidence"]
+        }
+        assert locations == {("crates/app/src/a.rs", line)}

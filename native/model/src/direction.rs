@@ -29,8 +29,9 @@ use crate::selection::{
 
 #[path = "direction_publication.rs"]
 mod publication;
-pub(crate) use publication::{assessment, port_judged, published_impl, Crossing};
-pub use publication::{crossings, Judged};
+pub use crate::direction_types::Judged;
+pub use publication::crossings;
+pub(crate) use publication::{assessment, port_judged, published_impl};
 
 /// The imports that a `forbidden_dependency` rule names before its `allowed_sources` apply. A mount
 /// judges only the imports whose source lies in its domain (AD-385).

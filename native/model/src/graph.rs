@@ -33,9 +33,11 @@ use crate::settings::{Producer, Settings};
 use crate::topology::{self, Measure};
 
 mod call_inventory;
+mod written;
 
 pub(crate) use call_inventory::CallInventory;
 pub use call_inventory::ExactCall;
+pub(crate) use written::DoorInventory;
 
 /// The reply part of the model of one run.
 #[derive(Debug)]
@@ -70,6 +72,7 @@ pub struct Graph {
     boundary: Option<crate::boundary_facts::BoundaryFacts>,
     placement: Option<Vec<crate::placement_facts::Class>>,
     exact_calls: Option<CallInventory>,
+    written_doors: Option<DoorInventory>,
     /// The declared reach of the trojan horse sites (AD-664).
     trojan_horses: TrojanHorses,
     unresolved_imports: Vec<imports::UnresolvedImport>,
@@ -110,6 +113,9 @@ impl Graph {
         }
         if live && needs.call_owner() {
             graph.exact_calls = call_inventory::direct_calls(facts, reply.call_owners());
+        }
+        if live {
+            graph.written_doors = facts.written_sites.as_ref().map(DoorInventory::read);
         }
         if live && facts.type_reach.is_some() {
             graph.receiver_publications = facts
@@ -220,6 +226,7 @@ impl Graph {
             boundary: None,
             placement: None,
             exact_calls: None,
+            written_doors: None,
             trojan_horses,
             unresolved_imports: split.unknown,
         })
@@ -232,6 +239,10 @@ impl Graph {
 
     pub(crate) fn exact_calls(&self) -> Option<&CallInventory> {
         self.exact_calls.as_ref()
+    }
+
+    pub(crate) fn written_doors(&self) -> Option<&DoorInventory> {
+        self.written_doors.as_ref()
     }
 
     /// The modules of the reply, in the order of the reply.

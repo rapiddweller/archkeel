@@ -9,34 +9,11 @@ use std::collections::HashMap;
 use archkeel_contract::{CompleteRequires, Component};
 use archkeel_facts::envelope::LimitSupport;
 
+use crate::direction_types::{Crossing, Judged};
 use crate::ids::ComponentId;
 use crate::imports::Import;
 use crate::model::Model;
 use crate::ownership::{in_scope, may_publish, owner_of, symbol_port};
-
-/// The judgement of one import that a rule names.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Judged {
-    /// The rule rejects the import.
-    Fail,
-    /// The rule accepts the import.
-    Pass,
-    /// The reply does not prove which names the import uses: an undecided position.
-    Undecided,
-}
-
-/// One import between two components that a `complete_requires` rule judges.
-#[derive(Clone, Copy, Debug)]
-pub struct Crossing<'m> {
-    /// The import that crosses.
-    pub import: &'m Import,
-    /// The component of the importing module.
-    pub source: &'m Component,
-    /// The component of the imported module.
-    pub target: &'m Component,
-    /// How the rule judged the crossing.
-    pub judged: Judged,
-}
 
 /// The judgement of each import between two owned components, in reply order.
 ///
@@ -46,6 +23,9 @@ pub struct Crossing<'m> {
 /// collector it holds the whole run; with a stated `Unsupported` it holds each `complete_requires`
 /// rule (AD-500).
 pub fn crossings<'m>(model: &'m Model, rule: &CompleteRequires) -> Vec<Crossing<'m>> {
+    if let Some(doors) = model.graph().written_doors() {
+        return doors.crossings(model, crate::written_doors::Policy::Requires);
+    }
     let components = model.components();
     let all = model.graph().imports().iter().filter(|i| i.reexport);
     let reexports: Vec<_> = all

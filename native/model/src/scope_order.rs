@@ -38,6 +38,7 @@ pub(crate) enum RunCoverage {
 enum Source {
     /// The rule is a rule of this contract.
     Foreign,
+    WrittenDoors,
     /// The receipt of an `interface_boundary` rule comes first: it states its own cause.
     InterfaceReceipt,
     /// The scope state that the model made one time: a fact that makes it incomplete, or a part
@@ -93,8 +94,13 @@ struct Carry<'id> {
 }
 
 /// The sources of a subject, in order.
-fn order(subject: Subject<'_>) -> &'static [Source] {
+fn order(model: &Model, subject: Subject<'_>) -> &'static [Source] {
     match subject {
+        Subject::Rule(Rule::CompleteRequires(_) | Rule::InterfaceBoundary(_))
+            if model.graph().written_doors().is_some() =>
+        {
+            &[Source::Foreign, Source::WrittenDoors]
+        }
         Subject::Rule(Rule::FileSize(_)) => &[Source::Foreign, Source::Receipt],
         Subject::Rule(_) => &RULE_ORDER,
         Subject::Run(_) => &RUN_ORDER,
@@ -104,7 +110,7 @@ fn order(subject: Subject<'_>) -> &'static [Source] {
 /// Read the sources of `subject` in order. The first that holds is the cause.
 fn read_all<'id>(model: &Model, subject: Subject<'_>) -> Result<Carry<'id>, Reason> {
     let mut carry = Carry::default();
-    for source in order(subject) {
+    for source in order(model, subject) {
         read(model, *source, subject, &mut carry)?;
     }
     Ok(carry)
@@ -127,7 +133,7 @@ pub(crate) fn rule_causes(model: &Model, rule: &Rule) -> Vec<Reason> {
     let subject = Subject::Rule(rule);
     let mut carry = Carry::default();
     let mut found: Vec<Reason> = Vec::new();
-    for source in order(subject) {
+    for source in order(model, subject) {
         if let Err(reason) = read(model, *source, subject, &mut carry) {
             found.push(reason);
         }
@@ -193,6 +199,15 @@ fn read<'id>(
 ) -> Result<(), Reason> {
     match source {
         Source::Foreign => foreign(model, subject),
+        Source::WrittenDoors => match (model.graph().written_doors(), subject) {
+            (Some(doors), Subject::Rule(Rule::CompleteRequires(_))) => {
+                doors.receipt(model, crate::written_doors::Policy::Requires)
+            }
+            (Some(doors), Subject::Rule(Rule::InterfaceBoundary(_))) => {
+                doors.receipt(model, crate::written_doors::Policy::Interface)
+            }
+            _ => Ok(()),
+        },
         Source::InterfaceReceipt => interface_receipt(model, subject),
         Source::State => state(model, subject, carry),
         Source::ProfileLimit => profile_limit(model, subject, carry),

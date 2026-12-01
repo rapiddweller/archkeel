@@ -386,6 +386,9 @@ pub(crate) fn write(u: &Unit, tcx: TyCtxt<'_>, st: &mut State) {
         json::ids(&st.cast_lost.dyns)
     ));
     lines.extend(st.formatting.iter().map(|witness| witness.line(unit)));
+    if !u.test {
+        crate::written::write(tcx, st, &mut lines);
+    }
     let strings = json::texts(st.names.list());
     let scope = u
         .target_source

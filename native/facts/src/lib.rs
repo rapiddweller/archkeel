@@ -28,6 +28,7 @@ mod construct_golden_tests;
 mod macros;
 
 pub mod data;
+pub mod door;
 pub mod envelope;
 mod envelope_vocab;
 pub mod fields;

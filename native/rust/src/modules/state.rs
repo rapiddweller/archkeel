@@ -93,6 +93,29 @@ pub(crate) fn index<'a>(workspace: &'a Workspace, modules: &'a [Module]) -> Inde
 }
 
 impl Index<'_> {
+    /// Join the compiler module to its scan file, including inline modules.
+    pub(crate) fn compiler_owner(&self, name: &str, file: &str) -> Option<String> {
+        if let Some((root, path)) = name.split_once('\0') {
+            return self.binary_owner(root, path, Some(file)).ok();
+        }
+        let (krate, suffix) = name.split_once("::").unwrap_or((name, ""));
+        let mut matched = self.frames.values().filter(|frame| {
+            if frame.module.rel != file || frame.krate.ident != krate {
+                return false;
+            }
+            let lexical = if suffix.is_empty() {
+                frame.root.to_owned()
+            } else {
+                format!("{}.{}", frame.root, suffix.replace("::", "."))
+            };
+            self.lexical.get(&lexical) == Some(&frame.module.module.as_str())
+        });
+        let (frame, None) = (matched.next()?, matched.next()) else {
+            return None;
+        };
+        Some(frame.module.module.clone())
+    }
+
     /// Only non-binary modules can use the unqualified compiler crate path.
     pub(crate) fn ordinary_modules(&self, modules: &[Module]) -> BTreeSet<String> {
         let binary_targets: BTreeSet<&str> = self
