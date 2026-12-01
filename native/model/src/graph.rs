@@ -245,6 +245,13 @@ impl Graph {
         self.written_doors.as_ref()
     }
 
+    /// Written entries whose compiler bindings are unique in their configuration.
+    pub fn written_named_uses(&self) -> impl Iterator<Item = &Import> {
+        self.written_doors
+            .iter()
+            .flat_map(DoorInventory::named_uses)
+    }
+
     /// The modules of the reply, in the order of the reply.
     pub fn modules(&self) -> &Table<ModuleId, Module> {
         &self.modules

@@ -61,6 +61,7 @@ pub(crate) fn findings(tree: &ModelTree, mounts: &[InsideMount], index: Option<u
         return Vec::new();
     };
     let uses = uses(tree, mounts, index, model);
+    let written = written_uses(model);
     let signatures = facade_types(model);
     let scanned: HashSet<&str> = Graph::module_rows(model.graph())
         .map(|(_, module)| module.name())
@@ -92,6 +93,19 @@ pub(crate) fn findings(tree: &ModelTree, mounts: &[InsideMount], index: Option<u
                     .enumerate()
                     .filter(|(_, entry)| {
                         !used(entry.as_text(), records)
+                            && !written
+                                .get(component.label().as_text())
+                                .is_some_and(|records| {
+                                    records.iter().any(|record| {
+                                        match entry.as_text().split_once(':') {
+                                            Some((module, name)) => {
+                                                record.target_module() == module
+                                                    && record.symbol() == Some(name)
+                                            }
+                                            None => record.target_module() == entry.as_text(),
+                                        }
+                                    })
+                                })
                             && !signatures
                                 .as_ref()
                                 .is_some_and(|names| exposed(entry.as_text(), names))
@@ -123,6 +137,25 @@ pub(crate) fn findings(tree: &ModelTree, mounts: &[InsideMount], index: Option<u
             } else {
                 unknown(pointer, text, records)
             });
+        }
+    }
+    found
+}
+
+fn written_uses(model: &Model) -> HashMap<String, Vec<&Import>> {
+    let mut found: HashMap<String, Vec<&Import>> = HashMap::new();
+    for import in model.graph().written_named_uses() {
+        if !model.selects(import.source_module()) {
+            continue;
+        }
+        let Some(from) = owner_name(model, import.source_module()) else {
+            continue;
+        };
+        let Some(to) = owner_name(model, import.target_module()) else {
+            continue;
+        };
+        if from != to {
+            found.entry(to).or_default().push(import);
         }
     }
     found
