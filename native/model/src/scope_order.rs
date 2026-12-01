@@ -98,7 +98,8 @@ struct Carry<'id> {
 fn order(model: &Model, subject: Subject<'_>) -> &'static [Source] {
     match subject {
         Subject::Rule(Rule::CompleteRequires(_) | Rule::InterfaceBoundary(_))
-            if model.graph().written_doors().is_some() =>
+            if model.graph().written_doors().is_some()
+                || model.graph().observed().analysis.written_sites_required =>
         {
             &[Source::Foreign, Source::WrittenDoors]
         }

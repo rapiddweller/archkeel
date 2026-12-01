@@ -23,6 +23,9 @@ pub fn interface_crossings<'m>(model: &'m Model, rule: &InterfaceBoundary) -> Ve
     if let Some(doors) = model.graph().written_doors() {
         return doors.crossings(model, crate::written_doors::Policy::Interface);
     }
+    if model.graph().observed().analysis.written_sites_required {
+        return Vec::new();
+    }
     let rejected: HashSet<&str> = model
         .contract()
         .rules()
@@ -89,6 +92,9 @@ pub fn interface_publications<'m>(
 ) -> Vec<Publication<'m>> {
     if let Some(doors) = model.graph().written_doors() {
         return doors.publications(model);
+    }
+    if model.graph().observed().analysis.written_sites_required {
+        return Vec::new();
     }
     let components = model.components();
     model

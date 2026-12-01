@@ -112,7 +112,9 @@ pub(crate) fn written_receipt(model: &Model, rule: &Rule) -> Result<(), Reason> 
         _ => return Ok(()),
     };
     let Some(doors) = model.graph().written_doors() else {
-        return Ok(());
+        return Err(Reason::NotComplete(Cause::Receipt(
+            "Missing Rust written site coverage",
+        )));
     };
     if !doors.complete() || doors.missing_owner(model) {
         return Err(Reason::NotComplete(Cause::Receipt(
