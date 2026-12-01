@@ -10,8 +10,8 @@ rules 5 and 12 require language resolution and honest scope.
 
 Cover observed namespace packages within the configured scan and import roots. The Python
 `scope_premise` states that a namespace package receives no portion from outside the configured
-import roots. Code outside the scan roots that rewrites a scanned source file is also outside the
-checked scope; the Python premise must state this limit.
+import roots. The Python premise also states: "no code outside the scan roots rewrites a scanned
+source file". ArchKeel checks files as they are at scan time.
 
 ## Consequences
 
