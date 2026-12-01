@@ -8,12 +8,10 @@
 use tree_sitter::{Node, Parser};
 
 use crate::dartstr::unclosed_block_comment;
-use crate::definitions::definitions;
 use crate::directives::directives;
 use crate::pytext::{is_assigned, is_space_byte};
-use crate::sites::{sites, work_limit};
-use crate::syntax::{Concern, ConcernKind, Definition, Directive, Site, Span, Syntax};
-use crate::tree::{children, walk, Source, Work};
+use crate::syntax::{Concern, ConcernKind, Directive, Span, Syntax};
+use crate::tree::{children, walk, Source};
 
 /// The deepest node that the parse reads. Python stops the whole scan with `RecursionError`
 /// near a depth of 987; native gives a syntax concern and so a gap for the file (AD-369).
@@ -49,13 +47,7 @@ impl DartParser {
             Ok(front) => {
                 let (loader, mirrors) = token_spans(front.tree.root_node(), &source);
                 (
-                    finish(
-                        Vec::new(),
-                        front.directives,
-                        Vec::new(),
-                        front.concerns,
-                        front.language_version,
-                    ),
+                    finish(front.directives, front.concerns, front.language_version),
                     loader,
                     mirrors,
                 )
@@ -74,28 +66,16 @@ impl DartParser {
                 crate::nesting::MAX_OPENERS
             );
             let concern = syntax_concern(source, at, at.saturating_add(1), &message);
-            return Err(Box::new(finish(
-                Vec::new(),
-                Vec::new(),
-                Vec::new(),
-                vec![concern],
-                None,
-            )));
+            return Err(Box::new(finish(Vec::new(), vec![concern], None)));
         }
         let Some(tree) = self.parser.parse(content, None) else {
             // Tree-sitter returns no tree only after a cancel or a timeout, and this parser sets
             // neither. The concern keeps the file out of the facts if that changes.
             let concern = syntax_concern(source, 0, content.len(), INCOMPLETE);
-            return Err(Box::new(finish(
-                Vec::new(),
-                Vec::new(),
-                Vec::new(),
-                vec![concern],
-                None,
-            )));
+            return Err(Box::new(finish(Vec::new(), vec![concern], None)));
         };
         let root = tree.root_node();
-        let (mut concerns, deep) = tree_concerns(root, source);
+        let (mut concerns, _) = tree_concerns(root, source);
         if let Some(start) = unclosed_block_comment(content) {
             let message = "Dart source ends inside a nested block comment.";
             concerns.push(syntax_concern(source, start, content.len(), message));
@@ -106,64 +86,10 @@ impl DartParser {
         concerns.extend(unsupported_concerns(root, source));
         Ok(Front {
             tree,
-            deep,
             concerns,
             directives,
             language_version,
         })
-    }
-
-    /// `parse(content)`: the syntax of one source.
-    pub(crate) fn parse(&mut self, content: &[u8]) -> Syntax {
-        let source = Source::new(content);
-        self.work_permille = 0;
-        let Front {
-            tree,
-            deep,
-            mut concerns,
-            directives,
-            language_version,
-        } = match self.front(content, &source) {
-            Ok(front) => front,
-            Err(stopped) => return *stopped,
-        };
-        let root = tree.root_node();
-        // One work counter and one limit for the definitions and the sites of a source (AD-376).
-        let work = Work::new(work_limit(content.len()));
-        let definitions = match definitions(root, &source, &work) {
-            Ok(items) => items,
-            Err(gap) => {
-                let message = format!(
-                    "The definition analysis of this Dart source stops: {}.",
-                    gap.0
-                );
-                concerns.push(syntax_concern(&source, 0, content.len(), &message));
-                self.work_permille = work.permille();
-                return finish(
-                    Vec::new(),
-                    directives,
-                    Vec::new(),
-                    concerns,
-                    language_version,
-                );
-            }
-        };
-        // Python stops with `RecursionError` on a deep tree, so its sites are not known. The
-        // depth concern already gives the file a gap; native gives it no sites (AD-376).
-        let mut found = Vec::new();
-        if !deep {
-            let result = sites(root, &source, &definitions, &directives, &work);
-            match result {
-                Ok(items) => found = items,
-                Err(gap) => {
-                    let message =
-                        format!("The site analysis of this Dart source stops: {}.", gap.0);
-                    concerns.push(syntax_concern(&source, 0, content.len(), &message));
-                }
-            }
-        }
-        self.work_permille = work.permille();
-        finish(definitions, directives, found, concerns, language_version)
     }
 }
 
@@ -190,16 +116,13 @@ fn token_spans(root: Node<'_>, source: &Source<'_>) -> (Option<Span>, Option<Spa
 /// The parse of one source up to its directives.
 struct Front {
     tree: tree_sitter::Tree,
-    deep: bool,
     concerns: Vec<Concern>,
     directives: Vec<Directive>,
     language_version: Option<String>,
 }
 
 fn finish(
-    definitions: Vec<Definition>,
     directives: Vec<Directive>,
-    sites: Vec<Site>,
     mut concerns: Vec<Concern>,
     language_version: Option<String>,
 ) -> Syntax {
@@ -211,9 +134,7 @@ fn finish(
         .find(|item| item.kind.is_error())
         .map(|item| item.span.clone());
     Syntax {
-        definitions,
         directives,
-        sites,
         complete: concerns.is_empty(),
         concerns,
         first_error,

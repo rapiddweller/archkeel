@@ -80,12 +80,6 @@ pub(crate) struct Survey {
     pub coverage: Coverage,
     /// Sorted by id.
     pub evidence: Vec<Evidence>,
-    /// The symbol records of the libraries and parts (AD-796), sorted by id.
-    pub symbols: Vec<Record<archkeel_facts::SymbolFact>>,
-    /// The call records of the sites (AD-796 S3), sorted by id.
-    pub calls: Vec<Record<archkeel_facts::CallFact>>,
-    /// The reference records of the sites (AD-796 S3), sorted by id.
-    pub references: Vec<Record<archkeel_facts::ReferenceFact>>,
 }
 
 /// The survey of `request`. An error is a refusal of the whole request, never a partial survey.
@@ -120,12 +114,6 @@ pub(crate) fn survey(request: &DartRequest) -> Result<Survey, String> {
     let built = edges::edges(&mut snapshot, &index, &owners, &mut gaps);
     let files = file_facts(&index, &mut gaps);
     let inputs = with_config(inputs(&found), config, packages);
-    let collected = crate::symbol_survey::collect(request, &found, &index, &owners, &inputs)?;
-    for evidence in collected.evidence {
-        gaps.evidence
-            .entry(evidence.id.as_str().to_owned())
-            .or_insert(evidence);
-    }
     let parts: Vec<PartOwner> = owners
         .iter()
         .map(|(part, library)| PartOwner {
@@ -163,9 +151,6 @@ pub(crate) fn survey(request: &DartRequest) -> Result<Survey, String> {
         unknowns,
         named,
         evidence: gaps.evidence.into_values().collect(),
-        symbols: collected.symbols,
-        calls: collected.calls,
-        references: collected.references,
     })
 }
 

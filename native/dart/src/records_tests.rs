@@ -41,7 +41,7 @@ fn build(discovery: &Discovery, roots: &[String]) -> Sections {
     let syntax: Vec<_> = discovery
         .sources
         .iter()
-        .map(|source| parser.parse(&source.content))
+        .map(|source| parser.directives(&source.content).0)
         .collect();
     sections(discovery, roots, &syntax)
 }

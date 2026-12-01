@@ -28,18 +28,9 @@ fn main() -> ExitCode {
         #[cfg(feature = "dump")]
         Some((flag, rest)) if flag == "--dump-survey" => done(dump::survey(rest)),
         #[cfg(feature = "dump")]
-        Some((flag, _))
-            if matches!(
-                flag.as_str(),
-                "--dump-sdk" | "--dump-syntax" | "--dump-declarations" | "--dump-collection"
-            ) =>
-        {
+        Some((flag, _)) if matches!(flag.as_str(), "--dump-sdk" | "--dump-syntax") => {
             let dump = if flag == "--dump-sdk" {
                 dump::sdk
-            } else if flag == "--dump-declarations" {
-                dump::declarations
-            } else if flag == "--dump-collection" {
-                archkeel_dart_collector::dump::collection
             } else {
                 dump::syntax
             };

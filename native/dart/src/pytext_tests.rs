@@ -39,11 +39,11 @@ fn each_table_equals_the_dump_of_the_oracle() {
     // (Unicode 14.0.0); `tools/dart_unicode_tables.py --check` compares them.
     // A hand edit of a table fails here.
     use crate::unicode_tables::{
-        ALNUM, ASSIGNED, BYTE_DIGIT, BYTE_SPACE, BYTE_WORD, DECIMAL, LINE_BREAK, SPACE, WORD,
+        ASSIGNED, BYTE_DIGIT, BYTE_SPACE, BYTE_WORD, DECIMAL, LINE_BREAK, SPACE, WORD,
     };
     let source = include_str!("unicode_tables.rs");
     for text in [
-        WORD, SPACE, LINE_BREAK, ASSIGNED, ALNUM, DECIMAL, BYTE_WORD, BYTE_SPACE, BYTE_DIGIT,
+        WORD, SPACE, LINE_BREAK, ASSIGNED, DECIMAL, BYTE_WORD, BYTE_SPACE, BYTE_DIGIT,
     ] {
         let table = ranges(text);
         assert_eq!(table.len(), text.split_whitespace().count());
@@ -71,27 +71,6 @@ fn python_word_characters_are_the_python_311_set() {
     }
     for c in ['_', 'a', '\u{b2}', '\u{663}', '\u{2160}', '\u{e9}'] {
         assert!(is_word(c), "U+{:04X} is \\w in Python 3.11", u32::from(c));
-    }
-    assert!(has_word("x = 'late\u{93e}'", "late"));
-    assert!(!has_word("x = '_late'", "late"));
-    assert!(!has_word("x_static", "static"));
-}
-
-#[test]
-fn python_alphanumeric_characters_are_the_python_311_set() {
-    // `str.isalnum` is `\w` without `_` in Python 3.11. It differs from `char::is_alphanumeric`
-    // at U+0345 and at the code points that Unicode 14 does not assign.
-    for c in ['_', '$', '\u{345}', '\u{93e}', '\u{10d40}', '\u{fffd}', ' '] {
-        assert!(
-            !is_alnum(c),
-            "U+{:04X} is not isalnum in 3.11",
-            u32::from(c)
-        );
-    }
-    for c in [
-        'a', 'Z', '0', '\u{b2}', '\u{bd}', '\u{663}', '\u{2160}', '\u{e9}',
-    ] {
-        assert!(is_alnum(c), "U+{:04X} is isalnum in 3.11", u32::from(c));
     }
 }
 
