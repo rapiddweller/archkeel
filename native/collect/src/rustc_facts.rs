@@ -16,7 +16,7 @@
 
 use archkeel_facts::identity::sha256_hex;
 use archkeel_facts::type_reach::{Config, Unavailable};
-use serde_json::Value;
+use serde_json::{json, Value};
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -201,6 +201,18 @@ pub(crate) struct FactsProduced {
     /// The directory of each workspace member, relative to the scan root, with a closing slash.
     pub(crate) members: Vec<String>,
     pub(crate) runs: Vec<FactsRun>,
+}
+
+impl FactsProduced {
+    /// The binding and configuration records that the Rust worker checks.
+    pub(crate) fn descriptor(&self) -> Value {
+        let configs: Vec<Value> = self
+            .runs
+            .iter()
+            .map(|run| json!({"name": run.config.cfg_name(), "dir": run.dir, "units": run.units, "seconds": run.elapsed.as_secs_f64()}))
+            .collect();
+        json!({"rustc": self.rustc, "target_triple": self.target_triple, "driver_sha256": self.driver_sha256, "cargo_lock_sha256": self.cargo_lock_sha256, "members": self.members, "configs": configs})
+    }
 }
 
 fn output_of(tools: &FactsTools, args: &[&str]) -> Result<Option<String>, std::io::Error> {

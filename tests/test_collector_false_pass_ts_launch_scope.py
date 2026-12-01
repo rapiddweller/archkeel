@@ -8,6 +8,9 @@ from __future__ import annotations
 
 import hashlib
 import json
+import shutil
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -20,13 +23,13 @@ CONTRACT = "architecture-contract.json"
 PRELOAD = "../fixtures/preload.cjs"
 
 
-def _scope(files: dict[str, str], *names: str, approved: bool = True) -> str:
+def _scope(files: dict[str, str], *names: str, entry: str = ENTRY, approved: bool = True) -> str:
     inputs = {name: hashlib.sha256(files[name].encode()).hexdigest() for name in names}
     pattern = {
         "id": "NODE-LAUNCH",
         "premise_id": "P-NODE-LAUNCH",
         "window_kind": "typescript_node_launch",
-        "node_launch": {"entry": ENTRY, "inputs": inputs},
+        "node_launch": {"entry": entry, "inputs": inputs},
         "decided_by": "agent",
         "authored_by": "agent",
         "approved_by": "fixture reviewer",
@@ -96,3 +99,59 @@ def test_the_scope_preserves_the_written_launch_and_source_checks(
         )
     elif case == "unsigned":
         assert "launch approval or its inputs are stale" in frame["explained"]["REQUIRES"]
+
+
+def test_an_added_npmrc_expires_the_approved_launch(tmp_path: Path, release_core: Path) -> None:
+    npm = shutil.which("npm")
+    if npm is None:
+        pytest.skip("npm is required to verify the package script")
+    files = {
+        ENTRY: "console.log('compiler ran');\n",
+        MANIFEST: '{"scripts":{"build":"node compile.cjs"}}',
+        "fixtures/preload.cjs": "console.log('preload ran');\n",
+    }
+    files[CONTRACT] = _scope(files, ENTRY, MANIFEST)
+    before = _validate(tmp_path / "before", release_core, files)["frame"]
+    assert before["rules"]["REQUIRES"][1] == "PASS", before["explained"]
+    files["tools/.npmrc"] = f"node-options=--require {PRELOAD}\n"
+    frame = _validate(tmp_path, release_core, files)["frame"]
+    ran = subprocess.run(
+        [npm, "run", "--silent", "build"],
+        cwd=tmp_path / "repo/tools",
+        check=True,
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    assert ran.stdout.splitlines() == ["preload ran", "compiler ran"]
+    assert frame["rules"]["REQUIRES"][1] == "UNKNOWN", frame["explained"]
+    assert any(
+        "Node launch has an unreviewed preload configuration: tools/.npmrc" in gap["reason"]
+        for gap in frame["collection_gaps"]
+    )
+
+
+def test_an_unsigned_opaque_launcher_keeps_the_scope_open(
+    tmp_path: Path, release_core: Path
+) -> None:
+    entry = "tools/compile.py"
+    files = {
+        entry: f"import subprocess\nsubprocess.run(['node', '--require', {PRELOAD!r}, "
+        "'compile.cjs'], check=True)\n",
+        ENTRY: "console.log('compiler ran');\n",
+        "fixtures/preload.cjs": "console.log('preload ran');\n",
+        "fixtures/package.json": '{"scripts":{"start":"nest start"}}',
+    }
+    files[CONTRACT] = _scope(files, entry, ENTRY, entry=entry, approved=False)
+    frame = _validate(tmp_path, release_core, files)["frame"]
+    ran = subprocess.run(
+        [sys.executable, "compile.py"],
+        cwd=tmp_path / "repo/tools",
+        check=True,
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    assert ran.stdout.splitlines() == ["preload ran", "compiler ran"]
+    assert frame["rules"]["REQUIRES"][1] == "UNKNOWN"
+    assert "launch approval or its inputs are stale" in frame["explained"]["REQUIRES"]

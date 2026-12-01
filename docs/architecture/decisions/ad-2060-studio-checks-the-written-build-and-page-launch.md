@@ -16,6 +16,9 @@ Rules that use the scope cite its premise. Follow preloads to their targets outs
 The worker checks the input bytes it uses. The model checks expiry with the existing input
 receipt, as it does for the browser pattern. If approval or an input changes, hold the rules
 and use repository discovery.
+An unreviewed preload configuration beside a pinned file or in a parent directory also
+holds the rules and restores repository discovery. For example, npm reads a local `.npmrc`
+before it runs a package script.
 Projects without a launch declaration continue to use repository discovery. Source selection,
 component ownership, and browser writer discovery are independent of Node preload scope.
 Check the launch again before changing its digests. Include each input that can start a preload.

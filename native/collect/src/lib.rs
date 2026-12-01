@@ -297,16 +297,6 @@ pub fn scan_with_options(
     })
 }
 
-/// The descriptor of produced facts: what the Rust worker verifies (`ARCHKEEL_TYPE_REACH`).
-fn descriptor_of(made: &rustc_facts::FactsProduced) -> Value {
-    let configs: Vec<Value> = made
-        .runs
-        .iter()
-        .map(|run| json!({"name": run.config.cfg_name(), "dir": run.dir, "units": run.units, "seconds": run.elapsed.as_secs_f64()}))
-        .collect();
-    json!({"rustc": made.rustc, "target_triple": made.target_triple, "driver_sha256": made.driver_sha256, "cargo_lock_sha256": made.cargo_lock_sha256, "members": made.members, "configs": configs})
-}
-
 /// AD-1047: produce the compiler facts of the Rust workspace and write the descriptor that the Rust worker
 /// reads (`ARCHKEEL_TYPE_REACH`). A missing toolchain, a failed build or a failed check is written into the
 /// descriptor as its cause: the worker keeps every gap and says why. Only a descriptor that cannot be
@@ -390,7 +380,7 @@ fn type_reach_descriptor(
             rustc_facts::FactsTools::system().produce(root.path(), &manifest, &base)
         } {
             Err(cause) => json!({"unavailable": cause.refusal()}),
-            Ok(made) => descriptor_of(&made),
+            Ok(made) => made.descriptor(),
         },
     };
     static COUNT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);

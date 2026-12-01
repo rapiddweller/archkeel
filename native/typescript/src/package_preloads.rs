@@ -4,7 +4,7 @@
 
 //! Discover Node preload configurations in the written launch or the whole repository.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use archkeel_facts::identity::{inside, sha256_hex};
 use archkeel_snapshot::paths::{dirname, is_outside, join};
@@ -60,6 +60,15 @@ impl Collection<'_> {
                 return None;
             }
         }
+        if let Some(path) = self.unpinned_config(inputs) {
+            self.gap(
+                &format!("Node launch has an unreviewed preload configuration: {path}"),
+                None,
+                "",
+                GapKind::Resolution,
+            );
+            return None;
+        }
         Some(
             inputs
                 .keys()
@@ -67,6 +76,26 @@ impl Collection<'_> {
                 .cloned()
                 .collect(),
         )
+    }
+
+    fn unpinned_config(&mut self, inputs: &BTreeMap<String, String>) -> Option<String> {
+        // A launcher can read configuration beside a reviewed input or above it.
+        let mut directories = BTreeSet::from([""]);
+        for path in inputs.keys() {
+            let mut parent = dirname(path);
+            while directories.insert(parent) {
+                parent = dirname(parent);
+            }
+        }
+        directories.into_iter().find_map(|directory| {
+            self.snapshot
+                .entries(directory)
+                .0
+                .into_iter()
+                .filter(|file| is_config(file))
+                .map(|file| join(directory, &file))
+                .find(|path| !inputs.contains_key(path))
+        })
     }
 
     fn preload_configs(&mut self) -> Vec<String> {
@@ -101,15 +130,15 @@ impl Collection<'_> {
             return (Vec::new(), true);
         };
         let text = String::from_utf8_lossy(&data);
-        let base = basename(file);
-        let context_unknown = preloads::node_context_unknown(base, &text, |path| {
+        let base = basename(file).to_ascii_lowercase();
+        let context_unknown = preloads::node_context_unknown(&base, &text, |path| {
             let p = join(dirname(file), path);
             p.starts_with('/')
                 || is_outside(&p)
                 || self.snapshot.is_file(&p)
                 || self.snapshot.is_dir(&p)
         });
-        if preloads::malformed_config(base, &text) {
+        if preloads::malformed_config(&base, &text) {
             self.gap(
                 &format!("Preload configuration {file} is malformed"),
                 None,
@@ -119,17 +148,17 @@ impl Collection<'_> {
             return (Vec::new(), true);
         }
         (
-            preloads::names_of(base, &text)
+            preloads::names_of(&base, &text)
                 .into_iter()
                 .map(|name| preloads::Named {
                     line: preloads::line_of(&text, &name),
-                    mode: preloads::mode_of(base, &text, &name),
+                    mode: preloads::mode_of(&base, &text, &name),
                     resolution_unknown: false,
                     name,
                     file: file.to_owned(),
                 })
                 .collect(),
-            preloads::has_custom_conditions(base, &text) || context_unknown,
+            preloads::has_custom_conditions(&base, &text) || context_unknown,
         )
     }
 }
@@ -139,5 +168,5 @@ fn basename(path: &str) -> &str {
 }
 
 fn is_config(path: &str) -> bool {
-    preloads::preload_file(basename(path))
+    preloads::preload_file(&basename(path).to_ascii_lowercase())
 }
