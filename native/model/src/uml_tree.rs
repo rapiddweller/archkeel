@@ -112,8 +112,8 @@ fn link(parts: &[UmlPart]) -> Option<String> {
 
 /// The first module that a mount draws and the reply has, outside the source domain of the mount.
 fn outside(tree: &ModelTree, parts: &[UmlPart]) -> Option<String> {
-    let observed = tree.root().graph().observed();
-    let modules = tree.root().graph().modules();
+    let graph = tree.root().graph();
+    let observed = graph.observed();
     for part in parts {
         let Some(model) = part.mount.and_then(|at| tree.mounts().get(at)) else {
             continue;
@@ -122,8 +122,8 @@ fn outside(tree: &ModelTree, parts: &[UmlPart]) -> Option<String> {
             *item.kind() == EntityKind::Module
                 && defined(item)
                 && item.language() == observed.analysis.language
-                && modules
-                    .iter()
+                && graph
+                    .module_rows()
                     .any(|(_, module)| module.name() == item.qualified_name())
                 && !model.selects(item.qualified_name())
         });

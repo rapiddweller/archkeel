@@ -121,8 +121,8 @@ fn observed(facts: &Facts<'_>, owner: &Entity) -> Result<Observed, String> {
     if found(facts, owner, module) != 1 {
         return Err("scope without one module or package".to_owned());
     }
-    let packages = facts.model.graph().packages();
-    let package = !module && packages.iter().any(|(_, package)| package.name() == name);
+    let graph = facts.model.graph();
+    let package = !module && graph.package_names().any(|package| package == name);
     Ok(if package {
         Observed::Prefix(name.to_owned())
     } else {
@@ -139,10 +139,11 @@ fn found(facts: &Facts<'_>, owner: &Entity, module: bool) -> usize {
     if module || language != facts.language {
         return modules;
     }
-    let packages = facts.model.graph().packages();
-    let named = packages
-        .iter()
-        .filter(|(_, package)| package.name() == name)
+    let named = facts
+        .model
+        .graph()
+        .package_names()
+        .filter(|package| *package == name)
         .count();
     match owner.kind() {
         EntityKind::Component if named == 0 => modules,
@@ -175,9 +176,10 @@ fn extra_modules(
             .iter()
             .any(|item| *item.kind() == EntityKind::Module && item.qualified_name() == name)
     };
-    let modules = facts.model.graph().modules();
-    modules
-        .iter()
+    facts
+        .model
+        .graph()
+        .module_rows()
         .map(|(_, module)| module)
         .filter(|module| module.name() != scope || !module_scope)
         .filter(|module| within(scope, module_scope, module.name()) && !listed(module.name()))

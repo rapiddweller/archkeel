@@ -355,7 +355,7 @@ fn root(
 /// The component packages and exact modules without a scanned module
 /// (`reference.package_unscanned`).
 fn unscanned(contract: &Contract, graph: &Graph) -> Vec<hygiene_refs::Finding> {
-    let modules: Vec<&str> = graph.modules().iter().map(|(_, m)| m.name()).collect();
+    let modules: Vec<&str> = graph.module_rows().map(|(_, m)| m.name()).collect();
     let mut found = Vec::new();
     for (index, component) in contract.components().iter().enumerate() {
         for (item, package) in component.packages().iter().enumerate() {
@@ -399,7 +399,7 @@ fn api_surface(contract: &Contract, graph: &Graph) -> Vec<hygiene_refs::Finding>
     for (index, entry) in declarations.public_api().iter().enumerate() {
         let entry = entry.as_text();
         let (module, name) = entry.split_once(':').unwrap_or((entry, ""));
-        let scanned = graph.modules().iter().find(|(_, m)| m.name() == module);
+        let scanned = graph.module_rows().find(|(_, m)| m.name() == module);
         let claim = match scanned {
             None => "The declared public API entry's module has not been scanned.",
             Some((_, m))

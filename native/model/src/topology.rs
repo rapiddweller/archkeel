@@ -22,27 +22,10 @@ use crate::{
 
 /// The fan-in, fan-out and rank of one module or package.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Measure {
+pub(crate) struct Measure {
     fan_in: usize,
     fan_out: usize,
     rank: usize,
-}
-
-impl Measure {
-    /// The number of edges (and macro body pairs, for a module) that end at the node.
-    pub fn fan_in(&self) -> usize {
-        self.fan_in
-    }
-
-    /// The number of edges (and macro body pairs, for a module) that start at the node.
-    pub fn fan_out(&self) -> usize {
-        self.fan_out
-    }
-
-    /// The condensation rank of the node.
-    pub fn rank(&self) -> usize {
-        self.rank
-    }
 }
 
 /// The measures of the nodes of one level and the condensation that gave their ranks. The
@@ -155,9 +138,14 @@ fn last_index<'a>(names: &[&'a str]) -> HashMap<&'a str, usize> {
     names.iter().enumerate().map(|(at, n)| (*n, at)).collect()
 }
 
-/// The measure of a row of a table.
-pub(crate) fn of<I: Id>(measures: &[Measure], id: I) -> Measure {
-    measures.get(id.index()).copied().unwrap_or_default()
+/// The fan-in, fan-out and rank of a row of a table.
+pub(crate) fn of<I: Id>(measures: &[Measure], id: I) -> (usize, usize, usize) {
+    let Measure {
+        fan_in,
+        fan_out,
+        rank,
+    } = measures.get(id.index()).copied().unwrap_or_default();
+    (fan_in, fan_out, rank)
 }
 
 #[cfg(test)]
