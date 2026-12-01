@@ -16,7 +16,7 @@ use serde_json::{json, Map, Value};
 use crate::dual_run::{InterfaceRow, PartRow, SystemFrame};
 
 /// The keys whose maps of all parts the system frame holds; a key that two parts use refuses it.
-const RULE_MAPS: [&str; 10] = [
+const RULE_MAPS: [&str; 11] = [
     "rules",
     "rule_rationales",
     "explained",
@@ -25,6 +25,7 @@ const RULE_MAPS: [&str; 10] = [
     "unknown_kinds",
     "beyond",
     "windows",
+    "window_inventory",
     "rule_windows",
     "window_patterns",
 ];
@@ -98,6 +99,7 @@ pub(crate) fn join(
     let described = SystemFrame {
         title: system.title.clone(),
         document: system.document.0.clone(),
+        scope_complete: Some(typed.iter().all(|part| part.scope == PartScope::Complete)),
         parts,
         interfaces: system
             .interfaces
@@ -271,12 +273,13 @@ fn premise(frames: &[Map<String, Value>]) -> Option<String> {
 /// The scope of one part: complete, or open with the value that the frame of the part carries.
 #[derive(Clone, Debug, PartialEq)]
 enum PartScope {
+    Absent,
     Complete,
     Open(Value),
 }
 
 /// What the join reads of the frame of one part, typed once: its status (none when unreadable)
-/// and its scope (a frame without a scope is complete).
+/// and its scope. A missing scope adds no display reason and gives no proof.
 struct PartFrame {
     status: Option<Status>,
     scope: PartScope,
@@ -291,7 +294,7 @@ impl PartFrame {
             .get("status")
             .and_then(|status| serde_json::from_value(status.clone()).ok());
         let scope = match part.get("scope") {
-            None => PartScope::Complete,
+            None => PartScope::Absent,
             Some(scope) if scope.as_str() == Some("complete") => PartScope::Complete,
             Some(open) => PartScope::Open(open.clone()),
         };
@@ -326,7 +329,7 @@ fn explanation(part: &Map<String, Value>) -> Option<String> {
 /// `complete`); else `complete`. An UNKNOWN part without an explaining row refuses the system.
 fn scope(ids: &[&str], parts: &[PartFrame], status: Status) -> Result<Value, String> {
     let open = parts.iter().find_map(|part| match &part.scope {
-        PartScope::Complete => None,
+        PartScope::Absent | PartScope::Complete => None,
         PartScope::Open(reason) => Some(reason.clone()),
     });
     if let Some(reason) = open {

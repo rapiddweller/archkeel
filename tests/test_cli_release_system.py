@@ -243,7 +243,10 @@ def test_candidate_run_keeps_the_frame_and_uses_an_isolated_install(
         if command[0] == "rustup":
             assert command == ["rustup", "run", "1.97.0", "rustc", "-vV"]
             return subprocess.CompletedProcess(command, 0, stdout=rustc)
-        return subprocess.CompletedProcess(command, 0, stdout=json.dumps(result))
+        code = 0 if allow_build else 2
+        return subprocess.CompletedProcess(
+            command, code, stdout=json.dumps({**result, "exit_code": code})
+        )
 
     monkeypatch.setattr(release_system.subprocess, "run", run)
     monkeypatch.setattr(release_system, "SYSTEM", "system.json")
@@ -261,7 +264,7 @@ def test_candidate_run_keeps_the_frame_and_uses_an_isolated_install(
         "rustc": rustc,
         "compiler_facts": facts,
     }
-    assert saved == result
+    assert saved == {**result, "exit_code": 0 if allow_build else 2}
     output = capsys.readouterr()
     assert facts in output.out
     if not allow_build:

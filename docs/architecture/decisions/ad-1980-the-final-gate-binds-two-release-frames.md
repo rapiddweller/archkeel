@@ -21,8 +21,9 @@ The self run permits compiler builds. The CE run does not.
 Keep the Git revision, contract and configuration hashes, scan roots, launch and toolchain.
 Publish each rule row, verdict counts, refusal details, premise IDs and the same wheel hash in both reports.
 
-Fail on a refusal, FAIL, undecided door, open window, or new window ID without evidence of a move.
-A window with proved `no_effect` is closed under AD-1860. It remains subject to the new-window check.
+Fail on a refusal, FAIL, undecided door, incomplete window inventory, or new open window under
+[AD-2030](ad-2030-the-final-release-keeps-the-window-inventory-and-rejects-new-windows.md).
+The release report keeps old open windows, changes on known pairs, and new pairs without rule effect.
 The trusted base pins required rule IDs, kinds and definitions. The gate refuses removal or a definition change.
 The gate never changes a core verdict or uses an approval to decide an open window.
 

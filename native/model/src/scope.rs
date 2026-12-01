@@ -150,10 +150,8 @@ impl Model {
         &self,
         rule: &FixedRuntimeLoadRule,
         findings: &[Window],
+        inventory: Result<(), Reason>,
     ) -> Decision {
-        use crate::proof::State;
-
-        let graph = self.graph();
         if let Some(open) = crate::gap_class::Scoped::of(
             findings
                 .iter()
@@ -164,18 +162,27 @@ impl Model {
         ) {
             return Decision::unknown(Cause::ScopedGaps(open).into());
         }
-        match self.layout_state() {
-            State::Incomplete(reason) => Decision::unknown(reason.clone()),
-            State::Unread(part) => Decision::unknown(part.clone().into()),
-            State::Complete if !graph.observed().inventory_complete => Decision::unknown(
-                Cause::Receipt("the collector did not read and parse each selected file").into(),
-            ),
-            State::Complete => self.scope(|scope| {
+        match inventory {
+            Err(reason) => Decision::unknown(reason),
+            Ok(()) => self.scope(|scope| {
                 scope.pass(ScopeComplete {
                     brand: PhantomData,
                     rule: rule.windows_id(),
                 })
             }),
+        }
+    }
+
+    pub(crate) fn window_inventory(&self) -> Result<(), Reason> {
+        use crate::proof::State;
+        match self.layout_state() {
+            State::Incomplete(reason) => Err(reason.clone()),
+            State::Unread(part) => Err(part.clone().into()),
+            State::Complete if !self.graph().observed().inventory_complete => Err(Cause::Receipt(
+                "the collector did not read and parse each selected file",
+            )
+            .into()),
+            State::Complete => Ok(()),
         }
     }
 

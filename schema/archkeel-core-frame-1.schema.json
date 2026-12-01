@@ -37,6 +37,12 @@
         }
       }
     },
+    "window_inventory": {
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/InventoryCoverage"
+      }
+    },
     "rule_windows": {
       "type": "object",
       "additionalProperties": {
@@ -593,6 +599,24 @@
         }
       ],
       "description": "The evidence behind an open window. It is not a rule input (AD-1900)."
+    },
+    "InventoryCoverage": {
+      "type": "object",
+      "properties": {
+        "count": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "complete": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "count",
+        "complete"
+      ],
+      "additionalProperties": false
     },
     "RuleWindows": {
       "type": "object",
@@ -5873,6 +5897,13 @@
         "document": {
           "type": "string",
           "description": "The repository path of the system document."
+        },
+        "scope_complete": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "description": "True if every part has complete scope, even when the display text explains an UNKNOWN rule."
         },
         "parts": {
           "type": "array",

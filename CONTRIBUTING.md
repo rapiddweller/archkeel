@@ -117,7 +117,9 @@ you need to check that result. `gh workflow run area-checks.yml --ref <branch>` 
 
 The final 5.0.0 release also checks the complete system frame with its candidate wheel
 ([AD-991](docs/architecture/decisions/ad-991-final-5-0-requires-the-complete-system-frame.md)).
-Every declared rule must be present once and read PASS. The frame keeps each premise.
+Every required door rule must be present once and decided. The frame keeps each premise.
+[AD-2030](docs/architecture/decisions/ad-2030-the-final-release-keeps-the-window-inventory-and-rejects-new-windows.md)
+requires complete window inventories and blocks new open window pairs against the trusted bases.
 Before release, compare FastAPI and bazel_worker with 4.0.1. These comparisons are separate.
 Release 4.0.1 gave PASS for FastAPI (AD-530). Release 5 gives UNKNOWN with 10 gaps, all computed or literal dunder attribute reads (AD-1053, AD-1058). This difference is expected.
 

@@ -6,7 +6,7 @@
 import hashlib
 import json
 import zipfile
-from dataclasses import replace
+from dataclasses import asdict, replace
 from pathlib import Path
 
 import pytest
@@ -18,15 +18,20 @@ from tools.release_compare import (
     ClaimChange,
     Comparison,
     Diagnosis,
+    Part,
     Rule,
     RuleChange,
     Snapshot,
     Status,
     Window,
+    WindowChange,
     WindowState,
+    _compare,
+    _windows,
 )
 from tools.release_gate import Approval, FramePin, FrameTarget, blockers, requirements
 from tools.release_system import MEMBER, run_gate, verify_wheel
+from tools.release_window_moves import Dispatch, MoveEvidence, Site
 
 BASE = "a" * 40
 HEAD = "b" * 40
@@ -68,9 +73,7 @@ def test_a_proved_no_effect_window_does_not_need_approval(evaluated):
     )
     snapshot = replace(snapshot, windows={(WINDOWS, inert.id): inert})
     assert blockers(pin, snapshot, diff, {}) == ()
-    assert {
-        row.code for row in blockers(pin, snapshot, replace(diff, new_windows=(inert,)), {})
-    } == {"new_window"}
+    assert blockers(pin, snapshot, replace(diff, new_windows=(inert,)), {}) == ()
 
 
 def test_a_deleted_required_rule_blocks_even_when_the_candidate_passes(evaluated):
@@ -80,11 +83,11 @@ def test_a_deleted_required_rule_blocks_even_when_the_candidate_passes(evaluated
     assert {row.code for row in blockers(pin, snapshot, diff, {})} == {"required_rule_removed"}
 
 
-def test_a_fresh_unknown_lists_the_new_and_open_window(evaluated):
-    pin, snapshot, diff = evaluated
-    new = Window(
+@pytest.fixture
+def open_window():
+    return Window(
         WINDOWS,
-        "NEW",
+        "OPEN",
         WindowState.OPEN,
         "An unproved call",
         Diagnosis.RUNTIME_SELECTION,
@@ -94,15 +97,200 @@ def test_a_fresh_unknown_lists_the_new_and_open_window(evaluated):
         "Write an import.",
         "window",
     )
-    rules = {**snapshot.rules, "R": replace(snapshot.rules["R"], status=Status.UNKNOWN)}
-    snapshot = replace(snapshot, windows={(WINDOWS, new.id): new}, rules=rules)
-    diff = replace(diff, new_windows=(new,))
-    result = blockers(pin, snapshot, diff, {})
-    assert {row.code for row in result} == {"door_undecided", "open_window", "new_window"}
-    assert {row.rule for row in result if row.code == "open_window"} == {"R", WINDOWS}
-    assert all(
-        row.diagnosis == Diagnosis.RUNTIME_SELECTION for row in result if row.code == "open_window"
+
+
+def test_an_old_open_window_keeps_the_inventory_unknown_without_blocking(evaluated, open_window):
+    pin, snapshot, diff = evaluated
+    snapshot = replace(
+        snapshot,
+        windows={(WINDOWS, open_window.id): open_window},
+        rules={**snapshot.rules, WINDOWS: replace(snapshot.rules[WINDOWS], status=Status.UNKNOWN)},
+        frame={**snapshot.frame, "status": "UNKNOWN", "scope": "The runtime effect is unknown."},
     )
+    assert blockers(pin, snapshot, diff, {}) == ()
+    result = blockers(pin, snapshot, replace(diff, new_windows=(open_window,)), {})
+    assert {(row.code, row.rule, row.diagnosis) for row in result} == {
+        ("new_window", "R", Diagnosis.RUNTIME_SELECTION),
+        ("new_window", WINDOWS, Diagnosis.RUNTIME_SELECTION),
+    }
+
+
+def test_a_removed_window_passes(evaluated, open_window):
+    pin, snapshot, diff = evaluated
+    assert blockers(pin, snapshot, replace(diff, removed_windows=(open_window,)), {}) == ()
+
+
+def test_a_proved_window_move_passes(evaluated, open_window):
+    pin, snapshot, diff = evaluated
+    moved = replace(open_window, id="MOVED", line=2)
+    dispatch = Dispatch("a", "b", "Reached", "default")
+    evidence = MoveEvidence(
+        dispatch,
+        dispatch,
+        Site("a.rs", None),
+        Site("a.rs", None),
+        Site("src.rs", 1),
+        Site("src.rs", 2),
+    )
+    diff = replace(diff, moved_windows=(WindowChange(open_window, moved, evidence),))
+    snapshot = replace(
+        snapshot,
+        windows={(WINDOWS, moved.id): moved},
+        rules={**snapshot.rules, WINDOWS: replace(snapshot.rules[WINDOWS], status=Status.UNKNOWN)},
+        frame={**snapshot.frame, "status": "UNKNOWN"},
+    )
+    assert blockers(pin, snapshot, diff, {}) == ()
+
+
+def paired_snapshot(
+    snapshot, *, caller="pkg.caller", target="pkg.target", citation="old", closed=False
+):
+    cause = "The receiver is not bounded."
+    payload = "\x1f".join((cause, citation, caller))
+    id_ = "UNKNOWN-" + hashlib.sha256(payload.encode()).hexdigest()[:16]
+    window = {"id": id_, "cause": cause, "evidence": [citation], "action": "Check the receiver."}
+    if closed:
+        window["no_effect"] = {"R": "No effect"}
+    else:
+        window["diagnosis"] = "runtime_selection"
+    frame = {
+        **snapshot.frame,
+        "windows": {WINDOWS: [window]},
+        "collection_gaps": [
+            {
+                "kind": "collection_gap",
+                "subjects": [caller],
+                "reason": cause,
+                "evidence": [citation],
+                "rust_dispatch": {"source": caller, "target": target},
+            }
+        ],
+        "contract_digest": "test",
+    }
+    part = Part("", "archkeel.toml", "contract.json", {}, ("R", WINDOWS))
+    return replace(snapshot, frame=frame, parts=(part,), windows=_windows(frame, (part,)))
+
+
+def test_new_pair_without_rule_effect_is_reported_and_blocks_only_when_open(tmp_path, evaluated):
+    pin, snapshot, _ = evaluated
+    before = paired_snapshot(snapshot, caller="pkg.other_caller")
+    closed = paired_snapshot(snapshot, closed=True)
+    opened = paired_snapshot(snapshot)
+    [window] = closed.windows.values()
+    assert window.pair is not None
+    assert opened.windows[window.inventory, window.id].pair == window.pair
+
+    diff = _compare(tmp_path, before, closed)
+    assert blockers(pin, closed, diff, {}) == ()
+    assert diff.window_pair_report()["new_pairs_without_rule_effect"] == [asdict(window)]
+
+    diff = _compare(tmp_path, before, opened)
+    assert diff.window_pair_report()["new_pairs_without_rule_effect"] == []
+    assert {row.code for row in blockers(pin, opened, diff, {})} == {"new_window"}
+
+
+@pytest.mark.parametrize(
+    ("base_closed", "candidate_closed", "new_caller", "blocked"),
+    [
+        (False, False, False, False),
+        (True, True, False, False),
+        (True, False, False, True),
+        (False, False, True, True),
+    ],
+)
+def test_window_pair_ratchet(
+    tmp_path, evaluated, base_closed, candidate_closed, new_caller, blocked
+):
+    pin, snapshot, _ = evaluated
+    before = paired_snapshot(snapshot, closed=base_closed)
+    after = paired_snapshot(
+        snapshot,
+        caller="pkg.another_caller" if new_caller else "pkg.caller",
+        citation="new",
+        closed=candidate_closed,
+    )
+    diff = _compare(tmp_path, before, after)
+    assert bool(blockers(pin, after, diff, {})) is blocked
+    open_changes = diff.pair_changes.changed_on_open_pair
+    closed_changes = diff.pair_changes.changed_on_closed_pair
+    if blocked:
+        assert not open_changes and not closed_changes and len(diff.new_windows) == 1
+    else:
+        [old] = before.windows.values()
+        [fresh] = after.windows.values()
+        [changed] = closed_changes if base_closed else open_changes
+        assert changed.old_ids == (old.id,) and changed.new_id == fresh.id
+        assert not diff.new_windows
+
+
+@pytest.mark.parametrize("change_pair", [False, True])
+def test_unchanged_id_cannot_hide_a_reopened_or_different_pair(tmp_path, evaluated, change_pair):
+    pin, snapshot, _ = evaluated
+    before = paired_snapshot(snapshot, closed=not change_pair)
+    after = paired_snapshot(snapshot, target="pkg.another_target" if change_pair else "pkg.target")
+    assert before.windows.keys() == after.windows.keys()
+    diff = _compare(tmp_path, before, after)
+    assert {row.code for row in blockers(pin, after, diff, {})} == {"new_window"}
+
+
+def test_an_ambiguous_gap_cannot_reuse_a_base_pair(tmp_path, evaluated):
+    pin, snapshot, _ = evaluated
+    before = paired_snapshot(snapshot)
+    after = paired_snapshot(snapshot, citation="new")
+    [original] = after.frame["collection_gaps"]
+    after.frame["collection_gaps"].append(
+        {**original, "rust_dispatch": {"source": "pkg.caller", "target": "pkg.another_target"}}
+    )
+    after = replace(after, windows=_windows(after.frame, after.parts))
+    diff = _compare(tmp_path, before, after)
+    assert {row.code for row in blockers(pin, after, diff, {})} == {"new_window"}
+
+
+@pytest.mark.parametrize("changed_writer", [False, True])
+def test_script_pair_uses_the_cited_writer_file(tmp_path, evaluated, changed_writer):
+    pin, snapshot, _ = evaluated
+
+    def script(use, writer_path):
+        frame = paired_snapshot(snapshot, citation=use).frame
+        [window] = frame["windows"][WINDOWS]
+        [gap] = frame["collection_gaps"]
+        window.update(evidence=[use, "WRITE"], file=writer_path, line=4)
+        gap.update(kind="source_resolution_gap", evidence=[use, "WRITE"])
+        gap.pop("rust_dispatch")
+        frame["locations"] = {
+            use: {"path": "src/read.ts"},
+            "WRITE": {"path": writer_path, "line": 4},
+        }
+        frame["topology"] = {
+            "modules": [{"name": "pkg.caller", "path": "src/read.ts", "language": "typescript"}]
+        }
+        part = Part(
+            "", "archkeel.toml", "contract.json", {"language": "typescript"}, ("R", WINDOWS)
+        )
+        return replace(snapshot, frame=frame, parts=(part,), windows=_windows(frame, (part,)))
+
+    base = script("OLD", "writer.js")
+    head = script("NEW", "new_writer.js" if changed_writer else "writer.js")
+    diff = _compare(tmp_path, base, head)
+    assert bool(blockers(pin, head, diff, {})) is changed_writer
+
+
+def test_a_door_with_a_linked_old_window_still_blocks(evaluated, open_window):
+    pin, snapshot, diff = evaluated
+    rules = {id_: replace(rule, status=Status.UNKNOWN) for id_, rule in snapshot.rules.items()}
+    snapshot = replace(
+        snapshot,
+        windows={(WINDOWS, open_window.id): open_window},
+        rules=rules,
+        frame={
+            **snapshot.frame,
+            "status": "UNKNOWN",
+            "rule_windows": {"R": {"count": 1, "ids": ["OPEN"]}},
+        },
+    )
+    assert {(row.code, row.rule) for row in blockers(pin, snapshot, diff, {})} == {
+        ("door_undecided", "R")
+    }
 
 
 def test_stale_approval_cannot_cover_a_new_input(evaluated):

@@ -102,9 +102,12 @@ fn the_scope_of_the_system_is_complete_or_the_reason_of_the_first_open_part() {
     let open = |text: &str| part_with_scope("UNKNOWN", &json!(text));
     let first = joined(&[part("PASS", None), open("one"), open("two")]);
     assert_eq!(first["scope"], json!("one"));
-    // A frame without a scope is complete; a scope that is no text is open and kept as it is.
+    // An absent scope has no display reason but does not prove completeness.
     let bare = serde_json::to_vec(&json!({"engine": "e", "protocol": "p", "status": "PASS"}));
-    assert_eq!(joined(&[bare.unwrap()])["scope"], json!("complete"));
+    let bare = joined(&[bare.unwrap()]);
+    assert_eq!(bare["scope"], json!("complete"));
+    assert_eq!(bare["system"]["scope_complete"], json!(false));
+    // A scope that is no text is open and kept as it is.
     let odd = joined(&[part_with_scope("UNKNOWN", &json!(7))]);
     assert_eq!(odd["scope"], json!(7));
 }
@@ -124,14 +127,14 @@ fn an_unknown_system_never_says_that_its_scope_is_complete() {
     let frame = joined(&[part("PASS", None), unknown_part("R1", why)]);
     assert_eq!(frame["status"], json!("UNKNOWN"));
     assert_eq!(frame["scope"], json!(why));
+    assert_eq!(frame["system"]["scope_complete"], json!(true));
     // A PASS system keeps the word complete.
     assert_eq!(joined(&[part("PASS", None)])["scope"], json!("complete"));
     // The scope of an open part still wins: it is the first reason.
     let open = part_with_scope("UNKNOWN", &json!("one"));
-    assert_eq!(
-        joined(&[open, unknown_part("R1", why)])["scope"],
-        json!("one")
-    );
+    let frame = joined(&[open, unknown_part("R1", why)]);
+    assert_eq!(frame["scope"], json!("one"));
+    assert_eq!(frame["system"]["scope_complete"], json!(false));
 }
 
 #[test]

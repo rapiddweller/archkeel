@@ -414,15 +414,15 @@ def _explained(
 
 def read_frame(
     stdout: bytes,
-    exit_code: int,
+    exit_code: int | None,
     *,
     scan: bool = False,
     require_protocol: bool = False,
     request: Mapping[str, object] | None = None,
     started_ns: int | None = None,
 ) -> CoreFrame:
-    """Read one bound frame; scan frames also carry the collection self-test (AD-406)."""
-    if exit_code not in (CoreExit.DECIDED, CoreExit.NAMES_A_GAP):
+    """Read one frame. A saved verdict envelope does not carry the native exit code."""
+    if exit_code is not None and exit_code not in (CoreExit.DECIDED, CoreExit.NAMES_A_GAP):
         signal = f" (signal {-exit_code})" if exit_code < 0 else ""
         raise CoreError(f"the core exits with {exit_code}{signal}")
     frame = _document(stdout)
@@ -463,7 +463,7 @@ def read_frame(
     named = bool(gaps or missing)
     if status is Status.PASS and named:
         raise CoreError("the core frame is PASS and names a part that it does not decide")
-    if named != (exit_code == CoreExit.NAMES_A_GAP):
+    if exit_code is not None and named != (exit_code == CoreExit.NAMES_A_GAP):
         raise CoreError(f"the core exits with {exit_code} for a frame that names {len(gaps)} parts")
     allow_open = {rule: row.status is RuleStatus.UNKNOWN for rule, row in rules.items()}
     findings, windows = read_windows(frame.get("windows", {}), allow_open)

@@ -118,8 +118,8 @@ impl<'id> Scope<'id, '_> {
 }
 
 impl ModelTree {
-    /// Decide the open windows of the tree and keep every finding in the inventory.
-    pub fn windows_accepted(&self, rule: &FixedRuntimeLoadRule) -> (Decision, Vec<Window>) {
+    /// Decide the open windows, keep every finding, and report whether the inventory is complete.
+    pub fn windows_accepted(&self, rule: &FixedRuntimeLoadRule) -> (Decision, Vec<Window>, bool) {
         let root = ModelTree::root(self);
         let with_uml = self.models().any(window_effects::has_uml);
         let effects: Vec<_> = self.models().map(window_effects::effects).collect();
@@ -149,7 +149,13 @@ impl ModelTree {
                 window.action = "No effect on the rules that read this window.";
             }
         }
-        (Model::windows_decision(root, rule, &findings), findings)
+        let inventory = Model::window_inventory(root);
+        let complete = inventory.is_ok();
+        (
+            Model::windows_decision(root, rule, &findings, inventory),
+            findings,
+            complete,
+        )
     }
 
     /// The PASS of the run of a tree (AD-385): each decision is a PASS of a rule of one model of

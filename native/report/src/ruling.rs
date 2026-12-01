@@ -25,7 +25,7 @@ use serde::Serialize;
 #[path = "ruling_rows.rs"]
 mod rows;
 pub use explain::Explain;
-use rows::{explain, PatternCoverage, Rows, RuleWindows};
+use rows::{explain, InventoryCoverage, PatternCoverage, Rows, RuleWindows};
 
 use crate::{
     build_error::BuildError,
@@ -93,6 +93,8 @@ pub struct Ruling {
     rules: BTreeMap<String, (String, RuleVerdict)>,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     windows: BTreeMap<String, Vec<archkeel_model::Window>>,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    window_inventory: BTreeMap<String, InventoryCoverage>,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     rule_windows: BTreeMap<String, RuleWindows>,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
@@ -307,6 +309,7 @@ pub fn rule_with_edge_links(
         status,
         rules: rows.rules,
         windows: rows.windows,
+        window_inventory: rows.window_inventory,
         rule_windows: rows.rule_windows,
         window_patterns: rows.window_patterns,
         fixed_runtime_load,
