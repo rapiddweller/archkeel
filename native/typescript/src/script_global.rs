@@ -141,7 +141,6 @@ impl<'a, 'p> Run<'a, 'p> {
             return false;
         };
         probe.written_free
-            && !probe.scope_ambiguous
             && probe.path.as_slice() == path
             && self.implicit_read(rel, probe, name)
             && !self.partial
@@ -195,8 +194,9 @@ impl<'a, 'p> Run<'a, 'p> {
         probe: &Probe,
         name: &str,
         publishers: &[Publisher],
+        written_slot: bool,
     ) -> bool {
-        !probe.scope_ambiguous
+        (written_slot || !probe.scope_ambiguous)
             && self.implicit_read(rel, probe, name)
             && self.global_stable(name, publishers)
             && !self.outside.bindings.contains(name)

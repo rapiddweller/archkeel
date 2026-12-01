@@ -66,6 +66,8 @@ pub(crate) struct Site {
     pub receiver_kind: ReceiverKind,
     pub path: Option<u32>,
     pub script_free: bool,
+    /// The frame proves the name is free even in syntax that limits runtime resolution.
+    pub written_free: bool,
     pub script_escape: bool,
     /// The frame and the first name of the path, when only the frames can still veto the site.
     pub free: Option<(u32, Text)>,
@@ -118,6 +120,7 @@ impl Site {
             receiver_kind: named.receiver_kind,
             path,
             script_free: false,
+            written_free: false,
             script_escape: false,
             free,
             shorthand: false,

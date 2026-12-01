@@ -228,7 +228,7 @@ impl<'a, 'p> Run<'a, 'p> {
             return first.to_owned();
         }
         let reason = format!("Script global {first}{UNPUBLISHED}");
-        let quiet = self.unmodified_implicit(rel, probe, first, publishers);
+        let quiet = self.unmodified_implicit(rel, probe, first, publishers, slot);
         let target = global_target(identity, first, &reason, slot || quiet);
         self.sink.targets.push(target);
         if Self::behind_named_blockers(self, (rel, probe), first, publishers) {

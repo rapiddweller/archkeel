@@ -91,7 +91,7 @@ impl<'a, 'p> Run<'a, 'p> {
             span: site.span.clone(),
             path: file.sites.path_names(site, &file.text),
             scope_ambiguous: site.scope_ambiguous,
-            written_free: site.script_free,
+            written_free: site.written_free,
             anchor: site.anchor.map(|(text, offset)| (text, offset, site.scope)),
         }
     }

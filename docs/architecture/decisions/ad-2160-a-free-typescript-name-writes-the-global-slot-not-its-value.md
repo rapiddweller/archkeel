@@ -8,6 +8,9 @@ A free identifier names a global slot when lexical scope excludes a local, param
 import binding. A rule on that written name can fail. The name does not bind the value it reads
 or the member it calls.
 
+An ordinary block or object literal can limit runtime resolution. It does not erase the written
+name when the lexical frame proves that the name is free.
+
 A candidate writer can replace the value. Report a window at the read when the scan finds that
 writer. An unread script leaves the inventory UNKNOWN. A recognized read in a complete scan
 with no candidate writer does not open a window. This does not attest to the value in another

@@ -83,6 +83,8 @@ MATH_SCOPE = {
     ],
 }
 CALL = "Math.max(1, 2);\n"
+BLOCK = f"if (true) {{ {CALL}}}\n"
+OBJECT = "export const a = { n: Math.max(1, 2) };\n"
 WRITER = "globalThis.Math = { max() { return 7; } };\n"
 
 
@@ -90,7 +92,12 @@ WRITER = "globalThis.Math = { max() { return 7; } };\n"
     ("use", "extra", "verdict"),
     [
         pytest.param(CALL, {}, "FAIL", id="free"),
+        pytest.param(BLOCK, {}, "FAIL", id="free-in-block"),
+        pytest.param(OBJECT, {}, "FAIL", id="free-in-object"),
         pytest.param(CALL, {"src/b/b.ts": f"export {{}};\n{WRITER}"}, "FAIL", id="scanned-writer"),
+        pytest.param(
+            BLOCK, {"src/b/b.ts": f"export {{}};\n{WRITER}"}, "FAIL", id="writer-in-block"
+        ),
         pytest.param(CALL, {"boot.js": WRITER}, "FAIL", id="outside-writer"),
         pytest.param(
             CALL,
@@ -144,6 +151,7 @@ def test_a_scope_rule_reads_the_written_slot_separately_from_its_value(
     [
         "export {};\nconst Math = { max: () => 7 };\n" + CALL,
         "export function run(Math) { return Math.max(1, 2); }\n",
+        "if (true) { const Math = { max: () => 7 }; " + CALL + "}\n",
     ],
 )
 def test_a_local_name_does_not_name_the_global_slot(
