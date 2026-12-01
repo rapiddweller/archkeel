@@ -11,8 +11,8 @@
 //! the bytes, a NUL. It is the same on every platform.
 //!
 //! The inputs are the native tree and the build inputs it embeds from outside `native/`.
-//! This includes report assets and lookup tables as well as code. Cargo watches the input
-//! directories, including both roots, so it can detect new files.
+//! This includes report assets and lookup tables as well as code. Cargo watches files and
+//! subdirectories. Watching either workspace root would also watch its `target/`.
 //!
 //! Walk rules:
 //! - A directory named `target` is skipped at any depth. It holds build output, not sources.
@@ -60,6 +60,8 @@ pub fn emit() {
         .expect("the native build inputs are readable");
     println!("cargo:rustc-env=ARCHKEEL_CODE_DIGEST={hex}");
     println!("cargo:rustc-env=ARCHKEEL_RUSTC_VERSION={}", rustc_version());
+    // Let `make core` rerun this script if Cargo misses a new input at a workspace root.
+    println!("cargo:rerun-if-env-changed=ARCHKEEL_REFRESH_BUILD_TREE");
     // The wheel build sets the Archkeel version; a local build reports an unknown version.
     println!("cargo:rerun-if-env-changed=ARCHKEEL_VERSION");
     let version = std::env::var("ARCHKEEL_VERSION").unwrap_or_else(|_| "0+unknown".to_owned());
@@ -118,6 +120,8 @@ impl Tree {
         if driver.try_exists()? {
             tree.walk(&driver)?;
         }
+        tree.directories
+            .retain(|path| *path != native && *path != driver);
         let suffixes = tree.root.join("schema/archkeel-source-suffixes.txt");
         if suffixes.try_exists()? {
             tree.inputs.push(suffixes);

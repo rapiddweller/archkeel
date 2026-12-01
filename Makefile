@@ -164,16 +164,19 @@ CORE_PROFILE_ENV := $(if $(filter gate,$(ARCHKEEL_CORE_PROFILE)),CARGO_PROFILE_R
 # AD-732, AD-736: with ARCHKEEL_CORE_SOURCE=cache (CI restored the core from its cache) and
 # ARCHKEEL_NATIVE_TREE (the hash of the native tree) the core is reused only when the stamp next to the
 # binary names that tree. The core and both workers must also carry the checkout's digest.
-# A cache miss builds, checks and then stamps the binaries. CORE_SOURCE is `build` by default.
+# A cache miss builds, checks and then stamps the binaries. Retry once if Cargo reused a stale build.
 core:
 	@core=native/target/release/archkeel-core$(if $(filter Windows_NT,$(OS)),.exe); \
 	stamp=native/target/release/archkeel-core.tree; tree="$$ARCHKEEL_NATIVE_TREE"; \
+	build_core() { (cd native && $(CORE_PROFILE_ENV) cargo build --locked --release -p archkeel-core -p archkeel-rust-collector -p archkeel-typescript-collector); }; \
 	if [ "$$ARCHKEEL_CORE_SOURCE" = cache ] && [ -n "$$tree" ] && [ -x "$$core" ] && [ "$$(cat "$$stamp" 2>/dev/null)" = "$$tree" ] && "$$core" --check-build-tree native; then \
 		echo "core: the release core of tree $$tree is used (AD-732)"; \
 	else \
-		rm -f "$$stamp"; (cd native && $(CORE_PROFILE_ENV) cargo build --locked --release -p archkeel-core -p archkeel-rust-collector -p archkeel-typescript-collector) && \
-		"$$core" --check-build-tree native && \
-		{ [ -z "$$tree" ] || echo "$$tree" > "$$stamp"; }; \
+		rm -f "$$stamp" && build_core || exit $$?; \
+		if ! "$$core" --check-build-tree native; then \
+			ARCHKEEL_REFRESH_BUILD_TREE=1 build_core && "$$core" --check-build-tree native || exit $$?; \
+		fi; \
+		[ -z "$$tree" ] || echo "$$tree" > "$$stamp"; \
 	fi
 
 # AD-1130: `native/archkeel.toml` asks for compiler type reach, which runs cargo and the build scripts of the

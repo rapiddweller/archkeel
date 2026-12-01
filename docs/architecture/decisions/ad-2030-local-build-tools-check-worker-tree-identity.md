@@ -11,6 +11,11 @@ remains the CI cache key and includes the source suffix table. Python fixtures c
 build they select. The Rust scan tests check their siblings in `deps/`. They build missing
 workers and refuse stale workers.
 
+Cargo does not watch the two workspace roots. A watch at either root also watches `target/`
+and can cause rebuilds with no source changes. If Cargo misses a new root input, the check
+refuses the stale build. `make core` then forces the build scripts to rerun once. It writes the
+stamp only if the new build passes the check.
+
 **Rejected.** Stamp the workers from the tree key alone. A copied binary can keep an
 unrelated stamp. A build script can also write a stamp before the executable links.
 

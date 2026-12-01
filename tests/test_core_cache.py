@@ -7,6 +7,7 @@ import os
 import shutil
 import subprocess
 from pathlib import Path
+from textwrap import dedent
 
 import pytest
 from core_support import COLLECTORS, SUFFIX, prebuilt_core
@@ -56,6 +57,7 @@ def _make_core(
         capture_output=True,
         text=True,
         check=False,
+        timeout=120,
     )
 
 
@@ -96,47 +98,70 @@ def test_a_matching_cache_stamp_does_not_hide_a_stale_worker(tmp_path: Path, wor
 
 
 @pytest.mark.skipif(shutil.which("cargo") is None, reason="cargo is the build oracle")
-def test_adding_a_file_at_either_root_refreshes_the_embedded_digest(tmp_path: Path) -> None:
+@pytest.mark.parametrize("root", ["native", "tools/rustc-facts"])
+def test_make_core_rebuilds_after_a_new_root_input(tmp_path: Path, root: str) -> None:
     native = tmp_path / "native"
     driver = tmp_path / "tools" / "rustc-facts"
     driver.mkdir(parents=True)
-    probe = native / "probe"
-    (probe / "src").mkdir(parents=True)
+    native.mkdir()
+    packages = ("archkeel-core", *COLLECTORS)
+    members = ", ".join(f'"{name}"' for name in packages)
+    (native / "Cargo.toml").write_text(f'[workspace]\nresolver = "2"\nmembers = [{members}]\n')
+    (native / "probe.rs").write_text(
+        dedent("""\
+            fn main() -> Result<(), String> {
+                let digest = env!("ARCHKEEL_CODE_DIGEST");
+                if let Some(native) = std::env::args_os().nth(2) {
+                    let core = std::env::current_exe().unwrap();
+                    let suffix = std::env::consts::EXE_SUFFIX;
+                    let workers = ["archkeel-rust-collector", "archkeel-typescript-collector"]
+                        .map(|name| core.with_file_name(format!("{name}{suffix}")));
+                    archkeel_build_support::check_tree(
+                        std::path::Path::new(&native), &workers, digest,
+                    )
+                } else {
+                    println!("{digest}");
+                    Ok(())
+                }
+            }
+            """)
+    )
     support = (ROOT / "native" / "build-support").as_posix()
-    manifest = probe / "Cargo.toml"
-    manifest.write_text(
-        '[package]\nname = "identity-probe"\nversion = "0.0.0"\nedition = "2021"\n'
-        f'[build-dependencies]\narchkeel-build-support = {{ path = "{support}" }}\n'
+    for name in packages:
+        package = native / name
+        package.mkdir()
+        (package / "Cargo.toml").write_text(
+            f'[package]\nname = "{name}"\nversion = "0.0.0"\nedition = "2021"\n'
+            f'[[bin]]\nname = "{name}"\npath = "../probe.rs"\n'
+            f'[dependencies]\narchkeel-build-support = {{ path = "{support}" }}\n'
+            f'[build-dependencies]\narchkeel-build-support = {{ path = "{support}" }}\n'
+        )
+        (package / "build.rs").write_text("fn main() { archkeel_build_support::emit(); }\n")
+    env = {
+        **os.environ,
+        "CARGO_TARGET_DIR": str(native / "target"),
+        "MAKEFLAGS": "",
+    }
+    subprocess.run(
+        ["cargo", "generate-lockfile", "--manifest-path", str(native / "Cargo.toml")],
+        cwd=ROOT / "native",
+        env=env,
+        check=True,
+        timeout=60,
     )
-    (probe / "build.rs").write_text("fn main() { archkeel_build_support::emit(); }\n")
-    (probe / "src/main.rs").write_text(
-        'fn main() { println!("{}", env!("ARCHKEEL_CODE_DIGEST")); }\n'
-    )
-
-    def digest() -> str:
-        # Cargo's output must not invalidate the build on its own.
-        return subprocess.check_output(
-            [
-                "cargo",
-                "run",
-                "--offline",
-                "--quiet",
-                "--manifest-path",
-                str(manifest),
-                "--target-dir",
-                str(tmp_path / "target"),
-            ],
-            cwd=ROOT / "native",
-            text=True,
-            timeout=60,
-        ).strip()
-
-    before = digest()
-    for root in (native, driver):
-        (root / "new-table.txt").write_text("new build input\n")
-        after = digest()
-        assert after != before, root
-        before = after
+    shutil.copy2(ROOT / "native" / "rust-toolchain.toml", native)
+    built = _make_core(tmp_path, env, "tree-a")
+    assert built.returncode == 0, built.stderr
+    core = native / "target" / "release" / f"archkeel-core{SUFFIX}"
+    command = [str(core), "--check-build-tree", str(native)]
+    (tmp_path / root / "new-table.txt").write_text("new build input\n")
+    stale = subprocess.run(command, capture_output=True, text=True, check=False, timeout=15)
+    assert stale.returncode != 0
+    assert "core is from a different native tree" in stale.stderr
+    rebuilt = _make_core(tmp_path, env, "tree-a")
+    assert rebuilt.returncode == 0, rebuilt.stderr
+    subprocess.run(command, check=True, timeout=15)
+    assert "is used" in _make_core(tmp_path, env, "tree-a").stdout
 
 
 def test_the_core_refuses_a_different_checkout(tmp_path: Path, release_core: Path) -> None:
