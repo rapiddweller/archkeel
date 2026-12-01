@@ -9,7 +9,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use archkeel_contract::{Component, Rule};
 use archkeel_facts::door::{Binding, Use};
 
-use crate::causes::Cause;
+use crate::causes::{Cause, HeldImport, InterfaceGap};
 use crate::direction_types::{Crossing, Judged, Publication};
 use crate::graph::DoorInventory;
 use crate::ids::ComponentId;
@@ -120,14 +120,21 @@ pub(crate) fn written_receipt(model: &Model, rule: &Rule) -> Result<(), Reason> 
         )));
     }
     let interface = matches!(policy, Policy::Interface);
-    if doors
+    let unresolved: Vec<_> = doors
         .crossings(model, policy)
-        .iter()
-        .any(|site| site.judged == Judged::Undecided)
-    {
-        return Err(Reason::NotComplete(Cause::Receipt(
-            "Unresolved Rust written site",
-        )));
+        .into_iter()
+        .filter(|site| site.judged == Judged::Undecided)
+        .map(|site| HeldImport {
+            gap: InterfaceGap::UnreadBinding,
+            source: site.import.source_module().to_owned(),
+            target: site.import.target_module().to_owned(),
+            name: site.import.symbol().map(str::to_owned),
+            cause: None,
+            evidence: site.import.evidence().to_vec(),
+        })
+        .collect();
+    if !unresolved.is_empty() {
+        return Err(Reason::NotComplete(Cause::WrittenSites(unresolved)));
     }
     if interface && !model.graph().module_rows().any(|(id, _)| model.holds(id)) {
         return Err(Reason::NoSubjects);

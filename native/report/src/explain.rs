@@ -2,11 +2,8 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! The `explain` part gives the shape of each rule, each cycle path and the gap links (AD-484).
-//! It copies the reason of each rule without changing the verdict or computing a new hold.
-//!
-//! Each list has a budget. A list over its budget keeps the first rows, sets `truncated` and keeps
-//! the exact `total`: a short list never hides its size.
+//! Rule shapes, cycle paths, gap links and reasons, without changing verdicts (AD-484).
+//! Each budgeted list keeps its exact total and marks truncation.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -282,7 +279,7 @@ pub struct Explain {
     audit: Option<Audit>,
 }
 
-/// The gaps of a rule that its reason names: the ids of the gaps of the reply that it holds.
+/// The gap IDs that the rule reason holds.
 fn ids_of(held: &Held, gaps: &[CoverageGap]) -> Vec<String> {
     match held.kind {
         HoldKind::CoverageGaps => gap_index::whole_ids(gaps),
@@ -444,21 +441,25 @@ fn audit_reason(
     gap_by_id: &BTreeMap<&String, &CoverageGap>,
     visited: &mut BTreeSet<String>,
 ) {
-    if let Reason::Uml(UmlGap::Undecided {
-        count,
-        kinds,
-        absent,
-    }) = reason
-    {
-        audit_uml(rows, rule, *count, kinds, absent);
-        return;
+    match reason {
+        Reason::Uml(UmlGap::Undecided {
+            count,
+            kinds,
+            absent,
+        }) => {
+            return audit_uml(rows, rule, *count, kinds, absent);
+        }
+        Reason::NotComplete(Cause::WrittenSites(sites)) => {
+            return rows.extend(sites.iter().map(|site| {
+                AuditRow::written(rule, &site.source, site.name.as_deref(), &site.evidence)
+            }));
+        }
+        _ => {}
     }
-    let imports = if let Reason::Interface(hold) = reason {
-        hold.all_imports()
-    } else if let Reason::NotComplete(Cause::ItemRoute(held)) = reason {
-        std::slice::from_ref(held.as_ref())
-    } else {
-        &[]
+    let imports = match reason {
+        Reason::Interface(hold) => hold.all_imports(),
+        Reason::NotComplete(Cause::ItemRoute(held)) => std::slice::from_ref(held.as_ref()),
+        _ => &[],
     };
     if let [_, ..] = imports {
         rows.extend(imports.iter().map(|import| {
