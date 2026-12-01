@@ -54,11 +54,10 @@ fn mir_built_hook<'tcx>(tcx: TyCtxt<'tcx>, d: LocalDefId) -> &'tcx Steal<Body<'t
         .get()
         .expect("config sets the provider before any query");
     let steal = original(tcx, d);
-    {
+    if !TEST_REGISTRY.get().is_some_and(|registry| registry.owns(d)) {
         let guard = steal.borrow();
-        let body: &Body<'tcx> = &guard;
-        if !TEST_REGISTRY.get().is_some_and(|registry| registry.owns(d)) {
-            body::visit(&mut state::lock(), tcx, d, body);
+        if let Some(mut capture) = state::Capture::new() {
+            body::visit(&mut capture, tcx, d, &guard);
         }
     }
     steal
@@ -89,7 +88,7 @@ impl rustc_driver::Callbacks for Driver {
         // A verified member tells the later runs that its crate id is workspace code. Cargo starts a dependent
         // only when the metadata of its dependency is there, and that comes after this callback.
         let id = tcx.stable_crate_id(rustc_hir::def_id::LOCAL_CRATE).as_u64();
-        let _ = std::fs::write(format!("{}/{id:016x}", state::lock().registry), "");
+        let _ = std::fs::write(format!("{}/{id:016x}", self.unit.registry), "");
         // A forced query is cached, so a body that analysis skipped is also covered.
         for d in tcx.hir_body_owners() {
             let covered = matches!(
@@ -105,7 +104,7 @@ impl rustc_driver::Callbacks for Driver {
                 let _ = tcx.mir_built(d);
             }
         }
-        out::write(&self.unit, tcx, &mut state::lock());
+        out::write(&self.unit, tcx, &mut state::finish());
         Compilation::Continue
     }
 }
@@ -152,7 +151,7 @@ fn main() {
     }
     // The wrapper runs for workspace members only. A run that is no verified member makes no facts.
     {
-        let mut state = state::lock();
+        let mut state = state::Capture::new().expect("capture is active before compilation");
         if main_file
             .and_then(|file| unit.bind_member(file, &mut state))
             .is_none()

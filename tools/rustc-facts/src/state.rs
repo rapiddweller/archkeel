@@ -10,6 +10,7 @@
 use crate::names::Names;
 use rustc_hir::def_id::DefId;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::ops::{Deref, DerefMut};
 use std::sync::{LazyLock, Mutex, MutexGuard};
 
 /// The type reach of the bodies of one module.
@@ -158,8 +159,8 @@ pub(crate) struct State {
     pub(crate) registry: String,
 }
 
-static STATE: LazyLock<Mutex<State>> = LazyLock::new(|| {
-    Mutex::new(State {
+static STATE: LazyLock<Mutex<Option<State>>> = LazyLock::new(|| {
+    Mutex::new(Some(State {
         formatting: Vec::new(),
         coroutines: BTreeMap::new(),
         names: Names::new(),
@@ -182,10 +183,52 @@ static STATE: LazyLock<Mutex<State>> = LazyLock::new(|| {
         holders: HashMap::new(),
         root: String::new(),
         registry: String::new(),
-    })
+    }))
 });
 
-/// The one state of this compiler run. rustc calls the provider hook one body at a time.
-pub(crate) fn lock() -> MutexGuard<'static, State> {
+fn lock() -> MutexGuard<'static, Option<State>> {
     STATE.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// End capture before writing facts from the completed compiler analysis.
+pub(crate) fn finish() -> State {
+    lock().take().expect("facts are written once")
+}
+
+/// A body can request a compiler query that builds another body. No state reference may
+/// survive across that query.
+pub(crate) struct Capture(Option<MutexGuard<'static, Option<State>>>);
+
+impl Capture {
+    pub(crate) fn new() -> Option<Self> {
+        let guard = lock();
+        guard.is_some().then_some(Self(Some(guard)))
+    }
+
+    pub(crate) fn query<T>(&mut self, run: impl FnOnce() -> T) -> T {
+        drop(self.0.take());
+        let result = run();
+        self.0 = Some(lock());
+        result
+    }
+}
+
+impl Deref for Capture {
+    type Target = State;
+
+    fn deref(&self) -> &State {
+        self.0
+            .as_deref()
+            .and_then(Option::as_ref)
+            .expect("capture is active outside compiler queries")
+    }
+}
+
+impl DerefMut for Capture {
+    fn deref_mut(&mut self) -> &mut State {
+        self.0
+            .as_deref_mut()
+            .and_then(Option::as_mut)
+            .expect("capture is active outside compiler queries")
+    }
 }
