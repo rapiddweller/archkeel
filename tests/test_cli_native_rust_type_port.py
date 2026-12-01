@@ -184,9 +184,20 @@ def test_a_type_port_does_not_cover_an_impl_owned_by_another_component(
     assert {row["target"] for row in frame["details"]["REQUIRES"]} == {"native.app.e"}
 
 
-@pytest.mark.parametrize("call", ["Y.selected()", "<Y as Gate>::selected(&Y)"])
+@pytest.mark.parametrize(
+    ("call", "implementation"),
+    [
+        ("Y.selected()", "impl crate::d::Gate for crate::d::Y {}"),
+        ("<Y as Gate>::selected(&Y)", "impl crate::d::Gate for crate::d::Y {}"),
+        ("Y.selected()", "impl<T> crate::d::Gate for T {}"),
+    ],
+)
 def test_a_default_trait_method_checks_the_selected_impl_component(
-    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch, call: str
+    tmp_path: Path,
+    release_core: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    call: str,
+    implementation: str,
 ) -> None:
     use_worker_facts_cache(tmp_path, monkeypatch)
     parts = list(_facade_parts(("b", "d")))
@@ -208,7 +219,7 @@ def test_a_default_trait_method_checks_the_selected_impl_component(
             ),
             "crates/app/src/b.rs": "pub use crate::d::Y;\n",
             "crates/app/src/d.rs": "pub struct Y;\npub trait Gate { fn selected(&self) {} }\n",
-            "crates/app/src/e.rs": "impl crate::d::Gate for crate::d::Y {}\n",
+            "crates/app/src/e.rs": f"{implementation}\n",
         },
         components=tuple(parts),
         rules=(CRATE_RULES[1],),
@@ -265,6 +276,35 @@ def test_a_factory_grant_does_not_grant_its_return_type(
             for evidence in row["evidence"]
         }
         assert locations == {("crates/app/src/a.rs", 3), ("crates/app/src/a.rs", 4)}
+
+
+def test_a_standard_blanket_impl_does_not_use_its_substituted_type_as_owner(
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    use_worker_facts_cache(tmp_path, monkeypatch)
+    parts = _facade_parts(("b",))
+    parts[2]["requires"][0]["through"] = ["native.app.b:make"]
+    parts[3]["public"] = ["native.app.b:make"]
+    root = repository(
+        tmp_path / "blanket",
+        release_core,
+        {
+            **FACADE_SOURCES,
+            "crates/app/src/a.rs": "pub fn check() -> bool { crate::b::make().into() }\n",
+            "crates/app/src/b.rs": (
+                "pub struct Hidden;\n"
+                "impl From<Hidden> for bool { fn from(_: Hidden) -> bool { true } }\n"
+                "pub fn make() -> Hidden { Hidden }\n"
+            ),
+            "crates/app/src/lib.rs": "pub mod a;\npub mod b;\npub mod d;\n",
+        },
+        components=parts,
+        rules=(CRATE_RULES[1], rule("INTERFACE", "interface_boundary")),
+        type_reach=True,
+    )
+    frame = validate(root)["frame"]
+    assert frame["rules"]["REQUIRES"][1] == "PASS", frame["details"]
+    assert frame["rules"]["INTERFACE"][1] == "PASS", frame["details"]
 
 
 @pytest.mark.parametrize(

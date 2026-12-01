@@ -17,7 +17,6 @@ use crate::model::Model;
 use crate::ownership::{in_scope, owner_of};
 
 /// The policy is the only difference between the two consumers of a written site.
-#[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Policy {
     Requires,
     Interface,
@@ -121,15 +120,14 @@ impl DoorInventory {
                 "Missing Rust written site coverage",
             )));
         }
+        let interface = matches!(policy, Policy::Interface);
         let sites = self.crossings(model, policy);
         if sites.iter().any(|site| site.judged == Judged::Undecided) {
             return Err(Reason::NotComplete(Cause::Receipt(
                 "Unresolved Rust written site",
             )));
         }
-        if policy == Policy::Interface
-            && !model.graph().module_rows().any(|(id, _)| model.holds(id))
-        {
+        if interface && !model.graph().module_rows().any(|(id, _)| model.holds(id)) {
             return Err(Reason::NoSubjects);
         }
         Ok(())
@@ -138,7 +136,7 @@ impl DoorInventory {
 
 impl Policy {
     fn crossing<'m>(
-        self,
+        &self,
         model: &'m Model,
         used: &'m Use,
         import: &'m Import,
@@ -150,7 +148,8 @@ impl Policy {
         let components = model.components();
         let (source, target) = (components.get(from)?, components.get(to)?);
         let mut resolved = !matches!(used, Use::Unresolved);
-        if resolved && (from == to || self == Self::Interface && target.public().is_none()) {
+        if resolved && (from == to || matches!(self, Self::Interface) && target.public().is_none())
+        {
             return None;
         }
         let allowed = match used {
@@ -210,7 +209,7 @@ impl Policy {
     }
 
     fn path(
-        self,
+        &self,
         caller: &Component,
         provider: &Component,
         module: &str,
@@ -253,7 +252,7 @@ impl Policy {
     }
 
     fn implementation(
-        self,
+        &self,
         caller: &Component,
         provider: &Component,
         module: &str,
@@ -276,7 +275,7 @@ impl Policy {
     }
 
     fn operation(
-        self,
+        &self,
         model: &Model,
         caller: &Component,
         provider: &Component,

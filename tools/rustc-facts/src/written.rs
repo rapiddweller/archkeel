@@ -332,7 +332,8 @@ impl<'tcx> Written<'_, 'tcx> {
                 | ty::Array(..)
                 | ty::Tuple(_)
                 | ty::RawPtr(..)
-                | ty::Ref(..) => {
+                | ty::Ref(..)
+                | ty::Param(_) => {
                     self.operation(source, span, callee, None, Some(implementation), false)
                 }
                 _ => self.site(source, span, "null"),

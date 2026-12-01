@@ -8,6 +8,7 @@ suffix still needs its own check. A re-export is also a site of its provider.
 A method, overloaded operator, or field selector uses its compiler-resolved
 owner. An operation on a nominal type uses that type's definition identity.
 A selected implementation in another component needs a separate permission.
+A blanket implementation has no nominal owner for its type parameter.
 The compiler's stable definition hash includes the crate identity.
 
 An exact grant covers the identity that the compiler binds to that entry.

@@ -35,11 +35,12 @@ pub(super) fn selected<'tcx>(
         else {
             return None;
         };
-        let self_ty = tcx
-            .type_of(implementation.impl_def_id)
-            .instantiate(tcx, implementation.args);
-        let self_ty = tcx.try_normalize_erasing_regions(env, self_ty).ok()?;
-        return Some((callee, Some((implementation.impl_def_id, self_ty))));
+        let implementation = implementation.impl_def_id;
+        // A blanket impl owns its method; a substituted type does not.
+        let impl_env = ty::TypingEnv::post_analysis(tcx, implementation);
+        let self_ty = tcx.type_of(implementation).instantiate_identity();
+        let self_ty = tcx.try_normalize_erasing_regions(impl_env, self_ty).ok()?;
+        return Some((callee, Some((implementation, self_ty))));
     }
     let implementation = if let Some(implementation) = tcx.inherent_impl_of_assoc(def) {
         let args = args.truncate_to(tcx, tcx.generics_of(implementation));
