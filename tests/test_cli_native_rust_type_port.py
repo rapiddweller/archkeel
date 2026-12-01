@@ -414,6 +414,7 @@ def test_a_standard_blanket_impl_does_not_use_its_substituted_type_as_owner(
             "UNKNOWN",
             None,
         ),
+        ("pub fn check<T: Clone>(x: &T) -> T { x.clone() }", "PASS", None),
     ],
 )
 def test_written_sites_keep_their_own_binding_span_and_configuration(
