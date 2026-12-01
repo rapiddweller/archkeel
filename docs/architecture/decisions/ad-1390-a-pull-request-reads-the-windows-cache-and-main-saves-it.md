@@ -1,5 +1,7 @@
 # AD-1390: A pull request reads the Windows cache and main saves it
 
+[AD-2180](ad-2180-ci-runs-nightly-and-by-hand.md) moves the Windows cache check from pushes to a nightly schedule.
+
 Status: accepted. Follows AD-1350 (the facts cache). Issue #2216.
 
 ## Why

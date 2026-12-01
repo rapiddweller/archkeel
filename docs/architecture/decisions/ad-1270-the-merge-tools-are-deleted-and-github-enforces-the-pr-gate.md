@@ -1,5 +1,7 @@
 # AD-1270: The merge tools are deleted and GitHub enforces the PR gate
 
+The required check is paused by [AD-2180](ad-2180-ci-runs-nightly-and-by-hand.md). The merge tools remain deleted.
+
 Status: accepted. Owner decision 2026-11-27 (drift-gates audit, step F). Supersedes the merge-tool parts of AD-674,
 AD-676 and AD-736.
 

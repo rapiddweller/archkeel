@@ -1,6 +1,8 @@
 # Contributing to Archkeel
 
-Thank you for helping. This page lists what a pull request needs to pass the local gate and review. CI runs on `main` only (AD-348).
+Thank you for helping. This page lists what a pull request needs to pass the local gate and review.
+During [AD-2180](docs/architecture/decisions/ad-2180-ci-runs-nightly-and-by-hand.md), CI runs nightly
+on `main` and by hand.
 
 ## Set up
 
@@ -32,13 +34,13 @@ make ci-pr-check BASE=origin/main        # lint, types and a fixed set of tests
 `make pr-precheck` runs the cheap static checks in about 20 seconds: format, lint and `cargo fmt`. Run it before every push. `make pr-gate-report` (or `make pr-gate KEEP_GOING=1`) runs every step of the PR gate, cheap ones first, and prints one table of all failures with their first lines and a fix hint, so one run shows every problem. The CI gate stays fail-fast (AD-756).
 
 
-Merge only when the required check `PR gate` has passed (GitHub branch protection enforces it) and the review is done. A PR that deletes a whole feature says in its text that the owner approved the deletion; no label is needed ([AD-1270](docs/architecture/decisions/ad-1270-the-merge-tools-are-deleted-and-github-enforces-the-pr-gate.md)). Never `git reset --soft` onto a moved `origin/main`: your tree is then compared with a newer main and reverts what landed in between.
+Merge only when local verification passes and the review is done. A PR that deletes a whole feature says in its text that the owner approved the deletion; no label is needed ([AD-1270](docs/architecture/decisions/ad-1270-the-merge-tools-are-deleted-and-github-enforces-the-pr-gate.md)). Never `git reset --soft` onto a moved `origin/main`: your tree is then compared with a newer main and reverts what landed in between.
 
 Merge rules ([AD-341](docs/architecture/decisions/ad-341-ci-has-a-time-budget-and-a-test-runs-on-any-free-worker.md), updated by [AD-348](docs/architecture/decisions/ad-348-a-pr-gets-one-class-and-the-lead-dispatches-full.md), 2026-11-10):
 
 1. One review per PR. The review checks the responsibility of each new file, module and crate against the contract (see "Keep the contract true"), and the PR text shows the dog-food run (AGENTS.md). A PR that can enable a PASS also gets the false-PASS probes (`tests/test_collector_false_pass_*.py`); a probe expects UNKNOWN or FAIL, never PASS. See "Counter-examples for a PASS". The author fixes the findings and the lead checks the fixes. There is no second review round. A problem found later becomes a follow-up issue. The goal is a good solution, not perfection.
 2. Local gate on the final head: `make ci-pr-static BASE=origin/main`, the area tests, `make native-check` when `native/` changes, and the lead's merge-tree check. Push only on a green local gate.
-3. Merge only on green (AD-674): the required check `PR gate` of the PR must pass; GitHub enforces it for everyone, also for admins. Three tiers: the PR gate (static checks, core build, self and system check, and main-tier tests of touched areas), the main tier (a push to `main`: the whole fast suite and `make native-check`, at most 15 minutes) and the nightly Full run (scaling, large scans, Windows and Python matrix, at most 45 minutes). AD-674 amends [AD-348](docs/architecture/decisions/ad-348-a-pr-gets-one-class-and-the-lead-dispatches-full.md).
+3. During AD-2180, the local gate is the merge condition. Codex review still runs. Ask for a manual hosted PR gate when a change needs runner evidence.
 4. Do not update the branch unless the merge-tree shows a real conflict.
 5. Full runs on `main` nightly, and by dispatch when useful. A failure on `main` becomes a backlog issue with a priority, except when `main` no longer builds locally: then fix it at once, because no agent can work.
 6. Run `python3 tools/ci_daily.py` for the daily line. Targets: CI at most 10 min, queue wait at most 3 min.
@@ -56,8 +58,8 @@ A false PASS destroys trust, so a PASS must be hard to get. A false FAIL or UNKN
 - Only a change that moves a PASS to a FAIL or an UNKNOWN needs no list. A change that moves a FAIL to an UNKNOWN needs one: with a baseline an accepted UNKNOWN exits 0 and hides a real violation.
 - A false FAIL is a normal bug.
 
-Each CI run (a push to `main`) runs the fast tests, one area in each job (`make fast-test AREA=...`).
-The PR gate selects areas from changed paths with the rules of `tests/areas.py`. A native or CLI
+Each CI run runs the fast tests, one area in each job (`make fast-test AREA=...`).
+The manual PR gate selects areas from changed paths with the rules of `tests/areas.py`. A native or CLI
 source change runs the main-tier tests of its selected areas in parallel. A native report change
 selects the CLI and report areas. Other native and CLI changes select every area. A native change
 also runs `native-check`. Changes to the gate run all areas and the native check. Other changes
@@ -88,12 +90,13 @@ aggregate would count as passed.
 
 | Workflow and job | Runs on | Command to reproduce |
 |---|---|---|
-| CI: Lint, types and architecture | each push to `main` | `make ci-pr-static BASE=origin/main`, then `make self-validate` |
-| PR gate: PR gate | each pull request | `make pr-gate` |
-| CI: Tests: `<area>` | each push to `main` | `make fast-test AREA="<area>"` |
-| CI: Native: Rust checks and dependency policy | each push to `main` | `make native-check` |
-| Pages: Publish the report gallery | a push to `main` that changes a gallery input (AD-1223), nightly, and dispatch on `main` | `make report-gallery` |
-| CI: All checks passed | each push to `main` | none: it needs every CI job and reports the time of each job ([AD-341](docs/architecture/decisions/ad-341-ci-has-a-time-budget-and-a-test-runs-on-any-free-worker.md)) |
+| CI: Lint, types and architecture | nightly at 02:00 UTC on `main`, or by dispatch | `make ci-pr-static`, then `make self-validate` |
+| PR gate: PR gate | by dispatch | `make pr-gate PR_BASE=<base-sha>` |
+| CI: Tests: `<area>` | nightly on `main`, or by dispatch | `make fast-test AREA="<area>"` |
+| CI: Native: Rust checks and dependency policy | nightly on `main`, or by dispatch | `make native-check` |
+| Windows cache: Windows native type check | nightly at 02:43 UTC on `main`, or by dispatch | `cargo check --locked --tests` in `native/` on Windows |
+| Pages: Publish the report gallery | nightly and by dispatch on `main` | `make report-gallery` |
+| CI: All checks passed | nightly on `main`, or by dispatch | none: it needs every CI job and reports the time of each job ([AD-341](docs/architecture/decisions/ad-341-ci-has-a-time-budget-and-a-test-runs-on-any-free-worker.md)) |
 | Full: Architecture, build and report checks | nightly, dispatch, release | `make ci-core-check SKIP_TESTS=1`, `make self-validate` |
 | Full: Tests: `<area>` | same as above | `make full-test AREA="<area>"` |
 | Full: Publish the latest main build | nightly and dispatch with `publish`, on `main` only | `python3 tools/publish_main_build.py` after the wheels of Full |
@@ -101,6 +104,16 @@ aggregate would count as passed.
 | Full: Native wheel: `<target>` (six targets) | same as above | `make native-wheel NATIVE_TAG=<tag>` on the target |
 | Full: All Full checks passed | same as above | none: it needs every Full job |
 | Release: Full, build, publish and gallery refresh | each version tag | `make build plugin-release VERSION=<version>` |
+
+To run the hosted PR gate, fetch the base branch and supply its full commit SHA. For a PR into `main`:
+
+```bash
+git fetch origin main
+gh workflow run pr-gate.yml --ref <pr-branch> -f base="$(git rev-parse origin/main)"
+```
+
+The dispatch checks the selected branch. Use a branch that contains the intended merge result when
+you need to check that result. `gh workflow run area-checks.yml --ref <branch>` runs all areas.
 
 The final 5.0.0 release also checks the complete system frame with its candidate wheel
 ([AD-991](docs/architecture/decisions/ad-991-final-5-0-requires-the-complete-system-frame.md)).

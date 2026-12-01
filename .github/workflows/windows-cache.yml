@@ -1,14 +1,10 @@
 name: Windows cache
 
-# AD-1390: the Windows type check of a pull request restores this cache and never saves it.
+# AD-1390, AD-2180: the manual PR gate reads the cache that this nightly check saves.
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - "native/Cargo.lock"
-      - "native/rust-toolchain.toml"
-      - ".github/workflows/windows-cache.yml"
+  schedule:
+    - cron: "43 2 * * *"
   workflow_dispatch:
 
 permissions:
