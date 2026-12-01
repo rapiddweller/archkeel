@@ -147,12 +147,6 @@ fn repr(text: &str) -> String {
 
 const SHADOWED_KIND: &str = "ShadowedModule";
 
-/// The selected modules that a package in the same directory shadows, in selection order.
-#[cfg(any(test, feature = "dump"))]
-pub(crate) fn shadowed(selected: &[String], namespace: &str, minor: PyMinor) -> Vec<Shadowed> {
-    shadowed_in(selected, namespace, &[], minor)
-}
-
 pub(crate) fn shadowed_in(
     selected: &[String],
     namespace: &str,

@@ -90,8 +90,8 @@ Only `archkeel-collect` uses a collector crate, and only `archkeel-core` uses `a
 `store` and no crate of the core side (`NATIVE-NO-*-TO-TYPESCRIPT`, `NATIVE-NO-*-TO-COLLECT`,
 `NATIVE-NO-COLLECT-TO-*`, `NATIVE-NO-<collector>-TO-*`, AD-406).
 
-The Python collection spine has four layers ([AD-389](decisions/ad-389-the-native-python-collector-checks-compiler-refusals-before-facts.md)):
-`py-survey` -> `py-symbols` -> `py-unparse` -> `py-module`, `py-tree` and `py-parse`; `py-survey` and `py-symbols` also read `py-declare`, which reads `py-module` and `facts` (AD-518).
+The Python collection spine has three layers ([AD-389](decisions/ad-389-the-native-python-collector-checks-compiler-refusals-before-facts.md)):
+`py-survey` -> `py-unparse` -> `py-module`, `py-tree` and `py-parse`; `py-survey` also reads `py-declare`, which reads `py-module` and `facts` (AD-518).
 The arrows state the allowed direction, not a required call. Twelve `NATIVE-PY-*-NO-*` rules
 forbid each upward pair, even with a matching `requires` entry. The entry, dump and reply are
 adapters above this spine. Scope, input, source and work helpers are below it; their declared
@@ -105,13 +105,6 @@ refuses the 100 reviewed sources and checks the H1–H5 scope/name families, but
 The pinned CPython inventory has 1,334 calls,
 257 message witnesses and 1,077 unproved rows. All current witnesses get native gaps; this is not
 a completeness proof. The compile oracle uses the default recursion limit of 1,000.
-The `py-symbols` component also owns the pre-import binding inventory and complete unused-binding
-records (AD-396). `--dump-bindings` compares them with the unchanged Python functions. It keeps
-the alias map empty until the import-proof slice. Work exhaustion gives a named incomplete-file
-gap, not a partial inventory. No new section enters the production reply.
-`--dump-proofs` compares the import-local binding, decorator, property, class-body and type-alias
-proofs that member convergence needs (AD-404). It reads one module after static import binding.
-Provider proof sets are empty at this boundary. It does not claim cross-module convergence.
 A grammar crate links a vendored C parser and gives its language; only a grammar crate depends on
 `tree-sitter-language` (rule `NATIVE-EXTERNAL-TREE-SITTER-LANGUAGE`).
 Clippy and `cargo deny` run outside the contract
@@ -308,7 +301,6 @@ flowchart LR
     n_48["model-barrier"]
     n_49["py-tree"]
     n_50["py-unparse"]
-    n_51["py-symbols"]
     n_10 --> n_12
     n_10 --> n_13
     n_10 --> n_14
@@ -485,15 +477,12 @@ flowchart LR
     n_45 --> n_4
     n_45 --> n_14
     n_39 --> n_4
-    n_39 --> n_44
-    n_39 --> n_45
     n_46 --> n_4
     n_46 --> n_14
     n_46 --> n_37
     n_46 --> n_38
     n_46 --> n_44
     n_46 --> n_45
-    n_39 --> n_46
     n_47 --> n_4
     n_47 --> n_14
     n_47 --> n_30
@@ -503,12 +492,6 @@ flowchart LR
     n_40 --> n_47
     n_50 --> n_4
     n_50 --> n_49
-    n_51 --> n_4
-    n_51 --> n_49
-    n_51 --> n_50
-    n_51 --> n_52
-    n_51 --> n_38
-    n_51 --> n_55
     n_52["py-module"]
     n_52 --> n_4
     n_52 --> n_37
@@ -519,12 +502,8 @@ flowchart LR
     n_55["py-declare"]
     n_55 --> n_4
     n_55 --> n_52
-    n_39 --> n_52
     n_49 --> n_4
     n_40 --> n_43
-    n_39 --> n_49
-    n_39 --> n_50
-    n_39 --> n_51
     n_56["core-baseline"]
     n_57["core-contract"]
     n_58["core-engine"]

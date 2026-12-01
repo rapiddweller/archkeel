@@ -4,8 +4,6 @@
 
 //! The shared CPython definition location, after the decorator list.
 
-#[cfg(any(test, feature = "dump"))]
-use ruff_python_ast::Stmt;
 use ruff_python_ast::{StmtClassDef, StmtFunctionDef};
 use ruff_text_size::{Ranged, TextRange, TextSize};
 
@@ -16,22 +14,6 @@ pub(crate) enum Def<'a> {
 }
 
 impl<'a> Def<'a> {
-    #[cfg(any(test, feature = "dump"))]
-    pub(crate) fn name(&self) -> &'a str {
-        match self {
-            Def::Function(node) => node.name.as_str(),
-            Def::Class(node) => node.name.as_str(),
-        }
-    }
-
-    #[cfg(any(test, feature = "dump"))]
-    pub(crate) fn body(&self) -> &'a [Stmt] {
-        match self {
-            Def::Function(node) => &node.body,
-            Def::Class(node) => &node.body,
-        }
-    }
-
     pub(crate) fn range(&self, source: &str) -> TextRange {
         let (range, decorators) = match self {
             Def::Function(node) => (node.range, node.decorator_list.last()),

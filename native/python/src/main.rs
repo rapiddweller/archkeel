@@ -21,37 +21,14 @@ const STACK_BYTES: usize = 256 * 1024 * 1024;
 
 #[cfg(feature = "dump")]
 fn dump_flags(arguments: &[String]) -> Option<Result<(), String>> {
-    if let [_, flag, minor] = arguments {
-        if flag == "--dump-printable" {
-            return Some(collector::dump::printable(minor));
-        }
-    }
     let [_, flag, minor, root] = arguments else {
         return None;
     };
+    if flag != "--dump" {
+        return None;
+    }
     let (minor, root) = (minor.clone(), root.clone());
-    Some(match flag.as_str() {
-        "--dump" => on_big_stack(move || collector::dump::run(&minor, &root)),
-        "--dump-texts" => on_big_stack(move || collector::dump::texts(&minor, &root)),
-        "--dump-bindings" => on_big_stack(move || collector::dump::bindings(&minor, &root, false)),
-        "--dump-proofs" => on_big_stack(move || collector::dump::bindings(&minor, &root, true)),
-        _ => return None,
-    })
-}
-
-#[cfg(feature = "dump")]
-fn dump_request(request: archkeel_facts::request::PythonRequest) -> Option<Result<(), String>> {
-    let flag = std::env::args().nth(1)?;
-    let found = match flag.as_str() {
-        "--dump-scope" => collector::dump::scope(&request),
-        "--dump-symbols" => {
-            let witnesses = std::env::args().nth(2).as_deref() == Some("1");
-            on_big_stack(move || collector::dump::symbols(&request, witnesses))
-        }
-        "--dump-survey" => on_big_stack(move || collector::dump::survey(&request)),
-        _ => return None,
-    };
-    Some(found.map(|value| println!("{value}")))
+    Some(on_big_stack(move || collector::dump::run(&minor, &root)))
 }
 
 fn run() -> Result<(), String> {
@@ -64,10 +41,6 @@ fn run() -> Result<(), String> {
         .read_to_end(&mut payload)
         .map_err(|error| format!("cannot read the request: {error}"))?;
     let request = decode_python(&payload)?;
-    #[cfg(feature = "dump")]
-    if let Some(done) = dump_request(request.clone()) {
-        return done;
-    }
     let bytes = on_big_stack(move || collector::compressed_reply(&request, &collector::BUILD))?;
     std::io::stdout()
         .write_all(&bytes)

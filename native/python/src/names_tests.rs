@@ -28,53 +28,6 @@ fn a_module_starts_where_the_namespace_starts() {
 }
 
 #[test]
-fn a_package_wins_over_a_module_of_the_same_name() {
-    let selected: Vec<String> = [
-        "app/__init__.py",
-        "app/fmt.py",
-        "app/fmt/__init__.py",
-        "app/x.py",
-    ]
-    .iter()
-    .map(|rel| (*rel).to_owned())
-    .collect();
-    let found = shadowed(&selected, "app", crate::test_minor(12));
-    assert_eq!(found.len(), 1);
-    assert_eq!(found[0].file, "app/fmt.py");
-    assert_eq!(
-        found[0].title(),
-        "app/fmt.py: module is shadowed by a package of the same name"
-    );
-    assert!(found[0].id().starts_with("COVERAGE-"));
-    assert_eq!(SHADOWED_KIND, "ShadowedModule");
-    assert_eq!(
-        found[0].message(),
-        "module 'app.fmt' is shadowed by the package of the same name and is never imported"
-    );
-    // A namespace portion (a directory without `__init__.py`) does not shadow a module.
-    let portion: Vec<String> = ["app/fmt.py", "app/fmt/a.py"]
-        .iter()
-        .map(|r| (*r).to_owned())
-        .collect();
-    assert!(shadowed(&portion, "app", crate::test_minor(12)).is_empty());
-}
-
-#[test]
-fn a_package_shadows_only_the_module_in_its_own_directory() {
-    let selected: Vec<String> = [
-        "src/app/fmt.py",
-        "src/app/fmt/__init__.py",
-        "lib/app/fmt.py",
-    ]
-    .iter()
-    .map(|rel| (*rel).to_owned())
-    .collect();
-    let found = shadowed(&selected, "app", crate::test_minor(12));
-    assert_eq!(found.len(), 1);
-    assert_eq!(found[0].file, "src/app/fmt.py");
-}
-
-#[test]
 fn the_repr_quotes_as_python_does() {
     assert_eq!(repr("a'b"), "\"a'b\"");
     assert_eq!(repr("a'b\""), "'a\\'b\"'");

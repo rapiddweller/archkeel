@@ -158,19 +158,6 @@ fn hidden(snapshot: &mut Snapshot, directory: &str, exclude_tests: bool, out: &m
     }
 }
 
-/// The selected files that the snapshot refused for their size. Call it after the inputs read;
-/// each one must become a gap, so the result must be used. The survey finds them as it reads
-/// (`survey::unread`); the scope dump and its tests use this.
-#[cfg(any(feature = "dump", test))]
-#[must_use]
-pub(crate) fn oversized(snapshot: &Snapshot, selected: &[String]) -> Vec<Unseen> {
-    selected
-        .iter()
-        .filter(|rel| snapshot.size_gap(rel).is_some())
-        .map(|rel| Unseen::Oversized(rel.clone()))
-        .collect()
-}
-
 /// `"__pycache__" in path.parts`: Python never selects a file there.
 fn in_cache(rel: &str) -> bool {
     rel.split('/').any(|part| part == "__pycache__")

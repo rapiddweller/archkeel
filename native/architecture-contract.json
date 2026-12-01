@@ -4744,7 +4744,6 @@
         "native.archkeel_python_collector.module:EvidenceMap",
         "native.archkeel_python_collector.module:Location",
         "native.archkeel_python_collector.module:Module",
-        "native.archkeel_python_collector.module:direct",
         "native.archkeel_python_collector.module:first_part",
         "native.archkeel_python_collector.module:import_bindings",
         "native.archkeel_python_collector.module:plain_name"
@@ -4853,7 +4852,6 @@
         "native.archkeel_python_collector.discover:Scope",
         "native.archkeel_python_collector.discover:Unseen",
         "native.archkeel_python_collector.discover:is_test_source",
-        "native.archkeel_python_collector.discover:oversized",
         "native.archkeel_python_collector.discover:scope",
         "native.archkeel_python_collector.names:Shadowed",
         "native.archkeel_python_collector.names:below_root",
@@ -4861,7 +4859,6 @@
         "native.archkeel_python_collector.names:module_for",
         "native.archkeel_python_collector.names:package_for",
         "native.archkeel_python_collector.names:scoped",
-        "native.archkeel_python_collector.names:shadowed",
         "native.archkeel_python_collector.names:shadowed_in"
       ],
       "decided_by": "architect"
@@ -4970,9 +4967,7 @@
       "public": [
         "native.archkeel_python_collector.survey.routes:resolve",
         "native.archkeel_python_collector.survey.support:Construct",
-        "native.archkeel_python_collector.survey:Modules",
         "native.archkeel_python_collector.survey:Survey",
-        "native.archkeel_python_collector.survey:modules",
         "native.archkeel_python_collector.survey:survey"
       ],
       "decided_by": "architect"
@@ -5052,19 +5047,15 @@
         }
       ],
       "public": [
-        "native.archkeel_python_collector.pyast:Walk",
         "native.archkeel_python_collector.pyast.fstring:MAX_SPEC_DEPTH",
         "native.archkeel_python_collector.pyast.fstring:fstring",
         "native.archkeel_python_collector.pyast.fstring:interpolation_text",
         "native.archkeel_python_collector.pyast.fstring:tstring",
-        "native.archkeel_python_collector.pyast:Node",
         "native.archkeel_python_collector.pyast:Piece",
         "native.archkeel_python_collector.pyast:bool_op",
-        "native.archkeel_python_collector.pyast:child_nodes",
         "native.archkeel_python_collector.pyast:cmp_op",
         "native.archkeel_python_collector.pyast:operator",
-        "native.archkeel_python_collector.pyast:unary_op",
-        "native.archkeel_python_collector.pyast:walk"
+        "native.archkeel_python_collector.pyast:unary_op"
       ],
       "decided_by": "architect"
     },
@@ -5099,71 +5090,7 @@
       ],
       "public": [
         "native.archkeel_python_collector.unparse.literal:printable",
-        "native.archkeel_python_collector.unparse:MAX_DEPTH",
-        "native.archkeel_python_collector.unparse:TextFailure",
-        "native.archkeel_python_collector.unparse:annotation_text",
-        "native.archkeel_python_collector.unparse:replaced",
-        "native.archkeel_python_collector.unparse:string_failure",
         "native.archkeel_python_collector.unparse:unparse"
-      ],
-      "decided_by": "architect"
-    },
-    {
-      "id": "COMP-NATIVE-PY-SYMBOLS",
-      "label": "py-symbols",
-      "role": "component",
-      "layer": "collector",
-      "packages": [
-        "native.archkeel_python_collector.bindings",
-        "native.archkeel_python_collector.symbols"
-      ],
-      "responsibilities": [
-        "The definition table, its lexical binding inputs, unused-binding records and import-local proofs, or a named gap (AD-377, AD-396, AD-404).",
-        "Retain each observed candidate and its source evidence, and report competing candidates, unread inputs and effects with their sites (AD-1720)."
-      ],
-      "forbidden_responsibilities": [
-        "Reading the snapshot, resolving another module and writing the reply.",
-        "Dropping an observed candidate to express doubt, or admitting it for a model use from a flag or an empty detector (AD-1720).",
-        "Running a survey (AD-389)."
-      ],
-      "provenance": [
-        "docs/architecture/decisions/ad-377-the-native-python-collector-reads-the-cpython-tree-and-writes-the-definition-table.md",
-        "docs/architecture/decisions/ad-1720-the-self-contract-states-the-evidence-first-target.md"
-      ],
-      "requires": [
-        {
-          "component": "facts",
-          "rationale": "Write and read the typed facts that the reply holds (AD-345).",
-          "decided_by": "architect"
-        },
-        {
-          "component": "py-tree",
-          "rationale": "Walk the tree in the order of ast.walk."
-        },
-        {
-          "component": "py-unparse",
-          "rationale": "Write the text of an annotation, a default, a base and a decorator."
-        },
-        {
-          "component": "py-module",
-          "rationale": "Read the parsed module and file its evidence."
-        },
-        {
-          "component": "py-parse",
-          "rationale": "Charge binding scans against the shared work budget."
-        },
-        {
-          "component": "py-declare",
-          "rationale": "Read the signature, the visibility and the id of a definition as the declarations do."
-        }
-      ],
-      "public": [
-        "native.archkeel_python_collector.bindings:Table",
-        "native.archkeel_python_collector.bindings:check_output",
-        "native.archkeel_python_collector.bindings:proof_table",
-        "native.archkeel_python_collector.bindings:table",
-        "native.archkeel_python_collector.symbols:Table",
-        "native.archkeel_python_collector.symbols:table"
       ],
       "decided_by": "architect"
     },
@@ -5186,10 +5113,6 @@
       ],
       "requires": [
         {
-          "component": "py-module",
-          "rationale": "Keep the cited evidence by id."
-        },
-        {
           "component": "snapshot",
           "rationale": "Read the files through the one owner of snapshot reads."
         },
@@ -5205,40 +5128,10 @@
           "component": "facts",
           "rationale": "Write and read the typed facts that the reply holds (AD-345).",
           "decided_by": "architect"
-        },
-        {
-          "component": "py-scope",
-          "rationale": "Print the scope of a request."
-        },
-        {
-          "component": "py-inputs",
-          "rationale": "Print the inputs and the requirement of a request."
-        },
-        {
-          "component": "py-survey",
-          "rationale": "Print the survey of a request."
-        },
-        {
-          "component": "py-tree",
-          "rationale": "Print the walk of each file."
-        },
-        {
-          "component": "py-unparse",
-          "rationale": "Print the text of each expression."
-        },
-        {
-          "component": "py-symbols",
-          "rationale": "Print the definition table of each module."
         }
       ],
       "public": [
-        "native.archkeel_python_collector.dump:bindings",
-        "native.archkeel_python_collector.dump:printable",
-        "native.archkeel_python_collector.dump:run",
-        "native.archkeel_python_collector.dump:scope",
-        "native.archkeel_python_collector.dump:survey",
-        "native.archkeel_python_collector.dump:symbols",
-        "native.archkeel_python_collector.dump:texts"
+        "native.archkeel_python_collector.dump:run"
       ],
       "decided_by": "architect"
     },
@@ -5572,15 +5465,6 @@
       "kind": "external_dependency_scope",
       "dependency": "ruff_python_ast",
       "allowed_sources": [
-        "native.archkeel_python_collector.bindings",
-        "native.archkeel_python_collector.bindings.scan",
-        "native.archkeel_python_collector.bindings.scopes",
-        "native.archkeel_python_collector.bindings.names",
-        "native.archkeel_python_collector.bindings.namespace",
-        "native.archkeel_python_collector.bindings.class",
-        "native.archkeel_python_collector.bindings.closure",
-        "native.archkeel_python_collector.bindings.statements",
-        "native.archkeel_python_collector.bindings.records",
         "native.archkeel_python_collector.module.definition",
         "native.archkeel_python_collector.parse.expressioncheck",
         "native.archkeel_python_collector.parse.postparse",
@@ -5607,15 +5491,9 @@
         "native.archkeel_python_collector.survey.stable",
         "native.archkeel_python_collector.survey.walks",
         "native.archkeel_python_collector.pyast",
-        "native.archkeel_python_collector.pyast.children",
         "native.archkeel_python_collector.pyast.fstring",
         "native.archkeel_python_collector.unparse",
         "native.archkeel_python_collector.unparse.hazard",
-        "native.archkeel_python_collector.symbols",
-        "native.archkeel_python_collector.symbols.sites",
-        "native.archkeel_python_collector.symbols.callable",
-        "native.archkeel_python_collector.symbols.class",
-        "native.archkeel_python_collector.symbols.writes",
         "native.archkeel_python_collector.pyast.node",
         "native.archkeel_python_collector.cargo_toml",
         "native.archkeel_python_collector.survey.literal",
@@ -5628,7 +5506,6 @@
         "native.archkeel_python_collector.survey.declared.kind",
         "native.archkeel_python_collector.survey.declared.members",
         "native.archkeel_python_collector.survey.declared.reader",
-        "native.archkeel_python_collector.symbols.scan",
         "native.archkeel_python_collector.survey.uses",
         "native.archkeel_python_collector.survey.uses_scan",
         "native.archkeel_python_collector.survey.lazy",
@@ -5695,8 +5572,6 @@
       "kind": "external_dependency_scope",
       "dependency": "ruff_text_size",
       "allowed_sources": [
-        "native.archkeel_python_collector.bindings.class",
-        "native.archkeel_python_collector.bindings.names",
         "native.archkeel_python_collector.module.definition",
         "native.archkeel_python_collector.parse.patterncheck",
         "native.archkeel_python_collector.parse",
@@ -5706,8 +5581,6 @@
         "native.archkeel_python_collector.cargo_toml",
         "native.archkeel_python_collector.pyast.fstring",
         "native.archkeel_python_collector.unparse.hazard",
-        "native.archkeel_python_collector.symbols.class",
-        "native.archkeel_python_collector.symbols.sites",
         "native.archkeel_python_collector.survey.hazards",
         "native.archkeel_python_collector.survey.literal",
         "native.archkeel_python_collector.survey.typing_count",
@@ -5722,7 +5595,6 @@
         "native.archkeel_python_collector.survey.declared.kind",
         "native.archkeel_python_collector.survey.declared.members",
         "native.archkeel_python_collector.survey.declared.reader",
-        "native.archkeel_python_collector.symbols.scan",
         "native.archkeel_python_collector.survey.module_uses",
         "native.archkeel_python_collector.survey.external_loader",
         "native.archkeel_python_collector.survey.outside.grammar",

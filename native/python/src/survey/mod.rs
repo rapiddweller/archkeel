@@ -93,9 +93,6 @@ pub(crate) struct Survey {
     pub placeholder_under_premise: bool,
 }
 
-#[cfg(feature = "dump")]
-pub(crate) use parse_files::{modules, Modules};
-
 #[expect(
     clippy::too_many_lines,
     reason = "the survey is one pipeline of passes; AD-520 adds the site pass to it"

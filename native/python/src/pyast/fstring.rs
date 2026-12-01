@@ -31,19 +31,6 @@ pub(crate) enum Piece<'a> {
     },
 }
 
-impl Piece<'_> {
-    #[cfg(any(test, feature = "dump"))]
-    pub(crate) fn kind(&self) -> &'static str {
-        match self {
-            Piece::Text(_) => "Constant",
-            Piece::Value {
-                template: Some(_), ..
-            } => "Interpolation",
-            Piece::Value { .. } => "FormattedValue",
-        }
-    }
-}
-
 /// The values of an f-string, with its implicitly joined literal parts.
 pub(crate) fn fstring(value: &FStringValue) -> Rc<[Piece<'_>]> {
     let mut out = Vec::new();

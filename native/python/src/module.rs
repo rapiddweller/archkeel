@@ -38,15 +38,6 @@ pub(crate) struct Module {
 /// The evidence of a scan by its id, sorted as the Python collector sorts it.
 pub(crate) type EvidenceMap = BTreeMap<String, Evidence>;
 
-#[cfg(any(test, feature = "dump"))]
-pub(crate) fn direct(module: &Module, node: &impl Ranged) -> bool {
-    module
-        .tree
-        .body
-        .binary_search_by_key(&node.start(), Ranged::start)
-        .is_ok()
-}
-
 /// `source._import_bindings`: the names that one import statement binds.
 pub(crate) fn import_bindings(statement: &Stmt) -> Vec<String> {
     let (names, dotted) = match statement {
@@ -107,18 +98,6 @@ impl Module {
     pub(crate) fn source_of(&self, node: &impl Ranged) -> Option<&str> {
         self.text
             .get(node.start().to_usize()..node.end().to_usize())
-    }
-
-    /// `"\n".join(module.lines[line - 1 : end_line])`, or `None` outside the file.
-    #[cfg(any(test, feature = "dump"))]
-    pub(crate) fn excerpt(&self, line: i64, end_line: i64) -> Option<String> {
-        let first = usize::try_from(line).ok().filter(|line| *line >= 1)?;
-        let last = usize::try_from(end_line).ok()?;
-        let mut parts = Vec::new();
-        for number in first..=last {
-            parts.push(self.lines.text(&self.text, number)?);
-        }
-        Some(parts.join("\n"))
     }
 
     /// `module.path.name == "__init__.py"`.
