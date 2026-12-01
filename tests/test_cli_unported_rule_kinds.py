@@ -11,7 +11,6 @@ the gap `rule_kind_not_ported` names it, so the run is UNKNOWN and exits 2. The 
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
 
 import pytest
@@ -33,11 +32,9 @@ TYPES = rule("TYPED", "boundary_types", source="native.app")
 def test_two_unported_rule_kinds_are_unknown_by_name_and_hold_the_run(
     tmp_path: Path, core_binary: Path, command: str
 ) -> None:
-    root = repository(tmp_path, core_binary, rules=(*CRATE_RULES, OWNERSHIP, TYPES))
-    contract_path = root / "architecture-contract.json"
-    contract = json.loads(contract_path.read_text())
-    contract["schema_version"] = "3.12.0"
-    contract_path.write_text(json.dumps(contract))
+    root = repository(
+        tmp_path, core_binary, rules=(*CRATE_RULES, OWNERSHIP, TYPES), type_reach=True
+    )
 
     code, document = outcome(root, command)
 
