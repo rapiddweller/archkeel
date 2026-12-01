@@ -25,6 +25,7 @@
         "docs/architecture/decisions/ad-1840-facts-is-the-native-shared-kernel.md"
       ],
       "public": [
+        "native.archkeel_facts.data.sites:SourceRoleData",
         "native.archkeel_facts.data.entry_points:EntryBasis",
         "native.archkeel_facts.data.entry_points:EntryEvidence",
         "native.archkeel_facts.data.entry_points:EntryKind",
@@ -363,6 +364,7 @@
         "docs/architecture/decisions/ad-386-the-contract-crate-reads-and-writes-baselines.md"
       ],
       "public": [
+        "native.archkeel_contract.error:ParseError",
         "native.archkeel_contract.policy:AcceptedUnknown",
         "native.archkeel_contract.policy:BaselineBudget",
         "native.archkeel_contract.policy:BaselineRole",
@@ -683,6 +685,7 @@
         }
       ],
       "public": [
+        "native.archkeel_model.reason_key:Stable",
         "native.archkeel_model.brand:Brand",
         "native.archkeel_model.causes:Cause",
         "native.archkeel_model.causes:Held",
@@ -1072,6 +1075,9 @@
         }
       ],
       "public": [
+        "native.archkeel_model.boundary_judge:Leaf",
+        "native.archkeel_model.boundary_positions:Reading",
+        "native.archkeel_model.closed_path:Step",
         "native.archkeel_model.boundary_positions:Position",
         "native.archkeel_model.boundary_positions:hygiene",
         "native.archkeel_model.boundary_positions:read",
@@ -1187,6 +1193,7 @@
         }
       ],
       "public": [
+        "native.archkeel_model.gap_effects:ProtocolMemberViolation",
         "native.archkeel_model.gap_effects:WindowKind",
         "native.archkeel_model.gap_effects:protocol_violations",
         "native.archkeel_model.premises:PremiseKind",
@@ -2674,6 +2681,7 @@
         }
       ],
       "public": [
+        "native.archkeel_collect.system:SystemInterface",
         "native.archkeel_collect:Identity",
         "native.archkeel_collect:Over",
         "native.archkeel_collect:Refusal",
@@ -2851,6 +2859,7 @@
         }
       ],
       "public": [
+        "native.archkeel_dart_collector.discover:Problem",
         "native.archkeel_dart_collector.discover:Discovery",
         "native.archkeel_dart_collector.discover:PACKAGE_FILES",
         "native.archkeel_dart_collector.discover:Source",
@@ -2982,6 +2991,10 @@
         }
       ],
       "public": [
+        "native.archkeel_dart_collector.declarations.types:Data",
+        "native.archkeel_dart_collector.declarations.types:Inventory",
+        "native.archkeel_dart_collector.declarations.types:Location",
+        "native.archkeel_dart_collector.records:Sections",
         "native.archkeel_dart_collector.collection.types:Answers",
         "native.archkeel_dart_collector.collection.types:Binding",
         "native.archkeel_dart_collector.collection.types:BindingKind",
@@ -3098,6 +3111,7 @@
         }
       ],
       "public": [
+        "native.archkeel_dart_collector.import_survey:Survey",
         "native.archkeel_dart_collector.import_survey.claims:check",
         "native.archkeel_dart_collector.import_survey.reply:decode",
         "native.archkeel_dart_collector.import_survey.reply:typed_reply",
@@ -3385,6 +3399,7 @@
         "native.archkeel_typescript_collector.definitions:Defs",
         "native.archkeel_typescript_collector.definitions:Scopes",
         "native.archkeel_typescript_collector.exports:ExportBinding",
+        "native.archkeel_typescript_collector.exports:ModuleExports",
         "native.archkeel_typescript_collector.exports:Named",
         "native.archkeel_typescript_collector.exports:TypeExports",
         "native.archkeel_typescript_collector.exports:ambient",
@@ -3410,6 +3425,7 @@
         "native.archkeel_typescript_collector.members:Parameter",
         "native.archkeel_typescript_collector.members:Visibility",
         "native.archkeel_typescript_collector.scope:Frames",
+        "native.archkeel_typescript_collector.scope:FreeIndex",
         "native.archkeel_typescript_collector.scope:ROOT",
         "native.archkeel_typescript_collector.scope:assignment_targets",
         "native.archkeel_typescript_collector.scope:is_function",
@@ -3672,10 +3688,13 @@
         }
       ],
       "public": [
+        "native.archkeel_typescript_collector.syntax:Grammar",
+        "native.archkeel_typescript_collector.concerns:Concern",
         "native.archkeel_typescript_collector.parse:Parsed",
         "native.archkeel_typescript_collector.parse:parse",
         "native.archkeel_typescript_collector.parse:parse_for",
         "native.archkeel_typescript_collector.syntax:Parsers",
+        "native.archkeel_typescript_collector.umd_publication:Publication",
         "native.archkeel_typescript_collector.umd_publication:publication"
       ],
       "decided_by": "architect"
@@ -3719,6 +3738,7 @@
         }
       ],
       "public": [
+        "native.archkeel_typescript_collector.config:Config",
         "native.archkeel_typescript_collector.config:load_config",
         "native.archkeel_typescript_collector.installed:in_node_modules",
         "native.archkeel_typescript_collector.installed:installed",
@@ -3959,6 +3979,8 @@
         "docs/architecture/decisions/ad-1720-the-self-contract-states-the-evidence-first-target.md"
       ],
       "public": [
+        "native.archkeel_typescript_collector.script_outside:Outside",
+        "native.archkeel_typescript_collector.script_project:WritePaths",
         "native.archkeel_typescript_collector.script_outside:read",
         "native.archkeel_typescript_collector.script_project:Project",
         "native.archkeel_typescript_collector.script_project:Write",
@@ -4219,6 +4241,8 @@
         "docs/architecture/decisions/ad-327-rust-architecture-rules-are-measured-in-the-gate.md"
       ],
       "public": [
+        "native.archkeel_rust_collector.macro_public:CallTokens",
+        "native.archkeel_rust_collector.scan.extracted:Tally",
         "native.archkeel_rust_collector.attrs.kinds:builtin_parts",
         "native.archkeel_rust_collector.attrs.model:KNOWN",
         "native.archkeel_rust_collector.attrs.model:Known",
@@ -4605,6 +4629,7 @@
       ],
       "decided_by": "architect",
       "public": [
+        "native.archkeel_rust_collector.type_reach_facts:Operand",
         "native.archkeel_rust_collector.type_reach:Announced",
         "native.archkeel_rust_collector.type_reach:Reached",
         "native.archkeel_rust_collector.type_reach:announced",
@@ -5091,6 +5116,7 @@
         }
       ],
       "public": [
+        "native.archkeel_python_collector.pyast:Walk",
         "native.archkeel_python_collector.pyast.fstring:MAX_SPEC_DEPTH",
         "native.archkeel_python_collector.pyast.fstring:fstring",
         "native.archkeel_python_collector.pyast.fstring:interpolation_text",
