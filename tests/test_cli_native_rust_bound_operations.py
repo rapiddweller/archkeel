@@ -221,6 +221,9 @@ D_ITEMS = (
 ASSOCIATED_TYPE = (
     "use crate::d::Source;\npub fn item<T>(x: T::Out) -> u32\nwhere\n    T: Source,\n{\n    1\n}\n"
 )
+ASSOCIATED_CONST_USE = (
+    "use crate::d::Loader;\npub struct Walk {\n    pub x: [u8; Loader::ALL.len()],\n}\n"
+)
 ASSOCIATED_CONST = "pub struct Walk {\n    pub x: [u8; crate::d::Loader::ALL.len()],\n}\n"
 
 
@@ -252,7 +255,11 @@ def _associated(tmp_path, release_core, monkeypatch, source, port):  # noqa: ANN
 
 @pytest.mark.parametrize(
     ("source", "port", "line"),
-    [(ASSOCIATED_TYPE, "Source", 2), (ASSOCIATED_CONST, "Loader", 2)],
+    [
+        (ASSOCIATED_TYPE, "Source", 2),
+        (ASSOCIATED_CONST, "Loader", 2),
+        (ASSOCIATED_CONST_USE, "Loader", 1),
+    ],
 )
 def test_an_associated_path_is_a_door_and_not_an_unresolved_binding(
     tmp_path: Path,
