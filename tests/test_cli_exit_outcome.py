@@ -77,7 +77,7 @@ def _raises(error: Exception) -> Callable[..., tuple[bytes, int]]:
 @pytest.mark.parametrize(
     ("exchange", "kind"),
     [
-        (_raises(CoreError("the core did not answer in 600 s")), "core_error"),
+        (_raises(CoreError("the core did not answer in 1800 s")), "core_error"),
         (_raises(CoreError("the core exits with -11")), "core_error"),
         (_raises(CoreError("the core refused the request (exit 2): bad")), "core_error"),
         (_raises(RequestMismatch("the frame names another root")), "request_mismatch"),

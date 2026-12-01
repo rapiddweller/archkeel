@@ -42,7 +42,7 @@ def _no_core() -> Path:
 
 def _core_fails(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     def exchange(*_: object) -> tuple[bytes, int]:
-        raise CoreError("the core did not answer in 600 s")
+        raise CoreError("the core did not answer in 1800 s")
 
     monkeypatch.setattr(core_only, "locate_core", lambda: tmp_path / "archkeel-core")
     monkeypatch.setattr(core_only, "exchange", exchange)
@@ -69,7 +69,7 @@ def test_a_run_that_fails_after_the_draft_still_prints_what_it_wrote(
     assert lines[0].startswith("ArchKeel created archkeel.toml and a first contract draft"), text
     # AD-776: the refusal names the root and the configuration of the run.
     assert any(line.startswith("validate: REFUSED -> exit 2 · root ") for line in lines), text
-    assert "Problem: the core did not answer in 600 s" in lines
+    assert "Problem: the core did not answer in 1800 s" in lines
 
 
 def test_a_json_run_that_fails_after_the_draft_carries_the_init_key(
