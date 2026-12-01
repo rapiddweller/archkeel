@@ -61,6 +61,7 @@ pub(crate) struct Observed {
     pub(crate) type_reach: Option<archkeel_facts::envelope::TypeReach>,
     pub(crate) rust_indirect_calls: Option<archkeel_facts::indirect_calls::IndirectCalls>,
     pub(crate) excluded_sources: Vec<String>,
+    pub(crate) namespace_packages: Vec<String>,
     /// Each pair's source, target, dispatch flag, two scope proofs and gap identity.
     pub(crate) pair_gaps: Vec<ObservedPairGap>,
     /// Whether every separate site for a pair leaves no written route open.
@@ -177,6 +178,7 @@ pub(crate) fn observed(
         type_reach: facts.type_reach.clone(),
         rust_indirect_calls: facts.indirect_calls.clone(),
         excluded_sources: facts.excluded_sources.clone(),
+        namespace_packages: facts.namespace_packages.clone(),
         pair_gaps,
         effect_gaps: gap_class::effect_gaps(&facts.coverage, classes),
         git_unknown: facts.source.git_head == "unknown"

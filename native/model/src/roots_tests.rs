@@ -7,7 +7,7 @@
 use super::Roots;
 
 fn roots<'a>(roots: &'a [String], files: &[(&'a str, &'a str)]) -> Roots<'a> {
-    Roots::new(roots, files.to_vec())
+    Roots::new(roots, files.to_vec(), &[])
 }
 
 fn texts(items: &[&str]) -> Vec<String> {
@@ -68,4 +68,18 @@ fn an_exact_module_needs_its_own_file_under_a_root() {
     assert!(roots(&given, &files).covers(&[], &["app.a"]));
     assert!(!roots(&given, &files).covers(&[], &["app.b"]));
     assert!(!roots(&given, &files).covers(&[], &["app.c"]));
+}
+
+#[test]
+fn namespace_packages_need_all_observed_portions_below_roots() {
+    let given = texts(&["first", "second"]);
+    let files = [
+        ("app.client", "first/app/client.py"),
+        ("app.service", "second/app/service.py"),
+    ];
+    let packages = texts(&["app"]);
+    assert!(Roots::new(&given, files.to_vec(), &packages).covers(&[], &["app"]));
+    assert!(!Roots::new(&given[..1], files.to_vec(), &packages).covers(&[], &["app"]));
+    assert!(!Roots::new(&given, files.to_vec(), &packages).covers(&[], &["missing"]));
+    assert!(!Roots::new(&given, files.to_vec(), &[]).covers(&[], &["app"]));
 }

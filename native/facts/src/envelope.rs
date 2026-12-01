@@ -77,6 +77,9 @@ object! {
         /// Paths intentionally excluded from the linked collector's source scope.
         #[serde(skip)]
         pub excluded_sources: Vec<String>,
+        /// Namespace package names found by the linked resolver.
+        #[serde(skip)]
+        pub namespace_packages: Vec<String>,
         /// Files that the linked collector assigns to another module (AD-468).
         #[serde(skip)]
         pub owned_files: Vec<OwnedFile>,

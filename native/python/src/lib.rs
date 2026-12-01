@@ -104,7 +104,10 @@ pub fn typed_reply_with_navigation(
         interface_boundary: LimitSupport::Supported,
         publication_surface: LimitSupport::Unsupported,
     });
-    reply.facts.scope_premise = Some(if any { TYPING_PREMISE } else { PREMISE }.to_owned());
+    let premise = if any { TYPING_PREMISE } else { PREMISE };
+    reply.facts.scope_premise = Some(format!(
+        "{premise} A namespace package receives no portion from outside the configured import roots."
+    ));
     Ok(reply)
 }
 
