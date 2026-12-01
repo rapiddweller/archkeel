@@ -84,7 +84,8 @@ def test_a_declared_premise_without_facts_is_not_named_in_the_receipt(
         tmp_path / "repo", release_core, rules=CRATE_RULES, type_reach=False, declared=True
     )
     frame = validate(root)["frame"]
-    assert frame["rules"]["REQUIRES"][1] == "PASS", frame["collection_gaps"]
+    assert frame["status"] == "UNKNOWN", frame
+    assert any(gap["kind"] == "contract_refused" for gap in frame["gaps"]), frame["gaps"]
     kinds = {use["kind"] for uses in frame.get("premises", {}).values() for use in uses}
     assert "rust_type_reach" not in kinds
     assert "rust_type_reach" not in (frame.get("assuming") or "")
@@ -225,6 +226,7 @@ def test_indirect_calls_use_the_caller_and_span_and_require_exact_approval(
     root = repository(
         tmp_path / "repo",
         release_core,
+        rules=(CRATE_RULES[0], CRATE_RULES[2]),
         type_reach=False,
         files={
             "crates/app/src/lib.rs": _DYNAMIC,
@@ -277,7 +279,9 @@ def test_an_attested_empty_build_passes_but_a_failed_build_does_not(
     tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     _facts_run(tmp_path, monkeypatch)
-    root = repository(tmp_path / "repo", release_core, type_reach=True)
+    root = repository(
+        tmp_path / "repo", release_core, rules=(CRATE_RULES[0], CRATE_RULES[2]), type_reach=True
+    )
     empty = validate(root)["frame"]["rust_indirect_calls"]
     assert empty["verdict"] == "PASS" and empty["complete"] and empty["windows"] == []
     assert "premise_ids" not in empty
@@ -310,7 +314,11 @@ def test_an_approved_site_passes_the_inventory_and_a_missing_receipt_does_not(
         "pub trait Work { fn run(&self) -> u32; }\npub fn call(w: &dyn Work) -> u32 { w.run() }\n"
     )
     root = repository(
-        tmp_path / "repo", release_core, type_reach=False, files={"crates/app/src/lib.rs": source}
+        tmp_path / "repo",
+        release_core,
+        rules=(CRATE_RULES[0], CRATE_RULES[2]),
+        type_reach=False,
+        files={"crates/app/src/lib.rs": source},
     )
     frame = validate(root)["frame"]
     assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL", frame["rules"]

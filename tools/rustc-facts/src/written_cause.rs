@@ -5,6 +5,7 @@
 //! Causes that prevent a written site from binding.
 
 pub(super) enum Cause {
+    ClosureCall,
     GenericOrVirtual,
     MacroGenerated,
     NoTypeck,
@@ -15,6 +16,7 @@ pub(super) enum Cause {
 impl Cause {
     pub(super) fn name(&self) -> &'static str {
         match self {
+            Self::ClosureCall => "closure_call",
             Self::GenericOrVirtual => "generic_or_virtual",
             Self::MacroGenerated => "macro_generated",
             Self::NoTypeck => "no_typeck",

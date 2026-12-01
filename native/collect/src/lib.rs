@@ -36,6 +36,7 @@ mod rustc_facts_cache;
 mod rustc_facts_command;
 mod rustc_facts_members;
 mod rustc_facts_merge;
+mod rustc_facts_windowed;
 mod system;
 mod worker;
 

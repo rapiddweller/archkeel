@@ -60,7 +60,11 @@ pub(crate) fn collect_timed(
         }
     };
     if profile == Profile::Rust {
-        reply.facts.indirect_calls = Some(crate::rustc_facts::read_indirect(facts, &reply.facts));
+        let calls = crate::rustc_facts::read_indirect(facts, &reply.facts);
+        if let Some(written) = reply.facts.written_sites.as_mut() {
+            crate::rustc_facts_windowed::drop_windowed(written, &reply.facts.evidence, &calls);
+        }
+        reply.facts.indirect_calls = Some(calls);
     }
     let collected = clock
         .zip(started)

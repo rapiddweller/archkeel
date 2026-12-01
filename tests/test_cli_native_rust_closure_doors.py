@@ -1,0 +1,46 @@
+# Archkeel
+# Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
+# SPDX-License-Identifier: MIT
+"""A call through a callable value: static `Fn*` is a door, a run-time choice is a window (AD-2260).
+
+The guard "no MIR window, the gap stays" is a Rust unit test of `drop_windowed` in `native/collect`.
+"""
+
+from pathlib import Path
+
+import pytest
+from test_cli_native_rust_generic_doors import _generic
+from test_cli_native_rust_selected_eq_edge import pytestmark as pytestmark
+
+FN_POINTER = "pub fn f(p: fn() -> u32) -> u32 {\n    p()\n}\n"
+DYN_FN = "pub fn f(p: &dyn Fn() -> u32) -> u32 {\n    p()\n}\n"
+STATIC = [
+    "pub fn f<F: Fn() -> u32>(p: F) -> u32 {\n    p()\n}\n",
+    "pub fn f(p: impl Fn() -> u32) -> u32 {\n    p()\n}\n",
+    "pub fn f(p: &mut impl FnMut() -> u32) -> u32 {\n    p()\n}\n",
+    "pub struct W(pub u32);\nimpl W {\n    pub fn make() -> Self {\n        Self(1)\n    }\n}\n",
+    "pub fn f(p: &(dyn std::any::Any + Send)) -> bool {\n"
+    "    p.downcast_ref::<u32>().is_some()\n}\n",
+    "pub trait Src {\n    type Error;\n}\npub fn f<D: Src>(_d: D) -> u32 {\n"
+    "    let _e: Option<D::Error> = None;\n    1\n}\n",
+    "pub fn f(x: &(String, String)) -> (String, String) {\n    x.clone()\n}\n",
+]
+
+
+@pytest.mark.parametrize("source", [FN_POINTER, DYN_FN])
+def test_a_run_time_call_is_one_window_and_no_gap(
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch, source: str
+) -> None:
+    """The MIR window is at the site, so the written row drops. No approval keeps it open."""
+    frame = _generic(tmp_path, release_core, monkeypatch, source, [])
+    assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL", frame["rules"]
+    assert frame["rules"]["REQUIRES"][1] == "PASS", frame["explained"]
+
+
+@pytest.mark.parametrize("source", STATIC)
+def test_a_statically_bound_callable_leaves_no_gap_and_no_window(
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch, source: str
+) -> None:
+    frame = _generic(tmp_path, release_core, monkeypatch, source, [])
+    assert frame["rules"]["REQUIRES"][1] == "PASS", frame["explained"]
+    assert frame["rust_indirect_calls"]["windows"] == []

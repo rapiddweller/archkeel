@@ -342,3 +342,7 @@ impl Policy {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "written_doors_tests.rs"]
+mod tests;
