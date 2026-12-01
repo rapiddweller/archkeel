@@ -12,6 +12,8 @@ import json
 from pathlib import Path
 
 import pytest
+from test_cli_core_only_scan import command
+from test_cli_core_uml_review import TS_MODULES, project, ts
 from test_collector_false_pass_sources import CONTRACT
 from ts_validate import _validate
 
@@ -99,3 +101,18 @@ def test_a_hop_that_cannot_be_read_gives_unknown_with_its_cause(
     frame = _frame(tmp_path, release_core, USE, ["app.src.b.public_x2e_ts:visible"], files)
     assert frame["rules"]["IFACE"][1] == "UNKNOWN", frame
     assert "IFACE" in frame["explained"], frame
+
+
+def test_a_runtime_export_is_an_open_window(release_core: Path, tmp_path: Path) -> None:
+    plant = ts(
+        TS_MODULES,
+        [],
+        files={"src/a/one.ts": "const choose = () => ({ value: 1 });\nexport = choose();\n"},
+    )
+    result = json.loads(command(release_core, project(tmp_path, plant), "--json").stdout)
+    frame = result["frame"]
+    assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL"
+    windows = frame["windows"]["WINDOWS-ACCEPTED"]
+    window = next(window for window in windows if "Runtime export value" in window["cause"])
+    sites = [frame["locations"][evidence] for evidence in window["evidence"]]
+    assert any(site["path"] == "src/a/one.ts" and site["line"] == 2 for site in sites)

@@ -3381,7 +3381,8 @@
         "native.archkeel_typescript_collector.jsdoc",
         "native.archkeel_typescript_collector.parse",
         "native.archkeel_typescript_collector.places",
-        "native.archkeel_typescript_collector.syntax"
+        "native.archkeel_typescript_collector.syntax",
+        "native.archkeel_typescript_collector.export_names"
       ],
       "responsibilities": [
         "Parse one file into its syntax facts: join the traversal, the scripts, the concerns and the JSDoc."
@@ -4950,7 +4951,8 @@
         "native.archkeel_dart_collector.parse",
         "native.archkeel_dart_collector.cargo_toml",
         "native.archkeel_typescript_collector.outside_forms",
-        "native.archkeel_typescript_collector.outside_names"
+        "native.archkeel_typescript_collector.outside_names",
+        "native.archkeel_typescript_collector.export_names"
       ],
       "rationale": "Only a collector parses source with Tree-sitter; no library crate does.",
       "provenance": [

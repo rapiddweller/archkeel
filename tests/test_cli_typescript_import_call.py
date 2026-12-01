@@ -459,21 +459,6 @@ def test_a_computed_runtime_loader_is_a_window_of_the_fixed_rule(
     assert any("Computed" in window["cause"] for window in frame["windows"]["WINDOWS-ACCEPTED"])
 
 
-def test_a_runtime_export_is_an_open_window(release_core: Path, tmp_path: Path) -> None:
-    plant = ts(
-        TS_MODULES,
-        [],
-        files={"src/a/one.ts": "const choose = () => ({ value: 1 });\nexport = choose();\n"},
-    )
-    result = json.loads(command(release_core, project(tmp_path, plant), "--json").stdout)
-    frame = result["frame"]
-    assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL"
-    windows = frame["windows"]["WINDOWS-ACCEPTED"]
-    window = next(window for window in windows if "Runtime export value" in window["cause"])
-    sites = [frame["locations"][evidence] for evidence in window["evidence"]]
-    assert any(site["path"] == "src/a/one.ts" and site["line"] == 2 for site in sites)
-
-
 @pytest.mark.parametrize("name", sorted(TYPES))
 def test_a_type_import_without_a_name_proves_no_use_of_a_public_entry(
     release_core: Path, tmp_path: Path, name: str
