@@ -92,6 +92,7 @@ mod script_publish;
 mod script_records;
 mod script_reflective;
 mod script_refs;
+mod script_scanned_window;
 mod script_scope;
 mod script_state;
 mod script_syntax;
