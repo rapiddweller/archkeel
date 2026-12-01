@@ -202,7 +202,7 @@ type Answer = fn(&[u8]) -> Result<dual_run::Answered, refusal::Error>;
 /// progress since the last line: a collector or a phase started or ended, or the compiler-facts
 /// build wrote output. A hung collector gives no line. A frame never shares this line.
 mod heartbeat {
-    use std::sync::mpsc::{channel, RecvTimeoutError, Sender};
+    use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
     use std::thread::JoinHandle;
     use std::time::Duration;
 
@@ -213,19 +213,21 @@ mod heartbeat {
 
     pub(super) fn start() -> Beating {
         let (stop, wait) = channel::<()>();
-        let thread = std::thread::spawn(move || {
-            // The first line says that the request reached the core and began.
-            eprintln!("{LINE}");
-            let mut seen = archkeel_collect::steps();
-            while wait.recv_timeout(EVERY) == Err(RecvTimeoutError::Timeout) {
-                let now = archkeel_collect::steps();
-                if now != seen {
-                    seen = now;
-                    eprintln!("{LINE}");
-                }
-            }
-        });
+        let thread = std::thread::spawn(move || beat(&wait));
         Beating(stop, thread)
+    }
+
+    fn beat(wait: &Receiver<()>) {
+        // The first line says that the request reached the core and began.
+        eprintln!("{LINE}");
+        let mut seen = archkeel_collect::steps();
+        while wait.recv_timeout(EVERY) == Err(RecvTimeoutError::Timeout) {
+            let now = archkeel_collect::steps();
+            if now != seen {
+                seen = now;
+                eprintln!("{LINE}");
+            }
+        }
     }
 
     impl Beating {

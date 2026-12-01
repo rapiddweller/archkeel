@@ -95,16 +95,7 @@ pub(crate) fn findings(tree: &ModelTree, mounts: &[InsideMount], index: Option<u
                         !used(entry.as_text(), records)
                             && !written
                                 .get(component.label().as_text())
-                                .is_some_and(|records| {
-                                    records.iter().any(|(module, name)| {
-                                        match entry.as_text().split_once(':') {
-                                            Some((entry_module, entry_name)) => {
-                                                module == entry_module && name == entry_name
-                                            }
-                                            None => module == entry.as_text(),
-                                        }
-                                    })
-                                })
+                                .is_some_and(|records| written_entry(records, entry.as_text()))
                             && !signatures
                                 .as_ref()
                                 .is_some_and(|names| exposed(entry.as_text(), names))
@@ -141,6 +132,26 @@ pub(crate) fn findings(tree: &ModelTree, mounts: &[InsideMount], index: Option<u
     found
 }
 
+/// True when a written use of the entry reaches it: its module and its name, or its module alone.
+fn written_entry(records: &[(String, String)], entry: &str) -> bool {
+    records
+        .iter()
+        .any(|(module, name)| match entry.split_once(':') {
+            Some((entry_module, entry_name)) => module == entry_module && name == entry_name,
+            None => module == entry,
+        })
+}
+
+/// True when the component `owner` lists the name, or its whole module, in `public`.
+fn lists_name(model: &Model, owner: &str, module: &str, name: &str) -> bool {
+    model.contract().components().iter().any(|component| {
+        component.label().as_text() == owner
+            && component.public().iter().flatten().any(|entry| {
+                entry.as_text() == module || entry.as_text().split_once(':') == Some((module, name))
+            })
+    })
+}
+
 fn written_uses(model: &Model) -> HashMap<String, Vec<(String, String)>> {
     let mut found: HashMap<String, Vec<(String, String)>> = HashMap::new();
     let mut operations: HashMap<&str, HashSet<(String, String, String)>> = HashMap::new();
@@ -155,32 +166,25 @@ fn written_uses(model: &Model) -> HashMap<String, Vec<(String, String)>> {
             continue;
         };
         let target = owner_name(model, import.target_module());
-        if from != to
+        let reaches = from != to
             && target.as_ref().is_some_and(|target| *target != from)
-            && (target.as_ref() == Some(&to) || facade == Some(&binding.module))
-        {
-            if operation {
-                let listed = model.contract().components().iter().any(|component| {
-                    component.label().as_text() == to
-                        && component.public().iter().flatten().any(|entry| {
-                            entry.as_text() == binding.module
-                                || entry.as_text().split_once(':')
-                                    == Some((binding.module.as_str(), binding.name.as_str()))
-                        })
-                });
-                if listed {
-                    operations.entry(import.id()).or_default().insert((
-                        to,
-                        binding.module.clone(),
-                        binding.name.clone(),
-                    ));
-                }
-            } else {
-                found
-                    .entry(to)
-                    .or_default()
-                    .push((binding.module.clone(), binding.name.clone()));
-            }
+            && (target.as_ref() == Some(&to) || facade == Some(&binding.module));
+        if !reaches {
+            continue;
+        }
+        if !operation {
+            found
+                .entry(to)
+                .or_default()
+                .push((binding.module.clone(), binding.name.clone()));
+            continue;
+        }
+        if lists_name(model, &to, &binding.module, &binding.name) {
+            operations.entry(import.id()).or_default().insert((
+                to,
+                binding.module.clone(),
+                binding.name.clone(),
+            ));
         }
     }
     for names in operations.into_values().filter(|names| names.len() == 1) {
