@@ -4958,11 +4958,11 @@
         },
         {
           "component": "py-inputs",
-          "rationale": "Read the request with its selected target (AD-753) and cite the manifest when its import roots conflict."
+          "rationale": "Read the request with its selected target (AD-753), cite the manifest when its import roots conflict, and read whether the requirement allows Python 3.14, where method annotations are lazy (#1523)."
         },
         {
-          "component": "py-inputs",
-          "rationale": "Read whether the requirement allows Python 3.14, where method annotations are lazy (#1523)."
+          "component": "py-unparse",
+          "rationale": "Write the signature text of a declaration as ast.unparse writes it (AD-377, AD-518)."
         }
       ],
       "public": [
