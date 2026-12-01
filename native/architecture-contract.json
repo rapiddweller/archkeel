@@ -201,7 +201,15 @@
         "native.archkeel_facts:STANDARD_LIBRARY",
         "native.archkeel_facts:Section",
         "native.archkeel_facts:SymbolFact",
-        "native.archkeel_facts:native_provenance"
+        "native.archkeel_facts:native_provenance",
+        "native.archkeel_facts.request:Snapshot",
+        "native.archkeel_facts.request:Scope",
+        "native.archkeel_facts.envelope:ConstructCapability",
+        "native.archkeel_facts.data:GapData",
+        "native.archkeel_facts.request:TypeScriptSettings",
+        "native.archkeel_facts.data.constructs:NumericOperandData",
+        "native.archkeel_facts.envelope.validation:RegisteredConstruct",
+        "native.archkeel_facts.nested:PropertyBinding"
       ],
       "decided_by": "architect",
       "requires": []
@@ -284,7 +292,8 @@
         "native.archkeel_wire.typed:assemble",
         "native.archkeel_wire.worker:RUST_WORKER_V1",
         "native.archkeel_wire.worker:read_rust_v1",
-        "native.archkeel_wire.worker:serve_v1"
+        "native.archkeel_wire.worker:serve_v1",
+        "native.archkeel_wire.typed:TypedSections"
       ],
       "decided_by": "architect"
     },
@@ -446,7 +455,22 @@
         "native.archkeel_contract:premise_word",
         "native.archkeel_contract:rule_field_versions",
         "native.archkeel_contract:rule_forms",
-        "native.archkeel_contract:uml_target_id"
+        "native.archkeel_contract:uml_target_id",
+        "native.archkeel_contract.model:Requirement",
+        "native.archkeel_contract.model:RuleHead",
+        "native.archkeel_contract.model_declarations:Declarations",
+        "native.archkeel_contract.model:AllowedDependency",
+        "native.archkeel_contract.model_uml:Parameter",
+        "native.archkeel_contract.model_constructs:TypeIgnore",
+        "native.archkeel_contract.model_uml:Visibility",
+        "native.archkeel_contract.model_declarations:MeasurementBudget",
+        "native.archkeel_contract.trojan_horse_reach:ConstantLoad",
+        "native.archkeel_contract.model:ContractDigest",
+        "native.archkeel_contract.model:ModuleObjectGrant",
+        "native.archkeel_contract.model:RuleKind",
+        "native.archkeel_contract.policy.baseline_value:BaselineFingerprint",
+        "native.archkeel_contract.policy.clip:Clipped",
+        "native.archkeel_contract.unused_public:ExternalUser"
       ],
       "decided_by": "architect",
       "requires": []
@@ -821,7 +845,10 @@
         "native.archkeel_model.symbols:Signature",
         "native.archkeel_model.symbols:Symbols",
         "native.archkeel_model.symbols:module_id",
-        "native.archkeel_model.window_approval:WindowDecision"
+        "native.archkeel_model.window_approval:WindowDecision",
+        "native.archkeel_model.symbols:Edge",
+        "native.archkeel_model.symbols:Param",
+        "native.archkeel_model.symbols:Visibility"
       ],
       "decided_by": "architect"
     },
@@ -1085,7 +1112,9 @@
         "native.archkeel_model.published:stated_users",
         "native.archkeel_model.published:unused",
         "native.archkeel_model.published:window_targets_without_door_users",
-        "native.archkeel_model.written_doors:written_receipt"
+        "native.archkeel_model.written_doors:written_receipt",
+        "native.archkeel_model.direction_types:Crossing",
+        "native.archkeel_model.direction_types:Publication"
       ],
       "decided_by": "architect"
     },
@@ -2859,7 +2888,8 @@
         "native.archkeel_dart_collector.syntax:Span",
         "native.archkeel_dart_collector.syntax:Syntax",
         "native.archkeel_dart_collector.syntax:Visibility",
-        "native.archkeel_dart_collector.syntax:value"
+        "native.archkeel_dart_collector.syntax:value",
+        "native.archkeel_dart_collector.syntax:Concern"
       ],
       "decided_by": "architect"
     },
@@ -2946,7 +2976,9 @@
         "native.archkeel_dart_collector.records:inputs",
         "native.archkeel_dart_collector.records:parse_gaps",
         "native.archkeel_dart_collector.records:sdk_support",
-        "native.archkeel_dart_collector.records:sections"
+        "native.archkeel_dart_collector.records:sections",
+        "native.archkeel_dart_collector.collection.types:ResultBinding",
+        "native.archkeel_dart_collector.collection.types:SiteData"
       ],
       "decided_by": "architect"
     },
@@ -3211,7 +3243,8 @@
         "native.archkeel_typescript_collector.source_input:is_window_name",
         "native.archkeel_typescript_collector.source_input:shadowed",
         "native.archkeel_typescript_collector.source_input:skipped_directory",
-        "native.archkeel_typescript_collector.source_input:split_file"
+        "native.archkeel_typescript_collector.source_input:split_file",
+        "native.archkeel_typescript_collector.kinds:Info"
       ],
       "decided_by": "architect",
       "requires": []
@@ -3342,7 +3375,8 @@
         "native.archkeel_typescript_collector.scope:ROOT",
         "native.archkeel_typescript_collector.scope:assignment_targets",
         "native.archkeel_typescript_collector.scope:is_function",
-        "native.archkeel_typescript_collector.scope:scope_kind"
+        "native.archkeel_typescript_collector.scope:scope_kind",
+        "native.archkeel_typescript_collector.definitions:ScopeDescription"
       ],
       "decided_by": "architect"
     },
@@ -3396,7 +3430,8 @@
         "native.archkeel_typescript_collector.sites:SiteKind",
         "native.archkeel_typescript_collector.sites:SiteUse",
         "native.archkeel_typescript_collector.sites:Sites",
-        "native.archkeel_typescript_collector.sites:Visit"
+        "native.archkeel_typescript_collector.sites:Visit",
+        "native.archkeel_typescript_collector.sites:Extension"
       ],
       "decided_by": "architect"
     },
@@ -3466,7 +3501,8 @@
         "native.archkeel_typescript_collector.script_types:key_form",
         "native.archkeel_typescript_collector.script_types:no_function",
         "native.archkeel_typescript_collector.walk:Syntax",
-        "native.archkeel_typescript_collector.walk:Walk"
+        "native.archkeel_typescript_collector.walk:Walk",
+        "native.archkeel_typescript_collector.references:Extracted"
       ],
       "decided_by": "architect"
     },
@@ -3543,7 +3579,8 @@
         "native.archkeel_typescript_collector.script_names:bound_scope",
         "native.archkeel_typescript_collector.script_syntax:Producer",
         "native.archkeel_typescript_collector.script_tree:Tree",
-        "native.archkeel_typescript_collector.umd:Templates"
+        "native.archkeel_typescript_collector.umd:Templates",
+        "native.archkeel_typescript_collector.umd:Captures"
       ],
       "decided_by": "architect"
     },
@@ -4179,7 +4216,11 @@
         "native.archkeel_rust_collector.std_macros:NO_BIND",
         "native.archkeel_rust_collector.std_macros:PATHS_ONLY",
         "native.archkeel_rust_collector.std_macros:has",
-        "native.archkeel_rust_collector.tokens:NAME_FROM_CALL"
+        "native.archkeel_rust_collector.tokens:NAME_FROM_CALL",
+        "native.archkeel_rust_collector.definitions:OnSelf",
+        "native.archkeel_rust_collector.definitions:SelfMethod",
+        "native.archkeel_rust_collector.definitions:BlockItem",
+        "native.archkeel_rust_collector.scan:Site"
       ],
       "decided_by": "architect",
       "requires": []
@@ -4236,7 +4277,8 @@
         "native.archkeel_rust_collector.test_scope:in_test_directory",
         "native.archkeel_rust_collector.toml:Table",
         "native.archkeel_rust_collector.toml:Value",
-        "native.archkeel_rust_collector.toml:parse"
+        "native.archkeel_rust_collector.toml:parse",
+        "native.archkeel_rust_collector.manifest:Declared"
       ],
       "decided_by": "architect"
     },
@@ -4307,7 +4349,8 @@
         "native.archkeel_rust_collector.routes:route",
         "native.archkeel_rust_collector.tree:Module",
         "native.archkeel_rust_collector.tree:Walked",
-        "native.archkeel_rust_collector.tree:walk"
+        "native.archkeel_rust_collector.tree:walk",
+        "native.archkeel_rust_collector.modules:Frame"
       ],
       "decided_by": "architect"
     },
