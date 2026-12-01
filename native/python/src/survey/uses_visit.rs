@@ -7,7 +7,8 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
-use archkeel_facts::data::{GapData, GapEffect};
+use archkeel_facts::data::gap_data::GapData;
+use archkeel_facts::data::GapEffect;
 use archkeel_facts::ids::ModuleName;
 use archkeel_facts::vocab::{ResolutionDimension, RouteWithheld};
 use archkeel_facts::{GapFact, Record};
