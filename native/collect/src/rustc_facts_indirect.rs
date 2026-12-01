@@ -72,7 +72,7 @@ fn build_receipt(job: &Job<'_>) -> Option<Value> {
             ("AK_FACTS_INDIRECT_CALLS", "1".to_owned()),
         ],
     )?;
-    let output = cmd.output().ok()?;
+    let output = crate::progress::output(&mut cmd, Some(&base.join("cargo.log"))).ok()?;
     let (units, matched) = units(&raw, job, std::str::from_utf8(&output.stdout).ok()?)?;
     let complete = output.status.success() && matched;
     Some(json!({"dir": raw, "units": units, "complete": complete}))
