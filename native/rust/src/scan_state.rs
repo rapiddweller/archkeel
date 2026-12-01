@@ -149,6 +149,40 @@ pub(crate) struct Scan {
     pub tally: Tally,
 }
 
+impl Scan {
+    /// The trait implementations recorded in the file.
+    pub(crate) fn trait_impls(&self) -> impl Iterator<Item = &crate::definitions::TraitImpl> {
+        self.orphans.trait_impls()
+    }
+
+    /// Whether the blocks around an impl decide the first name of its path.
+    pub(crate) fn impl_in_blocks(
+        &self,
+        found: &crate::definitions::TraitImpl,
+        path: &[String],
+    ) -> Option<bool> {
+        self.orphans.in_blocks(found, path)
+    }
+
+    /// The calls read from the file.
+    pub(crate) fn call_sites(&self) -> &[crate::definitions::Call] {
+        &self.calls.sites
+    }
+
+    /// Whether the scan read this free function in the given scope.
+    pub(crate) fn has_function(&self, scope: &[String], name: &str) -> bool {
+        self.calls
+            .functions
+            .contains(&(scope.to_vec(), name.to_owned()))
+    }
+
+    /// Whether the scan read this exact type item in the given scope.
+    pub(crate) fn has_exact_item(&self, scope: &[String], name: &str) -> bool {
+        self.exact_items
+            .contains(&(scope.to_vec(), name.to_owned()))
+    }
+}
+
 /// A `macro_rules!` definition: the macros that its body calls, and the reasons why the scan
 /// cannot read all of its body. Each call of the macro takes these reasons as UNKNOWN.
 #[derive(Clone, Debug, PartialEq)]

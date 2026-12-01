@@ -27,12 +27,7 @@ struct Function<'a> {
 
 fn inherent_methods<'a>(module: &'a Module, call: &Call) -> Option<(Function<'a>, Function<'a>)> {
     let proof = call.self_method.as_ref()?;
-    if module.gated
-        || !module
-            .scan
-            .exact_items
-            .contains(&(call.scope.clone(), proof.type_name.clone()))
-    {
+    if module.gated || !module.scan.has_exact_item(&call.scope, &proof.type_name) {
         return None;
     }
     let mut types = module.scan.definitions.iter().filter(|definition| {
@@ -85,7 +80,7 @@ impl Builder {
             .collect();
         for module in modules {
             let uses = direct_uses(module);
-            for call in &module.scan.calls.sites {
+            for call in module.scan.call_sites() {
                 self.call(module, call, &functions, &uses);
             }
         }
@@ -176,9 +171,7 @@ where
                 || definition.owner != Owner::Module
                 || !module
                     .scan
-                    .calls
-                    .functions
-                    .contains(&(definition.scope.clone(), definition.name.clone()))
+                    .has_function(&definition.scope, &definition.name)
             {
                 return None;
             }

@@ -141,11 +141,9 @@ fn known(
     usage: &Usage,
 ) -> Option<&'static Known> {
     let (package, model) = modeled(workspace, krate, local, scope, usage)?;
-    let library = krate.registry.packages.get(package)?;
-    let implementation = krate.registry.packages.get(model.implementation)?;
-    (library.version == model.version
-        && implementation.version == model.version
-        && library.dependencies.contains(model.implementation))
+    (krate.registry.version(package) == Some(model.version)
+        && krate.registry.version(model.implementation) == Some(model.version)
+        && krate.registry.depends_on(package, model.implementation))
     .then_some(model)
 }
 

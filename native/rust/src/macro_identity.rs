@@ -160,9 +160,8 @@ fn registry(workspace: &Workspace, local: &Local<'_>, call: &MacroCall, usage: &
     {
         return false;
     }
-    let locked = krate.registry.packages.get(package.as_str());
     REGISTRY.iter().any(|(model, macro_name, version)| {
-        model == package && macro_name == name && locked.is_some_and(|l| l.version == *version)
+        model == package && macro_name == name && krate.registry.version(package) == Some(version)
     })
 }
 

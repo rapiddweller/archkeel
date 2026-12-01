@@ -119,8 +119,49 @@ pub(crate) struct BlockItem {
 /// impls, and the items of each block.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct OrphanFacts {
-    pub impls: Vec<TraitImpl>,
-    pub block_items: Vec<BlockItem>,
+    impls: Vec<TraitImpl>,
+    block_items: Vec<BlockItem>,
+}
+
+impl OrphanFacts {
+    pub(crate) fn add_impl(&mut self, found: TraitImpl) {
+        self.impls.push(found);
+    }
+
+    pub(crate) fn add_block_item(&mut self, item: BlockItem) {
+        self.block_items.push(item);
+    }
+
+    /// The trait implementations recorded in the file.
+    pub(crate) fn trait_impls(&self) -> impl Iterator<Item = &TraitImpl> {
+        self.impls.iter()
+    }
+
+    /// Whether a block around the impl decides the path's first name.
+    pub(crate) fn in_blocks(&self, found: &TraitImpl, path: &[String]) -> Option<bool> {
+        if found.blocks.is_empty() {
+            return None;
+        }
+        if !found.scope.is_empty() {
+            return Some(false);
+        }
+        let around: Vec<_> = self
+            .block_items
+            .iter()
+            .filter(|item| found.blocks.contains(&item.end))
+            .collect();
+        if around.iter().any(|item| item.name.is_none()) {
+            return Some(false);
+        }
+        let mut named = around
+            .iter()
+            .filter(|item| item.name.as_ref() == path.first());
+        match (named.next(), named.next(), path.len()) {
+            (None, _, _) => None,
+            (Some(item), None, 1) => Some(item.nominal),
+            _ => Some(false),
+        }
+    }
 }
 
 /// The `self` parameter of a method as written: `self`, `&self` or `&mut self` (with any lifetime
