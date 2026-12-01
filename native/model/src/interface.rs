@@ -10,7 +10,7 @@ use std::collections::HashSet;
 use archkeel_contract::{Component, InterfaceBoundary, Rule};
 use archkeel_facts::envelope::LimitSupport;
 
-use crate::causes::{InterfaceGap, InterfaceHold};
+use crate::causes_interface::{InterfaceGap, InterfaceHold};
 use crate::direction_types::{Crossing, Judged, Publication};
 use crate::imports::Import;
 use crate::model::Model;

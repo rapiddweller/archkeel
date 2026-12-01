@@ -9,7 +9,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use archkeel_contract::{Component, Rule};
 use archkeel_facts::door::{Binding, Use};
 
-use crate::causes::{Cause, HeldImport, InterfaceGap};
+use crate::causes::Cause;
+use crate::causes_interface::{HeldImport, InterfaceGap};
 use crate::direction_types::{Crossing, Judged, Publication};
 use crate::graph::DoorInventory;
 use crate::ids::ComponentId;

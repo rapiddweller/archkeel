@@ -154,6 +154,7 @@ pub use verdict::{Decision, Verdict};
 
 // Slice S4: the scope proof (AD-378).
 mod causes;
+mod causes_interface;
 mod limits;
 pub use gap_effects::WindowKind;
 pub use limits::undecided_kind;
@@ -163,7 +164,7 @@ mod subjects;
 pub use scope::rule_window_kinds;
 
 pub use causes::{Cause, Held, Part};
-pub use causes::{InterfaceGap, InterfaceHold};
+pub use causes_interface::{InterfaceGap, InterfaceHold};
 pub use coverage::PairOrigin;
 pub use gap_class::Scoped;
 

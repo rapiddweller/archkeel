@@ -16,7 +16,8 @@
 
 use archkeel_contract::{ExternalDependencyScope, ForbiddenDependency, SiblingIsolation};
 
-use crate::causes::{Cause, HeldImport, InterfaceGap};
+use crate::causes::Cause;
+use crate::causes_interface::{HeldImport, InterfaceGap};
 use crate::imports::{Import, Resolved};
 use crate::model::Model;
 use crate::ownership::in_scope;
