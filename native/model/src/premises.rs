@@ -19,7 +19,7 @@
 
 use std::collections::BTreeSet;
 
-use archkeel_contract::window_patterns::{inputs_match, PatternScope, WindowPattern};
+use archkeel_contract::window_patterns::{inputs_match, WindowPattern};
 use archkeel_contract::{PremiseName, Rule};
 
 use crate::door_reach::Applied;
@@ -124,26 +124,19 @@ pub fn rule_premises(model: &Model, rule: &Rule) -> Vec<UsedPremise> {
 
 /// Return the current launch premise, or hold the subject when the approval or input has expired.
 pub(crate) fn node_launch(model: &Model) -> Result<Option<&WindowPattern>, crate::reason::Reason> {
-    let patterns = model
-        .contract()
-        .declarations()
-        .iter()
-        .flat_map(|d| d.window_patterns());
-    for pattern in patterns {
-        if let PatternScope::NodeLaunch { node_launch } = &pattern.scope {
-            if pattern.is_approved()
-                && inputs_match(
-                    &node_launch.inputs,
-                    &model.graph().settings().pattern_inputs,
-                )
-            {
-                return Ok(Some(pattern));
-            }
-            return Err(crate::causes::Cause::Receipt(
-                "the Node launch approval or its inputs are stale",
+    if let Some((pattern, node_launch)) = model.node_launch_pattern() {
+        if pattern.is_approved()
+            && inputs_match(
+                &node_launch.inputs,
+                &model.graph().settings().pattern_inputs,
             )
-            .into());
+        {
+            return Ok(Some(pattern));
         }
+        return Err(crate::causes::Cause::Receipt(
+            "the Node launch approval or its inputs are stale",
+        )
+        .into());
     }
     Ok(None)
 }

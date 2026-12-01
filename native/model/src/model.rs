@@ -7,7 +7,7 @@
 use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, OnceLock};
 
-use archkeel_contract::window_patterns::PatternScope;
+use archkeel_contract::window_patterns::{NodeLaunch, PatternScope, WindowPattern};
 use archkeel_contract::{Component, Contract};
 use archkeel_store::Ingested;
 
@@ -164,6 +164,18 @@ impl Model {
             .filter(|pattern| matches!(pattern.scope, PatternScope::Bound { .. }))
             .map(|pattern| (pattern.id(), pattern.members.len()))
             .collect()
+    }
+
+    /// The reviewed Node launch, if the root contract declares one.
+    pub(crate) fn node_launch_pattern(&self) -> Option<(&WindowPattern, &NodeLaunch)> {
+        self.contract
+            .declarations()
+            .iter()
+            .flat_map(|declarations| declarations.window_patterns())
+            .find_map(|pattern| match &pattern.scope {
+                PatternScope::NodeLaunch { node_launch } => Some((pattern, node_launch)),
+                PatternScope::Bound { .. } => None,
+            })
     }
 
     /// The state of the scope of the model (`Scope::complete` reads it).
