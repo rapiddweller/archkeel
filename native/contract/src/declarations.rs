@@ -107,7 +107,7 @@ pub(crate) struct Records {
     deprecated: bool,
     premises: Vec<DeclaredPremise>,
     window_patterns: Vec<crate::window_patterns::WindowPattern>,
-    window_approvals: Vec<crate::SiteApproval>,
+    window_approvals: Vec<crate::window_approval::SiteApproval>,
 }
 
 /// The ids of step 2 that the contract ID check counts.
