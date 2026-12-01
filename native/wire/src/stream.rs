@@ -29,8 +29,8 @@ use serde_json::Value;
 use crate::pieces::{Adler, Piece, ZLIB_HEADER};
 use crate::protocol::Version;
 use archkeel_facts::envelope::{
-    Capabilities, Coverage, Evidence, FileFact, Input, NoEntries, ProtocolVersion, Provenance,
-    Source, State, Target, Validation,
+    Capabilities, Coverage, Evidence, FileFact, Input, ProtocolVersion, Provenance, Source, State,
+    Target, Validation,
 };
 
 /// What the reply says before the records: who made it, what it declares, and the small lists.
@@ -254,8 +254,8 @@ impl Fields {
 struct After<'a> {
     source: &'a Source,
     state: State,
-    type_shapes: NoEntries,
-    uncertain_reexports: NoEntries,
+    type_shapes: [(); 0],
+    uncertain_reexports: [(); 0],
     validation: &'a Validation,
 }
 
@@ -263,7 +263,7 @@ struct After<'a> {
 #[derive(Serialize)]
 struct Trailer {
     protocol_version: ProtocolVersion,
-    provider_sources: NoEntries,
+    provider_sources: [(); 0],
 }
 
 fn invalid(reason: String) -> io::Error {
@@ -310,6 +310,7 @@ pub(crate) fn compressed(version: Version) -> io::Result<ProtocolVersion> {
 /// The text up to the records: the keys of `facts` that come before `sections`, in the order of
 /// the Python reply, and the opening of the list of sections. The envelope types write the keys.
 fn write_before(out: &mut Piece, head: &Head, tail: Tail) -> io::Result<()> {
+    const EMPTY: [(); 0] = [];
     let (capabilities, coverage, evidence) = counted(head, tail)?;
     let Provenance {
         profile,
@@ -321,7 +322,7 @@ fn write_before(out: &mut Piece, head: &Head, tail: Tail) -> io::Result<()> {
     let mut serializer = serde_json::Serializer::new(&mut *out);
     let mut facts = serializer.serialize_map(None)?;
     facts.serialize_entry("adapter", adapter)?;
-    facts.serialize_entry("candidate_evidence", &NoEntries)?;
+    facts.serialize_entry("candidate_evidence", &EMPTY)?;
     facts.serialize_entry("capabilities", &capabilities)?;
     facts.serialize_entry("coverage", &coverage)?;
     facts.serialize_entry("evidence", &evidence)?;
@@ -329,7 +330,7 @@ fn write_before(out: &mut Piece, head: &Head, tail: Tail) -> io::Result<()> {
     facts.serialize_entry("imports", &head.imports)?;
     facts.serialize_entry("inputs", &head.inputs)?;
     facts.serialize_entry("profile", profile)?;
-    facts.serialize_entry("provider_bindings", &NoEntries)?;
+    facts.serialize_entry("provider_bindings", &EMPTY)?;
     facts.serialize_entry("runtime", runtime)?;
     out.write_all(b",\"sections\":[")
 }
@@ -349,15 +350,15 @@ fn write_after(out: &mut Piece, head: &Head, version: Version) -> io::Result<()>
     let after = After {
         source: &source,
         state: State::default(),
-        type_shapes: NoEntries,
-        uncertain_reexports: NoEntries,
+        type_shapes: [],
+        uncertain_reexports: [],
         validation: &head.validation,
     };
     write_fields(out, &after)?;
     out.write_all(b"},")?;
     let trailer = Trailer {
         protocol_version,
-        provider_sources: NoEntries,
+        provider_sources: [],
     };
     write_fields(out, &trailer)?;
     out.write_all(b"}")

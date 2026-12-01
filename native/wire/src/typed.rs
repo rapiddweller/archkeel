@@ -13,7 +13,7 @@
 
 use std::io;
 
-use archkeel_facts::envelope::{Facts, NoEntries, Reply, State};
+use archkeel_facts::envelope::{Facts, Reply, State};
 use archkeel_facts::{IntoSection, Section};
 
 use crate::protocol::Version;
@@ -72,7 +72,7 @@ pub fn assemble(
     } = head;
     Ok(Reply {
         protocol_version,
-        provider_sources: NoEntries,
+        provider_sources: [],
         facts: Facts {
             profile: provenance.profile,
             validation,
@@ -97,11 +97,11 @@ pub fn assemble(
             sections: sections.sections,
             coverage,
             evidence,
-            uncertain_reexports: NoEntries,
-            type_shapes: NoEntries,
+            uncertain_reexports: [],
+            type_shapes: [],
             state: State::default(),
-            candidate_evidence: NoEntries,
-            provider_bindings: NoEntries,
+            candidate_evidence: [],
+            provider_bindings: [],
         },
     })
 }

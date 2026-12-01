@@ -43,6 +43,7 @@ object! {
         /// The protocol version of the reply.
         pub protocol_version: ProtocolVersion,
         /// Reserved; always empty.
+        #[serde(deserialize_with = "no_entries::deserialize")]
         pub provider_sources: NoEntries,
         /// The facts of the reply.
         pub facts: Facts,
@@ -111,14 +112,18 @@ object! {
         /// The evidence records that the facts cite.
         pub evidence: Vec<Evidence>,
         /// Reserved; always empty.
+        #[serde(deserialize_with = "no_entries::deserialize")]
         pub uncertain_reexports: NoEntries,
         /// Reserved; always empty.
+        #[serde(deserialize_with = "no_entries::deserialize")]
         pub type_shapes: NoEntries,
         /// Reserved state of the Python collector.
         pub state: State,
         /// Reserved; always empty.
+        #[serde(deserialize_with = "no_entries::deserialize")]
         pub candidate_evidence: NoEntries,
         /// Reserved; always empty.
+        #[serde(deserialize_with = "no_entries::deserialize")]
         pub provider_bindings: NoEntries,
     }
 }
@@ -402,8 +407,10 @@ pub struct Evidence {
 #[serde(deny_unknown_fields)]
 pub struct State {
     /// Reserved for classes that only the Python collector writes; always empty.
+    #[serde(deserialize_with = "no_entries::deserialize")]
     pub classes: NoEntries,
     /// Reserved for functions that only the Python collector writes; always empty.
+    #[serde(deserialize_with = "no_entries::deserialize")]
     pub functions: NoEntries,
 }
 

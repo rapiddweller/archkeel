@@ -2,36 +2,31 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-use serde::de::{self, SeqAccess, Visitor};
-use serde::ser::SerializeSeq;
-use serde::{Deserialize, Deserializer, Serialize, Serializer};
-use std::fmt;
+/// A list that must be empty. No reader types its contents yet.
+pub type NoEntries = [(); 0];
 
-/// A list that must be empty. Its field is a part of the reply that no reader types yet.
-#[derive(Clone, Default, PartialEq)]
-pub struct NoEntries;
+pub(super) fn deserialize<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<NoEntries, D::Error> {
+    struct Empty;
+    impl<'de> serde::de::Visitor<'de> for Empty {
+        type Value = NoEntries;
 
-impl Serialize for NoEntries {
-    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        serializer.serialize_seq(Some(0))?.end()
-    }
-}
+        fn expecting(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            formatter.write_str("an empty list")
+        }
 
-impl<'de> Deserialize<'de> for NoEntries {
-    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        struct Empty;
-        impl<'de> Visitor<'de> for Empty {
-            type Value = NoEntries;
-            fn expecting(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
-                formatter.write_str("an empty list")
-            }
-            fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<NoEntries, A::Error> {
-                match seq.next_element::<de::IgnoredAny>()? {
-                    None => Ok(NoEntries),
-                    Some(_) => Err(de::Error::custom("the store does not read this part yet")),
-                }
+        fn visit_seq<A: serde::de::SeqAccess<'de>>(
+            self,
+            mut seq: A,
+        ) -> Result<NoEntries, A::Error> {
+            match seq.next_element::<serde::de::IgnoredAny>()? {
+                None => Ok([]),
+                Some(_) => Err(serde::de::Error::custom(
+                    "the store does not read this part yet",
+                )),
             }
         }
-        deserializer.deserialize_seq(Empty)
     }
+    deserializer.deserialize_seq(Empty)
 }
