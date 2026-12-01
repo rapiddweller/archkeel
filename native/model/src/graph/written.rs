@@ -280,4 +280,85 @@ mod tests {
         };
         assert_eq!(DoorInventory::read(&facts).named_uses().len(), 1);
     }
+
+    /// A body without compiler type facts leaves the rules over its module UNKNOWN (AD-2260 rule 12).
+    #[test]
+    fn a_no_typeck_row_keeps_the_receipt_of_its_module_open(
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        use archkeel_contract::{Contract, ParsedContract, Rule};
+        use archkeel_facts::door::UnresolvedCause;
+        use serde_json::{json, Value};
+        use std::io::Read;
+
+        use crate::{Graph, Model, Producer, Settings};
+
+        let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
+        let mut value: Value = serde_json::from_slice(&std::fs::read(format!(
+            "{root}/fixtures/F-architecture/architecture-contract.json"
+        ))?)?;
+        for component in value["components"].as_array_mut().ok_or("components")? {
+            component
+                .as_object_mut()
+                .ok_or("component")?
+                .remove("inside");
+        }
+        value["schema_version"] = json!("3.21.0");
+        value["rules"].as_array_mut().ok_or("rules")?.push(json!({
+            "id": "REQUIRES", "kind": "complete_requires", "rationale": "r",
+            "provenance": ["p"], "decided_by": "architect"}));
+        let ParsedContract::Complete(contract): ParsedContract =
+            archkeel_contract::parse(value.to_string().as_bytes())?
+        else {
+            return Err("a partial contract".into());
+        };
+        let contract: Contract = contract;
+        let mut text = String::new();
+        flate2::read::GzDecoder::new(std::fs::File::open(format!(
+            "{root}/tests/golden/typescript/h-typescript.json.gz"
+        ))?)
+        .read_to_string(&mut text)?;
+        let mut reply: Value = serde_json::from_str(&text)?;
+        reply["facts"]["adapter"]["version"] = json!("0");
+        reply["facts"]["adapter"]["code_digest"] = json!("0".repeat(64));
+        reply["facts"]["runtime"] = json!({"name": "rust", "version": "1.97.0",
+            "required": ">=1.97", "requirement_state": "declared"});
+        reply["facts"]["source"]["git_head"] = json!("a");
+        reply["facts"]["source"]["dirty"] = json!(false);
+        reply["facts"]["provider_bindings"] = json!([]);
+        reply["facts"]["validation"] = serde_json::from_str(include_str!(
+            "../../../../tests/golden/typescript/validation.json"
+        ))?;
+        let facts: archkeel_facts::envelope::Facts =
+            serde_json::from_value(reply["facts"].clone())?;
+        let receipt = |sites: Vec<Site>| -> Result<bool, Box<dyn std::error::Error>> {
+            let settings =
+                Settings::new("shop".to_owned(), facts.profile.as_str().to_owned(), vec![])
+                    .with_producer(Producer::Trusted);
+            let mut graph = Graph::recorded(&facts, settings).map_err(|r| r.to_string())?;
+            graph.written_doors = Some(DoorInventory::read(&WrittenSites {
+                complete: true,
+                configurations: vec![archkeel_facts::door::Configuration {
+                    sites,
+                    ..archkeel_facts::door::Configuration::default()
+                }],
+            }));
+            let model = Model::of(&contract, graph).map_err(|refused| refused.1.to_string())?;
+            let rule = contract
+                .rules()
+                .iter()
+                .find(|rule| matches!(rule, Rule::CompleteRequires(_)))
+                .ok_or("the requires rule")?;
+            Ok(crate::written_doors::written_receipt(&model, rule).is_ok())
+        };
+        let site = |used| Site {
+            source: "shop.app.orders".to_owned(),
+            evidence: "EVD-body".to_owned(),
+            used,
+        };
+        assert!(!receipt(vec![site(Use::Unresolved(
+            UnresolvedCause::NoTypeck
+        ))])?);
+        assert!(receipt(vec![])?);
+        Ok(())
+    }
 }

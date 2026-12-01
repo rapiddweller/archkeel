@@ -21,10 +21,15 @@ pub(super) fn bound<'tcx>(
     if args.has_infer() {
         return None;
     }
-    // The written trait is the door. A hidden implementation belongs to the door of the factory (AD-2260 rule 2).
+    // The written trait is the door. A hidden or later chosen implementation belongs to another door (AD-2260 rule 2):
+    // the factory for `impl Trait`, the instantiating caller for a type parameter. A `dyn` choice is a window of lane J.
     match args.types().next()?.peel_refs().kind() {
-        ty::Param(_) => Some(trait_id),
-        ty::Alias(alias) if alias.is_opaque() => Some(trait_id),
+        ty::Param(_) | ty::Dynamic(..) => Some(trait_id),
+        ty::Alias(alias)
+            if alias.is_opaque() || matches!(alias.kind, ty::AliasTyKind::Projection { .. }) =>
+        {
+            Some(trait_id)
+        }
         _ => None,
     }
 }
@@ -67,25 +72,48 @@ pub(super) fn selected<'tcx>(
 }
 
 impl<'tcx> Written<'_, 'tcx> {
-    fn bound_operation(
+    pub(super) fn bound_operation(
         &mut self,
         source: DefId,
         span: rustc_span::Span,
         at: rustc_hir::HirId,
         def: DefId,
         args: ty::GenericArgsRef<'tcx>,
+        nominal: bool,
     ) {
         if let Some(owner) = bound(self.tcx, def, args) {
-            self.operation(source, span, def, Some(owner), None, true);
+            self.operation(source, span, def, Some(owner), None, nominal);
         } else {
-            self.instance(source, span, at, def, args, true);
+            self.instance(source, span, at, def, args, nominal);
         }
     }
 
     pub(super) fn expression(&mut self, expr: &'tcx Expr<'tcx>) {
         let at = expr.hir_id;
-        let Some(types) = self.typeck(at) else { return };
+        let Some(types) = self.typeck(at) else {
+            // An item with no body of its own (a struct, an alias) holds only anonymous constants such as
+            // `[T; 3]` or `= 1`; the compiler types them apart from this owner.
+            if self.tcx.hir_maybe_body_owned_by(at.owner.def_id).is_none() {
+                return;
+            }
+            // A silent skip would let the rules over this module PASS without evidence (AD-2260 rule 12).
+            // The body span is equal for every expression of the body, so the reader keeps one row.
+            self.unresolved(
+                at.owner.def_id.to_def_id(),
+                self.tcx.def_span(at.owner.def_id),
+                super::Cause::NoTypeck,
+            );
+            return;
+        };
         let source = at.owner.def_id.to_def_id();
+        // A derive writes this code. It belongs to the door of the type (AD-2260 rule 2), not to an author.
+        let tcx = self.tcx;
+        if tcx
+            .impl_of_assoc(tcx.typeck_root_def_id(source))
+            .is_some_and(|implementation| tcx.is_automatically_derived(implementation))
+        {
+            return;
+        }
         let span = match expr.kind {
             ExprKind::MethodCall(segment, ..) => segment.ident.span,
             ExprKind::Binary(op, ..) => op.span,
@@ -115,18 +143,20 @@ impl<'tcx> Written<'_, 'tcx> {
                     }
                 }
                 if let ty::FnDef(def, args) = *types.expr_ty(callee).kind() {
-                    self.bound_operation(source, span, at, def, args);
+                    self.bound_operation(source, span, at, def, args, true);
                 } else if let (ty::Param(_), Some(def)) = (
                     types.expr_ty(callee).kind(),
                     types.type_dependent_def_id(at),
                 ) {
-                    self.bound_operation(source, span, at, def, types.node_args(at));
+                    self.bound_operation(source, span, at, def, types.node_args(at), true);
+                // A `ty::Closure` callee is a closure written in this body: its own body is visited where it is
+                // written, and an outside closure arrives as `F: Fn` (a bound door) or an opaque type.
                 } else if !matches!(types.expr_ty(callee).kind(), ty::Closure(..)) {
                     self.unresolved(source, span, super::Cause::UnresolvedOperation);
                 }
             }
             _ => match types.type_dependent_def_id(at) {
-                Some(def) => self.bound_operation(source, span, at, def, types.node_args(at)),
+                Some(def) => self.bound_operation(source, span, at, def, types.node_args(at), true),
                 None if matches!(expr.kind, ExprKind::MethodCall(..)) => {
                     self.unresolved(source, span, super::Cause::UnresolvedOperation)
                 }
