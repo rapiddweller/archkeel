@@ -117,7 +117,7 @@ def test_a_profile_limit_holds_only_what_reads_it(
     expected["FIXED-RUNTIME-LOAD"] = "PASS"
     expected["WINDOWS-ACCEPTED"] = "PASS"
     if name in {"construct", "construct beside a seen violation"}:
-        expected["WINDOWS-ACCEPTED"] = "UNKNOWN"
+        expected["WINDOWS-ACCEPTED"] = "FAIL"
         assert any(
             window["cause"].startswith("escaped_value:")
             for window in frame["windows"]["WINDOWS-ACCEPTED"]
