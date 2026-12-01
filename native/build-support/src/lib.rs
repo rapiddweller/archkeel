@@ -11,8 +11,8 @@
 //! the bytes, a NUL. It is the same on every platform.
 //!
 //! The inputs are the native tree and the build inputs it embeds from outside `native/`.
-//! This includes report assets and lookup tables as well as code. Cargo watches files and
-//! subdirectories. Watching either workspace root would also watch its `target/`.
+//! This includes report assets and lookup tables as well as code. Cargo watches the input
+//! directories, including both roots, so it can detect new files.
 //!
 //! Walk rules:
 //! - A directory named `target` is skipped at any depth. It holds build output, not sources.
@@ -118,8 +118,6 @@ impl Tree {
         if driver.try_exists()? {
             tree.walk(&driver)?;
         }
-        tree.directories
-            .retain(|path| *path != native && *path != driver);
         let suffixes = tree.root.join("schema/archkeel-source-suffixes.txt");
         if suffixes.try_exists()? {
             tree.inputs.push(suffixes);

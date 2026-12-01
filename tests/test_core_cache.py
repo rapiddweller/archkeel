@@ -95,6 +95,50 @@ def test_a_matching_cache_stamp_does_not_hide_a_stale_worker(tmp_path: Path, wor
     assert len((tmp_path / "cargo.log").read_text().splitlines()) == 2
 
 
+@pytest.mark.skipif(shutil.which("cargo") is None, reason="cargo is the build oracle")
+def test_adding_a_file_at_either_root_refreshes_the_embedded_digest(tmp_path: Path) -> None:
+    native = tmp_path / "native"
+    driver = tmp_path / "tools" / "rustc-facts"
+    driver.mkdir(parents=True)
+    probe = native / "probe"
+    (probe / "src").mkdir(parents=True)
+    support = (ROOT / "native" / "build-support").as_posix()
+    manifest = probe / "Cargo.toml"
+    manifest.write_text(
+        '[package]\nname = "identity-probe"\nversion = "0.0.0"\nedition = "2021"\n'
+        f'[build-dependencies]\narchkeel-build-support = {{ path = "{support}" }}\n'
+    )
+    (probe / "build.rs").write_text("fn main() { archkeel_build_support::emit(); }\n")
+    (probe / "src/main.rs").write_text(
+        'fn main() { println!("{}", env!("ARCHKEEL_CODE_DIGEST")); }\n'
+    )
+
+    def digest() -> str:
+        # Cargo's output must not invalidate the build on its own.
+        return subprocess.check_output(
+            [
+                "cargo",
+                "run",
+                "--offline",
+                "--quiet",
+                "--manifest-path",
+                str(manifest),
+                "--target-dir",
+                str(tmp_path / "target"),
+            ],
+            cwd=ROOT / "native",
+            text=True,
+            timeout=60,
+        ).strip()
+
+    before = digest()
+    for root in (native, driver):
+        (root / "new-table.txt").write_text("new build input\n")
+        after = digest()
+        assert after != before, root
+        before = after
+
+
 def test_the_core_refuses_a_different_checkout(tmp_path: Path, release_core: Path) -> None:
     native = tmp_path / "native"
     native.mkdir()
