@@ -40,6 +40,8 @@ pub(crate) struct Outside {
     pub any: Option<Site>,
     /// Every observed writer file, including writes with no known name.
     pub writers: BTreeMap<Option<String>, BTreeSet<String>>,
+    /// The observed write sites, grouped by the name that the write can replace.
+    pub writer_sites: BTreeMap<Option<String>, Vec<Site>>,
     /// Top-level bindings of classic scripts whose order the scan does not know.
     pub bindings: BTreeSet<String>,
     /// Why the guard did not read every candidate file: then no global has a native proof.
@@ -52,6 +54,31 @@ pub(crate) struct Outside {
 }
 
 impl Outside {
+    /// The outside writes that can affect this use, once per writer file.
+    pub(crate) fn sites(&self, name: &str, path: &[String]) -> Vec<Site> {
+        let used = path.get(1..).unwrap_or_default();
+        let mut sites = BTreeMap::new();
+        for site in self
+            .writer_sites
+            .get(&Some(name.to_owned()))
+            .into_iter()
+            .flatten()
+            .chain(self.writer_sites.get(&None).into_iter().flatten())
+        {
+            sites
+                .entry(site.0.clone())
+                .or_insert_with(|| site.1.clone());
+        }
+        for (member, site) in self.patches.get(name).into_iter().flatten() {
+            if member.starts_with(used) || used.starts_with(member) {
+                sites
+                    .entry(site.0.clone())
+                    .or_insert_with(|| site.1.clone());
+            }
+        }
+        sites.into_iter().collect()
+    }
+
     /// The write that withholds the proof of `name`, if any.
     pub(crate) fn withholds(&self, name: &str) -> Option<&Site> {
         BTreeMap::get(&self.names, name)
@@ -87,6 +114,10 @@ impl Outside {
             .entry(found.name.clone())
             .or_default()
             .insert(rel.to_owned());
+        self.writer_sites
+            .entry(found.name.clone())
+            .or_default()
+            .push(site.clone());
         match found.name {
             Some(name) => {
                 self.names.entry(name).or_insert(site);
@@ -96,6 +127,41 @@ impl Outside {
             }
         }
     }
+}
+
+pub(crate) fn writer_window(
+    module: &str,
+    name: &str,
+    rel: &str,
+    span: &Span,
+    reason: &str,
+    evidence: &str,
+) -> (String, crate::script_records::GapRecord) {
+    use archkeel_facts::data::GapEffect;
+    use archkeel_facts::identity::{stable_id, Part};
+    use archkeel_facts::ids::FactId;
+    use archkeel_facts::GapFact;
+
+    let id = stable_id(
+        "UNKNOWN_GLOBAL_WRITER",
+        &[Part::Text(rel), Part::Text(name)],
+    );
+    let mut fact = GapFact::resolution(reason, module);
+    if let GapFact::SourceResolutionGap(data) = &mut fact {
+        data.runtime_hazard = true;
+        data.effect = Some(GapEffect::EveryModule);
+        data.attribute = Some(name.to_owned());
+        data.file = Some(rel.to_owned());
+        data.line = Some(span.line);
+    }
+    let record = crate::script_records::GapRecord::unknown(
+        FactId::new(id.clone()),
+        reason,
+        Some(evidence),
+        module,
+        fact,
+    );
+    (id, record)
 }
 
 /// Read repository files outside `roots` and repository-named preload closures for global writes.

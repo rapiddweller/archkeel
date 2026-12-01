@@ -16,6 +16,59 @@ use crate::collect::tests::{provenance, request};
 const A: &str = "window.open();\nexport const m = Math.max(1, 2);\n";
 const B: &str = "export function hidden() {}\n";
 
+#[test]
+fn outside_writer_has_one_window_for_two_readers() {
+    let tree = Tree::new(&[
+        ("tsconfig.json", "{}"),
+        (
+            "src/a.ts",
+            "document.querySelector('a');\ndocument.querySelector('b');\nMath.max(1, 2);\n",
+        ),
+        ("boot.js", "document.querySelector = other;\n"),
+    ]);
+    let facts = collect(&request(&tree, true), provenance());
+    let windows: Vec<_> = facts
+        .gaps
+        .iter()
+        .filter(|gap| gap.title.contains("Script global document is patched"))
+        .collect();
+    assert_eq!(windows.len(), 1);
+    let cited: Vec<_> = windows[0]
+        .evidence_ids
+        .iter()
+        .filter_map(|id| facts.evidence.iter().find(|e| &e.id == id))
+        .map(|e| e.file.as_str())
+        .collect();
+    assert_eq!(cited, ["boot.js"]);
+    assert!(facts.imports.iter().any(|target| matches!(
+        target,
+        archkeel_facts::envelope::Target::Builtin { name, .. } if name == "document"
+    )));
+    assert!(!facts
+        .gaps
+        .iter()
+        .any(|gap| gap.title.contains("Script global Math")));
+}
+
+#[test]
+fn each_outside_writer_has_a_window() {
+    let tree = Tree::new(&[
+        ("tsconfig.json", "{}"),
+        ("src/a.ts", "document.querySelector('a');\n"),
+        ("one.js", "document.querySelector = first;\n"),
+        ("two.js", "document.querySelector = second;\n"),
+    ]);
+    let facts = collect(&request(&tree, true), provenance());
+    let mut files: Vec<_> = facts
+        .gaps
+        .iter()
+        .filter(|gap| gap.title.contains("Script global document is patched"))
+        .filter_map(|gap| gap.data.data().file.as_deref())
+        .collect();
+    files.sort();
+    assert_eq!(files, ["one.js", "two.js"]);
+}
+
 /// The gaps of the project that withhold a global for a file outside the scan roots, with the
 /// global and the cited places.
 fn withheld(outside: &[(&str, &str)]) -> Vec<String> {
@@ -146,7 +199,7 @@ fn a_test_file_a_declaration_and_an_installed_package_are_not_read() {
 }
 
 #[test]
-fn the_gap_cites_the_use_and_the_write() {
+fn the_gap_cites_the_write() {
     let tree = Tree::new(&[
         ("tsconfig.json", "{}"),
         ("src/a.ts", A),
@@ -169,10 +222,7 @@ fn the_gap_cites_the_use_and_the_write() {
         .map(|e| format!("{}:{}", e.file, e.line))
         .collect();
     assert!(cited.contains(&"boot.ts:2".to_owned()), "{cited:?}");
-    assert!(
-        cited.iter().any(|at| at.starts_with("src/a.ts:")),
-        "{cited:?}"
-    );
+    assert_eq!(cited, ["boot.ts:2"]);
 }
 
 #[test]

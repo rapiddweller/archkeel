@@ -20,6 +20,13 @@ use crate::script_types::ScriptAlias;
 use crate::source::Span;
 use crate::source_input::{is_window_name, FRAME_ROOTS};
 
+/// Why a use has no native proof and the write that withholds it.
+pub(crate) struct Withheld {
+    pub(crate) reason: String,
+    pub(crate) site: Option<(String, Span)>,
+    pub(crate) observed_write: bool,
+}
+
 /// `Builtin` carries the written slot name. A separate window covers the value read from it.
 pub(crate) fn global_target(identity: String, name: &str, reason: &str, slot: bool) -> Target {
     let import_id = FactId::new(identity);
@@ -38,6 +45,32 @@ pub(crate) fn global_target(identity: String, name: &str, reason: &str, slot: bo
 }
 
 impl<'a, 'p> Run<'a, 'p> {
+    pub(crate) fn withheld(&self, name: &str) -> Option<Withheld> {
+        if let Some(cause) = Option::as_ref(&self.outside.incomplete) {
+            return Some(Withheld {
+                reason: format!("Script global {name} has no native proof: {cause}"),
+                site: None,
+                observed_write: false,
+            });
+        }
+        if let Some((rel, span)) = crate::script_outside::Outside::withholds(&self.outside, name) {
+            let named = crate::script_outside::Outside::named(&self.outside, name);
+            let verb = if named { "is" } else { "can be" };
+            let address = crate::script_outside::Outside::is_address(&self.outside, (rel, span));
+            let reason = if address {
+                format!("Script global {name} can be replaced by a code address in a data file")
+            } else {
+                format!("Script global {name} {verb} replaced by a file outside the scan roots")
+            };
+            return Some(Withheld {
+                reason,
+                site: Some((rel.clone(), span.clone())),
+                observed_write: self.outside.observed_writer(name),
+            });
+        }
+        None
+    }
+
     /// The project has no competing publisher or declared vendor whose code can replace the name.
     fn global_stable(&self, name: &str, publishers: &[Publisher]) -> bool {
         self.stable_but_for_blockers(name, publishers) && !self.project.paths.blocks_all()
