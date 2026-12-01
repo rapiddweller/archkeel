@@ -117,6 +117,9 @@ impl Route {
         if data.source_binding_unique != Some(true) {
             return Err(RouteBlock::SourceBindingNotUnique);
         }
+        if data.written_binding == Some(false) {
+            return Err(RouteBlock::UnreadTargetBinding);
+        }
         Ok(Self {
             target_module: data.target_module.as_str().to_owned(),
             symbol: data.symbol.clone().filter(|symbol| !symbol.is_empty()),
@@ -143,6 +146,7 @@ impl ObservedImport {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum RouteBlock {
     SourceBindingNotUnique,
+    UnreadTargetBinding,
     MultipleImports,
     NonModuleImport,
     TypeCheckingImport,

@@ -1,7 +1,7 @@
 # Archkeel
 # Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 # SPDX-License-Identifier: MIT
-"""#1963: a file outside the scan holds the symbol records only for a use that can write.
+"""AD-2210: a possible write outside the scan leaves a runtime window.
 
 A read of the version, of the package files, of a spec against `None` or of the names in
 `sys.modules` gives no module object. A write, a subscript or any other use keeps the hold.
@@ -171,7 +171,12 @@ def run(root: Path, script: str) -> str:
 
 
 def check(
-    release_core: Path, root: Path, script: str, extra: dict[str, str] | None = None
+    release_core: Path,
+    root: Path,
+    script: str,
+    extra: dict[str, str] | None = None,
+    *,
+    window: bool = False,
 ) -> dict[str, str]:
     tree(root, script.replace("NEW", repr(NEW_SOURCE)))
     (root / "src/app/client.py").write_text(CLIENT)
@@ -184,7 +189,16 @@ def check(
         ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "x"],
     ):
         subprocess.run(["git", "-C", str(root), *step], check=True, capture_output=True)
-    return statuses(verdict(release_core, root))
+    result = verdict(release_core, root)
+    if window:
+        frame = result["frame"]
+        assert frame["rules"]["INTERFACE"][1] == "PASS", frame["explained"]
+        assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "UNKNOWN", frame["explained"]
+        assert any(
+            (row["file"] or "").startswith("scripts/")
+            for row in frame["windows"]["WINDOWS-ACCEPTED"]
+        )
+    return statuses(result)
 
 
 def test_a_read_only_script_still_holds_the_symbol_records(
@@ -194,8 +208,7 @@ def test_a_read_only_script_still_holds_the_symbol_records(
 
     The grammar proves a script harmless; no detector of bad forms may do it (AD-1211).
     """
-    found = check(release_core, tmp_path, READS)
-    assert found["INTERFACE"] == "UNKNOWN", found
+    check(release_core, tmp_path, READS, window=True)
     assert run(tmp_path, READS) == "orig"
 
 
@@ -203,8 +216,7 @@ def test_a_read_only_script_still_holds_the_symbol_records(
 def test_a_script_that_writes_a_binding_keeps_the_hold(
     release_core: Path, tmp_path: Path, name: str
 ) -> None:
-    found = check(release_core, tmp_path, WRITES[name])
-    assert found["INTERFACE"] == "UNKNOWN", found
+    check(release_core, tmp_path, WRITES[name], window=True)
     assert run(tmp_path, WRITES[name]) == "hooked", "the plant must change the scanned code"
 
 
@@ -212,7 +224,7 @@ def test_a_script_that_writes_a_binding_keeps_the_hold(
 def test_a_use_that_can_hand_out_a_module_keeps_the_hold(
     release_core: Path, tmp_path: Path, name: str
 ) -> None:
-    assert check(release_core, tmp_path, HELD[name])["INTERFACE"] == "UNKNOWN"
+    check(release_core, tmp_path, HELD[name], window=True)
 
 
 # Each script is in the closed grammar: `import sys` only, plain values, a test of `sys.modules`,
@@ -264,7 +276,7 @@ OUTSIDE = {
 def test_one_form_outside_the_grammar_keeps_the_hold(
     release_core: Path, tmp_path: Path, name: str
 ) -> None:
-    assert check(release_core, tmp_path, OUTSIDE[name])["INTERFACE"] == "UNKNOWN"
+    check(release_core, tmp_path, OUTSIDE[name], window=True)
 
 
 # A loader or resource API with a name that is not a text written in the source: the name can be
@@ -290,7 +302,7 @@ COMPUTED = {
 def test_a_computed_name_in_a_loader_call_holds_every_module(
     release_core: Path, tmp_path: Path, name: str
 ) -> None:
-    assert check(release_core, tmp_path, COMPUTED[name])["INTERFACE"] == "UNKNOWN"
+    check(release_core, tmp_path, COMPUTED[name], window=True)
 
 
 # `files(text)` imports the package of the text: the initializer of a package outside the scan runs
@@ -321,7 +333,7 @@ def test_an_import_of_importlib_metadata_keeps_the_hold_when_a_csv_file_sits_bes
     release_core: Path, tmp_path: Path
 ) -> None:
     script = 'import importlib.metadata\nprint("app.service")\n'
-    assert check(release_core, tmp_path, script, CSV)["INTERFACE"] == "UNKNOWN"
+    check(release_core, tmp_path, script, CSV, window=True)
     run(tmp_path, script)
     assert "hooked" in (tmp_path / "src/app/service.py").read_text()
 
@@ -337,7 +349,7 @@ SHADOWED = (
 def test_files_of_a_name_that_a_package_beside_the_script_shadows_keeps_the_hold(
     release_core: Path, tmp_path: Path
 ) -> None:
-    assert check(release_core, tmp_path, SHADOWED, SHADOW)["INTERFACE"] == "UNKNOWN"
+    check(release_core, tmp_path, SHADOWED, SHADOW, window=True)
     run(tmp_path, SHADOWED)
     assert "hooked" in (tmp_path / "src/app/service.py").read_text()
 
@@ -347,7 +359,7 @@ def test_a_resource_read_of_a_package_outside_the_scan_keeps_the_hold(
     release_core: Path, tmp_path: Path, name: str
 ) -> None:
     script = RUNS_PACKAGE_CODE[name]
-    assert check(release_core, tmp_path, script, PAYLOAD)["INTERFACE"] == "UNKNOWN"
+    check(release_core, tmp_path, script, PAYLOAD, window=True)
     assert run(tmp_path, script) != "orig"
     assert "hooked" in (tmp_path / "src/app/service.py").read_text()
 
@@ -371,7 +383,7 @@ DUNDER_FILES = {
 def test_a_path_binding_keeps_the_hold(release_core: Path, tmp_path: Path) -> None:
     # The other dunder names and the builtin names are pinned by the unit test of the grammar.
     script = "import sys\n__path__ = 'h'\nprint('app.service' in sys.modules)\n"
-    assert check(release_core, tmp_path, script, DUNDER_FILES)["INTERFACE"] == "UNKNOWN"
+    check(release_core, tmp_path, script, DUNDER_FILES, window=True)
 
 
 def test_a_path_binding_really_loads_the_writer_below_the_module(tmp_path: Path) -> None:
@@ -401,7 +413,7 @@ def test_only_a_valid_cache_tag_skips_a_folder(
     release_core: Path, tmp_path: Path, name: str
 ) -> None:
     extra = {**LIB_WRITER, **TAGS[name]}
-    assert check(release_core, tmp_path, CLOSED["reads"], extra)["INTERFACE"] == "UNKNOWN"
+    check(release_core, tmp_path, CLOSED["reads"], extra, window=True)
 
 
 def test_a_valid_cache_tag_skips_the_folder(release_core: Path, tmp_path: Path) -> None:

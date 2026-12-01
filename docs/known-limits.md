@@ -307,10 +307,9 @@ comprehension, or as a subscript read, is no gap. Comparisons keep the gap (AD-8
 
 A use of a name through a module object (`import app.lib` then `app.lib._priv.secret()`) is the
 import of that name: each attribute load through a module binding, and through each child module of
-a chain, is a record of its own (AD-708). A module object that escapes (a bare load, an assignment,
-an argument, a namespace attribute, a store) leaves the names of its import unread: the rule is
-UNKNOWN for it. A name is read in its scope: a parameter or another local binding of the spelling is
-another value (#1506), and a name that an import and another binding share may be the module.
+a chain, is a record of its own (AD-708). An escape of a module object leaves a runtime window
+(AD-2210). The written check still needs a unique binding. A parameter or a local binding can
+shadow a module name (#1506).
 
 The core gives PASS where Python binds something else at import time only under the stated
 premise. 4.0.1 gives PASS for these forms too. Plants: `tests/python_interface_plants.py`,
@@ -318,7 +317,7 @@ premise. 4.0.1 gives PASS for these forms too. Plants: `tests/python_interface_p
 
 - A write to a package that the repository does not show, after its statements ran. The survey
   reads the code of the repository outside the scan roots (AD-770): a script or an extension source
-  that writes a module of the scan, or names it beside a trojan horse, withholds its routes (UNKNOWN). A test
+  that can write a module of the scan leaves a runtime window. A test
   file (`test_*.py`, `*_test.py`, a file below `test/` or `tests/`), a name built at run time from
   data and code outside the repository (`sitecustomize`, an installed package, a `.pth` file) are
   the stated premise of the run: "Code outside the scan roots, including test code, hands in no

@@ -306,7 +306,7 @@ fn a_dataclass_has_no_record_and_so_no_shape_for_its_fields() {
 }
 
 #[test]
-fn an_import_of_a_module_that_another_module_writes_is_not_the_one_binder() {
+fn an_outside_module_write_keeps_the_written_binder_and_the_runtime_window() {
     let found = surveyed(&[
         ("src/app/__init__.py", ""),
         ("src/app/api.py", "from app.inner import f\n"),
@@ -324,8 +324,17 @@ fn an_import_of_a_module_that_another_module_writes_is_not_the_one_binder() {
             .map(|record| record.data.data().source_binding_unique)
             .collect::<Vec<_>>()
     };
-    assert_eq!(unique("app.api"), [Some(false)]);
+    assert_eq!(unique("app.api"), [Some(true)]);
     assert_eq!(unique("app.other"), [Some(true)]);
+    assert!(found.unknowns.iter().any(|record| {
+        matches!(&record.data, archkeel_facts::GapFact::SourceResolutionGap(gap)
+            if gap.runtime_hazard)
+            && found.evidence.iter().any(|site| {
+                record.evidence_ids.contains(&site.id)
+                    && site.file == "src/app/other.py"
+                    && site.line == 3
+            })
+    }));
 }
 
 /// #1523: on Python 3.14 (the target of these trees) a method annotation reads the namespace of its

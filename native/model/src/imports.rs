@@ -39,6 +39,8 @@ pub enum Resolved {
 /// publication of another crate of the workspace (AD-622).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Published {
+    pub(crate) written_binding: Option<bool>,
+    pub(crate) written_exposure: Option<bool>,
     pub(crate) chain: Vec<String>,
     pub(crate) complete: bool,
     pub(crate) module_namespace: bool,
@@ -62,6 +64,8 @@ impl Published {
             data.route_complete != Some(false)
         };
         Self {
+            written_binding: data.written_binding,
+            written_exposure: data.written_exposure,
             chain,
             complete,
             module_namespace: analysis.import_call_names_namespace

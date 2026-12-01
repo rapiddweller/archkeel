@@ -135,12 +135,11 @@ pub(crate) fn typed(
     build: &Build<'_>,
 ) -> Result<Reply, String> {
     let request = &prepared.request;
-    // AD-504: the linked path also writes the publication routes that `interface_boundary` reads.
+    // AD-504: the linked path also writes the origin routes.
     // The subprocess reply stays the frozen survey of the phase `imports`.
     routes::resolve(
         &mut survey.imports,
-        &survey.files,
-        (&survey.opaque_surface, &survey.surface),
+        &survey.unread_all,
         (&survey.sole_binders, &survey.ambiguous),
     );
     let mut standard = std::mem::take(&mut survey.standard);

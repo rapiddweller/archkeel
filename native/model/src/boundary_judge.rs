@@ -110,6 +110,10 @@ impl GapCause {
                 Self::SourceBindingNotUnique,
                 "source binding not proved unique",
             ),
+            RouteBlock::UnreadTargetBinding => (
+                Self::UnresolvedName,
+                "written target binding not proved unique",
+            ),
             RouteBlock::MultipleImports => (
                 Self::MultipleImports,
                 "the scan records more than one import for this name",

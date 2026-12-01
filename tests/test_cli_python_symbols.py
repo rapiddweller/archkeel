@@ -140,6 +140,16 @@ def test_the_symbol_row_is_the_pinned_row(release_core: Path, tmp_path: Path, na
     result = json.loads(done.stdout)
     assert "refusal" not in result, result
     assert result["frame"]["rules"][ROW] == ["uml_target", expected], result["frame"]
+    if name == "write-from-other":
+        frame = result["frame"]
+        assert "the symbol records of demo.m" in frame["explained"][ROW]
+        assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "UNKNOWN"
+        assert any(
+            frame["locations"][id_]["path"] == "demo/user.py"
+            for window in frame["windows"]["WINDOWS-ACCEPTED"]
+            for id_ in window["evidence"]
+        )
+        return
     if expected == "FAIL":
         found = {item["cause"] for item in result["frame"]["details"][ROW]}
         assert "; ".join(sorted(found)) == cause and done.returncode == 1

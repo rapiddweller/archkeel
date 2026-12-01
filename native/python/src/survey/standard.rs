@@ -60,7 +60,11 @@ pub(crate) type Positions = BTreeMap<String, BTreeSet<String>>;
 /// builtin is an attribute of the module `builtins`.
 pub(super) fn changed(writes: &ClassWrites, qualified: &str) -> Option<String> {
     let name = qualified.rsplit('.').next().unwrap_or(qualified);
-    let reason = ClassWrites::change_of(writes, name)?;
+    let reason = qualified
+        .match_indices('.')
+        .filter_map(|(end, _)| qualified.get(..end))
+        .chain(std::iter::once(name))
+        .find_map(|part| writes.change_of(part))?;
     Some(reason.to_owned())
 }
 
