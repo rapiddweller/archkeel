@@ -26,6 +26,7 @@
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
+use crate::hygiene_entries::{lists_name, written_entry};
 use archkeel_contract::policy::InsideMount;
 use archkeel_contract::Component;
 use archkeel_model::{
@@ -130,26 +131,6 @@ pub(crate) fn findings(tree: &ModelTree, mounts: &[InsideMount], index: Option<u
         }
     }
     found
-}
-
-/// True when a written use of the entry reaches it: its module and its name, or its module alone.
-fn written_entry(records: &[(String, String)], entry: &str) -> bool {
-    records
-        .iter()
-        .any(|(module, name)| match entry.split_once(':') {
-            Some((entry_module, entry_name)) => module == entry_module && name == entry_name,
-            None => module == entry,
-        })
-}
-
-/// True when the component `owner` lists the name, or its whole module, in `public`.
-fn lists_name(model: &Model, owner: &str, module: &str, name: &str) -> bool {
-    model.contract().components().iter().any(|component| {
-        component.label().as_text() == owner
-            && component.public().iter().flatten().any(|entry| {
-                entry.as_text() == module || entry.as_text().split_once(':') == Some((module, name))
-            })
-    })
 }
 
 fn written_uses(model: &Model) -> HashMap<String, Vec<(String, String)>> {
