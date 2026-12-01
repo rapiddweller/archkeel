@@ -13,7 +13,7 @@ from .core_json import CoreError, Gap, GapAction, GapKind, as_count, as_object, 
 _Word = TypeVar("_Word", bound=StrEnum)
 
 
-def word(kind: type[_Word], value: object, where: str) -> _Word:
+def _word(kind: type[_Word], value: object, where: str) -> _Word:
     """The member of a closed vocabulary, or an error for another word."""
     try:
         return kind(as_text(value, where))
@@ -26,7 +26,7 @@ def _one(value: object, where: str, tags: type[_Word]) -> tuple[_Word, object]:
     if len(found) != 1:
         raise CoreError(f"the core frame field {where} must hold exactly one tag")
     [(tag, item)] = found.items()
-    return word(tags, tag, where), item
+    return _word(tags, tag, where), item
 
 
 class _ContractRead(StrEnum):
@@ -78,10 +78,10 @@ def _core_gaps(frame: Mapping[str, object], named: object) -> list[Gap]:
         raise CoreError("the core frame has no gaps list")
     gaps = [
         Gap(
-            word(GapKind, row["kind"], "gaps.kind"),
+            _word(GapKind, row["kind"], "gaps.kind"),
             as_text(row["subject"], "gaps.subject"),
             as_text(row["reason"], "gaps.reason"),
-            word(GapAction, row["action"], "gaps.action") if "action" in row else None,
+            _word(GapAction, row["action"], "gaps.action") if "action" in row else None,
         )
         for row in (as_object(item, "gaps") for item in rows)
     ]
@@ -95,7 +95,7 @@ def _core_gaps(frame: Mapping[str, object], named: object) -> list[Gap]:
     return gaps
 
 
-def gaps(
+def _gaps(
     frame: Mapping[str, object], scan: bool
 ) -> tuple[tuple[Gap, ...], tuple[str, ...], str | None]:
     """Read each gap, the missing contracts and the derived request."""

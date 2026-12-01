@@ -31,8 +31,7 @@ from .core_evidence import (
     read_windows,
 )
 from .core_explain import Explain, read_explain
-from .core_frame_gaps import gaps as _gaps
-from .core_frame_gaps import word as _word
+from .core_frame_gaps import _gaps, _word
 from .core_json import CoreError as CoreError
 from .core_json import CoreExit, as_count, as_object, as_text, as_texts, check_measures
 from .core_json import Gap as Gap
