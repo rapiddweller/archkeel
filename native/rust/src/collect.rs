@@ -90,7 +90,8 @@ pub(crate) fn collect_with(
     }
     let modules_index = index(&workspace, &walked.modules);
     let builder_ref: &mut Builder = &mut builder;
-    let written_sites = builder_ref.written_sites(&modules_index, &walked.modules);
+    let written_sites = (unavailable.is_some() || reached.is_some())
+        .then(|| builder_ref.written_sites(&modules_index, &walked.modules));
     for module in &walked.modules {
         builder_ref.module(&workspace, &modules_index, module, &walked.modules);
     }
@@ -124,7 +125,7 @@ pub(crate) fn collect_with(
     let used = builder.reach_used;
     let mut collected = builder.finish(request, provenance, scope, selected, walked, source);
     collected.reached = reached.filter(|_| used);
-    collected.written_sites = Some(written_sites);
+    collected.written_sites = written_sites;
     collected
 }
 

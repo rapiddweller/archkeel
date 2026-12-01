@@ -74,11 +74,7 @@ fn a_reply_with_used_facts_carries_the_typed_fact() {
 
 #[test]
 fn a_reply_without_facts_carries_none() {
-    let reply = typed(None);
-    assert_eq!(reply.facts.type_reach, None);
-    let written = reply.facts.written_sites.expect("written coverage");
-    assert!(!written.complete);
-    assert!(written.configurations.is_empty());
+    assert_eq!(typed(None).facts.type_reach, None);
 }
 
 #[test]
