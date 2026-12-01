@@ -175,7 +175,7 @@ def _verdict(
             include_type_checking=True,
         ),
     )
-    root = repository(tmp_path, core_binary, files, rules=rules)
+    root = repository(tmp_path, core_binary, files, rules=rules, type_reach=True)
     _rustc_accepts(root)
     return statuses(validate(root, capsys)).get("NO-A-TO-D"), root
 
