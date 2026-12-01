@@ -136,7 +136,11 @@ pub(crate) fn scan_proof<'id, 'm>(model: &'m Model) -> Result<ScanProof<'id, 'm>
         .iter()
         .map(|(_, module)| (module.name(), module.file()))
         .collect();
-    Ok(ScanProof::of(Roots::new(roots, files)))
+    Ok(ScanProof::of(Roots::new(
+        roots,
+        files,
+        &graph.observed().namespace_packages,
+    )))
 }
 
 /// Find evidence that covers the selected subjects of a decided rule (AD-378).

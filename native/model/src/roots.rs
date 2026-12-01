@@ -36,14 +36,20 @@ fn up(mut path: Vec<&str>, steps: usize) -> Vec<&str> {
 pub(crate) struct Roots<'m> {
     roots: Vec<Vec<&'m str>>,
     files: Vec<(&'m str, &'m str)>,
+    namespace_packages: &'m [String],
 }
 
 impl<'m> Roots<'m> {
     /// The relative roots (an absolute root holds nothing) and the `(module, file)` pairs.
-    pub(crate) fn new(roots: &'m [String], files: Vec<(&'m str, &'m str)>) -> Self {
+    pub(crate) fn new(
+        roots: &'m [String],
+        files: Vec<(&'m str, &'m str)>,
+        namespace_packages: &'m [String],
+    ) -> Self {
         Roots {
             roots: roots.iter().filter_map(|root| parts(root)).collect(),
             files,
+            namespace_packages,
         }
     }
 
@@ -93,6 +99,8 @@ impl<'m> Roots<'m> {
                 self.files
                     .iter()
                     .any(|(name, file)| name == wanted && self.under(file))
+                    || self.namespace_packages.iter().any(|name| name == wanted)
+                        && self.covers_packages(&[wanted])
             })
     }
 

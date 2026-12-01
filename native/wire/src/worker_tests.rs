@@ -159,6 +159,16 @@ fn round_trip_preserves_flags_across_multiple_unknowns_sections() {
 }
 
 #[test]
+fn namespace_packages_survive_the_worker_frame() {
+    let mut reply = minimal_reply(Vec::new(), Vec::new());
+    reply.facts.namespace_packages = vec!["app".to_owned(), "app.shared".to_owned()];
+    let mut frame = Vec::new();
+    write_v1(&mut frame, Ok(Ok(reply))).unwrap();
+    let restored = read_rust_v1(frame.as_slice()).unwrap().unwrap();
+    assert_eq!(restored.facts.namespace_packages, ["app", "app.shared"]);
+}
+
+#[test]
 fn a_runtime_hazard_survives_both_forms_of_coverage_transfer() {
     let mut hazard = GapFact::resolution("observed write", "src");
     if let GapFact::SourceResolutionGap(data) = &mut hazard {

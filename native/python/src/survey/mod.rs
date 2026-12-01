@@ -63,6 +63,7 @@ mod value;
 mod walks;
 pub(crate) struct Survey {
     pub excluded_sources: Vec<String>,
+    pub namespace_packages: Vec<String>,
     pub files: Vec<FileFact>,
     pub imports: Vec<Record<ImportFact>>,
     pub targets: Vec<Target>,
@@ -116,6 +117,12 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
         naming,
         uncertain.then_some(crate::inputs::PYPROJECT),
     );
+    let (module_names, directories) = module_uses::module_names(&parsed.modules);
+    let mut namespace_packages: Vec<String> = directories
+        .difference(&module_names)
+        .map(|name| (*name).to_owned())
+        .collect();
+    namespace_packages.sort();
     let mut writes = class_writes::ClassWrites::default();
     let (outside, withheld_by) = outside::written(
         &mut snapshot,
@@ -311,6 +318,7 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
         source_call_candidates,
         function_call_counts,
         excluded_sources: scope.excluded,
+        namespace_packages,
         targets: resolved.targets,
         files,
         imports,

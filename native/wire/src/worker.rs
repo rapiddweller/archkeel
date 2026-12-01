@@ -112,6 +112,8 @@ struct Packet {
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     route_blockers: BTreeMap<FactId, (RouteWithheld, Option<String>)>,
     excluded_sources: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    namespace_packages: Vec<String>,
     type_reach: Option<TypeReach>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     written_sites: Option<archkeel_facts::door::WrittenSites>,
@@ -220,6 +222,7 @@ impl Packet {
             }
         }
         let excluded_sources = std::mem::take(&mut reply.facts.excluded_sources);
+        let namespace_packages = std::mem::take(&mut reply.facts.namespace_packages);
         let type_reach = reply.facts.type_reach.take();
         let written_sites = reply.facts.written_sites.take();
         Ok(Self {
@@ -248,6 +251,7 @@ impl Packet {
             fixed_runtime_loads,
             route_blockers,
             excluded_sources,
+            namespace_packages,
             type_reach,
             written_sites,
         })
@@ -273,6 +277,7 @@ impl Packet {
             mut fixed_runtime_loads,
             mut route_blockers,
             excluded_sources,
+            namespace_packages,
             type_reach,
             written_sites,
         } = self;
@@ -337,6 +342,7 @@ impl Packet {
         reply.facts.profile_limits = Some(limits);
         reply.facts.scope_premise = Some(premise);
         reply.facts.excluded_sources = excluded_sources;
+        reply.facts.namespace_packages = namespace_packages;
         reply.facts.type_reach = type_reach;
         reply.facts.written_sites = written_sites;
         Ok(reply)

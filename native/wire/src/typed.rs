@@ -83,6 +83,7 @@ pub fn assemble(
             function_call_counts: None,
             scope_premise: None,
             excluded_sources: Vec::new(),
+            namespace_packages: Vec::new(),
             owned_files: Vec::new(),
             standard: None,
             type_reach: None,

@@ -24,6 +24,7 @@ from archkeel.cli import core_only
 PREMISE = (
     "Code outside the scan roots, including test code, hands in no module object of the scan and"
     " writes no binding of a module or class of the scan."
+    " A namespace package receives no portion from outside the configured import roots."
 )
 LIBRARY = {
     "src/app/lib/__init__.py": "from app.lib.pub import f\n",
