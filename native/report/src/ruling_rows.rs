@@ -272,6 +272,15 @@ impl Rows {
                         complete,
                     },
                 );
+                let open: Vec<_> = findings
+                    .iter()
+                    .filter(|window| window.approval.is_none())
+                    .map(ViolationDetail::unapproved_window)
+                    .collect();
+                if !open.is_empty() {
+                    self.violations.insert(id.clone(), open.len());
+                    self.details.insert(id.clone(), open);
+                }
                 self.window_inventory(&id, tree.root().window_pattern_inventory(), findings);
                 decision
             }
@@ -292,6 +301,7 @@ impl Rows {
                 self.unknown(&id, why)?;
                 RuleVerdict::Unknown
             }
+            (ModelVerdict::Fail, _, _) => RuleVerdict::Fail,
             _ => {
                 return Err(BuildError::Unexplained(vec![
                     Unexplained::UnknownWithoutRow,

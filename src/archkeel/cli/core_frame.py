@@ -465,7 +465,7 @@ def read_frame(
         raise CoreError("the core frame is PASS and names a part that it does not decide")
     if exit_code is not None and named != (exit_code == CoreExit.NAMES_A_GAP):
         raise CoreError(f"the core exits with {exit_code} for a frame that names {len(gaps)} parts")
-    allow_open = {rule: row.status is RuleStatus.UNKNOWN for rule, row in rules.items()}
+    allow_open = {rule: row.status is not RuleStatus.PASS for rule, row in rules.items()}
     findings, windows = read_windows(frame.get("windows", {}), allow_open)
     return CoreFrame(
         engine=engine,

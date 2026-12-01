@@ -176,15 +176,8 @@ impl Model {
         findings: &[Window],
         inventory: Result<(), Reason>,
     ) -> Decision {
-        if let Some(open) = crate::gap_class::Scoped::of(
-            findings
-                .iter()
-                .filter(|window| Window::is_open(window))
-                .map(|window| window.id.clone())
-                .collect(),
-            vec![crate::gap_class::Doubt::RuntimeEffect],
-        ) {
-            return Decision::unknown(Cause::ScopedGaps(open).into());
+        if findings.iter().any(|window| window.approval.is_none()) {
+            return Decision::fail();
         }
         match inventory {
             Err(reason) => Decision::unknown(reason),
