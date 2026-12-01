@@ -21,6 +21,8 @@ use crate::state::State;
 mod cause;
 #[path = "written_ops.rs"]
 mod ops;
+#[path = "written_origin.rs"]
+mod origin;
 use cause::Cause;
 
 struct Written<'a, 'tcx> {
@@ -129,36 +131,6 @@ impl<'tcx> Written<'_, 'tcx> {
             "{{\"k\":\"door_site\",\"from\":{from},\"file\":{file},\"line\":{},\"col\":{},\"end_line\":{},\"end_col\":{},\"site\":{value}{cause}}}",
             start.line, start.col.0, end.line, end.col.0
         ));
-    }
-    fn origin(&mut self, source: DefId, span: Span) -> Option<DefId> {
-        if span.is_dummy() {
-            return None;
-        }
-        if !span.from_expansion() {
-            return Some(source);
-        }
-        let data = span.ctxt().outer_expn_data();
-        let definition = data.macro_def_id?;
-        if self.macros.insert(data.call_site) {
-            if let Some(author) = self.origin(source, data.call_site) {
-                self.operation(
-                    author,
-                    data.call_site,
-                    definition,
-                    Some(definition),
-                    None,
-                    true,
-                );
-            }
-        }
-        if !crate::body::inside(self.state, self.tcx, definition) {
-            return None;
-        }
-        if span.source_equal(data.call_site) {
-            self.unresolved(source, data.call_site, Cause::MacroGenerated);
-            return None;
-        }
-        Some(definition)
     }
     fn entry(
         &mut self,
