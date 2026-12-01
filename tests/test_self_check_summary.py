@@ -6,7 +6,6 @@
 from __future__ import annotations
 
 import json
-import subprocess
 import sys
 from pathlib import Path
 from typing import Any
@@ -75,16 +74,6 @@ def envelope(inner: dict[str, Any]) -> dict[str, Any]:
     return {"command": "report", "status": inner["status"], "exit_code": 2, "frame": inner}
 
 
-def repository(tmp_path: Path, files: dict[str, int]) -> Path:
-    root = tmp_path / "repo"
-    (root / "tests").mkdir(parents=True)
-    for name, lines in files.items():
-        (root / name).parent.mkdir(parents=True, exist_ok=True)
-        (root / name).write_text("x = 1\n" * lines, encoding="utf-8")
-    subprocess.run(["git", "init", "-q"], cwd=root, check=True)
-    return root
-
-
 def test_the_text_stays_within_40_lines_for_the_largest_input(tmp_path: Path) -> None:
     """Each group has a cap: 12 violations, 20 causes, 70 files at the limit, 5 cycles."""
     rules = {"R-ONE": ["forbidden_dependency", "FAIL"], "R-CYCLES": ["no_component_cycles", "FAIL"]}
@@ -97,11 +86,11 @@ def test_the_text_stays_within_40_lines_for_the_largest_input(tmp_path: Path) ->
         rules=rules,
     )
     big["system"] = {"parts": [{"id": "core", "status": "FAIL"}, {"id": "shell", "status": "FAIL"}]}
-    write(tmp_path, "system", big)
     files = {f"src/over{i}.py": 520 for i in range(6)}
     files |= {f"src/near{i}.py": 500 for i in range(70)}
-    root = repository(tmp_path, files)
-    lines = tool.summary(tmp_path, root, 1, "x.log")
+    big["file_sizes"] = {"SHELL-FILE-SIZE": {"max_lines": 500, "lines": files, "unreadable": []}}
+    write(tmp_path, "system", big)
+    lines = tool.summary(tmp_path, 1, "x.log")
     assert len(lines) <= tool.MAX_LINES, "\n".join(lines)
     assert sum(line.startswith("  next:") for line in lines) == 5
     assert lines[0] == "self-check: system FAIL (exit 1) | core FAIL | shell FAIL"
@@ -118,8 +107,7 @@ def test_the_counts_equal_the_counts_of_the_result_files(tmp_path: Path) -> None
     inner = frame(status="UNKNOWN", causes=3, violations=2, modules=4)
     inner["explained"] = {"R-A": "w", "R-B": "w"}
     write(tmp_path, "system", inner)
-    root = repository(tmp_path, {})
-    lines = tool.summary(tmp_path, root, 0, "x.log")
+    lines = tool.summary(tmp_path, 0, "x.log")
     assert "violations: 2" in lines
     assert "  2 x cause 1 (first: native/a/src/lib.rs:7)" in lines
     assert "  3 x cause 0 (first: native/a/src/lib.rs:7)" in lines
@@ -140,26 +128,33 @@ def test_a_gap_without_subjects_keeps_its_cause_and_gate_result(tmp_path: Path) 
         {"kind": "collection_gap", "subjects": [], "reason": "has place", "evidence": ["EVD-1"]},
     ]
     write(tmp_path, "system", inner)
-    root = repository(tmp_path, {})
-    lines = tool.summary(tmp_path, root, 1, "x.log")
+    lines = tool.summary(tmp_path, 1, "x.log")
     assert "  1 x no place (first: no subject)" in lines
     assert "  1 x has place (first: native/a/src/lib.rs:7)" in lines
     assert lines[-1] == "self-validate exit 1 (the gate); full output: x.log"
 
 
-def test_a_file_over_the_limit_is_listed_and_a_file_at_the_limit_is_near(tmp_path: Path) -> None:
-    root = repository(
-        tmp_path,
+def test_a_file_over_the_limit_is_listed_and_a_file_at_the_limit_is_near() -> None:
+    lines = tool.sizes(
         {
-            "src/clean.py": 3,
-            "src/big.py": 520,
-            "src/edge.py": 500,
-            "x/y.py": 900,
-        },
+            "SHELL-FILE-SIZE": {
+                "max_lines": 500,
+                "lines": {"src/clean.py": 3, "src/big.py": 520, "src/edge.py": 500},
+                "unreadable": [],
+            }
+        }
     )
-    lines = tool.sizes(root)
     assert lines[0] == "size (measured, limit 500): 1 files over it"
     assert lines[1] == "  over: src/big.py (520 lines)"
     assert lines[2] == "  1 files at 450 to 500 lines; 1 at 500: src/edge.py"
-    removed = repository(tmp_path / "again", {"src/big.py": 500})
-    assert tool.sizes(removed)[0].endswith("0 files over it")
+    partial = tool.sizes(
+        {
+            "NATIVE-FILE-SIZE": {
+                "max_lines": 500,
+                "lines": {"native/core/src/edge.rs": 500},
+                "unreadable": ["native/core/src/missing.rs"],
+            }
+        }
+    )
+    assert partial[0] == "size (measured, partial, limit 500): 0 files over it"
+    assert partial[-1] == "  next: restore each missing source input."
