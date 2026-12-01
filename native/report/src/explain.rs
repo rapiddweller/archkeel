@@ -9,7 +9,6 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use archkeel_contract::{head_of, Rule};
 use archkeel_eval::{Outcome, Violation};
-use archkeel_facts::door::UnresolvedCause;
 use archkeel_model::{
     shape, Cause, CoverageGap, Incomplete, Model, PairOrigin, Reason, Shape, UmlGap,
 };
@@ -25,7 +24,7 @@ mod gap_index;
 mod interface;
 #[path = "explain_limits.rs"]
 mod limits;
-use audit_rows::{audit_uml, gap_holds, route_blocker, Audit, AuditRow, GapHolds};
+use audit_rows::{audit_uml, gap_holds, route_blocker, written_rows, Audit, AuditRow, GapHolds};
 use cycles::Cycles;
 use interface::{distinct, interface_value, origin_counts, uml_value};
 use limits::{budgets_schema, version_schema, Budgets, BUDGETS, MAX_GAPS, MAX_HELD, VERSION};
@@ -137,6 +136,8 @@ pub(crate) struct Collected {
     rules: BTreeMap<String, RuleShape>,
     cycles: BTreeMap<String, Cycles>,
     secondary: BTreeMap<String, Vec<Reason>>,
+    /// The unresolved written sites of each rule that reads them, whatever its verdict.
+    written: BTreeMap<String, Reason>,
 }
 
 impl Collected {
@@ -202,6 +203,10 @@ impl Collected {
         if let Some(cycles) = Cycles::of(paths, model.graph().trojan_horses().applied()) {
             self.cycles.insert(id.to_owned(), cycles);
         }
+    }
+
+    pub(crate) fn written(&mut self, rule: &str, reason: Reason) {
+        self.written.insert(rule.to_owned(), reason);
     }
 
     pub(crate) fn secondary(&mut self, rule: &str, primary: &Reason, reasons: Vec<Reason>) {
@@ -309,7 +314,7 @@ impl Collected {
             gaps,
             unresolved_imports,
             causes,
-            &self.secondary,
+            (&self.secondary, &self.written),
             windows,
             links,
         );
@@ -389,7 +394,7 @@ fn audit<'a>(
     gaps: &[CoverageGap],
     unresolved_imports: &[archkeel_model::UnresolvedImport],
     causes: &BTreeMap<String, Reason>,
-    secondary: &BTreeMap<String, Vec<Reason>>,
+    (secondary, written): (&BTreeMap<String, Vec<Reason>>, &BTreeMap<String, Reason>),
     windows: &BTreeMap<String, Vec<archkeel_model::Window>>,
     links: impl Iterator<Item = (&'a String, &'a [String])>,
 ) -> Option<Audit> {
@@ -399,6 +404,7 @@ fn audit<'a>(
     let rules: BTreeSet<_> = causes
         .keys()
         .chain(windows.keys())
+        .chain(written.keys())
         .chain(links.keys().copied())
         .collect();
     let mut rows = Vec::new();
@@ -415,12 +421,21 @@ fn audit<'a>(
             rows.push(AuditRow::window(rule, window, gap));
         }
         let Some(first) = causes.get(rule) else {
+            if let Some(held) = written.get(rule) {
+                written_rows(&mut rows, rule, held);
+            }
             continue;
         };
         let reasons = match secondary.get(rule).map(Vec::as_slice) {
             Some(reasons @ [primary, ..]) if primary == first => reasons,
             _ => std::slice::from_ref(first),
         };
+        let listed = reasons
+            .iter()
+            .any(|reason| matches!(reason, Reason::NotComplete(Cause::WrittenSites(_))));
+        if let (false, Some(held)) = (listed, written.get(rule)) {
+            written_rows(&mut rows, rule, held);
+        }
         for reason in reasons {
             if let (Reason::Incomplete(Incomplete::UnknownImports(_)), [_, ..]) =
                 (reason, unresolved_imports)
@@ -448,20 +463,7 @@ fn audit_reason(
             kinds,
             absent,
         }) => return audit_uml(rows, rule, *count, kinds, absent),
-        Reason::NotComplete(Cause::WrittenSites(sites)) => {
-            return rows.extend(sites.iter().map(|site| {
-                let cause = site
-                    .written_cause
-                    .unwrap_or(UnresolvedCause::MissingCompilerBinding);
-                AuditRow::written(
-                    rule,
-                    &site.source,
-                    site.name.as_deref(),
-                    cause,
-                    &site.evidence,
-                )
-            }));
-        }
+        Reason::NotComplete(Cause::WrittenSites(_)) => return written_rows(rows, rule, reason),
         Reason::Interface(hold) => hold.all_imports(),
         Reason::NotComplete(Cause::ItemRoute(held)) => std::slice::from_ref(held.as_ref()),
         _ => &[],

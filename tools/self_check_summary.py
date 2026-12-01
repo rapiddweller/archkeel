@@ -97,6 +97,27 @@ def unknown_causes(frames: dict[str, dict[str, Any]]) -> list[str]:
     return lines
 
 
+def written_sites(frames: dict[str, dict[str, Any]]) -> list[str]:
+    """The distinct unresolved Rust written sites by cause, whatever the verdict (AD-2260).
+
+    A site is its evidence and its cause. Each rule that reads it has its own audit row, so the
+    rows are counted apart.
+    """
+    sites: dict[tuple[tuple[str, ...], str], set[str]] = {}
+    for frame in frames.values():
+        for page in ((frame.get("explain") or {}).get("audit") or {}).get("pages") or ():
+            for row in page:
+                if cause := row.get("written_cause"):
+                    key = (tuple(sorted(row.get("evidence") or [row["blocker"]])), cause)
+                    sites.setdefault(key, set()).add(row["rule"])
+    causes = Counter(cause for _, cause in sites)
+    rows = sum(len(rules) for rules in sites.values())
+    by_cause = ", ".join(f"{name} {count}" for name, count in sorted(causes.items())) or "none"
+    return [
+        f"unresolved written sites (measured, {len(sites)} distinct): {by_cause} ({rows} rule rows)"
+    ]
+
+
 def top(counter: Counter[str]) -> str:
     return ", ".join(f"{name} {count}" for name, count in counter.most_common(LISTED)) or "none"
 
@@ -166,6 +187,7 @@ def summary(dir_: Path, status: int, log: str) -> list[str]:
     lines += violation_lines
     lines.append("  next: fix each violation." if found else "  next: none.")
     lines += unknown_causes(frames)
+    lines += written_sites(frames)
     lines += sizes(result.get("file_sizes", {}) if result else {})
     lines += hotspots(frames)
     lines += cycles(frames)

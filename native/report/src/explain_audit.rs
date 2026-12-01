@@ -7,7 +7,7 @@
 use std::collections::BTreeMap;
 
 use archkeel_facts::{door::UnresolvedCause, vocab::RouteWithheld};
-use archkeel_model::{AbsentSymbol, CoverageGap, UnresolvedImport, Window};
+use archkeel_model::{AbsentSymbol, Cause, CoverageGap, Reason, UnresolvedImport, Window};
 use serde::Serialize;
 
 use super::limits::MAX_RULES;
@@ -313,4 +313,23 @@ pub(super) fn gap_holds(
             })
         })
         .collect()
+}
+
+/// The rows of the unresolved Rust written sites of one rule, whatever its verdict.
+pub(super) fn written_rows(rows: &mut Vec<AuditRow>, rule: &str, reason: &Reason) {
+    let Reason::NotComplete(Cause::WrittenSites(sites)) = reason else {
+        return;
+    };
+    rows.extend(sites.iter().map(|site| {
+        let cause = site
+            .written_cause
+            .unwrap_or(UnresolvedCause::MissingCompilerBinding);
+        AuditRow::written(
+            rule,
+            &site.source,
+            site.name.as_deref(),
+            cause,
+            &site.evidence,
+        )
+    }));
 }

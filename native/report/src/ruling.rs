@@ -365,6 +365,9 @@ fn collect_rules(
             rows.add(&outcome, model, hold, gaps)?;
             rows.link_windows(outcome.rule(), model, Model::rule_windows(model, rule));
             collect_secondary(rows, model, rule, outcome.rule(), doors);
+            if let Some(held) = model.written_site_holds(rule) {
+                rows.explain.written(outcome.rule(), held);
+            }
             if keep_links {
                 crate::edge_links::add(&mut edge_links, &outcome);
             }
