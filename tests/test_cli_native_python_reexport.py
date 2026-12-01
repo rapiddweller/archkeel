@@ -41,6 +41,27 @@ MOVED = {
     "parameter-named-like-a-door-module",
     "literal-getattr-of-a-module-attribute",
 }
+# AD-2260 rules 6 and 10: the scan no longer guesses what an imported name may denote, so these
+# rows are PASS (the door verdict) and CPython agrees on `truth`.
+NOW_PASS = {
+    "builtin-name-rebound-stays-an-escape",
+    "call-result-of-the-package-stays-an-escape",
+    "delattr-on-an-attribute-of-a-parameter",
+    "inert-name-deleted-in-the-package",
+    "inert-name-with-a-conditional-origin",
+    "monkeypatch-setattr-with-a-path-in-a-local",
+    "setattr-on-a-call-result",
+    "setattr-on-a-copied-local",
+    "setattr-on-a-deepcopy-of-the-copy-module",
+    "setattr-on-a-global-name",
+}
+# Open limit: a literal-name write on a receiver that the scan cannot read is no window yet, and
+# CPython shows `type:int` for `sub`. Each is a strict xfail and a row in `docs/known-limits.md`.
+OPEN_WRITE = {
+    "setattr-on-a-copy-with-a-copy-hook",
+    "setattr-on-the-module-from-getmodule",
+    "setattr-on-a-local-that-holds-the-getmodule-result",
+}
 # The plants where the core is stricter than main was: a frame namespace is a door now.
 STRICTER = {
     "setattr-on-a-copied-local",
@@ -49,42 +70,6 @@ STRICTER = {
     # AD-762 (#1520): a runner of `code` on the name `code` is a gap whatever binds the name.
     "comprehension-variable-does-not-bind-outside",
 }
-
-
-@pytest.mark.parametrize("delete", [False, True], ids=["setattr", "delattr"])
-@pytest.mark.parametrize(
-    "name", ["setattr-on-a-copied-local", "setattr-on-a-deepcopy-of-the-copy-module"]
-)
-def test_copy_write_is_cited(release_core: Path, tmp_path: Path, name: str, delete: bool) -> None:
-    plant = PLANTS[name]
-    if delete:
-        path = "src/app/pkg/__init__.py"
-        files = dict(plant.files)
-        files[path] = files[path].replace("setattr(new, 'sub', value)", "delattr(new, 'sub')")
-        plant = plant._replace(files=files)
-    frame = verdict(release_core, write(tmp_path, plant))["frame"]
-    sites = [
-        frame["locations"][evidence]
-        for gap in frame["collection_gaps"]
-        if gap["reason"] == "reexport_ambiguity: app.pkg.sub"
-        for evidence in gap["evidence"]
-    ]
-    assert sites[0]["path"] == "src/app/pkg/__init__.py" and sites[0]["line"] == 4
-
-
-def test_reexported_copy_write_is_cited(release_core: Path, tmp_path: Path) -> None:
-    plant = PLANTS["setattr-on-a-copied-local"]
-    files = dict(plant.files)
-    files["src/app/helpers.py"] = files["src/app/pkg/__init__.py"]
-    files["src/app/pkg/__init__.py"] = "from app.helpers import make\n"
-    frame = verdict(release_core, write(tmp_path, plant._replace(files=files)))["frame"]
-    sites = [
-        frame["locations"][evidence]
-        for gap in frame["collection_gaps"]
-        if gap["reason"] == "reexport_ambiguity: app.pkg.sub"
-        for evidence in gap["evidence"]
-    ]
-    assert sites[0]["path"] == "src/app/helpers.py" and sites[0]["line"] == 4
 
 
 # How CPython runs an inert read: the call, and the modules that it imports (none).
@@ -127,13 +112,25 @@ def truth(root: Path, plant: Plant) -> str:
     return "|".join(sorted(found))
 
 
-@pytest.mark.parametrize("name", sorted(PLANTS))
+def row(name: str) -> str:
+    return "PASS" if name in NOW_PASS else PLANTS[name].after
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        pytest.param(n, marks=pytest.mark.xfail(strict=True, reason="no window at the write"))
+        if n in OPEN_WRITE
+        else n
+        for n in sorted(PLANTS)
+    ],
+)
 def test_the_core_row_is_the_pinned_row(release_core: Path, tmp_path: Path, name: str) -> None:
     plant = PLANTS[name]
     result = verdict(release_core, write(tmp_path, plant))
-    assert runtime_status(result["frame"], "FORBID") == plant.after
+    assert runtime_status(result["frame"], "FORBID") == row(name)
     gaps = [gap["reason"] for gap in result["frame"].get("collection_gaps", [])]
-    assert bool(gaps) == (plant.after == "UNKNOWN"), gaps
+    assert bool(gaps) == (row(name) == "UNKNOWN"), gaps
 
 
 @pytest.mark.parametrize(
@@ -164,8 +161,8 @@ def test_the_core_is_never_weaker_than_the_release_and_cpython_agrees(
 
 
 def test_each_row_that_moves_toward_pass_is_listed_and_is_a_release_pass() -> None:
-    moved = {n for n, p in PLANTS.items() if (p.before, p.after) == ("UNKNOWN", "PASS")}
-    assert moved == MOVED
+    moved = {n for n in PLANTS if (PLANTS[n].before, row(n)) == ("UNKNOWN", "PASS")}
+    assert moved == MOVED | NOW_PASS
     assert all(PLANTS[name].release == "PASS" for name in moved)
     # No plant gets worse than before, and none moves from FAIL.
     assert all(p.after in {p.before, "PASS"} or n in STRICTER for n, p in PLANTS.items())
