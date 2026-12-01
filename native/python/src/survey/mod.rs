@@ -183,7 +183,6 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
     written.extend(escapes.modules.iter().cloned());
     let mut opaque_surface = unread_all.clone();
     opaque_surface.extend(written.iter().cloned());
-    let unresolved_names: HashSet<_> = hazards.iter().map(|(index, _)| *index).collect();
     let symbols = declarations(
         (modules, &binders),
         &imports,
@@ -194,7 +193,6 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
             closed_initialization && opaque_surface.is_empty(),
         ),
         &mut evidence,
-        (&unresolved_names, &opaque_surface),
     );
     let class_namespace_safe = modules
         .iter()
@@ -377,17 +375,11 @@ fn declarations(
     sets: (&HashSet<String>, &HashSet<String>),
     (writes, lazy_314, closed_namespace): (&class_writes::ClassWrites, bool, bool),
     evidence: &mut EvidenceMap,
-    (unresolved_names, open): (&HashSet<usize>, &HashSet<String>),
 ) -> Symbols {
-    let kinds = declared::project(modules, binders, |index, module| {
-        !unresolved_names.contains(&index) && !open.contains(&module.name)
-    });
+    let kinds = declared::project(modules, binders, |_, _| true);
     let mut found = Vec::new();
     let escapes = declared::scan_escapes(modules, imports);
     for (index, ((module, binders), own)) in modules.iter().zip(binders).zip(&escapes).enumerate() {
-        if unresolved_names.contains(&index) {
-            continue;
-        }
         // #1714: a class annotation reads the class namespace on 3.14, and `get_type_hints`
         // reads it for a string annotation on every version (AD-802).
         let late = lazy_314 || class_writes::future_annotations(&module.tree);

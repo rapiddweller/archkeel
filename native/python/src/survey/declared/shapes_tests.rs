@@ -335,6 +335,40 @@ fn an_outside_module_write_keeps_the_written_binder_and_the_runtime_window() {
                     && site.line == 3
             })
     }));
+    assert!(found
+        .symbols
+        .iter()
+        .any(|record| { record.data.fields().qualified_name == Some("app.inner.f") }));
+}
+
+#[test]
+fn a_runtime_hazard_does_not_hide_a_written_function() {
+    let found = surveyed(&[
+        ("src/app/__init__.py", ""),
+        (
+            "src/app/m.py",
+            "import importlib\nname = input()\nimportlib.import_module(name)\ndef f(x: int) -> int: return x\n",
+        ),
+    ]);
+    assert!(found
+        .symbols
+        .iter()
+        .any(|record| { record.data.fields().qualified_name == Some("app.m.f") }));
+    assert!(!found.unknowns.is_empty());
+}
+
+#[test]
+fn a_runtime_namespace_effect_does_not_change_a_written_standard_type() {
+    let found = surveyed(&[
+        ("src/app/__init__.py", ""),
+        (
+            "src/app/m.py",
+            "import sys\nsys.modules[input()] = None\nfrom typing import Optional\ndef f(x: Optional[int]) -> int: return 1\n",
+        ),
+    ]);
+    assert!(found.standard.types.contains("typing.Optional"));
+    assert!(!found.standard.changed.contains_key("typing.Optional"));
+    assert!(!found.unknowns.is_empty());
 }
 
 /// #1523: on Python 3.14 (the target of these trees) a method annotation reads the namespace of its

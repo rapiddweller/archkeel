@@ -68,6 +68,10 @@ impl ClassWrites {
                 "a store through vars, __dict__, sys.modules or globals, or code run from a text",
             );
         }
+        self.attribute_change_of(name)
+    }
+
+    pub(super) fn attribute_change_of(&self, name: &str) -> Option<&'static str> {
         if self.any {
             return Some("an attribute store with a computed name");
         }
