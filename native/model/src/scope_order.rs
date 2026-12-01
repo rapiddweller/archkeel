@@ -14,11 +14,11 @@ use crate::causes::{Cause, Held, Part};
 use crate::coverage::Incomplete;
 use crate::dropped_gaps;
 use crate::model::Model;
-use crate::pair_gaps::{identity, reads};
+use crate::pair_gaps::reads;
 use crate::proof::State;
 use crate::reason::Reason;
 use crate::receipts::{self, GapScope};
-use crate::scope_receipt::{dynamic_imports, gap_scope, receipt, rescued, scan_proof};
+use crate::scope_receipt::{dynamic_imports, gap_scope, identity, receipt, rescued, scan_proof};
 
 /// What a scope proof is for: one rule of the contract, or the whole run.
 #[derive(Clone, Copy)]

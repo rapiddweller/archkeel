@@ -290,7 +290,7 @@ impl<'id, 'm> Scope<'id, 'm> {
         let touched = self.model.pairs().dropped.iter().filter(|gap| {
             modules.contains(&gap.source.as_str()) || modules.contains(&gap.target.as_str())
         });
-        match Held::with_ids(touched.map(crate::pair_gaps::identity)) {
+        match Held::with_ids(touched.map(crate::scope_receipt::identity)) {
             Some(held) => Err(Reason::NotComplete(Cause::AllowedPairGaps(held))),
             None => Ok(()),
         }

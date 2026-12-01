@@ -466,11 +466,6 @@ pub(crate) fn origin(observed: bool, execution: bool, dispatch: bool) -> PairOri
     }
 }
 
-/// The two modules and exact gap ID of a held record.
-pub(crate) fn identity(gap: &PairGap) -> (&str, &str, &str) {
-    (&gap.source, &gap.target, &gap.id)
-}
-
 /// The kept gaps and the named sites that hold a rule, as one reason. An interface rule keeps the
 /// origin of each record (#2086); a source-name rule counts each pair once.
 pub(crate) fn hold<'a>(
@@ -480,9 +475,13 @@ pub(crate) fn hold<'a>(
 ) -> Option<Held> {
     let interface = matches!(reading, Reads::Interface);
     let gaps = gaps.map(|gap| {
-        let (source, target, id) = identity(gap);
         let origin = interface.then(|| origin(gap.observed, gap.execution, gap.dispatch));
-        (source, target, Some(id), origin)
+        (
+            gap.source.as_str(),
+            gap.target.as_str(),
+            Some(gap.id.as_str()),
+            origin,
+        )
     });
     let named = named.map(|(source, target)| {
         (
