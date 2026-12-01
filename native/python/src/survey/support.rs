@@ -57,14 +57,15 @@ impl Construct {
     /// The constructs whose hidden forms the survey places in one module (#1537). The reply states
     /// them `supported`, and a module with a form that can hide a site gets an `unseen_form` record, so
     /// only a rule that judges that module is held. The others are
-    /// run-wide: `string_literal_compare` needs the type of an operand, `any_annotation` needs the
-    /// premise that `typing` is unchanged, and `placeholder_body` has its own coverage.
-    pub(crate) const PER_MODULE: [Construct; 13] = [
+    /// run-wide: `string_literal_compare` needs the type of an operand, and `placeholder_body`
+    /// has its own coverage.
+    pub(crate) const PER_MODULE: [Construct; 14] = [
         Construct::Assert,
         Construct::BroadExcept,
         Construct::DunderDict,
         Construct::Vars,
         Construct::Getattr,
+        Construct::AnyAnnotation,
         Construct::DynamicImport,
         Construct::Cast,
         Construct::TypeIgnore,
@@ -137,16 +138,13 @@ pub(crate) enum PlaceholderCoverage {
 pub(crate) struct Support(BTreeMap<Construct, Seen>, bool);
 
 impl Support {
-    /// The support before a module is read. A typing signal is never seen completely: an
-    /// annotation can name `Any` through an alias or a string, and an import call can be built
-    /// from any text, so these two start partial.
+    /// The support before a module is read.
     pub(crate) fn start() -> Support {
-        let seen = |c: Construct| match c {
-            Construct::AnyAnnotation => Seen::Partial,
-            _ => Seen::Supported,
-        };
         Support(
-            Construct::ALL.iter().map(|c| (*c, seen(*c))).collect(),
+            Construct::ALL
+                .iter()
+                .map(|c| (*c, Seen::Supported))
+                .collect(),
             false,
         )
     }
@@ -196,12 +194,14 @@ impl Support {
         Construct::ALL
             .iter()
             .map(|c| {
-                let seen = if self.1 && *c == Construct::Placeholder {
-                    Seen::Partial
+                let seen = if *c == Construct::AnyAnnotation && self.of(*c) == Seen::Supported {
+                    "decided"
+                } else if self.1 && *c == Construct::Placeholder {
+                    Seen::Partial.word()
                 } else {
-                    self.of(*c)
+                    self.of(*c).word()
                 };
-                (c.word(), seen.word())
+                (c.word(), seen)
             })
             .collect()
     }
