@@ -29,11 +29,7 @@ fn paths(source: &str) -> Vec<String> {
         .sites
         .sites
         .iter()
-        .map(|site| {
-            site.path
-                .map(|path| syntax.sites.paths.names(path, source.as_bytes()).join("."))
-                .unwrap_or_default()
-        })
+        .map(|site| syntax.sites.path_names(site, source.as_bytes()).join("."))
         .collect()
 }
 
@@ -65,17 +61,4 @@ fn only_the_names_of_the_global_object_are_roots() {
             && is_script_root(b"frames")
     );
     assert!(!is_script_root(b"global") && !is_script_root(b"Window"));
-}
-
-#[test]
-fn a_long_chain_costs_one_item_for_each_member() {
-    let source = format!("a{}.z();", ".b".repeat(20_000));
-    let syntax = parse(&mut Parsers::new(), "a.ts", source.as_bytes()).syntax;
-    let path = syntax.sites.sites.first().and_then(|site| site.path);
-    let names = path.map(|path| syntax.sites.paths.names(path, source.as_bytes()));
-    assert_eq!(names.as_ref().map(Vec::len), Some(20_002));
-    assert_eq!(
-        path.map(|path| syntax.sites.paths.length(path)),
-        Some(20_002)
-    );
 }

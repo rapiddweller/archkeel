@@ -125,8 +125,8 @@ fn prove<D>(
 
 /// The key of a site in the maps of the script analysis.
 fn site_key(kept: &Kept, site: &Site) -> SiteKey {
-    let path = site.path.map(|at| kept.sites.paths.names(at, &kept.text));
-    SiteKey::new(site.kind, &site.span, &path.unwrap_or_default())
+    let path = kept.sites.path_names(site, &kept.text);
+    SiteKey::new(site.kind, &site.span, &path)
 }
 
 /// `_script_alias_bindings`: the binding that an alias gets from the use that initializes it.

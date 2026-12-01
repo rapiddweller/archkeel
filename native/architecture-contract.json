@@ -127,6 +127,7 @@
         "native.archkeel_facts.protocol:Version",
         "native.archkeel_facts.protocol:reply_version",
         "native.archkeel_facts.pyminor:PyMinor",
+        "native.archkeel_facts.pyminor:PythonVersion",
         "native.archkeel_facts.pyrepr:printable",
         "native.archkeel_facts.pyrepr:string",
         "native.archkeel_facts.pyrepr:string_with",
@@ -361,6 +362,7 @@
         "native.archkeel_contract.policy:ContractTree",
         "native.archkeel_contract.policy:InsideMount",
         "native.archkeel_contract.policy:MAX_BASELINE_BYTES",
+        "native.archkeel_contract.policy:TreeError",
         "native.archkeel_contract.policy:ValidationBaseline",
         "native.archkeel_contract.policy:assemble_tree",
         "native.archkeel_contract.policy:baseline_bytes",
@@ -394,6 +396,7 @@
         "native.archkeel_contract:ForbiddenDependency",
         "native.archkeel_contract.fixed_runtime_load",
         "native.archkeel_contract:InterfaceBoundary",
+        "native.archkeel_contract:ItemId",
         "native.archkeel_contract:LayerOrder",
         "native.archkeel_contract:Lifecycle",
         "native.archkeel_contract:ModifierKind",
@@ -605,6 +608,7 @@
         "native.archkeel_model:ExactCall",
         "native.archkeel_model:FixedRuntimeLoad",
         "native.archkeel_model:Graph",
+        "native.archkeel_model:Held",
         "native.archkeel_model:Hygiene",
         "native.archkeel_model:Import",
         "native.archkeel_model:Incomplete",
@@ -1512,6 +1516,14 @@
         "docs/architecture/decisions/ad-1720-the-self-contract-states-the-evidence-first-target.md"
       ],
       "requires": [
+        {
+          "component": "contract",
+          "rationale": "Read entity and relationship IDs when matching UML endpoints or naming a mismatch (AD-2200).",
+          "through": [
+            "native.archkeel_contract:ItemId"
+          ],
+          "decided_by": "agent"
+        },
         {
           "component": "contract",
           "rationale": "Read the typed components and rules of the parsed contract (AD-359).",
@@ -2446,6 +2458,14 @@
           "rationale": "Write the declared UML counts when the comparison did not run.",
           "through": [
             "native.archkeel_model:UmlDeclared"
+          ],
+          "decided_by": "agent"
+        },
+        {
+          "component": "model",
+          "rationale": "Read the held pairs and their origins for the rule explanation (AD-2200).",
+          "through": [
+            "native.archkeel_model:Held"
           ],
           "decided_by": "agent"
         },

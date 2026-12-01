@@ -38,10 +38,7 @@ fn lines(rel: &str, source: &str) -> Vec<String> {
             let scope = site
                 .scope
                 .map_or_else(|| "None".to_owned(), |at| syntax.scopes.qualified(at));
-            let path = site
-                .path
-                .map(|path| sites.paths.names(path, data).join("."))
-                .unwrap_or_default();
+            let path = sites.path_names(site, data).join(".");
             let kind = match site.kind {
                 SiteKind::Call => "call",
                 SiteKind::New => "new",
@@ -64,6 +61,18 @@ fn lines(rel: &str, source: &str) -> Vec<String> {
             )
         })
         .collect()
+}
+
+#[test]
+fn a_long_chain_costs_one_item_for_each_member() {
+    let source = format!("a{}.z();", ".b".repeat(20_000));
+    let syntax = facts("a.ts", &source);
+    let site = syntax.sites.sites.first().unwrap();
+    assert_eq!(
+        syntax.sites.path_names(site, source.as_bytes()).len(),
+        20_002
+    );
+    assert_eq!(syntax.sites.paths.length(site.path.unwrap()), 20_002);
 }
 
 #[test]

@@ -153,7 +153,7 @@ fn site(item: &Site, found: &Syntax, data: &[u8], shadowed: &mut Shadowed) -> Va
         "scope_ambiguous": item.scope_ambiguous,
         "scope_column": place.as_ref().map(|description| description.column),
         "receiver_kind": receiver_kind(item.receiver_kind),
-        "path": item.path.map(|path| found.sites.paths.names(path, data)).unwrap_or_default(),
+        "path": found.sites.path_names(item, data),
         "script_free": item.script_free,
         "script_escape": item.script_escape,
     })

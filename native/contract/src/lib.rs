@@ -72,8 +72,9 @@ pub use graph::uml_target_id;
 pub use graph_link::bare_reference;
 pub use model::{
     CompleteRequires, Component, ComponentLabel, CycleLevel, DecidedBy, ExternalDependencyScope,
-    ForbiddenDependency, InterfaceBoundary, LayerOrder, Lifecycle, NoComponentCycles, Package,
-    RootLayout, RuleKind, Selector, SelectorMatch, SiblingIsolation, SourceRule, TargetKind,
+    ForbiddenDependency, InterfaceBoundary, ItemId, LayerOrder, Lifecycle, NoComponentCycles,
+    Package, RootLayout, RuleKind, Selector, SelectorMatch, SiblingIsolation, SourceRule,
+    TargetKind,
 };
 pub use model_constructs::{ConstructSelector, ForbiddenConstruct};
 pub use model_declarations::BudgetName;

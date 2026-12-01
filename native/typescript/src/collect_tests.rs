@@ -154,10 +154,7 @@ fn retained_sites_keep_their_paths_and_initializer_after_large_comments() {
         .find(|site| site.kind == crate::sites::SiteKind::New)
         .unwrap();
     assert_eq!(call.initializer.unwrap().decode(&file.text), "new B('é😀')");
-    assert_eq!(
-        file.sites.paths.names(call.path.unwrap(), &file.text),
-        ["B"]
-    );
+    assert_eq!(file.sites.path_names(call, &file.text), ["B"]);
 }
 
 // AD-778: the records of a call chain copy and hash the square of the chain. A file over the
