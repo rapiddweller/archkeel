@@ -57,10 +57,27 @@ def _studio_rules(path: Path, root: Path, profile: Path) -> tuple[str, list[str]
         running = pool.submit(server.serve_forever)
         try:
             with browser(profile) as page:
-                page.send("Page.navigate", url=f"http://127.0.0.1:{server.server_port}/")
-                page.wait("document.querySelector('#rule-verdicts summary') !== null")
-                page.evaluate("document.querySelector('#rule-verdicts summary').click()")
-                page.wait("document.querySelector('#rule-rows li') !== null")
+                page.send("Page.setLifecycleEventsEnabled", enabled=True)
+                navigation = page.send(
+                    "Page.navigate", url=f"http://127.0.0.1:{server.server_port}/"
+                )
+                page.wait_for_load(navigation["loaderId"])
+                page.evaluate("""new Promise((done) => {
+                    const ready = () => document.querySelector('#map[aria-pressed="true"]');
+                    if (ready()) return done();
+                    const observer = new MutationObserver(() => {
+                        if (ready()) { observer.disconnect(); done(); }
+                    });
+                    observer.observe(document.documentElement, { attributes: true, subtree: true });
+                })""")
+                page.evaluate("""new Promise((done) => {
+                    const rows = document.getElementById('rule-rows');
+                    const observer = new MutationObserver(() => {
+                        if (rows.querySelector('li')) { observer.disconnect(); done(); }
+                    });
+                    observer.observe(rows, { childList: true });
+                    document.querySelector('#rule-verdicts summary').click();
+                })""")
                 return (
                     page.evaluate("document.querySelector('#rule-summary').textContent"),
                     page.evaluate(
