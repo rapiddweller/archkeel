@@ -60,7 +60,7 @@ def test_a_pattern_does_not_accept_new_or_changed_facts(
             subprocess.run([node, "--input-type=module", "-e", content], check=True)
 
     after = scan(release_core, root)
-    assert after["rules"][ACCEPTANCE][1] == "UNKNOWN"
+    assert after["rules"][ACCEPTANCE][1] == "FAIL"
     windows = after["windows"][ACCEPTANCE]
     closed = [window["id"] for window in windows if window.get("approval")]
     assert len(closed) == expected_accepted

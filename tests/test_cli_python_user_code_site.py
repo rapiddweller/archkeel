@@ -221,8 +221,8 @@ def test_only_a_current_contract_approval_closes_a_window(
         assert f"CLIENT-NO-SECRET: {words}" in text
         assert f"authored_by: {role}; approved_by: {decision['approved_by']}" in text
     else:
-        assert rows(result)[acceptance] == "UNKNOWN"
-        assert (result["status"], result["exit_code"]) == ("UNKNOWN", 2)
+        assert rows(result)[acceptance] == "FAIL"
+        assert (result["status"], result["exit_code"]) == ("FAIL", 1)
     if case == "contradicted":
         assert any("import system" in gap["reason"] for gap in result["gaps"])
     if case in {
@@ -315,7 +315,7 @@ def test_a_shared_or_default_namespace_refuses_the_record(
     result = scanned(release_core, tmp_path, site(namespace))
     expected = {rule["id"]: "PASS" if rule["id"] in ON_FILES else "UNKNOWN" for rule in RULES}
     expected["FIXED-RUNTIME-LOAD"] = "PASS"
-    expected["WINDOWS-ACCEPTED"] = "UNKNOWN"
+    expected["WINDOWS-ACCEPTED"] = "FAIL"
     assert runtime_statuses(result) == expected, result
     (gap,) = [g for g in result["gaps"] if g["kind"] == "trojan_horse_reach.invalid"]
     assert "not applied" in gap["reason"] and "user_code_outside_product" in gap["reason"], gap
@@ -329,7 +329,7 @@ def test_a_module_that_changes_the_import_system_refuses_the_record(
     gaps = [g for g in result["gaps"] if g["kind"] == "trojan_horse_reach.invalid"]
     assert gaps and "import system" in gaps[0]["reason"], result["gaps"]
     assert not result["frame"].get("trojan_horse_reach")
-    assert rows(result)["WINDOWS-ACCEPTED"] == "UNKNOWN"
+    assert rows(result)["WINDOWS-ACCEPTED"] == "FAIL"
 
 
 # Counter-probes of the design (#2239): the site lives in a module that no rule path reaches.
@@ -368,7 +368,7 @@ def test_a_premise_without_a_record_changes_nothing(release_core: Path, tmp_path
     result = verdict(release_core, tmp_path)
     expected = {rule["id"]: "PASS" if rule["id"] in ON_FILES else "UNKNOWN" for rule in RULES}
     expected["FIXED-RUNTIME-LOAD"] = "PASS"
-    expected["WINDOWS-ACCEPTED"] = "UNKNOWN"
+    expected["WINDOWS-ACCEPTED"] = "FAIL"
     assert runtime_statuses(result) == expected, result
     assert "assuming" not in result["frame"]
 
@@ -391,5 +391,5 @@ def test_a_product_namespace_refuses_the_record(
     source = "import sys, app\n" + site(namespace)
     result = scanned(release_core, tmp_path, source, line=3)
     assert not result["frame"].get("trojan_horse_reach")
-    assert rows(result)["WINDOWS-ACCEPTED"] == "UNKNOWN"
+    assert rows(result)["WINDOWS-ACCEPTED"] == "FAIL"
     assert any(g["kind"] == "trojan_horse_reach.invalid" for g in result["gaps"]), result["gaps"]

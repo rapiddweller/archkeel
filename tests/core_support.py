@@ -56,14 +56,16 @@ def runtime_status(frame: dict[str, Any], rule: str) -> str:
     if status != "PASS" or not links:
         return status
     assert kind != "windows_accepted" and frame["status"] != "PASS", frame
-    known = {
-        window["id"]
+    # AD-2260 rule 9: an unapproved window makes its acceptance rule FAIL (UNKNOWN: unmeasured).
+    cited = {
+        window["id"]: frame["rules"][acceptance][1]
         for acceptance, windows in frame["windows"].items()
-        if frame["rules"][acceptance] == ["windows_accepted", "FAIL"]
+        if frame["rules"][acceptance][0] == "windows_accepted"
+        and frame["rules"][acceptance][1] != "PASS"
         for window in windows
     }
-    assert known.issuperset(links), frame
-    return "UNKNOWN"
+    assert cited.keys() >= set(links), frame
+    return "FAIL" if "FAIL" in {cited[key] for key in links} else "UNKNOWN"
 
 
 def runtime_statuses(result: dict[str, Any]) -> dict[str, str]:

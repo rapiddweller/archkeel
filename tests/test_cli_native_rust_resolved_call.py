@@ -55,7 +55,7 @@ def test_a_call_through_a_trait_object_is_not_resolved_and_keeps_both_gaps(
 ) -> None:
     root, found = _scan(tmp_path, release_core, monkeypatch, A_DYN)
     assert _cargo_run(root) == "0 1", "the impl of `d` runs through the vtable"
-    assert found["NO-A-TO-B"] == "UNKNOWN"
+    assert found["NO-A-TO-B"] == "FAIL"
     assert found["NO-A-TO-D"] != "PASS"
 
 

@@ -97,7 +97,7 @@ pub fn drops() -> usize { DROPS.load(Ordering::Relaxed) }
         check=True,
     )
     frame = validate(root)["frame"]
-    assert runtime_status(frame, RULE["id"]) == "UNKNOWN", frame["collection_gaps"]
+    assert runtime_status(frame, RULE["id"]) == "FAIL", frame["collection_gaps"]
     assert_open_pair(frame, RULE["id"], SOURCE, TARGET)
     assert any(
         hold["source"] == SOURCE and hold["target"] == TARGET and hold["cause"] == "Reached"

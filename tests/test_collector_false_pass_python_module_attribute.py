@@ -329,8 +329,8 @@ def test_a_module_read_as_an_attribute_of_a_project_module_is_never_pass(
     status = runtime_status(frame, "NO-LIB")
     assert status in {"FAIL", "UNKNOWN"}, frame
     if status == "UNKNOWN":
-        assert frame["status"] == "UNKNOWN"
-        assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "UNKNOWN"
+        assert frame["status"] == "FAIL"
+        assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL"
         links = frame["rule_windows"]["NO-LIB"]["ids"]
         assert any(
             window["id"] in links and window["diagnosis"] == "runtime_selection"

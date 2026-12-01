@@ -67,7 +67,7 @@ def test_a_held_route_names_its_cause_its_import_and_its_module(
     if cause == "escaped_value":
         frame = result["frame"]
         assert reasons == []
-        assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "UNKNOWN", frame
+        assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL", frame
         assert any(
             window["cause"].startswith("escaped_value:")
             and {"path": "src/app/consumer.py", "line": 4}

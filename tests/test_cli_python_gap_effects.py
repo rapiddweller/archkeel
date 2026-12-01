@@ -98,7 +98,7 @@ def test_sys_modules_lookup_keeps_the_runtime_window(
         "src/app/service.py": "VALUE = 1\n",
     }
     result = verdict(release_core, project(tmp_path, files))
-    assert runtime_status(result["frame"], "FORBID") == "UNKNOWN"
+    assert runtime_status(result["frame"], "FORBID") == "FAIL"
     frame = result["frame"]
     sites = [frame["locations"][e] for gap in frame["collection_gaps"] for e in gap["evidence"]]
     assert {"path": path, "line": 2} in sites
@@ -108,10 +108,10 @@ def test_sys_modules_lookup_keeps_the_runtime_window(
     ("source", "expected"),
     [
         ("def f():\n    x: eval('1') = 1\n", "PASS"),
-        ("def f():\n    x: int = eval('1')\n", "UNKNOWN"),
-        ("def f(x):\n    x[eval('1')]: int = 1\n", "UNKNOWN"),
-        ("x: eval('1') = 1\n", "UNKNOWN"),
-        ("def f():\n    class C:\n        x: eval('1') = 1\n", "UNKNOWN"),
+        ("def f():\n    x: int = eval('1')\n", "FAIL"),
+        ("def f(x):\n    x[eval('1')]: int = 1\n", "FAIL"),
+        ("x: eval('1') = 1\n", "FAIL"),
+        ("def f():\n    class C:\n        x: eval('1') = 1\n", "FAIL"),
     ],
 )
 def test_only_local_variable_annotation_is_not_evaluated(
@@ -216,12 +216,18 @@ def test_a_gap_holds_the_rules_that_read_its_effect_and_no_other_rule(
 ) -> None:
     plant = PLANTS[name]
     result = scanned(release_core, tmp_path, plant)
-    expected = {rule["id"]: plant.decided.get(rule["id"], "UNKNOWN") for rule in RULES}
+    # AD-2260 rule 9: a rule held by an unapproved window is FAIL.
+    held = "FAIL" if name in {"exec", "loader", "seen"} else "UNKNOWN"
+    expected = {rule["id"]: plant.decided.get(rule["id"], held) for rule in RULES}
     expected["FIXED-RUNTIME-LOAD"] = (
         "FAIL" if name == "loader" else "UNKNOWN" if name == "no effect" else "PASS"
     )
     expected["WINDOWS-ACCEPTED"] = (
-        "UNKNOWN" if name in {"no effect", "exec", "loader", "seen"} else "PASS"
+        "FAIL"
+        if name in {"exec", "loader", "seen"}
+        else "UNKNOWN"
+        if name == "no effect"
+        else "PASS"
     )
     assert runtime_statuses(result) == expected, result
     statuses = set(expected.values())
@@ -238,7 +244,7 @@ def test_a_gap_holds_the_rules_that_read_its_effect_and_no_other_rule(
         )
         # The violation is real, so a PASS of the rule would be a false PASS.
         assert done.stdout.strip() == "True", done
-        assert expected["CLIENT-NO-SECRET"] == "UNKNOWN"
+        assert expected["CLIENT-NO-SECRET"] == held
 
 
 def test_the_report_names_for_each_held_rule_the_gaps_that_hold_it(

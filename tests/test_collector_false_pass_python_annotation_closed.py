@@ -339,7 +339,7 @@ def test_a_clean_evaluation_is_unknown_and_pass_under_its_declaration(
     root = _root_with(tmp_path / "a", source, files)
     assert _counter(root) == 0, "CPython must leave app.lib unloaded: the control is clean"
     frame = _verdict(root, release_core, monkeypatch)["frame"]
-    assert runtime_status(frame, "NO-LIB") == "UNKNOWN", frame
+    assert runtime_status(frame, "NO-LIB") == "FAIL", frame
 
     root = _root_with(tmp_path / "b", source, files)
     path = root / "architecture-contract.json"

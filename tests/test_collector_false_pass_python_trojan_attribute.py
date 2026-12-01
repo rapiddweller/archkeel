@@ -317,7 +317,7 @@ def test_isinstance_after_a_local_annotation_keeps_the_runtime_read(
     root = _root(tmp_path, source)
     assert not _loads_lib(root)
     frame = _verdict(root, release_core, monkeypatch)["frame"]
-    assert runtime_status(frame, "NO-LIB") == "UNKNOWN", frame
+    assert runtime_status(frame, "NO-LIB") == "FAIL", frame
     sites = [frame["locations"][e] for gap in frame["collection_gaps"] for e in gap["evidence"]]
     assert {"path": "src/app/consumer.py", "line": 5} in sites
 
@@ -329,7 +329,7 @@ def test_a_declared_trojan_horse_site_passes_under_its_declaration(
     root = _root(tmp_path / "a", source)
     assert not _loads_lib(root)
     frame = _verdict(root, release_core, monkeypatch)["frame"]
-    assert runtime_status(frame, "NO-LIB") == "UNKNOWN", frame
+    assert runtime_status(frame, "NO-LIB") == "FAIL", frame
 
     declared = [
         {

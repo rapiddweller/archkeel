@@ -53,7 +53,7 @@ def tree(root: Path, plant: Plant) -> Path:
 def test_the_form_of_k_keeps_the_path_write_window(release_core: Path, tmp_path: Path) -> None:
     control = Plant("control", CONTROL)
     result = verdict(release_core, tree(tmp_path, control))
-    assert runtime_status(result["frame"], "FORBID") == "UNKNOWN"
+    assert runtime_status(result["frame"], "FORBID") == "FAIL"
     assert (result["status"], result["exit_code"]) == ("UNKNOWN", 2)
     assert any(
         gap["reason"] == "import_system_change: sys.path" and gap["evidence"]
@@ -73,7 +73,7 @@ def test_comprehension_local_has_no_import_gap_but_site_module_does(
     module = Plant("module", "import site\nsite.addsitedir('x')\n")
     result = verdict(release_core, tree(tmp_path / "module", module))
     assert "import_system_change" in json.dumps(result)
-    assert result["status"] == "UNKNOWN"
+    assert result["status"] == "FAIL"
 
 
 @pytest.mark.parametrize(
@@ -131,7 +131,7 @@ def test_module_use_beside_lambda_binding_keeps_gap(release_core: Path, tmp_path
     )
     result = verdict(release_core, tree(tmp_path, Plant("module", source)))
     assert "import_system_change" in json.dumps(result)
-    assert result["status"] == "UNKNOWN"
+    assert result["status"] == "FAIL"
 
 
 @pytest.mark.parametrize(
@@ -151,7 +151,7 @@ def test_module_and_class_bindings_keep_gap(release_core: Path, tmp_path: Path, 
     )
     result = verdict(release_core, tree(tmp_path, Plant("scope", source)))
     assert "import_system_change" in json.dumps(result)
-    assert result["status"] == "UNKNOWN"
+    assert result["status"] == "FAIL"
 
 
 @pytest.mark.parametrize("plant", PLANTS, ids=[plant.name for plant in PLANTS])
@@ -163,7 +163,7 @@ def test_each_other_write_keeps_the_gap_of_the_whole_run(
     # A write to `sys.path` can affect every import. It adds no file to the scan.
     assert result["status"] != "PASS" and result["exit_code"] != 0, (plant.name, found)
     assert "import_system_change" in json.dumps(result), plant.name
-    assert {found[name] for name in ("CYCLES", "FORBID")} == {"UNKNOWN"}, (plant.name, found)
+    assert {found[name] for name in ("CYCLES", "FORBID")} == {"FAIL"}, (plant.name, found)
     # A second gap without an effect (a link out of the snapshot) holds the rule on the files too.
     why = result["frame"]["explained"].get("ASSIGN", "")
     assert found["ASSIGN"] != "UNKNOWN" or "coverage gap" in why, (plant.name, found, why)
@@ -181,4 +181,4 @@ def test_a_writer_below_a_linked_directory_keeps_the_gap(
     (root / "app" / "link").symlink_to("../shared")
     result = verdict(release_core, tree(root, Plant("link", CONTROL)))
     # The linked directory and the path write each keep their own gap.
-    assert result["status"] == "UNKNOWN" and result["exit_code"] == 2
+    assert result["status"] == "FAIL" and result["exit_code"] == 2

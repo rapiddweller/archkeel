@@ -79,7 +79,7 @@ def test_an_unknown_run_names_the_gaps_of_each_rule_and_the_rules_of_each_gap(
 ) -> None:
     root = FIXTURES / "L-nest-realworld"
     code, frame = frame_of(release_core, monkeypatch, root, "archkeel.toml")
-    assert code == 2 and frame["status"] == "UNKNOWN"
+    assert code == 2 and frame["status"] == "FAIL"
     unknown = sorted(rule for rule, row in frame["rules"].items() if row[1] == "UNKNOWN")
     holds = frame["explain"]["holds"]
     # The five requires rules wait for the imports. The UML target row has another cause.

@@ -101,7 +101,7 @@ def test_an_outside_writer_keeps_the_window_and_the_written_facade_passes(
     frame = verdict(release_core, root)["frame"]
     assert frame["rules"]["INTERFACE"][1] == "PASS", frame["explained"]
     assert frame["rules"]["TYPES"][1] == "PASS", frame["explained"]
-    assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "UNKNOWN"
+    assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL"
     assert any(
         window["file"] == "scripts/tool.py" for window in frame["windows"]["WINDOWS-ACCEPTED"]
     )
@@ -312,7 +312,7 @@ def test_an_outside_window_keeps_a_renamed_written_entry(
     root = tree(tmp_path, facade_in_service=True, script=HOLD, public=entries, **ALIAS)
     result = verdict(release_core, root)
     assert result["frame"]["rules"]["INTERFACE"][1] == "PASS"
-    assert result["frame"]["rules"]["WINDOWS-ACCEPTED"][1] == "UNKNOWN"
+    assert result["frame"]["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL"
     assert holds(result) == {}
 
 

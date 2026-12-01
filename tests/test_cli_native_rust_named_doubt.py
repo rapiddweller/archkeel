@@ -112,7 +112,7 @@ def test_an_argument_that_runs_b_keeps_its_execution_hold_when_a_does_not_import
     assert _cargo_run(root) == "1 0", "the closure of `b` runs"
     assert frame["rules"]["BOUNDARY"][1] == "PASS", frame["explain"]["holds"]
     assert frame["rules"]["REQUIRES"][1] == "PASS"
-    assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "UNKNOWN"
+    assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL"
     [held] = frame["rule_windows"]["REQUIRES"]["ids"]
     window = next(row for row in frame["windows"]["WINDOWS-ACCEPTED"] if row["id"] == held)
     assert window["evidence"]

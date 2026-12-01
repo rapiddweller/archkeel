@@ -115,7 +115,7 @@ def test_the_release_comparison_proves_a_move_from_real_system_frames(
             "count": len(frame["windows"][inventory]),
             "complete": True,
         }
-        assert frame["rules"][inventory] == ["windows_accepted", "UNKNOWN"]
+        assert frame["rules"][inventory] == ["windows_accepted", "FAIL"]
         return subprocess.CompletedProcess(command, code, stdout=json.dumps(result), stderr="")
 
     monkeypatch.setattr(release_system.subprocess, "run", run_with_local_core)

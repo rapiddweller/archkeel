@@ -106,7 +106,7 @@ def test_no_plant_gives_a_pass_that_python_does_not_back(
     if name.startswith("b-all-"):
         frame = result["frame"]
         assert row == "PASS", (name, row)
-        assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "UNKNOWN", (name, frame)
+        assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL", (name, frame)
         assert any(
             frame["locations"][id_]["path"] == "src/app/lib/_patch.py"
             for window in frame["windows"]["WINDOWS-ACCEPTED"]

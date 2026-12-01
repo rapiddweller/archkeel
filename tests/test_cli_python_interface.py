@@ -50,7 +50,7 @@ def test_the_core_gives_the_verdict_of_4_0_1_or_unknown_never_a_weaker_one(
     if plant.name.startswith("write from another module:"):
         expected = "PASS" if "all " in plant.name else "FAIL"
         assert frame["rules"]["BOUNDARY"][1] == expected, frame
-        assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "UNKNOWN", frame
+        assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL", frame
         assert any(
             frame["locations"][id_]["path"] == "src/app/lib/_patch.py"
             for window in frame["windows"]["WINDOWS-ACCEPTED"]

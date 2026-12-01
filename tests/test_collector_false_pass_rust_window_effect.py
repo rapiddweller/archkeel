@@ -148,7 +148,7 @@ def test_removing_the_through_port_reopens_the_same_window(tmp_path, release_cor
     path.write_text(json.dumps(contract))
 
     reopened = report(root)["frame"]
-    assert reopened["rules"][WINDOWS][1] == "UNKNOWN"
+    assert reopened["rules"][WINDOWS][1] == "FAIL"
     assert reopened["rules"]["REQUIRES"][1] == "PASS"
     [open_window] = reopened["windows"][WINDOWS]
     assert open_window["id"] == closed["id"]
@@ -162,7 +162,7 @@ def test_a_symbol_port_needs_a_proven_implementation_symbol(
 ):
     root = _fixture(tmp_path, release_core, monkeypatch, clone_type=clone_type)
     frame = report(root)["frame"]
-    assert frame["rules"][WINDOWS][1] == "UNKNOWN"
+    assert frame["rules"][WINDOWS][1] == "FAIL"
     [window] = frame["windows"][WINDOWS]
     assert "no_effect" not in window
     assert frame["rule_windows"]["REQUIRES"]["ids"] == [window["id"]]
@@ -171,7 +171,7 @@ def test_a_symbol_port_needs_a_proven_implementation_symbol(
 
 def test_second_target_outside_the_port_stays_open(tmp_path, release_core, monkeypatch):
     frame = report(_fixture(tmp_path, release_core, monkeypatch, second=True))["frame"]
-    assert frame["rules"][WINDOWS][1] == "UNKNOWN"
+    assert frame["rules"][WINDOWS][1] == "FAIL"
     open_ids = [row["id"] for row in frame["windows"][WINDOWS] if "no_effect" not in row]
     assert len(open_ids) == 1
     assert frame["rule_windows"]["REQUIRES"]["ids"] == open_ids
