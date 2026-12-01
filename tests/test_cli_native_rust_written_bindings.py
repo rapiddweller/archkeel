@@ -16,7 +16,7 @@ pytestmark = needs_rustc_dev
 
 SOURCE = """
 #[macro_use]
-mod macros { macro_rules! lexical { () => {} } }
+mod macros { macro_rules! lexical { () => { 1 } } }
 mod provider { pub enum Choice { Unit, Tuple(u8), Record { v: u8 } } }
 mod facade { pub(crate) use crate::provider::Choice as Public; }
 mod client {
@@ -24,7 +24,7 @@ mod client {
     pub fn run() {
         use Alias::{Unit, Tuple, Record};
         let _ = (Unit, Tuple(1), Record { v: 2 });
-        lexical!();
+        let _ = lexical!();
         macro_rules! block { () => {} }
         block!();
     }
@@ -60,7 +60,18 @@ def test_variant_and_lexical_macro_bindings(tmp_path: Path, release_core: Path) 
     members.write_text(f"{root.as_posix()}\t{source.as_posix()}\tother\n")
     lib = rustc.parent.parent / "lib"
     compiled = subprocess.run(
-        [driver, rustc, "--crate-name", "probe", "--crate-type", "lib", "--emit=metadata", source],
+        [
+            driver,
+            rustc,
+            "--crate-name",
+            "probe",
+            "--edition",
+            "2021",
+            "--crate-type",
+            "lib",
+            "--emit=metadata",
+            source,
+        ],
         cwd=root,
         env={
             **os.environ,
@@ -106,7 +117,7 @@ def test_variant_and_lexical_macro_bindings(tmp_path: Path, release_core: Path) 
         and (names[site[2]], names[site[3]], names[site[4]]) in bindings
         for site in variants
     )
-    macro_line = SOURCE.splitlines().index("        lexical!();") + 1
+    macro_line = SOURCE.splitlines().index("        let _ = lexical!();") + 1
     macros = [
         row["site"]
         for row in rows
