@@ -42,10 +42,6 @@ mod hazards_split;
 mod imports;
 mod initialization;
 mod layout;
-mod lazy;
-mod lazy_binds;
-mod lazy_flow;
-mod lazy_table;
 mod literal;
 mod module_scopes;
 mod module_uses;
@@ -143,15 +139,9 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
         .collect();
     let mut evidence = EvidenceMap::new();
     let replaced = module_uses::replaced_loaders(modules, &binders, |name| writes.shadows(name));
-    let lazy = lazy::find(
-        modules,
-        &binders,
-        namespace,
-        replaced.contains(&literal::Loader::ImportModule),
-    );
     let local_literals = parsed.gaps.is_empty() && found.is_empty() && writes.importlib_unchanged();
     let (literals, hazards) =
-        hazards_split::split(modules, &binders, (&lazy, &replaced), local_literals);
+        hazards_split::split(modules, &binders, (&[], &replaced), local_literals);
     let (collected, mut written) = collect((modules, &binders), namespace, &mut evidence, outside);
     let imports::Collected {
         records: mut imports,

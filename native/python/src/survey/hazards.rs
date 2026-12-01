@@ -13,7 +13,7 @@ use ruff_python_ast::ModModule;
 use ruff_text_size::Ranged;
 
 use super::binders::Binders;
-pub(super) use super::hazards_names::{hazard, DYNAMIC, IMPORT_SYSTEM, LITERAL};
+pub(super) use super::hazards_names::{DYNAMIC, IMPORT_SYSTEM, LITERAL};
 use super::literal::Proof;
 use super::syspath;
 use walk::Walk;

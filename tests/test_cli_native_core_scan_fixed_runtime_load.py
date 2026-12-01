@@ -213,11 +213,13 @@ def test_lazy_table_needs_a_proven_loader(
     frame = result["frame"]
     if writes_globals:
         assert any(gap["reason"] == "dynamic_import: globals" for gap in frame["collection_gaps"])
-    if replaced:
+    if replaced or writes_globals:
         assert rows(result)[FIXED] != "FAIL"
         assert any(
             gap["reason"].startswith("dynamic_import")
-            and any(frame["locations"][e]["line"] == 8 for e in gap["evidence"])
+            and any(
+                frame["locations"][e]["line"] == (8 if replaced else 7) for e in gap["evidence"]
+            )
             for gap in frame["collection_gaps"]
         )
         return
