@@ -14,8 +14,6 @@
 //! `_sibling_violations`, `rules.py:1827` `_requires_import_verdicts` and `ir/model.py:318`
 //! `requires_covers`, `:340` `_required_port_assessment`, `:356` `requires_import_assessment`.
 
-use std::collections::HashMap;
-
 use archkeel_contract::{ExternalDependencyScope, ForbiddenDependency, SiblingIsolation};
 
 use crate::causes::{Cause, HeldImport, InterfaceGap};
