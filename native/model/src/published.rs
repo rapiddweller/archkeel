@@ -282,8 +282,11 @@ impl<'a> Users<'a> {
             .written_doors()
             .into_iter()
             .flat_map(crate::graph::DoorInventory::named_uses);
-        for import in compiled {
+        for (import, binding, _, operation) in compiled {
             let target = import.target_module();
+            if operation || target != binding.module || import.symbol() != Some(&binding.name) {
+                continue;
+            }
             let (Some(from), Some(to), Some(name)) = (
                 owner(import.source_module()),
                 owner(target),

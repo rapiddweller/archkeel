@@ -108,6 +108,52 @@ def test_written_sites_count_only_production_uses(
 
 
 @needs_rustc_dev
+def test_written_field_operations_count_only_production_uses(
+    release_core: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("ARCHKEEL_FACTS_CACHE", str(tmp_path / "cache"))
+    base = {
+        **component("base", "base_crate"),
+        "public": [
+            "native.base_crate:Used",
+            "native.base_crate:TestOnly",
+            "native.base_crate:make",
+            "native.base_crate:make_test",
+        ],
+    }
+    files = {
+        "crates/base/src/lib.rs": (
+            "pub struct Used { pub field: u8 }\npub struct TestOnly { pub field: u8 }\n"
+            "pub fn make() -> Used { Used { field: 1 } }\n"
+            "pub fn make_test() -> TestOnly { TestOnly { field: 1 } }\n"
+        ),
+        "crates/app/src/lib.rs": (
+            "pub fn run() -> u8 { base_crate::make().field }\n"
+            "#[test] fn only_test() { let _ = base_crate::make_test().field; }\n"
+        ),
+    }
+    root = repository(
+        tmp_path,
+        release_core,
+        files,
+        (base, component("app", "app", ("base",))),
+        (*CRATE_RULES, rule("BOUNDARY", "interface_boundary")),
+        type_reach=True,
+    )
+    with (root / "archkeel.toml").open("a") as config:
+        config.write("exclude_test_sources = true\n")
+    _rustc_accepts(root)
+    result = validate(root)
+    unknown = {
+        gap["subject"].rsplit(":", 1)[-1]
+        for gap in result["gaps"]
+        if gap["kind"] == "interface.usage_unknown"
+    }
+    assert "Used" not in unknown, result["gaps"]
+    assert "TestOnly" in unknown, result["gaps"]
+
+
+@needs_rustc_dev
 @pytest.mark.parametrize(
     ("extra_exports", "held"),
     [

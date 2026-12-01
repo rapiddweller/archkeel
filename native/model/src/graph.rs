@@ -246,10 +246,10 @@ impl Graph {
     }
 
     /// Written entries whose compiler bindings are unique in their configuration.
-    pub fn written_named_uses(&self) -> impl Iterator<Item = &Import> {
-        self.written_doors
-            .iter()
-            .flat_map(DoorInventory::named_uses)
+    pub fn written_named_uses(
+        &self,
+    ) -> impl Iterator<Item = (&Import, &archkeel_facts::door::Binding, Option<&str>, bool)> {
+        self.written_doors.iter().flat_map(|d| d.named_uses())
     }
 
     /// The modules of the reply, in the order of the reply.
