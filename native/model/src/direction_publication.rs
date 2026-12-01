@@ -26,7 +26,7 @@ pub fn crossings<'m>(model: &'m Model, rule: &CompleteRequires) -> Vec<Crossing<
     if let Some(doors) = model.graph().written_doors() {
         return doors.crossings(model, crate::written_doors::Policy::Requires);
     }
-    if crate::written_doors::requires_compiler(model) {
+    if model.graph().observed().analysis.written_sites_required {
         return Vec::new();
     }
     let components = model.components();

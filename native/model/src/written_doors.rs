@@ -8,7 +8,6 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use archkeel_contract::{Component, Rule};
 use archkeel_facts::door::{Binding, Use};
-use archkeel_facts::envelope::Profile;
 
 use crate::causes::{Cause, HeldImport, InterfaceGap};
 use crate::direction_types::{Crossing, Judged, Publication};
@@ -23,10 +22,6 @@ use crate::reason::Reason;
 pub(crate) enum Policy {
     Requires,
     Interface,
-}
-
-pub(crate) fn requires_compiler(model: &Model) -> bool {
-    model.graph().observed().profile == Profile::Rust
 }
 
 impl DoorInventory {
@@ -117,13 +112,9 @@ pub(crate) fn written_receipt(model: &Model, rule: &Rule) -> Result<(), Reason> 
         _ => return Ok(()),
     };
     let Some(doors) = model.graph().written_doors() else {
-        return if requires_compiler(model) {
-            Err(Reason::NotComplete(Cause::Receipt(
-                "Missing Rust written site coverage",
-            )))
-        } else {
-            Ok(())
-        };
+        return Err(Reason::NotComplete(Cause::Receipt(
+            "Missing Rust written site coverage",
+        )));
     };
     if !doors.complete() || doors.missing_owner(model) {
         return Err(Reason::NotComplete(Cause::Receipt(

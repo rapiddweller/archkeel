@@ -24,8 +24,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use archkeel_facts::data::TrojanHorseForm;
 use archkeel_facts::envelope::{
-    ConstructSupport, Dirty, Facts, Profile, ProfileLimits, RequirementState, Role,
-    Runtime as RuntimeFact, TargetSource,
+    ConstructSupport, Dirty, Facts, ProfileLimits, RequirementState, Role, Runtime as RuntimeFact,
+    TargetSource,
 };
 use archkeel_facts::profile_traits::AnalysisCapabilities;
 use archkeel_facts::vocab::{Kind, ResolutionDimension};
@@ -53,7 +53,6 @@ pub(crate) enum Runtime {
 /// The scope facts of one reply.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Observed {
-    pub(crate) profile: Profile,
     /// The linked collector's typed profile statements, absent for a wire reply.
     pub(crate) profile_limits: Option<ProfileLimits>,
     /// The linked collector's stated assumption (AD-540), absent for a wire reply.
@@ -171,7 +170,6 @@ pub(crate) fn observed(
         })
         .collect();
     Observed {
-        profile: facts.profile,
         profile_limits: facts.profile_limits,
         named_sites: named_sites(unknowns().map(|gap| &gap.data)),
         scope_premise: facts.scope_premise.clone(),

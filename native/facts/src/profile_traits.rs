@@ -62,6 +62,8 @@ pub struct AnalysisCapabilities {
     pub type_shapes: bool,
     /// Whether a linked scan can state exact calls.
     pub live_call_facts: bool,
+    /// Whether door rules require a compiler written-site inventory.
+    pub written_sites_required: bool,
     /// Whether a linked scan can state any forbidden construct findings.
     pub construct_facts: bool,
     /// Whether a use through a module binding gets a separate row.
@@ -103,6 +105,7 @@ impl Profile {
             symbol_sites: self.symbol_sites(),
             type_shapes: self.type_shapes(),
             live_call_facts: matches!(self, Self::Python),
+            written_sites_required: matches!(self, Self::Rust),
             construct_facts: matches!(self, Self::Python | Self::TypeScript),
             namespace_uses: self.namespace_uses_recorded(),
             import_call_names_namespace: matches!(self, Self::TypeScript),
