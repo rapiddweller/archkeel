@@ -31,10 +31,7 @@ use crate::module::Module;
 
 /// AD-708: a whole-module import whose module object escapes gives names that the scan does not
 /// read, so it is no proof of its names.
-pub(super) fn unread_names(
-    records: &mut [Record<ImportFact>],
-    escaped: &HashSet<(String, String)>,
-) {
+pub(super) fn unread_names(records: &mut [Record<ImportFact>], uses: &ModuleUses) {
     for record in records {
         let ImportFact::Import(data) = &mut record.data else {
             continue;
@@ -43,8 +40,14 @@ pub(super) fn unread_names(
         let (source, Some(binding)) = key else {
             continue;
         };
-        if data.symbol.is_none() && escaped.contains(&(source, binding)) {
-            data.symbols_known = false;
+        if data.symbol.is_none() {
+            let key = (source, binding);
+            if uses.ambiguous.contains(&key) {
+                data.written_binding = Some(false);
+            }
+            if uses.escaped.contains(&key) || uses.ambiguous.contains(&key) {
+                data.symbols_known = false;
+            }
         }
     }
 }
@@ -68,7 +71,8 @@ pub(super) struct Use {
 pub(super) struct ModuleUses {
     pub uses: Vec<Vec<Use>>,
     /// Each (source module, binding) whose module object escapes.
-    pub escaped: HashSet<(String, String)>,
+    escaped: HashSet<(String, String)>,
+    ambiguous: HashSet<(String, String)>,
 }
 
 /// The uses of each whole-module binding that `imports` states.
@@ -104,7 +108,7 @@ pub(super) fn find(
         }
     }
     let mut found = ModuleUses {
-        escaped: unread,
+        ambiguous: unread,
         ..ModuleUses::default()
     };
     for (module, binders) in modules.iter().zip(binders) {
@@ -117,6 +121,7 @@ pub(super) fn find(
             scopes: vec![Scope::of(Kind::Module, &module.tree.body, None)],
             uses: Vec::new(),
             escaped: HashSet::new(),
+            ambiguous: HashSet::new(),
         };
         walk.visit_body(&module.tree.body);
         for binding in walk.escaped {
@@ -124,6 +129,11 @@ pub(super) fn find(
                 .escaped
                 .insert((module.name.clone(), binding.to_owned()));
         }
+        found.ambiguous.extend(
+            walk.ambiguous
+                .into_iter()
+                .map(|binding| (module.name.clone(), binding.to_owned())),
+        );
         found.uses.push(walk.uses);
     }
     found
@@ -149,6 +159,7 @@ struct Walk<'s, 'm> {
     scopes: Vec<Scope>,
     uses: Vec<Use>,
     escaped: HashSet<&'m str>,
+    ambiguous: HashSet<&'m str>,
 }
 
 impl<'m> Walk<'_, 'm> {
@@ -193,7 +204,7 @@ impl<'m> Walk<'_, 'm> {
             Some(Bound::Module(binding, module)) => (binding, module),
             // The name may be the module: its uses are not read.
             Some(Bound::Either(binding)) => {
-                self.escaped.insert(binding);
+                self.ambiguous.insert(binding);
                 return true;
             }
         };

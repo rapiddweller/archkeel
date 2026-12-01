@@ -78,7 +78,11 @@ def test_a_script_is_named_and_holds_only_the_symbol_rules(
     result = verdict(release_core, tree(tmp_path, script))
     found = statuses(result)
     assert {rule: found[rule] for rule in EDGE_RULES} == dict.fromkeys(EDGE_RULES, "PASS"), found
-    assert found["INTERFACE"] == "UNKNOWN", found
+    assert found["INTERFACE"] == "PASS", found
+    assert found["WINDOWS-ACCEPTED"] == "UNKNOWN", found
+    assert any(
+        row["file"] == "scripts/tool.py" for row in result["frame"]["windows"]["WINDOWS-ACCEPTED"]
+    )
     named = [g["reason"] for g in result["frame"]["collection_gaps"]]
     assert len(named) == 1 and "scripts/tool.py" in named[0], named
     assert names in named[0], named

@@ -116,6 +116,12 @@ def test_a_profile_limit_holds_only_what_reads_it(
     expected = {rule: plant.open.get(rule, "PASS") for rule in decided}
     expected["FIXED-RUNTIME-LOAD"] = "PASS"
     expected["WINDOWS-ACCEPTED"] = "PASS"
+    if name in {"construct", "construct beside a seen violation"}:
+        expected["WINDOWS-ACCEPTED"] = "UNKNOWN"
+        assert any(
+            window["cause"].startswith("escaped_value:")
+            for window in frame["windows"]["WINDOWS-ACCEPTED"]
+        )
     assert rows(result) == expected, frame["explained"]
     for rule, text in plant.why.items():
         assert text in frame["explained"][rule], frame["explained"][rule]

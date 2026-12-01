@@ -34,14 +34,14 @@ pub(super) fn extension(rel: &str) -> bool {
     SUFFIXES.iter().any(|suffix| rel.ends_with(suffix))
 }
 
-/// The modules of `names` that the extension files `files` name.
-pub(super) fn named(
+/// The modules of `names` that each extension file names.
+pub(super) fn named<'a>(
     snapshot: &mut Snapshot,
-    files: &[String],
+    files: &'a [String],
     names: &HashSet<String>,
-) -> HashSet<String> {
+) -> Vec<(&'a str, Vec<String>)> {
     let tops: HashSet<&str> = names.iter().map(|name| first_part(name)).collect();
-    let mut found = HashSet::new();
+    let mut found = Vec::new();
     for rel in files {
         let mut words = Words {
             tops: &tops,
@@ -64,8 +64,13 @@ pub(super) fn named(
         });
         words.flush();
         if api {
-            for word in &words.found {
-                found.extend(reached(word, names));
+            let modules: Vec<_> = words
+                .found
+                .iter()
+                .flat_map(|word| reached(word, names))
+                .collect();
+            if !modules.is_empty() {
+                found.push((rel.as_str(), modules));
             }
         }
     }

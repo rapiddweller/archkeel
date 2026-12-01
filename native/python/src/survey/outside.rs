@@ -26,14 +26,14 @@
 //!   module escapes each module of the scan that a dotted word of its text names
 //!   (`outside_native.rs`).
 //!
-//! An escaped module withholds its routes and its names (AD-504, AD-550): the rules that read them
-//! are UNKNOWN with the gap of the unproven publication route. A write that the repository does not
-//! show (a name built at run time, code outside the repository) is the stated premise of the run.
+//! An escape leaves a runtime window (AD-2210). A write that the repository does not show
+//! (a name built at run time, code outside the repository) is the stated premise of the run.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use archkeel_facts::data::{GapData, GapEffect};
-use archkeel_facts::ids::ModuleName;
+use archkeel_facts::identity::{stable_id, Part};
+use archkeel_facts::ids::{FactId, ModuleName};
 use archkeel_facts::pyminor::PyMinor;
 use archkeel_facts::vocab::ResolutionDimension;
 use archkeel_facts::{GapFact, ImportFact, Record};
@@ -74,11 +74,10 @@ const SKIPPED: [&str; 6] = [
 /// The files that prove a directory as build output or as installed packages.
 const VENV_MARKER: &str = "pyvenv.cfg";
 
-/// The reason word of the gap that names a file outside the scan that withholds symbol records.
+/// The legacy reason word identifies existing outside-file windows.
 const WITHHELD: &str = "outside_file_withholds_symbols";
 
-/// One site of a file outside the scan that gives a module object by its name. Each module that
-/// the site names escapes, so the survey writes no symbol record for it (#1963).
+/// One site of a file outside the scan that can change the modules that it names (#1963).
 pub(super) struct Withheld {
     file: String,
     line: Option<i64>,
@@ -86,8 +85,7 @@ pub(super) struct Withheld {
     modules: Vec<String>,
 }
 
-/// The gap of each site that withholds symbol records. Its effect is `Symbols`: only a rule that
-/// reads symbols is held, no edge, layout or cycle rule.
+/// The runtime effect of each outside-file site.
 pub(super) fn gaps(withheld: &[Withheld]) -> Vec<Record<GapFact>> {
     // Two equal sites on one line give one reason and so one id; the facts allow each id once.
     // The sites of one place join, so no module drops out of the effect.
@@ -105,10 +103,10 @@ pub(super) fn gaps(withheld: &[Withheld]) -> Vec<Record<GapFact>> {
             let count = BTreeSet::len(&modules);
             let unit = if count == 1 { "module" } else { "modules" };
             let at = line.map_or_else(|| file.to_owned(), |line| format!("{file}:{line}"));
-            let reason = format!(
-                "{WITHHELD}: {at} {site} names {count} {unit} of the scan; \
-                 their symbol records are withheld"
-            );
+            let prefix = format!("{WITHHELD}: {at} {site} names {count} {unit} of the scan");
+            let reason = format!("{prefix}; their namespaces can change at runtime");
+            let legacy = format!("{prefix}; their symbol records are withheld");
+            let id = FactId::new(stable_id("UNKNOWN", &[Part::Text(&legacy), Part::Text("")]));
             let mut data = GapData::at(&reason, "");
             data.resolution_dimension = Some(ResolutionDimension::Imports);
             data.runtime_hazard = true;
@@ -118,7 +116,7 @@ pub(super) fn gaps(withheld: &[Withheld]) -> Vec<Record<GapFact>> {
                 modules: modules.into_iter().map(ModuleName::new).collect(),
             });
             let gap = GapFact::SourceResolutionGap(data);
-            Record::unknown_gap(&reason, None, "", gap).1
+            Record::unknown(id, &reason, None, "", gap)
         })
         .collect()
 }
@@ -154,7 +152,17 @@ pub(super) fn written(
             Read::Opaque => files.native.push(rel.clone()),
         }
     }
-    let mut found = native::named(snapshot, &files.native, &names);
+    let mut found = HashSet::new();
+    let mut withheld = Vec::new();
+    for (file, modules) in native::named(snapshot, &files.native, &names) {
+        found.extend(modules.iter().cloned());
+        withheld.push(Withheld {
+            file: file.to_owned(),
+            line: None,
+            site: "native or unread source".to_owned(),
+            modules,
+        });
+    }
     // #1523: a store of an outside file can give a class of the scan a name (AD-802).
     for module in &outside {
         writes.add(&module.tree);
@@ -164,7 +172,6 @@ pub(super) fn written(
         .map(|module| Binders::of(&module.tree))
         .collect();
     let (literals, hazards) = super::hazards_split::split(&outside, &binders, (&[], &[]), false);
-    let mut withheld = Vec::new();
     for (index, load) in &literals {
         let hit = native::reached(&load.target, &names);
         let module = &outside[*index];
@@ -320,12 +327,18 @@ fn escaped(
         .iter()
         .map(|module| Binders::of(&module.tree))
         .collect();
-    let none = HashSet::new();
     let mut evidence = EvidenceMap::new();
-    let records = imports::collect_all(scan, &binders, namespace, &mut evidence, &none, &[]);
+    let records = imports::collect_all(
+        scan,
+        &binders,
+        namespace,
+        &mut evidence,
+        &HashSet::new(),
+        &[],
+    );
     // The uses of an outside file follow its names through the records of the scan, so both
     // walks read all records; the escapes that the scan alone gives are not its own.
-    let all = super::uses::escaped(scan, &records.records);
+    let all = super::uses::escaped(scan, &records.records).modules;
     let from = |record: &Record<ImportFact>| {
         ModuleName::as_str(&ImportFact::data(&record.data).source_module).to_owned()
     };
@@ -334,14 +347,14 @@ fn escaped(
         .cloned()
         .collect();
     let outsiders = scan.split_off(count);
-    let inside = super::uses::escaped(scan, &own);
+    let inside = super::uses::escaped(scan, &own).modules;
     let names: HashSet<&str> = scan
         .iter()
         .map(|module| String::as_str(&module.name))
         .collect();
     let result: HashSet<String> = all
-        .into_keys()
-        .filter(|name| names.contains(String::as_str(name)) && !inside.contains_key(name))
+        .into_iter()
+        .filter(|name| names.contains(String::as_str(name)) && !inside.contains(name))
         .collect();
     // #1963: the file of each use. One file names every module that escapes. With more files the
     // scan runs once more for each file, with that file alone added, until each module has a file.
@@ -364,7 +377,7 @@ fn escaped(
             let hit = super::uses::escaped(scan, &both);
             let Some(module) = scan.pop() else { break };
             debug_assert_eq!(module.name, name);
-            (hit.into_keys().collect(), module)
+            (hit.modules.into_iter().collect(), module)
         };
         let modules: Vec<String> = (hit.into_iter())
             .filter(|name| result.contains(name))

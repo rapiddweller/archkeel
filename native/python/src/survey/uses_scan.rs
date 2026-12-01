@@ -37,6 +37,21 @@ pub(super) struct Scan<'m> {
 }
 
 impl Scan<'_> {
+    /// A named import is a namespace only when a unique route reaches a module binding.
+    pub(super) fn module_value(&self, module: &str, name: &str, depth: usize) -> Option<String> {
+        if self.readable(module, name, depth)?.kind(name) != Some(Kind::Import) {
+            return None;
+        }
+        let [(target, symbol)] = self.imports.get(&(module, name))?.as_slice() else {
+            return None;
+        };
+        match symbol {
+            Some(symbol) => self.module_value(target, symbol, depth + 1),
+            None if self.modules.contains(target) => Some((*target).to_owned()),
+            None => None,
+        }
+    }
+
     /// True when `name` is not a module, following plain re-exports.
     pub(super) fn callable(&self, module: &str, name: &str, depth: usize) -> bool {
         let Some(bound) = self.readable(module, name, depth) else {
