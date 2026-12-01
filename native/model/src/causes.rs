@@ -12,7 +12,6 @@ use std::fmt;
 use archkeel_facts::vocab::RouteWithheld;
 
 use crate::coverage::PairOrigin;
-pub use crate::gap_class::Scoped;
 
 /// A cause that holds a rule or makes the scope of a run incomplete.
 #[derive(Clone, Debug, PartialEq, Eq)]

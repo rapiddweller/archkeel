@@ -505,6 +505,14 @@
           ]
         },
         {
+          "component": "model-terms",
+          "rationale": "Publish Scoped directly from its defining module at the model root (AD-2140).",
+          "through": [
+            "native.archkeel_model.gap_class:Scoped"
+          ],
+          "decided_by": "agent"
+        },
+        {
           "component": "model-graph",
           "rationale": "Read the modules, owners, imports, edges and symbols of the reply.",
           "through": [

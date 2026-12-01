@@ -36,10 +36,11 @@ publication under AD-608.
 |---|---|
 | `native.archkeel_model.component_cycles:ComponentCycle` | The crate-root re-export crosses into `model-match`, which owns the cycle result. |
 | `native.archkeel_model.sides:Direction` | The crate-root re-export crosses into `model-selection`, which owns the rule direction. |
+| `native.archkeel_model.gap_class:Scoped` | The model root uses this exact existing entry in `model-terms` to publish `Scoped` directly. |
 
-Keep the existing internal entries for `gap_class:Scoped` and
-`engine_frame:EngineFrame`. The model root re-exports `Scoped` through its
-existing `causes` port. The defining modules stay private to their Rust crates.
+Keep the existing internal public entries for `gap_class:Scoped` and
+`engine_frame:EngineFrame`. The owner approved the direct `Scoped` route.
+The defining modules stay private to their Rust crates.
 
 ## Evidence
 
