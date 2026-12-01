@@ -7,10 +7,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use archkeel_contract::{Component, Rule};
-use archkeel_facts::door::{Binding, Use};
+use archkeel_facts::door::{Binding, UnresolvedCause, Use};
 
-use crate::causes::{Cause, HeldImport, InterfaceGap};
-use crate::direction_types::{Crossing, Judged, Publication};
+use crate::causes::Cause;
+use crate::direction_types::{Crossing, Judged, Publication, WrittenHold};
 use crate::graph::DoorInventory;
 use crate::ids::ComponentId;
 use crate::imports::Import;
@@ -126,12 +126,12 @@ pub(crate) fn written_receipt(model: &Model, rule: &Rule) -> Result<(), Reason> 
         .crossings(model, policy)
         .into_iter()
         .filter(|site| site.judged == Judged::Undecided)
-        .map(|site| HeldImport {
-            gap: InterfaceGap::UnreadBinding,
+        .map(|site| WrittenHold {
             source: site.import.source_module().to_owned(),
-            target: site.import.target_module().to_owned(),
             name: site.import.symbol().map(str::to_owned),
-            cause: None,
+            cause: site
+                .written_cause
+                .unwrap_or(UnresolvedCause::MissingCompilerBinding),
             evidence: site.import.evidence().to_vec(),
         })
         .collect();
@@ -157,7 +157,7 @@ impl Policy {
         let to = owner(import.target_module())?;
         let components = model.components();
         let (source, target) = (components.get(from)?, components.get(to)?);
-        let mut resolved = !matches!(used, Use::Unresolved);
+        let mut resolved = !matches!(used, Use::Unresolved(_));
         if resolved && (from == to || matches!(self, Self::Interface) && target.public().is_none())
         {
             return None;
@@ -202,7 +202,7 @@ impl Policy {
                     self.implementation(source, target, at, entries)
                 }
             }
-            Use::Unresolved => false,
+            Use::Unresolved(_) => false,
             Use::Publication { .. } => return None,
         };
         let judged = match (resolved, allowed) {
@@ -215,6 +215,10 @@ impl Policy {
             source,
             target,
             judged,
+            written_cause: match used {
+                Use::Unresolved(cause) => Some(*cause),
+                _ => None,
+            },
         })
     }
 

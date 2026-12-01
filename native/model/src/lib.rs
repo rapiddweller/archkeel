@@ -165,6 +165,7 @@ pub use scope::rule_window_kinds;
 pub use causes::{Cause, Held, Part};
 pub use causes::{InterfaceGap, InterfaceHold};
 pub use coverage::PairOrigin;
+pub use direction_types::WrittenHold;
 pub use gap_class::Scoped;
 
 // Slice S5: the import matchers of the direction kinds and the sides they share (AD-380).

@@ -180,7 +180,7 @@ fn imports(site: &Site) -> Vec<Import> {
             target_package: target.to_owned(),
             under_type_checking: false,
             symbol: name.map(str::to_owned),
-            symbols_known: !matches!(site.used, Use::Unresolved),
+            symbols_known: !matches!(site.used, Use::Unresolved(_)),
             inferred_receiver: false,
             call_form: false,
             published: Published::complete(),
@@ -212,7 +212,7 @@ fn imports(site: &Site) -> Vec<Import> {
                 .map(|module| import(module, None));
             nominal.into_iter().chain(physical).collect()
         }
-        Use::Unresolved => vec![import(&site.source, None)],
+        Use::Unresolved(_) => vec![import(&site.source, None)],
         Use::Publication { name } => vec![import(&site.source, Some(name))],
     }
 }

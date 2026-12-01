@@ -6,7 +6,7 @@
 
 use std::collections::BTreeMap;
 
-use archkeel_facts::vocab::RouteWithheld;
+use archkeel_facts::{door::UnresolvedCause, vocab::RouteWithheld};
 use archkeel_model::{AbsentSymbol, CoverageGap, UnresolvedImport, Window};
 use serde::Serialize;
 
@@ -34,6 +34,8 @@ pub(super) struct AuditRow {
     route: Option<AuditRoute>,
     #[serde(skip_serializing_if = "Option::is_none")]
     uml: Option<AuditUml>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    written_cause: Option<UnresolvedCause>,
     first_action: &'static str,
 }
 
@@ -117,6 +119,7 @@ impl AuditRow {
             }),
             route: gap.and_then(gap_route),
             uml: None,
+            written_cause: None,
             first_action: window.action,
         }
     }
@@ -138,6 +141,7 @@ impl AuditRow {
                 withheld_at: None,
             }),
             uml: None,
+            written_cause: None,
             first_action: "Provide the missing input for the referring site.",
         })
     }
@@ -164,6 +168,7 @@ impl AuditRow {
                 withheld_at: withheld_at.map(str::to_owned),
             }),
             uml: None,
+            written_cause: None,
             first_action: "Provide the missing route evidence for the import.",
         }
     }
@@ -172,22 +177,20 @@ impl AuditRow {
         rule: &str,
         source: &str,
         name: Option<&str>,
+        cause: UnresolvedCause,
         evidence: &[String],
     ) -> Self {
-        let cause = if name.is_some() {
-            "no matching compiler binding"
-        } else {
-            "raw cause not retained by the collector"
-        };
+        let label = cause.as_str();
         let name = name.map_or_else(String::new, |name| format!(": {name}"));
         Self {
             rule: rule.to_owned(),
-            blocker: format!("unresolved Rust written site in {source}{name}: {cause}"),
+            blocker: format!("unresolved Rust written site in {source}{name}: {label}"),
             id: None,
             evidence: evidence.to_vec(),
             site: None,
             route: None,
             uml: None,
+            written_cause: Some(cause),
             first_action: "Inspect the compiler binding for this written site.",
         }
     }
@@ -201,6 +204,7 @@ impl AuditRow {
             site: None,
             route: None,
             uml: None,
+            written_cause: None,
             first_action: "Resolve the named blocker and run the scan again.",
         }
     }
@@ -213,6 +217,7 @@ impl AuditRow {
             site: gap.and_then(referring_site),
             route: gap.and_then(gap_route),
             uml: None,
+            written_cause: None,
             id: Some(id),
             first_action: "Provide the missing input for the referring site.",
         }
@@ -244,6 +249,7 @@ pub(super) fn audit_uml(
                 cause,
                 at,
             }),
+            written_cause: None,
             first_action: "Provide the missing source assessment for this UML symbol.",
         });
     }
@@ -259,6 +265,7 @@ pub(super) fn audit_uml(
                 count,
                 kinds: kinds.to_vec(),
             }),
+            written_cause: None,
             first_action: "Provide the missing assessments for the UML target.",
         });
     }

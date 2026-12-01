@@ -454,7 +454,7 @@ def test_written_sites_keep_their_own_binding_span_and_configuration(
         ]
         assert any(
             "native.app.a" in row["blocker"]
-            and "raw cause not retained by the collector" in row["blocker"]
+            and row.get("written_cause") == "generic_or_virtual"
             and any(
                 frame["locations"].get(evidence, {}).get("path") == "crates/app/src/a.rs"
                 and frame["locations"][evidence].get("line") == 1

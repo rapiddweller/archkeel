@@ -451,7 +451,13 @@ fn audit_reason(
         }
         Reason::NotComplete(Cause::WrittenSites(sites)) => {
             return rows.extend(sites.iter().map(|site| {
-                AuditRow::written(rule, &site.source, site.name.as_deref(), &site.evidence)
+                AuditRow::written(
+                    rule,
+                    &site.source,
+                    site.name.as_deref(),
+                    site.cause,
+                    &site.evidence,
+                )
             }));
         }
         _ => {}

@@ -9,12 +9,12 @@ frame audit. The evidence ID resolves to the source file and line in the frame l
 verdict and the UNKNOWN kind unchanged.
 
 A named entry without a matching compiler binding says that its binding is missing. Other unresolved
-sites state that the collector did not retain the raw cause. They do not claim a runtime window or a
-compiler defect without evidence.
+sites carry the driver's typed cause through the worker to the frame. They do not claim a runtime
+window or a compiler defect without evidence.
 
 ## Limit
 
-The current collector can replace a written use with `Use::Unresolved` after reading it. The compiler
-driver also emits `null` for several different causes. The model cannot recover the written name or
-the cause from those values. The audit must not invent either. The driver change that preserves
-individual causes is separate work.
+An older driver receipt can omit the cause. The collector records that case as `unavailable`.
+The audit must not invent a name or cause that the receipt does not provide.
+An unlocated span withholds coverage without a fabricated site. Block-local enum aliases remain
+unresolved when their lexical scope is not proved.

@@ -12,7 +12,7 @@ use std::fmt;
 use archkeel_facts::vocab::RouteWithheld;
 
 use crate::coverage::PairOrigin;
-
+use crate::direction_types::WrittenHold;
 /// A cause that holds a rule or makes the scope of a run incomplete.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Cause {
@@ -42,7 +42,7 @@ pub enum Cause {
     /// The receipt of the rule is not complete: why (slice S7, AD-384).
     Receipt(&'static str),
     /// Written Rust sites whose compiler binding is not proved.
-    WrittenSites(Vec<HeldImport>),
+    WrittenSites(Vec<WrittenHold>),
     /// A written form can hide a site of a construct that the rule forbids, in a module that the
     /// rule judges (#1537): the construct and the first such module, as `construct in module`.
     UnseenForm(String),

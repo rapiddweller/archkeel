@@ -6,7 +6,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use archkeel_facts::door::{Binding, Configuration, Use};
+use archkeel_facts::door::{Binding, Configuration, UnresolvedCause, Use};
 use serde_json::Value;
 
 #[derive(Default)]
@@ -62,7 +62,7 @@ impl Written {
                     line: read("line")?,
                     column: read("col")?,
                     end_line: read("end_line")?,
-                    used: read_use(record.get("site")?, text)?,
+                    used: read_use(record.get("site")?, record.get("cause"), text)?,
                 });
             }
             "door_unlocated" => {
@@ -117,7 +117,8 @@ impl Written {
                 complete = false;
                 continue;
             };
-            let used = bind(&site.used, &modules).unwrap_or(Use::Unresolved);
+            let used = bind(&site.used, &modules)
+                .unwrap_or(Use::Unresolved(UnresolvedCause::MissingModuleBinding));
             let evidence = cite(&site.file, site.line, site.column, site.end_line);
             output.sites.push(archkeel_facts::door::Site {
                 source: source.clone(),
@@ -149,9 +150,18 @@ fn read_bindings(
         .collect()
 }
 
-fn read_use(value: &Value, text: impl Fn(&Value) -> Option<String>) -> Option<Use> {
+fn read_use(
+    value: &Value,
+    cause: Option<&Value>,
+    text: impl Fn(&Value) -> Option<String>,
+) -> Option<Use> {
     if value.is_null() {
-        return Some(Use::Unresolved);
+        let cause = match cause {
+            Some(Value::String(cause)) => UnresolvedCause::parse(cause)?,
+            Some(cause) => UnresolvedCause::parse(&text(cause)?)?,
+            None => UnresolvedCause::Unavailable,
+        };
+        return Some(Use::Unresolved(cause));
     }
     let optional = |value: &Value| {
         if value.is_null() {
@@ -235,7 +245,70 @@ fn bind(used: &Use, modules: &BTreeMap<&str, String>) -> Option<Use> {
                 None => None,
             },
         },
-        Use::Unresolved => Use::Unresolved,
+        Use::Unresolved(cause) => Use::Unresolved(*cause),
         Use::Publication { name } => Use::Publication { name: name.clone() },
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn unresolved_site_keeps_its_typed_cause() {
+        let names = vec!["module-key".into(), "module".into(), "file.rs".into()];
+        let mut written = Written::default();
+        written
+            .read(
+                "door_bindings",
+                &json!({"key": 0, "m": 1, "file": 2, "bindings": []}),
+                &names,
+            )
+            .unwrap();
+        written
+            .read(
+                "door_site",
+                &json!({"from": 0, "file": 2, "line": 2, "col": 4,
+                    "end_line": 2, "site": null, "cause": "generic_or_virtual"}),
+                &names,
+            )
+            .unwrap();
+        let (configuration, complete) = written.resolve(
+            "default",
+            &BTreeSet::from(["file.rs"]),
+            |_, _| Some("app.module".into()),
+            |_, _, _, _| "evidence".into(),
+        );
+        assert!(complete);
+        assert_eq!(
+            configuration.sites[0].used,
+            Use::Unresolved(UnresolvedCause::GenericOrVirtual)
+        );
+        assert_eq!(
+            serde_json::from_str::<Use>(
+                &serde_json::to_string(&configuration.sites[0].used).unwrap()
+            )
+            .unwrap(),
+            configuration.sites[0].used
+        );
+    }
+
+    #[test]
+    fn old_or_unknown_causes_do_not_become_a_proved_site() {
+        assert_eq!(
+            read_use(&Value::Null, None, |_| None),
+            Some(Use::Unresolved(UnresolvedCause::Unavailable))
+        );
+        assert_eq!(
+            read_use(&Value::Null, Some(&json!("not_a_cause")), |_| None),
+            None
+        );
+        assert_eq!(
+            read_use(&Value::Null, Some(&json!(0)), |_| Some(
+                "generic_or_virtual".into()
+            )),
+            Some(Use::Unresolved(UnresolvedCause::GenericOrVirtual))
+        );
+    }
 }

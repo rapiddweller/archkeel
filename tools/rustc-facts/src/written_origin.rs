@@ -8,7 +8,6 @@ use rustc_hir::def_id::DefId;
 use rustc_span::Span;
 
 use super::{Cause, Written};
-use crate::selected::module_of;
 
 impl Written<'_, '_> {
     fn authored_owner(&self, mut source: DefId) -> DefId {
@@ -23,10 +22,6 @@ impl Written<'_, '_> {
 
     pub(super) fn origin(&mut self, source: DefId, span: Span) -> Option<DefId> {
         if span.is_dummy() {
-            let from = self.identity(module_of(self.tcx, source));
-            self.lines.push(format!(
-                r#"{{"k":"door_unlocated","from":{from},"cause":"unlocated_span"}}"#
-            ));
             return None;
         }
         if !span.from_expansion() {
