@@ -12,11 +12,13 @@ use rustc_hir::{Expr, HirId, Item, ItemKind, Path, QPath, TyKind, UseKind};
 use rustc_middle::hir::nested_filter::OnlyBodies;
 use rustc_middle::ty::{self, TyCtxt, TypeVisitableExt};
 use rustc_span::{kw, FileName, Span};
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 
 use crate::items::absolute;
 use crate::selected::module_of;
 use crate::state::State;
+#[path = "written_bindings.rs"]
+mod bindings;
 #[path = "written_cause.rs"]
 mod cause;
 #[path = "written_ops.rs"]
@@ -30,6 +32,8 @@ struct Written<'a, 'tcx> {
     state: &'a mut State,
     lines: &'a mut Vec<String>,
     macros: BTreeSet<Span>,
+    macro_bindings: HashMap<DefId, Vec<DefId>>,
+    modules: Vec<(DefId, Span)>,
 }
 
 pub(crate) fn write(tcx: TyCtxt<'_>, state: &mut State, lines: &mut Vec<String>) {
@@ -38,12 +42,17 @@ pub(crate) fn write(tcx: TyCtxt<'_>, state: &mut State, lines: &mut Vec<String>)
         state,
         lines,
         macros: BTreeSet::new(),
+        macro_bindings: HashMap::new(),
+        modules: Vec::new(),
     };
-    walk.bindings(
+    walk.modules.push((
         CRATE_DEF_ID.to_def_id(),
         tcx.hir_root_module().spans.inner_span,
-    );
+    ));
     tcx.hir_visit_all_item_likes_in_crate(&mut walk);
+    for (module, span) in std::mem::take(&mut walk.modules) {
+        walk.bindings(module, span);
+    }
 }
 
 impl<'tcx> Written<'_, 'tcx> {
@@ -76,26 +85,6 @@ impl<'tcx> Written<'_, 'tcx> {
     fn module_ref(&mut self, module: DefId) -> (u32, u32) {
         let name = self.state.names.def(self.tcx, module);
         (name, self.identity(module))
-    }
-    fn bindings(&mut self, module: DefId, span: Span) {
-        let id = self.state.names.def(self.tcx, module);
-        let key = self.identity(module);
-        let source = crate::items::span_file(self.tcx, self.state, span);
-        let children = self.tcx.module_children_local(module.expect_local());
-        let mut bindings = Vec::new();
-        for child in children {
-            let Res::Def(_, def) = child.res else {
-                continue;
-            };
-            let name = self.state.names.text(child.ident.name.as_str());
-            let identity = self.identity(self.nominal(def));
-            let exposed = child.vis != ty::Visibility::Restricted(module);
-            bindings.push(format!("[{name},{identity},{exposed}]"));
-        }
-        self.lines.push(format!(
-            "{{\"k\":\"door_bindings\",\"m\":{id},\"key\":{key},\"file\":{source},\"bindings\":[{}]}}",
-            bindings.join(",")
-        ));
     }
     fn site(&mut self, source: DefId, span: Span, value: &str) {
         self.site_with_cause(source, span, value, None);
@@ -147,6 +136,18 @@ impl<'tcx> Written<'_, 'tcx> {
             return;
         }
         let definition = self.nominal(def);
+        let (definition, name) = if self.tcx.def_kind(definition) == DefKind::Variant
+            && self.tcx.item_name(definition) == name
+        {
+            let enumeration = self.tcx.parent(definition);
+            if module_of(self.tcx, enumeration) == provider {
+                (enumeration, self.tcx.item_name(enumeration))
+            } else {
+                (definition, name)
+            }
+        } else {
+            (definition, name)
+        };
         let key = self.identity(definition);
         let (module, file) = self.module_ref(provider);
         let name = self.state.names.text(name.as_str());
@@ -333,8 +334,16 @@ impl<'tcx> Visitor<'tcx> for Written<'_, 'tcx> {
     }
     fn visit_item(&mut self, item: &'tcx Item<'tcx>) {
         let source = item.owner_id.def_id.to_def_id();
+        if matches!(self.tcx.def_kind(source), DefKind::Macro(_))
+            && self.tcx.def_kind(self.tcx.parent(source)) == DefKind::Mod
+        {
+            self.macro_bindings
+                .entry(self.tcx.parent(source))
+                .or_default()
+                .push(source);
+        }
         match item.kind {
-            ItemKind::Mod(_, body) => self.bindings(source, body.spans.inner_span),
+            ItemKind::Mod(_, body) => self.modules.push((source, body.spans.inner_span)),
             ItemKind::Use(path, kind) => {
                 let resolutions: Vec<_> = path.res.iter().flatten().copied().collect();
                 if kind != UseKind::ListStem {
