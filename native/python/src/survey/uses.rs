@@ -70,10 +70,16 @@ pub(super) fn escaped(modules: &[Module], imports: &[Record<ImportFact>]) -> Esc
             continue;
         };
         let (target, symbol) = (data.target_module.as_str(), data.symbol.as_deref());
+        let bound_target =
+            if symbol.is_none() && binding == target.split('.').next().unwrap_or(target) {
+                binding
+            } else {
+                target
+            };
         scan.imports
             .entry((source, binding))
             .or_default()
-            .push((target, symbol));
+            .push((bound_target, symbol));
         if let Some(id) = record
             .evidence_ids
             .first()
@@ -90,10 +96,7 @@ pub(super) fn escaped(modules: &[Module], imports: &[Record<ImportFact>]) -> Esc
             );
         }
         let kind = match symbol {
-            None if binding == target.split('.').next().unwrap_or(target) => {
-                Binding::Module(binding.to_owned())
-            }
-            None => Binding::Module(target.to_owned()),
+            None => Binding::Module(bound_target.to_owned()),
             Some(name) => Binding::Attribute(target.to_owned(), name.to_owned()),
         };
         bindings

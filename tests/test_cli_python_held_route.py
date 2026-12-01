@@ -133,6 +133,55 @@ def test_a_written_facade_import_passes_when_the_namespace_later_escapes(
     ]
 
 
+@pytest.mark.parametrize(
+    ("facade", "binding", "covers_other"),
+    [
+        ("import app.service\n", "app", True),
+        ("import app.service as service\n", "service", False),
+    ],
+)
+def test_an_escaped_reexport_keeps_the_bound_package_window(
+    release_core: Path, tmp_path: Path, facade: str, binding: str, covers_other: bool
+) -> None:
+    root = tree(
+        tmp_path,
+        facade_in_service=True,
+        script=None,
+        public=["app.facade"],
+        facade=facade,
+        client=f"from app.facade import {binding} as ns\nsaved = ns\n",
+    )
+    path = root / "architecture-contract.json"
+    contract = json.loads(path.read_text())
+    for part in contract["components"]:
+        if part["label"] == "service":
+            part["packages"].remove("app.other")
+    contract["components"].append(component("other", ["app.other"], []))
+    contract["rules"].append(
+        {
+            **RULE,
+            "id": "OTHER-CONSTRUCT",
+            "kind": "forbidden_construct",
+            "source": "app.other",
+            "constructs": ["getattr"],
+            "allowed_sources": [],
+            "exact_sources": [],
+        }
+    )
+    path.write_text(json.dumps(contract))
+    frame = verdict(release_core, root)["frame"]
+    linked = frame.get("rule_windows", {}).get("OTHER-CONSTRUCT", {}).get("ids", [])
+    escape_ids = [
+        window["id"]
+        for window in frame["windows"]["WINDOWS-ACCEPTED"]
+        if window["cause"].startswith("escaped_name:")
+        and {"path": "src/app/client.py", "line": 2}
+        in [frame["locations"].get(evidence) for evidence in window["evidence"]]
+    ]
+    assert escape_ids, (frame["windows"], frame["locations"])
+    assert bool(set(linked) & set(escape_ids)) == covers_other, frame
+
+
 def test_a_published_reexport_under_type_checking_passes(
     release_core: Path, tmp_path: Path
 ) -> None:
