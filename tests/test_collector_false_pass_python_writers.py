@@ -87,7 +87,7 @@ def test_an_outside_python_writer_keeps_a_window(
     assert any(window["file"] == "outside.py" for window in frame["windows"]["WINDOWS-ACCEPTED"])
 
 
-def test_a_native_writer_that_names_the_module_keeps_a_window(
+def test_a_native_writer_outside_the_scan_is_the_stated_premise(
     tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     consumer = "import native_patch\nfrom app.lib import f\n"
@@ -97,10 +97,8 @@ def test_a_native_writer_that_names_the_module_keeps_a_window(
 
     frame = result["frame"]
     assert frame["rules"]["BOUNDARY"][1] == "PASS", frame
-    assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL", frame
-    assert any(
-        window["file"] == "vendor/native_patch.c" for window in frame["windows"]["WINDOWS-ACCEPTED"]
-    )
+    assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "PASS", frame
+    assert frame["premise"] == PREMISE
 
 
 def test_a_test_file_writer_is_the_stated_premise(

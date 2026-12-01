@@ -14,17 +14,12 @@
 //! - A Python file is read with the escape rule of AD-504 (`uses.rs`): a use of a module of the scan
 //!   other than a load or call of an attribute escapes that module. A literal import call of a
 //!   module of the scan escapes it and the packages above it.
-//! - A hazard site of a Python file (AD-450) can give a module object by its name. Each module of
-//!   the scan that a string of the file names then escapes (`outside_sites.rs`). Three forms are
-//!   proven harmless: an import call whose name cannot name a module of the scan, `exec`, `eval` or
-//!   `compile` of a literal text without a name, and a loader that makes a module under a foreign
-//!   literal name (AD-1049).
+//! - A hazard inferred from a string in an outside file is covered by the scope premise.
 //! - A Python file that Python cannot run (it does not decode or parse at Python 3.14) writes
-//!   nothing. A file over the size limit, or with a declared encoding that is not UTF-8, can run:
-//!   it is read as the text of an extension.
-//! - An extension source (C, C++, Cython, a Rust file with the C API of Python) or a compiled
-//!   module escapes each module of the scan that a dotted word of its text names
-//!   (`outside_native.rs`).
+//!   nothing.
+//! - The text of an extension source or of a file that this walk cannot read is not searched for
+//!   dotted words: that guess is removed (AD-2260 rules 6 and 10). Such code is outside the scan and
+//!   is covered by the stated premise of the run.
 //!
 //! An escape leaves a runtime window (AD-2210). A write that the repository does not show
 //! (a name built at run time, code outside the repository) is the stated premise of the run.
@@ -42,19 +37,11 @@ use archkeel_snapshot::{Entry, Snapshot};
 
 use super::binders::Binders;
 use super::class_writes::ClassWrites;
-use super::hazards::Site;
 use super::imports;
 use crate::discover::is_test_source;
 use crate::module::{first_part, EvidenceMap, Module};
 use crate::parse::parse;
 use crate::source::{declared_encoding, decode, newlines};
-
-#[path = "outside_grammar.rs"]
-mod grammar;
-#[path = "outside_native.rs"]
-mod native;
-#[path = "outside_sites.rs"]
-mod sites;
 
 /// The package of the names of the modules of the repository outside the scan. It is no Python
 /// name, so it can be the name of no module of the scan.
@@ -137,7 +124,7 @@ pub(super) fn written(
 ) -> (HashSet<String>, Vec<Withheld>) {
     let names: HashSet<String> = scan.iter().map(|module| module.name.clone()).collect();
     let selected: HashSet<&str> = selected.iter().map(String::as_str).collect();
-    let mut files = walk(snapshot, &selected);
+    let files = walk(snapshot, &selected);
     let roots = import_roots(scan);
     let paths = selected
         .iter()
@@ -149,20 +136,10 @@ pub(super) fn written(
         match read(snapshot, rel, Vec::len(&outside)) {
             Read::Module(module) => outside.push(*module),
             Read::Silent => {}
-            Read::Opaque => files.native.push(rel.clone()),
         }
     }
     let mut found = HashSet::new();
     let mut withheld = Vec::new();
-    for (file, modules) in native::named(snapshot, &files.native, &names) {
-        found.extend(modules.iter().cloned());
-        withheld.push(Withheld {
-            file: file.to_owned(),
-            line: None,
-            site: "native or unread source".to_owned(),
-            modules,
-        });
-    }
     // #1523: a store of an outside file can give a class of the scan a name (AD-802).
     for module in &outside {
         writes.add(&module.tree);
@@ -171,9 +148,9 @@ pub(super) fn written(
         .iter()
         .map(|module| Binders::of(&module.tree))
         .collect();
-    let (literals, hazards) = super::hazards_split::split(&outside, &binders, (&[], &[]), false);
+    let (literals, _) = super::hazards_split::split(&outside, &binders, (&[], &[]), false);
     for (index, load) in &literals {
-        let hit = native::reached(&load.target, &names);
+        let hit = reached(&load.target, &names);
         let module = &outside[*index];
         withheld.extend(site_of(
             module,
@@ -183,53 +160,29 @@ pub(super) fn written(
         ));
         found.extend(hit);
     }
-    let mut own: HashMap<usize, Vec<&Site>> = HashMap::new();
-    for (index, site) in &hazards {
-        own.entry(*index).or_default().push(site);
-    }
-    let foreign: Vec<bool> = (0..Vec::len(&outside))
-        .map(|at| {
-            let sites = own.get(&at).map_or(&[][..], Vec::as_slice);
-            sites::foreign_specs(&outside[at], sites.iter().copied(), &names)
-        })
-        .collect();
-    // #1963, AD-1211: a file in the closed grammar of a read-only script holds nothing.
-    let closed: Vec<bool> = outside.iter().map(grammar::closed).collect();
-    for (index, site) in &hazards {
-        if closed[*index] {
-            continue;
-        }
-        let module = &outside[*index];
-        let file = sites::File {
-            module,
-            foreign_specs: foreign[*index],
-        };
-        if !sites::harmless(site, &file, &names) {
-            let hit = sites::named(module, &names);
-            withheld.extend(site_of(
-                module,
-                &site.detail,
-                module.location(&site.range).line,
-                &hit,
-            ));
-            found.extend(hit);
-        }
-    }
-    for (module, _) in outside.iter().zip(&closed).filter(|(_, closed)| !**closed) {
-        for call in grammar::api_calls(module, &names) {
-            let hit: Vec<String> = if call.computed {
-                names.iter().cloned().collect()
-            } else {
-                sites::named(module, &names)
-            };
-            withheld.extend(site_of(module, &call.name, call.line, &hit));
-            found.extend(hit);
-        }
-    }
     let (names_used, uses) = escaped(scan, outside, namespace);
     found.extend(names_used);
     withheld.extend(uses);
     (found, withheld)
+}
+
+fn reached(text: &str, names: &HashSet<String>) -> Vec<String> {
+    let parts: Vec<&str> = text.split('.').collect();
+    let Some(module) = (1..=parts.len())
+        .rev()
+        .map(|count| parts[..count].join("."))
+        .find(|prefix| names.contains(prefix.as_str()))
+    else {
+        return Vec::new();
+    };
+    let below = format!("{module}.");
+    names
+        .iter()
+        .filter(|name| {
+            name.starts_with(&below) || module.starts_with(&format!("{name}.")) || **name == module
+        })
+        .cloned()
+        .collect()
 }
 
 /// The site of `module` that names `hit`, or `None` when it names no module of the scan.
@@ -274,21 +227,14 @@ enum Read {
     Module(Box<Module>),
     /// A file that Python cannot run.
     Silent,
-    /// A file that Python can run and the collector cannot read.
-    Opaque,
 }
 
 fn read(snapshot: &mut Snapshot, rel: &str, index: usize) -> Read {
     let Some(raw) = snapshot.read(rel) else {
-        // A file that is absent or that does not read is a problem of the snapshot, so a gap.
-        return if snapshot.size_gap(rel).is_some() {
-            Read::Opaque
-        } else {
-            Read::Silent
-        };
+        return Read::Silent;
     };
     if declared_encoding(&raw).is_err() {
-        return Read::Opaque;
+        return Read::Silent;
     }
     let Some(text) = decode(&raw) else {
         return Read::Silent;
@@ -412,7 +358,7 @@ fn has_cache_tag(snapshot: &mut Snapshot, names: &HashMap<&str, Entry>, director
             .is_some_and(|raw| is_cache_tag(&raw))
 }
 
-/// The Python files and the extension files of the snapshot outside the scan modules.
+/// The Python files and the compiled module files of the snapshot outside the scan modules.
 fn walk(snapshot: &mut Snapshot, selected: &HashSet<&str>) -> Files {
     let mut files = Files::default();
     let mut pending = vec![String::new()];
@@ -455,7 +401,8 @@ impl Files {
     fn add(&mut self, rel: String) {
         if rel.ends_with(".py") || rel.ends_with(".pyw") {
             self.python.push(rel);
-        } else if native::extension(&rel) {
+        } else if rel.ends_with(".so") || rel.ends_with(".pyd") {
+            // Only the file name is read: a compiled module can shadow a standard module.
             self.native.push(rel);
         }
     }
