@@ -415,15 +415,18 @@ impl<'a, 'p> Run<'a, 'p> {
                 .as_ref()
                 .is_some_and(|site| sites.iter().any(|other| other.0 == site.0))
         {
-            for (rel, span) in sites {
-                let write = self.sink.cite(&rel, &span);
-                self.sink.gaps.push(crate::script_outside::writer_window(
+            let mut cited: Vec<String> = sites
+                .iter()
+                .map(|(rel, span)| self.sink.cite(rel, span))
+                .collect();
+            cited.push(evidence);
+            if let Some((rel, span)) = sites.first() {
+                self.sink.gaps.push(crate::script_outside::global_window(
                     module,
                     name,
-                    &rel,
-                    &span,
+                    (rel, span),
                     &found.reason,
-                    &write,
+                    &cited,
                 ));
             }
             return;

@@ -139,6 +139,12 @@ pub(crate) fn windows(
         trojan_horses,
         facts,
     );
+    for (id, decision) in window_approval::file_decisions(facts, &needs.window_approvals) {
+        decisions
+            .entry(id)
+            .and_modify(|prior| *prior = Decision::Open)
+            .or_insert(decision);
+    }
     for (id, site, decision) in
         crate::window_patterns::observed(facts, coverage, needs, pattern_inputs)
     {

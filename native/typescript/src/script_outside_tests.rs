@@ -39,7 +39,8 @@ fn outside_writer_has_one_window_for_two_readers() {
         .filter_map(|id| facts.evidence.iter().find(|e| &e.id == id))
         .map(|e| e.file.as_str())
         .collect();
-    assert_eq!(cited, ["boot.js"]);
+    assert_eq!(cited.first(), Some(&"boot.js"));
+    assert_eq!(cited.iter().filter(|file| **file == "src/a.ts").count(), 2);
     assert!(facts.imports.iter().any(|target| matches!(
         target,
         archkeel_facts::envelope::Target::Builtin { name, .. } if name == "document"
@@ -51,7 +52,7 @@ fn outside_writer_has_one_window_for_two_readers() {
 }
 
 #[test]
-fn each_outside_writer_has_a_window() {
+fn one_global_with_two_outside_writers_has_one_window_that_lists_both() {
     let tree = Tree::new(&[
         ("tsconfig.json", "{}"),
         ("src/a.ts", "document.querySelector('a');\n"),
@@ -59,14 +60,57 @@ fn each_outside_writer_has_a_window() {
         ("two.js", "document.querySelector = second;\n"),
     ]);
     let facts = collect(&request(&tree, true), provenance());
-    let mut files: Vec<_> = facts
+    let windows: Vec<_> = facts
         .gaps
         .iter()
-        .filter(|gap| gap.title.contains("Script global document is patched"))
-        .filter_map(|gap| gap.data.data().file.as_deref())
+        .filter(|gap| gap.data.data().attribute.as_deref() == Some("document"))
         .collect();
-    files.sort();
-    assert_eq!(files, ["one.js", "two.js"]);
+    assert_eq!(windows.len(), 1);
+    let mut cited: Vec<_> = windows[0]
+        .evidence_ids
+        .iter()
+        .filter_map(|id| facts.evidence.iter().find(|e| &e.id == id))
+        .map(|e| e.file.as_str())
+        .collect();
+    cited.sort();
+    assert_eq!(cited, ["one.js", "src/a.ts", "two.js"]);
+}
+
+#[test]
+fn two_globals_of_one_writer_have_two_windows() {
+    let tree = Tree::new(&[
+        ("tsconfig.json", "{}"),
+        (
+            "src/a.ts",
+            "document.querySelector('a'); location.reload();\n",
+        ),
+        (
+            "boot.js",
+            "document.querySelector = first; location.reload = second;\n",
+        ),
+    ]);
+    let facts = collect(&request(&tree, true), provenance());
+    let mut globals: Vec<_> = facts
+        .gaps
+        .iter()
+        .filter_map(|gap| gap.data.data().attribute.as_deref())
+        .collect();
+    globals.sort();
+    assert_eq!(globals, ["document", "location"]);
+}
+
+#[test]
+fn a_computed_outside_write_keeps_the_written_global_slot() {
+    let tree = Tree::new(&[
+        ("tsconfig.json", "{}"),
+        ("src/a.ts", "document.querySelector('a');\n"),
+        ("boot.js", "window[choice] = replacement;\n"),
+    ]);
+    let facts = collect(&request(&tree, true), provenance());
+    assert!(facts.imports.iter().any(|target| matches!(
+        target,
+        archkeel_facts::envelope::Target::Builtin { name, .. } if name == "document"
+    )));
 }
 
 /// The gaps of the project that withhold a global for a file outside the scan roots, with the
@@ -138,8 +182,22 @@ fn each_form_that_replaces_a_global_withholds_it() {
 #[test]
 fn a_write_whose_name_the_guard_cannot_read_withholds_every_global() {
     let code = "const k = ['op', 'en'].join('');\nwindow[k] = () => 1;\n";
-    assert!(holds(&[("boot.js", code)], "open"));
-    assert!(holds(&[("boot.js", code)], "Math"));
+    let tree = Tree::new(&[("tsconfig.json", "{}"), ("src/a.ts", A), ("boot.js", code)]);
+    let facts = collect(&request(&tree, true), provenance());
+    let windows: Vec<_> = facts
+        .gaps
+        .iter()
+        .filter(|gap| gap.data.data().file.as_deref() == Some("boot.js"))
+        .collect();
+    let lines: Vec<_> = windows
+        .iter()
+        .flat_map(|gap| gap.evidence_ids.iter())
+        .filter_map(|id| facts.evidence.iter().find(|e| &e.id == id))
+        .filter(|e| e.file == "src/a.ts")
+        .map(|e| e.line)
+        .collect();
+    assert!(lines.contains(&1));
+    assert!(lines.contains(&2));
 }
 
 #[test]
@@ -222,7 +280,7 @@ fn the_gap_cites_the_write() {
         .map(|e| format!("{}:{}", e.file, e.line))
         .collect();
     assert!(cited.contains(&"boot.ts:2".to_owned()), "{cited:?}");
-    assert_eq!(cited, ["boot.ts:2"]);
+    assert!(cited.iter().any(|at| at.starts_with("src/a.ts:")));
 }
 
 #[test]

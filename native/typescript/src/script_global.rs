@@ -182,7 +182,6 @@ impl<'a, 'p> Run<'a, 'p> {
             && !self.project.bound_in_scripts.contains_key(name.as_str())
             && !self.outside.bindings.contains(name)
             && self.outside.incomplete.is_none()
-            && self.outside.any.is_none()
             && self.outside.address.is_none()
             && self.vendors.effects.is_empty()
     }

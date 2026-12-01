@@ -129,51 +129,46 @@ impl Outside {
     }
 }
 
-pub(crate) fn writer_window(
+/// The window of one global that code outside the scan provides: its writers (first one as the
+/// place) are evidence, the readers are doors.
+pub(crate) fn global_window(
     module: &str,
     name: &str,
-    rel: &str,
-    span: &Span,
+    first: (&str, &Span),
     reason: &str,
-    evidence: &str,
+    evidence: &[String],
 ) -> (String, crate::script_records::GapRecord) {
     use archkeel_facts::data::GapEffect;
-    use archkeel_facts::identity::{stable_id, Part};
-    use archkeel_facts::ids::FactId;
+    use archkeel_facts::identity::outside_global_id;
+    use archkeel_facts::ids::{EvidenceId, FactId};
     use archkeel_facts::GapFact;
 
-    let id = stable_id(
-        "UNKNOWN_GLOBAL_WRITER",
-        &[Part::Text(rel), Part::Text(name)],
-    );
+    let id = outside_global_id(name);
     let mut fact = GapFact::resolution(reason, module);
     if let GapFact::SourceResolutionGap(data) = &mut fact {
         data.runtime_hazard = true;
         data.effect = Some(GapEffect::EveryModule);
         data.attribute = Some(name.to_owned());
-        data.file = Some(rel.to_owned());
-        data.line = Some(span.line);
+        data.file = Some(first.0.to_owned());
+        data.line = Some(first.1.line);
     }
-    let record = crate::script_records::GapRecord::unknown(
+    let mut record = crate::script_records::GapRecord::unknown(
         FactId::new(id.clone()),
         reason,
-        Some(evidence),
+        evidence.first().map(String::as_str),
         module,
         fact,
     );
+    for cited in evidence.iter().skip(1) {
+        record.evidence_ids.push(EvidenceId::new(cited));
+    }
     (id, record)
 }
 
-/// Read repository files outside `roots` and repository-named preload closures for global writes.
-pub(crate) fn read(
-    snapshot: &mut Snapshot,
-    parsers: &mut Parsers,
-    roots: &[String],
-    preloads: &[String],
-) -> Outside {
+/// Read repository files outside `roots` for global writes.
+pub(crate) fn read(snapshot: &mut Snapshot, parsers: &mut Parsers, roots: &[String]) -> Outside {
     let mut found = Outside::default();
-    let mut files = outside_files(snapshot, roots);
-    Vec::extend(&mut files, preloads.iter().cloned());
+    let files = outside_files(snapshot, roots);
     let count = Vec::len(&files);
     // The code address of a data file below a scan root (#1662, AD-810).
     found.address = addresses(snapshot, roots);
@@ -185,14 +180,9 @@ pub(crate) fn read(
             continue;
         };
         let page = classify_file(&rel).is_none();
-        let preload = preloads.contains(&rel);
         for (typescript, module, program) in programs(&rel, &data) {
-            // Node loads preloads as modules, not classic scripts.
-            let module = module || preload;
             let named = if page {
                 format!("{rel}.js")
-            } else if preload {
-                format!("{rel}.cjs")
             } else {
                 rel.clone()
             };

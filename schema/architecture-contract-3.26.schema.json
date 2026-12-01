@@ -1867,6 +1867,13 @@
           "items": {
             "$ref": "#/$defs/windowPattern"
           }
+        },
+        "window_approvals": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/windowSiteApproval"
+          }
         }
       },
       "not": {
@@ -3488,6 +3495,64 @@
         },
         "decided_by": {
           "$ref": "#/$defs/decidedBy"
+        }
+      }
+    },
+    "windowSiteApproval": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "global",
+        "kind",
+        "premise_id",
+        "rationale",
+        "authored_by",
+        "decided_by",
+        "approved_by",
+        "entry_digest"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "global": {
+          "type": "string",
+          "minLength": 1
+        },
+        "kind": {
+          "enum": [
+            "typescript_outside_global"
+          ]
+        },
+        "premise_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "rationale": {
+          "type": "string",
+          "minLength": 1
+        },
+        "authored_by": {
+          "enum": [
+            "architect",
+            "agent"
+          ]
+        },
+        "decided_by": {
+          "enum": [
+            "architect",
+            "agent"
+          ]
+        },
+        "approved_by": {
+          "type": "string",
+          "minLength": 1
+        },
+        "entry_digest": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
         }
       }
     }

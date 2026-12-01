@@ -28,12 +28,8 @@ impl Collection<'_> {
             partial,
         };
         let vendors = script_vendor::read(&mut self.snapshot, &mut self.parsers, &setting);
-        let outside = crate::script_outside::read(
-            &mut self.snapshot,
-            &mut self.parsers,
-            &self.roots,
-            &self.preload_files,
-        );
+        let outside =
+            crate::script_outside::read(&mut self.snapshot, &mut self.parsers, &self.roots);
         let project = Project::new(&order, &kept, options.scripts_are_global());
         let dependency_scope = project
             .files
@@ -103,7 +99,16 @@ impl Collection<'_> {
         self.imports.extend(sink.imports);
         self.targets.extend(sink.targets);
         for (id, record) in sink.gaps {
-            self.gaps.entry(id).or_insert(record);
+            self.gaps
+                .entry(id)
+                .and_modify(|existing| {
+                    for evidence in &record.evidence_ids {
+                        if !existing.evidence_ids.contains(evidence) {
+                            existing.evidence_ids.push(evidence.clone());
+                        }
+                    }
+                })
+                .or_insert(record);
         }
         (sink.facts, dependency_scope)
     }

@@ -93,4 +93,4 @@ pub use trojan_horse_reach::TrojanHorseReach;
 pub use uml_merge::merge_targets;
 pub use unused_public::{PublicItemKind, UnusedPublic};
 pub use version::ContractVersion;
-pub use window_approval::WindowApproval;
+pub use window_approval::{SiteApproval, SiteKind, WindowApproval};

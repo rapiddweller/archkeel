@@ -206,6 +206,9 @@ record!(
         /// The decisions on finite sets of open windows.
         #[serde(skip_serializing_if = "Vec::is_empty")]
         window_patterns: Vec<WindowPattern>,
+        /// The decisions on exact runtime sites.
+        #[serde(skip_serializing_if = "Vec::is_empty")]
+        window_approvals: Vec<crate::SiteApproval>,
         /// True when the contract spells the key or the field with the deprecated word `door`.
         #[serde(skip)]
         deprecated_spelling: bool,

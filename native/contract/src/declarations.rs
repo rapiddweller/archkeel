@@ -27,7 +27,7 @@ use crate::uml::target;
 use crate::version::{ContractVersion, Feature};
 use crate::words::value_of;
 
-const KEYS: [&str; 19] = [
+const KEYS: [&str; 20] = [
     "capabilities",
     "review_scopes",
     "public_api",
@@ -47,6 +47,7 @@ const KEYS: [&str; 19] = [
     "door_reach",
     "premises",
     "window_patterns",
+    "window_approvals",
 ];
 
 /// The declarations object with only its known keys.
@@ -106,6 +107,7 @@ pub(crate) struct Records {
     deprecated: bool,
     premises: Vec<DeclaredPremise>,
     window_patterns: Vec<crate::window_patterns::WindowPattern>,
+    window_approvals: Vec<crate::SiteApproval>,
 }
 
 /// The ids of step 2 that the contract ID check counts.
@@ -125,6 +127,7 @@ pub(crate) fn record_ids(records: &Records) -> Vec<&ItemId> {
                 .iter()
                 .flat_map(|pattern| [&pattern.id, &pattern.premise_id]),
         )
+        .chain(records.window_approvals.iter().map(|approval| &approval.id))
         .collect()
 }
 
@@ -183,6 +186,17 @@ pub(crate) fn later_records(object: &Object, version: ContractVersion) -> Parsed
     let window_patterns = each(object, "window_patterns", |raw, label| {
         crate::window_patterns::read(raw, label, version)
     })?;
+    let window_approvals = each(object, "window_approvals", |raw, label| {
+        crate::window_approval::read_site(raw, label, version)
+    })?;
+    for (index, approval) in window_approvals.iter().enumerate() {
+        if window_approvals[..index]
+            .iter()
+            .any(|prior| prior.global == approval.global && prior.kind == approval.kind)
+        {
+            return Err(invalid("window_approvals repeat a site"));
+        }
+    }
     let user_code = trojan_horse_reach.iter().any(|item| item.user_code);
     if user_code
         && !premises
@@ -208,6 +222,7 @@ pub(crate) fn later_records(object: &Object, version: ContractVersion) -> Parsed
         deprecated,
         premises,
         window_patterns,
+        window_approvals,
     })
 }
 
@@ -257,6 +272,7 @@ pub(crate) fn finish(
         deprecated_spelling: records.deprecated,
         premises: records.premises,
         window_patterns: records.window_patterns,
+        window_approvals: records.window_approvals,
     })
 }
 
