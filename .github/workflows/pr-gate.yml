@@ -127,31 +127,35 @@ jobs:
           # AD-754: the static checks and, AD-756, the Rust format and lint of the touched crates
           # run beside the core build (they need no release core); their result is checked next. PR_HOSTED=1:
           # the `native` job and the area jobs run the checks that this call would repeat.
-          { make ci-pr-static && make pr-native-lint PR_BASE="$PR_BASE" PR_HOSTED=1; } \
+          { make -k ci-pr-static pr-native-lint PR_BASE="$PR_BASE" PR_HOSTED=1; } \
             > "$RUNNER_TEMP/static.log" 2>&1 &
           static=$!
-          make core
+          core_status=0
+          make core || core_status=$?
           if wait "$static"; then echo "static=0"; else echo "static=1"; fi >> "$GITHUB_OUTPUT"
           cat "$RUNNER_TEMP/static.log"
+          exit "$core_status"
 
       - name: Require the static and the Rust checks
-        if: steps.build.outcome == 'success'
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: test "${{ steps.build.outputs.static }}" = 0
 
       - name: Build the compiler facts driver
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: make rustc-facts-driver
 
       # AD-1450: the self-scan result is a pure function of its inputs. The key names them (`tools/self_scan_cache.py`);
       # main saves a result under it. A key that cannot be made, or a miss, runs the scan as before.
       - id: selfscan
         name: Name the inputs of the self-scan
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
           if prefix=$(python3 tools/self_scan_cache.py key); then
             echo "prefix=$RUNNER_OS-$prefix" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Restore the self-scan result of main
-        if: steps.selfscan.outputs.prefix != ''
+        if: ${{ !cancelled() && steps.selfscan.outputs.prefix != '' }}
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/selfscan
@@ -159,6 +163,7 @@ jobs:
           restore-keys: ${{ steps.selfscan.outputs.prefix }}
 
       - name: Run the PR gate
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         env:
           ARCHKEEL_SELFSCAN_CACHE: ${{ steps.selfscan.outputs.prefix != '' && format('{0}/selfscan', runner.temp) || '' }}
           PR_BASE: ${{ github.event.pull_request.base.sha || inputs.base }}
@@ -166,10 +171,10 @@ jobs:
           ARCHKEEL_CORE_SOURCE: ${{ steps.core.outputs.cache-hit == 'true' && 'cache' || 'build' }}
           PR_PARALLEL: "1"
           NATIVE_SELFCHECK_TIMINGS: ${{ runner.temp }}/native-selfcheck-timings.json
-        run: make pr-gate PR_BASE="$PR_BASE" SKIP_STATIC=1
+        run: make -k pr-gate PR_BASE="$PR_BASE" SKIP_STATIC=1
 
       - name: Upload the self-check frame
-        if: always() && hashFiles('test-artifacts/validation-system/result.json') != ''
+        if: ${{ !cancelled() && hashFiles('test-artifacts/validation-system/result.json') != '' }}
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: selfcheck-frame
@@ -177,7 +182,7 @@ jobs:
           retention-days: 14
 
       - name: Record native self-check phase timings
-        if: always()
+        if: ${{ !cancelled() }}
         run: |
           {
             echo '### Native self-check phase timings'
@@ -189,6 +194,16 @@ jobs:
               echo 'No timing file was produced.'
             fi
           } | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload verification logs
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: verification-logs-pr-base
+          path: |
+            ${{ runner.temp }}/static.log
+            test-artifacts/selfcheck/*.log
+          if-no-files-found: warn
 
       - name: Save the Rust build cache
         if: always() && steps.core.outputs.cache-hit != 'true'
@@ -255,7 +270,19 @@ jobs:
       - name: Check Windows native tests
         if: steps.select.outputs.run == 'true'
         working-directory: native
-        run: cargo check --locked --tests
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force ../test-artifacts/windows | Out-Null
+          cargo check --locked --tests 2>&1 | Tee-Object ../test-artifacts/windows/check.log
+          exit $LASTEXITCODE
+
+      - name: Upload Windows check log
+        if: ${{ !cancelled() && steps.select.outputs.run == 'true' }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: verification-logs-windows
+          path: test-artifacts/windows/check.log
+          if-no-files-found: warn
 
   pr-gate:
     name: PR gate
@@ -263,8 +290,23 @@ jobs:
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
     steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Collect every failure
+        if: ${{ !cancelled() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/ci_failure_collection.py >> "$GITHUB_STEP_SUMMARY"
+
       - name: Require every check
+        if: ${{ !cancelled() }}
         env:
           RESULTS: ${{ join(needs.*.result, ' ') }}
         run: |

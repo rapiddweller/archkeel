@@ -8,3 +8,6 @@ or from the manual input. Area checks run both directly and through the PR gate.
 
 The owner restores branch protection, including the required `PR gate` check and
 `enforce_admins`, after this change merges. The Windows cache check stays nightly and manual.
+
+Verification does not stop at the first failure. Independent checks run to completion; a failed
+build can block checks that need it. The aggregate lists failed jobs, steps and test names.

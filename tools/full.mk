@@ -9,7 +9,6 @@ gate: release-check
 
 release-check: check sdist smoke
 
-ci-core-check: PYTEST_STOP := --maxfail=1
 ci-core-check: gate typescript-compiler-check typescript-libs-check
 
 # One area of the full suite (tests/areas.py); Full verification runs every area in parallel.
@@ -18,7 +17,7 @@ full-test: core browser-runtime-install test
 
 test: core
 	ARCHKEEL_REQUIRE_PREBUILT=1 $(UV) run --locked $(PYTEST_EXTRA) python -m pytest -n $(TEST_WORKERS) --dist=loadgroup --max-worker-restart=0 \
-		-q --tb=short -rfEs $(PYTEST_STOP) --durations=20 --junitxml=test-artifacts/pytest/results.xml \
+		-q --tb=short -rfEs --durations=20 --junitxml=test-artifacts/pytest/results.xml \
 		$(if $(AREA),--area="$(AREA)",)
 
 # AD-317, AD-436: build the platform wheel of this host with the core and its SBOM, check the tag
