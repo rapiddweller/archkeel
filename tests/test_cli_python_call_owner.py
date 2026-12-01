@@ -403,8 +403,12 @@ def test_a_reflective_write_withholds_call_identity(release_core: Path, tmp_path
     provider = STORE + "\ntype.__setattr__(Store, 'page', lambda self: 'replacement')\n"
     root = call_owner_project(tmp_path, provider, IMPORTED, "app.service.Store.page")
     result = verdict(release_core, root)
-    assert result["status"] == "UNKNOWN", result["frame"]
-    assert not result["frame"]["violations"].get("OWN-PAGE")
+    frame = result["frame"]
+    # The reflective write is a window at its site: WINDOWS-ACCEPTED is FAIL, and no violation of
+    # the call rule is invented.
+    assert result["status"] == "FAIL", frame
+    assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL"
+    assert not frame["violations"].get("OWN-PAGE")
 
 
 def test_explorer_links_function_constructor_and_proved_receiver_declarations(

@@ -133,6 +133,18 @@ def test_the_core_row_is_sound_and_never_weaker_than_the_release_without_cause(n
     assert (four == "FAIL" and truth == "PASS") == (name in FALSE_FAIL)
 
 
+# Plants whose source holds a `setattr` or `delattr` write: each is one window at its site.
+WRITE_WINDOW = {
+    "cls-base-local-dict",
+    "cls-getattr-write",
+    "cls-set-name",
+    "other-module-setattr",
+    "setattr-class",
+    "setattr-instance",
+    "type-setattr-module",
+}
+
+
 @pytest.mark.parametrize("name", sorted(PLANTS))
 def test_the_symbol_row_is_the_pinned_row(release_core: Path, tmp_path: Path, name: str) -> None:
     _, expected, cause = ROWS[name]
@@ -155,4 +167,9 @@ def test_the_symbol_row_is_the_pinned_row(release_core: Path, tmp_path: Path, na
         assert "; ".join(sorted(found)) == cause and done.returncode == 1
     if expected == "UNKNOWN":
         assert cause in result["frame"]["explained"][ROW]
-        assert done.returncode == 2
+        if name in WRITE_WINDOW:
+            # A write by a name on a receiver that the scan cannot read is one unapproved window.
+            assert result["frame"]["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL"
+            assert done.returncode == 1
+        else:
+            assert done.returncode == 2

@@ -21,9 +21,6 @@ pub(super) enum Kind {
     Call,
     /// An import: the name is whatever the imported name is.
     Import,
-    /// A plain assignment of a name, or of a builtin call, that `value_kind` does not take as a
-    /// value (`value.rs`, AD-530): `Bound::deps` says what it reads.
-    Derived,
     /// Any other binder: the value is unknown.
     Other,
 }

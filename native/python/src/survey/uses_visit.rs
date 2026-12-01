@@ -119,8 +119,7 @@ pub(super) struct Uses<'s, 'm> {
 }
 
 impl Uses<'_, '_> {
-    /// The modules that the expression denotes (the module itself, not a name inside it), and
-    /// whether each of them is certain (a module binding) or unknown (an imported name).
+    /// The modules named by written imports and attributes.
     fn denotes(&self, expr: &Expr) -> Vec<String> {
         match expr {
             Expr::Name(node) => {
@@ -145,13 +144,10 @@ impl Uses<'_, '_> {
         }
     }
 
-    /// The modules that a binding may denote; a proven non-module denotes none.
     fn name(&self, kind: &Binding) -> Option<String> {
         match kind {
             Binding::Module(module) => Some(module.clone()),
-            Binding::Attribute(anchor, symbol) => {
-                (!self.scan.callable(anchor, symbol, 0)).then(|| anchor.clone())
-            }
+            Binding::Attribute(anchor, symbol) => self.scan.module_value(anchor, symbol, 0),
         }
     }
 

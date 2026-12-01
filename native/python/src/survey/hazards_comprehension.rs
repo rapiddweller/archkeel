@@ -182,7 +182,13 @@ const LIBRARY_ACCESS: [&str; 7] = [
     "get_referrers",
 ];
 /// The methods that read or write an attribute of any value.
-const METHOD_ACCESS: [&str; 3] = ["__getattribute__", "__setattr__", "__delattr__"];
+const METHOD_ACCESS: [&str; 5] = [
+    "__getattribute__",
+    "__setattr__",
+    "__delattr__",
+    "setattr",
+    "delattr",
+];
 
 /// The dunder names that hand out no reflection: a read of one gives a text or a list of texts.
 const PLAIN_DUNDER: [&str; 7] = [
@@ -325,9 +331,10 @@ impl<'a> Trojans<'_> {
     /// its arguments are visited; the result is true when the call was one.
     fn access_call(&mut self, call: &'a ExprCall) -> bool {
         let site = self.computed(call);
-        // A write of the name hands no module on; only a read does (AD-1152).
+        // A write by a literal name still writes an attribute of a value that the scan cannot
+        // read (a package, say): it is a window at its site (AD-2260 rules 6 and 10).
         let site = site.filter(|(kind, _, name)| {
-            !self.resolved(name) || (!WRITING.contains(kind) && self.named(name))
+            !self.resolved(name) || WRITING.contains(kind) || self.named(name)
         });
         if let Some((kind, _, _)) = site {
             self.found.push((kind, call.range()));

@@ -19,7 +19,7 @@ from pathlib import Path
 
 import pytest
 from core_support import runtime_status
-from python_reexport_plants import Plant
+from python_reexport_plants import CLIENT, Plant
 from python_setattr_plants import ALL as PLANTS
 from test_cli_native_python_imports import RULE, project, verdict
 
@@ -41,6 +41,40 @@ MOVED = {
     "parameter-named-like-a-door-module",
     "literal-getattr-of-a-module-attribute",
 }
+# AD-2260 rules 6 and 10: the scan no longer guesses what an imported name may denote. The door
+# row of each plant below is PASS from the written imports alone: the client writes
+# `from app.pkg import sub`, `sub` is a submodule, and no written statement of the package
+# rebinds it.
+# `truth` is what CPython does. The negative control of each plant is the same tree with
+# `import app.service` added to the client: the rule must give FAIL (`test_the_rule_still_bites`).
+NO_WINDOW = {
+    # `tuple` is rebound by a `def` of the package; no site reads or writes `sub`.
+    "builtin-name-rebound-stays-an-escape",
+    # `FACTORY = make()` is a plain call of a written function; nothing touches `sub`.
+    "call-result-of-the-package-stays-an-escape",
+    # `BASE` is deleted and imported again; the writer stores on `BASE`, never on `sub`.
+    "inert-name-deleted-in-the-package",
+    # `COPY = BASE` under a flag binds a value; nothing touches `sub`.
+    "inert-name-with-a-conditional-origin",
+}
+# A write that the scan cannot bind is one window at its site: WINDOWS-ACCEPTED is FAIL.
+WRITE_WINDOW = {
+    # A store through a module alias writes the namespace of `app.service`, not of `app.pkg`.
+    "inert-name-whose-origin-is-rebound-to-a-module",
+    "name-of-a-module-of-the-scan-stays-an-escape",
+    # `setattr` or `delattr` on a receiver that the scan cannot read: a copy, a global, a call
+    # result, an attribute of a parameter, a `getmodule` result, a path patch.
+    "setattr-on-a-copied-local",
+    "setattr-on-a-deepcopy-of-the-copy-module",
+    "setattr-on-a-global-name",
+    "setattr-on-a-call-result",
+    "delattr-on-an-attribute-of-a-parameter",
+    "monkeypatch-setattr-with-a-path-in-a-local",
+    "setattr-on-a-copy-with-a-copy-hook",
+    "setattr-on-the-module-from-getmodule",
+    "setattr-on-a-local-that-holds-the-getmodule-result",
+}
+DOOR_ONLY = NO_WINDOW | WRITE_WINDOW
 # The plants where the core is stricter than main was: a frame namespace is a door now.
 STRICTER = {
     "setattr-on-a-copied-local",
@@ -49,42 +83,6 @@ STRICTER = {
     # AD-762 (#1520): a runner of `code` on the name `code` is a gap whatever binds the name.
     "comprehension-variable-does-not-bind-outside",
 }
-
-
-@pytest.mark.parametrize("delete", [False, True], ids=["setattr", "delattr"])
-@pytest.mark.parametrize(
-    "name", ["setattr-on-a-copied-local", "setattr-on-a-deepcopy-of-the-copy-module"]
-)
-def test_copy_write_is_cited(release_core: Path, tmp_path: Path, name: str, delete: bool) -> None:
-    plant = PLANTS[name]
-    if delete:
-        path = "src/app/pkg/__init__.py"
-        files = dict(plant.files)
-        files[path] = files[path].replace("setattr(new, 'sub', value)", "delattr(new, 'sub')")
-        plant = plant._replace(files=files)
-    frame = verdict(release_core, write(tmp_path, plant))["frame"]
-    sites = [
-        frame["locations"][evidence]
-        for gap in frame["collection_gaps"]
-        if gap["reason"] == "reexport_ambiguity: app.pkg.sub"
-        for evidence in gap["evidence"]
-    ]
-    assert sites[0]["path"] == "src/app/pkg/__init__.py" and sites[0]["line"] == 4
-
-
-def test_reexported_copy_write_is_cited(release_core: Path, tmp_path: Path) -> None:
-    plant = PLANTS["setattr-on-a-copied-local"]
-    files = dict(plant.files)
-    files["src/app/helpers.py"] = files["src/app/pkg/__init__.py"]
-    files["src/app/pkg/__init__.py"] = "from app.helpers import make\n"
-    frame = verdict(release_core, write(tmp_path, plant._replace(files=files)))["frame"]
-    sites = [
-        frame["locations"][evidence]
-        for gap in frame["collection_gaps"]
-        if gap["reason"] == "reexport_ambiguity: app.pkg.sub"
-        for evidence in gap["evidence"]
-    ]
-    assert sites[0]["path"] == "src/app/helpers.py" and sites[0]["line"] == 4
 
 
 # How CPython runs an inert read: the call, and the modules that it imports (none).
@@ -127,13 +125,41 @@ def truth(root: Path, plant: Plant) -> str:
     return "|".join(sorted(found))
 
 
+def row(name: str) -> str:
+    return "PASS" if name in DOOR_ONLY else PLANTS[name].after
+
+
 @pytest.mark.parametrize("name", sorted(PLANTS))
 def test_the_core_row_is_the_pinned_row(release_core: Path, tmp_path: Path, name: str) -> None:
     plant = PLANTS[name]
-    result = verdict(release_core, write(tmp_path, plant))
-    assert runtime_status(result["frame"], "FORBID") == plant.after
-    gaps = [gap["reason"] for gap in result["frame"].get("collection_gaps", [])]
-    assert bool(gaps) == (plant.after == "UNKNOWN"), gaps
+    frame = verdict(release_core, write(tmp_path, plant))["frame"]
+    if name in DOOR_ONLY:
+        # The door rule reads the written imports only; the window rule reads the writes.
+        assert frame["rules"]["FORBID"][1] == "PASS"
+        assert frame["rules"]["WINDOWS-ACCEPTED"][1] == ("FAIL" if name in WRITE_WINDOW else "PASS")
+        return
+    assert runtime_status(frame, "FORBID") == row(name)
+    gaps = [gap["reason"] for gap in frame.get("collection_gaps", [])]
+    assert bool(gaps) == (row(name) == "UNKNOWN"), gaps
+
+
+@pytest.mark.parametrize("name", sorted(WRITE_WINDOW))
+def test_a_write_is_a_window_at_its_site(release_core: Path, tmp_path: Path, name: str) -> None:
+    frame = verdict(release_core, write(tmp_path, PLANTS[name]))["frame"]
+    sites = {
+        frame["locations"][evidence]["path"]
+        for window in frame["windows"]["WINDOWS-ACCEPTED"]
+        for evidence in window["evidence"]
+    }
+    assert sites & {"src/app/pkg/__init__.py", "src/app/writer.py"}, frame["windows"]
+
+
+@pytest.mark.parametrize("name", sorted(DOOR_ONLY))
+def test_the_rule_still_bites(release_core: Path, tmp_path: Path, name: str) -> None:
+    plant = PLANTS[name]
+    files = {**plant.files, CLIENT: plant.files[CLIENT] + "import app.service\n"}
+    frame = verdict(release_core, write(tmp_path, plant._replace(files=files)))["frame"]
+    assert frame["rules"]["FORBID"][1] == "FAIL"
 
 
 @pytest.mark.parametrize(
@@ -164,8 +190,8 @@ def test_the_core_is_never_weaker_than_the_release_and_cpython_agrees(
 
 
 def test_each_row_that_moves_toward_pass_is_listed_and_is_a_release_pass() -> None:
-    moved = {n for n, p in PLANTS.items() if (p.before, p.after) == ("UNKNOWN", "PASS")}
-    assert moved == MOVED
+    moved = {n for n in PLANTS if (PLANTS[n].before, row(n)) == ("UNKNOWN", "PASS")}
+    assert moved == MOVED | DOOR_ONLY
     assert all(PLANTS[name].release == "PASS" for name in moved)
     # No plant gets worse than before, and none moves from FAIL.
     assert all(p.after in {p.before, "PASS"} or n in STRICTER for n, p in PLANTS.items())

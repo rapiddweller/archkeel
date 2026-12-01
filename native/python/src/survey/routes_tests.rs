@@ -335,28 +335,6 @@ fn a_module_handed_on_as_a_value_is_named_with_its_use() {
 }
 
 #[test]
-fn an_imported_module_alias_is_named_with_its_use() {
-    assert_window(
-        &[
-            ("src/app/__init__.py", ""),
-            (
-                "src/app/lib.py",
-                "import app.service as VALUE\ndef f(): pass\n",
-            ),
-            ("src/app/service.py", "def run(): pass\n"),
-            ("src/app/user.py", "from app.lib import f\n"),
-            (
-                "src/app/other.py",
-                "from app.lib import VALUE\nconsume(VALUE)\n",
-            ),
-        ],
-        RouteWithheld::EscapedName.as_str(),
-        "src/app/other.py",
-        2,
-    );
-}
-
-#[test]
 fn a_namespace_read_keeps_its_existing_runtime_window() {
     escaping_use(
         "from app import pkg\nnames = pkg.__dict__\n",
