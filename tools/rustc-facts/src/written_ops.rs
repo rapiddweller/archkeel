@@ -12,6 +12,22 @@ use rustc_middle::ty::{self, TyCtxt, TypeVisitableExt};
 
 use super::Written;
 
+pub(super) fn bound<'tcx>(
+    tcx: TyCtxt<'tcx>,
+    def: DefId,
+    args: ty::GenericArgsRef<'tcx>,
+) -> Option<DefId> {
+    let trait_id = tcx.trait_of_assoc(def)?;
+    if args.has_infer() {
+        return None;
+    }
+    match args.types().next()?.peel_refs().kind() {
+        ty::Param(_) => Some(trait_id),
+        ty::Alias(alias) if alias.is_opaque() => Some(trait_id),
+        _ => None,
+    }
+}
+
 pub(super) fn selected<'tcx>(
     tcx: TyCtxt<'tcx>,
     env: ty::TypingEnv<'tcx>,
@@ -20,13 +36,7 @@ pub(super) fn selected<'tcx>(
 ) -> Option<(DefId, Option<(DefId, ty::Ty<'tcx>)>)> {
     let args = tcx.erase_and_anonymize_regions(args);
     if let Some(trait_id) = tcx.trait_of_assoc(def) {
-        if args.has_param() || args.has_infer() {
-            return None;
-        }
-        let instance = ty::Instance::try_resolve(tcx, env, def, args).ok()??;
-        let ty::InstanceKind::Item(callee) = instance.def else {
-            return None;
-        };
+        let (callee, _) = crate::resolved::resolve(tcx, env, (def, args))?;
         let trait_ref = ty::TraitRef::from_assoc(tcx, trait_id, args);
         // A default method names the trait item. Only selection identifies the impl that uses it.
         let ImplSource::UserDefined(implementation) = tcx
@@ -56,6 +66,21 @@ pub(super) fn selected<'tcx>(
 }
 
 impl<'tcx> Written<'_, 'tcx> {
+    fn bound_operation(
+        &mut self,
+        source: DefId,
+        span: rustc_span::Span,
+        at: rustc_hir::HirId,
+        def: DefId,
+        args: ty::GenericArgsRef<'tcx>,
+    ) {
+        if let Some(owner) = bound(self.tcx, def, args) {
+            self.operation(source, span, def, Some(owner), None, true);
+        } else {
+            self.instance(source, span, at, def, args, true);
+        }
+    }
+
     pub(super) fn expression(&mut self, expr: &'tcx Expr<'tcx>) {
         let at = expr.hir_id;
         let Some(types) = self.typeck(at) else { return };
@@ -89,13 +114,18 @@ impl<'tcx> Written<'_, 'tcx> {
                     }
                 }
                 if let ty::FnDef(def, args) = *types.expr_ty(callee).kind() {
-                    self.instance(source, span, at, def, args, true);
+                    self.bound_operation(source, span, at, def, args);
+                } else if let (ty::Param(_), Some(def)) = (
+                    types.expr_ty(callee).kind(),
+                    types.type_dependent_def_id(at),
+                ) {
+                    self.bound_operation(source, span, at, def, types.node_args(at));
                 } else if !matches!(types.expr_ty(callee).kind(), ty::Closure(..)) {
                     self.unresolved(source, span, super::Cause::UnresolvedOperation);
                 }
             }
             _ => match types.type_dependent_def_id(at) {
-                Some(def) => self.instance(source, span, at, def, types.node_args(at), true),
+                Some(def) => self.bound_operation(source, span, at, def, types.node_args(at)),
                 None if matches!(expr.kind, ExprKind::MethodCall(..)) => {
                     self.unresolved(source, span, super::Cause::UnresolvedOperation)
                 }

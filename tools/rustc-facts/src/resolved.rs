@@ -275,7 +275,7 @@ fn touch<'tcx>(
 
 /// The function that a call goes to, and the arguments of its instance, or `None` when the compiler does not
 /// resolve it to one function with concrete types.
-fn resolve<'tcx>(
+pub(crate) fn resolve<'tcx>(
     tcx: TyCtxt<'tcx>,
     env: ty::TypingEnv<'tcx>,
     (def, args): (DefId, GenericArgsRef<'tcx>),
