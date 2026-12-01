@@ -69,7 +69,6 @@ pub fn of_kind_word(word: &str) -> Option<PremiseKind> {
 }
 
 /// One premise that the PASS of a rule rests on.
-#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct UsedPremise {
     /// What the premise is.
     pub kind: PremiseKind,
