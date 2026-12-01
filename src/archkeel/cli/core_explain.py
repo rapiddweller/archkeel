@@ -86,7 +86,7 @@ _Word = TypeVar("_Word", bound=StrEnum)
 
 
 @dataclass(frozen=True, slots=True)
-class RuleShape:
+class _RuleShape:
     """The kind of a rule, its direction and the sources and targets it selects."""
 
     kind: str
@@ -96,7 +96,7 @@ class RuleShape:
 
 
 @dataclass(frozen=True, slots=True)
-class DeclaredEdge:
+class _DeclaredEdge:
     """A possible import that a declaration supplies: its id, its site module and the target."""
 
     declaration: str
@@ -105,7 +105,7 @@ class DeclaredEdge:
 
 
 @dataclass(frozen=True, slots=True)
-class Step:
+class _Step:
     """One import edge on a path of a cycle, with the evidence for it."""
 
     source: str
@@ -115,32 +115,32 @@ class Step:
     imports: int
     evidence: tuple[str, ...]
     evidence_total: int
-    declared: tuple[DeclaredEdge, ...] = ()
+    declared: tuple[_DeclaredEdge, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
-class CyclePath:
+class _CyclePath:
     """One cycle: its members and the import path through them."""
 
     id: str
     index: int
     members: tuple[str, ...]
-    path: tuple[Step, ...]
+    path: tuple[_Step, ...]
     steps_total: int
     truncated: bool
 
 
 @dataclass(frozen=True, slots=True)
-class Cycles:
+class _Cycles:
     """The cycles of one rule, counted and possibly truncated."""
 
     total: int
     truncated: bool
-    items: tuple[CyclePath, ...]
+    items: tuple[_CyclePath, ...]
 
 
 @dataclass(frozen=True, slots=True)
-class HeldImport:
+class _HeldImport:
     """One import that holds an `interface_boundary` rule, with the cause that the core states."""
 
     source: str
@@ -153,16 +153,16 @@ class HeldImport:
 
 
 @dataclass(frozen=True, slots=True)
-class InterfaceHolds:
+class _InterfaceHolds:
     """The held imports of one `interface_boundary` rule: the count of each class and the first."""
 
     classes: tuple[tuple[_InterfaceGap, _HoldClass, int], ...]
-    imports: tuple[HeldImport, ...]
+    imports: tuple[_HeldImport, ...]
     places: tuple[tuple[_HoldClass, str, int], ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
-class RuleHolds:
+class _RuleHolds:
     """What holds one rule at UNKNOWN: the cause, the gaps and the pairs."""
 
     cause: str
@@ -172,14 +172,14 @@ class RuleHolds:
     total: int
     truncated: bool
     unnamed_imports: int
-    interface: InterfaceHolds | None = None
+    interface: _InterfaceHolds | None = None
     uml: Mapping[str, object] | None = None
     origins: tuple[tuple[_PairOrigin, int], ...] = ()
     pair_origins: tuple[_PairOrigin | None, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
-class GapHolds:
+class _GapHolds:
     """One gap and the rules that it holds at UNKNOWN."""
 
     id: str
@@ -194,10 +194,10 @@ class GapHolds:
 class Explain:
     """The explanation part of a frame: rule shapes, cycles, holds and gaps."""
 
-    rules: Mapping[str, RuleShape]
-    cycles: Mapping[str, Cycles]
-    holds: Mapping[str, RuleHolds]
-    gaps: tuple[GapHolds, ...]
+    rules: Mapping[str, _RuleShape]
+    cycles: Mapping[str, _Cycles]
+    holds: Mapping[str, _RuleHolds]
+    gaps: tuple[_GapHolds, ...]
     gaps_total: int
     gaps_holding: int
     gaps_truncated: bool
@@ -230,9 +230,9 @@ def _optional(value: object, where: str) -> str | None:
     return None if value is None else as_text(value, where)
 
 
-def _shape(value: object, where: str) -> RuleShape:
+def _shape(value: object, where: str) -> _RuleShape:
     row = as_object(value, where)
-    return RuleShape(
+    return _RuleShape(
         as_text(row["kind"], where),
         _word(_Direction, row["direction"], where),
         _texts(row["source"], where),
@@ -240,13 +240,13 @@ def _shape(value: object, where: str) -> RuleShape:
     )
 
 
-def _step(value: object, where: str) -> Step:
+def _step(value: object, where: str) -> _Step:
     row = as_object(value, where)
     evidence = _texts(row["evidence"], where, budget("evidence_per_step"))
     total = as_count(row["evidence_total"], where)
     if len(evidence) != min(total, budget("evidence_per_step")):
         raise CoreError(f"the core frame field {where} has an inconsistent evidence count")
-    return Step(
+    return _Step(
         as_text(row["from"], where),
         as_text(row["to"], where),
         _optional(row["from_component"], where),
@@ -264,16 +264,16 @@ def _items(value: object, where: str) -> list[object]:
     return value
 
 
-def _declared_edge(value: object, where: str) -> DeclaredEdge:
+def _declared_edge(value: object, where: str) -> _DeclaredEdge:
     row = as_object(value, where)
-    return DeclaredEdge(
+    return _DeclaredEdge(
         as_text(row["declaration"], where),
         as_text(row["source"], where),
         as_text(row["target"], where),
     )
 
 
-def _closed(path: tuple[Step, ...], truncated: bool, where: str) -> None:
+def _closed(path: tuple[_Step, ...], truncated: bool, where: str) -> None:
     """The steps follow each other. A whole path ends where it starts."""
     for before, after in zip(path, path[1:], strict=False):
         if before.target != after.source:
@@ -282,7 +282,7 @@ def _closed(path: tuple[Step, ...], truncated: bool, where: str) -> None:
         raise CoreError(f"the core frame field {where} has a path that does not close")
 
 
-def _cycle(value: object, where: str) -> CyclePath:
+def _cycle(value: object, where: str) -> _CyclePath:
     row = as_object(value, where)
     steps = _list(row["path"], where, budget("path_steps"))
     path = tuple(_step(item, where) for item in steps)
@@ -292,7 +292,7 @@ def _cycle(value: object, where: str) -> CyclePath:
     if len(path) != min(total, budget("path_steps")) or truncated != cut:
         raise CoreError(f"the core frame field {where} has an inconsistent step count")
     _closed(path, truncated, where)
-    return CyclePath(
+    return _CyclePath(
         as_text(row["id"], where),
         as_count(row["index"], where),
         _texts(row["members"], where),
@@ -302,7 +302,7 @@ def _cycle(value: object, where: str) -> CyclePath:
     )
 
 
-def _cycles(value: object, where: str) -> Cycles:
+def _cycles(value: object, where: str) -> _Cycles:
     row = as_object(value, where)
     listed = _list(row["items"], where, budget("cycles_per_rule"))
     items = tuple(_cycle(item, where) for item in listed)
@@ -311,7 +311,7 @@ def _cycles(value: object, where: str) -> Cycles:
     cut = total > budget("cycles_per_rule")
     if len(items) != min(total, budget("cycles_per_rule")) or truncated != cut:
         raise CoreError(f"the core frame field {where} has an inconsistent cycle count")
-    return Cycles(total, truncated, items)
+    return _Cycles(total, truncated, items)
 
 
 def _pair(value: object, where: str) -> tuple[str, str]:
@@ -331,10 +331,10 @@ def _origins(value: object, where: str) -> tuple[tuple[_PairOrigin, int], ...]:
     )
 
 
-def _held_import(value: object, where: str) -> HeldImport:
+def _held_import(value: object, where: str) -> _HeldImport:
     row = as_object(value, where)
     name, cause = row["name"], row["cause"]
-    return HeldImport(
+    return _HeldImport(
         as_text(row["source"], where),
         as_text(row["target"], where),
         None if name is None else as_text(name, where),
@@ -345,7 +345,7 @@ def _held_import(value: object, where: str) -> HeldImport:
     )
 
 
-def _interface(value: object, where: str) -> InterfaceHolds:
+def _interface(value: object, where: str) -> _InterfaceHolds:
     row = as_object(value, where)
     classes = tuple(
         (
@@ -364,10 +364,10 @@ def _interface(value: object, where: str) -> InterfaceHolds:
         )
         for item in _list(row.get("places", []), where, 100_000)
     )
-    return InterfaceHolds(classes, imports, places)
+    return _InterfaceHolds(classes, imports, places)
 
 
-def _rule_holds(value: object, where: str) -> RuleHolds:
+def _rule_holds(value: object, where: str) -> _RuleHolds:
     row = as_object(value, where)
     cause = as_text(row["cause"], where)
     if cause not in _CAUSES:
@@ -384,7 +384,7 @@ def _rule_holds(value: object, where: str) -> RuleHolds:
         raise CoreError(f"the core frame field {where} lists more imports than it holds")
     if truncated != (total > limit) or listed > min(total, limit):
         raise CoreError(f"the core frame field {where} has an inconsistent hold count")
-    return RuleHolds(
+    return _RuleHolds(
         cause,
         _word(_HoldKind, row["kind"], where),
         gaps,
@@ -399,7 +399,7 @@ def _rule_holds(value: object, where: str) -> RuleHolds:
     )
 
 
-def _gap(value: object, where: str) -> GapHolds:
+def _gap(value: object, where: str) -> _GapHolds:
     row = as_object(value, where)
     rules = _texts(row["rules"], where, budget("rules_per_gap"))
     total = as_count(row["rules_total"], where)
@@ -407,7 +407,7 @@ def _gap(value: object, where: str) -> GapHolds:
     cut = total > budget("rules_per_gap")
     if len(rules) != min(total, budget("rules_per_gap")) or truncated != cut:
         raise CoreError(f"the core frame field {where} has an inconsistent rule count")
-    return GapHolds(
+    return _GapHolds(
         as_text(row["id"], where),
         as_text(row["kind"], where),
         as_text(row["reason"], where),

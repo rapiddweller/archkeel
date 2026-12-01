@@ -12,7 +12,7 @@ from .core_json import CoreError, as_count, as_object, as_text
 
 
 @dataclass(frozen=True, slots=True)
-class PathStep:
+class _PathStep:
     """One step of the closed path of a cycle: two members in import order, the number of imports
     and the evidence key of one of them (AD-786)."""
 
@@ -32,7 +32,7 @@ class ViolationDetail:
     cause: str
     evidence: tuple[str, ...]
     members: tuple[str, ...] | None = None
-    path: tuple[PathStep, ...] | None = None
+    path: tuple[_PathStep, ...] | None = None
     possible: bool = False
     line_count: int | None = None
 
@@ -275,13 +275,13 @@ def read_details(value: object) -> dict[str, tuple[ViolationDetail, ...]]:
     return result
 
 
-def _path(value: object) -> tuple[PathStep, ...]:
+def _path(value: object) -> tuple[_PathStep, ...]:
     steps = []
     for row in _list(value, "detail.path"):
         step = as_object(row, "detail.path")
         evidence = step["evidence"]
         steps.append(
-            PathStep(
+            _PathStep(
                 as_text(step["from"], "detail.path.from"),
                 as_text(step["to"], "detail.path.to"),
                 as_count(step["imports"], "detail.path.imports"),

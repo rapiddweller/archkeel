@@ -148,7 +148,7 @@ class Options(argparse.Namespace):
         return Shape(self.preset, self.layers, self.adapters)
 
 
-class Parser(argparse.ArgumentParser):
+class _Parser(argparse.ArgumentParser):
     """An argument parser that raises `ValueError` and never exits or prints."""
 
     def error(self, message: str) -> NoReturn:
@@ -277,7 +277,7 @@ def _add_preset_arguments(parser: argparse.ArgumentParser) -> None:
 def parse(argv: Sequence[str]) -> Options:
     """The options of a served command. Each other argument is refused by name."""
     command = command_of(argv)
-    parser = Parser(prog=f"archkeel {command}", add_help=False, allow_abbrev=False)
+    parser = _Parser(prog=f"archkeel {command}", add_help=False, allow_abbrev=False)
     form = parser.add_mutually_exclusive_group()
     for flag in (
         ("json", "text")

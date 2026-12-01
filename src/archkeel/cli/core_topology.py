@@ -57,7 +57,7 @@ class Component:
 
 
 @dataclass(frozen=True, slots=True)
-class Module:
+class _Module:
     """A scanned module, its path and its owning component."""
 
     name: str
@@ -68,7 +68,7 @@ class Module:
 
 
 @dataclass(frozen=True, slots=True)
-class Edge:
+class _Edge:
     """An import edge between two modules or two components, with its evidence and rules."""
 
     id: str
@@ -110,9 +110,9 @@ class Topology:
     gaps: tuple[str, ...]
     total: Mapping[str, int]
     components: tuple[Component, ...]
-    modules: tuple[Module, ...]
-    edges: tuple[Edge, ...]
-    component_edges: tuple[Edge, ...]
+    modules: tuple[_Module, ...]
+    edges: tuple[_Edge, ...]
+    component_edges: tuple[_Edge, ...]
     requires: tuple[Require, ...]
     layers: tuple[LayerOrder, ...]
 
@@ -154,7 +154,7 @@ def _component(value: object) -> Component:
     )
 
 
-def _module(value: object) -> Module:
+def _module(value: object) -> _Module:
     row = as_object(value, "topology.module")
     try:
         ownership = _Ownership(as_text(row["ownership"], "ownership"))
@@ -163,7 +163,7 @@ def _module(value: object) -> Module:
     component = _optional(row["component"])
     if (ownership is _Ownership.OWNED) != (component is not None):
         raise CoreError("topology: ownership and component differ")
-    return Module(
+    return _Module(
         as_text(row["name"], "name"),
         as_text(row["path"], "path"),
         component,
@@ -172,7 +172,7 @@ def _module(value: object) -> Module:
     )
 
 
-def _edge(value: object, rules: Mapping[str, object]) -> Edge:
+def _edge(value: object, rules: Mapping[str, object]) -> _Edge:
     row = as_object(value, "topology.edge")
     try:
         resolution = _Resolution(as_text(row["resolution"], "resolution"))
@@ -193,7 +193,7 @@ def _edge(value: object, rules: Mapping[str, object]) -> Edge:
         or not set(linked) <= rules.keys()
     ):
         raise CoreError("topology: inconsistent edge counts or rule links")
-    return Edge(
+    return _Edge(
         as_text(row["id"], "id"),
         as_text(row["source"], "source"),
         as_text(row["target"], "target"),
@@ -307,7 +307,7 @@ def _read_topology(value: object, scope: str, rules: Mapping[str, object]) -> To
         ("component_edges", topology.component_edges),
     )
     for label, items in identities:
-        keys = [item.name if isinstance(item, Module) else item.id for item in items]
+        keys = [item.name if isinstance(item, _Module) else item.id for item in items]
         repeated = sorted(key for key, seen in Counter(keys).items() if seen > 1)
         if repeated:
             raise CoreError(f"topology: repeated identity in {label}: {', '.join(repeated[:5])}")
