@@ -113,6 +113,8 @@ struct Packet {
     route_blockers: BTreeMap<FactId, (RouteWithheld, Option<String>)>,
     excluded_sources: Vec<String>,
     type_reach: Option<TypeReach>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    written_sites: Option<archkeel_facts::door::WrittenSites>,
 }
 
 fn first_unknowns(sections: &[Section]) -> Option<&[Record<GapFact>]> {
@@ -219,6 +221,7 @@ impl Packet {
         }
         let excluded_sources = std::mem::take(&mut reply.facts.excluded_sources);
         let type_reach = reply.facts.type_reach.take();
+        let written_sites = reply.facts.written_sites.take();
         Ok(Self {
             limits: reply
                 .facts
@@ -246,6 +249,7 @@ impl Packet {
             route_blockers,
             excluded_sources,
             type_reach,
+            written_sites,
         })
     }
 
@@ -270,6 +274,7 @@ impl Packet {
             mut route_blockers,
             excluded_sources,
             type_reach,
+            written_sites,
         } = self;
         let mut unknowns: Vec<&mut Record<GapFact>> = Vec::new();
         for section in &mut reply.facts.sections {
@@ -333,6 +338,7 @@ impl Packet {
         reply.facts.scope_premise = Some(premise);
         reply.facts.excluded_sources = excluded_sources;
         reply.facts.type_reach = type_reach;
+        reply.facts.written_sites = written_sites;
         Ok(reply)
     }
 }

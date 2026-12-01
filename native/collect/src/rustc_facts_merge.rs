@@ -16,14 +16,43 @@ pub(super) fn recode(record: &mut Value, ids: bool, map: &mut impl FnMut(&Value)
     let Some(fields) = record.as_object_mut() else {
         return;
     };
-    let kept = |name: &String| !["k", "line", "col", "macro_site"].contains(&name.as_str());
+    let kept = |name: &String| {
+        !["k", "line", "col", "end_line", "end_col", "macro_site"].contains(&name.as_str())
+    };
     let hit = |v: &Value| if ids { v.is_number() } else { v.is_string() };
-    for (_, field) in fields.iter_mut().filter(|(name, _)| kept(name)) {
+    for (name, field) in fields.iter_mut().filter(|(name, _)| kept(name)) {
         match field {
+            Value::Array(all) if name == "site" => all
+                .iter_mut()
+                .skip(1)
+                .for_each(|value| recode_site_field(value, hit, map)),
+            Value::Array(all) if name == "bindings" => {
+                for tuple in all.iter_mut().filter_map(Value::as_array_mut) {
+                    tuple
+                        .iter_mut()
+                        .filter(|v| hit(v))
+                        .for_each(|v| *v = map(v));
+                }
+            }
             Value::Array(all) => all.iter_mut().filter(|v| hit(v)).for_each(|v| *v = map(v)),
             other if hit(other) => *other = map(other),
             _ => {}
         }
+    }
+}
+
+fn recode_site_field(
+    value: &mut Value,
+    is_id: impl Fn(&Value) -> bool,
+    map: &mut impl FnMut(&Value) -> Value,
+) {
+    match value {
+        Value::Array(tuple) => tuple
+            .iter_mut()
+            .filter(|v| is_id(v))
+            .for_each(|v| *v = map(v)),
+        value if is_id(value) => *value = map(value),
+        _ => {}
     }
 }
 
@@ -62,7 +91,7 @@ pub(super) fn merge(base: &str, extras: &[&str]) -> Option<String> {
         for record in load(extra)?.1 {
             let mut value: Value = serde_json::from_str(&record).ok()?;
             match value["k"].as_str() {
-                Some("sel") => continue,
+                Some("sel" | "door_site" | "door_bindings" | "door_unlocated") => continue,
                 Some("call" | "impl") => value["test"] = Value::Bool(true),
                 Some("mod" | "binary_module" | "fn")
                     if value["m"]

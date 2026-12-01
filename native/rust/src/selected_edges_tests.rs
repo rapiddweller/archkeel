@@ -165,11 +165,17 @@ fn a_competing_callee_keeps_the_physical_edge_but_vetoes_its_operand() {
     let first = facts_of(false, &[written]);
     let files = [first, facts_of(false, &[written, other])];
     let one = Filter::new(&files[..1], &ordinary, true, |_, _, _| Err(Vec::new()));
-    assert!(one.selected()[0].operand.is_some());
+    assert!(one
+        .selected_calls()
+        .next()
+        .unwrap()
+        .operands()
+        .next()
+        .is_some());
     let filter = Filter::new(&files, &ordinary, true, |_, _, _| Err(Vec::new()));
-    let sites = filter.selected();
-    assert_eq!(sites.len(), 1);
-    assert!(sites[0].operand.is_none());
+    let mut sites = filter.selected_calls();
+    assert!(sites.next().unwrap().operands().next().is_none());
+    assert!(sites.next().is_none());
 }
 
 #[test]

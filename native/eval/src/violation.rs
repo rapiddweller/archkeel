@@ -110,6 +110,10 @@ pub enum Violation {
         source_component: String,
         /// The component of the imported module.
         target_component: String,
+        /// A component grant exists, but no port permits this use.
+        has_grant: bool,
+        /// The written entry or operation owner, when known.
+        symbol: Option<String>,
     },
     /// `layer_order`: a `requires` entry from an inner to an outer layer.
     OuterLayer(Box<Layered>),
@@ -335,7 +339,7 @@ pub struct Cited {
 
 impl Cited {
     /// The violation id (`stable_id("VIO", rule, import id)`), the rule and the cited import.
-    fn of(rule: &str, import: &Import) -> (String, String, Self) {
+    pub(crate) fn of(rule: &str, import: &Import) -> (String, String, Self) {
         let id = stable_id("VIO", &[Part::Text(rule), Part::Text(import.id())]);
         let cited = Cited {
             possible: import.declared(),
@@ -349,6 +353,13 @@ impl Cited {
 }
 
 impl Violation {
+    /// State which permission is missing for a requires violation.
+    pub fn requires_cause(has_grant: bool) -> &'static str {
+        match has_grant {
+            true => "missing dependency port",
+            false => "undeclared component dependency",
+        }
+    }
     pub(crate) fn unassigned(rule: &str, source: &str, row: UnassignedModule<'_>) -> Self {
         Violation::Unassigned {
             id: stable_id("VIO", &[Part::Text(rule), Part::Text(row.fact_id)]),
@@ -428,17 +439,6 @@ impl Violation {
         }
     }
 
-    pub(crate) fn unrequired(rule: &str, components: [&str; 2], import: &Import) -> Self {
-        let (id, rule, cited) = Cited::of(rule, import);
-        let [source_component, target_component] = components.map(str::to_owned);
-        Violation::Unrequired {
-            id,
-            rule,
-            cited,
-            source_component,
-            target_component,
-        }
-    }
     pub(crate) fn private_import(rule: &str, components: [&str; 2], import: &Import) -> Self {
         let (id, rule, cited) = Cited::of(rule, import);
         let [source_component, target_component] = components.map(str::to_owned);

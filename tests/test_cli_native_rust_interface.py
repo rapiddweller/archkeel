@@ -62,7 +62,7 @@ BASE = {
     ),
 }
 PUBLIC = ["native.base_crate:make", "native.base_crate:Thing", "native.base_crate.shapes:Circle"]
-VIOLATION = "BOUNDARY: native.app -> {}: import outside the public interface"
+VIOLATION = "BOUNDARY: native.app -> {}: missing provider publication"
 # (name, source of the app crate, more public entries, status of the rule, the claim of the rule)
 PLANTS = [
     ("public", "use base_crate::make;\npub fn run() { make(); }\n", [], "PASS", None),
@@ -323,7 +323,7 @@ def test_the_core_decides_interface_boundary_from_the_item_of_each_import(
     assert statuses(result).get("INTERFACE") == status, (name, claims(result))
     if status == "FAIL":
         assert (
-            "INTERFACE: native.app -> native.base_crate:make: import outside the public interface"
+            "INTERFACE: native.app -> native.base_crate:make: missing provider publication"
             in claims(result)
         )
 

@@ -155,7 +155,7 @@ def test_module_cycle_demo_explains_its_rule(
             "M-plant-interface",
             "INTERFACE-BOUNDARY",
             "orders.pricing.tax:Vat",
-            "import outside the public interface",
+            "missing provider publication",
         ),
         (
             "M-plant-requires",
@@ -264,8 +264,8 @@ def test_review_demo_keeps_an_open_binding_unknown(
         [detail] = frame["details"]["REQUIRES-COMPLETE"]
         assert (detail["source"], detail["target"], detail["cause"]) == (
             "orders.api",
-            "orders.pricing",
-            "undeclared component dependency",
+            "orders.pricing:mystery",
+            "missing dependency port",
         )
         assert any(
             frame["locations"][evidence] == {"path": "orders/api.py", "line": 7}

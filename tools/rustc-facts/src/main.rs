@@ -32,6 +32,7 @@ mod resolved;
 mod selected;
 mod state;
 mod test_registration;
+mod written;
 
 use rustc_data_structures::steal::Steal;
 use rustc_driver::Compilation;

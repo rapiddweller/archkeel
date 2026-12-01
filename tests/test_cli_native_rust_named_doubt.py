@@ -142,7 +142,9 @@ def test_a_mixed_pair_cites_both_written_calls_and_keeps_the_implementation(
     a = A_CLOSURE_B.removesuffix("}\n") + f"{call}\n}}\n"
     root, frame = _interface_scan(tmp_path, release_core, monkeypatch, a)
     assert _cargo_run(root) == "3 0"
-    assert frame["rules"]["BOUNDARY"][1] in {"FAIL", "UNKNOWN"}
+    # Publishing `S` covers its own operations. The caller still needs a grant to `b`.
+    assert frame["rules"]["BOUNDARY"][1] == "PASS"
+    assert frame["rules"]["REQUIRES"][1] == "FAIL"
     [gap] = [
         item
         for item in frame["collection_gaps"]

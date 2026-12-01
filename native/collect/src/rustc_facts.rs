@@ -55,7 +55,9 @@ pub(crate) const SOURCES: &[(&str, &str)] = &driver_files![
     "src/resolved.rs",
     "src/selected.rs",
     "src/state.rs",
-    "src/test_registration.rs"
+    "src/test_registration.rs",
+    "src/written.rs",
+    "src/written_ops.rs"
 ];
 
 /// The channel in the text of a `rust-toolchain.toml`.

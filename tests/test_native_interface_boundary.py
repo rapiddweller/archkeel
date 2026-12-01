@@ -386,6 +386,6 @@ def test_a_failed_import_names_its_source_target_symbol_and_location(
     assert frame["rules"]["INTERFACE"][1] == "FAIL", frame
     (row,) = frame["details"]["INTERFACE"]
     assert (row["source"], row["target"]) == ("app.src.client_x2e_ts", "app.src.impl_x2e_ts:Secret")
-    assert row["cause"] == "import outside the public interface"
+    assert row["cause"] == "missing provider publication"
     (evidence,) = row["evidence"]
     assert frame["locations"][evidence] == {"path": "src/client.ts", "line": 1}

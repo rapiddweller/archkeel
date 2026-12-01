@@ -57,6 +57,7 @@ pub mod type_reach_filter;
 pub mod type_reach_fold;
 mod type_reach_format;
 pub mod type_reach_model;
+mod type_reach_written;
 
 use archkeel_facts::envelope::{test_features, Provenance, Reply};
 use archkeel_facts::request::RustRequest;

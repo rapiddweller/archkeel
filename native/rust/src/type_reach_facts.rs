@@ -28,7 +28,6 @@ pub(crate) struct ImplFacts {
 ///
 /// A plain value, as the others of this module are: a derive would add a trait impl here, and a gap to each module
 /// that reaches it (AD-806).
-#[derive(Clone)]
 pub(crate) struct SelectedFacts {
     pub(crate) from: String,
     pub(crate) to: String,
@@ -115,6 +114,7 @@ pub(crate) struct BinaryFiles {
 
 /// The facts of one configuration, with the ids of each file resolved to text and all units unioned.
 pub struct Facts {
+    pub(crate) written: crate::type_reach_written::Written,
     pub(crate) configuration: Option<String>,
     pub(crate) formatting: Formatting,
     pub(crate) artifact_sources: ArtifactSources,
@@ -149,7 +149,7 @@ pub struct Facts {
     pub(crate) foreign_dyn: BTreeMap<String, Names>,
     pub(crate) impls: Vec<ImplFacts>,
     /// The selected impls of the non-test units.
-    pub(crate) selected: Vec<SelectedFacts>,
+    selected: Vec<SelectedFacts>,
     /// The resolved method calls of the non-test units.
     pub(crate) calls: Vec<CallFacts>,
 }
@@ -171,9 +171,14 @@ fn many(v: &Value, key: &str, names: &[String]) -> Names {
 }
 
 impl Facts {
+    pub(crate) fn selected(&self) -> impl Iterator<Item = &SelectedFacts> {
+        self.selected.iter()
+    }
+
     /// No facts.
     pub fn empty() -> Facts {
         Facts {
+            written: blank(),
             configuration: None,
             formatting: Formatting::default(),
             artifact_sources: ArtifactSources::new(),
@@ -328,6 +333,10 @@ impl Facts {
         let kind = v.get("k")?.as_str()?;
         let (one, many) = (|k: &str| one(v, k, names), |k: &str| many(v, k, names));
         match kind {
+            "door_site" | "door_bindings" | "door_unlocated" if !test_unit => {
+                self.written.read(kind, v, names)?;
+            }
+            "door_site" | "door_bindings" | "door_unlocated" => {}
             "fmt_arg" | "fmt_field" | "fmt_origin" => {
                 self.formatting.record(kind, v, one, many("receivers"))?;
             }

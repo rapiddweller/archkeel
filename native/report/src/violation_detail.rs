@@ -211,8 +211,17 @@ impl ViolationDetail {
                 Self::cited("undeclared external dependency", cited)
             }
             Violation::Peer { cited, .. } => Self::cited("sibling isolation violation", cited),
-            Violation::Unrequired { cited, .. } => {
-                Self::cited("undeclared component dependency", cited)
+            Violation::Unrequired {
+                cited,
+                has_grant,
+                symbol,
+                ..
+            } => {
+                let mut row = Self::cited(Violation::requires_cause(*has_grant), cited);
+                if let (true, Some(name)) = (*has_grant, symbol) {
+                    row.target = Some(format!("{}:{name}", cited.target_module));
+                }
+                row
             }
             Violation::Unassigned { name, evidence, .. } => detail(
                 name.clone(),
@@ -296,7 +305,7 @@ impl ViolationDetail {
                     Some(name) => format!("{}:{name}", cited.target_module),
                     None => cited.target_module.clone(),
                 }),
-                "import outside the public interface",
+                "missing provider publication",
                 &cited.evidence,
             ),
             // AD-608: the target is the published name in the selector form `module:name`.
@@ -398,7 +407,7 @@ mod tests {
         let named = ViolationDetail::of(&private_import(Some("Secret")));
         assert_eq!(named.source, "app.client");
         assert_eq!(named.target.as_deref(), Some("app.impl:Secret"));
-        assert_eq!(named.cause, "import outside the public interface");
+        assert_eq!(named.cause, "missing provider publication");
         assert_eq!(named.evidence, ["EVD-1"]);
         let module = ViolationDetail::of(&private_import(None));
         assert_eq!(module.target.as_deref(), Some("app.impl"));

@@ -44,11 +44,11 @@ pub struct Reach<'f> {
     /// The first unbound compiler module that can affect each written module.
     pub(crate) incomplete: BTreeMap<String, String>,
     /// The selected impls whose two ends are scan modules, with the scan names (AD-1136).
-    pub(crate) selected: Vec<SelectedFacts>,
+    selected: Vec<SelectedFacts>,
     /// The file that holds the callee of each resolved method call at a place (file, line, column): `None` for a
     /// foreign callee. Two callees at one place stay both, and a place that only test code holds is kept for the
     /// veto alone (AD-1185).
-    pub(crate) callees: Callees,
+    callees: Callees,
 }
 
 fn owners(
@@ -68,11 +68,10 @@ fn owners(
         .chain(facts.binary_files.keys())
         .chain(facts.impls.iter().filter(|i| i.run).map(|i| &i.module))
         .chain(facts.fns.values().map(|(module, _)| module))
-        .chain(facts.selected.iter().flat_map(|s| [&s.from, &s.to]))
+        .chain(facts.selected().flat_map(|s| [&s.from, &s.to]))
         .chain(
             facts
-                .selected
-                .iter()
+                .selected()
                 .filter_map(|s| s.operand.as_ref().map(|operand| &operand.module)),
         )
         .collect();
@@ -122,6 +121,14 @@ fn owners(
 }
 
 impl<'f> Reach<'f> {
+    pub(crate) fn callee_at(&self, key: &(String, i64, i64)) -> Option<&Place> {
+        self.callees.get(key)
+    }
+
+    pub(crate) fn selected(&self) -> impl Iterator<Item = &SelectedFacts> {
+        self.selected.iter()
+    }
+
     /// Fold the instances of the generic functions, the coercions and the impls of one configuration.
     pub fn new(
         facts: &'f Facts,
@@ -163,8 +170,7 @@ impl<'f> Reach<'f> {
             });
         }
         let selected = facts
-            .selected
-            .iter()
+            .selected()
             .filter_map(|s| {
                 let from = owner.get(&s.from)?;
                 let operand = s

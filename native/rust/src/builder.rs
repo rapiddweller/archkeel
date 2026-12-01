@@ -22,6 +22,7 @@ use crate::tree::Module;
 
 #[path = "builder_gap_record.rs"]
 mod gap_record;
+mod written;
 use gap_record::{pool_str, unknown_id_key, CompactNamedSite, CompactPairGap};
 
 /// Interned strings shared across pair gaps and named sites (#1942).

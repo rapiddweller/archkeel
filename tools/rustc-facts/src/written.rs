@@ -1,0 +1,495 @@
+// Archkeel
+// Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
+// SPDX-License-Identifier: MIT
+
+//! The compiler's binding of written paths and its selected operations (AD-2190).
+
+use rustc_hir::attrs::CrateType;
+use rustc_hir::def::{DefKind, Res};
+use rustc_hir::def_id::{DefId, CRATE_DEF_ID};
+use rustc_hir::intravisit::{self, Visitor};
+use rustc_hir::{Expr, HirId, Item, ItemKind, Path, QPath, TyKind, UseKind};
+use rustc_middle::hir::nested_filter::OnlyBodies;
+use rustc_middle::ty::{self, TyCtxt};
+use rustc_span::{kw, FileName, Span};
+use std::collections::BTreeSet;
+
+use crate::items::absolute;
+use crate::selected::module_of;
+use crate::state::State;
+
+#[path = "written_ops.rs"]
+mod ops;
+
+struct Written<'a, 'tcx> {
+    tcx: TyCtxt<'tcx>,
+    state: &'a mut State,
+    lines: &'a mut Vec<String>,
+    macros: BTreeSet<Span>,
+}
+
+pub(crate) fn write(tcx: TyCtxt<'_>, state: &mut State, lines: &mut Vec<String>) {
+    let mut walk = Written {
+        tcx,
+        state,
+        lines,
+        macros: BTreeSet::new(),
+    };
+    walk.bindings(
+        CRATE_DEF_ID.to_def_id(),
+        tcx.hir_root_module().spans.inner_span,
+    );
+    tcx.hir_visit_all_item_likes_in_crate(&mut walk);
+}
+
+impl<'tcx> Written<'_, 'tcx> {
+    fn identity(&mut self, def: DefId) -> u32 {
+        let hash = self.tcx.def_path_hash(def);
+        self.state.names.text(&format!(
+            "{:016x}{:016x}",
+            hash.stable_crate_id().as_u64(),
+            hash.local_hash().as_u64()
+        ))
+    }
+
+    fn nominal(&self, def: DefId) -> DefId {
+        match self.tcx.def_kind(def) {
+            DefKind::Ctor(..) => self.tcx.parent(def),
+            DefKind::TyAlias => {
+                let env = ty::TypingEnv::post_analysis(self.tcx, def);
+                let target = self.tcx.type_of(def).instantiate_identity();
+                match self
+                    .tcx
+                    .try_normalize_erasing_regions(env, target)
+                    .map(|ty| *ty.kind())
+                {
+                    Ok(ty::Adt(adt, _)) => adt.did(),
+                    _ => def,
+                }
+            }
+            _ => def,
+        }
+    }
+
+    fn module_ref(&mut self, module: DefId) -> (u32, u32) {
+        let name = self.state.names.def(self.tcx, module);
+        (name, self.identity(module))
+    }
+
+    fn bindings(&mut self, module: DefId, span: Span) {
+        let id = self.state.names.def(self.tcx, module);
+        let key = self.identity(module);
+        let source = crate::items::span_file(self.tcx, self.state, span);
+        let children = self.tcx.module_children_local(module.expect_local());
+        let mut bindings = Vec::new();
+        for child in children {
+            let Res::Def(_, def) = child.res else {
+                continue;
+            };
+            let name = self.state.names.text(child.ident.name.as_str());
+            let identity = self.identity(self.nominal(def));
+            let exposed = child.vis != ty::Visibility::Restricted(module);
+            bindings.push(format!("[{name},{identity},{exposed}]"));
+        }
+        self.lines.push(format!(
+            "{{\"k\":\"door_bindings\",\"m\":{id},\"key\":{key},\"file\":{source},\"bindings\":[{}]}}",
+            bindings.join(",")
+        ));
+    }
+
+    fn site(&mut self, source: DefId, span: Span, value: &str) {
+        let from = self.identity(module_of(self.tcx, source));
+        let sm = self.tcx.sess.source_map();
+        let (start, end) = (sm.lookup_char_pos(span.lo()), sm.lookup_char_pos(span.hi()));
+        if start.line == 0
+            || start.file.name != end.file.name
+            || !matches!(start.file.name, FileName::Real(_))
+        {
+            self.lines
+                .push(format!(r#"{{"k":"door_unlocated","from":{from}}}"#));
+            return;
+        }
+        let path = absolute(&start.file.name.prefer_local_unconditionally().to_string());
+        let Some(rel) = path.strip_prefix(&self.state.root) else {
+            self.lines
+                .push(format!(r#"{{"k":"door_unlocated","from":{from}}}"#));
+            return;
+        };
+        let file = self.state.names.text(rel);
+        self.lines.push(format!(
+            "{{\"k\":\"door_site\",\"from\":{from},\"file\":{file},\"line\":{},\"col\":{},\"end_line\":{},\"end_col\":{},\"site\":{value}}}",
+            start.line, start.col.0, end.line, end.col.0
+        ));
+    }
+
+    fn origin(&mut self, source: DefId, span: Span) -> Option<DefId> {
+        if span.is_dummy() {
+            return None;
+        }
+        if !span.from_expansion() {
+            return Some(source);
+        }
+        let data = span.ctxt().outer_expn_data();
+        let definition = data.macro_def_id?;
+        if self.macros.insert(data.call_site) {
+            if let Some(author) = self.origin(source, data.call_site) {
+                self.operation(
+                    author,
+                    data.call_site,
+                    definition,
+                    Some(definition),
+                    None,
+                    true,
+                );
+            }
+        }
+        if !crate::body::inside(self.state, self.tcx, definition) {
+            return None;
+        }
+        if span.source_equal(data.call_site) {
+            self.site(source, data.call_site, "null");
+            return None;
+        }
+        Some(definition)
+    }
+
+    fn entry(
+        &mut self,
+        source: DefId,
+        span: Span,
+        provider: DefId,
+        name: rustc_span::Symbol,
+        def: DefId,
+        prefix: bool,
+    ) {
+        if !crate::body::inside(self.state, self.tcx, provider)
+            || module_of(self.tcx, source) == provider
+        {
+            return;
+        }
+        let definition = self.nominal(def);
+        let key = self.identity(definition);
+        let (module, file) = self.module_ref(provider);
+        let name = self.state.names.text(name.as_str());
+        self.site(
+            source,
+            span,
+            &format!("[0,{module},{file},{name},{key},{prefix}]"),
+        );
+    }
+
+    fn namespace(&mut self, source: DefId, span: Span, module: DefId) {
+        if crate::body::inside(self.state, self.tcx, module)
+            && module_of(self.tcx, source) != module
+        {
+            let (name, key) = self.module_ref(module);
+            self.site(source, span, &format!("[0,{name},{key},null,{key},true]"));
+        }
+    }
+
+    fn publication(&mut self, source: DefId, span: Span, name: rustc_span::Symbol) {
+        let name = self.state.names.text(name.as_str());
+        self.site(source, span, &format!("[2,{name}]"));
+    }
+
+    fn path<R>(&mut self, path: &Path<'tcx, R>, source: DefId, end: &[Res], import: bool) {
+        let mut provider = None;
+        let segments = path.segments;
+        for (index, segment) in segments.iter().enumerate() {
+            let span = segment.ident.span;
+            let name = segment.ident.name;
+            let author = self.origin(source, span);
+            let last = index + 1 == segments.len();
+            let resolutions = if last {
+                end
+            } else {
+                std::slice::from_ref(&segment.res)
+            };
+            let mut next = None;
+            for &res in resolutions {
+                let Res::Def(kind, def) = res else {
+                    if let Some(author) = author.filter(|_| res == Res::Err && name != kw::PathRoot)
+                    {
+                        self.site(author, span, "null");
+                    }
+                    continue;
+                };
+                let module = kind == DefKind::Mod;
+                let root = matches!(name, kw::Crate | kw::SelfLower | kw::Super | kw::PathRoot);
+                if let Some(source) = author {
+                    if let Some(provider) = provider {
+                        if !root {
+                            if module
+                                && self.tcx.opt_parent(def) == Some(provider)
+                                && self.tcx.item_name(def) == name
+                            {
+                                if last {
+                                    self.namespace(source, span, def);
+                                }
+                            } else {
+                                self.entry(source, span, provider, name, def, !last && module);
+                            }
+                        }
+                    } else if last && import && !root {
+                        if module {
+                            self.namespace(source, span, def);
+                        } else {
+                            let parent = module_of(self.tcx, def);
+                            self.entry(source, span, parent, name, def, false);
+                        }
+                    }
+                }
+                if module {
+                    next = Some(def);
+                }
+            }
+            provider = next;
+        }
+    }
+
+    fn operation(
+        &mut self,
+        source: DefId,
+        span: Span,
+        callable: DefId,
+        owner: Option<DefId>,
+        implementation: Option<DefId>,
+        nominal: bool,
+    ) {
+        let mut inside = |def| crate::body::inside(self.state, self.tcx, def);
+        let here = module_of(self.tcx, source);
+        let external = !owner.is_some_and(&mut inside);
+        let impl_module = implementation
+            .filter(|&def| inside(def))
+            .map(|def| module_of(self.tcx, def));
+        let owner_module = owner.map(|def| module_of(self.tcx, def));
+        if (!nominal || external || owner_module == Some(here))
+            && impl_module.is_none_or(|module| module == here || Some(module) == owner_module)
+        {
+            return;
+        }
+        let owner_id = owner.map_or_else(
+            || String::from("null"),
+            |owner| self.identity(owner).to_string(),
+        );
+        let callable_id = self.identity(callable);
+        let facade = self.identity(owner.unwrap_or(callable).krate.as_def_id());
+        let name = self
+            .state
+            .names
+            .text(self.tcx.item_name(owner.unwrap_or(callable)).as_str());
+        let (module, owner_file) = self.module_ref(owner_module.unwrap_or(here));
+        let implementation = impl_module.map_or_else(
+            || String::from("null"),
+            |module| {
+                let (name, file) = self.module_ref(module);
+                format!("[{name},{file}]")
+            },
+        );
+        self.site(source, span, &format!(
+            "[1,{module},{owner_file},{name},{owner_id},{callable_id},{external},{nominal},{facade},{implementation}]"
+        ));
+    }
+
+    fn typeck(&self, at: HirId) -> Option<&'tcx ty::TypeckResults<'tcx>> {
+        let owner = at.owner.def_id;
+        self.tcx
+            .has_typeck_results(owner)
+            .then(|| self.tcx.typeck(owner))
+    }
+
+    fn instance(
+        &mut self,
+        source: DefId,
+        span: Span,
+        at: HirId,
+        def: DefId,
+        args: ty::GenericArgsRef<'tcx>,
+        nominal: bool,
+    ) {
+        let tcx = self.tcx;
+        let env = ty::TypingEnv::post_analysis(tcx, at.owner.def_id);
+        let Some((callee, implementation)) = ops::selected(tcx, env, def, args) else {
+            self.site(source, span, "null");
+            return;
+        };
+        if let Some((implementation, self_ty)) = implementation {
+            match *self_ty.peel_refs().kind() {
+                ty::Adt(adt, _) => self.operation(
+                    source,
+                    span,
+                    callee,
+                    Some(adt.did()),
+                    Some(implementation),
+                    nominal,
+                ),
+                ty::Bool
+                | ty::Char
+                | ty::Int(_)
+                | ty::Uint(_)
+                | ty::Float(_)
+                | ty::Str
+                | ty::Slice(_)
+                | ty::Array(..)
+                | ty::Tuple(_)
+                | ty::RawPtr(..)
+                | ty::Ref(..)
+                | ty::Param(_) => {
+                    self.operation(source, span, callee, None, Some(implementation), false)
+                }
+                _ => self.site(source, span, "null"),
+            }
+        } else if tcx.def_kind(callee) == DefKind::Fn {
+            self.operation(source, span, callee, Some(callee), None, nominal);
+        } else {
+            self.site(source, span, "null");
+        }
+    }
+}
+
+impl<'tcx> Visitor<'tcx> for Written<'_, 'tcx> {
+    type NestedFilter = OnlyBodies;
+
+    fn maybe_tcx(&mut self) -> TyCtxt<'tcx> {
+        self.tcx
+    }
+
+    fn visit_item(&mut self, item: &'tcx Item<'tcx>) {
+        let source = item.owner_id.def_id.to_def_id();
+        match item.kind {
+            ItemKind::Mod(_, body) => self.bindings(source, body.spans.inner_span),
+            ItemKind::Use(path, kind) => {
+                let resolutions: Vec<_> = path.res.iter().flatten().copied().collect();
+                if kind != UseKind::ListStem {
+                    self.path(path, source, &resolutions, true);
+                }
+                if let Some(author) = self.origin(source, item.span) {
+                    let public = self.tcx.parent(source) == CRATE_DEF_ID.to_def_id()
+                        && self.tcx.visibility(source).is_public()
+                        && self
+                            .tcx
+                            .crate_types()
+                            .iter()
+                            .any(|kind| *kind != CrateType::Executable);
+                    match kind {
+                        UseKind::Glob => {
+                            self.glob(author, source, path.span, &resolutions);
+                            if public {
+                                let module = module_of(self.tcx, source).expect_local();
+                                for child in self.tcx.module_children_local(module) {
+                                    if child.vis.is_public()
+                                        && child.reexport_chain.first().and_then(|entry| entry.id())
+                                            == Some(source)
+                                    {
+                                        self.publication(author, path.span, child.ident.name);
+                                    }
+                                }
+                            }
+                        }
+                        UseKind::Single(ident) if public && ident.name != kw::Underscore => {
+                            self.publication(author, ident.span, ident.name);
+                        }
+                        _ => {}
+                    }
+                }
+            }
+            _ => {}
+        }
+        intravisit::walk_item(self, item);
+    }
+
+    fn visit_path(&mut self, path: &Path<'tcx>, at: HirId) {
+        self.path(path, at.owner.def_id.to_def_id(), &[path.res], false);
+        intravisit::walk_path(self, path);
+    }
+
+    fn visit_qpath(&mut self, path: &'tcx QPath<'tcx>, at: HirId, _: Span) {
+        let associated = match path {
+            QPath::TypeRelative(base, segment) => {
+                let implicit_owner = matches!(base.kind, TyKind::Path(QPath::Resolved(_, path))
+                    if matches!(path.res, Res::SelfTyAlias { .. } | Res::SelfTyParam { .. }));
+                Some((*segment, implicit_owner))
+            }
+            QPath::Resolved(_, binding) if matches!(binding.res, Res::Def(DefKind::AssocFn, _)) => {
+                binding.segments.last().map(|segment| (segment, false))
+            }
+            _ => None,
+        };
+        if let Some((segment, implicit_owner)) = associated {
+            let source = at.owner.def_id.to_def_id();
+            if let Some(source) = self.origin(source, segment.ident.span) {
+                if let Some(types) = self.typeck(at) {
+                    match types.qpath_res(path, at) {
+                        Res::Def(DefKind::AssocFn, def) => {
+                            self.instance(
+                                source,
+                                segment.ident.span,
+                                at,
+                                def,
+                                types.node_args(at),
+                                implicit_owner,
+                            );
+                        }
+                        Res::Err => self.site(source, segment.ident.span, "null"),
+                        _ => {}
+                    }
+                } else if segment.res == Res::Err {
+                    self.site(source, segment.ident.span, "null");
+                }
+            }
+        }
+        intravisit::walk_qpath(self, path, at);
+    }
+
+    fn visit_expr(&mut self, expr: &'tcx Expr<'tcx>) {
+        self.expression(expr);
+        intravisit::walk_expr(self, expr);
+    }
+}
+
+impl<'tcx> Written<'_, 'tcx> {
+    fn glob(&mut self, source: DefId, declaration: DefId, span: Span, resolutions: &[Res]) {
+        if matches!(resolutions, [Res::Def(DefKind::Enum, _)]) {
+            return; // The written enum path checks the owner of all of its variants.
+        }
+        let [Res::Def(DefKind::Mod, module)] = resolutions else {
+            self.site(source, span, "null");
+            return;
+        };
+        if !crate::body::inside(self.state, self.tcx, *module) {
+            return;
+        }
+        let parent = self.tcx.parent(declaration);
+        if self.tcx.def_kind(parent) != DefKind::Mod {
+            self.site(source, span, "null");
+            return;
+        }
+        let parent = parent.expect_local();
+        let imported = |child: &rustc_middle::metadata::ModChild| {
+            child.reexport_chain.first().and_then(|hop| hop.id()) == Some(declaration)
+        };
+        let ambiguous = self
+            .tcx
+            .resolutions(())
+            .ambig_module_children
+            .get(&parent)
+            .is_some_and(|children| {
+                children
+                    .iter()
+                    .any(|child| imported(&child.main) || imported(&child.second))
+            });
+        if ambiguous {
+            self.site(source, span, "null");
+        }
+        for child in self
+            .tcx
+            .module_children_local(parent)
+            .iter()
+            .filter(|child| imported(child))
+        {
+            if let Res::Def(_, def) = child.res {
+                self.entry(source, span, *module, child.ident.name, def, false);
+            }
+        }
+    }
+}
