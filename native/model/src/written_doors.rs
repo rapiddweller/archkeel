@@ -119,9 +119,14 @@ pub(crate) fn written_receipt(model: &Model, rule: &Rule) -> Result<(), Reason> 
     if let Some(archkeel_facts::door::Unavailability::Failed { cause }) = doors.unavailable() {
         return Err(Reason::NotComplete(Cause::FactsFailed(cause)));
     }
-    if !doors.complete() || doors.missing_owner(model) {
+    if !doors.complete() {
         return Err(Reason::NotComplete(Cause::Receipt(
             "Missing Rust written site coverage",
+        )));
+    }
+    if doors.missing_owner(model) {
+        return Err(Reason::NotComplete(Cause::Receipt(
+            "A written Rust site names a module that no component owns",
         )));
     }
     let interface = matches!(policy, Policy::Interface);
