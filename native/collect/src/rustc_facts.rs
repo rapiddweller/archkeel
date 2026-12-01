@@ -47,6 +47,7 @@ pub(crate) const SOURCES: &[(&str, &str)] = &driver_files![
     "rust-toolchain.toml",
     "src/body.rs",
     "src/bounds.rs",
+    "src/cfg_probe.rs",
     "src/formatting.rs",
     "src/holders.rs",
     "src/items.rs",

@@ -10,16 +10,19 @@
 //! `AK_FACTS_DRIVER_SHA256`, `AK_FACTS_LOCK_SHA256` and `AK_FACTS_ROOT`. The digest binds each receipt to this driver source.
 
 #![feature(rustc_private)]
+extern crate rustc_ast;
 extern crate rustc_data_structures;
 extern crate rustc_driver;
 extern crate rustc_hir;
 extern crate rustc_hir_analysis;
 extern crate rustc_interface;
 extern crate rustc_middle;
+extern crate rustc_parse;
 extern crate rustc_span;
 
 mod body;
 mod bounds;
+mod cfg_probe;
 mod formatting;
 mod holders;
 mod items;
@@ -91,6 +94,7 @@ impl rustc_driver::Callbacks for Driver {
     }
 
     fn after_analysis<'tcx>(&mut self, _c: &Compiler, tcx: TyCtxt<'tcx>) -> Compilation {
+        cfg_probe::inspect(tcx, &self.unit.root);
         // A verified member tells the later runs that its crate id is workspace code. Cargo starts a dependent
         // only when the metadata of its dependency is there, and that comes after this callback.
         let id = tcx.stable_crate_id(rustc_hir::def_id::LOCAL_CRATE).as_u64();
