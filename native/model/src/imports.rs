@@ -63,6 +63,18 @@ pub struct Import {
 }
 
 impl Import {
+    pub(crate) fn written_binding(&self) -> Option<bool> {
+        self.published.written_binding
+    }
+
+    pub(crate) fn written_exposure(&self) -> Option<bool> {
+        self.published.written_exposure
+    }
+
+    pub(crate) fn withheld_hops(&self) -> &[String] {
+        &self.published.hops
+    }
+
     /// The id of the import record.
     pub fn id(&self) -> &str {
         &self.id
