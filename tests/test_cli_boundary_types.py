@@ -454,7 +454,7 @@ def test_the_rule_row_is_the_pinned_row(release_core: Path, tmp_path: Path, name
         frame = result["frame"]
         assert frame["rules"][RULE] == ["boundary_types", "FAIL"], frame
         assert frame["details"][RULE][0]["target"] == "dict", frame
-        assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "UNKNOWN", frame
+        assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL", frame
         assert any(
             frame["locations"][id_]["path"] == "app/other.py"
             for window in frame["windows"]["WINDOWS-ACCEPTED"]

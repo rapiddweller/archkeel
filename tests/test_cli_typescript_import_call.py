@@ -245,7 +245,7 @@ def test_computed_imports_use_declared_possible_targets(
         assert frame["topology"]["requires"][0]["imports"] == 0
         fixed = "FIXED-RUNTIME-LOAD/web" if case == "system" else "FIXED-RUNTIME-LOAD"
         assert frame["rules"][fixed] == ["fixed_runtime_load", "PASS"]
-        assert runtime_status(frame, fixed) == "UNKNOWN"
+        assert runtime_status(frame, fixed) == "FAIL"
         assert result["status"] == "UNKNOWN", result
     if case == "system":
         assert frame["system"]["parts"][0]["id"] == "web"
@@ -257,7 +257,7 @@ def test_computed_imports_use_declared_possible_targets(
         command(release_core, root, "--output", str(target), *options, verb="report")
         assert "PASS UNDER 1 DECLARED REACH" in target.read_text()
     if case == "system-open":
-        assert result["status"] == "UNKNOWN", result
+        assert result["status"] == "FAIL", result
         assert runtime_status(frame, "OPEN-NO-SECRET") == "UNKNOWN"
         assert set(frame["windows"]) == {"WINDOWS-ACCEPTED/web", "WINDOWS-ACCEPTED/open"}
         assert all(frame["rules"][rule][1] == "UNKNOWN" for rule in frame["windows"])
@@ -318,7 +318,7 @@ console.log(JSON.stringify([Boolean(await a.load(mode)), Boolean(await b.load(mo
                 assert json.loads(ran.stdout) == expected
     if case == "open":
         assert frame["assumed"]["NO-SECRET"] == [f"D-IMPORT ({ONE}:1 loader)"]
-        assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "UNKNOWN"
+        assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL"
     elif status == "UNKNOWN":
         assert "NO-SECRET" not in frame.get("assumed", {})
 
@@ -452,7 +452,7 @@ def test_a_computed_runtime_loader_is_a_window_of_the_fixed_rule(
     frame = result["frame"]
     fixed = "FIXED-RUNTIME-LOAD"
     assert frame["rules"][fixed] == ["fixed_runtime_load", "PASS"]
-    assert runtime_status(frame, fixed) == "UNKNOWN"
+    assert runtime_status(frame, fixed) == "FAIL"
     assert any("Computed" in window["cause"] for window in frame["windows"]["WINDOWS-ACCEPTED"])
 
 

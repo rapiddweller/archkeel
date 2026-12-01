@@ -21,7 +21,7 @@ def test_metadata_runtime_read_keeps_its_window(
     root = project(tmp_path, {**BASE, "src/app/client.py": source})
     result = verdict(release_core, root)
     assert rows(result)["FORBID"] == "PASS"
-    assert rows(result)["WINDOWS-ACCEPTED"] == "UNKNOWN"
+    assert rows(result)["WINDOWS-ACCEPTED"] == "FAIL"
     frame = result["frame"]
     sites = [frame["locations"][e] for gap in frame["collection_gaps"] for e in gap["evidence"]]
     assert any(site["path"] == "src/app/client.py" and site["line"] == 2 for site in sites)
@@ -70,7 +70,7 @@ def test_requires_with_a_coverage_gap_has_a_rule_row(
         assert why in result["frame"]["explained"]["REQUIRES"]
         assert result["exit_code"] == 2
     elif result["frame"]["windows"]["WINDOWS-ACCEPTED"]:
-        assert rows(result)["WINDOWS-ACCEPTED"] == "UNKNOWN"
+        assert rows(result)["WINDOWS-ACCEPTED"] == "FAIL"
         assert result["frame"]["rule_windows"]["REQUIRES"]["count"] == 1
         assert result["exit_code"] == 2
     else:

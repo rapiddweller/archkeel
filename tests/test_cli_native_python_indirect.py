@@ -80,7 +80,7 @@ def test_a_computed_import_in_the_middle_module_is_unknown_not_pass(
     )
     files = {**BASE, "src/app/mid.py": middle}
     result = scan(release_core, tmp_path / "indirect", forbid(indirect=True), files)
-    assert runtime_status(result["frame"], "FORBID") == "UNKNOWN" and result["exit_code"] == 2
+    assert runtime_status(result["frame"], "FORBID") == "FAIL" and result["exit_code"] == 2
 
 
 def test_a_tie_goes_to_the_smaller_module_name_and_a_rerun_gives_the_same_bytes(

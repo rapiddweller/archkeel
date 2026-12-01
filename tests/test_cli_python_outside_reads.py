@@ -193,7 +193,7 @@ def check(
     if window:
         frame = result["frame"]
         assert frame["rules"]["INTERFACE"][1] == "PASS", frame["explained"]
-        assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "UNKNOWN", frame["explained"]
+        assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL", frame["explained"]
         assert any(
             (row["file"] or "").startswith("scripts/")
             for row in frame["windows"]["WINDOWS-ACCEPTED"]

@@ -141,7 +141,7 @@ def test_a_write_to_the_real_table_opens_a_window(
     frame = verdict(release_core, root)["frame"]
     expected = "UNKNOWN" if name == "star-import" else "PASS"
     assert frame["rules"]["INTERFACE"][1] == expected, frame["explained"]
-    assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "UNKNOWN"
+    assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL"
     assert any(
         frame["locations"][id_]["path"] == "src/app/service.py"
         for window in frame["windows"]["WINDOWS-ACCEPTED"]

@@ -155,7 +155,7 @@ def test_the_symbol_row_is_the_pinned_row(release_core: Path, tmp_path: Path, na
     if name == "write-from-other":
         frame = result["frame"]
         assert "the symbol records of demo.m" in frame["explained"][ROW]
-        assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "UNKNOWN"
+        assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL"
         assert any(
             frame["locations"][id_]["path"] == "demo/user.py"
             for window in frame["windows"]["WINDOWS-ACCEPTED"]

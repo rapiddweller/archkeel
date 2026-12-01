@@ -159,7 +159,7 @@ def test_a_generated_binary_body_keeps_the_caller_pair(
     with (root / "archkeel.toml").open("a") as config:
         config.write("exclude_test_sources = true\n")
     frame = validate(root)["frame"]
-    assert runtime_status(frame, "A-TO-B") == "UNKNOWN"
+    assert runtime_status(frame, "A-TO-B") == "FAIL"
     assert_open_pair(frame, "A-TO-B", "native.app.bin_app.a", "native.app.bin_app.b")
     [window] = frame["windows"]["WINDOWS-ACCEPTED"]
     assert (
@@ -314,7 +314,7 @@ def test_a_conditional_binary_source_needs_a_verdict_in_each_active_build(
     frame = validate(root)["frame"]
     for name in ("feature", "shared"):
         source = f"native.app.bin_app.{name}"
-        assert runtime_status(frame, name.upper()) == "UNKNOWN"
+        assert runtime_status(frame, name.upper()) == "FAIL"
         assert_open_pair(frame, name.upper(), source, target)
         hold = next(
             gap["rust_dispatch"]

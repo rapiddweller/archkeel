@@ -84,7 +84,7 @@ pub(super) fn measure() -> usize { String::new().mark() }
         type_reach=True,
     )
     frame = validate(real_caller)["frame"]
-    assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "UNKNOWN", frame["collection_gaps"]
+    assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL", frame["collection_gaps"]
     assert_open_pair(frame, "CYCLES", "native.app.caller", "native.app.owner.display")
 
 
@@ -152,7 +152,7 @@ def test_the_definition_module_can_call_its_moved_impl(
         for gap in frame["collection_gaps"]
         if (pair := gap.get("rust_dispatch")) is not None
     ), frame["collection_gaps"]
-    assert frame["rules"].get("WINDOWS-ACCEPTED") == ["windows_accepted", "UNKNOWN"], frame["rules"]
+    assert frame["rules"].get("WINDOWS-ACCEPTED") == ["windows_accepted", "FAIL"], frame["rules"]
 
     files[f"{APP}owner.rs"] += "pub fn named() { implementation::marker(); }\n"
     files[f"{APP}owner/implementation.rs"] += "\npub(super) fn marker() {}\n"
@@ -257,7 +257,7 @@ def test_a_real_call_can_still_reach_an_impl_in_a_child_file(
     if frame["rules"]["FORBIDDEN-IMPL"][1] == "UNKNOWN":
         reading = "FORBIDDEN-IMPL"
     else:
-        assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "UNKNOWN", collection_gaps
+        assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL", collection_gaps
         reading = "REQUIRES"
     assert_open_pair(frame, reading, "native.app.caller", "native.base_crate.implementation")
     assert any(

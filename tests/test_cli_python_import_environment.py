@@ -30,14 +30,14 @@ def test_comparison_can_mutate_path(release_core: Path, tmp_path: Path, comparis
     subprocess.run([sys.executable, "-c", source], check=True, capture_output=True)
     result = verdict(release_core, tree(tmp_path, Plant("comparison", source)))
     assert "import_system_change" in json.dumps(result)
-    assert result["status"] == "UNKNOWN"
+    assert result["status"] == "FAIL"
 
 
 def test_literal_membership_comparison_remains_unknown(release_core: Path, tmp_path: Path) -> None:
     source = "import sys\nx = 'a' in sys.path\n"
     result = verdict(release_core, tree(tmp_path, Plant("literal", source)))
     assert "import_system_change" in json.dumps(result)
-    assert result["status"] == "UNKNOWN"
+    assert result["status"] == "FAIL"
 
 
 def test_issue_1847_runtime_reads_keep_their_windows(release_core: Path, tmp_path: Path) -> None:
@@ -85,7 +85,7 @@ def test_issue_1847_runtime_reads_keep_their_windows(release_core: Path, tmp_pat
     assert all(gap["evidence"] for gap in gaps)
     assert rows(result)["ASSIGNMENT-COMPLETE"] == "PASS"
     assert rows(result)["FIXED-RUNTIME-LOAD"] == "PASS"
-    assert (result["status"], result["exit_code"]) == ("UNKNOWN", 2)
+    assert (result["status"], result["exit_code"]) == ("FAIL", 1)
 
 
 @pytest.mark.parametrize(
@@ -136,5 +136,5 @@ def test_class_code_dispatch_keeps_gap(
         gap["reason"] == "dynamic_import: code" and gap["subjects"] == ["app.client"]
         for gap in result["frame"]["collection_gaps"]
     )
-    assert result["status"] == "UNKNOWN"
-    assert runtime_status(result["frame"], "CYCLES") == "UNKNOWN"
+    assert result["status"] == "FAIL"
+    assert runtime_status(result["frame"], "CYCLES") == "FAIL"

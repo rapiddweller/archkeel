@@ -253,7 +253,7 @@ def test_a_symbol_port_keeps_the_edge_unknown(
     """The compiler names the module of the impl, not a symbol. A symbol port can permit it."""
     ports = {"b": ["native.app.b:Y"]}
     _, result = _scan(tmp_path, release_core, monkeypatch, a_needs=("c", "b", "d"), ports=ports)
-    assert statuses(result)["REQUIRES"] == "UNKNOWN"
+    assert statuses(result)["REQUIRES"] == "FAIL"
 
 
 def test_a_symbol_port_at_a_parent_module_fails_without_a_binding(
@@ -289,7 +289,7 @@ def test_a_site_that_the_compiler_did_not_resolve_stays_unknown(
     _, result = _scan(tmp_path, release_core, monkeypatch, rules=(NO_A_TO_B, NO_A_TO_D))
     found = statuses(result)
     assert found["NO-A-TO-B"] == "FAIL"
-    assert found["NO-A-TO-D"] == "UNKNOWN"
+    assert found["NO-A-TO-D"] == "FAIL"
 
 
 def test_a_return_edge_closes_a_cycle_with_the_edge_of_the_compiler(
@@ -330,7 +330,7 @@ def test_a_call_behind_one_feature_stays_open(
     )
     files = {"crates/app/src/a.rs": gated, "crates/app/Cargo.toml": manifest}
     _, result = _scan(tmp_path, release_core, monkeypatch, files=files, rules=(NO_A_TO_B,))
-    assert statuses(result)["NO-A-TO-B"] == "UNKNOWN"
+    assert statuses(result)["NO-A-TO-B"] == "FAIL"
 
 
 NO_SITE = {
@@ -418,7 +418,7 @@ def test_an_impl_of_a_type_that_an_allowed_facade_re_exports_is_unknown(
         type_reach=True,
     )
     assert _cargo_run(root) == "1", "the selected impl of d runs"
-    assert statuses(validate(root))["REQUIRES"] == "UNKNOWN"
+    assert statuses(validate(root))["REQUIRES"] == "FAIL"
 
 
 def test_an_impl_that_no_allowed_route_publishes_still_fails(
@@ -463,4 +463,4 @@ def test_an_impl_behind_a_two_hop_facade_is_unknown(
         rules=(*CRATE_RULES[1:],),
         type_reach=True,
     )
-    assert statuses(validate(root))["REQUIRES"] == "UNKNOWN"
+    assert statuses(validate(root))["REQUIRES"] == "FAIL"

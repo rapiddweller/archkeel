@@ -82,7 +82,7 @@ def test_an_outside_python_writer_keeps_a_window(
 
     frame = result["frame"]
     assert frame["rules"]["BOUNDARY"][1] == "PASS", frame
-    assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "UNKNOWN", frame
+    assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL", frame
     assert any(window["file"] == "outside.py" for window in frame["windows"]["WINDOWS-ACCEPTED"])
 
 
@@ -96,7 +96,7 @@ def test_a_native_writer_that_names_the_module_keeps_a_window(
 
     frame = result["frame"]
     assert frame["rules"]["BOUNDARY"][1] == "PASS", frame
-    assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "UNKNOWN", frame
+    assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL", frame
     assert any(
         window["file"] == "vendor/native_patch.c" for window in frame["windows"]["WINDOWS-ACCEPTED"]
     )

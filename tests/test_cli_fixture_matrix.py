@@ -135,7 +135,7 @@ def test_module_cycle_demo_explains_its_rule(
             }
             assert expected[step["from"], step["to"]] in sites
     if status == "UNKNOWN":
-        assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "UNKNOWN"
+        assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL"
         [window] = frame["windows"]["WINDOWS-ACCEPTED"]
         assert frame["rule_windows"][rule] == {"count": 1, "ids": [window["id"]]}
         [gap] = frame["collection_gaps"]

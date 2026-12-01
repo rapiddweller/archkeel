@@ -130,9 +130,9 @@ def truth(root: Path, trojan_horse: str, code: str) -> str:
 
 def assert_doors_pass_with_open_windows(result: dict[str, Any]) -> None:
     words = rows(result)
-    assert words.pop("WINDOWS-ACCEPTED") == "UNKNOWN"
+    assert words.pop("WINDOWS-ACCEPTED") == "FAIL"
     assert set(words.values()) == {"PASS"}, result
-    assert (result["status"], result["exit_code"]) == ("UNKNOWN", 2)
+    assert (result["status"], result["exit_code"]) == ("FAIL", 1)
 
 
 def test_an_undeclared_trojan_horse_keeps_the_runtime_unknown(
@@ -141,7 +141,7 @@ def test_an_undeclared_trojan_horse_keeps_the_runtime_unknown(
     result = scanned(release_core, tmp_path, {"src/app/service/model.py": TROJAN_HORSE}, [])
     expected = {rule["id"]: "PASS" if rule["id"] in ON_FILES else "UNKNOWN" for rule in RULES}
     expected["FIXED-RUNTIME-LOAD"] = "PASS"
-    expected["WINDOWS-ACCEPTED"] = "UNKNOWN"
+    expected["WINDOWS-ACCEPTED"] = "FAIL"
     assert runtime_statuses(result) == expected, result
     assert "assumed" not in result["frame"] and "trojan_horse_reach" not in result["frame"]
     # The trojan horse is real: the text gives the client the secret module.
@@ -204,7 +204,7 @@ def test_a_declaration_that_matches_no_trojan_horse_is_reported_and_applies_noth
     )
     expected = {rule["id"]: "PASS" if rule["id"] in ON_FILES else "UNKNOWN" for rule in RULES}
     expected["FIXED-RUNTIME-LOAD"] = "PASS"
-    expected["WINDOWS-ACCEPTED"] = "UNKNOWN"
+    expected["WINDOWS-ACCEPTED"] = "FAIL"
     assert runtime_statuses(result) == expected, result
     assert "assumed" not in result["frame"] and "trojan_horse_reach" not in result["frame"]
     kinds = {gap["kind"] for gap in result["gaps"]}
@@ -228,7 +228,7 @@ def test_a_loader_needs_a_declaration_of_its_binding_and_of_its_call(
     del call["line"]
     call = with_statement(release_core, tmp_path / "p", files, call)
     only_call = scanned(release_core, tmp_path / "a", files, [call], version="3.20.0")
-    assert runtime_status(only_call["frame"], "CYCLES") == "UNKNOWN"
+    assert runtime_status(only_call["frame"], "CYCLES") == "FAIL"
     both = scanned(release_core, tmp_path / "b", files, [binding, call], version="3.20.0")
     assert_doors_pass_with_open_windows(both)
     assert {trojan_horse["id"] for trojan_horse in both["frame"]["trojan_horse_reach"]} == {
@@ -294,7 +294,7 @@ def test_a_python_loader_bound_reads_the_written_tuple_again(
         else rows(result)["CLIENT-NO-SECRET"]
     )
     assert actual == status, result
-    assert rows(result)["WINDOWS-ACCEPTED"] == "UNKNOWN"
+    assert rows(result)["WINDOWS-ACCEPTED"] == "FAIL"
     if status == "UNKNOWN":
         assert "trojan_horse_reach" not in frame
         problem = "ambiguous" if edit == "same-line" else "invalid"

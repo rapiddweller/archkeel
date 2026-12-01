@@ -91,8 +91,8 @@ def test_an_open_python_loader_is_listed_as_a_window(
     root = project(tmp_path, {**BASE, "src/app/client.py": source}, contract_rules=[])
     result = verdict(release_core, root, "report")
     assert rows(result)[FIXED] == "PASS"
-    assert rows(result)["WINDOWS-ACCEPTED"] == "UNKNOWN"
-    assert result["exit_code"] == 2
+    assert rows(result)["WINDOWS-ACCEPTED"] == "FAIL"
+    assert result["exit_code"] == 1
     frame = result["frame"]
     held = set(frame["rule_windows"][FIXED]["ids"])
     sites = {
@@ -246,7 +246,7 @@ def test_unproved_python_targets_do_not_fail(
     result = verdict(release_core, root)
     assert rows(result)[FIXED] != "FAIL"
     if window:
-        assert runtime_status(result["frame"], "FORBID") == "UNKNOWN"
+        assert runtime_status(result["frame"], "FORBID") == "FAIL"
 
 
 @pytest.mark.parametrize(

@@ -164,7 +164,7 @@ def test_lazy_import_candidate_is_not_a_live_import_witness(
         assert frame["rules"].get(RULE) == ["call_owner", "UNKNOWN"], frame
     else:
         # The written table targets do not settle the loader call or the exported value (AD-1780).
-        assert frame["status"] == "UNKNOWN", frame
+        assert frame["status"] == "FAIL", frame
         kinds = {gap["reason"] for gap in frame["collection_gaps"]}
         assert {"dynamic_import: getattr", "dynamic_import: import_module"} <= kinds, kinds
 

@@ -162,5 +162,5 @@ def test_a_symbol_public_interface_releases_no_actual_gap(built: Path) -> None:
         source = root / "src/domain/order.ts"
         source.write_text(source.read_text() + '\nimport(globalThis["forbiddenModule"]);\n')
         planted = scan(built, root)
-    assert planted["rules"]["WINDOWS-ACCEPTED"] == "UNKNOWN", planted
+    assert planted["rules"]["WINDOWS-ACCEPTED"] == "FAIL", planted
     assert planted["status"] != "PASS"

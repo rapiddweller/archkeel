@@ -121,4 +121,4 @@ def test_a_declared_module_that_the_scan_does_not_hold_is_a_named_gap_and_never_
     result = scan(tmp_path, release_core, ["app.ghost"], ["app.tasks.a"])
     kinds = {gap["kind"] for gap in result["gaps"]}
     assert "trojan_horse_reach.invalid" in kinds, kinds
-    assert runtime_status(result["frame"], "BOUNDARY") == "UNKNOWN"
+    assert runtime_status(result["frame"], "BOUNDARY") == "FAIL"

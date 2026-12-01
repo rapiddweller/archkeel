@@ -141,7 +141,7 @@ def _field_types(cache: Path) -> dict[str, set[tuple[str, str | None]]]:
 def test_an_open_formatter_keeps_the_pair(tmp_path, release_core, monkeypatch, case):
     root = _fixture(tmp_path, release_core, monkeypatch, CONTROLS[case])
     frame = validate(root)["frame"]
-    assert runtime_status(frame, RULE["id"]) == "UNKNOWN", frame["explained"]
+    assert runtime_status(frame, RULE["id"]) == "FAIL", frame["explained"]
     assert_open_pair(frame, RULE["id"], SOURCE, TARGET)
     [hold] = [
         gap["rust_dispatch"]
@@ -179,7 +179,7 @@ def test_a_concrete_formatter_removes_the_pair(tmp_path, release_core, monkeypat
 def test_static_formatting_keeps_the_selected_implementation(tmp_path, release_core, monkeypatch):
     source = 'pub fn use_item() -> String { format!("{:?}", crate::bridge::item()) }'
     frame = validate(_fixture(tmp_path, release_core, monkeypatch, source))["frame"]
-    assert runtime_status(frame, RULE["id"]) == "UNKNOWN", frame["explained"]
+    assert runtime_status(frame, RULE["id"]) == "FAIL", frame["explained"]
     assert_open_pair(frame, RULE["id"], SOURCE, TARGET)
 
 
@@ -228,7 +228,7 @@ def test_formatter_work_budget_keeps_the_pair_open(tmp_path, release_core, monke
     source += f"#[derive(Debug)] pub struct Wide({branches});\n"
     source += "#[derive(Debug)] pub struct Packet(Wide);\n"
     frame = validate(_fixture(tmp_path, release_core, monkeypatch, source))["frame"]
-    assert runtime_status(frame, RULE["id"]) == "UNKNOWN", frame["explained"]
+    assert runtime_status(frame, RULE["id"]) == "FAIL", frame["explained"]
     assert_open_pair(frame, RULE["id"], SOURCE, TARGET)
     fields = _field_types(tmp_path / "facts")
     assert fields and all(
