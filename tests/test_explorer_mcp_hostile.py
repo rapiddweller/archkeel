@@ -107,7 +107,6 @@ OPERATIONS: dict[str, dict[str, Any]] = {
     "verdict": {},
     "findings": {"rule": "", "component": "", "cursor": "", "limit": 5},
     "unknowns": {"kind": "", "cursor": "", "limit": 5},
-    "call_resolution": {"element": "", "status": "", "provenance": "", "call_id": "", "limit": 5},
 }
 
 
@@ -187,7 +186,6 @@ def _server(path: Path, root: Path) -> Any:
     explorer_mcp._query_tools(server, path, root)
     explorer_mcp._verdict_tools(server, path, root)
     explorer_mcp._story_tools(server, path, root)
-    explorer_mcp._resolution_tools(server, path, root)
     return server
 
 

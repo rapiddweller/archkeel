@@ -29,6 +29,12 @@ def test_explorer_flags() -> None:
         parse(["explore", "--port", "65536"])
 
 
+@pytest.mark.parametrize("flag", ["--scip", "--no-scip"])
+def test_explorer_rejects_removed_scip_flags(flag: str) -> None:
+    with pytest.raises(ValueError, match="unknown arguments"):
+        parse(["explore", flag])
+
+
 @pytest.mark.parametrize("command", ["explore", "studio"])
 def test_explorer_accepts_a_project_path_and_rejects_two_roots(command: str) -> None:
     assert parse([command, "../repo", "--no-open"]).root == Path("../repo")

@@ -30,12 +30,6 @@ from .core_binding import ProjectRoot
 from .core_exit import Outcome, envelope, exit_for, rule_views, verdict_view
 from .core_explorer_http import _ExplorerServer
 from .core_explorer_identity import _file_digest, _fingerprint
-from .core_explorer_scip import (
-    ScipIndex,
-    ScipLoadError,
-    _discover_rust_index,
-    _store_resolution,
-)
 from .core_frame import CoreError, CoreFrame, GapKind, RuleStatus
 from .core_json import as_object, as_text, as_texts
 from .init_draft import draft, write_missing
@@ -203,7 +197,6 @@ def _publish(
     scan: Callable[[ProjectRoot], tuple[bytes, CoreFrame]],
     *,
     observed: bool,
-    scip: ScipIndex | None,
 ) -> None:
     stdout, frame = _observed_scan(project, digests, scan) if observed else scan(project)
     refused = next((gap for gap in frame.gaps if gap.kind is GapKind.COLLECT), None)
@@ -262,50 +255,10 @@ def _publish(
             "observed_only": observed,
         }
         populate(connection, display, project.path, rows)
-        if scip is not None:
-            _store_resolution(connection, scip, binary, project.path, digests, topology)
-        if _current_identity(project, binary, scip) != snapshot:
+        if _fingerprint(project, binary)[0] != snapshot:
             raise CoreError("the project changed during the Explorer scan; run explore again")
 
     publish_snapshot(path, snapshot, build, coverage)
-
-
-def _current_identity(
-    project: ProjectRoot, binary: Path, scip: ScipIndex | None
-) -> SnapshotIdentity:
-    identity, _ = _fingerprint(project, binary)
-    if scip is None:
-        return identity
-    scip.confirm()
-    return scip.bind(identity)
-
-
-def _bind_artifact(
-    path: Path | None, snapshot: SnapshotIdentity
-) -> tuple[ScipIndex | None, SnapshotIdentity]:
-    if path is None:
-        return None, snapshot
-    artifact = ScipIndex.read(path)
-    return artifact, artifact.bind(snapshot)
-
-
-def _resolve_scip(
-    options: Options, root: Path, snapshot: SnapshotIdentity
-) -> tuple[ScipIndex | None, SnapshotIdentity, bool]:
-    if options.scip_index is not None:
-        artifact, bound = _bind_artifact(options.scip_index, snapshot)
-        return artifact, bound, True
-    if options.no_scip:
-        return None, snapshot, False
-    discovered = _discover_rust_index(root)
-    if discovered is None:
-        return None, snapshot, False
-    try:
-        artifact, bound = _bind_artifact(discovered, snapshot)
-    except ScipLoadError as error:
-        print(f"SCIP index {discovered} skipped ({error}); using native scan", file=sys.stderr)
-        return None, snapshot, False
-    return artifact, bound, False
 
 
 def _cache_location(root: Path, snapshot: SnapshotIdentity) -> Path:
@@ -324,7 +277,6 @@ def _ensure_snapshot(
     scan: Callable[[ProjectRoot], tuple[bytes, CoreFrame]],
     *,
     observed: bool,
-    scip: ScipIndex | None,
 ) -> Path:
     path = _cache_location(project.path, snapshot)
     if not path.exists():
@@ -338,35 +290,20 @@ def _ensure_snapshot(
                     digests,
                     scan,
                     observed=observed,
-                    scip=scip,
                 )
     return path
 
 
 def _prepare_snapshot(
-    options: Options,
     project: ProjectRoot,
     binary: Path,
     scan: Callable[[ProjectRoot], tuple[bytes, CoreFrame]],
     *,
     observed: bool,
-) -> tuple[Path, SnapshotIdentity, ScipIndex | None]:
-    base_snapshot, digests = _fingerprint(project, binary)
-    scip, snapshot, explicit = _resolve_scip(options, project.path, base_snapshot)
-    try:
-        path = _ensure_snapshot(
-            project, binary, snapshot, digests, scan, observed=observed, scip=scip
-        )
-    except ScipLoadError as error:
-        if explicit or scip is None:
-            raise
-        print(f"SCIP index {scip.path} skipped ({error}); using native scan", file=sys.stderr)
-        scip = None
-        snapshot = base_snapshot
-        path = _ensure_snapshot(
-            project, binary, snapshot, digests, scan, observed=observed, scip=None
-        )
-    return path, snapshot, scip
+) -> tuple[Path, SnapshotIdentity]:
+    snapshot, digests = _fingerprint(project, binary)
+    path = _ensure_snapshot(project, binary, snapshot, digests, scan, observed=observed)
+    return path, snapshot
 
 
 def launch(
@@ -378,20 +315,10 @@ def launch(
     render_report: Callable[[], tuple[str, tuple[str, bytes]]] | None,
 ) -> int:
     """Use a matching snapshot or publish a new one, then start the local Explorer."""
-    scip_possible = options.scip_index is not None or (
-        not options.no_scip and _discover_rust_index(project.path) is not None
-    )
-    try:
-        path, snapshot, scip = _prepare_snapshot(
-            options, project, binary, scan, observed=render_report is None
-        )
-    except KeyboardInterrupt:
-        if not scip_possible:
-            raise
-        return 130
+    path, snapshot = _prepare_snapshot(project, binary, scan, observed=render_report is None)
 
     def confirm_snapshot() -> None:
-        if _current_identity(project, binary, scip) != snapshot:
+        if _fingerprint(project, binary)[0] != snapshot:
             raise CoreError("the project changed after the Explorer scan; run explore again")
 
     cached_report: tuple[str, tuple[str, bytes]] | None = None

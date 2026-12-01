@@ -6,7 +6,6 @@ import { focusMap, mapParents, loadMapFocus, appendSelectionNotes, unknownCalls 
 import { derivedMapGroup, mapView, relationDirection, relationLabel } from "./explorer-map-view.js";
 import { inspector } from "./explorer-map-layout.js";
 import { canOpenScope, itemKind } from "./explorer-uml.js";
-import { showScipSummary } from "./explorer-scip.js";
 
 interface Evidence {
   items: {path: string; line: number; reference: string; role?: string}[];
@@ -190,11 +189,6 @@ export function createExplorer({ showScope, stopStoryPlayback, reopenStory, show
       details.append(element("p", unresolved.title), button("Inspect unlinked calls", () => openCalls(), "detail-btn"));
     }
     else if (!callsUnavailable && Number.isInteger(item.recorded_calls)) details.append(element("p", item.recorded_calls ? item.recorded_calls.toLocaleString() + " calls have a resolved target." : "No call sites recorded in this scope.", "meta"));
-    const scipSlot = element("div", "");
-    details.append(scipSlot);
-    if (!callsUnavailable && (!item.language || item.language === "rust")) {
-      void showScipSummary(item, request, state.view, scipSlot, selectionHeading);
-    }
     async function openCalls(cursor = "", view = ++state.view) {
       const result = await api<Page<StudioEdge>>("relations", {element: item.id, scope: "unlinked_calls", cursor, limit: 30});
       if (state.request !== request || state.view !== view) return;
