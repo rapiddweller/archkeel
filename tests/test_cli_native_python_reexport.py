@@ -236,5 +236,6 @@ def test_a_python_verdict_states_its_assumption(release_core: Path, tmp_path: Pa
             "Code outside the scan roots, including test code, hands in no module object of the"
             " scan and writes no binding of a module or class of the scan."
             " A namespace package receives no portion from outside the configured import roots."
+            " No code outside the scan roots rewrites a scanned source file."
         )
         assert result["frame"]["premise"] == premise

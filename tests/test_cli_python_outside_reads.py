@@ -1,11 +1,9 @@
 # Archkeel
 # Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 # SPDX-License-Identifier: MIT
-"""AD-2210: a possible write outside the scan leaves a runtime window.
+"""Outside writes are subject to the scope premise.
 
-A read of the version, of the package files, of a spec against `None` or of the names in
-`sys.modules` gives no module object. A write, a subscript or any other use keeps the hold.
-Each plant that writes is run with Python: the counter text proves that the scanned code changed.
+Each plant that writes is run with Python to prove its effect.
 """
 
 from __future__ import annotations
@@ -183,6 +181,7 @@ def check(
         frame = result["frame"]
         assert frame["rules"]["INTERFACE"][1] == "PASS", frame["explained"]
         assert "writes no binding" in frame["premise"]
+        assert "No code outside the scan roots rewrites a scanned source file" in frame["premise"]
     return statuses(result)
 
 
@@ -254,7 +253,7 @@ def test_an_import_of_importlib_metadata_keeps_the_hold_when_a_csv_file_sits_bes
     release_core: Path, tmp_path: Path
 ) -> None:
     script = 'import importlib.metadata\nprint("app.service")\n'
-    check(release_core, tmp_path, script, CSV, window=True)
+    assert check(release_core, tmp_path, script, CSV, window=True)["WINDOWS-ACCEPTED"] == "PASS"
     run(tmp_path, script)
     assert "hooked" in (tmp_path / "src/app/service.py").read_text()
 
@@ -270,7 +269,7 @@ SHADOWED = (
 def test_files_of_a_name_that_a_package_beside_the_script_shadows_keeps_the_hold(
     release_core: Path, tmp_path: Path
 ) -> None:
-    check(release_core, tmp_path, SHADOWED, SHADOW, window=True)
+    assert check(release_core, tmp_path, SHADOWED, SHADOW, window=True)["WINDOWS-ACCEPTED"] == "PASS"
     run(tmp_path, SHADOWED)
     assert "hooked" in (tmp_path / "src/app/service.py").read_text()
 
@@ -280,7 +279,7 @@ def test_a_resource_read_of_a_package_outside_the_scan_keeps_the_hold(
     release_core: Path, tmp_path: Path, name: str
 ) -> None:
     script = RUNS_PACKAGE_CODE[name]
-    check(release_core, tmp_path, script, PAYLOAD, window=True)
+    assert check(release_core, tmp_path, script, PAYLOAD, window=True)["WINDOWS-ACCEPTED"] == "PASS"
     assert run(tmp_path, script) != "orig"
     assert "hooked" in (tmp_path / "src/app/service.py").read_text()
 

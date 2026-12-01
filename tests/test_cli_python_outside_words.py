@@ -62,3 +62,16 @@ def test_outside_python_strings_do_not_create_a_window(release_core: Path, tmp_p
     frame = verdict(release_core, root)["frame"]
     assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "PASS"
     assert "writes no binding" in frame["premise"]
+
+
+def test_inside_source_rewrite_has_no_window_yet(release_core: Path, tmp_path: Path) -> None:
+    root = project(
+        tmp_path,
+        {
+            "src/app/__init__.py": "",
+            "src/app/client.py": "open('src/app/service.py', 'w').write('VALUE = 2\\n')\n",
+            "src/app/service.py": "VALUE = 1\n",
+        },
+    )
+    frame = verdict(release_core, root)["frame"]
+    assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "PASS", frame["windows"]

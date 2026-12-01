@@ -25,6 +25,7 @@ PREMISE = (
     "Code outside the scan roots, including test code, hands in no module object of the scan and"
     " writes no binding of a module or class of the scan."
     " A namespace package receives no portion from outside the configured import roots."
+    " No code outside the scan roots rewrites a scanned source file."
 )
 LIBRARY = {
     "src/app/lib/__init__.py": "from app.lib.pub import f\n",
