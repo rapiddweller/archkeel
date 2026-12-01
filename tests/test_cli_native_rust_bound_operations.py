@@ -17,6 +17,12 @@ from test_cli_native_rust_selected_eq_edge import pytestmark as pytestmark
     [
         ("use crate::d::Run;\npub fn run() -> u32 { crate::b::opaque().run() }\n", "FAIL", 2),
         ("pub fn run<T: crate::d::Run>(x: &T) -> u32 {\n    x.run()\n}\n", "FAIL", 2),
+        (
+            "use crate::d::Run;\npub fn run<T: Iterator>(x: &T::Item) -> u32\n"
+            "where\n    T::Item: Run,\n{\n    x.run()\n}\n",
+            "FAIL",
+            6,
+        ),
         ("pub fn run<F: Fn() -> u32>(f: F) -> u32 { f() }\n", "PASS", None),
         (
             "pub fn run<T: crate::d::Run>(x: &T) -> u32 {\n    <T as crate::d::Run>::run(x)\n}\n",

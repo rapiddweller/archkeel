@@ -457,9 +457,12 @@ def test_written_sites_keep_their_own_binding_span_and_configuration(
             for row in page
             if row["rule"] == "REQUIRES"
         ]
+        # The call `x.clone()` binds to the written bound `T::Item: Clone`. The row that stays is the
+        # path `T::Item`, which the compiler does not bind to an item.
+        assert not any(row.get("written_cause") == "generic_or_virtual" for row in rows), rows
         assert any(
             "native.app.a" in row["blocker"]
-            and row.get("written_cause") == "generic_or_virtual"
+            and row.get("written_cause") == "unresolved_binding"
             and any(
                 frame["locations"].get(evidence, {}).get("path") == "crates/app/src/a.rs"
                 and frame["locations"][evidence].get("line") == 1
