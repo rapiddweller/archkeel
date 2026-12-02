@@ -72,7 +72,6 @@ def contract(plant: Plant) -> dict:
         "id": "demo-component",
         "label": "demo",
         "packages": ["demo"],
-        "namespace": "demo",
         "responsibilities": ["Hold the plants."],
         "forbidden_responsibilities": [],
         "provenance": ["docs/target.md"],

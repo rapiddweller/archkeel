@@ -60,6 +60,16 @@ def canonical(root: Path) -> Path:
 
 def project(root: Path, files: int, depth: int, language: str = "typescript") -> dict[str, object]:
     shutil.copytree(ROOT / "fixtures/H-typescript", root)
+    contract_path = root / "architecture-contract.json"
+    contract = json.loads(contract_path.read_text())
+    contract.get("declarations", {}).pop("uml", None)
+    if language == "rust":
+        contract["rules"] = [
+            rule
+            for rule in contract["rules"]
+            if rule["kind"] in {"complete_assignment", "root_layout"}
+        ]
+    contract_path.write_text(json.dumps(contract))
     for args in [
         ["init", "-q"],
         ["add", "."],
