@@ -33,7 +33,6 @@ pub(crate) struct Index<'a> {
     pub(crate) by_rel: HashMap<&'a str, usize>,
     /// The module of each selected source.
     pub(crate) modules: std::collections::HashSet<&'a str>,
-    pub(crate) isolate_loader: bool,
     /// The package map of the root package (AD-800).
     pub(crate) packages: super::package_map::PackageMap,
 }

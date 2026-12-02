@@ -177,7 +177,7 @@ fn resolve(
                 let message = "dart:mirrors can reach code without an import; the edge stays";
                 gaps.named(GapName::Mirrors, at, message);
             }
-            if module == "dart.isolate" && index.isolate_loader {
+            if module == "dart.isolate" {
                 let message =
                     "dart:isolate can run another library with Isolate.spawnUri; the edge stays";
                 gaps.named(GapName::Isolate, at, message);
