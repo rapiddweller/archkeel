@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! Attribute a proven trait-object escape to the coercion that supplied the value.
+//! Find project sites that hand callbacks to an outside or unresolved callee.
 
 use rustc_hir::def::Res;
 use rustc_hir::def_id::{DefId, LocalDefId};
@@ -22,7 +22,13 @@ struct Calls<'a, 'tcx> {
     incoming: HashMap<LocalDefId, Vec<HirId>>,
     local_calls: HashMap<HirId, (LocalDefId, Vec<&'tcx Expr<'tcx>>)>,
     sinks: Vec<&'tcx Expr<'tcx>>,
+    handovers: Vec<(DefId, Span)>,
     parameters: HashMap<HirId, (LocalDefId, usize)>,
+}
+
+pub(super) struct Sites {
+    pub(super) erasures: Vec<(DefId, Span)>,
+    pub(super) handovers: Vec<(DefId, Span)>,
 }
 
 fn has_dyn(ty: Ty<'_>) -> bool {
@@ -45,7 +51,7 @@ fn erases<'tcx>(types: &ty::TypeckResults<'tcx>, expr: &Expr<'tcx>) -> bool {
     false
 }
 
-pub(super) fn sites(tcx: TyCtxt<'_>, state: &mut State) -> Vec<(DefId, Span)> {
+pub(super) fn sites(tcx: TyCtxt<'_>, state: &mut State) -> Sites {
     let mut calls = Calls {
         tcx,
         state,
@@ -53,6 +59,7 @@ pub(super) fn sites(tcx: TyCtxt<'_>, state: &mut State) -> Vec<(DefId, Span)> {
         incoming: HashMap::new(),
         local_calls: HashMap::new(),
         sinks: Vec::new(),
+        handovers: Vec::new(),
         parameters: HashMap::new(),
     };
     for owner in tcx.hir_body_owners() {
@@ -68,12 +75,29 @@ pub(super) fn sites(tcx: TyCtxt<'_>, state: &mut State) -> Vec<(DefId, Span)> {
         }
         calls.visit_expr(body.value);
     }
-    calls
+    let erasures = calls
         .sinks
         .iter()
         .copied()
         .flat_map(|sink| calls.origins(sink))
-        .collect()
+        .collect();
+    Sites {
+        erasures,
+        handovers: calls.handovers,
+    }
+}
+
+fn callable<'tcx>(tcx: TyCtxt<'tcx>, owner: LocalDefId, ty: Ty<'tcx>) -> bool {
+    let ty = ty.peel_refs();
+    let ty = match *ty.kind() {
+        ty::Alias(alias) if alias.is_opaque() => {
+            let env = ty::TypingEnv::post_analysis(tcx, owner);
+            tcx.try_normalize_erasing_regions(env, ty::Unnormalized::new(ty))
+                .unwrap_or(ty)
+        }
+        _ => ty,
+    };
+    matches!(ty.peel_refs().kind(), ty::FnPtr(..) | ty::Closure(..))
 }
 
 impl<'tcx> Visitor<'tcx> for Calls<'_, 'tcx> {
@@ -104,7 +128,10 @@ impl<'tcx> Visitor<'tcx> for Calls<'_, 'tcx> {
             .copied()
             .filter(|input| has_dyn(types.expr_ty_adjusted(input)))
             .collect();
-        if dyn_inputs.is_empty() && !has_dyn(types.expr_ty_adjusted(expr)) {
+        let hands_over = inputs
+            .iter()
+            .any(|input| callable(tcx, self.caller, types.expr_ty_adjusted(input)));
+        if !hands_over && dyn_inputs.is_empty() && !has_dyn(types.expr_ty_adjusted(expr)) {
             intravisit::walk_expr(self, expr);
             return;
         }
@@ -117,6 +144,10 @@ impl<'tcx> Visitor<'tcx> for Calls<'_, 'tcx> {
             self.local_calls.insert(expr.hir_id, (local, inputs));
         } else if target.is_none_or(|def| !crate::body::inside(self.state, tcx, def)) {
             self.sinks.extend(dyn_inputs);
+            if hands_over {
+                self.handovers
+                    .push((self.caller.to_def_id(), expr.span.source_callsite()));
+            }
         }
         intravisit::walk_expr(self, expr);
     }

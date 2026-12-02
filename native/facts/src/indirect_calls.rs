@@ -2,12 +2,12 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! The verified inventory of indirect Rust MIR call sites (AD-2260).
+//! The verified inventory of indirect Rust calls and callback handovers (AD-2260).
 
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 
-/// What makes a MIR call indirect.
+/// What makes a compiler site a runtime window.
 #[derive(
     Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, schemars::JsonSchema,
 )]
@@ -17,6 +17,8 @@ pub enum IndirectKind {
     Virtual,
     /// rustc calls a function pointer.
     FnPointer,
+    /// The project hands a callback to an outside or unresolved callee.
+    CallbackHandover,
 }
 
 /// The caller and full source span that identify one indirect site.

@@ -69,8 +69,12 @@ pub(crate) fn read(tcx: TyCtxt<'_>, st: &mut State) -> Vec<String> {
             complete &= add_body(tcx, st, owner.to_def_id(), &mut sites);
         }
     }
-    for (owner, span) in erasure_escape::sites(tcx, st) {
+    let escapes = erasure_escape::sites(tcx, st);
+    for (owner, span) in escapes.erasures {
         complete &= add_site(tcx, st, owner, span, "virtual", &mut sites);
+    }
+    for (owner, span) in escapes.handovers {
+        complete &= add_site(tcx, st, owner, span, "callback_handover", &mut sites);
     }
     let mut rows = vec![format!(
         "{{\"k\":\"indirect_inventory\",\"complete\":{complete}}}"
