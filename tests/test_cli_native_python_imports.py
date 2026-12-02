@@ -158,6 +158,22 @@ def test_a_forbidden_import_fails_and_names_its_file_and_line(
     assert {"path": "src/app/client.py", "line": line} in sites, frame
 
 
+@pytest.mark.parametrize("publication", [None, []], ids=["absent", "empty"])
+def test_python_unpublished_provider_fails(
+    release_core: Path, tmp_path: Path, publication: list[str] | None
+) -> None:
+    files = {**BASE, "src/app/client.py": "from app.service import VALUE\n"}
+    boundary = {**RULE, "id": "BOUNDARY", "kind": "interface_boundary"}
+    root = project(tmp_path, files, contract_rules=[boundary])
+    path = root / "architecture-contract.json"
+    contract = json.loads(path.read_text())
+    if publication is not None:
+        contract["components"][2]["public"] = publication
+    path.write_text(json.dumps(contract))
+    result = verdict(release_core, root)
+    assert rows(result)["BOUNDARY"] == "FAIL", result["frame"]
+
+
 def test_a_type_checking_import_is_outside_a_rule_that_leaves_it_out(
     release_core: Path, tmp_path: Path
 ) -> None:

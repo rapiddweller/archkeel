@@ -109,7 +109,7 @@ fn open_sites<'m>(
                     let [Some(from), Some(to)] = owners else {
                         return None;
                     };
-                    from != to && components.get(to)?.public().is_some()
+                    from != to
                 }
                 Reads::SourceNames(sides) => {
                     (!name_free || owners.contains(&None))
