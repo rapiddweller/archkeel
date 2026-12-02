@@ -49,9 +49,10 @@ Guidance for coding agents that change Archkeel. People and agents follow the sa
   A literal target in the language's import syntax is a door, even when loading is deferred.
   A proved fixed target passed to a runtime loader API is a door and fails `FIXED-RUNTIME-LOAD`.
   A window is code whose effect the scan cannot bound: `exec`, reflection, a plugin, an unseen dispatch, an
-  `Any` type, a string-driven branch. A window is always UNKNOWN with its site, cause and first action.
-  Only two actions close a window: a declaration that a person other than its author approves (it reads
-  "PASS under assumption" with its premise id), or a code change that turns the window into a door.
+  `Any` type, a string-driven branch. An unapproved window is FAIL with its site, cause and first action
+  (AD-2260); missing evidence or coverage is UNKNOWN, never a window.
+  Only two actions close a window: an approval in the contract that a person other than its author decides
+  (the rule reads CONDITIONAL PASS with its premise id), or a code change that turns the window into a door.
 - Never build a workaround that hides a window. Do not add a proof form, an exemption, an allow-list
   entry or a default that makes a window read as PASS. Do not read an absent value or an empty detector
   result as proof. Replace a proven input with an opaque one: the result must not get stronger.
