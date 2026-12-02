@@ -156,12 +156,38 @@ def test_each_door_is_unknown_when_the_configured_compiler_fails(
 
 
 @needs_rustc_dev
-@pytest.mark.parametrize("operation", [False, True], ids=["written-path", "selected-owner"])
-def test_complete_external_scope_names_the_direct_crate_behind_an_alias(
-    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch, operation: bool
+@pytest.mark.parametrize(
+    "source",
+    [
+        pytest.param("pub fn f(_: &renamed::surface::T) {}", id="written-type"),
+        pytest.param("pub fn f(x: &renamed::surface::T) { x.method(); }", id="method-owner"),
+        pytest.param("pub fn f() { renamed::probe!(); }", id="macro-owner"),
+    ],
+)
+@pytest.mark.parametrize(
+    "allowed_source",
+    [None, "native.app", "native.base_crate"],
+    ids=["undeclared", "allowed", "outside-scope"],
+)
+def test_external_scope_reads_the_written_facade(
+    tmp_path: Path,
+    release_core: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    source: str,
+    allowed_source: str | None,
 ) -> None:
     use_worker_facts_cache(tmp_path, monkeypatch)
     complete = rule("EXTERNALS-DECLARED", "complete_external_scope", source="native.app")
+    rules = (complete,)
+    if allowed_source is not None:
+        rules += (
+            rule(
+                "FACADE-SCOPE",
+                "external_dependency_scope",
+                dependency="api",
+                allowed_sources=[allowed_source],
+            ),
+        )
     root = repository(
         tmp_path / "repo",
         release_core,
@@ -169,21 +195,18 @@ def test_complete_external_scope_names_the_direct_crate_behind_an_alias(
             "vendor/api/Cargo.toml": '[package]\nname = "api"\nversion = "0.0.0"\n'
             'edition = "2021"\n'
             '[dependencies]\nimplementation = { path = "../implementation" }\n[workspace]\n',
-            "vendor/api/src/lib.rs": "pub use implementation::surface;\n",
+            "vendor/api/src/lib.rs": "pub use implementation::{probe, surface};\n",
             "vendor/implementation/Cargo.toml": '[package]\nname = "implementation"\n'
             'version = "0.0.0"\nedition = "2021"\n[workspace]\n',
             "vendor/implementation/src/lib.rs": (
                 "pub mod surface { pub struct T; impl T { pub fn method(&self) {} } }\n"
+                "#[macro_export] macro_rules! probe { () => {{ 1 }}; }\n"
             ),
             "crates/app/Cargo.toml": APP
             + 'renamed = { package = "api", path = "../../vendor/api" }\n',
-            "crates/app/src/lib.rs": (
-                "pub fn use_api(x: &renamed::surface::T) { x.method(); }\n"
-                if operation
-                else "pub fn use_api(_: &renamed::surface::T) {}\n"
-            ),
+            "crates/app/src/lib.rs": source,
         },
-        rules=(complete,),
+        rules=rules,
         type_reach=True,
     )
     subprocess.run(
@@ -193,15 +216,13 @@ def test_complete_external_scope_names_the_direct_crate_behind_an_alias(
         capture_output=True,
     )
     frame = validate(root)["frame"]
-    assert frame["rules"]["EXTERNALS-DECLARED"][1] == "FAIL", frame["explained"]
-    rows = frame["details"]["EXTERNALS-DECLARED"]
-    expected = {"api", "implementation"} if operation else {"api"}
-    assert {row["target"] for row in rows} == expected, rows
-    assert any(
-        frame["locations"][evidence]["path"] == "crates/app/src/lib.rs"
-        for row in rows
-        for evidence in row["evidence"]
-    )
+    expected = {"EXTERNALS-DECLARED": "FAIL" if allowed_source is None else "PASS"}
+    if allowed_source is not None:
+        expected["FACADE-SCOPE"] = "PASS" if allowed_source == "native.app" else "FAIL"
+    for identifier, status in expected.items():
+        assert frame["rules"][identifier][1] == status, frame["explained"]
+        rows = frame["details"].get(identifier, [])
+        assert {row["target"] for row in rows} == ({"api"} if status == "FAIL" else set()), rows
 
 
 @needs_rustc_dev

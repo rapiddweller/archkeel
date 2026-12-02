@@ -7,42 +7,52 @@
 use rustc_hir::def::{DefKind, Res};
 use rustc_hir::def_id::{CrateNum, DefId};
 use rustc_hir::{Item, Path};
+use rustc_metadata::creader::CStore;
 use rustc_middle::ty;
-use rustc_span::{sym, Span, Symbol};
+use rustc_span::{Span, Symbol};
 
 use super::Written;
 
 impl<'tcx> Written<'_, 'tcx> {
-    fn directly_visible(&self, krate: CrateNum) -> bool {
-        let name = self.tcx.crate_name(krate);
-        matches!(name, sym::std | sym::core | sym::alloc)
-            || self
-                .tcx
-                .extern_crate(krate)
-                .is_some_and(|dep| dep.is_direct())
-    }
-
-    pub(super) fn external(&mut self, source: DefId, span: Span, krate: CrateNum) {
-        if self.directly_visible(krate) {
-            self.emit_external(source, span, krate);
+    pub(super) fn external_head(&mut self, source: DefId, span: Span, name: Symbol, def: DefId) {
+        // An imported module can bind to a different crate root. Its import owns that route.
+        if self.extern_binding(name) == Some(def.krate) {
+            self.external(source, span, def.krate, None);
         }
     }
 
-    pub(super) fn emit_external(&mut self, source: DefId, span: Span, krate: CrateNum) {
+    pub(super) fn extern_binding(&self, name: Symbol) -> Option<CrateNum> {
+        CStore::from_tcx(self.tcx).resolved_extern_crate(name)
+    }
+
+    pub(super) fn external(
+        &mut self,
+        source: DefId,
+        span: Span,
+        krate: CrateNum,
+        macro_path: Option<Symbol>,
+    ) {
+        if crate::body::inside(self.state, self.tcx, krate.as_def_id()) {
+            return;
+        }
         let name = self.tcx.crate_name(krate);
         let name = self.state.names.text(name.as_str());
         let identity = self.identity(krate.as_def_id());
-        self.site(source, span, &format!("[3,{name},{identity}]"));
+        let binding = if let Some(path) = macro_path {
+            let path = self.state.names.text(path.as_str());
+            format!("[3,{name},{identity},{path}]")
+        } else {
+            format!("[3,{name},{identity}]")
+        };
+        self.site(source, span, &binding);
     }
 
     pub(super) fn extern_crate(&mut self, item: &Item<'tcx>) {
         let Some(krate) = self.tcx.extern_mod_stmt_cnum(item.owner_id.def_id) else {
             return;
         };
-        if !crate::body::inside(self.state, self.tcx, krate.as_def_id()) {
-            if let Some(author) = self.origin(item.owner_id.def_id.to_def_id(), item.span) {
-                self.external(author, item.span, krate);
-            }
+        if let Some(author) = self.origin(item.owner_id.def_id.to_def_id(), item.span) {
+            self.external(author, item.span, krate, None);
         }
     }
 }

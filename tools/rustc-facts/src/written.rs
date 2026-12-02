@@ -159,7 +159,6 @@ impl<'tcx> Written<'_, 'tcx> {
         prefix: bool,
     ) {
         if !crate::body::inside(self.state, self.tcx, provider) {
-            self.external(source, span, provider.krate);
             return;
         }
         if module_of(self.tcx, source) == provider {
@@ -177,9 +176,9 @@ impl<'tcx> Written<'_, 'tcx> {
         );
     }
     fn namespace(&mut self, source: DefId, span: Span, module: DefId) {
-        if !crate::body::inside(self.state, self.tcx, module) {
-            self.external(source, span, module.krate);
-        } else if module_of(self.tcx, source) != module {
+        if crate::body::inside(self.state, self.tcx, module)
+            && module_of(self.tcx, source) != module
+        {
             let (name, key) = self.module_ref(module);
             self.site(source, span, &format!("[0,{name},{key},null,{key},true]"));
         }
@@ -193,6 +192,11 @@ impl<'tcx> Written<'_, 'tcx> {
         let mut enum_route = None;
         let mut enum_prefix = None;
         let segments = path.segments;
+        let head = usize::from(
+            segments
+                .first()
+                .is_some_and(|segment| segment.ident.name == kw::PathRoot),
+        );
         for (index, segment) in segments.iter().enumerate() {
             let span = segment.ident.span;
             let name = segment.ident.name;
@@ -225,6 +229,9 @@ impl<'tcx> Written<'_, 'tcx> {
                 }
                 let root = matches!(name, kw::Crate | kw::SelfLower | kw::Super | kw::PathRoot);
                 if let Some(source) = author {
+                    if index == head && !root && module && def.is_crate_root() {
+                        self.external_head(source, span, name, def);
+                    }
                     if let Some(provider) = provider {
                         if !root {
                             if module
@@ -285,10 +292,6 @@ impl<'tcx> Written<'_, 'tcx> {
             .filter(|&def| inside(def))
             .map(|def| module_of(self.tcx, def));
         let owner_module = owner.map(|def| module_of(self.tcx, def));
-        if let Some(owner) = owner.filter(|_| nominal && external) {
-            // The nominal owner is a compiler binding even when Cargo does not link it directly.
-            self.emit_external(source, span, owner.krate);
-        }
         let inherent_module = self
             .tcx
             .inherent_impl_of_assoc(callable)

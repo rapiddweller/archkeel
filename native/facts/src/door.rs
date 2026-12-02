@@ -56,12 +56,15 @@ pub struct Binding {
 /// The item that a written entry or a selected operation uses.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub enum Use {
-    /// A written use of a compiler crate outside the scanned workspace.
+    /// A written path or declaration that binds to a crate outside the scanned workspace.
     External {
         /// The dependency's crate name from rustc, independent of its written alias.
         krate: String,
         /// The stable compiler crate identity.
         identity: String,
+        /// Compiler spelling of a bound macro invocation, when this door came from expansion.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        macro_path: Option<String>,
     },
     /// A binding reached through a written path.
     Entry {

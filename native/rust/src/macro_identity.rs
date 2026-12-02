@@ -14,6 +14,8 @@
 //! - a reviewed `macro_rules!` of a registry crate at a locked version, whose arms write only
 //!   `$crate` and `::core` paths and the call tokens.
 
+use std::collections::BTreeSet;
+
 use crate::attrs::model::Usage;
 use crate::builder::Builder;
 use crate::crates::Workspace;
@@ -33,6 +35,9 @@ const REGISTRY: &[(&str, &str, &str)] = &[
     ("schemars", "json_schema", "1.2.3"),
 ];
 
+/// Written module, evidence and path of a compiler-bound external invocation.
+pub(crate) type CompiledMacros<'a> = BTreeSet<(&'a str, &'a str, &'a str)>;
+
 /// The call of the plain name `name` that a body makes at the place of `call`.
 pub(crate) fn inner(call: &MacroCall, name: &str) -> MacroCall {
     MacroCall {
@@ -50,21 +55,29 @@ impl Builder {
         (workspace, index, modules): (&Workspace, &Index<'_>, &[Module]),
         local: &Local<'_>,
         call: &MacroCall,
+        compiled: &CompiledMacros<'_>,
     ) {
         if proven(workspace, index, local, call, modules) {
             return;
         }
         let module = local.module;
-        let reason = format!(
-            "The macro {}! is no macro_rules! of the workspace: the scan does not read its expansion",
-            call.path.join("::")
-        );
-        // As for an attribute macro: the gap names the source, and the target is unseen.
         let evidence = self.cite(&module.rel, &call.site);
         let source = std::iter::once(module.module.as_str())
             .chain(call.scope.iter().map(String::as_str))
             .collect::<Vec<_>>()
             .join(".");
+        let path = call.path.join("::");
+        let written = if call.absolute {
+            format!("::{path}")
+        } else {
+            path.clone()
+        };
+        if compiled.contains(&(source.as_str(), evidence.as_str(), written.as_str())) {
+            return;
+        }
+        // As for an attribute macro: the gap names the source, and the target is unseen.
+        let reason =
+            format!("The macro {path}! is no macro_rules! of the workspace: the scan does not read its expansion");
         self.pair_gap(&reason, &evidence, (&source, ""), None, false);
     }
 }
