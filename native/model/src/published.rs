@@ -240,7 +240,7 @@ pub(crate) fn receipt(model: &Model, rule: &UnusedPublic) -> Result<bool, Reason
         first.name
     );
     Err(Reason::Hygiene(Hygiene::new(
-        "unused_public_undecided",
+        archkeel_facts::reason::GapKind::UnusedPublicUndecided,
         detail,
     )))
 }
@@ -262,7 +262,7 @@ fn check_listed_items(model: &Model, rule: &UnusedPublic) -> Result<(), Reason> 
         };
         if in_scope(&entry.module, rule.source().as_text()) && !stated {
             return Err(Reason::Hygiene(Hygiene::new(
-                "unused_public_missing_item",
+                archkeel_facts::reason::GapKind::UnusedPublicMissingItem,
                 format!("the collector did not state the listed item {}", entry.text),
             )));
         }

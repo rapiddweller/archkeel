@@ -15,6 +15,7 @@
 //! prove (AD-1136). When the scan has no facts and an executed-impl pair gap joins the two components,
 //! it is `graph.needs_facts`: a named hold, neither a drift nor a confirmation (AD-1212).
 
+use archkeel_facts::reason::GapKind;
 use std::collections::{BTreeMap, BTreeSet};
 
 /// A component pair: the source label and the target label.
@@ -26,7 +27,7 @@ const FENCE: &str = "```mermaid\n";
 const CLOSE: &str = "```";
 
 /// One graph finding: the code, the subject and the claim.
-pub(crate) type Finding = (&'static str, String, String);
+pub(crate) type Finding = (GapKind, String, String);
 
 /// The findings of both markers over the documents, in path order. `observed` are the component
 /// edges of the code; `unconfirmed` holds the allowed edges that only a dropped pair gap names, with
@@ -79,7 +80,11 @@ pub(crate) fn findings(
                 "Expected one marked Mermaid {noun} graph, found {}.",
                 graphs.len()
             );
-            found.push(("graph.count", format!("architecture {noun} graph"), claim));
+            found.push((
+                GapKind::GraphCount,
+                format!("architecture {noun} graph"),
+                claim,
+            ));
             continue;
         };
         let declared = declared_edges(body);
@@ -96,7 +101,7 @@ pub(crate) fn findings(
                 "Drawn edge {a} -> {b} needs compiler facts: the scan has none, and only the compiler can \
                  confirm or refute it."
             );
-            found.push(("graph.needs_facts", format!("{path} {a}->{b}"), claim));
+            found.push((GapKind::GraphNeedsFacts, format!("{path} {a}->{b}"), claim));
         }
         if absent.is_empty() && unproven.is_empty() && missing.is_empty() && unwritable.is_none() {
             continue;
@@ -128,7 +133,7 @@ pub(crate) fn findings(
             ));
         }
         let claim = claims.join(" ");
-        found.push(("graph.drift", format!("{path} ({noun} graph)"), claim));
+        found.push((GapKind::GraphDrift, format!("{path} ({noun} graph)"), claim));
     }
     found
 }

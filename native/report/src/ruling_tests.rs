@@ -272,12 +272,18 @@ fn the_ruling_keeps_the_typed_reason_of_each_gap_and_the_violation_rows() {
         ..Named::default()
     };
     let kinds = [
-        (Some("contract_refused"), "contract_refused"),
+        (
+            Some(archkeel_facts::reason::GapKind::ContractRefused),
+            "contract_refused",
+        ),
         (None, "other"),
     ];
     for (given, expected) in kinds {
         let ruling = rule(Ok(&model), whole(given)).unwrap();
-        assert_eq!(ruling.contract_kind(), Some(expected));
+        assert_eq!(
+            ruling.contract_kind().map(|kind| kind.as_str()),
+            Some(expected)
+        );
     }
     let reply = reply_with(undeclared_import);
     let failing = model_of(&contract(&["EXTERNAL-COMPLETE"]), &reply, true);

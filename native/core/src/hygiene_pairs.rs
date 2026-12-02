@@ -19,7 +19,7 @@ use archkeel_model::{claims, Graph};
 use crate::hygiene_graph::Pair;
 
 /// One pair finding: the code, the subject and the claim.
-pub(crate) type Finding = (&'static str, String, String);
+pub(crate) type Finding = (archkeel_facts::reason::GapKind, String, String);
 
 /// The label of the one component that claims `module`, or `None` for zero or many.
 fn owner<'c>(components: &'c [Component], module: &str) -> Option<&'c str> {
@@ -168,7 +168,7 @@ fn repeated(items: &[Pair]) -> BTreeSet<Pair> {
 pub(crate) fn closed_world(
     contract: &Contract,
     observed: &BTreeSet<Pair>,
-) -> (Option<Finding>, Vec<Finding>) {
+) -> (Option<(&'static str, String, String)>, Vec<Finding>) {
     let (forbidden_items, allowed_items) = decided(contract);
     let forbidden: BTreeSet<Pair> = forbidden_items.iter().cloned().collect();
     let allowed: BTreeSet<Pair> = allowed_items.iter().cloned().collect();
@@ -176,22 +176,22 @@ pub(crate) fn closed_world(
     let mut found: Vec<Finding> = Vec::new();
     let groups = [
         (
-            "closed_world.observed_forbidden",
+            archkeel_facts::reason::GapKind::ClosedWorldObservedForbidden,
             observed.intersection(&forbidden).cloned().collect(),
             "An observed component dependency is also forbidden.",
         ),
         (
-            "closed_world.duplicate",
+            archkeel_facts::reason::GapKind::ClosedWorldDuplicate,
             repeated(&forbidden_items),
             "The component pair has duplicate forbidden_dependency rules.",
         ),
         (
-            "closed_world.duplicate",
+            archkeel_facts::reason::GapKind::ClosedWorldDuplicate,
             repeated(&allowed_items),
             "The component pair has duplicate allowed_dependency rules.",
         ),
         (
-            "decision.conflict",
+            archkeel_facts::reason::GapKind::DecisionConflict,
             allowed
                 .intersection(&forbidden)
                 .cloned()
@@ -243,7 +243,7 @@ fn open(
     contract: &Contract,
     forbidden: &BTreeSet<Pair>,
     allowed: &BTreeSet<Pair>,
-) -> Option<Finding> {
+) -> Option<(&'static str, String, String)> {
     if contract
         .rules()
         .iter()

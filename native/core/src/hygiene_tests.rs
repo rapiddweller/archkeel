@@ -105,8 +105,8 @@ fn an_unread_document_refuses_the_whole_contract() {
         bytes(vec![component("a", &[])], Vec::new(), None),
         &documents,
     );
-    let (kind, refusal) = found.refusal.unwrap_or_default();
-    assert_eq!(kind, "reference.provenance");
+    let (kind, refusal) = found.refusal.expect("the document is unreadable");
+    assert_eq!(kind.as_str(), "reference.provenance");
     assert!(
         refusal.contains("reference.provenance") && refusal.contains("d.md"),
         "{refusal}"
@@ -155,8 +155,12 @@ fn whole_package_rules_decide_pairs_and_name_the_closed_world_defects() {
     let (open, found) = closed_world(&contract, &observed);
     let found: Vec<String> = open
         .into_iter()
-        .chain(found)
         .map(|(code, subject, _)| format!("{code} {subject}"))
+        .chain(
+            found
+                .into_iter()
+                .map(|(code, subject, _)| format!("{code} {subject}")),
+        )
         .collect();
     assert_eq!(
         found,
