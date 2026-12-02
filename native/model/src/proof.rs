@@ -314,9 +314,6 @@ fn rule_failures(
                 return Some(Cause::LayerMetadata(id.to_owned()));
             }
         }
-        if limits::undecided_kind(archkeel_contract::kind_of(rule)) {
-            continue;
-        }
         match subjects::check(rule, components, names) {
             Subjects::Found => {}
             Subjects::Missing => return Some(Cause::NoRuleSubjects(id.to_owned())),

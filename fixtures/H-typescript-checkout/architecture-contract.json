@@ -23,6 +23,13 @@
   ],
   "rules": [
     {
+      "id": "CHECKOUT-REQUIRES",
+      "kind": "complete_requires",
+      "rationale": "Only the HTTP component uses the domain component.",
+      "provenance": ["README.md"],
+      "decided_by": "architect"
+    },
+    {
       "id": "CHECKOUT-DOMAIN-NO-HTTP",
       "kind": "forbidden_dependency",
       "source": "checkout.src.domain",
@@ -32,5 +39,6 @@
       "provenance": ["README.md"],
       "decided_by": "architect"
     }
+
   ]
 }

@@ -84,6 +84,7 @@ pr-native-lint:
 	fi; exit $$status
 
 pr-selected-test: core browser-runtime-install
+	$(UV) run --locked python tools/rule_catalog.py
 	@if [ -n "$(PR_PARALLEL)" ]; then echo "tests run in parallel jobs"; exit 0; fi; \
 	parallel=$$($(UV) run --locked python tools/select_areas.py --job "CLI and core" "$(PR_BASE)") || exit $$?; \
 	areas=$$($(UV) run --locked python tools/select_areas.py "$(PR_BASE)") || exit $$?; \

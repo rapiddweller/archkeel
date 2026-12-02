@@ -14,9 +14,7 @@
 use std::collections::BTreeMap;
 
 use archkeel_contract::policy::{assemble_tree, ContractTree, TreeError};
-use archkeel_contract::{
-    head_of, kind_of, uml_target_id, Contract, ParsedContract, Rule, RuleKind,
-};
+use archkeel_contract::{head_of, kind_of, uml_target_id, Contract, ParsedContract, RuleKind};
 use archkeel_model::{Need, Needs, Reason, UmlDeclared, UmlGap, UmlPart, UmlTarget, Unsupported};
 
 /// The most inside contracts of one request. The reference engine has no bound (AD-379).
@@ -88,53 +86,6 @@ pub(crate) struct Usable {
 }
 
 impl Usable {
-    /// The rules that need symbol facts. Dart and TypeScript are supported at import level only in 5.0.
-    pub(crate) fn symbol_rules(&self) -> Vec<String> {
-        let contract = self;
-        let contracts = || {
-            std::iter::once(&contract.root).chain(
-                contract
-                    .tree
-                    .iter()
-                    .flat_map(|tree| tree.mounts().iter().map(|mount| mount.contract())),
-            )
-        };
-        let mut found: Vec<String> = contracts()
-            .flat_map(|contract| contract.rules())
-            .filter(|rule| {
-                matches!(
-                    rule,
-                    Rule::CallOwner(_)
-                        | Rule::ForbiddenCallArgument(_)
-                        | Rule::CatalogArgument(_)
-                        | Rule::CatalogUse(_)
-                        | Rule::ForbiddenEffectUnderCondition(_)
-                        | Rule::ForbiddenConstruct(_)
-                        | Rule::SourceOwnership(_)
-                        | Rule::SymbolPlacement(_)
-                        | Rule::BoundaryTypes(_)
-                        | Rule::BoundedNumericOperand(_)
-                        | Rule::ProtocolDeclarations(_)
-                        | Rule::UnusedPublic(_)
-                ) || matches!(rule, Rule::ForbiddenDependency(r) if r.target_symbol().is_some())
-            })
-            .map(|rule| format!("{} ({:?})", head_of(rule).id().as_text(), kind_of(rule)))
-            .collect();
-        for contract in contracts() {
-            if contract.components().iter().any(|component| {
-                component
-                    .requires()
-                    .iter()
-                    .flatten()
-                    .flat_map(|required| required.through())
-                    .any(|port| port.as_text().contains(':'))
-            }) {
-                found.push("symbol-level through port".to_owned());
-            }
-        }
-        found
-    }
-
     /// The rationale of each rule in the validated tree, keyed by its scoped id.
     pub(crate) fn rationales(&self) -> std::collections::BTreeMap<String, String> {
         std::iter::once(&self.root)
@@ -163,11 +114,7 @@ impl Usable {
             .map(archkeel_contract::kind_of)
             .chain(self.inside.iter().map(|(_, kind)| *kind))
             .collect();
-        let boundary = kinds.contains(&RuleKind::BoundaryTypes)
-            || kinds.contains(&RuleKind::ProtocolDeclarations);
-        let interface = kinds.contains(&RuleKind::InterfaceBoundary);
         let published = kinds.contains(&RuleKind::UnusedPublic);
-        let placement = kinds.contains(&RuleKind::SymbolPlacement);
         // AD-664: the root contract declares the reach of its trojan horse sites.
         let trojan_horses = self
             .root
@@ -180,20 +127,7 @@ impl Usable {
             target
                 .then_some(Need::UmlTarget)
                 .into_iter()
-                .chain(boundary.then_some(Need::BoundaryTypes))
-                .chain(interface.then_some(Need::InterfaceBoundary))
-                .chain(published.then_some(Need::UnusedPublic))
-                .chain(placement.then_some(Need::SymbolPlacement))
-                .chain(
-                    kinds
-                        .contains(&RuleKind::CallOwner)
-                        .then_some(Need::CallOwner)
-                        .or_else(|| {
-                            kinds
-                                .contains(&RuleKind::ForbiddenCallArgument)
-                                .then_some(Need::CallOwner)
-                        }),
-                ),
+                .chain(published.then_some(Need::UnusedPublic)),
         )
         .with_trojan_horses(trojan_horses)
         .with_window_patterns(

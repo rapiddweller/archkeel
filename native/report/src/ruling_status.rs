@@ -43,6 +43,5 @@ pub(super) fn rule_conformity(verdict: RuleVerdict) -> Option<Conformity> {
         RuleVerdict::ConditionalPass => Some(Conformity::ConditionalPass),
         RuleVerdict::Fail => Some(Conformity::Fail),
         RuleVerdict::Unknown => Some(Conformity::Unknown),
-        RuleVerdict::Declaration => None,
     }
 }

@@ -21,7 +21,7 @@ def test_rules_prints_short_text_without_a_project(
     monkeypatch.chdir(tmp_path)
     assert run(["rules"]) == 0
     output = capsys.readouterr().out
-    assert "allowed_dependency (permission)" in output
-    assert "catalog_use (not ported)" in output
+    assert "allowed_dependency (refused)" in output
+    assert "catalog_use (refused)" in output
     assert "WINDOWS-ACCEPTED:" in output
     assert "Window diagnoses:" in output and "build_effect" in output

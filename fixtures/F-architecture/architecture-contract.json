@@ -27,6 +27,9 @@
     {
       "id": "COMP-STORE",
       "label": "store",
+      "requires": [
+        {"component": "model", "rationale": "Persistence serialises the domain values it is given.", "decided_by": "architect"}
+      ],
       "layer": "Adapters",
       "packages": [
         "shop.store"
@@ -51,6 +54,10 @@
     {
       "id": "COMP-APP",
       "label": "app",
+      "requires": [
+        {"component": "model", "rationale": "Use cases construct orders from domain values.", "decided_by": "architect"},
+        {"component": "store", "rationale": "Use cases persist and load orders through the repository.", "decided_by": "architect"}
+      ],
       "layer": "Adapters",
       "packages": [
         "shop.app"
@@ -72,6 +79,9 @@
     {
       "id": "COMP-RENDER",
       "label": "render",
+      "requires": [
+        {"component": "model", "rationale": "Text projection reads the values it renders.", "decided_by": "architect"}
+      ],
       "layer": "Edge",
       "packages": [
         "shop.render"
@@ -93,6 +103,10 @@
     {
       "id": "COMP-CLI",
       "label": "cli",
+      "requires": [
+        {"component": "app", "rationale": "The composition root invokes the order use cases.", "decided_by": "architect"},
+        {"component": "render", "rationale": "The composition root prints the rendered order.", "decided_by": "architect"}
+      ],
       "layer": "Edge",
       "packages": [
         "shop.cli"
@@ -138,34 +152,6 @@
     "compat": []
   },
   "rules": [
-    {
-      "id": "CALL-DESCRIBE-NO-MAINTENANCE",
-      "kind": "call_owner",
-      "source": "shop.app.orders.describe_connection",
-      "target": "shop.app.maintenance.run_maintenance",
-      "allowed_sources": [],
-      "rationale": "Describing a connection must not run store maintenance.",
-      "provenance": [
-        "docs/architecture/shop.md"
-      ],
-      "decided_by": "architect"
-    },
-    {
-      "id": "EFFECT-NO-TOKEN-WHEN-SEEDED",
-      "kind": "forbidden_effect_under_condition",
-      "source": "shop.app.tokens",
-      "target": "secrets.token_hex",
-      "condition": {
-        "kind": "parameter",
-        "owner": "shop.app.tokens.token_for_run",
-        "name": "seeded"
-      },
-      "rationale": "Seeded runs must return a fixed token and avoid nondeterministic effects.",
-      "provenance": [
-        "docs/architecture/shop.md"
-      ],
-      "decided_by": "architect"
-    },
     {
       "id": "DEP-MODEL-NO-STORE",
       "kind": "forbidden_dependency",
@@ -374,72 +360,12 @@
       ],
       "decided_by": "architect"
     },
-    {
-      "id": "DEP-STORE-ALLOWS-MODEL",
-      "kind": "allowed_dependency",
-      "source": "shop.store",
-      "target": "shop.model",
-      "rationale": "Persistence serialises the domain values it is given.",
-      "provenance": [
-        "docs/architecture/shop.md"
-      ],
-      "decided_by": "architect"
-    },
-    {
-      "id": "DEP-APP-ALLOWS-MODEL",
-      "kind": "allowed_dependency",
-      "source": "shop.app",
-      "target": "shop.model",
-      "rationale": "Use cases construct orders from domain values.",
-      "provenance": [
-        "docs/architecture/shop.md"
-      ],
-      "decided_by": "architect"
-    },
-    {
-      "id": "DEP-APP-ALLOWS-STORE",
-      "kind": "allowed_dependency",
-      "source": "shop.app",
-      "target": "shop.store",
-      "rationale": "Use cases persist and load orders through the repository.",
-      "provenance": [
-        "docs/architecture/shop.md"
-      ],
-      "decided_by": "architect"
-    },
-    {
-      "id": "DEP-RENDER-ALLOWS-MODEL",
-      "kind": "allowed_dependency",
-      "source": "shop.render",
-      "target": "shop.model",
-      "rationale": "Text projection reads the values it renders.",
-      "provenance": [
-        "docs/architecture/shop.md"
-      ],
-      "decided_by": "architect"
-    },
-    {
-      "id": "DEP-CLI-ALLOWS-APP",
-      "kind": "allowed_dependency",
-      "source": "shop.cli",
-      "target": "shop.app",
-      "rationale": "The composition root invokes the order use cases.",
-      "provenance": [
-        "docs/architecture/shop.md"
-      ],
-      "decided_by": "architect"
-    },
-    {
-      "id": "DEP-CLI-ALLOWS-RENDER",
-      "kind": "allowed_dependency",
-      "source": "shop.cli",
-      "target": "shop.render",
-      "rationale": "The composition root prints the rendered order.",
-      "provenance": [
-        "docs/architecture/shop.md"
-      ],
-      "decided_by": "architect"
-    },
+
+
+
+
+
+
     {
       "id": "CONSTRUCT-NO-DYNAMIC",
       "kind": "forbidden_construct",
@@ -611,124 +537,6 @@
         "docs/architecture/shop.md"
       ],
       "decided_by": "architect"
-    },
-    {
-      "id": "MODEL-TYPES-IN-ENTITIES",
-      "kind": "symbol_placement",
-      "source": "shop.model",
-      "class_kinds": [
-        "dataclass"
-      ],
-      "exact_sources": [
-        "shop.model.entities"
-      ],
-      "rationale": "Every order, line and money type shop.model owns lives in one module, not scattered across the package.",
-      "provenance": [
-        "docs/architecture/shop.md"
-      ],
-      "decided_by": "architect"
-    },
-    {
-      "id": "APP-TYPES-NOT-DICT",
-      "kind": "boundary_types",
-      "source": "shop.app",
-      "rationale": "shop.app's functions take and return typed models, never a bare dict standing in for one.",
-      "provenance": [
-        "docs/architecture/shop.md"
-      ],
-      "decided_by": "architect"
-    },
-    {
-      "id": "MODEL-NONCE-WIDTH",
-      "kind": "bounded_numeric_operand",
-      "source": "shop.model",
-      "form": "both",
-      "terminal_suffix": "nonce",
-      "minimum_value": 8,
-      "rationale": "The sample's bucket operation retains its declared operand floor.",
-      "provenance": [
-        "docs/architecture/shop.md"
-      ],
-      "decided_by": "architect"
-    },
-    {
-      "id": "MODEL-NONCE-OWNER",
-      "kind": "source_ownership",
-      "source": "shop",
-      "mode": "confined",
-      "symbols": [
-        "shop.model.entities._nonce_bucket"
-      ],
-      "owner": "shop.model.entities",
-      "roles": [
-        "definition",
-        "read"
-      ],
-      "rationale": "Keep the nonce bucket helper owned by the model module.",
-      "provenance": [
-        "docs/architecture/shop.md"
-      ],
-      "decided_by": "architect"
-    },
-    {
-      "id": "STORE-READER-DECLARATION",
-      "kind": "protocol_declarations",
-      "source": "shop.store.repository",
-      "protocol": "shop.store.repository.RepositoryReader",
-      "selectors": [
-        {
-          "role": "member",
-          "name": "reader",
-          "visibility": "public",
-          "optional": false
-        }
-      ],
-      "rationale": "The repository's reader member is typed to its canonical protocol.",
-      "provenance": [
-        "docs/architecture/shop.md"
-      ],
-      "decided_by": "architect"
-    },
-    {
-      "id": "APP-NO-LITERAL-ORDER-ID",
-      "kind": "forbidden_call_argument",
-      "source": "shop.store.lookup",
-      "target": "shop.store.lookup.lookup_order",
-      "parameter": "order_id",
-      "rationale": "Order lookup IDs come from the caller and are never embedded at call sites.",
-      "provenance": [
-        "docs/architecture/shop.md"
-      ],
-      "decided_by": "architect"
-    },
-    {
-      "id": "APP-OPTION-KEY",
-      "kind": "catalog_argument",
-      "source": "shop.app.orders.read_catalog_option",
-      "target": "shop.app.catalog.read_option",
-      "parameter": "key",
-      "catalog": "shop.app.catalog.OptionKey",
-      "rationale": "Store option reads use declared keys.",
-      "provenance": [
-        "docs/architecture/shop.md"
-      ],
-      "decided_by": "architect",
-      "source_match": "exact"
-    },
-    {
-      "id": "APP-OPTION-KEY-USED",
-      "kind": "catalog_use",
-      "source": "shop.app.orders.read_catalog_option",
-      "target": "shop.app.catalog.read_option",
-      "parameter": "key",
-      "catalog": "shop.app.catalog.OptionKey",
-      "member": "PAGE_SIZE",
-      "rationale": "The page-size option stays in use by the application.",
-      "provenance": [
-        "docs/architecture/shop.md"
-      ],
-      "decided_by": "architect",
-      "source_match": "exact"
     },
     {
       "id": "LAYERS-MODEL",

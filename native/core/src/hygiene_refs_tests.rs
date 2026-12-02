@@ -167,11 +167,6 @@ fn a_forbidden_sdk_library_is_no_reference_outside_the_namespace() {
             "forbidden_dependency",
             json!({"source": "app.a", "target": "dart.nothing", "include_type_checking": true}),
         ),
-        rule(
-            "ALLOWED",
-            "allowed_dependency",
-            json!({"source": "app.a", "target": "dart.io"}),
-        ),
     ];
     let sdk = ["dart.io".to_owned()];
     let found = namespace(
@@ -181,10 +176,7 @@ fn a_forbidden_sdk_library_is_no_reference_outside_the_namespace() {
     );
     assert_eq!(
         codes(found),
-        [
-            "reference.namespace /rules/1/target dart.nothing",
-            "reference.namespace /rules/2/target dart.io",
-        ]
+        ["reference.namespace /rules/1/target dart.nothing",]
     );
 }
 

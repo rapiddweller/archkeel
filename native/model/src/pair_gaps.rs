@@ -430,7 +430,7 @@ fn named(contract: &Contract, ends: [&String; 2]) -> bool {
                 .chain(rule.allowed_sources())
                 .map(|s| s.as_text())
                 .collect(),
-            Rule::AllowedDependency(rule) => vec![rule.source().as_text(), rule.target().as_text()],
+            Rule::AllowedDependency(_) => Vec::new(),
             Rule::SiblingIsolation(rule) => rule.members().iter().map(|s| s.as_text()).collect(),
             other => return !EDGE_FREE.contains(&archkeel_contract::kind_of(other)),
         };

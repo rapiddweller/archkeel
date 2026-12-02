@@ -249,21 +249,28 @@ fn check_listed_items(model: &Model, rule: &UnusedPublic) -> Result<(), Reason> 
     let Some(items) = model.graph().published() else {
         return Ok(());
     };
-    for entry in crate::boundary_surface::entries(model, None) {
-        let stated = match &entry.name {
-            Some(name) => items
-                .iter()
-                .any(|i| i.module == entry.module && i.name == *name),
+    let entries = model
+        .contract()
+        .components()
+        .iter()
+        .flat_map(|component| component.public().iter().flatten());
+    for entry in entries {
+        let text = entry.as_text();
+        let (module, name) = text
+            .split_once(':')
+            .map_or((text, None), |(module, name)| (module, Some(name)));
+        let stated = match name {
+            Some(name) => items.iter().any(|i| i.module == module && i.name == name),
             None => model
                 .graph()
                 .modules()
                 .iter()
-                .any(|(_, row)| row.name() == entry.module),
+                .any(|(_, row)| row.name() == module),
         };
-        if in_scope(&entry.module, rule.source().as_text()) && !stated {
+        if in_scope(module, rule.source().as_text()) && !stated {
             return Err(Reason::Hygiene(Hygiene::new(
                 archkeel_facts::reason::GapKind::UnusedPublicMissingItem,
-                format!("the collector did not state the listed item {}", entry.text),
+                format!("the collector did not state the listed item {text}"),
             )));
         }
     }

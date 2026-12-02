@@ -186,11 +186,9 @@ impl Engine {
 
     fn take_contract(&mut self, input: ContractInput) -> Answer {
         let (state, contract) = crate::contract::answer(input);
-        let why = self
-            .reply
+        let why = contract
             .as_ref()
-            .zip(contract.as_ref())
-            .and_then(|(reply, usable)| crate::capability::refusal(reply, usable));
+            .and_then(|usable| crate::capability::Capability::refusal(self.reply.as_ref(), usable));
         if let Some(why) = why {
             self.contract = None;
             self.derived = None;

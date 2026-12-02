@@ -12,20 +12,21 @@ use archkeel_contract::{
     declaration_forms, rule_field_versions, rule_forms, ContractVersion, DeclarationForm,
     FieldVersion, RuleForm, RuleKind,
 };
-use archkeel_facts::profile_traits::{linked_analysis_capabilities, AnalysisCapabilities};
-use archkeel_model::{rule_window_kinds, undecided_kind, WindowDiagnosis, WindowKind};
+use archkeel_facts::language::Language;
+use archkeel_model::{rule_window_kinds, WindowDiagnosis, WindowKind};
 use serde::Serialize;
+
+use crate::capability::Capability;
 
 #[derive(Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 enum Status {
     Decided,
-    NotPorted,
     Refused,
 }
 
 impl Status {
-    const ALL: [Self; 3] = [Self::Decided, Self::NotPorted, Self::Refused];
+    const ALL: [Self; 2] = [Self::Decided, Self::Refused];
 }
 
 type Profiles = BTreeMap<&'static str, Status>;
@@ -53,7 +54,7 @@ struct BuiltIn {
 struct Catalog {
     version: u8,
     languages: Vec<&'static str>,
-    statuses: [Status; 3],
+    statuses: [Status; 2],
     contract_versions: &'static [ContractVersion],
     rule_field_versions: Vec<FieldVersion>,
     rules: Vec<RuleEntry>,
@@ -62,30 +63,12 @@ struct Catalog {
     window_diagnoses: &'static [WindowDiagnosis],
 }
 
-fn profiles(support: impl Fn(AnalysisCapabilities) -> Status) -> Profiles {
-    linked_analysis_capabilities()
-        .map(|profile| (profile.language, support(profile)))
+fn profiles(support: impl Fn(Language) -> Status) -> Profiles {
+    Language::ALL
+        .iter()
+        .copied()
+        .map(|profile| (profile.as_str(), support(profile)))
         .collect()
-}
-
-fn status(kind: RuleKind, profile: AnalysisCapabilities) -> Status {
-    if undecided_kind(kind) {
-        return Status::NotPorted;
-    }
-    let supported = match kind {
-        RuleKind::AllowedDependency => false,
-        RuleKind::CallOwner | RuleKind::ForbiddenCallArgument => profile.live_call_facts,
-        RuleKind::BoundaryTypes | RuleKind::ProtocolDeclarations => profile.type_shapes,
-        RuleKind::UnusedPublic => profile.symbol_facts || profile.public_symbols,
-        RuleKind::SymbolPlacement => profile.symbol_facts,
-        RuleKind::ForbiddenConstruct => profile.construct_facts,
-        _ => true,
-    };
-    if supported {
-        Status::Decided
-    } else {
-        Status::Refused
-    }
 }
 
 impl Catalog {
@@ -93,17 +76,23 @@ impl Catalog {
         let builtin = FixedRuntimeLoadRule::Standalone;
         Self {
             version: 1,
-            languages: linked_analysis_capabilities()
-                .map(|profile| profile.language)
+            languages: Language::ALL
+                .iter()
+                .map(|profile| profile.as_str())
                 .collect(),
             statuses: Status::ALL,
             contract_versions: ContractVersion::ALL,
             rule_field_versions: rule_field_versions().collect(),
             rules: rule_forms()
                 .map(|form| RuleEntry {
-                    status: profiles(|profile| status(form.kind, profile)),
-                    decides_doors: form.kind != RuleKind::AllowedDependency
-                        && !undecided_kind(form.kind),
+                    status: profiles(|profile| {
+                        if Capability::supports_kind(profile, form.kind) {
+                            Status::Decided
+                        } else {
+                            Status::Refused
+                        }
+                    }),
+                    decides_doors: !Capability::globally_refused(form.kind),
                     window_kinds: rule_window_kinds(form.kind),
                     form,
                 })
@@ -143,10 +132,8 @@ impl Catalog {
                 .copied()
                 .filter(|name| rule.status.get(name) == Some(&Status::Decided))
                 .collect::<Vec<_>>();
-            let availability = if rule.form.kind == RuleKind::AllowedDependency {
-                "permission".to_owned()
-            } else if languages.is_empty() {
-                "not ported".to_owned()
+            let availability = if languages.is_empty() {
+                "refused".to_owned()
             } else {
                 languages.join(", ")
             };
@@ -182,5 +169,54 @@ pub(crate) fn write(text: bool, mut out: impl Write) -> io::Result<()> {
     } else {
         serde_json::to_writer_pretty(&mut out, &catalog)?;
         writeln!(out)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn catalog_reports_the_committed_import_and_symbol_boundaries() {
+        let catalog = Catalog::new();
+        let rule = |kind| {
+            catalog
+                .rules
+                .iter()
+                .find(|entry| entry.form.kind == kind)
+                .expect("the rule form exists")
+        };
+        for language in ["python", "rust", "typescript", "dart"] {
+            assert!(rule(RuleKind::ForbiddenDependency).status[language] == Status::Decided);
+        }
+        for language in ["typescript", "dart"] {
+            assert!(rule(RuleKind::ForbiddenConstruct).status[language] == Status::Refused);
+        }
+        assert!(rule(RuleKind::ForbiddenConstruct).status["python"] == Status::Decided);
+        for language in ["python", "rust"] {
+            assert!(rule(RuleKind::UnusedPublic).status[language] == Status::Decided);
+        }
+        for kind in [
+            RuleKind::BoundaryTypes,
+            RuleKind::CallOwner,
+            RuleKind::ForbiddenCallArgument,
+            RuleKind::SymbolPlacement,
+            RuleKind::ProtocolDeclarations,
+        ] {
+            assert!(rule(kind).status["python"] == Status::Refused);
+            assert!(rule(kind).status["rust"] == Status::Refused);
+        }
+        assert!(rule(RuleKind::ForbiddenConstruct).status["rust"] == Status::Refused);
+        for kind in [
+            RuleKind::SourceOwnership,
+            RuleKind::BoundedNumericOperand,
+            RuleKind::CatalogArgument,
+            RuleKind::CatalogUse,
+            RuleKind::ForbiddenEffectUnderCondition,
+        ] {
+            for language in ["python", "rust", "typescript", "dart"] {
+                assert!(rule(kind).status[language] == Status::Refused);
+            }
+        }
     }
 }

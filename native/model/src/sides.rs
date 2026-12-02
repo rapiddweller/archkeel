@@ -21,8 +21,6 @@ use crate::selection::dependency_sides;
 pub enum Direction {
     /// No dependency from the source side to the target side.
     Forbids,
-    /// A dependency from the source side to the target side is allowed.
-    Allows,
     /// Each component can depend only on the components that it requires.
     Requires,
     /// The members depend on none of their siblings.
@@ -38,8 +36,8 @@ pub enum Direction {
 impl Direction {
     /// The word of the frame.
     pub fn word(self) -> &'static str {
-        const WORDS: [&str; 7] = [
-            "forbids", "allows", "requires", "isolates", "orders", "acyclic", "none",
+        const WORDS: [&str; 6] = [
+            "forbids", "requires", "isolates", "orders", "acyclic", "none",
         ];
         WORDS.get(self as usize).copied().unwrap_or("none")
     }
@@ -85,13 +83,6 @@ fn named(
         .filter(|component| labels.is_none_or(|labels| labels.contains(component.label()))))
 }
 
-fn selected(contract: &Contract, selector: &str) -> Vec<String> {
-    ids(contract
-        .components()
-        .iter()
-        .filter(|component| holds(component, selector)))
-}
-
 /// The shape of a rule of the contract.
 pub fn shape(contract: &Contract, rule: &Rule) -> Shape {
     let kind = kind_of(rule);
@@ -116,11 +107,6 @@ pub fn shape(contract: &Contract, rule: &Rule) -> Shape {
             };
             (Direction::Forbids, side(&from), side(&to))
         }
-        Rule::AllowedDependency(rule) => (
-            Direction::Allows,
-            selected(contract, rule.source().as_text()),
-            selected(contract, rule.target().as_text()),
-        ),
         Rule::CompleteRequires(_) => {
             let sources: Vec<&Component> = contract
                 .components()

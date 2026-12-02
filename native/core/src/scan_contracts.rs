@@ -41,12 +41,22 @@ pub(crate) fn file_sizes(
         .collect()
 }
 
-/// Follow the inside contract references until a round adds no file or the tree is complete.
-pub(crate) fn tree(
-    scanned: &Scanned,
+/// Follow the inside contract references before collection.
+pub(crate) fn prepared_tree(
+    prepared: &archkeel_collect::Prepared,
     max_bytes: u64,
 ) -> Result<(Vec<InsideFile>, Option<Usable>), String> {
-    let (path, bytes) = &scanned.contract;
+    read_tree(&prepared.contract, max_bytes, |path, budget| {
+        prepared.read_inside(path, budget)
+    })
+}
+
+fn read_tree(
+    contract: &(String, Vec<u8>),
+    max_bytes: u64,
+    read: impl Fn(&str, u64) -> Result<Option<(String, Vec<u8>)>, Over>,
+) -> Result<(Vec<InsideFile>, Option<Usable>), String> {
+    let (path, bytes) = contract;
     let mut sent: Vec<InsideFile> = Vec::new();
     let mut total: u64 = 0;
     for _ in 0..MAX_ROUNDS {
@@ -69,7 +79,7 @@ pub(crate) fn tree(
                     "the tree needs more than {MAX_INSIDE_FILES} inside contracts"
                 ));
             }
-            match scanned.read_inside(&reference, max_bytes.saturating_sub(total)) {
+            match read(&reference, max_bytes.saturating_sub(total)) {
                 Ok(Some((identity, bytes))) => {
                     total = total.saturating_add(bytes.len() as u64);
                     sent.push(InsideFile {

@@ -123,10 +123,6 @@ fn a_planned_module_is_a_subject() {
 
 #[test]
 fn each_side_of_a_rule_must_match() {
-    let allowed = format!(
-        r#"{{"id": "A", "kind": "allowed_dependency", "source": "x.a", "target": "x.z", {HEAD}}}"#
-    );
-    assert_eq!(subjects(&allowed, &["x.a"], &[]), Some(Subjects::Missing));
     let external = format!(
         r#"{{"id": "E", "kind": "external_dependency_scope", "dependency": "d",
             "allowed_sources": ["x.a"], "exact_sources": ["x.z"], {HEAD}}}"#

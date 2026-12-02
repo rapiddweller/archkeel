@@ -20,27 +20,15 @@ use crate::hygiene_graph::space;
 pub(crate) type Finding = (GapKind, String, String, String);
 
 /// The rule kinds whose `source` names a module, and the kinds whose other fields do.
-const SOURCE_KINDS: [&str; 8] = [
+const SOURCE_KINDS: [&str; 5] = [
     "unused_public",
     "forbidden_dependency",
-    "allowed_dependency",
     "forbidden_construct",
     "complete_assignment",
     "complete_external_scope",
-    "symbol_placement",
-    "boundary_types",
 ];
-const ALLOWED_SOURCE_KINDS: [&str; 4] = [
-    "forbidden_dependency",
-    "external_dependency_scope",
-    "symbol_placement",
-    "boundary_types",
-];
-const EXACT_SOURCE_KINDS: [&str; 3] = [
-    "external_dependency_scope",
-    "symbol_placement",
-    "boundary_types",
-];
+const ALLOWED_SOURCE_KINDS: [&str; 2] = ["forbidden_dependency", "external_dependency_scope"];
+const EXACT_SOURCE_KINDS: [&str; 1] = ["external_dependency_scope"];
 
 fn texts(value: &Value) -> Vec<&str> {
     match value {
@@ -109,9 +97,7 @@ fn rule_references(found: &mut Held, index: usize, rule: &Value, sdk: &[String])
         && rule["target"]
             .as_str()
             .is_some_and(|name| sdk.iter().any(|library| library == name));
-    if kind == "allowed_dependency"
-        || (kind == "forbidden_dependency" && module_target && !sdk_target)
-    {
+    if kind == "forbidden_dependency" && module_target && !sdk_target {
         found.add(at("target"), &rule["target"], true);
     }
     if ALLOWED_SOURCE_KINDS.contains(&kind) {

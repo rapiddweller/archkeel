@@ -111,12 +111,11 @@ pub(crate) const STORE: &str = "shop.store.sqlite";
 const LOOSE: &str = "shop.loose";
 
 /// What each rule reads of some module, of `APP`, of `STORE` and of `LOOSE`.
-const ROWS: [(&str, [ReadSet; 4]); 23] = [
+const ROWS: [(&str, [ReadSet; 4]); 16] = [
     // The root and the source are `shop`: each module below it.
     ("ROOT-LAYOUT", [LAYOUT; 4]),
     ("ASSIGNMENT-COMPLETE", [LAYOUT; 4]),
     ("LAYERS-MODEL", [NONE; 4]),
-    ("DEP-APP-ALLOWS-STORE", [NONE; 4]),
     // The sources are the modules of `app`, and a module without an owner.
     ("DEP-APP-NO-RENDER", [EDGES, EDGES, NONE, EDGES]),
     ("DEP-STORE-NO-APP", [EDGES, NONE, EDGES, EDGES]),
@@ -136,13 +135,6 @@ const ROWS: [(&str, [ReadSet; 4]); 23] = [
     ("CONSTRUCT-NO-ASSERT", [BOTH; 4]),
     // The source of the rule is `shop.app`, and a selector reads the bindings of each module.
     ("SELECTOR", [BOTH; 4]),
-    // A kind without a proof of a narrower reading reads each module.
-    ("APP-TYPES-NOT-DICT", [BOTH; 4]),
-    ("CALL-DESCRIBE-NO-MAINTENANCE", [BOTH; 4]),
-    ("MODEL-TYPES-IN-ENTITIES", [BOTH; 4]),
-    ("MODEL-NONCE-OWNER", [BOTH; 4]),
-    ("STORE-READER-DECLARATION", [BOTH; 4]),
-    ("APP-OPTION-KEY", [BOTH; 4]),
 ];
 
 #[test]

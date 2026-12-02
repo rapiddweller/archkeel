@@ -117,14 +117,14 @@ fn a_frame_without_rules_is_unknown_and_names_the_contract() {
 }
 
 #[test]
-fn a_declaration_only_frame_has_no_decision_and_no_run_pass() {
+fn an_unchecked_permission_never_produces_a_declaration_or_run_pass() {
     for trusted in [true, false] {
         let tree = model(&parsed(&[], vec![allow()]).unwrap(), trusted);
         let ruling = rule(Ok(&tree), Named::default()).unwrap();
         let bytes = ruling.frame(&json!({})).unwrap().into_bytes();
         let value: Value = serde_json::from_slice(&bytes).unwrap();
         assert_eq!(value["status"], "UNKNOWN");
-        assert_eq!(value["rules"]["ALLOW"][1], "DECLARATION");
+        assert!(value["rules"].get("ALLOW").is_none());
         assert!(!ruling.unsupported().is_empty());
         assert!(ruling.decided().pass().is_none());
     }
@@ -314,14 +314,12 @@ fn a_run_without_a_model_is_unknown_with_the_reason_as_its_scope() {
     assert_eq!(frame(&ruling)["scope"], reason.to_string());
 }
 
-/// F4 of AD-381: a permission declaration has no verdict, and the run proof skips it.
 #[test]
-fn a_declaration_writes_its_row_and_holds_back_no_pass() {
+fn an_unchecked_permission_cannot_make_a_run_pass() {
     let model = model(&parsed(&["ASSIGNMENT"], vec![allow()]).unwrap(), true);
     let ruling = rule(Ok(&model), Named::default()).unwrap();
-    assert_eq!(ruling.decided().status(), Status::Pass);
-    assert_eq!(frame(&ruling)["rules"]["ALLOW"][1], "DECLARATION");
-    assert_eq!(ruling.decided().rule("ALLOW"), Some(None));
+    assert_eq!(ruling.decided().status(), Status::Unknown);
+    assert!(frame(&ruling)["rules"].get("ALLOW").is_none());
 }
 
 /// L-23: a FAIL row without a violation and a row of another verdict with one are refused.
@@ -332,11 +330,7 @@ fn a_fail_without_violations_and_another_verdict_with_violations_are_refused() {
     ]));
     assert_eq!(fits(RuleVerdict::Fail, 0, "R"), fail);
     assert_eq!(fits(RuleVerdict::Fail, 2, "R"), Ok(()));
-    for verdict in [
-        RuleVerdict::Pass,
-        RuleVerdict::Unknown,
-        RuleVerdict::Declaration,
-    ] {
+    for verdict in [RuleVerdict::Pass, RuleVerdict::Unknown] {
         assert_eq!(fits(verdict, 0, "R"), Ok(()));
         let mismatch = Err(BuildError::ReasonMismatch {
             rule: "R".to_owned(),

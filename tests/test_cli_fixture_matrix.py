@@ -106,8 +106,11 @@ def test_fixture_matches_its_product_expectation(
     assert result.returncode == exit_code, result.stdout + result.stderr
     envelope = json.loads(result.stdout)
     if entry["intent"] == "REFUSED":
-        assert envelope["outcome"] == expected.get("outcome", "contract_refused")
+        assert envelope["outcome"] == expected.get("outcome", "command_refused")
         assert expected["refusal_rule"] in json.dumps(envelope["refusal"])
+        for scenario in entry.get("scenarios", []):
+            assert scenario["expected"] == "refused"
+            assert scenario["rule"] in json.dumps(envelope["refusal"])
         assert "frame" not in envelope
         assert text.returncode == exit_code, text.stdout + text.stderr
         return
@@ -141,6 +144,8 @@ def test_fixture_matches_its_product_expectation(
                     for premise in premises:
                         assert premise in rendered
     frame = envelope["frame"]
+    for scenario in entry.get("scenarios", []):
+        assert frame["rules"][scenario["rule"]] == [scenario["kind"], scenario["expected"]]
     if "gap_reason" in expected:
         assert any(expected["gap_reason"] in gap["reason"] for gap in frame["collection_gaps"]), (
             frame

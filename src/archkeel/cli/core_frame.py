@@ -115,13 +115,12 @@ class CheckKind(StrEnum):
 
 
 class RuleStatus(_SchemaStatus):
-    """The status of a rule: a permission declaration has no verdict."""
+    """The status of a rule."""
 
     PASS = auto()
     CONDITIONAL_PASS = auto()
     FAIL = auto()
     UNKNOWN = auto()
-    DECLARATION = auto()
 
     @property
     def word(self) -> str:
@@ -156,6 +155,11 @@ class _RuleVerdict:
     status: RuleStatus
 
 
+class _CoreRefusalKind(StrEnum):
+    PARSE_WORK_LIMIT = "parse_work_limit"
+    UNSUPPORTED = "unsupported"
+
+
 def read_refusal(stderr: bytes) -> Gap | None:
     """The closed refusal message on stderr, never a verdict frame or a text-prefix inference."""
     try:
@@ -164,9 +168,12 @@ def read_refusal(stderr: bytes) -> Gap | None:
         return None
     check_refusal(value)
     fields = as_object(value, "refusal")
-    kind = _word(GapKind, fields["kind"], "refusal.kind")
-    if kind is not GapKind.PARSE_WORK_LIMIT:
-        raise CoreError(f"the core refusal has an unsupported kind {kind}")
+    refusal = _word(_CoreRefusalKind, fields["kind"], "refusal.kind")
+    kind = (
+        GapKind.PARSE_WORK_LIMIT
+        if refusal is _CoreRefusalKind.PARSE_WORK_LIMIT
+        else GapKind.COLLECT
+    )
     return Gap(kind, as_text(fields["subject"], "subject"), as_text(fields["reason"], "reason"))
 
 
@@ -283,7 +290,6 @@ def _explained(
             RuleStatus.UNKNOWN: count == 0 and reason,
             RuleStatus.PASS: count == 0 and not reason,
             RuleStatus.CONDITIONAL_PASS: count == 0 and not reason,
-            RuleStatus.DECLARATION: count == 0 and not reason,
         }[verdict.status]
         if not fits:
             raise CoreError(f"the core frame rule {rule} is {verdict.status} without its row")
@@ -334,10 +340,10 @@ def read_frame(
     engine = as_text(frame["engine"], "engine")
     if passes and not rules:
         raise CoreError(f"the core frame is {status.word} with zero rules")
-    # A run PASS needs each row PASS or a declaration, and one PASS row (AD-390, review S1). A
-    # CONDITIONAL PASS run has the same rows and at least one CONDITIONAL PASS row (AD-2260 rule 9).
+    # A run PASS needs each row PASS (AD-390, review S1). A CONDITIONAL PASS run has the same rows
+    # and at least one CONDITIONAL PASS row (AD-2260 rule 9). Scope completeness is eval's decision.
     verdicts = {verdict.status for verdict in rules.values()}
-    allowed = {RuleStatus.PASS, RuleStatus.DECLARATION}
+    allowed = {RuleStatus.PASS}
     if status is Status.CONDITIONAL_PASS:
         allowed.add(RuleStatus.CONDITIONAL_PASS)
     if passes and not verdicts <= allowed:

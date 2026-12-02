@@ -13,7 +13,7 @@ use std::collections::BTreeMap;
 
 use archkeel_contract::{head_of, kind_of, Contract, RuleKind};
 use archkeel_eval::Outcome;
-use archkeel_model::{undecided_kind, ModelTree, Reason, Unsupported};
+use archkeel_model::{ModelTree, Reason, Unsupported};
 use archkeel_report::Named;
 
 use crate::contract::Usable;
@@ -76,7 +76,7 @@ pub(crate) fn named(
                 (id, kind_of(rule))
             });
             for (id, kind) in root.chain(tree.inside.iter().cloned()) {
-                let reason = if !undecided_kind(kind) {
+                let reason = if !crate::capability::Capability::globally_refused(kind) {
                     reason.clone()
                 } else {
                     Reason::Unsupported(Unsupported::Rule(kind))

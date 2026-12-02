@@ -58,17 +58,6 @@ pub(crate) fn check(rule: &Rule, components: &[Component], names: &Names<'_>) ->
     let sides: Vec<Vec<&str>> = match rule {
         Rule::FileSize(_) => Vec::new(),
         Rule::ForbiddenDependency(rule) => return forbidden(rule, components, names),
-        // `_rule_subject_matches`: a target side reads every module, each other side the source
-        // subjects.
-        Rule::AllowedDependency(rule) => {
-            let found = count(&[rule.source().as_text()])
-                && any_in(&names.targets, &[rule.target().as_text()]);
-            return if found {
-                Subjects::Found
-            } else {
-                Subjects::Missing
-            };
-        }
         Rule::ExternalDependencyScope(rule) => [rule.allowed_sources(), rule.exact_sources()]
             .into_iter()
             .filter(|side| !side.is_empty())
@@ -97,7 +86,8 @@ pub(crate) fn check(rule: &Rule, components: &[Component], names: &Names<'_>) ->
         | Rule::ForbiddenCallArgument(_) => Vec::new(),
         // The profile-limited kinds: the scope state stops at their limit before this check
         // (`limits.rs`); a kind here never reaches a PASS.
-        Rule::CatalogArgument(_)
+        Rule::AllowedDependency(_)
+        | Rule::CatalogArgument(_)
         | Rule::CatalogUse(_)
         | Rule::ForbiddenEffectUnderCondition(_)
         | Rule::SourceOwnership(_)

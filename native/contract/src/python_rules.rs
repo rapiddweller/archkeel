@@ -8,9 +8,8 @@ use crate::error::{invalid, Parsed};
 use crate::json::{field, Json, Object};
 use crate::model::{RuleKind, SelectorMatch};
 use crate::model_rules::{
-    BoundedNumericOperand, CallOwner, CatalogArgument, CatalogUse, Condition,
-    ForbiddenCallArgument, ForbiddenEffectUnderCondition, OwnershipMode, OwnershipRole,
-    SourceOwnership, SymbolPlacement,
+    BoundedNumericOperand, CallOwner, CatalogArgument, CatalogUse, ForbiddenCallArgument,
+    ForbiddenEffectUnderCondition, OwnershipMode, OwnershipRole, SourceOwnership, SymbolPlacement,
 };
 use crate::names::python_identifier;
 use crate::read::{
@@ -18,6 +17,13 @@ use crate::read::{
     optional_nonempty, present, rule_record, strings_field, text,
 };
 use crate::words::value_of;
+
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum ConditionKind {
+    Parameter,
+    Member,
+}
 
 /// Each word of a string list as a closed value, or the error `message`.
 fn words<T: serde::de::DeserializeOwned>(values: &[String], message: String) -> Parsed<Vec<T>> {
@@ -96,7 +102,7 @@ pub(crate) fn source_ownership(raw: &Json, label: &str) -> Parsed<SourceOwnershi
         )));
     }
     let owner = optional_nonempty(item, "owner", label)?;
-    let value_owner = optional_nonempty(item, "value_owner", label)?;
+    let value_owner: Option<String> = optional_nonempty(item, "value_owner", label)?;
     let symbol_roles = roles.iter().any(|role| SYMBOL_ROLES.contains(role));
     let parameter_roles = roles.iter().any(|role| PARAMETER_ROLES.contains(role));
     if symbols.is_empty() == symbol_roles || parameters.is_empty() == parameter_roles {
@@ -123,7 +129,6 @@ pub(crate) fn source_ownership(raw: &Json, label: &str) -> Parsed<SourceOwnershi
         symbols: crate::model::wrap_all(symbols),
         parameters: crate::model::wrap_all(parameters),
         owner,
-        value_owner,
         head,
     })
 }
@@ -144,12 +149,12 @@ pub(crate) fn bounded_numeric_operand(raw: &Json, label: &str) -> Parsed<Bounded
     let (item, head) = rule_record(raw, RuleKind::BoundedNumericOperand, label)?;
     let form_text = text(present(item, "form", label)?, &format!("{label}.form"))?;
     let form = value_of(form_text).ok_or_else(|| invalid(format!("{label}.form is invalid")))?;
+    count(
+        present(item, "minimum_value", label)?,
+        &format!("{label}.minimum_value"),
+    )?;
+    let _: String = nonempty_field(item, "terminal_suffix", label)?;
     Ok(BoundedNumericOperand {
-        minimum_value: count(
-            present(item, "minimum_value", label)?,
-            &format!("{label}.minimum_value"),
-        )?,
-        terminal_suffix: nonempty_field(item, "terminal_suffix", label)?,
         source: nonempty_field(item, "source", label)?,
         form,
         head,
@@ -177,12 +182,12 @@ fn source_match(item: &Object, label: &str) -> Parsed<SelectorMatch> {
 
 pub(crate) fn catalog_argument(raw: &Json, label: &str) -> Parsed<CatalogArgument> {
     let (item, head) = rule_record(raw, RuleKind::CatalogArgument, label)?;
+    let _: String = nonempty_field(item, "catalog", label)?;
+    listed_strings::<String>(item, "overlays", label)?;
     Ok(CatalogArgument {
         source: nonempty_field(item, "source", label)?,
         target: nonempty_field(item, "target", label)?,
         parameter: nonempty_field(item, "parameter", label)?,
-        catalog: nonempty_field(item, "catalog", label)?,
-        overlays: listed_strings(item, "overlays", label)?,
         source_match: source_match(item, label)?,
         head,
     })
@@ -195,10 +200,10 @@ pub(crate) fn catalog_use(raw: &Json, label: &str) -> Parsed<CatalogUse> {
             "{label}.target and {label}.parameter must be provided together"
         )));
     }
+    let _: String = nonempty_field(item, "catalog", label)?;
+    listed_strings::<String>(item, "overlays", label)?;
     Ok(CatalogUse {
         source: nonempty_field(item, "source", label)?,
-        catalog: nonempty_field(item, "catalog", label)?,
-        overlays: listed_strings(item, "overlays", label)?,
         member: optional_nonempty(item, "member", label)?,
         source_match: source_match(item, label)?,
         target: optional_nonempty(item, "target", label)?,
@@ -220,19 +225,16 @@ pub(crate) fn forbidden_effect_under_condition(
         &condition_label,
     )?;
     let kind_text: String = nonempty_field(selector, "kind", &condition_label)?;
-    let kind = value_of(&kind_text).ok_or_else(|| {
+    let _: ConditionKind = value_of(&kind_text).ok_or_else(|| {
         invalid(format!(
             "{kind_text:?} is not a valid ConditionSelectorKind"
         ))
     })?;
+    let _: String = nonempty_field(selector, "owner", &condition_label)?;
+    let _: String = nonempty_field(selector, "name", &condition_label)?;
     Ok(ForbiddenEffectUnderCondition {
         source: nonempty_field(item, "source", label)?,
         target: nonempty_field(item, "target", label)?,
-        condition: Condition {
-            kind,
-            owner: nonempty_field(selector, "owner", &condition_label)?,
-            name: nonempty_field(selector, "name", &condition_label)?,
-        },
         head,
     })
 }

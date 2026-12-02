@@ -232,7 +232,7 @@ fn the_page_keeps_its_size_by_rule_and_states_the_cut() {
 fn the_rules_that_hold_are_one_line_each_folded_by_kind() {
     let frame = json!({"status": "PASS", "rules": {
         "P1": ["complete_requires", "PASS"], "P2": ["complete_requires", "PASS"],
-        "P3": ["layer_order", "PASS"], "D1": ["allowed_dependency", "DECLARATION"]}});
+        "P3": ["layer_order", "PASS"]}});
     let page = document(&frame);
     let section = page
         .split("id=\"rules\"")
@@ -241,13 +241,12 @@ fn the_rules_that_hold_are_one_line_each_folded_by_kind() {
         .split("</section>")
         .next()
         .unwrap();
-    assert!(section.contains("3 rules hold, 1 rule declare a permission, 0 fail, 0 are unknown"));
+    assert!(section.contains("3 rules hold, 0 fail, 0 are unknown"));
     assert!(
         section.contains("complete requires &#183; 2 rules")
             && section.contains("layer order &#183; 1 rule")
     );
-    assert_eq!(section.matches("<li class=\"body-sm\">").count(), 4);
-    assert!(section.contains("allowed dependency &#183; 1 rule"));
+    assert_eq!(section.matches("<li class=\"body-sm\">").count(), 3);
     assert!(!section.contains("<details class=\"rp-fold rp-grp\" open"));
 }
 
@@ -306,7 +305,7 @@ fn hostile_names_reach_no_markup_in_any_new_block() {
     let mut frame = unknown_frame();
     frame["explained"]["D"] = json!(HOSTILE);
     frame["rules"][HOSTILE] = json!(["layer_order", "PASS"]);
-    frame["rules"]["Q"] = json!([HOSTILE, "DECLARATION"]);
+    frame["rules"]["Q"] = json!([HOSTILE, "PASS"]);
     frame["topology"]["components"][0]["name"] = json!(HOSTILE);
     frame["topology"]["modules"][0] =
         json!({"name": HOSTILE, "path": HOSTILE, "component": "COMP-1"});

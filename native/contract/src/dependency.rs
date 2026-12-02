@@ -112,11 +112,9 @@ fn selector_word<T: DeserializeOwned>(item: &Object, key: &str, label: &str) -> 
 
 pub(crate) fn allowed_dependency(raw: &Json, label: &str) -> Parsed<AllowedDependency> {
     let (item, head) = rule_record(raw, crate::model::RuleKind::AllowedDependency, label)?;
-    Ok(AllowedDependency {
-        source: nonempty_field(item, "source", label)?,
-        target: nonempty_field(item, "target", label)?,
-        head,
-    })
+    let _: String = nonempty_field(item, "source", label)?;
+    let _: String = nonempty_field(item, "target", label)?;
+    Ok(AllowedDependency { head })
 }
 
 pub(crate) fn external_dependency_scope(

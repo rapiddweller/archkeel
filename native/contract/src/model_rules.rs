@@ -88,9 +88,6 @@ record!(
         /// The owner of the value.
         #[serde(skip_serializing_if = "Option::is_none")]
         owner: Option<Selector>,
-        /// The owner of the value that the symbol holds.
-        #[serde(skip_serializing_if = "Option::is_none")]
-        value_owner: Option<Selector>,
     }
 );
 
@@ -244,10 +241,6 @@ record!(
         source: Selector,
         /// The written form that the rule reads.
         form: NumericForm,
-        /// The suffix that ends the operand.
-        terminal_suffix: String,
-        /// The least value that the operand may have.
-        minimum_value: u64,
     }
 );
 
@@ -278,10 +271,6 @@ record!(
         target: Selector,
         /// The name of the parameter that the rule reads.
         parameter: String,
-        /// The catalog of values that the rule checks against.
-        catalog: Selector,
-        /// The extra values that the contract adds to the catalog.
-        overlays: Vec<String>,
         /// Whether the source selector matches by prefix or by exact name.
         source_match: SelectorMatch,
     }
@@ -295,10 +284,6 @@ record!(
         head: RuleHead,
         /// The selector of the modules that the rule judges.
         source: Selector,
-        /// The catalog of values that the rule checks against.
-        catalog: Selector,
-        /// The extra values that the contract adds to the catalog.
-        overlays: Vec<String>,
         /// The member that the rule reads.
         #[serde(skip_serializing_if = "Option::is_none")]
         member: Option<String>,
@@ -313,29 +298,6 @@ record!(
     }
 );
 
-closed_enum!(
-    /// The kind of a condition.
-    ConditionKind {
-        /// The condition reads a parameter.
-        Parameter,
-        /// The condition reads a member.
-        Member,
-    }
-);
-
-record!(
-    pub(crate),
-    /// The condition of an effect.
-    Condition {
-        /// The kind of the value.
-        kind: ConditionKind,
-        /// The component or symbol that owns the value.
-        owner: String,
-        /// The name as written.
-        name: String,
-    }
-);
-
 record!(
     pub(crate),
     /// A rule on an effect that a condition forbids.
@@ -346,7 +308,5 @@ record!(
         source: Selector,
         /// The selector of the modules that the rule names as the other side.
         target: Selector,
-        /// The condition of the effect.
-        condition: Condition,
     }
 );

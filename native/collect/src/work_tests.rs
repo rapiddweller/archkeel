@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 use super::*;
-use crate::tests::{identity, repository};
+use crate::tests::{identity, repository, scan};
 
 // The two limits of AD-420 as the tests state them. A drift of the real limit fails the tests that
 // run a scan to the exact byte below and above the cap.
