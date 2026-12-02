@@ -15,7 +15,7 @@ use crate::tree::nodes::{children, named_children};
 #[derive(Default)]
 pub(crate) struct LocalExports {
     pub names: Vec<String>,
-    /// `export = value`: the export set is one run-time value, not a list of names.
+    /// An export assignment whose value is not a statically named declaration.
     pub equals: bool,
     pub runtime_exports: Vec<Span>,
 }
@@ -37,6 +37,16 @@ const NAMED: [&str; 11] = [
 
 pub(crate) fn local_exports(root: Node, source: &Source) -> LocalExports {
     let mut found = LocalExports::default();
+    let mut declarations = Vec::new();
+    for statement in named_children(root) {
+        match statement.kind() {
+            "lexical_declaration" | "variable_declaration" => {
+                variables(statement, source, &mut declarations);
+            }
+            kind if NAMED.contains(&kind) => declared(statement, source, &mut declarations),
+            _ => {}
+        }
+    }
     for statement in named_children(root) {
         if statement.kind() != "export_statement"
             || statement.child_by_field_name("source").is_some()
@@ -45,8 +55,17 @@ pub(crate) fn local_exports(root: Node, source: &Source) -> LocalExports {
         }
         let parts = children(statement);
         if parts.iter().any(|part| part.kind() == "=") {
-            found.equals = true;
-            found.runtime_exports.push(source.span(statement, None));
+            let value = named_children(statement).into_iter().next();
+            if let Some(name) = value
+                .filter(|value| value.kind() == "identifier")
+                .map(|value| source.text(value))
+                .filter(|name| declarations.contains(name))
+            {
+                found.names.push(name);
+            } else {
+                found.equals = true;
+                found.runtime_exports.push(source.span(statement, None));
+            }
         }
         if parts.iter().any(|part| part.kind() == "default") {
             found.names.push("default".to_owned());

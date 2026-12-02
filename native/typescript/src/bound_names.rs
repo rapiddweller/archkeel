@@ -274,8 +274,10 @@ fn module_object(pending: &Pending, item: &ImportRecord, target: &Target) -> boo
         .sites
         .get(item.id.as_str())
         .and_then(|s| pending.kept.get(&s.rel));
-    matches!(item.data, ImportFact::Import(_))
-        && !item.data.data().under_type_checking
+    matches!(
+        item.data,
+        ImportFact::Import(_) | ImportFact::ImportEquals(_)
+    ) && !item.data.data().under_type_checking
         && !pending.partial
         && source.is_some_and(|s| !s.has_error)
         && pending.kept.get(file).is_some_and(|d| !d.has_error)
