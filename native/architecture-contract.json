@@ -25,7 +25,7 @@
         "docs/architecture/decisions/ad-1840-facts-is-the-native-shared-kernel.md"
       ],
       "public": [
-        "native.archkeel_facts.vocab:Language",
+        "native.archkeel_facts.language:Language",
         "native.archkeel_facts.data.sites:SourceRoleData",
         "native.archkeel_facts.data.entry_points:EntryBasis",
         "native.archkeel_facts.data.entry_points:EntryEvidence",

@@ -12,7 +12,7 @@ use archkeel_contract::{
     declaration_forms, rule_field_versions, rule_forms, ContractVersion, DeclarationForm,
     FieldVersion, RuleForm, RuleKind,
 };
-use archkeel_facts::vocab::Language;
+use archkeel_facts::language::Language;
 use archkeel_model::{rule_window_kinds, WindowDiagnosis, WindowKind};
 use serde::Serialize;
 

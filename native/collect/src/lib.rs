@@ -237,8 +237,8 @@ impl Prepared {
     }
 }
 
-fn language(profile: Profile) -> archkeel_facts::vocab::Language {
-    use archkeel_facts::vocab::Language;
+fn language(profile: Profile) -> archkeel_facts::language::Language {
+    use archkeel_facts::language::Language;
     match profile {
         Profile::Python => Language::Python,
         Profile::Dart => Language::Dart,
@@ -254,7 +254,7 @@ pub struct Prepared {
     /// The repository path and bytes of the root contract.
     pub contract: (String, Vec<u8>),
     /// The selected collector profile.
-    pub language: archkeel_facts::vocab::Language,
+    pub language: archkeel_facts::language::Language,
     /// Whether the scan announces compiler facts to the Rust collector.
     pub rust_facts_configured: bool,
     request: serde_json::Value,
@@ -265,7 +265,7 @@ pub struct Prepared {
 
 impl Prepared {
     /// Read the language of validated collector facts.
-    pub fn language_of(reply: &Ingested) -> archkeel_facts::vocab::Language {
+    pub fn language_of(reply: &Ingested) -> archkeel_facts::language::Language {
         language(reply.reply().facts.profile)
     }
 

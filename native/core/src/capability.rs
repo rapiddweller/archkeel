@@ -9,7 +9,7 @@
 
 use archkeel_contract::{head_of, kind_of, EntityKind, RelationshipKind, Rule, RuleKind};
 use archkeel_facts::door::Unavailability;
-use archkeel_facts::vocab::Language;
+use archkeel_facts::language::Language;
 use archkeel_store::Ingested;
 
 use crate::contract::Usable;

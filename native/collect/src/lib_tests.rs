@@ -16,7 +16,7 @@ use crate::repository::tests::scratch;
 
 #[test]
 fn each_collector_profile_names_its_language() {
-    use archkeel_facts::vocab::Language;
+    use archkeel_facts::language::Language;
     assert_eq!(language(Profile::Python), Language::Python);
     assert_eq!(language(Profile::Dart), Language::Dart);
     assert_eq!(language(Profile::TypeScript), Language::TypeScript);
