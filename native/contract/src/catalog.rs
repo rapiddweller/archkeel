@@ -60,7 +60,7 @@ fn need(kind: RuleKind) -> &'static str {
 
 /// The accepted rule forms and their minimum versions, in parser order.
 pub fn rule_forms() -> impl Iterator<Item = RuleForm> {
-    PARSERS.iter().map(|&(kind, _)| {
+    PARSERS.iter().map(|&kind| {
         let (required, optional) = rule_fields(kind);
         let since = KIND_GATES
             .iter()

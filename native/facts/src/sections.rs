@@ -324,24 +324,29 @@ impl FactData for GapFact {
         kind: &str,
         deserializer: D,
     ) -> Result<Self, D::Error> {
-        let make = match Kind::parse(kind) {
-            Some(Kind::CollectionGap) => GapFact::CollectionGap,
-            Some(Kind::SourceResolutionGap) => GapFact::SourceResolutionGap,
-            Some(Kind::DynamicImportLimit) => GapFact::DynamicImportLimit,
-            Some(Kind::PrivateAttributeAccessLimit) => GapFact::PrivateAttributeAccessLimit,
+        match Kind::parse(kind) {
+            Some(Kind::CollectionGap) => {
+                Ok(Self::CollectionGap(GapData::deserialize(deserializer)?))
+            }
+            Some(Kind::SourceResolutionGap) => Ok(Self::SourceResolutionGap(GapData::deserialize(
+                deserializer,
+            )?)),
+            Some(Kind::DynamicImportLimit) => Ok(Self::DynamicImportLimit(GapData::deserialize(
+                deserializer,
+            )?)),
+            Some(Kind::PrivateAttributeAccessLimit) => Ok(Self::PrivateAttributeAccessLimit(
+                GapData::deserialize(deserializer)?,
+            )),
             _ => match ExceptionName::parse(kind) {
                 Some(exception) => {
                     let data = GapData::deserialize(deserializer)?;
-                    return Ok(GapFact::ExceptionGap { exception, data });
+                    Ok(Self::ExceptionGap { exception, data })
                 }
-                None => {
-                    return Err(D::Error::custom(format!(
-                        "the kind {kind} is not a gap kind"
-                    )))
-                }
+                None => Err(D::Error::custom(format!(
+                    "the kind {kind} is not a gap kind"
+                ))),
             },
-        };
-        GapData::deserialize(deserializer).map(make)
+        }
     }
 
     fn variants(generator: &mut SchemaGenerator) -> Vec<(Value, Schema)> {

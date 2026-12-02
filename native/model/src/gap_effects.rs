@@ -256,7 +256,6 @@ fn met(effect: &GapEffect, reads: &impl Fn(Option<&str>) -> ReadSet) -> Vec<Doub
 /// limit (`scope.rs` `dynamic_import`).
 fn reads(model: &Model, rule: &Rule, module: Option<&str>) -> ReadSet {
     let read = ReadSet::of_kind(kind_of(rule));
-    let on = |test: &dyn Fn(&str) -> bool| module.is_none_or(test);
     let claimed = |name: &str| {
         model
             .components()
@@ -266,18 +265,19 @@ fn reads(model: &Model, rule: &Rule, module: Option<&str>) -> ReadSet {
     // A crossing and a component cycle read an edge only when one component owns each end
     // (`direction::crossings`, `interface.rs`, `component_cycles.rs`). A module that more than
     // one component claims has no owner, but it counts here (the wider reading).
-    let owned = on(&claimed);
+    let owned = module.is_none_or(claimed);
     match rule {
         // The files and their module names below the root or the source (`layout::check`,
         // `assignment::check`): only a layout effect leaves them unknown.
-        Rule::RootLayout(rule) => read.in_scope(on(&|name| {
-            model.selects(name) && in_scope(name, rule.root().as_text())
-        })),
-        Rule::CompleteAssignment(rule) => read.in_scope(on(&|name| {
-            model.selects(name) && in_scope(name, rule.source().as_text())
-        })),
+        Rule::RootLayout(rule) => read.in_scope(
+            module.is_none_or(|name| model.selects(name) && in_scope(name, rule.root().as_text())),
+        ),
+        Rule::CompleteAssignment(rule) => read.in_scope(
+            module
+                .is_none_or(|name| model.selects(name) && in_scope(name, rule.source().as_text())),
+        ),
         // The external imports of each module that the rule does not exempt.
-        Rule::ExternalDependencyScope(rule) => read.in_scope(on(&|name| {
+        Rule::ExternalDependencyScope(rule) => read.in_scope(module.is_none_or(|name| {
             let exact = rule.exact_sources().iter().any(|e| e.as_text() == name);
             let allowed = rule
                 .allowed_sources()
@@ -285,7 +285,7 @@ fn reads(model: &Model, rule: &Rule, module: Option<&str>) -> ReadSet {
                 .any(|allowed| in_scope(name, allowed.as_text()));
             model.selects(name) && !exact && !allowed
         })),
-        Rule::CompleteExternalScope(rule) => read.in_scope(on(&|name| {
+        Rule::CompleteExternalScope(rule) => read.in_scope(module.is_none_or(|name| {
             model.selects(name) && sourced(model, rule.source().as_text(), name)
         })),
         // The edges of the source side; a module without one owner can be on either side. A
@@ -294,21 +294,21 @@ fn reads(model: &Model, rule: &Rule, module: Option<&str>) -> ReadSet {
         // (AD-1085). `allowed_sources` exempts only the first module of a chain.
         Rule::ForbiddenDependency(rule) if *rule.indirect() => ReadSet {
             code: false,
-            ..read.in_scope(on(&|name| model.selects(name)))
+            ..read.in_scope(module.is_none_or(|name| model.selects(name)))
         },
         Rule::ForbiddenDependency(rule) => {
             let [sources, _] = selection::dependency_sides(rule, model.contract().components());
             let unowned = |name: &str| owner_of(model.components(), name).is_none();
             let exempt = |name: &str| rule.allowed_sources().iter().any(|a| a.as_text() == name);
             ReadSet {
-                edges: on(&|name| {
+                edges: module.is_none_or(|name| {
                     model.selects(name) && (sources.matches(name) || unowned(name)) && !exempt(name)
                 }),
                 code: rule.target_symbol().is_some(),
                 ..read
             }
         }
-        Rule::SiblingIsolation(rule) => read.in_scope(on(&|name| {
+        Rule::SiblingIsolation(rule) => read.in_scope(module.is_none_or(|name| {
             let member = rule.members().iter().any(|m| in_scope(name, m.as_text()));
             model.selects(name) && member
         })),
@@ -327,7 +327,9 @@ fn reads(model: &Model, rule: &Rule, module: Option<&str>) -> ReadSet {
         // module. No proof yet that an effect on the edges leaves the constructs known.
         Rule::ForbiddenConstruct(rule) => {
             let selected = rule.selector().is_some()
-                || on(&|name| model.selects(name) && sourced(model, rule.source().as_text(), name));
+                || module.is_none_or(|name| {
+                    model.selects(name) && sourced(model, rule.source().as_text(), name)
+                });
             read.in_scope(selected)
         }
         Rule::LayerOrder(_)
