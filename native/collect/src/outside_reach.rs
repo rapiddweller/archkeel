@@ -21,24 +21,11 @@ use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
-/// `cargo check` of package ids into a target directory, in the dev or the release profile: its JSON output.
-pub(crate) type Check = dyn Fn(&Path, &[String], &Path, bool) -> Option<String>;
-
-/// The Cargo runs that the analysis needs: the core starts them with a sealed environment.
-pub(crate) struct Runs<'a> {
-    /// `cargo metadata` with the resolve graph, run from the workspace root.
-    pub(crate) resolve: &'a dyn Fn(&Path) -> Option<Value>,
-    /// `cargo check --message-format=json` of the given package ids into a target directory.
-    pub(crate) check: &'a Check,
-    /// The operator allowed the build (AD-1130).
-    pub(crate) build: bool,
-}
-
 /// The canonical directory of each member (a key of `dirs`) and the package name of each member.
 struct Cx<'a> {
     dirs: &'a BTreeMap<String, BTreeSet<String>>,
     names: &'a BTreeSet<String>,
-    runs: &'a Runs<'a>,
+    build: bool,
 }
 
 /// The canonical directory of each member whose edges pass through code that the scan does not read.
@@ -47,11 +34,11 @@ pub(crate) fn dependents(
     ids: &BTreeSet<&str>,
     dirs: &BTreeMap<String, BTreeSet<String>>,
     names: &BTreeSet<String>,
-    runs: &Runs,
+    build: bool,
 ) -> BTreeSet<String> {
-    let cx = Cx { dirs, names, runs };
+    let cx = Cx { dirs, names, build };
     let root = meta.get("workspace_root").and_then(Value::as_str);
-    let resolved = root.and_then(|r| (runs.resolve)(Path::new(r)));
+    let resolved = root.and_then(|r| crate::rustc_facts_members::resolve_metadata(Path::new(r)));
     match (resolved, root) {
         (Some(full), Some(root)) => by_graph(&full, Path::new(root), &cx),
         _ => by_direct_facts(meta, ids, &cx),
@@ -225,7 +212,7 @@ fn proven_harmless<'a>(
         .copied()
         .filter(|id| pkgs.get(*id).is_some_and(|p| !p.runs_code))
         .collect();
-    if !cx.runs.build || plain.is_empty() {
+    if !cx.build || plain.is_empty() {
         return BTreeSet::new();
     }
     let target = std::env::temp_dir().join(format!("archkeel-outside-{}", std::process::id()));
@@ -234,7 +221,14 @@ fn proven_harmless<'a>(
     // axes (a target, a custom flag) are not checked: they stay an open limit of the proof (AD-1097).
     let outputs: Vec<Option<String>> = [false, true]
         .iter()
-        .map(|release| (cx.runs.check)(root, &specs, &target.join(release.to_string()), *release))
+        .map(|release| {
+            crate::rustc_facts_members::check_json(
+                root,
+                &specs,
+                &target.join(release.to_string()),
+                *release,
+            )
+        })
         .collect();
     let proven = plain
         .iter()

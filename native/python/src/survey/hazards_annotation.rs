@@ -24,7 +24,10 @@ pub(in crate::survey::hazards) use forms::literal;
 /// a `**` expansion that can hold it, and the private `_evaluate` method of a `ForwardRef`. The
 /// other evaluators are hazard names (`hazards_names.rs`). `origins` are the import bindings of
 /// a plain name.
-pub(super) fn evaluation(call: &ExprCall, origins: &dyn Fn(&str) -> Vec<String>) -> Option<String> {
+pub(super) fn evaluation(
+    call: &ExprCall,
+    origins: &impl Fn(&str) -> Vec<String>,
+) -> Option<String> {
     let mut attributes = Vec::new();
     let mut base = &*call.func;
     while let Expr::Attribute(node) = base {

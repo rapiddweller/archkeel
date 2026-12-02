@@ -325,7 +325,7 @@ fn collection_shape(
     text: String,
     (family, name): (Family, String),
     args: &[&Expr],
-    shapes: &dyn Fn(&[&Expr]) -> Vec<TypeShape>,
+    shapes: &impl Fn(&[&Expr]) -> Vec<TypeShape>,
 ) -> TypeShape {
     let open_end = family == Family::Sequence
         && name.eq_ignore_ascii_case("tuple")

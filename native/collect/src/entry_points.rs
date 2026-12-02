@@ -108,7 +108,7 @@ fn each_manifest(
     files: &[(&str, &str)],
     name: &str,
     found: &mut EntryPoints,
-    read: fn(&str, &str, &[(&str, &str)], &mut EntryPoints),
+    read: impl Fn(&str, &str, &[(&str, &str)], &mut EntryPoints),
 ) {
     let mut dirs = BTreeSet::from([String::new()]);
     for (_, file) in files {

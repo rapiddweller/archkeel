@@ -203,7 +203,7 @@ pub(crate) fn split_file(name: &str) -> Option<(&str, Suffix)> {
 }
 
 /// `config._shadowed`: a sibling with the same stem and a higher-priority suffix wins.
-pub(crate) fn shadowed(path: &str, known: &dyn Fn(&str) -> bool) -> bool {
+pub(crate) fn shadowed(path: &str, known: &impl Fn(&str) -> bool) -> bool {
     let Some((stem, suffix)) = split_file(path) else {
         return false;
     };

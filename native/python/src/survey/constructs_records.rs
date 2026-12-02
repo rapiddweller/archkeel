@@ -105,7 +105,7 @@ impl<'a> Records<'a> {
         kind: &str,
         name: &str,
         signal: Signal,
-        fact: fn(SignalData) -> SignalFact,
+        fact: impl Fn(SignalData) -> SignalFact,
     ) {
         let mut data = self.signal_data(signal, None);
         data.expression =
@@ -149,7 +149,7 @@ impl<'a> Records<'a> {
         node: &impl Ranged,
         kind: &str,
         name: &str,
-        fact: fn(ConstructData) -> ConstructFact,
+        fact: impl Fn(ConstructData) -> ConstructFact,
     ) {
         let place = self.module.location(node);
         let evidence = self.module.evidence(self.evidence, node);

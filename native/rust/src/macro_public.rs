@@ -165,11 +165,11 @@ pub(crate) fn item_start(tokens: &[TokenTree], at: usize) -> bool {
 
 /// Visit each token of the stream and of each group down to `MAX_DEPTH`, with the tokens of its
 /// level; `deep` runs for a group below that depth.
-pub(crate) fn each_token(
+pub(crate) fn each_token<D: FnMut(), V: FnMut(&[TokenTree], usize)>(
     stream: TokenStream,
     depth: usize,
-    deep: &mut dyn FnMut(),
-    visit: &mut dyn FnMut(&[TokenTree], usize),
+    deep: &mut D,
+    visit: &mut V,
 ) {
     if depth > MAX_DEPTH {
         return deep();

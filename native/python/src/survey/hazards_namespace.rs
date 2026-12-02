@@ -33,7 +33,7 @@ pub(super) fn attach(sites: &mut [Site], call: &ExprCall, class: SiteNamespace) 
 /// builtin: no import, parameter or local binds it): its globals (second positional argument
 /// or `globals=`) and its locals (third or `locals=`). A spread hides the position of every
 /// argument: unknown.
-pub(in crate::survey) fn of(call: &ExprCall, builtin: &dyn Fn(&str) -> bool) -> SiteNamespace {
+pub(in crate::survey) fn of(call: &ExprCall, builtin: &impl Fn(&str) -> bool) -> SiteNamespace {
     let keywords = &call.arguments.keywords;
     if keywords.iter().any(|keyword| keyword.arg.is_none())
         || call.arguments.args.iter().any(Expr::is_starred_expr)
@@ -68,7 +68,7 @@ pub(in crate::survey) fn of(call: &ExprCall, builtin: &dyn Fn(&str) -> bool) -> 
     seen.next().map_or(globals, |first| seen.fold(first, worst))
 }
 
-fn class(expression: &Expr, builtin: &dyn Fn(&str) -> bool) -> SiteNamespace {
+fn class(expression: &Expr, builtin: &impl Fn(&str) -> bool) -> SiteNamespace {
     match expression {
         Expr::Dict(_) => SiteNamespace::Fresh,
         // One class rule: only a dict display is `fresh`, because nothing can shadow it. Every

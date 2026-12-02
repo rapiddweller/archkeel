@@ -4,7 +4,7 @@
 
 //! The workspace members and the configurations of the matrix (AD-1047).
 
-use crate::outside_reach::{dependents, Runs};
+use crate::outside_reach::dependents;
 use archkeel_facts::type_reach::{matrix, Config, Unavailable, MAX_FEATURES};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
@@ -340,11 +340,6 @@ fn outside_of(
         .flatten())
     .filter_map(Value::as_str)
     .collect();
-    let runs = Runs {
-        resolve: &resolve_metadata,
-        check: &check_json,
-        build,
-    };
     let below = |dir: &String| {
         scanned
             .iter()
@@ -354,7 +349,7 @@ fn outside_of(
         .filter(|(dir, _)| below(dir))
         .map(|(dir, files)| (dir.clone(), files.keys().cloned().collect()))
         .collect();
-    dependents(&meta, &ids, &dirs, &all.names, &runs)
+    dependents(&meta, &ids, &dirs, &all.names, build)
 }
 
 /// A Cargo command with a clean environment. The `--config` flags beat a config file for a string key, so a config of the
@@ -405,7 +400,7 @@ fn config_texts(root: &Path) -> String {
 
 /// `cargo metadata` with the resolve graph, from the workspace root. It runs no build script. `--locked` keeps Cargo from
 /// writing a `Cargo.lock` into the scanned repository: without a lock file this gives `None`.
-fn resolve_metadata(root: &Path) -> Option<Value> {
+pub(crate) fn resolve_metadata(root: &Path) -> Option<Value> {
     // A config with an `[env]` table can set `PATH`, `RUSTUP_HOME` or a library path for the `rustc` that Cargo starts
     // to probe the host: no flag turns that table off. Such a repository is not resolved here (the fallback holds).
     // A backslash can write the key in an escape (`\u0065nv`), so such a config is not trusted either.
@@ -425,7 +420,12 @@ fn resolve_metadata(root: &Path) -> Option<Value> {
 
 /// `cargo check --message-format=json` of the packages with these ids, into `target`. It runs the build scripts and
 /// the procedural macros of their dependencies: the caller needs the permission of the operator (AD-1130).
-fn check_json(root: &Path, ids: &[String], target: &Path, release: bool) -> Option<String> {
+pub(crate) fn check_json(
+    root: &Path,
+    ids: &[String],
+    target: &Path,
+    release: bool,
+) -> Option<String> {
     let mut cmd = sealed_cargo("check", root);
     cmd.args(["--message-format=json", "--all-targets"])
         .args(release.then_some("--release"))

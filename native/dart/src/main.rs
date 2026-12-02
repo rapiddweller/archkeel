@@ -29,12 +29,13 @@ fn main() -> ExitCode {
         Some((flag, rest)) if flag == "--dump-survey" => done(dump::survey(rest)),
         #[cfg(feature = "dump")]
         Some((flag, _)) if matches!(flag.as_str(), "--dump-sdk" | "--dump-syntax") => {
-            let dump = if flag == "--dump-sdk" {
-                dump::sdk
-            } else {
-                dump::syntax
-            };
-            done(read_stdin().and_then(|text| dump(&text)))
+            done(read_stdin().and_then(|text| {
+                if flag == "--dump-sdk" {
+                    dump::sdk(&text)
+                } else {
+                    dump::syntax(&text)
+                }
+            }))
         }
         _ => match request() {
             Ok(()) => (ExitCode::from(2), String::new(), NO_REPLY.to_owned()),
