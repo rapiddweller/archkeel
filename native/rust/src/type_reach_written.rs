@@ -150,30 +150,52 @@ fn read_bindings(
         .collect()
 }
 
+fn read_unresolved(cause: Option<&Value>, text: &impl Fn(&Value) -> Option<String>) -> Option<Use> {
+    let cause = match cause {
+        Some(Value::String(cause)) => UnresolvedCause::parse(cause)?,
+        Some(cause) => UnresolvedCause::parse(&text(cause)?)?,
+        None => UnresolvedCause::Unavailable,
+    };
+    Some(Use::Unresolved(cause))
+}
+
+fn read_optional(
+    value: &Value,
+    text: &impl Fn(&Value) -> Option<String>,
+) -> Option<Option<String>> {
+    if value.is_null() {
+        Some(None)
+    } else {
+        Some(Some(text(value)?))
+    }
+}
+
+/// The module that supplies the implementation: a `[name, file]` pair, or none.
+fn read_implementation(
+    value: &Value,
+    text: &impl Fn(&Value) -> Option<String>,
+) -> Option<Option<String>> {
+    if value.is_null() {
+        return Some(None);
+    }
+    let [_, key] = value.as_array()?.as_slice() else {
+        return None;
+    };
+    Some(Some(text(key)?))
+}
+
 fn read_use(
     value: &Value,
     cause: Option<&Value>,
     text: impl Fn(&Value) -> Option<String>,
 ) -> Option<Use> {
     if value.is_null() {
-        let cause = match cause {
-            Some(Value::String(cause)) => UnresolvedCause::parse(cause)?,
-            Some(cause) => UnresolvedCause::parse(&text(cause)?)?,
-            None => UnresolvedCause::Unavailable,
-        };
-        return Some(Use::Unresolved(cause));
+        return read_unresolved(cause, &text);
     }
-    let optional = |value: &Value| {
-        if value.is_null() {
-            Some(None)
-        } else {
-            Some(Some(text(value)?))
-        }
-    };
     match value.as_array()?.as_slice() {
         [tag, _, module, name, identity, prefix] if tag.as_u64() == Some(0) => Some(Use::Entry {
             module: text(module)?,
-            name: optional(name)?,
+            name: read_optional(name, &text)?,
             identity: text(identity)?,
             prefix: prefix.as_bool()?,
         }),
@@ -185,22 +207,14 @@ fn read_use(
             } else {
                 (Some(text(module)?), Some(text(facade)?))
             };
-            let implementation = if implementation.is_null() {
-                None
-            } else {
-                let [_, key] = implementation.as_array()?.as_slice() else {
-                    return None;
-                };
-                Some(text(key)?)
-            };
             Some(Use::Operation {
                 module,
                 facade,
                 name: text(name)?,
-                owner: optional(owner)?,
+                owner: read_optional(owner, &text)?,
                 callable: text(callable)?,
                 nominal: nominal.as_bool()?,
-                implementation,
+                implementation: read_implementation(implementation, &text)?,
             })
         }
         [tag, name] if tag.as_u64() == Some(2) => Some(Use::Publication { name: text(name)? }),
