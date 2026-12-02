@@ -94,9 +94,12 @@ def test_review_demo_identifies_the_forbidden_import(
     monkeypatch.setattr(core_only, "locate_core", lambda: release_core)
     entry = next(run for run in RUNS if run["name"] == name)
     with fixture_tree(FIXTURES / entry["root"], entry["plant"]["edits"], CACHE) as root:
-        _, envelope = run("report", "--root", str(root))
+        code, envelope = run("report", "--root", str(root))
+        text = command(release_core, root, "--text", "--all", verb="report")
     frame = envelope["frame"]
+    assert code == text.returncode == 1
     assert frame["rules"][rule][1] == "FAIL"
+    assert f"{rule}: FAIL" in text.stdout
     [detail] = frame["details"][rule]
     assert (detail["source"], detail["target"], detail["cause"]) == ("orders.api", target, cause)
     assert any(
@@ -245,3 +248,33 @@ def test_python_boundary_types_is_refused_at_contract_load(
     assert envelope["status"] is None
     assert "TYPES" in result.stdout
     assert "refusal" in envelope
+
+
+def test_python_missing_import_holds_only_import_rules(
+    release_core: Path, tmp_path: Path
+) -> None:
+    # AD-2260 rule 12: a missing import affects dependency evidence, not file assignment.
+    rules = [
+        {
+            **RULE,
+            "id": "FORBID",
+            "kind": "forbidden_dependency",
+            "source": "app.client",
+            "target": "app.service",
+            "include_type_checking": True,
+        },
+        {**RULE, "id": "ASSIGN", "kind": "complete_assignment", "source": "app"},
+    ]
+    root = project(
+        tmp_path, {**BASE, "src/app/client.py": "import app.missing\n"}, contract_rules=rules
+    )
+    result = command(release_core, root, "--json", verb="report")
+    assert result.returncode == 2, result.stdout + result.stderr
+    envelope = json.loads(result.stdout)
+    assert envelope["status"] == "UNKNOWN"
+    assert envelope["frame"]["rules"]["FORBID"] == ["forbidden_dependency", "UNKNOWN"]
+    assert envelope["frame"]["rules"]["ASSIGN"] == ["complete_assignment", "PASS"]
+    text = command(release_core, root, "--text", "--all", verb="report")
+    assert text.returncode == 2, text.stdout + text.stderr
+    assert "FORBID: UNKNOWN" in text.stdout
+    assert "ASSIGN: PASS" in text.stdout
