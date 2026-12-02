@@ -29,6 +29,8 @@ pub(crate) struct Config {
     /// The snapshot-relative files that the config selects inside the requested roots, sorted.
     pub files: Vec<String>,
     pub partial: bool,
+    /// The first configuration problem that makes the settings partial.
+    pub partial_reason: Option<String>,
     /// What the TSConfig reaches in an installed-package directory: each file that it selects
     /// there, which the collector does not read, and what its type options reach (AD-488).
     pub reach: Vec<String>,
@@ -68,6 +70,7 @@ pub(crate) fn load_config(snapshot: &mut Snapshot, tsconfig: &str, roots: &[Stri
         directory => directory,
     };
     let layer = read_layer(snapshot, tsconfig, own, &mut problems, &[]);
+    let layer_reason = problems.first().cloned();
     let raw = read_json(snapshot, tsconfig).0;
     let references = raw
         .as_ref()
@@ -78,6 +81,7 @@ pub(crate) fn load_config(snapshot: &mut Snapshot, tsconfig: &str, roots: &[Stri
     let options_before = problems.len();
     let options = options::build(&layer, &mut problems);
     let options_partial = problems.len() > options_before;
+    let partial_reason = layer_reason.or_else(|| problems.get(options_before).cloned());
     let listed = discover(snapshot, &layer, own, &mut problems);
     if listed.is_empty() && !references {
         problems.push("No inputs were found in config file.".to_owned());
@@ -115,6 +119,7 @@ pub(crate) fn load_config(snapshot: &mut Snapshot, tsconfig: &str, roots: &[Stri
         options,
         files: chosen.into_iter().collect(),
         partial: layer.partial || options_partial,
+        partial_reason,
         reach: held,
     }
 }
@@ -307,7 +312,7 @@ fn read_layer(
             inherited = inherited.overlay(Layer::unread(&directory));
             continue;
         };
-        let Some(path) = extended(snapshot, entry, &directory, problems) else {
+        let Some(path) = extended(snapshot, entry, rel, &directory, problems) else {
             inherited = inherited.overlay(Layer::unread(&directory));
             continue;
         };
@@ -327,13 +332,14 @@ fn read_layer(
 fn extended(
     snapshot: &mut Snapshot,
     entry: &str,
+    config: &str,
     directory: &str,
     problems: &mut Vec<String>,
 ) -> Option<String> {
     let named = entry.replace('\\', "/");
     if !(named.starts_with("./") || named.starts_with("../")) {
         problems.push(format!(
-            "TSConfig extends through a package is not observed: {named}"
+            "TSConfig '{config}' extends through a package that is not observed: {named}"
         ));
         return None;
     }

@@ -100,7 +100,7 @@ fn unobserved_settings_are_problems() {
     assert_eq!(loaded.files, ["src/a.ts", "src/deep/b.ts"]);
     let expected = [
         "Project references require separately observed projects",
-        "TSConfig extends through a package is not observed: pkg/base",
+        "TSConfig 'tsconfig.json' extends through a package that is not observed: pkg/base",
     ];
     assert_eq!(loaded.problems, expected);
 }

@@ -74,7 +74,12 @@ pub(crate) fn gather(request: &TypeScriptRequest, provenance: Provenance) -> (Fa
         .collect();
     let mut snapshot = Snapshot::new(&request.snapshot.root);
     let config = load_config(&mut snapshot, &request.resolver.tsconfig, &roots);
-    let resolver = Resolver::new(config.options, config.partial);
+    let mut resolver = Resolver::new(config.options, config.partial);
+    if config.partial && resolver.options.unmodeled.is_empty() {
+        if let Some(reason) = config.partial_reason {
+            resolver.blocked = Some(crate::manifest::Unknown::new(reason));
+        }
+    }
     let bundler = request.resolver.bundler
         && resolver.blocked.is_none()
         && resolver.options.resolution() == Resolution::Bundler;
