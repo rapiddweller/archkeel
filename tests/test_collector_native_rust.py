@@ -328,18 +328,26 @@ SHADOWED = [
 ]
 
 
-@pytest.mark.parametrize("source", SHADOWED, ids=range(len(SHADOWED)))
+@pytest.mark.parametrize(("index", "source"), enumerate(SHADOWED), ids=range(len(SHADOWED)))
 def test_a_local_name_equal_to_a_crate_name_is_unknown_never_pass(
-    tmp_path: Path, core_binary: Path, capsys: Capsys, source: str
+    tmp_path: Path, core_binary: Path, capsys: Capsys, index: int, source: str
 ) -> None:
     parts = (component("base", "base_crate"), component("app", "app"))
-    result = _verdict(
-        tmp_path, core_binary, capsys, {"crates/app/src/lib.rs": source}, components=parts
-    )
-
-    # The manifest edge is proven, so `REQUIRES` can be FAIL. No rule is PASS.
-    assert "PASS" not in statuses(result).values()
-    assert result["status"] in {"FAIL", "UNKNOWN"}
+    files = {"crates/app/src/lib.rs": source}
+    options = {"type_reach": True} if index else {}
+    result = _verdict(tmp_path, core_binary, capsys, files, components=parts, **options)
+    if index == 0:
+        assert "PASS" not in statuses(result).values()
+        assert result["status"] in {"FAIL", "UNKNOWN"}
+    else:
+        # Cargo resolves rows 1, 2 and 5–7 only when the external dependency exists.
+        expected = "UNKNOWN" if index in (3, 4) else "FAIL"
+        assert statuses(result)["REQUIRES"] == expected
+        if expected == "UNKNOWN":
+            assert (
+                "compiler facts failed (cargo_check_failed)"
+                in result["frame"]["explained"]["REQUIRES"]
+            )
     assert any("A local name equals a crate name: base_crate" in c for c in claims(result))
 
 
