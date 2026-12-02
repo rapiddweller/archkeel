@@ -16,7 +16,7 @@ use super::atlas_tree::{held, Finding, Node, Refs, Tree};
 use super::cases::{one_line, Names};
 use super::frame::{Frame, Topology};
 use super::places::{Kind, Places};
-use super::status::{node_status, run_word, Floors, Shown};
+use super::status::run_word;
 use crate::head::RuleVerdict;
 
 fn findings(frame: &Frame, places: &Places, names: &Names<'_>, refs: &mut Refs) -> Vec<Finding> {
@@ -173,8 +173,8 @@ fn requires(
         .collect()
 }
 
-/// The status of each box and whether a gap of its own holds it, in the order of the boxes.
-pub(super) type Marks = Vec<(Shown, bool)>;
+/// Whether each box contains a violation or a gap, in the order of the boxes.
+pub(super) type Marks = Vec<(bool, bool)>;
 
 fn components(
     tree: &Tree,
@@ -184,10 +184,8 @@ fn components(
     refs: &mut Refs,
 ) -> (Vec<Value>, Marks) {
     let (fail, unknown) = exceptions(frame, tree, found);
-    let floors = Floors::of(frame);
-    let floor = |i: usize| floors.at(tree, Some(i));
     let marks: Marks = (0..tree.nodes.len())
-        .map(|i| (node_status(floor(i), fail[i], unknown[i]).0, unknown[i] > 0))
+        .map(|i| (fail[i] > 0, unknown[i] > 0))
         .collect();
     let mut modules = vec![0usize; tree.nodes.len()];
     for owner in tree.place.values() {
@@ -200,7 +198,6 @@ fn components(
     let rows = (0..tree.nodes.len())
         .map(|i| {
             let node = &tree.nodes[i];
-            let (state, reason) = node_status(floor(i), fail[i], unknown[i]);
             // A layer is no component of the contract: it states no surface.
             let public = (node.rank.is_none() || !node.public.is_empty())
                 .then(|| node.public.iter().map(|p| refs.id(p)).collect::<Vec<_>>());
@@ -210,7 +207,7 @@ fn components(
             json!({
                 "id": node.id, "label": archkeel_facts::identity::readable(&node.label), "parent_id": node.parent.map(|p| &tree.nodes[p].id),
                 "layer": node.layer, "layer_rank": node.rank, "path": archkeel_facts::identity::readable(&node.path), "scope": node.label,
-                "status": state, "language": language, "reason_ref": refs.id(&reason),
+                "language": language,
                 "observed_modules": modules[i], "observed_symbols": null, "symbols_complete": false,
                 "public": public, "requires": requires, "used_by": levels.used_by(i),
                 "responsibilities": node.about, "not_responsible_for": node.forbidden,
@@ -295,12 +292,15 @@ fn rule_assessments(frame: &Frame, found: &[Finding], refs: &mut Refs) -> Vec<Va
                 .filter(|f| f.value["rule_ids"].as_array().is_some_and(|r| r.iter().any(|x| x == rule)))
                 .count();
             let reason = frame.explained.get(rule).map_or("", String::as_str);
+            let premises: Vec<String> = frame.premises.get(rule).into_iter().flatten()
+                .map(|premise| format!("{}: {}", premise.kind, premise.subject)).collect();
             let (plain_one, plain_many) = plain(kind);
             json!({
                 "plain_one": plain_one, "plain_many": plain_many,
                 "id": refs.id(rule), "kind": refs.id(kind), "reason": refs.id(reason), "scope": whole,
                 "status": verdict, "count": count, "components": [], "component_ids": [],
-                "evaluation_proven": *verdict != RuleVerdict::Unknown, "evidence": [], "evidence_count": 0,
+                "premises": premises,
+                "evaluation_proven": matches!(verdict, RuleVerdict::Pass | RuleVerdict::ConditionalPass | RuleVerdict::Fail), "evidence": [], "evidence_count": 0,
                 "scope_id": null, "uncertainty_actions": [], "undecided": 0,
             })
         })

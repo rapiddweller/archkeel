@@ -13,10 +13,9 @@ use super::explorer;
 use super::frame::Frame;
 use super::markup::{count, escape};
 use super::places::{Kind, Places};
-use super::status::Shown;
 
 /// The marks of the components of the contract, without the boxes of the layers and the groups.
-fn components(payload: &Value, marks: Marks) -> Vec<(Shown, bool)> {
+fn components(payload: &Value, marks: Marks) -> Vec<(bool, bool)> {
     payload["atlas"]["components"]
         .as_array()
         .into_iter()
@@ -51,13 +50,8 @@ pub(super) fn section(frame: &Frame, places: &Places, names: &Names<'_>) -> Stri
         return String::new();
     };
     let all = components(&payload, marks);
-    let failing = all.iter().filter(|(s, _)| *s == Shown::Fail).count();
-    // A box under the floor of an open run is UNKNOWN without a gap of its own (AD-730): the line
-    // counts the boxes that a gap holds.
-    let unknown = all
-        .iter()
-        .filter(|(s, gap)| *s == Shown::Unknown && *gap)
-        .count();
+    let failing = all.iter().filter(|(violation, _)| *violation).count();
+    let unknown = all.iter().filter(|(_, gap)| *gap).count();
     let modules = payload["atlas"]["modules"].as_array().map_or(0, Vec::len);
     let lost = outside(places, names);
     let mut lede = format!(

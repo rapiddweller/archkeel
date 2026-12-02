@@ -12,9 +12,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use super::cases::Names;
 use super::frame::{Edge, Frame, Module, Topology};
-use super::markup::{anchor, count, escape, level_icon, status_icon};
+use super::markup::{anchor, count, escape, level_icon};
 use super::places::{Kind, Places};
-use super::status::Shown;
 
 /// The components with all tables; the other components of an exception are one line.
 const FULL: usize = 24;
@@ -134,17 +133,14 @@ fn entries<'a>(frame: &'a Frame, places: &'a Places, names: &Names<'a>) -> Vec<E
 }
 
 fn badge(entry: &Entry<'_>) -> String {
-    let (state, text) = match (entry.violations(), entry.gaps.len()) {
-        (0, 0) => return String::new(),
-        (0, gaps) => (Shown::Unknown, count(gaps, "gap")),
-        (violations, _) => (Shown::Fail, count(violations, "violation")),
-    };
-    format!(
-        "<span class=\"ak-badge ak-badge--{} tag\">{}{text}</span><span class=\"rp-vh\">{}</span>",
-        state.class(),
-        status_icon(state),
-        state.word()
-    )
+    let mut counts = Vec::new();
+    if entry.violations() > 0 {
+        counts.push(count(entry.violations(), "violation"));
+    }
+    if !entry.gaps.is_empty() {
+        counts.push(count(entry.gaps.len(), "gap"));
+    }
+    counts.join(" · ")
 }
 
 fn summary(entry: &Entry<'_>) -> String {

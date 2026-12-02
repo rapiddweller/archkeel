@@ -60,6 +60,8 @@ pub struct Named {
     /// The reason of each rule that has no decision of the model (an inside rule, a UML target,
     /// each rule of a run without a model).
     pub rules: BTreeMap<String, Reason>,
+    /// Contract findings that do not decide an architecture rule.
+    pub notes: BTreeMap<&'static str, String>,
     /// One reason for the whole contract (a baseline, a missing or refused contract). Then the
     /// frame has no rule row.
     pub contract: Option<String>,
@@ -321,7 +323,7 @@ pub fn rule_with_edge_links(
         &rows,
         &doors,
     );
-    let premises = crate::assumed::Premises::of(rows.premises, models.ok(), &fails);
+    let premises = crate::assumed::Premises::of(rows.premises, models.ok(), &fails, named.notes);
     let ruling = Ruling {
         protocol: "archkeel-core-frame-1",
         html: false,

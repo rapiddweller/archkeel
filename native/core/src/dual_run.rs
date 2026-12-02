@@ -304,6 +304,7 @@ pub(crate) fn run(
         (hygiene.refusal, run.scope_hold),
     );
     named.rules.extend(hygiene.rules);
+    named.notes.extend(hygiene.notes);
     let (ruling, links) = engine
         .ruled(named, run.topology)
         .map_err(|problem| format!("{}: an inconsistent frame: {problem}", run.case))?;
@@ -455,12 +456,10 @@ fn named(contract: &ContractState, baseline: bool, engine: &Engine, path: &str) 
         }
     };
     Named {
-        rules: BTreeMap::new(),
         contract_kind: whole.as_ref().map(|(kind, _)| *kind),
         contract: whole.map(|(_, text)| text),
-        hold: None,
         uml: crate::contract::uml_row(engine.usable(), path),
-        fixed_runtime_load: None,
+        ..Named::default()
     }
 }
 

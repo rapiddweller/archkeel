@@ -53,7 +53,6 @@
         .map((entry) => ({ ...entry, scope_id: module.id }));
       for (const level of ATLAS.levels) level.modules = level.modules.map((index) => ATLAS.assignments[index]);
       for (const component of ATLAS.components) {
-        component.reason = ATLAS.reference_ids[component.reason_ref];
         component.provenance = component.provenance.map((index) => ATLAS.reference_ids[index]);
         if (component.public !== null) component.public = component.public.map((index) => ATLAS.reference_ids[index]);
         component.used_by = component.used_by.map(([index, import_sites]) => ({
@@ -130,31 +129,30 @@
       })));
       const boxOf = (id) => groupOf.get(id) || id, shown = new Set(nodes.map((node) => node.id));
       const pairs = new Map();
-      const add = (source, target, sites, status) => {
+      const add = (source, target, sites) => {
         const [from, to] = [boxOf(source), boxOf(target)];
         if (from === to || !shown.has(from) || !shown.has(to)) return;
-        const key = `${from}\0${to}`, pair = pairs.get(key) || { source: from, target: to, sites: 0, status: "PASS" };
+        const key = `${from}\0${to}`, pair = pairs.get(key) || { source: from, target: to, sites: 0 };
         pair.sites = pair.sites === null || sites === null || sites === undefined ? null : pair.sites + sites;
-        if (status === "FAIL" || status === "UNKNOWN" && pair.status !== "FAIL") pair.status = status;
         pairs.set(key, pair);
       };
       if (viewMode === "target") {
         for (const module of ATLAS.declared_modules) for (const edge of module.relationships || [])
-          add(module.id, edge.target_id, 0, "PASS");
+          add(module.id, edge.target_id, 0);
       } else {
         for (const index of level.cells) {
           const cell = ATLAS.cells[index];
-          add(cell.source_id, cell.target_id, cell.import_sites, cell.status);
+          add(cell.source_id, cell.target_id, cell.import_sites);
         }
       }
       const edges = [...pairs.values()].map((pair) => ({
         id: `module-group:${pair.source}>${pair.target}`, source: pair.source, target: pair.target,
         kind: "dependency", relationshipKind: viewMode === "target" ? "requires" : "imports",
-        state: viewMode === "target" ? "declared" : pair.status === "FAIL" ? "violation" : pair.status === "UNKNOWN" ? "undecided" : "observed",
+        state: viewMode === "target" ? "declared" : "observed",
         import_sites: viewMode === "target" ? undefined : pair.sites,
         label: viewMode === "target" ? "relationships" : countLabel(pair.sites, "import"),
         tooltip: viewMode === "target" ? "Authored module relationships between the two groups."
-          : `${pair.sites ?? "UNKNOWN"} import sites between the modules of the two groups; Core ${pair.status}.`,
+          : `${pair.sites ?? "UNKNOWN"} import sites between the modules of the two groups.`,
       }));
       return { nodes, edges, declared: [], frames: [], atlas: true, moduleOverview: true,
         boundaryEdges: 0, grouped: { modules: modules.length, limit: MODULE_BOX_LIMIT } };
@@ -177,8 +175,8 @@
       })) : level.cells.filter((index) => ids.has(ATLAS.cells[index].source_id) && ids.has(ATLAS.cells[index].target_id))
         .map((index) => { const cell = ATLAS.cells[index]; return { ...cell, id: `module-cell:${index}`, cell: index,
           source: cell.source_id, target: cell.target_id, kind: "dependency", relationshipKind: "imports",
-          state: cell.status === "FAIL" ? "violation" : cell.status === "UNKNOWN" ? "undecided" : "observed", label: countLabel(cell.import_sites, "import"),
-          tooltip: `${cell.import_sites ?? "UNKNOWN"} import sites; Core ${cell.status}; permission ${cell.permission}.`,
+          state: "observed", label: countLabel(cell.import_sites, "import"),
+          tooltip: `${cell.import_sites ?? "UNKNOWN"} import sites; permission ${cell.permission}.`,
         }; });
       const boundaryEdges = viewMode === "target"
         ? new Set(allDeclared.filter((edge) => ids.has(edge.source_id) !== ids.has(edge.target_id))
@@ -199,7 +197,7 @@
         meta: (component.layer_rank != null && component.groups > 1
           ? component.responsibilities[0] : component.responsibilities.join(" ").slice(0, 126)) || "Not declared",
         sections: [], outside: false, component,
-        tooltip: `${component.label}: ${component.responsibilities.join(" ")}.${viewMode === "target" ? "" : ` ${component.reason}`}`,
+        tooltip: `${component.label}: ${component.responsibilities.join(" ")}.`,
       }));
       const declaredEdges = declared.map((edge) => ({
         id: edge.id, source: edge.source_id, target: edge.target_id,
@@ -218,13 +216,11 @@
         return ({
         ...edge, id: edgeId, layoutId: edgeId,
         source: edge.source_id, target: edge.target_id, kind: "dependency", relationshipKind: "imports",
-        // AD-606: in Diff an edge that a failing rule cites is red as an undeclared edge is.
-        state: isDiff ? undeclared || edge.status === "FAIL" ? "violation" : edge.status === "UNKNOWN" ? "undecided" : "observed"
-          : edge.status === "FAIL" ? "violation" : edge.status === "UNKNOWN" ? "undecided" : "observed",
-        edgeClass: isDiff ? undeclared || edge.status === "FAIL" ? "atlas-undeclared" : allowed ? "atlas-permitted" : "atlas-observed" : "",
+        state: "observed",
+        edgeClass: isDiff ? allowed ? "atlas-permitted" : "atlas-observed" : "",
         // A crossing between two parts of a system is no import: its title names it.
         tooltip: edge.crossing ? `${edge.crossing}. Schema: ${edge.schema}. Interface not checked.`
-          : `Observed imports: ${edge.import_sites ?? "UNKNOWN"}. Core ${edge.status}; ${undeclared ? "recorded as undeclared." : allowed ? "declared dependency in use." : "no deviation recorded."}`,
+          : `Observed imports: ${edge.import_sites ?? "UNKNOWN"}. ${undeclared ? "Recorded as undeclared." : allowed ? "Declared dependency in use." : "No deviation recorded."}`,
         label: edge.crossing || countLabel(edge.import_sites, "import"),
       });
       });
@@ -336,21 +332,13 @@
         }),
     ].join("\n");
   }
-  /**
-   * The chip text of a box for the deviations inside it: the words follow the status of the box. An
-   * undeclared dependency is a violation only in a FAIL box; in an UNKNOWN box the run has not decided
-   * it; an allowed but unused dependency is no violation in any box.
-   * @param {string} status @param {readonly {kind: string}[]} rows @returns {string}
-   */
-  function deviationChipText(status, rows) {
+  function deviationChipText(rows) {
     const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
     const unused = rows.filter((row) => row.kind === "allowed_unused").length;
     const undeclared = rows.length - unused;
     const parts = [];
     if (undeclared) {
-      parts.push(status === "FAIL" ? plural(undeclared, "violation", "violations")
-        : status === "UNKNOWN" ? plural(undeclared, "open gap", "open gaps")
-          : plural(undeclared, "undeclared dependency", "undeclared dependencies"));
+      parts.push(plural(undeclared, "undeclared dependency", "undeclared dependencies"));
     }
     if (unused) parts.push(plural(unused, "unused permission", "unused permissions"));
     return parts.length ? `${parts.join(" · ")} inside` : "";

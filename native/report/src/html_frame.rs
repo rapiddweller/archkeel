@@ -43,8 +43,8 @@ row! {
     CollectionGap { kind: String, subjects: Vec<String>, reason: String, evidence: Vec<String>, detail: Option<String> }
     Holds { rules: BTreeMap<String, RuleHolds> }
     Interface { id: String, source: String, target: String, title: String, schema: String }
-    Part { id: String, status: Option<Status>, rules: Vec<String> }
     PremiseRow { kind: String, subject: String }
+    Note { code: String, text: String }
     Explain { rules: BTreeMap<String, Shape>, cycles: BTreeMap<String, Cycles>, holds: Holds }
 }
 
@@ -55,30 +55,6 @@ pub(super) struct Identity {
     pub(super) contract_digest: String,
     pub(super) contract_files: BTreeMap<String, String>,
     pub(super) engine: String,
-}
-
-/// The rules of the run without a row, as `unsupported.rules` states them (AD-730, #1507).
-#[derive(Clone, Debug, Default)]
-pub(super) enum Unsupported {
-    /// The frame states no list: it proves nothing about the rules without a row.
-    #[default]
-    Absent,
-    /// Each rule or named gap without a row, with its reason. An empty list proves that each rule
-    /// of the contract has a row.
-    Each(BTreeMap<String, String>),
-    /// One reason holds the whole contract.
-    Whole,
-}
-
-/// The typed form of `unsupported.rules`.
-fn rules_without_row(rules: &Value) -> Unsupported {
-    match rules {
-        Value::Object(_) => {
-            serde_json::from_value(rules.clone()).map_or(Unsupported::Absent, Unsupported::Each)
-        }
-        Value::String(_) => Unsupported::Whole,
-        _ => Unsupported::Absent,
-    }
 }
 
 /// The system of the page of a part (E4): an input of the page that the frame does not carry.
@@ -102,8 +78,6 @@ pub(super) struct Frame {
     pub(super) topology: Option<Topology>,
     /// What crosses between the parts of a system: a crossing that is no import.
     pub(super) interfaces: Vec<Interface>,
-    /// The parts of a system, each with its own status and rules (AD-616).
-    pub(super) parts: Vec<Part>,
     /// The title of the system of a system frame, empty for the run of one configuration.
     pub(super) system_title: String,
     /// The system that this page is a part of, when the request names one (E4).
@@ -113,10 +87,6 @@ pub(super) struct Frame {
     pub(super) explained: BTreeMap<String, String>,
     /// The named gaps of the run that are no rule of the contract: an id and its reason.
     pub(super) named: BTreeMap<String, String>,
-    /// The rules without a row, typed: the run-level floor reads it (AD-730, #1507).
-    pub(super) unsupported: Unsupported,
-    /// Whether the frame states its scope `complete`.
-    pub(super) scope_complete: bool,
     pub(super) collection_gaps: Vec<CollectionGap>,
     /// The identity of the run: the digests of the contract, its files and the core.
     pub(super) identity: Identity,
@@ -133,6 +103,8 @@ pub(super) struct Frame {
     pub(super) calls: Option<Calls>,
     /// Each PASS rule that rests on a premise of the contract, with its premises (AD-664, #1549).
     pub(super) premises: BTreeMap<String, Vec<PremiseRow>>,
+    /// Findings that do not change the verdict.
+    pub(super) notes: Vec<Note>,
     /// The premises of the run in words, as the core writes them (#1549), or `None`.
     pub(super) assuming: Option<String>,
 }
@@ -186,13 +158,12 @@ impl Frame {
             collection_gaps: field(frame, "collection_gaps"),
             named: serde_json::from_value(frame["unsupported"]["rules"].clone())
                 .unwrap_or_default(),
-            unsupported: rules_without_row(&frame["unsupported"]["rules"]),
-            scope_complete: frame["scope"].as_str() == Some("complete"),
             cause,
             premise: text(&frame["premise"]).unwrap_or_default(),
             excluded_sources: field(frame, "excluded_sources"),
             calls: serde_json::from_value(frame["measures"].clone()).ok(),
             premises: field(frame, "premises"),
+            notes: field(frame, "notes"),
             assuming: text(&frame["assuming"]),
             status: serde_json::from_value(frame["status"].clone()).ok(),
             rules: field(frame, "rules"),
@@ -202,7 +173,6 @@ impl Frame {
             topology: serde_json::from_value(frame["topology"].clone()).ok(),
             explain: field(frame, "explain"),
             interfaces: field(&frame["system"], "interfaces"),
-            parts: field(&frame["system"], "parts"),
             system_title: frame["system"]["title"]
                 .as_str()
                 .unwrap_or_default()

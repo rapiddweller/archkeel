@@ -9,8 +9,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use archkeel_contract::fixed_runtime_load::FixedRuntimeLoadRule;
 use archkeel_eval::Outcome;
 use archkeel_model::{
-    Cause, Decision, Model, ModelTree, Reason, UmlGap, UmlOutcome, UmlTarget,
-    Verdict as ModelVerdict, Window, WindowDecision,
+    Decision, Model, ModelTree, Reason, UmlGap, UmlOutcome, UmlTarget, Verdict as ModelVerdict,
+    Window, WindowDecision,
 };
 
 use crate::{
@@ -206,17 +206,11 @@ impl Rows {
         if !self.seen.insert(id.clone()) {
             return Err(BuildError::DuplicateRule { rule: id });
         }
-        let (decision, loads) = archkeel_eval::fixed_runtime_load(models, &rule);
+        let (decision, loads) = archkeel_eval::fixed_runtime_load(models, &rule, hold);
         self.explain.built_in(&id, FixedRuntimeLoadRule::KIND);
         let verdict = match decision.verdict() {
             ModelVerdict::Pass(_) if models.is_ok_and(|tree| decision.passes(tree.root(), &id)) => {
-                match hold {
-                    None => RuleVerdict::Pass,
-                    Some(why) => {
-                        self.unknown(&id, &Cause::ContractHold(why.to_owned()).into())?;
-                        RuleVerdict::Unknown
-                    }
-                }
+                RuleVerdict::Pass
             }
             ModelVerdict::Pass(_) => return Err(BuildError::ForeignPass { rule: id }),
             ModelVerdict::Fail => {
@@ -259,7 +253,7 @@ impl Rows {
         }
         let kind = FixedRuntimeLoadRule::WINDOWS_KIND;
         self.explain.built_in(&id, kind);
-        let decision = match archkeel_eval::windows_accepted(models, rule) {
+        let decision = match archkeel_eval::windows_accepted(models, rule, hold) {
             Ok(archkeel_eval::Inventory {
                 decision,
                 findings,
@@ -288,22 +282,18 @@ impl Rows {
             }
             Err(decision) => *decision,
         };
-        let verdict = match (decision.verdict(), decision.reason(), hold) {
-            (ModelVerdict::Pass(_), _, _)
+        let verdict = match (decision.verdict(), decision.reason()) {
+            (ModelVerdict::Pass(_), _)
                 if !models.is_ok_and(|tree| decision.passes(tree.root(), &id)) =>
             {
                 return Err(BuildError::ForeignPass { rule: id });
             }
-            (ModelVerdict::Pass(_), _, None) => RuleVerdict::Pass,
-            (ModelVerdict::Pass(_), _, Some(why)) => {
-                self.unknown(&id, &Cause::ContractHold(why.to_owned()).into())?;
-                RuleVerdict::Unknown
-            }
-            (ModelVerdict::Unknown, Some(why), _) => {
+            (ModelVerdict::Pass(_), _) => RuleVerdict::Pass,
+            (ModelVerdict::Unknown, Some(why)) => {
                 self.unknown(&id, why)?;
                 RuleVerdict::Unknown
             }
-            (ModelVerdict::Fail, _, _) => RuleVerdict::Fail,
+            (ModelVerdict::Fail, _) => RuleVerdict::Fail,
             _ => {
                 return Err(BuildError::Unexplained(vec![
                     Unexplained::UnknownWithoutRow,

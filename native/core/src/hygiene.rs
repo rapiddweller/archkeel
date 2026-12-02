@@ -50,6 +50,8 @@ pub(crate) struct Found {
     pub(crate) refusal: Option<(&'static str, String)>,
     /// The reason of each hygiene row.
     pub(crate) rules: BTreeMap<String, Reason>,
+    /// Contract findings that do not decide an architecture rule.
+    pub(crate) notes: BTreeMap<&'static str, String>,
     /// The measurement budgets that the root contract declares: the baseline compare holds them.
     pub(crate) budgets: Vec<BudgetName>,
 }
@@ -348,13 +350,15 @@ fn root(
         found.defect(path, finding);
     }
     let observed = hygiene_pairs::observed(contract, graph);
-    for (code, subject, claim) in hygiene_pairs::closed_world(contract, &observed) {
-        let finding = (code, "/rules".to_owned(), subject, claim);
-        if code == "decision.open" {
-            found.defect_parts(path, finding, hygiene_pairs::open_parts(contract));
-        } else {
-            found.defect(path, finding);
-        }
+    let (open, findings) = hygiene_pairs::closed_world(contract, &observed);
+    if let Some((code, subject, claim)) = open {
+        let pairs = hygiene_pairs::open_parts(contract);
+        found
+            .notes
+            .insert(code, format!("{subject}: {claim} {}", pairs.join(", ")));
+    }
+    for (code, subject, claim) in findings {
+        found.defect(path, (code, "/rules".to_owned(), subject, claim));
     }
     let mut texts = Vec::new();
     for reference in archkeel_contract::policy::provenance_paths(contract) {

@@ -155,7 +155,6 @@ def test_missing_directory_handles_refuse_instead_of_using_a_weaker_write(tmp_pa
         None,
         {},
         {"protocol": "old", "status": "PASS", "document": "x"},
-        {"protocol": "archkeel-core-html-1", "status": "UNKNOWN", "document": "x"},
         {"protocol": "archkeel-core-html-1", "status": "PASS", "document": 42},
         {"protocol": "archkeel-core-html-1", "status": "PASS", "document": "x", "extra": True},
     ],

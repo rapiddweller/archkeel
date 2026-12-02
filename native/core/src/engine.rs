@@ -170,6 +170,7 @@ impl Engine {
         let models = derived.models();
         let core = crate::rules::named(contract, models.clone(), tree);
         named.rules.extend(core.rules);
+        named.notes.extend(core.notes);
         named.hold = named.hold.or(core.hold);
         if named.contract.is_none() {
             named.contract = core.contract;

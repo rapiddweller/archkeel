@@ -7,7 +7,7 @@
 use super::*;
 
 // AD-618: a part of a system is one top box; its layers are boxes inside it, and its components
-// sit in the layer that they name. The verdict of the part is the weakest verdict inside it.
+// sit in the layer that they name.
 #[test]
 fn a_part_of_a_system_holds_its_own_layers() {
     let comp = |id: &str, parent: Option<&str>, layer: Option<&str>| json!({"id": id, "name": id, "parent": parent, "layer": layer});
@@ -36,12 +36,11 @@ fn a_part_of_a_system_holds_its_own_layers() {
     assert_eq!(parent("A1").0, json!("LAYER:PART:a:L1"));
     assert_eq!(parent("A2").0, json!("LAYER:PART:a:L2"));
     assert_eq!(parent("B1").0, json!("LAYER:PART:b:L1"));
-    // Each part names the language of its modules; the gap in b holds part b only. Part a is a
-    // run of its own that decides every rule, so it keeps PASS under the open system (AD-730).
+    // Each part names the language of its modules without a derived component verdict.
     assert_eq!(parent("PART:a").2, json!("python"));
     assert_eq!(parent("PART:b").2, json!("rust"));
-    assert_eq!(parent("PART:a").1, json!("PASS"));
-    assert_eq!(parent("PART:b").1, json!("UNKNOWN"));
+    assert!(parent("PART:a").1.is_null());
+    assert!(parent("PART:b").1.is_null());
 }
 
 // AD-620: an interface between two parts is an edge with no import site, named by its title; it is
@@ -104,7 +103,7 @@ fn interfaces_are_distinct_and_unchecked() {
     assert_eq!(edges.len(), 2);
     assert_eq!(edges[0]["interface_id"], "one");
     assert_eq!(edges[1]["interface_id"], "two");
-    assert!(edges.iter().all(|edge| edge["status"] == "UNKNOWN"));
+    assert!(edges.iter().all(|edge| edge.get("status").is_none()));
 }
 
 // E4 (#1451): the root of the Explorer of a system page is the title of the system.
