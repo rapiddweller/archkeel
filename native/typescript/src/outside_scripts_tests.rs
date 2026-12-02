@@ -72,6 +72,28 @@ fn an_inline_page_script_is_a_window_and_a_template_is_none() {
 }
 
 #[test]
+fn attributes_with_similar_names_do_not_hide_inline_javascript() {
+    for attributes in [
+        r#"data-src="x""#,
+        r#"data-type="text/template""#,
+        r#"title="src > type""#,
+        r#"data-src="x" type="module""#,
+    ] {
+        let page = format!("<script {attributes}>globalThis.Math = 1;</script>");
+        assert_eq!(
+            windows(&[("page.html", &page)]),
+            ["page.html"],
+            "{attributes}"
+        );
+    }
+    assert!(windows(&[(
+        "page.html",
+        r#"<script src="x" data-src="y">globalThis.Math = 1;</script>"#
+    )])
+    .is_empty());
+}
+
+#[test]
 fn a_script_that_cannot_be_parsed_is_a_window() {
     assert_eq!(
         windows(&[("broken.js", "function broken(\n")]),
