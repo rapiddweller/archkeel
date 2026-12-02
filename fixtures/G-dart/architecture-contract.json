@@ -44,7 +44,7 @@
       "label": "domain",
       "role": "component",
       "packages": ["shop.domain"],
-      "public": ["shop.domain.domain", "shop.domain.repository:OrderRepository"],
+      "public": ["shop.domain.domain", "shop.domain.repository"],
       "responsibilities": ["Order entities and the repository port every implementation fulfils."],
       "forbidden_responsibilities": ["Widgets, platform I/O and any transport."],
       "provenance": ["docs/architecture/shop.md"],

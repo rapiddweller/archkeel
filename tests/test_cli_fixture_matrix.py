@@ -19,6 +19,9 @@ from pathlib import Path
 import pytest
 from core_support import run
 from corpus_support import commit_tree
+from rust_repository import repository as rust_repository
+from test_cli_native_dart_imports import BASE as DART_BASE
+from test_cli_native_dart_imports import project as dart_project
 from test_cli_native_python_imports import BASE, RULE, command, project, verdict
 from test_collector_false_pass_sources import BASE as TYPESCRIPT_BASE
 from test_collector_false_pass_sources import CONTRACT as TYPESCRIPT_CONTRACT
@@ -248,11 +251,10 @@ def test_python_boundary_types_is_refused_at_contract_load(
     assert envelope["status"] is None
     assert "TYPES" in result.stdout
     assert "refusal" in envelope
+    assert "frame" not in envelope
 
 
-def test_python_missing_import_holds_only_import_rules(
-    release_core: Path, tmp_path: Path
-) -> None:
+def test_python_missing_import_holds_only_import_rules(release_core: Path, tmp_path: Path) -> None:
     # AD-2260 rule 12: a missing import affects dependency evidence, not file assignment.
     rules = [
         {
@@ -278,3 +280,120 @@ def test_python_missing_import_holds_only_import_rules(
     assert text.returncode == 2, text.stdout + text.stderr
     assert "FORBID: UNKNOWN" in text.stdout
     assert "ASSIGN: PASS" in text.stdout
+
+
+def test_python_allowed_dependency_is_refused_at_contract_load(
+    release_core: Path, tmp_path: Path
+) -> None:
+    # AD-2260 rules 4 and 14: requires grants an edge; unsupported declarations are refused.
+    rules = [
+        {
+            **RULE,
+            "id": "ALLOW",
+            "kind": "allowed_dependency",
+            "source": "app.client",
+            "target": "app.service",
+        },
+        {**RULE, "id": "REQUIRES", "kind": "complete_requires"},
+    ]
+    root = project(tmp_path, BASE, contract_rules=rules)
+    result = command(release_core, root, "--json", verb="report")
+    assert result.returncode == 2, result.stdout + result.stderr
+    envelope = json.loads(result.stdout)
+    assert envelope["status"] is None
+    assert "ALLOW" in result.stdout
+    assert "refusal" in envelope
+    assert "frame" not in envelope
+
+
+def test_dart_symbol_uml_is_refused_at_contract_load(
+    release_core: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # AD-2260 rule 14: a symbol-level UML target needs facts that Dart does not provide.
+    monkeypatch.setattr(core_only, "locate_core", lambda: release_core)
+    code, envelope = run("validate", "--root", str(FIXTURES / "H-uml-dart"))
+    assert code == 2
+    assert envelope["status"] is None
+    assert "refusal" in envelope
+    assert "frame" not in envelope
+
+
+UNIMPLEMENTED = [
+    (
+        "source_ownership",
+        {
+            "source": "app",
+            "mode": "confined",
+            "symbols": ["app.service.VALUE"],
+            "owner": "app.service",
+            "roles": ["definition", "read"],
+        },
+    ),
+    (
+        "bounded_numeric_operand",
+        {"source": "app", "form": "both", "terminal_suffix": "nonce", "minimum_value": 8},
+    ),
+    (
+        "catalog_argument",
+        {
+            "source": "app.client",
+            "target": "app.service.read",
+            "parameter": "key",
+            "catalog": "app.service.Key",
+        },
+    ),
+    ("catalog_use", {"source": "app.client", "catalog": "app.service.Key"}),
+    (
+        "forbidden_effect_under_condition",
+        {
+            "source": "app.client",
+            "target": "app.service.read",
+            "condition": {"kind": "parameter", "owner": "app.client.run", "name": "seeded"},
+        },
+    ),
+]
+
+
+@pytest.mark.parametrize(("kind", "fields"), UNIMPLEMENTED)
+@pytest.mark.parametrize("language", ["python", "typescript", "dart", "rust"])
+def test_unimplemented_rule_is_refused_at_contract_load(
+    release_core: Path, tmp_path: Path, language: str, kind: str, fields: dict
+) -> None:
+    # AD-2260 rules 13 and 14: a rule without an evaluator cannot produce a verdict.
+    rule = {**RULE, **fields, "id": "UNSUPPORTED", "kind": kind}
+    if language == "python":
+        root = project(tmp_path, BASE, contract_rules=[rule])
+        path = root / "architecture-contract.json"
+        contract = json.loads(path.read_text())
+    elif language == "typescript":
+        root = tmp_path
+        rule["provenance"] = ["README.md"]
+        contract = {**TYPESCRIPT_CONTRACT, "rules": [rule]}
+        for name, content in {
+            **TYPESCRIPT_BASE,
+            "src/a/a.ts": "export const a = 1;\n",
+        }.items():
+            path = root / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(content, encoding="utf-8")
+        path = root / "architecture-contract.json"
+        commit_tree(root)
+    elif language == "dart":
+        root = dart_project(tmp_path, DART_BASE)
+        path = root / "architecture-contract.json"
+        contract = json.loads(path.read_text())
+        contract["rules"] = [rule]
+    else:
+        rule["provenance"] = ["docs/target.md"]
+        root = rust_repository(tmp_path, release_core, rules=(rule,), type_reach=False)
+        path = root / "architecture-contract.json"
+        contract = json.loads(path.read_text())
+    contract["schema_version"] = "3.26.0"
+    path.write_text(json.dumps(contract))
+    result = command(release_core, root, "--json", verb="report")
+    assert result.returncode == 2, result.stdout + result.stderr
+    envelope = json.loads(result.stdout)
+    assert envelope["status"] is None
+    assert "UNSUPPORTED" in result.stdout
+    assert "refusal" in envelope
+    assert "frame" not in envelope
