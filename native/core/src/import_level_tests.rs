@@ -34,9 +34,14 @@ pub(crate) fn import_level_contract() -> String {
         });
     }
     let components = document["components"].as_array_mut().into_iter().flatten();
-    let requires = components.filter_map(|component| component.get_mut("requires"));
-    for required in requires.filter_map(Value::as_array_mut).flatten() {
-        strip_symbol_ports(required);
+    for component in components {
+        if let Some(public) = component.get_mut("public").and_then(Value::as_array_mut) {
+            public.retain(|entry| !entry.as_str().is_some_and(|entry| entry.contains(':')));
+        }
+        let requires = component.get_mut("requires").and_then(Value::as_array_mut);
+        for required in requires.into_iter().flatten() {
+            strip_symbol_ports(required);
+        }
     }
     document.to_string()
 }

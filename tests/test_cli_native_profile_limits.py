@@ -73,13 +73,13 @@ def test_scan_derives_fixture_state_not_the_callers_checkout(
         assert snapshot["dirty"] is fixture_dirty
 
 
-def test_a_symbol_public_interface_releases_no_actual_gap(built: Path) -> None:
+def test_a_module_public_interface_releases_no_actual_gap(built: Path) -> None:
     case = corpus_case("fixture/H-typescript")
     with materialized(case) as root:
         path = root / "architecture-contract.json"
         contract = json.loads(path.read_text())
         component = next(c for c in contract["components"] if c["label"] == "data")
-        component["public"] = ["shop.src.data.local_x2e_ts:local"]
+        component["public"] = ["shop.src.data.local_x2e_ts"]
         contract["declarations"] = {}
         # AD-466: `complete_requires` decides each pair; without it 4.0.1 names open decisions.
         kept = {"DOMAIN-NO-DATA", "REQUIRES"}
@@ -97,4 +97,4 @@ def test_a_symbol_public_interface_releases_no_actual_gap(built: Path) -> None:
         source.write_text(source.read_text() + '\nimport(globalThis["forbiddenModule"]);\n')
         planted = scan(built, root)
     assert planted["rules"]["WINDOWS-ACCEPTED"] == "FAIL", planted
-    assert planted["status"] != "PASS"
+    assert planted["status"] == "FAIL", planted

@@ -119,7 +119,7 @@ def run_core(built: Path, root: Path) -> dict[str, Any]:
         ('import "./api";', "app.api", None, "PASS"),
         ('import "./impl";', "app.api", "app.client", "PASS"),
         ('import { _private } from "./api";', "app.api", None, "FAIL"),
-        ('import { Published } from "./api";', "app.api:Other", None, "FAIL"),
+        ('import { Published } from "./api";', "app.impl", None, "FAIL"),
         ('import "./impl";', "app.api", None, "FAIL"),
         ('import "./impl";', "app.api", "app.other", "FAIL"),
         ('import { Secret } from "./impl";', "app.api", "app.client", "FAIL"),

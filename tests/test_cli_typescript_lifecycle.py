@@ -1,17 +1,11 @@
 # Archkeel
 # Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 # SPDX-License-Identifier: MIT
-"""AD-514: a `module:name` entry on TypeScript, decided by the tests of the core alone.
-
-Release 4.0.1 gives `rule_unsupported_by_profile` for a symbol entry on TypeScript, so there is no
-4.0.1 verdict to compare with. The core proves the use from the import `import { t } from '../b/t'`
-and gives no lifecycle finding.
-"""
+"""TypeScript lifecycle checks at import level."""
 
 from __future__ import annotations
 
 import json
-import re
 from pathlib import Path
 
 import pytest
@@ -91,10 +85,11 @@ def tree(root: Path, source: str, *, requires_only: bool = False) -> Path:
     return root
 
 
-def codes(result: dict[str, object]) -> set[str]:
-    rows = result["frame"]["unsupported"]["rules"]  # type: ignore[index]
-    found = {re.match(r"hygiene:(interface\.\w+):", name) for name in rows}
-    return {match.group(1) for match in found if match}
+def assert_symbol_refusal(core: Path, root: Path, *entries: str) -> None:
+    result = command(core, root, "--json", verb="validate")
+    assert result.returncode == 2, result.stdout
+    assert "BOUNDARY" in result.stdout, result.stdout
+    assert all(entry in result.stdout for entry in entries), result.stdout
 
 
 @pytest.mark.parametrize(
@@ -149,28 +144,21 @@ def test_audit_keeps_the_unresolved_import_site_behind_a_syntax_error(
     assert unresolved(blocked) == expected
 
 
-def test_a_symbol_entry_that_an_import_uses_gives_no_lifecycle_finding(
-    release_core: Path, tmp_path: Path
-) -> None:
+def test_a_symbol_entry_that_an_import_uses_is_refused(release_core: Path, tmp_path: Path) -> None:
     root = tmp_path / "p"
     root.mkdir()
-    result = verdict(
-        release_core, tree(root, "import { t } from '../b/t';\nexport const used = t;\n")
-    )
-    assert codes(result) == set(), result["frame"]["unsupported"]
+    tree(root, "import { t } from '../b/t';\nexport const used = t;\n")
+    assert_symbol_refusal(release_core, root, "app.src.b.t_x2e_ts:t")
 
 
-def test_a_symbol_entry_that_no_import_uses_is_usage_unknown(
-    release_core: Path, tmp_path: Path
-) -> None:
+def test_a_symbol_entry_that_no_import_uses_is_refused(release_core: Path, tmp_path: Path) -> None:
     root = tmp_path / "p"
     root.mkdir()
-    result = verdict(release_core, tree(root, "export const alone = 1;\n"))
-    assert codes(result) == {"interface.usage_unknown"}, result["frame"]["unsupported"]
+    tree(root, "export const alone = 1;\n")
+    assert_symbol_refusal(release_core, root, "app.src.b.t_x2e_ts:t")
 
 
-def test_usage_unknown_names_the_action_of_each_entry(release_core: Path, tmp_path: Path) -> None:
-    """#1963: an entry whose module has an import is not the same as one that no import reaches."""
+def test_refusal_names_each_symbol_entry(release_core: Path, tmp_path: Path) -> None:
     root = tmp_path / "p"
     root.mkdir()
     tree(root, "import type { TT } from '../b/t';\nexport type X = TT;\n")
@@ -185,15 +173,10 @@ def test_usage_unknown_names_the_action_of_each_entry(release_core: Path, tmp_pa
     path.write_text(json.dumps(contract))
     (root / "src/b/other.ts").write_text("export const o = 1;\n")
     commit_tree(root)
-    result = verdict(release_core, root)
-    rows = [g for g in result["frame"]["gaps"] if g["kind"] == "interface.usage_unknown"]
-    found = {g["subject"].rsplit("/", 1)[-1]: g["action"] for g in rows}
-    assert found == {
-        "2:app.src.b.other_x2e_ts:o": "no_import_found",
-        "3:app.src.b.other_x2e_ts": "no_import_found",
-        "0:app.src.b.t_x2e_ts:t": "import_seen",
-    }, rows
-    assert all("action" not in g for g in result["frame"]["gaps"] if g not in rows)
-    text = command(release_core, root, "--text", verb="validate").stdout
-    assert "      2 x no import found: delete the entry or name the importer" in text
-    assert "      1 x import seen, no proven use: read the import or delete the entry" in text
+    assert_symbol_refusal(
+        release_core,
+        root,
+        "app.src.b.t_x2e_ts:t",
+        "app.src.b.t_x2e_ts:TT",
+        "app.src.b.other_x2e_ts:o",
+    )

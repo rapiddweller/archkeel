@@ -248,6 +248,12 @@ def test_the_dart_interface_rule_reads_the_publication_surface(
     contract["rules"] = [BOUNDARY, *extra]
     path.write_text(json.dumps(contract))
     _recommit(root)
+    if any(":" in entry for entry in public):
+        result = command(release_core, root, "--json", verb="validate")
+        assert result.returncode == 2, result.stdout
+        assert "BOUNDARY" in result.stdout, result.stdout
+        assert all(entry in result.stdout for entry in public if ":" in entry), result.stdout
+        return
     result = verdict(release_core, root)
     assert rows(result)["BOUNDARY"] == expected, result["frame"]["explained"]
 
