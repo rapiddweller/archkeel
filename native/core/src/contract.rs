@@ -202,7 +202,6 @@ impl Usable {
                 .iter()
                 .flat_map(|d| d.window_patterns().iter().cloned())
                 .collect(),
-            self.root.components(),
         )
     }
 }

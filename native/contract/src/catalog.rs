@@ -117,10 +117,7 @@ pub fn declaration_forms() -> Vec<DeclarationForm> {
             need: "State the possible loads and changes of a runtime site.",
             since: start(Feature::TrojanHorseReach),
             required: RECORD_FIELDS.into_iter().chain(reach::REQUIRED).collect(),
-            optional: reach::OPTIONAL
-                .into_iter()
-                .chain(crate::window_approval::FIELDS)
-                .collect(),
+            optional: reach::OPTIONAL.into_iter().collect(),
         },
         DeclarationForm {
             id: "premises",
@@ -163,35 +160,6 @@ pub fn declaration_forms() -> Vec<DeclarationForm> {
             need: "Declare a Python evaluation site that runs code outside the product.",
             since: start(Feature::UserCode),
             required: Vec::new(),
-            optional: Vec::new(),
-        },
-        DeclarationForm {
-            id: "window_approval",
-            path: "declarations.trojan_horse_reach[]",
-            need: "Bind an independent approval to one user-code site and its premise.",
-            since: start(Feature::WindowApproval),
-            required: crate::window_approval::FIELDS
-                .into_iter()
-                .chain(["user_code", "scope", "statement"])
-                .collect(),
-            optional: Vec::new(),
-        },
-        DeclarationForm {
-            id: "window_site_approval",
-            path: "declarations.window_approvals[]",
-            need: "Approve one script outside the scan roots under a stated premise.",
-            since: start(Feature::WindowApproval),
-            required: vec![
-                "id",
-                "path",
-                "kind",
-                "premise_id",
-                "rationale",
-                "authored_by",
-                "decided_by",
-                "approved_by",
-                "entry_digest",
-            ],
             optional: Vec::new(),
         },
         DeclarationForm {

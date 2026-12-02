@@ -156,7 +156,7 @@ pub(crate) fn written_receipt(model: &Model, rule: &Rule) -> Result<(), Reason> 
                         Rule::ForbiddenDependency(rule) if !*rule.indirect() => {
                             crate::selection::dependency_sides(rule, model.contract().components())
                                 [0]
-                                .matches(source)
+                            .matches(source)
                         }
                         Rule::SiblingIsolation(rule) => rule
                             .members()

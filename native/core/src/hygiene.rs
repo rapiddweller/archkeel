@@ -134,34 +134,6 @@ pub(crate) fn check(
     let Some(usable) = usable else {
         return found;
     };
-    if let (Ok(tree), Some(declarations)) = (models.as_ref(), usable.root.declarations().as_ref()) {
-        for (index, approval) in declarations.window_approvals().iter().enumerate() {
-            let id = match approval.kind {
-                archkeel_contract::SiteKind::TypescriptOutsideScript => {
-                    archkeel_facts::identity::outside_script_id(&approval.path)
-                }
-            };
-            let accepted = tree
-                .root()
-                .window(&id)
-                .and_then(|window| window.approval.as_ref())
-                .is_some_and(|decision| {
-                    decision.premise_id == approval.premise_id.as_text()
-                        && decision.approved_by == approval.approved_by
-                });
-            if !accepted {
-                found.defect(
-                    path,
-                    (
-                        "window.approval_stale",
-                        format!("/declarations/window_approvals/{index}"),
-                        approval.id.as_text().to_owned(),
-                        "The approval does not match an accepted runtime site.".to_owned(),
-                    ),
-                );
-            }
-        }
-    }
     if !documents.unread().is_empty() {
         let list: Vec<&str> = documents.unread().iter().map(String::as_str).collect();
         let detail = format!(

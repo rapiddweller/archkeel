@@ -134,7 +134,7 @@ impl Model {
         // Slice S7 (AD-384). In a tree each gap is already a cause of the shared state (AD-385).
         let pairs = pair_gaps::pairs(&contract, &components, &graph);
         let static_serving = declares_premise(&contract, STATIC_SERVING);
-        let page_boundary = PageBoundary::read(&contract, &graph, static_serving);
+        let page_boundary = PageBoundary::read(&graph, static_serving);
         Model {
             contract,
             components,
@@ -254,19 +254,7 @@ impl Model {
             return None;
         }
         let inventory = self.graph.observed().rust_indirect_calls.as_ref()?;
-        let patterns = self
-            .contract
-            .declarations()
-            .as_ref()
-            .map_or(&[][..], |declared| declared.window_patterns().as_slice());
-        let owns = |module: &str, expected: &str| {
-            ownership::owner_of(self.components(), module)
-                .and_then(|id| self.component_by_id(id))
-                .is_some_and(|component| component.id().as_text() == expected)
-        };
-        Some(crate::window_patterns::indirect_report(
-            inventory, patterns, owns,
-        ))
+        Some(crate::window_patterns::indirect_report(inventory))
     }
 
     /// The linked scan's physical line counts for this rule.

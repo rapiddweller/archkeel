@@ -40,6 +40,12 @@ const KEYS: [&str; 14] = [
 
 /// The declarations object with only its known keys.
 pub(crate) fn declarations_object(raw: &Json) -> Parsed<&Object> {
+    let object = crate::read::object(raw, "contract.declarations")?;
+    if field(object, "window_approvals").is_some() {
+        return Err(invalid(
+            "window_approvals are retired; use reviewed window_patterns with typed witnesses",
+        ));
+    }
     fields(raw, &[], &KEYS, "contract.declarations")
 }
 
@@ -73,7 +79,6 @@ pub(crate) struct Records {
     deprecated: bool,
     premises: Vec<DeclaredPremise>,
     window_patterns: Vec<crate::window_patterns::WindowPattern>,
-    window_approvals: Vec<crate::window_approval::SiteApproval>,
 }
 
 /// The ids of step 2 that the contract ID check counts.
@@ -88,7 +93,6 @@ pub(crate) fn record_ids(records: &Records) -> Vec<&ItemId> {
                 .iter()
                 .flat_map(|pattern| [&pattern.id, &pattern.premise_id]),
         )
-        .chain(records.window_approvals.iter().map(|approval| &approval.id))
         .collect()
 }
 
@@ -133,19 +137,24 @@ pub(crate) fn later_records(object: &Object, version: ContractVersion) -> Parsed
     let uml = uml(object, version)?;
     let premises = crate::premises::premises(object, version)?;
     let (trojan_horse_reach, deprecated) =
-        crate::trojan_horse_reach::trojan_horse_reach(object, version, &premises)?;
+        crate::trojan_horse_reach::trojan_horse_reach(object, version)?;
     let window_patterns = each(object, "window_patterns", |raw, label| {
         crate::window_patterns::read(raw, label, version)
     })?;
-    let window_approvals = each(object, "window_approvals", |raw, label| {
-        crate::window_approval::read_site(raw, label, version)
-    })?;
-    for (index, approval) in window_approvals.iter().enumerate() {
-        if window_approvals[..index]
-            .iter()
-            .any(|prior| prior.path == approval.path && prior.kind == approval.kind)
-        {
-            return Err(invalid("window_approvals repeat a site"));
+    let mut site_keys = std::collections::BTreeSet::new();
+    for pattern in &window_patterns {
+        for member in &pattern.members {
+            if matches!(
+                &member.witness,
+                crate::window_patterns::PatternWitness::Runtime(_)
+            ) && !site_keys.insert((
+                pattern.window_kind,
+                &member.path,
+                &member.caller,
+                &member.witness,
+            )) {
+                return Err(invalid("window_patterns repeat a runtime site key"));
+            }
         }
     }
     let user_code = trojan_horse_reach.iter().any(|item| item.user_code);
@@ -168,7 +177,6 @@ pub(crate) fn later_records(object: &Object, version: ContractVersion) -> Parsed
         deprecated,
         premises,
         window_patterns,
-        window_approvals,
     })
 }
 
@@ -208,7 +216,6 @@ pub(crate) fn finish(object: &Object, records: Records) -> Parsed<Declarations> 
         deprecated_spelling: records.deprecated,
         premises: records.premises,
         window_patterns: records.window_patterns,
-        window_approvals: records.window_approvals,
     })
 }
 

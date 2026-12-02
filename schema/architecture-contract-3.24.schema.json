@@ -2787,25 +2787,6 @@
         "user_code": {
           "type": "boolean",
           "description": "The site runs user input, not a module of the product (#2239). The contract must declare the premise `user_code_outside_product`. The record gives no `loads` or `loads_from` and an empty `changes`: user code adds no product edge and changes no product module. Only the forms eval, exec and compile. A PASS that rests on it reads PASS under the user-code premise."
-        },
-        "authored_by": {
-          "$ref": "#/$defs/decidedBy"
-        },
-        "decided_by": {
-          "$ref": "#/$defs/decidedBy"
-        },
-        "approved_by": {
-          "$ref": "#/$defs/nonEmpty"
-        },
-        "premise_id": {
-          "$ref": "#/$defs/nonEmpty"
-        },
-        "path": {
-          "$ref": "#/$defs/nonEmpty"
-        },
-        "entry_digest": {
-          "type": "string",
-          "pattern": "^[0-9a-f]{64}$"
         }
       },
       "allOf": [

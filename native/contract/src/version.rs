@@ -156,7 +156,6 @@ pub(crate) enum Feature {
     IndirectDependency,
     RustTypeReach,
     UserCode,
-    WindowApproval,
     WindowPatterns,
     FileSize,
 }
@@ -187,7 +186,6 @@ pub(crate) fn start(feature: Feature) -> ContractVersion {
         Feature::IndirectDependency => ContractVersion::V3_21,
         Feature::RustTypeReach => ContractVersion::V3_22,
         Feature::UserCode => ContractVersion::V3_23,
-        Feature::WindowApproval => ContractVersion::V3_24,
         Feature::WindowPatterns => ContractVersion::V3_25,
         Feature::FileSize => ContractVersion::V3_26,
     }

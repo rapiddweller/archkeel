@@ -219,7 +219,7 @@ def _approve_indirect(root: Path, windows: list[dict]) -> None:
 
 
 @needs_rustc_dev
-def test_indirect_calls_use_the_caller_and_span_and_require_exact_approval(
+def test_indirect_calls_use_the_caller_and_span_and_refuse_legacy_approval(
     tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     _facts_run(tmp_path, monkeypatch)
@@ -267,11 +267,10 @@ def test_indirect_calls_use_the_caller_and_span_and_require_exact_approval(
     assert child["module"].endswith(".other")
     _approve_indirect(root, windows)
     after = validate(root)["frame"]
-    assert all("approval" in window for window in after["windows"]["WINDOWS-ACCEPTED"])
-    approved = after["rust_indirect_calls"]
-    assert approved["verdict"] == "PASS", approved
-    assert approved["premise_ids"] == ["PREMISE-INDIRECT"]
-    assert all(row["approval"]["premise_id"] == "PREMISE-INDIRECT" for row in approved["windows"])
+    assert after["status"] == "UNKNOWN", after
+    assert any(
+        "legacy window pattern witnesses are retired" in gap["reason"] for gap in after["gaps"]
+    )
 
 
 @needs_rustc_dev

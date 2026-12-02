@@ -6,7 +6,7 @@
 
 use std::collections::BTreeMap;
 
-use archkeel_contract::{Contract, PremiseName, SiteKind};
+use archkeel_contract::PremiseName;
 use archkeel_facts::identity::{outside_script_id, sha256_hex};
 use archkeel_facts::page_load::{PageLoad, PageLoadTarget};
 
@@ -15,7 +15,6 @@ use crate::gap_class::{Doubt, Scoped};
 use crate::gaps::{CoverageGap, Window};
 use crate::graph::Graph;
 use crate::reason::Reason;
-use crate::window_approval::{file_decision, Decision};
 
 pub(crate) const STATIC_SERVING: PremiseName = PremiseName::StaticPagesServedFromTheirDirectory;
 
@@ -27,7 +26,7 @@ pub(crate) struct PageBoundary {
 }
 
 impl PageBoundary {
-    pub(crate) fn read(contract: &Contract, graph: &Graph, static_serving: bool) -> Self {
+    pub(crate) fn read(graph: &Graph, static_serving: bool) -> Self {
         let mut boundary = Self::default();
         if !graph.settings().door_rules() {
             return boundary;
@@ -39,7 +38,7 @@ impl PageBoundary {
                     outside_write: Some(line),
                 } if static_serving => {
                     boundary.uses_static_serving = true;
-                    boundary.add_window(contract, load, path, *line);
+                    boundary.add_window(load, path, *line);
                 }
                 PageLoadTarget::File { .. } if static_serving => {
                     boundary.uses_static_serving = true
@@ -49,7 +48,7 @@ impl PageBoundary {
                     "the contract does not state static serving for the page",
                 )),
                 PageLoadTarget::Inline { write: Some(line) } => {
-                    boundary.add_window(contract, load, &load.page, *line);
+                    boundary.add_window(load, &load.page, *line);
                 }
                 PageLoadTarget::Inline { write: None } => {}
                 PageLoadTarget::Unresolved(reason) => boundary.gaps.push(load_gap(load, reason)),
@@ -58,40 +57,21 @@ impl PageBoundary {
         boundary
     }
 
-    fn add_window(&mut self, contract: &Contract, load: &PageLoad, path: &str, line: i64) {
+    fn add_window(&mut self, load: &PageLoad, path: &str, line: i64) {
         let id = outside_script_id(path);
-        self.windows.entry(id.clone()).or_insert_with(|| {
-            let decision = contract
-                .declarations()
-                .iter()
-                .flat_map(|items| items.window_approvals())
-                .find(|approval| {
-                    approval.kind == SiteKind::TypescriptOutsideScript && approval.path == path
-                })
-                .map_or(Decision::Open, file_decision);
-            let (approval, action) = match decision {
-                Decision::Approved(approval) => {
-                    (Some(approval), "Accepted under a contract decision.")
-                }
-                Decision::Stale => (None, "Review the stale approval for this site."),
-                Decision::Open => (
-                    None,
-                    "Remove the global write or approve the site in the contract with a reason.",
-                ),
-            };
-            Window {
-                id,
-                cause: format!(
-                    "Script {path} reached from {} can write a global",
-                    load.page
-                ),
-                action,
-                evidence: Vec::new(),
-                file: Some(path.to_owned()),
-                line: Some(line),
-                approval,
-                diagnosis: None,
-            }
+        self.windows.entry(id.clone()).or_insert_with(|| Window {
+            id,
+            cause: format!(
+                "Script {path} reached from {} can write a global",
+                load.page
+            ),
+            action: "Remove the global write. Approval requires a typed global-name witness.",
+            evidence: Vec::new(),
+            file: Some(path.to_owned()),
+            line: Some(line),
+            runtime_site: None,
+            approval: None,
+            diagnosis: None,
         });
     }
 

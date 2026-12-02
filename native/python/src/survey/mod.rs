@@ -54,7 +54,9 @@ mod stable;
 mod standard;
 mod statement;
 pub(crate) mod support;
-mod syspath;
+#[cfg(test)]
+#[path = "syspath_tests.rs"]
+mod syspath_tests;
 mod targets;
 mod typing_count;
 mod uses;

@@ -8,7 +8,6 @@
 
 use std::collections::BTreeMap;
 
-use crate::needs::Needs;
 use archkeel_facts::envelope::{Coverage, Facts};
 use archkeel_facts::indirect_calls::IndirectCalls;
 use archkeel_facts::{GapFact, Record, Section};
@@ -16,7 +15,7 @@ use serde::Serialize;
 
 use crate::coverage::data_of;
 use crate::gap_class::{has_site, Class, Nature};
-use crate::window_approval::{self, Decision};
+use crate::window_approval::Decision;
 
 /// One coverage gap of the reply.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -84,6 +83,9 @@ pub struct Window {
     pub file: Option<String>,
     /// The line of that site, if available.
     pub line: Option<i64>,
+    /// The exact runtime site available for review.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub runtime_site: Option<archkeel_facts::data::RuntimeSite>,
     /// The decision that closed this window.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub approval: Option<crate::window_approval::WindowDecision>,
@@ -95,7 +97,9 @@ pub struct Window {
 impl Window {
     /// The ID of the pattern that approved this window, if a pattern approved it.
     pub fn approved_pattern_id(&self) -> Option<&str> {
-        self.approval.as_ref()?.pattern_id.as_deref()
+        self.approval
+            .as_ref()
+            .map(|approval| approval.pattern_id.as_str())
     }
 
     /// True when the window still needs a proof or approval.
@@ -108,7 +112,6 @@ pub(crate) fn windows(
     facts: &Facts,
     classes: &[Class],
     observed: impl Fn(&str) -> bool,
-    trojan_horses: &crate::door_reach::TrojanHorses,
     needs: &crate::needs::Needs,
 ) -> BTreeMap<String, Window> {
     let coverage = facts
@@ -129,12 +132,43 @@ pub(crate) fn windows(
         .flatten()
         .filter(|gap| matches!(gap.data, GapFact::DynamicImportLimit(_)) && has_site(gap));
     let mut windows: BTreeMap<_, _> = coverage.clone().chain(dynamic).map(window).collect();
-    let decisions = window_approval::decisions(
-        |id| windows.contains_key(id),
-        needs.trojan_horses(),
-        trojan_horses,
-        facts,
-    );
+    let mut decisions = BTreeMap::new();
+    let mut site_counts = BTreeMap::<_, u64>::new();
+    for gap in &facts.coverage.gaps {
+        let data = data_of(&gap.data);
+        if let (Some(site), Some(kind)) = (data.runtime_site.as_ref(), data.runtime_site_kind) {
+            *site_counts.entry((kind, site)).or_default() += 1;
+        }
+    }
+    for gap in &facts.coverage.gaps {
+        let data = data_of(&gap.data);
+        let (Some(site), Some(kind)) = (data.runtime_site.as_ref(), data.runtime_site_kind) else {
+            continue;
+        };
+        let Some(count) = site_counts
+            .get(&(kind, site))
+            .and_then(|count| u32::try_from(*count).ok())
+        else {
+            continue;
+        };
+        let expected = match kind {
+            archkeel_facts::data::RuntimeSiteKind::PythonImportSystem => {
+                archkeel_contract::window_patterns::WindowKind::PythonImportSystem
+            }
+            archkeel_facts::data::RuntimeSiteKind::TypeScriptOutsideScript => {
+                archkeel_contract::window_patterns::WindowKind::TypescriptOutsideScript
+            }
+        };
+        let Some(approval) =
+            crate::window_patterns::site_approval(site, expected, count, &needs.window_patterns)
+        else {
+            continue;
+        };
+        decisions
+            .entry(gap.id.as_str())
+            .and_modify(|prior| *prior = Decision::Open)
+            .or_insert(Decision::Approved(approval));
+    }
     for (gap, decision) in decisions {
         let Some(window) = windows.get_mut(gap) else {
             continue;
@@ -143,31 +177,20 @@ pub(crate) fn windows(
             Decision::Approved(approval) => {
                 window.approval = Some(approval);
                 window.diagnosis = None;
-                "Accepted under a contract decision."
+                "Group approval: the premise accepts the stated number of sites with this key."
             }
-            Decision::Stale => "Entry stale: review the current site and entry content. Make it a door: replace the runtime effect with written structure. Or approve it in the contract with a reason.",
             Decision::Open => "Entry not approved: review the contract decision. Make it a door: replace the runtime effect with written structure. Or approve it in the contract with a reason.",
         };
     }
     if let Some(inventory) = &facts.indirect_calls {
-        windows.extend(indirect_windows(inventory, needs));
+        windows.extend(indirect_windows(inventory));
     }
     windows
 }
 
 /// One typed window for each workspace indirect call site of the build receipt. The key is the caller
-/// module and the full span. The contract approves it by that exact key, or the window stays open.
-pub(crate) fn indirect_windows(inventory: &IndirectCalls, needs: &Needs) -> Vec<(String, Window)> {
-    let owns = |module: &str, expected: &str| {
-        let mut owners = needs
-            .components
-            .iter()
-            .filter(|component| crate::ownership::claims(component, module));
-        owners
-            .next()
-            .is_some_and(|owner| owner.id().as_text() == expected)
-            && owners.next().is_none()
-    };
+/// module and the full span for reporting. The runtime target is not yet approvable.
+pub(crate) fn indirect_windows(inventory: &IndirectCalls) -> Vec<(String, Window)> {
     inventory
         .sites
         .iter()
@@ -175,12 +198,6 @@ pub(crate) fn indirect_windows(inventory: &IndirectCalls, needs: &Needs) -> Vec<
             let site = &call.site;
             let anchor = crate::window_patterns::digest(site).unwrap_or_default();
             let id = format!("INDIRECT-{anchor}");
-            let approval = crate::window_patterns::indirect_approval(
-                call,
-                &anchor,
-                &needs.window_patterns,
-                owns,
-            );
             let kinds: Vec<_> = call.kinds.iter().map(|kind| format!("{kind:?}")).collect();
             let effect = if call
                 .kinds
@@ -191,7 +208,7 @@ pub(crate) fn indirect_windows(inventory: &IndirectCalls, needs: &Needs) -> Vec<
                 "A Rust call chooses its callee at run time"
             };
             let cause = format!("{effect} ({}) in {}", kinds.join(", "), site.caller);
-            indirect_window(cause, site, id, approval)
+            indirect_window(cause, site, id)
         })
         .collect()
 }
@@ -201,13 +218,8 @@ pub(crate) fn indirect_window(
     cause: String,
     site: &archkeel_facts::indirect_calls::IndirectSite,
     id: String,
-    approval: Option<crate::window_approval::WindowDecision>,
 ) -> (String, Window) {
-    let action = if approval.is_some() {
-        "Accepted under a contract decision."
-    } else {
-        "Approve this exact call site in the contract with a reason, or replace the indirect call with written structure."
-    };
+    let action = "Replace the indirect call with written structure. Approval requires a target-bound witness.";
     let window = Window {
         id: id.clone(),
         cause,
@@ -215,7 +227,8 @@ pub(crate) fn indirect_window(
         evidence: Vec::new(),
         file: Some(site.file.clone()),
         line: i64::try_from(site.line).ok(),
-        approval,
+        runtime_site: None,
+        approval: None,
         diagnosis: None,
     };
     (id, window)
@@ -235,6 +248,7 @@ fn window(gap: &Record<GapFact>) -> (String, Window) {
             .collect(),
         file: data.file.clone(),
         line: data.line,
+        runtime_site: data.runtime_site.clone(),
         approval: None,
         diagnosis: Some(WindowDiagnosis::of(&gap.data)),
     };
