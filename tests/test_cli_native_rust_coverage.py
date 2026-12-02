@@ -143,7 +143,8 @@ AD = (
     [
         (
             "a `macro_rules!` body",
-            "macro_rules! generated { () => { #[cfg(any())] fn hidden() { base_crate::make(); } } }\n"
+            "macro_rules! generated { () => { #[cfg(any())] "
+            "fn hidden() { base_crate::make(); } } }\n"
             "generated!();\n",
             {},
         ),
@@ -157,7 +158,7 @@ AD = (
 def test_a_stated_limit_of_the_cfg_inventory_is_written_down(
     tmp_path: Path, release_core: Path, monkeypatch, limit: str, source: str, files: dict
 ) -> None:
-    """The inventory does not see this cfg. The case runs, and the decision record names the limit."""
+    """The decision record names this limit of the cfg inventory."""
     frame = _frame(tmp_path, release_core, monkeypatch, source, files, requires=())
     assert "REQUIRES" in frame["rules"], frame
     assert limit in AD.read_text()
