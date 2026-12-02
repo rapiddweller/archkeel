@@ -67,9 +67,7 @@ INCLUDE = re.compile(r'include_(?:str|bytes)!\(\s*"(\.\./[^"]+)"')
 def included(root: Path, files: set[str]) -> set[str]:
     """The files outside `native/` that a Rust source includes (`include_str!`).
 
-    A copy that lacks one cannot compile: `contract/src/paths.rs` includes the source suffixes of
-    `schema/` (AD-738), so a `cargo check` of the copy failed before any resolution error and the
-    oracle of the module edges compared the edges with an empty set of errors.
+    A missing include stops compilation before the oracle can check the module edges.
     """
     found: set[str] = set()
     for name in files:
