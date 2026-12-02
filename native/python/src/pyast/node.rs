@@ -7,7 +7,7 @@
 use ruff_python_ast::{BoolOp, CmpOp, Operator, UnaryOp};
 
 /// The class name and the source text of a binary operator.
-pub fn operator(op: Operator) -> (&'static str, &'static str) {
+pub(crate) fn operator(op: Operator) -> (&'static str, &'static str) {
     match op {
         Operator::Add => ("Add", "+"),
         Operator::Sub => ("Sub", "-"),
@@ -26,7 +26,7 @@ pub fn operator(op: Operator) -> (&'static str, &'static str) {
 }
 
 /// The class name and the source text of a Boolean operator.
-pub fn bool_op(op: BoolOp) -> (&'static str, &'static str) {
+pub(crate) fn bool_op(op: BoolOp) -> (&'static str, &'static str) {
     match op {
         BoolOp::And => ("And", "and"),
         BoolOp::Or => ("Or", "or"),
@@ -34,7 +34,7 @@ pub fn bool_op(op: BoolOp) -> (&'static str, &'static str) {
 }
 
 /// The class name and the source text of a unary operator.
-pub fn unary_op(op: UnaryOp) -> (&'static str, &'static str) {
+pub(crate) fn unary_op(op: UnaryOp) -> (&'static str, &'static str) {
     match op {
         UnaryOp::Invert => ("Invert", "~"),
         UnaryOp::Not => ("Not", "not "),
@@ -44,7 +44,7 @@ pub fn unary_op(op: UnaryOp) -> (&'static str, &'static str) {
 }
 
 /// The class name and the source text of a comparison operator.
-pub fn cmp_op(op: CmpOp) -> (&'static str, &'static str) {
+pub(crate) fn cmp_op(op: CmpOp) -> (&'static str, &'static str) {
     match op {
         CmpOp::Eq => ("Eq", "=="),
         CmpOp::NotEq => ("NotEq", "!="),
