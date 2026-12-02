@@ -56,6 +56,9 @@ pub(crate) fn check(id: &str, rule: &NoComponentCycles, model: &Model) -> Vec<Vi
                 .map(|cycle| {
                     let members: BTreeSet<&str> =
                         cycle.members().iter().map(String::as_str).collect();
+                    let mut cited: BTreeSet<&str> = BTreeSet::new();
+                    let proof: BTreeSet<&str> =
+                        cycle.imports().iter().map(String::as_str).collect();
                     let inside: Vec<(usize, &Import)> = imports
                         .iter()
                         .enumerate()
@@ -63,7 +66,8 @@ pub(crate) fn check(id: &str, rule: &NoComponentCycles, model: &Model) -> Vec<Vi
                             let ends = [import.source_module(), import.target_module()];
                             ends.iter().all(|end| members.contains(end))
                                 && ends[0] != ends[1]
-                                && cycle.imports().iter().any(|id| id == import.id())
+                                && proof.contains(import.id())
+                                && cited.insert(import.id())
                         })
                         .collect();
                     let closing: Vec<&Import> = inside.iter().map(|(_, import)| *import).collect();

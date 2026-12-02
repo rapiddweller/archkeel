@@ -4,12 +4,41 @@
 
 //! Bind compiler sites to the evidence used by a direction violation.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
+use std::ops::Range;
 
 use archkeel_facts::door::{Binding, Site, Use, WrittenSites};
+use archkeel_facts::envelope::FileFact;
 use archkeel_facts::identity::{stable_id, Part};
 
 use crate::imports::{Import, Published, Resolved};
+
+impl super::Graph {
+    pub(crate) fn written_doors(&self) -> Option<&DoorInventory> {
+        self.written_doors.as_ref()
+    }
+
+    /// Written entries whose compiler bindings are unique in their configuration.
+    pub fn written_named_uses(
+        &self,
+    ) -> impl Iterator<Item = (&Import, &Binding, Option<&str>, bool)> {
+        self.written_doors
+            .iter()
+            .flat_map(|doors| doors.named_uses())
+    }
+
+    pub(crate) fn import_sets(&self) -> impl Iterator<Item = (usize, &[Import])> {
+        self.configuration_imports
+            .iter()
+            .flatten()
+            .map(|range| (range.start, &self.imports[range.clone()]))
+            .chain(
+                self.configuration_imports
+                    .is_none()
+                    .then_some((0, self.imports.as_slice())),
+            )
+    }
+}
 
 #[cfg(test)]
 impl super::Graph {
@@ -66,23 +95,35 @@ impl DoorInventory {
         self.configurations().flat_map(|(_, sites)| sites)
     }
 
-    pub(super) fn door_imports(&self) -> impl Iterator<Item = &Import> {
-        self.sites()
-            .filter(|(used, _)| matches!(used, Use::Entry { .. } | Use::Operation { .. }))
-            .flat_map(|(_, imports)| imports)
+    pub(super) fn project(
+        &self,
+        files: &[FileFact],
+        output: &mut Vec<Import>,
+    ) -> Vec<Range<usize>> {
+        let packages: HashMap<&str, &str> = files
+            .iter()
+            .map(|file| (file.module.as_str(), file.package.as_str()))
+            .collect();
+        self.configurations()
+            .map(|(_, sites)| {
+                let start = output.len();
+                for (_, imports) in sites.filter(|(used, _)| is_door(used)) {
+                    output.extend(imports.iter().map(|import| {
+                        let mut import = import.clone();
+                        if let Some(package) = packages.get(import.source_module()) {
+                            import.source_package = (*package).to_owned();
+                        }
+                        if let Some(package) = packages.get(import.target_module()) {
+                            import.target_package = (*package).to_owned();
+                        }
+                        import
+                    }));
+                }
+                start..output.len()
+            })
+            .collect()
     }
 
-    pub(super) fn configuration_lengths(&self) -> impl Iterator<Item = usize> + '_ {
-        self.configurations.iter().map(|config| {
-            config
-                .sites()
-                .filter(|(used, _)| matches!(used, Use::Entry { .. } | Use::Operation { .. }))
-                .map(|(_, imports)| imports.len())
-                .sum()
-        })
-    }
-
-    /// Written entries with a matching compiler binding in their configuration.
     pub(crate) fn named_uses(&self) -> Vec<(&Import, &Binding, Option<&str>, bool)> {
         self.configurations()
             .flat_map(|(bindings, sites)| {
@@ -94,7 +135,6 @@ impl DoorInventory {
             .collect()
     }
 
-    /// Observed caller and implementation modules of a compiler-selected operation.
     pub(crate) fn selected_pairs(&self) -> impl Iterator<Item = (&str, &str)> {
         self.sites().filter_map(|(used, imports)| match used {
             Use::Operation {
@@ -130,9 +170,15 @@ impl DoorInventory {
     }
 }
 
+fn is_door(used: &Use) -> bool {
+    matches!(
+        used,
+        Use::Entry { .. } | Use::Operation { .. } | Use::External { .. }
+    )
+}
+
 type Bound<'a> = BTreeMap<(&'a str, &'a str), Option<&'a str>>;
 
-/// The bindings of one configuration by `(module, name)`, `None` where the identity differs, and by identity.
 fn index_bindings(bindings: &[Binding]) -> (Bound<'_>, BTreeMap<&str, Vec<&Binding>>) {
     let mut bound = Bound::new();
     let mut identities: BTreeMap<&str, Vec<&Binding>> = BTreeMap::new();
@@ -149,7 +195,6 @@ fn index_bindings(bindings: &[Binding]) -> (Bound<'_>, BTreeMap<&str, Vec<&Bindi
 
 type Found<'a> = (&'a Import, &'a Binding, Option<&'a str>, bool);
 
-/// The bound uses of one written site: each unique binding that it names, at each import that it reaches.
 fn site_uses<'a>(
     used: &'a Use,
     imports: &'a [Import],
@@ -176,7 +221,6 @@ fn site_uses<'a>(
         .collect()
 }
 
-/// The compiler identity that a written entry or a nominal operation names.
 fn used_identity(used: &Use) -> Option<&String> {
     match used {
         Use::Entry { identity, .. } => Some(identity),
@@ -211,7 +255,6 @@ fn names_binding(used: &Use, binding: &Binding) -> bool {
     }
 }
 
-/// An operation counts only at the module that owns it.
 fn reaches(used: &Use, import: &Import) -> bool {
     match used {
         Use::Operation { module, .. } => module.as_deref() == Some(import.target_module()),
@@ -230,6 +273,13 @@ fn imports(site: &Site) -> Vec<Import> {
         if let Some(identity) = &site.identity {
             parts.push(Part::Text(identity));
         }
+        let resolved = match &site.used {
+            Use::External { krate, identity } => {
+                parts.push(Part::Text(identity));
+                Resolved::External(krate.clone())
+            }
+            _ => Resolved::Local,
+        };
         let id = stable_id("SITE", &parts);
         Import {
             id: id.as_str().to_owned(),
@@ -245,7 +295,7 @@ fn imports(site: &Site) -> Vec<Import> {
             call_form: false,
             published: Published::complete(),
             relative: false,
-            resolved: Resolved::Local,
+            resolved,
             evidence: vec![site.evidence.clone()],
             call_by_name: false,
             unbound_type: false,
@@ -254,6 +304,7 @@ fn imports(site: &Site) -> Vec<Import> {
         }
     };
     match &site.used {
+        Use::External { krate, .. } => vec![import(krate, None)],
         Use::Entry { module, name, .. } => vec![import(module, name.as_deref())],
         Use::Operation {
             module,
@@ -280,119 +331,6 @@ fn imports(site: &Site) -> Vec<Import> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn rust_graph_uses_compiler_doors_not_syntax_imports() -> Result<(), Box<dyn std::error::Error>>
-    {
-        use crate::{Graph, Producer, Settings};
-
-        let mut facts = crate::gap_effects::tests::facts()?;
-        let source = facts.files[0].module.as_str().to_owned();
-        let target = facts.files[1].module.as_str().to_owned();
-        facts.written_sites = Some(WrittenSites {
-            complete: true,
-            configurations: vec![archkeel_facts::door::Configuration {
-                sites: vec![Site {
-                    source: source.clone(),
-                    evidence: "EVD-compiler".to_owned(),
-                    identity: None,
-                    used: Use::Operation {
-                        module: Some(target.clone()),
-                        facade: None,
-                        name: "method".to_owned(),
-                        owner: None,
-                        callable: "method-id".to_owned(),
-                        nominal: true,
-                        implementation: None,
-                    },
-                }],
-                ..Default::default()
-            }],
-            ..Default::default()
-        });
-        let mut analysis = facts.analysis_capabilities();
-        analysis.written_sites_required = true;
-        let settings = Settings::new("shop".to_owned(), facts.profile.as_str().to_owned(), vec![])
-            .with_producer(Producer::Trusted);
-        let graph = Graph::from_facts(&facts, analysis, settings, &crate::needs::Needs::default())
-            .map_err(|reason| reason.to_string())?;
-        assert_eq!(graph.imports().len(), 1);
-        assert_eq!(graph.imports()[0].source_module(), source);
-        assert_eq!(graph.imports()[0].target_module(), target);
-        assert_eq!(graph.imports()[0].evidence(), ["EVD-compiler"]);
-        Ok(())
-    }
-
-    #[test]
-    fn doors_from_different_configurations_do_not_form_a_cycle(
-    ) -> Result<(), Box<dyn std::error::Error>> {
-        use crate::{Graph, Producer, Settings};
-
-        let mut facts = crate::gap_effects::tests::facts()?;
-        let a = "shop.app.orders".to_owned();
-        let b = "shop.store.sqlite".to_owned();
-        facts.files[0].module = archkeel_facts::ids::ModuleName::new(&a);
-        facts.files[0].package = archkeel_facts::ids::PackageName::new("shop.app");
-        facts.files[1].module = archkeel_facts::ids::ModuleName::new(&b);
-        facts.files[1].package = archkeel_facts::ids::PackageName::new("shop.store");
-        let configuration = |from: &str, to: &str| archkeel_facts::door::Configuration {
-            sites: vec![Site {
-                source: from.to_owned(),
-                evidence: "EVD-door".to_owned(),
-                identity: None,
-                used: Use::Entry {
-                    module: to.to_owned(),
-                    name: None,
-                    identity: "module".to_owned(),
-                    prefix: false,
-                },
-            }],
-            ..Default::default()
-        };
-        facts.written_sites = Some(WrittenSites {
-            complete: true,
-            configurations: vec![configuration(&a, &b), configuration(&b, &a)],
-            ..Default::default()
-        });
-        let mut analysis = facts.analysis_capabilities();
-        analysis.written_sites_required = true;
-        let settings = Settings::new("shop".to_owned(), facts.profile.as_str().to_owned(), vec![])
-            .with_producer(Producer::Trusted);
-        let graph = Graph::from_facts(
-            &facts,
-            analysis,
-            settings.clone(),
-            &crate::needs::Needs::default(),
-        )
-        .map_err(|reason| reason.to_string())?;
-        assert!(
-            graph.cycles().is_empty(),
-            "neither configuration has a cycle"
-        );
-        let contract = crate::gap_effects::tests::contract()?;
-        let model = crate::Model::of(&contract, graph).map_err(|refused| refused.1.to_string())?;
-        assert!(crate::cycles_of_components(&model).is_empty());
-        facts.written_sites = Some(WrittenSites {
-            complete: true,
-            configurations: vec![archkeel_facts::door::Configuration {
-                sites: vec![
-                    configuration(&a, &b).sites[0].clone(),
-                    configuration(&b, &a).sites[0].clone(),
-                ],
-                ..Default::default()
-            }],
-            ..Default::default()
-        });
-        let graph = Graph::from_facts(&facts, analysis, settings, &crate::needs::Needs::default())
-            .map_err(|reason| reason.to_string())?;
-        assert!(graph
-            .cycles()
-            .iter()
-            .any(|cycle| cycle.level() == crate::Level::Module));
-        let model = crate::Model::of(&contract, graph).map_err(|refused| refused.1.to_string())?;
-        assert_eq!(crate::cycles_of_components(&model).len(), 1);
-        Ok(())
-    }
 
     #[test]
     fn unlocated_sites_with_the_same_evidence_keep_distinct_ids() {

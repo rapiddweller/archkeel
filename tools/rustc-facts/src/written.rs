@@ -138,9 +138,11 @@ impl<'tcx> Written<'_, 'tcx> {
         def: DefId,
         prefix: bool,
     ) {
-        if !crate::body::inside(self.state, self.tcx, provider)
-            || module_of(self.tcx, source) == provider
-        {
+        if !crate::body::inside(self.state, self.tcx, provider) {
+            self.external(source, span, provider.krate);
+            return;
+        }
+        if module_of(self.tcx, source) == provider {
             return;
         }
         let definition = self.nominal(def);
@@ -154,12 +156,17 @@ impl<'tcx> Written<'_, 'tcx> {
         );
     }
     fn namespace(&mut self, source: DefId, span: Span, module: DefId) {
-        if crate::body::inside(self.state, self.tcx, module)
-            && module_of(self.tcx, source) != module
-        {
+        if !crate::body::inside(self.state, self.tcx, module) {
+            self.external(source, span, module.krate);
+        } else if module_of(self.tcx, source) != module {
             let (name, key) = self.module_ref(module);
             self.site(source, span, &format!("[0,{name},{key},null,{key},true]"));
         }
+    }
+    fn external(&mut self, source: DefId, span: Span, krate: rustc_hir::def_id::CrateNum) {
+        let name = self.state.names.text(self.tcx.crate_name(krate).as_str());
+        let identity = self.identity(krate.as_def_id());
+        self.site(source, span, &format!("[3,{name},{identity}]"));
     }
     fn publication(&mut self, source: DefId, span: Span, name: rustc_span::Symbol) {
         let name = self.state.names.text(name.as_str());
@@ -262,6 +269,11 @@ impl<'tcx> Written<'_, 'tcx> {
             .filter(|&def| inside(def))
             .map(|def| module_of(self.tcx, def));
         let owner_module = owner.map(|def| module_of(self.tcx, def));
+        if nominal && external {
+            if let Some(owner) = owner {
+                self.external(source, span, owner.krate);
+            }
+        }
         let inherent_module = self
             .tcx
             .inherent_impl_of_assoc(callable)
@@ -282,7 +294,8 @@ impl<'tcx> Written<'_, 'tcx> {
             .state
             .names
             .text(self.tcx.item_name(owner.unwrap_or(callable)).as_str());
-        let (module, owner_file) = self.module_ref(inherent_module.or(owner_module).unwrap_or(here));
+        let (module, owner_file) =
+            self.module_ref(inherent_module.or(owner_module).unwrap_or(here));
         let implementation = impl_module.map_or_else(
             || String::from("null"),
             |module| {
@@ -315,6 +328,7 @@ impl<'tcx> Visitor<'tcx> for Written<'_, 'tcx> {
         }
         match item.kind {
             ItemKind::Mod(_, body) => self.modules.push((source, body.spans.inner_span)),
+            ItemKind::ExternCrate(..) => self.extern_crate(item),
             ItemKind::Use(path, kind) => {
                 let resolutions: Vec<_> = path.res.iter().flatten().copied().collect();
                 if let UseKind::Single(ident) = kind {
@@ -415,6 +429,17 @@ impl<'tcx> Visitor<'tcx> for Written<'_, 'tcx> {
 }
 
 impl<'tcx> Written<'_, 'tcx> {
+    fn extern_crate(&mut self, item: &Item<'tcx>) {
+        let Some(krate) = self.tcx.extern_mod_stmt_cnum(item.owner_id.def_id) else {
+            return;
+        };
+        if !crate::body::inside(self.state, self.tcx, krate.as_def_id()) {
+            if let Some(author) = self.origin(item.owner_id.def_id.to_def_id(), item.span) {
+                self.external(author, item.span, krate);
+            }
+        }
+    }
+
     fn glob(&mut self, source: DefId, declaration: DefId, span: Span, resolutions: &[Res]) {
         if matches!(resolutions, [Res::Def(DefKind::Enum, _)]) {
             return; // The written enum path checks the owner of all of its variants.

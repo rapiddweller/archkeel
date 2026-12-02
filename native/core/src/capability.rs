@@ -266,8 +266,7 @@ fn uml_has_symbols(contract: &Usable) -> bool {
     })
 }
 
-/// The rules of the tree that read written Rust sites: `complete_requires` and
-/// `interface_boundary`.
+/// The rules of the tree that read the compiler door inventory.
 fn door_rules(contract: &Usable) -> Vec<String> {
     std::iter::once(&contract.root)
         .chain(
@@ -277,7 +276,18 @@ fn door_rules(contract: &Usable) -> Vec<String> {
                 .flat_map(|tree| tree.mounts().iter().map(|mount| mount.contract())),
         )
         .flat_map(|contract| contract.rules())
-        .filter(|rule| matches!(rule, Rule::CompleteRequires(_) | Rule::InterfaceBoundary(_)))
+        .filter(|rule| {
+            matches!(
+                rule,
+                Rule::CompleteRequires(_)
+                    | Rule::InterfaceBoundary(_)
+                    | Rule::ForbiddenDependency(_)
+                    | Rule::SiblingIsolation(_)
+                    | Rule::NoComponentCycles(_)
+                    | Rule::ExternalDependencyScope(_)
+                    | Rule::CompleteExternalScope(_)
+            )
+        })
         .map(|rule| format!("{} ({:?})", head_of(rule).id().as_text(), kind_of(rule)))
         .collect()
 }

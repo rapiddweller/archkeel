@@ -110,85 +110,51 @@ impl Graph {
         let (modules, packages) = modules::tables(&facts.files)?;
         // AD-664: the declared reach of the trojan horses; a declared gap names no unresolved import.
         let mut trojan_horses = door_reach::matched(needs.trojan_horses(), facts, &settings);
-        let mut split = imports::split(facts, analysis.target_marks, |gap| {
-            trojan_horses.of_gap(gap).is_some()
-        });
+        let mut split = if analysis.written_sites_required {
+            imports::Split::default()
+        } else {
+            imports::split(facts, analysis.target_marks, |gap| {
+                trojan_horses.of_gap(gap).is_some()
+            })
+        };
         let written_doors = if settings.producer() == Producer::Trusted {
             facts.written_sites.as_ref().map(DoorInventory::read)
         } else {
             None
         };
-        let configuration_imports: Option<Vec<std::ops::Range<usize>>> =
-            if settings.producer() == Producer::Trusted && analysis.written_sites_required {
-                let mut start = 0;
-                Some(
-                    written_doors
-                        .iter()
-                        .flat_map(DoorInventory::configuration_lengths)
-                        .map(|length| {
-                            let range = start..start + length;
-                            start += length;
-                            range
-                        })
-                        .collect(),
-                )
-            } else {
-                None
-            };
-        if configuration_imports.is_some() {
-            split.unknown.clear();
-            split.names = imports::Names::default();
-            split.macro_bodies.clear();
-            let packages: HashMap<&str, &str> = facts
-                .files
-                .iter()
-                .map(|file| (file.module.as_str(), file.package.as_str()))
-                .collect();
-            split.imports = written_doors
-                .iter()
-                .flat_map(DoorInventory::door_imports)
-                .cloned()
-                .map(|mut import| {
-                    if let Some(package) = packages.get(import.source_module()) {
-                        import.source_package = (*package).to_owned();
-                    }
-                    if let Some(package) = packages.get(import.target_module()) {
-                        import.target_package = (*package).to_owned();
-                    }
-                    import
-                })
-                .collect();
-        }
-        split.imports.extend(trojan_horses.take_imports());
+        let configuration_imports = if analysis.written_sites_required {
+            let ranges = written_doors
+                .as_ref()
+                .map(|doors| doors.project(&facts.files, &mut split.imports))
+                .unwrap_or_default();
+            Some(ranges)
+        } else {
+            split.imports.extend(trojan_horses.take_imports());
+            None
+        };
         split.names.declared = crate::published_items::declared(facts);
         let (module_edges, package_edges) =
             edges::both(&facts.files, &split.imports, settings.namespace());
         let module_measured = topology::modules(&modules, &module_edges, &split.macro_bodies);
         let package_measured = topology::packages(&packages, &package_edges);
-        let mut cycles = cycles::cycles(
-            &modules,
-            &packages,
-            (&module_measured, &module_edges),
-            (&package_measured, &package_edges),
-        );
-        if let Some(configurations) = &configuration_imports {
-            cycles.clear();
-            for range in configurations {
-                let imports = &split.imports[range.clone()];
-                let (module_edges, package_edges) =
-                    edges::both(&facts.files, imports, settings.namespace());
-                let module_measured = topology::modules(&modules, &module_edges, &[]);
-                let package_measured = topology::packages(&packages, &package_edges);
-                cycles.extend(cycles::cycles(
-                    &modules,
-                    &packages,
-                    (&module_measured, &module_edges),
-                    (&package_measured, &package_edges),
-                ));
-            }
-            cycles.sort_by(|a, b| a.id().cmp(b.id()));
-            cycles.dedup_by(|a, b| a.id() == b.id());
-        }
+        let cycles = if let Some(configurations) = &configuration_imports {
+            cycles::compiled(
+                &modules,
+                &packages,
+                &facts.files,
+                settings.namespace(),
+                configurations
+                    .iter()
+                    .map(|range| &split.imports[range.clone()]),
+            )
+        } else {
+            cycles::cycles(
+                &modules,
+                &packages,
+                (&module_measured, &module_edges),
+                (&package_measured, &package_edges),
+            )
+        };
         // AD-564: each gap has one class; the state, the gap rows and the scope facts read it.
         let names: std::collections::HashSet<&str> =
             modules.iter().map(|(_, module)| module.name()).collect();
@@ -251,17 +217,6 @@ impl Graph {
     /// The declared reach of the trojan horse sites, matched to the trojan horses of the reply (AD-664).
     pub fn trojan_horses(&self) -> &TrojanHorses {
         &self.trojan_horses
-    }
-
-    pub(crate) fn written_doors(&self) -> Option<&DoorInventory> {
-        self.written_doors.as_ref()
-    }
-
-    /// Written entries whose compiler bindings are unique in their configuration.
-    pub fn written_named_uses(
-        &self,
-    ) -> impl Iterator<Item = (&Import, &archkeel_facts::door::Binding, Option<&str>, bool)> {
-        self.written_doors.iter().flat_map(|d| d.named_uses())
     }
 
     /// The modules of the reply, in the order of the reply.
@@ -351,11 +306,6 @@ impl Graph {
     /// The resolved imports that are not macro bodies, in the order of the reply.
     pub fn imports(&self) -> &[Import] {
         &self.imports
-    }
-
-    /// Import indexes in each independently compiled configuration.
-    pub fn configuration_imports(&self) -> Option<&[std::ops::Range<usize>]> {
-        self.configuration_imports.as_deref()
     }
 
     /// Fixed targets from the linked collector, before dependency resolution or declarations.

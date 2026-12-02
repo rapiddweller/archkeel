@@ -311,6 +311,10 @@ fn read_use(
             })
         }
         [tag, name] if tag.as_u64() == Some(2) => Some(Use::Publication { name: text(name)? }),
+        [tag, krate, identity] if tag.as_u64() == Some(3) => Some(Use::External {
+            krate: text(krate)?,
+            identity: text(identity)?,
+        }),
         _ => None,
     }
 }
@@ -352,8 +356,7 @@ fn bind(used: &Use, modules: &BTreeMap<&str, String>) -> Option<Use> {
                 None => None,
             },
         },
-        Use::Unresolved(cause) => Use::Unresolved(*cause),
-        Use::Publication { name } => Use::Publication { name: name.clone() },
+        Use::External { .. } | Use::Unresolved(_) | Use::Publication { .. } => used.clone(),
     })
 }
 

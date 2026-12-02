@@ -64,7 +64,10 @@ impl DoorInventory {
 
     pub(crate) fn missing_owner(&self, model: &Model) -> bool {
         let components = model.components();
-        let imports = self.sites().flat_map(|(_, imports)| imports);
+        let imports = self
+            .sites()
+            .filter(|(used, _)| !matches!(used, Use::External { .. }))
+            .flat_map(|(_, imports)| imports);
         imports
             .filter(|import| model.selects(import.source_module()))
             .any(|import| {
@@ -119,6 +122,8 @@ pub(crate) fn written_receipt(model: &Model, rule: &Rule) -> Result<(), Reason> 
         | Rule::AllowedDependency(_)
         | Rule::LayerOrder(_)
         | Rule::SiblingIsolation(_)
+        | Rule::ExternalDependencyScope(_)
+        | Rule::CompleteExternalScope(_)
         | Rule::NoComponentCycles(_) => None,
         _ => return Ok(()),
     };
@@ -162,6 +167,9 @@ pub(crate) fn written_receipt(model: &Model, rule: &Rule) -> Result<(), Reason> 
                             .members()
                             .iter()
                             .any(|member| in_scope(source, member.as_text())),
+                        Rule::CompleteExternalScope(rule) => {
+                            in_scope(source, rule.source().as_text())
+                        }
                         _ => true,
                     }
             })
@@ -262,7 +270,7 @@ impl Policy {
                 )
             }
             Use::Unresolved(_) => (false, false),
-            Use::Publication { .. } => return None,
+            Use::External { .. } | Use::Publication { .. } => return None,
         };
         let judged = match (resolved || unpublished, allowed && !unpublished) {
             (false, _) => Judged::Undecided,

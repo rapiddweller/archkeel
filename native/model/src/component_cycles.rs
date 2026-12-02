@@ -69,29 +69,21 @@ impl ComponentCycle {
 /// function, not a method: the collector cannot place a method of an `impl` block of another
 /// file, so a call of it from another crate would be a pair gap of the self-check (AD-357).
 pub fn cycles_of_components(model: &Model) -> Vec<ComponentCycle> {
-    let mut found = match model.graph().configuration_imports() {
-        Some(configurations) => configurations
-            .iter()
-            .flat_map(|range| cycles_in(model, range.clone()))
-            .collect::<Vec<_>>(),
-        None => cycles_in(model, 0..model.graph().imports().len()),
-    };
+    let mut found: Vec<_> = model
+        .graph()
+        .import_sets()
+        .flat_map(|(offset, imports)| cycles_in(model, offset, imports))
+        .collect();
     found.sort_by(|a, b| a.members.cmp(&b.members));
     found.dedup_by(|a, b| a.members == b.members);
     found
 }
 
-fn cycles_in(model: &Model, range: std::ops::Range<usize>) -> Vec<ComponentCycle> {
+fn cycles_in(model: &Model, offset: usize, imports: &[Import]) -> Vec<ComponentCycle> {
     let owner = |module: &str| crate::ownership::owner_of(model.components(), module);
-    let owned: Vec<Option<(ComponentId, ComponentId)>> = model
-        .graph()
-        .imports()
+    let owned: Vec<Option<(ComponentId, ComponentId)>> = imports
         .iter()
-        .enumerate()
-        .map(|(index, import)| {
-            if !range.contains(&index) {
-                return None;
-            }
+        .map(|import| {
             let pair = (
                 owner(import.source_module())?,
                 owner(import.target_module())?,
@@ -126,7 +118,7 @@ fn cycles_in(model: &Model, range: std::ops::Range<usize>) -> Vec<ComponentCycle
                 .filter_map(|(index, pair)| {
                     let (source, target) = (*pair)?;
                     let both = inside.contains(&source.index()) && inside.contains(&target.index());
-                    both.then_some(index)
+                    both.then_some(offset + index)
                 })
                 .collect();
             ComponentCycle { members, imports }

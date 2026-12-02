@@ -33,6 +33,13 @@ pub(crate) fn run(
 ) -> Option<Run> {
     let contract = contract(contract_change)?;
     let reply = reply(reply_change)?;
+    let reply = if reply.reply().facts.profile == archkeel_facts::envelope::Profile::Rust {
+        let mut typed = reply.reply().clone();
+        typed.facts.written_sites = Some(fixture_doors(&typed.facts));
+        archkeel_store::ingest_typed(typed).ok()?
+    } else {
+        reply
+    };
     let model = Model::derive(&contract, &reply, settings).ok()?;
     let rules = evaluate(&model)
         .iter()
@@ -276,6 +283,57 @@ fn a_cycle_through_a_retargeted_import_fails_both_levels_over_a_kept_gap() {
 }
 /// The profile of the replies of the Rust collector, as the facts crate names it.
 const RUST_PROFILE: &str = "archkeel-rust-imports";
+
+/// Give the synthetic Rust fixture the same measured dependencies as its frozen imports.
+fn fixture_doors(facts: &archkeel_facts::envelope::Facts) -> archkeel_facts::door::WrittenSites {
+    use archkeel_facts::door::{Configuration, Site, Use, WrittenSites};
+    use archkeel_facts::envelope::Target;
+    use archkeel_facts::Section;
+
+    let sites = facts
+        .sections
+        .iter()
+        .filter_map(|section| match section {
+            Section::Imports(records) => Some(records),
+            _ => None,
+        })
+        .flatten()
+        .filter_map(|record| {
+            let data = record.data.data();
+            let target = facts
+                .imports
+                .iter()
+                .find(|target| target.import_id() == &record.id)?;
+            let used = match target {
+                Target::Local { module, .. } => Use::Entry {
+                    module: module.as_str().to_owned(),
+                    name: None,
+                    identity: module.as_str().to_owned(),
+                    prefix: false,
+                },
+                Target::External { package, .. } => Use::External {
+                    krate: package.as_str().to_owned(),
+                    identity: package.as_str().to_owned(),
+                },
+                _ => return None,
+            };
+            Some(Site {
+                source: data.source_module.as_str().to_owned(),
+                evidence: record.evidence_ids.first()?.as_str().to_owned(),
+                identity: None,
+                used,
+            })
+        })
+        .collect();
+    WrittenSites {
+        complete: true,
+        configurations: vec![Configuration {
+            sites,
+            ..Configuration::default()
+        }],
+        ..WrittenSites::default()
+    }
+}
 
 /// The H-typescript reply as a reply of the profile whose host drops an allowed pair gap: the
 /// two sections of that profile, no feature and no construct. The modules stay the same.
