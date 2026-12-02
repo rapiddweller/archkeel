@@ -28,6 +28,7 @@
 6. `tools/dart_grammar_parity.py` stays as a manual check for a new vendoring. It compares full
    trees with the PyPI release (preorder, anonymous nodes, fields, byte ranges, flags). It is no
    gate: the Python collector is deleted (AD-432), so no decision path loads that grammar.
+   The owner removed `--demos` because its catalog modules are absent; use an explicit `--corpus`.
 
 **Problem.** crates.io `tree-sitter-dart` 0.3.0 gives the tree of the Python collector on 0 of
 4 029 files. A native collector on that grammar cannot equal the Python collector.
