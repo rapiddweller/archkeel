@@ -12,6 +12,7 @@ from pathlib import Path
 import pytest
 from core_support import runtime_statuses as statuses
 from rust_repository import component, repository, rule, validate
+from rustc_dev_support import use_worker_facts_cache
 
 NO_B_TO_C = rule(
     "NO-B-TO-C",
@@ -46,8 +47,9 @@ def cargo(root: Path, target: Path) -> subprocess.CompletedProcess[str]:
 
 @pytest.mark.parametrize("form", ["generic", "dyn", "reexport", "direct", "named-type"])
 def test_a_generic_call_keeps_its_written_provider(
-    tmp_path: Path, release_core: Path, form: str
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch, form: str
 ) -> None:
+    use_worker_facts_cache(tmp_path, monkeypatch)
     dynamic = form == "dyn"
     callee = (
         "use std::fmt::{Display, Formatter, Result};\n"
@@ -91,6 +93,8 @@ def test_a_generic_call_keeps_its_written_provider(
     assert verdict == ("FAIL" if form in {"direct", "named-type"} else "PASS"), result
     if dynamic:
         inventory = result["frame"]["rust_indirect_calls"]
+        # The coercion in `c` knows S. The virtual call in `a` has an erased receiver.
+        assert not any(row["site"]["file"] == "crates/app/src/c.rs" for row in inventory["windows"])
         assert any(
             row["site"]["file"] == "crates/app/src/a.rs"
             and row["site"]["line"] == 4
