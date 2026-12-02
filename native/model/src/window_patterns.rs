@@ -105,6 +105,7 @@ pub(crate) fn site_approval(
     }
     let site_kind = match expected {
         WindowKind::PythonImportSystem => archkeel_facts::data::RuntimeSiteKind::PythonImportSystem,
+        WindowKind::PythonWriter => archkeel_facts::data::RuntimeSiteKind::PythonWriter,
         WindowKind::TypescriptOutsideScript => {
             archkeel_facts::data::RuntimeSiteKind::TypeScriptOutsideScript
         }
@@ -132,6 +133,15 @@ fn reviewed_site(
         }) => archkeel_facts::data::RuntimeWitness::PythonOperation {
             operation: operation.clone(),
             statement: statement.clone(),
+        },
+        PatternWitness::Runtime(OperationWitness::PythonWriter {
+            site_id,
+            statement,
+            modules,
+        }) => archkeel_facts::data::RuntimeWitness::PythonWriter {
+            site_id: site_id.clone(),
+            statement: statement.clone(),
+            modules: modules.clone(),
         },
         PatternWitness::Runtime(OperationWitness::GlobalNames(names)) => {
             archkeel_facts::data::RuntimeWitness::GlobalNames(names.clone())

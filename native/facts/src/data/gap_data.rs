@@ -111,7 +111,7 @@ pub struct GapData {
 pub struct RuntimeSite {
     /// The repository-relative path.
     pub path: String,
-    /// The enclosing callable's stable identity.
+    /// The enclosing callable or source module that owns the site.
     pub caller: String,
     /// The measured effect of the site.
     pub witness: RuntimeWitness,
@@ -138,6 +138,15 @@ pub enum RuntimeWitness {
         /// The token-normalized enclosing expression.
         statement: String,
     },
+    /// One observed Python module writer and its measured effect.
+    PythonWriter {
+        /// The gap identity of the writer (AD-2471).
+        site_id: String,
+        /// The token-normalized statement at the writer.
+        statement: String,
+        /// The sorted unique modules whose symbols the writer can change.
+        modules: Vec<String>,
+    },
     /// The sorted unique names written by an outside script.
     GlobalNames(Vec<String>),
 }
@@ -159,6 +168,8 @@ pub enum RuntimeWitness {
 pub enum RuntimeSiteKind {
     /// A Python runtime effect.
     PythonImportSystem,
+    /// A written Python module namespace change.
+    PythonWriter,
     /// A TypeScript outside-script global write.
     TypeScriptOutsideScript,
 }

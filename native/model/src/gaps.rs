@@ -155,6 +155,9 @@ pub(crate) fn windows(
             archkeel_facts::data::RuntimeSiteKind::PythonImportSystem => {
                 archkeel_contract::window_patterns::WindowKind::PythonImportSystem
             }
+            archkeel_facts::data::RuntimeSiteKind::PythonWriter => {
+                archkeel_contract::window_patterns::WindowKind::PythonWriter
+            }
             archkeel_facts::data::RuntimeSiteKind::TypeScriptOutsideScript => {
                 archkeel_contract::window_patterns::WindowKind::TypescriptOutsideScript
             }

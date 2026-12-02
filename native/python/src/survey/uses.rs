@@ -75,6 +75,7 @@ pub(super) fn escaped(modules: &[Module], imports: &[Record<ImportFact>]) -> Esc
                 Site {
                     id: id.as_str().to_owned(),
                     span: None,
+                    writer_statement: None,
                 },
                 RouteWithheld::EscapedNamespace,
                 scan.below(target),
@@ -97,6 +98,7 @@ pub(super) fn escaped(modules: &[Module], imports: &[Record<ImportFact>]) -> Esc
             scan: &scan,
             names: bindings.get(module.name.as_str()),
             found: &mut found,
+            statement: None,
         };
         walk.visit_body(&module.tree.body);
     }

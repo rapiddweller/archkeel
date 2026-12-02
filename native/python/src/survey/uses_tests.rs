@@ -77,6 +77,7 @@ fn a_covered_write_does_not_hide_another_write_to_the_same_module() {
             Site {
                 id: id.to_owned(),
                 span: Some(span),
+                writer_statement: None,
             },
             RouteWithheld::EscapedWrite,
             vec!["app.lib".to_owned()],

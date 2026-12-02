@@ -1,2 +1,4 @@
-def run(text, scope):
-    return eval(text, {})
+import app.service.secret as secret
+
+def run(value):
+    secret.VALUE = value

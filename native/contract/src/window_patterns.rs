@@ -33,6 +33,8 @@ pub enum WindowKind {
     RustDispatch,
     /// An import-system operation in Python.
     PythonImportSystem,
+    /// A written Python module namespace change.
+    PythonWriter,
     /// An outside TypeScript script that writes globals.
     TypescriptOutsideScript,
 }
@@ -91,6 +93,15 @@ pub enum OperationWitness {
         operation: String,
         /// The token-normalized expression.
         statement: String,
+    },
+    /// One observed Python module writer and its measured effect.
+    PythonWriter {
+        /// The observed writer's gap ID (AD-2471).
+        site_id: String,
+        /// The token-normalized statement at the writer.
+        statement: String,
+        /// The sorted modules whose symbols the writer can change.
+        modules: Vec<String>,
     },
     /// The sorted unique names written by an outside script.
     GlobalNames(Vec<String>),
@@ -254,75 +265,56 @@ fn value(raw: &Json) -> Option<serde_json::Value> {
 }
 
 fn valid_member(member: &PatternMember, kind: WindowKind) -> bool {
-    let identity = match (&member.witness, kind) {
+    if member.module.is_some()
+        || member.anchor.is_some()
+        || member.caller.is_none()
+        || !member.count.is_some_and(|count| count > 0)
+        || !exact_path(&member.path)
+    {
+        return false;
+    }
+    match (&member.witness, kind) {
+        (
+            PatternWitness::Runtime(OperationWitness::PythonWriter {
+                site_id,
+                statement,
+                modules,
+            }),
+            WindowKind::PythonWriter,
+        ) => {
+            member.caller.as_deref().is_some_and(exact_module)
+                && member.count == Some(1)
+                && site_id
+                    .strip_prefix("UNKNOWN-")
+                    .is_some_and(|id| id.len() == 16 && id.bytes().all(lower_hex))
+                && !statement.is_empty()
+                && !modules.is_empty()
+                && modules.iter().all(|module| exact_module(module))
+                && modules.windows(2).all(|pair| pair[0] < pair[1])
+        }
         (
             PatternWitness::Runtime(OperationWitness::PythonOperation {
                 operation,
                 statement,
             }),
             WindowKind::PythonImportSystem,
-        ) => {
-            member.module.is_none()
-                && member.anchor.is_none()
-                && member.caller.is_some()
-                && member.count.is_some_and(|count| count > 0)
-                && !operation.is_empty()
-                && !statement.is_empty()
-        }
+        ) => !operation.is_empty() && !statement.is_empty(),
         (
             PatternWitness::Runtime(OperationWitness::GlobalNames(names)),
             WindowKind::TypescriptOutsideScript,
         ) => {
-            member.module.is_none()
-                && member.anchor.is_none()
-                && member.caller.is_some()
-                && member.count.is_some_and(|count| count > 0)
-                && !names.is_empty()
+            !names.is_empty()
                 && names.iter().all(|name| !name.is_empty())
                 && names.windows(2).all(|pair| pair[0] < pair[1])
         }
-        (
-            PatternWitness::Runtime(OperationWitness::RustDispatch { operations }),
-            WindowKind::RustDispatch,
-        ) => {
-            member.module.as_deref().is_some_and(exact_module)
-                && member.anchor.is_none()
-                && member
-                    .caller
-                    .as_deref()
-                    .is_some_and(|caller| !caller.is_empty())
-                && member.count.is_some_and(|count| count > 0)
-                && !operations.is_empty()
-                && operations.windows(2).all(|pair| pair[0] < pair[1])
-        }
         _ => false,
-    };
-    identity && exact_path(&member.path)
+    }
 }
 
 fn valid_bound(bound: &PatternBound, members: &[PatternMember]) -> bool {
-    match bound {
-        PatternBound::Modules(modules) => {
-            modules.iter().all(|module| exact_module(module))
-                && members.iter().all(|member| {
-                    member
-                        .module
-                        .as_ref()
-                        .is_some_and(|module| modules.contains(module))
-                })
-        }
-        PatternBound::Component(id) => {
-            !id.trim().is_empty()
-                && literal(id)
-                && members.iter().all(|member| member.module.is_some())
-        }
-        PatternBound::Paths(paths) => {
-            paths.iter().all(|path| exact_path(path))
-                && members
-                    .iter()
-                    .all(|member| member.module.is_none() && paths.contains(&member.path))
-        }
-    }
+    matches!(bound, PatternBound::Paths(paths)
+        if paths.iter().all(|path| exact_path(path))
+            && members.iter().all(|member| paths.contains(&member.path)))
 }
 
 fn exact_module(name: &str) -> bool {
@@ -338,10 +330,11 @@ fn literal(text: &str) -> bool {
 }
 
 fn sha(text: &str) -> bool {
-    text.len() == 64
-        && text
-            .bytes()
-            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+    text.len() == 64 && text.bytes().all(lower_hex)
+}
+
+fn lower_hex(byte: u8) -> bool {
+    byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte)
 }
 
 #[cfg(test)]
