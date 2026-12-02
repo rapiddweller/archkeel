@@ -14,6 +14,52 @@ use flate2::read::ZlibDecoder;
 use super::*;
 use crate::repository::tests::scratch;
 
+#[test]
+fn request_version_and_test_scope_match_the_profile() {
+    let identity = Identity {
+        root: "/repo",
+        config: "archkeel.toml",
+        discover_root: false,
+        git_head: None,
+        dirty: None,
+    };
+    for profile in [
+        Profile::Python,
+        Profile::Dart,
+        Profile::Rust,
+        Profile::TypeScript,
+    ] {
+        for excluded in [false, true] {
+            let config = config::Config {
+                profile,
+                roots: vec!["src".to_owned()],
+                namespace: "app".to_owned(),
+                contract: "contract.json".to_owned(),
+                tsconfig: "tsconfig.json".to_owned(),
+                bundler: false,
+                exclude_test_sources: excluded,
+                test_scope_set: true,
+                python: None,
+                import_roots_ambiguous: false,
+                rust_type_reach: false,
+            };
+            let request = request(&identity, &config);
+            let expected = match (profile, excluded) {
+                (Profile::Python, _) => "10.0.0",
+                (_, true) => "9.0.0",
+                (_, false) => "8.0.0",
+            };
+            assert_eq!(request["protocol_version"], expected);
+            let scope = request["scope"].get("exclude_test_sources");
+            if profile == Profile::Python || excluded {
+                assert_eq!(scope, Some(&Value::Bool(excluded)));
+            } else {
+                assert!(scope.is_none());
+            }
+        }
+    }
+}
+
 /// The TypeScript fixtures of the repository with a scan configuration.
 const FIXTURES: [&str; 4] = [
     "H-typescript",
