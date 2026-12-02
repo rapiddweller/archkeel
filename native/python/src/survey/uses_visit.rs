@@ -102,27 +102,27 @@ impl Escapes {
                     &source,
                     &id,
                 );
-                if let GapFact::SourceResolutionGap(data) = &mut gap.data {
-                    data.runtime_hazard = true;
-                    if let (Some(statement), Some(location)) = (writer_statement, evidence.get(&id))
-                    {
-                        data.file = Some(location.file.clone());
-                        data.line = Some(location.line);
-                        data.runtime_site_kind = Some(RuntimeSiteKind::PythonWriter);
-                        data.runtime_site = Some(RuntimeSite {
-                            path: location.file.clone(),
-                            caller: source,
-                            witness: RuntimeWitness::PythonWriter {
-                                site_id: gap.id.as_str().to_owned(),
-                                statement,
-                                modules: targets.iter().cloned().collect(),
-                            },
-                        });
-                    }
-                    data.effect = Some(GapEffect::Symbols {
-                        modules: targets.into_iter().map(ModuleName::new).collect(),
+                let GapFact::SourceResolutionGap(data) = &mut gap.data else {
+                    return Some(gap);
+                };
+                data.runtime_hazard = true;
+                if let (Some(statement), Some(location)) = (writer_statement, evidence.get(&id)) {
+                    data.file = Some(location.file.clone());
+                    data.line = Some(location.line);
+                    data.runtime_site_kind = Some(RuntimeSiteKind::PythonWriter);
+                    data.runtime_site = Some(RuntimeSite {
+                        path: location.file.clone(),
+                        caller: source,
+                        witness: RuntimeWitness::PythonWriter {
+                            site_id: gap.id.as_str().to_owned(),
+                            statement,
+                            modules: targets.iter().cloned().collect(),
+                        },
                     });
                 }
+                data.effect = Some(GapEffect::Symbols {
+                    modules: targets.into_iter().map(ModuleName::new).collect(),
+                });
                 Some(gap)
             })
             .collect()

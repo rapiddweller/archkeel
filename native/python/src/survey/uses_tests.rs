@@ -52,9 +52,11 @@ fn each_write_to_the_same_module_has_its_own_site() {
     assert_ne!(sites[0].id, sites[1].id);
     assert_ne!(sites[0].evidence_ids, sites[1].evidence_ids);
     for gap in sites {
-        let archkeel_facts::GapFact::SourceResolutionGap(data) = &gap.data else {
-            panic!("expected a source resolution gap");
-        };
+        assert!(matches!(
+            gap.data,
+            archkeel_facts::GapFact::SourceResolutionGap(_)
+        ));
+        let data = gap.data.data();
         assert_eq!(
             data.effect,
             Some(archkeel_facts::data::GapEffect::Symbols {
@@ -84,7 +86,8 @@ fn a_covered_write_does_not_hide_another_write_to_the_same_module() {
         );
     }
     let mut evidence = Default::default();
-    let gaps = found.gaps(&HashMap::from([("app.writer", vec![0..4])]), &mut evidence);
+    let covered = std::iter::once(0..4).collect();
+    let gaps = found.gaps(&HashMap::from([("app.writer", covered)]), &mut evidence);
     assert_eq!(gaps.len(), 1);
     assert_eq!(gaps[0].evidence_ids[0].as_str(), "second");
 }
@@ -103,9 +106,11 @@ fn one_site_aggregates_each_affected_module_without_duplicate_windows() {
         .filter(|gap| gap.title.contains("module namespace can change"))
         .collect();
     assert_eq!(sites.len(), 1);
-    let archkeel_facts::GapFact::SourceResolutionGap(data) = &sites[0].data else {
-        panic!("expected a source resolution gap");
-    };
+    assert!(matches!(
+        sites[0].data,
+        archkeel_facts::GapFact::SourceResolutionGap(_)
+    ));
+    let data = sites[0].data.data();
     assert_eq!(
         data.effect,
         Some(archkeel_facts::data::GapEffect::Symbols {
