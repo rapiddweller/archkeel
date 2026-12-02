@@ -210,7 +210,11 @@ impl Reader<'_> {
             Origin::Defined(qualified, Entry::Class(class)) => {
                 self.class(qualified, &facade, class)
             }
-            Origin::Defined(_, Entry::Value) | Origin::Module => {}
+            Origin::Defined(qualified, Entry::Value) => {
+                let subject = format!("{}:{name}", entry.module);
+                self.wrapped(qualified, (&facade, &subject), GapCause::NoRecord);
+            }
+            Origin::Module => {}
             Origin::Missing {
                 module,
                 qualified,
@@ -218,7 +222,6 @@ impl Reader<'_> {
             } => self.missing(entry, name, &module, &qualified, blocked),
         }
     }
-
     /// Keep the same evidence checks before giving the reason that the route stops.
     fn missing(
         &mut self,

@@ -204,6 +204,9 @@ impl BoundaryFacts {
     fn symbols(&mut self, records: &[Record<SymbolFact>]) {
         let mut methods: HashMap<String, Vec<String>> = HashMap::new();
         for record in records {
+            if matches!(record.data, SymbolFact::Alias(_)) {
+                continue;
+            }
             let name = record.data.fields().qualified_name.unwrap_or_default();
             let evidence = record
                 .evidence_ids
