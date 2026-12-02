@@ -5326,6 +5326,180 @@
           "docs/architecture/decisions/ad-1047-rust-dispatch-gaps-use-compiler-type-reach.md"
         ]
       }
+    ],
+    "window_patterns": [
+      {
+        "id": "WINDOW-RUST-DISPATCH-WORKSPACE",
+        "premise_id": "PREMISE-RUST-DISPATCH-WORKSPACE-CALLEES",
+        "window_kind": "rust_dispatch",
+        "bound": {
+          "modules": [
+            "native.archkeel_collect.entry_points",
+            "native.archkeel_collect.outside_reach",
+            "native.archkeel_contract.rules",
+            "native.archkeel_dart_collector.bin_archkeel_dart_collector",
+            "native.archkeel_facts.sections",
+            "native.archkeel_model.scope_order",
+            "native.archkeel_python_collector.declare.parameters",
+            "native.archkeel_python_collector.survey.constructs.records",
+            "native.archkeel_python_collector.survey.declared.shapes",
+            "native.archkeel_python_collector.survey.hazards.annotation",
+            "native.archkeel_python_collector.survey.hazards.namespace",
+            "native.archkeel_python_collector.unparse.ftext",
+            "native.archkeel_rust_collector.builder",
+            "native.archkeel_rust_collector.macro_public",
+            "native.archkeel_rust_collector.tokens",
+            "native.archkeel_snapshot.snapshot.stream",
+            "native.archkeel_typescript_collector.options",
+            "native.archkeel_typescript_collector.source_input"
+          ]
+        },
+        "members": [
+          {
+            "module": "native.archkeel_collect.entry_points",
+            "path": "native/collect/src/entry_points.rs",
+            "anchor": "996043fd721f9bcade9a9db89694c8ef7efe23e1e9af02ddfce9b1c7c82843a4",
+            "witness": "c28e953c64cce2db26af6cea994123f1793170b16867221b8168796cab9ce9ca"
+          },
+          {
+            "module": "native.archkeel_collect.outside_reach",
+            "path": "native/collect/src/outside_reach.rs",
+            "anchor": "3ba8ac0fe80d71500f04617009435a500941acdb3138a0e3778816e779ce341f",
+            "witness": "5d2850576dc9b0474d900087a6878fc49aec067984cfbd123c239eadeabfa7be"
+          },
+          {
+            "module": "native.archkeel_collect.outside_reach",
+            "path": "native/collect/src/outside_reach.rs",
+            "anchor": "c3c33d587e630d2d82c18247199781e984a53f506996e41670edaaafec7f8896",
+            "witness": "5e7e9909664a3769b5244c2ca17f1b8d99d90b80667b41092e4c356e692a0c84"
+          },
+          {
+            "module": "native.archkeel_contract.rules",
+            "path": "native/contract/src/rules.rs",
+            "anchor": "bd662e9f405387215ac967a126988cabf3433e9e2b21c89ed357616139d5aba2",
+            "witness": "d65e4f206ff6bd5eaea8d4d855f8b8c59f432263da6c212c2510ed1f08b66ff0"
+          },
+          {
+            "module": "native.archkeel_dart_collector.bin_archkeel_dart_collector",
+            "path": "native/dart/src/main.rs",
+            "anchor": "30ddb59f5c37ef493b99ff84143e382a94a1f2007e2c4d0cd622562a18a7ae4a",
+            "witness": "1adce969f79238d793baeeff303e5c4141d09cecc1b79d2e5bc51052caba3df8"
+          },
+          {
+            "module": "native.archkeel_facts.sections",
+            "path": "native/facts/src/sections.rs",
+            "anchor": "f1e6a469ba899c19461ba47bb9872a4a389872dd7d7ea88e2f1177a0b413276d",
+            "witness": "8087f323884e8195fc8312348a763a0db359135ec6e01b860dae017b256259b7"
+          },
+          {
+            "module": "native.archkeel_model.scope_order",
+            "path": "native/model/src/scope_order.rs",
+            "anchor": "b1d0c3f919164ae8c7cc83f3b352ba1d1d2bb22e1b313ff300c258d219588dc0",
+            "witness": "1022fa2105fb92d40504abc642f74bcb659b4e433045343725d1a855bcc19279"
+          },
+          {
+            "module": "native.archkeel_python_collector.declare.parameters",
+            "path": "native/python/src/declare/parameters.rs",
+            "anchor": "27c871fbebff5cf6a42889fcff24a6e2cdb4bbe0c758df442735f94c14e867ca",
+            "witness": "ba8de9adbc47f91b24762bb6248eef5c6d1c93a3a30d958332fbaf78ed571679"
+          },
+          {
+            "module": "native.archkeel_python_collector.declare.parameters",
+            "path": "native/python/src/declare/parameters.rs",
+            "anchor": "80a751ff20e88f1e40e6eb55d24b3ef0ff7139909c355b7505332a6d4934f8a1",
+            "witness": "9ef874f775e99ad637ea7c7d74ee956f24a57d507773297d75bc9bd18c46036e"
+          },
+          {
+            "module": "native.archkeel_python_collector.declare.parameters",
+            "path": "native/python/src/declare/parameters.rs",
+            "anchor": "81e615a02ed7c062d05b3bafb8797c6c003da01f622025bd01e5f8e1a4bcbabe",
+            "witness": "c0647c88e54cced4b0b8f35665574659b88bc74b65578f7bd28a97e6e7571877"
+          },
+          {
+            "module": "native.archkeel_python_collector.survey.constructs.records",
+            "path": "native/python/src/survey/constructs_records.rs",
+            "anchor": "03cf88548a90015825d6503bce2ff358cbbdcb9e4895873adb19a5b70a73ba63",
+            "witness": "f2c33f6648a67ba2adf5d0bc1b9fbb41caa6249b459e5c4e95cdbb6a33071475"
+          },
+          {
+            "module": "native.archkeel_python_collector.survey.constructs.records",
+            "path": "native/python/src/survey/constructs_records.rs",
+            "anchor": "488ef070b616b572f85b98b1394614cc27db010e5bd532e47fc121e686fa4adc",
+            "witness": "8e12047a3957b8695a3e36ec3462705e3fe1b19448bf1bd171af0e45ce4346f7"
+          },
+          {
+            "module": "native.archkeel_python_collector.survey.declared.shapes",
+            "path": "native/python/src/survey/declared/shapes.rs",
+            "anchor": "85be2fcd0c6f227e3b9e4dc947232d4119d9f9864c119287d2e251da09f1cc76",
+            "witness": "dfaa9c5326aef77adfadaba3748def29d29577948cdc0c620326393ce3d1c381"
+          },
+          {
+            "module": "native.archkeel_python_collector.survey.hazards.annotation",
+            "path": "native/python/src/survey/hazards_annotation.rs",
+            "anchor": "e615681147dde0d76a1eb2306460d4ac7c154be79f1dc4aea5abfe6f388faf28",
+            "witness": "bb8eaf846a0aea90bce9dded681f768acedc292467c2ffae065362b63ab43709"
+          },
+          {
+            "module": "native.archkeel_python_collector.survey.hazards.namespace",
+            "path": "native/python/src/survey/hazards_namespace.rs",
+            "anchor": "ab885ec64310ba7c111c3a807c51b44dab6b32bc52f636653b2f603b1aa48d58",
+            "witness": "99f43003565f06c330f778678e42736e91dec48ecdfb57ba7bb82c9440532b1e"
+          },
+          {
+            "module": "native.archkeel_python_collector.unparse.ftext",
+            "path": "native/python/src/unparse/ftext.rs",
+            "anchor": "4aecc2554d92c3bf42b7bbe7de6152cd8325ba31c56803db84de1fe64cd39a5e",
+            "witness": "2a8d60e7e5a1b10255a69809cfbee5b54ff98e1c13a70fd82eb625acebbcfbed"
+          },
+          {
+            "module": "native.archkeel_rust_collector.builder",
+            "path": "native/rust/src/builder.rs",
+            "anchor": "a3d64ff27e2e9fb5d9849e5775b7d2af049aef8a5597bd979dd766ff895b313b",
+            "witness": "df5ce4fd602de00126c7712ad8370546a5582828a31c2f756c41d9b357f577d7"
+          },
+          {
+            "module": "native.archkeel_rust_collector.macro_public",
+            "path": "native/rust/src/macro_public.rs",
+            "anchor": "036f5efcddd41c49a5467203e645c48c9b781fbb366e0f925fc5e9249df08111",
+            "witness": "7bed0a2d30c8f7df7ed63dccc12c90a3589205b5cef7409c551c1abed5ed13ab"
+          },
+          {
+            "module": "native.archkeel_rust_collector.macro_public",
+            "path": "native/rust/src/macro_public.rs",
+            "anchor": "a2789545dc781d2839ef0441d80343942ce676f67a246d5b2bfd221db91c9575",
+            "witness": "c4e2a2225ba18b2300ce99a044733e0a3bef17fb09053781ecbcb5e1e2f0b277"
+          },
+          {
+            "module": "native.archkeel_rust_collector.tokens",
+            "path": "native/rust/src/tokens.rs",
+            "anchor": "afd15824998c2cdb68c440d2c44fd07f57596629685b9cbab4296a3031eec61e",
+            "witness": "63c520a67bb90d3dbfdd5fd537ac51aed4696f1e443249aac6988bb76d120bd1"
+          },
+          {
+            "module": "native.archkeel_snapshot.snapshot.stream",
+            "path": "native/snapshot/src/stream.rs",
+            "anchor": "9c8b3524704d88a560ba7ffc9ddce2bbc2aa59c61939913fcffb55a1faf7a7f3",
+            "witness": "fcfd92337fb31896a7d6274feaa0a81b6d2ce80b4b070398077b7a67f6a336ef"
+          },
+          {
+            "module": "native.archkeel_typescript_collector.options",
+            "path": "native/typescript/src/options.rs",
+            "anchor": "fb7bdf861f772a0cce6b8d3cd4a7b1f197765928a25d3bcb0d382dd7bcde6011",
+            "witness": "70dd9f4302f285618d1f253dc70d2382da152a2eee150ebcd92cdb228f42db26"
+          },
+          {
+            "module": "native.archkeel_typescript_collector.source_input",
+            "path": "native/typescript/src/source_input.rs",
+            "anchor": "47a4e1ea2b95ce7b6859c95ccf9d0f9ce81df6d1242581cfcdf10c4854d42c78",
+            "witness": "eb1d18cc99b02f144c34a463778ed90394cf0906d626af5b0c3db701b49696e6"
+          }
+        ],
+        "decided_by": "architect",
+        "approved_by": "Alexander Kell (owner)",
+        "authored_by": "agent",
+        "rationale": "The callees are functions of this workspace that the caller passes; no outside code chooses them. The approval binds the call site, not the set of closures passed to it.",
+        "entry_digest": "0c8b22635f37a0c998cfdb0dbe6a0cfb2907cd9934223e964b423cb10a07a99c"
+      }
     ]
   }
 }
