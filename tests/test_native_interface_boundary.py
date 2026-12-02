@@ -13,6 +13,7 @@ from typing import Any
 import pytest
 from core_support import EMPTY_GRAPH
 from rust_repository import repository
+from test_cli_core_only_scan import command
 
 
 def scan(
@@ -174,24 +175,24 @@ def test_an_unproved_crossing_never_passes(built: Path, tmp_path: Path, source: 
         "export class Published {} export namespace Published {}",
     ],
 )
-def test_a_public_barrel_needs_a_witness(built: Path, tmp_path: Path, publication: str) -> None:
+def test_a_public_barrel_publishes_what_it_writes(
+    built: Path, tmp_path: Path, publication: str
+) -> None:
+    # AD-2390: an export statement is import-level syntax. The re-export is a door inside the
+    # component of the barrel; the client crosses only through the public module.
     scan(built, tmp_path, 'import { Published } from "./api";')
     (tmp_path / "src/api.ts").write_text(publication)
     frame = run_core(built, tmp_path)
-    assert frame["rules"]["INTERFACE"][1] != "PASS", frame
-    assert "unread import binding" in json.dumps(frame), frame
+    assert frame["rules"]["INTERFACE"][1] == "PASS", frame
+    assert "unread import binding" not in json.dumps(frame), frame
 
 
-def test_a_hold_names_the_import_and_its_form(built: Path, tmp_path: Path) -> None:
+def test_an_export_star_holds_nothing_beside_a_public_import(built: Path, tmp_path: Path) -> None:
     scan(built, tmp_path, 'import { Published } from "./api";')
     (tmp_path / "src/api.ts").write_text('export * from "./impl";')
     frame = run_core(built, tmp_path)
-    assert frame["explained"]["INTERFACE"] == (
-        "incomplete scope: interface_boundary: unread import binding: 1 import: "
-        "app.src.client_x2e_ts -> app.src.api_x2e_ts:Published (unread import binding)"
-    ), frame
-    # The key of the baseline stays the gap word: it holds no import.
-    assert "INTERFACE" in frame["unknown_kinds"], frame
+    assert frame["rules"]["INTERFACE"][1] == "PASS", frame
+    assert "INTERFACE" not in frame["unknown_kinds"], frame
 
 
 def test_fail_retains_import_evidence_beside_a_gap(built: Path, tmp_path: Path) -> None:
@@ -305,27 +306,36 @@ def test_a_path_alias_does_not_publish_a_private_name(built: Path, tmp_path: Pat
 
 
 @pytest.mark.parametrize(
-    ("implementation", "source"),
+    ("implementation", "source", "expected"),
     [
+        # A module object of `impl` is a door to its whole export set; the grant covers it.
+        # DEFECT (kept red): the collector reads the literal `import x = require()` as a CommonJS
+        # runtime window and the rule gives FAIL. It is import-equals syntax, a written door.
         (
             "const hidden = { Secret: 1 }; export = hidden;",
             'import hidden = require("./impl"); hidden.Secret;',
+            "PASS",
         ),
-        ("export class Secret {} export namespace Secret {}", 'import { Secret } from "./impl";'),
+        # A named import is a symbol door; a module-object grant never covers it.
+        (
+            "export class Secret {} export namespace Secret {}",
+            'import { Secret } from "./impl";',
+            "FAIL",
+        ),
     ],
 )
-def test_an_unproved_export_cannot_use_a_module_object_grant(
-    built: Path, tmp_path: Path, implementation: str, source: str
+def test_a_module_object_grant_covers_only_the_module_object(
+    built: Path, tmp_path: Path, implementation: str, source: str, expected: str
 ) -> None:
     scan(built, tmp_path, source, grant="app.client")
     (tmp_path / "src/impl.ts").write_text(implementation)
     frame = run_core(built, tmp_path)
-    assert frame["rules"]["INTERFACE"][1] == "UNKNOWN", frame
-    assert "unread import binding" in frame["explained"]["INTERFACE"], frame
+    assert frame["rules"]["INTERFACE"][1] == expected, frame
+    assert "unread import binding" not in json.dumps(frame), frame
 
 
-def test_a_symbol_selector_cannot_hide_a_forbidden_side_effect_import(
-    built: Path, tmp_path: Path
+def test_a_forbidden_side_effect_import_fails_and_a_symbol_selector_is_refused(
+    built: Path, release_core: Path, tmp_path: Path
 ) -> None:
     scan(built, tmp_path, 'import "./impl"; import { Published } from "./api";')
     path = tmp_path / "architecture-contract.json"
@@ -338,13 +348,20 @@ def test_a_symbol_selector_cannot_hide_a_forbidden_side_effect_import(
         "target": "app.src.impl_x2e_ts",
         "include_type_checking": True,
     }
-    contract["rules"].extend([forbidden, {**forbidden, "id": "SYMBOL", "target_symbol": "Secret"}])
+    contract["rules"].append(forbidden)
     path.write_text(json.dumps(contract))
     frame = run_core(built, tmp_path)
     assert frame["scope"] == "complete", frame
-    assert frame["rules"]["SYMBOL"][1] == "PASS", frame
     assert frame["rules"]["FORBID"][1] == "FAIL", frame
     assert frame["status"] == "FAIL", frame
+    # AD-2390: a rule that needs a symbol fact is refused at load, so it cannot hide the import.
+    contract["rules"].append({**forbidden, "id": "SYMBOL", "target_symbol": "Secret"})
+    path.write_text(json.dumps(contract))
+    # The shell maps the refusal of the one capability check to exit 2, as for Rust and Dart.
+    done = command(release_core, tmp_path, "--json")
+    assert done.returncode == 2, done.stdout
+    assert "TypeScript is supported at import level in 5.0" in done.stdout, done.stdout
+    assert "SYMBOL" in done.stdout, done.stdout
 
 
 def test_rust_decides_the_rule_and_names_a_component_without_public(
