@@ -12,7 +12,7 @@ from __future__ import annotations
 import json
 from collections.abc import Mapping
 from dataclasses import dataclass, field
-from enum import StrEnum
+from enum import StrEnum, auto
 from typing import Final
 
 from .core_baseline import BaselineResult, read_baseline
@@ -38,7 +38,7 @@ from .core_json import Gap as Gap
 from .core_json import GapKind as GapKind
 from .core_json import as_text_list as _as_text_list
 from .core_output import read_html
-from .core_schema import check_frame, check_refusal
+from .core_schema import check_frame, check_refusal, frame_variants
 from .core_topology import Topology, frame_topology, require_topology
 from .core_trojan_horses import (
     Premises,
@@ -49,13 +49,22 @@ from .core_trojan_horses import (
 )
 
 
-class Status(StrEnum):
+class _SchemaStatus(StrEnum):
+    @staticmethod
+    def _generate_next_value_(name: str, _start: int, _count: int, _last_values: list[str]) -> str:
+        words = frame_variants("RuleVerdict")
+        if name not in words:
+            raise CoreError(f"the frame schema has no rule verdict {name}")
+        return words[words.index(name)]
+
+
+class Status(_SchemaStatus):
     """The status of a run."""
 
-    PASS = "PASS"
-    CONDITIONAL_PASS = "CONDITIONAL_PASS"
-    FAIL = "FAIL"
-    UNKNOWN = "UNKNOWN"
+    PASS = auto()
+    CONDITIONAL_PASS = auto()
+    FAIL = auto()
+    UNKNOWN = auto()
 
     @property
     def word(self) -> str:
@@ -105,14 +114,14 @@ class CheckKind(StrEnum):
     HOST = "host publication order"
 
 
-class RuleStatus(StrEnum):
+class RuleStatus(_SchemaStatus):
     """The status of a rule: a permission declaration has no verdict."""
 
-    PASS = "PASS"
-    CONDITIONAL_PASS = "CONDITIONAL_PASS"
-    FAIL = "FAIL"
-    UNKNOWN = "UNKNOWN"
-    DECLARATION = "DECLARATION"
+    PASS = auto()
+    CONDITIONAL_PASS = auto()
+    FAIL = auto()
+    UNKNOWN = auto()
+    DECLARATION = auto()
 
     @property
     def word(self) -> str:

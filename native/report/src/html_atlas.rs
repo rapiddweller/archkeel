@@ -17,7 +17,7 @@ use super::cases::{one_line, Names};
 use super::frame::{Frame, Topology};
 use super::places::{Kind, Places};
 use super::status::run_word;
-use crate::head::RuleVerdict;
+use crate::head::{RuleVerdict, Status};
 
 fn findings(frame: &Frame, places: &Places, names: &Names<'_>, refs: &mut Refs) -> Vec<Finding> {
     let mut found = Vec::new();
@@ -402,6 +402,10 @@ pub(super) fn payload(frame: &Frame, places: &Places, names: &Names<'_>) -> Opti
     });
     let value = json!({
         "schema_version": "1.0.0", "atlas": atlas,
+        "status_words": {
+            "PASS": Status::Pass, "CONDITIONAL_PASS": Status::ConditionalPass,
+            "FAIL": Status::Fail, "UNKNOWN": Status::Unknown,
+        },
         "boundary_permissions": {"applied": [], "requires": declared},
         "navigation": home,
     });

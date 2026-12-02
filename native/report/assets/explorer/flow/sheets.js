@@ -1,7 +1,7 @@
   // The fact sheet of the selected box, module or import cell.
   // A part of the Explorer: tools/browser_runtime.py joins the parts of flow/ into one script.
   function findingMarkup(findings) {
-    return findings.length ? `<ul class="plain">${findings.map((item) => `<li class="${item.status === "FAIL" ? "violation-card" : "unknown-card"}"><strong>${esc(item.status)} · ${esc(item.title)}</strong><p><code>${item.rule_ids.map(esc).join(", ")}</code></p><p>${item.subjects.map(esc).join(", ")}</p></li>`).join("")}</ul>` : "<p>No recorded failures or UNKNOWN findings. This is not a completeness claim.</p>";
+    return findings.length ? `<ul class="plain">${findings.map((item) => `<li class="${item.status === DATA.status_words.FAIL ? "violation-card" : "unknown-card"}"><strong>${esc(item.status)} · ${esc(item.title)}</strong><p><code>${item.rule_ids.map(esc).join(", ")}</code></p><p>${item.subjects.map(esc).join(", ")}</p></li>`).join("")}</ul>` : "<p>No recorded failures or UNKNOWN findings. This is not a completeness claim.</p>";
   }
   function atlasReferences(item, field) {
     return (item[field] || []).map((index) => ATLAS.reference_ids[index]);
@@ -52,7 +52,7 @@
         const component = ATLAS.components.find((entry) => entry.id === id);
         return atlasComponentLink(id, component?.scope || id);
       }).join(", ");
-      const uncertainEvidence = item.status === "UNKNOWN" || item.undecided > 0
+      const uncertainEvidence = item.status === DATA.status_words.UNKNOWN || item.undecided > 0
         ? `<p>Affected scope: ${scope}</p>${affected ? `<p>Affected components: ${affected}</p>` : ""}
           <p>Recorded uncertainty evidence: ${item.evidence.length} of ${item.evidence_count} records.</p>${evidence}
           ${item.uncertainty_actions.length ? `<ul>${item.uncertainty_actions.map((action) =>

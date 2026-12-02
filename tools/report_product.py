@@ -17,7 +17,9 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
-STATUSES = ("PASS", "FAIL", "UNKNOWN")
+from archkeel.cli.core_frame import Status
+
+STATUSES = tuple(status.value for status in Status)
 # The most places the part report shows; a longer list is cut there (AD-496).
 MAX_PLACES = 100
 # A state with more components than this is a count on the card, not a row of names.
@@ -125,16 +127,21 @@ def _tiles(
 ) -> tuple[Tile, ...]:
     """Named tiles for FAIL and UNKNOWN components; a large state becomes one count tile."""
     states = {
-        cid: "FAIL" if cid in failing else "UNKNOWN" if cid in unknown else "" for cid in order
+        cid: Status.FAIL if cid in failing else Status.UNKNOWN if cid in unknown else ""
+        for cid in order
     }
     if len(order) <= ALL_NAMED_LIMIT:
-        rank = {"FAIL": 0, "UNKNOWN": 1, "": 2}
+        rank = {Status.FAIL: 0, Status.UNKNOWN: 1, "": 2}
         ranked = sorted(order, key=lambda cid: rank[states[cid]])
         return tuple(Tile(names[cid], states[cid], failing.get(cid)) for cid in ranked)
     totals = Counter(states.values())
     tiles: list[Tile] = []
-    words = {"FAIL": "with a violation", "UNKNOWN": "with gaps", "": "without an exception"}
-    for state in ("FAIL", "UNKNOWN"):
+    words = {
+        Status.FAIL: "with a violation",
+        Status.UNKNOWN: "with gaps",
+        "": "without an exception",
+    }
+    for state in (Status.FAIL, Status.UNKNOWN):
         if totals[state] > NAMED_LIMIT:
             tiles.append(Tile(f"{totals[state]} {words[state]}", state, count=True))
         else:
@@ -146,7 +153,7 @@ def _tiles(
     return tuple(tiles)
 
 
-EXIT_STATUS = {0: "PASS", 1: "FAIL", 2: "UNKNOWN"}
+EXIT_STATUS = {0: Status.PASS, 1: Status.FAIL, 2: Status.UNKNOWN}
 
 
 @dataclass(frozen=True)
@@ -181,7 +188,9 @@ def judge(envelope: object) -> Judged | None:
     seen = [word.upper(), *(name for name in ORDER if counts.get(name))]
     if "exit_code" in envelope:
         code = envelope["exit_code"]
-        seen.append(EXIT_STATUS.get(code, "UNKNOWN") if isinstance(code, int) else "UNKNOWN")
+        seen.append(
+            EXIT_STATUS.get(code, Status.UNKNOWN) if isinstance(code, int) else Status.UNKNOWN
+        )
     head = _mapping(_mapping(_mapping(frame.get("self_test")).get("collect")).get("request"))
     commit = _mapping(head.get("snapshot")).get("git_head")
     core = frame.get("engine")
@@ -285,12 +294,14 @@ def contract_of(envelope: object, title: str, error: str = "") -> Contract:
 # ArchKeel as one system. One scan has one profile, so each part is one run (AD-478); the verdict
 # of the system is the weakest verdict of its parts. Interim: this ordering is the only one outside
 # the core, and it is deleted with the system contract (AD-522), where the core joins the parts.
-ORDER = ("FAIL", "UNKNOWN", "PASS")
+ORDER = (Status.FAIL, Status.UNKNOWN, Status.CONDITIONAL_PASS, Status.PASS)
 
 
 def weakest(statuses: Iterable[str]) -> str:
     """FAIL before UNKNOWN before PASS. An unknown word, or no part at all, is UNKNOWN."""
-    seen = {status if status in ORDER else "UNKNOWN" for status in statuses} or {"UNKNOWN"}
+    seen = {status if status in ORDER else Status.UNKNOWN for status in statuses} or {
+        Status.UNKNOWN
+    }
     return next(status for status in ORDER if status in seen)
 
 
@@ -312,13 +323,13 @@ class Verdict:
 def system(items: Sequence[Part | Contract]) -> Verdict:
     """Join the parts. A part without a result is UNKNOWN. Parts from different commits, or run with
     different cores, are UNKNOWN too, whatever each says: they do not describe one system."""
-    statuses = [item.status if item.decided else "UNKNOWN" for item in items]
+    statuses = [item.status if item.decided else Status.UNKNOWN for item in items]
     causes = []
     if len({item.commit for item in items if item.decided and item.commit}) > 1:
         causes.append("parts are from different commits")
     if len({item.core for item in items if item.decided and item.core}) > 1:
         causes.append("parts ran with different cores")
-    statuses += ["UNKNOWN"] * len(causes)
+    statuses += [Status.UNKNOWN] * len(causes)
     counts = summed(item.counts for item in items if item.decided)
     return Verdict(weakest(statuses), counts, "; ".join(causes))
 

@@ -141,7 +141,7 @@ def test_a_served_row_shows_the_counts_and_links_to_both_reports(tmp_path: Path)
     code, out = _build(tmp_path, matrix)
     page = (out / "showcase" / "index.html").read_text()
     assert code == 0
-    assert "<td>FAIL</td><td>1</td><td>1</td><td>0</td><td>none</td>" in page
+    assert "<td>FAIL</td><td>1</td><td>0</td><td>1</td><td>0</td><td>none</td>" in page
     for form in ("html", "json"):
         assert f'href="../served-one/report.{form}"' in page
         assert (out / "served-one" / f"report.{form}").is_file()
@@ -284,7 +284,7 @@ def test_the_system_page_and_badge_sit_in_self_and_link_their_neighbours(tmp_pat
     assert all((out / "self" / link).resolve().is_file() for link in links)
     badge = json.loads((out / "self" / "badge.json").read_text())
     assert badge["label"] == "ArchKeel self-check" and badge["color"] == "f2606b"
-    assert badge["message"] == "3 PASS · 3 FAIL · 0 UNKNOWN"
+    assert badge["message"] == "4 PASS · 0 CONDITIONAL_PASS · 4 FAIL · 0 UNKNOWN"
 
 
 def test_the_badge_of_the_system_has_no_result_when_a_part_has_none() -> None:

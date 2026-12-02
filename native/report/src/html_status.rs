@@ -4,36 +4,45 @@
 
 //! The status that the frame states for the run. The page decides no verdict.
 
-use serde::Serialize;
+use serde::{Serialize, Serializer};
 
 use super::frame::Frame;
 use crate::head::Status;
 
 /// A status shown by the page.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(super) enum Shown {
     /// No violated place, no gap, and the run decides every rule.
-    #[serde(rename = "PASS")]
     Pass,
     /// The run passes and a rule holds only under a premise (AD-2260 rule 9).
-    #[serde(rename = "CONDITIONAL_PASS")]
     Conditional,
     /// A gap holds it, or the run does not decide every rule.
-    #[serde(rename = "UNKNOWN")]
     Unknown,
     /// A violated place lies inside.
-    #[serde(rename = "FAIL")]
     Fail,
 }
 
+impl Serialize for Shown {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        self.status().serialize(serializer)
+    }
+}
+
 impl Shown {
+    fn status(self) -> Status {
+        match self {
+            Shown::Pass => Status::Pass,
+            Shown::Conditional => Status::ConditionalPass,
+            Shown::Unknown => Status::Unknown,
+            Shown::Fail => Status::Fail,
+        }
+    }
+
     /// The word of the status, as the frame writes it.
     pub(super) fn word(self) -> &'static str {
         match self {
-            Shown::Pass => "PASS",
             Shown::Conditional => "CONDITIONAL PASS",
-            Shown::Unknown => "UNKNOWN",
-            Shown::Fail => "FAIL",
+            Shown::Pass | Shown::Unknown | Shown::Fail => self.status().wire(),
         }
     }
 

@@ -154,13 +154,16 @@ var ArchkeelGraphProtocol;
     }
     ArchkeelGraphProtocol.isComponentRole = isComponentRole;
     // archkeel.ir.architecture_graph.AssessmentStatus
-    let AssessmentStatus;
-    (function (AssessmentStatus) {
-        AssessmentStatus["PASS"] = "PASS";
-        AssessmentStatus["FAIL"] = "FAIL";
-        AssessmentStatus["UNKNOWN"] = "UNKNOWN";
-    })(AssessmentStatus = ArchkeelGraphProtocol.AssessmentStatus || (ArchkeelGraphProtocol.AssessmentStatus = {}));
-    const assessmentStatusValues = new Map(Object.values(AssessmentStatus).map((value) => [value, value]));
+    const statusWords = JSON.parse(document.getElementById("flow-data").textContent).status_words;
+    if (!statusWords || [statusWords.PASS, statusWords.FAIL, statusWords.UNKNOWN].some(
+        word => typeof word !== "string" || !word
+    ) || new Set([statusWords.PASS, statusWords.FAIL, statusWords.UNKNOWN]).size !== 3)
+        throw new TypeError("Invalid assessment status words");
+    const AssessmentStatus = {
+        PASS: statusWords.PASS, FAIL: statusWords.FAIL, UNKNOWN: statusWords.UNKNOWN
+    };
+    ArchkeelGraphProtocol.AssessmentStatus = AssessmentStatus;
+    const assessmentStatusValues = new Set(Object.values(AssessmentStatus));
     function isAssessmentStatus(value) {
         return assessmentStatusValues.has(value);
     }
