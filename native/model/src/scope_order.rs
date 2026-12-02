@@ -65,7 +65,7 @@ enum Source {
 /// The sources of a rule, in the order that the proof reads them. A fact that makes the scope
 /// incomplete comes before a part that the core cannot read; the doubt sources of the rule come
 /// before its receipt, so each kind states them.
-const RULE_ORDER: [Source; 9] = [
+const RULE_ORDER: [Source; 10] = [
     Source::Foreign,
     Source::WrittenDoors,
     Source::InterfaceReceipt,
