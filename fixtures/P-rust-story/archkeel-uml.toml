@@ -1,0 +1,6 @@
+[scan]
+language = "rust"
+roots = ["."]
+namespace = "inventory"
+contract = "uml-contract.json"
+rust_type_reach = true
