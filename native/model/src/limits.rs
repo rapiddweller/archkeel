@@ -30,19 +30,10 @@
 
 use std::collections::HashSet;
 
-use archkeel_contract::{BudgetName, Component, Contract, LayerOrder, Rule, RuleKind};
+use archkeel_contract::{BudgetName, Component, Contract, LayerOrder, Rule};
 use archkeel_facts::envelope::{LimitSupport, ProfileLimits};
 
 use crate::observed::Observed;
-
-/// The rule kinds that no store-accepted profile decides (`unsupported_rules`).
-const UNDECIDED_KINDS: &[RuleKind] = &[
-    RuleKind::BoundedNumericOperand,
-    RuleKind::CatalogArgument,
-    RuleKind::CatalogUse,
-    RuleKind::SourceOwnership,
-    RuleKind::ForbiddenEffectUnderCondition,
-];
 
 /// The measurement budgets that no store-accepted profile measures (`unmeasured`). A baseline that
 /// compares one in the run decides it (`Settings::with_compared_budgets`, AD-1090).
@@ -60,11 +51,6 @@ pub(crate) enum Limit {
     Certain(String),
     /// A limit of some profiles only: the subject that it names.
     Unread(String),
-}
-
-/// True for a rule kind that no store-accepted profile decides.
-pub fn undecided_kind(kind: RuleKind) -> bool {
-    UNDECIDED_KINDS.contains(&kind)
 }
 
 /// The profile limits that hold the run and no rule (AD-644), in the order of

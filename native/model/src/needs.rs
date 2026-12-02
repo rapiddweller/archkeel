@@ -16,17 +16,8 @@ use std::collections::BTreeSet;
 pub enum Need {
     /// The root contract has a UML target that the core compares (AD-494).
     UmlTarget,
-    /// The contract has a `boundary_types` rule: the core reads the signature shapes (AD-550).
-    BoundaryTypes,
-    /// The contract has an `interface_boundary` rule: a type that a declared signature names
-    /// reaches a `public` entry (AD-580).
-    InterfaceBoundary,
     /// The contract has an `unused_public` rule: the core reads the public items (AD-670).
     UnusedPublic,
-    /// The contract has a `symbol_placement` rule.
-    SymbolPlacement,
-    /// The contract reads the exact function calls of a linked producer.
-    CallOwner,
 }
 
 impl Need {
@@ -34,11 +25,7 @@ impl Need {
     fn symbols(self) -> bool {
         match self {
             Need::UmlTarget => true,
-            Need::BoundaryTypes
-            | Need::InterfaceBoundary
-            | Need::UnusedPublic
-            | Need::SymbolPlacement
-            | Need::CallOwner => false,
+            Need::UnusedPublic => false,
         }
     }
 }
@@ -96,20 +83,5 @@ impl Needs {
     /// True when the run reads the public module-level items (AD-670).
     pub fn published(&self) -> bool {
         self.reasons.contains(&Need::UnusedPublic)
-    }
-
-    /// True when the run reads the shapes of the written signature types (AD-550, AD-580).
-    pub fn boundary(&self) -> bool {
-        self.reasons.contains(&Need::BoundaryTypes)
-            || self.reasons.contains(&Need::InterfaceBoundary)
-    }
-
-    /// True when the run reads class declarations for placement.
-    pub fn placement(&self) -> bool {
-        self.reasons.contains(&Need::SymbolPlacement)
-    }
-
-    pub(crate) fn call_owner(&self) -> bool {
-        self.reasons.contains(&Need::CallOwner)
     }
 }

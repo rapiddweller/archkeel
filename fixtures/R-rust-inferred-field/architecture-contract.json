@@ -2,33 +2,33 @@
   "schema_version": "3.22.0",
   "components": [
     {
-      "id": "COMP-BASE", "label": "base", "role": "component",
+      "id": "COMP-BASE", "label": "base",
       "packages": ["native.base_crate"], "requires": [],
       "responsibilities": ["Own this crate."], "forbidden_responsibilities": [],
       "provenance": ["docs/target.md"], "decided_by": "architect"
     },
     {
-      "id": "COMP-ROOT", "label": "root", "role": "component",
+      "id": "COMP-ROOT", "label": "root",
       "packages": [], "exact_modules": ["native.app", "native.app.cargo_toml"], "public": [],
       "requires": [{"component": "base", "rationale": "The root crate calls into the base crate."}],
       "responsibilities": ["Own this crate."], "forbidden_responsibilities": [],
       "provenance": ["docs/target.md"], "decided_by": "architect"
     },
     {
-      "id": "COMP-A", "label": "a", "role": "component",
+      "id": "COMP-A", "label": "a",
       "packages": [], "exact_modules": ["native.app.a"], "public": [],
       "requires": [{"component": "c", "rationale": "The a crate calls into the c crate."}],
       "responsibilities": ["Own this crate."], "forbidden_responsibilities": [],
       "provenance": ["docs/target.md"], "decided_by": "architect"
     },
     {
-      "id": "COMP-B", "label": "b", "role": "component",
+      "id": "COMP-B", "label": "b",
       "packages": [], "exact_modules": ["native.app.b"], "public": ["native.app.b"], "requires": [],
       "responsibilities": ["Own this crate."], "forbidden_responsibilities": [],
       "provenance": ["docs/target.md"], "decided_by": "architect"
     },
     {
-      "id": "COMP-C", "label": "c", "role": "component",
+      "id": "COMP-C", "label": "c",
       "packages": [], "exact_modules": ["native.app.c"], "public": ["native.app.c"],
       "requires": [{"component": "b", "rationale": "The c crate calls into the b crate."}],
       "responsibilities": ["Own this crate."], "forbidden_responsibilities": [],

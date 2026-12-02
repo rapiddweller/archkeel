@@ -5,22 +5,18 @@
 //! The rule's scope receipt and the evidence it reads (AD-363, AD-378).
 //! `scope_order.rs` reads these in order; `scope.rs` keeps the brand and the proof.
 
-use archkeel_contract::{kind_of, CallOwner, CycleLevel, PremiseName, Rule, RuleKind};
+use archkeel_contract::{kind_of, CycleLevel, PremiseName, Rule, RuleKind};
 
 use crate::causes::{Cause, Held, Part};
 use crate::coverage::Incomplete;
-use crate::graph::{ExactCall, Graph};
 use crate::model::Model;
-use crate::modules::Module;
 use crate::ownership::{in_scope, owner_of};
 use crate::pair_gaps::{reads, sides_match, PairGap, Reads};
 use crate::reason::{Reason, Unsupported};
-use crate::receipts::{
-    call_allowed, live_calls, named_calls, unused_call_allowances, GapScope, ScanProof,
-};
+use crate::receipts::{GapScope, ScanProof};
 use crate::roots::Roots;
 use crate::selection::{self, UnusedAllowance};
-use crate::{boundary_surface, construct_match, direction, dropped_gaps, placement};
+use crate::{construct_match, direction, dropped_gaps};
 use archkeel_facts::profile_traits::Layout;
 
 pub(crate) fn identity(gap: &PairGap) -> (&str, &str, &str) {
@@ -206,35 +202,17 @@ pub(crate) fn receipt(model: &Model, rule: &Rule) -> Result<(), Reason> {
             undecided(direction::undecided(found.iter().map(|c| c.judged)))?;
             true
         }
-        // AD-550: the rule has its receipt when its surface has no named gap.
-        Rule::BoundaryTypes(rule) => {
-            crate::boundary_positions::receipt(model, rule)?;
-            true
-        }
-        Rule::SymbolPlacement(rule) => {
-            placement_receipt(model, rule)?;
-            true
-        }
         // AD-670: an item that another component may use without a proven import holds it back.
         Rule::UnusedPublic(rule) => crate::published::receipt(model, rule)?,
-        Rule::CallOwner(rule) => {
-            call_owner_receipt(model, rule)?;
-            true
-        }
-        Rule::ForbiddenCallArgument(rule) => {
-            crate::receipts::argument_receipt(model, rule)?;
-            true
-        }
-        Rule::ProtocolDeclarations(rule) => {
-            crate::gap_effects::protocol_receipt(model, rule)?;
-            true
-        }
-        // Each kind that no slice decides: its slice states its receipt here (AD-378). A
-        // permission declaration (`allowed_dependency`) has no verdict, so it has no receipt.
         other @ (Rule::CatalogArgument(_)
         | Rule::CatalogUse(_)
         | Rule::ForbiddenEffectUnderCondition(_)
         | Rule::AllowedDependency(_)
+        | Rule::BoundaryTypes(_)
+        | Rule::SymbolPlacement(_)
+        | Rule::CallOwner(_)
+        | Rule::ForbiddenCallArgument(_)
+        | Rule::ProtocolDeclarations(_)
         | Rule::SourceOwnership(_)
         | Rule::NoComponentCycles(_)
         | Rule::BoundedNumericOperand(_)) => {
@@ -260,106 +238,6 @@ fn file_size_receipt(model: &Model, rule: &archkeel_contract::FileSize) -> Resul
         return Err(Reason::MissingSource(format!("read {path} as UTF-8")));
     }
     Ok(!sizes.lines.is_empty())
-}
-
-/// The proved calls that break this rule, even if another call is open.
-pub fn call_owner_violations<'m>(
-    model: &'m Model,
-    rule: &CallOwner,
-) -> Result<Vec<&'m ExactCall>, Reason> {
-    let selection @ (inventory, _) = live_calls(model, rule)?;
-    let mut calls = named_calls(model, rule, selection, &inventory.written_calls);
-    calls.retain(|(_, module, caller, ..)| !call_allowed(rule, module, caller));
-    Ok(calls)
-}
-
-fn call_owner_receipt(model: &Model, rule: &CallOwner) -> Result<(), Reason> {
-    let (inventory, _) = live_calls(model, rule)?;
-    if !inventory
-        .targets
-        .contains(CallOwner::target(rule).as_text())
-    {
-        return Err(Cause::Receipt("call ownership needs an exact target declaration").into());
-    }
-    let graph = Model::graph(model);
-    let scope = CallOwner::source(rule).as_text();
-    let mut nonempty = false;
-    let modules = Graph::modules(graph);
-    for (id, module) in modules.iter() {
-        let name = Module::name(module);
-        if !model.holds(id) || !in_scope(name, scope) {
-            continue;
-        }
-        nonempty |= !Module::blank(module);
-        if !call_allowed(rule, name, name) && !inventory.complete.contains(name) {
-            return Err(
-                Cause::Receipt("call ownership: a selected call has no exact target").into(),
-            );
-        }
-    }
-    if !nonempty {
-        if modules
-            .iter()
-            .any(|(id, module)| model.holds(id) && in_scope(Module::name(module), scope))
-        {
-            return Err(Reason::NoSubjects);
-        }
-        let Some(total) = std::collections::HashMap::get(&inventory.bodies, scope) else {
-            return Err(Reason::NoSubjects);
-        };
-        let found = inventory
-            .calls
-            .iter()
-            .filter(|(_, _, caller, _, _)| caller == scope)
-            .map(|(site, ..)| 1 + u64::from(inventory.constructors.contains(site)))
-            .sum::<u64>();
-        if found != *total {
-            return Err(
-                Cause::Receipt("call ownership: a selected call has no exact target").into(),
-            );
-        }
-    }
-    Ok(())
-}
-
-fn placement_receipt(
-    model: &Model,
-    rule: &archkeel_contract::SymbolPlacement,
-) -> Result<(), Reason> {
-    let modules = model.source_modules(rule.source().as_text());
-    if modules.is_empty() {
-        return Err(Reason::NoSubjects);
-    }
-    crate::graph::Graph::placement(model.graph()).ok_or(Reason::Unsupported(Unsupported::Rule(
-        archkeel_contract::RuleKind::SymbolPlacement,
-    )))?;
-    let found = modules
-        .iter()
-        .map(|id| crate::ids::Table::get(model.graph().modules(), *id));
-    let missing: Vec<_> = found
-        .filter(|found| {
-            found.is_none_or(|module| {
-                let allowed = rule
-                    .allowed_sources()
-                    .iter()
-                    .any(|source| in_scope(module.name(), source.as_text()))
-                    || rule
-                        .exact_sources()
-                        .iter()
-                        .any(|source| module.name() == source.as_text());
-                !allowed && !module.class_inventory_empty()
-            })
-        })
-        .collect();
-    if !missing.is_empty() {
-        // #1713: a call that can create a class names its site.
-        let site = (missing.into_iter().flatten()).find_map(|module| module.class_inventory_site());
-        return Err(Reason::NotComplete(match site {
-            Some(site) => Cause::ClassSite(site.to_owned()),
-            None => Cause::Receipt("symbol placement: class inventory is incomplete"),
-        }));
-    }
-    Ok(())
 }
 
 /// An undecided position is a fact: the reference engine gives UNKNOWN (`_rule_status`).
@@ -487,10 +365,7 @@ pub fn unused_allowances(model: &Model, rule: &Rule) -> Vec<UnusedAllowance> {
     match rule {
         Rule::ForbiddenDependency(rule) => direction::unused_dependency_allowances(model, rule),
         Rule::ExternalDependencyScope(rule) => direction::unused_scope_allowances(model, rule),
-        Rule::SymbolPlacement(rule) => placement::unused_allowances(model, rule),
-        Rule::CallOwner(rule) => unused_call_allowances(model, rule),
         Rule::ForbiddenConstruct(rule) => construct_match::unused_allowances(model, rule),
-        Rule::BoundaryTypes(rule) => boundary_surface::unused_allowances(model, rule),
         _ => Vec::new(),
     }
 }

@@ -65,8 +65,16 @@ pub(crate) fn supports_kind(profile: Profile, kind: RuleKind) -> bool {
             ))
 }
 
-fn globally_refused(kind: RuleKind) -> bool {
-    kind == RuleKind::AllowedDependency || archkeel_model::undecided_kind(kind)
+pub(crate) fn globally_refused(kind: RuleKind) -> bool {
+    matches!(
+        kind,
+        RuleKind::AllowedDependency
+            | RuleKind::BoundedNumericOperand
+            | RuleKind::CatalogArgument
+            | RuleKind::CatalogUse
+            | RuleKind::SourceOwnership
+            | RuleKind::ForbiddenEffectUnderCondition
+    )
 }
 
 /// The reason to refuse the contract for this reply, or `None` when the collector can check it.

@@ -115,13 +115,12 @@ class CheckKind(StrEnum):
 
 
 class RuleStatus(_SchemaStatus):
-    """The status of a rule: a permission declaration has no verdict."""
+    """The status of a rule."""
 
     PASS = auto()
     CONDITIONAL_PASS = auto()
     FAIL = auto()
     UNKNOWN = auto()
-    DECLARATION = auto()
 
     @property
     def word(self) -> str:
@@ -301,7 +300,6 @@ def _explained(
             RuleStatus.UNKNOWN: count == 0 and reason,
             RuleStatus.PASS: count == 0 and not reason,
             RuleStatus.CONDITIONAL_PASS: count == 0 and not reason,
-            RuleStatus.DECLARATION: count == 0 and not reason,
         }[verdict.status]
         if not fits:
             raise CoreError(f"the core frame rule {rule} is {verdict.status} without its row")
@@ -354,10 +352,9 @@ def read_frame(
         raise CoreError(f"the core frame is {status.word} with zero rules")
     if passes and frame["scope"] != _ScopeWord.COMPLETE:
         raise CoreError(f"the core frame is {status.word} without a complete scope")
-    # A run PASS needs each row PASS or a declaration, and one PASS row (AD-390, review S1). A
-    # CONDITIONAL PASS run has the same rows and at least one CONDITIONAL PASS row (AD-2260 rule 9).
+    # A run PASS needs each row PASS. A CONDITIONAL PASS needs at least one conditional row.
     verdicts = {verdict.status for verdict in rules.values()}
-    allowed = {RuleStatus.PASS, RuleStatus.DECLARATION}
+    allowed = {RuleStatus.PASS}
     if status is Status.CONDITIONAL_PASS:
         allowed.add(RuleStatus.CONDITIONAL_PASS)
     if passes and not verdicts <= allowed:

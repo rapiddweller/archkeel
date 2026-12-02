@@ -241,10 +241,6 @@ fn permissions(topology: &Topology, refs: &mut Refs) -> Vec<Value> {
 pub(super) fn plain(kind: &str) -> (String, String) {
     let words: Option<(&str, &str)> = match kind {
         "forbidden_dependency" => Some(("forbidden dependency", "forbidden dependencies")),
-        "allowed_dependency" => Some((
-            "dependency outside the allowed ones",
-            "dependencies outside the allowed ones",
-        )),
         "complete_assignment" => Some(("module in no component", "modules in no component")),
         "complete_requires" => Some((
             "undeclared dependency between components",
@@ -265,7 +261,6 @@ pub(super) fn plain(kind: &str) -> (String, String) {
         )),
         "unused_public" => Some(("public name without a user", "public names without a user")),
         "sibling_isolation" => Some(("use between siblings", "uses between siblings")),
-        "symbol_placement" => Some(("symbol in the wrong place", "symbols in the wrong place")),
         "root_layout" => Some((
             "file outside the root layout",
             "files outside the root layout",

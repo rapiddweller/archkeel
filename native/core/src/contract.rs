@@ -152,11 +152,7 @@ impl Usable {
             .map(archkeel_contract::kind_of)
             .chain(self.inside.iter().map(|(_, kind)| *kind))
             .collect();
-        let boundary = kinds.contains(&RuleKind::BoundaryTypes)
-            || kinds.contains(&RuleKind::ProtocolDeclarations);
-        let interface = kinds.contains(&RuleKind::InterfaceBoundary);
         let published = kinds.contains(&RuleKind::UnusedPublic);
-        let placement = kinds.contains(&RuleKind::SymbolPlacement);
         // AD-664: the root contract declares the reach of its trojan horse sites.
         let trojan_horses = self
             .root
@@ -169,20 +165,7 @@ impl Usable {
             target
                 .then_some(Need::UmlTarget)
                 .into_iter()
-                .chain(boundary.then_some(Need::BoundaryTypes))
-                .chain(interface.then_some(Need::InterfaceBoundary))
-                .chain(published.then_some(Need::UnusedPublic))
-                .chain(placement.then_some(Need::SymbolPlacement))
-                .chain(
-                    kinds
-                        .contains(&RuleKind::CallOwner)
-                        .then_some(Need::CallOwner)
-                        .or_else(|| {
-                            kinds
-                                .contains(&RuleKind::ForbiddenCallArgument)
-                                .then_some(Need::CallOwner)
-                        }),
-                ),
+                .chain(published.then_some(Need::UnusedPublic)),
         )
         .with_trojan_horses(trojan_horses)
         .with_window_patterns(

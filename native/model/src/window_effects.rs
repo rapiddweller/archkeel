@@ -35,9 +35,7 @@ fn analyze(model: &Model) -> BTreeMap<String, PairWindowEffect> {
         effect.unproven |= !gap.execution || !gap.observed || gap.owned != [true; 2];
     }
     for rule in Model::contract(model).rules() {
-        if !matches!(rule, Rule::AllowedDependency(_)) {
-            record_reading(model, rule, &candidates, &mut effects);
-        }
+        record_reading(model, rule, &candidates, &mut effects);
     }
     effects
 }

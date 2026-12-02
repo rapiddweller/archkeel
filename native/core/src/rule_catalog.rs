@@ -13,7 +13,7 @@ use archkeel_contract::{
     FieldVersion, RuleForm, RuleKind,
 };
 use archkeel_facts::envelope::Profile;
-use archkeel_model::{rule_window_kinds, undecided_kind, WindowDiagnosis, WindowKind};
+use archkeel_model::{rule_window_kinds, WindowDiagnosis, WindowKind};
 use serde::Serialize;
 
 use crate::capability::{self, Status};
@@ -75,8 +75,7 @@ impl Catalog {
             rules: rule_forms()
                 .map(|form| RuleEntry {
                     status: profiles(|profile| capability::status(profile, form.kind)),
-                    decides_doors: form.kind != RuleKind::AllowedDependency
-                        && !undecided_kind(form.kind),
+                    decides_doors: !capability::globally_refused(form.kind),
                     window_kinds: rule_window_kinds(form.kind),
                     form,
                 })

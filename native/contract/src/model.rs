@@ -255,14 +255,10 @@ record!(
 
 record!(
     pub(crate),
-    /// A rule that allows an import of the target.
+    /// The identity of a refused permission rule.
     AllowedDependency {
         /// The id, rationale, provenance and decider that every rule holds.
         head: RuleHead,
-        /// The selector of the modules that the rule judges.
-        source: Selector,
-        /// The selector of the modules that the rule names as the other side.
-        target: Selector,
     }
 );
 

@@ -117,28 +117,22 @@ fn whole(rule: &ForbiddenDependency) -> bool {
         && *rule.target_kind() == TargetKind::Module
 }
 
-/// The pairs that the forbidden and the allowed rules decide, with repeats, in rule order.
-fn decided(contract: &Contract) -> (Vec<Pair>, Vec<Pair>) {
+/// The pairs that the forbidden rules decide, with repeats, in rule order.
+fn decided(contract: &Contract) -> Vec<Pair> {
     let components = contract.components();
-    let (mut forbidden, mut allowed) = (Vec::new(), Vec::new());
-    for rule in contract.rules() {
-        match rule {
+    contract
+        .rules()
+        .iter()
+        .filter_map(|rule| match rule {
             Rule::ForbiddenDependency(rule) if whole(rule) => {
-                let found = pair(components, rule.source().as_text(), rule.target().as_text());
-                forbidden.extend(found);
+                pair(components, rule.source().as_text(), rule.target().as_text())
             }
-            Rule::AllowedDependency(rule) => {
-                let found = pair(components, rule.source().as_text(), rule.target().as_text());
-                allowed.extend(found);
-            }
-            _ => {}
-        }
-    }
-    (forbidden, allowed)
+            _ => None,
+        })
+        .collect()
 }
 
-/// The pairs that the contract permits: each `requires` entry and each allowed pair
-/// (`target_component_edges`).
+/// The pairs that the contract permits through `requires`.
 pub(crate) fn permitted(contract: &Contract) -> BTreeSet<Pair> {
     let requires = contract.components().iter().flat_map(|component| {
         let source = component.label().as_text();
@@ -148,7 +142,7 @@ pub(crate) fn permitted(contract: &Contract) -> BTreeSet<Pair> {
             .flatten()
             .map(move |entry| (source.to_owned(), entry.component().as_text().to_owned()))
     });
-    requires.chain(decided(contract).1).collect()
+    requires.collect()
 }
 
 fn repeated(items: &[Pair]) -> BTreeSet<Pair> {
@@ -169,10 +163,9 @@ pub(crate) fn closed_world(
     contract: &Contract,
     observed: &BTreeSet<Pair>,
 ) -> (Option<(&'static str, String, String)>, Vec<Finding>) {
-    let (forbidden_items, allowed_items) = decided(contract);
+    let forbidden_items = decided(contract);
     let forbidden: BTreeSet<Pair> = forbidden_items.iter().cloned().collect();
-    let allowed: BTreeSet<Pair> = allowed_items.iter().cloned().collect();
-    let open = open(contract, &forbidden, &allowed);
+    let open = open(contract, &forbidden);
     let mut found: Vec<Finding> = Vec::new();
     let groups = [
         (
@@ -184,19 +177,6 @@ pub(crate) fn closed_world(
             archkeel_facts::reason::GapKind::ClosedWorldDuplicate,
             repeated(&forbidden_items),
             "The component pair has duplicate forbidden_dependency rules.",
-        ),
-        (
-            archkeel_facts::reason::GapKind::ClosedWorldDuplicate,
-            repeated(&allowed_items),
-            "The component pair has duplicate allowed_dependency rules.",
-        ),
-        (
-            archkeel_facts::reason::GapKind::DecisionConflict,
-            allowed
-                .intersection(&forbidden)
-                .cloned()
-                .collect::<BTreeSet<_>>(),
-            "The component pair has both an allowed_dependency and a forbidden_dependency rule.",
         ),
     ];
     for (code, pairs, claim) in groups {
@@ -218,8 +198,7 @@ pub(crate) fn open_parts(contract: &Contract) -> Vec<String> {
     {
         return Vec::new();
     }
-    let (forbidden, allowed) = decided(contract);
-    let decided: BTreeSet<Pair> = forbidden.into_iter().chain(allowed).collect();
+    let decided: BTreeSet<Pair> = decided(contract).into_iter().collect();
     let labels: BTreeSet<&str> = contract
         .components()
         .iter()
@@ -239,11 +218,7 @@ pub(crate) fn open_parts(contract: &Contract) -> Vec<String> {
 
 /// The open decisions of a contract without `complete_requires`: each ordered pair of distinct
 /// labels that no whole-package rule decides (`open_decision_summary`).
-fn open(
-    contract: &Contract,
-    forbidden: &BTreeSet<Pair>,
-    allowed: &BTreeSet<Pair>,
-) -> Option<(&'static str, String, String)> {
+fn open(contract: &Contract, forbidden: &BTreeSet<Pair>) -> Option<(&'static str, String, String)> {
     if contract
         .rules()
         .iter()
@@ -257,7 +232,7 @@ fn open(
         .map(|c| c.label().as_text())
         .collect();
     let decided = forbidden
-        .union(allowed)
+        .iter()
         .filter(|(s, t)| s != t && labels.contains(s.as_str()) && labels.contains(t.as_str()))
         .count();
     let count = labels

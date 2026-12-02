@@ -79,14 +79,6 @@ fn forbid(id: &str, source: &str, target: &str) -> Value {
     )
 }
 
-fn allow(id: &str, source: &str, target: &str) -> Value {
-    rule(
-        id,
-        "allowed_dependency",
-        json!({"source": source, "target": target}),
-    )
-}
-
 #[test]
 fn a_clean_contract_adds_nothing() {
     let documents = Documents::of(&[("d.md", Some(PAGE))]);
@@ -148,7 +140,6 @@ fn whole_package_rules_decide_pairs_and_name_the_closed_world_defects() {
         forbid("F1", "app.b", "app.a"),
         forbid("F2", "app.b", "app.a"),
         forbid("PART", "app.a.x", "app.b"),
-        allow("A1", "app.b", "app.a"),
     ];
     let contract = contract(components, rules);
     let observed: BTreeSet<(String, String)> = [("b".to_owned(), "a".to_owned())].into();
@@ -168,14 +159,9 @@ fn whole_package_rules_decide_pairs_and_name_the_closed_world_defects() {
             "decision.open 1 open dependency decision",
             "closed_world.observed_forbidden b -> a",
             "closed_world.duplicate b -> a",
-            "decision.conflict b -> a",
         ]
     );
-    let expected: BTreeSet<(String, String)> = [
-        ("a".to_owned(), "b".to_owned()),
-        ("b".to_owned(), "a".to_owned()),
-    ]
-    .into();
+    let expected: BTreeSet<(String, String)> = [("a".to_owned(), "b".to_owned())].into();
     assert_eq!(permitted(&contract), expected);
 }
 

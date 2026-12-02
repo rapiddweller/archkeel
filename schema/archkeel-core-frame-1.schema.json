@@ -394,11 +394,6 @@
           "type": "string",
           "const": "UNKNOWN",
           "description": "The facts do not decide the rule."
-        },
-        {
-          "type": "string",
-          "const": "DECLARATION",
-          "description": "The rule only declares and has no verdict."
         }
       ],
       "description": "The encoded verdict of one rule row. It is the wire form only: a built report writes it from\na `Decision` of the model, and a decoded report holds it as read bytes (AD-363 point 4)."

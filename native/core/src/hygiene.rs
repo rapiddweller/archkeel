@@ -29,7 +29,6 @@ use archkeel_model::{
 };
 
 use crate::contract::Usable;
-use crate::hygiene_boundary;
 use crate::hygiene_graph::{self, Pair};
 use crate::hygiene_interface;
 use crate::hygiene_pairs;
@@ -41,8 +40,6 @@ const INTERFACE: &str = "interface.undeclared, interface.unused, interface.usage
                          interface.missing, interface.planned_built";
 /// The checks of `declarations.compat`.
 const COMPATIBILITY: &str = "compatibility.invalid";
-/// The check of an `allowed_dependency` rule of a mounted contract against its parent.
-const INSIDE: &str = "inside.forbidden_import";
 
 /// What the hygiene of a run adds to the gaps of the core.
 #[derive(Debug, Default)]
@@ -170,24 +167,11 @@ pub(crate) fn check(
                 (inside, index),
             );
         }
-        if has(|rule| matches!(rule, Rule::BoundaryTypes(_))) {
-            // AD-550: a run without models has no rule to hold back, and no row.
-            let tree = models.as_ref().ok().copied();
-            for finding in tree
-                .into_iter()
-                .flat_map(|tree| hygiene_boundary::findings(tree, index))
-            {
-                found.defect(place, finding);
-            }
-        }
         // AD-1070: an unused exception entry needs the models, as the rows of `boundary_types` do.
         if let Ok(tree) = models {
             for finding in unused_allowances(tree, index) {
                 found.defect(place, finding);
             }
-        }
-        if place != path && has(|rule| matches!(rule, Rule::AllowedDependency(_))) {
-            found.gap(place, "inside", INSIDE);
         }
         if place != path {
             inside_trojan_horses(&mut found, place, contract);

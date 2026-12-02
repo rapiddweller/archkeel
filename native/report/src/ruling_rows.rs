@@ -161,7 +161,6 @@ impl Rows {
         }
         let count = outcome.violations().len();
         let verdict = match outcome.decision() {
-            None if model.declares(&id) => RuleVerdict::Declaration,
             None => return Err(BuildError::ForeignDeclaration { rule: id }),
             Some(decision) => match (decision.verdict(), decision.reason()) {
                 (_, Some(reason @ Reason::Unsupported(_))) => {
@@ -441,21 +440,11 @@ pub(super) fn fits(verdict: RuleVerdict, count: usize, id: &str) -> Result<(), B
             Unexplained::FailWithoutViolation,
         ])),
         (RuleVerdict::Fail, _)
-        | (
-            RuleVerdict::Pass
-            | RuleVerdict::ConditionalPass
-            | RuleVerdict::Unknown
-            | RuleVerdict::Declaration,
-            0,
-        ) => Ok(()),
-        (
-            RuleVerdict::Pass
-            | RuleVerdict::ConditionalPass
-            | RuleVerdict::Unknown
-            | RuleVerdict::Declaration,
-            _,
-        ) => Err(BuildError::ReasonMismatch {
-            rule: id.to_owned(),
-        }),
+        | (RuleVerdict::Pass | RuleVerdict::ConditionalPass | RuleVerdict::Unknown, 0) => Ok(()),
+        (RuleVerdict::Pass | RuleVerdict::ConditionalPass | RuleVerdict::Unknown, _) => {
+            Err(BuildError::ReasonMismatch {
+                rule: id.to_owned(),
+            })
+        }
     }
 }

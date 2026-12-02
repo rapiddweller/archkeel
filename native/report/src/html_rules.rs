@@ -82,23 +82,16 @@ fn assumed(frame: &Frame) -> String {
 
 /// The section of the rules that hold, or nothing when there are none.
 pub(super) fn section(frame: &Frame) -> String {
-    let (pass, declarations) = (
-        group(frame, RuleVerdict::Pass),
-        group(frame, RuleVerdict::Declaration),
-    );
-    let (held, declared) = (
-        frame.rules_with(RuleVerdict::Pass) + frame.rules_with(RuleVerdict::ConditionalPass),
-        frame.rules_with(RuleVerdict::Declaration),
-    );
-    if held + declared == 0 {
+    let pass = group(frame, RuleVerdict::Pass);
+    let held = frame.rules_with(RuleVerdict::Pass) + frame.rules_with(RuleVerdict::ConditionalPass);
+    if held == 0 {
         return String::new();
     }
     let mut html = format!(
         "<section class=\"rp-sec\" aria-labelledby=\"rules\"><h2 class=\"h2\" id=\"rules\">Rules</h2>\
-<p class=\"body-sm rp-lede\">{} hold, {} declare a permission, {} fail, {} are unknown.</p>\
+<p class=\"body-sm rp-lede\">{} hold, {} fail, {} are unknown.</p>\
 <details class=\"rp-fold\"><summary class=\"caption\">The rules that hold, by kind: one line each</summary>",
         count(held, "rule"),
-        count(declared, "rule"),
         frame.rules_with(RuleVerdict::Fail),
         frame.rules_with(RuleVerdict::Unknown)
     );
@@ -106,9 +99,6 @@ pub(super) fn section(frame: &Frame) -> String {
         html.push_str(&fold("RULES THAT HOLD", &pass));
     }
     html.push_str(&assumed(frame));
-    if declared > 0 {
-        html.push_str(&fold("PERMISSION DECLARATIONS: NO VERDICT", &declarations));
-    }
     html.push_str("</details></section>\n");
     html
 }

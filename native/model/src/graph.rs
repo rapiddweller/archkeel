@@ -32,11 +32,8 @@ use crate::reason::Reason;
 use crate::settings::{Producer, Settings};
 use crate::topology::{self, Measure};
 
-mod call_inventory;
 mod written;
 
-pub(crate) use call_inventory::CallInventory;
-pub use call_inventory::ExactCall;
 pub(crate) use written::DoorInventory;
 
 /// The reply part of the model of one run.
@@ -67,10 +64,6 @@ pub struct Graph {
     constructs: Constructs,
     /// The symbol table, when a need of the run reads it (AD-512).
     symbols: Option<crate::symbols::Symbols>,
-    /// Type shapes for `boundary_types`, when the collector provides them (AD-550).
-    boundary: Option<crate::boundary_facts::BoundaryFacts>,
-    placement: Option<Vec<crate::placement_facts::Class>>,
-    exact_calls: Option<CallInventory>,
     written_doors: Option<DoorInventory>,
     /// The declared reach of the trojan horse sites (AD-664).
     trojan_horses: TrojanHorses,
@@ -103,15 +96,6 @@ impl Graph {
         }
         if needs.published() {
             graph.published = Some(crate::published_items::items(facts));
-        }
-        if needs.boundary() && graph.observed.analysis.type_shapes {
-            graph.boundary = Some(crate::boundary_facts::BoundaryFacts::derive(facts));
-        }
-        if needs.placement() && graph.observed.analysis.symbol_facts {
-            graph.placement = Some(crate::placement_facts::classes(facts));
-        }
-        if live && needs.call_owner() {
-            graph.exact_calls = call_inventory::direct_calls(facts, reply.call_owners());
         }
         if live {
             graph.written_doors = facts.written_sites.as_ref().map(DoorInventory::read);
@@ -196,9 +180,6 @@ impl Graph {
             builtins: builtins(facts),
             constructs,
             symbols: None,
-            boundary: None,
-            placement: None,
-            exact_calls: None,
             written_doors: None,
             trojan_horses,
             unresolved_imports: split.unknown,
@@ -208,10 +189,6 @@ impl Graph {
     /// The declared reach of the trojan horse sites, matched to the trojan horses of the reply (AD-664).
     pub fn trojan_horses(&self) -> &TrojanHorses {
         &self.trojan_horses
-    }
-
-    pub(crate) fn exact_calls(&self) -> Option<&CallInventory> {
-        self.exact_calls.as_ref()
     }
 
     pub(crate) fn written_doors(&self) -> Option<&DoorInventory> {
@@ -386,14 +363,6 @@ impl Graph {
     }
 
     /// The symbol table, when a need of the run reads it (AD-512).
-    /// The records that `boundary_types` reads, when the run has them (AD-550).
-    pub(crate) fn boundary(&self) -> Option<&crate::boundary_facts::BoundaryFacts> {
-        self.boundary.as_ref()
-    }
-
-    pub(crate) fn placement(&self) -> Option<&[crate::placement_facts::Class]> {
-        self.placement.as_deref()
-    }
 
     pub(crate) fn symbols(&self) -> Option<&crate::symbols::Symbols> {
         self.symbols.as_ref()

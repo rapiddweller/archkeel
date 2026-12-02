@@ -364,16 +364,3 @@ fn a_self_edge_inside_one_member_is_no_peer_import() {
     ];
     assert_eq!(found, expected);
 }
-
-#[test]
-fn an_allowed_dependency_is_a_declaration_without_a_verdict() {
-    let allow = |c: &mut Value| {
-        if let Some(rules) = c["rules"].as_array_mut() {
-            rules.push(json!({"id": "ALLOW", "kind": "allowed_dependency",
-                "rationale": "r", "provenance": ["p"], "decided_by": "architect",
-                "source": "shop.src.main_x2e_ts", "target": "shop.src.data"}));
-        }
-    };
-    let found = seen("ALLOW", allow, unchanged, PLAIN);
-    assert_eq!(found, Some(("DECLARATION".to_owned(), None, Vec::new())));
-}

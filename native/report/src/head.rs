@@ -25,10 +25,7 @@ macro_rules! verdicts {
         /// a `Decision` of the model, and a decoded report holds it as read bytes (AD-363 point 4).
         #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
         pub(crate) enum RuleVerdict {
-            $(#[doc = $rule_doc] #[serde(rename = $word)] $variant),+,
-            /// The rule only declares and has no verdict.
-            #[serde(rename = "DECLARATION")]
-            Declaration,
+            $(#[doc = $rule_doc] #[serde(rename = $word)] $variant),+
         }
     };
 }
