@@ -4,18 +4,12 @@
 
 //! Bind compiler-selected calls to the modules of a scan.
 
-use crate::type_reach_facts::{Facts, SelectedFacts};
+use crate::type_reach_facts::Facts;
 use std::collections::{BTreeMap, BTreeSet};
-
-fn exact_module(scan: &str, compiler: &str) -> bool {
-    scan.split_once('.')
-        .is_some_and(|(_, name)| name.split('.').eq(compiler.split("::")))
-}
 
 /// The compiler-selected calls and matched scan modules of one configuration.
 pub struct Reach {
     matched: usize,
-    selected: Vec<SelectedFacts>,
 }
 
 fn owners(
@@ -36,11 +30,6 @@ fn owners(
         .chain(facts.impls.iter().filter(|i| i.run).map(|i| &i.module))
         .chain(facts.fns.values().map(|(module, _)| module))
         .chain(facts.selected().flat_map(|s| [&s.from, &s.to]))
-        .chain(
-            facts
-                .selected()
-                .filter_map(|s| s.operand.as_ref().map(|operand| &operand.module)),
-        )
         .collect();
     let mut owner = BTreeMap::new();
     for path in paths {
@@ -75,10 +64,6 @@ fn owners(
 }
 
 impl Reach {
-    pub(crate) fn selected(&self) -> impl Iterator<Item = &SelectedFacts> {
-        self.selected.iter()
-    }
-
     /// Bind one configuration's compiler facts to scan modules.
     pub fn new(
         facts: &Facts,
@@ -105,41 +90,8 @@ impl Reach {
                 matched.insert(name);
             }
         }
-        let selected = facts
-            .selected()
-            .filter_map(|s| {
-                let from = owner.get(&s.from)?;
-                let operand = s
-                    .operand
-                    .clone()
-                    .filter(|_| exact_module(from, &s.from))
-                    .and_then(|mut proof| {
-                        let module = owner
-                            .get(&proof.module)
-                            .filter(|module| exact_module(module, &proof.module))?;
-                        proof.module.clone_from(module);
-                        Some(proof)
-                    });
-                Some(SelectedFacts {
-                    from: from.clone(),
-                    to: owner.get(&s.to)?.clone(),
-                    imp: s
-                        .imp
-                        .split_once('\0')
-                        .map_or(s.imp.as_str(), |(_, item)| item)
-                        .to_owned(),
-                    file: s.file.clone(),
-                    impl_file: s.impl_file.clone(),
-                    line: s.line,
-                    column: s.column,
-                    operand,
-                })
-            })
-            .filter(|s| s.from != s.to)
-            .collect();
         Reach {
             matched: matched.len(),
-            selected,
         }
     }
 
