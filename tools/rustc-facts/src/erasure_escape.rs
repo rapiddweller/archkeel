@@ -56,7 +56,7 @@ pub(super) fn sites(tcx: TyCtxt<'_>, state: &mut State) -> Vec<(DefId, Span)> {
         parameters: HashMap::new(),
     };
     for owner in tcx.hir_body_owners() {
-        if !tcx.has_typeck_results(owner) {
+        if !tcx.has_typeck_results(owner) || crate::body::derived(tcx, owner.to_def_id()) {
             continue;
         }
         calls.caller = owner;

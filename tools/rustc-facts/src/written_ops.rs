@@ -108,7 +108,7 @@ impl<'tcx> Written<'_, 'tcx> {
         };
         let source = at.owner.def_id.to_def_id();
         // A derive writes this code. It belongs to the door of the type (AD-2260 rule 2), not to an author.
-        if self.derived(source) {
+        if crate::body::derived(self.tcx, source) {
             return;
         }
         let span = match expr.kind {
@@ -179,13 +179,6 @@ pub(super) fn body_owner(tcx: TyCtxt<'_>, at: HirId) -> Option<LocalDefId> {
 }
 
 impl<'tcx> Written<'_, 'tcx> {
-    /// Derived code belongs to the door of its type (AD-2260 rule 2). The compiler marks it.
-    pub(super) fn derived(&self, source: DefId) -> bool {
-        let tcx = self.tcx;
-        tcx.impl_of_assoc(tcx.typeck_root_def_id(source))
-            .is_some_and(|implementation| tcx.is_automatically_derived(implementation))
-    }
-
     /// `selected` names no impl: a type parameter is open, or the impl is built in (a tuple `clone`), or the
     /// cause is not proven (`Visitor::visit_*` on a workspace type). A trait call then names the trait item: the trait is the door, and a
     /// workspace type that is the receiver is a second door. The impl belongs to the door of the code that
