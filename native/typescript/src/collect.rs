@@ -229,10 +229,10 @@ impl Collection<'_> {
             return Some(format!("{UNSELECTED}: {rel}"));
         };
         let silent = crate::unselected::is_page(rel)
-            && !self
+            && self
                 .snapshot
                 .read(rel)
-                .is_some_and(|text| crate::unselected::page_with_code(&text));
+                .is_some_and(|text| !crate::unselected::page_with_code(&text));
         (!silent).then(|| format!("{UNREAD}: {rel}: {form}"))
     }
 
