@@ -15,7 +15,21 @@ import pytest
 
 from archkeel.cli import core_only
 from archkeel.cli.core_frame import CoreError, Gap, GapKind
+from archkeel.cli.core_frame_gaps import _core_gaps
 from archkeel.cli.core_words import _refused_part, _RefusedPart, fix_for
+
+
+def test_a_stale_window_approval_remains_a_named_gap() -> None:
+    row = {"kind": "window.approval_stale", "subject": "R", "reason": "stale"}
+    assert _core_gaps({"gaps": [row]}, {"R": "stale"}) == [
+        Gap(GapKind.WINDOW_APPROVAL_STALE, "R", "stale")
+    ]
+
+
+def test_an_unknown_gap_kind_is_refused() -> None:
+    row = {"kind": "unknown.kind", "subject": "R", "reason": "unknown"}
+    with pytest.raises(CoreError, match="unknown word"):
+        _core_gaps({"gaps": [row]}, {"R": "unknown"})
 
 
 @pytest.mark.parametrize(
