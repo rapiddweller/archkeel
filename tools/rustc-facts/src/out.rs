@@ -12,7 +12,7 @@
 //!   `[[path, sha256]]` for each source file that rustc read, with the hash that rustc made.
 //!   `artifact_sources` holds the root and `[[name, file]]` of its direct modules after expansion.
 //! - `str`: `v`, the string table. `end`: `lines`, the number of lines before it; always the last line.
-//! - `mod`: `m`, `file`, `mentions`, `dyn`, `opaque`, `dyn_in`: the type reach of one module.
+//! - `mod`: `m`: a compiler module with a body.
 //!   A binary definition ID starts with its Cargo target file and a NUL. `binary_body` marks the
 //!   reach of a binary body in a non-test unit (AD-1790).
 //! - `binary_module`: `m`, `file`: the source file of a binary module, even without a MIR body.
@@ -293,19 +293,10 @@ pub(crate) fn write(u: &Unit, tcx: TyCtxt<'_>, st: &mut State) {
             ));
         }
     }
-    let debug = tcx
-        .get_diagnostic_item(rustc_span::sym::Debug)
-        .map(|id| st.names.def(tcx, id));
-    for (m, f) in &st.modules {
+    for m in &st.modules {
         let binary_body = st.names.binary_root.is_some() && !u.test;
-        let formatting = if debug.is_some_and(|id| f.dyns.contains(&id) || f.dyn_in.contains(&id)) {
-            format!(",\"fmt_unit\":{unit}")
-        } else {
-            String::new()
-        };
         lines.push(format!(
-            "{{\"k\":\"mod\",\"m\":{m},\"file\":{},\"mentions\":{},\"dyn\":{},\"opaque\":{},\"dyn_in\":{},\"erased\":{},\"binary_body\":{binary_body}{formatting}}}",
-            f.file, json::ids(&f.mentions), json::ids(&f.dyns), json::ids(&f.opaques), json::ids(&f.dyn_in), f.erased
+            "{{\"k\":\"mod\",\"m\":{m},\"binary_body\":{binary_body}}}"
         ));
     }
     for (id, f) in &st.fns {

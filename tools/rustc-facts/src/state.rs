@@ -13,20 +13,6 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::ops::{Deref, DerefMut};
 use std::sync::{LazyLock, Mutex, MutexGuard};
 
-/// The type reach of the bodies of one module.
-pub(crate) struct Module {
-    pub(crate) file: u32,
-    /// ADTs in the types of locals, calls, signatures, casts and constants.
-    pub(crate) mentions: BTreeSet<u32>,
-    /// `dyn` principal traits in those types.
-    pub(crate) dyns: BTreeSet<u32>,
-    pub(crate) opaques: BTreeSet<u32>,
-    /// `dyn` principal traits in the arguments and results of calls.
-    pub(crate) dyn_in: BTreeSet<u32>,
-    /// A type of the bodies holds a raw pointer to `()` or `c_void`.
-    pub(crate) erased: bool,
-}
-
 /// A function whose generics make its instantiation matter. The reader folds the call edges over it.
 /// The bodies of its closures are part of it.
 pub(crate) struct GenericFn {
@@ -94,7 +80,7 @@ pub(crate) struct Resolved {
 
 pub(crate) struct State {
     pub(crate) names: Names,
-    pub(crate) modules: BTreeMap<u32, Module>,
+    pub(crate) modules: BTreeSet<u32>,
     /// The source file of each binary module that supplies a body or an impl.
     pub(crate) binary_modules: BTreeMap<u32, u32>,
     pub(crate) fns: BTreeMap<u32, GenericFn>,
@@ -118,7 +104,7 @@ pub(crate) struct State {
 static STATE: LazyLock<Mutex<Option<State>>> = LazyLock::new(|| {
     Mutex::new(Some(State {
         names: Names::new(),
-        modules: BTreeMap::new(),
+        modules: BTreeSet::new(),
         binary_modules: BTreeMap::new(),
         fns: BTreeMap::new(),
         selected: BTreeSet::new(),

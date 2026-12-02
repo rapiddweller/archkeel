@@ -4,12 +4,11 @@
 
 //! Capture compiler-selected calls from a MIR body.
 
-use crate::state::{Capture, GenericFn, Module, State};
+use crate::state::{Capture, GenericFn, State};
 use rustc_hir::def_id::{DefId, LocalDefId, LOCAL_CRATE};
 use rustc_middle::mir::visit::Visitor;
 use rustc_middle::mir::{Body, Location, Terminator, TerminatorKind};
 use rustc_middle::ty::{self, TyCtxt};
-use std::collections::BTreeSet;
 
 struct Walk<'a, 'tcx> {
     tcx: TyCtxt<'tcx>,
@@ -60,15 +59,8 @@ impl<'tcx> Visitor<'tcx> for Walk<'_, 'tcx> {
 /// Capture the calls of a body when rustc builds its MIR.
 pub(crate) fn visit<'tcx>(st: &mut Capture, tcx: TyCtxt<'tcx>, d: LocalDefId, body: &Body<'tcx>) {
     let did = d.to_def_id();
-    let (module, file) = crate::items::module(tcx, st, tcx.parent_module_from_def_id(d));
-    st.modules.entry(module).or_insert_with(|| Module {
-        file,
-        mentions: BTreeSet::new(),
-        dyns: BTreeSet::new(),
-        opaques: BTreeSet::new(),
-        dyn_in: BTreeSet::new(),
-        erased: false,
-    });
+    let (module, _) = crate::items::module(tcx, st, tcx.parent_module_from_def_id(d));
+    st.modules.insert(module);
     let root = tcx.typeck_root_def_id(did);
     let me = st.names.def(tcx, root);
     let generic = type_params(tcx, root) > 0;
