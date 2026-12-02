@@ -179,13 +179,14 @@ impl AuditRow {
         name: Option<&str>,
         cause: UnresolvedCause,
         evidence: &[String],
+        id: Option<&str>,
     ) -> Self {
         let label = cause.as_str();
         let name = name.map_or_else(String::new, |name| format!(": {name}"));
         Self {
             rule: rule.to_owned(),
             blocker: format!("unresolved Rust written site in {source}{name}: {label}"),
-            id: None,
+            id: id.map(str::to_owned),
             evidence: evidence.to_vec(),
             site: None,
             route: None,
@@ -330,6 +331,7 @@ pub(super) fn written_rows(rows: &mut Vec<AuditRow>, rule: &str, reason: &Reason
             site.name.as_deref(),
             cause,
             &site.evidence,
+            site.site_id.as_deref(),
         )
     }));
 }

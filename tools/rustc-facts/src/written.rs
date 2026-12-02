@@ -35,6 +35,7 @@ struct Written<'a, 'tcx> {
     macro_bindings: HashMap<DefId, Vec<DefId>>,
     modules: Vec<(DefId, Span)>,
     enum_routes: HashMap<(DefId, Symbol, DefId), Option<(DefId, Symbol)>>,
+    unlocated: HashMap<DefId, u32>,
 }
 
 pub(crate) fn write(tcx: TyCtxt<'_>, state: &mut State, lines: &mut Vec<String>) {
@@ -46,6 +47,7 @@ pub(crate) fn write(tcx: TyCtxt<'_>, state: &mut State, lines: &mut Vec<String>)
         macro_bindings: HashMap::new(),
         modules: Vec::new(),
         enum_routes: HashMap::new(),
+        unlocated: HashMap::new(),
     };
     walk.modules.push((
         CRATE_DEF_ID.to_def_id(),
@@ -102,16 +104,12 @@ impl<'tcx> Written<'_, 'tcx> {
             || start.file.name != end.file.name
             || !matches!(start.file.name, FileName::Real(_))
         {
-            self.lines.push(format!(
-                r#"{{"k":"door_unlocated","from":{from},"cause":"unlocated_span"}}"#
-            ));
+            self.unlocated_site(source, from);
             return;
         }
         let path = absolute(&start.file.name.prefer_local_unconditionally().to_string());
         let Some(rel) = path.strip_prefix(&self.state.root) else {
-            self.lines.push(format!(
-                r#"{{"k":"door_unlocated","from":{from},"cause":"unlocated_span"}}"#
-            ));
+            self.unlocated_site(source, from);
             return;
         };
         let file = self.state.names.text(rel);
@@ -121,6 +119,14 @@ impl<'tcx> Written<'_, 'tcx> {
         self.lines.push(format!(
             "{{\"k\":\"door_site\",\"from\":{from},\"file\":{file},\"line\":{},\"col\":{},\"end_line\":{},\"end_col\":{},\"site\":{value}{cause}}}",
             start.line, start.col.0, end.line, end.col.0
+        ));
+    }
+    fn unlocated_site(&mut self, source: DefId, from: u32) {
+        let owner = self.identity(source);
+        let ordinal = self.unlocated.entry(source).or_default();
+        *ordinal += 1;
+        self.lines.push(format!(
+            r#"{{"k":"door_unlocated","from":{from},"owner":{owner},"ordinal":{ordinal},"cause":"unlocated_span"}}"#
         ));
     }
     fn entry(

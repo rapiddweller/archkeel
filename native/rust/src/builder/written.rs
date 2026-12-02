@@ -73,6 +73,7 @@ impl Builder {
                 first.sites.push(archkeel_facts::door::Site {
                     source: module.module.clone(),
                     evidence,
+                    identity: None,
                     used: Use::Unresolved(UnresolvedCause::OutsideConfiguration),
                 });
                 first.sites.sort_unstable();
@@ -101,6 +102,7 @@ impl Builder {
             first.sites.push(archkeel_facts::door::Site {
                 source: owner.module.clone(),
                 evidence,
+                identity: None,
                 used: Use::Unresolved(UnresolvedCause::OutsideModuleTree),
             });
             first.sites.sort_unstable();

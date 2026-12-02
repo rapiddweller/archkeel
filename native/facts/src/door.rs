@@ -98,6 +98,9 @@ pub struct Site {
     pub source: String,
     /// Evidence ID for the written span.
     pub evidence: String,
+    /// Disambiguates sites that have no usable source span.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub identity: Option<String>,
     /// The compiler binding or operation.
     pub used: Use,
 }

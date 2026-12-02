@@ -32,10 +32,12 @@ pytestmark = pytest.mark.skipif(shutil.which("cargo") is None, reason="rustc is 
 
 FIXTURE = json.loads(Path(__file__).with_name("rust_registry_replacement.json").read_text())
 # AD-608, #1779: each Rust run states that the code compiles; the lock premise follows it.
-COMPILES = "the Rust code compiles (rustc accepts it)"
+BASE = "the Rust code compiles (rustc accepts it)"
+TEST_SCOPE = "test-only code (`cfg(test)`) is not part of the checked scope"
+COMPILES = f"{BASE}; {TEST_SCOPE}"
 PREMISE = (
-    f"{COMPILES}; registry crates are built from the identity that Cargo.lock records; "
-    "no outside source replacement"
+    f"{BASE}; registry crates are built from the identity that Cargo.lock records; "
+    f"no outside source replacement; {TEST_SCOPE}"
 )
 NO_A_TO_B = rule(
     "NO-A-TO-B",

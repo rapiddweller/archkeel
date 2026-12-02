@@ -13,11 +13,13 @@
 extern crate rustc_ast;
 extern crate rustc_data_structures;
 extern crate rustc_driver;
+extern crate rustc_errors;
 extern crate rustc_hir;
 extern crate rustc_hir_analysis;
 extern crate rustc_interface;
 extern crate rustc_middle;
 extern crate rustc_parse;
+extern crate rustc_session;
 extern crate rustc_span;
 
 mod body;
@@ -71,10 +73,12 @@ fn mir_built_hook<'tcx>(tcx: TyCtxt<'tcx>, d: LocalDefId) -> &'tcx Steal<Body<'t
 
 struct Driver {
     unit: out::Unit,
+    parsed_files: cfg_probe::ParsedFiles,
 }
 
 impl rustc_driver::Callbacks for Driver {
     fn config(&mut self, config: &mut rustc_interface::interface::Config) {
+        config.file_loader = Some(Box::new(cfg_probe::SourceLoader(self.parsed_files.clone())));
         if self.unit.indirect_calls {
             return;
         }
@@ -94,7 +98,8 @@ impl rustc_driver::Callbacks for Driver {
     }
 
     fn after_analysis<'tcx>(&mut self, _c: &Compiler, tcx: TyCtxt<'tcx>) -> Compilation {
-        cfg_probe::inspect(tcx, &self.unit.root);
+        eprintln!("AK_CFG_UNIT\t{}\t{}", std::process::id(), self.unit.test);
+        cfg_probe::inspect(tcx, &self.unit.root, &self.parsed_files);
         // A verified member tells the later runs that its crate id is workspace code. Cargo starts a dependent
         // only when the metadata of its dependency is there, and that comes after this callback.
         let id = tcx.stable_crate_id(rustc_hir::def_id::LOCAL_CRATE).as_u64();
@@ -181,6 +186,12 @@ fn main() {
         state.registry = unit.registry.clone();
     }
     let name = unit.krate.clone();
-    rustc_driver::run_compiler(&args, &mut Driver { unit });
+    rustc_driver::run_compiler(
+        &args,
+        &mut Driver {
+            unit,
+            parsed_files: Default::default(),
+        },
+    );
     eprintln!("archkeel-rustc-facts: completed unit {name}");
 }

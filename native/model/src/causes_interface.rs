@@ -88,6 +88,8 @@ pub struct HeldImport {
     pub cause: Option<(RouteWithheld, Option<String>)>,
     /// The missing compiler evidence for a written site.
     pub written_cause: Option<UnresolvedCause>,
+    /// The identity of an unlocated written site.
+    pub site_id: Option<String>,
     /// The evidence ids of the import.
     pub evidence: Vec<String>,
 }

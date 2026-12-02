@@ -61,6 +61,7 @@ mod tests {
         Site {
             source: "app".to_owned(),
             evidence: id.to_owned(),
+            identity: None,
             used,
         }
     }

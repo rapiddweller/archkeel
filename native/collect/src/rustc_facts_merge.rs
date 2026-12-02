@@ -17,7 +17,16 @@ pub(super) fn recode(record: &mut Value, ids: bool, map: &mut impl FnMut(&Value)
         return;
     };
     let kept = |name: &String| {
-        !["k", "line", "col", "end_line", "end_col", "macro_site"].contains(&name.as_str())
+        ![
+            "k",
+            "line",
+            "col",
+            "end_line",
+            "end_col",
+            "macro_site",
+            "ordinal",
+        ]
+        .contains(&name.as_str())
     };
     let hit = |v: &Value| if ids { v.is_number() } else { v.is_string() };
     for (name, field) in fields.iter_mut().filter(|(name, _)| kept(name)) {
@@ -91,6 +100,7 @@ pub(super) fn merge(base: &str, extras: &[&str]) -> Option<String> {
         for record in load(extra)?.1 {
             let mut value: Value = serde_json::from_str(&record).ok()?;
             match value["k"].as_str() {
+                // Written test sites are outside the Rust checked scope.
                 Some("sel" | "door_site" | "door_bindings" | "door_unlocated") => continue,
                 Some("call" | "impl") => value["test"] = Value::Bool(true),
                 Some("mod" | "binary_module" | "fn")

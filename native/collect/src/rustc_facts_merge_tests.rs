@@ -29,6 +29,22 @@ const TEST_SITE: &str =
     "{\"k\":\"sel\",\"from\":0,\"to\":1,\"impl\":2,\"file\":3,\"line\":90,\"col\":4}";
 
 #[test]
+fn unlocated_sites_keep_their_ordinal_through_the_merge() {
+    let first = "{\"k\":\"door_unlocated\",\"from\":0,\"owner\":1,\"ordinal\":1}";
+    let second = "{\"k\":\"door_unlocated\",\"from\":0,\"owner\":1,\"ordinal\":2}";
+    let lib = raw(2, &[first, second]);
+    let (_, records) = load(&merge(&lib, &[]).unwrap()).unwrap();
+    assert_eq!(records.len(), 2);
+    assert!(records
+        .iter()
+        .any(|record| record.contains("\"ordinal\":1")));
+    assert!(records
+        .iter()
+        .any(|record| record.contains("\"ordinal\":2")));
+    assert_eq!(load(&merge(&lib, &[&lib]).unwrap()).unwrap().1, records);
+}
+
+#[test]
 fn a_selected_call_keeps_its_line_and_its_column_through_the_merge() {
     // The column is larger than the string table: an id recode would turn it into null.
     let lib = raw(4, &[LIB_SITE]);

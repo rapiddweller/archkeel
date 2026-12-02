@@ -147,6 +147,9 @@ pub(crate) fn written_receipt(model: &Model, rule: &Rule) -> Result<(), Reason> 
             name: site.import.symbol().map(str::to_owned),
             cause: None,
             written_cause: site.written_cause,
+            site_id: (site.written_cause
+                == Some(archkeel_facts::door::UnresolvedCause::UnlocatedSpan))
+            .then(|| site.import.id().to_owned()),
             evidence: site.import.evidence().to_vec(),
         })
         .collect();

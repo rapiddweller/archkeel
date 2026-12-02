@@ -230,6 +230,7 @@ pub(super) fn held_import(import: &Import, gap: InterfaceGap, name: Option<&str>
         name: name.map(str::to_owned),
         cause: import.route_withheld().0.cloned(),
         written_cause: None,
+        site_id: None,
         evidence: import.evidence().to_vec(),
     }
 }

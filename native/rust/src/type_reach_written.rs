@@ -13,7 +13,7 @@ use serde_json::Value;
 pub(crate) struct Written {
     modules: BTreeMap<String, ModuleBindings>,
     sites: BTreeSet<WrittenSite>,
-    unlocated: BTreeSet<String>,
+    unlocated: BTreeSet<(String, String, u64)>,
 }
 
 #[derive(PartialEq, Eq)]
@@ -66,7 +66,11 @@ impl Written {
                 });
             }
             "door_unlocated" => {
-                self.unlocated.insert(field("from")?);
+                self.unlocated.insert((
+                    field("from")?,
+                    field("owner")?,
+                    record.get("ordinal")?.as_u64()?,
+                ));
             }
             _ => return None,
         }
@@ -113,7 +117,7 @@ impl Written {
         }
         // A site without a span is a measured gap of its module: one row, held only for the rules that
         // read that module. It never makes the whole inventory incomplete.
-        for key in &self.unlocated {
+        for (key, owner, ordinal) in &self.unlocated {
             let Some(inventory) = self.modules.get(key) else {
                 complete = false;
                 continue;
@@ -128,6 +132,7 @@ impl Written {
             output.sites.push(archkeel_facts::door::Site {
                 source: source.clone(),
                 evidence: cite(&inventory.file, 1, 0, 1),
+                identity: Some(format!("{owner}:{ordinal}")),
                 used: Use::Unresolved(UnresolvedCause::UnlocatedSpan),
             });
         }
@@ -146,6 +151,7 @@ impl Written {
             output.sites.push(archkeel_facts::door::Site {
                 source: source.clone(),
                 evidence,
+                identity: None,
                 used,
             });
         }
@@ -332,7 +338,7 @@ mod tests {
     }
 
     #[test]
-    fn an_unlocated_site_is_one_row_of_its_module_and_not_a_whole_hold() {
+    fn unlocated_sites_are_separate_rows_and_not_a_whole_hold() {
         let names = vec![
             "key-a".into(),
             "app.a".into(),
@@ -347,7 +353,18 @@ mod tests {
             written.read("door_bindings", &record, &names).unwrap();
         }
         written
-            .read("door_unlocated", &json!({"from": 0}), &names)
+            .read(
+                "door_unlocated",
+                &json!({"from": 0, "owner": 0, "ordinal": 1}),
+                &names,
+            )
+            .unwrap();
+        written
+            .read(
+                "door_unlocated",
+                &json!({"from": 0, "owner": 0, "ordinal": 2}),
+                &names,
+            )
             .unwrap();
         let (configuration, complete) = written.resolve(
             "default",
@@ -359,11 +376,13 @@ mod tests {
             complete,
             "one unlocated site must not hold the whole inventory"
         );
-        let [row] = configuration.sites.as_slice() else {
-            panic!("one row for the module with the unlocated site");
+        let [row, other] = configuration.sites.as_slice() else {
+            panic!("two rows for the unlocated sites");
         };
         assert_eq!(row.source, "app.a");
         assert_eq!(row.used, Use::Unresolved(UnresolvedCause::UnlocatedSpan));
+        assert_eq!(other.used, Use::Unresolved(UnresolvedCause::UnlocatedSpan));
+        assert_ne!(row.identity, other.identity);
     }
 
     #[test]

@@ -104,14 +104,14 @@ impl Collected {
             configs: found.configs,
         });
         reply.facts.written_sites = written_sites;
-        reply.facts.scope_premise = Some(
-            (if premise {
+        reply.facts.scope_premise = Some(format!(
+            "{}; test-only code (`cfg(test)`) is not part of the checked scope",
+            if premise {
                 LOCK_PREMISE
             } else {
                 COMPILE_PREMISE
-            })
-            .to_owned(),
-        );
+            }
+        ));
         Ok(reply)
     }
 
