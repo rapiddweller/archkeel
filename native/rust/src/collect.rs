@@ -97,7 +97,9 @@ pub(crate) fn collect_with(
         .into_iter()
         .filter(|rel| !walked.is_excluded(rel) && !walked.claimed.contains(rel))
         .collect();
-    let written_sites = Some(builder_ref.written_sites(&modules_index, &walked.modules, &orphans));
+    let mut written_sites = builder_ref.written_sites(&modules_index, &walked.modules, &orphans);
+    written_sites.complete &= !workspace.unlisted_root;
+    let written_sites = Some(written_sites);
     for module in &walked.modules {
         builder_ref.module(&workspace, &modules_index, module, &walked.modules);
     }
