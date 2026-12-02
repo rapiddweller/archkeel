@@ -109,3 +109,14 @@ pub fn declared_premises(contract: &Contract) -> Vec<PremiseName> {
     }
     names
 }
+
+/// The contract ID of a named premise, if the contract declares it.
+pub fn declared_premise_id(contract: &Contract, name: PremiseName) -> Option<&str> {
+    contract
+        .declarations
+        .as_ref()?
+        .premises
+        .iter()
+        .find(|premise| premise.name == name)
+        .map(|premise| premise.id.as_text())
+}

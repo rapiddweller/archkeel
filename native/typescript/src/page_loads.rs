@@ -4,9 +4,10 @@
 
 //! The script load graph rooted at a scanned HTML page (AD-2460).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
-use archkeel_facts::page_load::{PageLoad, PageLoadTarget};
+use archkeel_facts::identity::{outside_script_id, stable_id, Part};
+use archkeel_facts::page_load::{PageLoad, PageLoadTarget, PageWrite};
 use archkeel_snapshot::paths::{dirname, is_outside, join, within};
 
 use crate::collection::Collection;
@@ -50,7 +51,7 @@ struct Page {
     base_uncertain: bool,
     import_map: bool,
     pending: Vec<(LoadSite, bool, bool)>,
-    inspected: BTreeMap<(String, bool), Option<i64>>,
+    inspected: BTreeMap<(String, bool), Option<PageWrite>>,
 }
 
 impl Collection<'_> {
@@ -97,7 +98,7 @@ impl Collection<'_> {
                 }
                 PageScript::Inline { module, code } => {
                     let site = LoadSite::new(path, line, None);
-                    let target = self.inline_target(&mut page, &site, &code, module);
+                    let target = self.inline_target(&mut page, &site, offset, &code, module);
                     self.page_loads.push(site.fact(path, target));
                 }
             }
@@ -118,17 +119,28 @@ impl Collection<'_> {
         &mut self,
         page: &mut Page,
         site: &LoadSite,
+        start: usize,
         code: &[u8],
         module: bool,
     ) -> PageLoadTarget {
-        let Some((write, imports)) = inspect(&mut self.parsers, code, module) else {
-            return unresolved("cannot parse the inline script");
+        let id = || {
+            stable_id(
+                "UNKNOWN_INLINE_SCRIPT",
+                &[
+                    Part::Text(&site.source),
+                    Part::Number(i64::try_from(start).unwrap_or_default()),
+                ],
+            )
         };
         let offset = site.line - 1;
+        let Some((mut write, imports)) = inspect(&mut self.parsers, code, module, id) else {
+            return unresolved("cannot parse the inline script");
+        };
         page.imports(&site.source, offset, imports);
-        PageLoadTarget::Inline {
-            write: write.map(|found| found + offset),
+        if let Some(write) = &mut write {
+            write.line += offset;
         }
+        PageLoadTarget::Inline { write }
     }
 
     fn page_target(
@@ -147,18 +159,20 @@ impl Collection<'_> {
         };
         let key = (path.clone(), module);
         let outside_write = if let Some(write) = page.inspected.get(&key) {
-            *write
+            write.clone()
         } else {
             let Some(data) = self.snapshot.read(&path) else {
                 return unresolved("cannot read the script at its static URL");
             };
-            let Some((write, imports)) = inspect(&mut self.parsers, &data, module) else {
+            let Some((write, imports)) = inspect(&mut self.parsers, &data, module, || {
+                outside_script_id(&path)
+            }) else {
                 return unresolved("cannot parse the script at its static URL");
             };
             page.imports(&path, 0, imports);
             let outside = !self.roots.iter().any(|root| within(root, &path));
             let write = write.filter(|_| outside);
-            page.inspected.insert(key, write);
+            page.inspected.insert(key, write.clone());
             write
         };
         PageLoadTarget::File {
@@ -207,7 +221,8 @@ fn inspect(
     parsers: &mut Parsers,
     data: &[u8],
     module: bool,
-) -> Option<(Option<i64>, Vec<Reference>)> {
+    id: impl FnOnce() -> String,
+) -> Option<(Option<PageWrite>, Vec<Reference>)> {
     std::str::from_utf8(data).ok()?;
     let (tree, grammar) = parsers.parse(false, data)?;
     let root = tree.root_node();
@@ -227,9 +242,28 @@ fn inspect(
     {
         return None;
     }
-    let write = crate::outside_forms::writes_of(root, data, module)
-        .first()
-        .map(|write| write.span.line);
+    let writes = crate::outside_forms::writes_of(root, data, module);
+    let write = writes
+        .iter()
+        .map(|write| write.span.line)
+        .min()
+        .map(|line| {
+            let global_names = crate::outside_forms::global_accesses(root, data, &writes)
+                .is_empty()
+                .then(|| {
+                    writes
+                        .into_iter()
+                        .map(|write| write.name.filter(|name| !name.is_empty()))
+                        .collect::<Option<BTreeSet<_>>>()
+                        .map(|names| names.into_iter().collect())
+                })
+                .flatten();
+            PageWrite {
+                id: id(),
+                line,
+                global_names,
+            }
+        });
     Some((write, imports))
 }
 
@@ -286,7 +320,11 @@ mod tests {
             && load.target
                 == PageLoadTarget::File {
                     path: "dep.js".into(),
-                    outside_write: Some(2)
+                    outside_write: Some(PageWrite {
+                        id: outside_script_id("dep.js"),
+                        line: 2,
+                        global_names: Some(vec!["value".into()]),
+                    })
                 }));
         assert_eq!(
             loads

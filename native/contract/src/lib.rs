@@ -65,7 +65,7 @@ pub use canonical::canonical_bytes;
 #[cfg(test)]
 pub(crate) use canonical::canonical_digest;
 pub use contract::parse;
-pub use document::{declared_premises, Contract, ParsedContract};
+pub use document::{declared_premise_id, declared_premises, Contract, ParsedContract};
 pub(crate) use error::ErrorKind;
 pub use graph::uml_target_id;
 pub use graph_link::bare_reference;

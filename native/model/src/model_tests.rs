@@ -23,7 +23,7 @@ fn each_contract_reads_the_same_load_with_its_own_premise() {
     use std::sync::Arc;
 
     use archkeel_facts::identity::outside_script_id;
-    use archkeel_facts::page_load::{PageLoad, PageLoadTarget};
+    use archkeel_facts::page_load::{PageLoad, PageLoadTarget, PageWrite};
 
     use crate::graph::Graph;
     use crate::model::Model;
@@ -40,7 +40,11 @@ fn each_contract_reads_the_same_load_with_its_own_premise() {
         url: Some("../boot.js".to_owned()),
         target: PageLoadTarget::File {
             path: "boot.js".to_owned(),
-            outside_write: Some(2),
+            outside_write: Some(PageWrite {
+                id: outside_script_id("boot.js"),
+                line: 2,
+                global_names: Some(vec!["Math".to_owned()]),
+            }),
         },
     }]);
     let graph = Arc::new(

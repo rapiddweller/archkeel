@@ -134,7 +134,11 @@ impl Model {
         // Slice S7 (AD-384). In a tree each gap is already a cause of the shared state (AD-385).
         let pairs = pair_gaps::pairs(&contract, &components, &graph);
         let static_serving = declares_premise(&contract, STATIC_SERVING);
-        let page_boundary = PageBoundary::read(&graph, static_serving);
+        let patterns = contract
+            .declarations()
+            .as_ref()
+            .map_or(&[][..], |declared| declared.window_patterns().as_slice());
+        let page_boundary = PageBoundary::read(&graph, static_serving, patterns);
         Model {
             contract,
             components,

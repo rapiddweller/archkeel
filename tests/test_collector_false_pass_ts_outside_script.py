@@ -65,6 +65,63 @@ def test_an_unrelated_global_writer_does_not_create_a_window(
     assert not frame.get("windows", {}).get("WINDOWS-ACCEPTED"), frame
 
 
+def _writer_pattern() -> dict:
+    pattern = {
+        "id": "WINDOW-BOOT",
+        "window_kind": "typescript_outside_script",
+        "bound": {"paths": ["boot.js"]},
+        "members": [
+            {"path": "boot.js", "caller": "", "witness": {"global_names": ["Math"]}, "count": 1}
+        ],
+        "premise_id": "P-BOOT",
+        "rationale": "Review this writer.",
+        "authored_by": "agent",
+        "decided_by": "architect",
+        "approved_by": "owner",
+    }
+    encoded = json.dumps(pattern, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    pattern["entry_digest"] = sha256(encoded.encode()).hexdigest()
+    return pattern
+
+
+@pytest.mark.parametrize("second_writer", [False, True])
+def test_an_exact_page_writer_approval_does_not_cover_another_writer(
+    tmp_path: Path, release_core: Path, second_writer: bool
+) -> None:
+    contract = _page_contract(premise=True)
+    contract["declarations"]["window_patterns"] = [_writer_pattern()]
+    page = '<script src="../boot.js"></script>'
+    if second_writer:
+        page += '<script src="../other.js"></script>'
+    files = {
+        "architecture-contract.json": json.dumps(contract),
+        "src/a/a.ts": "export const a = 1;\n",
+        "src/index.html": page,
+        "boot.js": OUTSIDE,
+    }
+    if second_writer:
+        files["other.js"] = OUTSIDE
+    result = _validate(tmp_path, release_core, files)
+    frame = result["frame"]
+    expected = "FAIL" if second_writer else "CONDITIONAL_PASS"
+    assert result["status"] == expected, result
+    assert frame["rules"]["WINDOWS-ACCEPTED"][1] == expected, frame
+    windows = frame["windows"]["WINDOWS-ACCEPTED"]
+    assert (
+        next(window for window in windows if window["file"] == "boot.js")["approval"]["premise_id"]
+        == "P-BOOT"
+    ), windows
+    if second_writer:
+        assert not next(window for window in windows if window["file"] == "other.js").get(
+            "approval"
+        ), windows
+    else:
+        assert {(row["kind"], row["subject"]) for row in frame["premises"]["WINDOWS-ACCEPTED"]} == {
+            (PAGE_PREMISE["name"], PAGE_PREMISE["id"]),
+            ("approved_window", "P-BOOT"),
+        }, frame
+
+
 @pytest.mark.parametrize("gap_first", [False, True])
 def test_a_loaded_writer_fails_even_when_the_page_also_has_a_gap(
     tmp_path: Path, release_core: Path, gap_first: bool
@@ -147,25 +204,12 @@ def test_a_file_only_approval_is_refused_and_a_missing_witness_keeps_the_window_
     assert refused["exit_code"] == 2, refused
     assert "window_approvals are retired" in json.dumps(refused), refused
 
-    pattern = {
-        "id": "WINDOW-BOOT",
-        "window_kind": "typescript_outside_script",
-        "bound": {"paths": ["boot.js"]},
-        "members": [
-            {"path": "boot.js", "caller": "", "witness": {"global_names": ["Math"]}, "count": 1}
-        ],
-        "premise_id": "P-BOOT",
-        "rationale": "Review the writer.",
-        "authored_by": "agent",
-        "decided_by": "architect",
-        "approved_by": "owner",
-    }
-    encoded = json.dumps(pattern, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
-    pattern["entry_digest"] = sha256(encoded.encode()).hexdigest()
-    contract["declarations"] = {"window_patterns": [pattern], "premises": [PAGE_PREMISE]}
+    contract["declarations"] = {"window_patterns": [_writer_pattern()], "premises": [PAGE_PREMISE]}
     files["architecture-contract.json"] = json.dumps(contract)
+    files["boot.js"] += "globalThis[unknown] = 1;\n"
     open_window = _validate(tmp_path / "typed", release_core, files)["frame"]
     assert open_window["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL", open_window
+    assert not open_window["windows"]["WINDOWS-ACCEPTED"][0].get("runtime_site"), open_window
     files["boot.js"] = "function broken(\n"
     result = _validate(tmp_path / "broken", release_core, files)
     assert "frame" in result, result

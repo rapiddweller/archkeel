@@ -174,9 +174,14 @@ fn declared(model: &Model, rule: &Rule) -> Vec<UsedPremise> {
 impl Model {
     /// The page premise needed by a PASS of the window inventory.
     pub fn page_load_premise(&self) -> Option<UsedPremise> {
-        self.page_boundary.uses_static_serving.then(|| UsedPremise {
-            kind: PremiseKind::Declared(crate::page_boundary::STATIC_SERVING),
-            subject: "relative script URLs of scanned HTML pages".to_owned(),
+        if !self.page_boundary.uses_static_serving {
+            return None;
+        }
+        let name = crate::page_boundary::STATIC_SERVING;
+        let id = archkeel_contract::declared_premise_id(self.contract(), name)?;
+        Some(UsedPremise {
+            kind: PremiseKind::Declared(name),
+            subject: id.to_owned(),
         })
     }
 }
