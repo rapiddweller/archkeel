@@ -94,11 +94,42 @@ fn attributes_with_similar_names_do_not_hide_inline_javascript() {
 }
 
 #[test]
-fn a_script_that_cannot_be_parsed_is_a_window() {
-    assert_eq!(
-        windows(&[("broken.js", "function broken(\n")]),
-        ["broken.js"]
-    );
+fn a_script_that_cannot_be_parsed_is_a_coverage_gap() {
+    let tree = Tree::new(&[
+        ("tsconfig.json", "{}"),
+        ("src/a.ts", "export const a = 1;\n"),
+        ("broken.js", "function broken(\n"),
+    ]);
+    let facts = collect(&request(&tree, true), provenance());
+    let gap = facts
+        .gaps
+        .iter()
+        .find(|gap| gap.title.contains("cannot be parsed"))
+        .unwrap();
+    assert!(!gap.data.data().runtime_hazard);
+    assert!(matches!(
+        gap.data,
+        archkeel_facts::GapFact::CollectionGap(_)
+    ));
+    assert!(windows(&[("broken.js", "function broken(\n")]).is_empty());
+}
+
+#[test]
+fn an_unparseable_inline_script_does_not_hide_an_observed_writer() {
+    let tree = Tree::new(&[
+        ("tsconfig.json", "{}"),
+        ("src/a.ts", "export const a = 1;\n"),
+        (
+            "page.html",
+            "<script>function broken(</script><script>window.x = 1;</script>",
+        ),
+    ]);
+    let facts = collect(&request(&tree, true), provenance());
+    assert!(facts
+        .gaps
+        .iter()
+        .any(|gap| gap.title.contains("cannot be parsed")));
+    assert!(facts.gaps.iter().any(|gap| gap.data.data().runtime_hazard));
 }
 
 #[test]

@@ -8,8 +8,7 @@
 //! does not resolve which scanned code reads which global, so each such file is one window. A file
 //! is a writer when it has a write that replaces or patches a global (`window.x = …`,
 //! `globalThis`, `Object.assign(window, …)`, an assignment to an undeclared name or to a member of
-//! one) or a top-level binding of a classic script. A file that the collector cannot parse is a
-//! window too.
+//! one) or a top-level binding of a classic script. An unreadable file is a coverage gap.
 
 use archkeel_facts::data::GapEffect;
 use archkeel_facts::identity::outside_script_id;
@@ -18,7 +17,7 @@ use archkeel_facts::{GapFact, Record};
 use archkeel_snapshot::paths::{join, within};
 use archkeel_snapshot::Snapshot;
 
-use crate::collection::Collection;
+use crate::collection::{Collection, GapKind};
 use crate::outside_forms::writes_of;
 use crate::source::Span;
 use crate::source_input::{classify_file, skipped_directory};
@@ -31,33 +30,51 @@ impl Collection<'_> {
         for rel in outside_files(&mut self.snapshot, &roots) {
             let Some(data) = self.snapshot.read(&rel) else {
                 let reason = format!("Script {rel} outside the scan roots cannot be read");
-                self.outside_window(&rel, 1, &reason);
+                self.outside_gap(&rel, &reason);
                 continue;
             };
-            let found = programs(&rel, &data)
-                .into_iter()
-                .find_map(|program| self.global_write(program));
-            if let Some((line, what)) = found {
-                let reason = format!("Script {rel} outside the scan roots {what}");
-                self.outside_window(&rel, line, &reason);
+            for program in programs(&rel, &data) {
+                match self.global_write(program) {
+                    Ok(Some(line)) => {
+                        let reason =
+                            format!("Script {rel} outside the scan roots can write a global");
+                        self.outside_window(&rel, line, &reason);
+                    }
+                    Ok(None) => {}
+                    Err(()) => {
+                        let reason =
+                            format!("Script {rel} outside the scan roots cannot be parsed");
+                        self.outside_gap(&rel, &reason);
+                    }
+                }
             }
         }
     }
 
-    /// The line and the cause of the first reason to open a window in one program.
-    fn global_write(
-        &mut self,
-        (typescript, module, program): Program,
-    ) -> Option<(i64, &'static str)> {
+    /// The first global write, or a failure to inspect the program.
+    fn global_write(&mut self, (typescript, module, program): Program) -> Result<Option<i64>, ()> {
         let Some((tree, _)) = self.parsers.parse(typescript, &program) else {
-            return Some((1, "cannot be parsed"));
+            return Err(());
         };
         let root = tree.root_node();
         if root.has_error() {
-            return Some((1, "cannot be parsed"));
+            return Err(());
         }
-        let write = writes_of(root, &program, module).into_iter().next()?;
-        Some((write.span.line, "can write a global"))
+        Ok(writes_of(root, &program, module)
+            .into_iter()
+            .next()
+            .map(|write| write.span.line))
+    }
+
+    fn outside_gap(&mut self, rel: &str, reason: &str) {
+        let span = Span {
+            line: 1,
+            end_line: 1,
+            column: 0,
+            excerpt: String::new(),
+        };
+        let evidence = self.cite(rel, &span);
+        self.gap(reason, Some(&evidence), "", GapKind::Collection);
     }
 
     fn outside_window(&mut self, rel: &str, line: i64, reason: &str) {

@@ -4,6 +4,7 @@
 """A window for a script outside the scan roots hides no door (AD-2390)."""
 
 import json
+from hashlib import sha256
 from pathlib import Path
 
 import pytest
@@ -45,6 +46,39 @@ def test_an_unapproved_outside_script_is_a_failed_window_that_names_the_file(
     windows = [w for w in frame["windows"]["WINDOWS-ACCEPTED"] if w["file"] == "boot.js"]
     assert len(windows) == 1, frame
     assert not windows[0].get("approval"), windows
+
+
+def test_an_approval_cannot_turn_an_unparsed_script_into_a_conditional_pass(
+    tmp_path: Path, release_core: Path
+) -> None:
+    """AD-2260: missing coverage is UNKNOWN, even when a file approval exists."""
+    approval = {
+        "id": "WINDOW-BOOT",
+        "path": "boot.js",
+        "kind": "typescript_outside_script",
+        "premise_id": "P-BOOT",
+        "rationale": "Review the writer.",
+        "authored_by": "agent",
+        "decided_by": "architect",
+        "approved_by": "owner",
+    }
+    encoded = json.dumps(approval, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    approval["entry_digest"] = sha256(encoded.encode()).hexdigest()
+    contract = {
+        **CONTRACT,
+        "schema_version": "3.24.0",
+        "declarations": {"window_approvals": [approval]},
+    }
+    files = {"architecture-contract.json": json.dumps(contract), "boot.js": OUTSIDE}
+    approved = _validate(tmp_path / "approved", release_core, files)["frame"]
+    assert approved["rules"]["WINDOWS-ACCEPTED"][1] == "CONDITIONAL_PASS", approved
+    files["boot.js"] = "function broken(\n"
+    result = _validate(tmp_path / "broken", release_core, files)
+    assert "frame" in result, result
+    broken = result["frame"]
+    assert broken["rules"]["REQUIRES"][1] == "UNKNOWN", broken
+    assert any("cannot be parsed" in gap["reason"] for gap in broken["collection_gaps"]), broken
+    assert not broken.get("windows", {}).get("WINDOWS-ACCEPTED"), broken
 
 
 def test_a_data_src_attribute_cannot_hide_an_inline_writer(
