@@ -440,9 +440,12 @@ mod tests {
             complete,
             "one unlocated site must not hold the whole inventory"
         );
-        let [row, other] = configuration.sites.as_slice() else {
-            panic!("two rows for the unlocated sites");
-        };
+        assert_eq!(
+            configuration.sites.len(),
+            2,
+            "two rows for the unlocated sites"
+        );
+        let (row, other) = (&configuration.sites[0], &configuration.sites[1]);
         assert_eq!(row.source, "app.a");
         assert_eq!(row.used, Use::Unresolved(UnresolvedCause::UnlocatedSpan));
         assert_eq!(other.used, Use::Unresolved(UnresolvedCause::UnlocatedSpan));
