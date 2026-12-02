@@ -107,12 +107,9 @@ pub fn decide_run<'a>(
     let complete = matches!(scope, RunScope::Complete);
     let status = run_verdict(rules, complete, unsupported);
     let pass = match status {
-        Conformity::Pass | Conformity::ConditionalPass => Some(
-            models
-                .ok_or(None)?
-                .pass_run(decisions.into_iter())
-                .map_err(Some)?,
-        ),
+        Conformity::Pass | Conformity::ConditionalPass => {
+            Some(models.ok_or(None)?.pass_run(decisions).map_err(Some)?)
+        }
         Conformity::Unknown | Conformity::Fail => None,
     };
     let observation = if complete {
