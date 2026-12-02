@@ -76,7 +76,7 @@ pub(crate) fn named(
                 (id, kind_of(rule))
             });
             for (id, kind) in root.chain(tree.inside.iter().cloned()) {
-                let reason = if !crate::capability::globally_refused(kind) {
+                let reason = if !crate::capability::Capability::globally_refused(kind) {
                     reason.clone()
                 } else {
                     Reason::Unsupported(Unsupported::Rule(kind))

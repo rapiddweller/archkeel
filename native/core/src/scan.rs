@@ -219,16 +219,17 @@ fn one(
         },
         _ => None,
     };
-    let prepared = match archkeel_collect::prepare(identity, MAX_BYTES, clock, request.explorer) {
-        Ok(prepared) => prepared,
-        Err(refusal) if refusal.kind == RefusalKind::ParseWork => {
-            return Err(crate::refusal::Error::Refused(refusal));
-        }
-        Err(refusal) => return refused(&refusal, request.html).map_err(Into::into),
-    };
+    let prepared =
+        match archkeel_collect::Prepared::prepare(identity, MAX_BYTES, clock, request.explorer) {
+            Ok(prepared) => prepared,
+            Err(refusal) if refusal.kind == RefusalKind::ParseWork => {
+                return Err(crate::refusal::Error::Refused(refusal));
+            }
+            Err(refusal) => return refused(&refusal, request.html).map_err(Into::into),
+        };
     let (insides, contract) = scan_contracts::prepared_tree(&prepared, MAX_BYTES)?;
     if let Some(reason) = contract.as_ref().and_then(|contract| {
-        crate::capability::refusal_for(
+        crate::capability::Capability::refusal_for(
             Some(prepared.profile),
             !prepared.rust_facts_configured,
             contract,
@@ -240,7 +241,7 @@ fn one(
             kind: RefusalKind::Unsupported,
         }));
     }
-    let scanned = archkeel_collect::collect(prepared, clock, request.explorer);
+    let scanned = prepared.collect(clock, request.explorer);
     match scanned {
         Ok(scanned) => {
             if request.root_only {

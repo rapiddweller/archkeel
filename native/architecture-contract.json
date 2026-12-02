@@ -2071,7 +2071,8 @@
         "native.archkeel_core.topology_projection"
       ],
       "responsibilities": [
-        "Keep the contract and the reply of one run and answer each typed request: ingest, rules, sections, report and the topology projection (design WP6-0, AD-359). Refuse at the contract load a rule that the configured collector cannot check (AD-2260 rule 14)."
+        "Keep the contract and the reply of one run and answer each typed request: ingest, rules, sections, report and the topology projection (design WP6-0, AD-359). Refuse at the contract load a rule that the configured collector cannot check (AD-2260 rule 14).",
+        "Publish Capability so scan and catalogue requests use the same capability decision."
       ],
       "forbidden_responsibilities": [
         "Reading a file and writing a verdict that the ruling of the report did not give."
@@ -2144,6 +2145,7 @@
         }
       ],
       "public": [
+        "native.archkeel_core.capability:Capability",
         "native.archkeel_core.engine:Answer",
         "native.archkeel_core.engine:Engine",
         "native.archkeel_core.ingest:ReplyState",
@@ -2548,7 +2550,8 @@
       ],
       "responsibilities": [
         "Read the repository configuration and derive the collection request. Run the Rust and TypeScript workers or the linked Python and Dart collectors. Give the store the typed reply. Refuse a configured collector. Own the typed failures and enable the snapshot parse-work bound. Read the entry points that manifests declare for the Explorer (AD-1140).",
-        "Measure physical lines in the selected repository files (AD-1870)."
+        "Measure physical lines in the selected repository files (AD-1870).",
+        "Publish Prepared so the core checks capabilities before collection."
       ],
       "forbidden_responsibilities": [
         "Deciding a rule, writing a frame, and trusting a reply or a digest that a caller gives.",
@@ -2592,6 +2595,7 @@
         "native.archkeel_collect.system:SystemInterface",
         "native.archkeel_collect:Identity",
         "native.archkeel_collect:Over",
+        "native.archkeel_collect:Prepared",
         "native.archkeel_collect:Refusal",
         "native.archkeel_collect:RefusalKind",
         "native.archkeel_collect:Scanned",

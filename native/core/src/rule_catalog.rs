@@ -16,7 +16,18 @@ use archkeel_facts::envelope::Profile;
 use archkeel_model::{rule_window_kinds, WindowDiagnosis, WindowKind};
 use serde::Serialize;
 
-use crate::capability::{self, Status};
+use crate::capability::Capability;
+
+#[derive(Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum Status {
+    Decided,
+    Refused,
+}
+
+impl Status {
+    const ALL: [Self; 2] = [Self::Decided, Self::Refused];
+}
 
 type Profiles = BTreeMap<&'static str, Status>;
 
@@ -74,8 +85,14 @@ impl Catalog {
             rule_field_versions: rule_field_versions().collect(),
             rules: rule_forms()
                 .map(|form| RuleEntry {
-                    status: profiles(|profile| capability::status(profile, form.kind)),
-                    decides_doors: !capability::globally_refused(form.kind),
+                    status: profiles(|profile| {
+                        if Capability::supports_kind(profile, form.kind) {
+                            Status::Decided
+                        } else {
+                            Status::Refused
+                        }
+                    }),
+                    decides_doors: !Capability::globally_refused(form.kind),
                     window_kinds: rule_window_kinds(form.kind),
                     form,
                 })

@@ -11,106 +11,70 @@ use archkeel_contract::{head_of, kind_of, EntityKind, RelationshipKind, Rule, Ru
 use archkeel_facts::door::Unavailability;
 use archkeel_facts::envelope::Profile;
 use archkeel_store::Ingested;
-use serde::Serialize;
 
 use crate::contract::Usable;
 
-#[derive(Clone, Copy, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "snake_case")]
-pub(crate) enum Status {
-    Decided,
-    Refused,
-}
+pub(crate) struct Capability;
 
-impl Status {
-    pub(crate) const ALL: [Self; 2] = [Self::Decided, Self::Refused];
-}
-
-pub(crate) fn status(profile: Profile, kind: RuleKind) -> Status {
-    if supports_kind(profile, kind) {
-        Status::Decided
-    } else {
-        Status::Refused
+impl Capability {
+    /// Whether this profile can load a rule of this kind without symbol selectors.
+    pub(crate) fn supports_kind(profile: Profile, kind: RuleKind) -> bool {
+        !Self::globally_refused(kind)
+            && !(matches!(profile, Profile::Python | Profile::Rust)
+                && matches!(
+                    kind,
+                    RuleKind::BoundaryTypes
+                        | RuleKind::CallOwner
+                        | RuleKind::ForbiddenCallArgument
+                        | RuleKind::SymbolPlacement
+                        | RuleKind::ProtocolDeclarations
+                ))
+            && !(profile == Profile::Rust && kind == RuleKind::ForbiddenConstruct)
+            && (!profile.import_level_only()
+                || !matches!(
+                    kind,
+                    RuleKind::CallOwner
+                        | RuleKind::ForbiddenCallArgument
+                        | RuleKind::CatalogArgument
+                        | RuleKind::CatalogUse
+                        | RuleKind::ForbiddenEffectUnderCondition
+                        | RuleKind::ForbiddenConstruct
+                        | RuleKind::SourceOwnership
+                        | RuleKind::SymbolPlacement
+                        | RuleKind::BoundaryTypes
+                        | RuleKind::BoundedNumericOperand
+                        | RuleKind::ProtocolDeclarations
+                        | RuleKind::UnusedPublic
+                ))
     }
-}
 
-/// Whether this profile can load a rule of this kind without symbol selectors.
-pub(crate) fn supports_kind(profile: Profile, kind: RuleKind) -> bool {
-    !globally_refused(kind)
-        && !(matches!(profile, Profile::Python | Profile::Rust)
-            && matches!(
-                kind,
-                RuleKind::BoundaryTypes
-                    | RuleKind::CallOwner
-                    | RuleKind::ForbiddenCallArgument
-                    | RuleKind::SymbolPlacement
-                    | RuleKind::ProtocolDeclarations
-            ))
-        && !(profile == Profile::Rust && kind == RuleKind::ForbiddenConstruct)
-        && (!profile.import_level_only()
-            || !matches!(
-                kind,
-                RuleKind::CallOwner
-                    | RuleKind::ForbiddenCallArgument
-                    | RuleKind::CatalogArgument
-                    | RuleKind::CatalogUse
-                    | RuleKind::ForbiddenEffectUnderCondition
-                    | RuleKind::ForbiddenConstruct
-                    | RuleKind::SourceOwnership
-                    | RuleKind::SymbolPlacement
-                    | RuleKind::BoundaryTypes
-                    | RuleKind::BoundedNumericOperand
-                    | RuleKind::ProtocolDeclarations
-                    | RuleKind::UnusedPublic
-            ))
-}
-
-pub(crate) fn globally_refused(kind: RuleKind) -> bool {
-    matches!(
-        kind,
-        RuleKind::AllowedDependency
-            | RuleKind::BoundedNumericOperand
-            | RuleKind::CatalogArgument
-            | RuleKind::CatalogUse
-            | RuleKind::SourceOwnership
-            | RuleKind::ForbiddenEffectUnderCondition
-    )
-}
-
-/// The reason to refuse the contract for this reply, or `None` when the collector can check it.
-pub(crate) fn refusal(reply: Option<&Ingested>, contract: &Usable) -> Option<String> {
-    let facts = reply.map(|reply| &reply.reply().facts);
-    let not_configured = facts
-        .and_then(|facts| facts.written_sites.as_ref())
-        .is_some_and(|sites| sites.unavailable == Some(Unavailability::NotConfigured));
-    refusal_for(facts.map(|facts| facts.profile), not_configured, contract)
-}
-
-pub(crate) fn refusal_for(
-    profile: Option<Profile>,
-    not_configured: bool,
-    contract: &Usable,
-) -> Option<String> {
-    let unported: Vec<_> = std::iter::once(&contract.root)
-        .chain(
-            contract
-                .tree
-                .iter()
-                .flat_map(|tree| tree.mounts().iter().map(|mount| mount.contract())),
+    pub(crate) fn globally_refused(kind: RuleKind) -> bool {
+        matches!(
+            kind,
+            RuleKind::AllowedDependency
+                | RuleKind::BoundedNumericOperand
+                | RuleKind::CatalogArgument
+                | RuleKind::CatalogUse
+                | RuleKind::SourceOwnership
+                | RuleKind::ForbiddenEffectUnderCondition
         )
-        .flat_map(|contract| contract.rules())
-        .filter(|rule| globally_refused(kind_of(rule)))
-        .map(|rule| format!("{} ({:?})", head_of(rule).id().as_text(), kind_of(rule)))
-        .collect();
-    if !unported.is_empty() {
-        return Some(format!(
-            "These rule kinds are not supported and are refused: {}",
-            unported.join(", ")
-        ));
     }
-    let profile = profile?;
-    if matches!(profile, Profile::Python | Profile::Rust) {
-        let unsupported: Vec<_> = std::iter::once(&contract.root)
+
+    /// The reason to refuse the contract for this reply, or `None` when the collector can check it.
+    pub(crate) fn refusal(reply: Option<&Ingested>, contract: &Usable) -> Option<String> {
+        let facts = reply.map(|reply| &reply.reply().facts);
+        let not_configured = facts
+            .and_then(|facts| facts.written_sites.as_ref())
+            .is_some_and(|sites| sites.unavailable == Some(Unavailability::NotConfigured));
+        Self::refusal_for(facts.map(|facts| facts.profile), not_configured, contract)
+    }
+
+    pub(crate) fn refusal_for(
+        profile: Option<Profile>,
+        not_configured: bool,
+        contract: &Usable,
+    ) -> Option<String> {
+        let unported: Vec<_> = std::iter::once(&contract.root)
             .chain(
                 contract
                     .tree
@@ -118,79 +82,99 @@ pub(crate) fn refusal_for(
                     .flat_map(|tree| tree.mounts().iter().map(|mount| mount.contract())),
             )
             .flat_map(|contract| contract.rules())
-            .filter(|rule| !supports_kind(profile, kind_of(rule)))
+            .filter(|rule| Self::globally_refused(kind_of(rule)))
             .map(|rule| format!("{} ({:?})", head_of(rule).id().as_text(), kind_of(rule)))
             .collect();
-        if !unsupported.is_empty() {
+        if !unported.is_empty() {
             return Some(format!(
-                "{} does not support these rule kinds: {}",
-                profile.display_name(),
-                unsupported.join(", ")
+                "These rule kinds are not supported and are refused: {}",
+                unported.join(", ")
             ));
         }
-    }
-    if profile.import_level_only() {
-        let mut symbols = symbol_rules(contract);
-        for item in std::iter::once(&contract.root).chain(
-            contract
-                .tree
-                .iter()
-                .flat_map(|tree| tree.mounts().iter().map(|mount| mount.contract())),
-        ) {
-            let before = symbols.len();
-            for component in item.components() {
-                for entry in component.public().iter().flatten() {
-                    if entry.as_text().contains(':') {
-                        symbols.push(format!(
-                            "component {} public entry {}",
-                            component.id().as_text(),
-                            entry.as_text()
-                        ));
+        let profile = profile?;
+        if matches!(profile, Profile::Python | Profile::Rust) {
+            let unsupported: Vec<_> = std::iter::once(&contract.root)
+                .chain(
+                    contract
+                        .tree
+                        .iter()
+                        .flat_map(|tree| tree.mounts().iter().map(|mount| mount.contract())),
+                )
+                .flat_map(|contract| contract.rules())
+                .filter(|rule| !Self::supports_kind(profile, kind_of(rule)))
+                .map(|rule| format!("{} ({:?})", head_of(rule).id().as_text(), kind_of(rule)))
+                .collect();
+            if !unsupported.is_empty() {
+                return Some(format!(
+                    "{} does not support these rule kinds: {}",
+                    profile.display_name(),
+                    unsupported.join(", ")
+                ));
+            }
+        }
+        if profile.import_level_only() {
+            let mut symbols = symbol_rules(contract);
+            for item in std::iter::once(&contract.root).chain(
+                contract
+                    .tree
+                    .iter()
+                    .flat_map(|tree| tree.mounts().iter().map(|mount| mount.contract())),
+            ) {
+                let before = symbols.len();
+                for component in item.components() {
+                    for entry in component.public().iter().flatten() {
+                        if entry.as_text().contains(':') {
+                            symbols.push(format!(
+                                "component {} public entry {}",
+                                component.id().as_text(),
+                                entry.as_text()
+                            ));
+                        }
                     }
                 }
+                if symbols.len() != before {
+                    symbols.extend(
+                        item.rules()
+                            .iter()
+                            .filter(|rule| matches!(rule, Rule::InterfaceBoundary(_)))
+                            .map(|rule| {
+                                format!("{} ({:?})", head_of(rule).id().as_text(), kind_of(rule))
+                            }),
+                    );
+                }
             }
-            if symbols.len() != before {
-                symbols.extend(
-                    item.rules()
-                        .iter()
-                        .filter(|rule| matches!(rule, Rule::InterfaceBoundary(_)))
-                        .map(|rule| {
-                            format!("{} ({:?})", head_of(rule).id().as_text(), kind_of(rule))
-                        }),
-                );
+            if uml_has_symbols(contract) {
+                symbols.push("symbol-level UML target".to_owned());
             }
-        }
-        if uml_has_symbols(contract) {
-            symbols.push("symbol-level UML target".to_owned());
-        }
-        if !symbols.is_empty() {
-            let language = profile.display_name();
-            return Some(format!(
+            if !symbols.is_empty() {
+                let language = profile.display_name();
+                return Some(format!(
                 "{language} is supported at import level in 5.0; contract items that need {language} symbol facts are refused: {}",
                 symbols.join(", ")
             ));
+            }
         }
-    }
-    if profile == Profile::Rust && uml_has_symbols(contract) {
-        return Some("Rust does not support symbol-level UML targets".to_owned());
-    }
-    // A Rust door rule reads written sites, and only the compiler gives them (rule 5). Facts that
-    // were not configured cannot check it; facts that failed leave the rule UNKNOWN instead.
-    if profile == Profile::Rust && not_configured {
-        let mut doors = door_rules(contract);
-        if uml_has_imports(contract) {
-            doors.push("UML import relationships".to_owned());
+        if profile == Profile::Rust && uml_has_symbols(contract) {
+            return Some("Rust does not support symbol-level UML targets".to_owned());
         }
-        if !doors.is_empty() {
-            return Some(format!(
+        // A Rust door rule reads written sites, and only the compiler gives them (rule 5). Facts that
+        // were not configured cannot check it; facts that failed leave the rule UNKNOWN instead.
+        if profile == Profile::Rust && not_configured {
+            let mut doors = door_rules(contract);
+            if uml_has_imports(contract) {
+                doors.push("UML import relationships".to_owned());
+            }
+            if !doors.is_empty() {
+                return Some(format!(
                 "Rust door rules need compiler facts, and this run has none: builds are not allowed \
                  or the contract does not declare the premise rust_type_reach. Allow builds \
                  (ARCHKEEL_ALLOW_BUILD=1) and declare the premise, or remove these rules: {}",
                 doors.join(", ")
             ));
+            }
         }
+        None
     }
-    None
 }
 
 /// The rules that need symbol facts. Dart and TypeScript are supported at import level only in 5.0.
@@ -206,10 +190,8 @@ fn symbol_rules(contract: &Usable) -> Vec<String> {
     let mut found: Vec<String> = contracts()
         .flat_map(|contract| contract.rules())
         .filter(|rule| {
-            !crate::capability::supports_kind(
-                archkeel_facts::envelope::Profile::TypeScript,
-                kind_of(rule),
-            ) || matches!(rule, Rule::ForbiddenDependency(r) if r.target_symbol().is_some())
+            !Capability::supports_kind(archkeel_facts::envelope::Profile::TypeScript, kind_of(rule))
+                || matches!(rule, Rule::ForbiddenDependency(r) if r.target_symbol().is_some())
         })
         .map(|rule| format!("{} ({:?})", head_of(rule).id().as_text(), kind_of(rule)))
         .collect();
@@ -227,7 +209,6 @@ fn symbol_rules(contract: &Usable) -> Vec<String> {
     }
     found
 }
-
 
 fn uml_has_imports(contract: &Usable) -> bool {
     let Some(archkeel_model::UmlTarget::Compare(target)) = &contract.uml else {

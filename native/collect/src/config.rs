@@ -11,14 +11,7 @@
 //! collector) is an `Unsupported` part, so the shell keeps its stage 1 path for it.
 
 use archkeel_facts::envelope::Profile;
-use serde_json::json;
-use std::time::Duration;
 use toml::{Table, Value};
-
-use crate::{
-    build_allowed, built, git, read_config, refused, repository, request, root_of, test_features,
-    Identity, Over, Refusal,
-};
 
 /// The fields that `[scan]` must have and may have (`_REQUIRED_SCAN`, `_OPTIONAL_SCAN`).
 const REQUIRED: [&str; 3] = ["roots", "namespace", "contract"];
@@ -358,103 +351,3 @@ fn posix(value: &str) -> String {
 #[cfg(test)]
 #[path = "config_tests.rs"]
 mod tests;
-
-/// The configuration and contract read before the collector runs.
-pub struct Prepared {
-    pub(super) root: repository::Root,
-    pub(super) config: Config,
-    /// The repository path and bytes of the root contract.
-    pub contract: (String, Vec<u8>),
-    /// The selected collector profile.
-    pub profile: Profile,
-    /// Whether the scan announces compiler facts to the Rust collector.
-    pub rust_facts_configured: bool,
-    pub(super) request: serde_json::Value,
-    pub(super) bytes: Vec<u8>,
-    pub(super) implicit: bool,
-    pub(super) prepared: Duration,
-}
-
-impl Prepared {
-    /// Read a mounted contract through the same repository boundary as collection.
-    pub fn read_inside(
-        &self,
-        reference: &str,
-        budget: u64,
-    ) -> Result<Option<(String, Vec<u8>)>, Over> {
-        self.root.read(reference, budget)
-    }
-}
-
-/// Read the configuration and contract without running a collector.
-pub fn prepare(
-    identity: &Identity<'_>,
-    contract_budget: u64,
-    clock: Option<&impl Fn() -> Duration>,
-    explorer: bool,
-) -> Result<Prepared, Refusal> {
-    let started = clock.map(|now| now());
-    built(test_features())?;
-    let root = root_of(identity)?;
-    let root_text = root
-        .path()
-        .to_str()
-        .ok_or_else(|| refused("root", "the root is not UTF-8"))?;
-    let mut config = read_config(&root, identity.config)?;
-    // AD-1119: the Explorer leaves test sources out unless the config states the scope. `validate` and `report` keep tests.
-    let implicit = explorer
-        && !config.test_scope_set
-        && matches!(config.profile, Profile::Python | Profile::TypeScript);
-    config.exclude_test_sources |= implicit;
-    let head = git::head(root.path()).map_err(|why| refused("git head", why))?;
-    if let Some(claimed) = identity.git_head {
-        if head != claimed {
-            return Err(refused(
-                "git head",
-                format!("the shell names the commit {claimed}, and HEAD is {head}"),
-            ));
-        }
-    }
-    repository::survey(&root).map_err(|why| refused("work budget", why))?;
-    let dirty = git::dirty(root.path()).map_err(|why| refused("dirty", why))?;
-    if identity.dirty.is_some_and(|claimed| claimed != dirty) {
-        return Err(refused("dirty", "the request differs from the repository"));
-    }
-    let derived = Identity {
-        root: root_text,
-        config: identity.config,
-        discover_root: false,
-        git_head: Some(&head),
-        dirty: Some(dirty),
-    };
-    let mut request = request(&derived, &config);
-    if let Some(target) = &config.python {
-        request["resolver"]["python"] = json!(target);
-    }
-    let bytes =
-        serde_json::to_vec(&request).map_err(|error| refused("request", error.to_string()))?;
-    let prepared = clock
-        .zip(started)
-        .map_or(Duration::ZERO, |(now, start)| now() - start);
-    let contract = match root.read(&config.contract, contract_budget) {
-        Ok(Some((_, bytes))) => bytes,
-        Ok(None) => return Err(refused("contract", "the core cannot read the contract")),
-        Err(Over(path)) => {
-            return Err(refused(
-                "contract",
-                format!("{path} holds more than {contract_budget} bytes"),
-            ))
-        }
-    };
-    Ok(Prepared {
-        contract: (config.contract.clone(), contract),
-        profile: config.profile,
-        rust_facts_configured: config.rust_type_reach || build_allowed(),
-        root,
-        config,
-        request,
-        bytes,
-        implicit,
-        prepared,
-    })
-}

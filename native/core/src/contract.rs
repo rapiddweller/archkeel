@@ -14,9 +14,7 @@
 use std::collections::BTreeMap;
 
 use archkeel_contract::policy::{assemble_tree, ContractTree, TreeError};
-use archkeel_contract::{
-    head_of, kind_of, uml_target_id, Contract, ParsedContract, Rule, RuleKind,
-};
+use archkeel_contract::{head_of, kind_of, uml_target_id, Contract, ParsedContract, RuleKind};
 use archkeel_model::{Need, Needs, Reason, UmlDeclared, UmlGap, UmlPart, UmlTarget, Unsupported};
 
 /// The most inside contracts of one request. The reference engine has no bound (AD-379).

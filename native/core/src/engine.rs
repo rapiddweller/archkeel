@@ -188,7 +188,7 @@ impl Engine {
         let (state, contract) = crate::contract::answer(input);
         let why = contract
             .as_ref()
-            .and_then(|usable| crate::capability::refusal(self.reply.as_ref(), usable));
+            .and_then(|usable| crate::capability::Capability::refusal(self.reply.as_ref(), usable));
         if let Some(why) = why {
             self.contract = None;
             self.derived = None;
