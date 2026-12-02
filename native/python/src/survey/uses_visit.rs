@@ -32,13 +32,18 @@ pub(super) enum Binding {
 #[derive(Default)]
 pub(crate) struct Escapes {
     pub(in crate::survey) modules: HashSet<String>,
-    pairs: BTreeMap<(String, String), (Site, &'static str)>,
+    sites: BTreeMap<(String, String, &'static str), Affected>,
     evidence: EvidenceMap,
 }
 
 pub(super) struct Site {
     pub(super) id: String,
     pub(super) span: Option<std::ops::Range<usize>>,
+}
+
+struct Affected {
+    span: Option<std::ops::Range<usize>>,
+    targets: BTreeSet<String>,
 }
 
 impl Escapes {
@@ -50,19 +55,14 @@ impl Escapes {
         affected: Vec<String>,
     ) {
         self.modules.extend(affected.iter().cloned());
-        for target in affected {
-            self.pairs
-                .entry((source.to_owned(), target))
-                .or_insert_with(|| {
-                    (
-                        Site {
-                            id: site.id.clone(),
-                            span: site.span.clone(),
-                        },
-                        kind.as_str(),
-                    )
-                });
-        }
+        let found = self
+            .sites
+            .entry((source.to_owned(), site.id, kind.as_str()))
+            .or_insert_with(|| Affected {
+                span: site.span,
+                targets: BTreeSet::new(),
+            });
+        found.targets.extend(affected);
     }
 
     pub(in crate::survey) fn gaps(
@@ -70,30 +70,23 @@ impl Escapes {
         covered: &HashMap<&str, Vec<std::ops::Range<usize>>>,
         evidence: &mut EvidenceMap,
     ) -> Vec<Record<GapFact>> {
-        let mut sites: BTreeMap<_, BTreeSet<_>> = BTreeMap::new();
         let mut cited = self.evidence;
-        for ((source, target), (site, kind)) in self.pairs {
-            let enclosed = site.span.is_some_and(|span| {
-                covered
-                    .get(source.as_str())
-                    .into_iter()
-                    .flatten()
-                    .any(|outer| outer.start <= span.start && outer.end >= span.end)
-            });
-            if enclosed {
-                continue;
-            }
-            if let Some(location) = cited.remove(&site.id) {
-                evidence.insert(site.id.clone(), location);
-            }
-            sites
-                .entry((source, site.id, kind))
-                .or_default()
-                .insert(target);
-        }
-        sites
+        self.sites
             .into_iter()
-            .map(|((source, id, kind), targets)| {
+            .filter_map(|((source, id, kind), Affected { span, targets })| {
+                let enclosed = span.is_some_and(|span| {
+                    covered
+                        .get(source.as_str())
+                        .into_iter()
+                        .flatten()
+                        .any(|outer| outer.start <= span.start && outer.end >= span.end)
+                });
+                if enclosed {
+                    return None;
+                }
+                if let Some(location) = cited.remove(&id) {
+                    evidence.insert(id.clone(), location);
+                }
                 let (_, mut gap) = super::super::targets::site_gap(
                     kind,
                     "module namespace can change",
@@ -106,7 +99,7 @@ impl Escapes {
                         modules: targets.into_iter().map(ModuleName::new).collect(),
                     });
                 }
-                gap
+                Some(gap)
             })
             .collect()
     }
