@@ -134,13 +134,5 @@ mod run_tests;
 
 /// Read the evaluator's aggregate for the parts of a system.
 pub fn system_status(parts: &[Option<Status>]) -> Status {
-    if parts.is_empty() {
-        return Status::Unknown;
-    }
-    archkeel_eval::Conformity::fold(
-        parts
-            .iter()
-            .map(|part| part.map_or(archkeel_eval::Conformity::Unknown, Into::into)),
-    )
-    .into()
+    ruling::system_status(parts)
 }

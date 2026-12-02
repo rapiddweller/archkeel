@@ -4,7 +4,7 @@
 
 //! Convert the evaluator's aggregate to the frame's status.
 
-use crate::head::Status;
+use crate::head::{RuleVerdict, Status};
 use archkeel_eval::Conformity;
 
 impl From<Conformity> for Status {
@@ -26,6 +26,14 @@ impl From<Status> for Conformity {
             Status::Unknown => Conformity::Unknown,
             Status::Fail => Conformity::Fail,
         }
+    }
+}
+
+pub(super) fn qualify(approved_windows: usize) -> RuleVerdict {
+    if Conformity::passing(approved_windows) == Conformity::ConditionalPass {
+        RuleVerdict::ConditionalPass
+    } else {
+        RuleVerdict::Pass
     }
 }
 

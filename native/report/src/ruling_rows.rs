@@ -327,11 +327,7 @@ impl Rows {
             let premises = self.premises.get(id).map_or(0, |rows| {
                 rows.iter().filter(|row| row.approval.is_some()).count()
             });
-            if archkeel_eval::Conformity::passing(premises)
-                == archkeel_eval::Conformity::ConditionalPass
-            {
-                *verdict = RuleVerdict::ConditionalPass;
-            }
+            *verdict = super::status::qualify(premises);
         }
     }
 

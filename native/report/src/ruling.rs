@@ -40,6 +40,19 @@ use crate::{
     why::WhyUnknown,
 };
 
+/// Read the evaluator's aggregate for the parts of a system.
+pub fn system_status(parts: &[Option<Status>]) -> Status {
+    if parts.is_empty() {
+        return Status::Unknown;
+    }
+    archkeel_eval::Conformity::fold(
+        parts
+            .iter()
+            .map(|part| part.map_or(archkeel_eval::Conformity::Unknown, Into::into)),
+    )
+    .into()
+}
+
 /// The gaps that the core names next to the model. No field holds a verdict: each gap only
 /// holds back a PASS.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
