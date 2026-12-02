@@ -80,7 +80,7 @@ mod window_effects;
 mod window_patterns;
 mod written_doors;
 pub use window_approval::WindowDecision;
-pub use window_patterns::IndirectReport;
+pub use window_patterns::indirect_anchor;
 mod gap_effects;
 mod premises;
 pub use gap_effects::protocol_violations;

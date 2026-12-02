@@ -253,12 +253,11 @@ impl Model {
     }
 
     /// The comparison inventory of compiler-observed indirect Rust calls.
-    pub fn rust_indirect_calls(&self) -> Option<crate::window_patterns::IndirectReport> {
+    pub fn rust_indirect_calls(&self) -> Option<&archkeel_facts::indirect_calls::IndirectCalls> {
         if self.graph.settings().producer() != Producer::Trusted {
             return None;
         }
-        let inventory = self.graph.observed().rust_indirect_calls.as_ref()?;
-        Some(crate::window_patterns::indirect_report(inventory))
+        self.graph.observed().rust_indirect_calls.as_ref()
     }
 
     /// The linked scan's physical line counts for this rule.

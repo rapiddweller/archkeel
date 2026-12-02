@@ -5,8 +5,14 @@
 //! The verdicts of the two built-in rows: the fixed runtime load rule and the window inventory.
 //! Only `eval` makes a FAIL or an UNKNOWN (AD-2260, rule 13). The model mints the PASS.
 
+use std::collections::BTreeSet;
+
 use archkeel_contract::fixed_runtime_load::FixedRuntimeLoadRule;
-use archkeel_model::{Cause, Decision, FixedRuntimeLoad, ModelTree, Reason, Verdict, Window};
+use archkeel_facts::indirect_calls::{IndirectCall, IndirectCalls};
+use archkeel_model::{
+    indirect_anchor, Cause, Decision, FixedRuntimeLoad, ModelTree, Reason, Verdict, Window,
+    WindowDecision,
+};
 
 fn contract_hold(decision: Decision, hold: Option<&str>) -> Decision {
     match (decision.verdict(), hold) {
@@ -73,6 +79,62 @@ pub fn windows_accepted(
         findings,
         complete,
     })
+}
+
+/// The comparison verdict for the production Rust call inventory.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, schemars::JsonSchema)]
+#[serde(rename_all = "UPPERCASE")]
+enum IndirectVerdict {
+    Pass,
+    Fail,
+    Unknown,
+}
+
+/// The Rust windows observed by rustc, before this inventory replaces holder reach.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, schemars::JsonSchema)]
+pub struct IndirectReport {
+    verdict: IndirectVerdict,
+    complete: bool,
+    milliseconds: Option<u64>,
+    external_sites: u64,
+    #[serde(skip_serializing_if = "BTreeSet::is_empty")]
+    premise_ids: BTreeSet<String>,
+    windows: Vec<IndirectWindow>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, schemars::JsonSchema)]
+struct IndirectWindow {
+    #[serde(flatten)]
+    call: IndirectCall,
+    anchor: String,
+    approval: Option<WindowDecision>,
+}
+
+/// Decide the Rust compiler inventory. A call without a target witness cannot be approved.
+pub fn indirect_report(inventory: &IndirectCalls) -> IndirectReport {
+    let verdict = if !inventory.sites.is_empty() {
+        IndirectVerdict::Fail
+    } else if inventory.complete {
+        IndirectVerdict::Pass
+    } else {
+        IndirectVerdict::Unknown
+    };
+    IndirectReport {
+        verdict,
+        complete: inventory.complete,
+        milliseconds: inventory.milliseconds,
+        external_sites: inventory.external_sites,
+        premise_ids: BTreeSet::new(),
+        windows: inventory
+            .sites
+            .iter()
+            .map(|call| IndirectWindow {
+                anchor: indirect_anchor(&call.site).unwrap_or_default(),
+                call: call.clone(),
+                approval: None,
+            })
+            .collect(),
+    }
 }
 
 #[cfg(test)]

@@ -199,7 +199,7 @@ pub(crate) fn indirect_windows(inventory: &IndirectCalls) -> Vec<(String, Window
         .iter()
         .map(|call| {
             let site = &call.site;
-            let anchor = crate::window_patterns::digest(site).unwrap_or_default();
+            let anchor = crate::window_patterns::indirect_anchor(site).unwrap_or_default();
             let id = format!("INDIRECT-{anchor}");
             let kinds: Vec<_> = call.kinds.iter().map(|kind| format!("{kind:?}")).collect();
             let effect = if call

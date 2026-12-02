@@ -117,7 +117,7 @@ pub struct Ruling {
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     window_patterns: BTreeMap<String, BTreeMap<String, PatternCoverage>>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    rust_indirect_calls: Option<archkeel_model::IndirectReport>,
+    rust_indirect_calls: Option<archkeel_eval::IndirectReport>,
     /// Items that only another platform builds: listed, holding no rule (AD-2406).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     platform_coverage: Vec<archkeel_facts::door::PlatformGap>,
@@ -333,7 +333,9 @@ pub fn rule_with_edge_links(
         window_inventory: rows.window_inventory,
         rule_windows: rows.rule_windows,
         window_patterns: rows.window_patterns,
-        rust_indirect_calls: observed.and_then(|tree| tree.root().rust_indirect_calls()),
+        rust_indirect_calls: observed
+            .and_then(|tree| tree.root().rust_indirect_calls())
+            .map(archkeel_eval::indirect_report),
         platform_coverage: observed
             .map(|tree| tree.root().platform_coverage().to_vec())
             .unwrap_or_default(),

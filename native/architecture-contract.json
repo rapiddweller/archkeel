@@ -611,7 +611,6 @@
         "native.archkeel_model:Verdict",
         "native.archkeel_model:Window",
         "native.archkeel_model:WindowDecision",
-        "native.archkeel_model:IndirectReport",
         "native.archkeel_model:WindowDiagnosis",
         "native.archkeel_model:WindowKind",
         "native.archkeel_model:boundary_hygiene",
@@ -629,6 +628,7 @@
         "native.archkeel_model:forbidden_chains",
         "native.archkeel_model:gap_kind",
         "native.archkeel_model:in_scope",
+        "native.archkeel_model:indirect_anchor",
         "native.archkeel_model:interface_crossings",
         "native.archkeel_model:interface_publications",
         "native.archkeel_model:kind_word",
@@ -824,8 +824,7 @@
         "native.archkeel_model.gaps:CoverageGap",
         "native.archkeel_model.gaps:Window",
         "native.archkeel_model.gaps:WindowDiagnosis",
-        "native.archkeel_model.window_patterns:IndirectReport",
-        "native.archkeel_model.window_patterns:indirect_report",
+        "native.archkeel_model.window_patterns:indirect_anchor",
         "native.archkeel_model.window_patterns:site_approval",
         "native.archkeel_model.graph:CallInventory",
         "native.archkeel_model.graph:DoorInventory",
@@ -1336,6 +1335,7 @@
         "native.archkeel_eval:ConstructViolation",
         "native.archkeel_eval:CycleStep",
         "native.archkeel_eval:Cyclic",
+        "native.archkeel_eval:IndirectReport",
         "native.archkeel_eval:Inventory",
         "native.archkeel_eval:Layered",
         "native.archkeel_eval:Outcome",
@@ -1346,6 +1346,7 @@
         "native.archkeel_eval:evaluate",
         "native.archkeel_eval:evaluate_tree",
         "native.archkeel_eval:fixed_runtime_load",
+        "native.archkeel_eval:indirect_report",
         "native.archkeel_eval:windows_accepted"
       ],
       "decided_by": "architect"
@@ -1529,8 +1530,10 @@
         }
       ],
       "public": [
+        "native.archkeel_eval.builtin:IndirectReport",
         "native.archkeel_eval.builtin:Inventory",
         "native.archkeel_eval.builtin:fixed_runtime_load",
+        "native.archkeel_eval.builtin:indirect_report",
         "native.archkeel_eval.builtin:windows_accepted",
         "native.archkeel_eval.decide:decide"
       ],

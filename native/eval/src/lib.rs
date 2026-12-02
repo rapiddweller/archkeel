@@ -78,7 +78,7 @@ use archkeel_facts::identity::{stable_id, Part as IdentityPart};
 use archkeel_facts::ids::{EvidenceId, FactId};
 use archkeel_model::{Decision, Model, ModelTree, Part, Reason, Unsupported, Verdict};
 
-pub use builtin::{fixed_runtime_load, windows_accepted, Inventory};
+pub use builtin::{fixed_runtime_load, indirect_report, windows_accepted, IndirectReport, Inventory};
 pub use file_size::OversizedFile;
 pub use placement_row::PlacedClass;
 pub use violation::{Cited, ConstructViolation, CycleStep, Cyclic, Layered, Published, Violation};
