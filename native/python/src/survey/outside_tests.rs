@@ -121,3 +121,15 @@ fn a_loader_that_can_name_a_module_of_the_scan_escapes_it() {
     let found = escaped(&[("script/select.py", &text)]);
     assert!(found.contains(&"app.lib".to_owned()), "{text}: {found:?}");
 }
+
+#[test]
+fn import_state_in_an_outside_file_keeps_the_modules_open() {
+    for text in [
+        "import sys\nsys.modules['app.lib'] = other\n",
+        "import sys as state\nstate.modules[name] = other\n",
+        "from sys import modules\nmodules['app.lib'] = other\n",
+    ] {
+        let found = escaped(&[("tools/run.py", text)]);
+        assert!(found.contains(&"app.lib".to_owned()), "{text}: {found:?}");
+    }
+}

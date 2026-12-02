@@ -1,13 +1,12 @@
 # Archkeel
 # Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 # SPDX-License-Identifier: MIT
-"""#2025 and AD-1780: literal targets keep their edges while the loader call stays open.
+"""#2025 and AD-1780: a computed loader call stays open.
 
 Consumer: `archkeel validate`. `app.consumer` may not depend on `app.lib`. The module-level
 `__getattr__` of `app.consumer` imports a table entry by `import_module`. CPython 3.12 imports
-`app.lib` when the attribute `a` is read. The entry `pdb.main` is a loader that can reach more
-than the table names, so its call stays a site; the edge to `app.lib` is proven and the rule FAILs.
-A table with loader candidates only has no proven edge and stays UNKNOWN.
+`app.lib` when the attribute `a` is read. AD-2260 rules 1, 3 and 6 require a written edge
+for a door and make the computed loader call a window that fails until an architect approves it.
 """
 
 from __future__ import annotations
@@ -39,7 +38,7 @@ def _source(*modules: str) -> str:
     return HEAD + "_T = {" + entries + "}" + BODY
 
 
-PROVEN = _source("app.lib", "pdb.main")
+PROVEN = "import app.lib\n" + _source("app.lib", "pdb.main")
 LOADERS_ONLY = _source("pdb.main", "dis.Bytecode")
 CLEAN = _source("app.lib", "json")
 
@@ -84,9 +83,15 @@ def test_a_proven_edge_beside_a_loader_candidate_fails_and_names_the_gap(
     assert frame["rules"]["NO-LIB"][1] == "FAIL", frame["collection_gaps"]
     reasons = [gap["reason"] for gap in frame["collection_gaps"]]
     assert "dynamic_import: import_module" in reasons, reasons
+    windows = frame["windows"]["WINDOWS-ACCEPTED"]
+    loader = {
+        window["id"] for window in windows if window["cause"] == "dynamic_import: import_module"
+    }
+    assert loader & set(frame["rule_windows"]["NO-LIB"]["ids"])
+    assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL"
 
 
-def test_a_table_with_loader_candidates_only_stays_unknown(
+def test_a_table_with_loader_candidates_only_fails(
     tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     frame = _frame(_root(tmp_path, LOADERS_ONLY), release_core, monkeypatch)
@@ -101,7 +106,7 @@ def test_a_table_without_a_loader_candidate_is_unchanged(
     assert _loads_lib(root)
     frame = _frame(root, release_core, monkeypatch)
 
-    assert frame["rules"]["NO-LIB"][1] == "FAIL", frame["collection_gaps"]
+    assert runtime_status(frame, "NO-LIB") == "FAIL", frame["collection_gaps"]
     assert "dynamic_import: import_module" in [gap["reason"] for gap in frame["collection_gaps"]]
 
 

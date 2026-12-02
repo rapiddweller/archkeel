@@ -14,7 +14,8 @@
 //! - A Python file is read with the escape rule of AD-504 (`uses.rs`): a use of a module of the scan
 //!   other than a load or call of an attribute escapes that module. A literal import call of a
 //!   module of the scan escapes it and the packages above it.
-//! - A hazard inferred from a string in an outside file is covered by the scope premise.
+//! - An import-system site in an outside file can replace any module of the scan.
+//!   A hazard inferred only from a string is covered by the scope premise.
 //! - A Python file that Python cannot run (it does not decode or parse at Python 3.14) writes
 //!   nothing.
 //! - The text of an extension source or of a file that this walk cannot read is not searched for
@@ -37,6 +38,7 @@ use archkeel_snapshot::{Entry, Snapshot};
 
 use super::binders::Binders;
 use super::class_writes::ClassWrites;
+use super::hazards::IMPORT_SYSTEM;
 use super::imports;
 use crate::discover::is_test_source;
 use crate::module::{first_part, EvidenceMap, Module};
@@ -70,15 +72,21 @@ pub(super) struct Withheld {
     line: Option<i64>,
     site: String,
     modules: Vec<String>,
+    import_system: bool,
 }
 
 /// The runtime effect of each outside-file site.
 pub(super) fn gaps(withheld: &[Withheld]) -> Vec<Record<GapFact>> {
     // Two equal sites on one line give one reason and so one id; the facts allow each id once.
     // The sites of one place join, so no module drops out of the effect.
-    let mut places: BTreeMap<(&str, Option<i64>, &str), BTreeSet<&str>> = BTreeMap::new();
+    let mut places: BTreeMap<(&str, Option<i64>, &str, bool), BTreeSet<&str>> = BTreeMap::new();
     for found in withheld {
-        let key = (found.file.as_str(), found.line, found.site.as_str());
+        let key = (
+            found.file.as_str(),
+            found.line,
+            found.site.as_str(),
+            found.import_system,
+        );
         places
             .entry(key)
             .or_default()
@@ -86,7 +94,7 @@ pub(super) fn gaps(withheld: &[Withheld]) -> Vec<Record<GapFact>> {
     }
     places
         .into_iter()
-        .map(|((file, line, site), modules)| {
+        .map(|((file, line, site, import_system), modules)| {
             let count = BTreeSet::len(&modules);
             let unit = if count == 1 { "module" } else { "modules" };
             let at = line.map_or_else(|| file.to_owned(), |line| format!("{file}:{line}"));
@@ -99,8 +107,12 @@ pub(super) fn gaps(withheld: &[Withheld]) -> Vec<Record<GapFact>> {
             data.runtime_hazard = true;
             data.file = Some(file.to_owned());
             data.line = line;
-            data.effect = Some(GapEffect::Symbols {
-                modules: modules.into_iter().map(ModuleName::new).collect(),
+            data.effect = Some(if import_system {
+                GapEffect::EveryModule
+            } else {
+                GapEffect::Symbols {
+                    modules: modules.into_iter().map(ModuleName::new).collect(),
+                }
             });
             let gap = GapFact::SourceResolutionGap(data);
             Record::unknown(id, &reason, None, "", gap)
@@ -148,7 +160,7 @@ pub(super) fn written(
         .iter()
         .map(|module| Binders::of(&module.tree))
         .collect();
-    let (literals, _) = super::hazards_split::split(&outside, &binders, (&[], &[]), false);
+    let (literals, hazards) = super::hazards_split::split(&outside, &binders, (&[], &[]), false);
     for (index, load) in &literals {
         let hit = reached(&load.target, &names);
         let module = &outside[*index];
@@ -157,6 +169,22 @@ pub(super) fn written(
             "import call",
             module.location(&load.range).line,
             &hit,
+            false,
+        ));
+        found.extend(hit);
+    }
+    for (index, site) in hazards
+        .iter()
+        .filter(|(_, site)| site.kind == IMPORT_SYSTEM)
+    {
+        let module = &outside[*index];
+        let hit: Vec<String> = names.iter().cloned().collect();
+        withheld.extend(site_of(
+            module,
+            &site.detail,
+            module.location(&site.range).line,
+            &hit,
+            true,
         ));
         found.extend(hit);
     }
@@ -186,7 +214,13 @@ fn reached(text: &str, names: &HashSet<String>) -> Vec<String> {
 }
 
 /// The site of `module` that names `hit`, or `None` when it names no module of the scan.
-fn site_of(module: &Module, site: &str, line: i64, hit: &[String]) -> Option<Withheld> {
+fn site_of(
+    module: &Module,
+    site: &str,
+    line: i64,
+    hit: &[String],
+    import_system: bool,
+) -> Option<Withheld> {
     let modules: Vec<String> = hit
         .iter()
         .cloned()
@@ -198,6 +232,7 @@ fn site_of(module: &Module, site: &str, line: i64, hit: &[String]) -> Option<Wit
         line: Some(line),
         site: site.to_owned(),
         modules,
+        import_system,
     })
 }
 
@@ -338,6 +373,7 @@ fn escaped(
                 line: None,
                 site: "use of a module".to_owned(),
                 modules,
+                import_system: false,
             });
         }
     }
