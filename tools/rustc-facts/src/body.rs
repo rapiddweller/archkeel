@@ -8,7 +8,7 @@ use crate::state::{Capture, GenericFn, State};
 use rustc_hir::def_id::{DefId, LocalDefId, LOCAL_CRATE};
 use rustc_middle::mir::visit::Visitor;
 use rustc_middle::mir::{Body, Location, Terminator, TerminatorKind};
-use rustc_middle::ty::{self, TyCtxt};
+use rustc_middle::ty::TyCtxt;
 
 struct Walk<'a, 'tcx> {
     tcx: TyCtxt<'tcx>,
@@ -17,7 +17,6 @@ struct Walk<'a, 'tcx> {
     module: u32,
     root: DefId,
     body_def: DefId,
-    calls: Vec<(rustc_span::Span, ty::Ty<'tcx>)>,
     macro_calls: crate::macro_calls::Origins,
 }
 
@@ -50,7 +49,7 @@ impl<'tcx> Visitor<'tcx> for Walk<'_, 'tcx> {
             crate::selected::eq_site(self.st, self.tcx, at, fty, t.source_info.span);
             let origin = self.macro_calls.get(&fn_span.lo()).copied();
             let spans = (t.source_info.span, *fn_span, origin);
-            crate::resolved::method_site(self.st, self.tcx, at, fty, spans, &self.calls);
+            crate::resolved::method_site(self.st, self.tcx, at, fty, spans);
         }
         self.super_terminator(t, l);
     }
@@ -72,17 +71,6 @@ pub(crate) fn visit<'tcx>(st: &mut Capture, tcx: TyCtxt<'tcx>, d: LocalDefId, bo
         root,
         body_def: did,
         macro_calls: crate::macro_calls::in_body(tcx, d, body),
-        calls: body
-            .basic_blocks
-            .iter()
-            .filter_map(|block| match &block.terminator().kind {
-                TerminatorKind::Call { func, .. } => Some((
-                    block.terminator().source_info.span,
-                    func.ty(&body.local_decls, tcx),
-                )),
-                _ => None,
-            })
-            .collect(),
     };
     walk.visit_body(body);
     if generic && !st.fns.contains_key(&me) {

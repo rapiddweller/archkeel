@@ -24,14 +24,12 @@ extern crate rustc_span;
 
 mod body;
 mod cfg_probe;
-mod holders;
 mod items;
 mod json;
 mod macro_calls;
 mod names;
 mod out;
 mod publication;
-mod reach;
 mod resolved;
 mod selected;
 mod state;

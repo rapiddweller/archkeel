@@ -41,16 +41,6 @@ pub(crate) struct Selected {
     pub(crate) operand: Option<crate::publication::Operand>,
 }
 
-/// The impls of the workspace by self type, as the ids of the files that hold them (AD-1185).
-#[derive(Default)]
-pub(crate) struct ImplIndex {
-    pub(crate) by_adt: HashMap<DefId, BTreeSet<u32>>,
-    pub(crate) blanket: BTreeSet<u32>,
-    pub(crate) other: BTreeSet<u32>,
-    /// The statics and constants of the library by file: a function can read a callback that no signature names.
-    pub(crate) statics: HashMap<u32, Vec<DefId>>,
-}
-
 /// One method call `x.m()` that the compiler resolved to one function (AD-1185).
 #[derive(PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) struct Resolved {
@@ -63,10 +53,6 @@ pub(crate) struct Resolved {
     /// The file of the call, and the file that holds the callee (workspace code).
     pub(crate) file: u32,
     pub(crate) callee_file: Option<u32>,
-    /// The sole public root name of the type whose inherent member is selected.
-    /// The files that the type arguments of the call can run (their types, closures and impls), and whether an
-    /// argument is not fully known. A candidate in such a file, or any candidate when open, is not excluded.
-    pub(crate) touch: BTreeSet<u32>,
     /// The first type that made an argument unknown, when one did.
     pub(crate) open: Option<u32>,
     /// The line (1-based) and the column (0-based) of `m(..)`.
@@ -88,13 +74,10 @@ pub(crate) struct State {
     pub(crate) selected: BTreeSet<Selected>,
     /// The method calls with a resolved callee.
     pub(crate) calls: BTreeSet<Resolved>,
-    /// The impl index, built at the first resolved call.
-    pub(crate) impls: Option<ImplIndex>,
     pub(crate) workspace_defs: HashMap<DefId, bool>,
     /// The file id of a definition, and the verdict of `holders::classify`: each is a pure function of the
     /// definition, and the closedness walk asks for them once for each type that it visits.
     pub(crate) files: HashMap<DefId, u32>,
-    pub(crate) holders: HashMap<DefId, (bool, bool)>,
     /// The canonical workspace root, with a closing slash.
     pub(crate) root: String,
     /// The directory where each verified member run registers its crate id: a crate without an entry is foreign.
@@ -109,10 +92,8 @@ static STATE: LazyLock<Mutex<Option<State>>> = LazyLock::new(|| {
         fns: BTreeMap::new(),
         selected: BTreeSet::new(),
         calls: BTreeSet::new(),
-        impls: None,
         workspace_defs: HashMap::new(),
         files: HashMap::new(),
-        holders: HashMap::new(),
         root: String::new(),
         registry: String::new(),
     }))

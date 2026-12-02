@@ -20,9 +20,8 @@
 //! - `sel`: `from`, `to`, `impl`, `file`, `impl_file`, `line`, `col`: a call of `PartialEq::eq` in module `from` that the
 //!   compiler resolved to the `eq` of the impl `impl` in module `to`, a workspace impl (AD-1136). `impl_file` is the file
 //!   that holds the `eq`. `line` and `col` are plain numbers.
-//! - `call`: `from`, `to`, `callee`, `file`, `callee_file`, `touch`, `open`, `line`, `col`: a method call `x.m()` in module `from` that the
-//!   compiler resolved to `callee`. `to` and `callee_file` are `null` when the callee is not workspace code. `touch` lists the
-//!   files that the type arguments of the call can run, and `open` names the first type that made an argument not fully known (`null` when none did).
+//! - `call`: `from`, `to`, `callee`, `file`, `callee_file`, `open`, `line`, `col`: a method call `x.m()` in module `from` that the
+//!   compiler resolved to `callee`. `to` and `callee_file` are `null` when the callee is not workspace code.
 //!   `line` and `col` are plain numbers: the place of `m(..)` (AD-1185).
 //!   In a `sel` or `call`, `operand` holds the nominal module, name and file, then the written type path (AD-2080).
 //! - `test_registry`, `test_registration`: the bound registry and written tests excluded by AD-2010.
@@ -325,8 +324,8 @@ pub(crate) fn write(u: &Unit, tcx: TyCtxt<'_>, st: &mut State) {
             format!(",\"macro_site\":[{line},{col}]")
         });
         lines.push(format!(
-            "{{\"k\":\"call\",\"from\":{},\"to\":{},\"callee\":{},\"file\":{},\"callee_file\":{},\"touch\":{},\"open\":{},\"line\":{},\"col\":{},\"operand\":{}{origin}}}",
-            c.from, opt(c.to), c.callee, c.file, opt(c.callee_file), json::ids(&c.touch), opt(c.open), c.line, c.column, json::ids(operand.iter().flatten())
+            "{{\"k\":\"call\",\"from\":{},\"to\":{},\"callee\":{},\"file\":{},\"callee_file\":{},\"open\":{},\"line\":{},\"col\":{},\"operand\":{}{origin}}}",
+            c.from, opt(c.to), c.callee, c.file, opt(c.callee_file), opt(c.open), c.line, c.column, json::ids(operand.iter().flatten())
         ));
     }
     if !u.test {
