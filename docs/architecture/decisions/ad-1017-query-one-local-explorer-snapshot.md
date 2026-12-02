@@ -25,7 +25,7 @@ collector definition IDs. Member coverage comes from each class inventory.
 
 `cli/core_explorer.py` serves the whiteboard. `explorer_store.py` publishes snapshots.
 `explorer_queries.py` reads them. `explorer_mcp.py` exposes these reads over stdio.
-`explorer_boundaries.py` records source hints for cross-language navigation.
+The source hints for cross-language navigation are superseded by AD-2415.
 
 With no Archkeel configuration, Studio uses the existing layout discovery in a private
 copy of the Git working tree. Generated scanner inputs stay in that copy. The board

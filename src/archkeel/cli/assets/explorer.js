@@ -133,9 +133,9 @@ export function createExplorer({ showScope, stopStoryPlayback, reopenStory, show
             if (blocked)
                 route = `M ${x1} ${y1} V ${midY} H ${x2} V ${y2}`;
             path.setAttribute("d", route);
-            if (["declared", "candidate"].includes(edge.resolution))
+            if (edge.resolution === "declared")
                 path.classList.add("declared");
-            if (["unresolved", "open"].includes(edge.resolution) || (edge.kind === "call" && edge.resolution !== "resolved"))
+            if (["unresolved", "candidate"].includes(edge.resolution) || (edge.kind === "call" && edge.resolution !== "resolved"))
                 path.classList.add("unknown");
             path.setAttribute("marker-end", "url(#arrow)");
             const title = document.createElementNS("http://www.w3.org/2000/svg", "title");

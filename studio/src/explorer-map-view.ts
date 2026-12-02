@@ -42,7 +42,7 @@ export function relationLabel(edge: StudioEdge) {
   const kinds: Record<string, string> = { requires: "Requires", import: "Import", import_site: "Import", interface: "Interface", call: "Call", source_call: "Call target" };
   const kind = kinds[edge.kind] ?? edge.kind;
   if (edge.kind === "call" && edge.resolution !== "resolved") return kind + " · UNKNOWN";
-  const statuses: Record<string, string> = { unresolved: " · UNKNOWN", open: " · UNKNOWN", declared: " · Declared", candidate: " · Candidate" };
+  const statuses: Record<string, string> = { unresolved: " · UNKNOWN", declared: " · Declared", candidate: " · UNKNOWN" };
   const status = statuses[edge.resolution] ?? "";
   return kind + status;
 }

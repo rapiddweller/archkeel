@@ -139,8 +139,8 @@ export function createExplorer({ showScope, stopStoryPlayback, reopenStory, show
       if (adjacent) route = `M ${x1} ${y1} L ${x2} ${y2}`;
       if (blocked) route = `M ${x1} ${y1} V ${midY} H ${x2} V ${y2}`;
       path.setAttribute("d", route);
-      if (["declared", "candidate"].includes(edge.resolution)) path.classList.add("declared");
-      if (["unresolved", "open"].includes(edge.resolution) || (edge.kind === "call" && edge.resolution !== "resolved")) path.classList.add("unknown");
+      if (edge.resolution === "declared") path.classList.add("declared");
+      if (["unresolved", "candidate"].includes(edge.resolution) || (edge.kind === "call" && edge.resolution !== "resolved")) path.classList.add("unknown");
       path.setAttribute("marker-end", "url(#arrow)");
       const title = document.createElementNS("http://www.w3.org/2000/svg", "title");
       title.textContent = label(edge.source) + " → " + label(edge.target ?? "Unresolved target") + " · " + relationLabel(edge);
