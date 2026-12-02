@@ -25,10 +25,12 @@ Guidance for coding agents that change Archkeel. People and agents follow the sa
 
 - Read [CONTRIBUTING.md](CONTRIBUTING.md) before you change code. It owns the setup, the
   pre-push gate, the decision-record rule and the writing standard.
-- Run `make self-check` as your first command and as your last command. It prints at most 40 lines: the
-  verdicts, the violations, the largest UNKNOWN causes, the size of files and the
+- Start from the existing frame of your base commit when one exists; run `make self-check` first only when
+  none exists. Run `make self-check` as your last command before you report the change ready. It prints at
+  most 40 lines: the verdicts, the violations, the largest UNKNOWN causes, the size of files and the
   import hotspots. The `file_size` rules enforce the limit. The summary keeps the gate's exit code
   ([AD-1088](docs/architecture/decisions/ad-1088-make-self-check-prints-the-first-minute-of-a-change-in-40-lines.md)).
+  During the work, run the focused tests of the changed responsibility, not the full self-check.
   A read-only review changes no code, so it does not run its own full self-check. It reads the existing
   frame of the reviewed commit. A targeted, executable counter-example on a small fixture is allowed.
 - ArchKeel is the single point of truth for every kind of architecture drift in this repository. An architecture rule goes into `native/architecture-contract.json`, or it becomes an ArchKeel feature. The self-check enforces it. Do not add a custom test, script, ledger, remembered number or CI gate for architecture drift.
