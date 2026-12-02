@@ -234,7 +234,8 @@ def test_a_receiver_adjustment_that_runs_a_callback_of_b_keeps_the_gap(
         "crates/app/src/a.rs": "pub fn run() {\n    let _held = crate::c::other();\n"
         "    let make = crate::c::make;\n    make().m();\n}\n",
     }
-    root, found = _hit0_scan(tmp_path, release_core, monkeypatch, files)
+    root, frame = _hit0_scan(tmp_path, release_core, monkeypatch, files)
+    found = statuses({"frame": frame})
     assert _cargo_run(root) == "1 0", "the deref of `d` runs the function of `b`"
     assert found["NO-A-TO-B"] != "PASS"
 
@@ -254,7 +255,8 @@ def test_a_method_that_returns_a_callback_of_b_keeps_the_gap(
         "crates/app/src/a.rs": "pub fn run() {\n    let _held = crate::c::other();\n"
         "    let make = crate::c::make;\n    make().m()();\n}\n",
     }
-    root, found = _hit0_scan(tmp_path, release_core, monkeypatch, files)
+    root, frame = _hit0_scan(tmp_path, release_core, monkeypatch, files)
+    found = statuses({"frame": frame})
     assert _cargo_run(root) == "1 0", "the returned function of `b` runs"
     assert found["NO-A-TO-B"] != "PASS"
 
@@ -301,7 +303,8 @@ def test_an_erased_callback_pointer_keeps_the_gap(
         "crates/app/src/a.rs": "pub fn run() {\n    let _held = crate::c::other();\n"
         "    let make = crate::c::make;\n    make().m();\n}\n",
     }
-    root, found = _hit0_scan(tmp_path, release_core, monkeypatch, files)
+    root, frame = _hit0_scan(tmp_path, release_core, monkeypatch, files)
+    found = statuses({"frame": frame})
     assert _cargo_run(root) == "1 0", "the erased function of `b` runs"
     assert found["NO-A-TO-B"] != "PASS"
 
@@ -349,7 +352,8 @@ def test_an_erased_pointer_beside_or_inside_a_container_keeps_the_gap(
         "crates/app/src/a.rs": "pub fn run() {\n    let _held = crate::c::other();\n"
         "    let make = crate::c::make;\n    make().m();\n}\n",
     }
-    root, found = _hit0_scan(tmp_path, release_core, monkeypatch, files)
+    root, frame = _hit0_scan(tmp_path, release_core, monkeypatch, files)
+    found = statuses({"frame": frame})
     assert _cargo_run(root) == "1 0", "the erased function of `b` runs"
     assert found["NO-A-TO-B"] != "PASS"
 
@@ -378,7 +382,8 @@ def test_an_argument_adjustment_that_runs_a_callback_of_b_keeps_the_gap(
         "    let make = crate::c::make;\n    let arg = crate::c::arg;\n"
         "    make().n(&arg());\n}\n",
     }
-    root, found = _hit0_scan(tmp_path, release_core, monkeypatch, files)
+    root, frame = _hit0_scan(tmp_path, release_core, monkeypatch, files)
+    found = statuses({"frame": frame})
     assert _cargo_run(root) == "1 0", "the deref of the argument runs the function of `b`"
     assert found["NO-A-TO-B"] != "PASS"
 

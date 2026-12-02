@@ -150,7 +150,7 @@ def _hit0_scan(
     core: Path,
     monkeypatch: pytest.MonkeyPatch,
     files: dict[str, str],
-) -> tuple[Path, dict[str, str]]:
+) -> tuple[Path, dict[str, Any]]:
     """The fixture with `b::hit0` and the given `c`, `d` and `a`."""
     hit0 = "\npub fn hit0() {\n    HITS.fetch_add(1, Ordering::SeqCst);\n}\n"
     use_worker_facts_cache(tmp_path, monkeypatch)
@@ -162,4 +162,4 @@ def _hit0_scan(
         rules=(*CRATE_RULES[1:], _forbid("b"), _forbid("d")),
         type_reach=True,
     )
-    return root, runtime_statuses(validate(root))
+    return root, validate(root)["frame"]
