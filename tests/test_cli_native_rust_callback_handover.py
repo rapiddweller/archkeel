@@ -14,14 +14,19 @@ from rustc_dev_support import needs_rustc_dev, use_worker_facts_cache
 pytestmark = needs_rustc_dev
 
 
-@pytest.mark.parametrize("outside", [True, False], ids=["library", "local"])
+@pytest.mark.parametrize(
+    "call",
+    [
+        "Option::Some(()).map(|_| crate::b::hits());",
+        "invoke(|| crate::b::hits());",
+        "std::hint::black_box::<&dyn Fn(&str) -> usize>(&|_: &str| crate::b::hits());",
+    ],
+    ids=["library", "local", "higher-ranked-dyn"],
+)
 def test_a_closure_literal_keeps_its_written_body(
-    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch, outside: bool
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch, call: str
 ) -> None:
     use_worker_facts_cache(tmp_path, monkeypatch)
-    call = (
-        "Option::Some(()).map(|_| crate::b::hits());" if outside else "invoke(|| crate::b::hits());"
-    )
     root = repository(
         tmp_path / "repo",
         release_core,
@@ -37,6 +42,7 @@ def test_a_closure_literal_keeps_its_written_body(
     result = validate(root)
     frame = result["frame"]
     assert "rust_indirect_calls" in frame, claims(result)
+    assert frame["rust_indirect_calls"]["complete"], frame["collection_gaps"]
     windows = frame["rust_indirect_calls"]["windows"]
     assert not any(
         row["site"]["file"] == "crates/app/src/a.rs" and row["site"]["line"] == 3 for row in windows

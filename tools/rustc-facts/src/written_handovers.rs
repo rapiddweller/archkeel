@@ -165,11 +165,26 @@ impl<'tcx> Written<'_, 'tcx> {
         concrete: Ty<'tcx>,
         object: Ty<'tcx>,
     ) {
+        if let ty::Closure(def, _) = *concrete.kind() {
+            self.namespace(source, span, module_of(self.tcx, def));
+            return;
+        }
         let ty::Dynamic(predicates, _) = object.kind() else {
             return;
         };
         let implementation = predicates.principal().and_then(|principal| {
-            let trait_ref = principal.with_self_ty(self.tcx, concrete).skip_binder();
+            // Codegen selection needs a normalized trait reference without escaping binders.
+            let trait_ref = self
+                .tcx
+                .instantiate_bound_regions_with_erased(principal.with_self_ty(self.tcx, concrete));
+            let trait_ref = self
+                .tcx
+                .try_normalize_erasing_regions(env, ty::Unnormalized::new(trait_ref))
+                .ok()?;
+            if trait_ref.has_param() || trait_ref.has_infer() || trait_ref.has_escaping_bound_vars()
+            {
+                return None;
+            }
             let ImplSource::UserDefined(implementation) = self
                 .tcx
                 .codegen_select_candidate(env.as_query_input(trait_ref))
@@ -190,7 +205,6 @@ impl<'tcx> Written<'_, 'tcx> {
                     true,
                 );
             }
-            ty::Closure(def, _) => self.namespace(source, span, module_of(self.tcx, def)),
             _ => {
                 if let Some(def) = implementation {
                     self.namespace(source, span, module_of(self.tcx, def));
