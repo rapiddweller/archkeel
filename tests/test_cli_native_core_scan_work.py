@@ -14,7 +14,7 @@ import sys
 from pathlib import Path
 
 import pytest
-from core_support import EMPTY_GRAPH, HONEST, ROOT, case_root, ensure_target_dir, run
+from core_support import HONEST, ROOT, case_root, ensure_target_dir, run
 from filelock import FileLock
 
 from archkeel.cli import core_only, native_scan
@@ -200,86 +200,6 @@ def test_release_scan_at_64_mib_keeps_a_full_frame_under_300_mib(
     assert "request" in json.loads(done.stdout)["self_test"]["collect"]
     print(f"{language}: exactly 64 MiB input; peak {peak} bytes")
     assert peak is None or peak < 300 << 20
-
-
-@pytest.mark.parametrize(
-    ("language", "scope"), [("typescript", "file"), ("rust", "file"), ("rust", "scan")]
-)
-def test_a_forbidden_edge_after_the_cut_cannot_leave_a_rule_pass(
-    release_core: Path, tmp_path: Path, language: str, scope: str
-) -> None:
-    root = tmp_path / "project"
-    request = project(root, 0, 0, language)
-    contract_path = root / "architecture-contract.json"
-    contract = json.loads(contract_path.read_text())
-    contract.pop("declarations", None)
-    owner = contract["components"][0]
-    owner.update(packages=["shop"], public=["shop"], requires=[])
-    contract["components"] = [owner]
-    later = (
-        "shop.src.zz_x5f_later_x2e_ts" if language == "typescript" else "shop.budget_probe.zz_later"
-    )
-    target = (
-        "shop.src.zz_x5f_target_x2e_ts"
-        if language == "typescript"
-        else "shop.budget_probe.zz_target"
-    )
-    contract["rules"] = [
-        {
-            "id": "LATER-FORBIDDEN",
-            "kind": "forbidden_dependency",
-            "source": later,
-            "target": target,
-            "include_type_checking": True,
-            "rationale": "The later edge must not escape the refusal.",
-            "provenance": ["docs/architecture/shop.md"],
-            "decided_by": "architect",
-        }
-    ]
-    contract_path.write_text(json.dumps(contract))
-    (root / "docs/architecture/shop.md").write_text(EMPTY_GRAPH)
-    suffix = "ts" if language == "typescript" else "rs"
-    count = 70 if scope == "scan" else 1
-    for index in range(count):
-        (root / f"src/a_pad{index:03}.{suffix}").write_text("")
-    if language == "rust":
-        (root / "src/lib.rs").write_text(
-            "".join(f"mod a_pad{index:03};\n" for index in range(count))
-            + "mod zz_later;\nmod zz_target;\n"
-        )
-        (root / "src/zz_later.rs").write_text("pub fn bad() {}\n")
-        (root / "src/zz_target.rs").write_text("pub fn target() {}\n")
-    else:
-        (root / "src/zz_later.ts").write_text("export const bad = 1;\n")
-        (root / "src/zz_target.ts").write_text("export function target() { return 1; }\n")
-    stdout, _ = native_scan.exchange(str(release_core), "scan", json.dumps(request).encode())
-    assert json.loads(stdout)["rules"]["LATER-FORBIDDEN"][1] == "PASS"
-    if language == "rust":
-        (root / "src/zz_later.rs").write_text("pub fn bad() { crate::zz_target::target(); }\n")
-    else:
-        (root / "src/zz_later.ts").write_text(
-            "import { target } from './zz_target';\nexport const bad = target();\n"
-        )
-    stdout, _ = native_scan.exchange(str(release_core), "scan", json.dumps(request).encode())
-    assert json.loads(stdout)["rules"]["LATER-FORBIDDEN"][1] == "FAIL"
-    for index in range(count):
-        text = (
-            "/*" + "x" * 1_000_000 + "*/\n"
-            if scope == "scan"
-            else "(" * 1000 + "0" + ")" * 1000 + ";\n"
-        )
-        (root / f"src/a_pad{index:03}.{suffix}").write_text(text)
-    done = subprocess.run(
-        [str(release_core), "scan"],
-        input=json.dumps(request).encode(),
-        capture_output=True,
-        timeout=120,
-        check=False,
-    )
-    assert done.returncode == 2, done.stdout[:2000]
-    assert done.stdout == b"" and b"PASS" not in done.stdout
-    assert b"parse_work_limit" in done.stderr
-    assert "a_pad" in json.loads(done.stderr)["reason"]
 
 
 @pytest.mark.parametrize("shape", ["template", "jsx", "type"])

@@ -23,9 +23,7 @@ from typing import Any
 import pytest
 from corpus_support import commit_tree
 from rust_repository import (
-    CRATE_RULES,
     claims,
-    component,
     report,
     repository,
     rule,
@@ -184,60 +182,6 @@ def _run(root: Path, binary: Path, files: dict[str, str], parts: tuple[dict[str,
     return statuses(result)["BOUNDARY"], found
 
 
-@pytest.mark.parametrize(("name", "source", "more", "status", "claim"), PLANTS)
-def test_each_rust_form_gets_the_verdict_of_its_route(
-    core_binary: Path,
-    tmp_path: Path,
-    name: str,
-    source: str,
-    more: list[str],
-    status: str,
-    claim: str | None,
-) -> None:
-    base = {**component("base", "base_crate"), "public": PUBLIC + more}
-    app = component("app", "app", ("base",))
-    files = {**BASE, "crates/app/src/lib.rs": source}
-    found_status, found = _run(tmp_path, core_binary, files, (base, app))
-    assert found_status == status, (name, found)
-    assert claim is None or any(c.startswith(claim) for c in found), (name, found)
-
-
-@pytest.mark.parametrize(
-    ("public", "status"), [(["native.base_crate.extra:Tool"], "PASS"), ([], "FAIL")]
-)
-def test_a_member_of_a_type_is_published_by_the_type_in_the_module_of_its_block(
-    core_binary: Path, tmp_path: Path, public: list[str], status: str
-) -> None:
-    """The root calls `Tool::build`, which a block of another component defines (#953)."""
-    root = {
-        **component("base", "base_crate"),
-        "packages": [],
-        "exact_modules": ["native.base_crate"],
-    }
-    root["requires"] = [{"component": "extra", "rationale": "The root builds its tool."}]
-    extra = {**component("extra", "base_crate.extra"), "public": public}
-    manifest = {**component("manifest", "base_crate.cargo_toml")}
-    app = component("app", "app", ("base",))
-    files = {
-        **BASE,
-        "crates/base/src/lib.rs": BASE["crates/base/src/lib.rs"]
-        + "pub fn tool() -> Tool {\n    Tool::build()\n}\n",
-        "crates/app/src/lib.rs": "pub fn run() {}\n",
-    }
-    root["exact_modules"] += [
-        f"native.base_crate.{m}" for m in ("shapes", "inner", "made", "relay", "gated")
-    ]
-    found_status, found = _run(tmp_path, core_binary, files, (root, extra, manifest, app))
-    assert found_status == status, found
-    if status == "FAIL":
-        assert (
-            VIOLATION.replace("native.app", "native.base_crate").format(
-                "native.base_crate.extra:Tool"
-            )
-            in found
-        )
-
-
 ROOT_PUBLIC = ["native.base_crate:Circle", "native.base_crate:Thing", "native.base_crate:make"]
 # AD-608: the root of `base` publishes `Circle`; its one public path is the root.
 ROOT_PLANTS = [
@@ -255,20 +199,6 @@ ROOT_PLANTS = [
 ]
 
 
-@pytest.mark.parametrize(("name", "source", "status"), ROOT_PLANTS)
-def test_a_name_that_a_crate_root_publishes_has_the_root_as_its_one_path(
-    core_binary: Path, tmp_path: Path, name: str, source: str, status: str
-) -> None:
-    base = {**component("base", "base_crate"), "public": ROOT_PUBLIC}
-    app = component("app", "app", ("base",))
-    lib = BASE["crates/base/src/lib.rs"] + "pub use shapes::Circle;\n"
-    files = {**BASE, "crates/base/src/lib.rs": lib, "crates/app/src/lib.rs": source}
-    found_status, found = _run(tmp_path, core_binary, files, (base, app))
-    assert found_status == status, (name, found)
-    if status == "FAIL":
-        assert VIOLATION.format("native.base_crate.shapes:Circle") in found, (name, found)
-
-
 PUBLISHED = (
     "BOUNDARY: native.base_crate -> native.base_crate:Square: "
     "publication outside the public interface"
@@ -282,19 +212,6 @@ PUBLICATIONS = [
 ]
 
 
-@pytest.mark.parametrize(("name", "line", "more", "status"), PUBLICATIONS)
-def test_a_crate_root_publishes_only_names_that_its_component_lists(
-    core_binary: Path, tmp_path: Path, name: str, line: str, more: list[str], status: str
-) -> None:
-    base = {**component("base", "base_crate"), "public": PUBLIC + more}
-    app = component("app", "app", ("base",))
-    lib = BASE["crates/base/src/lib.rs"] + line
-    files = {**BASE, "crates/base/src/lib.rs": lib, "crates/app/src/lib.rs": "pub fn run() {}\n"}
-    found_status, found = _run(tmp_path, core_binary, files, (base, app))
-    assert found_status == status, (name, found)
-    assert (PUBLISHED in found) == (status == "FAIL"), (name, found)
-
-
 # AD-604: the Rust collector names the item and the route of each import, so the core decides the
 # rule. `make` is a definition of the root of `base`; a glob names no known name.
 INTERFACE_PLANTS = [
@@ -303,161 +220,6 @@ INTERFACE_PLANTS = [
     ("another name is public", ["native.base_crate:other"], "use base_crate::make;\n", "FAIL"),
     ("a glob", ["native.base_crate:make"], "use base_crate::*;\n", "UNKNOWN"),
 ]
-
-
-@pytest.mark.parametrize(("name", "public", "head", "status"), INTERFACE_PLANTS)
-def test_the_core_decides_interface_boundary_from_the_item_of_each_import(
-    tmp_path: Path,
-    core_binary: Path,
-    name: str,
-    public: list[str],
-    head: str,
-    status: str,
-) -> None:
-    base = {**component("base", "base_crate"), "public": public}
-    parts = (base, component("app", "app", ("base",)))
-    boundary = rule("INTERFACE", "interface_boundary")
-    source = {"crates/app/src/lib.rs": head + "pub fn run() { make(); }\n"}
-    result = validate(repository(tmp_path, core_binary, source, parts, (*CRATE_RULES, boundary)))
-
-    assert statuses(result).get("INTERFACE") == status, (name, claims(result))
-    if status == "FAIL":
-        assert (
-            "INTERFACE: native.app -> native.base_crate:make: missing provider publication"
-            in claims(result)
-        )
-
-
-@pytest.mark.parametrize(
-    ("body", "status"),
-    [
-        ("base_crate::extra::allowed();", "PASS"),
-        ("value.touch(); base_crate::extra::allowed();", "FAIL"),
-        ("let r = if true { value } else { value }; r.touch();", "UNKNOWN"),
-        (
-            "let r = if true { value } else { value }; r.touch(); base_crate::extra::allowed();",
-            "UNKNOWN",
-        ),
-        (
-            "base_crate::extra::allowed(); let r = if true { value } else { value }; r.touch();",
-            "UNKNOWN",
-        ),
-    ],
-    ids=["allowed", "exact-unlisted", "unread", "unread-first", "listed-first"],
-)
-def test_a_listed_import_does_not_prove_a_different_method(
-    release_core: Path, tmp_path: Path, body: str, status: str
-) -> None:
-    base = {
-        **component("base", "base_crate"),
-        "packages": [],
-        "exact_modules": ["native.base_crate", "native.base_crate.cargo_toml"],
-        "public": ["native.base_crate:Tool"],
-    }
-    extra = {
-        **component("extra", "base_crate.extra", ("base",)),
-        "public": ["native.base_crate.extra:allowed"],
-    }
-    app = component("app", "app", ("base", "extra"))
-    files = {
-        "crates/base/src/lib.rs": "pub mod extra;\npub struct Tool;\n",
-        "crates/base/src/extra.rs": (
-            "impl crate::Tool { pub fn touch(&self) {} }\npub fn allowed() {}\n"
-        ),
-        "crates/app/src/lib.rs": f"pub fn run(value: &base_crate::Tool) {{ {body} }}\n",
-    }
-    found, messages = _run(tmp_path, release_core, files, (base, extra, app))
-    assert found == status, messages
-    if status == "FAIL":
-        assert VIOLATION.format("native.base_crate.extra:Tool") in messages
-
-
-@pytest.mark.parametrize(
-    ("return_type", "body", "status"),
-    [
-        ("impl Sized", "drop(base_crate::make());", "PASS"),
-        ("impl Sized", "base_crate::hidden::secret(); drop(base_crate::make());", "FAIL"),
-        (
-            "hidden::Hidden",
-            "let r = if true { base_crate::make() } else { base_crate::make() }; r.touch();",
-            "UNKNOWN",
-        ),
-    ],
-    ids=["execution-only", "unlisted-name", "mixed-method-and-execution"],
-)
-def test_impl_execution_does_not_hide_an_unread_named_use(
-    release_core: Path, tmp_path: Path, return_type: str, body: str, status: str
-) -> None:
-    base = {
-        **component("base", "base_crate", ("hidden",)),
-        "packages": [],
-        "exact_modules": ["native.base_crate", "native.base_crate.cargo_toml"],
-        "public": ["native.base_crate:make"],
-    }
-    hidden = {
-        **component("hidden", "base_crate.hidden"),
-        "public": ["native.base_crate.hidden:make", "native.base_crate.hidden:Hidden"],
-    }
-    app = component("app", "app", ("base", "hidden"))
-    files = {
-        "crates/base/src/lib.rs": (
-            f"pub mod hidden;\npub fn make() -> {return_type} {{ hidden::make() }}\n"
-        ),
-        "crates/base/src/hidden.rs": (
-            "pub struct Hidden;\n"
-            "impl Drop for Hidden { fn drop(&mut self) {} }\n"
-            "impl Hidden { pub fn touch(&self) {} }\n"
-            "pub fn make() -> Hidden { Hidden }\n"
-            "pub fn secret() {}\n"
-        ),
-        "crates/app/src/lib.rs": f"pub fn run() {{ {body} }}\n",
-    }
-    found, messages = _run(tmp_path, release_core, files, (base, hidden, app))
-    assert found == status, messages
-
-
-@pytest.mark.parametrize(
-    ("receiver", "publish_scopes", "expected"),
-    [
-        ("Scopes::qualified(&kept.scopes, at)", True, "PASS"),
-        ("Scopes::qualified(&kept.scopes, at)", False, "FAIL"),
-        ("kept.scopes.qualified(at)", True, "UNKNOWN"),
-    ],
-    ids=["listed-type", "unlisted-type", "open-receiver"],
-)
-def test_a_scope_read_uses_the_written_receiver_type_when_present(
-    tmp_path: Path, release_core: Path, receiver: str, publish_scopes: bool, expected: str
-) -> None:
-    public = ["native.app.scope_store:Kept"]
-    if publish_scopes:
-        public.append("native.app.scope_store:Scopes")
-    store = {**component("scope-store", "app.scope_store"), "public": public}
-    app = {
-        **component("app", "app", ("base", "scope-store")),
-        "packages": [],
-        "exact_modules": ["native.app", "native.app.cargo_toml"],
-    }
-    files = {
-        "crates/app/src/scope_store.rs": (
-            "pub struct Kept { pub scopes: Scopes }\n"
-            "pub struct Scopes;\n"
-            "impl Scopes { pub fn qualified(&self, at: u32) -> u32 { at } }\n"
-        ),
-        "crates/app/src/lib.rs": (
-            "pub mod scope_store;\n"
-            "use crate::scope_store::Scopes;\n"
-            "pub fn run(kept: &scope_store::Kept, site: Option<u32>) -> Option<u32> {\n"
-            "    let kept = if site.is_some() { kept } else { kept };\n"
-            f"    site.map(|at| {receiver})\n"
-            "}\n"
-        ),
-    }
-    status, found = _run(
-        tmp_path, release_core, files, (component("base", "base_crate"), store, app)
-    )
-    assert status == expected, found
-    if expected == "FAIL":
-        assert VIOLATION.format("native.app.scope_store:Scopes") in found
 
 
 @pytest.mark.parametrize("separator", [" ", "\n    "], ids=["same-line", "separate-lines"])

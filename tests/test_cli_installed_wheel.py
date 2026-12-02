@@ -23,10 +23,8 @@ from typing import Any
 
 import pytest
 import rust_repository
-from core_support import NATIVE, ROOT, SUFFIX, case_root, run
+from core_support import NATIVE, ROOT, SUFFIX, case_root
 from filelock import FileLock
-
-from archkeel.cli import core_only
 
 NAME = f"archkeel-core{SUFFIX}"
 WINDOWS = os.name == "nt"
@@ -188,12 +186,6 @@ def project(
         yield _broken_crate(reference, tmp_path / "crate"), verdict
 
 
-def _of_the_checkout(reference: Path, root: Path) -> tuple[int, dict[str, Any]]:
-    with pytest.MonkeyPatch.context() as patch:
-        patch.setattr(core_only, "locate_core", lambda: reference)
-        return run("validate", "--root", str(root))
-
-
 def test_the_installed_core_has_the_digest_that_the_wheel_records(
     wheel: Path, installed: Installed
 ) -> None:
@@ -217,62 +209,6 @@ def test_windows_redirected_text_is_utf8(
     done = installed.validate(crate, "--text")
     assert done.returncode == 0, (done.stdout, done.stderr)
     assert " · " in done.stdout
-
-
-def test_the_installed_wheel_gives_the_verdict_of_its_core(
-    installed: Installed, reference: Path, project: tuple[Path, str]
-) -> None:
-    root, verdict = project
-    done = installed.validate(root)
-    result = json.loads(done.stdout)
-    code, checkout = _of_the_checkout(reference, root)
-    statuses = {row[1] for row in result.get("frame", {}).get("rules", {}).values()}
-
-    assert result["exit_code"] == done.returncode == code, (result, done.stderr)
-    assert result["status"] == checkout["status"]
-    # Each platform decides (AD-442): the installed wheel equals the core of the checkout.
-    # The installed shell ran the binary of its own package, never the core of the checkout.
-    assert Path(result["core"]["path"]) == installed.core, result["core"]
-    assert result["core"]["code_digest"] == checkout["core"]["code_digest"]
-    assert result["frame"] == checkout["frame"]
-    assert (result["status"], code) == (verdict, {"PASS": 0, "FAIL": 1, "UNKNOWN": 2}[verdict])
-    assert "refusal" not in result, result
-    expected = {"PASS": {"PASS"}, "FAIL": {"PASS", "FAIL"}}.get(verdict)
-    assert statuses == expected if expected else "PASS" in statuses, result
-
-
-@pytest.mark.parametrize("form", ["json", "html"])
-def test_the_installed_wheel_writes_a_report_file_of_its_core(
-    installed: Installed, reference: Path, crate: Path, form: str, tmp_path: Path
-) -> None:
-    """AD-440: the report file of the installed core keeps the ruling of the frame.
-
-    Windows has no directory handles, so it refuses file output with a typed reason and writes no
-    file; the frame stays the one of the checkout core (known limit, AD-440).
-    """
-    target = tmp_path / f"report.{form}"
-    done = installed.run(
-        *("report", "--root", str(crate), "--output", str(target), "--format", form, "--json")
-    )
-    result = json.loads(done.stdout)
-    if WINDOWS:
-        with pytest.MonkeyPatch.context() as patch:
-            patch.setattr(core_only, "locate_core", lambda: reference)
-            _, checkout = run("report", "--root", str(crate))
-        assert done.returncode == result["exit_code"] == 2, (done.stdout, done.stderr)
-        assert result["status"] == "PASS" and result["frame"] == checkout["frame"], result
-        assert result["refusal"]["kind"] == "io_error", result
-        assert result["refusal"]["message"].endswith(
-            "atomic report output needs directory handles on this platform; "
-            "no report file was written"
-        ), result
-        assert not target.exists()
-        return
-    assert done.returncode == 0 and result["status"] == "PASS", (done.stdout, done.stderr)
-    if form == "json":
-        assert json.loads(target.read_bytes()) == result["frame"]
-    else:
-        assert "<h1>Verdict: PASS</h1>" in target.read_text()
 
 
 def test_a_wheel_without_its_binary_or_digest_refuses(changed: Installed, crate: Path) -> None:

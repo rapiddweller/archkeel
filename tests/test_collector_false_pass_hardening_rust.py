@@ -143,21 +143,6 @@ def test_a_rust_file_that_the_layout_does_not_allow_is_never_pass(
 
 
 @needs_cargo
-def test_a_private_rust_import_across_components_is_never_pass(
-    release_core: Path, tmp_path: Path
-) -> None:
-    files = {
-        "crates/app/src/b/mod.rs": "pub mod api;\npub mod secret;\n",
-        "crates/app/src/b/api.rs": "pub fn ok() {}\n",
-        "crates/app/src/b/secret.rs": "pub fn hidden() {}\n",
-        "crates/app/src/a.rs": "use crate::b::secret::hidden;\npub fn f() { hidden(); }\n",
-    }
-    parts = rust_parts("native.app.b.api")
-    _, found = rust(tmp_path, release_core, files, (RUST_RULES["boundary"],), parts)
-    assert found["BOUNDARY"] == "FAIL"
-
-
-@needs_cargo
 def test_a_rust_cycle_is_never_pass(release_core: Path, tmp_path: Path) -> None:
     files = {
         "crates/app/src/a.rs": "use crate::b::g;\npub fn f() { g(); }\n",

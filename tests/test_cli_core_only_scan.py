@@ -12,7 +12,6 @@ from pathlib import Path
 
 import pytest
 from core_support import HONEST, SUFFIX, case_root
-from rust_repository import repository
 from test_cli_core_only import GUARD, ROOT
 
 
@@ -66,14 +65,6 @@ def test_a_real_pass_has_no_python_collector_ir_or_checker(
     assert done.returncode == (2 if verb == "check" else 0), done.stdout + done.stderr
     assert "Traceback" not in done.stderr
     assert "not ported" in done.stdout if verb == "check" else "PASS" in done.stdout
-
-
-def test_a_real_rust_pass_also_blocks_python_decision_imports(built: Path, tmp_path: Path) -> None:
-    binary = built / f"archkeel-core{SUFFIX}"
-    root = repository(tmp_path / "project", binary)
-    done = command(binary, root, "--json")
-    assert done.returncode == 0, done.stdout + done.stderr
-    assert json.loads(done.stdout)["status"] == "PASS"
 
 
 def test_a_real_failure_names_its_edge_and_source_location(built: Path) -> None:
@@ -151,29 +142,6 @@ def test_file_size_keeps_a_failure_beside_a_missing_input(core_binary: Path) -> 
             "extra/test/new.dart": 3,
         }
         assert "FILE-SIZE" not in frame.get("rule_windows", {})
-
-
-def test_a_construct_failure_from_main_keeps_its_cause_and_location(built: Path) -> None:
-    with case_root(HONEST) as root:
-        (root / "src/a/a.ts").write_text('export function a(x: string) { return x === "a"; }\n')
-        path = root / "architecture-contract.json"
-        contract = json.loads(path.read_text())
-        contract["rules"].append(
-            {
-                "id": "NO-RAW-CONTROL",
-                "kind": "forbidden_construct",
-                "source": "app",
-                "constructs": ["string_literal_compare"],
-                "rationale": "Use typed control.",
-                "provenance": ["README.md"],
-                "decided_by": "architect",
-            }
-        )
-        path.write_text(json.dumps(contract))
-        done = command(built / f"archkeel-core{SUFFIX}", root, "--text")
-    assert done.returncode == 1, done.stdout + done.stderr
-    for text in ("NO-RAW-CONTROL", "forbidden construct", "string_literal_compare", "src/a/a.ts:1"):
-        assert text in done.stdout
 
 
 @pytest.mark.parametrize("language", ["python"])

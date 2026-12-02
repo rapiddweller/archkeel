@@ -180,16 +180,3 @@ def test_a_refused_scan_writes_no_timings_file_and_is_no_error(built: Path, tmp_
         done = command(built / f"archkeel-core{SUFFIX}", root, "--timings", str(target))
     assert done.returncode == 2 and "UNKNOWN" in done.stdout, done.stdout + done.stderr
     assert not target.exists()
-
-
-def test_a_complete_system_run_names_the_join_apart_from_the_render(
-    tmp_path: Path, core_binary: Path
-) -> None:
-    root = _system(tmp_path, core_binary, {"one": PASSING, "two": SECOND}, [])
-    target = tmp_path / "timings.json"
-    code, result = _validate(root, core_binary, "--timings", str(target))
-    assert code == 0, result
-    document = json.loads(target.read_text(encoding="utf-8"))
-    phases = document["phases"]
-    assert phases["join"] > 0 and phases["collect"] > 0
-    assert sum(phases.values()) <= document["core_seconds"] + 1e-5

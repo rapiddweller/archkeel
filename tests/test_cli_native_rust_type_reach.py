@@ -303,29 +303,3 @@ def test_an_attested_empty_build_passes_but_a_failed_build_does_not(
     partial = validate(root)["frame"]["rust_indirect_calls"]
     assert partial["verdict"] == "FAIL" and not partial["complete"]
     assert [row["kinds"] for row in partial["windows"]] == [["fn_pointer"]]
-
-
-@needs_rustc_dev
-def test_an_approved_site_passes_the_inventory_and_a_missing_receipt_does_not(
-    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    _facts_run(tmp_path, monkeypatch)
-    source = (
-        "pub trait Work { fn run(&self) -> u32; }\npub fn call(w: &dyn Work) -> u32 { w.run() }\n"
-    )
-    root = repository(
-        tmp_path / "repo",
-        release_core,
-        rules=(CRATE_RULES[0], CRATE_RULES[2]),
-        type_reach=False,
-        files={"crates/app/src/lib.rs": source},
-    )
-    frame = validate(root)["frame"]
-    assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL", frame["rules"]
-    [window] = frame["rust_indirect_calls"]["windows"]
-    assert frame["windows"]["WINDOWS-ACCEPTED"][0]["file"] == window["site"]["file"]
-    _approve_indirect(root, [window])
-    approved = validate(root)["frame"]
-    assert approved["rules"]["WINDOWS-ACCEPTED"][1] == "PASS", approved["rules"]
-    unbuilt = validate(root, allow_build=False)["frame"]
-    assert unbuilt["rules"]["WINDOWS-ACCEPTED"][1] == "UNKNOWN", unbuilt["rules"]

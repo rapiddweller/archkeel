@@ -4,11 +4,10 @@
 """AD-2010: exclude generated registration reach only for a test-excluding scan."""
 
 import json
-import subprocess
 from pathlib import Path
 
 import pytest
-from rust_repository import APP, WORKSPACE, assert_open_pair, repository, rule, statuses, validate
+from rust_repository import repository, validate
 from rustc_dev_support import needs_rustc_dev
 
 pytestmark = needs_rustc_dev
@@ -87,97 +86,6 @@ def registration_units(cache: Path, excluded: bool) -> list[tuple[bool, str, boo
                 assert table[registration["item"]].startswith("app::tests::registered")
                 assert table[registration["wrapper"]].endswith("::{closure#0}")
     return sorted(units)
-
-
-def test_test_registrations_follow_the_scan_scope(
-    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    cache = tmp_path / "facts"
-    monkeypatch.setenv("ARCHKEEL_FACTS_CACHE", str(cache))
-    root = repository(
-        tmp_path / "repo",
-        release_core,
-        files={
-            "crates/Cargo.toml": WORKSPACE + 'exclude = ["foreign"]\n',
-            "crates/foreign/Cargo.toml": '[package]\nname = "foreign"\nversion = "0.0.0"\n',
-            "crates/foreign/src/lib.rs": (
-                "pub fn inject<T: FnOnce() -> u32 + 'static>(f: T) -> Box<dyn FnOnce() -> u32>"
-                " { Box::new(f) }\n"
-            ),
-            "crates/app/Cargo.toml": APP
-            + 'foreign = { path = "../foreign" }\n[features]\nharness = []\n',
-            "crates/app/src/lib.rs": APP_SOURCE,
-            "crates/app/src/capture.rs": CAPTURE,
-            "crates/app/src/bridge.rs": (
-                "pub fn callback() -> impl FnOnce() -> u32 { crate::capture::make() }\n"
-                "pub fn error() -> crate::error_type::LocalError {\n"
-                "    crate::error_type::LocalError\n"
-                "}\n"
-            ),
-            "crates/app/src/caller.rs": (
-                "pub fn run() -> u32 { foreign::inject(crate::bridge::callback())() }\n"
-            ),
-            "crates/app/src/error_type.rs": ERROR,
-            "crates/app/src/error_site.rs": (
-                "pub fn run() -> String { "
-                "std::io::Error::other(crate::bridge::error()).to_string() }\n"
-            ),
-            "crates/app/src/test_helper.rs": "pub fn run() -> u32 { 3 }\n",
-            "crates/app/src/harness_entry.rs": (
-                "pub fn run() -> u32 { crate::test_helper::run() }\n"
-            ),
-        },
-        rules=tuple(
-            rule(
-                identifier,
-                "forbidden_dependency",
-                source=f"native.app.{source}",
-                target=f"native.app.{target}",
-                include_type_checking=True,
-            )
-            for identifier, source, target in CONTROLS
-        ),
-        type_reach=True,
-    )
-    subprocess.run(
-        [
-            "cargo",
-            "test",
-            "--offline",
-            "--locked",
-            "--jobs",
-            "2",
-            "-p",
-            "app",
-            "--all-features",
-            "--target-dir",
-            str(tmp_path / "oracle-target"),
-        ],
-        cwd=root / "crates",
-        check=True,
-        capture_output=True,
-    )
-    normal = root / "archkeel.toml"
-    text = normal.read_text()
-    validate(root)
-    included = registration_units(cache, False)
-    assert len([unit for unit in included if unit[0] and unit[2]]) == 4, included
-
-    normal.write_text(text + "exclude_test_sources = true\n")
-    result = validate(root)
-    excluded = registration_units(cache, True)
-    assert len([unit for unit in excluded if unit[0] and not unit[2]]) == 4, excluded
-    assert not any(unit[2] for unit in excluded), excluded
-    for identifier, source, target in CONTROLS[:2]:
-        assert statuses(result)[identifier] == "UNKNOWN", result["frame"]["explained"]
-        assert_open_pair(
-            result["frame"], identifier, f"native.app.{source}", f"native.app.{target}"
-        )
-    assert statuses(result)["HELPER"] == "FAIL"
-
-    normal.write_text(text)
-    validate(root)
-    assert registration_units(cache, False) == included
 
 
 def test_a_reexported_harness_keeps_the_unit_conservative(

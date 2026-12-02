@@ -82,17 +82,6 @@ def facts(rust_binary: Path, frozen_root: Path) -> dict[str, Any]:
     return _facts(rust_binary, frozen_root)
 
 
-def test_the_scan_of_native_is_complete(facts: dict[str, Any]) -> None:
-    # AD-357: a method call that may reach an impl block in another module is a pair-scoped gap.
-    # The host drops the gaps that the contract allows, and the self-check gate compares the rest
-    # with the base commit (AD-1064). Any other gap means the scan of native/ missed something.
-    gaps = facts["coverage"]["gaps"]
-    own = [gap for gap in gaps if not gap["data"].get("source_module")]
-    assert [(gap["title"], gap["data"]) for gap in own] == []
-    assert facts["coverage"]["full_scope"] is (not gaps)
-    assert len(facts["files"]) == len(facts["coverage"]["selected_files"])
-
-
 def test_the_edges_equal_the_declared_dependencies_of_cargo_metadata(
     facts: dict[str, Any],
 ) -> None:

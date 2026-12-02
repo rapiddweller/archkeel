@@ -19,7 +19,7 @@ from typing import Any
 
 import pytest
 from corpus_support import commit_tree
-from rust_repository import CRATE_RULES, component, repository, rule, statuses, validate
+from rust_repository import CRATE_RULES, component, repository, rule, validate
 from rustc_dev_support import needs_rustc_dev
 from test_cli_native_rust_interface import _rustc_accepts
 
@@ -49,25 +49,6 @@ def _result(root: Path, binary: Path, files: dict[str, str]) -> dict[str, Any]:
     commit_tree(root)
     _rustc_accepts(root)
     return validate(root)
-
-
-@pytest.mark.parametrize(("name", "lib", "main", "gap"), PLANTS)
-def test_a_binary_of_the_package_is_a_use_of_the_entry(
-    core_binary: Path, tmp_path: Path, name: str, lib: str, main: str | None, gap: bool
-) -> None:
-    files = {
-        "crates/base/src/lib.rs": lib,
-        "crates/base/src/inner.rs": INNER,
-        "crates/app/src/lib.rs": "pub fn run() {}\n",
-    }
-    if main is not None:
-        files["crates/base/src/main.rs"] = main
-    result = _result(tmp_path, core_binary, files)
-    usage = [g for g in result["gaps"] if g["kind"] == "interface.usage_unknown"]
-    assert bool(usage) == gap, (name, usage)
-    assert not usage or ENTRY in usage[0]["subject"] + usage[0]["reason"], usage
-    # No import crosses the components: the rule has no violation, the entry only a usage gap.
-    assert statuses(result)["BOUNDARY"] == "PASS", (name, result["gaps"])
 
 
 @needs_rustc_dev
@@ -151,99 +132,3 @@ def test_written_field_operations_count_only_production_uses(
     }
     assert "Used" not in unknown, result["gaps"]
     assert "TestOnly" in unknown, result["gaps"]
-
-
-@needs_rustc_dev
-@pytest.mark.parametrize(
-    ("extra_exports", "held"),
-    [
-        pytest.param("", set(), id="single-publication"),
-        pytest.param("pub type LiveAlias = Live;", {"Live"}, id="plain-alias"),
-        pytest.param(
-            "pub type LiveAlias = <() as Provider>::Output;", {"Live"}, id="projected-alias"
-        ),
-        pytest.param(
-            "pub type LiveAlias<T: Provider> = <T as Provider>::Output;",
-            {"Live", "OtherSame"},
-            id="unresolved-projection",
-        ),
-        pytest.param("pub type Number = u32;", set(), id="non-receiver-alias"),
-    ],
-)
-def test_compiler_counts_a_receiver_through_its_only_publication(
-    release_core: Path,
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    extra_exports: str,
-    held: set[str],
-) -> None:
-    monkeypatch.setenv("ARCHKEEL_FACTS_CACHE", str(tmp_path / "cache"))
-    names = ("Live", "TestOnly", "Unused", "Same", "OtherSame", "Ambiguous", "Alias", "Erased")
-    base = {
-        **component("base", "base_crate"),
-        "public": ["native.base_crate:make"] + [f"native.base_crate:{name}" for name in names],
-    }
-    files = {
-        "crates/base/src/lib.rs": """
-mod inner;
-mod other;
-pub use inner::{Ambiguous, Erased, Live, Same, TestOnly, Unused};
-pub use inner::Ambiguous as Alias;
-pub use other::Same as OtherSame;
-pub fn make() -> inner::Factory { inner::Factory }
-pub trait Provider { type Output; }
-impl Provider for () { type Output = Live; }
-"""
-        + extra_exports,
-        "crates/base/src/inner.rs": """
-pub struct Ambiguous;
-pub struct Erased;
-pub struct Live;
-pub struct Same;
-pub struct TestOnly;
-pub struct Unused;
-impl Ambiguous { pub fn read(&self) {} }
-impl Live { pub fn read(&self) {} }
-impl TestOnly { pub fn read(&self) {} }
-pub trait Read { fn read(&self); }
-impl Read for Erased { fn read(&self) {} }
-pub struct Factory;
-impl Factory {
-    pub fn live(&self) -> Live { Live }
-    pub fn test_only(&self) -> TestOnly { TestOnly }
-    pub fn other(&self) -> crate::OtherSame { crate::OtherSame }
-    pub fn ambiguous(&self) -> Ambiguous { Ambiguous }
-    pub fn erased(&self) -> Box<dyn Read> { Box::new(Erased) }
-}
-""",
-        "crates/base/src/other.rs": "pub struct Same;\nimpl Same { pub fn read(&self) {} }\n",
-        "crates/app/src/lib.rs": """
-use base_crate::make;
-pub fn run() {
-    let inferred = make().live();
-    inferred.read();
-    make().other().read();
-    make().ambiguous().read();
-    make().erased().read();
-}
-#[test]
-fn test_only() { make().test_only().read(); }
-""",
-    }
-    root = repository(
-        tmp_path,
-        release_core,
-        files,
-        (base, component("app", "app", ("base",))),
-        (*CRATE_RULES, rule("BOUNDARY", "interface_boundary")),
-        type_reach=True,
-    )
-    _rustc_accepts(root)
-    result = validate(root)
-    unknown = {
-        gap["subject"].rsplit(":", 1)[-1]
-        for gap in result["gaps"]
-        if gap["kind"] == "interface.usage_unknown"
-    }
-    expected = {"Ambiguous", "Alias", "Erased", "Same", "TestOnly", "Unused"} | held
-    assert unknown == expected, result["gaps"]

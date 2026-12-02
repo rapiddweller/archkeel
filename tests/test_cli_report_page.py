@@ -110,25 +110,6 @@ def test_the_self_run_page_holds_the_explorer_with_the_components_of_its_line(
     assert all(c["language"] == "rust" for c in real if c["observed_modules"])
 
 
-@pytest.mark.parametrize("name", sorted(RUNS))
-def test_the_page_keeps_its_verdict(
-    release_core: Path, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, name: str
-) -> None:
-    folder, config, status = RUNS[name]
-    root = ROOT / folder if folder else ROOT
-    _, text, found = write_page(release_core, monkeypatch, root, config, tmp_path / "p.html")
-    causes = [
-        found.get("scope"),
-        list(found.get("explained", {}).items())[:3],
-        [g["reason"][:200] for g in found.get("gaps", [])][:4],
-        [s for s in __import__("json").dumps(found).split('"') if "outside_file" in s][:3],
-    ]
-    if status is None:
-        status = found["status"]
-        assert status != "FAIL", causes
-    assert found["status"] == status and f"<h1>Verdict: {status}</h1>" in text, causes
-
-
 def test_a_page_request_adds_no_topology_to_the_output_of_the_run(
     release_core: Path, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:

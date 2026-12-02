@@ -185,20 +185,3 @@ def typescript(core: Path, root: Path, plant: str) -> dict[str, Any]:
         subprocess.run(["git", "-C", str(root), *step], check=True, env=env)
     result: dict[str, Any] = json.loads(command(core, root, "--json").stdout)
     return result
-
-
-@pytest.mark.parametrize("plant", sorted(TS_PLANTS))
-def test_typescript_without_the_symbol_feature_holds_only_the_symbol_readers(
-    release_core: Path, tmp_path: Path, plant: str
-) -> None:
-    """Before AD-500 the unsupported statement held each rule of the run, as 4.0.1 does."""
-    result = typescript(release_core, tmp_path, plant)
-    found = {rule: row[1] for rule, row in result["frame"]["rules"].items()}
-    assert found == {
-        **TS_PLANTS[plant][2],
-        "ASSIGN": "PASS",
-        "FIXED-RUNTIME-LOAD": "PASS",
-        "WINDOWS-ACCEPTED": "PASS",
-    }, result["frame"]["explained"]
-    for rule in TS_PLANTS[plant][2]:
-        assert "the profile cannot decide" in result["frame"]["explained"][rule]

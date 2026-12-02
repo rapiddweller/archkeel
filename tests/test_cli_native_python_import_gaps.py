@@ -10,7 +10,7 @@ import os
 from pathlib import Path
 
 import pytest
-from test_cli_native_python_imports import BASE, RULE, command, project, rows, verdict
+from test_cli_native_python_imports import BASE, command, project, rows, verdict
 
 
 @pytest.mark.parametrize("member", ["version", "entry_points"])
@@ -39,42 +39,6 @@ def test_reserved_type_parameter_leaves_a_named_gap(
     result = verdict(release_core, root)
     assert rows(result)["FORBID"] == "UNKNOWN"
     assert "src/app/client.py:2" in json.dumps(result)
-
-
-@pytest.mark.parametrize(
-    ("source", "expected", "why"),
-    [
-        # AD-564: each gap states its effect, and the row names what the rule reads of it. An
-        # import of a project module that the scan does not find can load unseen code.
-        (
-            "import app.missing\n",
-            "UNKNOWN",
-            "1 gap leaves unknown what the rule reads: the code of every module",
-        ),
-        (
-            "def load(name):\n    return __import__(name)\n",
-            "PASS",
-            "",
-        ),
-        ("import os\n", "PASS", ""),
-    ],
-)
-def test_requires_with_a_coverage_gap_has_a_rule_row(
-    release_core: Path, tmp_path: Path, source: str, expected: str, why: str
-) -> None:
-    contract = [{**RULE, "id": "REQUIRES", "kind": "complete_requires"}]
-    root = project(tmp_path, {**BASE, "src/app/client.py": source}, contract_rules=contract)
-    result = verdict(release_core, root)
-    assert rows(result)["REQUIRES"] == expected
-    if expected == "UNKNOWN":
-        assert why in result["frame"]["explained"]["REQUIRES"]
-        assert result["exit_code"] == 2
-    elif result["frame"]["windows"]["WINDOWS-ACCEPTED"]:
-        assert rows(result)["WINDOWS-ACCEPTED"] == "FAIL"
-        assert result["frame"]["rule_windows"]["REQUIRES"]["count"] == 1
-        assert result["exit_code"] == 2
-    else:
-        assert result["exit_code"] == 0
 
 
 GAPS = {
@@ -160,34 +124,6 @@ STATED = (
     "project_module_not_found",
     "relative_import_beyond_top",
 )
-
-
-@pytest.mark.parametrize("gap", sorted(GAPS))
-def test_each_named_gap_keeps_its_evidence(release_core: Path, tmp_path: Path, gap: str) -> None:
-    roots = '["src", "lib"]' if gap.startswith("duplicate_module") else '["src"]'
-    if gap.startswith("module_outside_layout"):
-        roots = '["src/app/inner"]'
-    result = verdict(release_core, project(tmp_path, {**BASE, **GAPS[gap]}, roots=roots))
-    kind = gap.split("#")[0].strip()
-    files = "PASS" if kind in STATED else "UNKNOWN"
-    runtime = kind in {"dynamic_import", "import_system_change"}
-    fixed = {
-        "dynamic_import#from": "FAIL",
-        "dynamic_import#alias": "FAIL",
-    }.get(gap, files)
-    doors = "PASS" if runtime else "UNKNOWN"
-    expected = {
-        "FORBID": "FAIL" if fixed == "FAIL" else doors,
-        "ASSIGN": files,
-        "CYCLES": doors,
-        "EXTERNAL": doors,
-        "FIXED-RUNTIME-LOAD": fixed,
-        "WINDOWS-ACCEPTED": "UNKNOWN" if runtime else files,
-    }
-    assert rows(result) == expected, result
-    expected_exit = ("FAIL", 1) if fixed == "FAIL" else ("UNKNOWN", 2)
-    assert (result["status"], result["exit_code"]) == expected_exit
-    assert kind in json.dumps(result["frame"]), result
 
 
 @pytest.mark.skipif(

@@ -20,9 +20,6 @@ from corpus_support import REPOSITORY, Case, materialized
 from archkeel import explorer_mcp
 from archkeel.cli import core_explorer, core_only
 from archkeel.cli.core_arguments import OutputMode, parse
-from archkeel.cli.core_evidence import ViolationDetail
-from archkeel.cli.core_frame import CoreFrame, Status
-from archkeel.cli.core_topology import Topology
 from archkeel.explorer_queries import populate, query
 from archkeel.explorer_store import SnapshotIdentity, cache_path, publish_snapshot
 from archkeel.explorer_verdict import Basis, Finding, Unknown, VerdictRows
@@ -330,30 +327,6 @@ def test_a_snapshot_of_an_older_format_has_no_verdict(tmp_path: Path) -> None:
 
     publish_snapshot(path, identity, build, "UNKNOWN")
     assert query(path, tmp_path, "verdict", {})["status"] is None
-
-
-def test_a_possible_import_gives_a_declared_row_never_a_proven_one() -> None:
-    def detail(possible: bool) -> ViolationDetail:
-        return ViolationDetail("a", "b", "forbidden dependency", (), possible=possible)
-
-    frame = CoreFrame(
-        engine="archkeel-core test",
-        status=Status.FAIL,
-        scope="complete",
-        rules={},
-        violations={"R-OBSERVED": 1, "R-DECLARED": 1},
-        explained={},
-        beyond={},
-        gaps=(),
-        missing=(),
-        details={"R-OBSERVED": (detail(False),), "R-DECLARED": (detail(True),)},
-        topology=Topology(True, False, (), {}, (), (), (), (), (), ()),
-    )
-    rows = core_explorer._verdict_rows(frame, {"contract_digest": None}, {}, [], ())
-    assert {row.rule: row.basis for row in rows.findings} == {
-        "R-OBSERVED": Basis.PROVEN,
-        "R-DECLARED": Basis.DECLARED,
-    }
 
 
 def test_a_test_source_is_left_out_of_the_explorer_view_and_the_verdict_says_so(

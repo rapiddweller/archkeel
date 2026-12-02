@@ -151,7 +151,6 @@ HEAVY_FILES = frozenset(
         "test_collector_native_rust_receivers_compiled.py",
         "test_collector_native_rust_unextracted.py",
         "test_native_report.py",
-        "test_native_self_core_rows.py",
         "test_parallel_execution.py",
     }
 )

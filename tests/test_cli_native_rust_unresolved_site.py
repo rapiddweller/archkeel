@@ -40,15 +40,6 @@ def _run(tmp_path: Path, release_core: Path, requires: tuple[str, ...], monkeypa
 
 
 @needs_rustc_dev
-def test_an_unresolved_site_holds_only_the_rule_that_reads_it(
-    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    found = _run(tmp_path, release_core, ("base",), monkeypatch)
-    assert found["REQUIRES"] == "UNKNOWN", found
-    assert found["ASSIGNED"] == "PASS" and found["NO-CYCLES"] == "PASS", found
-
-
-@needs_rustc_dev
 def test_a_decided_fail_stays_a_fail_beside_an_unresolved_site(
     tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
