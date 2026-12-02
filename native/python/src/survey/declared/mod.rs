@@ -165,17 +165,11 @@ impl<'m> Writer<'m, '_> {
                         &reading,
                     ));
                 }
-                Stmt::ImportFrom(_) => {
-                    let found = values::reexports(
-                        &mut self.scan,
-                        statement,
-                        &bound,
-                        &self.binders.all_exports,
-                    );
-                    self.out.extend(found);
-                }
                 _ => {}
             }
+            let exported = &self.binders.all_exports;
+            let extra = values::extra(&mut self.scan, statement, &bound, exported, &self.out);
+            self.out.extend(extra);
         }
         while let Some(frame) = pending.pop() {
             let reading = Reading::top(

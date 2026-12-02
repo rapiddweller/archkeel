@@ -230,14 +230,25 @@ pub(crate) fn receipt(model: &Model, rule: &UnusedPublic) -> Result<bool, Reason
         if let Some(items) = model.graph().published() {
             for component in model.contract().components() {
                 for entry in component.public().iter().flatten() {
-                    let Some((module, name)) = entry.as_text().split_once(':') else {
-                        continue;
+                    let (module, name) = match entry.as_text().split_once(':') {
+                        Some((module, name)) => (module, Some(name)),
+                        None => (entry.as_text(), None),
                     };
-                    let stated = items.iter().any(|i| i.module == module && i.name == name);
+                    let stated = match name {
+                        Some(name) => items.iter().any(|i| i.module == module && i.name == name),
+                        None => model
+                            .graph()
+                            .modules()
+                            .iter()
+                            .any(|(_, row)| row.name() == module),
+                    };
                     if in_scope(module, rule.source().as_text()) && !stated {
                         return Err(Reason::Hygiene(Hygiene::new(
                             "unused_public_missing_item",
-                            format!("the collector did not state the listed item {module}:{name}"),
+                            format!(
+                                "the collector did not state the listed item {}",
+                                entry.as_text()
+                            ),
                         )));
                     }
                 }

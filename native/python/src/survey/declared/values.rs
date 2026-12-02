@@ -137,9 +137,31 @@ pub(super) fn aliases<'m>(
         })
 }
 
+/// The records that no other reader states for a module-body statement: a re-export, and a
+/// decorated definition. A decorator may replace the object, but it cannot unbind the name, so
+/// the name is a binding of the module (no kind is claimed).
+pub(super) fn extra(
+    scan: &mut Reader<'_, '_>,
+    statement: &Stmt,
+    bound: &Bound,
+    exported: &std::collections::HashSet<String>,
+    stated: &[Record<SymbolFact>],
+) -> Vec<Record<SymbolFact>> {
+    let name = match statement {
+        Stmt::FunctionDef(node) if !node.decorator_list.is_empty() => node.name.as_str(),
+        Stmt::ClassDef(node) if !node.decorator_list.is_empty() => node.name.as_str(),
+        _ => return reexports(scan, statement, bound, exported),
+    };
+    let start = statement.range().start();
+    if !bound.sole(name, start) || stated.iter().any(|record| record.title == name) {
+        return Vec::new();
+    }
+    vec![record(scan, statement, name, (None, None, true))]
+}
+
 /// The records of a re-export (`from m import X as X`, PEP 484, or a name that a literal `__all__` lists): one alias for each name
 /// that this statement binds alone.
-pub(super) fn reexports(
+fn reexports(
     scan: &mut Reader<'_, '_>,
     statement: &Stmt,
     bound: &Bound,
