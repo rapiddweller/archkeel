@@ -1,6 +1,6 @@
 # AD-2030: The final release keeps the window inventory and rejects new windows
 
-Status: accepted. This decision amends [AD-991](ad-991-final-5-0-requires-the-complete-system-frame.md)
+Status: superseded by [AD-2260](ad-2260-doors-and-windows-the-one-model.md): release condition A, the trusted-base comparison and the two-frame approval gate are deleted. Earlier status: accepted. This decision amends [AD-991](ad-991-final-5-0-requires-the-complete-system-frame.md)
 and the condition in [AD-1980](ad-1980-the-final-gate-binds-two-release-frames.md).
 It applies to the final 5.0.0 release on ArchKeel self and DATAMIMIC CE.
 

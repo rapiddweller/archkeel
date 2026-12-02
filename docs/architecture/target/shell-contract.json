@@ -1265,7 +1265,7 @@
         },
         {
           "symbol": "archkeel.cli.core_binding:parse_scan_toml",
-          "consumer": "the release runner and trusted-base comparison (tools/release_system.py and tools/release_compare.py)",
+          "consumer": "the release runner (tools/release_system.py)",
           "rationale": "The release tools read the same scan configuration as the shell."
         }
       ],
