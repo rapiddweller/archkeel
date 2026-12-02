@@ -38,6 +38,7 @@ STATUS_EXIT: Final[Mapping[Status, int]] = {
     Status.FAIL: 1,
     Status.UNKNOWN: 2,
 }
+ACCEPTED_STATUSES = frozenset(status.value for status, code in STATUS_EXIT.items() if code == 0)
 
 
 class Outcome(StrEnum):

@@ -13,7 +13,7 @@ from pathlib import Path
 import pytest
 
 from archkeel.cli.native_scan import identity
-from tools import release_system
+from tools import release_system, self_check_gate
 
 
 @pytest.fixture
@@ -46,6 +46,7 @@ def evidence(tmp_path):
     }
     frame = {
         "engine": "archkeel-core 1",
+        "status": "PASS",
         "contract_digest": files["system.json"],
         "rules": {
             "one": ["test", "PASS"],
@@ -91,6 +92,51 @@ def check(evidence):
 
 def test_complete_evidence(evidence):
     assert check(evidence) == []
+
+
+@pytest.mark.parametrize(
+    ("status", "accepted"),
+    [("PASS", True), ("CONDITIONAL_PASS", True), ("FAIL", False), ("UNKNOWN", False)],
+)
+def test_rule_status_policy(evidence, status, accepted):
+    evidence[2]["frame"]["rules"]["one"][1] = status
+    evidence[2]["frame"]["status"] = status
+    assert (check(evidence) == []) is accepted
+
+
+@pytest.mark.parametrize("status", ["FAIL", "UNKNOWN"])
+def test_conditional_aggregate_does_not_hide_an_unaccepted_rule(evidence, status):
+    evidence[2]["frame"]["status"] = "CONDITIONAL_PASS"
+    evidence[2]["frame"]["rules"]["one"][1] = "CONDITIONAL_PASS"
+    evidence[2]["frame"]["rules"]["two"][1] = status
+    assert check(evidence)
+
+
+@pytest.mark.parametrize("case", ["refused", "absent", "no_system"])
+def test_missing_or_refused_part_fails_both_gates(evidence, case):
+    root, wheel, result = evidence
+    result["exit_code"] = 0
+    parts = result["frame"]["system"]["parts"]
+    if case == "refused":
+        parts[1]["rules"] = []
+    elif case == "absent":
+        parts.pop()
+        for rule in ("two", "FIXED-RUNTIME-LOAD/two", "WINDOWS-ACCEPTED/two"):
+            del result["frame"]["rules"][rule]
+    else:
+        del result["frame"]["system"]
+    document = json.loads((root / "system.json").read_text())
+    system_errors = self_check_gate.problems(result, document)
+    release_errors = release_system.check(result, root, "system.json", wheel, "a" * 40)
+    if case == "refused":
+        assert any("result has no rules" in error for error in system_errors)
+        assert any("missing, repeated or foreign rules" in error for error in release_errors)
+    elif case == "absent":
+        assert "the system parts differ from the system document" in system_errors
+        assert any("shorter" in error for error in release_errors)
+    else:
+        assert any("no system parts" in error for error in system_errors)
+        assert release_errors
 
 
 def test_a_real_dirty_checkout_is_refused(evidence):
@@ -268,7 +314,7 @@ def test_candidate_run_keeps_the_frame_and_uses_an_isolated_install(
     output = capsys.readouterr()
     assert facts in output.out
     if not allow_build:
-        assert "rules not PASS: ['one']" in output.err
+        assert "rules not accepted: ['one']" in output.err
     command, options = next(
         (command, options) for command, options in commands if command[0] == "uv"
     )

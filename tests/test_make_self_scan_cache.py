@@ -21,6 +21,7 @@ from timeout_support import run_bounded
 
 ROOT = Path(__file__).parents[1]
 GOOD: dict[str, Any] = {
+    "status": "PASS",
     "rules": {"R": ["forbidden_dependency", "PASS"]},
     "details": {},
     "violations": {},
@@ -65,7 +66,9 @@ def repo(tmp_path: Path) -> Path:
         ".gitignore": "__pycache__/\ntest-artifacts/\n",
         "native/lib.rs": "// one\n",
         "native/archkeel.toml": "[scan]\n",
-        "docs/architecture/architecture-system.json": "{}\n",
+        "docs/architecture/architecture-system.json": json.dumps(
+            {"parts": [{"id": "core", "config": "native/archkeel.toml"}]}
+        ),
     }.items():
         (root / name).parent.mkdir(parents=True, exist_ok=True)
         (root / name).write_text(text)

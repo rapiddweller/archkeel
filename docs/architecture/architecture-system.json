@@ -11,14 +11,17 @@
         "The command line entry: read the options, find the repository and the configuration.",
         "Locate the core binary and launch it as a process with one typed request.",
         "Check the frame that the core returns against its schema and show it as text, JSON or a report file.",
-        "Read and write the baseline files that the user names."
+        "Read and write the baseline files that the user names.",
+        "Serve the Studio snapshot and its queries to the Studio page and MCP clients.",
+        "Read source files for candidate boundary hints without deciding a rule or verdict."
       ],
       "forbidden_responsibilities": [
         "Deciding any rule, status or verdict: the core decides, the shell only shows.",
-        "Reading source files to collect facts."
+        "Collecting facts for architecture rule evaluation."
       ],
       "provides": [
-        "The archkeel command: validate, report, init and skill install."
+        "The archkeel command: validate, report, init and skill install.",
+        "The local Studio server and the archkeel-mcp server."
       ]
     },
     {
@@ -51,6 +54,20 @@
       ],
       "provides": [
         "The local Studio browser interface."
+      ]
+    },
+    {
+      "id": "report-explorer",
+      "title": "Report Explorer",
+      "config": "docs/architecture/browser.toml",
+      "responsibilities": [
+        "Present report data with navigation, scene projection and layout."
+      ],
+      "forbidden_responsibilities": [
+        "Collect architecture facts or decide architecture rules and verdicts."
+      ],
+      "provides": [
+        "The interactive Explorer in the report page."
       ]
     }
   ],
