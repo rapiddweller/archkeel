@@ -79,9 +79,16 @@ def test_a_crate_root_in_a_skipped_directory_gives_a_gap_and_no_pass(
         "crates/app/target/lib.rs": "use base_crate::make;\n",
         "crates/app/src/lib.rs": "",
     }
-    result = validate(repository(tmp_path, core_binary, files, components=NO_REQUIRES), capsys)
+    result = validate(
+        repository(tmp_path, core_binary, files, components=NO_REQUIRES, type_reach=True), capsys
+    )
 
-    assert statuses(result).get("REQUIRES") != "PASS"
+    assert statuses(result).get("REQUIRES") == "UNKNOWN"
+    assert any(
+        gap["reason"]
+        == ("The manifest names a source file that the scan did not list: crates/app/target/lib.rs")
+        for gap in result["frame"]["collection_gaps"]
+    )
     assert result["status"] in {"FAIL", "UNKNOWN"}
 
 
