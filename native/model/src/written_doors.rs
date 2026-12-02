@@ -162,6 +162,21 @@ pub(crate) fn written_receipt(model: &Model, rule: &Rule) -> Result<(), Reason> 
     Ok(())
 }
 
+/// An operation reached through the impl block that holds its method, with no published binding at that module.
+fn through_impl(used: &Use, bindings: &BTreeMap<&str, Vec<&Binding>>) -> bool {
+    match used {
+        Use::Operation {
+            module: Some(module),
+            implementation: Some(implementation),
+            owner: Some(identity),
+            ..
+        } if module == implementation => bindings
+            .get(identity.as_str())
+            .is_some_and(|entries| entries.iter().all(|binding| binding.module != *module)),
+        _ => false,
+    }
+}
+
 impl Policy {
     fn crossing<'m>(
         &self,
@@ -175,74 +190,26 @@ impl Policy {
         let to = owner(import.target_module())?;
         let components = model.components();
         let (source, target) = (components.get(from)?, components.get(to)?);
-        let mut resolved = !matches!(used, Use::Unresolved(_));
-        let through_impl = match used {
-            Use::Operation {
-                module: Some(module),
-                implementation: Some(implementation),
-                owner: Some(identity),
-                ..
-            } if module == implementation => bindings
-                .get(identity.as_str())
-                .is_some_and(|entries| entries.iter().all(|binding| binding.module != *module)),
-            _ => false,
-        };
-        if resolved && from == to && !(through_impl && matches!(self, Self::Interface)) {
+        let through_impl = through_impl(used, bindings);
+        if !matches!(used, Use::Unresolved(_))
+            && from == to
+            && !(through_impl && matches!(self, Self::Interface))
+        {
             return None;
         }
         let unpublished = matches!(self, Self::Interface)
             && matches!(used, Use::Entry { .. } | Use::Operation { .. })
             && publishes_nothing(target);
-        let allowed = match used {
-            Use::Entry {
-                module,
-                name,
-                identity,
-                prefix,
-            } => {
-                let entries = bindings.get(identity.as_str()).into_iter().flatten();
-                let matching = entries.filter(|entry| {
-                    entry.module == *module && Some(entry.name.as_str()) == name.as_deref()
-                });
-                resolved = name.is_none() || matching.clone().next().is_some();
-                self.path(
-                    source,
-                    target,
-                    module,
-                    name.as_deref(),
-                    *prefix,
-                    matching.into_iter().any(|entry| entry.exposed),
+        let (resolved, allowed) = match used {
+            Use::Entry { .. } => self.entry_use(source, target, used, bindings),
+            Use::Operation { .. } => {
+                let inputs = (model, source, target, import);
+                (
+                    true,
+                    self.operation_use(inputs, used, bindings, through_impl, to, owner)?,
                 )
             }
-            Use::Operation {
-                module,
-                facade,
-                owner: identity,
-                ..
-            } => {
-                let entries = identity
-                    .as_deref()
-                    .and_then(|identity| bindings.get(identity))
-                    .map_or(&[][..], Vec::as_slice);
-                let at = import.target_module();
-                if module.as_deref() == Some(at) && through_impl && matches!(self, Self::Requires) {
-                    self.implementation(source, target, at, entries)
-                } else if module.as_deref() == Some(at) {
-                    self.operation(
-                        model,
-                        source,
-                        target,
-                        facade.as_deref(),
-                        entries,
-                        through_impl,
-                    )
-                } else if module.as_deref().and_then(owner) == Some(to) {
-                    return None;
-                } else {
-                    self.implementation(source, target, at, entries)
-                }
-            }
-            Use::Unresolved(_) => false,
+            Use::Unresolved(_) => (false, false),
             Use::Publication { .. } => return None,
         };
         let judged = match (resolved || unpublished, allowed && !unpublished) {
@@ -260,6 +227,78 @@ impl Policy {
                 _ => None,
             },
         })
+    }
+
+    /// Whether the written entry names a bound item, and whether the policy lets the caller use it.
+    fn entry_use(
+        &self,
+        source: &Component,
+        target: &Component,
+        used: &Use,
+        bindings: &BTreeMap<&str, Vec<&Binding>>,
+    ) -> (bool, bool) {
+        let Use::Entry {
+            module,
+            name,
+            identity,
+            prefix,
+        } = used
+        else {
+            return (true, false);
+        };
+        let entries = bindings.get(identity.as_str()).into_iter().flatten();
+        let matching = entries.filter(|entry| {
+            entry.module == *module && Some(entry.name.as_str()) == name.as_deref()
+        });
+        let resolved = name.is_none() || matching.clone().next().is_some();
+        let allowed = self.path(
+            source,
+            target,
+            module,
+            name.as_deref(),
+            *prefix,
+            matching.into_iter().any(|entry| entry.exposed),
+        );
+        (resolved, allowed)
+    }
+
+    /// Whether the policy lets the caller use the operation. `None`: the owner is the target component itself.
+    fn operation_use<'m>(
+        &self,
+        (model, source, target, import): (&Model, &Component, &Component, &Import),
+        used: &'m Use,
+        bindings: &BTreeMap<&str, Vec<&Binding>>,
+        through_impl: bool,
+        to: ComponentId,
+        owner: &mut impl FnMut(&'m str) -> Option<ComponentId>,
+    ) -> Option<bool> {
+        let Use::Operation {
+            module,
+            facade,
+            owner: identity,
+            ..
+        } = used
+        else {
+            return Some(false);
+        };
+        let entries = identity
+            .as_deref()
+            .and_then(|identity| bindings.get(identity))
+            .map_or(&[][..], Vec::as_slice);
+        let at = import.target_module();
+        if module.as_deref() != Some(at) {
+            let other = module.as_deref().and_then(owner);
+            return if other == Some(to) {
+                None
+            } else {
+                Some(self.implementation(source, target, at, entries))
+            };
+        }
+        if through_impl && matches!(self, Self::Requires) {
+            return Some(self.implementation(source, target, at, entries));
+        }
+        let facade = facade.as_deref();
+        Some(self.operation(model, source, target, facade, entries, through_impl))
     }
 
     pub(crate) fn path(

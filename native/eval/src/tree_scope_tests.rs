@@ -223,9 +223,24 @@ fn a_dynamic_import_reaches_a_rule_of_a_mount_only_from_its_domain() {
 fn a_profile_limit_of_a_mount_holds_only_the_rule_that_reads_it() {
     // AD-644: the limit of a mount rule holds that rule; the root rules read no part of it.
     let boundary = rule("IB", "interface_boundary", json!({}));
-    let found = domain(three(), vec![boundary]);
+    let mut violations = rows(&domain(three(), vec![boundary.clone()]), "domain:IB");
+    violations.sort();
+    assert_eq!(
+        violations,
+        [
+            "index -> order",
+            "index -> repository",
+            "repository -> order"
+        ]
+    );
+    // AD-2260 rule 4: publish the targets so the profile limit is the only remaining hold.
+    let mut components = three();
+    components[0]["public"] = json!([ORDER]);
+    components[1]["public"] = json!([REPO]);
+    let found = domain(components, vec![boundary]);
     assert_eq!(verdict(&found, "ASSIGNMENT").0, "PASS");
     assert_eq!(verdict(&found, "domain:IB").0, "UNKNOWN");
+    assert_eq!(rows(&found, "domain:IB"), Vec::<String>::new());
 }
 
 #[test]
