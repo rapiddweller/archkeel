@@ -12,21 +12,11 @@ use archkeel_contract::{
     declaration_forms, rule_field_versions, rule_forms, ContractVersion, DeclarationForm,
     FieldVersion, RuleForm, RuleKind,
 };
-use archkeel_facts::profile_traits::{linked_analysis_capabilities, AnalysisCapabilities};
+use archkeel_facts::envelope::Profile;
 use archkeel_model::{rule_window_kinds, undecided_kind, WindowDiagnosis, WindowKind};
 use serde::Serialize;
 
-#[derive(Clone, Copy, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "snake_case")]
-enum Status {
-    Decided,
-    NotPorted,
-    Refused,
-}
-
-impl Status {
-    const ALL: [Self; 3] = [Self::Decided, Self::NotPorted, Self::Refused];
-}
+use crate::capability::{self, Status};
 
 type Profiles = BTreeMap<&'static str, Status>;
 
@@ -53,7 +43,7 @@ struct BuiltIn {
 struct Catalog {
     version: u8,
     languages: Vec<&'static str>,
-    statuses: [Status; 3],
+    statuses: [Status; 2],
     contract_versions: &'static [ContractVersion],
     rule_field_versions: Vec<FieldVersion>,
     rules: Vec<RuleEntry>,
@@ -62,30 +52,12 @@ struct Catalog {
     window_diagnoses: &'static [WindowDiagnosis],
 }
 
-fn profiles(support: impl Fn(AnalysisCapabilities) -> Status) -> Profiles {
-    linked_analysis_capabilities()
-        .map(|profile| (profile.language, support(profile)))
+fn profiles(support: impl Fn(Profile) -> Status) -> Profiles {
+    Profile::ALL
+        .iter()
+        .copied()
+        .map(|profile| (profile.language_name(), support(profile)))
         .collect()
-}
-
-fn status(kind: RuleKind, profile: AnalysisCapabilities) -> Status {
-    if undecided_kind(kind) {
-        return Status::NotPorted;
-    }
-    let supported = match kind {
-        RuleKind::AllowedDependency => false,
-        RuleKind::CallOwner | RuleKind::ForbiddenCallArgument => profile.live_call_facts,
-        RuleKind::BoundaryTypes | RuleKind::ProtocolDeclarations => profile.type_shapes,
-        RuleKind::UnusedPublic => profile.symbol_facts || profile.public_symbols,
-        RuleKind::SymbolPlacement => profile.symbol_facts,
-        RuleKind::ForbiddenConstruct => profile.construct_facts,
-        _ => true,
-    };
-    if supported {
-        Status::Decided
-    } else {
-        Status::Refused
-    }
 }
 
 impl Catalog {
@@ -93,15 +65,16 @@ impl Catalog {
         let builtin = FixedRuntimeLoadRule::Standalone;
         Self {
             version: 1,
-            languages: linked_analysis_capabilities()
-                .map(|profile| profile.language)
+            languages: Profile::ALL
+                .iter()
+                .map(|profile| profile.language_name())
                 .collect(),
             statuses: Status::ALL,
             contract_versions: ContractVersion::ALL,
             rule_field_versions: rule_field_versions().collect(),
             rules: rule_forms()
                 .map(|form| RuleEntry {
-                    status: profiles(|profile| status(form.kind, profile)),
+                    status: profiles(|profile| capability::status(profile, form.kind)),
                     decides_doors: form.kind != RuleKind::AllowedDependency
                         && !undecided_kind(form.kind),
                     window_kinds: rule_window_kinds(form.kind),

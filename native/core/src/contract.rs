@@ -102,20 +102,9 @@ impl Usable {
         let mut found: Vec<String> = contracts()
             .flat_map(|contract| contract.rules())
             .filter(|rule| {
-                matches!(
-                    rule,
-                    Rule::CallOwner(_)
-                        | Rule::ForbiddenCallArgument(_)
-                        | Rule::CatalogArgument(_)
-                        | Rule::CatalogUse(_)
-                        | Rule::ForbiddenEffectUnderCondition(_)
-                        | Rule::ForbiddenConstruct(_)
-                        | Rule::SourceOwnership(_)
-                        | Rule::SymbolPlacement(_)
-                        | Rule::BoundaryTypes(_)
-                        | Rule::BoundedNumericOperand(_)
-                        | Rule::ProtocolDeclarations(_)
-                        | Rule::UnusedPublic(_)
+                !crate::capability::supports_kind(
+                    archkeel_facts::envelope::Profile::TypeScript,
+                    kind_of(rule),
                 ) || matches!(rule, Rule::ForbiddenDependency(r) if r.target_symbol().is_some())
             })
             .map(|rule| format!("{} ({:?})", head_of(rule).id().as_text(), kind_of(rule)))

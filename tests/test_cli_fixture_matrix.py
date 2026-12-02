@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import os
+import subprocess
 import tomllib
 from pathlib import Path
 
@@ -57,6 +58,22 @@ def test_language_and_contract_follow_the_project_config(entry: dict) -> None:
     assert entry["language"] == scan.get("language", "python")
     assert entry["contract"] == [scan["contract"]]
     assert all((FIXTURES / entry["root"] / path).is_file() for path in entry["contract"])
+
+def test_each_supported_rule_and_language_has_a_scenario(release_core: Path) -> None:
+    catalog = json.loads(subprocess.check_output([str(release_core), "rules"], text=True))
+    supported = {
+        (rule["kind"], language)
+        for rule in catalog["rules"]
+        for language, status in rule["status"].items()
+        if status != "refused"
+    }
+    scenarios = {
+        (scenario["kind"], scenario["language"])
+        for entry in RUNS
+        for scenario in entry.get("scenarios", [])
+    }
+    missing = sorted(supported - scenarios)
+    assert not missing, f"supported rule and language pairs without a scenario: {missing}"
 
 
 @pytest.mark.parametrize("entry", RUNS, ids=lambda entry: entry["name"])

@@ -7,15 +7,74 @@
 //! refusal: a rule whose evidence is missing is UNKNOWN. Each branch names its profile
 //! capability; a new profile limit is one more branch here, never a second refusal path.
 
-use archkeel_contract::{head_of, kind_of, Rule};
+use archkeel_contract::{head_of, kind_of, Rule, RuleKind};
 use archkeel_facts::door::Unavailability;
+use archkeel_facts::envelope::Profile;
 use archkeel_store::Ingested;
+use serde::Serialize;
 
 use crate::contract::Usable;
 
+#[derive(Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum Status {
+    Decided,
+    Refused,
+}
+
+impl Status {
+    pub(crate) const ALL: [Self; 2] = [Self::Decided, Self::Refused];
+}
+
+pub(crate) fn status(profile: Profile, kind: RuleKind) -> Status {
+    if supports_kind(profile, kind) {
+        Status::Decided
+    } else {
+        Status::Refused
+    }
+}
+
+/// Whether this profile can load a rule of this kind without symbol selectors.
+pub(crate) fn supports_kind(profile: Profile, kind: RuleKind) -> bool {
+    !archkeel_model::undecided_kind(kind)
+        && (!profile.import_level_only()
+            || !matches!(
+                kind,
+                RuleKind::CallOwner
+                    | RuleKind::ForbiddenCallArgument
+                    | RuleKind::CatalogArgument
+                    | RuleKind::CatalogUse
+                    | RuleKind::ForbiddenEffectUnderCondition
+                    | RuleKind::ForbiddenConstruct
+                    | RuleKind::SourceOwnership
+                    | RuleKind::SymbolPlacement
+                    | RuleKind::BoundaryTypes
+                    | RuleKind::BoundedNumericOperand
+                    | RuleKind::ProtocolDeclarations
+                    | RuleKind::UnusedPublic
+            ))
+}
+
 /// The reason to refuse the contract for this reply, or `None` when the collector can check it.
-pub(crate) fn refusal(reply: &Ingested, contract: &Usable) -> Option<String> {
-    let facts = &reply.reply().facts;
+pub(crate) fn refusal(reply: Option<&Ingested>, contract: &Usable) -> Option<String> {
+    let unported: Vec<_> = std::iter::once(&contract.root)
+        .chain(
+            contract
+                .tree
+                .iter()
+                .flat_map(|tree| tree.mounts().iter().map(|mount| mount.contract())),
+        )
+        .flat_map(|contract| contract.rules())
+        .filter(|rule| !supports_kind(Profile::Python, kind_of(rule)))
+        .map(|rule| format!("{} ({:?})", head_of(rule).id().as_text(), kind_of(rule)))
+        .collect();
+    if !unported.is_empty() {
+        return Some(format!(
+            "These rule kinds are not implemented and are refused: {}",
+            unported.join(", ")
+        ));
+    }
+    let facts = &reply?.reply().facts;
     if facts.profile.import_level_only() {
         let mut symbols = contract.symbol_rules();
         for item in std::iter::once(&contract.root).chain(

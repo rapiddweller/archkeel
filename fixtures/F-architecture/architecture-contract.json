@@ -151,22 +151,6 @@
       "decided_by": "architect"
     },
     {
-      "id": "EFFECT-NO-TOKEN-WHEN-SEEDED",
-      "kind": "forbidden_effect_under_condition",
-      "source": "shop.app.tokens",
-      "target": "secrets.token_hex",
-      "condition": {
-        "kind": "parameter",
-        "owner": "shop.app.tokens.token_for_run",
-        "name": "seeded"
-      },
-      "rationale": "Seeded runs must return a fixed token and avoid nondeterministic effects.",
-      "provenance": [
-        "docs/architecture/shop.md"
-      ],
-      "decided_by": "architect"
-    },
-    {
       "id": "DEP-MODEL-NO-STORE",
       "kind": "forbidden_dependency",
       "source": "shop.model",
@@ -639,38 +623,6 @@
       "decided_by": "architect"
     },
     {
-      "id": "MODEL-NONCE-WIDTH",
-      "kind": "bounded_numeric_operand",
-      "source": "shop.model",
-      "form": "both",
-      "terminal_suffix": "nonce",
-      "minimum_value": 8,
-      "rationale": "The sample's bucket operation retains its declared operand floor.",
-      "provenance": [
-        "docs/architecture/shop.md"
-      ],
-      "decided_by": "architect"
-    },
-    {
-      "id": "MODEL-NONCE-OWNER",
-      "kind": "source_ownership",
-      "source": "shop",
-      "mode": "confined",
-      "symbols": [
-        "shop.model.entities._nonce_bucket"
-      ],
-      "owner": "shop.model.entities",
-      "roles": [
-        "definition",
-        "read"
-      ],
-      "rationale": "Keep the nonce bucket helper owned by the model module.",
-      "provenance": [
-        "docs/architecture/shop.md"
-      ],
-      "decided_by": "architect"
-    },
-    {
       "id": "STORE-READER-DECLARATION",
       "kind": "protocol_declarations",
       "source": "shop.store.repository",
@@ -700,35 +652,6 @@
         "docs/architecture/shop.md"
       ],
       "decided_by": "architect"
-    },
-    {
-      "id": "APP-OPTION-KEY",
-      "kind": "catalog_argument",
-      "source": "shop.app.orders.read_catalog_option",
-      "target": "shop.app.catalog.read_option",
-      "parameter": "key",
-      "catalog": "shop.app.catalog.OptionKey",
-      "rationale": "Store option reads use declared keys.",
-      "provenance": [
-        "docs/architecture/shop.md"
-      ],
-      "decided_by": "architect",
-      "source_match": "exact"
-    },
-    {
-      "id": "APP-OPTION-KEY-USED",
-      "kind": "catalog_use",
-      "source": "shop.app.orders.read_catalog_option",
-      "target": "shop.app.catalog.read_option",
-      "parameter": "key",
-      "catalog": "shop.app.catalog.OptionKey",
-      "member": "PAGE_SIZE",
-      "rationale": "The page-size option stays in use by the application.",
-      "provenance": [
-        "docs/architecture/shop.md"
-      ],
-      "decided_by": "architect",
-      "source_match": "exact"
     },
     {
       "id": "LAYERS-MODEL",
