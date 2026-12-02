@@ -11,13 +11,17 @@ an intent to make this test pass.
 
 from __future__ import annotations
 
+import json
 import os
 import tomllib
 from pathlib import Path
 
 import pytest
 from core_support import run
-from test_cli_native_python_imports import verdict
+from corpus_support import commit_tree
+from test_cli_native_python_imports import BASE, RULE, command, project, verdict
+from test_collector_false_pass_sources import BASE as TYPESCRIPT_BASE
+from test_collector_false_pass_sources import CONTRACT as TYPESCRIPT_CONTRACT
 
 from archkeel.cli import core_only
 from tools.fixture_tree import fixture_tree
@@ -121,3 +125,123 @@ def test_the_scope_line_counts_the_gaps_that_the_report_lists(
         f"incomplete scope: the collector reports {reported} coverage gaps; "
         f"{whole} of them leave the whole scope unknown"
     )
+
+
+@pytest.mark.parametrize(
+    ("kind", "rule", "source", "expected", "exit_code"),
+    [
+        (
+            "forbidden_dependency",
+            {"source": "app.client", "target": "app.service", "include_type_checking": True},
+            "import os\n",
+            "PASS",
+            0,
+        ),
+        (
+            "forbidden_dependency",
+            {"source": "app.client", "target": "app.service", "include_type_checking": True},
+            "import app.service\n",
+            "FAIL",
+            1,
+        ),
+        (
+            "forbidden_construct",
+            {
+                "source": "app.client",
+                "constructs": ["any_annotation"],
+                "allowed_sources": [],
+                "exact_sources": [],
+            },
+            "def f(x: int): pass\n",
+            "PASS",
+            0,
+        ),
+        (
+            "forbidden_construct",
+            {
+                "source": "app.client",
+                "constructs": ["any_annotation"],
+                "allowed_sources": [],
+                "exact_sources": [],
+            },
+            "from typing import Any\ndef f(x: Any): pass\n",
+            "FAIL",
+            1,
+        ),
+    ],
+)
+def test_python_capability_through_json_and_text_report(
+    release_core: Path,
+    tmp_path: Path,
+    kind: str,
+    rule: dict,
+    source: str,
+    expected: str,
+    exit_code: int,
+) -> None:
+    # AD-2260 rules 1 and 9: a written violation fails; a conforming source passes.
+    contract_rule = {**RULE, **rule, "id": "CAPABILITY", "kind": kind}
+    root = project(tmp_path, {**BASE, "src/app/client.py": source}, contract_rules=[contract_rule])
+    result = command(release_core, root, "--json", verb="report")
+    assert result.returncode == exit_code, result.stdout + result.stderr
+    envelope = json.loads(result.stdout)
+    assert envelope["status"] == expected
+    assert envelope["frame"]["rules"]["CAPABILITY"] == [kind, expected]
+    text = command(release_core, root, "--text", "--all", verb="report")
+    assert text.returncode == exit_code, text.stdout + text.stderr
+    assert f"CAPABILITY: {expected}" in text.stdout
+
+
+@pytest.mark.parametrize(
+    ("source", "expected", "exit_code"),
+    [
+        ("export const a = 1;\n", "PASS", 0),
+        ('import "../b/t";\nexport const a = 1;\n', "FAIL", 1),
+    ],
+)
+def test_typescript_forbidden_import_through_json_and_text_report(
+    release_core: Path, tmp_path: Path, source: str, expected: str, exit_code: int
+) -> None:
+    # AD-2260 rule 1: the written import is a door; AD-2390 keeps import-level rules.
+    rule = {
+        **RULE,
+        "provenance": ["README.md"],
+        "id": "CAPABILITY",
+        "kind": "forbidden_dependency",
+        "source": "app.src.a",
+        "target": "app.src.b",
+        "include_type_checking": True,
+    }
+    contract = {**TYPESCRIPT_CONTRACT, "rules": [rule]}
+    files = {
+        **TYPESCRIPT_BASE,
+        "architecture-contract.json": json.dumps(contract),
+        "src/a/a.ts": source,
+    }
+    for name, content in files.items():
+        path = tmp_path / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(content, encoding="utf-8")
+    commit_tree(tmp_path)
+    result = command(release_core, tmp_path, "--json", verb="report")
+    assert result.returncode == exit_code, result.stdout + result.stderr
+    envelope = json.loads(result.stdout)
+    assert envelope["status"] == expected
+    assert envelope["frame"]["rules"]["CAPABILITY"] == ["forbidden_dependency", expected]
+    text = command(release_core, tmp_path, "--text", "--all", verb="report")
+    assert text.returncode == exit_code, text.stdout + text.stderr
+    assert f"CAPABILITY: {expected}" in text.stdout
+
+
+def test_python_boundary_types_is_refused_at_contract_load(
+    release_core: Path, tmp_path: Path
+) -> None:
+    # AD-2260 rule 14: a rule that the Python profile cannot check is refused.
+    rule = {**RULE, "id": "TYPES", "kind": "boundary_types", "source": "app.client"}
+    root = project(tmp_path, BASE, contract_rules=[rule])
+    result = command(release_core, root, "--json", verb="report")
+    assert result.returncode == 2, result.stdout + result.stderr
+    envelope = json.loads(result.stdout)
+    assert envelope["status"] is None
+    assert "TYPES" in result.stdout
+    assert "refusal" in envelope
