@@ -305,11 +305,18 @@ fn unproved_derive_targets_hold_every_otherwise_pass_row_of_a_fixture() {
             assert_eq!(rows[id][1], status, "{found}");
         }
         assert_eq!(rows[&FixedRuntimeLoadRule::Standalone.id()][1], "PASS");
+        // AD-2260 rules 9 and 12: this scan runs no compiler build, so the windows are not measured.
+        // The windows row is UNKNOWN with the typed cause `no_receipt`, and it holds the run.
         assert_eq!(
             rows[&FixedRuntimeLoadRule::Standalone.windows_id()][1],
-            "PASS"
+            "UNKNOWN",
+            "{found}"
         );
-        assert_eq!(found["status"], status, "{found}");
+        assert_eq!(
+            found["unknown_kinds"]["WINDOWS-ACCEPTED"], "no_receipt",
+            "{found}"
+        );
+        assert_eq!(found["status"], "UNKNOWN", "{found}");
         if status == "UNKNOWN" {
             assert!(
                 found["scope"]
