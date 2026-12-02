@@ -182,9 +182,9 @@ CORE_PROFILE_ENV := $(if $(filter gate,$(ARCHKEEL_CORE_PROFILE)),CARGO_PROFILE_R
 # A cache miss builds, checks and then stamps the binaries. Retry once if Cargo reused a stale build.
 # A shared machine can bound heavy builds: when ARCHKEEL_HEAVY_LOCK names a command (for example a slot lock),
 # `core` and `self-check` run their work once under it. The child sees it empty, so nothing locks twice.
-# Empty by default: CI and users run unchanged.
+# A dry run (make -n) takes no slot. Empty by default: CI and users run unchanged.
 core self-check:
-	@ARCHKEEL_HEAVY_LOCK= $(ARCHKEEL_HEAVY_LOCK) $(MAKE) --no-print-directory -f $(firstword $(MAKEFILE_LIST)) $@-run
+	@ARCHKEEL_HEAVY_LOCK= $(if $(findstring n,$(firstword -$(MAKEFLAGS))),,$(ARCHKEEL_HEAVY_LOCK)) $(MAKE) --no-print-directory -f $(firstword $(MAKEFILE_LIST)) $@-run
 
 core-run:
 	@core=native/target/release/archkeel-core$(if $(filter Windows_NT,$(OS)),.exe); \
