@@ -144,7 +144,7 @@ def test_a_rust_source_that_hides_a_module_edge_gives_no_pass(
 # is a use of `b` by `a`, so a rule that forbids the edge is FAIL. A call that the scan cannot
 # place (inside another macro, or by a module path) must give UNKNOWN, never PASS.
 EXPANDS = "macro_rules! m { () => { $crate::b::make() }; }\n"
-EXPANSION_LIB = "mod macros;\nmod a;\nmod b;\nmod c;\n"
+EXPANSION_LIB = "#[macro_use] mod macros;\nmod a;\nmod b;\nmod c;\n"
 UNPLACED = {
     "a call inside another macro": "pub fn run() { other::wrap! { m!(); } }\n",
     "a call by a module path": "pub fn run() { macros::m!(); }\n",
@@ -160,7 +160,9 @@ def _expansion(
     sources.update({f"crates/app/src/{name}": text for name, text in files.items()})
     sources.setdefault("crates/app/src/b.rs", "pub fn make() {}\n")
     sources.setdefault("crates/app/src/c.rs", "")
-    return validate(repository(tmp_path, binary, sources, rules=(*CRATE_RULES, *rules)), capsys)
+    return validate(
+        repository(tmp_path, binary, sources, rules=(*CRATE_RULES, *rules), type_reach=True), capsys
+    )
 
 
 def test_a_module_that_calls_a_macro_uses_the_module_that_its_body_names(
