@@ -128,7 +128,9 @@ def test_fixture_matches_its_product_expectation(
                     "ArchkeelFlow.reportScene.atlas.levels.every("
                     "level => level.edges.every(edge => edge.status === undefined))"
                 )
-                assert viewer.evaluate("ArchkeelFlow.reportScene.atlas.status") == "CONDITIONAL PASS"
+                assert (
+                    viewer.evaluate("ArchkeelFlow.reportScene.atlas.status") == "CONDITIONAL PASS"
+                )
                 assert viewer.evaluate(
                     "ArchkeelFlow.reportScene.atlas.rule_assessments"
                     ".some(rule => rule.status === 'CONDITIONAL_PASS')"
