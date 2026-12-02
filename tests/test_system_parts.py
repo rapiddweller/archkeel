@@ -43,7 +43,7 @@ def test_a_bad_document_is_refused(tmp_path: Path, document: str) -> None:
         load(path)
 
 
-def test_a_third_part_in_a_copy_of_the_document_is_a_third_card_and_the_weakest_verdict_wins(
+def test_a_third_part_in_a_copy_of_the_document_is_a_third_card(
     tmp_path: Path,
 ) -> None:
     system = load(_fake(tmp_path, ["one", "two", "three"]))
@@ -54,9 +54,9 @@ def test_a_third_part_in_a_copy_of_the_document_is_a_third_card_and_the_weakest_
             system.parts,
             ["PASS", "PASS", "UNKNOWN"],
             [
-                {"PASS": 5, "FAIL": 0, "UNKNOWN": 0},
-                {"PASS": 6, "FAIL": 0, "UNKNOWN": 0},
-                {"PASS": 0, "FAIL": 0, "UNKNOWN": 2},
+                {"PASS": 5, "CONDITIONAL_PASS": 0, "FAIL": 0, "UNKNOWN": 0},
+                {"PASS": 6, "CONDITIONAL_PASS": 0, "FAIL": 0, "UNKNOWN": 0},
+                {"PASS": 0, "CONDITIONAL_PASS": 0, "FAIL": 0, "UNKNOWN": 2},
             ],
             strict=True,
         )
@@ -64,8 +64,8 @@ def test_a_third_part_in_a_copy_of_the_document_is_a_third_card_and_the_weakest_
     page = product_page(system.name, parts, {p.key: frozenset() for p in parts}, "abc", "t")
     assert page.count('class="rp-part"') == 3
     text = _visible(page)
-    assert "Demo (One + Two + Three): UNKNOWN" in text and "2 rules cannot be decided" in text
-    assert ">11<" in page
+    assert "Demo (One + Two + Three): UNKNOWN" not in text
+    assert "Verdict of the system" not in page
 
 
 def test_the_gallery_links_each_part_of_a_document_with_three_parts_and_each_links_back(

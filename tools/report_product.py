@@ -13,7 +13,7 @@ that the CLI wrote holds that id.
 from __future__ import annotations
 
 from collections import Counter
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -46,8 +46,8 @@ class Tile:
     """A named component with an exception, or a count of the rest."""
 
     label: str
-    state: str  # FAIL, UNKNOWN or "" (no exception)
-    place: int | None = None  # the first violated place of a FAIL component
+    state: str  # violation, gap or "" (no exception)
+    place: int | None = None
     count: bool = False
 
 
@@ -125,23 +125,22 @@ def _places(
 def _tiles(
     order: Sequence[str], names: Mapping[str, str], failing: Mapping[str, int], unknown: set[str]
 ) -> tuple[Tile, ...]:
-    """Named tiles for FAIL and UNKNOWN components; a large state becomes one count tile."""
+    """Named tiles for components with findings or gaps."""
     states = {
-        cid: Status.FAIL if cid in failing else Status.UNKNOWN if cid in unknown else ""
-        for cid in order
+        cid: "violation" if cid in failing else "gap" if cid in unknown else "" for cid in order
     }
     if len(order) <= ALL_NAMED_LIMIT:
-        rank = {Status.FAIL: 0, Status.UNKNOWN: 1, "": 2}
+        rank = {"violation": 0, "gap": 1, "": 2}
         ranked = sorted(order, key=lambda cid: rank[states[cid]])
         return tuple(Tile(names[cid], states[cid], failing.get(cid)) for cid in ranked)
     totals = Counter(states.values())
     tiles: list[Tile] = []
     words = {
-        Status.FAIL: "with a violation",
-        Status.UNKNOWN: "with gaps",
+        "violation": "with a violation",
+        "gap": "with gaps",
         "": "without an exception",
     }
-    for state in (Status.FAIL, Status.UNKNOWN):
+    for state in ("violation", "gap"):
         if totals[state] > NAMED_LIMIT:
             tiles.append(Tile(f"{totals[state]} {words[state]}", state, count=True))
         else:
@@ -153,12 +152,9 @@ def _tiles(
     return tuple(tiles)
 
 
-EXIT_STATUS = {0: Status.PASS, 1: Status.FAIL, 2: Status.UNKNOWN}
-
-
 @dataclass(frozen=True)
-class Judged:
-    """What the join trusts of one envelope: the weakest of its word, rows and exit code."""
+class FrameResult:
+    """The status and rule counts of one frame."""
 
     status: str
     counts: Mapping[str, int]
@@ -170,32 +166,21 @@ def _mapping(value: object) -> Mapping[str, Any]:
     return value if isinstance(value, Mapping) else {}
 
 
-def judge(envelope: object) -> Judged | None:
-    """The status, counts, commit and core of an envelope, or None when it holds no status.
-
-    The word `status` is a claim. A rule row that FAILs or is UNKNOWN, or an exit code that says
-    FAIL or UNKNOWN, makes the status weaker than PASS. Any other exit code is UNKNOWN. Anything
-    that is not a mapping, and a status that is no word of the verdict, gives None.
-    """
+def frame_result(envelope: object) -> FrameResult | None:
+    """Copy the status and rule counts of the frame, or return None for an invalid frame."""
     if not isinstance(envelope, Mapping):
         return None
-    word = envelope.get("status")
-    if not isinstance(word, str) or word.upper() not in ORDER:
-        return None
     frame = _mapping(envelope.get("frame"))
+    word = frame.get("status")
+    if not isinstance(word, str) or word not in STATUSES:
+        return None
     rows = [row[1] for row in _mapping(frame.get("rules")).values() if _row_ok(row)]
-    counts = Counter(str(row).upper() for row in rows)
-    seen = [word.upper(), *(name for name in ORDER if counts.get(name))]
-    if "exit_code" in envelope:
-        code = envelope["exit_code"]
-        seen.append(
-            EXIT_STATUS.get(code, Status.UNKNOWN) if isinstance(code, int) else Status.UNKNOWN
-        )
+    counts = Counter(row for row in rows if isinstance(row, str))
     head = _mapping(_mapping(_mapping(frame.get("self_test")).get("collect")).get("request"))
     commit = _mapping(head.get("snapshot")).get("git_head")
     core = frame.get("engine")
-    return Judged(
-        weakest(seen),
+    return FrameResult(
+        word,
         {name: counts.get(name, 0) for name in STATUSES},
         commit if isinstance(commit, str) else "",
         core if isinstance(core, str) else "",
@@ -220,13 +205,15 @@ def part_of(
         "subject": entry["title"],
         "report": report,
     }
-    judged = judge(envelope)
-    if envelope is None or judged is None:
+    if envelope is None:
         return Part(**base, error=error or "no result: the envelope holds no status")
-    frame = _mapping(envelope.get("frame"))
     refusal = _mapping(envelope.get("refusal")).get("message", "")
     if refusal:
-        return Part(**base, status=judged.status, refusal=str(refusal))
+        return Part(**base, refusal=str(refusal))
+    result = frame_result(envelope)
+    if result is None:
+        return Part(**base, error=error or "no result: the frame holds no status")
+    frame = _mapping(envelope.get("frame"))
     topology = frame.get("topology") or {}
     names = {c["id"]: c["name"] for c in topology.get("components", [])}
     owner = {m["name"]: m["component"] for m in topology.get("modules", [])}
@@ -247,10 +234,10 @@ def part_of(
     engine = str(frame.get("engine", ""))
     return Part(
         **base,
-        status=judged.status,
-        counts=dict(judged.counts),
-        commit=judged.commit,
-        core=judged.core,
+        status=result.status,
+        counts=dict(result.counts),
+        commit=result.commit,
+        core=result.core,
         components=len(names),
         modules=int(topology.get("total", {}).get("modules", len(owner))),
         failing=len(failing),
@@ -283,65 +270,9 @@ class Contract:
 
 def contract_of(envelope: object, title: str, error: str = "") -> Contract:
     """The line of a contract run. A run without a valid result or with a refusal has no counts."""
-    judged = judge(envelope)
-    if judged is None:
+    result = frame_result(envelope)
+    if result is None:
         return Contract(title, error=error or "no result: the envelope holds no status")
     if _mapping(_mapping(envelope).get("refusal")):
         return Contract(title, error="refused")
-    return Contract(title, judged.status, judged.counts, "", judged.commit, judged.core)
-
-
-# ArchKeel as one system. One scan has one profile, so each part is one run (AD-478); the verdict
-# of the system is the weakest verdict of its parts. Interim: this ordering is the only one outside
-# the core, and it is deleted with the system contract (AD-522), where the core joins the parts.
-ORDER = (Status.FAIL, Status.UNKNOWN, Status.CONDITIONAL_PASS, Status.PASS)
-
-
-def weakest(statuses: Iterable[str]) -> str:
-    """FAIL before UNKNOWN before PASS. An unknown word, or no part at all, is UNKNOWN."""
-    seen = {status if status in ORDER else Status.UNKNOWN for status in statuses} or {
-        Status.UNKNOWN
-    }
-    return next(status for status in ORDER if status in seen)
-
-
-def summed(counts: Iterable[Mapping[str, int]]) -> dict[str, int]:
-    """The rule counts of the parts added up, by PASS, FAIL and UNKNOWN."""
-    rows = list(counts)
-    return {name: sum(row.get(name, 0) for row in rows) for name in STATUSES}
-
-
-@dataclass(frozen=True)
-class Verdict:
-    """The verdict of the system: the weakest status, the counts added up and the cause, if any."""
-
-    status: str
-    counts: Mapping[str, int]
-    cause: str = ""
-
-
-def system(items: Sequence[Part | Contract]) -> Verdict:
-    """Join the parts. A part without a result is UNKNOWN. Parts from different commits, or run with
-    different cores, are UNKNOWN too, whatever each says: they do not describe one system."""
-    statuses = [item.status if item.decided else Status.UNKNOWN for item in items]
-    causes = []
-    if len({item.commit for item in items if item.decided and item.commit}) > 1:
-        causes.append("parts are from different commits")
-    if len({item.core for item in items if item.decided and item.core}) > 1:
-        causes.append("parts ran with different cores")
-    statuses += [Status.UNKNOWN] * len(causes)
-    counts = summed(item.counts for item in items if item.decided)
-    return Verdict(weakest(statuses), counts, "; ".join(causes))
-
-
-def worst(parts: Sequence[Part | Contract]) -> str:
-    """The verdict of the system: the weakest of its parts (see `system`)."""
-    return system(parts).status
-
-
-def system_line(name: str, items: Sequence[Part | Contract]) -> str:
-    """The one line that `make self-validate` shows for the system."""
-    verdict = system(items)
-    words = " · ".join(f"{verdict.counts[name]} {name}" for name in STATUSES)
-    cause = f" ({verdict.cause})" if verdict.cause else ""
-    return f"{name}: {verdict.status}: {words}{cause}"
+    return Contract(title, result.status, result.counts, "", result.commit, result.core)

@@ -57,7 +57,8 @@ if "refused" in root:
 else:
     envelope["status"] = "UNKNOWN" if "unknown" in root else "FAIL"
     envelope["exit_code"] = 1
-    envelope["frame"] = {"rules": {"A": ["x", "PASS"], "B": ["x", "FAIL"]}, "scope": "complete"}
+    envelope["frame"] = {"status": envelope["status"],
+                         "rules": {"A": ["x", "PASS"], "B": ["x", "FAIL"]}, "scope": "complete"}
 print(json.dumps(envelope))
 """
 
@@ -189,6 +190,7 @@ def test_the_builder_refuses_a_directory_that_holds_files(tmp_path: Path) -> Non
 
 def test_gallery_distinguishes_collection_gaps_from_rule_findings() -> None:
     frame = {
+        "status": "UNKNOWN",
         "rules": {"A": ["rule", "UNKNOWN"]},
         "collection_gaps": [{"kind": "source_resolution_gap"}],
     }
@@ -269,7 +271,11 @@ def test_the_json_report_is_the_frame_of_the_one_run_that_wrote_the_page(tmp_pat
     """AD-1350: one core run per project gives the page and the envelope; no second scan."""
     code, out = _build(tmp_path, _matrix(tmp_path / "m.json", [_run("served-a", "served-a")]))
     assert code == 0
-    frame = {"rules": {"A": ["x", "PASS"], "B": ["x", "FAIL"]}, "scope": "complete"}
+    frame = {
+        "status": "FAIL",
+        "rules": {"A": ["x", "PASS"], "B": ["x", "FAIL"]},
+        "scope": "complete",
+    }
     written = (out / "served-a" / "report.json").read_text()
     assert written == json.dumps(frame, separators=(",", ":"))
 
@@ -284,11 +290,24 @@ def test_the_system_page_and_badge_sit_in_self_and_link_their_neighbours(tmp_pat
     assert all((out / "self" / link).resolve().is_file() for link in links)
     badge = json.loads((out / "self" / "badge.json").read_text())
     assert badge["label"] == "ArchKeel self-check" and badge["color"] == "f2606b"
-    assert badge["message"] == "4 PASS · 0 CONDITIONAL_PASS · 4 FAIL · 0 UNKNOWN"
+    assert badge["message"] == "1 PASS · 0 CONDITIONAL_PASS · 1 FAIL · 0 UNKNOWN"
 
 
-def test_the_badge_of_the_system_has_no_result_when_a_part_has_none() -> None:
-    assert report_gallery.system_badge([])["message"] == "no result"
+def test_the_badge_of_the_system_has_no_result_without_a_frame() -> None:
+    assert report_gallery.badge({}, "ArchKeel self-check")["message"] == "no result"
+
+
+def test_system_badge_and_anchor_copy_the_system_frame() -> None:
+    envelope = {
+        "status": "UNKNOWN",
+        "exit_code": 2,
+        "frame": {"status": "CONDITIONAL_PASS", "rules": {"R": ["rule", "FAIL"]}},
+    }
+    row = {"summary": report_gallery.summarize(envelope), "frame": envelope["frame"]}
+    badge = report_gallery.badge(row, "ArchKeel self-check")
+    assert badge["color"] == report_gallery.COLORS["CONDITIONAL_PASS"]
+    assert badge["message"] == "0 PASS · 0 CONDITIONAL_PASS · 1 FAIL · 0 UNKNOWN"
+    assert "<td>CONDITIONAL_PASS</td>" in report_gallery_page._anchor(row)
 
 
 STATUSES = report_gallery_page.STATUSES

@@ -14,7 +14,7 @@ import html
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-from tools.report_product import STATUSES, Part, system
+from tools.report_product import STATUSES
 from tools.report_product_page import shell
 
 
@@ -35,7 +35,9 @@ def _verdict(row: Mapping[str, Any]) -> str:
     if summary["refusal"]:
         reason = summary["refusal"]["message"]
         cause = html.escape(f"refused: {reason}")
-        return _cell(summary["status"]) + f'<td colspan="{len(STATUSES) + 3}">{cause}</td>'
+        return _cell("no result") + f'<td colspan="{len(STATUSES) + 3}">{cause}</td>'
+    if summary["status"] not in STATUSES:
+        return f'<td colspan="{len(STATUSES) + 4}">no frame status</td>'
     counts = summary["counts"]
     measures = (row.get("frame") or {}).get("measures") or {}
     calls = (
@@ -130,7 +132,10 @@ def intent_line(run: Mapping[str, Any], status: str | None) -> str:
 
 def _status_of(row: Mapping[str, Any]) -> str | None:
     summary = row.get("summary")
-    return None if summary is None else str(summary["status"])
+    if summary is None:
+        return None
+    status = summary.get("status")
+    return status if isinstance(status, str) and status in STATUSES else None
 
 
 def _planted(row: Mapping[str, Any]) -> str:
@@ -142,7 +147,9 @@ def _planted(row: Mapping[str, Any]) -> str:
     plant = row["run"].get("plant")
     if not plant:
         return ""
-    where, line = (html.escape(str(plant[key])) for key in ("where", "line"))
+    edits = plant.get("edits") or []
+    where = html.escape(str(plant.get("where") or (edits[0]["path"] if edits else "")))
+    line = html.escape(str(plant.get("line", "")))
     text = f'<br><span class="caption">Planted in <code>{where}</code>: <code>{line}</code>.'
     if "rule" not in plant:
         # A plant that makes a rule UNKNOWN has no violation block to link.
@@ -215,7 +222,7 @@ ANCHOR = {
 }
 
 
-def _anchor(parts: Sequence[Part]) -> str:
+def _anchor(row: Mapping[str, Any]) -> str:
     """The row of the self-check of ArchKeel: its system verdict, linked to the system page."""
     link = '<td><a href="../self/index.html">System</a></td>'
     name = "<td>ArchKeel self-check</td>"
@@ -223,33 +230,27 @@ def _anchor(parts: Sequence[Part]) -> str:
         '<td class="body-sm">ArchKeel checks its own Rust core and Python shell.<br>'
         '<span class="caption">{line}</span></td>'
     )
-    if not parts or any(not part.decided for part in parts):
+    summary = row.get("summary")
+    if not summary or summary.get("refusal") or summary.get("status") not in STATUSES:
         line = intent_line(ANCHOR, None)
-        return f'<tr>{name}{about.format(line=line)}<td colspan="7">no result</td>{link}</tr>\n'
-    verdict = system(parts)
-    line = intent_line(ANCHOR, verdict.status)
-    cells = "".join(_cell(verdict.counts[status]) for status in STATUSES)
+        return (
+            f"<tr>{name}{about.format(line=line)}"
+            f'<td colspan="{len(STATUSES) + 4}">no result</td>{link}</tr>\n'
+        )
+    line = intent_line(ANCHOR, summary["status"])
+    cells = "".join(_cell(summary["counts"][status]) for status in STATUSES)
     return (
-        f"<tr>{name}{about.format(line=line)}{_cell(verdict.status)}{cells}"
-        f"{_cell('See system report')}{_cell(_part_gaps(parts))}"
+        f"<tr>{name}{about.format(line=line)}{_cell(summary['status'])}{cells}"
+        f"{_cell('See system report')}{_cell(_collection(row))}"
         f"{_cell('See part reports')}{link}</tr>\n"
     )
-
-
-def _part_gaps(parts: Sequence[Part]) -> str:
-    """The collection gaps of all parts: the total and the count of each part that has some."""
-    total = sum(part.gaps for part in parts)
-    if not total:
-        return "none"
-    each = ", ".join(f"{part.title} {part.gaps}" for part in parts if part.gaps)
-    return f"{total} collection {'gap' if total == 1 else 'gaps'} ({each})"
 
 
 def index(
     rows: Sequence[Mapping[str, Any]],
     sha: str,
     built_at: str,
-    parts: Sequence[Part] | None = None,
+    system_row: Mapping[str, Any] | None = None,
 ) -> str:
     """The showcase page: four sections, each card with its intent next to its verdict.
 
@@ -258,7 +259,7 @@ def index(
     groups = ""
     for key, title, lede in SECTIONS:
         chosen = [row for row in rows if row["run"].get("section", "unknown") == key]
-        lead = _anchor(parts) if key == "real" and parts is not None else ""
+        lead = _anchor(system_row) if key == "real" and system_row is not None else ""
         if not chosen and not lead:
             continue
         body = lead + "".join(
