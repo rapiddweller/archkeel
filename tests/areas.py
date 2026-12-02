@@ -41,6 +41,7 @@ AREAS: dict[str, tuple[str, ...]] = {
     ),
     "native collectors": ("test_collector_native_*.py",),
     "collectors": (
+        "test_dart_grammar_parity.py",
         "test_typescript_*.py",
         "test_collector_*.py",
         "test_parallel_execution.py",
@@ -96,7 +97,6 @@ SLOW_FILES = frozenset(
     {
         "test_collector_native_scaling.py",
         "test_collector_native_scaling_sites.py",
-        "test_collector_native_script_scaling.py",
         "test_collector_native_rust_scaling.py",
         "test_cli_native_core_scan_large.py",
         "test_cli_native_core_scan_rust.py",
