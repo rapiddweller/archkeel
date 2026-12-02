@@ -942,10 +942,6 @@
         {
           "component": "explorer-store",
           "rationale": "Read a pinned snapshot."
-        },
-        {
-          "component": "explorer-boundaries",
-          "rationale": "Index candidate process and HTTP boundaries."
         }
       ],
       "public": [
@@ -956,30 +952,6 @@
         "archkeel.explorer_verdict:Finding",
         "archkeel.explorer_verdict:Unknown",
         "archkeel.explorer_verdict:VerdictRows"
-      ],
-      "decided_by": "architect"
-    },
-    {
-      "id": "SHELL-EXPLORER-BOUNDARIES",
-      "label": "explorer-boundaries",
-      "role": "component",
-      "layer": "foundation",
-      "packages": [],
-      "exact_modules": [
-        "archkeel.explorer_boundaries"
-      ],
-      "responsibilities": [
-        "Record source evidence of open and candidate process and HTTP boundaries."
-      ],
-      "forbidden_responsibilities": [
-        "Prove a runtime connection or decide a verdict."
-      ],
-      "provenance": [
-        "docs/architecture/shell.md"
-      ],
-      "requires": [],
-      "public": [
-        "archkeel.explorer_boundaries:boundary_rows"
       ],
       "decided_by": "architect"
     },

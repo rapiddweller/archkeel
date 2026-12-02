@@ -75,7 +75,6 @@ flowchart LR
     n_17["skill"]
     n_18["text"]
     n_19["words"]
-    n_20["explorer-boundaries"]
     n_21["explorer-host"]
     n_22["explorer-mcp"]
     n_23["explorer-query"]
@@ -149,7 +148,6 @@ flowchart LR
     n_22 --> n_23
     n_22 --> n_24
     n_22 --> n_25
-    n_23 --> n_20
     n_23 --> n_24
     n_25 --> n_15
     n_25 --> n_24

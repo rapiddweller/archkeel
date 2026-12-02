@@ -10,7 +10,6 @@ from collections import defaultdict
 from collections.abc import Callable, Iterable, Iterator
 from pathlib import Path
 
-from .explorer_boundaries import boundary_rows
 from .explorer_hierarchy import _element_status
 from .explorer_map import _aggregate_relations, _call_scope, _map_search, _map_view, _open_targets
 from .explorer_source import (
@@ -300,13 +299,12 @@ def populate(
         )
 
     _elements(topology, element, reference)
-    _relations(connection, topology, root, _symbols(topology, element, reference), reference)
+    _relations(connection, topology, _symbols(topology, element, reference), reference)
 
 
 def _relations(
     connection: sqlite3.Connection,
     topology: Row,
-    root: Path,
     calls: list[Iterator[Row]],
     reference: _Reference,
 ) -> None:
@@ -318,12 +316,6 @@ def _relations(
         ("call", "call", None, (row for group in calls for row in group)),
         ("source_call", "source_call", "module", _source_calls(topology)),
         ("import_site", "import_site", "module", _imports(topology)),
-        (
-            "boundary",
-            "boundary",
-            "module",
-            (dict(row) for row in boundary_rows(root, list(_records(topology["modules"])))),
-        ),
         ("interface", "interface", "component", interfaces),
         ("module_import", "import", "module", _records(topology["edges"])),
         ("component_import", "import", "component", _records(topology.get("component_edges"))),
@@ -331,7 +323,7 @@ def _relations(
     )
     for section, kind, domain, rows in sections:
         for row in rows:
-            relation_kind = row["kind"] if kind == "boundary" else kind
+            relation_kind = kind
             if kind == "import_site" and row.get("inferred_receiver"):
                 relation_kind = "inferred_receiver"
             source, target = row["source"], row["target"]

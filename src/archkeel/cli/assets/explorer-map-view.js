@@ -33,7 +33,7 @@ export function relationLabel(edge) {
     const kind = kinds[edge.kind] ?? edge.kind;
     if (edge.kind === "call" && edge.resolution !== "resolved")
         return kind + " · UNKNOWN";
-    const statuses = { unresolved: " · UNKNOWN", open: " · UNKNOWN", declared: " · Declared", candidate: " · Candidate" };
+    const statuses = { unresolved: " · UNKNOWN", declared: " · Declared", candidate: " · UNKNOWN" };
     const status = statuses[edge.resolution] ?? "";
     return kind + status;
 }

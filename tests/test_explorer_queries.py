@@ -61,6 +61,33 @@ def test_bounded_navigation_and_stale_evidence(tmp_path: Path) -> None:
         query(path, tmp_path, "source", {"reference": ref})
 
 
+def test_snapshot_keeps_measured_imports_without_guessing_connections(tmp_path: Path) -> None:
+    (tmp_path / "server.py").write_text(
+        'import subprocess\nsubprocess.run(["worker"])\n@app.get("/users")\ndef users(): pass\n'
+    )
+    (tmp_path / "client.ts").write_text('axios.get("/users");\n')
+    topology = {
+        "version": 1,
+        "components": [],
+        "modules": [
+            {"name": "server", "component": None, "path": "server.py"},
+            {"name": "client", "component": None, "path": "client.ts"},
+        ],
+        "edges": [{"id": "edge", "source": "client", "target": "server", "resolution": "resolved"}],
+    }
+    path = tmp_path / "snapshot.sqlite"
+    publish_snapshot(
+        path,
+        SnapshotIdentity("rev", "contract", "tree"),
+        lambda db: populate(db, topology, tmp_path),
+        "complete",
+    )
+    relations = query(path, tmp_path, "relations", {"element": "module:client"})["items"]
+    assert [(row["kind"], row["target"]) for row in relations] == [("import", "module:server")]
+    relations = query(path, tmp_path, "relations", {"element": "module:server", "direction": "out"})
+    assert relations["items"] == []
+
+
 def test_call_step_uses_the_collectors_evidence(tmp_path: Path) -> None:
     """A candidate never becomes a resolved story handoff."""
     (tmp_path / "f.ts").write_text("f()\n")

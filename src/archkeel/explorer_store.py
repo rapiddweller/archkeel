@@ -13,8 +13,8 @@ from contextlib import closing, contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
-_FORMAT = 9
-_READABLE_FORMATS = {3, 4, 5, 6, 7, 8, _FORMAT}
+_FORMAT = 10
+_READABLE_FORMATS = {3, 4, 5, 6, 7, 8, 9, _FORMAT}
 _PAGE = 4096
 CACHE_BYTES = 1024**3
 _KEY = re.compile(r"[0-9a-f]{64}")
@@ -81,6 +81,18 @@ def open_snapshot(
             version = connection.execute("PRAGMA user_version").fetchone()[0]
             if version not in _READABLE_FORMATS:
                 raise ValueError("unsupported Explorer snapshot format")
+            if (
+                version < _FORMAT
+                and connection.execute(
+                    "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='relation'"
+                ).fetchone()
+            ):
+                if connection.execute(
+                    "SELECT 1 FROM relation WHERE id GLOB 'relation:boundary:*' LIMIT 1"
+                ).fetchone():
+                    raise ValueError(
+                        "Explorer snapshot contains retired boundary hints; scan again"
+                    )
             row = connection.execute(
                 "SELECT revision, contract, source, coverage FROM snapshot WHERE complete=1"
             ).fetchone()
