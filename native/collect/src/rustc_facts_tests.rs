@@ -472,7 +472,7 @@ fn the_units_are_the_artifacts_of_the_workspace_with_the_hash_of_their_rmeta_fil
         "not json\n".to_string(),
     ]
     .concat();
-    let units = units_of(&text, &[inside.to_owned()].into()).unwrap();
+    let units: BTreeSet<_> = units_of(&text, &[inside.to_owned()].into()).unwrap();
     let expected = ["build_script_build-77", "foo_bar-1a2b", "foo_bar-9f9f-test"];
     assert_eq!(units, expected.map(str::to_owned).into());
 }
