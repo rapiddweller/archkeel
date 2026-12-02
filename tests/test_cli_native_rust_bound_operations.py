@@ -23,7 +23,13 @@ from test_cli_native_rust_selected_eq_edge import pytestmark as pytestmark
             "FAIL",
             6,
         ),
-        ("pub fn run<F: Fn() -> u32>(f: F) -> u32 { f() }\n", "PASS", None),
+        (
+            "#[inline(never)] fn invoke<F: Fn() -> u32>(f: F) -> u32 { f() }\n"
+            "fn target() -> u32 { 1 }\n"
+            "pub fn run() -> u32 { invoke(target) + invoke(|| 1) }\n",
+            "PASS",
+            None,
+        ),
         (
             "pub fn run<T: crate::d::Run>(x: &T) -> u32 {\n    <T as crate::d::Run>::run(x)\n}\n",
             "FAIL",
