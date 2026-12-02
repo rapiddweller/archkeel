@@ -9,7 +9,7 @@
 
 use archkeel_contract::{head_of, kind_of, EntityKind, RelationshipKind, Rule, RuleKind};
 use archkeel_facts::door::Unavailability;
-use archkeel_facts::envelope::Profile;
+use archkeel_facts::vocab::Language;
 use archkeel_store::Ingested;
 
 use crate::contract::Usable;
@@ -18,9 +18,9 @@ pub(crate) struct Capability;
 
 impl Capability {
     /// Whether this profile can load a rule of this kind without symbol selectors.
-    pub(crate) fn supports_kind(profile: Profile, kind: RuleKind) -> bool {
+    pub(crate) fn supports_kind(profile: Language, kind: RuleKind) -> bool {
         !Self::globally_refused(kind)
-            && !(matches!(profile, Profile::Python | Profile::Rust)
+            && !(matches!(profile, Language::Python | Language::Rust)
                 && matches!(
                     kind,
                     RuleKind::BoundaryTypes
@@ -29,8 +29,8 @@ impl Capability {
                         | RuleKind::SymbolPlacement
                         | RuleKind::ProtocolDeclarations
                 ))
-            && !(profile == Profile::Rust && kind == RuleKind::ForbiddenConstruct)
-            && (!profile.import_level_only()
+            && !(profile == Language::Rust && kind == RuleKind::ForbiddenConstruct)
+            && (!matches!(profile, Language::Dart | Language::TypeScript)
                 || !matches!(
                     kind,
                     RuleKind::CallOwner
@@ -66,11 +66,15 @@ impl Capability {
         let not_configured = facts
             .and_then(|facts| facts.written_sites.as_ref())
             .is_some_and(|sites| sites.unavailable == Some(Unavailability::NotConfigured));
-        Self::refusal_for(facts.map(|facts| facts.profile), not_configured, contract)
+        Self::refusal_for(
+            reply.map(archkeel_collect::Prepared::language_of),
+            not_configured,
+            contract,
+        )
     }
 
     pub(crate) fn refusal_for(
-        profile: Option<Profile>,
+        profile: Option<Language>,
         not_configured: bool,
         contract: &Usable,
     ) -> Option<String> {
@@ -92,7 +96,7 @@ impl Capability {
             ));
         }
         let profile = profile?;
-        if matches!(profile, Profile::Python | Profile::Rust) {
+        if matches!(profile, Language::Python | Language::Rust) {
             let unsupported: Vec<_> = std::iter::once(&contract.root)
                 .chain(
                     contract
@@ -112,7 +116,7 @@ impl Capability {
                 ));
             }
         }
-        if profile.import_level_only() {
+        if matches!(profile, Language::Dart | Language::TypeScript) {
             let mut symbols = symbol_rules(contract);
             for item in std::iter::once(&contract.root).chain(
                 contract
@@ -154,12 +158,12 @@ impl Capability {
             ));
             }
         }
-        if profile == Profile::Rust && uml_has_symbols(contract) {
+        if profile == Language::Rust && uml_has_symbols(contract) {
             return Some("Rust does not support symbol-level UML targets".to_owned());
         }
         // A Rust door rule reads written sites, and only the compiler gives them (rule 5). Facts that
         // were not configured cannot check it; facts that failed leave the rule UNKNOWN instead.
-        if profile == Profile::Rust && not_configured {
+        if profile == Language::Rust && not_configured {
             let mut doors = door_rules(contract);
             if uml_has_imports(contract) {
                 doors.push("UML import relationships".to_owned());
@@ -190,7 +194,7 @@ fn symbol_rules(contract: &Usable) -> Vec<String> {
     let mut found: Vec<String> = contracts()
         .flat_map(|contract| contract.rules())
         .filter(|rule| {
-            !Capability::supports_kind(archkeel_facts::envelope::Profile::TypeScript, kind_of(rule))
+            !Capability::supports_kind(Language::TypeScript, kind_of(rule))
                 || matches!(rule, Rule::ForbiddenDependency(r) if r.target_symbol().is_some())
         })
         .map(|rule| format!("{} ({:?})", head_of(rule).id().as_text(), kind_of(rule)))

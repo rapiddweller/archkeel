@@ -8,7 +8,7 @@ use std::fs;
 use std::path::Path;
 
 use super::*;
-use crate::tests::{commit, copy, identity};
+use crate::tests::{commit, copy, identity, scan};
 use archkeel_facts::envelope::LimitSupport;
 
 pub(super) fn repository() -> crate::repository::tests::Scratch {

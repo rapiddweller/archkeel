@@ -12,6 +12,7 @@
       "responsibilities": [
         "The typed facts, defined once: closed kinds, newtype ids, reason codes, the protocol 9 wire and the generated schema (AD-345).",
         "Define the typed observations, evidence references, coverage and blockers once (AD-1720).",
+        "Publish the neutral language key for the one capability authority, #8.",
         "Own the shared kernel vocabulary for typed facts across the native components (AD-1840)."
       ],
       "forbidden_responsibilities": [
@@ -24,6 +25,7 @@
         "docs/architecture/decisions/ad-1840-facts-is-the-native-shared-kernel.md"
       ],
       "public": [
+        "native.archkeel_facts.vocab:Language",
         "native.archkeel_facts.data.sites:SourceRoleData",
         "native.archkeel_facts.data.entry_points:EntryBasis",
         "native.archkeel_facts.data.entry_points:EntryEvidence",
@@ -2604,10 +2606,7 @@
         "native.archkeel_collect:check",
         "native.archkeel_collect:prepare_rustc_facts",
         "native.archkeel_collect:read_system",
-        "native.archkeel_collect:steps",
-        "native.archkeel_collect:scan",
-        "native.archkeel_collect:scan_with_clock",
-        "native.archkeel_collect:scan_with_options"
+        "native.archkeel_collect:steps"
       ],
       "decided_by": "architect"
     },

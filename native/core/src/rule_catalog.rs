@@ -12,7 +12,7 @@ use archkeel_contract::{
     declaration_forms, rule_field_versions, rule_forms, ContractVersion, DeclarationForm,
     FieldVersion, RuleForm, RuleKind,
 };
-use archkeel_facts::envelope::Profile;
+use archkeel_facts::vocab::Language;
 use archkeel_model::{rule_window_kinds, WindowDiagnosis, WindowKind};
 use serde::Serialize;
 
@@ -63,11 +63,11 @@ struct Catalog {
     window_diagnoses: &'static [WindowDiagnosis],
 }
 
-fn profiles(support: impl Fn(Profile) -> Status) -> Profiles {
-    Profile::ALL
+fn profiles(support: impl Fn(Language) -> Status) -> Profiles {
+    Language::ALL
         .iter()
         .copied()
-        .map(|profile| (profile.language_name(), support(profile)))
+        .map(|profile| (profile.as_str(), support(profile)))
         .collect()
 }
 
@@ -76,9 +76,9 @@ impl Catalog {
         let builtin = FixedRuntimeLoadRule::Standalone;
         Self {
             version: 1,
-            languages: Profile::ALL
+            languages: Language::ALL
                 .iter()
-                .map(|profile| profile.language_name())
+                .map(|profile| profile.as_str())
                 .collect(),
             statuses: Status::ALL,
             contract_versions: ContractVersion::ALL,

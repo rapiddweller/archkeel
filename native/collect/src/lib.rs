@@ -165,32 +165,6 @@ pub(crate) fn test_features() -> &'static [&'static str] {
     .unwrap_or_default()
 }
 
-/// Scan the repository of `identity` with the collector of its profile. `contract_budget` bounds
-/// the bytes of the root contract. The phase durations are zero without a clock.
-pub fn scan(identity: &Identity<'_>, contract_budget: u64) -> Result<Scanned, Refusal> {
-    scan_with_clock(identity, contract_budget, None::<&fn() -> Duration>)
-}
-
-/// Scan with an optional monotonic elapsed-time source from the caller. It must not decrease.
-pub fn scan_with_clock(
-    identity: &Identity<'_>,
-    contract_budget: u64,
-    clock: Option<&impl Fn() -> Duration>,
-) -> Result<Scanned, Refusal> {
-    scan_with_options(identity, contract_budget, clock, false)
-}
-
-/// Include navigation-only source candidates when the caller requests Explorer records.
-pub fn scan_with_options(
-    identity: &Identity<'_>,
-    contract_budget: u64,
-    clock: Option<&impl Fn() -> Duration>,
-    explorer: bool,
-) -> Result<Scanned, Refusal> {
-    let prepared = Prepared::prepare(identity, contract_budget, clock, explorer)?;
-    prepared.collect(clock, explorer)
-}
-
 /// Build the embedded compiler driver before a scan and return its source digest.
 pub fn prepare_rustc_facts() -> Result<String, Refusal> {
     let (base, _lock) = lock_facts_cache()?;
@@ -263,6 +237,16 @@ impl Prepared {
     }
 }
 
+fn language(profile: Profile) -> archkeel_facts::vocab::Language {
+    use archkeel_facts::vocab::Language;
+    match profile {
+        Profile::Python => Language::Python,
+        Profile::Dart => Language::Dart,
+        Profile::TypeScript => Language::TypeScript,
+        Profile::Rust => Language::Rust,
+    }
+}
+
 /// The configuration and contract read before the collector runs.
 pub struct Prepared {
     root: repository::Root,
@@ -270,7 +254,7 @@ pub struct Prepared {
     /// The repository path and bytes of the root contract.
     pub contract: (String, Vec<u8>),
     /// The selected collector profile.
-    pub profile: Profile,
+    pub language: archkeel_facts::vocab::Language,
     /// Whether the scan announces compiler facts to the Rust collector.
     pub rust_facts_configured: bool,
     request: serde_json::Value,
@@ -280,6 +264,11 @@ pub struct Prepared {
 }
 
 impl Prepared {
+    /// Read the language of validated collector facts.
+    pub fn language_of(reply: &Ingested) -> archkeel_facts::vocab::Language {
+        language(reply.reply().facts.profile)
+    }
+
     /// Read a mounted contract through the same repository boundary as collection.
     pub fn read_inside(
         &self,
@@ -353,7 +342,7 @@ impl Prepared {
         };
         Ok(Prepared {
             contract: (config.contract.clone(), contract),
-            profile: config.profile,
+            language: language(config.profile),
             rust_facts_configured: config.rust_type_reach || build_allowed(),
             root,
             config,

@@ -15,6 +15,15 @@ use super::*;
 use crate::repository::tests::scratch;
 
 #[test]
+fn each_collector_profile_names_its_language() {
+    use archkeel_facts::vocab::Language;
+    assert_eq!(language(Profile::Python), Language::Python);
+    assert_eq!(language(Profile::Dart), Language::Dart);
+    assert_eq!(language(Profile::TypeScript), Language::TypeScript);
+    assert_eq!(language(Profile::Rust), Language::Rust);
+}
+
+#[test]
 fn request_version_and_test_scope_match_the_profile() {
     let identity = Identity {
         root: "/repo",
@@ -123,6 +132,19 @@ pub(super) fn identity(root: &str) -> Identity<'_> {
         git_head: Some(git::head(Path::new(root)).unwrap().leak()),
         dirty: Some(git::dirty(Path::new(root)).unwrap()),
     }
+}
+
+pub(super) fn scan(identity: &Identity<'_>, budget: u64) -> Result<Scanned, Refusal> {
+    scan_with_options(identity, budget, None::<&fn() -> Duration>, false)
+}
+
+fn scan_with_options(
+    identity: &Identity<'_>,
+    budget: u64,
+    clock: Option<&impl Fn() -> Duration>,
+    explorer: bool,
+) -> Result<Scanned, Refusal> {
+    Prepared::prepare(identity, budget, clock, explorer)?.collect(clock, explorer)
 }
 
 fn refusal(root: &Path) -> Refusal {

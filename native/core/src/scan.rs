@@ -230,7 +230,7 @@ fn one(
     let (insides, contract) = scan_contracts::prepared_tree(&prepared, MAX_BYTES)?;
     if let Some(reason) = contract.as_ref().and_then(|contract| {
         crate::capability::Capability::refusal_for(
-            Some(prepared.profile),
+            Some(prepared.language),
             !prepared.rust_facts_configured,
             contract,
         )
