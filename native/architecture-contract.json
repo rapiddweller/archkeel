@@ -1561,35 +1561,6 @@
       "decided_by": "architect"
     },
     {
-      "id": "COMP-NATIVE-MODEL-BARRIER",
-      "label": "model-barrier",
-      "layer": "barrier",
-      "packages": [
-        "native.archkeel_model_barrier"
-      ],
-      "responsibilities": [
-        "Try, from a crate outside the model, each way to build a PASS without the scope proof of the same model, and a run PASS without the run proof; each try is a compile_fail test with a twin that compiles (AD-378, AD-381)."
-      ],
-      "forbidden_responsibilities": [
-        "Holding code that a binary or a library of the core calls."
-      ],
-      "provenance": [
-        "docs/architecture/decisions/ad-378-a-rule-passes-only-with-the-scope-proof-of-its-own-model.md"
-      ],
-      "requires": [
-        {
-          "component": "model",
-          "rationale": "Try to build a PASS Decision, a proof or a scope of the model from outside it (AD-378)."
-        },
-        {
-          "component": "contract",
-          "rationale": "Name the rule that a proof is for (AD-378)."
-        }
-      ],
-      "public": [],
-      "decided_by": "architect"
-    },
-    {
       "id": "COMP-NATIVE-REPORT",
       "label": "report",
       "layer": "report",
@@ -4718,12 +4689,11 @@
         "collection",
         "contract",
         "model",
-        "barrier",
         "evaluation",
         "report",
         "core"
       ],
-      "rationale": "A declared requirement points down or stays in its layer, never up: the foundation, the transport, the collectors, their entries and the collection are the read side, and the contract, the model, its barrier, the evaluation, the report and the core are the decision side above it.",
+      "rationale": "A declared requirement points down or stays in its layer. The foundation, transport, collectors, entries and collection supply facts. The contract, model, evaluation, report and core use them.",
       "provenance": [
         "docs/architecture/decisions/ad-588-the-self-contract-states-layers-parts-and-crossings.md"
       ],
