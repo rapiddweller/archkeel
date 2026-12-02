@@ -122,11 +122,22 @@ fn the_scope_of_the_system_is_complete_or_the_reason_of_the_first_open_part() {
     let open = |text: &str| part_with_scope("UNKNOWN", &json!(text));
     let first = joined(&[part("PASS", None), open("one"), open("two")]);
     assert_eq!(first["scope"], json!("one"));
-    // An absent scope has no display reason but does not prove completeness.
+    // An absent scope does not prove completeness.
     let bare = serde_json::to_vec(&json!({"engine": "e", "protocol": "p", "status": "PASS"}));
     let bare = joined(&[bare.unwrap()]);
-    assert_eq!(bare["scope"], json!("complete"));
+    assert_eq!(
+        bare["scope"],
+        json!("scope of a system part is unavailable")
+    );
     assert_eq!(bare["system"]["scope_complete"], json!(false));
+    let failed = serde_json::to_vec(&json!({"engine": "e", "protocol": "p", "status": "FAIL"}));
+    let failed = joined(&[failed.unwrap()]);
+    assert_eq!(failed["status"], json!("FAIL"));
+    assert_eq!(
+        failed["scope"],
+        json!("scope of a system part is unavailable")
+    );
+    assert_eq!(failed["system"]["scope_complete"], json!(false));
     // A scope that is no text is open and kept as it is.
     let odd = joined(&[part_with_scope("UNKNOWN", &json!(7))]);
     assert_eq!(odd["scope"], json!(7));

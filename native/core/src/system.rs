@@ -88,7 +88,7 @@ pub(crate) fn join(
     }
     join_premises(&frames, &mut frame)?;
     let ids: Vec<&str> = system.parts.iter().map(|part| part.id.as_str()).collect();
-    let scope = scope(&ids, &typed, status)?;
+    let scope = scope(&ids, &typed, status, outcome.scope_complete)?;
     frame.insert("scope".to_owned(), scope.clone());
     if let Some(premise) = premise(&frames) {
         frame.insert("premise".to_owned(), json!(premise));
@@ -329,10 +329,14 @@ fn explanation(part: &Map<String, Value>) -> Option<String> {
     rule.or_else(unsupported).or_else(gap)
 }
 
-/// The scope of the system: the reason of the first open part; else, when the system is UNKNOWN,
-/// the explaining row of the first part that is not PASS (an UNKNOWN system never says
-/// `complete`); else `complete`. An UNKNOWN part without an explaining row refuses the system.
-fn scope(ids: &[&str], parts: &[PartFrame], status: Status) -> Result<Value, String> {
+/// The scope text names the first open part or an UNKNOWN rule; completeness comes from eval.
+/// An UNKNOWN part without an explaining row refuses the system.
+fn scope(
+    ids: &[&str],
+    parts: &[PartFrame],
+    status: Status,
+    scope_complete: bool,
+) -> Result<Value, String> {
     let open = parts.iter().find_map(|part| match &part.scope {
         PartScope::Absent | PartScope::Complete => None,
         PartScope::Open(reason) => Some(reason.clone()),
@@ -350,6 +354,9 @@ fn scope(ids: &[&str], parts: &[PartFrame], status: Status) -> Result<Value, Str
                 "system: the part {id} is UNKNOWN without an explaining row"
             ));
         }
+    }
+    if !scope_complete {
+        return Ok(json!("scope of a system part is unavailable"));
     }
     if status != Status::Unknown {
         return Ok(json!("complete"));

@@ -202,6 +202,16 @@ def frame(status: Status = Status.PASS) -> bytes:
     ).encode()
 
 
+def test_shell_copies_the_core_scope_without_redeciding_the_verdict() -> None:
+    from archkeel.cli.core_frame import read_frame
+
+    document = json.loads(frame())
+    document["scope"] = "incomplete scope: test reason"
+    result = read_frame(json.dumps(document).encode(), 0, scan=True, require_protocol=True)
+    assert result.status is Status.PASS
+    assert result.scope == document["scope"]
+
+
 def test_call_measure_is_checked_before_the_frame_is_accepted() -> None:
     from archkeel.cli.core_frame import read_frame
 

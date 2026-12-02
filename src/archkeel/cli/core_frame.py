@@ -4,7 +4,7 @@
 """Read one core frame into typed values and fail closed (AD-390, AD-422).
 
 Reject unknown fields or words, inconsistent rows, repeated keys, extra frames and wrong exits.
-A PASS needs a complete scope and a deciding rule. Refuse a frame with `CoreError`, never fallback.
+The core decides scope and verdicts. Refuse malformed frames with `CoreError`, never fallback.
 """
 
 from __future__ import annotations
@@ -139,10 +139,6 @@ class _UnknownKind(StrEnum):
     NO_DECIDED_RULE = "no_decided_rule"
 
 
-class _ScopeWord(StrEnum):
-    COMPLETE = "complete"
-
-
 class _FrameProtocol(StrEnum):
     """The one protocol word of a core frame that this shell reads."""
 
@@ -228,12 +224,6 @@ class CoreFrame:
     window_findings: Mapping[str, tuple[Window, ...]] = field(default_factory=dict)
     window_links: Mapping[str, tuple[str, ...]] = field(default_factory=dict)
     pattern_counts: Mapping[str, Mapping[str, tuple[int, int]]] = field(default_factory=dict)
-
-    @property
-    def complete_scope(self) -> bool:
-        """Whether the core states that the scope of the run is complete."""
-
-        return self.scope == _ScopeWord.COMPLETE
 
     @property
     def code_digest(self) -> str:
@@ -344,8 +334,6 @@ def read_frame(
     engine = as_text(frame["engine"], "engine")
     if passes and not rules:
         raise CoreError(f"the core frame is {status.word} with zero rules")
-    if passes and frame["scope"] != _ScopeWord.COMPLETE:
-        raise CoreError(f"the core frame is {status.word} without a complete scope")
     # A run PASS needs each row PASS or a declaration, and one PASS row (AD-390, review S1). A
     # CONDITIONAL PASS run has the same rows and at least one CONDITIONAL PASS row (AD-2260 rule 9).
     verdicts = {verdict.status for verdict in rules.values()}
@@ -361,8 +349,6 @@ def read_frame(
     if status is Status.PASS and conditional:
         raise CoreError("the core frame is PASS with a CONDITIONAL PASS rule")
     named = bool(gaps or missing)
-    if passes and named:
-        raise CoreError(f"the core frame is {status.word} and names a part that it does not decide")
     if exit_code is not None and named != (exit_code == CoreExit.NAMES_A_GAP):
         raise CoreError(f"the core exits with {exit_code} for a frame that names {len(gaps)} parts")
     allow_open = {
