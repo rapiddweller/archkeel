@@ -25,6 +25,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from corpus_support import commit_tree
 from rust_repository import CRATE_RULES, component, repository, rule, validate
 
 pytestmark = pytest.mark.skipif(shutil.which("cargo") is None, reason="rustc is the oracle")
@@ -70,7 +71,12 @@ def _plant(tmp_path: Path, core: Path, extra: dict[str, str] | None = None) -> P
     }
     parts = (component("base", "base_crate"), component("app", "app"))
     root = repository(
-        tmp_path / "repo", core, files, components=parts, rules=(*CRATE_RULES, NO_A_TO_B)
+        tmp_path / "repo",
+        core,
+        files,
+        components=parts,
+        rules=(*CRATE_RULES, NO_A_TO_B),
+        type_reach=True,
     )
     _write(tmp_path / "replacement", FIXTURE["vendor"])
     return root
@@ -131,6 +137,18 @@ def test_a_configuration_without_a_source_setting_keeps_the_proof(
     tmp_path: Path, release_core: Path
 ) -> None:
     root = _plant(tmp_path, release_core, {".cargo/config.toml": "[build]\njobs = 1\n"})
+    subprocess.run(
+        [
+            "cargo",
+            "generate-lockfile",
+            "--offline",
+            "--manifest-path",
+            str(root / "crates/Cargo.toml"),
+        ],
+        check=True,
+        capture_output=True,
+    )
+    commit_tree(root)
     document = validate(root)
     assert _row(document) == "PASS"
     assert document["frame"]["premise"] == PREMISE
