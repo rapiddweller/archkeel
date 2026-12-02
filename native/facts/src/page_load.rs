@@ -30,14 +30,26 @@ pub enum PageLoadTarget {
     File {
         /// The snapshot-relative URL path.
         path: String,
-        /// The first global write if the file lies outside the scan roots.
-        outside_write: Option<i64>,
+        /// The writer if the file lies outside the scan roots.
+        outside_write: Option<PageWrite>,
     },
     /// A script in the page itself. No URL mapping is necessary.
     Inline {
-        /// The first global write.
-        write: Option<i64>,
+        /// The writer at this inline script.
+        write: Option<PageWrite>,
     },
     /// The collector cannot decide what the site loads or inspect its code.
     Unresolved(String),
+}
+
+/// The global writes of one loaded script (AD-2460).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PageWrite {
+    /// The window identity of the external file or inline script.
+    pub id: String,
+    /// The line of the first observed write.
+    pub line: i64,
+    /// All written global names, sorted and unique. An opaque name withholds the witness.
+    pub global_names: Option<Vec<String>>,
 }

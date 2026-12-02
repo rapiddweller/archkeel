@@ -6,9 +6,11 @@
 
 use std::collections::BTreeMap;
 
+use archkeel_contract::window_patterns::{WindowKind, WindowPattern};
 use archkeel_contract::PremiseName;
-use archkeel_facts::identity::{outside_script_id, sha256_hex};
-use archkeel_facts::page_load::{PageLoad, PageLoadTarget};
+use archkeel_facts::data::{RuntimeSite, RuntimeWitness};
+use archkeel_facts::identity::sha256_hex;
+use archkeel_facts::page_load::{PageLoad, PageLoadTarget, PageWrite};
 
 use crate::causes::Cause;
 use crate::gap_class::{Doubt, Scoped};
@@ -26,7 +28,7 @@ pub(crate) struct PageBoundary {
 }
 
 impl PageBoundary {
-    pub(crate) fn read(graph: &Graph, static_serving: bool) -> Self {
+    pub(crate) fn read(graph: &Graph, static_serving: bool, patterns: &[WindowPattern]) -> Self {
         let mut boundary = Self::default();
         if !graph.settings().door_rules() {
             return boundary;
@@ -35,10 +37,10 @@ impl PageBoundary {
             match &load.target {
                 PageLoadTarget::File {
                     path,
-                    outside_write: Some(line),
+                    outside_write: Some(write),
                 } if static_serving => {
                     boundary.uses_static_serving = true;
-                    boundary.add_window(load, path, *line);
+                    boundary.add_window(load, path, "", write);
                 }
                 PageLoadTarget::File { .. } if static_serving => {
                     boundary.uses_static_serving = true
@@ -47,32 +49,61 @@ impl PageBoundary {
                     load,
                     "the contract does not state static serving for the page",
                 )),
-                PageLoadTarget::Inline { write: Some(line) } => {
-                    boundary.add_window(load, &load.page, *line);
+                PageLoadTarget::Inline { write: Some(write) } => {
+                    boundary.add_window(load, &load.page, &write.id, write);
                 }
                 PageLoadTarget::Inline { write: None } => {}
                 PageLoadTarget::Unresolved(reason) => boundary.gaps.push(load_gap(load, reason)),
             }
         }
+        for window in boundary.windows.values_mut() {
+            let Some(site) = &window.runtime_site else {
+                continue;
+            };
+            window.approval = crate::window_patterns::site_approval(
+                site,
+                WindowKind::TypescriptOutsideScript,
+                1,
+                patterns,
+            );
+            if window.approval.is_some() {
+                window.action = "Accepted under a contract decision.";
+            }
+        }
         boundary
     }
 
-    fn add_window(&mut self, load: &PageLoad, path: &str, line: i64) {
-        let id = outside_script_id(path);
-        self.windows.entry(id.clone()).or_insert_with(|| Window {
-            id,
-            cause: format!(
-                "Script {path} reached from {} can write a global",
-                load.page
-            ),
-            action: "Remove the global write. Approval requires a typed global-name witness.",
-            evidence: Vec::new(),
-            file: Some(path.to_owned()),
-            line: Some(line),
-            runtime_site: None,
-            approval: None,
-            diagnosis: None,
+    fn add_window(&mut self, load: &PageLoad, path: &str, caller: &str, write: &PageWrite) {
+        let runtime_site = write.global_names.as_ref().map(|names| RuntimeSite {
+            path: path.to_owned(),
+            caller: caller.to_owned(),
+            witness: RuntimeWitness::GlobalNames(names.clone()),
         });
+        if let Some(window) = self.windows.get_mut(&write.id) {
+            // A file can load as both a classic script and a module.
+            if window.runtime_site != runtime_site {
+                window.runtime_site = None;
+            }
+            return;
+        }
+        self.windows.insert(
+            write.id.clone(),
+            Window {
+                id: write.id.clone(),
+                cause: format!(
+                    "Script {path} reached from {} can write a global",
+                    load.page
+                ),
+                action:
+                    "Remove the global write or approve the exact site with a global-name witness.",
+                evidence: Vec::new(),
+                file: Some(path.to_owned()),
+                line: Some(write.line),
+                runtime_site,
+                approval: None,
+                diagnosis: None,
+            },
+        );
     }
 
     pub(crate) fn hold(&self) -> Option<Reason> {

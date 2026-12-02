@@ -13,17 +13,19 @@ use crate::outside_names::declares;
 use crate::source::{Source, Span};
 use crate::source_input::is_window_name;
 
-/// A write that replaces a global: its place.
+/// A write that replaces a global: its place and its name, when the syntax states it.
 pub(crate) struct Found {
     pub span: Span,
+    pub name: Option<String>,
     start: usize,
     end: usize,
 }
 
 impl Found {
-    fn global(_name: Option<String>, span: Span, node: Node) -> Self {
+    fn global(name: Option<String>, span: Span, node: Node) -> Self {
         Found {
             span,
+            name,
             start: node.start_byte(),
             end: node.end_byte(),
         }
@@ -89,9 +91,9 @@ pub(crate) fn writes_of(root: Node, bytes: &[u8], module: bool) -> Vec<Found> {
             _ => None,
         };
         if let Some(target) = target {
-            if reader.target(target).is_some() {
+            if let Some((name, _)) = reader.target(target) {
                 let span = reader.source.span(node, None);
-                Vec::push(&mut found, Found::global(None, span, target));
+                Vec::push(&mut found, Found::global(name, span, target));
             }
         }
     }
@@ -253,7 +255,7 @@ impl Reader<'_> {
             return self
                 .free(object)
                 .flatten()
-                .map(|_| Found::global(None, span(), object))
+                .map(|name| Found::global(Some(name), span(), object))
                 .into_iter()
                 .collect();
         }
@@ -282,13 +284,13 @@ impl Reader<'_> {
                     Node::kind(first) == "identifier"
                         && !self.declared.contains(&Reader::text(self, *first))
                 });
-            let Some(_global) = patched.map(|first| Reader::text(self, first)) else {
+            let Some(global) = patched.map(|first| Reader::text(self, first)) else {
                 return Vec::new();
             };
             return self
                 .written_keys(&method, &arguments)
                 .into_iter()
-                .map(|_| Found::global(None, span(), arguments[0]))
+                .map(|_| Found::global(Some(global.clone()), span(), arguments[0]))
                 .collect();
         }
         if !reflective {
