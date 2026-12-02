@@ -89,14 +89,12 @@ Every contract rule requires `decided_by`, `id`, `kind`, `provenance`, `rational
 
 | Form | Path | Need | Since | Required fields | Optional fields |
 | --- | --- | --- | --- | --- | --- |
-| `trojan_horse_reach` | `declarations.trojan_horse_reach[]` | State the possible loads and changes of a runtime site. | 3.15.0 | `id`, `provenance`, `module`, `rationale` | `covers`, `statement`, `user_code`, `trojan_horse`, `door`, `name`, `count`, `line`, `scope`, `changes`, `loads`, `loads_from`, `authored_by`, `decided_by`, `approved_by`, `premise_id`, `path`, `entry_digest` |
+| `trojan_horse_reach` | `declarations.trojan_horse_reach[]` | State the possible loads and changes of a runtime site. | 3.15.0 | `id`, `provenance`, `module`, `rationale` | `covers`, `statement`, `user_code`, `trojan_horse`, `door`, `name`, `count`, `line`, `scope`, `changes`, `loads`, `loads_from` |
 | `premises` | `declarations.premises[]` | Record a named premise and its provenance. | 3.17.0 | `id`, `provenance`, `name`, `rationale` | — |
 | `public_api` | `declarations.public_api` | Declare names and types promised to external consumers. | 2.1.0 | — | `public_api_provenance` |
 | `compat` | `declarations.compat[]` | Declare a permanent or migration compatibility shim. | 2.1.0 | `module`, `target`, `lifetime` | — |
 | `covers` | `declarations.trojan_horse_reach[].covers` | State which module prefixes may use the bound name. | 3.20.0 | — | — |
 | `user_code` | `declarations.trojan_horse_reach[].user_code` | Declare a Python evaluation site that runs code outside the product. | 3.23.0 | — | — |
-| `window_approval` | `declarations.trojan_horse_reach[]` | Bind an independent approval to one user-code site and its premise. | 3.24.0 | `authored_by`, `decided_by`, `approved_by`, `premise_id`, `path`, `entry_digest`, `user_code`, `scope`, `statement` | — |
-| `window_site_approval` | `declarations.window_approvals[]` | Approve one script outside the scan roots under a stated premise. | 3.24.0 | `id`, `path`, `kind`, `premise_id`, `rationale`, `authored_by`, `decided_by`, `approved_by`, `entry_digest` | — |
 | `uml` | `declarations.uml` | Declare a target model that generates comparison rules. | 2.2.0 | `schema_version` | `entities`, `relationships`, `scopes` |
 
 <!-- END GENERATED RULE CATALOG -->

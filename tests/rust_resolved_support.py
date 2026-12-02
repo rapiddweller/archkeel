@@ -148,8 +148,7 @@ def _cargo_run(root: Path) -> str:
 def assert_runtime_window(frame: dict[str, Any], file: str, line: int) -> None:
     assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL", frame["rules"]
     assert any(
-        row["file"] == file and row["line"] == line
-        for row in frame["windows"]["WINDOWS-ACCEPTED"]
+        row["file"] == file and row["line"] == line for row in frame["windows"]["WINDOWS-ACCEPTED"]
     ), frame["windows"]
 
 

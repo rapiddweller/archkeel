@@ -39,9 +39,7 @@ DOORS = (
 def test_unsupported_rule_is_refused_before_compiler_collection(
     tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    allowed = rule(
-        "ALLOW", "allowed_dependency", source="native.app", target="native.base_crate"
-    )
+    allowed = rule("ALLOW", "allowed_dependency", source="native.app", target="native.base_crate")
     root = repository(tmp_path / "project", release_core, rules=(allowed,), type_reach=True)
     cache = tmp_path / "compiler-cache"
     monkeypatch.setenv("ARCHKEEL_FACTS_CACHE", str(cache))

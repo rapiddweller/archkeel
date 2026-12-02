@@ -94,7 +94,9 @@ def test_caller_cannot_pass_when_it_dispatches_to_the_third_module(
         assert result["frame"]["status"] not in {"PASS", "CONDITIONAL_PASS"}, result["frame"]
     else:
         assert verdict in {"FAIL", "UNKNOWN"}, (verdict, claims(result), result)
-        assert any("native.app.b" in row and "native.app.c" in row for row in claims(result)), result
+        assert any("native.app.b" in row and "native.app.c" in row for row in claims(result)), (
+            result
+        )
         if verdict == "UNKNOWN":
             assert_open_pair(result["frame"], "NO-B-TO-C", "native.app.b", "native.app.c")
         if form == "direct":

@@ -9,7 +9,6 @@ import shutil
 from pathlib import Path
 
 import pytest
-from core_support import runtime_statuses as statuses
 from rust_repository import CRATE_RULES, repository, validate
 from rust_resolved_support import (
     A_CLOSURE_A,
