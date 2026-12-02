@@ -115,7 +115,6 @@ HEAVY_FILES = frozenset(
         "test_cli_core_contract_hygiene.py",
         "test_cli_core_inside_trees.py",
         "test_cli_core_ts_config_dropped.py",
-        "test_cli_core_uml_symbols.py",
         "test_cli_installed_wheel.py",
         "test_cli_native_core_scan_work.py",
         "test_cli_native_dart_imports.py",
