@@ -1,4 +1,32 @@
 {
+  "architecture_violations": {
+    "source": "ArchKeel 5.0 Status, Architekturverletzungen, 2026-12-02",
+    "note": "Runs are candidate evidence, not proof of a fix. An empty list means no matrix run checks the guarantee. Status items 23-26 concern process, not product fixtures.",
+    "entries": [
+      {"id": 1, "guarantee": "Rust door rules use the same compiler evidence.", "runs": ["R-rust-inferred-field", "R-rust-explicit-type"], "gap": "The intended rows are specified; the runs have not passed on the candidate."},
+      {"id": 2, "guarantee": "An unresolved static callback does not produce a false PASS.", "runs": [], "gap": "A callback fixture with resolved and unresolved controls is needed."},
+      {"id": 3, "guarantee": "Only eval decides the verdict.", "runs": ["S-python-forbidden-clean", "S-python-construct-clean", "T-typescript-forbidden-clean", "Q-approved-window"], "gap": "These check observable verdicts, not the ownership of the decision."},
+      {"id": 4, "guarantee": "The report preserves the eval verdict and premise.", "runs": ["Q-approved-window"], "gap": "The HTML check requires a page but does not yet assert its verdict and premise."},
+      {"id": 5, "guarantee": "Missing evidence holds only the affected rules.", "runs": ["Q-approved-window-missing-import"], "gap": "The run checks rule scope; it does not prove that eval owns the fold."},
+      {"id": 6, "guarantee": "Rust does not use the retired reach model.", "runs": [], "gap": "A fixture verdict alone cannot prove removal of the retired model."},
+      {"id": 7, "guarantee": "The retired model barrier is not used.", "runs": [], "gap": "A fixture verdict alone cannot prove removal of the barrier."},
+      {"id": 8, "guarantee": "Unsupported requirements are refused before collection.", "runs": ["Q-refuse-boundary-types", "Q-refuse-allowed-dependency", "H-uml-dart"], "gap": "These cases are red on the base and do not cover every unsupported requirement."},
+      {"id": 9, "guarantee": "An approval binds the reviewed window.", "runs": ["Q-approved-window", "Q-stale-window-approval"], "gap": "The old approval form is being retired; migrate the fixture before relying on it."},
+      {"id": 10, "guarantee": "Two Python writers produce two windows.", "runs": [], "gap": "No matrix run asserts both writer sites."},
+      {"id": 11, "guarantee": "Python relative imports use one resolver.", "runs": [], "gap": "No matrix run isolates the two resolution paths."},
+      {"id": 12, "guarantee": "An unresolved outside Python writer holds affected rules.", "runs": [], "gap": "No matrix run isolates an outside writer."},
+      {"id": 13, "guarantee": "TypeScript outside writers respect the application boundary without hiding uncertainty.", "runs": [], "gap": "No matrix run isolates the outside script boundary."},
+      {"id": 14, "guarantee": "Explorer uses the shared boundary facts.", "runs": [], "gap": "No matrix run checks Explorer boundary ownership."},
+      {"id": 15, "guarantee": "Status words have one authority across Rust, Python and JavaScript.", "runs": [], "gap": "No matrix run compares all three consumers."},
+      {"id": 16, "guarantee": "Protocol versions have one authority.", "runs": [], "gap": "No matrix run checks protocol-version ownership."},
+      {"id": 17, "guarantee": "Gap kinds use a typed representation.", "runs": [], "gap": "No matrix run checks the internal gap type."},
+      {"id": 18, "guarantee": "The unused profile helper is absent.", "runs": [], "gap": "A fixture verdict cannot prove absence of a helper."},
+      {"id": 19, "guarantee": "The unused snapshot reader is absent.", "runs": [], "gap": "A fixture verdict cannot prove absence of a reader."},
+      {"id": 20, "guarantee": "Retired contract fields are not silently accepted.", "runs": [], "gap": "No matrix run checks the retired fields."},
+      {"id": 21, "guarantee": "The gate rejects an overall FAIL.", "runs": [], "gap": "No matrix run exercises the release gate."},
+      {"id": 22, "guarantee": "Unsupported TypeScript and Dart symbol requirements are refused at load.", "runs": ["H-uml-dart"], "gap": "The Dart case is red; TypeScript symbol refusal has no matrix run."}
+    ]
+  },
   "fixtures": {
     "E-runtime": {
       "language": "python",
