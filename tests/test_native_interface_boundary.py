@@ -131,6 +131,23 @@ def test_direct_imports_and_exact_module_object_grants(
     assert frame["rules"]["INTERFACE"][1] == expected, frame
 
 
+@pytest.mark.parametrize("publication", [None, []], ids=["absent", "empty"])
+def test_typescript_unpublished_provider_fails(
+    built: Path, tmp_path: Path, publication: list[str] | None
+) -> None:
+    scan(built, tmp_path, 'import { Published } from "./api";')
+    path = tmp_path / "architecture-contract.json"
+    contract = json.loads(path.read_text())
+    provider = contract["components"][1]
+    if publication is None:
+        provider.pop("public")
+    else:
+        provider["public"] = publication
+    path.write_text(json.dumps(contract))
+    frame = run_core(built, tmp_path)
+    assert frame["rules"]["INTERFACE"][1] == "FAIL", frame
+
+
 @pytest.mark.parametrize(
     "source",
     [
@@ -331,9 +348,10 @@ def test_a_symbol_selector_cannot_hide_a_forbidden_side_effect_import(
 
 
 def test_rust_decides_the_rule_and_names_a_component_without_public(
-    built: Path, tmp_path: Path
+    built: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    root = repository(tmp_path / "project", built / "archkeel-core")
+    monkeypatch.setenv("ARCHKEEL_ALLOW_BUILD", "1")
+    root = repository(tmp_path / "project", built / "archkeel-core", type_reach=True)
     path = root / "architecture-contract.json"
     contract = json.loads(path.read_text())
     contract["rules"] = [
@@ -348,18 +366,56 @@ def test_rust_decides_the_rule_and_names_a_component_without_public(
     path.write_text(json.dumps(contract))
     (root / "p").write_text(EMPTY_GRAPH)
     frame = run_core(built, root)
-    # AD-604: the Rust collector states its publication surface, so the rule is decided. A
-    # component without `public` is no subject; the hygiene names it and holds the run.
-    # AD-1048: no component declares `public`, so the rule examines nothing: UNKNOWN, not PASS.
-    assert frame["rules"]["INTERFACE"][1] == "UNKNOWN", frame
-    assert "interface.undeclared" in json.dumps(frame), frame
-    assert frame["status"] != "PASS", frame
+    # AD-2260 rule 4: a component without `public` publishes nothing to its callers.
+    assert frame["rules"]["INTERFACE"][1] == "FAIL", frame
+    details = frame["details"]["INTERFACE"]
+    assert any(row["target"] == "native.base_crate:make" for row in details), details
+
+
+@pytest.mark.parametrize(
+    ("publication", "crossing", "expected"),
+    [
+        (None, True, "FAIL"),
+        ([], True, "FAIL"),
+        (None, False, "PASS"),
+        ([], False, "PASS"),
+        (["native.base_crate:make"], True, "PASS"),
+    ],
+)
+def test_rust_publication_controls(
+    built: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    publication: list[str] | None,
+    crossing: bool,
+    expected: str,
+) -> None:
+    monkeypatch.setenv("ARCHKEEL_ALLOW_BUILD", "1")
+    files = {} if crossing else {"crates/app/src/lib.rs": "pub fn run() {}\n"}
+    root = repository(tmp_path / "project", built / "archkeel-core", files=files, type_reach=True)
+    path = root / "architecture-contract.json"
+    contract = json.loads(path.read_text())
+    contract["rules"] = [
+        {
+            "id": "INTERFACE",
+            "kind": "interface_boundary",
+            "rationale": "Use the public interface.",
+            "provenance": ["p"],
+            "decided_by": "architect",
+        }
+    ]
+    if publication is not None:
+        contract["components"][0]["public"] = publication
+    path.write_text(json.dumps(contract))
+    (root / "p").write_text(EMPTY_GRAPH)
+    frame = run_core(built, root)
+    assert frame["rules"]["INTERFACE"][1] == expected, frame
 
 
 @pytest.mark.parametrize(
     "case", ["no_public", "same_component", "unowned_source", "unowned_target"]
 )
-def test_non_subject_imports_do_not_fail(built: Path, tmp_path: Path, case: str) -> None:
+def test_unpublished_and_non_subject_imports(built: Path, tmp_path: Path, case: str) -> None:
     scan(built, tmp_path, 'import "./impl";')
     path = tmp_path / "architecture-contract.json"
     contract = json.loads(path.read_text())
@@ -374,8 +430,7 @@ def test_non_subject_imports_do_not_fail(built: Path, tmp_path: Path, case: str)
     else:
         contract["components"] = [client]
     path.write_text(json.dumps(contract))
-    # AD-1048: with no `public` entry anywhere the rule examines nothing.
-    expected = "PASS" if case == "same_component" else "UNKNOWN"
+    expected = {"no_public": "FAIL", "same_component": "PASS"}.get(case, "UNKNOWN")
     assert run_core(built, tmp_path)["rules"]["INTERFACE"][1] == expected
 
 

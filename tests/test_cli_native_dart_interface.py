@@ -223,6 +223,24 @@ def _recommit(root: Path) -> None:
         subprocess.run(["git", "-C", str(root), *step], check=True, env=env)
 
 
+@pytest.mark.parametrize("publication", [None, []], ids=["absent", "empty"])
+def test_dart_unpublished_provider_fails(
+    release_core: Path, tmp_path: Path, publication: list[str] | None
+) -> None:
+    root = project(tmp_path, files("show-public"))
+    path = root / "architecture-contract.json"
+    contract = json.loads(path.read_text())
+    domain = component("domain", ["shop.domain"])
+    if publication is not None:
+        domain["public"] = publication
+    contract["components"] = [domain, component("data", ["shop.data"], ["domain"])]
+    contract["rules"] = [BOUNDARY]
+    path.write_text(json.dumps(contract))
+    _recommit(root)
+    result = verdict(release_core, root)
+    assert rows(result)["BOUNDARY"] == "FAIL", result["frame"]
+
+
 @pytest.mark.parametrize("name", sorted(PLANTS))
 def test_the_dart_interface_rule_reads_the_publication_surface(
     release_core: Path, tmp_path: Path, name: str

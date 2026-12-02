@@ -105,6 +105,11 @@ impl DoorInventory {
     }
 }
 
+/// AD-2260 rule 4: an absent or empty `public` list publishes nothing.
+pub(crate) fn publishes_nothing(component: &Component) -> bool {
+    component.public().iter().flatten().next().is_none()
+}
+
 /// Check the written site receipt of a compiled Rust door rule.
 pub(crate) fn written_receipt(model: &Model, rule: &Rule) -> Result<(), Reason> {
     let policy = match rule {
@@ -179,12 +184,12 @@ impl Policy {
                 .is_some_and(|entries| entries.iter().all(|binding| binding.module != *module)),
             _ => false,
         };
-        if resolved
-            && (from == to && !(through_impl && matches!(self, Self::Interface))
-                || matches!(self, Self::Interface) && target.public().is_none() && !through_impl)
-        {
+        if resolved && from == to && !(through_impl && matches!(self, Self::Interface)) {
             return None;
         }
+        let unpublished = matches!(self, Self::Interface)
+            && matches!(used, Use::Entry { .. } | Use::Operation { .. })
+            && publishes_nothing(target);
         let allowed = match used {
             Use::Entry {
                 module,
@@ -237,7 +242,7 @@ impl Policy {
             Use::Unresolved(_) => false,
             Use::Publication { .. } => return None,
         };
-        let judged = match (resolved, allowed) {
+        let judged = match (resolved || unpublished, allowed && !unpublished) {
             (false, _) => Judged::Undecided,
             (true, true) => Judged::Pass,
             (true, false) => Judged::Fail,

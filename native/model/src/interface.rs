@@ -56,7 +56,7 @@ pub fn interface_crossings<'m>(model: &'m Model, rule: &InterfaceBoundary) -> Ve
             let to = owner_of(components, import.target_module())?;
             let source = components.get(from)?;
             let target = components.get(to)?;
-            if from == to || target.public().is_none() {
+            if from == to {
                 return None;
             }
             let judged = match assess(model, rule, target, import) {
@@ -183,6 +183,9 @@ fn assess(
     target: &Component,
     import: &Import,
 ) -> Result<bool, InterfaceGap> {
+    if crate::written_doors::publishes_nothing(target) {
+        return Ok(false);
+    }
     if let Some(resolved) = import.written_binding() {
         return python_written_entry(rule, target, import, resolved);
     }
