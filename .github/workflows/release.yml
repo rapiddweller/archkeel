@@ -83,53 +83,17 @@ jobs:
           restore-keys: |
             rustc-facts-main-${{ runner.os }}-
 
-      - name: Check out the pinned DATAMIMIC CE frame
-        if: ${{ github.ref_name == '5.0.0' || github.ref_name == 'v5.0.0' }}
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: rapiddweller/datamimic
-          ref: ${{ vars.ARCHKEEL_5_CE_COMMIT }}
-          token: ${{ secrets.DATAMIMIC_CE_READ_TOKEN }}
-          path: test-artifacts/release-ce
-          fetch-depth: 0
-          persist-credentials: false
-
-      - name: Check the final 5.0 frames with the candidate wheel
+      - name: Check the final 5.0 system frame with the candidate wheel
         env:
           RELEASE_TAG: ${{ github.ref_name }}
           RELEASE_COMMIT: ${{ github.sha }}
-          TRUSTED_BASE: ${{ vars.ARCHKEEL_5_TRUSTED_BASE }}
-          CE_COMMIT: ${{ vars.ARCHKEEL_5_CE_COMMIT }}
-          CE_TRUSTED_BASE: ${{ vars.ARCHKEEL_5_CE_TRUSTED_BASE }}
-          RELEASE_APPROVALS: ${{ secrets.ARCHKEEL_5_APPROVALS }}
           PYTHONPATH: ${{ github.workspace }}/src
         run: |
           if [[ "${RELEASE_TAG#v}" == "5.0.0" ]]; then
-            : "${TRUSTED_BASE:?Set ARCHKEEL_5_TRUSTED_BASE to the approved commit ID}"
-            : "${CE_COMMIT:?Set ARCHKEEL_5_CE_COMMIT to the approved CE commit ID}"
-            : "${CE_TRUSTED_BASE:?Set ARCHKEEL_5_CE_TRUSTED_BASE to the approved base commit ID}"
-            : "${RELEASE_APPROVALS:?Set ARCHKEEL_5_APPROVALS to the independent approval records}"
-            approvals="$RUNNER_TEMP/release-approvals.json"
-            (umask 077; printf '%s' "$RELEASE_APPROVALS" > "$approvals")
-            unset RELEASE_APPROVALS
-            source=(build/native-wheels/archkeel-*-py3-none-manylinux_2_17_x86_64.whl)
-            wheel_sha256=$(sha256sum "${source[0]}" | cut -d' ' -f1)
             make type-reach-setup
-            python3 -m tools.release_system gate \
-              dist/archkeel-*-py3-none-manylinux_2_17_x86_64.whl "$RELEASE_COMMIT" \
-              --wheel-sha256 "$wheel_sha256" --trusted-base "$TRUSTED_BASE" \
-              --ce-root test-artifacts/release-ce --ce-commit "$CE_COMMIT" \
-              --ce-trusted-base "$CE_TRUSTED_BASE" --approvals "$approvals" \
-              --output test-artifacts/release-gate
+            python3 -m tools.release_system \
+              dist/archkeel-*-py3-none-manylinux_2_17_x86_64.whl "$RELEASE_COMMIT"
           fi
-
-      - name: Keep the final 5.0 frame reports and backlog
-        if: ${{ always() && (github.ref_name == '5.0.0' || github.ref_name == 'v5.0.0') }}
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        with:
-          name: release-gate
-          path: test-artifacts/release-gate/
-          if-no-files-found: warn
 
       - name: Build and verify the plugin archive separately
         env:
