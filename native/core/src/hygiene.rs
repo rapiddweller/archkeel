@@ -23,6 +23,7 @@ use std::iter;
 
 use archkeel_contract::policy::{self, InsideMount};
 use archkeel_contract::{BudgetName, Contract, Rule};
+use archkeel_facts::reason::GapKind;
 use archkeel_model::{
     in_scope, Graph, Hygiene, ModelTree, Reason, TrojanHorseProblem, TrojanHorses, Unsupported,
 };
@@ -47,7 +48,7 @@ const INSIDE: &str = "inside.forbidden_import";
 #[derive(Debug, Default)]
 pub(crate) struct Found {
     /// A reason that refuses the whole contract.
-    pub(crate) refusal: Option<(&'static str, String)>,
+    pub(crate) refusal: Option<(GapKind, String)>,
     /// The reason of each hygiene row.
     pub(crate) rules: BTreeMap<String, Reason>,
     /// Contract findings that do not decide an architecture rule.
@@ -98,7 +99,7 @@ impl Found {
         self.rules.insert(id, reason);
     }
 
-    fn refuse(&mut self, code: &'static str, detail: String) {
+    fn refuse(&mut self, code: GapKind, detail: String) {
         self.refusal = Some((
             code,
             Reason::Hygiene(Hygiene::new(code, detail)).to_string(),
@@ -141,7 +142,7 @@ pub(crate) fn check(
              the repository, not a link",
             list.join(", ")
         );
-        found.refuse("reference.provenance", detail);
+        found.refuse(GapKind::ReferenceProvenance, detail);
         return found;
     }
     let mounts = usable.tree.iter().flat_map(|tree| tree.mounts());
@@ -215,7 +216,7 @@ fn unused_allowances(tree: &ModelTree, index: Option<usize>) -> Vec<hygiene_refs
         let id = archkeel_contract::head_of(rule).id().as_text();
         for unused in archkeel_model::unused_allowances(model, rule) {
             found.push((
-                "unused_allowance",
+                GapKind::UnusedAllowance,
                 format!("/rules/{position}/{}/{}", unused.field, unused.index),
                 format!("{id} {} \"{}\"", unused.field, unused.entry),
                 "matches nothing: no subject of the rule uses this exception; delete it or \
@@ -252,7 +253,7 @@ fn inside_trojan_horses(found: &mut Found, place: &str, contract: &Contract) {
         let subject = trojan_horse.id().as_text().to_owned();
         found.defect(
             place,
-            ("trojan_horse_reach.inside", pointer, subject, claim),
+            (GapKind::TrojanHorseReachInside, pointer, subject, claim),
         );
     }
 }
@@ -299,7 +300,7 @@ fn root(
             found.defect(
                 path,
                 (
-                    "budget.unknown",
+                    GapKind::BudgetUnknown,
                     pointer,
                     "measurement_budgets".to_owned(),
                     claim,
@@ -335,7 +336,7 @@ fn root(
         let text = documents.bytes(&reference).and_then(hygiene_graph::text);
         let Some(text) = text else {
             let detail = format!("the provenance document {reference} is not UTF-8 text");
-            found.refuse("reference.provenance", detail);
+            found.refuse(GapKind::ReferenceProvenance, detail);
             return;
         };
         texts.push((reference, text));
@@ -368,7 +369,7 @@ fn unscanned(contract: &Contract, graph: &Graph) -> Vec<hygiene_refs::Finding> {
                 let pointer = format!("/components/{index}/packages/{item}");
                 let claim = "The component package has no scanned module.".to_owned();
                 found.push((
-                    "reference.package_unscanned",
+                    GapKind::ReferencePackageUnscanned,
                     pointer,
                     package.to_owned(),
                     claim,
@@ -381,7 +382,7 @@ fn unscanned(contract: &Contract, graph: &Graph) -> Vec<hygiene_refs::Finding> {
                 let pointer = format!("/components/{index}/exact_modules/{item}");
                 let claim = "The exact module has no scanned source file.".to_owned();
                 found.push((
-                    "reference.package_unscanned",
+                    GapKind::ReferencePackageUnscanned,
                     pointer,
                     exact.to_owned(),
                     claim,
@@ -417,7 +418,7 @@ fn api_surface(contract: &Contract, graph: &Graph) -> Vec<hygiene_refs::Finding>
         };
         let pointer = format!("/declarations/public_api/{index}");
         found.push((
-            "api_surface.missing",
+            GapKind::ApiSurfaceMissing,
             pointer,
             entry.to_owned(),
             claim.to_owned(),

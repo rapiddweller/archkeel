@@ -75,7 +75,7 @@ pub(crate) fn findings(tree: &ModelTree, mounts: &[InsideMount], index: Option<u
         match component.public() {
             None if !records.is_empty() => found.push((
                 (
-                    "interface.undeclared",
+                    archkeel_facts::reason::GapKind::InterfaceUndeclared,
                     place.clone(),
                     component.label().as_text().to_owned(),
                     "The component receives cross-component imports but declares no public \
@@ -110,7 +110,7 @@ pub(crate) fn findings(tree: &ModelTree, mounts: &[InsideMount], index: Option<u
             found.push(if used(text, records) {
                 (
                     (
-                        "interface.planned_built",
+                        archkeel_facts::reason::GapKind::InterfacePlannedBuilt,
                         pointer,
                         text.to_owned(),
                         "The planned entry's module has been scanned; it is no longer planned."
@@ -204,7 +204,12 @@ fn unknown(pointer: String, entry: &str, records: &[&Import]) -> Row {
         (IMPORT_SEEN.0, import_seen(IMPORT_SEEN.1, &seen))
     };
     (
-        ("interface.usage_unknown", pointer, entry.to_owned(), claim),
+        (
+            archkeel_facts::reason::GapKind::InterfaceUsageUnknown,
+            pointer,
+            entry.to_owned(),
+            claim,
+        ),
         Some(action),
     )
 }

@@ -28,7 +28,6 @@ from .core_words import CAUSE_FIXES, GAP_ACTIONS, contract_fix, kind_label, plai
 #: The named parts that an `init` draft leaves: decisions that the person has not made yet.
 DRAFT_KINDS = frozenset(
     {
-        GapKind.DECISION_OPEN,
         GapKind.RESPONSIBILITY_MISSING,
         GapKind.RATIONALE_PLACEHOLDER,
         GapKind.RATIONALE_REPEATED,

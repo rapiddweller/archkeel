@@ -10,13 +10,14 @@
 //! canonical form of the typed contract, whose field names are the names of the reference engine.
 
 use archkeel_contract::{canonical_bytes, Component, Contract, DecidedBy};
+use archkeel_facts::reason::GapKind;
 use archkeel_model::{claims, in_scope};
 use serde_json::Value;
 
 use crate::hygiene_graph::space;
 
 /// One reference finding: the code, the pointer, the subject and the claim.
-pub(crate) type Finding = (&'static str, String, String, String);
+pub(crate) type Finding = (GapKind, String, String, String);
 
 /// The rule kinds whose `source` names a module, and the kinds whose other fields do.
 const SOURCE_KINDS: [&str; 8] = [
@@ -165,7 +166,7 @@ pub(crate) fn namespace(contract: &Contract, namespace: &str, sdk: &[String]) ->
         .filter(|(_, value)| !in_scope(value.split(':').next().unwrap_or_default(), namespace))
         .map(|(pointer, value)| {
             let claim = format!("The reference is outside namespace {namespace}.");
-            ("reference.namespace", pointer, value, claim)
+            (GapKind::ReferenceNamespace, pointer, value, claim)
         })
         .collect()
 }
@@ -207,7 +208,7 @@ fn entry_findings(
     if !sole {
         let claim = "The public entry's module is not owned by this component.".to_owned();
         found.push((
-            "reference.public_owner",
+            GapKind::ReferencePublicOwner,
             pointer.clone(),
             entry.to_owned(),
             claim,
@@ -216,7 +217,7 @@ fn entry_findings(
     if name.starts_with('_') {
         let claim = "Underscore names are never public.".to_owned();
         found.push((
-            "reference.public_underscore",
+            GapKind::ReferencePublicUnderscore,
             pointer,
             entry.to_owned(),
             claim,
@@ -269,10 +270,10 @@ pub(crate) fn rationale(contract: &Contract) -> Vec<Finding> {
         let text = text.trim_matches(space);
         if repeats(text, phrases) {
             let claim = "The rationale repeats the rule without explaining why.".to_owned();
-            found.push(("rationale.repeated", pointer, subject, claim));
+            found.push((GapKind::RationaleRepeated, pointer, subject, claim));
         } else if placeholder(text).is_some() {
             let claim = "The rationale is a placeholder.".to_owned();
-            found.push(("rationale.placeholder", pointer, subject, claim));
+            found.push((GapKind::RationalePlaceholder, pointer, subject, claim));
         }
     };
     for (index, rule) in contract.rules().iter().enumerate() {
@@ -326,7 +327,7 @@ pub(crate) fn responsibility(contract: &Contract) -> Vec<Finding> {
             let claim = "The architect-decided component has no substantive responsibility.";
             let pointer = format!("/components/{index}/responsibilities");
             (
-                "responsibility.missing",
+                GapKind::ResponsibilityMissing,
                 pointer,
                 component.label().as_text().to_owned(),
                 claim.to_owned(),

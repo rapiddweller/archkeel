@@ -266,7 +266,7 @@ fn the_target_graph_holds_no_edge() {
     );
     let drift: Vec<_> = found
         .iter()
-        .filter(|(code, ..)| *code == "graph.drift")
+        .filter(|(code, ..)| *code == archkeel_facts::reason::GapKind::GraphDrift)
         .collect();
     assert_eq!(drift.len(), 1);
     assert!(drift[0].2.contains("drawn and not found: a->b"));

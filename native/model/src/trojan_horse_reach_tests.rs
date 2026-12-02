@@ -56,7 +56,7 @@ fn each_problem_has_its_code_and_says_that_it_is_not_applied() {
         ),
     ];
     for (problem, code) in problems {
-        assert_eq!(problem.code(), code, "{problem:?}");
+        assert_eq!(problem.code().as_str(), code, "{problem:?}");
         assert!(problem.text().contains("not applied"), "{problem:?}");
     }
     assert!(TrojanHorseProblem::Form

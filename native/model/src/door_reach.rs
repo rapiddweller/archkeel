@@ -18,6 +18,7 @@ use archkeel_contract::TrojanHorseReach as Declaration;
 use archkeel_facts::data::{GapEffect, TrojanHorseForm};
 use archkeel_facts::envelope::{Facts, FileFact};
 use archkeel_facts::ids::ModuleName;
+use archkeel_facts::reason::GapKind;
 use archkeel_facts::vocab::SiteNamespace;
 
 use crate::coverage::data_of;
@@ -120,11 +121,11 @@ pub enum TrojanHorseProblem {
 
 impl TrojanHorseProblem {
     /// The stable code of the problem, for its row.
-    pub fn code(&self) -> &'static str {
+    pub fn code(&self) -> GapKind {
         match self {
-            TrojanHorseProblem::Unmatched(_) => "trojan_horse_reach.unmatched",
-            TrojanHorseProblem::Ambiguous(_) => "trojan_horse_reach.ambiguous",
-            TrojanHorseProblem::Repeated(_) => "trojan_horse_reach.repeated",
+            TrojanHorseProblem::Unmatched(_) => GapKind::TrojanHorseReachUnmatched,
+            TrojanHorseProblem::Ambiguous(_) => GapKind::TrojanHorseReachAmbiguous,
+            TrojanHorseProblem::Repeated(_) => GapKind::TrojanHorseReachRepeated,
             TrojanHorseProblem::Form
             | TrojanHorseProblem::ScopeWithoutStatement
             | TrojanHorseProblem::ChangesOutside(_)
@@ -133,7 +134,7 @@ impl TrojanHorseProblem {
             | TrojanHorseProblem::Constant(_)
             | TrojanHorseProblem::UserCodeNamespace(_)
             | TrojanHorseProblem::UserCodeImportState
-            | TrojanHorseProblem::Unresolved(_) => "trojan_horse_reach.invalid",
+            | TrojanHorseProblem::Unresolved(_) => GapKind::TrojanHorseReachInvalid,
         }
     }
 

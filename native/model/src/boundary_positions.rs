@@ -8,9 +8,9 @@
 use std::collections::{BTreeSet, HashSet};
 
 use archkeel_contract::{BoundaryTypes, PremiseName, RuleKind};
-use archkeel_facts::standard::Wrapped;
 use archkeel_facts::type_shape::TypeShape;
 use archkeel_facts::vocab::{ClassKind, MethodKind};
+use archkeel_facts::{reason::GapKind, standard::Wrapped};
 
 use crate::boundary_allowances::{self, Allowance};
 use crate::boundary_facts::{
@@ -125,18 +125,18 @@ pub fn read(model: &Model, rule: &BoundaryTypes) -> Result<Reading, Reason> {
 pub fn hygiene(
     model: &Model,
     rule: &BoundaryTypes,
-) -> Result<Vec<(&'static str, String, String)>, Reason> {
+) -> Result<Vec<(GapKind, String, String)>, Reason> {
     let reading = read(model, rule)?;
     let gaps = reading.gaps.into_iter().map(|gap| {
         let reason = gap.reason();
-        ("boundary_type_position", gap.subject, reason)
+        (GapKind::BoundaryTypePosition, gap.subject, reason)
     });
     let stale = reading.stale.into_iter().map(|stale| {
         let reason = format!(
             "The exception for {} matches no position of the public surface.",
             stale.annotation
         );
-        ("boundary_type_allowance_stale", stale.subject, reason)
+        (GapKind::BoundaryTypeAllowanceStale, stale.subject, reason)
     });
     Ok(gaps.chain(stale).collect())
 }
@@ -163,7 +163,7 @@ pub(crate) fn receipt(model: &Model, rule: &BoundaryTypes) -> Result<(), Reason>
         first.reason()
     );
     Err(Reason::Hygiene(Hygiene::new(
-        "boundary_type_position",
+        GapKind::BoundaryTypePosition,
         detail,
     )))
 }

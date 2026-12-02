@@ -6,6 +6,42 @@ use std::path::Path;
 
 use super::{refusal_text, schema, text, PATH, REFUSAL_PATH};
 
+fn shell_gap_kinds() -> String {
+    let mut text = String::from(
+        "# Archkeel\n# Copyright (c) 2026 Rapiddweller Asia Co., Ltd.\n\
+         # SPDX-License-Identifier: MIT\n\n\
+         \"\"\"Generated from the core frame schema. Do not edit.\"\"\"\n\n\
+         from enum import StrEnum\n\n\n\
+         class GapKind(StrEnum):\n\
+         \x20\x20\x20\x20\"\"\"Why a part of a run has no decision of the core.\"\"\"\n\n",
+    );
+    let frame = schema();
+    let words = frame["$defs"]["GapKind"]["enum"]
+        .as_array()
+        .expect("the frame schema names the gap kinds");
+    for kind in words {
+        let word = kind.as_str().expect("a gap kind is a string");
+        let name = word.replace('.', "_").to_ascii_uppercase();
+        text.push_str(&format!("    {name} = {word:?}\n"));
+    }
+    // Keep the two old Python member names while the wire words stay unchanged.
+    text.push_str(
+        "    HYGIENE_NOT_PORTED = CONTRACT_HYGIENE_NOT_PORTED\n\
+         \x20\x20\x20\x20HYGIENE_NOT_READ = CONTRACT_HYGIENE_NOT_READ\n",
+    );
+    text
+}
+
+fn shell_gap_kind_path() -> std::path::PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src/archkeel/cli/_gap_kind.py")
+}
+
+#[test]
+fn the_shell_gap_kinds_equal_the_generated_vocabulary() {
+    let actual = std::fs::read_to_string(shell_gap_kind_path()).unwrap_or_default();
+    assert_eq!(actual, shell_gap_kinds());
+}
+
 #[test]
 fn the_committed_frame_schema_equals_the_generated_schema() {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(PATH);
@@ -43,6 +79,7 @@ fn the_frame_schema_is_closed_and_names_the_ruling_and_the_parts() {
 fn write_the_frame_schema() {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(PATH);
     std::fs::write(path, text().expect("the schema is JSON")).expect("written");
+    std::fs::write(shell_gap_kind_path(), shell_gap_kinds()).expect("written");
 }
 
 #[test]

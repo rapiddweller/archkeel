@@ -66,7 +66,7 @@ pub struct Named {
     /// frame has no rule row.
     pub contract: Option<String>,
     /// The `GapKind` word of `contract` (AD-546). Empty text is the word `other`.
-    pub contract_kind: Option<&'static str>,
+    pub contract_kind: Option<archkeel_facts::reason::GapKind>,
     /// A reason that holds back each PASS of the run (the scope of a contract tree).
     pub hold: Option<Reason>,
     /// The UML target row of the tree, by its id (AD-470): the target that the model compares,
@@ -154,7 +154,7 @@ pub struct Ruling {
     causes: BTreeMap<String, Reason>,
     /// The word and the text that name the whole contract, when one reason does.
     #[serde(skip)]
-    contract_kind: Option<&'static str>,
+    contract_kind: Option<archkeel_facts::reason::GapKind>,
     /// What the `explain` part copies; the core adds the coverage gaps of the reply (AD-484).
     #[serde(skip)]
     explain: explain::Collected,
@@ -223,7 +223,7 @@ impl Ruling {
     }
 
     /// The `GapKind` word of the reason of the whole contract, if one reason names it.
-    pub fn contract_kind(&self) -> Option<&'static str> {
+    pub fn contract_kind(&self) -> Option<archkeel_facts::reason::GapKind> {
         self.contract_kind
     }
 
@@ -306,8 +306,12 @@ pub fn rule_with_edge_links(
         contract.is_some() || !reasons.is_empty(),
     )?;
     let contract_kind = match (given, contract.is_some()) {
-        (true, _) => Some(named.contract_kind.unwrap_or("other")),
-        (false, true) => Some("no_decided_rule"),
+        (true, _) => Some(
+            named
+                .contract_kind
+                .unwrap_or(archkeel_facts::reason::GapKind::Other),
+        ),
+        (false, true) => Some(archkeel_facts::reason::GapKind::NoDecidedRule),
         (false, false) => None,
     };
     let unsupported = match contract {

@@ -443,17 +443,18 @@ fn producer(collector_argv: Option<&Vec<String>>) -> Producer {
 fn named(contract: &ContractState, baseline: bool, engine: &Engine, path: &str) -> Named {
     let whole = match contract {
         _ if baseline => Some((
-            "baseline",
+            archkeel_facts::reason::GapKind::Baseline,
             Reason::Unsupported(Unsupported::Baseline).to_string(),
         )),
         ContractState::Parsed(_) => None,
         ContractState::Missing(paths) => Some((
-            "inside_contract_missing",
+            archkeel_facts::reason::GapKind::InsideContractMissing,
             crate::contract::missing_reason(paths),
         )),
-        ContractState::Refused(message) => {
-            Some(("contract_refused", format!("refused: {message}")))
-        }
+        ContractState::Refused(message) => Some((
+            archkeel_facts::reason::GapKind::ContractRefused,
+            format!("refused: {message}"),
+        )),
     };
     Named {
         contract_kind: whole.as_ref().map(|(kind, _)| *kind),

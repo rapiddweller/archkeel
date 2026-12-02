@@ -20,6 +20,7 @@
 use crate::causes::{Cause, Held, Part};
 use crate::coverage::Incomplete;
 use crate::reason::{Hygiene, Input, Reason, Refusal, UmlGap, Unsupported};
+use archkeel_facts::reason::GapKind;
 
 /// One entry of the stable key of a reason.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -53,11 +54,11 @@ impl Stable {
 /// The `GapKind` word of the gap that a reason makes in the frame (AD-546). The shell reads the
 /// word and does not infer it from the text. A part that has no word of its own in the shell is
 /// `other`, as it was when the shell read the text.
-pub fn gap_kind(reason: &Reason) -> &'static str {
+pub fn gap_kind(reason: &Reason) -> GapKind {
     match reason {
         Reason::Unsupported(part) => unsupported_kind(part),
-        Reason::MissingInput(_) => "reply_refused",
-        Reason::MissingSource(_) => "missing_source",
+        Reason::MissingInput(_) => GapKind::ReplyRefused,
+        Reason::MissingSource(_) => GapKind::MissingSource,
         Reason::Hygiene(found) => found.code(),
         Reason::TooManyRows(_)
         | Reason::Interface(_)
@@ -66,7 +67,7 @@ pub fn gap_kind(reason: &Reason) -> &'static str {
         | Reason::UncitedChild(_)
         | Reason::Refused(_)
         | Reason::NotComplete(_)
-        | Reason::Uml(_) => "other",
+        | Reason::Uml(_) => GapKind::Other,
     }
 }
 
@@ -110,22 +111,22 @@ fn hygiene(found: &Hygiene) -> Vec<Stable> {
     }
 }
 
-fn unsupported_kind(part: &Unsupported) -> &'static str {
+fn unsupported_kind(part: &Unsupported) -> GapKind {
     match part {
-        Unsupported::ScopeProof(_) => "scope_proof",
-        Unsupported::Rule(_) => "rule_kind_not_ported",
-        Unsupported::InsideTree => "inside_contract_missing",
-        Unsupported::Section(_) | Unsupported::Report | Unsupported::Baseline => "other",
-        Unsupported::InsideRule => "inside_rule",
-        Unsupported::TreeScope => "tree_scope",
-        Unsupported::NoRules => "no_decided_rule",
-        Unsupported::Hygiene(_) => "contract_hygiene_not_ported",
-        Unsupported::HygieneInput => "contract_hygiene_not_read",
+        Unsupported::ScopeProof(_) => GapKind::ScopeProof,
+        Unsupported::Rule(_) => GapKind::RuleKindNotPorted,
+        Unsupported::InsideTree => GapKind::InsideContractMissing,
+        Unsupported::Section(_) | Unsupported::Report | Unsupported::Baseline => GapKind::Other,
+        Unsupported::InsideRule => GapKind::InsideRule,
+        Unsupported::TreeScope => GapKind::TreeScope,
+        Unsupported::NoRules => GapKind::NoDecidedRule,
+        Unsupported::Hygiene(_) => GapKind::ContractHygieneNotPorted,
+        Unsupported::HygieneInput => GapKind::ContractHygieneNotRead,
     }
 }
 
 fn unsupported(part: &Unsupported) -> Stable {
-    let kind = unsupported_kind(part);
+    let kind = unsupported_kind(part).as_str();
     match part {
         Unsupported::ScopeProof(part) => Stable::of(kind, part_code(part)),
         Unsupported::Section(section) => Stable::of("section", section.name()),

@@ -98,6 +98,10 @@ pub(crate) fn schema() -> Value {
     generator.subschema_for::<Parts>();
     let reasons = generator.subschema_for::<archkeel_report::RuleReasons>();
     let mut definitions = generator.take_definitions(true);
+    definitions.insert(
+        "GapKind".to_owned(),
+        json!({"type": "string", "enum": archkeel_facts::reason::GapKind::ALL}),
+    );
     let ruling = definition(&mut definitions, "Ruling");
     let parts = definition(&mut definitions, "Parts");
     let mut properties = serde_json::Map::new();

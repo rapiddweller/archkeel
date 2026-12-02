@@ -203,7 +203,8 @@ pub(super) fn hygiene_of(
 }
 
 /// The `GapKind` word of the reason that holds a reply that the core cannot verify (AD-546).
-const PRODUCER_NOT_VERIFIED_KIND: &str = "producer_not_verified";
+const PRODUCER_NOT_VERIFIED_KIND: archkeel_facts::reason::GapKind =
+    archkeel_facts::reason::GapKind::ProducerNotVerified;
 
 /// A reason that names the whole contract: the first of the reply that the core cannot verify, the
 /// base reply and the hygiene refusal, when the request has no such reason yet (AD-546 gives each
@@ -212,16 +213,19 @@ pub(super) fn hold_contract(
     named: &mut archkeel_report::Named,
     trust: Option<String>,
     base: Option<String>,
-    (hygiene, scope): (Option<(&'static str, String)>, Option<String>),
+    (hygiene, scope): (
+        Option<(archkeel_facts::reason::GapKind, String)>,
+        Option<String>,
+    ),
 ) {
     if named.contract.is_some() {
         return;
     }
     let held = trust
         .map(|gap| (PRODUCER_NOT_VERIFIED_KIND, gap))
-        .or(base.map(|base| ("base", base)))
+        .or(base.map(|base| (archkeel_facts::reason::GapKind::Base, base)))
         .or(hygiene)
-        .or(scope.map(|why| ("implicit_test_exclusion", why)));
+        .or(scope.map(|why| (archkeel_facts::reason::GapKind::ImplicitTestExclusion, why)));
     if let Some((kind, text)) = held {
         named.contract = Some(text);
         named.contract_kind = Some(kind);
@@ -316,7 +320,7 @@ pub(crate) fn refused_scan(reason: &str, html: bool) -> Result<Answered, String>
         Err(&missing),
         Named {
             contract: Some(reason.to_owned()),
-            contract_kind: Some("other"),
+            contract_kind: Some(archkeel_facts::reason::GapKind::Other),
             ..Named::default()
         },
     )

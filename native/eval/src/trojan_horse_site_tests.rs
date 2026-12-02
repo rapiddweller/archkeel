@@ -167,7 +167,10 @@ fn a_record_with_a_scope_and_no_statement_is_invalid_and_never_applies() {
             TrojanHorseProblem::ScopeWithoutStatement
         )]
     );
-    assert_eq!(found.problems[0].1.code(), "trojan_horse_reach.invalid");
+    assert_eq!(
+        found.problems[0].1.code().as_str(),
+        "trojan_horse_reach.invalid"
+    );
     assert!(found.problems[0].1.text().contains("Add the `statement`"));
     // A record with a line only keeps the exact-line match.
     let found = run(vec![declared("D-EVAL", json!({"line": 7}), &[])]);

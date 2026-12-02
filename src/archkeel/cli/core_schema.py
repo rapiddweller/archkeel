@@ -73,13 +73,21 @@ def frame_variants(name: str) -> tuple[str, ...]:
     if not isinstance(definitions, dict):
         raise CoreError("the frame schema has no definitions")
     definition = definitions.get(name)
-    if not isinstance(definition, dict) or not isinstance(definition.get("oneOf"), list):
+    if not isinstance(definition, dict):
         raise CoreError(f"the frame schema has no enum {name}")
-    words = []
-    for variant in definition["oneOf"]:
-        if not isinstance(variant, dict) or not isinstance(variant.get("const"), str):
-            raise CoreError(f"the frame schema has an invalid enum {name}")
-        words.append(variant["const"])
+    words: list[str] = []
+    if isinstance(definition.get("enum"), list):
+        for word in definition["enum"]:
+            if not isinstance(word, str):
+                raise CoreError(f"the frame schema has an invalid enum {name}")
+            words.append(word)
+    elif isinstance(definition.get("oneOf"), list):
+        for variant in definition["oneOf"]:
+            if not isinstance(variant, dict) or not isinstance(variant.get("const"), str):
+                raise CoreError(f"the frame schema has an invalid enum {name}")
+            words.append(variant["const"])
+    else:
+        raise CoreError(f"the frame schema has no enum {name}")
     if not words or any(not word for word in words) or len(set(words)) != len(words):
         raise CoreError(f"the frame schema has empty or repeated words in {name}")
     return tuple(words)

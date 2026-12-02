@@ -64,7 +64,7 @@ pub(crate) struct Part {
 /// One gap of the result, with the word that the shell reads (AD-546).
 #[derive(Debug, Serialize, schemars::JsonSchema)]
 pub(crate) struct GapRow {
-    kind: &'static str,
+    kind: archkeel_facts::reason::GapKind,
     subject: String,
     reason: String,
     /// What the user can do about the gap, when its kind has more than one answer (#1963).
@@ -76,7 +76,9 @@ pub(crate) struct GapRow {
 pub(crate) fn gap_rows(ruling: &Ruling) -> Vec<GapRow> {
     match ruling.unsupported() {
         RuleReasons::All(text) => vec![GapRow {
-            kind: ruling.contract_kind().unwrap_or("other"),
+            kind: ruling
+                .contract_kind()
+                .unwrap_or(archkeel_facts::reason::GapKind::Other),
             subject: "the whole contract".to_owned(),
             reason: text.clone(),
             action: None,
@@ -84,10 +86,10 @@ pub(crate) fn gap_rows(ruling: &Ruling) -> Vec<GapRow> {
         RuleReasons::Each(rules) => rules
             .iter()
             .map(|(rule, text)| GapRow {
-                kind: ruling
-                    .causes()
-                    .get(rule)
-                    .map_or("other", archkeel_model::gap_kind),
+                kind: ruling.causes().get(rule).map_or(
+                    archkeel_facts::reason::GapKind::Other,
+                    archkeel_model::gap_kind,
+                ),
                 subject: rule.clone(),
                 reason: text.clone(),
                 action: action_of(ruling.causes().get(rule)),

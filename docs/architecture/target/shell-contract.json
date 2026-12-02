@@ -699,7 +699,8 @@
       "layer": "foundation",
       "packages": [],
       "exact_modules": [
-        "archkeel.cli.core_json"
+        "archkeel.cli.core_json",
+        "archkeel.cli._gap_kind"
       ],
       "responsibilities": [
         "Small checked readers and the error type that every other part shares."
@@ -754,6 +755,7 @@
         "archkeel.cli.core_schema:budget",
         "archkeel.cli.core_schema:check_frame",
         "archkeel.cli.core_schema:check_refusal",
+        "archkeel.cli.core_schema:frame_variants",
         "archkeel.cli.core_schema:schema_file"
       ],
       "decided_by": "architect"

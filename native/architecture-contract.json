@@ -143,6 +143,7 @@
         "native.archkeel_facts.profile_traits:linked_analysis_capabilities",
         "native.archkeel_facts.protocol:Version",
         "native.archkeel_facts.protocol:reply_version",
+        "native.archkeel_facts.reason:GapKind",
         "native.archkeel_facts.pyminor:PyMinor",
         "native.archkeel_facts.pyminor:PythonVersion",
         "native.archkeel_facts.pyrepr:printable",
