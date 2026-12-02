@@ -227,33 +227,7 @@ pub(crate) fn receipt(model: &Model, rule: &UnusedPublic) -> Result<bool, Reason
         }
     }
     if interface_by_contract(model) {
-        if let Some(items) = model.graph().published() {
-            for component in model.contract().components() {
-                for entry in component.public().iter().flatten() {
-                    let (module, name) = match entry.as_text().split_once(':') {
-                        Some((module, name)) => (module, Some(name)),
-                        None => (entry.as_text(), None),
-                    };
-                    let stated = match name {
-                        Some(name) => items.iter().any(|i| i.module == module && i.name == name),
-                        None => model
-                            .graph()
-                            .modules()
-                            .iter()
-                            .any(|(_, row)| row.name() == module),
-                    };
-                    if in_scope(module, rule.source().as_text()) && !stated {
-                        return Err(Reason::Hygiene(Hygiene::new(
-                            "unused_public_missing_item",
-                            format!(
-                                "the collector did not state the listed item {}",
-                                entry.as_text()
-                            ),
-                        )));
-                    }
-                }
-            }
-        }
+        check_listed_items(model, rule)?;
     }
     let Some((first, why)) = undecided.first() else {
         return Ok(!model.source_modules(rule.source().as_text()).is_empty());
@@ -269,6 +243,31 @@ pub(crate) fn receipt(model: &Model, rule: &UnusedPublic) -> Result<bool, Reason
         "unused_public_undecided",
         detail,
     )))
+}
+
+fn check_listed_items(model: &Model, rule: &UnusedPublic) -> Result<(), Reason> {
+    let Some(items) = model.graph().published() else {
+        return Ok(());
+    };
+    for entry in crate::boundary_surface::entries(model, None) {
+        let stated = match &entry.name {
+            Some(name) => items
+                .iter()
+                .any(|i| i.module == entry.module && i.name == *name),
+            None => model
+                .graph()
+                .modules()
+                .iter()
+                .any(|(_, row)| row.name() == entry.module),
+        };
+        if in_scope(&entry.module, rule.source().as_text()) && !stated {
+            return Err(Reason::Hygiene(Hygiene::new(
+                "unused_public_missing_item",
+                format!("the collector did not state the listed item {}", entry.text),
+            )));
+        }
+    }
+    Ok(())
 }
 
 /// The uses that cross a component, read once for all items of a rule.
