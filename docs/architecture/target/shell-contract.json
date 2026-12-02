@@ -492,7 +492,8 @@
       "layer": "frame",
       "packages": [],
       "exact_modules": [
-        "archkeel.cli.core_frame"
+        "archkeel.cli.core_frame",
+        "archkeel.cli.core_frame_gaps"
       ],
       "responsibilities": [
         "Read one core frame into typed values and fail closed. The only part that interprets a verdict and a status. The one interface to the core is the JSON frame `archkeel-core-frame-1` (and the refusal `archkeel-core-refusal-1` on stderr): the core writes it, the shell reads it, and no other path from the core to the shell exists."

@@ -24,8 +24,11 @@ use serde::Serialize;
 
 #[path = "ruling_rows.rs"]
 mod rows;
+#[path = "ruling_status.rs"]
+mod status;
 pub use explain::Explain;
 use rows::{explain, InventoryCoverage, PatternCoverage, Rows, RuleWindows};
+use status::run_status;
 
 use crate::{
     build_error::BuildError,
@@ -33,10 +36,22 @@ use crate::{
     head::{RuleVerdict, Status},
     report::{Decided, RunStatus},
     run_scope::{link_door, RunScope, ScopeHolds},
-    status::run_status,
     violation_detail::ViolationDetail,
     why::WhyUnknown,
 };
+
+/// Read the evaluator's aggregate for the parts of a system.
+pub(crate) fn system_status(parts: &[Option<Status>]) -> Status {
+    if parts.is_empty() {
+        return Status::Unknown;
+    }
+    archkeel_eval::Conformity::fold(
+        parts
+            .iter()
+            .map(|part| part.map_or(archkeel_eval::Conformity::Unknown, Into::into)),
+    )
+    .into()
+}
 
 /// The gaps that the core names next to the model. No field holds a verdict: each gap only
 /// holds back a PASS.
@@ -278,6 +293,7 @@ pub fn rule_with_edge_links(
             && reasons.is_empty())
         .then(|| Reason::Unsupported(Unsupported::NoRules).to_string())
     });
+    rows.apply_premises();
     let decided = decide_run(
         &scope,
         &mut rows,
@@ -383,10 +399,18 @@ fn decide_run(
     unsupported: bool,
 ) -> Result<Decided, BuildError> {
     let open = unsupported || rows.rules.values().any(|(_, v)| *v == RuleVerdict::Unknown);
+    let conditional = rows
+        .rules
+        .values()
+        .any(|(_, v)| *v == RuleVerdict::ConditionalPass);
     let failed = rows.rules.values().any(|(_, v)| *v == RuleVerdict::Fail);
     let complete = scope.is_complete();
-    let run = match run_status(true, failed, complete, open) {
+    let run = match run_status(true, failed, complete, open, conditional) {
         Status::Pass => RunStatus::Pass(run_pass(
+            &rows.decisions,
+            models.map_err(|_| BuildError::PassWithoutProof(None))?,
+        )?),
+        Status::ConditionalPass => RunStatus::ConditionalPass(run_pass(
             &rows.decisions,
             models.map_err(|_| BuildError::PassWithoutProof(None))?,
         )?),

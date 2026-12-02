@@ -176,11 +176,6 @@ fn join_premises(
     frames: &[Map<String, Value>],
     frame: &mut Map<String, Value>,
 ) -> Result<(), String> {
-    // AD-664: a PASS under a declared trojan horse reach stays qualified in the system frame.
-    let assumed = disjoint(frames, "assumed")?;
-    if !assumed.is_empty() {
-        frame.insert("assumed".to_owned(), Value::Object(assumed));
-    }
     let trojan_horses: Vec<Value> = frames
         .iter()
         .flat_map(|part| list(part, "trojan_horse_reach"))
@@ -337,9 +332,10 @@ fn scope(ids: &[&str], parts: &[PartFrame], status: Status) -> Result<Value, Str
         return Ok(reason);
     }
     for (id, part) in ids.iter().zip(parts) {
-        if part.status != Some(Status::Pass)
-            && part.status != Some(Status::Fail)
-            && part.explanation.is_none()
+        if !matches!(
+            part.status,
+            Some(Status::Pass | Status::ConditionalPass | Status::Fail)
+        ) && part.explanation.is_none()
         {
             return Err(format!(
                 "system: the part {id} is UNKNOWN without an explaining row"
@@ -351,7 +347,7 @@ fn scope(ids: &[&str], parts: &[PartFrame], status: Status) -> Result<Value, Str
     }
     let why = parts
         .iter()
-        .filter(|part| part.status != Some(Status::Pass))
+        .filter(|part| !matches!(part.status, Some(Status::Pass | Status::ConditionalPass)))
         .find_map(|part| part.explanation.clone());
     Ok(why.map_or_else(|| json!("complete"), Value::from))
 }

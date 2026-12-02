@@ -45,13 +45,17 @@ fn fold(heading: &str, kinds: &BTreeMap<String, Vec<String>>) -> String {
     html
 }
 
-/// `PASS under <the premises of the run>`, in the words of the core (#1549), or `None` for a
-/// run with no stated premise.
+/// The passing result and its premises in the words of the core (#1549).
 pub(super) fn qualifier(frame: &Frame) -> Option<String> {
+    let result = if frame.rules_with(RuleVerdict::ConditionalPass) > 0 {
+        "CONDITIONAL PASS"
+    } else {
+        "PASS"
+    };
     frame
         .assuming
         .as_ref()
-        .map(|words| format!("PASS under {words}"))
+        .map(|words| format!("{result} under {words}"))
 }
 
 /// The rules that hold only under a premise of the contract (AD-664, #1549), each with its
@@ -83,7 +87,7 @@ pub(super) fn section(frame: &Frame) -> String {
         group(frame, RuleVerdict::Declaration),
     );
     let (held, declared) = (
-        frame.rules_with(RuleVerdict::Pass),
+        frame.rules_with(RuleVerdict::Pass) + frame.rules_with(RuleVerdict::ConditionalPass),
         frame.rules_with(RuleVerdict::Declaration),
     );
     if held + declared == 0 {

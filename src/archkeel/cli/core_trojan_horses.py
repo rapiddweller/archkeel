@@ -68,8 +68,10 @@ class Premises:
         )
 
 
-def read_premises(frame: Mapping[str, object], passing: set[str]) -> Premises:
-    """The premises of each PASS rule and the words of the run (#1549)."""
+def read_premises(
+    frame: Mapping[str, object], conditional: set[str], passing: set[str]
+) -> Premises:
+    """The premises of passing rules and the words of the run (#1549)."""
     rules: dict[str, tuple[tuple[str, str], ...]] = {}
     approvals: dict[str, tuple[WindowDecision, ...]] = {}
     for rule, rows in as_object(frame.get("premises", {}), "premises").items():
@@ -94,8 +96,8 @@ def read_premises(frame: Mapping[str, object], passing: set[str]) -> Premises:
         rules[rule] = tuple(pairs)
         if decisions:
             approvals[rule] = tuple(decisions)
-    if not passing.issuperset(rules):
-        raise CoreError("the core frame names a rule under a premise that is not PASS")
+    if set(approvals) != conditional or not set(rules) <= passing | conditional:
+        raise CoreError("the core frame premises and its passing rules differ")
     words = frame.get("assuming")
     assuming = None if words is None else as_text(words, "assuming")
     if rules and assuming is None:
@@ -128,27 +130,12 @@ def _texts(value: object, where: str) -> tuple[str, ...]:
     return tuple(as_text(item, f"{where}[]") for item in value)
 
 
-def pass_qualifiers(
-    frame: Mapping[str, object], passing: set[str]
-) -> tuple[dict[str, str], dict[str, tuple[str, ...]]]:
-    """The qualifiers of the PASS rules: beyond the reference engine, and under a declared reach."""
+def pass_qualifiers(frame: Mapping[str, object], passing: set[str]) -> dict[str, str]:
+    """The rules that pass beyond the reference engine: each is a PASS or a CONDITIONAL PASS."""
     beyond = as_texts(frame["beyond"], "beyond")
     if not passing.issuperset(beyond):
-        raise CoreError("the core frame names a rule beyond the reference that is not PASS")
-    return beyond, _read_assumed(frame, passing)
-
-
-def _read_assumed(frame: Mapping[str, object], passing: set[str]) -> dict[str, tuple[str, ...]]:
-    """The trojan horse sites of each PASS rule that holds only under a declared reach."""
-    found = {
-        rule: _texts(sites, f"assumed.{rule}")
-        for rule, sites in as_object(frame.get("assumed", {}), "assumed").items()
-    }
-    if not passing.issuperset(found):
-        raise CoreError("the core frame names a rule under a declared reach that is not PASS")
-    if any(not sites for sites in found.values()):
-        raise CoreError("the core frame names a rule under a declared reach without a trojan horse")
-    return found
+        raise CoreError("the core frame names a rule beyond the reference that does not pass")
+    return beyond
 
 
 def read_trojan_horses(frame: Mapping[str, object]) -> tuple[TrojanHorseRow, ...]:
@@ -207,7 +194,10 @@ def trojan_horse_lines(
     if premises.assuming is not None and premises.rules:
         count = len(premises.rules)
         noun = "rule" if count == 1 else "rules"
-        lines.append(f"PASS under {premises.assuming} ({count} {noun}); a premise is not a proof:")
+        label = "CONDITIONAL PASS" if premises.approvals else "PASS"
+        lines.append(
+            f"{label} under {premises.assuming} ({count} {noun}); a premise is not a proof:"
+        )
     elif trojan_horses or premises.fails:
         lines.append("Declared reach (a premise, not a proof):")
     if trojan_horses:

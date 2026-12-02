@@ -212,12 +212,14 @@ def test_only_a_current_contract_approval_closes_a_window(
     else:
         assert not closed
     if passes:
-        assert rows(result)[acceptance] == "PASS"
-        assert (result["status"], result["exit_code"]) == ("PASS", 0)
+        # An approved window is a named premise: the rows that read it are CONDITIONAL PASS.
+        assert rows(result)[acceptance] == "CONDITIONAL_PASS"
+        assert rows(result)["CLIENT-NO-SECRET"] == "CONDITIONAL_PASS"
+        assert (result["status"], result["exit_code"]) == ("CONDITIONAL_PASS", 0)
         assert frame["premises"][acceptance] == frame["premises"]["CLIENT-NO-SECRET"]
         text = command(release_core, root, "--text").stdout
-        words = f"PASS under assumption P-USER (decided_by: {role})"
-        assert "WINDOWS-ACCEPTED: PASS under premise P-USER" in text
+        words = f"CONDITIONAL PASS under assumption P-USER (decided_by: {role})"
+        assert "WINDOWS-ACCEPTED: CONDITIONAL PASS under premise P-USER" in text
         assert f"CLIENT-NO-SECRET: {words}" in text
         assert f"authored_by: {role}; approved_by: {decision['approved_by']}" in text
     else:
@@ -282,14 +284,14 @@ def test_a_passing_uml_target_names_the_window_approval(
     )
 
     result = verdict(release_core, root)
-    assert rows(result)[UML_ROW] == ("PASS" if approved else "UNKNOWN")
+    assert rows(result)[UML_ROW] == ("CONDITIONAL_PASS" if approved else "UNKNOWN")
     premises = result["frame"].get("premises", {})
     if approved:
         assert premises[UML_ROW] == [
             {"kind": "approved_window", "subject": PREMISE["id"], "approval": decision}
         ]
         text = command(release_core, root, "--text", "--all").stdout
-        assert f"{UML_ROW}: PASS under assumption P-USER (decided_by: agent)" in text
+        assert f"{UML_ROW}: CONDITIONAL PASS under assumption P-USER (decided_by: agent)" in text
     else:
         assert UML_ROW not in premises
 
@@ -313,7 +315,7 @@ def test_a_shared_or_default_namespace_refuses_the_record(
     release_core: Path, tmp_path: Path, namespace: str
 ) -> None:
     result = scanned(release_core, tmp_path, site(namespace))
-    expected = {rule["id"]: "PASS" if rule["id"] in ON_FILES else "UNKNOWN" for rule in RULES}
+    expected = {rule["id"]: "PASS" if rule["id"] in ON_FILES else "FAIL" for rule in RULES}
     expected["FIXED-RUNTIME-LOAD"] = "PASS"
     expected["WINDOWS-ACCEPTED"] = "FAIL"
     assert runtime_statuses(result) == expected, result
@@ -366,7 +368,7 @@ def test_a_premise_without_a_record_changes_nothing(release_core: Path, tmp_path
     # Counter-probe 3: no record, so the site keeps holding every graph rule.
     stated(tmp_path, OTHER, [], [PREMISE])
     result = verdict(release_core, tmp_path)
-    expected = {rule["id"]: "PASS" if rule["id"] in ON_FILES else "UNKNOWN" for rule in RULES}
+    expected = {rule["id"]: "PASS" if rule["id"] in ON_FILES else "FAIL" for rule in RULES}
     expected["FIXED-RUNTIME-LOAD"] = "PASS"
     expected["WINDOWS-ACCEPTED"] = "FAIL"
     assert runtime_statuses(result) == expected, result

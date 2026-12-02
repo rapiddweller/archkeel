@@ -35,10 +35,11 @@ def test_an_all_pass_result_without_a_gap_is_green(tmp_path: Path) -> None:
     worse("PASS", result)
     result["gaps"] = []
     result["frame"]["collection_gaps"] = []
+    result["frame"]["status"] = "PASS"
     result["exit_code"] = 0
     done = gate(save(tmp_path, "r.json", result))
     assert done.returncode == 0, done.stdout
-    assert "1 rules PASS, 0 FAIL, 0 UNKNOWN" in done.stdout
+    assert "1 rules PASS, 0 CONDITIONAL PASS, 0 FAIL, 0 UNKNOWN" in done.stdout
 
 
 def test_more_gaps_and_a_changed_rule_set_are_never_red(tmp_path: Path) -> None:
@@ -88,7 +89,7 @@ def test_a_refusal_names_its_kind_and_a_missing_file_names_itself(tmp_path: Path
 def test_a_status_the_core_never_writes_is_red(tmp_path: Path) -> None:
     result = real("base.json")
     worse("MAYBE", result)
-    red(gate(save(tmp_path, "r.json", result)), "not PASS, FAIL or UNKNOWN")
+    red(gate(save(tmp_path, "r.json", result)), "not PASS, CONDITIONAL_PASS, FAIL or UNKNOWN")
 
 
 def test_an_exit_code_that_its_statuses_do_not_give_is_red(tmp_path: Path) -> None:
@@ -144,3 +145,15 @@ def test_a_part_without_rows_in_the_frame_proves_nothing(tmp_path: Path) -> None
     del frame["rules"]["SHELL-RULE"]  # type: ignore[attr-defined]
     red(gate(save(tmp_path, "s.json", frame)), "shell: the result has no rules")
     red(gate(save(tmp_path, "e.json", system_frame(tmp_path, system={"parts": []}))), "no parts")
+
+
+def test_a_conditional_pass_result_is_green_with_exit_code_zero(tmp_path: Path) -> None:
+    result = real("base.json")
+    worse("CONDITIONAL_PASS", result)
+    result["gaps"] = []
+    result["frame"]["collection_gaps"] = []
+    result["frame"]["status"] = "CONDITIONAL_PASS"
+    result["exit_code"] = 0
+    done = gate(save(tmp_path, "r.json", result))
+    assert done.returncode == 0, done.stdout
+    assert "0 rules PASS, 1 CONDITIONAL PASS" in done.stdout

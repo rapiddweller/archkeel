@@ -126,9 +126,13 @@ pub(crate) use head::RuleVerdict;
 pub use head::Status;
 pub use ruling::{rule, rule_with_edge_links, Explain, Named, RuleReasons, Ruling};
 pub use run_scope::RunScope;
-pub use status::system_status;
 #[cfg(test)]
 pub(crate) use status::Unexplained;
 
 #[cfg(test)]
 mod run_tests;
+
+/// Read the evaluator's aggregate for the parts of a system.
+pub fn system_status(parts: &[Option<Status>]) -> Status {
+    ruling::system_status(parts)
+}

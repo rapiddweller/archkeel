@@ -77,7 +77,9 @@ class WindowDecision:
     @property
     def qualifier(self) -> str:
         """The verdict text for a passing row that uses this decision."""
-        return f"PASS under assumption {self.premise_id} (decided_by: {self.decided_by})"
+        return (
+            f"CONDITIONAL PASS under assumption {self.premise_id} (decided_by: {self.decided_by})"
+        )
 
     @classmethod
     def read(cls, value: object) -> Self | None:

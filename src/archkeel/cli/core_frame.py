@@ -13,7 +13,7 @@ import json
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from enum import StrEnum
-from typing import Final, TypeVar
+from typing import Final
 
 from .core_baseline import BaselineResult, read_baseline
 from .core_binding import bind_request
@@ -31,8 +31,9 @@ from .core_evidence import (
     read_windows,
 )
 from .core_explain import Explain, read_explain
+from .core_frame_gaps import _gaps, _word
 from .core_json import CoreError as CoreError
-from .core_json import CoreExit, GapAction, as_count, as_object, as_text, as_texts, check_measures
+from .core_json import CoreExit, as_count, as_object, as_text, as_texts, check_measures
 from .core_json import Gap as Gap
 from .core_json import GapKind as GapKind
 from .core_json import as_text_list as _as_text_list
@@ -52,8 +53,14 @@ class Status(StrEnum):
     """The status of a run."""
 
     PASS = "PASS"
+    CONDITIONAL_PASS = "CONDITIONAL_PASS"
     FAIL = "FAIL"
     UNKNOWN = "UNKNOWN"
+
+    @property
+    def word(self) -> str:
+        """The word that a person reads: CONDITIONAL PASS."""
+        return self.value.replace("_", " ")
 
 
 class RefusalKind(StrEnum):
@@ -102,9 +109,15 @@ class RuleStatus(StrEnum):
     """The status of a rule: a permission declaration has no verdict."""
 
     PASS = "PASS"
+    CONDITIONAL_PASS = "CONDITIONAL_PASS"
     FAIL = "FAIL"
     UNKNOWN = "UNKNOWN"
     DECLARATION = "DECLARATION"
+
+    @property
+    def word(self) -> str:
+        """The word that a person reads."""
+        return self.value.replace("_", " ")
 
 
 class _UnknownKind(StrEnum):
@@ -125,27 +138,6 @@ class _FrameProtocol(StrEnum):
     """The one protocol word of a core frame that this shell reads."""
 
     FRAME = "archkeel-core-frame-1"
-
-
-class _ContractRead(StrEnum):
-    RULES = "rules"
-    MISSING = "missing"
-    REFUSED = "refused"
-    NOT_READ = "not_read"
-
-
-class _ReplyRead(StrEnum):
-    FILES = "files"
-    REFUSED = "refused"
-    ABSENT = "absent"
-
-
-class _CollectRead(StrEnum):
-    REQUEST = "request"
-    REFUSED = "refused"
-
-
-_Word = TypeVar("_Word", bound=StrEnum)
 
 
 FRAME_PROTOCOL: Final = _FrameProtocol.FRAME
@@ -173,17 +165,15 @@ def read_refusal(stderr: bytes) -> Gap | None:
     return Gap(kind, as_text(fields["subject"], "subject"), as_text(fields["reason"], "reason"))
 
 
-def _premise(frame: Mapping[str, object], scan: bool, status: Status) -> str | None:
-    """The assumption text of the frame: absent, or a non-empty string. Anything else is refused.
-    A PASS of a TypeScript or a Python scan always states it (AD-530, AD-540): a PASS without one
-    is refused."""
+def _premise(frame: Mapping[str, object], scan: bool, passes: bool) -> str | None:
+    """Read the collector's scope statement and require it for passing Python and TS scans."""
     if "premise" not in frame:
         collect = as_object(
             as_object(frame.get("self_test", {}), "self_test").get("collect", {}), "collect"
         )
         request = as_object(collect.get("request", {}), "request")
         resolver = as_object(request.get("resolver", {}), "resolver")
-        if scan and status is Status.PASS and resolver.get("language") in {"typescript", "python"}:
+        if scan and passes and resolver.get("language") in {"typescript", "python"}:
             raise CoreError("the core frame of a TypeScript or Python scan states no premise")
         return None
     value = frame["premise"]
@@ -243,23 +233,6 @@ class CoreFrame:
         return self.engine.removeprefix("archkeel-core ")
 
 
-def _word(kind: type[_Word], value: object, where: str) -> _Word:
-    """The member of a closed vocabulary, or `CoreError` for another word."""
-    try:
-        return kind(as_text(value, where))
-    except ValueError as error:
-        raise CoreError(f"the core frame field {where} has the unknown word {value!r}") from error
-
-
-def _one(value: object, where: str, tags: type[_Word]) -> tuple[_Word, object]:
-    """The one tag of a tagged object and its value."""
-    found = as_object(value, where)
-    if len(found) != 1:
-        raise CoreError(f"the core frame field {where} must hold exactly one tag")
-    [(tag, item)] = found.items()
-    return _word(tags, tag, where), item
-
-
 def _unique(pairs: list[tuple[str, object]]) -> dict[str, object]:
     """One JSON object without a repeated key (#1099): a repeated rule id must not let the last
     status win, so the frame is hostile."""
@@ -296,102 +269,6 @@ def _rules(frame: Mapping[str, object]) -> dict[str, RuleVerdict]:
     return rules
 
 
-def _contract_gaps(value: object) -> tuple[list[Gap], tuple[str, ...]]:
-    tag, found = _one(value, "self_test.contract", _ContractRead)
-    if tag is _ContractRead.NOT_READ:
-        as_text(found, "self_test.contract.not_read")
-        return [], ()
-    if tag is _ContractRead.MISSING:
-        if not isinstance(found, list) or not found:
-            raise CoreError("the core frame field self_test.contract.missing is not a path list")
-        return [], tuple(as_text(path, "self_test.contract.missing") for path in found)
-    if tag is _ContractRead.REFUSED:
-        refused = as_text(found, "self_test.contract")
-        return [Gap(GapKind.CONTRACT_REFUSED, "contract", refused)], ()
-    as_texts(found, "self_test.contract.rules")
-    return [], ()
-
-
-def _reply_gaps(value: object) -> list[Gap]:
-    tag, found = _one(value, "self_test.reply", _ReplyRead)
-    if tag is _ReplyRead.FILES:
-        as_count(found, "self_test.reply.files")
-        return []
-    kind = GapKind.REPLY_REFUSED if tag is _ReplyRead.REFUSED else GapKind.REPLY_ABSENT
-    return [Gap(kind, "reply", as_text(found, f"self_test.reply.{tag}"))]
-
-
-def _core_gaps(frame: Mapping[str, object], named: object) -> list[Gap]:
-    """The gaps of the rules without a decision, with the kind that the core wrote (AD-546).
-
-    The shell does not infer a kind from the text. Each row must restate one reason of
-    `unsupported.rules`, so the list cannot hide or invent a gap.
-    """
-    rows = frame.get("gaps")
-    if not isinstance(rows, list):
-        raise CoreError("the core frame has no gaps list")
-    gaps = [
-        Gap(
-            _word(GapKind, row["kind"], "gaps.kind"),
-            as_text(row["subject"], "gaps.subject"),
-            as_text(row["reason"], "gaps.reason"),
-            _word(GapAction, row["action"], "gaps.action") if "action" in row else None,
-        )
-        for row in (as_object(item, "gaps") for item in rows)
-    ]
-    expected = (
-        {("the whole contract", named)}
-        if isinstance(named, str)
-        else set(as_texts(named, "unsupported.rules").items())
-    )
-    if {(gap.subject, gap.reason) for gap in gaps} != expected or len(gaps) != len(expected):
-        raise CoreError("the core frame gaps list differs from its unsupported rules")
-    return gaps
-
-
-def _gaps(
-    frame: Mapping[str, object], scan: bool
-) -> tuple[tuple[Gap, ...], tuple[str, ...], str | None]:
-    unsupported = as_object(frame["unsupported"], "unsupported")
-    named = unsupported["rules"]
-    gaps = _core_gaps(frame, named)
-    sections = as_texts(unsupported["sections"], "unsupported.sections")
-    gaps += [Gap(GapKind.SECTION, name, why) for name, why in sections.items()]
-    if unsupported["report"] is not None:
-        report = as_text(unsupported["report"], "unsupported.report")
-        gaps.append(Gap(GapKind.REPORT, "report", report))
-    test = as_object(frame["self_test"], "self_test")
-    contract, missing = _contract_gaps(test["contract"])
-    # AD-406: the `collect` part of a scan frame: the derived request, or the refusal.
-    collected: list[Gap] = []
-    derived: str | None = None
-    if scan == ("collect" not in test):
-        raise CoreError("the core frame has self_test.collect only for a scan, and always for it")
-    if scan:
-        if "collect" not in test:
-            raise CoreError("the core frame of a scan has no self_test.collect")
-        collect = as_object(test["collect"], "self_test.collect")
-        tag, found = _one(
-            {
-                key: value
-                for key, value in collect.items()
-                if key not in ("contract_files", "target")
-            },
-            "self_test.collect",
-            _CollectRead,
-        )
-        if "contract_files" in collect:
-            as_texts(collect["contract_files"], "self_test.collect.contract_files")
-        if "target" in collect:
-            as_text(collect["target"], "self_test.collect.target")
-        if tag is _CollectRead.REQUEST:
-            derived = json.dumps(as_object(found, "self_test.collect.request"))
-        else:
-            reason = as_text(found, "self_test.collect.refused")
-            collected = [Gap(GapKind.COLLECT, "collect", reason)]
-    return (*collected, *gaps, *contract, *_reply_gaps(test["reply"])), missing, derived
-
-
 def _explained(
     rules: Mapping[str, RuleVerdict], violations: Mapping[str, int], explained: Mapping[str, str]
 ) -> None:
@@ -406,6 +283,7 @@ def _explained(
             RuleStatus.FAIL: count > 0 and not reason,
             RuleStatus.UNKNOWN: count == 0 and reason,
             RuleStatus.PASS: count == 0 and not reason,
+            RuleStatus.CONDITIONAL_PASS: count == 0 and not reason,
             RuleStatus.DECLARATION: count == 0 and not reason,
         }[verdict.status]
         if not fits:
@@ -447,25 +325,41 @@ def read_frame(
     gaps, missing, derived = _gaps(frame, scan)
     if request is not None and derived is not None:
         bind_request(frame, request, derived, started_ns)
-    passing = {rule for rule, verdict in rules.items() if verdict.status is RuleStatus.PASS}
-    beyond, _ = pass_qualifiers(frame, passing)
+    by_status = {
+        wanted: {rule for rule, verdict in rules.items() if verdict.status is wanted}
+        for wanted in (RuleStatus.PASS, RuleStatus.CONDITIONAL_PASS)
+    }
+    conditional = by_status[RuleStatus.CONDITIONAL_PASS]
+    beyond = pass_qualifiers(frame, by_status[RuleStatus.PASS] | conditional)
+    passes = status in {Status.PASS, Status.CONDITIONAL_PASS}
     engine = as_text(frame["engine"], "engine")
-    if status is Status.PASS and not rules:
-        raise CoreError("the core frame is PASS with zero rules")
-    if status is Status.PASS and frame["scope"] != _ScopeWord.COMPLETE:
-        raise CoreError("the core frame is PASS without a complete scope")
-    # A run PASS needs each row PASS or a declaration, and one PASS row (AD-390, review S1).
+    if passes and not rules:
+        raise CoreError(f"the core frame is {status.word} with zero rules")
+    if passes and frame["scope"] != _ScopeWord.COMPLETE:
+        raise CoreError(f"the core frame is {status.word} without a complete scope")
+    # A run PASS needs each row PASS or a declaration, and one PASS row (AD-390, review S1). A
+    # CONDITIONAL PASS run has the same rows and at least one CONDITIONAL PASS row (AD-2260 rule 9).
     verdicts = {verdict.status for verdict in rules.values()}
-    if status is Status.PASS and not verdicts <= {RuleStatus.PASS, RuleStatus.DECLARATION}:
-        raise CoreError("the core frame is PASS with a rule that is not PASS")
-    if status is Status.PASS and RuleStatus.PASS not in verdicts:
-        raise CoreError("the core frame is PASS without a PASS rule")
+    allowed = {RuleStatus.PASS, RuleStatus.DECLARATION}
+    if status is Status.CONDITIONAL_PASS:
+        allowed.add(RuleStatus.CONDITIONAL_PASS)
+    if passes and not verdicts <= allowed:
+        raise CoreError(f"the core frame is {status.word} with a rule that is not a pass")
+    if passes and not verdicts & {RuleStatus.PASS, RuleStatus.CONDITIONAL_PASS}:
+        raise CoreError(f"the core frame is {status.word} without a PASS rule")
+    if status is Status.CONDITIONAL_PASS and not conditional:
+        raise CoreError("the core frame is CONDITIONAL PASS without a CONDITIONAL PASS rule")
+    if status is Status.PASS and conditional:
+        raise CoreError("the core frame is PASS with a CONDITIONAL PASS rule")
     named = bool(gaps or missing)
-    if status is Status.PASS and named:
-        raise CoreError("the core frame is PASS and names a part that it does not decide")
+    if passes and named:
+        raise CoreError(f"the core frame is {status.word} and names a part that it does not decide")
     if exit_code is not None and named != (exit_code == CoreExit.NAMES_A_GAP):
         raise CoreError(f"the core exits with {exit_code} for a frame that names {len(gaps)} parts")
-    allow_open = {rule: row.status is not RuleStatus.PASS for rule, row in rules.items()}
+    allow_open = {
+        rule: row.status not in {RuleStatus.PASS, RuleStatus.CONDITIONAL_PASS}
+        for rule, row in rules.items()
+    }
     findings, windows = read_windows(frame.get("windows", {}), allow_open)
     return CoreFrame(
         engine=engine,
@@ -487,10 +381,10 @@ def read_frame(
         html=read_html(frame, status, request),
         baseline=read_baseline(frame["baseline"], status) if "baseline" in frame else None,
         measures=measures,
-        premise=_premise(frame, scan, status),
+        premise=_premise(frame, scan, passes),
         excluded_sources=_as_text_list(frame.get("excluded_sources", []), "excluded_sources"),
         trojan_horses=read_trojan_horses(frame),
-        premises=read_premises(frame, passing),
+        premises=read_premises(frame, conditional, by_status[RuleStatus.PASS]),
         windows=windows,
         window_findings=findings,
         window_links=read_window_links(frame.get("rule_windows", {}), findings),

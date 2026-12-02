@@ -22,6 +22,9 @@ pub(super) enum Shown {
     /// No violated place, no gap, and the run decides every rule.
     #[serde(rename = "PASS")]
     Pass,
+    /// The run passes and a rule holds only under a premise (AD-2260 rule 9).
+    #[serde(rename = "CONDITIONAL_PASS")]
+    Conditional,
     /// A gap holds it, or the run does not decide every rule.
     #[serde(rename = "UNKNOWN")]
     Unknown,
@@ -35,6 +38,7 @@ impl Shown {
     pub(super) fn word(self) -> &'static str {
         match self {
             Shown::Pass => "PASS",
+            Shown::Conditional => "CONDITIONAL PASS",
             Shown::Unknown => "UNKNOWN",
             Shown::Fail => "FAIL",
         }
@@ -44,6 +48,7 @@ impl Shown {
     pub(super) fn class(self) -> &'static str {
         match self {
             Shown::Pass => "pass",
+            Shown::Conditional => "conditional-pass",
             Shown::Unknown => "unknown",
             Shown::Fail => "fail",
         }
@@ -53,6 +58,7 @@ impl Shown {
     pub(super) fn of_run(status: Option<Status>) -> Shown {
         match status {
             Some(Status::Pass) => Shown::Pass,
+            Some(Status::ConditionalPass) => Shown::Conditional,
             Some(Status::Fail) => Shown::Fail,
             Some(Status::Unknown) | None => Shown::Unknown,
         }
@@ -113,7 +119,7 @@ fn every_rule_decided<'a>(frame: &Frame, mut rules: impl Iterator<Item = &'a Str
 /// rule of the run that is not decided may break inside any box.
 fn floor(status: Option<Status>, decided: bool) -> Shown {
     match status {
-        Some(Status::Pass) => Shown::Pass,
+        Some(Status::Pass | Status::ConditionalPass) => Shown::Pass,
         Some(Status::Fail) if decided => Shown::Pass,
         Some(Status::Fail | Status::Unknown) | None => Shown::Unknown,
     }

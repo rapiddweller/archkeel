@@ -119,7 +119,6 @@ fn a_page_names_each_pass_under_a_declared_trojan_horse_reach() {
     let site = "D-EVAL (app.model:2 eval)";
     let frame = json!({"status": "PASS", "scope": "complete",
         "rules": {"A": ["no_component_cycles", "PASS"], "L": ["root_layout", "PASS"]},
-        "assumed": {"A": [site]},
         "trojan_horse_reach": [{"id": "D-EVAL", "module": "app.model", "line": 2, "trojan_horse": "eval",
                         "loads": [], "changes": []}],
         "premises": {"A": [{"kind": "trojan_horse_reach", "subject": site}]},

@@ -286,7 +286,7 @@ impl Rows {
                 self.window_inventory(&id, tree.root().window_pattern_inventory(), findings);
                 decision
             }
-            Err(decision) => decision,
+            Err(decision) => *decision,
         };
         let verdict = match (decision.verdict(), decision.reason(), hold) {
             (ModelVerdict::Pass(_), _, _)
@@ -315,6 +315,20 @@ impl Rows {
             self.approved_inventory(&id, tree.root());
         }
         Ok(())
+    }
+
+    /// A rule that the model decided PASS and that rests on a premise is a CONDITIONAL PASS. The
+    /// result is made by `eval` (AD-2260 rule 13); a FAIL or an UNKNOWN row is never softened.
+    pub(super) fn apply_premises(&mut self) {
+        for (id, (_, verdict)) in &mut self.rules {
+            if *verdict != RuleVerdict::Pass {
+                continue;
+            }
+            let premises = self.premises.get(id).map_or(0, |rows| {
+                rows.iter().filter(|row| row.approval.is_some()).count()
+            });
+            *verdict = super::status::qualify(premises);
+        }
     }
 
     fn window_inventory(&mut self, id: &str, patterns: Vec<(&str, usize)>, findings: Vec<Window>) {
@@ -424,11 +438,21 @@ pub(super) fn fits(verdict: RuleVerdict, count: usize, id: &str) -> Result<(), B
             Unexplained::FailWithoutViolation,
         ])),
         (RuleVerdict::Fail, _)
-        | (RuleVerdict::Pass | RuleVerdict::Unknown | RuleVerdict::Declaration, 0) => Ok(()),
-        (RuleVerdict::Pass | RuleVerdict::Unknown | RuleVerdict::Declaration, _) => {
-            Err(BuildError::ReasonMismatch {
-                rule: id.to_owned(),
-            })
-        }
+        | (
+            RuleVerdict::Pass
+            | RuleVerdict::ConditionalPass
+            | RuleVerdict::Unknown
+            | RuleVerdict::Declaration,
+            0,
+        ) => Ok(()),
+        (
+            RuleVerdict::Pass
+            | RuleVerdict::ConditionalPass
+            | RuleVerdict::Unknown
+            | RuleVerdict::Declaration,
+            _,
+        ) => Err(BuildError::ReasonMismatch {
+            rule: id.to_owned(),
+        }),
     }
 }

@@ -45,8 +45,8 @@ pub struct Inventory {
 pub fn windows_accepted(
     models: Result<&ModelTree, &Reason>,
     rule: &FixedRuntimeLoadRule,
-) -> Result<Inventory, Decision> {
-    let tree = models.map_err(|reason| Decision::unknown(reason.clone()))?;
+) -> Result<Inventory, Box<Decision>> {
+    let tree = models.map_err(|reason| Box::new(Decision::unknown(reason.clone())))?;
     let model = tree.root();
     let findings = model.window_findings();
     let proof = model.prove_window_inventory(rule);

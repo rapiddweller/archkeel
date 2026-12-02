@@ -1285,7 +1285,8 @@
         "native.archkeel_eval.cargo_toml"
       ],
       "responsibilities": [
-        "Publish the evaluator to the report and the core through one root: one outcome for each rule of the contract, and the manifest of the crate (AD-363, AD-370)."
+        "Publish the evaluator to the report and the core through one root: one outcome for each rule of the contract, and the manifest of the crate (AD-363, AD-370).",
+        "Fold a decision and its approved windows into one of the four results, and fold results in the fixed order FAIL, UNKNOWN, CONDITIONAL PASS, PASS (AD-2260 rule 9)."
       ],
       "forbidden_responsibilities": [
         "Holding the violations of a rule kind.",
@@ -1333,6 +1334,7 @@
       ],
       "public": [
         "native.archkeel_eval:Cited",
+        "native.archkeel_eval:Conformity",
         "native.archkeel_eval:ConstructViolation",
         "native.archkeel_eval:CycleStep",
         "native.archkeel_eval:Cyclic",
@@ -1623,7 +1625,7 @@
         },
         {
           "component": "report-ruling",
-          "rationale": "Publish the ruling, the one writer of a status and a rule verdict (AD-388)."
+          "rationale": "Publish the ruling and the system status it computes for the report root (AD-388)."
         },
         {
           "component": "facts",
@@ -1947,6 +1949,7 @@
         "native.archkeel_report.ruling:Ruling",
         "native.archkeel_report.ruling:rule",
         "native.archkeel_report.ruling:rule_with_edge_links",
+        "native.archkeel_report.ruling:system_status",
         "native.archkeel_report.run_scope:RunScope"
       ],
       "decided_by": "architect"

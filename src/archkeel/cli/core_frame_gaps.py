@@ -1,0 +1,138 @@
+# Archkeel
+# Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
+# SPDX-License-Identifier: MIT
+"""Read the named gaps and the request of a core frame."""
+
+import json
+from collections.abc import Mapping
+from enum import StrEnum
+from typing import TypeVar
+
+from .core_json import CoreError, Gap, GapAction, GapKind, as_count, as_object, as_text, as_texts
+
+_Word = TypeVar("_Word", bound=StrEnum)
+
+
+def _word(kind: type[_Word], value: object, where: str) -> _Word:
+    """The member of a closed vocabulary, or an error for another word."""
+    try:
+        return kind(as_text(value, where))
+    except ValueError as error:
+        raise CoreError(f"the core frame field {where} has the unknown word {value!r}") from error
+
+
+def _one(value: object, where: str, tags: type[_Word]) -> tuple[_Word, object]:
+    found = as_object(value, where)
+    if len(found) != 1:
+        raise CoreError(f"the core frame field {where} must hold exactly one tag")
+    [(tag, item)] = found.items()
+    return _word(tags, tag, where), item
+
+
+class _ContractRead(StrEnum):
+    RULES = "rules"
+    MISSING = "missing"
+    REFUSED = "refused"
+    NOT_READ = "not_read"
+
+
+class _ReplyRead(StrEnum):
+    FILES = "files"
+    REFUSED = "refused"
+    ABSENT = "absent"
+
+
+class _CollectRead(StrEnum):
+    REQUEST = "request"
+    REFUSED = "refused"
+
+
+def _contract_gaps(value: object) -> tuple[list[Gap], tuple[str, ...]]:
+    tag, found = _one(value, "self_test.contract", _ContractRead)
+    if tag is _ContractRead.NOT_READ:
+        as_text(found, "self_test.contract.not_read")
+        return [], ()
+    if tag is _ContractRead.MISSING:
+        if not isinstance(found, list) or not found:
+            raise CoreError("the core frame field self_test.contract.missing is not a path list")
+        return [], tuple(as_text(path, "self_test.contract.missing") for path in found)
+    if tag is _ContractRead.REFUSED:
+        refused = as_text(found, "self_test.contract")
+        return [Gap(GapKind.CONTRACT_REFUSED, "contract", refused)], ()
+    as_texts(found, "self_test.contract.rules")
+    return [], ()
+
+
+def _reply_gaps(value: object) -> list[Gap]:
+    tag, found = _one(value, "self_test.reply", _ReplyRead)
+    if tag is _ReplyRead.FILES:
+        as_count(found, "self_test.reply.files")
+        return []
+    kind = GapKind.REPLY_REFUSED if tag is _ReplyRead.REFUSED else GapKind.REPLY_ABSENT
+    return [Gap(kind, "reply", as_text(found, f"self_test.reply.{tag}"))]
+
+
+def _core_gaps(frame: Mapping[str, object], named: object) -> list[Gap]:
+    rows = frame.get("gaps")
+    if not isinstance(rows, list):
+        raise CoreError("the core frame has no gaps list")
+    gaps = [
+        Gap(
+            _word(GapKind, row["kind"], "gaps.kind"),
+            as_text(row["subject"], "gaps.subject"),
+            as_text(row["reason"], "gaps.reason"),
+            _word(GapAction, row["action"], "gaps.action") if "action" in row else None,
+        )
+        for row in (as_object(item, "gaps") for item in rows)
+    ]
+    expected = (
+        {("the whole contract", named)}
+        if isinstance(named, str)
+        else set(as_texts(named, "unsupported.rules").items())
+    )
+    if {(gap.subject, gap.reason) for gap in gaps} != expected or len(gaps) != len(expected):
+        raise CoreError("the core frame gaps list differs from its unsupported rules")
+    return gaps
+
+
+def _gaps(
+    frame: Mapping[str, object], scan: bool
+) -> tuple[tuple[Gap, ...], tuple[str, ...], str | None]:
+    """Read each gap, the missing contracts and the derived request."""
+    unsupported = as_object(frame["unsupported"], "unsupported")
+    named = unsupported["rules"]
+    found_gaps = _core_gaps(frame, named)
+    sections = as_texts(unsupported["sections"], "unsupported.sections")
+    found_gaps += [Gap(GapKind.SECTION, name, why) for name, why in sections.items()]
+    if unsupported["report"] is not None:
+        report = as_text(unsupported["report"], "unsupported.report")
+        found_gaps.append(Gap(GapKind.REPORT, "report", report))
+    test = as_object(frame["self_test"], "self_test")
+    contract, missing = _contract_gaps(test["contract"])
+    collected: list[Gap] = []
+    derived: str | None = None
+    if scan == ("collect" not in test):
+        raise CoreError("the core frame has self_test.collect only for a scan, and always for it")
+    if scan:
+        if "collect" not in test:
+            raise CoreError("the core frame of a scan has no self_test.collect")
+        collect = as_object(test["collect"], "self_test.collect")
+        tag, found = _one(
+            {
+                key: value
+                for key, value in collect.items()
+                if key not in ("contract_files", "target")
+            },
+            "self_test.collect",
+            _CollectRead,
+        )
+        if "contract_files" in collect:
+            as_texts(collect["contract_files"], "self_test.collect.contract_files")
+        if "target" in collect:
+            as_text(collect["target"], "self_test.collect.target")
+        if tag is _CollectRead.REQUEST:
+            derived = json.dumps(as_object(found, "self_test.collect.request"))
+        else:
+            reason = as_text(found, "self_test.collect.refused")
+            collected = [Gap(GapKind.COLLECT, "collect", reason)]
+    return (*collected, *found_gaps, *contract, *_reply_gaps(test["reply"])), missing, derived

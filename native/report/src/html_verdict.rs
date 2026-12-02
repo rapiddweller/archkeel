@@ -17,9 +17,9 @@ fn title(frame: &Frame, places: &Places) -> String {
         frame.rules_with(RuleVerdict::Fail),
         frame.rules_with(RuleVerdict::Unknown),
     );
-    let pass = frame.rules_with(RuleVerdict::Pass);
+    let pass = frame.rules_with(RuleVerdict::Pass) + frame.rules_with(RuleVerdict::ConditionalPass);
     match frame.status {
-        Some(Status::Pass) if !frame.premises.is_empty() => format!(
+        Some(Status::Pass | Status::ConditionalPass) if !frame.premises.is_empty() => format!(
             "All {} hold; {} hold under {}",
             count(pass, "rule"),
             frame.premises.len(),
@@ -28,7 +28,7 @@ fn title(frame: &Frame, places: &Places) -> String {
                 .as_deref()
                 .unwrap_or("a premise of the contract")
         ),
-        Some(Status::Pass) => format!("All {} hold", count(pass, "rule")),
+        Some(Status::Pass | Status::ConditionalPass) => format!("All {} hold", count(pass, "rule")),
         // An unported rule or a named gap has no row: it is no UNKNOWN row, and it is not
         // decided either, so the title counts it (#1507).
         Some(Status::Fail) if !frame.named.is_empty() => format!(
@@ -92,11 +92,14 @@ contract; a premise is not a proof.</p>",
     )
 }
 
-/// The word of the badge: `PASS under <premises>` for a PASS that rests on a premise of the
+/// The word of the badge: `CONDITIONAL PASS under <premises>` for a PASS that rests on a premise of the
 /// contract (#1549), else the word of the status.
 fn badge(frame: &Frame) -> String {
     match super::rules::qualifier(frame) {
-        Some(qualified) if frame.status == Some(Status::Pass) && !frame.premises.is_empty() => {
+        Some(qualified)
+            if matches!(frame.status, Some(Status::Pass | Status::ConditionalPass))
+                && !frame.premises.is_empty() =>
+        {
             escape(&qualified)
         }
         Some(_) | None => run_word(frame.status).to_owned(),
@@ -132,6 +135,9 @@ fn calls(frame: &Frame) -> String {
 fn note(status: Option<Status>) -> &'static str {
     match status {
         Some(Status::Pass) => "No violation. No unknown.",
+        Some(Status::ConditionalPass) => {
+            "No violation. No unknown. Some rules hold only under a premise: a premise is not a proof."
+        }
         Some(Status::Fail | Status::Unknown) | None => {
             "A violation is a fact of this run. An unknown rule is not a pass."
         }
@@ -255,7 +261,7 @@ pub(super) fn section(frame: &Frame, places: &Places) -> String {
     format!(
         "<div class=\"rp-head\"><h1>Verdict: {}</h1><section class=\"ak-verdict ak-verdict--{state}\" aria-label=\"Verdict\">\
 <div class=\"ak-verdict__main\"><span class=\"ak-badge ak-badge--{state} tag\">{}{}</span><h2 class=\"h2 ak-verdict__title\">{}</h2>\
-<p class=\"body-sm ak-verdict__note\">{}</p><dl class=\"ak-verdict__stats\">{}{}{}{}</dl>{}{}{}{}</div>{}</section></div>
+<p class=\"body-sm ak-verdict__note\">{}</p><dl class=\"ak-verdict__stats\">{}{}{}{}{}</dl>{}{}{}{}</div>{}</section></div>
 ",
         run_word(frame.status),
         status_icon(status),
@@ -263,6 +269,10 @@ pub(super) fn section(frame: &Frame, places: &Places) -> String {
         escape(&title(frame, places)),
         note(frame.status),
         stat("Rules PASS", frame.rules_with(RuleVerdict::Pass)),
+        stat(
+            "Rules CONDITIONAL PASS",
+            frame.rules_with(RuleVerdict::ConditionalPass),
+        ),
         stat("Rules FAIL", frame.rules_with(RuleVerdict::Fail)),
         stat("Rules UNKNOWN", frame.rules_with(RuleVerdict::Unknown)),
         gaps(frame),
