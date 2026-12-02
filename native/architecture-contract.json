@@ -1625,7 +1625,7 @@
         },
         {
           "component": "report-ruling",
-          "rationale": "Publish the ruling, the one writer of a status and a rule verdict (AD-388)."
+          "rationale": "Publish the ruling and the system status it computes for the report root (AD-388)."
         },
         {
           "component": "facts",
@@ -1949,6 +1949,7 @@
         "native.archkeel_report.ruling:Ruling",
         "native.archkeel_report.ruling:rule",
         "native.archkeel_report.ruling:rule_with_edge_links",
+        "native.archkeel_report.ruling:system_status",
         "native.archkeel_report.run_scope:RunScope"
       ],
       "decided_by": "architect"
