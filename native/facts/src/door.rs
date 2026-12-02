@@ -35,6 +35,8 @@ closed! {
         MissingModuleBinding = "missing_module_binding",
         /// The model cannot join a compiler item binding.
         MissingCompilerBinding = "missing_compiler_binding",
+        /// The written-door walk did not visit a compiled item or body.
+        UnvisitedCompiledItem = "unvisited_compiled_item",
     }
 }
 

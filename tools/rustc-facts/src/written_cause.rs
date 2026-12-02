@@ -11,6 +11,7 @@ pub(super) enum Cause {
     NoTypeck,
     UnresolvedBinding,
     UnresolvedOperation,
+    UnvisitedCompiledItem,
 }
 
 impl Cause {
@@ -22,6 +23,7 @@ impl Cause {
             Self::NoTypeck => "no_typeck",
             Self::UnresolvedBinding => "unresolved_binding",
             Self::UnresolvedOperation => "unresolved_operation",
+            Self::UnvisitedCompiledItem => "unvisited_compiled_item",
         }
     }
 }

@@ -4,15 +4,12 @@
 
 //! The compiler's binding of written paths and its selected operations (AD-2190).
 
-use rustc_hir::attrs::CrateType;
 use rustc_hir::def::{DefKind, Res};
-use rustc_hir::def_id::{DefId, CRATE_DEF_ID};
-use rustc_hir::intravisit::{self, Visitor};
-use rustc_hir::{AmbigArg, Expr, HirId, Item, ItemKind, Node, Path, QPath, TyKind, UseKind};
-use rustc_middle::hir::nested_filter::OnlyBodies;
+use rustc_hir::def_id::{DefId, LocalDefId, CRATE_DEF_ID};
+use rustc_hir::{ItemKind, Path};
 use rustc_middle::ty::{self, TyCtxt};
 use rustc_span::{kw, FileName, Span, Symbol};
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use crate::items::absolute;
 use crate::selected::module_of;
@@ -29,6 +26,8 @@ mod handovers;
 mod ops;
 #[path = "written_origin.rs"]
 mod origin;
+#[path = "written_visit.rs"]
+mod visit;
 use cause::Cause;
 
 struct Written<'a, 'tcx> {
@@ -37,7 +36,8 @@ struct Written<'a, 'tcx> {
     lines: &'a mut Vec<String>,
     macros: BTreeSet<Span>,
     macro_bindings: HashMap<DefId, Vec<DefId>>,
-    modules: Vec<(DefId, Span)>,
+    visited_items: HashSet<LocalDefId>,
+    visited_bodies: HashSet<LocalDefId>,
     enum_routes: HashMap<(DefId, Symbol, DefId), Option<(DefId, Symbol)>>,
     unlocated: HashMap<DefId, u32>,
     linked: bool,
@@ -57,21 +57,25 @@ pub(crate) fn write(
         lines,
         macros: BTreeSet::new(),
         macro_bindings: HashMap::new(),
-        modules: Vec::new(),
+        visited_items: HashSet::new(),
+        visited_bodies: HashSet::new(),
         enum_routes: HashMap::new(),
         unlocated: HashMap::new(),
         linked,
         callback_instances: None,
         handovers: Vec::new(),
     };
-    walk.modules.push((
+    tcx.hir_visit_all_item_likes_in_crate(&mut walk);
+    walk.bindings(
         CRATE_DEF_ID.to_def_id(),
         tcx.hir_root_module().spans.inner_span,
-    ));
-    tcx.hir_visit_all_item_likes_in_crate(&mut walk);
-    for (module, span) in std::mem::take(&mut walk.modules) {
-        walk.bindings(module, span);
+    );
+    for id in tcx.hir_crate_items(()).free_items() {
+        if let ItemKind::Mod(_, module) = tcx.hir_item(id).kind {
+            walk.bindings(id.owner_id.def_id.to_def_id(), module.spans.inner_span);
+        }
     }
+    walk.check_coverage();
     walk.handovers
 }
 
@@ -318,128 +322,6 @@ impl<'tcx> Written<'_, 'tcx> {
             "[1,{module},{owner_file},{name},{owner_id},{callable_id},{external},{},{facade},{implementation}]",
             nominal || inherent_module.is_some()
         ));
-    }
-}
-
-impl<'tcx> Visitor<'tcx> for Written<'_, 'tcx> {
-    type NestedFilter = OnlyBodies;
-
-    fn maybe_tcx(&mut self) -> TyCtxt<'tcx> {
-        self.tcx
-    }
-    fn visit_item(&mut self, item: &'tcx Item<'tcx>) {
-        let source = item.owner_id.def_id.to_def_id();
-        if matches!(self.tcx.def_kind(source), DefKind::Macro(_))
-            && self.tcx.def_kind(self.tcx.parent(source)) == DefKind::Mod
-        {
-            self.macro_bindings
-                .entry(self.tcx.parent(source))
-                .or_default()
-                .push(source);
-        }
-        match item.kind {
-            ItemKind::Mod(_, body) => self.modules.push((source, body.spans.inner_span)),
-            ItemKind::ExternCrate(..) => self.extern_crate(item),
-            ItemKind::Use(path, kind) => {
-                let resolutions: Vec<_> = path.res.iter().flatten().copied().collect();
-                if let UseKind::Single(ident) = kind {
-                    self.record_enum_route(source, path, ident.name, &resolutions);
-                }
-                if kind != UseKind::ListStem {
-                    self.path(path, source, &resolutions, true);
-                }
-                if let Some(author) = self.origin(source, item.span) {
-                    let public = self.tcx.parent(source) == CRATE_DEF_ID.to_def_id()
-                        && self.tcx.visibility(source).is_public()
-                        && self
-                            .tcx
-                            .crate_types()
-                            .iter()
-                            .any(|kind| *kind != CrateType::Executable);
-                    match kind {
-                        UseKind::Glob => {
-                            self.glob(author, source, path.span, &resolutions);
-                            if public {
-                                let module = module_of(self.tcx, source).expect_local();
-                                for child in self.tcx.module_children_local(module) {
-                                    if child.vis.is_public()
-                                        && child.reexport_chain.first().and_then(|entry| entry.id())
-                                            == Some(source)
-                                    {
-                                        self.publication(author, path.span, child.ident.name);
-                                    }
-                                }
-                            }
-                        }
-                        UseKind::Single(ident) if public && ident.name != kw::Underscore => {
-                            self.publication(author, ident.span, ident.name);
-                        }
-                        _ => {}
-                    }
-                }
-            }
-            _ => {}
-        }
-        intravisit::walk_item(self, item);
-    }
-    fn visit_path(&mut self, path: &Path<'tcx>, at: HirId) {
-        self.path(path, at.owner.def_id.to_def_id(), &[path.res], false);
-        intravisit::walk_path(self, path);
-    }
-    fn visit_qpath(&mut self, path: &'tcx QPath<'tcx>, at: HirId, _: Span) {
-        let associated = match path {
-            QPath::TypeRelative(..) if matches!(self.tcx.hir_node(at), Node::Ty(_)) => None,
-            QPath::TypeRelative(base, segment) => {
-                let implicit_owner = matches!(base.kind, TyKind::Path(QPath::Resolved(_, path))
-                    if matches!(path.res, Res::SelfTyAlias { .. } | Res::SelfTyParam { .. }));
-                Some((*segment, implicit_owner))
-            }
-            QPath::Resolved(_, binding) if matches!(binding.res, Res::Def(DefKind::AssocFn, _)) => {
-                binding.segments.last().map(|segment| (segment, false))
-            }
-            _ => None,
-        };
-        if let Some((segment, implicit_owner)) = associated {
-            let source = at.owner.def_id.to_def_id();
-            if crate::body::derived(self.tcx, source) {
-                return;
-            }
-            if let Some(source) = self.origin(source, segment.ident.span) {
-                if let Some(types) = self.typeck(at) {
-                    match types.qpath_res(path, at) {
-                        Res::Def(DefKind::AssocFn | DefKind::AssocConst { .. }, def) => {
-                            self.bound_operation(
-                                source,
-                                segment.ident.span,
-                                at,
-                                def,
-                                types.node_args(at),
-                                implicit_owner,
-                            );
-                        }
-                        Res::Err => {
-                            self.unresolved(source, segment.ident.span, Cause::UnresolvedBinding)
-                        }
-                        _ => {}
-                    }
-                } else if segment.res == Res::Err {
-                    self.unresolved(source, segment.ident.span, Cause::NoTypeck);
-                }
-            }
-        }
-        intravisit::walk_qpath(self, path, at);
-    }
-    fn visit_ty(&mut self, ty: &'tcx rustc_hir::Ty<'tcx, AmbigArg>) {
-        self.type_path(ty.as_unambig_ty());
-        intravisit::walk_ty(self, ty);
-    }
-    fn visit_expr(&mut self, expr: &'tcx Expr<'tcx>) {
-        self.expression(expr);
-        self.handover(expr);
-        if self.linked {
-            self.linked_callback(expr);
-        }
-        intravisit::walk_expr(self, expr);
     }
 }
 
