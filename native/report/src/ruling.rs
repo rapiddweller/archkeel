@@ -240,7 +240,6 @@ pub fn rule_with_edge_links(
     let premise = observed.and_then(|tree| tree.models().find_map(Model::scope_premise));
     let (scope, scope_reasons, holds_complete) = archkeel_eval::run_scope(models);
     let mut rows = Rows::default();
-    let mut reasons: BTreeMap<String, String> = BTreeMap::new();
     let mut gaps = named.rules;
     let mut doors = BTreeMap::new();
     let inventory = named
@@ -264,23 +263,9 @@ pub fn rule_with_edge_links(
     }
     let fixed_runtime_load =
         rows.fixed_runtime_load(named.fixed_runtime_load, models, named.contract.as_deref())?;
-    for (id, reason) in gaps {
-        reasons.insert(id.clone(), reason.to_string());
-        rows.causes.insert(id, reason);
-    }
-    // AD-416: declarations have no decision and cannot make a run PASS by themselves. An UNKNOWN
-    // UML row is a row of the run, so the contract has a row that names why it is open.
+    let reasons = record_gaps(&mut rows, gaps);
     let given = named.contract.is_some();
-    let contract = named.contract.or_else(|| {
-        (models.is_ok()
-            && !uml
-            && rows
-                .decisions
-                .iter()
-                .all(|(_, decision)| decision.is_none())
-            && reasons.is_empty())
-        .then(|| Reason::Unsupported(Unsupported::NoRules).to_string())
-    });
+    let contract = contract_reason(named.contract, models.is_ok(), uml, &rows, &reasons);
     rows.apply_premises();
     let run = archkeel_eval::decide_run(
         rows.rules
@@ -353,6 +338,34 @@ pub fn rule_with_edge_links(
         explain: rows.explain,
     };
     Ok((ruling, edge_links))
+}
+
+fn record_gaps(rows: &mut Rows, gaps: BTreeMap<String, Reason>) -> BTreeMap<String, String> {
+    let mut reasons = BTreeMap::new();
+    for (id, reason) in gaps {
+        reasons.insert(id.clone(), reason.to_string());
+        rows.causes.insert(id, reason);
+    }
+    reasons
+}
+
+fn contract_reason(
+    reason: Option<String>,
+    observed: bool,
+    uml: bool,
+    rows: &Rows,
+    reasons: &BTreeMap<String, String>,
+) -> Option<String> {
+    reason.or_else(|| {
+        (observed
+            && !uml
+            && rows
+                .decisions
+                .iter()
+                .all(|(_, decision)| decision.is_none())
+            && reasons.is_empty())
+        .then(|| Reason::Unsupported(Unsupported::NoRules).to_string())
+    })
 }
 
 fn scope_holds(
