@@ -46,6 +46,18 @@ def test_an_unapproved_outside_script_is_a_failed_window_that_names_the_file(
     assert not windows[0].get("approval"), windows
 
 
+def test_a_data_src_attribute_cannot_hide_an_inline_writer(
+    tmp_path: Path, release_core: Path
+) -> None:
+    frame = _validate(
+        tmp_path,
+        release_core,
+        {"index.html": '<script data-src="x">globalThis.Math = 1;</script>'},
+    )["frame"]
+    assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL", frame
+    assert any(w["file"] == "index.html" for w in frame["windows"]["WINDOWS-ACCEPTED"])
+
+
 def test_the_core_refuses_a_symbol_rule_for_typescript(tmp_path: Path, release_core: Path) -> None:
     symbols = {
         **CONTRACT["rules"][0],
