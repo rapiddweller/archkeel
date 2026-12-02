@@ -267,18 +267,17 @@ fn read_optional(
     }
 }
 
-/// The module that supplies the implementation: a `[name, file]` pair, or none.
-fn read_implementation(
+fn read_optional_pair(
     value: &Value,
     text: &impl Fn(&Value) -> Option<String>,
-) -> Option<Option<String>> {
+) -> Option<Option<(String, String)>> {
     if value.is_null() {
         return Some(None);
     }
-    let [_, key] = value.as_array()?.as_slice() else {
+    let [left, right] = value.as_array()?.as_slice() else {
         return None;
     };
-    Some(Some(text(key)?))
+    Some(Some((text(left)?, text(right)?)))
 }
 
 fn read_use(
@@ -290,12 +289,19 @@ fn read_use(
         return read_unresolved(cause, &text);
     }
     match value.as_array()?.as_slice() {
-        [tag, _, module, name, identity, prefix] if tag.as_u64() == Some(0) => Some(Use::Entry {
-            module: text(module)?,
-            name: read_optional(name, &text)?,
-            identity: text(identity)?,
-            prefix: prefix.as_bool()?,
-        }),
+        [tag, _, module, name, identity, prefix, origin @ ..] if tag.as_u64() == Some(0) => {
+            Some(Use::Entry {
+                module: text(module)?,
+                name: read_optional(name, &text)?,
+                identity: text(identity)?,
+                prefix: prefix.as_bool()?,
+                origin: match origin {
+                    [] => None,
+                    [value] => read_optional_pair(value, &text)?,
+                    _ => return None,
+                },
+            })
+        }
         [tag, fields @ ..] if tag.as_u64() == Some(1) => read_operation(fields, &text),
         [tag, name] if tag.as_u64() == Some(2) => Some(Use::Publication { name: text(name)? }),
         [tag, krate, identity] if tag.as_u64() == Some(3) => Some(Use::External {
@@ -323,7 +329,7 @@ fn read_operation(fields: &[Value], text: &impl Fn(&Value) -> Option<String>) ->
         owner: read_optional(owner, text)?,
         callable: text(callable)?,
         nominal: nominal.as_bool()?,
-        implementation: read_implementation(implementation, text)?,
+        implementation: read_optional_pair(implementation, text)?.map(|(_, key)| key),
     })
 }
 
@@ -335,11 +341,15 @@ fn bind(used: &Use, modules: &BTreeMap<&str, String>) -> Option<Use> {
             name,
             identity,
             prefix,
+            origin,
         } => Use::Entry {
             module: lookup(module)?,
             name: name.clone(),
             identity: identity.clone(),
             prefix: *prefix,
+            origin: origin
+                .as_ref()
+                .and_then(|(module, name)| Some((lookup(module)?, name.clone()))),
         },
         Use::Operation {
             module,

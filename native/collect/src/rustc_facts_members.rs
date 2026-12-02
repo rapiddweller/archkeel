@@ -114,10 +114,11 @@ pub(crate) fn members(metadata: &[u8], scan_root: &Path) -> Result<Members, Unav
             else {
                 continue;
             };
-            let role = if target["kind"]
-                .as_array()
-                .is_some_and(|kinds| kinds.iter().any(|kind| kind == "bin"))
-            {
+            let role = if target["kind"].as_array().is_some_and(|kinds| {
+                kinds
+                    .iter()
+                    .any(|kind| kind == "bin" || kind == "custom-build")
+            }) {
                 TargetRole::Binary
             } else {
                 TargetRole::Other

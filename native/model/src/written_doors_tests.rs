@@ -30,6 +30,7 @@ fn rust_cycles_require_doors_from_one_configuration() -> Result<(), Box<dyn std:
             name: None,
             identity: target.to_owned(),
             prefix: false,
+            origin: None,
         },
     };
     let configuration = |sites| Configuration {
@@ -91,6 +92,7 @@ fn a_rule_with_a_violation_still_lists_its_unresolved_written_site(
             name: Some("x".to_owned()),
             identity: "id".to_owned(),
             prefix: false,
+            origin: None,
         },
     };
     let held = Site {
