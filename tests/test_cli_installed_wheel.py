@@ -23,8 +23,11 @@ from typing import Any
 
 import pytest
 import rust_repository
-from core_support import NATIVE, ROOT, SUFFIX, case_root
+from core_support import HONEST, NATIVE, ROOT, SUFFIX, case_root
 from filelock import FileLock
+from test_cli_conditional_pass import approved
+
+from archkeel.cli.native_scan import SCAN_PROTOCOL, identity
 
 NAME = f"archkeel-core{SUFFIX}"
 WINDOWS = os.name == "nt"
@@ -189,8 +192,7 @@ def project(
 def test_the_installed_core_has_the_digest_that_the_wheel_records(
     wheel: Path, installed: Installed
 ) -> None:
-    # The bytes of a later build of the checkout can differ, so the test reads only the wheel.
-    # The verdict test compares the code digest and the frame with the core of the checkout.
+    # A later checkout build can differ, so compare only the bytes carried by the wheel.
     carried = hashlib.sha256(installed.core.read_bytes()).hexdigest()
     assert installed.digest.read_text(encoding="ascii") == carried
     assert WINDOWS or os.access(installed.core, os.X_OK)
@@ -198,6 +200,72 @@ def test_the_installed_core_has_the_digest_that_the_wheel_records(
     assert version.returncode == 0, version.stderr
     assert version.stdout.strip() == f"archkeel {wheel.name.split('-')[1]}", version
     assert not (installed.core.parents[1] / "_version.py").exists()
+
+
+@pytest.mark.parametrize(
+    ("status", "code", "page"),
+    [
+        ("PASS", 0, None),
+        ("FAIL", 1, "import app.service.model as model\nimport app.service.secret\n"),
+        ("UNKNOWN", 2, "import app.service.model as model\nimport app.missing\n"),
+        ("CONDITIONAL_PASS", 0, "import app.service.model as model\n"),
+    ],
+)
+def test_the_installed_wheel_gives_its_cores_verdict_and_report(
+    installed: Installed, tmp_path: Path, status: str, code: int, page: str | None
+) -> None:
+    if page is None:
+        with case_root(HONEST) as root:
+            _compare_wheel_and_core(installed, root, tmp_path, status, code)
+    else:
+        root = approved(installed.core, tmp_path, page)
+        _compare_wheel_and_core(installed, root, tmp_path, status, code)
+
+
+def _compare_wheel_and_core(
+    installed: Installed, root: Path, tmp_path: Path, status: str, code: int
+) -> None:
+    request: dict[str, object] = {
+        "protocol": SCAN_PROTOCOL,
+        "root": str(root.resolve()),
+        "config": "archkeel.toml",
+        "discover_root": False,
+    }
+    claim = identity(root)
+    assert claim is not None
+    request["git_head"], request["dirty"] = claim
+    core = subprocess.run(
+        [str(installed.core), "scan"],
+        input=json.dumps(request),
+        cwd=root,
+        env=installed.environment,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        check=False,
+    )
+    frame = json.loads(core.stdout)
+    done = installed.validate(root)
+    result = json.loads(done.stdout)
+    assert (frame["status"], result["status"], done.returncode, result["exit_code"]) == (
+        status,
+        status,
+        code,
+        code,
+    ), (core.stderr, result, done.stderr)
+    assert result["frame"] == frame
+    target = tmp_path / "report.json"
+    report = installed.run(
+        "report", "--root", str(root), "--output", str(target), "--format", "json", "--json"
+    )
+    report_result = json.loads(report.stdout)
+    assert (report_result["status"], report.returncode, report_result["exit_code"]) == (
+        status,
+        code,
+        code,
+    ), (report_result, report.stderr)
+    assert report_result["frame"] == frame
+    assert json.loads(target.read_text(encoding="utf-8")) == frame
 
 
 @pytest.mark.skipif(not WINDOWS, reason="Windows redirected output")
