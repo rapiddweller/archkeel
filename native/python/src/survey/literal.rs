@@ -280,16 +280,20 @@ fn relative(name: &Expr, package: &Expr) -> Option<String> {
 /// `importlib.util.resolve_name` for a relative name and a package.
 pub(super) fn resolve_relative(name: &str, package: &str) -> Option<String> {
     let rest = name.trim_start_matches('.');
-    let level = name.len() - rest.len();
-    if package.matches('.').count() + 1 < level {
+    let level = u32::try_from(name.len() - rest.len()).ok()?;
+    if level == 0 {
         return None;
     }
-    let base = package.rsplitn(level, '.').last()?;
-    Some(if rest.is_empty() {
-        base.to_owned()
-    } else {
-        format!("{base}.{rest}")
-    })
+    if package.is_empty() {
+        return (level == 1).then(|| {
+            if rest.is_empty() {
+                String::new()
+            } else {
+                format!(".{rest}")
+            }
+        });
+    }
+    super::package_body::resolve(level, rest, package)
 }
 
 /// Cite the same callee position as the unresolved loader gap.

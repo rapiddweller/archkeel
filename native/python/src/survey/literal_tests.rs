@@ -20,6 +20,17 @@ fn found(source: &str) -> Vec<(&'static str, String)> {
 }
 
 #[test]
+fn relative_resolution_keeps_empty_package_and_positive_level_behavior() {
+    assert_eq!(resolve_relative(".", "").as_deref(), Some(""));
+    assert_eq!(
+        resolve_relative(".service", "").as_deref(),
+        Some(".service")
+    );
+    assert_eq!(resolve_relative("..service", ""), None);
+    assert_eq!(resolve_relative("service", "app"), None);
+}
+
+#[test]
 fn a_direct_unaliased_literal_call_is_a_static_edge_and_no_hazard() {
     for source in [
         "import importlib\nimportlib.import_module('app.service')\n",
@@ -27,6 +38,7 @@ fn a_direct_unaliased_literal_call_is_a_static_edge_and_no_hazard() {
         "import importlib\ndef later():\n    importlib.import_module('app.service')\n",
         "import importlib\nimport importlib\nimportlib.import_module('app.service')\n",
         "import importlib\nimportlib.import_module('.service', 'app')\n",
+        "import importlib\nimportlib.import_module('..service', 'app.sub')\n",
         "__import__('app.service')\n",
     ] {
         assert_eq!(
@@ -44,6 +56,7 @@ fn each_neighbour_form_stays_a_dynamic_import() {
         "import importlib\nimportlib.import_module(f'app.{name}')\n",
         "import importlib\nimportlib.import_module('app.' 'service')\n",
         "import importlib\nimportlib.import_module('.service')\n",
+        "import importlib\nimportlib.import_module('...service', 'app.sub')\n",
         "import importlib\nimportlib.import_module('app.service', package='app')\n",
         "import importlib\nimportlib.import_module('app service')\n",
         "__import__('app.service', globals(), None, ['x'])\n",
