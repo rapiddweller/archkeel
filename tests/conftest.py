@@ -25,9 +25,14 @@ def pytest_configure(config: pytest.Config) -> None:
 
 
 @pytest.fixture(autouse=True)
-def no_step_summary(monkeypatch: pytest.MonkeyPatch) -> None:
-    """A test must never append to the CI job summary; CI test jobs showed such rows."""
+def no_machine_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A test sees no setting of the machine that runs it.
+
+    It must never append to the CI job summary (CI test jobs showed such rows), and a `make core` it
+    starts must not wait for a slot of the developer's shared build lock.
+    """
     monkeypatch.delenv("GITHUB_STEP_SUMMARY", raising=False)
+    monkeypatch.delenv("ARCHKEEL_HEAVY_LOCK", raising=False)
 
 
 def install_rust_toolchain(cargo: str) -> None:
