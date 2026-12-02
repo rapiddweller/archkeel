@@ -40,14 +40,17 @@ def test_a_proven_serde_helper_edge_fails_the_forbidden_rule(
         tmp_path,
         core_binary,
         {
-            "crates/app/Cargo.toml": APP + 'serde = { version = "1.0", features = ["derive"] }\n',
-            "crates/Cargo.lock": Path(__file__).with_name("rust_known_derives.lock").read_text(),
+            "crates/app/Cargo.toml": APP
+            + 'serde = { version = "=1.0.229", features = ["derive"] }\n',
             "crates/app/src/lib.rs": "mod a; mod b;",
             "crates/app/src/a.rs": "use serde::Serialize; #[derive(Serialize)] struct S { "
             '#[serde(with = "crate::b::helper")] x: u8 }',
-            "crates/app/src/b.rs": "pub mod helper {}",
+            "crates/app/src/b.rs": "pub mod helper { "
+            "pub fn serialize<S: serde::Serializer>(x: &u8, s: S) -> Result<S::Ok, S::Error> "
+            "{ serde::Serialize::serialize(x, s) } }",
         },
         rules=(forbidden,),
+        type_reach=True,
     )
     result = report(root, capsys)
     assert statuses(result)["NO-HELPER"] == "FAIL", claims(result)

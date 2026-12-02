@@ -190,10 +190,12 @@ mod provider { pub enum Choice { First } }
 mod facade { pub(crate) use crate::provider::Choice; }
 proc_hidden::generate!(use Choice::First; let _ = First;);
 """
-    rows, _ = _receipt(tmp_path, release_core, source, macro)
+    rows, names = _receipt(tmp_path, release_core, source, macro)
     line = (
         source.splitlines().index("proc_hidden::generate!(use Choice::First; let _ = First;);") + 1
     )
     sites = [row for row in rows if row["k"] == "door_site" and row["line"] == line]
-    assert sites
-    assert all(row["site"] is None and row["cause"] == "unresolved_binding" for row in sites)
+    [invocation] = [row["site"] for row in sites if row["site"] is not None]
+    assert invocation[0] == 3 and names[invocation[1]] == "proc_hidden"
+    gaps = [row for row in sites if row["site"] is None]
+    assert gaps and all(row["cause"] == "unresolved_binding" for row in gaps)

@@ -91,10 +91,10 @@ def _root(tmp_path: Path, binary: Path, form: str, indirect: bool) -> Path:
         include_type_checking=True,
         **({"indirect": True} if indirect else {}),
     )
-    root = repository(tmp_path / "repo", binary, files, parts, (forbidden,), type_reach=False)
+    root = repository(tmp_path / "repo", binary, files, parts, (forbidden,), type_reach=True)
     path = root / "architecture-contract.json"
     contract = json.loads(path.read_text())
-    contract["schema_version"] = "3.21.0"
+    contract["schema_version"] = "3.22.0"
     path.write_text(json.dumps(contract))
     commit_tree(root)
     return root

@@ -29,8 +29,8 @@ impl Written<'_, '_> {
         }
         let data = span.ctxt().outer_expn_data();
         let definition = data.macro_def_id?;
+        let caller = self.authored_owner(source);
         if self.macros.insert(data.call_site) {
-            let caller = self.authored_owner(source);
             if let Some(author) = self.origin(caller, data.call_site) {
                 self.operation(
                     author,
@@ -49,6 +49,7 @@ impl Written<'_, '_> {
             self.unresolved(source, data.call_site, Cause::MacroGenerated);
             return None;
         }
-        Some(definition)
+        // The resolver binds a template path for each expansion in its caller (AD-349).
+        Some(caller)
     }
 }

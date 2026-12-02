@@ -13,7 +13,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
-from rust_repository import repository, rule, statuses, validate
+from rust_repository import claims, repository, rule, statuses, validate
 from test_collector_false_pass_hardening import component, needs_cargo
 
 
@@ -108,7 +108,7 @@ RUST_CONSTRUCTS = {
 
 @needs_cargo
 @pytest.mark.parametrize("name", sorted(RUST_CONSTRUCTS))
-def test_a_forbidden_rust_construct_is_never_pass(
+def test_a_forbidden_rust_construct_is_refused(
     release_core: Path, tmp_path: Path, name: str
 ) -> None:
     files = {"crates/app/src/a.rs": RUST_CONSTRUCTS[name], "crates/app/src/b.rs": ""}
@@ -118,8 +118,22 @@ def test_a_forbidden_rust_construct_is_never_pass(
         source="native.app.a",
         constructs=["assert"],
     )
-    _, found = rust(tmp_path, release_core, files, (construct,))
-    assert found["CONSTRUCT"] in {"FAIL", "UNKNOWN"}
+    root = repository(
+        tmp_path / "repo",
+        release_core,
+        {"crates/app/src/lib.rs": RUST_LIB, **files},
+        components=rust_parts(),
+        rules=(construct,),
+        drawn="    a --> b",
+        type_reach=True,
+    )
+    rust_check(root, tmp_path)
+    result = validate(root)
+    assert statuses(result) == {}
+    assert any(
+        "Rust does not support these rule kinds: CONSTRUCT (ForbiddenConstruct)" in c
+        for c in claims(result)
+    )
 
 
 @needs_cargo
