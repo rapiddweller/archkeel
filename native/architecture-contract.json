@@ -1345,6 +1345,8 @@
         "native.archkeel_eval:PlacedClass",
         "native.archkeel_eval:Published",
         "native.archkeel_eval:RunOutcome",
+        "native.archkeel_eval:RunScope",
+        "native.archkeel_eval:SystemOutcome",
         "native.archkeel_eval:UmlOutcome",
         "native.archkeel_eval:Violation",
         "native.archkeel_eval:decide_run",
@@ -1354,6 +1356,7 @@
         "native.archkeel_eval:evaluate_tree",
         "native.archkeel_eval:fixed_runtime_load",
         "native.archkeel_eval:indirect_report",
+        "native.archkeel_eval:run_scope",
         "native.archkeel_eval:windows_accepted"
       ],
       "decided_by": "architect"
@@ -1547,8 +1550,11 @@
         "native.archkeel_eval.decide:Conformity",
         "native.archkeel_eval.decide:decide",
         "native.archkeel_eval.run:RunOutcome",
+        "native.archkeel_eval.run:RunScope",
+        "native.archkeel_eval.run:SystemOutcome",
         "native.archkeel_eval.run:decide_run",
         "native.archkeel_eval.run:decide_system",
+        "native.archkeel_eval.run:run_scope",
         "native.archkeel_eval.uml:UmlOutcome",
         "native.archkeel_eval.uml:decide_uml"
       ],

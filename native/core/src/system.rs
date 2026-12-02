@@ -52,9 +52,13 @@ pub(crate) fn join(
     }
     join_explorer(system, &frames, &mut frame);
     let typed: Vec<PartFrame> = frames.iter().map(PartFrame::of).collect();
-    let (status, statuses) =
-        archkeel_eval::decide_system(typed.iter().map(|part| part.status.map(Into::into)));
-    let status = Status::from(status);
+    let outcome = archkeel_eval::decide_system(typed.iter().map(|part| {
+        (
+            part.status.map(Into::into),
+            part.scope == PartScope::Complete,
+        )
+    }));
+    let status = Status::from(outcome.status);
     frame.insert("status".to_owned(), json!(status));
     for key in RULE_MAPS {
         frame.insert(key.to_owned(), Value::Object(disjoint(&frames, key)?));
@@ -94,14 +98,14 @@ pub(crate) fn join(
     frame.insert("contract_digest".to_owned(), json!(digest));
     frame.insert("self_test".to_owned(), self_test(system, &frames, &digest));
     frame.insert("unsupported".to_owned(), unsupported(&frames));
-    let rows = system.parts.iter().zip(&frames).zip(statuses);
+    let rows = system.parts.iter().zip(&frames).zip(outcome.parts);
     let parts = rows
         .map(|((part, found), status)| row(part, found, status.into()))
         .collect();
     let described = SystemFrame {
         title: system.title.clone(),
         document: system.document.0.clone(),
-        scope_complete: Some(typed.iter().all(|part| part.scope == PartScope::Complete)),
+        scope_complete: Some(outcome.scope_complete),
         parts,
         interfaces: system
             .interfaces

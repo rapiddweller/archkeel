@@ -4,9 +4,60 @@
 
 //! Decide runs and systems from the results of their rules and parts.
 
-use archkeel_model::{Decision, ModelTree, RunGap, RunPass};
+use archkeel_model::{Decision, ModelTree, Reason, RunGap, RunPass};
 
 use crate::decide::Conformity;
+
+/// Whether the model covers the run, with the first reason when it does not.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum RunScope {
+    /// There is evidence for the whole scope.
+    Complete,
+    /// A reason holds the scope open.
+    Open(Reason),
+}
+
+impl schemars::JsonSchema for RunScope {
+    fn inline_schema() -> bool {
+        true
+    }
+
+    fn schema_name() -> std::borrow::Cow<'static, str> {
+        "RunScope".into()
+    }
+
+    fn json_schema(generator: &mut schemars::SchemaGenerator) -> schemars::Schema {
+        String::json_schema(generator)
+    }
+}
+
+impl serde::Serialize for RunScope {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        match self {
+            RunScope::Complete => serializer.serialize_str("complete"),
+            RunScope::Open(reason) => serializer.collect_str(reason),
+        }
+    }
+}
+
+/// Decide run scope and give its hold reasons and whether they account for every gap.
+pub fn run_scope(models: Result<&ModelTree, &Reason>) -> (RunScope, Vec<Reason>, bool) {
+    let models = match models {
+        Ok(models) => models,
+        Err(reason) => return (RunScope::Open(reason.clone()), vec![reason.clone()], false),
+    };
+    let mut holds = Vec::new();
+    let mut accounted = true;
+    for model in models.models() {
+        let (reasons, all) = model.run_causes();
+        holds.extend(reasons);
+        accounted &= all;
+    }
+    let scope = holds
+        .first()
+        .map_or(RunScope::Complete, |reason| RunScope::Open(reason.clone()));
+    (scope, holds, accounted)
+}
 
 /// The verdict and scope of one run, with its proof when it passes.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -50,9 +101,10 @@ pub fn decide_run<'a>(
     rules: impl IntoIterator<Item = Conformity>,
     decisions: impl IntoIterator<Item = &'a Decision>,
     models: Option<&ModelTree>,
-    complete: bool,
+    scope: &RunScope,
     unsupported: bool,
 ) -> Result<RunOutcome, Option<RunGap>> {
+    let complete = matches!(scope, RunScope::Complete);
     let status = run_verdict(rules, complete, unsupported);
     let pass = match status {
         Conformity::Pass | Conformity::ConditionalPass => Some(
@@ -75,16 +127,34 @@ pub fn decide_run<'a>(
     })
 }
 
-/// Decide a system and give the verdict of each part. An unread part is UNKNOWN.
-pub fn decide_system(
-    parts: impl IntoIterator<Item = Option<Conformity>>,
-) -> (Conformity, Vec<Conformity>) {
-    let parts: Vec<_> = parts
-        .into_iter()
-        .map(|part| part.unwrap_or(Conformity::Unknown))
-        .collect();
-    let system = parts.iter().copied().max().unwrap_or(Conformity::Unknown);
-    (system, parts)
+/// The verdict and coverage of a system, with each part's verdict in input order.
+#[derive(Debug, PartialEq, Eq)]
+pub struct SystemOutcome {
+    /// The strongest finding among the parts.
+    pub status: Conformity,
+    /// The verdict of each part. An unread verdict is UNKNOWN.
+    pub parts: Vec<Conformity>,
+    /// Whether every part reports complete scope, independent of rule verdicts.
+    pub scope_complete: bool,
+}
+
+/// Decide a system from each part's verdict and whether that part reports complete scope.
+pub fn decide_system(parts: impl IntoIterator<Item = (Option<Conformity>, bool)>) -> SystemOutcome {
+    let mut verdicts = Vec::new();
+    let mut scope_complete = true;
+    for (status, complete) in parts {
+        verdicts.push(status.unwrap_or(Conformity::Unknown));
+        scope_complete &= complete;
+    }
+    SystemOutcome {
+        status: verdicts
+            .iter()
+            .copied()
+            .max()
+            .unwrap_or(Conformity::Unknown),
+        scope_complete: scope_complete && !verdicts.is_empty(),
+        parts: verdicts,
+    }
 }
 
 #[cfg(test)]
@@ -106,18 +176,22 @@ mod tests {
 
     #[test]
     fn a_system_takes_the_strongest_finding_and_keeps_each_part() {
-        assert_eq!(decide_system([]), (Unknown, vec![]));
+        assert_eq!(decide_system([]).status, Unknown);
+        assert!(!decide_system([]).scope_complete);
         assert_eq!(
-            decide_system([Some(Pass), Some(ConditionalPass)]),
-            (ConditionalPass, vec![Pass, ConditionalPass])
+            decide_system([(Some(Pass), true), (Some(ConditionalPass), true)]),
+            SystemOutcome {
+                status: ConditionalPass,
+                parts: vec![Pass, ConditionalPass],
+                scope_complete: true,
+            }
         );
-        assert_eq!(
-            decide_system([Some(Pass), None]),
-            (Unknown, vec![Pass, Unknown])
-        );
-        assert_eq!(
-            decide_system([None, Some(Fail)]),
-            (Fail, vec![Unknown, Fail])
-        );
+        let unknown = decide_system([(Some(Pass), true), (None, false)]);
+        assert_eq!(unknown.status, Unknown);
+        assert!(!unknown.scope_complete);
+        let fail = decide_system([(None, false), (Some(Fail), true)]);
+        assert_eq!(fail.status, Fail);
+        assert_eq!(fail.parts, vec![Unknown, Fail]);
+        assert!(!fail.scope_complete);
     }
 }

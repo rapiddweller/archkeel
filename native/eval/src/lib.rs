@@ -86,7 +86,7 @@ pub use builtin::{
 pub use decide::Conformity;
 pub use file_size::OversizedFile;
 pub use placement_row::PlacedClass;
-pub use run::{decide_run, decide_system, RunOutcome};
+pub use run::{decide_run, decide_system, run_scope, RunOutcome, RunScope, SystemOutcome};
 pub use uml::{decide_uml, UmlOutcome};
 pub use violation::{Cited, ConstructViolation, CycleStep, Cyclic, Layered, Published, Violation};
 

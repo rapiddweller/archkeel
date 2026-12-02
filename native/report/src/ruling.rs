@@ -238,10 +238,7 @@ pub fn rule_with_edge_links(
 ) -> Result<(Ruling, BTreeMap<String, BTreeSet<String>>), BuildError> {
     let observed = models.ok();
     let premise = observed.and_then(|tree| tree.models().find_map(Model::scope_premise));
-    let (scope_reasons, holds_complete) = run_causes(models);
-    let scope = scope_reasons
-        .first()
-        .map_or(RunScope::Complete, |reason| RunScope::Open(reason.clone()));
+    let (scope, scope_reasons, holds_complete) = archkeel_eval::run_scope(models);
     let mut rows = Rows::default();
     let mut reasons: BTreeMap<String, String> = BTreeMap::new();
     let mut gaps = named.rules;
@@ -293,7 +290,7 @@ pub fn rule_with_edge_links(
             .iter()
             .filter_map(|(_, decision)| decision.as_ref()),
         models.ok(),
-        scope.is_complete(),
+        &scope,
         contract.is_some() || !reasons.is_empty(),
     )
     .map_err(BuildError::PassWithoutProof)?;
@@ -420,21 +417,6 @@ fn collect_secondary(
         }
         rows.explain.secondary(id, primary, reasons);
     }
-}
-
-fn run_causes(models: Result<&ModelTree, &Reason>) -> (Vec<Reason>, bool) {
-    let models = match models {
-        Ok(models) => models,
-        Err(reason) => return (vec![reason.clone()], false),
-    };
-    let mut holds = Vec::new();
-    let mut complete = true;
-    for model in models.models() {
-        let (reasons, accounted) = model.run_causes();
-        holds.extend(reasons);
-        complete &= accounted;
-    }
-    (holds, complete)
 }
 
 #[cfg(test)]

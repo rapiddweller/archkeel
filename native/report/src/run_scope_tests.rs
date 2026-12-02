@@ -22,7 +22,6 @@ fn the_scope_of_a_run_writes_the_word_complete_or_the_text_of_its_reason() {
         serde_json::to_string(&open).unwrap(),
         serde_json::to_string(&reason.to_string()).unwrap()
     );
-    assert_eq!(open.word(), reason.to_string());
     assert_ne!(open, RunScope::Complete);
 }
 
