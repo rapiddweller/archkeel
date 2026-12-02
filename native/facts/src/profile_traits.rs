@@ -85,13 +85,6 @@ impl crate::envelope::Facts {
     }
 }
 
-/// The capabilities of each linked profile without a reply.
-pub fn linked_analysis_capabilities() -> impl Iterator<Item = AnalysisCapabilities> {
-    Profile::ALL
-        .iter()
-        .map(|profile| profile.analysis_capabilities())
-}
-
 impl Profile {
     fn analysis_capabilities(self) -> AnalysisCapabilities {
         AnalysisCapabilities {

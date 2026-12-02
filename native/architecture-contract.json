@@ -13,7 +13,8 @@
         "The typed facts, defined once: closed kinds, newtype ids, reason codes, the protocol 9 wire and the generated schema (AD-345).",
         "Define the typed observations, evidence references, coverage and blockers once (AD-1720).",
         "Publish the neutral language key for the one capability authority, #8.",
-        "Own the shared kernel vocabulary for typed facts across the native components (AD-1840)."
+        "Own the shared kernel vocabulary for typed facts across the native components (AD-1840).",
+        "Publish runtime site kinds for collectors and the model."
       ],
       "forbidden_responsibilities": [
         "Reading a snapshot, parsing source and storing facts.",
@@ -51,6 +52,7 @@
         "native.archkeel_facts.data:PlainConstructData",
         "native.archkeel_facts.data:ReferenceData",
         "native.archkeel_facts.data:RuntimeSite",
+        "native.archkeel_facts.data:RuntimeSiteKind",
         "native.archkeel_facts.data:RuntimeWitness",
         "native.archkeel_facts.data:SelectorData",
         "native.archkeel_facts.data:SignalData",
@@ -142,7 +144,6 @@
         "native.archkeel_facts.profile_traits:Layout",
         "native.archkeel_facts.profile_traits:PairGapDrop",
         "native.archkeel_facts.profile_traits:TargetMarks",
-        "native.archkeel_facts.profile_traits:linked_analysis_capabilities",
         "native.archkeel_facts.protocol:Version",
         "native.archkeel_facts.protocol:reply_version",
         "native.archkeel_facts.reason:GapKind",
@@ -1965,6 +1966,14 @@
         {
           "component": "model",
           "rationale": "Derive the model of the run and ask it for each section (AD-363)."
+        },
+        {
+          "component": "eval",
+          "rationale": "Use the indirect-call inventory type in the frame schema.",
+          "through": [
+            "native.archkeel_eval:IndirectReport"
+          ],
+          "decided_by": "architect"
         },
         {
           "component": "eval",

@@ -20,10 +20,6 @@ mod survey;
 mod unparse;
 
 mod module;
-#[expect(
-    unreachable_pub,
-    reason = "the operator tables of the unparser keep the names that CPython writes"
-)]
 mod pyast;
 
 mod discover;
