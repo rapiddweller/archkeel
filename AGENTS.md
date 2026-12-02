@@ -29,6 +29,8 @@ Guidance for coding agents that change Archkeel. People and agents follow the sa
   verdicts, the violations, the largest UNKNOWN causes, the size of files and the
   import hotspots. The `file_size` rules enforce the limit. The summary keeps the gate's exit code
   ([AD-1088](docs/architecture/decisions/ad-1088-make-self-check-prints-the-first-minute-of-a-change-in-40-lines.md)).
+  A read-only review changes no code, so it does not run its own full self-check. It reads the existing
+  frame of the reviewed commit. A targeted, executable counter-example on a small fixture is allowed.
 - ArchKeel is the single point of truth for every kind of architecture drift in this repository. An architecture rule goes into `native/architecture-contract.json`, or it becomes an ArchKeel feature. The self-check enforces it. Do not add a custom test, script, ledger, remembered number or CI gate for architecture drift.
 - Keep agent plans, working specs and evidence out of the repository. A final checked story may
   live at `.archkeel/stories/<id>.story.json` under
