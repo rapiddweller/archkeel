@@ -303,15 +303,10 @@ def test_an_associated_type_in_a_body_binds_to_its_trait(
     assert not any(row.get("written_cause") for row in rows), rows
 
 
-def test_a_failed_rule_still_lists_its_unresolved_written_site(
+def test_a_failed_rule_still_lists_the_feature_window(
     tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """AD-2260 rule 12: coverage stays visible whatever the verdict of the rule.
-
-    A call through a `fn` pointer in code behind a feature is written code of the written build.
-    The default production build does not compile it, so no MIR window exists at its site and the
-    written row stays. A MIR-closed form could not carry this guard.
-    """
+    """AD-2260 rules 3 and 12: the feature build reports its window even when a door fails."""
     manifest = APP + "[features]\ndump = []\n"
     source = ASSOCIATED_TYPE + (
         '#[cfg(feature = "dump")]\npub fn g(p: fn() -> u32) -> u32 {\n    p()\n}\n'
@@ -320,8 +315,11 @@ def test_a_failed_rule_still_lists_its_unresolved_written_site(
         tmp_path, release_core, monkeypatch, source, None, {"crates/app/Cargo.toml": manifest}
     )
     assert frame["rules"]["REQUIRES"][1] == "FAIL", frame["explained"]
-    rows = [row for page in frame["explain"]["audit"]["pages"] for row in page]
-    assert any(row.get("written_cause") == "closure_call" for row in rows), rows
+    assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL", frame["rules"]
+    assert any(
+        row["file"] == "crates/app/src/a.rs" and row["line"] == 10
+        for row in frame["windows"]["WINDOWS-ACCEPTED"]
+    ), frame["windows"]
 
 
 @pytest.mark.parametrize(

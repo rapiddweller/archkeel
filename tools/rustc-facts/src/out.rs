@@ -12,31 +12,21 @@
 //!   `[[path, sha256]]` for each source file that rustc read, with the hash that rustc made.
 //!   `artifact_sources` holds the root and `[[name, file]]` of its direct modules after expansion.
 //! - `str`: `v`, the string table. `end`: `lines`, the number of lines before it; always the last line.
-//! - `mod`: `m`, `file`, `mentions`, `dyn`, `opaque`, `dyn_in`: the type reach of one module.
+//! - `mod`: `m`: a compiler module with a body.
 //!   A binary definition ID starts with its Cargo target file and a NUL. `binary_body` marks the
 //!   reach of a binary body in a non-test unit (AD-1790).
 //! - `binary_module`: `m`, `file`: the source file of a binary module, even without a MIR body.
 //! - `fn`: `f`, `m`, `implements`: a generic function, with the bodies of its closures.
-//! - `seed`: `to`, `args`; `edge`: `from`, `to`, `args`: type arguments of calls to a generic callee.
-//! - `coerce`: `tr`, `src`, `src_dyn`, `param_in`: the source types of unsize casts to the `dyn` trait `tr`.
-//!   `src_dyn` holds the `dyn` traits of the source (trait upcasting).
-//! - `opaque`: `d`, `hidden`, `dyn`, `opaque` (opaque types and coroutines that the hidden type mentions). `adt`: `d`, `m`, `file`, `fields`, `dyn`.
 //! - `sel`: `from`, `to`, `impl`, `file`, `impl_file`, `line`, `col`: a call of `PartialEq::eq` in module `from` that the
 //!   compiler resolved to the `eq` of the impl `impl` in module `to`, a workspace impl (AD-1136). `impl_file` is the file
 //!   that holds the `eq`. `line` and `col` are plain numbers.
-//! - `call`: `from`, `to`, `callee`, `file`, `callee_file`, `touch`, `open`, `line`, `col`: a method call `x.m()` in module `from` that the
-//!   compiler resolved to `callee`. `to` and `callee_file` are `null` when the callee is not workspace code. `touch` lists the
-//!   files that the type arguments of the call can run, and `open` names the first type that made an argument not fully known (`null` when none did).
+//! - `call`: `from`, `to`, `callee`, `file`, `callee_file`, `open`, `line`, `col`: a method call `x.m()` in module `from` that the
+//!   compiler resolved to `callee`. `to` and `callee_file` are `null` when the callee is not workspace code.
 //!   `line` and `col` are plain numbers: the place of `m(..)` (AD-1185).
 //!   In a `sel` or `call`, `operand` holds the nominal module, name and file, then the written type path (AD-2080).
-//! - `fmt_arg`, `fmt_field`, `fmt_origin`: formatter argument, derived field, and Debug body evidence
-//!   (AD-1970). `unit` is the original Cargo unit even after test merge. `owner`, `file`, `line`,
-//!   `col` and `slot` identify the site. A Debug module names its contributor with `fmt_unit`.
-//!   A null `stop` proves the formatter of `ty`; `hop` names the first type that stopped proof.
-//!   `receivers` lists the types of the selected formatters.
 //! - `test_registry`, `test_registration`: the bound registry and written tests excluded by AD-2010.
 //!   `unit` names the original Cargo unit after merge; the configuration comes from the build line.
-//! - `impl`: `trait`, `self`, `self_adts`, `assoc` (ADTs and opaque types), `assoc_dyn`, `items`, `m`, `file`, `line`, `run`, `expansion`.
+//! - `impl`: `m`, `run`: the module and whether an impl has executable methods.
 
 use crate::state::State;
 use crate::{items, json};
@@ -275,22 +265,7 @@ fn artifact_sources(tcx: TyCtxt<'_>, root: &str, target: &str) -> String {
 /// Write the facts of the whole crate. A failure to write stops the build: no file means no facts.
 pub(crate) fn write(u: &Unit, tcx: TyCtxt<'_>, st: &mut State) {
     let mut lines: Vec<String> = Vec::new();
-    items::opaques(tcx, st, &mut lines);
     items::items(tcx, st, &mut lines);
-    items::foreign(tcx, st, &mut lines);
-    items::open(tcx, st, &mut lines);
-    items::supers(tcx, st, &mut lines);
-    items::close_erased(st);
-    let ptr = st.names.text("<ptr>");
-    for (key, flow) in &st.via {
-        if *key == ptr || st.erased_adts.contains(key) {
-            lines.push(format!(
-                "{{\"k\":\"via\",\"e\":{key},\"adts\":{},\"dyn\":{}}}",
-                json::ids(&flow.adts),
-                json::ids(&flow.dyns)
-            ));
-        }
-    }
     for (m, file) in &st.binary_modules {
         lines.push(format!(
             "{{\"k\":\"binary_module\",\"m\":{m},\"file\":{file}}}"
@@ -317,19 +292,10 @@ pub(crate) fn write(u: &Unit, tcx: TyCtxt<'_>, st: &mut State) {
             ));
         }
     }
-    let debug = tcx
-        .get_diagnostic_item(rustc_span::sym::Debug)
-        .map(|id| st.names.def(tcx, id));
-    for (m, f) in &st.modules {
+    for m in &st.modules {
         let binary_body = st.names.binary_root.is_some() && !u.test;
-        let formatting = if debug.is_some_and(|id| f.dyns.contains(&id) || f.dyn_in.contains(&id)) {
-            format!(",\"fmt_unit\":{unit}")
-        } else {
-            String::new()
-        };
         lines.push(format!(
-            "{{\"k\":\"mod\",\"m\":{m},\"file\":{},\"mentions\":{},\"dyn\":{},\"opaque\":{},\"dyn_in\":{},\"erased\":{},\"binary_body\":{binary_body}{formatting}}}",
-            f.file, json::ids(&f.mentions), json::ids(&f.dyns), json::ids(&f.opaques), json::ids(&f.dyn_in), f.erased
+            "{{\"k\":\"mod\",\"m\":{m},\"binary_body\":{binary_body}}}"
         ));
     }
     for (id, f) in &st.fns {
@@ -337,30 +303,6 @@ pub(crate) fn write(u: &Unit, tcx: TyCtxt<'_>, st: &mut State) {
         lines.push(format!(
             "{{\"k\":\"fn\",\"f\":{id},\"m\":{},\"implements\":{implements}}}",
             f.module
-        ));
-    }
-    for (to, a) in &st.seeds {
-        lines.push(format!(
-            "{{\"k\":\"seed\",\"to\":{to},\"args\":{},\"dyn\":{}}}",
-            json::ids(&a.adts),
-            json::ids(&a.dyns)
-        ));
-    }
-    for ((from, to), a) in &st.edges {
-        lines.push(format!(
-            "{{\"k\":\"edge\",\"from\":{from},\"to\":{to},\"args\":{},\"dyn\":{},\"param\":{}}}",
-            json::ids(&a.adts),
-            json::ids(&a.dyns),
-            a.param
-        ));
-    }
-    for (tr, c) in &st.coerce {
-        lines.push(format!(
-            "{{\"k\":\"coerce\",\"tr\":{tr},\"src\":{},\"src_dyn\":{},\"param_in\":{},\"src_opaque\":{}}}",
-            json::ids(&c.adts),
-            json::ids(&c.dyns),
-            json::ids(&c.param_in),
-            json::ids(&c.opaques)
         ));
     }
     let mut operands = crate::publication::Bodies::default();
@@ -382,16 +324,10 @@ pub(crate) fn write(u: &Unit, tcx: TyCtxt<'_>, st: &mut State) {
             format!(",\"macro_site\":[{line},{col}]")
         });
         lines.push(format!(
-            "{{\"k\":\"call\",\"from\":{},\"to\":{},\"callee\":{},\"file\":{},\"callee_file\":{},\"touch\":{},\"open\":{},\"line\":{},\"col\":{},\"operand\":{}{origin}}}",
-            c.from, opt(c.to), c.callee, c.file, opt(c.callee_file), json::ids(&c.touch), opt(c.open), c.line, c.column, json::ids(operand.iter().flatten())
+            "{{\"k\":\"call\",\"from\":{},\"to\":{},\"callee\":{},\"file\":{},\"callee_file\":{},\"open\":{},\"line\":{},\"col\":{},\"operand\":{}{origin}}}",
+            c.from, opt(c.to), c.callee, c.file, opt(c.callee_file), opt(c.open), c.line, c.column, json::ids(operand.iter().flatten())
         ));
     }
-    lines.push(format!(
-        "{{\"k\":\"lost\",\"adts\":{},\"dyn\":{}}}",
-        json::ids(&st.cast_lost.adts),
-        json::ids(&st.cast_lost.dyns)
-    ));
-    lines.extend(st.formatting.iter().map(|witness| witness.line(unit)));
     if !u.test {
         crate::written::write(tcx, st, &mut lines);
         lines.extend(crate::cfg_probe::rows(&u.root, &mut st.names));

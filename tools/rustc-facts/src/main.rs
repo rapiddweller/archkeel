@@ -23,17 +23,13 @@ extern crate rustc_session;
 extern crate rustc_span;
 
 mod body;
-mod bounds;
 mod cfg_probe;
-mod formatting;
-mod holders;
 mod items;
 mod json;
 mod macro_calls;
 mod names;
 mod out;
 mod publication;
-mod reach;
 mod resolved;
 mod selected;
 mod state;

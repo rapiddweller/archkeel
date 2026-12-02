@@ -49,12 +49,9 @@ mod tokens;
 mod toml;
 mod tree;
 pub mod type_reach;
-mod type_reach_artifacts;
 pub mod type_reach_facts;
 pub mod type_reach_filter;
 pub mod type_reach_fold;
-mod type_reach_format;
-pub mod type_reach_model;
 mod type_reach_written;
 
 use archkeel_facts::envelope::{test_features, Provenance, Reply};

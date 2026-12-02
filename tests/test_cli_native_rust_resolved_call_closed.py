@@ -1,13 +1,7 @@
 # Archkeel
 # Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 # SPDX-License-Identifier: MIT
-"""AD-1185: a resolved call closes a candidate only when nothing that the call touches can run `b`.
-
-Each test hides a callback of `b` in another place: a closure, a function pointer, a field, an
-associated type, a returned value, a `Deref` of the receiver, an erased pointer, a `Waker`.
-The counter
-that `cargo run` prints is `1 0` (`b` runs), so the candidate must stay. The control closes it.
-"""
+"""Compiler-selected calls and runtime windows under AD-2260."""
 
 from __future__ import annotations
 
@@ -29,6 +23,7 @@ from rust_resolved_support import (
     _parts,
     _scan,
     _sources,
+    assert_runtime_window,
 )
 from rustc_dev_support import needs_rustc_dev, use_worker_facts_cache
 
@@ -38,16 +33,7 @@ pytestmark = [
 ]
 
 
-def test_a_std_adapter_that_runs_a_closure_of_b_keeps_the_gap(
-    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """`Map::next` is in `core`, but its type argument is a closure of `b`: `b` runs."""
-    root, found = _scan(tmp_path, release_core, monkeypatch, A_CLOSURE_B)
-    assert _cargo_run(root) == "1 0", "the closure of `b` runs"
-    assert found["NO-A-TO-B"] != "PASS"
-
-
-def test_a_std_adapter_with_a_function_pointer_into_b_keeps_the_gap(
+def test_a_std_adapter_with_a_function_pointer_reports_the_handover(
     tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """A function pointer hides its target: the type argument is `fn(()) -> usize`, and `b` runs."""
@@ -73,7 +59,8 @@ def test_a_std_adapter_with_a_function_pointer_into_b_keeps_the_gap(
         type_reach=True,
     )
     assert _cargo_run(root) == "1 0", "the function of `b` runs"
-    assert statuses(validate(root))["NO-A-TO-B"] != "PASS"
+    frame = validate(root)["frame"]
+    assert_runtime_window(frame, "crates/app/src/a.rs", 3)
 
 
 def test_a_std_adapter_over_a_type_that_holds_a_callback_into_b_keeps_the_gap(
@@ -107,7 +94,7 @@ def test_a_std_adapter_over_a_type_that_holds_a_callback_into_b_keeps_the_gap(
         type_reach=True,
     )
     assert _cargo_run(root) == "1 0", "the callback of `b` runs"
-    assert statuses(validate(root))["NO-A-TO-B"] != "PASS"
+    assert_runtime_window(validate(root)["frame"], "crates/app/src/d.rs", 22)
 
 
 def test_an_inherent_method_of_a_type_that_holds_a_callback_into_b_keeps_the_gap(
@@ -141,10 +128,10 @@ def test_an_inherent_method_of_a_type_that_holds_a_callback_into_b_keeps_the_gap
         type_reach=True,
     )
     assert _cargo_run(root) == "1 0", "the callback of `b` runs"
-    assert statuses(validate(root))["NO-A-TO-B"] != "PASS"
+    assert_runtime_window(validate(root)["frame"], "crates/app/src/d.rs", 20)
 
 
-def test_a_method_of_a_std_type_that_holds_a_callback_into_b_keeps_the_gap(
+def test_a_waker_vtable_reports_the_handover(
     tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """`Waker` holds a vtable of functions of `b` in a field of a std type."""
@@ -177,7 +164,8 @@ def test_a_method_of_a_std_type_that_holds_a_callback_into_b_keeps_the_gap(
         type_reach=True,
     )
     assert _cargo_run(root) == "1 0", "the vtable function of `b` runs"
-    assert statuses(validate(root))["NO-A-TO-B"] != "PASS"
+    frame = validate(root)["frame"]
+    assert_runtime_window(frame, "crates/app/src/b.rs", 36)
 
 
 def test_a_std_adapter_whose_item_type_holds_a_callback_into_b_keeps_the_gap(
@@ -213,32 +201,7 @@ def test_a_std_adapter_whose_item_type_holds_a_callback_into_b_keeps_the_gap(
         type_reach=True,
     )
     assert _cargo_run(root) == "1 0", "the drop of the item runs the function of `b`"
-    assert statuses(validate(root))["NO-A-TO-B"] != "PASS"
-
-
-def test_a_type_that_grows_without_end_is_walked_with_a_bound(
-    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """`R<T>` holds `R<Vec<T>>`: the walk ends, and the scan gives a verdict."""
-    grows = (
-        "pub struct R<T> {\n    pub value: T,\n    pub next: Option<Box<R<Vec<T>>>>,\n}\n\n"
-        "impl<T> R<T> {\n    pub fn len(&self) -> usize {\n        1\n    }\n}\n"
-    )
-    files = {
-        "crates/app/src/c.rs": C + grows,
-        "crates/app/src/a.rs": "pub fn run() {\n    let _held = crate::c::other();\n"
-        "    let r = crate::c::R { value: 1u32, next: None };\n    r.len();\n}\n",
-    }
-    use_worker_facts_cache(tmp_path, monkeypatch)
-    root = repository(
-        tmp_path / "repo",
-        release_core,
-        {**_sources(A_CLOSURE_B), **files},
-        components=_parts(),
-        rules=(*CRATE_RULES[1:], _forbid("b"), _forbid("d")),
-        type_reach=True,
-    )
-    assert "NO-A-TO-B" in statuses(validate(root))
+    assert_runtime_window(validate(root)["frame"], "crates/app/src/d.rs", 15)
 
 
 def test_a_receiver_adjustment_that_runs_a_callback_of_b_keeps_the_gap(
@@ -259,9 +222,9 @@ def test_a_receiver_adjustment_that_runs_a_callback_of_b_keeps_the_gap(
         "crates/app/src/a.rs": "pub fn run() {\n    let _held = crate::c::other();\n"
         "    let make = crate::c::make;\n    make().m();\n}\n",
     }
-    root, found = _hit0_scan(tmp_path, release_core, monkeypatch, files)
+    root, frame = _hit0_scan(tmp_path, release_core, monkeypatch, files)
     assert _cargo_run(root) == "1 0", "the deref of `d` runs the function of `b`"
-    assert found["NO-A-TO-B"] != "PASS"
+    assert_runtime_window(frame, "crates/app/src/d.rs", 26)
 
 
 def test_a_method_that_returns_a_callback_of_b_keeps_the_gap(
@@ -279,9 +242,9 @@ def test_a_method_that_returns_a_callback_of_b_keeps_the_gap(
         "crates/app/src/a.rs": "pub fn run() {\n    let _held = crate::c::other();\n"
         "    let make = crate::c::make;\n    make().m()();\n}\n",
     }
-    root, found = _hit0_scan(tmp_path, release_core, monkeypatch, files)
+    root, frame = _hit0_scan(tmp_path, release_core, monkeypatch, files)
     assert _cargo_run(root) == "1 0", "the returned function of `b` runs"
-    assert found["NO-A-TO-B"] != "PASS"
+    assert_runtime_window(frame, "crates/app/src/a.rs", 4)
 
 
 def test_a_receiver_that_a_closure_makes_does_not_stop_the_facts(
@@ -308,7 +271,7 @@ def test_a_receiver_that_a_closure_makes_does_not_stop_the_facts(
     assert _cargo_run(root) == "0 1"
 
 
-def test_an_erased_callback_pointer_keeps_the_gap(
+def test_an_erased_callback_pointer_is_a_window(
     tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """`d::U` holds `*const ()`: its type is erased, and `m` calls the function of `b` behind it."""
@@ -326,39 +289,43 @@ def test_an_erased_callback_pointer_keeps_the_gap(
         "crates/app/src/a.rs": "pub fn run() {\n    let _held = crate::c::other();\n"
         "    let make = crate::c::make;\n    make().m();\n}\n",
     }
-    root, found = _hit0_scan(tmp_path, release_core, monkeypatch, files)
+    root, frame = _hit0_scan(tmp_path, release_core, monkeypatch, files)
     assert _cargo_run(root) == "1 0", "the erased function of `b` runs"
-    assert found["NO-A-TO-B"] != "PASS"
+    assert_runtime_window(frame, "crates/app/src/d.rs", 16)
 
 
 @pytest.mark.parametrize(
-    ("fields", "store", "load"),
+    ("fields", "store", "load", "line"),
     [
         (
             "pub padding: Vec<u8>,\n    pub callback: *const u8,",
             "padding: Vec::new(),\n        callback: crate::b::hit0 as fn() as *const u8,",
             "self.callback",
+            17,
         ),
         (
             "pub callback: std::ptr::NonNull<()>,",
             "callback: std::ptr::NonNull::new(crate::b::hit0 as fn() as *mut ()).unwrap(),",
             "self.callback.as_ptr()",
+            16,
         ),
         (
             "pub callback: std::ptr::NonNull<u8>,",
             "callback: std::ptr::NonNull::new(crate::b::hit0 as fn() as *mut u8).unwrap(),",
             "self.callback.as_ptr()",
+            16,
         ),
     ],
     ids=["a bytes buffer beside an erased pointer", "NonNull of unit", "NonNull of bytes"],
 )
-def test_an_erased_pointer_beside_or_inside_a_container_keeps_the_gap(
+def test_an_erased_pointer_beside_or_inside_a_container_is_a_window(
     tmp_path: Path,
     release_core: Path,
     monkeypatch: pytest.MonkeyPatch,
     fields: str,
     store: str,
     load: str,
+    line: int,
 ) -> None:
     """A container keeps bytes behind raw pointers. That does not clear the pointer of the user."""
     erased = COUNTER.format(
@@ -374,12 +341,12 @@ def test_an_erased_pointer_beside_or_inside_a_container_keeps_the_gap(
         "crates/app/src/a.rs": "pub fn run() {\n    let _held = crate::c::other();\n"
         "    let make = crate::c::make;\n    make().m();\n}\n",
     }
-    root, found = _hit0_scan(tmp_path, release_core, monkeypatch, files)
+    root, frame = _hit0_scan(tmp_path, release_core, monkeypatch, files)
     assert _cargo_run(root) == "1 0", "the erased function of `b` runs"
-    assert found["NO-A-TO-B"] != "PASS"
+    assert_runtime_window(frame, "crates/app/src/d.rs", line)
 
 
-def test_an_argument_adjustment_that_runs_a_callback_of_b_keeps_the_gap(
+def test_an_argument_adjustment_that_runs_a_callback_has_a_window(
     tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """`make().n(&arg())` coerces `&Wrapper` to `&str` with `Deref`, which calls `b::hit0`."""
@@ -403,9 +370,9 @@ def test_an_argument_adjustment_that_runs_a_callback_of_b_keeps_the_gap(
         "    let make = crate::c::make;\n    let arg = crate::c::arg;\n"
         "    make().n(&arg());\n}\n",
     }
-    root, found = _hit0_scan(tmp_path, release_core, monkeypatch, files)
+    root, frame = _hit0_scan(tmp_path, release_core, monkeypatch, files)
     assert _cargo_run(root) == "1 0", "the deref of the argument runs the function of `b`"
-    assert found["NO-A-TO-B"] != "PASS"
+    assert_runtime_window(frame, "crates/app/src/d.rs", 26)
 
 
 def test_a_std_adapter_with_a_closure_of_the_caller_closes_the_candidate(

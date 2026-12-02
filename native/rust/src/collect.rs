@@ -64,9 +64,6 @@ pub(crate) fn collect_with(
         .iter()
         .any(|krate| krate.registry.has_packages());
     let mut walked = walk(&mut source, &workspace, request.excludes_test_sources());
-    if request.excludes_test_sources() {
-        bind_artifact_sources(&mut builder, &workspace, &walked.modules);
-    }
     hold_foreign_edges(&workspace, &walked.modules, &foreign, &mut builder);
     let proven: Vec<Vec<String>> = {
         let index = index(&workspace, &walked.modules);
@@ -135,34 +132,6 @@ pub(crate) fn collect_with(
     collected.reached = reached.filter(|_| used);
     collected.written_sites = written_sites;
     collected
-}
-
-fn bind_artifact_sources(builder: &mut Builder, workspace: &Workspace, modules: &[Module]) {
-    if builder.type_reach.is_empty() {
-        return;
-    }
-    for module in modules.iter().filter(|module| module.gated) {
-        let Some((parent, name)) = module.module.rsplit_once('.') else {
-            continue;
-        };
-        if parent != module.target {
-            continue;
-        }
-        let krate = &workspace.crates[module.crate_index];
-        let primary = krate.primary.as_ref().map(|root| root.module.as_str());
-        let root = krate.roots.iter().find(|root| {
-            root.module == parent && !root.test && (root.binary || primary == Some(parent))
-        });
-        if let Some(root) = root {
-            crate::type_reach::bind_artifact_source(
-                &mut builder.type_reach,
-                &module.module,
-                &root.rel,
-                name,
-                &module.rel,
-            );
-        }
-    }
 }
 
 /// The typed reason why a scan has no compiler facts: none were announced, or the check failed.

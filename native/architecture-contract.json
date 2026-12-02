@@ -3986,12 +3986,9 @@
       "layer": "collector",
       "packages": [
         "native.archkeel_rust_collector.type_reach",
-        "native.archkeel_rust_collector.type_reach_artifacts",
         "native.archkeel_rust_collector.type_reach_facts",
         "native.archkeel_rust_collector.type_reach_filter",
         "native.archkeel_rust_collector.type_reach_fold",
-        "native.archkeel_rust_collector.type_reach_format",
-        "native.archkeel_rust_collector.type_reach_model",
         "native.archkeel_rust_collector.type_reach_written"
       ],
       "responsibilities": [

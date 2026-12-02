@@ -2,19 +2,13 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! The filter of a scan over the type reach (AD-1047).
+//! Compiler-selected calls that agree across configurations.
 
 // Consumer: `Builder::compiler_edges` of `declared.rs` (AD-1047).
 
-use crate::type_reach_facts::{Facts, Names, Operand, SelectedFacts};
+use crate::type_reach_facts::{Facts, Operand, SelectedFacts};
 use crate::type_reach_fold::Reach;
-use crate::type_reach_model::{Cause, Mode, Verdict};
-use archkeel_facts::type_reach::matrix;
-use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
-
-type Retention = (usize, Cause, Option<usize>);
-type Decisions = BTreeMap<(String, String), Option<Retention>>;
 
 /// One selected call with scan module names and evidence agreed by the builds.
 pub(crate) struct SelectedCall<'a> {
@@ -34,45 +28,30 @@ impl SelectedCall<'_> {
     }
 }
 
-/// The filter of a scan: a pair is excluded only when every configuration excludes it (class hierarchy `dyn`,
-/// all impls of the target). A pair without source facts stays unless the artifact excludes its source.
-/// It reads facts only, so the order of the gap candidates cannot change an answer.
-pub struct Filter<'f> {
-    models: Vec<Reach<'f>>,
-    reaches: RefCell<Vec<BTreeMap<String, Option<Names>>>>,
-    memo: RefCell<Decisions>,
+/// Compiler-selected calls and their module bindings for a scan.
+pub struct Filter {
+    models: Vec<Reach>,
     matched: usize,
 }
 
-impl<'f> Filter<'f> {
+impl Filter {
     /// The reason of the scan-wide gap when the facts name no module of the scan.
     pub fn no_module() -> &'static str {
         "The compiler type-reach facts name no module of this scan: the namespace or the crate names differ. Each trait-impl, destructor and receiver gap stays (AD-1047)."
     }
     /// One model for each configuration; `ordinary` names the non-binary modules of the scan.
     pub fn new(
-        facts: &'f [Facts],
+        facts: &[Facts],
         ordinary: &BTreeSet<String>,
         exclude_tests: bool,
         binary_owner: impl Fn(&str, &str, Option<&str>) -> Result<String, Vec<String>>,
-    ) -> Filter<'f> {
-        let closed = closed_roots(facts);
-        let models: Vec<Reach<'f>> = facts
+    ) -> Filter {
+        let models: Vec<Reach> = facts
             .iter()
-            .map(|f| {
-                let mut reach = Reach::new(f, ordinary, exclude_tests, &binary_owner);
-                reach.closed_formatting.clone_from(&closed);
-                reach
-            })
+            .map(|f| Reach::new(f, ordinary, exclude_tests, &binary_owner))
             .collect();
-        let reaches = RefCell::new(models.iter().map(|_| BTreeMap::new()).collect());
         let matched = models.iter().map(Reach::matched).sum();
-        Filter {
-            models,
-            reaches,
-            memo: RefCell::new(BTreeMap::new()),
-            matched,
-        }
+        Filter { models, matched }
     }
 
     /// How many modules of the scan the facts name, over all configurations. Zero means that the facts
@@ -135,57 +114,4 @@ impl<'f> Filter<'f> {
                 })
             })
     }
-
-    /// True when no body of `a` can hold the self type of an impl of `b` that runs code.
-    pub fn excluded(&self, a: &str, b: &str) -> bool {
-        !self.models.is_empty() && Filter::retention(self, (a, b)).is_none()
-    }
-
-    fn retention(&self, (a, b): (&str, &str)) -> Option<Retention> {
-        let key = (a.to_string(), b.to_string());
-        if let Some(known) = self.memo.borrow().get(&key) {
-            return *known;
-        }
-        let mut caches = self.reaches.borrow_mut();
-        let kept = self
-            .models
-            .iter()
-            .zip(caches.iter_mut())
-            .enumerate()
-            .find_map(
-                |(config, (model, cache))| match model.decide((a, b), &Mode::Cha, cache) {
-                    Verdict::Excluded => None,
-                    Verdict::Kept(Cause::NoFacts, _)
-                        if model.facts.inactive_sources.contains(a) =>
-                    {
-                        None
-                    }
-                    Verdict::Kept(cause, imp) => Some((config, cause, imp)),
-                },
-            );
-        self.memo.borrow_mut().insert(key, kept);
-        kept
-    }
 }
-
-fn closed_roots(facts: &[Facts]) -> Names {
-    if !matrix().into_iter().all(|cfg| {
-        facts
-            .iter()
-            .any(|f| f.configuration.as_deref() == Some(&cfg.cfg_name()))
-    }) {
-        return Names::new();
-    }
-    facts
-        .iter()
-        .map(|f| f.formatting.closed())
-        .reduce(|mut known, current| {
-            known.retain(|module| current.contains(module));
-            known
-        })
-        .unwrap_or_default()
-}
-
-#[cfg(test)]
-#[path = "type_reach_filter_tests.rs"]
-mod tests;
