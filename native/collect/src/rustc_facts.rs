@@ -63,6 +63,7 @@ pub(crate) const SOURCES: &[(&str, &str)] = &driver_files![
     "src/state.rs",
     "src/test_registration.rs",
     "src/windows.rs",
+    "src/erasure_escape.rs",
     "src/written.rs",
     "src/written_bindings.rs",
     "src/written_cause.rs",

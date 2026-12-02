@@ -13,6 +13,9 @@ use std::collections::BTreeSet;
 
 use crate::{body, items, names::Names, selected::module_of, state::State};
 
+#[path = "erasure_escape.rs"]
+mod erasure_escape;
+
 enum Call {
     Direct,
     Virtual,
@@ -66,6 +69,9 @@ pub(crate) fn read(tcx: TyCtxt<'_>, st: &mut State) -> Vec<String> {
             complete &= add_body(tcx, st, owner.to_def_id(), &mut sites);
         }
     }
+    for (owner, span) in erasure_escape::sites(tcx, st) {
+        complete &= add_site(tcx, st, owner, span, "virtual", &mut sites);
+    }
     let mut rows = vec![format!(
         "{{\"k\":\"indirect_inventory\",\"complete\":{complete}}}"
     )];
@@ -97,10 +103,6 @@ fn add_body(
             Call::Virtual => "virtual",
             Call::Pointer => "fn_pointer",
         };
-        let Some(span) = site(tcx, &st.root, span, &mut st.names) else {
-            complete = false;
-            continue;
-        };
         let origin = term
             .source_info
             .scope
@@ -108,19 +110,33 @@ fn add_body(
             .map(|inlined| inlined.def_id())
             .filter(|&def| body::inside(st, tcx, def))
             .unwrap_or(body_def);
-        let source = module_of(tcx, origin);
-        let module = st.names.def(tcx, source);
-        let owner_file = match origin.as_local() {
-            Some(local) => {
-                let (hir, _, _) = tcx.hir_get_module(tcx.parent_module_from_def_id(local));
-                items::span_file(tcx, st, hir.spans.inner_span.source_callsite())
-            }
-            None => items::file(tcx, st, origin),
-        };
-        let kind = st.names.text(kind);
-        sites.insert(format!(
-            "{{\"k\":\"indirect_call\",\"module\":{module},\"owner_file\":{owner_file},{span},\"kind\":{kind}}}"
-        ));
+        complete &= add_site(tcx, st, origin, span, kind, sites);
     }
     complete
+}
+
+fn add_site(
+    tcx: TyCtxt<'_>,
+    st: &mut State,
+    origin: DefId,
+    span: Span,
+    kind: &str,
+    sites: &mut BTreeSet<String>,
+) -> bool {
+    let Some(span) = site(tcx, &st.root, span, &mut st.names) else {
+        return false;
+    };
+    let module = st.names.def(tcx, module_of(tcx, origin));
+    let owner_file = match origin.as_local() {
+        Some(local) => {
+            let (hir, _, _) = tcx.hir_get_module(tcx.parent_module_from_def_id(local));
+            items::span_file(tcx, st, hir.spans.inner_span.source_callsite())
+        }
+        None => items::file(tcx, st, origin),
+    };
+    let kind = st.names.text(kind);
+    sites.insert(format!(
+        "{{\"k\":\"indirect_call\",\"module\":{module},\"owner_file\":{owner_file},{span},\"kind\":{kind}}}"
+    ));
+    true
 }

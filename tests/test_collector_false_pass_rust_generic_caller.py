@@ -71,19 +71,34 @@ def test_caller_cannot_pass_when_it_dispatches_to_the_third_module(
         "crates/app/src/d.rs": facade,
     }
     root = repository(
-        tmp_path / "repo", release_core, files, components=COMPONENTS, rules=(NO_B_TO_C,)
+        tmp_path / "repo",
+        release_core,
+        files,
+        components=COMPONENTS,
+        rules=(NO_B_TO_C,),
+        type_reach=True if dynamic else None,
     )
     compiled = cargo(root, tmp_path / "target")
     assert compiled.returncode == 0, compiled.stderr
     result = validate(root)
     verdict = statuses(result)["NO-B-TO-C"]
     print(f"{form}: {verdict}")
-    assert verdict in {"FAIL", "UNKNOWN"}, (verdict, claims(result), result)
-    assert any("native.app.b" in row and "native.app.c" in row for row in claims(result)), result
-    if verdict == "UNKNOWN":
-        assert_open_pair(result["frame"], "NO-B-TO-C", "native.app.b", "native.app.c")
-    if form == "direct":
-        assert verdict == "FAIL", result
+    if dynamic:
+        inventory = result["frame"]["rust_indirect_calls"]
+        # AD-2260 rules 3 and 9: the erased value leaves the scan at an unapproved window.
+        assert any(
+            row["site"]["file"] == "crates/app/src/c.rs" and row["site"]["line"] == 3
+            for row in inventory["windows"]
+        ), inventory
+        assert result["frame"]["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL", result["frame"]["rules"]
+        assert result["frame"]["status"] not in {"PASS", "CONDITIONAL_PASS"}, result["frame"]
+    else:
+        assert verdict in {"FAIL", "UNKNOWN"}, (verdict, claims(result), result)
+        assert any("native.app.b" in row and "native.app.c" in row for row in claims(result)), result
+        if verdict == "UNKNOWN":
+            assert_open_pair(result["frame"], "NO-B-TO-C", "native.app.b", "native.app.c")
+        if form == "direct":
+            assert verdict == "FAIL", result
 
     with (root / "crates/app/src/lib.rs").open("a") as source:
         source.write('#[test] fn dispatches() { assert_eq!(b::run(), "implementation"); }\n')
