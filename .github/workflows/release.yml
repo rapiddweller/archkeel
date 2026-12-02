@@ -95,6 +95,49 @@ jobs:
               dist/archkeel-*-py3-none-manylinux_2_17_x86_64.whl "$RELEASE_COMMIT"
           fi
 
+      - name: Check out DATAMIMIC CE
+        if: ${{ github.ref_name == '5.0.0' || github.ref_name == 'v5.0.0' }}
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: rapiddweller/datamimic
+          ref: ${{ vars.ARCHKEEL_5_CE_COMMIT }}
+          token: ${{ secrets.DATAMIMIC_CE_READ_TOKEN }}
+          path: test-artifacts/release-ce
+          persist-credentials: false
+
+      # A CE FAIL is work of the CE team. A CE UNKNOWN is a defect of ArchKeel. Neither blocks the release.
+      - name: Scan DATAMIMIC CE with the candidate wheel
+        if: ${{ github.ref_name == '5.0.0' || github.ref_name == 'v5.0.0' }}
+        run: |
+          mkdir -p test-artifacts/release-ce-frame
+          out=test-artifacts/release-ce-frame/frame.json
+          (cd "$RUNNER_TEMP" && env -u PYTHONPATH uv run --isolated --no-project \
+            --with "$GITHUB_WORKSPACE"/dist/archkeel-*-py3-none-manylinux_2_17_x86_64.whl \
+            python -m archkeel.cli validate --root "$GITHUB_WORKSPACE/test-artifacts/release-ce" \
+            --config archkeel.toml --json) > "$out" || true
+          python3 - "$out" >> "$GITHUB_STEP_SUMMARY" <<'PY'
+          import json, sys
+          try:
+              status = json.load(open(sys.argv[1]))["status"]
+          except (OSError, ValueError, KeyError):
+              status = "NO FRAME"
+          print(f"### DATAMIMIC CE scan: {status}")
+          if status == "UNKNOWN":
+              print("An UNKNOWN is an ArchKeel defect. It does not block the release.")
+          elif status == "FAIL":
+              print("A FAIL is work of the CE team. It does not block the release.")
+          elif status == "NO FRAME":
+              print("The scan wrote no frame. This is an ArchKeel defect. It does not block the release.")
+          PY
+
+      - name: Upload the CE frame
+        if: ${{ always() && (github.ref_name == '5.0.0' || github.ref_name == 'v5.0.0') }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: release-ce-frame
+          path: test-artifacts/release-ce-frame/
+          if-no-files-found: warn
+
       - name: Build and verify the plugin archive separately
         env:
           RELEASE_TAG: ${{ github.ref_name }}
