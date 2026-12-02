@@ -8,6 +8,20 @@
 use super::*;
 
 #[test]
+fn explorer_receives_the_core_status_words() {
+    let frame = json!({"status": "PASS", "topology": components(2, &[])});
+    let data = payload(&document(&frame));
+    for (name, status) in [
+        ("PASS", crate::head::Status::Pass),
+        ("CONDITIONAL_PASS", crate::head::Status::ConditionalPass),
+        ("FAIL", crate::head::Status::Fail),
+        ("UNKNOWN", crate::head::Status::Unknown),
+    ] {
+        assert_eq!(data["status_words"][name], json!(status));
+    }
+}
+
+#[test]
 fn each_frame_status_is_shown_once_and_conditional_pass_names_its_premise() {
     for (wire, word) in [
         ("PASS", "PASS"),

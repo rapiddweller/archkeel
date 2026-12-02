@@ -150,7 +150,7 @@ def header(
     and the configuration that the run scanned."""
     invalid = frame.baseline is not None and frame.baseline.state is BaselineState.INVALID
     word = "REFUSED" if invalid else word_of(code)
-    if word == "PASS" and frame.status in {Status.PASS, Status.CONDITIONAL_PASS}:
+    if word == Status.PASS.word and frame.status in {Status.PASS, Status.CONDITIONAL_PASS}:
         word = verdict_view(frame)["label"]
     return readable(
         f"{command}: {word} -> exit {code} ({_reason_of(frame, code, outcome)}){scanned}"

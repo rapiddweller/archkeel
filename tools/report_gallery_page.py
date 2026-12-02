@@ -14,10 +14,8 @@ import html
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-from tools.report_product import Part, system
+from tools.report_product import STATUSES, Part, system
 from tools.report_product_page import shell
-
-STATUSES = ("PASS", "FAIL", "UNKNOWN")
 
 
 def _cell(text: object) -> str:
@@ -33,11 +31,11 @@ def _collection(row: Mapping[str, Any]) -> str:
 def _verdict(row: Mapping[str, Any]) -> str:
     summary = row.get("summary")
     if summary is None:
-        return f'<td colspan="7">no result: {html.escape(row["error"])}</td>'
+        return f'<td colspan="{len(STATUSES) + 4}">no result: {html.escape(row["error"])}</td>'
     if summary["refusal"]:
         reason = summary["refusal"]["message"]
         cause = html.escape(f"refused: {reason}")
-        return _cell(summary["status"]) + f'<td colspan="6">{cause}</td>'
+        return _cell(summary["status"]) + f'<td colspan="{len(STATUSES) + 3}">{cause}</td>'
     counts = summary["counts"]
     measures = (row.get("frame") or {}).get("measures") or {}
     calls = (
@@ -91,8 +89,9 @@ SECTIONS = (
     ),
 )
 HEAD = (
-    "<th>Verdict</th><th>PASS</th><th>FAIL</th><th>Unknown rules</th>"
-    "<th>Report findings</th><th>Collection gaps</th>"
+    "<th>Verdict</th>"
+    + "".join(f"<th>{html.escape(status.replace('_', ' '))}</th>" for status in STATUSES)
+    + "<th>Report findings</th><th>Collection gaps</th>"
     "<th>Core calls: unresolved / scanned</th><th>Reports</th>"
 )
 

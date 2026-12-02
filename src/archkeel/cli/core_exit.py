@@ -22,15 +22,18 @@ from .core_frame import CoreError, CoreFrame, GapKind, RuleStatus, Status
 #: The meaning of each exit code. The word is the one that a header prints for that code.
 EXIT_TABLE: Final[Mapping[int, tuple[str, str]]] = {
     0: (
-        "PASS",
+        Status.PASS.value,
         "every rule is decided and passes, or passes under approved premises: read `status` for"
         " PASS or CONDITIONAL PASS (with a baseline: nothing differs, nothing UNKNOWN)",
     ),
     1: (
-        "FAIL",
+        Status.FAIL.value,
         "a rule is violated (with a baseline: the run differs, or it did not run or write a file)",
     ),
-    2: ("UNKNOWN", "something is not decided (UNKNOWN is not PASS), or the command could not run"),
+    2: (
+        Status.UNKNOWN.value,
+        "something is not decided (UNKNOWN is not PASS), or the command could not run",
+    ),
 }
 STATUS_EXIT: Final[Mapping[Status, int]] = {
     Status.PASS: 0,

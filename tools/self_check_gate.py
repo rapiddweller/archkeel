@@ -24,12 +24,13 @@ from collections import Counter
 from pathlib import Path
 from typing import Any
 
-from archkeel.cli.core_exit import ACCEPTED_STATUSES
+from archkeel.cli.core_exit import ACCEPTED_STATUSES, STATUS_EXIT
+from archkeel.cli.core_frame import Status
 
 SHOWN = 10
-STATUSES = ("PASS", "CONDITIONAL_PASS", "FAIL", "UNKNOWN")
+STATUSES = tuple(status.value for status in Status)
 # The exit code of each status.
-EXIT_OF = {"PASS": 0, "CONDITIONAL_PASS": 0, "FAIL": 1, "UNKNOWN": 2}
+EXIT_OF = {status.value: code for status, code in STATUS_EXIT.items()}
 
 
 def one(text: object) -> str:
