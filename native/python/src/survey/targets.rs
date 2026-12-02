@@ -61,6 +61,17 @@ pub(super) fn hazard_gap(
         data.runtime_hazard = true;
         data.namespace = site.namespace;
         data.import_system = site.kind == super::hazards_names::IMPORT_SYSTEM;
+        if let Some(runtime_site) = data
+            .import_system
+            .then(|| import_system_site(&site, module))
+            .flatten()
+        {
+            data.runtime_site = Some(runtime_site);
+            data.runtime_site_kind =
+                Some(archkeel_facts::data::RuntimeSiteKind::PythonImportSystem);
+            data.file = Some(module.rel.clone());
+            data.line = Some(module.location(&site.range).line);
+        }
         data.trojan_horse = Some(archkeel_facts::data::TrojanHorseSite {
             form: site.trojan_horse,
             site_name: Some(site.detail),
@@ -74,6 +85,26 @@ pub(super) fn hazard_gap(
         });
     }
     (key, gap)
+}
+
+fn import_system_site(
+    site: &super::hazards::Site,
+    module: &crate::module::Module,
+) -> Option<archkeel_facts::data::RuntimeSite> {
+    use archkeel_facts::data::{RuntimeSite, RuntimeWitness};
+
+    let range = site
+        .statement
+        .filter(|range| range.contains_range(site.range))?;
+    let normalize = super::statement::normalize;
+    Some(RuntimeSite {
+        path: module.rel.clone(),
+        caller: site.scope.clone()?,
+        witness: RuntimeWitness::PythonOperation {
+            operation: normalize(module.source_of(&site.range)?),
+            statement: normalize(module.source_of(&range)?),
+        },
+    })
 }
 
 /// The trojan horse of a site that has a name and no line. It states no scope, and has no line to

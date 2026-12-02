@@ -155,13 +155,7 @@ impl Graph {
         };
         let mut observed = observed::observed(facts, analysis, &classes, live_target);
         let windows = if settings.door_rules() {
-            crate::gaps::windows(
-                facts,
-                &classes,
-                |name| names.contains(name),
-                &trojan_horses,
-                needs,
-            )
+            crate::gaps::windows(facts, &classes, |name| names.contains(name), needs)
         } else {
             std::collections::BTreeMap::new()
         };

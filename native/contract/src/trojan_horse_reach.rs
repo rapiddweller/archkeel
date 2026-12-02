@@ -14,12 +14,10 @@ use crate::error::{invalid, Parsed};
 use crate::json::{field, Json, Object};
 use crate::model::{is_false, ItemId, Package};
 use crate::names::{dotted_name, public_entry, qualified_identifier};
-use crate::premises::DeclaredPremise;
 use crate::read::{
     declared_items, flag, listed_strings, nonempty_field, positive, present, record, text,
 };
 use crate::version::{ContractVersion, Feature};
-use crate::window_approval::{self, WindowApproval};
 
 record!(
     pub(crate),
@@ -74,9 +72,6 @@ record!(
         covers: Vec<Package>,
         /// Where the item comes from.
         provenance: Vec<String>,
-        /// The decision recorded on this site.
-        #[serde(flatten)]
-        approval: WindowApproval,
     }
 );
 
@@ -115,7 +110,6 @@ pub(crate) const OPTIONAL: [&str; 12] = [
 pub(crate) fn trojan_horse_reach(
     object: &Object,
     version: ContractVersion,
-    premises: &[DeclaredPremise],
 ) -> Parsed<(Vec<TrojanHorseReach>, bool)> {
     let (old, new) = (
         field(object, "door_reach"),
@@ -140,32 +134,32 @@ pub(crate) fn trojan_horse_reach(
     };
     let mut deprecated = old.is_some();
     let mut records = Vec::new();
-    let optional = OPTIONAL
-        .into_iter()
-        .chain(window_approval::FIELDS)
-        .collect::<Vec<_>>();
     for (index, raw) in items.iter().enumerate() {
-        let (record, used) = one(
-            raw,
-            &format!("{key}[{index}]"),
-            version,
-            premises,
-            &optional,
-        )?;
+        let (record, used) = one(raw, &format!("{key}[{index}]"), version)?;
         deprecated |= used;
         records.push(record);
     }
     Ok((records, deprecated))
 }
 
-fn one(
-    raw: &Json,
-    label: &str,
-    version: ContractVersion,
-    premises: &[DeclaredPremise],
-    optional: &[&str],
-) -> Parsed<(TrojanHorseReach, bool)> {
-    let (item, id, provenance) = record(raw, &REQUIRED, optional, label)?;
+fn one(raw: &Json, label: &str, version: ContractVersion) -> Parsed<(TrojanHorseReach, bool)> {
+    let item = crate::read::object(raw, label)?;
+    if [
+        "authored_by",
+        "decided_by",
+        "approved_by",
+        "premise_id",
+        "path",
+        "entry_digest",
+    ]
+    .iter()
+    .any(|key| field(item, key).is_some())
+    {
+        return Err(invalid(format!(
+            "{label}: trojan_horse_reach approvals are retired; upgrade to schema 3.25 and use a reviewed window_patterns group when a typed witness is available"
+        )));
+    }
+    let (item, id, provenance) = record(raw, &REQUIRED, &OPTIONAL, label)?;
     let module: Package = nonempty_field(item, "module", label)?;
     if !dotted_name(module.as_text()) {
         return Err(invalid(format!(
@@ -238,7 +232,6 @@ fn one(
         user_code,
         rationale: nonempty_field(item, "rationale", label)?,
         provenance,
-        approval: window_approval::read(item, label, version, premises)?,
     };
     Ok((record, alias))
 }

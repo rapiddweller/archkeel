@@ -8,7 +8,6 @@ use crate::model::{ComponentLabel, Package, Selector};
 use crate::model_uml::Target;
 use crate::premises::DeclaredPremise;
 use crate::trojan_horse_reach::TrojanHorseReach;
-use crate::window_approval::SiteApproval;
 use crate::window_patterns::WindowPattern;
 
 closed_enum!(
@@ -101,9 +100,6 @@ record!(
         /// The decisions on finite sets of open windows.
         #[serde(skip_serializing_if = "Vec::is_empty")]
         window_patterns: Vec<WindowPattern>,
-        /// The decisions on exact runtime sites.
-        #[serde(skip_serializing_if = "Vec::is_empty")]
-        window_approvals: Vec<SiteApproval>,
         /// True when the contract spells the key or the field with the deprecated word `door`.
         #[serde(skip)]
         deprecated_spelling: bool,

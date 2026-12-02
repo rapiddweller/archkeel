@@ -1,5 +1,5 @@
 {
-  "schema_version": "3.24.0",
+  "schema_version": "3.25.0",
   "components": [
     {
       "id": "COMP-ROOT", "label": "root",
@@ -55,32 +55,31 @@
     }
   ],
   "declarations": {
-    "trojan_horse_reach": [
+    "window_patterns": [
       {
-        "id": "U-EVAL",
-        "module": "app.service.model",
-        "trojan_horse": "eval",
-        "line": 2,
-        "changes": [],
-        "user_code": true,
-        "rationale": "The text is user input.",
-        "provenance": ["p"],
-        "scope": "run",
-        "statement": "65972e8aaa5e6931",
+        "id": "REVIEW-WRITER",
         "premise_id": "P-USER",
-        "authored_by": "agent",
+        "window_kind": "python_writer",
+        "bound": {"paths": ["src/app/service/model.py"]},
+        "members": [
+          {
+            "path": "src/app/service/model.py",
+            "caller": "app.service.model",
+            "witness": {
+              "python_writer": {
+                "site_id": "UNKNOWN-57d9238610ef60d4",
+                "statement": "secret\u001f.\u001fVALUE\u001f=\u001fvalue\u001f",
+                "modules": ["app.service.secret"]
+              }
+            },
+            "count": 1
+          }
+        ],
         "decided_by": "architect",
+        "authored_by": "agent",
         "approved_by": "Project architect",
-        "path": "src/app/service/model.py",
-        "entry_digest": "4d25908e7806341f69dbb2616845bb805640df3c98febad014ea8ab28ad9e1af"
-      }
-    ],
-    "premises": [
-      {
-        "id": "P-USER",
-        "name": "user_code_outside_product",
-        "rationale": "The expression text is user input.",
-        "provenance": ["p"]
+        "rationale": "Accept this write to the service module.",
+        "entry_digest": "a1d4b8a75cd308f729277a8671f279ee307a3b6647340c4acd9718c8948e116c"
       }
     ]
   }

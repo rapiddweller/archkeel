@@ -10,12 +10,10 @@
 
 use ruff_python_ast::visitor::Visitor;
 use ruff_python_ast::ModModule;
-use ruff_text_size::Ranged;
 
 use super::binders::Binders;
 pub(super) use super::hazards_names::{DYNAMIC, IMPORT_SYSTEM, LITERAL};
 use super::literal::Proof;
-use super::syspath;
 use walk::Walk;
 
 pub(super) use bind::{bindings, exposed};
@@ -61,18 +59,12 @@ mod walk;
 pub(super) fn sites(
     tree: &ModModule,
     proof: Proof,
-    binders: &Binders,
+    _binders: &Binders,
     reexports: &Reexports,
 ) -> Vec<Site> {
     let mut walk = Walk::new(tree, proof, reexports);
     for stmt in &tree.body {
-        match syspath::levels(stmt, tree, binders) {
-            Some(_) => {
-                let site = Site::plain(IMPORT_SYSTEM, "sys.path", stmt.range());
-                walk.found.push(site);
-            }
-            None => walk.visit_stmt(stmt),
-        }
+        walk.visit_stmt(stmt);
     }
     walk.found
 }

@@ -88,24 +88,9 @@ def site(namespace: str) -> str:
         "approved_by",
         "authored_by",
         "rationale",
-        "entry-content",
-        "premise-content",
-        "premise-id",
-        "statement",
-        "scope",
-        "path",
-        "kind",
-        "widened",
-        "duplicate-entry",
-        "duplicate-site",
-        "contradicted",
-        "shared",
-        "annotation",
-        "open",
-        "history",
     ],
 )
-def test_only_a_current_contract_approval_closes_a_window(
+def test_legacy_site_approval_is_refused_and_plain_reach_stays_open(
     release_core: Path, tmp_path: Path, case: str
 ) -> None:
     path = "src/app/service/model.py"
@@ -113,19 +98,7 @@ def test_only_a_current_contract_approval_closes_a_window(
     form = "exec" if case == "exec" else "eval"
     if case == "exec":
         source = source.replace("return eval", "exec")
-    if case == "duplicate-site":
-        source = source.replace("return eval", "eval")
-    if case == "shared":
-        source = site(", globals()")
-    if case == "annotation":
-        source = (
-            "def run(text, scope):\n"
-            "    from typing import get_type_hints\n"
-            "    return get_type_hints(text)\n"
-        )
     files = {path: source}
-    if case == "open":
-        files[path] += "\ndef load(name):\n    return __import__(name)\n"
     anchor = RECORD | {"trojan_horse": form, "user_code": False, "loads": [], "scope": "run"}
     found = with_statement(release_core, tmp_path / "anchor", files, anchor, version="3.23.0")
     entry = RECORD | {
@@ -147,98 +120,20 @@ def test_only_a_current_contract_approval_closes_a_window(
     if case in {"decided_by", "approved_by", "authored_by", "rationale"}:
         del entry[case]
         stamp(entry, premise)
-    if case == "entry-content":
-        entry["rationale"] = "A different policy for user text."
-    if case == "premise-content":
-        premise["rationale"] = "A changed premise."
-    if case == "premise-id":
-        premise["id"] = "P-REPLACEMENT"
-    if case == "statement":
-        files[path] = source.replace("eval(text", "eval(text.strip()")
-    if case == "scope":
-        files[path] = source.replace("def run(", "def run_other(")
-    if case == "kind":
-        files[path] = source.replace("return eval", "exec")
-    if case == "path":
-        files["src/app/service/moved.py"] = files.pop(path)
-    if case == "widened":
-        del entry["scope"]
-        stamp(entry, premise)
-    entries = [entry]
-    if case == "duplicate-entry":
-        repeated = entry | {"id": "U-REPEATED"}
-        stamp(repeated, premise)
-        entries.append(repeated)
-    if case == "duplicate-site":
-        files[path] += source.splitlines(keepends=True)[1]
-    if case == "contradicted":
-        files[path] = "import sys\nsys.modules['unrelated'] = sys\n" + source
     for file, code in files.items():
         compile(code, file, "exec")
     root = tmp_path / "project"
-    stated(root, files, entries, [premise], version="3.24.0")
-    if case == "history":
-        assert verdict(release_core, root)["exit_code"] == 0
-        contract_path = root / "architecture-contract.json"
-        contract = json.loads(contract_path.read_text())
-        contract["rules"][0]["rationale"] = "Keep the module layout visible."
-        contract_path.write_text(json.dumps(contract, indent=2, sort_keys=True))
-        subprocess.run(["git", "-C", str(root), "commit", "-qam", "unrelated"], check=True, env=GIT)
-        assert verdict(release_core, root)["exit_code"] == 0
-        # A squash-equivalent commit keeps the tree and drops the previous commit IDs.
-        squash = subprocess.check_output(
-            ["git", "-C", str(root), "commit-tree", "HEAD^{tree}", "-m", "squash"],
-            text=True,
-            env=GIT,
-        ).strip()
-        subprocess.run(["git", "-C", str(root), "switch", "--detach", squash], check=True, env=GIT)
-    acceptance = "WINDOWS-ACCEPTED"
+    stated(root, files, [entry], [premise], version="3.24.0")
     result = verdict(release_core, root)
-    if case == "rationale":
+    if case != "missing":
         assert result["exit_code"] == 2
-        assert any(
-            "trojan_horse_reach[0] fields mismatch" in gap["reason"] for gap in result["gaps"]
-        )
+        assert "trojan_horse_reach approvals are retired" in json.dumps(result), result
         return
     frame = result["frame"]
-    windows = frame["windows"][acceptance]
-    closed = [w["approval"] for w in windows if "approval" in w]
-    passes = case in {"agent", "architect", "exec", "history"}
-    if passes or case == "open":
-        assert closed == [decision], windows
-        assert frame["premises"]["CLIENT-NO-SECRET"] == [
-            {"kind": "approved_window", "subject": premise["id"], "approval": decision}
-        ]
-    else:
-        assert not closed
-    if passes:
-        # An approved window is a named premise: the rows that read it are CONDITIONAL PASS.
-        assert rows(result)[acceptance] == "CONDITIONAL_PASS"
-        assert rows(result)["CLIENT-NO-SECRET"] == "CONDITIONAL_PASS"
-        assert (result["status"], result["exit_code"]) == ("CONDITIONAL_PASS", 0)
-        assert frame["premises"][acceptance] == frame["premises"]["CLIENT-NO-SECRET"]
-        text = command(release_core, root, "--text").stdout
-        words = f"CONDITIONAL PASS under assumption P-USER (decided_by: {role})"
-        assert "WINDOWS-ACCEPTED: CONDITIONAL PASS under premise P-USER" in text
-        assert f"CLIENT-NO-SECRET: {words}" in text
-        assert f"authored_by: {role}; approved_by: {decision['approved_by']}" in text
-    else:
-        assert rows(result)[acceptance] == "FAIL"
-        assert (result["status"], result["exit_code"]) == ("FAIL", 1)
-    if case == "contradicted":
-        assert any("import system" in gap["reason"] for gap in result["gaps"])
-    if case in {
-        "entry-content",
-        "premise-content",
-        "premise-id",
-        "statement",
-        "scope",
-        "path",
-        "kind",
-    }:
-        assert any(window["action"].startswith("Entry stale") for window in windows), windows
-    if case == "duplicate-entry":
-        assert any(gap["kind"] == "trojan_horse_reach.repeated" for gap in result["gaps"])
+    windows = frame["windows"]["WINDOWS-ACCEPTED"]
+    assert not [window for window in windows if "approval" in window]
+    assert rows(result)["WINDOWS-ACCEPTED"] == "FAIL"
+    assert (result["status"], result["exit_code"]) == ("FAIL", 1)
 
 
 def stamp(entry: dict[str, Any], premise: dict[str, Any]) -> None:
@@ -284,16 +179,13 @@ def test_a_passing_uml_target_names_the_window_approval(
     )
 
     result = verdict(release_core, root)
-    assert rows(result)[UML_ROW] == ("CONDITIONAL_PASS" if approved else "UNKNOWN")
-    premises = result["frame"].get("premises", {})
     if approved:
-        assert premises[UML_ROW] == [
-            {"kind": "approved_window", "subject": PREMISE["id"], "approval": decision}
-        ]
-        text = command(release_core, root, "--text", "--all").stdout
-        assert f"{UML_ROW}: CONDITIONAL PASS under assumption P-USER (decided_by: agent)" in text
-    else:
-        assert UML_ROW not in premises
+        assert result["exit_code"] == 2
+        assert "trojan_horse_reach approvals are retired" in json.dumps(result), result
+        return
+    assert rows(result)[UML_ROW] == "UNKNOWN"
+    premises = result["frame"].get("premises", {})
+    assert UML_ROW not in premises
 
 
 @pytest.mark.parametrize("namespace", [", {}", ", scope"])

@@ -7,12 +7,13 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
-use archkeel_facts::data::GapEffect;
+use archkeel_facts::data::{GapEffect, RuntimeSite, RuntimeSiteKind, RuntimeWitness};
 use archkeel_facts::ids::ModuleName;
 use archkeel_facts::vocab::RouteWithheld;
 use archkeel_facts::{GapFact, Record};
 use ruff_python_ast::visitor::{self, Visitor};
-use ruff_python_ast::{Expr, ExprAttribute, ExprContext};
+use ruff_python_ast::{Expr, ExprAttribute, ExprContext, Stmt};
+use ruff_text_size::{Ranged, TextRange};
 
 use super::super::uses_scan::Scan;
 use crate::module::{EvidenceMap, Module};
@@ -39,11 +40,13 @@ pub(crate) struct Escapes {
 pub(super) struct Site {
     pub(super) id: String,
     pub(super) span: Option<std::ops::Range<usize>>,
+    pub(super) writer_statement: Option<String>,
 }
 
 struct Affected {
     span: Option<std::ops::Range<usize>>,
     targets: BTreeSet<String>,
+    writer_statement: Option<String>,
 }
 
 impl Escapes {
@@ -61,6 +64,7 @@ impl Escapes {
             .or_insert_with(|| Affected {
                 span: site.span,
                 targets: BTreeSet::new(),
+                writer_statement: site.writer_statement,
             });
         found.targets.extend(affected);
     }
@@ -73,7 +77,12 @@ impl Escapes {
         let mut cited = self.evidence;
         self.sites
             .into_iter()
-            .filter_map(|((source, id, kind), Affected { span, targets })| {
+            .filter_map(|((source, id, kind), affected)| {
+                let Affected {
+                    span,
+                    targets,
+                    writer_statement,
+                } = affected;
                 let enclosed = span.is_some_and(|span| {
                     covered
                         .get(source.as_str())
@@ -95,6 +104,21 @@ impl Escapes {
                 );
                 if let GapFact::SourceResolutionGap(data) = &mut gap.data {
                     data.runtime_hazard = true;
+                    if let (Some(statement), Some(location)) = (writer_statement, evidence.get(&id))
+                    {
+                        data.file = Some(location.file.clone());
+                        data.line = Some(location.line);
+                        data.runtime_site_kind = Some(RuntimeSiteKind::PythonWriter);
+                        data.runtime_site = Some(RuntimeSite {
+                            path: location.file.clone(),
+                            caller: source,
+                            witness: RuntimeWitness::PythonWriter {
+                                site_id: gap.id.as_str().to_owned(),
+                                statement,
+                                modules: targets.iter().cloned().collect(),
+                            },
+                        });
+                    }
                     data.effect = Some(GapEffect::Symbols {
                         modules: targets.into_iter().map(ModuleName::new).collect(),
                     });
@@ -110,6 +134,7 @@ pub(super) struct Uses<'s, 'm> {
     pub(super) scan: &'s Scan<'m>,
     pub(super) names: Option<&'s HashMap<&'m str, Vec<Binding>>>,
     pub(super) found: &'s mut Escapes,
+    pub(super) statement: Option<TextRange>,
 }
 
 impl Uses<'_, '_> {
@@ -192,11 +217,17 @@ impl Uses<'_, '_> {
             return;
         }
         let id = self.module.evidence(&mut self.found.evidence, expr);
+        let writer_statement = self
+            .statement
+            .filter(|_| kind == RouteWithheld::EscapedWrite)
+            .and_then(|range| self.module.source_of(&range))
+            .map(super::super::statement::normalize);
         self.found.record(
             &self.module.name,
             Site {
                 id,
                 span: Some(Module::span(expr)),
+                writer_statement,
             },
             kind,
             affected,
@@ -236,6 +267,12 @@ impl Uses<'_, '_> {
 }
 
 impl<'a> Visitor<'a> for Uses<'_, '_> {
+    fn visit_stmt(&mut self, stmt: &'a Stmt) {
+        let outer = self.statement.replace(stmt.range());
+        visitor::walk_stmt(self, stmt);
+        self.statement = outer;
+    }
+
     fn visit_expr(&mut self, expr: &'a Expr) {
         if let Expr::Attribute(node) = expr {
             if self.attribute(node, expr) {

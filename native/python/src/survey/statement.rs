@@ -34,6 +34,13 @@ impl Hashes {
 /// The first 16 hex digits of the SHA-256 of the tokens of `text`, in one line: whitespace,
 /// line breaks and comments do not change it, and each other token does.
 pub(super) fn hash(text: &str) -> String {
+    let mut digest = sha256_hex(normalize(text).as_bytes());
+    digest.truncate(16);
+    digest
+}
+
+/// Keep token boundaries without retaining comments or whitespace.
+pub(super) fn normalize(text: &str) -> String {
     let mut joined = String::new();
     for range in crate::parse::code_tokens(text) {
         if let Some(token) = text.get(range) {
@@ -41,14 +48,12 @@ pub(super) fn hash(text: &str) -> String {
             joined.push('\u{1f}');
         }
     }
-    let mut digest = sha256_hex(joined.as_bytes());
-    digest.truncate(16);
-    digest
+    joined
 }
 
 #[cfg(test)]
 mod tests {
-    use super::hash;
+    use super::{hash, normalize};
 
     #[test]
     fn whitespace_and_comments_do_not_change_it_and_code_does() {
@@ -57,5 +62,9 @@ mod tests {
         assert_ne!(site, hash("eval(input())"));
         assert_ne!(site, hash("eval('1+2')"));
         assert_eq!(site.len(), 16);
+        assert_eq!(
+            normalize("eval('1+1')"),
+            normalize("eval(  '1+1'  # formula\n)")
+        );
     }
 }

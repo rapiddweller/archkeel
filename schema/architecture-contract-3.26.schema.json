@@ -1808,13 +1808,6 @@
           "items": {
             "$ref": "#/$defs/windowPattern"
           }
-        },
-        "window_approvals": {
-          "type": "array",
-          "uniqueItems": true,
-          "items": {
-            "$ref": "#/$defs/windowSiteApproval"
-          }
         }
       },
       "not": {
@@ -2806,25 +2799,6 @@
         "user_code": {
           "type": "boolean",
           "description": "The site runs user input, not a module of the product (#2239). The contract must declare the premise `user_code_outside_product`. The record gives no `loads` or `loads_from` and an empty `changes`: user code adds no product edge and changes no product module. Only the forms eval, exec and compile. A PASS that rests on it reads PASS under the user-code premise."
-        },
-        "authored_by": {
-          "$ref": "#/$defs/decidedBy"
-        },
-        "decided_by": {
-          "$ref": "#/$defs/decidedBy"
-        },
-        "approved_by": {
-          "$ref": "#/$defs/nonEmpty"
-        },
-        "premise_id": {
-          "$ref": "#/$defs/nonEmpty"
-        },
-        "path": {
-          "$ref": "#/$defs/nonEmpty"
-        },
-        "entry_digest": {
-          "type": "string",
-          "pattern": "^[0-9a-f]{64}$"
         }
       },
       "allOf": [
@@ -3039,12 +3013,9 @@
         },
         "window_kind": {
           "enum": [
-            "dynamic_import",
-            "python_runtime",
-            "typescript_runtime",
-            "dart_mirror",
-            "dart_isolate",
-            "rust_dispatch"
+            "python_import_system",
+            "python_writer",
+            "typescript_outside_script"
           ]
         },
         "bound": {
@@ -3052,31 +3023,13 @@
             {
               "type": "object",
               "additionalProperties": false,
-              "required": [
-                "modules"
-              ],
+              "required": ["paths"],
               "properties": {
-                "modules": {
+                "paths": {
                   "type": "array",
                   "minItems": 1,
                   "uniqueItems": true,
-                  "items": {
-                    "type": "string",
-                    "minLength": 1
-                  }
-                }
-              }
-            },
-            {
-              "type": "object",
-              "additionalProperties": false,
-              "required": [
-                "component"
-              ],
-              "properties": {
-                "component": {
-                  "type": "string",
-                  "minLength": 1
+                  "items": {"type": "string", "minLength": 1}
                 }
               }
             }
@@ -3090,27 +3043,49 @@
             "type": "object",
             "additionalProperties": false,
             "required": [
-              "module",
               "path",
-              "anchor",
-              "witness"
+              "witness",
+              "caller",
+              "count"
             ],
             "properties": {
-              "module": {
-                "type": "string",
-                "minLength": 1
-              },
               "path": {
                 "type": "string",
                 "minLength": 1
               },
-              "anchor": {
-                "type": "string",
-                "pattern": "^[0-9a-f]{64}$"
-              },
               "witness": {
-                "type": "string",
-                "pattern": "^[0-9a-f]{64}$"
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "oneOf": [
+                      {"required": ["python_operation"]},
+                      {"required": ["python_writer"]},
+                      {"required": ["global_names"]}
+                    ],
+                    "properties": {
+                      "python_operation": {"type": "object", "additionalProperties": false, "required": ["operation", "statement"], "properties": {"operation": {"type": "string", "minLength": 1}, "statement": {"type": "string", "minLength": 1}}},
+                      "python_writer": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": ["site_id", "statement", "modules"],
+                        "properties": {
+                          "site_id": {"type": "string", "pattern": "^UNKNOWN-[0-9a-f]{16}$"},
+                          "statement": {"type": "string", "minLength": 1},
+                          "modules": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "string", "minLength": 1}}
+                        }
+                      },
+                      "global_names": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "string", "minLength": 1}}
+                    }
+                  }
+                ]
+              },
+              "caller": {
+                "type": "string"
+              },
+              "count": {
+                "type": "integer",
+                "minimum": 1
               }
             }
           }
@@ -3139,7 +3114,21 @@
           "type": "string",
           "pattern": "^[0-9a-f]{64}$"
         }
-      }
+      },
+      "allOf": [
+        {
+          "if": {"properties": {"window_kind": {"const": "python_import_system"}}},
+          "then": {"properties": {"members": {"items": {"properties": {"witness": {"required": ["python_operation"]}}}}}}
+        },
+        {
+          "if": {"properties": {"window_kind": {"const": "python_writer"}}},
+          "then": {"properties": {"members": {"items": {"properties": {"witness": {"required": ["python_writer"]}, "count": {"const": 1}, "caller": {"minLength": 1}}}}}}
+        },
+        {
+          "if": {"properties": {"window_kind": {"const": "typescript_outside_script"}}},
+          "then": {"properties": {"members": {"items": {"properties": {"witness": {"required": ["global_names"]}}}}}}
+        }
+      ]
     },
     "fileSize": {
       "type": "object",
@@ -3200,64 +3189,6 @@
         },
         "decided_by": {
           "$ref": "#/$defs/decidedBy"
-        }
-      }
-    },
-    "windowSiteApproval": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "id",
-        "global",
-        "kind",
-        "premise_id",
-        "rationale",
-        "authored_by",
-        "decided_by",
-        "approved_by",
-        "entry_digest"
-      ],
-      "properties": {
-        "id": {
-          "type": "string",
-          "minLength": 1
-        },
-        "global": {
-          "type": "string",
-          "minLength": 1
-        },
-        "kind": {
-          "enum": [
-            "typescript_outside_global"
-          ]
-        },
-        "premise_id": {
-          "type": "string",
-          "minLength": 1
-        },
-        "rationale": {
-          "type": "string",
-          "minLength": 1
-        },
-        "authored_by": {
-          "enum": [
-            "architect",
-            "agent"
-          ]
-        },
-        "decided_by": {
-          "enum": [
-            "architect",
-            "agent"
-          ]
-        },
-        "approved_by": {
-          "type": "string",
-          "minLength": 1
-        },
-        "entry_digest": {
-          "type": "string",
-          "pattern": "^[0-9a-f]{64}$"
         }
       }
     }

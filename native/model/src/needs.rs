@@ -49,7 +49,6 @@ pub struct Needs {
     reasons: BTreeSet<Need>,
     trojan_horses: Vec<archkeel_contract::TrojanHorseReach>,
     pub(crate) window_patterns: Vec<archkeel_contract::window_patterns::WindowPattern>,
-    pub(crate) components: Vec<archkeel_contract::Component>,
 }
 
 impl Needs {
@@ -73,20 +72,13 @@ impl Needs {
         }
     }
 
-    /// The root's patterns and the components that determine the ownership bound.
+    /// The root's runtime approval patterns.
     pub fn with_window_patterns(
         self,
         window_patterns: Vec<archkeel_contract::window_patterns::WindowPattern>,
-        components: &[archkeel_contract::Component],
     ) -> Self {
-        let components = if window_patterns.is_empty() {
-            Vec::new()
-        } else {
-            components.to_vec()
-        };
         Self {
             window_patterns,
-            components,
             ..self
         }
     }

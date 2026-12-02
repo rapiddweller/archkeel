@@ -15,6 +15,12 @@ use crate::vocab::{ResolutionDimension, SiteNamespace};
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct GapData {
+    /// The exact runtime site, when the collector can identify it.
+    #[serde(skip)]
+    pub runtime_site: Option<RuntimeSite>,
+    /// The typed runtime window kind of the site.
+    #[serde(skip)]
+    pub runtime_site_kind: Option<RuntimeSiteKind>,
     /// The closed code of the reason.
     #[serde(skip)]
     pub code: Option<ReasonCode>,
@@ -88,6 +94,84 @@ pub struct GapData {
     /// Compiler evidence that explains a retained Rust pair. It does not affect the decision.
     #[serde(skip)]
     pub rust_dispatch: Option<Box<DispatchHold>>,
+}
+
+/// Identity and source witness for a runtime site.
+#[derive(
+    Clone,
+    Debug,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    serde::Serialize,
+    serde::Deserialize,
+    schemars::JsonSchema,
+)]
+pub struct RuntimeSite {
+    /// The repository-relative path.
+    pub path: String,
+    /// The enclosing callable or source module that owns the site.
+    pub caller: String,
+    /// The measured effect of the site.
+    pub witness: RuntimeWitness,
+}
+
+/// A typed fact that identifies a runtime effect.
+#[derive(
+    Clone,
+    Debug,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    serde::Serialize,
+    serde::Deserialize,
+    schemars::JsonSchema,
+)]
+#[serde(rename_all = "snake_case")]
+pub enum RuntimeWitness {
+    /// The token-normalized source of a Python expression.
+    PythonOperation {
+        /// The written operation.
+        operation: String,
+        /// The token-normalized enclosing expression.
+        statement: String,
+    },
+    /// One observed Python module writer and its measured effect.
+    PythonWriter {
+        /// The gap identity of the writer (AD-2471).
+        site_id: String,
+        /// The token-normalized statement at the writer.
+        statement: String,
+        /// The sorted unique modules whose symbols the writer can change.
+        modules: Vec<String>,
+    },
+    /// The sorted unique names written by an outside script.
+    GlobalNames(Vec<String>),
+}
+
+/// The runtime window kind stated by the collector.
+#[derive(
+    Clone,
+    Copy,
+    Debug,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    serde::Serialize,
+    serde::Deserialize,
+    schemars::JsonSchema,
+)]
+#[serde(rename_all = "snake_case")]
+pub enum RuntimeSiteKind {
+    /// A Python runtime effect.
+    PythonImportSystem,
+    /// A written Python module namespace change.
+    PythonWriter,
+    /// A TypeScript outside-script global write.
+    TypeScriptOutsideScript,
 }
 
 /// The first compiler result that keeps a Rust module pair.

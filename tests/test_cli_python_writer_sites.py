@@ -3,11 +3,24 @@
 # SPDX-License-Identifier: MIT
 """Each Python writer has a separate window (AD-2471)."""
 
+import hashlib
+import json
 import subprocess
 import sys
 from pathlib import Path
 
+from corpus_support import commit_tree
 from test_cli_native_python_imports import BASE, project, rows, verdict
+
+
+def _writer_evidence(source: str) -> list[str]:
+    line = source.splitlines()[1]
+    columns = [line.index("service"), line.index("service", 1)]
+    location = "src/app/client.py\x1f2\x1f2\x1f"
+    return [
+        "EVD-" + hashlib.sha256(f"{location}{column}".encode()).hexdigest()[:16]
+        for column in columns
+    ]
 
 
 def test_two_writes_on_one_line_have_distinct_windows(release_core: Path, tmp_path: Path) -> None:
@@ -30,4 +43,50 @@ def test_two_writes_on_one_line_have_distinct_windows(release_core: Path, tmp_pa
     locations = result["frame"]["locations"]
     sites = [locations[window["evidence"][0]] for window in windows]
     assert [site["line"] for site in sites] == [2, 2], sites
-    assert len({window["evidence"][0] for window in windows}) == 2, windows
+    assert {window["evidence"][0] for window in windows} == set(_writer_evidence(source))
+
+
+def test_approving_writer_one_leaves_writer_two_failed(release_core: Path, tmp_path: Path) -> None:
+    source = "from app import service\nservice.VALUE = 2; service.VALUE = 2\n"
+    root = project(tmp_path, {**BASE, "src/app/client.py": source}, contract_rules=[])
+    subprocess.run([sys.executable, "-c", source], cwd=root / "src", check=True)
+    frame = verdict(release_core, root)["frame"]
+    by_evidence = {window["evidence"][0]: window for window in frame["windows"]["WINDOWS-ACCEPTED"]}
+    assert len(by_evidence) == 2
+    writer_one, writer_two = (by_evidence[key] for key in _writer_evidence(source))
+    site = writer_one["runtime_site"]
+    witness = site["witness"]["python_writer"]
+    assert witness["site_id"] == writer_one["id"]
+    other_witness = writer_two["runtime_site"]["witness"]["python_writer"]
+    assert witness["statement"] == other_witness["statement"]
+    pattern = {
+        "id": "REVIEW-WRITER",
+        "premise_id": "P-WRITER",
+        "window_kind": "python_writer",
+        "bound": {"paths": [site["path"]]},
+        "members": [{**site, "count": 1}],
+        "decided_by": "architect",
+        "authored_by": "agent",
+        "approved_by": "fixture reviewer",
+        "rationale": "Accept the first write only.",
+    }
+    encoded = json.dumps(pattern, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    pattern["entry_digest"] = hashlib.sha256(encoded.encode()).hexdigest()
+    path = root / "architecture-contract.json"
+    contract = json.loads(path.read_text())
+    contract["schema_version"] = "3.25.0"
+    contract["declarations"] = {"window_patterns": [pattern]}
+    path.write_text(json.dumps(contract))
+    commit_tree(root)
+
+    result = verdict(release_core, root)
+    assert rows(result)["WINDOWS-ACCEPTED"] == "FAIL", result
+    windows = {window["id"]: window for window in result["frame"]["windows"]["WINDOWS-ACCEPTED"]}
+    assert windows[writer_one["id"]]["approval"]["premise_id"] == "P-WRITER"
+    assert "approval" not in windows[writer_two["id"]]
+
+    (root / "src/app/client.py").write_text(source.replace("VALUE = 2", "VALUE = 3", 1))
+    commit_tree(root)
+    result = verdict(release_core, root)
+    windows = {window["id"]: window for window in result["frame"]["windows"]["WINDOWS-ACCEPTED"]}
+    assert "approval" not in windows[writer_one["id"]]

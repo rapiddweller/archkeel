@@ -57,7 +57,6 @@ mod uml;
 mod uml_merge;
 mod unused_public;
 mod version;
-mod window_approval;
 /// The typed declaration of a reviewed set of runtime windows.
 pub mod window_patterns;
 mod words;
@@ -93,4 +92,3 @@ pub use trojan_horse_reach::TrojanHorseReach;
 pub use uml_merge::merge_targets;
 pub use unused_public::{PublicItemKind, UnusedPublic};
 pub use version::ContractVersion;
-pub use window_approval::{SiteApproval, SiteKind, WindowApproval};

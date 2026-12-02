@@ -440,6 +440,17 @@
           "format": "int64",
           "description": "The line of that site, if available."
         },
+        "runtime_site": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RuntimeSite"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The exact runtime site available for review."
+        },
         "approval": {
           "anyOf": [
             {
@@ -474,6 +485,115 @@
       "description": "A runtime effect that the scan cannot bound.",
       "additionalProperties": false
     },
+    "RuntimeSite": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "description": "The repository-relative path."
+        },
+        "caller": {
+          "type": "string",
+          "description": "The enclosing callable or source module that owns the site."
+        },
+        "witness": {
+          "$ref": "#/$defs/RuntimeWitness",
+          "description": "The measured effect of the site."
+        }
+      },
+      "required": [
+        "path",
+        "caller",
+        "witness"
+      ],
+      "description": "Identity and source witness for a runtime site.",
+      "additionalProperties": false
+    },
+    "RuntimeWitness": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "python_operation": {
+              "type": "object",
+              "properties": {
+                "operation": {
+                  "description": "The written operation.",
+                  "type": "string"
+                },
+                "statement": {
+                  "description": "The token-normalized enclosing expression.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "operation",
+                "statement"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "python_operation"
+          ],
+          "additionalProperties": false,
+          "description": "The token-normalized source of a Python expression."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "python_writer": {
+              "type": "object",
+              "properties": {
+                "site_id": {
+                  "description": "The gap identity of the writer (AD-2471).",
+                  "type": "string"
+                },
+                "statement": {
+                  "description": "The token-normalized statement at the writer.",
+                  "type": "string"
+                },
+                "modules": {
+                  "description": "The sorted unique modules whose symbols the writer can change.",
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "required": [
+                "site_id",
+                "statement",
+                "modules"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "python_writer"
+          ],
+          "additionalProperties": false,
+          "description": "One observed Python module writer and its measured effect."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "global_names": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "global_names"
+          ],
+          "additionalProperties": false,
+          "description": "The sorted unique names written by an outside script."
+        }
+      ],
+      "description": "A typed fact that identifies a runtime effect."
+    },
     "WindowDecision": {
       "type": "object",
       "properties": {
@@ -494,21 +614,56 @@
           "description": "The person or agent role that approved the decision."
         },
         "pattern_id": {
-          "type": [
-            "string",
-            "null"
-          ],
+          "type": "string",
           "description": "The ID of the pattern that accepted the site."
+        },
+        "runtime_site": {
+          "$ref": "#/$defs/RuntimeSite",
+          "description": "The reviewed runtime key."
+        },
+        "site_kind": {
+          "$ref": "#/$defs/RuntimeSiteKind",
+          "description": "The kind of the reviewed runtime operation."
+        },
+        "match_count": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0,
+          "description": "The number of current sites with the reviewed key."
         }
       },
       "required": [
         "premise_id",
         "decided_by",
         "authored_by",
-        "approved_by"
+        "approved_by",
+        "pattern_id",
+        "runtime_site",
+        "site_kind",
+        "match_count"
       ],
       "description": "The approved contract decision that a finding or a passing row uses.",
       "additionalProperties": false
+    },
+    "RuntimeSiteKind": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "python_import_system",
+          "description": "A Python runtime effect."
+        },
+        {
+          "type": "string",
+          "const": "python_writer",
+          "description": "A written Python module namespace change."
+        },
+        {
+          "type": "string",
+          "const": "type_script_outside_script",
+          "description": "A TypeScript outside-script global write."
+        }
+      ],
+      "description": "The runtime window kind stated by the collector."
     },
     "WindowDiagnosis": {
       "oneOf": [

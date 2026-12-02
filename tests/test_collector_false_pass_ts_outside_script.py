@@ -117,10 +117,10 @@ def test_a_forbidden_import_still_fails_beside_an_outside_script(
     assert frame["violations"]["NO-A-TO-B"] >= 1, frame
 
 
-def test_an_approval_cannot_turn_an_unparsed_script_into_a_conditional_pass(
+def test_a_file_only_approval_is_refused_and_a_missing_witness_keeps_the_window_open(
     tmp_path: Path, release_core: Path
 ) -> None:
-    """AD-2260: missing coverage is UNKNOWN, even when a file approval exists."""
+    """AD-2260: only a measured witness can close the window."""
     approval = {
         "id": "WINDOW-BOOT",
         "path": "boot.js",
@@ -143,16 +143,35 @@ def test_an_approval_cannot_turn_an_unparsed_script_into_a_conditional_pass(
         "src/a/a.ts": "export const a = 1;\n",
         "boot.js": OUTSIDE,
     }
-    approved = _validate(tmp_path / "approved", release_core, files)["frame"]
-    assert approved["rules"]["WINDOWS-ACCEPTED"][1] == "CONDITIONAL_PASS", approved
-    assert PAGE_PREMISE["name"] in {
-        premise["kind"] for premise in approved["premises"]["WINDOWS-ACCEPTED"]
-    }, approved
+    refused = _validate(tmp_path / "legacy", release_core, files)
+    assert refused["exit_code"] == 2, refused
+    assert "window_approvals are retired" in json.dumps(refused), refused
+
+    pattern = {
+        "id": "WINDOW-BOOT",
+        "window_kind": "typescript_outside_script",
+        "bound": {"paths": ["boot.js"]},
+        "members": [
+            {"path": "boot.js", "caller": "", "witness": {"global_names": ["Math"]}, "count": 1}
+        ],
+        "premise_id": "P-BOOT",
+        "rationale": "Review the writer.",
+        "authored_by": "agent",
+        "decided_by": "architect",
+        "approved_by": "owner",
+    }
+    encoded = json.dumps(pattern, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    pattern["entry_digest"] = sha256(encoded.encode()).hexdigest()
+    contract["declarations"] = {"window_patterns": [pattern], "premises": [PAGE_PREMISE]}
+    files["architecture-contract.json"] = json.dumps(contract)
+    open_window = _validate(tmp_path / "typed", release_core, files)["frame"]
+    assert open_window["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL", open_window
     files["boot.js"] = "function broken(\n"
     result = _validate(tmp_path / "broken", release_core, files)
     assert "frame" in result, result
     broken = result["frame"]
     assert broken["rules"]["REQUIRES"][1] == "UNKNOWN", broken
+    assert broken["rules"]["WINDOWS-ACCEPTED"][1] == "UNKNOWN", broken
     assert "cannot parse the script" in json.dumps(broken["scope_holds"]), broken
     assert not broken.get("windows", {}).get("WINDOWS-ACCEPTED"), broken
 
