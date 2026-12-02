@@ -7,8 +7,8 @@ longer. Raising the constant only moved the failure (contradiction 2).
 
 ## Decision
 
-Updated by [AD-2411](ad-2411-count-compiler-process-activity.md): compiler process CPU activity
-and indirect-build log growth also count as progress.
+Updated by [AD-2411](ad-2411-count-compiler-output-as-progress.md): Cargo output and
+indirect-build log growth also count as progress.
 
 1. The collect crate counts progress points. A progress point is the start or the end of a
    collector, the end of a compiler-facts build, or growth of the cargo log of that build.

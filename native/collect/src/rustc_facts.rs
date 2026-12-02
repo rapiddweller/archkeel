@@ -114,7 +114,12 @@ pub(super) fn ensure(
     let target = cache.join("driver-target");
     let mut command = sealed(rustup, channel, "build");
     command
-        .args(["--release", "--locked", "--manifest-path"])
+        .args([
+            "--release",
+            "--locked",
+            "--message-format=json",
+            "--manifest-path",
+        ])
         .arg(dir.join("Cargo.toml"))
         // `rustc_private` is unstable: this is the stated limit of the driver on a stable toolchain.
         .env("RUSTC_BOOTSTRAP", "1")

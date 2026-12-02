@@ -113,11 +113,16 @@ fn a_cargo_config_file_cannot_change_the_cfg_of_the_facts() {
         .unwrap();
     for run in &made.runs {
         assert!(!run.units.is_empty());
+        let log = std::fs::read_to_string(run.dir.parent().unwrap().join("cargo.log")).unwrap();
+        assert!(log.contains("archkeel-rustc-facts: completed unit t"));
         for unit in &run.units {
             let text = std::fs::read_to_string(run.dir.join(format!("{unit}.jsonl"))).unwrap();
             assert!(text.lines().next().unwrap().contains("\"cfg_args\":[]"));
         }
     }
+    let indirect = Path::new(made.indirect["dir"].as_str().unwrap());
+    let log = std::fs::read_to_string(indirect.parent().unwrap().join("cargo.log")).unwrap();
+    assert!(log.contains("archkeel-rustc-facts: completed unit t"));
 }
 
 /// The count of real dispatches of each case. A case under a `cfg` that only some builds enable runs in the

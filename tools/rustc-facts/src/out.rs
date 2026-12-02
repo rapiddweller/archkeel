@@ -55,7 +55,7 @@ pub(crate) struct Unit {
     target_source: Option<String>,
     file: String,
     stem: String,
-    krate: String,
+    pub(crate) krate: String,
     pub(crate) test: bool,
     pub(crate) exclude_test_registrations: bool,
     crate_types: Vec<String>,

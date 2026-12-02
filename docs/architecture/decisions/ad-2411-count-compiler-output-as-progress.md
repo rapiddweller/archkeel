@@ -1,4 +1,4 @@
-# AD-2411: Count compiler process activity
+# AD-2411: Count compiler output as progress
 
 ## Context
 
@@ -9,9 +9,11 @@ Another scan can wait silently for the shared compiler-facts cache lock.
 
 ## Decision
 
-Count increases in CPU time of a compiler command and its descendants as progress.
+Count bytes from Cargo's JSON message stream as progress.
+Count each completed output line, including each `compiler-artifact` record.
 Count Cargo log growth as progress for the checked and indirect builds.
-Apply the same process check to the compiler driver build.
+The driver writes a completion line for each unit.
+The compiler driver build also uses Cargo's JSON message stream.
 While it holds the cache lock, the owner publishes its observed progress.
 A waiter counts a change in that publication as progress.
 Stop the core process tree when the silence limit or the ceiling expires.
@@ -19,21 +21,17 @@ The shell keeps the 600-second silence limit and the two-hour ceiling.
 
 ## Consequences
 
-A sleeping child with no output gives no progress and can time out.
-CPU activity is not proof of completion; a busy loop can reach the two-hour ceiling.
-When process information is unavailable, only log growth is evidence of progress.
+A child with no output gives no progress and can time out, even when it uses CPU.
+A single unit that compiles for more than 600 seconds without output can time out.
 An older lock owner does not publish progress, so a waiter can still time out.
 On Windows, a failed `taskkill` falls back to stopping the core alone.
-The `sysinfo` dependency reads process information on supported platforms.
-`native/collect/src/progress.rs` tests busy and idle child processes.
+`native/collect/src/progress.rs` tests output and silent busy processes.
 `native/collect/src/facts_lock.rs` tests a working and a stalled lock owner.
 
 ## Evidence
 
-A test core with the Rust progress watcher kept a silent busy child alive for 630.89 seconds.
-A silent idle child triggered the 600-second limit and was stopped with its core.
-A cold self-check produced a report. Its indirect build ran for 119 seconds.
-The longest gap between its Cargo log updates was 106 seconds.
+A cold self-check with a three-slot limit produced a report. Its indirect build ran for 115 seconds.
+The longest gap between its Cargo log updates was 103 seconds.
 A separate scan waited at least 234 seconds for the shared cache lock.
 The phase that caused the earlier 600-second failures is not proven.
-The long probe uses a test core, not the production core.
+No measured cold run showed one silent unit exceed 600 seconds.

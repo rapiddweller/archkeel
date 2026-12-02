@@ -5159,20 +5159,6 @@
       "decided_by": "architect"
     },
     {
-      "id": "NATIVE-EXTERNAL-SYSINFO",
-      "kind": "external_dependency_scope",
-      "dependency": "sysinfo",
-      "allowed_sources": [
-        "native.archkeel_collect.cargo_toml",
-        "native.archkeel_collect.progress"
-      ],
-      "rationale": "The collect manifest declares sysinfo, and progress measures compiler process activity.",
-      "provenance": [
-        "docs/architecture/decisions/ad-2411-count-compiler-process-activity.md"
-      ],
-      "decided_by": "architect"
-    },
-    {
       "id": "NATIVE-EXTERNAL-SERDE-JSON",
       "kind": "external_dependency_scope",
       "dependency": "serde_json",
