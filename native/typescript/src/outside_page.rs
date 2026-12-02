@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! The inline scripts of a page outside the scan roots that the repository guard reads (#1546).
+//! The script entries that the collector can read from an HTML page (AD-2460).
 
 /// The length of `<script`.
 const SCRIPT_TAG: usize = 7;
@@ -15,8 +15,10 @@ pub(crate) enum PageScript {
 
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct PageScripts {
-    pub(crate) loaded: Vec<PageScript>,
+    pub(crate) loaded: Vec<(usize, PageScript)>,
     pub(crate) gaps: Vec<usize>,
+    pub(crate) base_uncertain: bool,
+    pub(crate) import_map: bool,
 }
 
 /// Keep observed scripts even when another context cannot be classified.
@@ -25,6 +27,8 @@ pub(crate) fn script_sources(data: &[u8]) -> PageScripts {
     let mut result = PageScripts {
         loaded: Vec::new(),
         gaps: Vec::new(),
+        base_uncertain: false,
+        import_map: false,
     };
     let mut at = 0;
     while let Some(start) = find(&lower, b"<", at) {
@@ -49,75 +53,107 @@ pub(crate) fn script_sources(data: &[u8]) -> PageScripts {
         ]
         .into_iter()
         .find(|(open, _)| lower[start..].starts_with(open));
-        if context.is_some() {
+        if let Some((open, close)) = context {
             result.gaps.push(start);
-            break;
+            let Some(end) = find(&lower, close, start + open.len()) else {
+                break;
+            };
+            if find(&lower, open, start + open.len()).is_some_and(|nested| nested < end) {
+                break;
+            }
+            at = end + close.len();
+            continue;
         }
         if lower[start..].starts_with(b"<base") {
             result.gaps.push(start);
-            break;
+            result.base_uncertain = true;
         }
-        if !lower[start..].starts_with(b"<script") {
-            let Some(end) = tag_end(&lower, start + 1) else {
-                result.gaps.push(start);
-                break;
-            };
-            at = end + 1;
-            continue;
-        }
-        let after = start + SCRIPT_TAG;
-        if !lower
-            .get(after)
-            .is_some_and(|b| b.is_ascii_whitespace() || *b == b'>')
-        {
-            at = after;
-            continue;
-        }
-        let Some(close) = tag_end(&lower, after) else {
-            result.gaps.push(start);
-            break;
-        };
-        let attrs = attributes(&data[after..close]);
-        let lower_attrs = attributes(&lower[after..close]);
-        let Some(end) = find(&lower, b"</script", close) else {
-            result.gaps.push(start);
-            break;
-        };
-        let script_kind = lower_attrs.iter().find(|(name, _)| *name == b"type");
-        let browser_type =
-            !script_kind.is_some_and(|(_, value)| matches!(*value, b"text/jsx" | b"text/babel"));
-        let Some(module) = script_type(&lower_attrs).filter(|_| browser_type) else {
-            result.gaps.push(start);
-            at = end + SCRIPT_TAG + 1;
-            continue;
-        };
-        if let Some((_, value)) = attrs
+        if [b"<plaintext".as_slice(), b"<xmp", b"<noembed", b"<noframes"]
             .iter()
-            .find(|(name, _)| name.eq_ignore_ascii_case(b"src"))
+            .any(|tag| lower[start..].starts_with(tag))
         {
-            let Ok(url) = std::str::from_utf8(value) else {
-                result.gaps.push(start);
-                break;
-            };
-            if url.contains('&') {
-                result.gaps.push(start);
-                break;
-            }
-            result.loaded.push(PageScript::Source {
-                module,
-                url: url.to_owned(),
-            });
-        } else {
-            let mut code: Vec<u8> = data
-                .iter()
-                .map(|b| if *b == b'\n' { b'\n' } else { b' ' })
-                .collect();
-            code[close + 1..end].copy_from_slice(&data[close + 1..end]);
-            result.loaded.push(PageScript::Inline { module, code });
+            result.gaps.push(start);
+            break;
         }
-        at = end + SCRIPT_TAG + 1;
+        let next = if tag_at(&lower, start, b"<script") {
+            script_element(data, &lower, start, &mut result)
+        } else {
+            tag_end(&lower, start + 1)
+        };
+        let Some(end_tag) = next else {
+            result.gaps.push(start);
+            break;
+        };
+        at = end_tag + 1;
     }
     result
+}
+
+fn tag_at(data: &[u8], start: usize, tag: &[u8]) -> bool {
+    data[start..].starts_with(tag)
+        && data
+            .get(start + tag.len())
+            .is_some_and(|b| b.is_ascii_whitespace() || matches!(b, b'>' | b'/'))
+}
+
+fn script_element(
+    data: &[u8],
+    lower: &[u8],
+    start: usize,
+    result: &mut PageScripts,
+) -> Option<usize> {
+    let after = start + SCRIPT_TAG;
+    let close = tag_end(lower, after)?;
+    let end = script_end(lower, close + 1)?;
+    let end_tag = tag_end(lower, end + SCRIPT_TAG + 1)?;
+    let lower_attrs = attributes(&lower[after..close]);
+    result.import_map |= lower_attrs
+        .iter()
+        .any(|(name, value)| *name == b"type" && *value == b"importmap");
+    let ordinary = !lower_attrs.iter().any(|(name, value)| {
+        *name == b"nomodule" || (*name == b"type" && matches!(*value, b"text/jsx" | b"text/babel"))
+    });
+    let Some(module) = script_type(&lower_attrs).filter(|_| ordinary) else {
+        result.gaps.push(start);
+        return Some(end_tag);
+    };
+    let attrs = attributes(&data[after..close]);
+    let script = if let Some((_, value)) = attrs
+        .iter()
+        .find(|(name, _)| name.eq_ignore_ascii_case(b"src"))
+    {
+        let Ok(url) = std::str::from_utf8(value) else {
+            result.gaps.push(start);
+            return Some(end_tag);
+        };
+        PageScript::Source {
+            module,
+            url: url.to_owned(),
+        }
+    } else {
+        let mut code: Vec<_> = data[start..=close]
+            .iter()
+            .copied()
+            .filter(|b| *b == b'\n')
+            .collect();
+        code.extend_from_slice(&data[close + 1..end]);
+        PageScript::Inline { module, code }
+    };
+    result.loaded.push((start, script));
+    Some(end_tag)
+}
+
+fn script_end(data: &[u8], mut from: usize) -> Option<usize> {
+    while let Some(end) = find(data, b"</script", from) {
+        from = end + SCRIPT_TAG + 1;
+        if data
+            .get(from)
+            .is_some_and(|b| b.is_ascii_whitespace() || matches!(b, b'>' | b'/'))
+        {
+            return Some(end);
+        }
+    }
+    None
 }
 
 /// The inline scripts of a page that run as JavaScript, each with a flag for `type="module"` and
@@ -260,12 +296,20 @@ fn find(haystack: &[u8], needle: &[u8], from: usize) -> Option<usize> {
 mod tests {
     use super::{script_sources, PageScript};
 
+    fn loaded(page: &[u8]) -> Vec<PageScript> {
+        script_sources(page)
+            .loaded
+            .into_iter()
+            .map(|(_, script)| script)
+            .collect()
+    }
+
     #[test]
     fn script_urls_keep_case() {
         let page =
             br#"<script SRC="../Boot.js"></script><script type="module" src="App.js"></script>"#;
         assert_eq!(
-            script_sources(page).loaded,
+            loaded(page),
             vec![
                 PageScript::Source {
                     module: false,
@@ -336,7 +380,7 @@ mod tests {
         let scripts = script_sources(b"<script>globalThis.x = 1;</script>");
         assert!(matches!(
             scripts.loaded.as_slice(),
-            [PageScript::Inline { module: false, .. }]
+            [(_, PageScript::Inline { module: false, .. })]
         ));
         assert!(scripts.gaps.is_empty());
     }
@@ -353,7 +397,22 @@ mod tests {
             b"<script src='boot.js'></script><template><script src='other.js'></script></template>";
         let scripts = script_sources(page);
         assert_eq!(
-            scripts.loaded,
+            loaded(page),
+            vec![PageScript::Source {
+                module: false,
+                url: "boot.js".to_owned()
+            }]
+        );
+        assert_eq!(scripts.gaps.len(), 1);
+    }
+
+    #[test]
+    fn an_uncertain_context_does_not_hide_a_later_load() {
+        let page =
+            b"<template><script src='other.js'></script></template><script src='boot.js'></script>";
+        let scripts = script_sources(page);
+        assert_eq!(
+            loaded(page),
             vec![PageScript::Source {
                 module: false,
                 url: "boot.js".to_owned()
@@ -367,7 +426,7 @@ mod tests {
         let page = b"<!-- <script src='ignored.js'></script> --><script src='boot.js'></script>";
         let scripts = script_sources(page);
         assert_eq!(
-            scripts.loaded,
+            loaded(page),
             vec![PageScript::Source {
                 module: false,
                 url: "boot.js".to_owned()

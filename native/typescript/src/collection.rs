@@ -40,6 +40,7 @@ pub(crate) struct Collection<'a> {
     pub(crate) queued: HashSet<String>,
     pub(crate) excluded: BTreeSet<String>,
     pub(crate) gaps: BTreeMap<String, Record<GapFact>>,
+    pub(crate) page_loads: Vec<archkeel_facts::page_load::PageLoad>,
     /// What reaches an installed-package directory other than a `node_modules` search (AD-488).
     pub(crate) reach: BTreeSet<String>,
     pub(crate) evidence: BTreeMap<String, Evidence>,

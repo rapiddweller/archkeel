@@ -98,6 +98,7 @@ pub(crate) fn gather(request: &TypeScriptRequest, provenance: Provenance) -> (Fa
         queued: HashSet::new(),
         excluded: Default::default(),
         gaps: BTreeMap::new(),
+        page_loads: Vec::new(),
         reach: reach.into_iter().collect(),
         evidence: BTreeMap::new(),
         files: Vec::new(),
@@ -193,6 +194,7 @@ pub(crate) fn gather(request: &TypeScriptRequest, provenance: Provenance) -> (Fa
         excluded_sources: collection.excluded.into_iter().collect(),
         files_read: collection.read,
         gaps,
+        page_loads: collection.page_loads,
         evidence: collection.evidence.into_values().collect(),
     };
     (facts, pending)
@@ -207,6 +209,9 @@ impl Collection<'_> {
         let roots = self.roots.clone();
         let reach = std::mem::take(&mut self.reach);
         for rel in crate::unselected::project_sources(&mut self.snapshot, &roots, &reach) {
+            if crate::page_loads::is_html(&rel) {
+                self.page_loads(&rel);
+            }
             if self.queued.contains(&rel) {
                 continue;
             }

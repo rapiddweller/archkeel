@@ -1,0 +1,287 @@
+// Archkeel
+// Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
+// SPDX-License-Identifier: MIT
+
+//! The script load graph rooted at a scanned HTML page (AD-2460).
+
+use std::collections::BTreeMap;
+
+use archkeel_facts::page_load::{PageLoad, PageLoadTarget};
+use archkeel_snapshot::paths::{dirname, is_outside, join, within};
+
+use crate::collection::Collection;
+use crate::outside_page::{script_sources, PageScript};
+use crate::references::{self, Form, Reference};
+use crate::source::Source;
+use crate::syntax::Parsers;
+
+pub(crate) fn is_html(path: &str) -> bool {
+    let lower = path.to_ascii_lowercase();
+    lower.ends_with(".html") || lower.ends_with(".htm")
+}
+
+struct LoadSite {
+    source: String,
+    line: i64,
+    url: Option<String>,
+}
+
+impl LoadSite {
+    fn new(source: &str, line: i64, url: Option<String>) -> Self {
+        Self {
+            source: source.to_owned(),
+            line,
+            url,
+        }
+    }
+
+    fn fact(self, page: &str, target: PageLoadTarget) -> PageLoad {
+        PageLoad {
+            page: page.to_owned(),
+            source: self.source,
+            line: self.line,
+            url: self.url,
+            target,
+        }
+    }
+}
+
+struct Page {
+    base_uncertain: bool,
+    import_map: bool,
+    pending: Vec<(LoadSite, bool, bool)>,
+    inspected: BTreeMap<(String, bool), Option<i64>>,
+}
+
+impl Collection<'_> {
+    pub(crate) fn page_loads(&mut self, path: &str) {
+        let Some(data) = self.snapshot.read(path) else {
+            self.page_loads.push(
+                LoadSite::new(path, 1, None).fact(path, unresolved("cannot read the HTML page")),
+            );
+            return;
+        };
+        let breaks: Vec<_> = data
+            .iter()
+            .enumerate()
+            .filter_map(|(at, byte)| (*byte == b'\n').then_some(at))
+            .collect();
+        let line =
+            |at| i64::try_from(breaks.partition_point(|end| *end < at)).unwrap_or_default() + 1;
+        let scripts = script_sources(&data);
+        let mut page = Page {
+            base_uncertain: scripts.base_uncertain,
+            import_map: scripts.import_map,
+            pending: Vec::new(),
+            inspected: BTreeMap::new(),
+        };
+        for offset in scripts.gaps {
+            self.page_loads.push(
+                LoadSite::new(path, line(offset), None)
+                    .fact(path, unresolved("uncertain HTML script context")),
+            );
+        }
+        for (offset, script) in scripts.loaded {
+            let line = line(offset);
+            match script {
+                PageScript::Source { module, url } => {
+                    page.pending
+                        .push((LoadSite::new(path, line, Some(url)), module, false))
+                }
+                PageScript::Inline { module, code } => {
+                    let site = LoadSite::new(path, line, None);
+                    let target = self.inline_target(&mut page, &site, &code, module);
+                    self.page_loads.push(site.fact(path, target));
+                }
+            }
+        }
+        if crate::unselected::page_with_other_code(&data) {
+            self.page_loads.push(LoadSite::new(path, 1, None).fact(
+                path,
+                unresolved("the HTML page can run code outside script elements"),
+            ));
+        }
+        while let Some((site, module, import)) = page.pending.pop() {
+            let target = self.page_target(&mut page, &site, module, import);
+            self.page_loads.push(site.fact(path, target));
+        }
+    }
+
+    fn inline_target(
+        &mut self,
+        page: &mut Page,
+        site: &LoadSite,
+        code: &[u8],
+        module: bool,
+    ) -> PageLoadTarget {
+        let Some((write, imports)) = inspect(&mut self.parsers, code, module) else {
+            return unresolved("cannot parse the inline script");
+        };
+        let offset = site.line - 1;
+        page.imports(&site.source, offset, imports);
+        PageLoadTarget::Inline {
+            write: write.map(|found| found + offset),
+        }
+    }
+
+    fn page_target(
+        &mut self,
+        page: &mut Page,
+        site: &LoadSite,
+        module: bool,
+        import: bool,
+    ) -> PageLoadTarget {
+        let Some(path) = site
+            .url
+            .as_deref()
+            .and_then(|url| page.resolve(site, url, import))
+        else {
+            return unresolved("cannot map the script URL to a static file");
+        };
+        let key = (path.clone(), module);
+        let outside_write = if let Some(write) = page.inspected.get(&key) {
+            *write
+        } else {
+            let Some(data) = self.snapshot.read(&path) else {
+                return unresolved("cannot read the script at its static URL");
+            };
+            let Some((write, imports)) = inspect(&mut self.parsers, &data, module) else {
+                return unresolved("cannot parse the script at its static URL");
+            };
+            page.imports(&path, 0, imports);
+            let outside = !self.roots.iter().any(|root| within(root, &path));
+            let write = write.filter(|_| outside);
+            page.inspected.insert(key, write);
+            write
+        };
+        PageLoadTarget::File {
+            path,
+            outside_write,
+        }
+    }
+}
+
+impl Page {
+    fn imports(&mut self, source: &str, offset: i64, imports: Vec<Reference>) {
+        for import in imports {
+            let url = match import.form {
+                Form::Import | Form::Reexport | Form::DynamicImport => import.specifier,
+                _ => None,
+            };
+            let site = LoadSite::new(source, import.span.line + offset, url);
+            self.pending.push((site, true, true));
+        }
+    }
+
+    fn resolve(&self, site: &LoadSite, url: &str, import: bool) -> Option<String> {
+        if self.base_uncertain || import && self.import_map {
+            return None;
+        }
+        let relative = url.starts_with("./") || url.starts_with("../");
+        if (import && !relative)
+            || url.is_empty()
+            || url.starts_with('/')
+            || url.split('/').any(str::is_empty)
+            || url.bytes().any(|byte| {
+                !byte.is_ascii()
+                    || byte.is_ascii_whitespace()
+                    || byte.is_ascii_control()
+                    || matches!(byte, b':' | b'\\' | b'%' | b'?' | b'#' | b'&')
+            })
+        {
+            return None;
+        }
+        let path = join(dirname(&site.source), url);
+        (!is_outside(&path)).then_some(path)
+    }
+}
+
+fn inspect(
+    parsers: &mut Parsers,
+    data: &[u8],
+    module: bool,
+) -> Option<(Option<i64>, Vec<Reference>)> {
+    std::str::from_utf8(data).ok()?;
+    let (tree, grammar) = parsers.parse(false, data)?;
+    let root = tree.root_node();
+    if root.has_error() {
+        return None;
+    }
+    let source = Source::new(data);
+    let syntax = crate::scan::scan(&grammar.kinds, &source, root);
+    let imports = references::trusted(&source, root, &syntax).trusted;
+    if !module
+        && imports.iter().any(|site| {
+            matches!(
+                site.form,
+                Form::Import | Form::Reexport | Form::ImportEquals
+            )
+        })
+    {
+        return None;
+    }
+    let write = crate::outside_forms::writes_of(root, data, module)
+        .first()
+        .map(|write| write.span.line);
+    Some((write, imports))
+}
+
+fn unresolved(reason: &str) -> PageLoadTarget {
+    PageLoadTarget::Unresolved(reason.to_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::collect::tests::{provenance, request};
+    use archkeel_snapshot::test_tree::Tree;
+
+    #[test]
+    fn page_loads_keep_written_routes_and_gaps_in_one_reply() {
+        let tree = Tree::new(&[
+            ("tsconfig.json", "{}"),
+            ("src/app.ts", "export {};"),
+            (
+                "src/index.html",
+                concat!(
+                    "<template><script src='../unrelated.js'></script></template>\n",
+                    "<script type='module' src='../Boot.js'></script>\n",
+                    "<script src='missing.js'></script>"
+                ),
+            ),
+            ("Boot.js", "import './dep.js';"),
+            ("dep.js", "\nwindow.value = 1;"),
+            ("unrelated.js", "window.value = 2;"),
+        ]);
+        let reply = crate::typed_reply(
+            &request(&tree, true),
+            provenance(),
+            archkeel_wire::protocol::Version::V9,
+        )
+        .unwrap();
+        let loads = reply.facts.page_loads.unwrap();
+        assert_eq!(loads.len(), 4);
+        assert!(loads.iter().all(|load| load.page == "src/index.html"));
+        assert!(loads.iter().any(|load| load.line == 2
+            && load.url.as_deref() == Some("../Boot.js")
+            && load.target
+                == PageLoadTarget::File {
+                    path: "Boot.js".into(),
+                    outside_write: None
+                }));
+        assert!(loads.iter().any(|load| load.source == "Boot.js"
+            && load.url.as_deref() == Some("./dep.js")
+            && load.target
+                == PageLoadTarget::File {
+                    path: "dep.js".into(),
+                    outside_write: Some(2)
+                }));
+        assert_eq!(
+            loads
+                .iter()
+                .filter(|load| matches!(load.target, PageLoadTarget::Unresolved(_)))
+                .count(),
+            2
+        );
+    }
+}

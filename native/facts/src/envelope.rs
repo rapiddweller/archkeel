@@ -89,6 +89,9 @@ object! {
         /// The provenance of the type-reach facts that the linked Rust worker used (AD-1116).
         #[serde(skip)]
         pub type_reach: Option<TypeReach>,
+        /// Page loads from the live TypeScript collector (AD-2460).
+        #[serde(skip)]
+        pub page_loads: Option<Vec<crate::page_load::PageLoad>>,
         /// Compiler-resolved written sites, never supplied by a saved reply.
         #[serde(skip)]
         pub written_sites: Option<WrittenSites>,
