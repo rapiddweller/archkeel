@@ -17,10 +17,6 @@
 //!   reach of a binary body in a non-test unit (AD-1790).
 //! - `binary_module`: `m`, `file`: the source file of a binary module, even without a MIR body.
 //! - `fn`: `f`, `m`, `implements`: a generic function, with the bodies of its closures.
-//! - `seed`: `to`, `args`; `edge`: `from`, `to`, `args`: type arguments of calls to a generic callee.
-//! - `coerce`: `tr`, `src`, `src_dyn`, `param_in`: the source types of unsize casts to the `dyn` trait `tr`.
-//!   `src_dyn` holds the `dyn` traits of the source (trait upcasting).
-//! - `opaque`: `d`, `hidden`, `dyn`, `opaque` (opaque types and coroutines that the hidden type mentions). `adt`: `d`, `m`, `file`, `fields`, `dyn`.
 //! - `sel`: `from`, `to`, `impl`, `file`, `impl_file`, `line`, `col`: a call of `PartialEq::eq` in module `from` that the
 //!   compiler resolved to the `eq` of the impl `impl` in module `to`, a workspace impl (AD-1136). `impl_file` is the file
 //!   that holds the `eq`. `line` and `col` are plain numbers.
@@ -29,14 +25,9 @@
 //!   files that the type arguments of the call can run, and `open` names the first type that made an argument not fully known (`null` when none did).
 //!   `line` and `col` are plain numbers: the place of `m(..)` (AD-1185).
 //!   In a `sel` or `call`, `operand` holds the nominal module, name and file, then the written type path (AD-2080).
-//! - `fmt_arg`, `fmt_field`, `fmt_origin`: formatter argument, derived field, and Debug body evidence
-//!   (AD-1970). `unit` is the original Cargo unit even after test merge. `owner`, `file`, `line`,
-//!   `col` and `slot` identify the site. A Debug module names its contributor with `fmt_unit`.
-//!   A null `stop` proves the formatter of `ty`; `hop` names the first type that stopped proof.
-//!   `receivers` lists the types of the selected formatters.
 //! - `test_registry`, `test_registration`: the bound registry and written tests excluded by AD-2010.
 //!   `unit` names the original Cargo unit after merge; the configuration comes from the build line.
-//! - `impl`: `trait`, `self`, `self_adts`, `assoc` (ADTs and opaque types), `assoc_dyn`, `items`, `m`, `file`, `line`, `run`, `expansion`.
+//! - `impl`: `m`, `run`: the module and whether an impl has executable methods.
 
 use crate::state::State;
 use crate::{items, json};
@@ -275,22 +266,7 @@ fn artifact_sources(tcx: TyCtxt<'_>, root: &str, target: &str) -> String {
 /// Write the facts of the whole crate. A failure to write stops the build: no file means no facts.
 pub(crate) fn write(u: &Unit, tcx: TyCtxt<'_>, st: &mut State) {
     let mut lines: Vec<String> = Vec::new();
-    items::opaques(tcx, st, &mut lines);
     items::items(tcx, st, &mut lines);
-    items::foreign(tcx, st, &mut lines);
-    items::open(tcx, st, &mut lines);
-    items::supers(tcx, st, &mut lines);
-    items::close_erased(st);
-    let ptr = st.names.text("<ptr>");
-    for (key, flow) in &st.via {
-        if *key == ptr || st.erased_adts.contains(key) {
-            lines.push(format!(
-                "{{\"k\":\"via\",\"e\":{key},\"adts\":{},\"dyn\":{}}}",
-                json::ids(&flow.adts),
-                json::ids(&flow.dyns)
-            ));
-        }
-    }
     for (m, file) in &st.binary_modules {
         lines.push(format!(
             "{{\"k\":\"binary_module\",\"m\":{m},\"file\":{file}}}"
@@ -339,30 +315,6 @@ pub(crate) fn write(u: &Unit, tcx: TyCtxt<'_>, st: &mut State) {
             f.module
         ));
     }
-    for (to, a) in &st.seeds {
-        lines.push(format!(
-            "{{\"k\":\"seed\",\"to\":{to},\"args\":{},\"dyn\":{}}}",
-            json::ids(&a.adts),
-            json::ids(&a.dyns)
-        ));
-    }
-    for ((from, to), a) in &st.edges {
-        lines.push(format!(
-            "{{\"k\":\"edge\",\"from\":{from},\"to\":{to},\"args\":{},\"dyn\":{},\"param\":{}}}",
-            json::ids(&a.adts),
-            json::ids(&a.dyns),
-            a.param
-        ));
-    }
-    for (tr, c) in &st.coerce {
-        lines.push(format!(
-            "{{\"k\":\"coerce\",\"tr\":{tr},\"src\":{},\"src_dyn\":{},\"param_in\":{},\"src_opaque\":{}}}",
-            json::ids(&c.adts),
-            json::ids(&c.dyns),
-            json::ids(&c.param_in),
-            json::ids(&c.opaques)
-        ));
-    }
     let mut operands = crate::publication::Bodies::default();
     for s in std::mem::take(&mut st.selected) {
         let operand = (!u.test)
@@ -386,12 +338,6 @@ pub(crate) fn write(u: &Unit, tcx: TyCtxt<'_>, st: &mut State) {
             c.from, opt(c.to), c.callee, c.file, opt(c.callee_file), json::ids(&c.touch), opt(c.open), c.line, c.column, json::ids(operand.iter().flatten())
         ));
     }
-    lines.push(format!(
-        "{{\"k\":\"lost\",\"adts\":{},\"dyn\":{}}}",
-        json::ids(&st.cast_lost.adts),
-        json::ids(&st.cast_lost.dyns)
-    ));
-    lines.extend(st.formatting.iter().map(|witness| witness.line(unit)));
     if !u.test {
         crate::written::write(tcx, st, &mut lines);
         lines.extend(crate::cfg_probe::rows(&u.root, &mut st.names));
