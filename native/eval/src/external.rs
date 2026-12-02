@@ -54,6 +54,7 @@ pub(crate) fn dependency_scope(
         .map(|import| Violation::outside_scope(id, dependency, import))
         .collect();
     violations.sort_by(|a, b| a.id().cmp(b.id()));
+    violations.dedup_by(|a, b| a.id() == b.id());
     violations
 }
 
@@ -89,9 +90,15 @@ pub(crate) fn complete_scope(
         let root = match import.resolved() {
             Resolved::External(package) => package.as_str(),
             Resolved::Builtin => continue,
-            Resolved::Local => root_of(import.target_module()),
+            Resolved::Local => {
+                let root = root_of(import.target_module());
+                if internal.contains(root) {
+                    continue;
+                }
+                root
+            }
         };
-        if internal.contains(root) || model.graph().settings().standard(root) {
+        if model.graph().settings().standard(root) {
             continue;
         }
         if declared.iter().any(|dependency| names(import, dependency)) {
@@ -100,6 +107,7 @@ pub(crate) fn complete_scope(
         violations.push(Violation::undeclared(id, source, root, import));
     }
     violations.sort_by(|a, b| a.id().cmp(b.id()));
+    violations.dedup_by(|a, b| a.id() == b.id());
     violations
 }
 

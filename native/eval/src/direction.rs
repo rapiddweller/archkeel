@@ -28,12 +28,15 @@ pub(crate) fn forbidden(id: &str, rule: &ForbiddenDependency, model: &Model) -> 
         .into_iter()
         .filter(|(_, judged)| *judged == Judged::Fail)
         .map(|(import, _)| Violation::forbidden(id, import));
+    let mut direct = sorted(direct.collect());
+    direct.dedup_by(|a, b| a.id() == b.id());
     let chains = (*rule.indirect())
         .then(|| archkeel_model::forbidden_chains(model, rule))
         .into_iter()
         .flatten()
         .filter_map(|chain| chained(id, &chain));
-    sorted(direct.chain(chains).collect())
+    direct.extend(chains);
+    sorted(direct)
 }
 
 /// The record of one chain: the violation of its first import. `cited` names the two ends of the
@@ -72,12 +75,14 @@ fn chained(rule: &str, chain: &[&Import]) -> Option<Violation> {
 
 /// The violations of a `sibling_isolation` rule.
 pub(crate) fn siblings(id: &str, rule: &SiblingIsolation, model: &Model) -> Vec<Violation> {
-    sorted(
+    let mut found = sorted(
         archkeel_model::peers(model, rule)
             .into_iter()
             .map(|(import, source)| Violation::peer(id, source, import))
             .collect(),
-    )
+    );
+    found.dedup_by(|a, b| a.id() == b.id());
+    found
 }
 
 /// The violations of a `complete_requires` rule.

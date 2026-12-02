@@ -8,7 +8,8 @@ import subprocess
 import pytest
 from core_support import runtime_status
 from rust_repository import repository, rule, validate
-from rustc_dev_support import needs_rustc_dev
+from rust_resolved_support import _parts, _sources
+from rustc_dev_support import needs_rustc_dev, use_worker_facts_cache
 
 pytestmark = needs_rustc_dev
 
@@ -50,3 +51,44 @@ def test_generic_callback_does_not_hide_a_dependency(tmp_path, release_core, mon
             for row in frame["details"][no_callback["id"]]
             for key in row["evidence"]
         ), frame
+
+
+@pytest.mark.parametrize(
+    ("reverse_cfg", "has_cycle"),
+    [("debug_assertions", False), ("not(debug_assertions)", True)],
+    ids=["split-profiles", "one-release-profile"],
+)
+def test_linked_callback_cycles_use_one_build(
+    tmp_path, release_core, monkeypatch, reverse_cfg, has_cycle
+):
+    use_worker_facts_cache(tmp_path, monkeypatch)
+    files = _sources(
+        "pub fn invoke<F: Fn()>(callback: F) { callback(); }\npub fn independent() {}\n"
+    )
+    files["crates/app/src/lib.rs"] += (
+        "\n#[cfg(not(debug_assertions))]\npub fn run() { a::invoke(b::target); }\n"
+    )
+    files["crates/app/src/b.rs"] += (
+        f"\npub fn target() {{}}\n#[cfg({reverse_cfg})]\n"
+        "pub fn reverse() { crate::a::independent(); }\n"
+    )
+    cycles = rule("MODULE-CYCLES", "no_component_cycles", level="module")
+    edge = rule(
+        "NO-A-TO-B",
+        "forbidden_dependency",
+        source="native.app.a",
+        target="native.app.b",
+        include_type_checking=True,
+    )
+    root = repository(
+        tmp_path / "repo",
+        release_core,
+        files,
+        components=_parts(),
+        rules=(cycles, edge),
+        type_reach=True,
+    )
+    frame = validate(root)["frame"]
+    assert runtime_status(frame, edge["id"]) == "FAIL", frame
+    status = runtime_status(frame, cycles["id"])
+    assert (status == "FAIL") == has_cycle, frame

@@ -27,26 +27,28 @@ impl Builder {
         };
         let mut parsed = Vec::new();
         for facts in &mut facts {
-            let written = std::mem::take(&mut facts.written);
-            let (configuration, complete) = written.resolve(
-                facts.configuration.as_deref().unwrap_or_default(),
-                &selected,
-                |name, file| index.compiler_owner(name, file),
-                |file, line, column, end_line| {
-                    self.cite(
-                        file,
-                        &Site {
-                            line,
-                            column,
-                            end_line,
-                            excerpt: String::new(),
-                        },
-                    )
-                },
-            );
-            result.complete &= complete;
-            result.configurations.push(configuration);
-            parsed.push(written);
+            let checked = std::mem::take(&mut facts.written);
+            for written in std::iter::once(checked).chain(facts.linked_written.take()) {
+                let (configuration, complete) = written.resolve(
+                    facts.configuration.as_deref().unwrap_or_default(),
+                    &selected,
+                    |name, file| index.compiler_owner(name, file),
+                    |file, line, column, end_line| {
+                        self.cite(
+                            file,
+                            &Site {
+                                line,
+                                column,
+                                end_line,
+                                excerpt: String::new(),
+                            },
+                        )
+                    },
+                );
+                result.complete &= complete;
+                result.configurations.push(configuration);
+                parsed.push(written);
+            }
         }
         self.type_reach = facts;
         // An item that no configuration builds was not examined (AD-2406). Test code is outside the scope. A

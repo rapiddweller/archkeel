@@ -109,7 +109,10 @@ pub(crate) fn unused_dependency_allowances(
     let mut starts = Vec::new();
     if *rule.indirect() {
         let [sources, targets] = dependency_sides(rule, model.contract().components());
-        starts = chain_starts(&sources, &fewest_imports(&hop_table(model, rule), &targets));
+        for (_, imports) in model.graph().import_sets() {
+            let next = hop_table(model, rule, imports);
+            starts.extend(chain_starts(&sources, &fewest_imports(&next, &targets)));
+        }
     }
     let used = |entry: &str| {
         unresolved(model, entry)
@@ -142,16 +145,22 @@ pub fn forbidden_chains<'m>(
     rule: &'m ForbiddenDependency,
 ) -> Vec<Vec<&'m Import>> {
     let [sources, targets] = dependency_sides(rule, model.contract().components());
-    let next = hop_table(model, rule);
-    let fewest = fewest_imports(&next, &targets);
     let allowed = |module: &str| rule.allowed_sources().iter().any(|a| a.as_text() == module);
-    let mut starts = chain_starts(&sources, &fewest);
-    starts.retain(|(start, _)| !allowed(start));
-    starts.sort_unstable();
-    starts
-        .into_iter()
-        .map(|(start, length)| chain_from(start, length, &next, &fewest, &targets))
-        .collect()
+    let mut found = std::collections::BTreeMap::new();
+    for (_, imports) in model.graph().import_sets() {
+        let next = hop_table(model, rule, imports);
+        let fewest = fewest_imports(&next, &targets);
+        for (start, length) in chain_starts(&sources, &fewest) {
+            if allowed(start) {
+                continue;
+            }
+            let best: &mut Vec<_> = found.entry(start).or_default();
+            if best.is_empty() || length < best.len() {
+                *best = chain_from(start, length, &next, &fewest, &targets);
+            }
+        }
+    }
+    found.into_values().collect()
 }
 
 /// A chain can run through a module outside the domain of a mount, and the mount reads none of

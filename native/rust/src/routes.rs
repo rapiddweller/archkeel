@@ -16,12 +16,10 @@
 //! and is not complete: a later hop may follow. An item of an inline module has no hop, because
 //! a hop names a file module.
 
-use crate::definitions::{Form, Owner};
-use crate::derive_imports::Local;
+use crate::definitions::Owner;
 use crate::modules::{binds_nothing, Frame, Index, Outcome, MAX_HOPS};
 use crate::resolve::{classify, Found, Named};
 use crate::scan::{Reference, Via};
-use crate::tree::Module;
 
 /// The hops of a route and where the walk stopped.
 pub(crate) struct Route {
@@ -71,89 +69,8 @@ enum Next {
     External { package: String, registry: bool },
 }
 
-impl Route {
-    /// Follow the operand's written path to the exact nominal type named by the compiler.
-    pub(crate) fn operand(
-        (index, modules): (&Index<'_>, &[Module]),
-        caller: &str,
-        path: &[String],
-        (module, name, file): (&str, &str, &str),
-    ) -> Option<Vec<String>> {
-        let frame = index.frame(caller)?;
-        let scan = &frame.module.scan;
-        let root = path.first()?;
-        if frame.module.gated || scan.gated_file || index.rel(module)? != file {
-            return None;
-        }
-        let written = Reference {
-            names: path.to_vec(),
-            ..Reference::default()
-        };
-        let anchored = matches!(root.as_str(), "crate" | "self" | "super");
-        if !anchored
-            && (scan.body_macros
-                || scan.module_macros
-                || scan.placed_macros
-                || unread_attributes(index, modules, frame.module)
-                || scan
-                    .references
-                    .iter()
-                    .any(|r| matches!(r.via, Via::Glob { .. }))
-                || scan.conditional_bindings.contains(root))
-        {
-            return None;
-        }
-        let leaf = if path.len() == 1 {
-            operand_alias(frame, root)?
-        } else {
-            &written
-        };
-        let Next::Item(publisher, symbol) = next(index, frame, leaf)? else {
-            return None;
-        };
-        let route = type_route(index, &publisher, &symbol);
-        let last = format!("{module}.{name}");
-        (matches!(route.end, RouteEnd::ReachedEnd) && route.hops.last() == Some(&last))
-            .then_some(route.hops)
-    }
-}
-
-fn unread_attributes(index: &Index<'_>, modules: &[Module], module: &Module) -> bool {
-    // An attribute macro can preserve the operand's span but add a nearer binding.
-    let mut attributes = module.scan.concerns.iter().filter(|c| c.source.is_some());
-    let Some(first) = attributes.next() else {
-        return false;
-    };
-    let local = Local::of(module);
-    std::iter::once(first).chain(attributes).any(|concern| {
-        !crate::derive_identity::proven(index.workspace(), index, &local, concern, modules)
-    })
-}
-
-fn operand_alias<'a>(frame: &'a Frame<'_>, root: &str) -> Option<&'a Reference> {
-    let [leaf] = frame.bound(root) else {
-        return None;
-    };
-    (frame.module.scan.counts.get(root) == Some(&1)
-        && leaf.scope.is_empty()
-        && matches!(leaf.via, Via::Use { block: false, .. }))
-    .then_some(*leaf)
-}
-
 /// The route of `name` in the lexical module `at`.
 pub(crate) fn route(index: &Index<'_>, at: &str, name: &str) -> Route {
-    route_in(index, at, name, false)
-}
-
-/// The route of `name` when it must end at a type (AD-608). A macro call in item place cannot
-/// add a second type of the name: it would collide with the `use` or the definition of the name
-/// (E0255, E0428). So the macro check is not needed; a route that ends at another item is not
-/// complete.
-fn type_route(index: &Index<'_>, at: &str, name: &str) -> Route {
-    route_in(index, at, name, true)
-}
-
-fn route_in(index: &Index<'_>, at: &str, name: &str, of_type: bool) -> Route {
     let mut hops = Vec::new();
     let (mut at, mut name) = (at.to_owned(), name.to_owned());
     loop {
@@ -167,14 +84,11 @@ fn route_in(index: &Index<'_>, at: &str, name: &str, of_type: bool) -> Route {
         hops.push(format!("{at}.{name}"));
         let scan = &frame.module.scan;
         let opaque = frame.module.gated && frame.module.gates.is_none();
-        if !opaque && !of_type && defined_here(index, frame, &name) {
+        if !opaque && defined_here(index, frame, &name) {
             return stop(hops, true);
         }
-        if opaque || (scan.module_macros && !of_type) {
+        if opaque || scan.module_macros {
             return stop(hops, false);
-        }
-        if of_type && !scan.counts.contains_key(&name) {
-            return stop(hops, macro_type_here(index, frame, &name));
         }
         if scan.counts.get(&name) != Some(&1) {
             return stop(hops, false);
@@ -182,9 +96,8 @@ fn route_in(index: &Index<'_>, at: &str, name: &str, of_type: bool) -> Route {
         let defined = scan.definitions.iter().find(|d| {
             d.name == name && d.owner == Owner::Module && frame.lexical_at(&d.scope) == at
         });
-        if let Some(definition) = defined {
-            let a_type = matches!(definition.form, Form::Struct | Form::Enum | Form::Trait);
-            return stop(hops, a_type || !of_type);
+        if defined.is_some() {
+            return stop(hops, true);
         }
         let [leaf] = frame.bound(&name) else {
             return stop(hops, false);
@@ -225,56 +138,6 @@ fn defined_here(index: &Index<'_>, frame: &Frame<'_>, name: &str) -> bool {
         return false;
     }
     binds_nothing(index, frame)
-}
-
-/// Whether `name` has no written declaration or `use` in `frame`, and every module-level macro
-/// call of `frame` can declare `name` only as a nominal type (`struct`, `enum`, `trait`), with at
-/// least one call witnessing `name` (AD-1039).
-fn macro_type_here(index: &Index<'_>, frame: &Frame<'_>, name: &str) -> bool {
-    if !defined_here(index, frame, name) {
-        return false;
-    }
-    let crate_index = frame.module.crate_index;
-    let mut witnessed = false;
-    for call in frame
-        .module
-        .scan
-        .macro_calls
-        .iter()
-        .filter(|call| call.fills && frame.lexical_at(&call.scope) == frame.module.module)
-    {
-        let defs: Vec<_> = index
-            .frames()
-            .filter(|other| other.module.crate_index == crate_index)
-            .flat_map(|other| other.module.scan.macro_defs.iter())
-            .filter(|def| def.name == call.name)
-            .collect();
-        let [def] = defs.as_slice() else {
-            // A `std` `NO_BIND` macro is an expression macro and declares no item; any other case
-            // was already rejected by `defined_here`.
-            continue;
-        };
-        if !def.item_level.calls.iter().all(|inner| inner == &def.name) {
-            return false;
-        }
-        let (items, opaque) =
-            crate::macro_items::published(&def.item_level, &def.name, &call.public.head);
-        if opaque {
-            return false;
-        }
-        for (kind, item_name, _) in &items {
-            let is_nominal = matches!(kind.as_str(), "struct" | "enum" | "trait");
-            let exact = item_name == name;
-            let meta = item_name.starts_with('$');
-            if (exact || meta || item_name.is_empty()) && !is_nominal {
-                return false;
-            }
-            if is_nominal && (exact || (meta && call.idents.contains(name))) {
-                witnessed = true;
-            }
-        }
-    }
-    witnessed
 }
 
 /// The module and the name that a `use` leaf of `frame` names, by the rules of the edges: a

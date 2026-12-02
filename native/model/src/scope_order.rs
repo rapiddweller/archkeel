@@ -105,7 +105,7 @@ fn order(model: &Model, subject: Subject<'_>) -> &'static [Source] {
         Subject::Rule(Rule::CompleteRequires(_) | Rule::InterfaceBoundary(_))
             if model.graph().written_doors().is_some() =>
         {
-            &[Source::Foreign, Source::WrittenDoors]
+            &[Source::Foreign, Source::WrittenDoors, Source::PairGaps]
         }
         Subject::Rule(Rule::FileSize(_)) => &[Source::Foreign, Source::Receipt],
         Subject::Rule(_) => &RULE_ORDER,

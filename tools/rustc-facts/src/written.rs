@@ -19,6 +19,8 @@ use crate::selected::module_of;
 use crate::state::State;
 #[path = "written_bindings.rs"]
 mod bindings;
+#[path = "written_callbacks.rs"]
+mod callbacks;
 #[path = "written_cause.rs"]
 mod cause;
 #[path = "written_ops.rs"]
@@ -36,9 +38,19 @@ struct Written<'a, 'tcx> {
     modules: Vec<(DefId, Span)>,
     enum_routes: HashMap<(DefId, Symbol, DefId), Option<(DefId, Symbol)>>,
     unlocated: HashMap<DefId, u32>,
+    linked: bool,
+    callback_instances: Option<callbacks::Instances<'tcx>>,
 }
 
 pub(crate) fn write(tcx: TyCtxt<'_>, state: &mut State, lines: &mut Vec<String>) {
+    write_sites(tcx, state, lines, false);
+}
+
+pub(crate) fn write_linked(tcx: TyCtxt<'_>, state: &mut State, lines: &mut Vec<String>) {
+    write_sites(tcx, state, lines, true);
+}
+
+fn write_sites(tcx: TyCtxt<'_>, state: &mut State, lines: &mut Vec<String>, linked: bool) {
     let mut walk = Written {
         tcx,
         state,
@@ -48,6 +60,8 @@ pub(crate) fn write(tcx: TyCtxt<'_>, state: &mut State, lines: &mut Vec<String>)
         modules: Vec::new(),
         enum_routes: HashMap::new(),
         unlocated: HashMap::new(),
+        linked,
+        callback_instances: None,
     };
     walk.modules.push((
         CRATE_DEF_ID.to_def_id(),
@@ -138,9 +152,11 @@ impl<'tcx> Written<'_, 'tcx> {
         def: DefId,
         prefix: bool,
     ) {
-        if !crate::body::inside(self.state, self.tcx, provider)
-            || module_of(self.tcx, source) == provider
-        {
+        if !crate::body::inside(self.state, self.tcx, provider) {
+            self.external(source, span, provider.krate);
+            return;
+        }
+        if module_of(self.tcx, source) == provider {
             return;
         }
         let definition = self.nominal(def);
@@ -154,9 +170,9 @@ impl<'tcx> Written<'_, 'tcx> {
         );
     }
     fn namespace(&mut self, source: DefId, span: Span, module: DefId) {
-        if crate::body::inside(self.state, self.tcx, module)
-            && module_of(self.tcx, source) != module
-        {
+        if !crate::body::inside(self.state, self.tcx, module) {
+            self.external(source, span, module.krate);
+        } else if module_of(self.tcx, source) != module {
             let (name, key) = self.module_ref(module);
             self.site(source, span, &format!("[0,{name},{key},null,{key},true]"));
         }
@@ -262,6 +278,11 @@ impl<'tcx> Written<'_, 'tcx> {
             .filter(|&def| inside(def))
             .map(|def| module_of(self.tcx, def));
         let owner_module = owner.map(|def| module_of(self.tcx, def));
+        if let Some(owner) = owner.filter(|_| nominal && external) {
+            if !self.external(source, span, owner.krate) {
+                self.unresolved(source, span, Cause::UnresolvedBinding);
+            }
+        }
         let inherent_module = self
             .tcx
             .inherent_impl_of_assoc(callable)
@@ -282,7 +303,8 @@ impl<'tcx> Written<'_, 'tcx> {
             .state
             .names
             .text(self.tcx.item_name(owner.unwrap_or(callable)).as_str());
-        let (module, owner_file) = self.module_ref(inherent_module.or(owner_module).unwrap_or(here));
+        let (module, owner_file) =
+            self.module_ref(inherent_module.or(owner_module).unwrap_or(here));
         let implementation = impl_module.map_or_else(
             || String::from("null"),
             |module| {
@@ -315,6 +337,7 @@ impl<'tcx> Visitor<'tcx> for Written<'_, 'tcx> {
         }
         match item.kind {
             ItemKind::Mod(_, body) => self.modules.push((source, body.spans.inner_span)),
+            ItemKind::ExternCrate(..) => self.extern_crate(item),
             ItemKind::Use(path, kind) => {
                 let resolutions: Vec<_> = path.res.iter().flatten().copied().collect();
                 if let UseKind::Single(ident) = kind {
@@ -410,6 +433,9 @@ impl<'tcx> Visitor<'tcx> for Written<'_, 'tcx> {
     }
     fn visit_expr(&mut self, expr: &'tcx Expr<'tcx>) {
         self.expression(expr);
+        if self.linked {
+            self.linked_callback(expr);
+        }
         intravisit::walk_expr(self, expr);
     }
 }

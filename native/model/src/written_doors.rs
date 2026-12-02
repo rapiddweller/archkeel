@@ -64,7 +64,10 @@ impl DoorInventory {
 
     pub(crate) fn missing_owner(&self, model: &Model) -> bool {
         let components = model.components();
-        let imports = self.sites().flat_map(|(_, imports)| imports);
+        let imports = self
+            .sites()
+            .filter(|(used, _)| !matches!(used, Use::External { .. }))
+            .flat_map(|(_, imports)| imports);
         imports
             .filter(|import| model.selects(import.source_module()))
             .any(|import| {
@@ -119,6 +122,8 @@ pub(crate) fn written_receipt(model: &Model, rule: &Rule) -> Result<(), Reason> 
         | Rule::AllowedDependency(_)
         | Rule::LayerOrder(_)
         | Rule::SiblingIsolation(_)
+        | Rule::ExternalDependencyScope(_)
+        | Rule::CompleteExternalScope(_)
         | Rule::NoComponentCycles(_) => None,
         _ => return Ok(()),
     };
@@ -142,45 +147,7 @@ pub(crate) fn written_receipt(model: &Model, rule: &Rule) -> Result<(), Reason> 
         )));
     }
     let Some(policy) = policy else {
-        let unresolved: Vec<_> = doors
-            .sites()
-            .filter_map(|(used, imports)| match used {
-                Use::Unresolved(cause) => Some((cause, imports)),
-                _ => None,
-            })
-            .flat_map(|(cause, imports)| imports.iter().map(move |import| (cause, import)))
-            .filter(|(_, import)| {
-                let source = import.source_module();
-                model.selects(source)
-                    && match rule {
-                        Rule::ForbiddenDependency(rule) if !*rule.indirect() => {
-                            crate::selection::dependency_sides(rule, model.contract().components())
-                                [0]
-                            .matches(source)
-                        }
-                        Rule::SiblingIsolation(rule) => rule
-                            .members()
-                            .iter()
-                            .any(|member| in_scope(source, member.as_text())),
-                        _ => true,
-                    }
-            })
-            .map(|(cause, import)| HeldImport {
-                gap: InterfaceGap::UnreadBinding,
-                source: import.source_module().to_owned(),
-                target: import.target_module().to_owned(),
-                name: None,
-                cause: None,
-                written_cause: Some(*cause),
-                site_id: None,
-                evidence: import.evidence().to_vec(),
-            })
-            .collect();
-        return if unresolved.is_empty() {
-            Ok(())
-        } else {
-            Err(Reason::NotComplete(Cause::WrittenSites(unresolved)))
-        };
+        return dependency_receipt(doors, model, rule);
     };
     if doors.missing_owner(model) {
         return Err(Reason::NotComplete(Cause::Receipt(
@@ -212,6 +179,48 @@ pub(crate) fn written_receipt(model: &Model, rule: &Rule) -> Result<(), Reason> 
         return Err(Reason::NoSubjects);
     }
     Ok(())
+}
+
+fn dependency_receipt(doors: &DoorInventory, model: &Model, rule: &Rule) -> Result<(), Reason> {
+    let unresolved: Vec<_> = doors
+        .sites()
+        .filter_map(|(used, imports)| match used {
+            Use::Unresolved(cause) => Some((cause, imports)),
+            _ => None,
+        })
+        .flat_map(|(cause, imports)| imports.iter().map(move |import| (cause, import)))
+        .filter(|(_, import)| {
+            let source = import.source_module();
+            model.selects(source)
+                && match rule {
+                    Rule::ForbiddenDependency(rule) if !*rule.indirect() => {
+                        crate::selection::dependency_sides(rule, model.contract().components())[0]
+                            .matches(source)
+                    }
+                    Rule::SiblingIsolation(rule) => rule
+                        .members()
+                        .iter()
+                        .any(|member| in_scope(source, member.as_text())),
+                    Rule::CompleteExternalScope(rule) => in_scope(source, rule.source().as_text()),
+                    _ => true,
+                }
+        })
+        .map(|(cause, import)| HeldImport {
+            gap: InterfaceGap::UnreadBinding,
+            source: import.source_module().to_owned(),
+            target: import.target_module().to_owned(),
+            name: None,
+            cause: None,
+            written_cause: Some(*cause),
+            site_id: None,
+            evidence: import.evidence().to_vec(),
+        })
+        .collect();
+    if unresolved.is_empty() {
+        Ok(())
+    } else {
+        Err(Reason::NotComplete(Cause::WrittenSites(unresolved)))
+    }
 }
 
 /// An operation reached through the impl block that holds its method, with no published binding at that module.
@@ -262,7 +271,7 @@ impl Policy {
                 )
             }
             Use::Unresolved(_) => (false, false),
-            Use::Publication { .. } => return None,
+            Use::External { .. } | Use::Publication { .. } => return None,
         };
         let judged = match (resolved || unpublished, allowed && !unpublished) {
             (false, _) => Judged::Undecided,

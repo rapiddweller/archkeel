@@ -54,6 +54,13 @@ pub struct Binding {
 /// The item that a written entry or a selected operation uses.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub enum Use {
+    /// A written use of a compiler crate outside the scanned workspace.
+    External {
+        /// The dependency's crate name from rustc, independent of its written alias.
+        krate: String,
+        /// The stable compiler crate identity.
+        identity: String,
+    },
     /// A binding reached through a written path.
     Entry {
         /// Scan module that binds this segment.

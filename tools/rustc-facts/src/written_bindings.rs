@@ -5,12 +5,41 @@
 //! The compiler's module bindings for written doors.
 
 use rustc_hir::def::{DefKind, Res};
-use rustc_hir::def_id::DefId;
-use rustc_hir::Path;
+use rustc_hir::def_id::{CrateNum, DefId};
+use rustc_hir::{Item, Path};
 use rustc_middle::ty;
-use rustc_span::{Span, Symbol};
+use rustc_span::{sym, Span, Symbol};
 
 use super::Written;
+
+impl<'tcx> Written<'_, 'tcx> {
+    pub(super) fn external(&mut self, source: DefId, span: Span, krate: CrateNum) -> bool {
+        let name = self.tcx.crate_name(krate);
+        if !matches!(name, sym::std | sym::core | sym::alloc)
+            && !self
+                .tcx
+                .extern_crate(krate)
+                .is_some_and(|dep| dep.is_direct())
+        {
+            return false;
+        }
+        let name = self.state.names.text(name.as_str());
+        let identity = self.identity(krate.as_def_id());
+        self.site(source, span, &format!("[3,{name},{identity}]"));
+        true
+    }
+
+    pub(super) fn extern_crate(&mut self, item: &Item<'tcx>) {
+        let Some(krate) = self.tcx.extern_mod_stmt_cnum(item.owner_id.def_id) else {
+            return;
+        };
+        if !crate::body::inside(self.state, self.tcx, krate.as_def_id()) {
+            if let Some(author) = self.origin(item.owner_id.def_id.to_def_id(), item.span) {
+                self.external(author, item.span, krate);
+            }
+        }
+    }
+}
 
 impl Written<'_, '_> {
     pub(super) fn record_enum_route<R>(

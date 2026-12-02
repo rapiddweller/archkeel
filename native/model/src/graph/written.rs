@@ -4,9 +4,11 @@
 
 //! Bind compiler sites to the evidence used by a direction violation.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
+use std::ops::Range;
 
 use archkeel_facts::door::{Binding, Site, Use, WrittenSites};
+use archkeel_facts::envelope::FileFact;
 use archkeel_facts::identity::{stable_id, Part};
 
 use crate::imports::{Import, Published, Resolved};
@@ -66,7 +68,38 @@ impl DoorInventory {
         self.configurations().flat_map(|(_, sites)| sites)
     }
 
-    /// Written entries with a matching compiler binding in their configuration.
+    pub(super) fn project(
+        &self,
+        files: &[FileFact],
+        output: &mut Vec<Import>,
+    ) -> Vec<Range<usize>> {
+        let packages: HashMap<&str, &str> = files
+            .iter()
+            .map(|file| (file.module.as_str(), file.package.as_str()))
+            .collect();
+        let for_graph = |mut import: Import| {
+            if let Some(package) = packages.get(import.source_module()) {
+                import.source_package = (*package).to_owned();
+            }
+            if let Some(package) = packages.get(import.target_module()) {
+                import.target_package = (*package).to_owned();
+            }
+            import
+        };
+        self.configurations()
+            .map(|(_, sites)| {
+                let start = output.len();
+                output.extend(
+                    sites
+                        .filter(|(used, _)| is_door(used))
+                        .flat_map(|(_, imports)| imports.iter().cloned())
+                        .map(for_graph),
+                );
+                start..output.len()
+            })
+            .collect()
+    }
+
     pub(crate) fn named_uses(&self) -> Vec<(&Import, &Binding, Option<&str>, bool)> {
         self.configurations()
             .flat_map(|(bindings, sites)| {
@@ -78,7 +111,6 @@ impl DoorInventory {
             .collect()
     }
 
-    /// Observed caller and implementation modules of a compiler-selected operation.
     pub(crate) fn selected_pairs(&self) -> impl Iterator<Item = (&str, &str)> {
         self.sites().filter_map(|(used, imports)| match used {
             Use::Operation {
@@ -114,9 +146,15 @@ impl DoorInventory {
     }
 }
 
+fn is_door(used: &Use) -> bool {
+    matches!(
+        used,
+        Use::Entry { .. } | Use::Operation { .. } | Use::External { .. }
+    )
+}
+
 type Bound<'a> = BTreeMap<(&'a str, &'a str), Option<&'a str>>;
 
-/// The bindings of one configuration by `(module, name)`, `None` where the identity differs, and by identity.
 fn index_bindings(bindings: &[Binding]) -> (Bound<'_>, BTreeMap<&str, Vec<&Binding>>) {
     let mut bound = Bound::new();
     let mut identities: BTreeMap<&str, Vec<&Binding>> = BTreeMap::new();
@@ -133,7 +171,6 @@ fn index_bindings(bindings: &[Binding]) -> (Bound<'_>, BTreeMap<&str, Vec<&Bindi
 
 type Found<'a> = (&'a Import, &'a Binding, Option<&'a str>, bool);
 
-/// The bound uses of one written site: each unique binding that it names, at each import that it reaches.
 fn site_uses<'a>(
     used: &'a Use,
     imports: &'a [Import],
@@ -160,7 +197,6 @@ fn site_uses<'a>(
         .collect()
 }
 
-/// The compiler identity that a written entry or a nominal operation names.
 fn used_identity(used: &Use) -> Option<&String> {
     match used {
         Use::Entry { identity, .. } => Some(identity),
@@ -195,7 +231,6 @@ fn names_binding(used: &Use, binding: &Binding) -> bool {
     }
 }
 
-/// An operation counts only at the module that owns it.
 fn reaches(used: &Use, import: &Import) -> bool {
     match used {
         Use::Operation { module, .. } => module.as_deref() == Some(import.target_module()),
@@ -214,6 +249,13 @@ fn imports(site: &Site) -> Vec<Import> {
         if let Some(identity) = &site.identity {
             parts.push(Part::Text(identity));
         }
+        let resolved = match &site.used {
+            Use::External { krate, identity } => {
+                parts.push(Part::Text(identity));
+                Resolved::External(krate.clone())
+            }
+            _ => Resolved::Local,
+        };
         let id = stable_id("SITE", &parts);
         Import {
             id: id.as_str().to_owned(),
@@ -225,11 +267,11 @@ fn imports(site: &Site) -> Vec<Import> {
             under_type_checking: false,
             symbol: name.map(str::to_owned),
             symbols_known: !matches!(site.used, Use::Unresolved(_)),
-            inferred_receiver: false,
+            inferred_receiver: matches!(site.used, Use::Operation { .. }),
             call_form: false,
             published: Published::complete(),
             relative: false,
-            resolved: Resolved::Local,
+            resolved,
             evidence: vec![site.evidence.clone()],
             call_by_name: false,
             unbound_type: false,
@@ -238,6 +280,7 @@ fn imports(site: &Site) -> Vec<Import> {
         }
     };
     match &site.used {
+        Use::External { krate, .. } => vec![import(krate, None)],
         Use::Entry { module, name, .. } => vec![import(module, name.as_deref())],
         Use::Operation {
             module,

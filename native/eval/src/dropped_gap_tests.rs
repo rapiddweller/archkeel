@@ -114,6 +114,20 @@ fn nested(contract: &mut Value) {
     }
 }
 
+fn without_erased_imports(reply: &mut Value) {
+    let records = crate::direction_tests::records(reply);
+    let erased: Vec<_> = records
+        .iter()
+        .filter(|record| record["data"]["under_type_checking"] == true)
+        .filter(|record| record["data"]["target_package"] != "@shop/transport")
+        .map(|record| record["id"].clone())
+        .collect();
+    records.retain(|record| !erased.contains(&record["id"]));
+    if let Some(targets) = reply["facts"]["imports"].as_array_mut() {
+        targets.retain(|target| !erased.contains(&target["import_id"]));
+    }
+}
+
 /// Two gap records of one pair, with two ids.
 fn twice(source: &'static str, module: &'static str) -> impl FnOnce(&mut Value) + Clone {
     move |reply: &mut Value| {
@@ -143,14 +157,14 @@ fn a_dropped_gap_between_two_whole_component_sides_holds_the_forbidden_rule_and_
     // `data.local` or `main`, so the host drops the gap and passes F. The edge would break F.
     let shown = [format!("{} -> {}", LOCAL, MAIN.0)];
     let shown: Vec<&str> = shown.iter().map(String::as_str).collect();
-    let found = dropped(nested, gap(LOCAL, MAIN.0));
+    let found = dropped(nested, both(without_erased_imports, gap(LOCAL, MAIN.0)));
     assert!(dropped_held(&found, "F", &shown), "{:?}", found.0.get("F"));
     assert!(run_dropped(&found, &shown), "{:?}", found.1);
     // The module set and the requires read no such edge.
     assert_eq!(word(&found, "ASSIGNMENT"), "PASS");
     assert_eq!(word(&found, "REQUIRES"), "PASS");
     // The same facts without the gap: F passes, and so does the run.
-    let clean = dropped(nested, unchanged);
+    let clean = dropped(nested, without_erased_imports);
     assert_eq!(word(&clean, "F"), "PASS", "{:?}", clean.0.get("F"));
     assert_eq!(clean.1, Ok(()));
 }
@@ -170,7 +184,7 @@ fn a_dropped_gap_that_no_reading_sees_changes_no_rule_and_not_the_run() {
 fn a_duplicate_dropped_gap_is_one_pair_shown_once() {
     let shown = [format!("{} -> {}", LOCAL, MAIN.0)];
     let shown = [shown[0].as_str()];
-    let found = dropped(nested, twice(LOCAL, MAIN.0));
+    let found = dropped(nested, both(without_erased_imports, twice(LOCAL, MAIN.0)));
     let text = named_records(&shown, 2);
     assert!(matches!(found.0.get("F"), Some((_, Some(why))) if why.to_string().ends_with(&text)));
     assert!(matches!(&found.1, Err(why) if why.to_string().ends_with(&text)));

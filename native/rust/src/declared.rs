@@ -8,20 +8,15 @@
 
 use std::collections::BTreeSet;
 
-use archkeel_facts::data::ImportData;
-use archkeel_facts::envelope::{Evidence, Target};
-use archkeel_facts::identity::{stable_id, Part};
-use archkeel_facts::ids::{ModuleName, PackageName};
-use archkeel_facts::ImportFact;
+use archkeel_facts::envelope::Evidence;
 use archkeel_snapshot::paths::join;
 use archkeel_snapshot::Snapshot;
 
-use crate::builder::{import_record, Builder, Form, Origin};
+use crate::builder::{Builder, Form, Origin};
 use crate::crates::{Crate, Workspace};
 use crate::manifest::Kind;
 use crate::modules::Index;
 use crate::resolve::Named;
-use crate::routes::Route;
 use crate::scan::{Reference, Site};
 use crate::tree::Module;
 use crate::type_reach_filter::Filter;
@@ -97,8 +92,7 @@ impl Builder {
         }
     }
 
-    /// Read the compiler facts of the scan once: count the modules that they name, then give the
-    /// `selected_impl` edges.
+    /// Count the scan modules named by the compiler facts.
     pub(crate) fn compiler_edges(&mut self, index: &Index<'_>, modules: &[Module]) {
         let facts = std::mem::take(&mut self.type_reach);
         let ordinary = index.ordinary_modules(modules);
@@ -110,71 +104,5 @@ impl Builder {
             self.gap(Filter::no_module(), None, "");
         }
         self.reach_used = filter.as_ref().is_some_and(|f| Filter::matched(f) > 0);
-        self.selected_edges(index, modules, filter.as_ref());
-    }
-
-    /// One `selected_impl` import for each call that the compiler resolved to the impl of another scan module.
-    /// An unresolved site gives no edge (AD-1136).
-    fn selected_edges(&mut self, index: &Index<'_>, modules: &[Module], reach: Option<&Filter>) {
-        let Some(reach) = reach else {
-            return;
-        };
-        for found in reach.selected_calls() {
-            let source = modules.iter().find(|m| m.module == found.from);
-            // The store requires the evidence file to be the file of the source module. A call in another
-            // file (an `include!`, a `#[path]` module) has no such evidence: it stays a gap.
-            let Some(from) = source.filter(|m| m.rel == found.file) else {
-                continue;
-            };
-            // The facts name the module by its path, and the scan maps a path to the nearest scan module. The
-            // file of the `eq` proves the mapping: a module loaded from a file outside the scan is no ancestor.
-            let Some(target_rel) = index.rel(found.to).filter(|rel| *rel == found.impl_file) else {
-                continue;
-            };
-            let target = index.frame(found.to);
-            let target_package = target.as_ref().map_or("", |f| f.module.package());
-            let site = Site {
-                line: found.line,
-                end_line: found.line,
-                column: found.column,
-                excerpt: format!("the compiler selected {}", found.imp),
-            };
-            let identity = stable_id(
-                "SEL",
-                &[
-                    Part::Text(found.from),
-                    Part::Number(found.line),
-                    Part::Number(found.column),
-                    Part::Text(found.to),
-                    Part::Text(found.imp),
-                ],
-            );
-            let evidence = self.cite(found.file, &site);
-            let local = Target::local(identity.as_str(), found.to, target_rel);
-            self.targets.push(local);
-            let route = found.operands().find_map(|operand| {
-                Route::operand(
-                    (index, modules),
-                    found.from,
-                    &operand.path,
-                    (&operand.module, &operand.name, &operand.file),
-                )
-            });
-            let data = ImportData {
-                source_module: ModuleName::new(found.from),
-                source_package: PackageName::new(from.package()),
-                target_module: ModuleName::new(found.to),
-                target_package: PackageName::new(target_package),
-                specifier: Some(found.imp.to_owned()),
-                route_complete: route.as_ref().map(|_| true),
-                reexport_chain: route,
-                ..ImportData::statement()
-            };
-            let subjects = vec![found.from.to_owned(), found.to.to_owned()];
-            let at = (found.from, found.imp);
-            let fact = ImportFact::SelectedImpl(data);
-            self.imports
-                .push(import_record((&identity, evidence), at, subjects, fact));
-        }
     }
 }

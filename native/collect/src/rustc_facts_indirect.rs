@@ -357,8 +357,10 @@ fn observe(
     }
     for call in calls {
         let row: Value = serde_json::from_str(call).ok()?;
-        if row.get("k")?.as_str()? != "indirect_call" {
-            return None;
+        match row.get("k")?.as_str()? {
+            "door_bindings" | "door_site" | "door_unlocated" => continue,
+            "indirect_call" => {}
+            _ => return None,
         }
         let name = |field| {
             row.get(field)?

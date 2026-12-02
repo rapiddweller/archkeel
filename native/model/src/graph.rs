@@ -10,11 +10,8 @@
 //! The macro bodies are typed rows of the split (`MacroBody`): the fan counts of the modules
 //! read them while the graph is derived, and nothing reads them after.
 
-use std::collections::HashMap;
-
-use archkeel_facts::envelope::{Facts, Target};
+use archkeel_facts::envelope::Facts;
 use archkeel_facts::profile_traits::AnalysisCapabilities;
-use archkeel_facts::{FactData, Section};
 use archkeel_store::Ingested;
 
 use crate::constructs::Constructs;
@@ -65,6 +62,7 @@ pub struct Graph {
     /// The symbol table, when a need of the run reads it (AD-512).
     symbols: Option<crate::symbols::Symbols>,
     written_doors: Option<DoorInventory>,
+    configuration_imports: Option<Vec<std::ops::Range<usize>>>,
     /// The declared reach of the trojan horse sites (AD-664).
     trojan_horses: TrojanHorses,
     unresolved_imports: Vec<imports::UnresolvedImport>,
@@ -85,7 +83,6 @@ impl Graph {
         needs: &Needs,
     ) -> Result<Graph, Reason> {
         let facts = admitted(reply, &settings)?;
-        let live = settings.producer() == Producer::Trusted;
         let mut graph = Self::from_facts(facts, reply.analysis_capabilities(), settings, needs)?;
         if needs.symbols() && graph.observed.analysis.symbol_facts {
             graph.symbols = Some(crate::symbol_table::derive(
@@ -96,9 +93,6 @@ impl Graph {
         }
         if needs.published() {
             graph.published = Some(crate::published_items::items(facts));
-        }
-        if live {
-            graph.written_doors = facts.written_sites.as_ref().map(DoorInventory::read);
         }
         Ok(graph)
     }
@@ -113,21 +107,36 @@ impl Graph {
         let (modules, packages) = modules::tables(&facts.files)?;
         // AD-664: the declared reach of the trojan horses; a declared gap names no unresolved import.
         let mut trojan_horses = door_reach::matched(needs.trojan_horses(), facts, &settings);
-        let mut split = imports::split(facts, analysis.target_marks, |gap| {
-            trojan_horses.of_gap(gap).is_some()
-        });
-        split.imports.extend(trojan_horses.take_imports());
-        split.names.declared = crate::published_items::declared(facts);
+        let written_doors = if settings.producer() == Producer::Trusted {
+            facts.written_sites.as_ref().map(DoorInventory::read)
+        } else {
+            None
+        };
+        let (split, configuration_imports) =
+            import_inputs(facts, analysis, written_doors.as_ref(), &mut trojan_horses);
+        let builtins = imports::builtins(facts, &settings, &split.imports);
         let (module_edges, package_edges) =
             edges::both(&facts.files, &split.imports, settings.namespace());
         let module_measured = topology::modules(&modules, &module_edges, &split.macro_bodies);
         let package_measured = topology::packages(&packages, &package_edges);
-        let cycles = cycles::cycles(
-            &modules,
-            &packages,
-            (&module_measured, &module_edges),
-            (&package_measured, &package_edges),
-        );
+        let cycles = if let Some(configurations) = &configuration_imports {
+            cycles::compiled(
+                &modules,
+                &packages,
+                &facts.files,
+                settings.namespace(),
+                configurations
+                    .iter()
+                    .map(|range| &split.imports[range.clone()]),
+            )
+        } else {
+            cycles::cycles(
+                &modules,
+                &packages,
+                (&module_measured, &module_edges),
+                (&package_measured, &package_edges),
+            )
+        };
         // AD-564: each gap has one class; the state, the gap rows and the scope facts read it.
         let names: std::collections::HashSet<&str> =
             modules.iter().map(|(_, module)| module.name()).collect();
@@ -150,7 +159,7 @@ impl Graph {
         drop(names);
         let constructs = Constructs::derive(facts, settings.producer() == Producer::Trusted)?;
         Ok(Graph {
-            symbol_counts: symbol_counts(facts, &modules),
+            symbol_counts: modules::symbol_counts(facts, &modules),
             modules,
             packages,
             incomplete: coverage::incomplete(&facts.coverage, whole, split.unknown.len()),
@@ -177,10 +186,11 @@ impl Graph {
             package_measures: package_measured.measures,
             cycles,
             observed,
-            builtins: builtins(facts),
+            builtins,
             constructs,
             symbols: None,
-            written_doors: None,
+            written_doors,
+            configuration_imports,
             trojan_horses,
             unresolved_imports: split.unknown,
         })
@@ -195,11 +205,25 @@ impl Graph {
         self.written_doors.as_ref()
     }
 
-    /// Written entries whose compiler bindings are unique in their configuration.
+    /// Written entries with a unique binding in their compiler configuration.
     pub fn written_named_uses(
         &self,
     ) -> impl Iterator<Item = (&Import, &archkeel_facts::door::Binding, Option<&str>, bool)> {
-        self.written_doors.iter().flat_map(|d| d.named_uses())
+        self.written_doors
+            .iter()
+            .flat_map(DoorInventory::named_uses)
+    }
+
+    pub(crate) fn import_sets(&self) -> impl Iterator<Item = (usize, &[Import])> {
+        self.configuration_imports
+            .iter()
+            .flatten()
+            .map(|range| (range.start, &self.imports[range.clone()]))
+            .chain(
+                self.configuration_imports
+                    .is_none()
+                    .then_some((0, self.imports.as_slice())),
+            )
     }
 
     /// The modules of the reply, in the order of the reply.
@@ -363,7 +387,6 @@ impl Graph {
     }
 
     /// The symbol table, when a need of the run reads it (AD-512).
-
     pub(crate) fn symbols(&self) -> Option<&crate::symbols::Symbols> {
         self.symbols.as_ref()
     }
@@ -385,36 +408,27 @@ impl Graph {
     }
 }
 
-/// The names of the builtin import targets (`BuiltinTarget.name`).
-fn builtins(facts: &Facts) -> Vec<String> {
-    facts
-        .imports
-        .iter()
-        .filter_map(|target| match target {
-            Target::Builtin { name, .. } => Some(name.clone()),
-            _ => None,
-        })
-        .collect()
-}
-
-/// The symbols of each module, when the reply has a symbols section (`symbols_measured`).
-fn symbol_counts(facts: &Facts, modules: &Table<ModuleId, Module>) -> Option<Vec<usize>> {
-    let records = facts.sections.iter().find_map(|section| match section {
-        Section::Symbols(records) => Some(records),
-        _ => None,
-    })?;
-    let mut by_name: HashMap<&str, usize> = HashMap::new();
-    for record in records {
-        if let Some(Some(module)) = record.data.fields().module {
-            *by_name.entry(module).or_default() += 1;
-        }
-    }
-    Some(
-        modules
-            .iter()
-            .map(|(_, module)| by_name.get(module.name()).copied().unwrap_or(0))
-            .collect(),
-    )
+fn import_inputs(
+    facts: &Facts,
+    analysis: AnalysisCapabilities,
+    doors: Option<&DoorInventory>,
+    trojan_horses: &mut TrojanHorses,
+) -> (imports::Split, Option<Vec<std::ops::Range<usize>>>) {
+    let (mut split, ranges) = if analysis.written_sites_required {
+        let mut split = imports::Split::default();
+        let ranges = doors
+            .map(|doors| doors.project(&facts.files, &mut split.imports))
+            .unwrap_or_default();
+        (split, Some(ranges))
+    } else {
+        let mut split = imports::split(facts, analysis.target_marks, |gap| {
+            trojan_horses.of_gap(gap).is_some()
+        });
+        split.imports.extend(trojan_horses.take_imports());
+        (split, None)
+    };
+    split.names.declared = crate::published_items::declared(facts);
+    (split, ranges)
 }
 
 /// The facts of the reply, when the settings of the shell hold for it (AD-372, AD-1116).

@@ -13,45 +13,9 @@ pub(crate) struct ImplFacts {
     pub(crate) run: bool,
 }
 
-/// A call of `PartialEq::eq` in module `from` that the compiler resolved to the `eq` of an impl in module `to`
-/// (AD-1136). The modules are rustc paths here; the reach model maps them to scan modules.
-///
-/// A plain value, as the others of this module are: a derive would add a trait impl here, and a gap to each module
-/// that reaches it (AD-806).
 pub(crate) struct SelectedFacts {
     pub(crate) from: String,
     pub(crate) to: String,
-    /// The compiler path of the selected `eq`.
-    pub(crate) imp: String,
-    pub(crate) file: String,
-    /// The file that holds the selected `eq`.
-    pub(crate) impl_file: String,
-    pub(crate) line: i64,
-    pub(crate) column: i64,
-    /// The compiler's nominal definition and the written path of a bound operand.
-    pub(crate) operand: Option<Operand>,
-}
-
-#[derive(Clone, PartialEq, Eq)]
-pub(crate) struct Operand {
-    pub(crate) module: String,
-    pub(crate) name: String,
-    pub(crate) file: String,
-    pub(crate) path: Vec<String>,
-}
-
-fn operand(record: &Value, names: &[String]) -> Option<Operand> {
-    let fields = record.get("operand")?.as_array()?;
-    let get = |value: &Value| names.get(usize::try_from(value.as_u64()?).ok()?).cloned();
-    let [module, name, file, path @ ..] = fields.as_slice() else {
-        return None;
-    };
-    Some(Operand {
-        module: get(module)?,
-        name: get(name)?,
-        file: get(file)?,
-        path: path.iter().map(get).collect::<Option<_>>()?,
-    })
 }
 
 pub(crate) type Names = BTreeSet<String>;
@@ -67,6 +31,7 @@ pub(crate) struct BinaryFiles {
 /// The facts of one configuration, with the ids of each file resolved to text and all units unioned.
 pub struct Facts {
     pub(crate) written: crate::type_reach_written::Written,
+    pub(crate) linked_written: Option<crate::type_reach_written::Written>,
     pub(crate) configuration: Option<String>,
     pub(crate) mods: Names,
     pub(crate) binary_files: BTreeMap<String, BinaryFiles>,
@@ -95,6 +60,7 @@ impl Facts {
     pub fn empty() -> Facts {
         Facts {
             written: blank(),
+            linked_written: None,
             configuration: None,
             mods: blank(),
             binary_files: blank(),
@@ -148,22 +114,18 @@ impl Facts {
 
     /// One resolved method call. A workspace callee is a selected edge of its caller (AD-1185).
     fn call(&mut self, v: &Value, names: &[String], test_unit: bool) -> Option<()> {
-        let number = |key: &str| v.get(key)?.as_i64();
-        let (file, line, column) = (one(v, "file", names)?, number("line")?, number("col")?);
+        one(v, "file", names)?;
+        v.get("line")?.as_i64()?;
+        v.get("col")?.as_i64()?;
         let to = one(v, "to", names);
         let edge = (!test_unit).then(|| (to, one(v, "callee_file", names)));
-        if let Some((Some(to), Some(impl_file))) = edge {
+        if let Some((Some(to), Some(_))) = edge {
+            one(v, "callee", names)?;
             Facts::record_selected(
                 self,
                 SelectedFacts {
                     from: one(v, "from", names)?,
                     to,
-                    imp: one(v, "callee", names)?,
-                    file: file.clone(),
-                    impl_file,
-                    line,
-                    column,
-                    operand: operand(v, names),
                 },
                 false,
             );
@@ -234,15 +196,13 @@ impl Facts {
 }
 
 fn selected(v: &Value, names: &[String]) -> Option<SelectedFacts> {
-    let number = |key: &str| v.get(key)?.as_i64();
+    one(v, "impl", names)?;
+    one(v, "file", names)?;
+    one(v, "impl_file", names)?;
+    v.get("line")?.as_i64()?;
+    v.get("col")?.as_i64()?;
     Some(SelectedFacts {
         from: one(v, "from", names)?,
         to: one(v, "to", names)?,
-        imp: one(v, "impl", names)?,
-        file: one(v, "file", names)?,
-        impl_file: one(v, "impl_file", names)?,
-        line: number("line")?,
-        column: number("col")?,
-        operand: operand(v, names),
     })
 }

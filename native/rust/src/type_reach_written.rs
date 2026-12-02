@@ -53,6 +53,10 @@ struct WrittenSite {
 }
 
 impl Written {
+    pub(crate) fn has_modules(&self) -> bool {
+        !self.modules.is_empty()
+    }
+
     pub(crate) fn read(&mut self, kind: &str, record: &Value, names: &[String]) -> Option<()> {
         let text = |value: &Value| names.get(usize::try_from(value.as_u64()?).ok()?).cloned();
         let field = |key| text(record.get(key)?);
@@ -160,7 +164,7 @@ impl Written {
             ..Configuration::default()
         };
         let mut modules = BTreeMap::new();
-        let mut complete = !self.modules.is_empty();
+        let mut complete = self.has_modules();
         for (key, inventory) in &self.modules {
             if !selected.contains(inventory.file.as_str()) {
                 continue;
@@ -311,6 +315,10 @@ fn read_use(
             })
         }
         [tag, name] if tag.as_u64() == Some(2) => Some(Use::Publication { name: text(name)? }),
+        [tag, krate, identity] if tag.as_u64() == Some(3) => Some(Use::External {
+            krate: text(krate)?,
+            identity: text(identity)?,
+        }),
         _ => None,
     }
 }
@@ -352,8 +360,7 @@ fn bind(used: &Use, modules: &BTreeMap<&str, String>) -> Option<Use> {
                 None => None,
             },
         },
-        Use::Unresolved(cause) => Use::Unresolved(*cause),
-        Use::Publication { name } => Use::Publication { name: name.clone() },
+        Use::External { .. } | Use::Unresolved(_) | Use::Publication { .. } => used.clone(),
     })
 }
 

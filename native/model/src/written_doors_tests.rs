@@ -6,11 +6,74 @@
 
 use archkeel_contract::head_of;
 use archkeel_facts::door::{Binding, Configuration, Site, UnresolvedCause, Use, WrittenSites};
+use archkeel_facts::ids::{ModuleName, PackageName};
 
 use super::Policy;
 use crate::direction_types::Judged;
 use crate::gap_effects::tests::{contract, facts, APP, STORE};
 use crate::{Cause, Graph, Model, Producer, Reason, Settings};
+
+#[test]
+fn rust_cycles_require_doors_from_one_configuration() -> Result<(), Box<dyn std::error::Error>> {
+    let contract = contract()?;
+    let mut facts = facts()?;
+    for (file, module, package) in [(0, APP, "shop.app"), (1, STORE, "shop.store")] {
+        facts.files[file].module = ModuleName::new(module);
+        facts.files[file].package = PackageName::new(package);
+    }
+    let site = |source: &str, target: &str| Site {
+        source: source.to_owned(),
+        evidence: "EVD-compiler".to_owned(),
+        identity: None,
+        used: Use::Entry {
+            module: target.to_owned(),
+            name: None,
+            identity: target.to_owned(),
+            prefix: false,
+        },
+    };
+    let configuration = |sites| Configuration {
+        sites,
+        ..Configuration::default()
+    };
+    let mut analysis = facts.analysis_capabilities();
+    analysis.written_sites_required = true;
+    let settings = Settings::new("shop".to_owned(), facts.profile.as_str().to_owned(), vec![])
+        .with_producer(Producer::Trusted);
+    for (configurations, expected) in [
+        (
+            vec![
+                configuration(vec![site(APP, STORE)]),
+                configuration(vec![site(STORE, APP)]),
+            ],
+            0,
+        ),
+        (
+            vec![configuration(vec![site(APP, STORE), site(STORE, APP)])],
+            1,
+        ),
+    ] {
+        facts.written_sites = Some(WrittenSites {
+            complete: true,
+            configurations,
+            ..WrittenSites::default()
+        });
+        let graph = Graph::from_facts(&facts, analysis, settings.clone(), &crate::Needs::default())
+            .map_err(|reason| reason.to_string())?;
+        assert_eq!(graph.imports().len(), 2);
+        assert_eq!(
+            graph
+                .cycles()
+                .iter()
+                .filter(|cycle| cycle.level() == crate::Level::Module)
+                .count(),
+            expected,
+        );
+        let model = Model::of(&contract, graph).map_err(|refused| refused.1.to_string())?;
+        assert_eq!(crate::cycles_of_components(&model).len(), expected);
+    }
+    Ok(())
+}
 
 #[test]
 fn a_rule_with_a_violation_still_lists_its_unresolved_written_site(

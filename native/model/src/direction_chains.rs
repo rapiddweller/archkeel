@@ -26,9 +26,13 @@ pub(super) fn chain_starts<'m>(
 
 /// The imports that a chain can use: a module of the model, no self import, and `TYPE_CHECKING`
 /// only when the rule counts it.
-pub(super) fn hop_table<'m>(model: &'m Model, rule: &ForbiddenDependency) -> Hops<'m> {
+pub(super) fn hop_table<'m>(
+    model: &'m Model,
+    rule: &ForbiddenDependency,
+    imports: &'m [Import],
+) -> Hops<'m> {
     let mut next: Hops<'m> = BTreeMap::new();
-    for import in model.graph().imports() {
+    for import in imports {
         let (from, to) = (Import::source_module(import), Import::target_module(import));
         let hidden = import.under_type_checking() && !rule.include_type_checking();
         if !model.selects(from) || from == to || hidden {
