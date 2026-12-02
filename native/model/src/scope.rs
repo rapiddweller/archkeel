@@ -331,17 +331,6 @@ impl<'id, 'm> Scope<'id, 'm> {
         crate::scope_order::run_causes(self.model)
     }
 
-    /// The scope proof of the UML target row `id` (AD-494): the scope of the whole run must be
-    /// complete, because a target can name each component. The caller passes only a target whose
-    /// every assessment passes (`uml::compare`).
-    fn uml_complete(&self, id: &str, modules: &[&str]) -> Result<ScopeComplete<'id>, Reason> {
-        self.uml_run(modules, RunCoverage::All)?;
-        Ok(ScopeComplete {
-            brand: PhantomData,
-            rule: id.to_owned(),
-        })
-    }
-
     /// The scope of the run for the UML target row (AD-494): the run is complete, and no pair
     /// gap that the drop rule drops touches a module that the target names. `run` lets such a
     /// gap hold only the rules of the contract, but the gap can be an import edge between two
@@ -377,14 +366,9 @@ impl<'id, 'm> Scope<'id, 'm> {
     }
 }
 
-/// The PASS of the UML target row `id` of the root model, with the scope proof of the run
-/// (AD-494).
-pub(crate) fn uml_pass(model: &Model, id: &str, modules: &[&str]) -> Result<Decision, Reason> {
-    model.scope(|scope| {
-        scope
-            .uml_complete(id, modules)
-            .map(|proof| scope.pass(proof))
-    })
+/// A UML target can name each component, so it needs coverage of the whole run (AD-494).
+pub(crate) fn uml_coverage(model: &Model, modules: &[&str]) -> Result<(), Reason> {
+    model.scope(|scope| scope.uml_run(modules, RunCoverage::All))
 }
 
 /// True when UML can decide an absence in its written inventory.

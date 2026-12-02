@@ -597,12 +597,14 @@
         "native.archkeel_model:Shape",
         "native.archkeel_model:TrojanHorseProblem",
         "native.archkeel_model:TrojanHorses",
+        "native.archkeel_model:UmlAssessment",
         "native.archkeel_model:UmlDeclared",
         "native.archkeel_model:UmlDiff",
         "native.archkeel_model:UmlGap",
-        "native.archkeel_model:UmlOutcome",
         "native.archkeel_model:UmlPart",
+        "native.archkeel_model:UmlReading",
         "native.archkeel_model:UmlTarget",
+        "native.archkeel_model:read_uml_tree",
         "native.archkeel_model:UnassignedModule",
         "native.archkeel_model:UnresolvedImport",
         "native.archkeel_model:Unsupported",
@@ -617,7 +619,6 @@
         "native.archkeel_model:boundary_reading",
         "native.archkeel_model:call_owner_violations",
         "native.archkeel_model:claims",
-        "native.archkeel_model:compare_uml_tree",
         "native.archkeel_model:construct_matches",
         "native.archkeel_model:crossings",
         "native.archkeel_model:cycle_path",
@@ -1195,7 +1196,7 @@
         "native.archkeel_model.run:RunPass",
         "native.archkeel_model.scope:Model",
         "native.archkeel_model.scope:rule_window_kinds",
-        "native.archkeel_model.scope:uml_pass",
+        "native.archkeel_model.scope:uml_coverage",
         "native.archkeel_model.scope:uml_run",
         "native.archkeel_model.scope_receipt:call_owner_violations",
         "native.archkeel_model.scope_receipt:unused_allowances",
@@ -1264,11 +1265,12 @@
       ],
       "public": [
         "native.archkeel_model.uml:UmlDiff",
-        "native.archkeel_model.uml:UmlOutcome",
+        "native.archkeel_model.uml:UmlReading",
         "native.archkeel_model.uml:UmlTarget",
         "native.archkeel_model.uml_declared:UmlDeclared",
         "native.archkeel_model.uml_declared:UmlPart",
-        "native.archkeel_model.uml_tree:compare_tree"
+        "native.archkeel_model.uml_facts:Assessed",
+        "native.archkeel_model.uml_tree:read_tree"
       ],
       "decided_by": "architect"
     },
@@ -1343,9 +1345,11 @@
         "native.archkeel_eval:PlacedClass",
         "native.archkeel_eval:Published",
         "native.archkeel_eval:RunOutcome",
+        "native.archkeel_eval:UmlOutcome",
         "native.archkeel_eval:Violation",
         "native.archkeel_eval:decide_run",
         "native.archkeel_eval:decide_system",
+        "native.archkeel_eval:decide_uml",
         "native.archkeel_eval:evaluate",
         "native.archkeel_eval:evaluate_tree",
         "native.archkeel_eval:fixed_runtime_load",
@@ -1497,11 +1501,12 @@
       "packages": [
         "native.archkeel_eval.builtin",
         "native.archkeel_eval.decide",
-        "native.archkeel_eval.run"
+        "native.archkeel_eval.run",
+        "native.archkeel_eval.uml"
       ],
       "responsibilities": [
         "Fold the violations and the scope proof of one rule into its decision (AD-363).",
-        "Decide built-in rows, runs and systems (AD-2260, rule 13)."
+        "Decide built-in rows, UML targets, runs and systems (AD-2260, rule 13)."
       ],
       "forbidden_responsibilities": [
         "Finding a violation."
@@ -1543,7 +1548,9 @@
         "native.archkeel_eval.decide:decide",
         "native.archkeel_eval.run:RunOutcome",
         "native.archkeel_eval.run:decide_run",
-        "native.archkeel_eval.run:decide_system"
+        "native.archkeel_eval.run:decide_system",
+        "native.archkeel_eval.uml:UmlOutcome",
+        "native.archkeel_eval.uml:decide_uml"
       ],
       "decided_by": "architect"
     },

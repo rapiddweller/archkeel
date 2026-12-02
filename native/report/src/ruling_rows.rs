@@ -9,8 +9,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use archkeel_contract::fixed_runtime_load::FixedRuntimeLoadRule;
 use archkeel_eval::Outcome;
 use archkeel_model::{
-    Decision, Model, ModelTree, Reason, UmlGap, UmlOutcome, UmlTarget, Verdict as ModelVerdict,
-    Window, WindowDecision,
+    Decision, Model, ModelTree, Reason, UmlGap, UmlTarget, Verdict as ModelVerdict, Window,
+    WindowDecision,
 };
 
 use crate::{
@@ -410,24 +410,15 @@ impl Rows {
             gaps.insert(id, run.cloned().unwrap_or(Reason::Uml(gap)));
             return Ok(false);
         };
-        let outcome = match target {
-            UmlTarget::Gap(gap) => UmlOutcome::Unknown(gap),
-            UmlTarget::Compare(found) => archkeel_model::compare_uml_tree(tree, &found, &id),
-        };
-        let verdict = match outcome {
-            UmlOutcome::Pass(decision) if decision.passes(tree.root(), &id) => RuleVerdict::Pass,
-            UmlOutcome::Pass(_) => {
-                return Err(BuildError::Unexplained(vec![
-                    Unexplained::UnknownWithoutRow,
-                ]))
-            }
-            UmlOutcome::Fail(diffs) => {
+        let verdict = match archkeel_eval::decide_uml(tree, &target) {
+            archkeel_eval::UmlOutcome::Pass => RuleVerdict::Pass,
+            archkeel_eval::UmlOutcome::Fail(diffs) => {
                 self.violations.insert(id.clone(), diffs.len());
                 self.details
                     .insert(id.clone(), diffs.iter().map(ViolationDetail::uml).collect());
                 RuleVerdict::Fail
             }
-            UmlOutcome::Unknown(gap) => {
+            archkeel_eval::UmlOutcome::Unknown(gap) => {
                 let reason = Reason::Uml(gap);
                 self.explained.insert(id.clone(), reason.to_string());
                 self.unknown_kinds

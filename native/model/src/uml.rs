@@ -19,19 +19,15 @@
 //!   the collector states each member inventory complete, else UNKNOWN (AD-747);
 //! - each other entity, relationship or scope kind: UNKNOWN, by its kind.
 //!
-//! A row is FAIL with any FAIL assessment, UNKNOWN with any other UNKNOWN assessment, and PASS
-//! only with every assessment PASS and the scope proof of the run (`Scope::uml_complete`).
-
-use std::collections::BTreeSet;
+//! Eval folds these assessments with the scope coverage of the run.
 
 use archkeel_contract::{Entity, EntityKind, PresenceKind, Relationship, RelationshipKind, Target};
 
 use crate::model::Model;
-use crate::reason::UmlGap;
+use crate::reason::{Reason, UmlGap};
 use crate::uml_declared::UmlDeclared;
 pub use crate::uml_facts::UmlDiff;
 use crate::uml_facts::{entity, plain, Assessed, Facts};
-use crate::verdict::Decision;
 
 /// The input of the target row from the contract tree (AD-470, AD-494).
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -42,19 +38,15 @@ pub enum UmlTarget {
     Gap(UmlGap),
 }
 
-/// The typed result of the target row.
-#[derive(Clone, Debug)]
-pub enum UmlOutcome {
-    /// Every assessment holds.
-    Pass(Decision),
-    /// At least one assessment differs from the facts.
-    Fail(Vec<UmlDiff>),
-    /// The core does not decide the row, for the stated gap.
-    Unknown(UmlGap),
+/// The comparisons and coverage available for a UML target.
+pub struct UmlReading {
+    /// The observation for each compared element.
+    pub assessments: Vec<Assessed>,
+    /// Whether the run covers the target.
+    pub coverage: Result<(), Reason>,
 }
 
-/// Compare the root target with the model of the root of the run; `id` is the row id.
-pub(crate) fn compare(model: &Model, target: &Target, id: &str) -> UmlOutcome {
+pub(crate) fn read(model: &Model, target: &Target) -> UmlReading {
     let modules: Vec<&str> = target
         .entities()
         .iter()
@@ -74,47 +66,9 @@ pub(crate) fn compare(model: &Model, target: &Target, id: &str) -> UmlOutcome {
     for scope in target.scopes() {
         found.extend(crate::uml_scope::scope(&facts, target, scope));
     }
-    verdict(&facts, found, id)
-}
-
-fn verdict(facts: &Facts<'_>, found: Vec<Assessed>, id: &str) -> UmlOutcome {
-    if found.is_empty() {
-        return UmlOutcome::Unknown(UmlGap::NothingCompared);
-    }
-    let mut diffs = Vec::new();
-    let mut kinds = BTreeSet::new();
-    let mut undecided = 0;
-    let mut absent = BTreeSet::new();
-    for item in found {
-        match item {
-            Assessed::Pass => {}
-            Assessed::Fail(diff) => diffs.push(diff),
-            Assessed::Unknown(kind) => {
-                undecided += 1;
-                kinds.insert(kind);
-            }
-            Assessed::Absent(symbol) => {
-                undecided += 1;
-                kinds.insert("absent symbol: the symbol inventory is not complete".to_owned());
-                absent.insert(symbol);
-            }
-        }
-    }
-    if !diffs.is_empty() {
-        return UmlOutcome::Fail(diffs);
-    }
-    if undecided > 0 {
-        let kinds = kinds.into_iter().collect();
-        let absent = absent.into_iter().collect();
-        return UmlOutcome::Unknown(UmlGap::Undecided {
-            count: undecided,
-            kinds,
-            absent,
-        });
-    }
-    match crate::scope::uml_pass(facts.model, id, facts.read) {
-        Ok(decision) => UmlOutcome::Pass(decision),
-        Err(reason) => UmlOutcome::Unknown(UmlGap::Incomplete(reason.to_string())),
+    UmlReading {
+        assessments: found,
+        coverage: crate::scope::uml_coverage(model, &modules),
     }
 }
 
