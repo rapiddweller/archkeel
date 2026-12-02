@@ -388,9 +388,7 @@ fn read_descriptor(
             message: "the facts cannot be read".to_owned(),
         })?;
         facts.configuration = Some(config.cfg_name());
-        if let Some(linked) = linked_callbacks(&descriptor, &want, scanned) {
-            facts.written.add_linked(linked.written);
-        }
+        facts.linked_written = linked_written(&descriptor, &want, scanned);
         all.push(facts);
     }
     if all.is_empty() {
@@ -410,12 +408,12 @@ fn read_descriptor(
     Ok((all, fact))
 }
 
-/// A link receipt adds concrete doors. It cannot replace the check receipt or clear its gaps.
-fn linked_callbacks(
+/// The release and check builds can see different doors under `cfg(debug_assertions)`.
+fn linked_written(
     descriptor: &Value,
     checked: &Expected<'_>,
     scanned: &BTreeMap<String, String>,
-) -> Option<Facts> {
+) -> Option<crate::type_reach_written::Written> {
     let name = checked.config.cfg_name();
     let entry = descriptor
         .pointer("/indirect/configs")?
@@ -447,7 +445,8 @@ fn linked_callbacks(
     };
     let dir = Path::new(entry.get("dir")?.as_str()?);
     expected.verify_dir(dir, scanned).ok()?;
-    Facts::load_dir(dir, &units)
+    let written = Facts::load_dir(dir, &units)?.written;
+    written.has_modules().then_some(written)
 }
 
 #[cfg(test)]

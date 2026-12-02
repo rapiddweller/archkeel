@@ -53,18 +53,8 @@ struct WrittenSite {
 }
 
 impl Written {
-    /// Keep the check inventory if the additional link receipt disagrees on a shared identity.
-    pub(crate) fn add_linked(&mut self, linked: Self) {
-        if linked
-            .modules
-            .iter()
-            .any(|(key, binding)| self.modules.get(key).is_some_and(|known| known != binding))
-        {
-            return;
-        }
-        self.modules.extend(linked.modules);
-        self.sites.extend(linked.sites);
-        self.unlocated.extend(linked.unlocated);
+    pub(crate) fn has_modules(&self) -> bool {
+        !self.modules.is_empty()
     }
 
     pub(crate) fn read(&mut self, kind: &str, record: &Value, names: &[String]) -> Option<()> {
@@ -174,7 +164,7 @@ impl Written {
             ..Configuration::default()
         };
         let mut modules = BTreeMap::new();
-        let mut complete = !self.modules.is_empty();
+        let mut complete = self.has_modules();
         for (key, inventory) in &self.modules {
             if !selected.contains(inventory.file.as_str()) {
                 continue;

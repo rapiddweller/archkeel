@@ -46,7 +46,7 @@ pub(crate) fn write(tcx: TyCtxt<'_>, state: &mut State, lines: &mut Vec<String>)
     write_sites(tcx, state, lines, false);
 }
 
-pub(crate) fn write_linked_callbacks(tcx: TyCtxt<'_>, state: &mut State, lines: &mut Vec<String>) {
+pub(crate) fn write_linked(tcx: TyCtxt<'_>, state: &mut State, lines: &mut Vec<String>) {
     write_sites(tcx, state, lines, true);
 }
 
@@ -296,8 +296,7 @@ impl<'tcx> Written<'_, 'tcx> {
             .state
             .names
             .text(self.tcx.item_name(owner.unwrap_or(callable)).as_str());
-        let (module, owner_file) =
-            self.module_ref(inherent_module.or(owner_module).unwrap_or(here));
+        let (module, owner_file) = self.module_ref(inherent_module.or(owner_module).unwrap_or(here));
         let implementation = impl_module.map_or_else(
             || String::from("null"),
             |module| {
@@ -330,7 +329,7 @@ impl<'tcx> Visitor<'tcx> for Written<'_, 'tcx> {
         }
         match item.kind {
             ItemKind::Mod(_, body) => self.modules.push((source, body.spans.inner_span)),
-            ItemKind::Use(path, kind) if !self.linked => {
+            ItemKind::Use(path, kind) => {
                 let resolutions: Vec<_> = path.res.iter().flatten().copied().collect();
                 if let UseKind::Single(ident) = kind {
                     self.record_enum_route(source, path, ident.name, &resolutions);
@@ -373,16 +372,10 @@ impl<'tcx> Visitor<'tcx> for Written<'_, 'tcx> {
         intravisit::walk_item(self, item);
     }
     fn visit_path(&mut self, path: &Path<'tcx>, at: HirId) {
-        if !self.linked {
-            self.path(path, at.owner.def_id.to_def_id(), &[path.res], false);
-        }
+        self.path(path, at.owner.def_id.to_def_id(), &[path.res], false);
         intravisit::walk_path(self, path);
     }
     fn visit_qpath(&mut self, path: &'tcx QPath<'tcx>, at: HirId, _: Span) {
-        if self.linked {
-            intravisit::walk_qpath(self, path, at);
-            return;
-        }
         let associated = match path {
             QPath::TypeRelative(..) if matches!(self.tcx.hir_node(at), Node::Ty(_)) => None,
             QPath::TypeRelative(base, segment) => {
@@ -426,16 +419,13 @@ impl<'tcx> Visitor<'tcx> for Written<'_, 'tcx> {
         intravisit::walk_qpath(self, path, at);
     }
     fn visit_ty(&mut self, ty: &'tcx rustc_hir::Ty<'tcx, AmbigArg>) {
-        if !self.linked {
-            self.type_path(ty.as_unambig_ty());
-        }
+        self.type_path(ty.as_unambig_ty());
         intravisit::walk_ty(self, ty);
     }
     fn visit_expr(&mut self, expr: &'tcx Expr<'tcx>) {
+        self.expression(expr);
         if self.linked {
             self.linked_callback(expr);
-        } else {
-            self.expression(expr);
         }
         intravisit::walk_expr(self, expr);
     }

@@ -101,7 +101,7 @@ impl rustc_driver::Callbacks for Driver {
         if self.unit.indirect_calls {
             let mut state = state::finish();
             let mut sites = windows::read(tcx, &mut state);
-            written::write_linked_callbacks(tcx, &mut state, &mut sites);
+            written::write_linked(tcx, &mut state, &mut sites);
             out::write_rows(&self.unit, tcx, &state, &sites);
             return Compilation::Continue;
         }

@@ -10,6 +10,8 @@ through the same written inventory as the check receipt. Keep the gap for
 instances that the build does not prove. A proven forbidden door still fails.
 Metadata-only builds do not supply these instances. The link receipt does
 not cover macro expansions or callbacks defined in another compiler unit.
+The link and check builds each keep their own complete door list. A cycle
+uses the edges of one build; `cfg(debug_assertions)` can change those edges.
 
 Passing a function pointer or closure to an outside or unresolved callee
 creates a window at the call. Rustc supplies the argument type after coercion.
