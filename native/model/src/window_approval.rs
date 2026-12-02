@@ -60,21 +60,24 @@ pub(crate) fn file_decisions<'f>(
             {
                 continue;
             }
-            let decision = if approval.is_approved() {
-                Decision::Approved(WindowDecision {
-                    premise_id: approval.premise_id.as_text().to_owned(),
-                    decided_by: approval.decided_by,
-                    authored_by: approval.authored_by,
-                    approved_by: approval.approved_by.clone(),
-                    pattern_id: None,
-                })
-            } else {
-                Decision::Stale
-            };
-            decisions.insert(gap.id.as_str(), decision);
+            decisions.insert(gap.id.as_str(), file_decision(approval));
         }
     }
     decisions
+}
+
+pub(crate) fn file_decision(approval: &archkeel_contract::SiteApproval) -> Decision {
+    if approval.is_approved() {
+        Decision::Approved(WindowDecision {
+            premise_id: approval.premise_id.as_text().to_owned(),
+            decided_by: approval.decided_by,
+            authored_by: approval.authored_by,
+            approved_by: approval.approved_by.clone(),
+            pattern_id: None,
+        })
+    } else {
+        Decision::Stale
+    }
 }
 
 pub(crate) fn decisions<'f>(

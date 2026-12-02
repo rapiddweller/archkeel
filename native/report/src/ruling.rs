@@ -303,7 +303,6 @@ pub fn rule_with_edge_links(
         models,
         contract.is_some() || !reasons.is_empty(),
     )?;
-    let status = decided.status();
     let contract_kind = match (given, contract.is_some()) {
         (true, _) => Some(named.contract_kind.unwrap_or("other")),
         (false, true) => Some("no_decided_rule"),
@@ -325,8 +324,8 @@ pub fn rule_with_edge_links(
     let ruling = Ruling {
         protocol: "archkeel-core-frame-1",
         html: false,
+        status: decided.status(),
         decided,
-        status,
         rules: rows.rules,
         windows: rows.windows,
         window_inventory: rows.window_inventory,
@@ -365,7 +364,13 @@ fn scope_holds(
     let Some(id) = inventory else {
         return BTreeMap::new();
     };
-    let gaps: &[_] = models.map_or(&[], |tree| tree.root().graph().coverage_gaps());
+    let gaps = models.into_iter().flat_map(|tree| {
+        tree.root()
+            .graph()
+            .coverage_gaps()
+            .iter()
+            .chain(tree.models().flat_map(|model| model.page_load_gaps()))
+    });
     BTreeMap::from([(
         id,
         ScopeHolds::of(&reasons, gaps, &rows.windows, doors, complete),

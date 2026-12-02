@@ -40,6 +40,25 @@ fn a_declared_premise_parses_with_its_name_and_reason() -> Result<(), String> {
 }
 
 #[test]
+fn a_static_page_serving_premise_has_its_own_name_and_words() -> Result<(), String> {
+    let text = STDLIB.replace(
+        "standard_library_unchanged",
+        "static_pages_served_from_their_directory",
+    );
+    let parsed = read(&contract("3.17.0", &text))?;
+    let declarations = parsed.declarations().as_ref().ok_or("declarations")?;
+    let [premise] = declarations.premises().as_slice() else {
+        return Err("one premise".to_owned());
+    };
+    assert_eq!(
+        *premise.name(),
+        PremiseName::StaticPagesServedFromTheirDirectory
+    );
+    assert!(assumption_words(*premise.name()).contains("pages"));
+    Ok(())
+}
+
+#[test]
 fn an_unknown_name_an_old_version_and_a_repeated_name_refuse_the_contract() {
     let unknown = STDLIB.replace("standard_library_unchanged", "network_is_up");
     let twice = format!("{STDLIB}, {}", STDLIB.replace("P-1", "P-2"));

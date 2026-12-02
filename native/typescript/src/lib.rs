@@ -70,7 +70,7 @@ pub fn typed_reply(
     provenance: Provenance,
     version: Version,
 ) -> Result<Reply, String> {
-    let (facts, pending) = collect::gather(request, provenance);
+    let (facts, pending) = collect::gather(request, provenance, true);
     let reply = records::typed_reply(version, facts, &pending);
     drop(pending);
     reply

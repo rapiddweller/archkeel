@@ -51,6 +51,7 @@ pub struct Model {
     scope: State,
     layout_scope: State,
     pairs: Pairs,
+    pub(crate) page_boundary: crate::page_boundary::PageBoundary,
     pub(crate) pair_window_effects: OnceLock<BTreeMap<String, PairWindowEffect>>,
     serial: u64,
     domain: Option<Domain>,
@@ -130,6 +131,7 @@ impl Model {
         };
         // Slice S7 (AD-384). In a tree each gap is already a cause of the shared state (AD-385).
         let pairs = pair_gaps::pairs(&contract, &components, &graph);
+        let page_boundary = crate::page_boundary::PageBoundary::read(&contract, &graph);
         Model {
             contract,
             components,
@@ -138,6 +140,7 @@ impl Model {
             scope,
             layout_scope,
             pairs,
+            page_boundary,
             pair_window_effects: OnceLock::new(),
             serial: SERIALS.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
             domain,

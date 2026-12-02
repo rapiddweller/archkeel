@@ -29,6 +29,24 @@ pub(crate) struct Premise {
     pub(super) approval: Option<archkeel_model::WindowDecision>,
 }
 
+impl Premise {
+    pub(super) fn declared(premise: UsedPremise) -> Self {
+        Self {
+            kind: archkeel_model::kind_word(premise.kind).to_owned(),
+            subject: premise.subject,
+            approval: None,
+        }
+    }
+
+    pub(super) fn qualifies(&self) -> bool {
+        self.approval.is_some()
+            || archkeel_model::of_kind_word(&self.kind)
+                == Some(PremiseKind::Declared(
+                    archkeel_contract::PremiseName::StaticPagesServedFromTheirDirectory,
+                ))
+    }
+}
+
 /// The premises on which the PASS of the rule `id` of `model` rests.
 pub(crate) fn of(model: &Model, id: &str) -> Vec<Premise> {
     let mut found: Vec<Premise> = Vec::new();
@@ -38,11 +56,7 @@ pub(crate) fn of(model: &Model, id: &str) -> Vec<Premise> {
         }
         let used: Vec<UsedPremise> = archkeel_model::rule_premises(model, rule);
         for premise in used {
-            found.push(Premise {
-                kind: archkeel_model::kind_word(premise.kind).to_owned(),
-                subject: premise.subject,
-                approval: None,
-            });
+            found.push(Premise::declared(premise));
         }
     }
     found

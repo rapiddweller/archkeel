@@ -124,6 +124,11 @@ fn declared(model: &Model, rule: &Rule) -> Vec<UsedPremise> {
             | Rule::NoComponentCycles(_)
             | Rule::InterfaceBoundary(_)
     );
+    if !crate::gap_effects::reads_layout_only(model, rule) {
+        if let Some(premise) = model.page_load_premise() {
+            return vec![premise];
+        }
+    }
     // The contract declares the premise and the reply proves that the facts were used (AD-1116): the
     // declaration alone is a wish, not evidence.
     if reads_pairs
@@ -169,9 +174,12 @@ fn declared(model: &Model, rule: &Rule) -> Vec<UsedPremise> {
 impl Model {
     /// Whether the contract declares the premise `name` (`declarations.premises`).
     pub fn declares_premise(&self, name: PremiseName) -> bool {
-        let declared: Vec<PremiseName> = archkeel_contract::declared_premises(self.contract());
-        declared.contains(&name)
+        declares(self.contract(), name)
     }
+}
+
+pub(crate) fn declares(contract: &archkeel_contract::Contract, name: PremiseName) -> bool {
+    archkeel_contract::declared_premises(contract).contains(&name)
 }
 
 /// The premises of a run in words, or `None` without one: `N declared reaches`,

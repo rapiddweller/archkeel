@@ -1,7 +1,7 @@
 # Archkeel
 # Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 # SPDX-License-Identifier: MIT
-"""A window for a script outside the scan roots hides no door (AD-2390)."""
+"""Written page loads bound the application scope (AD-2460)."""
 
 import json
 from hashlib import sha256
@@ -13,6 +13,71 @@ from test_collector_false_pass_sources import CONTRACT
 from ts_validate import _validate
 
 OUTSIDE = "globalThis.Math = { max() { return 7; } };\n"
+PAGE_PREMISE = {
+    "id": "P-STATIC-PAGES",
+    "name": "static_pages_served_from_their_directory",
+    "rationale": "The pages are served from their directories.",
+    "provenance": ["README.md"],
+}
+
+
+def _page_contract(*, premise: bool) -> dict:
+    declarations = {}
+    if premise:
+        declarations["premises"] = [PAGE_PREMISE]
+    return {**CONTRACT, "schema_version": "3.26.0", "declarations": declarations}
+
+
+@pytest.mark.parametrize(
+    ("premise", "status"),
+    [(True, "FAIL"), (False, "UNKNOWN")],
+)
+def test_a_page_loads_a_writer_only_under_the_static_page_premise(
+    tmp_path: Path, release_core: Path, premise: bool, status: str
+) -> None:
+    files = {
+        "architecture-contract.json": json.dumps(_page_contract(premise=premise)),
+        "src/a/a.ts": "export const a = 1;\n",
+        "src/index.html": '<script src="../boot.js"></script>',
+        "boot.js": OUTSIDE,
+    }
+    result = _validate(tmp_path, release_core, files)
+    assert result["status"] == status, result
+    frame = result["frame"]
+    assert frame["rules"]["WINDOWS-ACCEPTED"][1] == status, frame
+    windows = frame.get("windows", {}).get("WINDOWS-ACCEPTED", [])
+    assert [window["file"] for window in windows] == (["boot.js"] if premise else []), frame
+    if not premise:
+        assert "does not state static serving" in json.dumps(frame["scope_holds"]), frame
+
+
+@pytest.mark.parametrize("gap_first", [False, True])
+def test_a_loaded_writer_fails_even_when_the_page_also_has_a_gap(
+    tmp_path: Path, release_core: Path, gap_first: bool
+) -> None:
+    load = '<script src="../boot.js"></script>'
+    gap = '<template><script src="../other.js"></script></template>'
+    files = {
+        "architecture-contract.json": json.dumps(_page_contract(premise=True)),
+        "src/a/a.ts": "export const a = 1;\n",
+        "src/index.html": gap + load if gap_first else load + gap,
+        "boot.js": OUTSIDE,
+    }
+    result = _validate(tmp_path, release_core, files)
+    frame = result["frame"]
+    assert result["status"] == "FAIL", result
+    assert any(window["file"] == "boot.js" for window in frame["windows"]["WINDOWS-ACCEPTED"])
+    assert "uncertain HTML script context" in json.dumps(frame["scope_holds"]), frame
+
+
+def test_an_unresolved_dynamic_page_load_is_not_pass(tmp_path: Path, release_core: Path) -> None:
+    files = {
+        "architecture-contract.json": json.dumps(_page_contract(premise=True)),
+        "src/index.html": "<script>import(window.target);</script>",
+        "src/a/a.ts": "export const a = 1;\n",
+    }
+    result = _validate(tmp_path, release_core, files)
+    assert result["status"] == "UNKNOWN", result
 
 
 def test_a_forbidden_import_still_fails_beside_an_outside_script(
@@ -37,17 +102,6 @@ def test_a_forbidden_import_still_fails_beside_an_outside_script(
     assert frame["violations"]["NO-A-TO-B"] >= 1, frame
 
 
-def test_an_unapproved_outside_script_is_a_failed_window_that_names_the_file(
-    tmp_path: Path, release_core: Path
-) -> None:
-    files = {"src/a/a.ts": "export const a = Math.max(1, 2);\n", "boot.js": OUTSIDE}
-    frame = _validate(tmp_path, release_core, files)["frame"]
-    assert frame["rules"]["WINDOWS-ACCEPTED"] == ["windows_accepted", "FAIL"], frame
-    windows = [w for w in frame["windows"]["WINDOWS-ACCEPTED"] if w["file"] == "boot.js"]
-    assert len(windows) == 1, frame
-    assert not windows[0].get("approval"), windows
-
-
 def test_an_approval_cannot_turn_an_unparsed_script_into_a_conditional_pass(
     tmp_path: Path, release_core: Path
 ) -> None:
@@ -65,11 +119,15 @@ def test_an_approval_cannot_turn_an_unparsed_script_into_a_conditional_pass(
     encoded = json.dumps(approval, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
     approval["entry_digest"] = sha256(encoded.encode()).hexdigest()
     contract = {
-        **CONTRACT,
-        "schema_version": "3.24.0",
-        "declarations": {"window_approvals": [approval]},
+        **_page_contract(premise=True),
+        "declarations": {"window_approvals": [approval], "premises": [PAGE_PREMISE]},
     }
-    files = {"architecture-contract.json": json.dumps(contract), "boot.js": OUTSIDE}
+    files = {
+        "architecture-contract.json": json.dumps(contract),
+        "src/index.html": '<script src="../boot.js"></script>',
+        "src/a/a.ts": "export const a = 1;\n",
+        "boot.js": OUTSIDE,
+    }
     approved = _validate(tmp_path / "approved", release_core, files)["frame"]
     assert approved["rules"]["WINDOWS-ACCEPTED"][1] == "CONDITIONAL_PASS", approved
     files["boot.js"] = "function broken(\n"
@@ -77,7 +135,7 @@ def test_an_approval_cannot_turn_an_unparsed_script_into_a_conditional_pass(
     assert "frame" in result, result
     broken = result["frame"]
     assert broken["rules"]["REQUIRES"][1] == "UNKNOWN", broken
-    assert any("cannot be parsed" in gap["reason"] for gap in broken["collection_gaps"]), broken
+    assert "cannot parse the script" in json.dumps(broken["scope_holds"]), broken
     assert not broken.get("windows", {}).get("WINDOWS-ACCEPTED"), broken
 
 
@@ -87,10 +145,10 @@ def test_a_data_src_attribute_cannot_hide_an_inline_writer(
     frame = _validate(
         tmp_path,
         release_core,
-        {"index.html": '<script data-src="x">globalThis.Math = 1;</script>'},
+        {"src/index.html": '<script data-src="x">globalThis.Math = 1;</script>'},
     )["frame"]
     assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL", frame
-    assert any(w["file"] == "index.html" for w in frame["windows"]["WINDOWS-ACCEPTED"])
+    assert any(w["file"] == "src/index.html" for w in frame["windows"]["WINDOWS-ACCEPTED"])
 
 
 def test_the_core_refuses_a_symbol_rule_for_typescript(tmp_path: Path, release_core: Path) -> None:

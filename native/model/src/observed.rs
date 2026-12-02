@@ -59,6 +59,7 @@ pub(crate) struct Observed {
     pub(crate) scope_premise: Option<String>,
     /// The provenance of the type-reach facts that the scan used, checked by `admitted` (AD-1116).
     pub(crate) type_reach: Option<archkeel_facts::envelope::TypeReach>,
+    pub(crate) page_loads: Option<Vec<archkeel_facts::page_load::PageLoad>>,
     pub(crate) rust_indirect_calls: Option<archkeel_facts::indirect_calls::IndirectCalls>,
     pub(crate) excluded_sources: Vec<String>,
     pub(crate) namespace_packages: Vec<String>,
@@ -176,6 +177,7 @@ pub(crate) fn observed(
         named_sites: named_sites(unknowns().map(|gap| &gap.data)),
         scope_premise: facts.scope_premise.clone(),
         type_reach: facts.type_reach.clone(),
+        page_loads: facts.page_loads.clone(),
         rust_indirect_calls: facts.indirect_calls.clone(),
         excluded_sources: facts.excluded_sources.clone(),
         namespace_packages: facts.namespace_packages.clone(),
