@@ -53,6 +53,24 @@ impl Collection<'_> {
                 GapKind::Collection,
             );
         }
+        for span in &parsed.global_writes {
+            let evidence = self.cite(rel, span);
+            self.gap(
+                "Global write in a scanned module",
+                Some(&evidence),
+                module,
+                GapKind::RuntimeExport,
+            );
+        }
+        for span in &parsed.global_accesses {
+            let evidence = self.cite(rel, span);
+            self.gap(
+                "global access not decided",
+                Some(&evidence),
+                module,
+                GapKind::Resolution,
+            );
+        }
         for span in &parsed.syntax.exports.runtime_exports {
             let evidence = self.cite(rel, span);
             self.gap(
