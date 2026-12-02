@@ -16,6 +16,7 @@ after `_TIMEOUT_SECONDS`.
 from __future__ import annotations
 
 import os
+import signal
 import subprocess
 import sys
 import threading
@@ -192,6 +193,7 @@ def exchange(
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE if output is None else output,
             stderr=subprocess.PIPE,
+            start_new_session=sys.platform != "win32",
         )
     except OSError as error:
         raise CoreError(f"the core could not execute: {error}") from error
@@ -228,7 +230,24 @@ def exchange(
         now = monotonic()
         silent = now - last_beat[0] > _TIMEOUT_SECONDS
         if silent or now - started > _CEILING_SECONDS:
-            process.kill()
+            if sys.platform == "win32":
+                try:
+                    subprocess.run(
+                        ["taskkill", "/PID", str(process.pid), "/T", "/F"],
+                        stdout=subprocess.DEVNULL,
+                        stderr=subprocess.DEVNULL,
+                        check=False,
+                        timeout=10,
+                    )
+                except (OSError, subprocess.TimeoutExpired):
+                    pass
+                if process.poll() is None:
+                    process.kill()
+            else:
+                try:
+                    os.killpg(process.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
             process.wait()
             what = f"{_TIMEOUT_SECONDS} s of silence" if silent else f"{_CEILING_SECONDS} s"
             raise CoreError(f"the core did not answer in {what}")

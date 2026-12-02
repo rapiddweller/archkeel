@@ -22,6 +22,7 @@
 mod config;
 mod dart;
 mod entry_points;
+mod facts_lock;
 mod file_sizes;
 mod git;
 mod implicit_scope;
@@ -309,7 +310,7 @@ fn build_allowed() -> bool {
     std::env::var_os(ALLOW_BUILD).is_some_and(|value| value == "1")
 }
 
-fn lock_facts_cache() -> Result<(PathBuf, std::fs::File), Refusal> {
+fn lock_facts_cache() -> Result<(PathBuf, facts_lock::Guard), Refusal> {
     let base = std::env::var_os("ARCHKEEL_FACTS_CACHE")
         .map(PathBuf::from)
         .or_else(|| {
@@ -319,13 +320,7 @@ fn lock_facts_cache() -> Result<(PathBuf, std::fs::File), Refusal> {
         .ok_or_else(|| refused("type reach", "no cache directory: set ARCHKEEL_FACTS_CACHE"))?;
     std::fs::create_dir_all(&base)
         .map_err(|why| refused("type reach", format!("cannot create cache: {why}")))?;
-    let lock = std::fs::OpenOptions::new()
-        .create(true)
-        .truncate(false)
-        .write(true)
-        .open(base.join("work.lock"))
-        .map_err(|why| refused("type reach", format!("cannot open cache lock: {why}")))?;
-    lock.lock()
+    let lock = facts_lock::acquire(&base)
         .map_err(|why| refused("type reach", format!("cannot lock cache: {why}")))?;
     Ok((base, lock))
 }
@@ -345,7 +340,7 @@ pub fn prepare_rustc_facts() -> Result<String, Refusal> {
 fn rust_facts_descriptor(
     root: &repository::Root,
     config: &config::Config,
-) -> Result<(PathBuf, std::fs::File), Refusal> {
+) -> Result<(PathBuf, facts_lock::Guard), Refusal> {
     let (base, lock) = lock_facts_cache()?;
     let manifest = config
         .roots

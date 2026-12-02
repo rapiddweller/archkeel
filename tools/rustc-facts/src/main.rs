@@ -176,5 +176,7 @@ fn main() {
         state.root = unit.root.clone();
         state.registry = unit.registry.clone();
     }
+    let name = unit.krate.clone();
     rustc_driver::run_compiler(&args, &mut Driver { unit });
+    eprintln!("archkeel-rustc-facts: completed unit {name}");
 }

@@ -112,17 +112,22 @@ pub(super) fn ensure(
         std::fs::write(&file, text).map_err(fail)?;
     }
     let target = cache.join("driver-target");
-    let built = sealed(rustup, channel, "build")
-        .args(["--release", "--locked", "--manifest-path"])
+    let mut command = sealed(rustup, channel, "build");
+    command
+        .args([
+            "--release",
+            "--locked",
+            "--message-format=json",
+            "--manifest-path",
+        ])
         .arg(dir.join("Cargo.toml"))
         // `rustc_private` is unstable: this is the stated limit of the driver on a stable toolchain.
         .env("RUSTC_BOOTSTRAP", "1")
         .env("CARGO_TARGET_DIR", &target)
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status();
+        .stderr(Stdio::null());
+    let built = crate::progress::output(&mut command, None);
     match built {
-        Ok(status) if status.success() => {
+        Ok(output) if output.status.success() => {
             std::fs::create_dir_all(dir.join("target/release")).map_err(fail)?;
             let staged = binary.with_extension("staged");
             std::fs::copy(target.join("release").join(name), &staged).map_err(fail)?;
@@ -334,33 +339,12 @@ fn run_check(
         return Ok(None);
     }
     let log_path = base.join("cargo.log");
-    let done = std::sync::atomic::AtomicBool::new(false);
-    let output = std::thread::scope(|scope| {
-        // Cargo writes a line to its log for each crate that it builds: that is progress.
-        scope.spawn(|| watch_progress(&log_path, &done));
-        let output = cmd.output();
-        done.store(true, std::sync::atomic::Ordering::Relaxed);
-        output
-    })?;
-    crate::progress::step();
+    let output = crate::progress::output(&mut cmd, Some(&log_path))?;
     let text = String::from_utf8_lossy(&output.stdout);
     Ok(output
         .status
         .success()
         .then(|| units_of(&text, &job.members.manifests)))
-}
-
-/// Count a step each time the log of cargo grows, until `done` is set.
-fn watch_progress(log_path: &Path, done: &std::sync::atomic::AtomicBool) {
-    let mut seen = 0;
-    while !done.load(std::sync::atomic::Ordering::Relaxed) {
-        let now = std::fs::metadata(log_path).map_or(0, |meta| meta.len());
-        if now != seen {
-            seen = now;
-            crate::progress::step();
-        }
-        std::thread::sleep(std::time::Duration::from_secs(1));
-    }
 }
 
 /// Run `cargo check` for one configuration, then write the facts directory.
