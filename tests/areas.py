@@ -148,7 +148,6 @@ HEAVY_FILES = frozenset(
         "test_collector_native_rust_impl_oracle.py",
         "test_collector_native_rust_module_oracle.py",
         "test_collector_native_rust_oracle.py",
-        "test_collector_native_rust_receivers_compiled.py",
         "test_collector_native_rust_unextracted.py",
         "test_native_report.py",
         "test_parallel_execution.py",
