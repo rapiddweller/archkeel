@@ -9,7 +9,10 @@ The guard "no MIR window, the gap stays" is a Rust unit test of `drop_windowed` 
 from pathlib import Path
 
 import pytest
+from rust_repository import APP, CRATE_RULES, repository, validate
+from rustc_dev_support import use_worker_facts_cache
 from test_cli_native_rust_generic_doors import _generic
+from test_cli_native_rust_selected_eq_edge import _facade_parts
 from test_cli_native_rust_selected_eq_edge import pytestmark as pytestmark
 
 FN_POINTER = "pub fn f(p: fn() -> u32) -> u32 {\n    p()\n}\n"
@@ -44,3 +47,43 @@ def test_a_statically_bound_callable_leaves_no_gap_and_no_window(
     frame = _generic(tmp_path, release_core, monkeypatch, source, [])
     assert frame["rules"]["REQUIRES"][1] == "PASS", frame["explained"]
     assert frame["rust_indirect_calls"]["windows"] == []
+
+
+def test_a_window_in_one_feature_configuration_keeps_another_gap(
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    use_worker_facts_cache(tmp_path, monkeypatch)
+    parts = list(_facade_parts(("b", "d")))
+    parts[2]["requires"][0]["through"] = ["native.app.b:opaque"]
+    parts[3]["public"] = ["native.app.b:opaque"]
+    parts[4]["public"] = ["native.app.d:Wrapper", "native.app.d:Tr"]
+    source = (
+        '#[cfg(feature = "slot")] const CALL: bool = true;\n'
+        '#[cfg(not(feature = "slot"))] const CALL: bool = false;\n'
+        "pub fn f(p: fn() -> u32) -> u32 {\n"
+        "    if CALL { p() } else { 0 }\n"
+        "}\n"
+    )
+    root = repository(
+        tmp_path / "feature",
+        release_core,
+        {
+            "crates/app/Cargo.toml": APP + "\n[features]\nslot = []\n",
+            "crates/app/src/lib.rs": "pub mod a;\npub mod b;\npub mod d;\n",
+            "crates/app/src/a.rs": source,
+            "crates/app/src/b.rs": "pub fn opaque() -> u32 { 1 }\n",
+            "crates/app/src/d.rs": "pub struct Wrapper;\npub trait Tr {}\n",
+        },
+        components=tuple(parts),
+        rules=(CRATE_RULES[1],),
+        type_reach=True,
+    )
+    frame = validate(root)["frame"]
+    assert frame["rules"]["REQUIRES"][1] == "UNKNOWN", frame
+    assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL", frame
+    assert any(
+        row["file"] == "crates/app/src/a.rs" and row["line"] == 4
+        for row in frame["windows"]["WINDOWS-ACCEPTED"]
+    )
+    audit = [row for page in frame["explain"]["audit"]["pages"] for row in page]
+    assert any(row.get("written_cause") == "closure_call" for row in audit), audit

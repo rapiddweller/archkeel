@@ -6,35 +6,48 @@
 
 use archkeel_facts::door::{UnresolvedCause, Use, WrittenSites};
 use archkeel_facts::envelope::Evidence;
-use archkeel_facts::indirect_calls::IndirectCalls;
-use std::collections::BTreeSet;
+use archkeel_facts::indirect_calls::{IndirectCalls, IndirectSite};
+use std::collections::{BTreeMap, BTreeSet};
 
-/// Remove the `closure_call` row of a site where the MIR inventory holds an indirect call at the same file, line
-/// and column. A row without that window stays, so a form that the MIR projection misses keeps its gap.
+/// A window replaces a closure gap only for the same configuration, source module and location.
 pub(super) fn drop_windowed(
     written: &mut WrittenSites,
     evidence: &[Evidence],
     calls: &IndirectCalls,
+    configured: &BTreeMap<String, BTreeSet<IndirectSite>>,
 ) {
-    let windows: BTreeSet<_> = calls
-        .sites
+    let locations: BTreeMap<_, _> = evidence
         .iter()
-        .map(|call| (call.site.file.as_str(), call.site.line, call.site.col))
-        .collect();
-    let at: BTreeSet<_> = evidence
-        .iter()
-        .filter(|entry| {
-            u64::try_from(entry.line)
-                .ok()
-                .zip(u64::try_from(entry.column).ok())
-                .is_some_and(|(line, col)| windows.contains(&(entry.file.as_str(), line, col)))
+        .filter_map(|entry| {
+            let line = u64::try_from(entry.line).ok()?;
+            let column = u64::try_from(entry.column).ok()?;
+            Some((entry.id.as_str(), (entry.file.as_str(), line, column)))
         })
-        .map(|entry| entry.id.as_str())
         .collect();
     for config in &mut written.configurations {
+        let Some(sites) = configured.get(&config.name) else {
+            continue;
+        };
+        let windows: BTreeSet<_> = calls
+            .sites
+            .iter()
+            .filter(|call| sites.contains(&call.site) && call.witness.is_some())
+            .filter_map(|call| {
+                Some((
+                    call.module.as_deref()?,
+                    call.site.file.as_str(),
+                    call.site.line,
+                    call.site.col,
+                ))
+            })
+            .collect();
         config.sites.retain(|site| {
             site.used != Use::Unresolved(UnresolvedCause::ClosureCall)
-                || !at.contains(site.evidence.as_str())
+                || !locations
+                    .get(site.evidence.as_str())
+                    .is_some_and(|&(file, line, col)| {
+                        windows.contains(&(site.source.as_str(), file, line, col))
+                    })
         });
     }
 }
@@ -77,9 +90,9 @@ mod tests {
                 end_line: line,
                 end_col: col + 3,
             },
-            module: None,
+            module: Some("app".to_owned()),
             kinds: BTreeSet::from([IndirectKind::FnPointer]),
-            witness: None,
+            witness: Some("verified".to_owned()),
         }
     }
 
@@ -120,7 +133,11 @@ mod tests {
             sites: vec![window("a.rs", 3, 4)],
             external_sites: 0,
         };
-        drop_windowed(&mut written, &evidence, &calls);
+        let configured = BTreeMap::from([(
+            "default".to_owned(),
+            BTreeSet::from([calls.sites[0].site.clone()]),
+        )]);
+        drop_windowed(&mut written, &evidence, &calls, &configured);
         let kept: Vec<_> = written.configurations[0]
             .sites
             .iter()
@@ -136,5 +153,80 @@ mod tests {
                 "other_cause"
             ]
         );
+    }
+
+    #[test]
+    fn a_default_window_does_not_remove_another_configuration_gap() {
+        let closure = || Use::Unresolved(UnresolvedCause::ClosureCall);
+        let mut written = WrittenSites {
+            platform_coverage: Vec::new(),
+            complete: true,
+            unavailable: None,
+            configurations: ["default", "all-features"]
+                .into_iter()
+                .map(|name| Configuration {
+                    name: name.to_owned(),
+                    bindings: Vec::new(),
+                    sites: vec![row("same", closure())],
+                })
+                .collect(),
+        };
+        let calls = IndirectCalls {
+            complete: true,
+            milliseconds: None,
+            sites: vec![window("a.rs", 3, 4)],
+            external_sites: 0,
+        };
+        let configured = BTreeMap::from([(
+            "default".to_owned(),
+            BTreeSet::from([calls.sites[0].site.clone()]),
+        )]);
+        drop_windowed(
+            &mut written,
+            &[evidence("same", "a.rs", 3, 4)],
+            &calls,
+            &configured,
+        );
+        assert!(written.configurations[0].sites.is_empty());
+        assert_eq!(written.configurations[1].sites.len(), 1);
+    }
+
+    #[test]
+    fn an_unbound_window_does_not_remove_a_gap() {
+        let closure = || Use::Unresolved(UnresolvedCause::ClosureCall);
+        for (module, witness) in [
+            (None, Some("verified".to_owned())),
+            (Some("other".to_owned()), Some("verified".to_owned())),
+            (Some("app".to_owned()), None),
+        ] {
+            let mut written = WrittenSites {
+                platform_coverage: Vec::new(),
+                complete: true,
+                unavailable: None,
+                configurations: vec![Configuration {
+                    name: "default".to_owned(),
+                    bindings: Vec::new(),
+                    sites: vec![row("same", closure())],
+                }],
+            };
+            let mut call = window("a.rs", 3, 4);
+            call.module = module;
+            call.witness = witness;
+            let configured =
+                BTreeMap::from([("default".to_owned(), BTreeSet::from([call.site.clone()]))]);
+            let calls = IndirectCalls {
+                complete: true,
+                milliseconds: None,
+                sites: vec![call],
+                external_sites: 0,
+            };
+            drop_windowed(
+                &mut written,
+                &[evidence("same", "a.rs", 3, 4)],
+                &calls,
+                &configured,
+            );
+            assert_eq!(written.configurations[0].sites.len(), 1);
+        }
     }
 }
