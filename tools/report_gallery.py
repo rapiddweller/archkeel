@@ -43,11 +43,11 @@ from tools import fixture_source
 from tools.fixture_source import SourceError
 from tools.fixture_tree import fixture_tree, needs_copy
 from tools.report_capabilities import page as capabilities_page
-from tools.report_gallery_page import STATUSES, index
+from tools.report_gallery_page import index
 from tools.report_product import (
+    STATUSES,
     Part,
     part_of,
-    system,
 )
 from tools.system_parts import DOCUMENT, System, load
 
@@ -73,7 +73,7 @@ def self_runs(system: System) -> tuple[dict[str, str], ...]:
 
 SELF_RUNS = self_runs(load())
 # Shields endpoint colours (design-system palette): pass, fail and unknown. No result is grey.
-COLORS = {"PASS": "46bfd0", "FAIL": "f2606b", "UNKNOWN": "ecb64a"}
+COLORS = {"PASS": "46bfd0", "CONDITIONAL_PASS": "46bfd0", "FAIL": "f2606b", "UNKNOWN": "ecb64a"}
 
 
 def load_runs(matrix: Path = MATRIX) -> list[dict[str, Any]]:
@@ -101,7 +101,7 @@ def summarize(envelope: Mapping[str, Any]) -> dict[str, Any]:
     gaps = Counter(gap["kind"] for gap in envelope.get("gaps", []))
     return {
         "exit": envelope["exit_code"],
-        "status": envelope["status"],
+        "status": frame.get("status"),
         "counts": counts,
         "scope": frame.get("scope"),
         "gaps": dict(sorted(gaps.items())),
@@ -245,7 +245,7 @@ def violation_block(page: Path, plant: Mapping[str, Any]) -> dict[str, str] | No
 def badge(row: Mapping[str, Any], label: str) -> dict[str, Any]:
     """The shields endpoint document of a self run: the counts and the colour of its envelope."""
     summary = row.get("summary")
-    if summary is None or summary["refusal"]:
+    if summary is None or summary["refusal"] or summary["status"] not in STATUSES:
         return {"schemaVersion": 1, "label": label, "message": "no result", "color": "lightgrey"}
     counts = summary["counts"]
     message = " · ".join(f"{counts[name]} {name}" for name in STATUSES)
@@ -254,25 +254,6 @@ def badge(row: Mapping[str, Any], label: str) -> dict[str, Any]:
         "label": label,
         "message": message,
         "color": COLORS.get(summary["status"], "lightgrey"),
-    }
-
-
-def system_badge(parts: Sequence[Part]) -> dict[str, Any]:
-    """The one shields endpoint document of the system. Message and colour come from `system`, as
-    the page does, so a FAIL of one part is never hidden by a part without a result."""
-    label = "ArchKeel self-check"
-    if not parts:
-        return {"schemaVersion": 1, "label": label, "message": "no result", "color": "lightgrey"}
-    verdict = system(parts)
-    words = [f"{verdict.counts[name]} {name}" for name in STATUSES]
-    missing = sum(1 for part in parts if not part.decided)
-    if missing:
-        words.append(f"{missing} no result")
-    return {
-        "schemaVersion": 1,
-        "label": label,
-        "message": " · ".join(words),
-        "color": COLORS[verdict.status],
     }
 
 
@@ -458,10 +439,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         parts: list[Part] = [row["part"] for row in self_rows]
         system_row = build_system(cli, system, args.system, stage)
         (stage / "self" / "badge.json").write_text(
-            json.dumps(system_badge(parts), ensure_ascii=False) + "\n", encoding="utf-8"
+            json.dumps(badge(system_row, "ArchKeel self-check"), ensure_ascii=False) + "\n",
+            encoding="utf-8",
         )
         (stage / "showcase").mkdir()
-        (stage / "showcase" / "index.html").write_text(index(rows, sha, built_at, parts))
+        (stage / "showcase" / "index.html").write_text(index(rows, sha, built_at, system_row))
         checked = [*self_rows, browser, *rows]
         (stage / "capabilities.html").write_text(capabilities_page([*self_rows, browser], rows))
         shutil.copytree(stage, args.out, dirs_exist_ok=True)

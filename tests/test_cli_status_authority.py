@@ -73,11 +73,14 @@ def test_gallery_counts_a_conditional_pass_separately() -> None:
     envelope = {
         "status": Status.CONDITIONAL_PASS,
         "exit_code": 0,
-        "frame": {"rules": {"R": ["rule", RuleStatus.CONDITIONAL_PASS]}},
+        "frame": {
+            "status": Status.CONDITIONAL_PASS,
+            "rules": {"R": ["rule", RuleStatus.CONDITIONAL_PASS]},
+        },
     }
     summary = report_gallery.summarize(envelope)
     assert summary["counts"][Status.CONDITIONAL_PASS] == 1
     assert summary["counts"][Status.PASS] == 0
-    judged = report_product.judge(envelope)
-    assert judged is not None
-    assert judged.status == Status.CONDITIONAL_PASS
+    result = report_product.frame_result(envelope)
+    assert result is not None
+    assert result.status == Status.CONDITIONAL_PASS
