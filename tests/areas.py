@@ -41,6 +41,7 @@ AREAS: dict[str, tuple[str, ...]] = {
     ),
     "native collectors": ("test_collector_native_*.py",),
     "collectors": (
+        "test_dart_grammar_parity.py",
         "test_typescript_*.py",
         "test_collector_*.py",
         "test_parallel_execution.py",
