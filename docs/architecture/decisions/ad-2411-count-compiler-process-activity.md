@@ -2,7 +2,7 @@
 
 ## Context
 
-The compiler can work for longer than the silence limit without writing a Cargo log line.
+The compiler can work without writing a Cargo log line.
 The indirect-call build also did not count its Cargo log growth as progress.
 Another scan can wait silently for the shared compiler-facts cache lock.
 [AD-2380](ad-2380-the-core-timeout-is-an-inactivity-timeout.md) must not stop a working build.
@@ -27,3 +27,13 @@ On Windows, a failed `taskkill` falls back to stopping the core alone.
 The `sysinfo` dependency reads process information on supported platforms.
 `native/collect/src/progress.rs` tests busy and idle child processes.
 `native/collect/src/facts_lock.rs` tests a working and a stalled lock owner.
+
+## Evidence
+
+A test core with the Rust progress watcher kept a silent busy child alive for 630.89 seconds.
+A silent idle child triggered the 600-second limit and was stopped with its core.
+A cold self-check produced a report. Its indirect build ran for 119 seconds.
+The longest gap between its Cargo log updates was 106 seconds.
+A separate scan waited at least 234 seconds for the shared cache lock.
+The phase that caused the earlier 600-second failures is not proven.
+The long probe uses a test core, not the production core.
