@@ -219,11 +219,28 @@ fn one(
         },
         _ => None,
     };
-    let scanned = match (request.explorer, clock) {
-        (true, _) => archkeel_collect::scan_with_options(identity, MAX_BYTES, clock, true),
-        (false, Some(now)) => archkeel_collect::scan_with_clock(identity, MAX_BYTES, Some(now)),
-        (false, None) => archkeel_collect::scan(identity, MAX_BYTES),
+    let prepared = match archkeel_collect::prepare(identity, MAX_BYTES, clock, request.explorer) {
+        Ok(prepared) => prepared,
+        Err(refusal) if refusal.kind == RefusalKind::ParseWork => {
+            return Err(crate::refusal::Error::Refused(refusal));
+        }
+        Err(refusal) => return refused(&refusal, request.html).map_err(Into::into),
     };
+    let (insides, contract) = scan_contracts::prepared_tree(&prepared, MAX_BYTES)?;
+    if let Some(reason) = contract.as_ref().and_then(|contract| {
+        crate::capability::refusal_for(
+            Some(prepared.profile),
+            !prepared.rust_facts_configured,
+            contract,
+        )
+    }) {
+        return Err(crate::refusal::Error::Refused(Refusal {
+            part: "contract",
+            reason,
+            kind: RefusalKind::Unsupported,
+        }));
+    }
+    let scanned = archkeel_collect::collect(prepared, clock, request.explorer);
     match scanned {
         Ok(scanned) => {
             if request.root_only {
@@ -246,7 +263,15 @@ fn one(
             let accept = baseline_input(&scanned, request.baseline.clone(), request.write_baseline);
             let (prepared, collected, validated) =
                 (scanned.prepared, scanned.collected, scanned.validated);
-            let answered = decide(scanned, request, accept, part_of, system_part, clock)?;
+            let answered = decide(
+                scanned,
+                (insides, contract),
+                request,
+                accept,
+                part_of,
+                system_part,
+                clock,
+            )?;
             Ok(Answered {
                 timings: answered.timings.map(|phases| Phases {
                     prepare: phases.prepare + prepared,
@@ -267,6 +292,10 @@ fn one(
 /// The run of a scan that `archkeel-collect` completed.
 fn decide(
     scanned: Scanned,
+    contracts: (
+        Vec<crate::contract::InsideFile>,
+        Option<crate::contract::Usable>,
+    ),
     options: &ScanRequest,
     accept: Option<baseline_frame::Input>,
     part_of: Option<dual_run::PartOf>,
@@ -274,7 +303,7 @@ fn decide(
     clock: Option<&impl Fn() -> Duration>,
 ) -> Result<Answered, String> {
     let reading = clock.map(|now| now());
-    let (insides, tree) = scan_contracts::tree(&scanned, MAX_BYTES)?;
+    let (insides, tree) = contracts;
     // AD-466: the core reads and binds each provenance document of the tree.
     let documents = crate::provenance::read(&scanned, &insides, MAX_BYTES)?;
     let read = clock

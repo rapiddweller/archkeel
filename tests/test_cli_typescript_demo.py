@@ -46,7 +46,7 @@ def test_checkout_keeps_http_types_out_of_the_domain(
     assert frame["scope"] == "complete"
     assert frame["rules"] == {
         rule: ["forbidden_dependency", status],
-        "CHECKOUT-HTTP-USES-DOMAIN": ["allowed_dependency", "DECLARATION"],
+        "CHECKOUT-REQUIRES": ["complete_requires", status],
         "FIXED-RUNTIME-LOAD": ["fixed_runtime_load", "PASS"],
         "WINDOWS-ACCEPTED": ["windows_accepted", "PASS"],
     }

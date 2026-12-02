@@ -41,6 +41,7 @@ mod rustc_facts_windowed;
 mod system;
 mod worker;
 
+pub use config::{prepare, Prepared};
 pub use system::{System, SystemPart};
 
 use std::path::{Path, PathBuf};
@@ -183,49 +184,26 @@ pub fn scan_with_options(
     clock: Option<&impl Fn() -> Duration>,
     explorer: bool,
 ) -> Result<Scanned, Refusal> {
-    let started = clock.map(|now| now());
-    built(test_features())?;
-    let root = root_of(identity)?;
-    let root_text = root
-        .path()
-        .to_str()
-        .ok_or_else(|| refused("root", "the root is not UTF-8"))?;
-    let mut config = read_config(&root, identity.config)?;
-    // AD-1119: the Explorer leaves test sources out unless the config states the scope. `validate` and `report` keep tests.
-    let implicit = explorer
-        && !config.test_scope_set
-        && matches!(config.profile, Profile::Python | Profile::TypeScript);
-    config.exclude_test_sources |= implicit;
-    let head = git::head(root.path()).map_err(|why| refused("git head", why))?;
-    if let Some(claimed) = identity.git_head {
-        if head != claimed {
-            return Err(refused(
-                "git head",
-                format!("the shell names the commit {claimed}, and HEAD is {head}"),
-            ));
-        }
-    }
-    repository::survey(&root).map_err(|why| refused("work budget", why))?;
-    let dirty = git::dirty(root.path()).map_err(|why| refused("dirty", why))?;
-    if identity.dirty.is_some_and(|claimed| claimed != dirty) {
-        return Err(refused("dirty", "the request differs from the repository"));
-    }
-    let derived = Identity {
-        root: root_text,
-        config: identity.config,
-        discover_root: false,
-        git_head: Some(&head),
-        dirty: Some(dirty),
-    };
-    let mut request = request(&derived, &config);
-    if let Some(target) = &config.python {
-        request["resolver"]["python"] = json!(target);
-    }
-    let bytes =
-        serde_json::to_vec(&request).map_err(|error| refused("request", error.to_string()))?;
-    let prepared = clock
-        .zip(started)
-        .map_or(Duration::ZERO, |(now, start)| now() - start);
+    let prepared = prepare(identity, contract_budget, clock, explorer)?;
+    collect(prepared, clock, explorer)
+}
+
+/// Run the collector for a prepared configuration.
+pub fn collect(
+    prepared: Prepared,
+    clock: Option<&impl Fn() -> Duration>,
+    explorer: bool,
+) -> Result<Scanned, Refusal> {
+    let Prepared {
+        root,
+        config,
+        contract,
+        request,
+        bytes,
+        implicit,
+        prepared,
+        ..
+    } = prepared;
     let descriptor = (config.rust_type_reach
         || (config.profile == Profile::Rust && build_allowed()))
     .then(|| rust_facts_descriptor(&root, &config))
@@ -253,21 +231,11 @@ pub fn scan_with_options(
         Profile::TypeScript | Profile::Rust => Ok(()),
     };
     bound.map_err(|why| refused("collector", why))?;
-    let contract = match root.read(&config.contract, contract_budget) {
-        Ok(Some((_, bytes))) => bytes,
-        Ok(None) => return Err(refused("contract", "the core cannot read the contract")),
-        Err(Over(path)) => {
-            return Err(refused(
-                "contract",
-                format!("{path} holds more than {contract_budget} bytes"),
-            ))
-        }
-    };
     Ok(Scanned {
         profile: config.profile,
         roots: config.roots,
         namespace: config.namespace,
-        contract: (config.contract, contract),
+        contract,
         request,
         reply,
         prepared,

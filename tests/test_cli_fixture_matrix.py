@@ -11,6 +11,8 @@ an intent to make this test pass.
 
 from __future__ import annotations
 
+import contextlib
+import io
 import json
 import os
 import subprocess
@@ -59,6 +61,7 @@ def test_language_and_contract_follow_the_project_config(entry: dict) -> None:
     assert entry["contract"] == [scan["contract"]]
     assert all((FIXTURES / entry["root"] / path).is_file() for path in entry["contract"])
 
+
 def test_each_supported_rule_and_language_has_a_scenario(release_core: Path) -> None:
     catalog = json.loads(subprocess.check_output([str(release_core), "rules"], text=True))
     supported = {
@@ -71,6 +74,7 @@ def test_each_supported_rule_and_language_has_a_scenario(release_core: Path) -> 
         (scenario["kind"], scenario["language"])
         for entry in RUNS
         for scenario in entry.get("scenarios", [])
+        if scenario["expected"] != "refused"
     }
     missing = sorted(supported - scenarios)
     assert not missing, f"supported rule and language pairs without a scenario: {missing}"
@@ -189,6 +193,24 @@ def test_fixture_matches_its_product_expectation(
             for window in frame["windows"][rule]
         ), frame
     assert text.returncode == exit_code, text.stdout + text.stderr
+
+
+def test_each_refused_rule_and_language_has_a_scenario(release_core: Path) -> None:
+    catalog = json.loads(subprocess.check_output([str(release_core), "rules"], text=True))
+    refused = {
+        (rule["kind"], language)
+        for rule in catalog["rules"]
+        for language, status in rule["status"].items()
+        if status == "refused"
+    }
+    scenarios = {
+        (scenario["kind"], scenario["language"])
+        for entry in RUNS
+        for scenario in entry.get("scenarios", [])
+        if scenario["expected"] == "refused"
+    }
+    missing = sorted(refused - scenarios)
+    assert not missing, f"refused rule and language pairs without a scenario: {missing}"
 
 
 def test_shop_repository_owns_the_package_entry_point(release_core: Path) -> None:

@@ -14,11 +14,82 @@ import json
 from pathlib import Path
 
 import pytest
+from corpus_support import commit_tree
 from rust_repository import CRATE_RULES, outcome, repository, rule
 from test_cli_native_rust_type_reach import _without_rustup
 
 ASSIGNED, REQUIRES, _ = CRATE_RULES
 DOORS = (REQUIRES, rule("INTERFACE", "interface_boundary"))
+
+
+def test_unsupported_rule_is_refused_before_compiler_collection(
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    allowed = rule(
+        "ALLOW", "allowed_dependency", source="native.app", target="native.base_crate"
+    )
+    root = repository(tmp_path / "project", release_core, rules=(allowed,), type_reach=True)
+    cache = tmp_path / "compiler-cache"
+    monkeypatch.setenv("ARCHKEEL_FACTS_CACHE", str(cache))
+    code, result = outcome(root, allow_build=True)
+    assert code == 2
+    assert result["outcome"] == "command_refused"
+    assert "ALLOW" in result["refusal"]["message"]
+    assert "frame" not in result
+    assert not cache.exists()
+
+
+@pytest.mark.parametrize("configured", [False, True])
+def test_rust_uml_import_never_passes_without_compiler_facts(
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch, configured: bool
+) -> None:
+    root = repository(tmp_path / "uml", release_core, rules=(ASSIGNED,), type_reach=configured)
+    path = root / "architecture-contract.json"
+    contract = json.loads(path.read_text())
+    contract["schema_version"] = "3.26.0"
+    contract.setdefault("declarations", {})["uml"] = {
+        "schema_version": "1.1.0",
+        "entities": [
+            {
+                "id": name,
+                "kind": "module",
+                "qualified_name": qualified,
+                "language": "rust",
+                "presence": "planned",
+                "provenance": ["docs/target.md"],
+                "responsibilities": ["Own this module."],
+            }
+            for name, qualified in (
+                ("app-module", "native.app"),
+                ("base-module", "native.base_crate"),
+            )
+        ],
+        "relationships": [
+            {
+                "id": "app-imports-base",
+                "kind": "imports",
+                "source_id": "app-module",
+                "target_id": "base-module",
+                "provenance": ["docs/target.md"],
+            }
+        ],
+        "scopes": [],
+    }
+    path.write_text(json.dumps(contract))
+    commit_tree(root)
+    if configured:
+        monkeypatch.setenv("PATH", _without_rustup(tmp_path))
+        monkeypatch.setenv("ARCHKEEL_FACTS_CACHE", str(tmp_path / "cache"))
+    code, result = outcome(root, allow_build=configured)
+    assert code == 2, result
+    if configured:
+        rows = result["frame"]["rules"]
+        assert any(
+            key.startswith("UML-TARGET-") and value[1] == "UNKNOWN" for key, value in rows.items()
+        )
+    else:
+        assert "UML import relationships" in json.dumps(result), result
+    assert result.get("status") != "PASS", result
 
 
 def test_a_door_rule_without_configured_facts_is_refused_at_load_and_named(

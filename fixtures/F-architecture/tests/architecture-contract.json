@@ -69,16 +69,6 @@
       "decided_by": "architect"
     },
     {
-      "id": "TESTS-HELPERS-IN-SUPPORT",
-      "kind": "symbol_placement",
-      "source": "tests",
-      "class_kinds": ["class", "dataclass"],
-      "allowed_sources": ["tests.support"],
-      "rationale": "A helper class is shared, so it lives in support, not beside the test that first needed it.",
-      "provenance": ["docs/architecture/tests.md"],
-      "decided_by": "architect"
-    },
-    {
       "id": "TESTS-EXTERNAL-COMPLETE",
       "kind": "complete_external_scope",
       "source": "tests",

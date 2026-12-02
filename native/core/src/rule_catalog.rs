@@ -116,10 +116,8 @@ impl Catalog {
                 .copied()
                 .filter(|name| rule.status.get(name) == Some(&Status::Decided))
                 .collect::<Vec<_>>();
-            let availability = if rule.form.kind == RuleKind::AllowedDependency {
-                "permission".to_owned()
-            } else if languages.is_empty() {
-                "not ported".to_owned()
+            let availability = if languages.is_empty() {
+                "refused".to_owned()
             } else {
                 languages.join(", ")
             };
@@ -155,5 +153,54 @@ pub(crate) fn write(text: bool, mut out: impl Write) -> io::Result<()> {
     } else {
         serde_json::to_writer_pretty(&mut out, &catalog)?;
         writeln!(out)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn catalog_reports_the_committed_import_and_symbol_boundaries() {
+        let catalog = Catalog::new();
+        let rule = |kind| {
+            catalog
+                .rules
+                .iter()
+                .find(|entry| entry.form.kind == kind)
+                .expect("the rule form exists")
+        };
+        for language in ["python", "rust", "typescript", "dart"] {
+            assert!(rule(RuleKind::ForbiddenDependency).status[language] == Status::Decided);
+        }
+        for language in ["typescript", "dart"] {
+            assert!(rule(RuleKind::ForbiddenConstruct).status[language] == Status::Refused);
+        }
+        assert!(rule(RuleKind::ForbiddenConstruct).status["python"] == Status::Decided);
+        for language in ["python", "rust"] {
+            assert!(rule(RuleKind::UnusedPublic).status[language] == Status::Decided);
+        }
+        for kind in [
+            RuleKind::BoundaryTypes,
+            RuleKind::CallOwner,
+            RuleKind::ForbiddenCallArgument,
+            RuleKind::SymbolPlacement,
+            RuleKind::ProtocolDeclarations,
+        ] {
+            assert!(rule(kind).status["python"] == Status::Refused);
+            assert!(rule(kind).status["rust"] == Status::Refused);
+        }
+        assert!(rule(RuleKind::ForbiddenConstruct).status["rust"] == Status::Refused);
+        for kind in [
+            RuleKind::SourceOwnership,
+            RuleKind::BoundedNumericOperand,
+            RuleKind::CatalogArgument,
+            RuleKind::CatalogUse,
+            RuleKind::ForbiddenEffectUnderCondition,
+        ] {
+            for language in ["python", "rust", "typescript", "dart"] {
+                assert!(rule(kind).status[language] == Status::Refused);
+            }
+        }
     }
 }

@@ -7,7 +7,7 @@
 //! refusal: a rule whose evidence is missing is UNKNOWN. Each branch names its profile
 //! capability; a new profile limit is one more branch here, never a second refusal path.
 
-use archkeel_contract::{head_of, kind_of, Rule, RuleKind};
+use archkeel_contract::{head_of, kind_of, EntityKind, RelationshipKind, Rule, RuleKind};
 use archkeel_facts::door::Unavailability;
 use archkeel_facts::envelope::Profile;
 use archkeel_store::Ingested;
@@ -36,7 +36,17 @@ pub(crate) fn status(profile: Profile, kind: RuleKind) -> Status {
 
 /// Whether this profile can load a rule of this kind without symbol selectors.
 pub(crate) fn supports_kind(profile: Profile, kind: RuleKind) -> bool {
-    !archkeel_model::undecided_kind(kind)
+    !globally_refused(kind)
+        && !(matches!(profile, Profile::Python | Profile::Rust)
+            && matches!(
+                kind,
+                RuleKind::BoundaryTypes
+                    | RuleKind::CallOwner
+                    | RuleKind::ForbiddenCallArgument
+                    | RuleKind::SymbolPlacement
+                    | RuleKind::ProtocolDeclarations
+            ))
+        && !(profile == Profile::Rust && kind == RuleKind::ForbiddenConstruct)
         && (!profile.import_level_only()
             || !matches!(
                 kind,
@@ -55,8 +65,24 @@ pub(crate) fn supports_kind(profile: Profile, kind: RuleKind) -> bool {
             ))
 }
 
+fn globally_refused(kind: RuleKind) -> bool {
+    kind == RuleKind::AllowedDependency || archkeel_model::undecided_kind(kind)
+}
+
 /// The reason to refuse the contract for this reply, or `None` when the collector can check it.
 pub(crate) fn refusal(reply: Option<&Ingested>, contract: &Usable) -> Option<String> {
+    let facts = reply.map(|reply| &reply.reply().facts);
+    let not_configured = facts
+        .and_then(|facts| facts.written_sites.as_ref())
+        .is_some_and(|sites| sites.unavailable == Some(Unavailability::NotConfigured));
+    refusal_for(facts.map(|facts| facts.profile), not_configured, contract)
+}
+
+pub(crate) fn refusal_for(
+    profile: Option<Profile>,
+    not_configured: bool,
+    contract: &Usable,
+) -> Option<String> {
     let unported: Vec<_> = std::iter::once(&contract.root)
         .chain(
             contract
@@ -65,17 +91,37 @@ pub(crate) fn refusal(reply: Option<&Ingested>, contract: &Usable) -> Option<Str
                 .flat_map(|tree| tree.mounts().iter().map(|mount| mount.contract())),
         )
         .flat_map(|contract| contract.rules())
-        .filter(|rule| !supports_kind(Profile::Python, kind_of(rule)))
+        .filter(|rule| globally_refused(kind_of(rule)))
         .map(|rule| format!("{} ({:?})", head_of(rule).id().as_text(), kind_of(rule)))
         .collect();
     if !unported.is_empty() {
         return Some(format!(
-            "These rule kinds are not implemented and are refused: {}",
+            "These rule kinds are not supported and are refused: {}",
             unported.join(", ")
         ));
     }
-    let facts = &reply?.reply().facts;
-    if facts.profile.import_level_only() {
+    let profile = profile?;
+    if matches!(profile, Profile::Python | Profile::Rust) {
+        let unsupported: Vec<_> = std::iter::once(&contract.root)
+            .chain(
+                contract
+                    .tree
+                    .iter()
+                    .flat_map(|tree| tree.mounts().iter().map(|mount| mount.contract())),
+            )
+            .flat_map(|contract| contract.rules())
+            .filter(|rule| !supports_kind(profile, kind_of(rule)))
+            .map(|rule| format!("{} ({:?})", head_of(rule).id().as_text(), kind_of(rule)))
+            .collect();
+        if !unsupported.is_empty() {
+            return Some(format!(
+                "{} does not support these rule kinds: {}",
+                profile.display_name(),
+                unsupported.join(", ")
+            ));
+        }
+    }
+    if profile.import_level_only() {
         let mut symbols = contract.symbol_rules();
         for item in std::iter::once(&contract.root).chain(
             contract
@@ -106,22 +152,27 @@ pub(crate) fn refusal(reply: Option<&Ingested>, contract: &Usable) -> Option<Str
                 );
             }
         }
+        if uml_has_symbols(contract) {
+            symbols.push("symbol-level UML target".to_owned());
+        }
         if !symbols.is_empty() {
-            let language = facts.profile.display_name();
+            let language = profile.display_name();
             return Some(format!(
                 "{language} is supported at import level in 5.0; contract items that need {language} symbol facts are refused: {}",
                 symbols.join(", ")
             ));
         }
     }
+    if profile == Profile::Rust && uml_has_symbols(contract) {
+        return Some("Rust does not support symbol-level UML targets".to_owned());
+    }
     // A Rust door rule reads written sites, and only the compiler gives them (rule 5). Facts that
     // were not configured cannot check it; facts that failed leave the rule UNKNOWN instead.
-    let not_configured = facts
-        .written_sites
-        .as_ref()
-        .is_some_and(|sites| sites.unavailable == Some(Unavailability::NotConfigured));
-    if not_configured {
-        let doors = door_rules(contract);
+    if profile == Profile::Rust && not_configured {
+        let mut doors = door_rules(contract);
+        if uml_has_imports(contract) {
+            doors.push("UML import relationships".to_owned());
+        }
         if !doors.is_empty() {
             return Some(format!(
                 "Rust door rules need compiler facts, and this run has none: builds are not allowed \
@@ -132,6 +183,58 @@ pub(crate) fn refusal(reply: Option<&Ingested>, contract: &Usable) -> Option<Str
         }
     }
     None
+}
+
+fn uml_has_imports(contract: &Usable) -> bool {
+    let Some(archkeel_model::UmlTarget::Compare(target)) = &contract.uml else {
+        return false;
+    };
+    target.parts.iter().any(|part| {
+        part.target
+            .relationships()
+            .iter()
+            .any(|edge| *edge.kind() == RelationshipKind::Imports)
+            || part.target.scopes().iter().any(|scope| {
+                scope
+                    .relationship_kinds()
+                    .contains(&RelationshipKind::Imports)
+            })
+    })
+}
+
+fn uml_has_symbols(contract: &Usable) -> bool {
+    let Some(archkeel_model::UmlTarget::Compare(target)) = &contract.uml else {
+        return false;
+    };
+    let symbol = |kind: &EntityKind| {
+        !matches!(
+            kind,
+            EntityKind::Component | EntityKind::Package | EntityKind::Module
+        )
+    };
+    let symbol_relationship = |kind: &RelationshipKind| {
+        !matches!(
+            kind,
+            RelationshipKind::Imports | RelationshipKind::Requires | RelationshipKind::Publishes
+        )
+    };
+    target.parts.iter().any(|part| {
+        part.target
+            .entities()
+            .iter()
+            .any(|item| symbol(item.kind()))
+            || part.target.relationships().iter().any(|edge| {
+                symbol_relationship(edge.kind())
+                    || edge
+                        .through()
+                        .iter()
+                        .any(|port| port.as_text().contains(':'))
+            })
+            || part.target.scopes().iter().any(|scope| {
+                scope.entity_kinds().iter().any(symbol)
+                    || scope.relationship_kinds().iter().any(symbol_relationship)
+            })
+    })
 }
 
 /// The rules of the tree that read written Rust sites: `complete_requires` and

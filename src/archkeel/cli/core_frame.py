@@ -160,6 +160,11 @@ class _RuleVerdict:
     status: RuleStatus
 
 
+class _CoreRefusalKind(StrEnum):
+    PARSE_WORK_LIMIT = "parse_work_limit"
+    UNSUPPORTED = "unsupported"
+
+
 def read_refusal(stderr: bytes) -> Gap | None:
     """The closed refusal message on stderr, never a verdict frame or a text-prefix inference."""
     try:
@@ -168,9 +173,12 @@ def read_refusal(stderr: bytes) -> Gap | None:
         return None
     check_refusal(value)
     fields = as_object(value, "refusal")
-    kind = _word(GapKind, fields["kind"], "refusal.kind")
-    if kind is not GapKind.PARSE_WORK_LIMIT:
-        raise CoreError(f"the core refusal has an unsupported kind {kind}")
+    refusal = _word(_CoreRefusalKind, fields["kind"], "refusal.kind")
+    kind = (
+        GapKind.PARSE_WORK_LIMIT
+        if refusal is _CoreRefusalKind.PARSE_WORK_LIMIT
+        else GapKind.COLLECT
+    )
     return Gap(kind, as_text(fields["subject"], "subject"), as_text(fields["reason"], "reason"))
 
 
