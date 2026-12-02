@@ -24,7 +24,7 @@ impl super::Graph {
     ) -> impl Iterator<Item = (&Import, &Binding, Option<&str>, bool)> {
         self.written_doors
             .iter()
-            .flat_map(|doors| doors.named_uses())
+            .flat_map(DoorInventory::named_uses)
     }
 
     pub(crate) fn import_sets(&self) -> impl Iterator<Item = (usize, &[Import])> {
@@ -38,10 +38,8 @@ impl super::Graph {
                     .then_some((0, self.imports.as_slice())),
             )
     }
-}
 
-#[cfg(test)]
-impl super::Graph {
+    #[cfg(test)]
     pub(crate) fn with_written(mut self, sites: &WrittenSites) -> Self {
         self.written_doors = Some(DoorInventory::read(sites));
         self
@@ -104,21 +102,24 @@ impl DoorInventory {
             .iter()
             .map(|file| (file.module.as_str(), file.package.as_str()))
             .collect();
+        let for_graph = |mut import: Import| {
+            if let Some(package) = packages.get(import.source_module()) {
+                import.source_package = (*package).to_owned();
+            }
+            if let Some(package) = packages.get(import.target_module()) {
+                import.target_package = (*package).to_owned();
+            }
+            import
+        };
         self.configurations()
             .map(|(_, sites)| {
                 let start = output.len();
-                for (_, imports) in sites.filter(|(used, _)| is_door(used)) {
-                    output.extend(imports.iter().map(|import| {
-                        let mut import = import.clone();
-                        if let Some(package) = packages.get(import.source_module()) {
-                            import.source_package = (*package).to_owned();
-                        }
-                        if let Some(package) = packages.get(import.target_module()) {
-                            import.target_package = (*package).to_owned();
-                        }
-                        import
-                    }));
-                }
+                output.extend(
+                    sites
+                        .filter(|(used, _)| is_door(used))
+                        .flat_map(|(_, imports)| imports.iter().cloned())
+                        .map(for_graph),
+                );
                 start..output.len()
             })
             .collect()

@@ -276,6 +276,30 @@ impl Names {
     }
 }
 
+pub(crate) fn builtins(
+    facts: &Facts,
+    settings: &crate::Settings,
+    imports: &[Import],
+) -> Vec<String> {
+    if facts.analysis_capabilities().written_sites_required {
+        return imports
+            .iter()
+            .filter_map(|import| match import.resolved() {
+                Resolved::External(krate) if settings.standard(krate) => Some(krate.clone()),
+                _ => None,
+            })
+            .collect();
+    }
+    facts
+        .imports
+        .iter()
+        .filter_map(|target| match target {
+            Target::Builtin { name, .. } => Some(name.clone()),
+            _ => None,
+        })
+        .collect()
+}
+
 /// Split the imports of a reply. An unresolved import leaves first, then a macro body, as
 /// `split_imports` checks them.
 pub(crate) fn split(facts: &Facts, marks: TargetMarks, declared: impl Fn(&str) -> bool) -> Split {
