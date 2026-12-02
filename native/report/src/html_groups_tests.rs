@@ -188,14 +188,12 @@ fn a_rule_has_plain_words_for_its_findings() {
 }
 
 #[test]
-fn a_permission_declaration_is_not_a_proven_rule_verdict() {
+fn an_obsolete_declaration_is_not_a_rule_verdict() {
     let frame = json!({"status": "PASS", "topology": components(2, &[]),
         "rules": {"ALLOW": ["allowed_dependency", "DECLARATION"]}});
     let data = payload(&document(&frame));
     let rules = data["atlas"]["rule_assessments"].as_array().unwrap();
-    assert_eq!(rules.len(), 1);
-    assert_eq!(rules[0]["status"], "DECLARATION");
-    assert_eq!(rules[0]["evaluation_proven"], false);
+    assert!(rules.is_empty());
 }
 
 // #1441: a component that is also a layer shows its own contract facts; the box of a layer that
