@@ -35,3 +35,8 @@ The longest gap between its Cargo log updates was 103 seconds.
 A separate scan waited at least 234 seconds for the shared cache lock.
 The phase that caused the earlier 600-second failures is not proven.
 No measured cold run showed one silent unit exceed 600 seconds.
+A test core ran three children for more than 600 seconds each.
+A child with output every 20 seconds finished after 640.53 seconds.
+A silent busy child was stopped after 600.22 seconds.
+A silent idle child was stopped after 600.06 seconds.
+The probe uses a test core, not the production core.
