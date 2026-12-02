@@ -200,6 +200,44 @@ def test_a_typescript_root_project_drafts_only_folders_that_its_tsconfig_selects
     ], result.components
 
 
+@pytest.mark.parametrize(
+    ("config", "roots"),
+    [
+        ({"include": ["source"]}, 'roots = ["source"]'),
+        ({"files": ["source/index.ts"]}, 'roots = ["source"]'),
+        ({"include": ["source"], "files": ["extra/entry.ts"]}, 'roots = ["extra", "source"]'),
+        ({"include": ["root.ts"]}, 'roots = ["root.ts"]'),
+        ({"include": ["**/*.ts"]}, 'roots = ["extra", "root.ts", "source", "test-d"]'),
+        (
+            {"include": ["source"], "extends": "./base.json"},
+            'roots = ["extra", "root.ts", "source", "test-d"]',
+        ),
+        (
+            {"include": ["source"], "extends": "@sindresorhus/tsconfig"},
+            'roots = ["source"]',
+        ),
+        (
+            {"files": ["source/index.ts"], "extends": "./base.json"},
+            'roots = ["extra", "root.ts", "source", "test-d"]',
+        ),
+    ],
+)
+def test_typescript_roots_follow_the_config(tmp_path: Path, config: dict, roots: str) -> None:
+    root = _write(
+        tmp_path / "project",
+        {
+            "package.json": "{}",
+            "tsconfig.json": json.dumps(config),
+            "source/index.ts": "export const x = 1;",
+            "extra/entry.ts": "export const y = 2;",
+            "test-d/check.ts": "export const z = 3;",
+            "root.ts": "export const r = 4;",
+        },
+    )
+    result = draft(root)
+    assert roots in next(file.text for file in result.files if file.path == "archkeel.toml")
+
+
 def test_the_part_at_the_root_is_named_after_the_project_and_not_its_language(
     tmp_path: Path,
 ) -> None:
