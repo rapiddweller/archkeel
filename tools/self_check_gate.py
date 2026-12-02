@@ -98,22 +98,36 @@ def problems(result: dict[str, Any]) -> list[str]:
     rows = frame.get("rules") if isinstance(frame, dict) else None
     if not isinstance(frame, dict) or not isinstance(rows, dict) or not rows:
         return ["the result has no rules, so it proves nothing"]
+    found: list[str] = []
+    status = frame.get("status")
+    if status not in EXIT_OF:
+        found.append(f"the frame has an invalid status: {status}")
+    else:
+        if status == "FAIL":
+            found.append("the frame status is FAIL")
+        if "status" in result and result["status"] != status:
+            found.append(f"the result status {result['status']} differs from {status}")
+        if ("frame" in result or "exit_code" in result) and result.get("exit_code") != EXIT_OF[
+            status
+        ]:
+            found.append(f"exit code {result.get('exit_code')} differs from {EXIT_OF[status]}")
+    for field in ("details", "violations"):
+        for rule in sorted((frame.get(field) or {}).keys() - rows.keys()):
+            found.append(f"{field} names rule {rule} without a rule row")
     system = frame.get("system")
     if isinstance(system, dict):
         parts = system.get("parts")
         if not isinstance(parts, list) or not parts:
-            return ["the system result has no parts, so it proves nothing"]
-        found: list[str] = []
+            return found + ["the system result has no parts, so it proves nothing"]
+        assigned: set[str] = set()
         for part in parts:
             rules = part.get("rules") if isinstance(part, dict) else None
             found += one_part(frame, rules or [], f"{part.get('id')}: " if rules else "part: ")
+            assigned.update(rules or [])
+        for rule in sorted(rows.keys() - assigned):
+            found.append(f"rule {rule} has no system part")
         return found
-    found = one_part(frame, list(rows), "")
-    status = frame.get("status")
-    if status not in EXIT_OF:
-        found.append(f"the frame has an invalid status: {status}")
-    elif "frame" in result and result.get("exit_code") != EXIT_OF[status]:
-        found.append(f"exit code {result.get('exit_code')} differs from {EXIT_OF[status]}")
+    found += one_part(frame, list(rows), "")
     return found
 
 
