@@ -24,6 +24,7 @@ pub(crate) struct DoorInventory {
     complete: bool,
     unavailable: Option<archkeel_facts::door::Unavailability>,
     configurations: Vec<Configuration>,
+    platform_coverage: Vec<archkeel_facts::door::PlatformGap>,
 }
 
 #[derive(Debug)]
@@ -43,6 +44,10 @@ impl Configuration {
 impl DoorInventory {
     pub(crate) fn complete(&self) -> bool {
         self.complete
+    }
+
+    pub(crate) fn platform_coverage(&self) -> &[archkeel_facts::door::PlatformGap] {
+        &self.platform_coverage
     }
 
     pub(crate) fn unavailable(&self) -> Option<archkeel_facts::door::Unavailability> {
@@ -104,6 +109,7 @@ impl DoorInventory {
             complete: facts.complete,
             unavailable: facts.unavailable,
             configurations,
+            platform_coverage: facts.platform_coverage.clone(),
         }
     }
 }
@@ -199,15 +205,16 @@ fn reaches(used: &Use, import: &Import) -> bool {
 
 fn imports(site: &Site) -> Vec<Import> {
     let import = |target: &str, name: Option<&str>| {
-        let id = stable_id(
-            "SITE",
-            &[
-                Part::Text(&site.source),
-                Part::Text(&site.evidence),
-                Part::Text(target),
-                Part::Text(name.unwrap_or_default()),
-            ],
-        );
+        let mut parts = vec![
+            Part::Text(&site.source),
+            Part::Text(&site.evidence),
+            Part::Text(target),
+            Part::Text(name.unwrap_or_default()),
+        ];
+        if let Some(identity) = &site.identity {
+            parts.push(Part::Text(identity));
+        }
+        let id = stable_id("SITE", &parts);
         Import {
             id: id.as_str().to_owned(),
             declared: false,
@@ -259,6 +266,20 @@ mod tests {
     use super::*;
 
     #[test]
+    fn unlocated_sites_with_the_same_evidence_keep_distinct_ids() {
+        let site = |identity: &str| Site {
+            source: "app.caller".to_owned(),
+            evidence: "EVD-module".to_owned(),
+            identity: Some(identity.to_owned()),
+            used: Use::Unresolved(archkeel_facts::door::UnresolvedCause::UnlocatedSpan),
+        };
+        let first = imports(&site("owner:1"));
+        let second = imports(&site("owner:2"));
+        assert_ne!(first[0].id(), second[0].id());
+        assert_eq!(first[0].id(), imports(&site("owner:1"))[0].id());
+    }
+
+    #[test]
     fn a_written_user_needs_an_unambiguous_binding_to_the_named_item() {
         let binding = |identity: &str| Binding {
             module: "app.provider".to_owned(),
@@ -267,6 +288,7 @@ mod tests {
             exposed: true,
         };
         let mut facts = WrittenSites {
+            platform_coverage: Vec::new(),
             unavailable: None,
             complete: true,
             configurations: vec![archkeel_facts::door::Configuration {
@@ -274,6 +296,7 @@ mod tests {
                 sites: vec![Site {
                     source: "app.caller".to_owned(),
                     evidence: "EVD-call".to_owned(),
+                    identity: None,
                     used: Use::Entry {
                         module: "app.provider".to_owned(),
                         name: Some("read".to_owned()),
@@ -292,6 +315,7 @@ mod tests {
     #[test]
     fn a_written_operation_uses_its_compiler_owner() {
         let facts = WrittenSites {
+            platform_coverage: Vec::new(),
             unavailable: None,
             complete: true,
             configurations: vec![archkeel_facts::door::Configuration {
@@ -304,6 +328,7 @@ mod tests {
                 sites: vec![Site {
                     source: "app.caller".to_owned(),
                     evidence: "EVD-field".to_owned(),
+                    identity: None,
                     used: Use::Operation {
                         module: Some("app.provider".to_owned()),
                         facade: Some("app.provider".to_owned()),
@@ -375,6 +400,7 @@ mod tests {
                     .with_producer(Producer::Trusted);
             let mut graph = Graph::recorded(&facts, settings).map_err(|r| r.to_string())?;
             graph.written_doors = Some(DoorInventory::read(&WrittenSites {
+                platform_coverage: Vec::new(),
                 unavailable: None,
                 complete: true,
                 configurations: vec![archkeel_facts::door::Configuration {
@@ -393,6 +419,7 @@ mod tests {
         let site = |used| Site {
             source: "shop.app.orders".to_owned(),
             evidence: "EVD-body".to_owned(),
+            identity: None,
             used,
         };
         assert!(!receipt(vec![site(Use::Unresolved(

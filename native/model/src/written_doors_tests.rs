@@ -22,6 +22,7 @@ fn a_rule_with_a_violation_still_lists_its_unresolved_written_site(
     let violation = Site {
         source: STORE.to_owned(),
         evidence: "EVD-violation".to_owned(),
+        identity: None,
         used: Use::Entry {
             module: APP.to_owned(),
             name: Some("x".to_owned()),
@@ -32,9 +33,11 @@ fn a_rule_with_a_violation_still_lists_its_unresolved_written_site(
     let held = Site {
         source: APP.to_owned(),
         evidence: "EVD-held".to_owned(),
+        identity: None,
         used: Use::Unresolved(UnresolvedCause::ClosureCall),
     };
     let written = WrittenSites {
+        platform_coverage: Vec::new(),
         complete: true,
         unavailable: None,
         configurations: vec![Configuration {

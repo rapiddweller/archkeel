@@ -6,14 +6,33 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use archkeel_facts::door::{Binding, Configuration, UnresolvedCause, Use};
+use archkeel_facts::door::{Binding, Configuration, PlatformGap, UnresolvedCause, Use};
 use serde_json::Value;
 
 #[derive(Default)]
 pub(crate) struct Written {
     modules: BTreeMap<String, ModuleBindings>,
     sites: BTreeSet<WrittenSite>,
-    unlocated: BTreeSet<String>,
+    unlocated: BTreeSet<(String, String, u64)>,
+    gates: BTreeMap<GateKey, Gate>,
+}
+
+/// Where a cfg-gated item is written: file, then the start and end as line and column.
+#[derive(PartialEq, Eq, PartialOrd, Ord, Clone)]
+struct GateKey {
+    file: String,
+    line: i64,
+    column: i64,
+    end_line: i64,
+    end_column: i64,
+}
+
+/// What the compiler parser found at a gated item, and whether some unit of this configuration built it.
+struct Gate {
+    platform: bool,
+    test: bool,
+    cfg: String,
+    built: bool,
 }
 
 #[derive(PartialEq, Eq)]
@@ -65,12 +84,68 @@ impl Written {
                     used: read_use(record.get("site")?, record.get("cause"), text)?,
                 });
             }
+            "cfg_gate" => {
+                let read = |key| record.get(key)?.as_i64();
+                let flag = |key| record.get(key)?.as_bool();
+                let key = GateKey {
+                    file: field("file")?,
+                    line: read("line")?,
+                    column: read("col")?,
+                    end_line: read("end_line")?,
+                    end_column: read("end_col")?,
+                };
+                let gate = Gate {
+                    platform: flag("platform")?,
+                    test: flag("test")?,
+                    cfg: field("cfg")?,
+                    built: flag("built")?,
+                };
+                self.gates
+                    .entry(key)
+                    .and_modify(|known| known.built |= gate.built)
+                    .or_insert(gate);
+            }
             "door_unlocated" => {
-                self.unlocated.insert(field("from")?);
+                self.unlocated.insert((
+                    field("from")?,
+                    field("owner")?,
+                    record.get("ordinal")?.as_u64()?,
+                ));
             }
             _ => return None,
         }
         Some(())
+    }
+
+    /// The gated items that no configuration builds, from the parser of the compiler (AD-2406). Test code is
+    /// outside the scope. Platform items are listed. Each other item is a hold: file, first line, first column,
+    /// last line and the condition.
+    #[allow(clippy::type_complexity)]
+    pub(crate) fn unbuilt(
+        all: &[Written],
+    ) -> (Vec<PlatformGap>, Vec<(String, i64, i64, i64, String)>) {
+        let mut seen: BTreeMap<&GateKey, (&Gate, bool)> = BTreeMap::new();
+        for gate in all.iter().flat_map(|written| written.gates.iter()) {
+            let known = seen.entry(gate.0).or_insert((gate.1, false));
+            known.1 |= gate.1.built;
+        }
+        let (mut platform, mut other) = (Vec::new(), Vec::new());
+        for (key, (gate, built)) in seen {
+            if built || gate.test {
+                continue;
+            }
+            if gate.platform {
+                platform.push(PlatformGap {
+                    file: key.file.clone(),
+                    line: key.line,
+                    cfg: gate.cfg.clone(),
+                });
+            } else {
+                let at = (key.file.clone(), key.line, key.column, key.end_line);
+                other.push((at.0, at.1, at.2, at.3, gate.cfg.clone()));
+            }
+        }
+        (platform, other)
     }
 
     pub(crate) fn resolve(
@@ -104,10 +179,27 @@ impl Written {
             }
             modules.insert(key.as_str(), module);
         }
-        complete &= self
-            .unlocated
-            .iter()
-            .all(|source| !modules.contains_key(source.as_str()));
+        // A site without a span is a measured gap of its module: one row, held only for the rules that
+        // read that module. It never makes the whole inventory incomplete.
+        for (key, owner, ordinal) in &self.unlocated {
+            let Some(inventory) = self.modules.get(key) else {
+                complete = false;
+                continue;
+            };
+            if !selected.contains(inventory.file.as_str()) {
+                continue;
+            }
+            let Some(source) = modules.get(key.as_str()) else {
+                complete = false;
+                continue;
+            };
+            output.sites.push(archkeel_facts::door::Site {
+                source: source.clone(),
+                evidence: cite(&inventory.file, 1, 0, 1),
+                identity: Some(format!("{owner}:{ordinal}")),
+                used: Use::Unresolved(UnresolvedCause::UnlocatedSpan),
+            });
+        }
 
         for site in &self.sites {
             if !selected.contains(site.file.as_str()) {
@@ -123,6 +215,7 @@ impl Written {
             output.sites.push(archkeel_facts::door::Site {
                 source: source.clone(),
                 evidence,
+                identity: None,
                 used,
             });
         }
@@ -306,6 +399,57 @@ mod tests {
             .unwrap(),
             configuration.sites[0].used
         );
+    }
+
+    #[test]
+    fn unlocated_sites_are_separate_rows_and_not_a_whole_hold() {
+        let names = vec![
+            "key-a".into(),
+            "app.a".into(),
+            "a.rs".into(),
+            "key-b".into(),
+            "app.b".into(),
+            "b.rs".into(),
+        ];
+        let mut written = Written::default();
+        for (key, module, file) in [(0, 1, 2), (3, 4, 5)] {
+            let record = json!({"key": key, "m": module, "file": file, "bindings": []});
+            written.read("door_bindings", &record, &names).unwrap();
+        }
+        written
+            .read(
+                "door_unlocated",
+                &json!({"from": 0, "owner": 0, "ordinal": 1}),
+                &names,
+            )
+            .unwrap();
+        written
+            .read(
+                "door_unlocated",
+                &json!({"from": 0, "owner": 0, "ordinal": 2}),
+                &names,
+            )
+            .unwrap();
+        let (configuration, complete) = written.resolve(
+            "default",
+            &BTreeSet::from(["a.rs", "b.rs"]),
+            |module, _| Some(module.to_owned()),
+            |file, _, _, _| file.to_owned(),
+        );
+        assert!(
+            complete,
+            "one unlocated site must not hold the whole inventory"
+        );
+        assert_eq!(
+            configuration.sites.len(),
+            2,
+            "two rows for the unlocated sites"
+        );
+        let (row, other) = (&configuration.sites[0], &configuration.sites[1]);
+        assert_eq!(row.source, "app.a");
+        assert_eq!(row.used, Use::Unresolved(UnresolvedCause::UnlocatedSpan));
+        assert_eq!(other.used, Use::Unresolved(UnresolvedCause::UnlocatedSpan));
+        assert_ne!(row.identity, other.identity);
     }
 
     #[test]

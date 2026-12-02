@@ -456,6 +456,7 @@ fn row(part: &SystemPart, frame: &Map<String, Value>, status: Option<Status>) ->
         status: status.unwrap_or(Status::Unknown),
         rules: map(frame, "rules").map(|(id, _)| id.clone()).collect(),
         rust_indirect_calls: frame.get("rust_indirect_calls").cloned(),
+        platform_coverage: frame.get("platform_coverage").cloned(),
     }
 }
 

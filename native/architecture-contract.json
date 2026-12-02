@@ -56,6 +56,7 @@
         "native.archkeel_facts.data:ValueData",
         "native.archkeel_facts.door:Binding",
         "native.archkeel_facts.door:Configuration",
+        "native.archkeel_facts.door:PlatformGap",
         "native.archkeel_facts.door:Site",
         "native.archkeel_facts.door:Unavailability",
         "native.archkeel_facts.door:UnresolvedCause",

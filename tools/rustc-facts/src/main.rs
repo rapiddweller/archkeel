@@ -10,16 +10,21 @@
 //! `AK_FACTS_DRIVER_SHA256`, `AK_FACTS_LOCK_SHA256` and `AK_FACTS_ROOT`. The digest binds each receipt to this driver source.
 
 #![feature(rustc_private)]
+extern crate rustc_ast;
 extern crate rustc_data_structures;
 extern crate rustc_driver;
+extern crate rustc_errors;
 extern crate rustc_hir;
 extern crate rustc_hir_analysis;
 extern crate rustc_interface;
 extern crate rustc_middle;
+extern crate rustc_parse;
+extern crate rustc_session;
 extern crate rustc_span;
 
 mod body;
 mod bounds;
+mod cfg_probe;
 mod formatting;
 mod holders;
 mod items;
@@ -68,10 +73,12 @@ fn mir_built_hook<'tcx>(tcx: TyCtxt<'tcx>, d: LocalDefId) -> &'tcx Steal<Body<'t
 
 struct Driver {
     unit: out::Unit,
+    parsed_files: cfg_probe::ParsedFiles,
 }
 
 impl rustc_driver::Callbacks for Driver {
     fn config(&mut self, config: &mut rustc_interface::interface::Config) {
+        config.file_loader = Some(Box::new(cfg_probe::SourceLoader(self.parsed_files.clone())));
         if self.unit.indirect_calls {
             return;
         }
@@ -100,6 +107,9 @@ impl rustc_driver::Callbacks for Driver {
             let sites = windows::read(tcx, &mut state);
             out::write_rows(&self.unit, tcx, &state, &sites);
             return Compilation::Continue;
+        }
+        if !self.unit.test {
+            cfg_probe::inspect(tcx, &self.unit.root, &self.parsed_files);
         }
         // A forced query is cached, so a body that analysis skipped is also covered.
         for d in tcx.hir_body_owners() {
@@ -177,6 +187,12 @@ fn main() {
         state.registry = unit.registry.clone();
     }
     let name = unit.krate.clone();
-    rustc_driver::run_compiler(&args, &mut Driver { unit });
+    rustc_driver::run_compiler(
+        &args,
+        &mut Driver {
+            unit,
+            parsed_files: Default::default(),
+        },
+    );
     eprintln!("archkeel-rustc-facts: completed unit {name}");
 }

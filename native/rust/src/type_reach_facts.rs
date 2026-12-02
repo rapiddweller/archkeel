@@ -333,10 +333,10 @@ impl Facts {
         let kind = v.get("k")?.as_str()?;
         let (one, many) = (|k: &str| one(v, k, names), |k: &str| many(v, k, names));
         match kind {
-            "door_site" | "door_bindings" | "door_unlocated" if !test_unit => {
+            "door_site" | "door_bindings" | "door_unlocated" | "cfg_gate" if !test_unit => {
                 self.written.read(kind, v, names)?;
             }
-            "door_site" | "door_bindings" | "door_unlocated" => {}
+            "door_site" | "door_bindings" | "door_unlocated" | "cfg_gate" => {}
             "fmt_arg" | "fmt_field" | "fmt_origin" => {
                 self.formatting.record(kind, v, one, many("receivers"))?;
             }

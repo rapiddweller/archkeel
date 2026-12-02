@@ -239,3 +239,16 @@ fn explorer_preserves_part_identity() {
         json!([{"part":"p0","calls":null},{"part":"p1","calls":null}])
     );
 }
+
+#[test]
+fn the_system_frame_carries_the_platform_rows_of_a_part() {
+    let rows = json!([{"file": "a.rs", "line": 4, "cfg": "cfg(windows)"}]);
+    let mut frame: Value = serde_json::from_slice(&part("PASS", None)).unwrap();
+    frame["platform_coverage"] = rows.clone();
+    let joined = joined(&[serde_json::to_vec(&frame).unwrap()]);
+    assert_eq!(joined["system"]["parts"][0]["platform_coverage"], rows);
+    assert_eq!(
+        joined["system"]["parts"][0].get("platform_coverage"),
+        Some(&rows)
+    );
+}

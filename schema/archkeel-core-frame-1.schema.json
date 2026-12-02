@@ -68,6 +68,13 @@
         }
       ]
     },
+    "platform_coverage": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/PlatformGap"
+      },
+      "description": "Items that only another platform builds: listed, holding no rule (AD-2406)."
+    },
     "explained": {
       "type": "object",
       "additionalProperties": {
@@ -760,6 +767,31 @@
         }
       ],
       "description": "What makes a MIR call indirect."
+    },
+    "PlatformGap": {
+      "type": "object",
+      "properties": {
+        "file": {
+          "type": "string",
+          "description": "The source file of the item."
+        },
+        "line": {
+          "type": "integer",
+          "format": "int64",
+          "description": "The first line of the item."
+        },
+        "cfg": {
+          "type": "string",
+          "description": "The condition that removes the item."
+        }
+      },
+      "required": [
+        "file",
+        "line",
+        "cfg"
+      ],
+      "description": "Code that only another platform builds. The scope premise names the checked platform, so the row\nholds no rule and claims nothing about the code (AD-2406).",
+      "additionalProperties": false
     },
     "ViolationDetail": {
       "type": "object",
@@ -3252,7 +3284,12 @@
         {
           "type": "string",
           "const": "outside_configuration",
-          "description": "The site is outside the built configuration."
+          "description": "The module exists only under a configuration that no verified build compiled."
+        },
+        {
+          "type": "string",
+          "const": "outside_module_tree",
+          "description": "The source file is in no module tree, so no build and no scan examined it."
         },
         {
           "type": "string",
@@ -6240,6 +6277,16 @@
             }
           ],
           "description": "The comparison inventory, when the part requests a Rust production build."
+        },
+        "platform_coverage": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "$ref": "#/$defs/PlatformGap"
+          },
+          "description": "The items that only another platform builds, listed and holding no rule (AD-2406)."
         }
       },
       "required": [
