@@ -28,10 +28,10 @@ use crate::tokens::{attribute_chains, plain, read_value, LINTS, MESSAGE_KEYS};
 use attributes::{attribute_strings, concern, expansion, helper_strings};
 use define::{
     define_impl_item, define_item, define_trait_item, enter_impl, enter_trait, exact_type,
-    foreign_name, impl_block,
+    foreign_name,
 };
+use gates::{item_name, Gates};
 use macros::{macro_call, macro_rules};
-use receivers::{item_name, Selves};
 use use_items::{bind, extern_crate, use_item};
 
 /// Scan one file. A syntax error is `Err` with its line. With `exclude_tests`, an item that only
@@ -58,7 +58,7 @@ pub(crate) fn scan(
             in_macro: None,
             block_ends: Vec::new(),
             holder: Holder::default(),
-            selves: Selves::default(),
+            gates: Gates::default(),
             helpers: crate::attrs::model::Context::default(),
             tools: !crate::attrs::kinds::no_tools(&file.attrs),
             derives: Vec::new(),
@@ -68,7 +68,7 @@ pub(crate) fn scan(
             },
         },
     };
-    visitor.walker.out.gated_file = !receivers::module_inert(&file.attrs);
+    visitor.walker.out.gated_file = !gates::module_inert(&file.attrs);
     visitor.walker.out.calls = calls::read(&visitor.walker, &file);
     let safety = path_safety::read(&file, exclude_tests);
     visitor.walker.out.generic_paths = safety.generic_paths;
@@ -185,15 +185,6 @@ impl<'ast> Visit<'ast> for Visitor<'_> {
             bind(&mut self.walker, name);
         }
         define_item(&mut self.walker, item);
-        if let Item::Impl(found) = item {
-            impl_block(&mut self.walker, found);
-            self.walker
-                .selves
-                .enter_impl(found, &self.walker.inline, self.walker.blocks());
-        } else if let Item::Fn(found) = item {
-            let at = (&self.walker.inline[..], self.walker.blocks());
-            self.walker.selves.enter_function(found, at);
-        }
         exact_type(&mut self.walker, item);
         let outer = match item {
             Item::Impl(item) if self.walker.blocks() == 0 => {
@@ -215,31 +206,19 @@ impl<'ast> Visit<'ast> for Visitor<'_> {
         if let Some(holder) = outer {
             self.walker.holder = holder;
         }
-        if matches!(item, Item::Impl(_) | Item::Fn(_)) {
-            self.walker.selves.leave();
-        }
     }
 
     fn visit_impl_item(&mut self, item: &'ast syn::ImplItem) {
         if !(self.walker.exclude_tests && is_test_attributes(impl_item_attributes(item))) {
             define_impl_item(&mut self.walker, item);
-            if let syn::ImplItem::Fn(method) = item {
-                let at = (&self.walker.inline[..], self.walker.blocks());
-                self.walker.selves.enter_method(method, at);
-            }
             visit::visit_impl_item(self, item);
-            if let syn::ImplItem::Fn(_) = item {
-                self.walker.selves.leave();
-            }
         }
     }
 
     fn visit_trait_item(&mut self, item: &'ast syn::TraitItem) {
         if !(self.walker.exclude_tests && is_test_attributes(trait_item_attributes(item))) {
             define_trait_item(&mut self.walker, item);
-            self.walker.selves.enter_opaque();
             visit::visit_trait_item(self, item);
-            self.walker.selves.leave();
         }
     }
 
@@ -272,30 +251,6 @@ impl<'ast> Visit<'ast> for Visitor<'_> {
             }
         }
         visit::visit_path(self, path);
-    }
-
-    fn visit_expr_method_call(&mut self, node: &'ast syn::ExprMethodCall) {
-        let (arity, on_self) = (Some(node.args.len()), self.walker.selves.of(&node.receiver));
-        let chain = self.walker.selves.chain(&node.receiver);
-        let name = plain(&node.method);
-        self.walker
-            .method_call_on(name, node.method.span(), (false, arity), (on_self, chain));
-        visit::visit_expr_method_call(self, node);
-    }
-
-    /// `<T>::m(..)` names `T` in its qualified self; the scan does not resolve the member (#953).
-    fn visit_expr_path(&mut self, node: &'ast syn::ExprPath) {
-        if let (Some(_), Some(last)) = (&node.qself, node.path.segments.last()) {
-            self.walker
-                .method_call(plain(&last.ident), last.ident.span(), (true, None));
-        }
-        // `Self::m` names a member of the type of the block (AD-383).
-        if let Some(last) = receivers::self_member(node) {
-            let on_self = self.walker.selves.of_type();
-            self.walker
-                .method_call_on(plain(last), last.span(), (true, None), (on_self, None));
-        }
-        visit::visit_expr_path(self, node);
     }
 
     // AD-614: a string of code is a value. Only a path-shaped one (`name::rest`) stays in the net;
@@ -359,9 +314,9 @@ impl<'ast> Visit<'ast> for Visitor<'_> {
                         path,
                         inline,
                         test: is_test_attributes(&node.attrs),
-                        gated: !receivers::module_inert(&node.attrs) || self.walker.selves.gated(),
-                        gates: (!self.walker.selves.gated())
-                            .then(|| receivers::module_cfg(&node.attrs))
+                        gated: !gates::module_inert(&node.attrs) || self.walker.gates.gated(),
+                        gates: (!self.walker.gates.gated())
+                            .then(|| gates::module_cfg(&node.attrs))
                             .flatten(),
                         site,
                     });
@@ -378,13 +333,13 @@ impl<'ast> Visit<'ast> for Visitor<'_> {
         }
         self.walker.inline.push(name);
         self.walker.out.inlines.push(self.walker.inline.clone());
-        self.walker.selves.enter_module(&node.attrs);
+        self.walker.gates.enter_module(&node.attrs);
         if let Some((_, items)) = &node.content {
             for item in items {
                 self.visit_item(item);
             }
         }
-        self.walker.selves.leave_module();
+        self.walker.gates.leave_module();
         self.walker.inline.pop();
     }
 }
@@ -415,9 +370,9 @@ pub(crate) use extracted::Tally;
 #[path = "scan_definitions.rs"]
 mod define;
 
-/// What a plain `self` receiver is: the type of its `impl` block and its kind (AD-383).
-#[path = "scan_receivers.rs"]
-mod receivers;
+/// Which attributes keep an item as written, and which inline modules a `cfg` may remove.
+#[path = "scan_gates.rs"]
+mod gates;
 
 /// The read of a `use` item: its leaves, the names that they bind and the globs.
 #[path = "scan_use.rs"]

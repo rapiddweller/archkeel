@@ -18,7 +18,6 @@ pub(super) struct CompactPairGap {
     pub(super) reason: u32,
     pub(super) evidence: u32,
     pub(super) other_calls: BTreeSet<u32>,
-    pub(super) implementation_evidence: bool,
     pub(super) dispatch: bool,
     pub(super) runtime_effects: bool,
     pub(super) no_name_route: bool,

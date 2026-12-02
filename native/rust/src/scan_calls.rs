@@ -10,7 +10,7 @@ use proc_macro2::Span;
 use syn::visit::{self, Visit};
 use syn::{Expr, ImplItem, Item, PathArguments};
 
-use super::receivers::{exact_path, inert, kind_of, module_inert};
+use super::gates::{exact_path, inert, kind_of, module_inert};
 use super::state::Walker;
 use crate::attrs::{is_test_attributes, item_attributes, statement_attributes};
 use crate::definitions::{Call, Calls, SelfKind, SelfMethod};

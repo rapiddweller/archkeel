@@ -83,27 +83,7 @@ pub(crate) fn published(level: &ItemLevel, own: &str, input: &[String]) -> (Item
     )
 }
 
-impl ItemLevel {
-    /// True when the expansion of the macro `own` can add a member to an `impl` block that is
-    /// not anchored in the module of the call (#1196, AD-357, AD-516): an impl is anchored when
-    /// its own arm defines its self type, or when the module of the call declares its trait or
-    /// its self type by that one name (`declared`). A call of another macro, a path call and a
-    /// macro definition hold an expansion that this reading does not see. A call of `own` expands
-    /// to arms that this reading holds already.
-    pub(crate) fn foreign_impl(&self, own: &str, declared: impl Fn(&str) -> bool) -> bool {
-        self.calls.iter().any(|call| call != own)
-            || self.path_calls
-            || self.defines_macros
-            || self.impls.iter().any(|head| !anchored(head, &declared))
-    }
-}
-
-/// An impl is anchored when the module of the call declares its trait or its self type by that
-/// one name in every configuration (`declared`).
-fn anchored((tr, ty): &(Option<String>, String), declared: &impl Fn(&str) -> bool) -> bool {
-    let written = |name: &str| !name.is_empty() && !name.starts_with('$') && declared(name);
-    written(ty) || tr.as_deref().is_some_and(written)
-}
+impl ItemLevel {}
 
 /// The trait and the self type of the `impl` at `at`, up to its body. Generic parameters and
 /// arguments are skipped.

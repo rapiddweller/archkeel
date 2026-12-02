@@ -102,7 +102,7 @@ pub(crate) fn collect_with(
         builder_ref.module(&workspace, &modules_index, module, &walked.modules);
     }
     builder_ref.macro_calls(&workspace, &modules_index, &walked.modules);
-    builder_ref.impl_members(&workspace, &modules_index, &walked.modules);
+    builder_ref.compiler_edges(&modules_index, &walked.modules);
     builder_ref.check_extracted(&walked.modules);
     builder_ref.calls(&walked.modules);
     let taken: BTreeSet<&str> = modules.values().copied().collect();

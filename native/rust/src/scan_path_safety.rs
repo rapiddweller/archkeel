@@ -136,15 +136,15 @@ impl<'ast> Visit<'ast> for Names {
     fn visit_item_mod(&mut self, node: &'ast syn::ItemMod) {
         let was_gated = self.gated;
         if node.content.is_some() {
-            self.conditional_use |= !super::receivers::module_inert(&node.attrs);
-            self.gated |= !super::receivers::module_inert(&node.attrs);
+            self.conditional_use |= !super::gates::module_inert(&node.attrs);
+            self.gated |= !super::gates::module_inert(&node.attrs);
         }
         visit::visit_item_mod(self, node);
         self.gated = was_gated;
     }
 
     fn visit_item_use(&mut self, node: &'ast syn::ItemUse) {
-        if self.gated || !super::receivers::inert(&node.attrs) {
+        if self.gated || !super::gates::inert(&node.attrs) {
             self.conditional_use = true;
             self.use_tree(&node.tree, None);
         }
