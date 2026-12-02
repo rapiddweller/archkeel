@@ -1,5 +1,7 @@
 # AD-1810: A contract decision closes one runtime window
 
+Superseded in part by AD-2260 (window semantics).
+
 Status: accepted (owner decision, 2026-11-30). This revises D2: the contract holds the approval.
 
 ## Entry and trust

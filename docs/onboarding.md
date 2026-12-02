@@ -128,7 +128,8 @@ Parts that are not decided (8):
 ```
 
 `graph drift` shows the imports between your components that the code has today.
-Read the built-in `WINDOWS-ACCEPTED` row too. An open window keeps it UNKNOWN.
+Read the built-in `WINDOWS-ACCEPTED` row too. Under the AD-2260 target, an unapproved window
+is FAIL. The rebuild to this target is in progress.
 See [doors and windows](../README.md#doors-and-windows) for the two ways to close a window.
 
 ## 3. Decide
@@ -173,9 +174,9 @@ graph TD
 archkeel validate --text
 ```
 
-- **PASS** (exit 0): every rule holds with the required evidence and stated premises.
-- **PASS under assumption**: the result depends on an approved premise. Read the premise before relying on it.
-- **FAIL** (exit 1): the code breaks a decision. The line names the import. Fix the code, or change
+- **PASS** (exit 0): every rule holds with the required evidence without an approved window premise.
+- **CONDITIONAL PASS**: the result depends on an approved premise. Read the premise before relying on it.
+- **FAIL** (exit 1): the code breaks a decision or has an unapproved window. Fix the code, or change
   the decision on purpose.
 - **UNKNOWN** (exit 2): the core cannot decide a rule. Read the line; UNKNOWN is not a pass.
 

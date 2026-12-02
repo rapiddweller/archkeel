@@ -54,15 +54,15 @@ with a proved fixed target still fails `FIXED-RUNTIME-LOAD`.
 
 A **window** is runtime behavior that the scan cannot bound. For example, `eval(text)` is a
 trojan horse: the text can run code that the scan cannot see. Computed imports, reflection
-writes, plugins and unseen dispatch can also be windows. Each open window is UNKNOWN.
+writes, plugins and unseen dispatch can also be windows. Under the
+[AD-2260 target](docs/architecture/decisions/ad-2260-doors-and-windows-the-one-model.md),
+each unapproved window is FAIL. The rebuild to this target is in progress.
 The built-in rule `WINDOWS-ACCEPTED` lists its site, cause and first action.
-A Rust dispatch window that cannot change a rule stays visible as `no effect` with a reason for
-each reading rule. It needs no approval. It reopens when the proof no longer holds.
 A missing input, such as an unreadable file, is neither a door nor a window. It can keep a rule UNKNOWN.
 
 Resolve an open window in one of two ways:
 
-1. Add an approved contract entry. The result says `PASS under assumption` and names the premise.
+1. Add an approved contract entry. The target result says `CONDITIONAL PASS` and names the premise.
    The entry binds the site and approved content. It survives line shifts but becomes stale when the site changes.
 2. Change the code to turn the window into a door.
 

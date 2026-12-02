@@ -1,5 +1,7 @@
 # AD-764: A PASS that rests on a premise of the contract reads "PASS assuming"
 
+Superseded in part by AD-2260 (window semantics).
+
 Status: accepted (lead order, 2026-11-17). Fixes #1549, gives #1538 its seam. Part of #880.
 Generalizes AD-664.
 
