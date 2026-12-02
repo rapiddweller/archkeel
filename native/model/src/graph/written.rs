@@ -13,33 +13,8 @@ use archkeel_facts::identity::{stable_id, Part};
 
 use crate::imports::{Import, Published, Resolved};
 
+#[cfg(test)]
 impl super::Graph {
-    pub(crate) fn written_doors(&self) -> Option<&DoorInventory> {
-        self.written_doors.as_ref()
-    }
-
-    /// Written entries whose compiler bindings are unique in their configuration.
-    pub fn written_named_uses(
-        &self,
-    ) -> impl Iterator<Item = (&Import, &Binding, Option<&str>, bool)> {
-        self.written_doors
-            .iter()
-            .flat_map(DoorInventory::named_uses)
-    }
-
-    pub(crate) fn import_sets(&self) -> impl Iterator<Item = (usize, &[Import])> {
-        self.configuration_imports
-            .iter()
-            .flatten()
-            .map(|range| (range.start, &self.imports[range.clone()]))
-            .chain(
-                self.configuration_imports
-                    .is_none()
-                    .then_some((0, self.imports.as_slice())),
-            )
-    }
-
-    #[cfg(test)]
     pub(crate) fn with_written(mut self, sites: &WrittenSites) -> Self {
         self.written_doors = Some(DoorInventory::read(sites));
         self

@@ -278,7 +278,7 @@ impl Names {
 
 pub(crate) fn builtins(
     facts: &Facts,
-    settings: &crate::Settings,
+    settings: &crate::settings::Settings,
     imports: &[Import],
 ) -> Vec<String> {
     if facts.analysis_capabilities().written_sites_required {

@@ -10,11 +10,8 @@
 //! The macro bodies are typed rows of the split (`MacroBody`): the fan counts of the modules
 //! read them while the graph is derived, and nothing reads them after.
 
-use std::collections::HashMap;
-
 use archkeel_facts::envelope::Facts;
 use archkeel_facts::profile_traits::AnalysisCapabilities;
-use archkeel_facts::{FactData, Section};
 use archkeel_store::Ingested;
 
 use crate::constructs::Constructs;
@@ -162,7 +159,7 @@ impl Graph {
         drop(names);
         let constructs = Constructs::derive(facts, settings.producer() == Producer::Trusted)?;
         Ok(Graph {
-            symbol_counts: symbol_counts(facts, &modules),
+            symbol_counts: modules::symbol_counts(facts, &modules),
             modules,
             packages,
             incomplete: coverage::incomplete(&facts.coverage, whole, split.unknown.len()),
@@ -202,6 +199,31 @@ impl Graph {
     /// The declared reach of the trojan horse sites, matched to the trojan horses of the reply (AD-664).
     pub fn trojan_horses(&self) -> &TrojanHorses {
         &self.trojan_horses
+    }
+
+    pub(crate) fn written_doors(&self) -> Option<&DoorInventory> {
+        self.written_doors.as_ref()
+    }
+
+    /// Written entries with a unique binding in their compiler configuration.
+    pub fn written_named_uses(
+        &self,
+    ) -> impl Iterator<Item = (&Import, &archkeel_facts::door::Binding, Option<&str>, bool)> {
+        self.written_doors
+            .iter()
+            .flat_map(DoorInventory::named_uses)
+    }
+
+    pub(crate) fn import_sets(&self) -> impl Iterator<Item = (usize, &[Import])> {
+        self.configuration_imports
+            .iter()
+            .flatten()
+            .map(|range| (range.start, &self.imports[range.clone()]))
+            .chain(
+                self.configuration_imports
+                    .is_none()
+                    .then_some((0, self.imports.as_slice())),
+            )
     }
 
     /// The modules of the reply, in the order of the reply.
@@ -408,26 +430,6 @@ fn import_inputs(
     };
     split.names.declared = crate::published_items::declared(facts);
     (split, ranges)
-}
-
-/// The symbols of each module, when the reply has a symbols section (`symbols_measured`).
-fn symbol_counts(facts: &Facts, modules: &Table<ModuleId, Module>) -> Option<Vec<usize>> {
-    let records = facts.sections.iter().find_map(|section| match section {
-        Section::Symbols(records) => Some(records),
-        _ => None,
-    })?;
-    let mut by_name: HashMap<&str, usize> = HashMap::new();
-    for record in records {
-        if let Some(Some(module)) = record.data.fields().module {
-            *by_name.entry(module).or_default() += 1;
-        }
-    }
-    Some(
-        modules
-            .iter()
-            .map(|(_, module)| by_name.get(module.name()).copied().unwrap_or(0))
-            .collect(),
-    )
 }
 
 /// The facts of the reply, when the settings of the shell hold for it (AD-372, AD-1116).
