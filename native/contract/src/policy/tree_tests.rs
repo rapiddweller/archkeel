@@ -18,7 +18,6 @@ fn component(label: &str, inside: Option<&str>) -> Value {
     let mut item = json!({
         "id": format!("C-{label}"),
         "label": label,
-        "role": "component",
         "packages": [format!("p.{label}")],
         "responsibilities": ["Own it."],
         "forbidden_responsibilities": [],
@@ -224,20 +223,6 @@ fn one_parent_key_at_two_places_is_a_collision() {
         issues[0].pointer(),
         "/components/0/inside/components/1/inside"
     );
-}
-
-#[test]
-fn one_module_target_in_two_contracts_is_an_issue() {
-    let module = json!({"modules": [{"path": "src/a.py", "responsibility": "Own a."}]});
-    let mut root = one_mount("a.json");
-    root["declarations"] = module.clone();
-    let mut inside = leaf("x");
-    inside["declarations"] = module;
-    let issues = issues(run(&root, &[("a.json", inside)]));
-    assert_eq!(*issues[0].kind(), IssueKind::DuplicateModuleTarget);
-    let reason = "duplicate module target path 'src/a.py' in 'a.json'; already declared in \
-                  'architecture-contract.json'";
-    assert_eq!(issues[0].reason(), reason);
 }
 
 #[test]

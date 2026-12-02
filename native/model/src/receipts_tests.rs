@@ -12,7 +12,7 @@ use archkeel_contract::{parse, ParsedContract, Rule};
 fn rules(json: &str) -> Vec<Rule> {
     let text = format!(
         r#"{{"schema_version": "3.11.0", "components": [{{"id": "COMP-A", "label": "a",
-        "role": "component", "packages": ["app"], "responsibilities": ["Own it."],
+        "packages": ["app"], "responsibilities": ["Own it."],
         "forbidden_responsibilities": [], "provenance": ["docs/a.md"], "requires": [],
         "decided_by": "architect"}}], "rules": [{json}]}}"#
     );

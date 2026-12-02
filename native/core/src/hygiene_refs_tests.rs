@@ -11,7 +11,7 @@ use super::{namespace, placeholder, public, rationale, repeats, responsibility};
 
 fn component(label: &str, extra: Value) -> Value {
     let mut item = json!({
-        "id": format!("C-{label}"), "label": label, "role": "component",
+        "id": format!("C-{label}"), "label": label,
         "packages": [format!("app.{label}")], "responsibilities": ["Own it."],
         "forbidden_responsibilities": [], "provenance": ["d.md"], "decided_by": "architect",
     });

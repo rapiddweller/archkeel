@@ -4,7 +4,6 @@
     {
       "id": "COMP-APP",
       "label": "app",
-      "role": "component",
       "packages": ["excalidraw.math.src"],
       "public": ["excalidraw.math.src"],
       "responsibilities": ["Compose the order flow."],

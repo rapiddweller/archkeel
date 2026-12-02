@@ -127,7 +127,7 @@ SYSTEM: Final = "docs/architecture/architecture-system.json"
 _PAGE: Final = "architecture.md"
 _FOLDER: Final = "docs/architecture"
 _SPEC_DEPTH: Final = 4
-_SCHEMA: Final = "3.14.0"
+_SCHEMA: Final = "3.26.0"
 _SPECS: Final = re.compile(r"(openapi|swagger|asyncapi)[^/]*\.(json|ya?ml)$|\.proto$", re.I)
 
 
@@ -169,7 +169,6 @@ def _component(part: Part, prefix: str, page: str) -> dict[str, object]:
     return {
         "id": "-".join(x for x in ("COMP", prefix, _slug(part.label)) if x),
         "label": part.label,
-        "role": "component",
         "packages": list(part.packages),
         "exact_modules": list(part.modules),
         # `decided_by: architect` with the word TODO: the core reports `responsibility.missing`.

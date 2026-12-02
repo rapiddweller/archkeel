@@ -18,7 +18,6 @@ CONTRACT = """{
     {
       "id": "COMP-APP",
       "label": "app",
-      "role": "component",
       "packages": ["app"],
       "responsibilities": ["The small planted application."],
       "forbidden_responsibilities": ["Nothing else."],

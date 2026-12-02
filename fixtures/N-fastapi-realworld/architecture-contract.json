@@ -4,7 +4,6 @@
   {
    "id": "COMP-API",
    "label": "api",
-   "role": "component",
    "packages": [
     "fastapi.__main__",
     "fastapi.applications",
@@ -90,7 +89,6 @@
   {
    "id": "COMP-COMPAT",
    "label": "compat",
-   "role": "component",
    "packages": [
     "fastapi._compat"
    ],
@@ -119,7 +117,6 @@
   {
    "id": "COMP-DEPENDENCIES",
    "label": "dependencies",
-   "role": "component",
    "packages": [
     "fastapi.dependencies"
    ],
@@ -152,7 +149,6 @@
   {
    "id": "COMP-MIDDLEWARE",
    "label": "middleware",
-   "role": "component",
    "packages": [
     "fastapi.middleware"
    ],
@@ -172,7 +168,6 @@
   {
    "id": "COMP-OPENAPI",
    "label": "openapi",
-   "role": "component",
    "packages": [
     "fastapi.openapi"
    ],
@@ -205,7 +200,6 @@
   {
    "id": "COMP-SECURITY",
    "label": "security",
-   "role": "component",
    "packages": [
     "fastapi.security"
    ],
@@ -234,7 +228,6 @@
   {
    "id": "COMP-TELEMETRY",
    "label": "telemetry",
-   "role": "component",
    "packages": [
     "fastapi.telemetry"
    ],

@@ -115,12 +115,12 @@ fn plain_entity(id: ItemId, kind: EntityKind, name: String, language: String) ->
     }
 }
 
-/// The component of the contract as a planned component entity.
+/// A sole package names the component; multiple packages keep the component label.
 fn owner(component: &Component) -> Entity {
-    let name = component
-        .namespace
-        .as_ref()
-        .map_or_else(|| component.label.0.clone(), |package| package.0.clone());
+    let name = match component.packages.as_slice() {
+        [package] => package.0.clone(),
+        _ => component.label.0.clone(),
+    };
     let mut entity = plain_entity(
         component.id.clone(),
         EntityKind::Component,
@@ -130,6 +130,24 @@ fn owner(component: &Component) -> Entity {
     entity.responsibilities = sorted(&component.responsibilities);
     entity.provenance = sorted(&component.provenance);
     entity
+}
+
+#[cfg(test)]
+mod component_name_tests {
+    use super::owner;
+    use crate::contract::parse_file;
+
+    #[test]
+    fn a_single_package_names_the_component_and_multiple_packages_keep_the_label() {
+        let text = r#"{"schema_version":"2.2.0","components":[{"id":"C","label":"owner",
+          "packages":["p.a"],"responsibilities":["Own it."],"forbidden_responsibilities":[],
+          "provenance":["d.md"]}],"rules":[]}"#;
+        let single = parse_file(text.as_bytes()).expect("single package");
+        assert_eq!(owner(&single.components[0]).qualified_name, "p.a");
+        let multiple = text.replace(r#"["p.a"]"#, r#"["p.a","p.b"]"#);
+        let multiple = parse_file(multiple.as_bytes()).expect("multiple packages");
+        assert_eq!(owner(&multiple.components[0]).qualified_name, "owner");
+    }
 }
 
 /// `component_permissions`: one `requires` relationship for each entry of each component.
@@ -224,14 +242,8 @@ fn intent_checks(target: &Target) -> Parsed<()> {
     Ok(())
 }
 
-/// The ids of the module inventory, the layout rules and the external scopes.
-fn physical_ids(declarations: &Declarations, rules: &[Rule]) -> Vec<ItemId> {
-    let inventory = declarations.modules.as_ref().map(|_| {
-        stable_id(
-            "MODULE-TARGET-INVENTORY",
-            &["architecture-contract.json".to_owned()],
-        )
-    });
+/// The ids of the layout rules and the external scopes.
+fn physical_ids(rules: &[Rule]) -> Vec<ItemId> {
     let layouts = rules.iter().filter_map(|rule| match rule {
         Rule::RootLayout(rule) => Some(rule.head.id.clone()),
         _ => None,
@@ -240,11 +252,7 @@ fn physical_ids(declarations: &Declarations, rules: &[Rule]) -> Vec<ItemId> {
         Rule::ExternalDependencyScope(rule) => Some(rule.head.id.clone()),
         _ => None,
     });
-    inventory
-        .into_iter()
-        .chain(layouts)
-        .chain(externals)
-        .collect()
+    layouts.chain(externals).collect()
 }
 
 /// `declared_graph`: build the declared graph of a contract with a UML Target and check it.
@@ -279,7 +287,7 @@ pub(crate) fn check_declared_graph(
             .collect(),
         relationships: target.relationships.clone(),
         scopes: target.scopes.clone(),
-        physical_ids: physical_ids(declarations, rules),
+        physical_ids: physical_ids(rules),
         api_ids: api.iter().map(|selector| public_api_id(selector)).collect(),
         api_without_provenance: !api.is_empty() && declarations.public_api_provenance.is_empty(),
         api_public_and_planned: components.iter().any(|component| {

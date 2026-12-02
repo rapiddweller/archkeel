@@ -118,7 +118,6 @@ def component(name: str, packages: list[str], requires: tuple[str, ...] = ()) ->
     return {
         "id": name.upper(),
         "label": name,
-        "role": "component",
         "packages": packages,
         "responsibilities": ["Own."],
         "forbidden_responsibilities": [],

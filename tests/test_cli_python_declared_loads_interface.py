@@ -24,7 +24,6 @@ from test_cli_python_trojan_horse_reach import GIT
 REGISTRY = "src/app/registry.py"
 SOURCE = "import importlib\n\n\ndef load(name):\n    return importlib.import_module(name)\n"
 BASE = {
-    "role": "component",
     "responsibilities": ["Own the modules."],
     "forbidden_responsibilities": [],
     "provenance": ["docs/target.md"],

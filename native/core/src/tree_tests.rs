@@ -50,7 +50,7 @@ fn inside(packages: &[&str]) -> Vec<u8> {
         .iter()
         .enumerate()
         .map(|(index, package)| {
-            json!({"id": format!("C-{index}"), "label": format!("c{index}"), "role": "component",
+            json!({"id": format!("C-{index}"), "label": format!("c{index}"),
                    "packages": [package], "responsibilities": ["Own it."],
                    "forbidden_responsibilities": [], "provenance": ["docs/a.md"]})
         })

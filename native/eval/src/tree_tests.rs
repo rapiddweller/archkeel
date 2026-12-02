@@ -23,7 +23,7 @@ pub(crate) const INDEX: &str = "shop.src.domain.index_x2e_ts";
 const ROOT: &str = include_str!("../../../fixtures/H-typescript/architecture-contract.json");
 
 pub(crate) fn component(id: &str, packages: &[&str], inside: Option<&str>) -> Value {
-    let mut item = json!({"id": id, "label": id.to_lowercase(), "role": "component",
+    let mut item = json!({"id": id, "label": id.to_lowercase(),
         "packages": packages, "responsibilities": ["Own it."], "forbidden_responsibilities": [],
         "provenance": ["docs/a.md"]});
     if let Some(path) = inside {

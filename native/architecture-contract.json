@@ -5,7 +5,6 @@
     {
       "id": "COMP-NATIVE-FACTS",
       "label": "facts",
-      "role": "component",
       "layer": "foundation",
       "packages": [
         "native.archkeel_facts"
@@ -225,7 +224,6 @@
     {
       "id": "COMP-NATIVE-SNAPSHOT",
       "label": "snapshot",
-      "role": "component",
       "layer": "transport",
       "packages": [
         "native.archkeel_snapshot"
@@ -264,7 +262,6 @@
     {
       "id": "COMP-NATIVE-WIRE",
       "label": "wire",
-      "role": "component",
       "layer": "transport",
       "packages": [
         "native.archkeel_wire"
@@ -308,7 +305,6 @@
     {
       "id": "COMP-NATIVE-STORE",
       "label": "store",
-      "role": "component",
       "layer": "transport",
       "packages": [
         "native.archkeel_store"
@@ -347,7 +343,6 @@
     {
       "id": "COMP-NATIVE-CONTRACT",
       "label": "contract",
-      "role": "component",
       "layer": "contract",
       "packages": [
         "native.archkeel_contract"
@@ -489,7 +484,6 @@
     {
       "id": "COMP-NATIVE-MODEL",
       "label": "model",
-      "role": "component",
       "layer": "model",
       "packages": [],
       "exact_modules": [
@@ -654,7 +648,6 @@
     {
       "id": "COMP-NATIVE-MODEL-TERMS",
       "label": "model-terms",
-      "role": "component",
       "layer": "model",
       "packages": [
         "native.archkeel_model.brand",
@@ -737,7 +730,6 @@
     {
       "id": "COMP-NATIVE-MODEL-GRAPH",
       "label": "model-graph",
-      "role": "component",
       "layer": "model",
       "packages": [
         "native.archkeel_model.boundary_facts",
@@ -868,7 +860,6 @@
     {
       "id": "COMP-NATIVE-MODEL-SELECTION",
       "label": "model-selection",
-      "role": "component",
       "layer": "model",
       "packages": [
         "native.archkeel_model.domain",
@@ -950,7 +941,6 @@
     {
       "id": "COMP-NATIVE-MODEL-RUN",
       "label": "model-run",
-      "role": "component",
       "layer": "model",
       "packages": [
         "native.archkeel_model.model",
@@ -1009,7 +999,6 @@
     {
       "id": "COMP-NATIVE-MODEL-MATCH",
       "label": "model-match",
-      "role": "component",
       "layer": "model",
       "packages": [
         "native.archkeel_model.boundary_allowances",
@@ -1122,7 +1111,6 @@
     {
       "id": "COMP-NATIVE-MODEL-PROOF",
       "label": "model-proof",
-      "role": "component",
       "layer": "model",
       "packages": [
         "native.archkeel_model.gap_effects",
@@ -1209,7 +1197,6 @@
     {
       "id": "COMP-NATIVE-MODEL-UML",
       "label": "model-uml",
-      "role": "component",
       "layer": "model",
       "packages": [
         "native.archkeel_model.uml",
@@ -1278,7 +1265,6 @@
     {
       "id": "COMP-NATIVE-EVAL",
       "label": "eval",
-      "role": "component",
       "layer": "evaluation",
       "packages": [],
       "exact_modules": [
@@ -1356,7 +1342,6 @@
     {
       "id": "COMP-NATIVE-EVAL-VIOLATION",
       "label": "eval-violation",
-      "role": "component",
       "layer": "evaluation",
       "packages": [
         "native.archkeel_eval.file_size",
@@ -1410,7 +1395,6 @@
     {
       "id": "COMP-NATIVE-EVAL-RULES",
       "label": "eval-rules",
-      "role": "component",
       "layer": "evaluation",
       "packages": [
         "native.archkeel_eval.assignment",
@@ -1494,7 +1478,6 @@
     {
       "id": "COMP-NATIVE-EVAL-DECIDE",
       "label": "eval-decide",
-      "role": "component",
       "layer": "evaluation",
       "packages": [
         "native.archkeel_eval.builtin",
@@ -1545,7 +1528,6 @@
     {
       "id": "COMP-NATIVE-MODEL-BARRIER",
       "label": "model-barrier",
-      "role": "component",
       "layer": "barrier",
       "packages": [
         "native.archkeel_model_barrier"
@@ -1575,7 +1557,6 @@
     {
       "id": "COMP-NATIVE-REPORT",
       "label": "report",
-      "role": "component",
       "layer": "report",
       "packages": [],
       "exact_modules": [
@@ -1653,7 +1634,6 @@
     {
       "id": "COMP-NATIVE-REPORT-PAYLOAD",
       "label": "report-payload",
-      "role": "component",
       "layer": "report",
       "packages": [
         "native.archkeel_report.head"
@@ -1680,7 +1660,6 @@
     {
       "id": "COMP-NATIVE-REPORT-CHECK",
       "label": "report-check",
-      "role": "component",
       "layer": "report",
       "packages": [
         "native.archkeel_report.report",
@@ -1725,7 +1704,6 @@
     {
       "id": "COMP-NATIVE-REPORT-BUILD",
       "label": "report-build",
-      "role": "component",
       "layer": "report",
       "packages": [
         "native.archkeel_report.build_error",
@@ -1787,7 +1765,6 @@
     {
       "id": "COMP-NATIVE-REPORT-PAGE",
       "label": "report-page",
-      "role": "component",
       "layer": "report",
       "packages": [
         "native.archkeel_report.build_script",
@@ -1823,7 +1800,6 @@
     {
       "id": "COMP-NATIVE-REPORT-FRAME",
       "label": "report-frame",
-      "role": "component",
       "layer": "report",
       "packages": [],
       "exact_modules": [
@@ -1862,7 +1838,6 @@
     {
       "id": "COMP-NATIVE-REPORT-RULING",
       "label": "report-ruling",
-      "role": "component",
       "layer": "report",
       "packages": [
         "native.archkeel_report.assumed",
@@ -1958,7 +1933,6 @@
     {
       "id": "COMP-NATIVE-CORE",
       "label": "core",
-      "role": "component",
       "layer": "core",
       "packages": [],
       "exact_modules": [
@@ -2026,7 +2000,6 @@
     {
       "id": "COMP-NATIVE-CORE-CONTRACT",
       "label": "core-contract",
-      "role": "component",
       "layer": "core",
       "packages": [
         "native.archkeel_core.contract"
@@ -2077,7 +2050,6 @@
     {
       "id": "COMP-NATIVE-CORE-ENGINE",
       "label": "core-engine",
-      "role": "component",
       "layer": "core",
       "packages": [
         "native.archkeel_core.capability",
@@ -2179,7 +2151,6 @@
     {
       "id": "COMP-NATIVE-CORE-BASELINE",
       "label": "core-baseline",
-      "role": "component",
       "layer": "core",
       "packages": [
         "native.archkeel_core.baseline",
@@ -2260,7 +2231,6 @@
     {
       "id": "COMP-NATIVE-CORE-HYGIENE",
       "label": "core-hygiene",
-      "role": "component",
       "layer": "core",
       "packages": [
         "native.archkeel_core.hygiene",
@@ -2335,7 +2305,6 @@
     {
       "id": "COMP-NATIVE-CORE-FRAME",
       "label": "core-frame",
-      "role": "component",
       "layer": "core",
       "packages": [
         "native.archkeel_core.dual_run",
@@ -2433,7 +2402,6 @@
     {
       "id": "COMP-NATIVE-CORE-DECODE",
       "label": "core-decode",
-      "role": "component",
       "layer": "core",
       "packages": [
         "native.archkeel_core.decode"
@@ -2471,7 +2439,6 @@
     {
       "id": "COMP-NATIVE-CORE-REQUESTS",
       "label": "core-requests",
-      "role": "component",
       "layer": "core",
       "packages": [
         "native.archkeel_core.base",
@@ -2563,7 +2530,6 @@
     {
       "id": "COMP-NATIVE-COLLECT",
       "label": "collect",
-      "role": "component",
       "layer": "collection",
       "packages": [
         "native.archkeel_collect"
@@ -2632,7 +2598,6 @@
     {
       "id": "COMP-NATIVE-BUILD",
       "label": "build",
-      "role": "component",
       "layer": "foundation",
       "packages": [
         "native.archkeel_build_support"
@@ -2658,7 +2623,6 @@
     {
       "id": "COMP-NATIVE-PYTEXT",
       "label": "pytext",
-      "role": "component",
       "layer": "foundation",
       "packages": [
         "native.archkeel_pytext"
@@ -2683,7 +2647,6 @@
     {
       "id": "COMP-NATIVE-DART-GRAMMAR",
       "label": "dart-grammar",
-      "role": "component",
       "layer": "foundation",
       "packages": [
         "native.archkeel_dart_grammar"
@@ -2706,7 +2669,6 @@
     {
       "id": "COMP-NATIVE-DART-TEXT",
       "label": "dart-text",
-      "role": "component",
       "layer": "collector",
       "packages": [
         "native.archkeel_dart_collector.dartstr",
@@ -2756,7 +2718,6 @@
     {
       "id": "COMP-NATIVE-DART-DISCOVER",
       "label": "dart-discover",
-      "role": "component",
       "layer": "collector",
       "packages": [
         "native.archkeel_dart_collector.discover"
@@ -2799,7 +2760,6 @@
     {
       "id": "COMP-NATIVE-DART-PARSE",
       "label": "dart-parse",
-      "role": "component",
       "layer": "collector",
       "packages": [
         "native.archkeel_dart_collector.directives",
@@ -2847,7 +2807,6 @@
     {
       "id": "COMP-NATIVE-DART-RECORDS",
       "label": "dart-records",
-      "role": "component",
       "layer": "collector",
       "packages": [
         "native.archkeel_dart_collector.records",
@@ -2909,7 +2868,6 @@
     {
       "id": "COMP-NATIVE-DART-SURVEY",
       "label": "dart-survey",
-      "role": "component",
       "layer": "collector",
       "packages": [
         "native.archkeel_dart_collector.import_survey",
@@ -2982,7 +2940,6 @@
     {
       "id": "COMP-NATIVE-DART-DUMP",
       "label": "dart-dump",
-      "role": "component",
       "layer": "collector",
       "packages": [
         "native.archkeel_dart_collector.dump"
@@ -3038,7 +2995,6 @@
     {
       "id": "COMP-NATIVE-DART-ENTRY",
       "label": "dart-entry",
-      "role": "component",
       "layer": "collector-entry",
       "packages": [],
       "exact_modules": [
@@ -3104,7 +3060,6 @@
     {
       "id": "COMP-NATIVE-TS-INPUT",
       "label": "ts-input",
-      "role": "component",
       "layer": "collector",
       "packages": [
         "native.archkeel_typescript_collector.kinds",
@@ -3156,7 +3111,6 @@
     {
       "id": "COMP-NATIVE-TS-TREE",
       "label": "ts-tree",
-      "role": "component",
       "layer": "collector",
       "packages": [
         "native.archkeel_typescript_collector.tree",
@@ -3188,7 +3142,6 @@
     {
       "id": "COMP-NATIVE-TS-DECLARATIONS",
       "label": "ts-declarations",
-      "role": "component",
       "layer": "collector",
       "packages": [
         "native.archkeel_typescript_collector.import_bindings"
@@ -3226,7 +3179,6 @@
     {
       "id": "COMP-NATIVE-TS-WALK",
       "label": "ts-walk",
-      "role": "component",
       "layer": "collector",
       "packages": [
         "native.archkeel_typescript_collector.references",
@@ -3275,7 +3227,6 @@
     {
       "id": "COMP-NATIVE-TS-PARSE",
       "label": "ts-parse",
-      "role": "component",
       "layer": "collector",
       "packages": [
         "native.archkeel_typescript_collector.concerns",
@@ -3340,7 +3291,6 @@
     {
       "id": "COMP-NATIVE-TS-DISCOVER",
       "label": "ts-discover",
-      "role": "component",
       "layer": "collector",
       "packages": [
         "native.archkeel_typescript_collector.config",
@@ -3405,7 +3355,6 @@
     {
       "id": "COMP-NATIVE-TS-RESOLVE",
       "label": "ts-resolve",
-      "role": "component",
       "layer": "collector",
       "packages": [
         "native.archkeel_typescript_collector.resolve",
@@ -3444,7 +3393,6 @@
     {
       "id": "COMP-NATIVE-TS-RECORDS",
       "label": "ts-records",
-      "role": "component",
       "layer": "collector",
       "packages": [
         "native.archkeel_typescript_collector.bound_names",
@@ -3505,7 +3453,6 @@
     {
       "id": "COMP-NATIVE-TS-SCRIPT-DEPS",
       "label": "ts-script-deps",
-      "role": "component",
       "layer": "collector",
       "packages": [
         "native.archkeel_typescript_collector.outside_page"
@@ -3535,7 +3482,6 @@
     {
       "id": "COMP-NATIVE-TS-FLOW",
       "label": "ts-flow",
-      "role": "component",
       "layer": "collector",
       "packages": [
         "native.archkeel_typescript_collector.collect",
@@ -3611,7 +3557,6 @@
     {
       "id": "COMP-NATIVE-TS-ENTRY",
       "label": "ts-entry",
-      "role": "component",
       "layer": "collector-entry",
       "packages": [
         "native.archkeel_typescript_collector.bin_archkeel_typescript_collector",
@@ -3673,7 +3618,6 @@
     {
       "id": "COMP-NATIVE-RS-TEXT",
       "label": "rs-text",
-      "role": "component",
       "layer": "collector",
       "packages": [
         "native.archkeel_rust_collector.attrs",
@@ -3756,7 +3700,6 @@
     {
       "id": "COMP-NATIVE-RS-WORKSPACE",
       "label": "rs-workspace",
-      "role": "component",
       "layer": "collector",
       "packages": [
         "native.archkeel_rust_collector.crates",
@@ -3813,7 +3756,6 @@
     {
       "id": "COMP-NATIVE-RS-MODULES",
       "label": "rs-modules",
-      "role": "component",
       "layer": "collector",
       "packages": [
         "native.archkeel_rust_collector.derive_identity",
@@ -3881,7 +3823,6 @@
     {
       "id": "COMP-NATIVE-RS-BUILDER",
       "label": "rs-builder",
-      "role": "component",
       "layer": "collector",
       "packages": [
         "native.archkeel_rust_collector.builder"
@@ -3929,7 +3870,6 @@
     {
       "id": "COMP-NATIVE-RS-EDGES",
       "label": "rs-edges",
-      "role": "component",
       "layer": "collector",
       "packages": [
         "native.archkeel_rust_collector.calls",
@@ -3996,7 +3936,6 @@
     {
       "id": "COMP-NATIVE-RS-REPLY",
       "label": "rs-reply",
-      "role": "component",
       "layer": "collector",
       "packages": [
         "native.archkeel_rust_collector.reply"
@@ -4046,7 +3985,6 @@
     {
       "id": "COMP-NATIVE-RS-TYPE-REACH",
       "label": "rs-type-reach",
-      "role": "component",
       "layer": "collector",
       "packages": [
         "native.archkeel_rust_collector.type_reach",
@@ -4090,7 +4028,6 @@
     {
       "id": "COMP-NATIVE-RS-FLOW",
       "label": "rs-flow",
-      "role": "component",
       "layer": "collector",
       "packages": [
         "native.archkeel_rust_collector.collect"
@@ -4150,7 +4087,6 @@
     {
       "id": "COMP-NATIVE-RS-ENTRY",
       "label": "rs-entry",
-      "role": "component",
       "layer": "collector-entry",
       "packages": [],
       "exact_modules": [
@@ -4205,7 +4141,6 @@
     {
       "id": "COMP-NATIVE-PY-MODULE",
       "label": "py-module",
-      "role": "component",
       "layer": "collector",
       "packages": [
         "native.archkeel_python_collector.module"
@@ -4260,7 +4195,6 @@
     {
       "id": "COMP-NATIVE-PY-TEXT",
       "label": "py-text",
-      "role": "component",
       "layer": "collector",
       "packages": [
         "native.archkeel_python_collector.source"
@@ -4286,7 +4220,6 @@
     {
       "id": "COMP-NATIVE-PY-PARSE",
       "label": "py-parse",
-      "role": "component",
       "layer": "collector",
       "packages": [
         "native.archkeel_python_collector.parse"
@@ -4329,7 +4262,6 @@
     {
       "id": "COMP-NATIVE-PY-SCOPE",
       "label": "py-scope",
-      "role": "component",
       "layer": "collector",
       "packages": [
         "native.archkeel_python_collector.discover",
@@ -4373,7 +4305,6 @@
     {
       "id": "COMP-NATIVE-PY-INPUTS",
       "label": "py-inputs",
-      "role": "component",
       "layer": "collector",
       "packages": [
         "native.archkeel_python_collector.inputs",
@@ -4415,7 +4346,6 @@
     {
       "id": "COMP-NATIVE-PY-SURVEY",
       "label": "py-survey",
-      "role": "component",
       "layer": "collector",
       "packages": [
         "native.archkeel_python_collector.survey"
@@ -4482,7 +4412,6 @@
     {
       "id": "COMP-NATIVE-PY-REPLY",
       "label": "py-reply",
-      "role": "component",
       "layer": "collector",
       "packages": [
         "native.archkeel_python_collector.claims",
@@ -4531,7 +4460,6 @@
     {
       "id": "COMP-NATIVE-PY-TREE",
       "label": "py-tree",
-      "role": "component",
       "layer": "collector",
       "packages": [
         "native.archkeel_python_collector.pyast"
@@ -4563,7 +4491,6 @@
     {
       "id": "COMP-NATIVE-PY-UNPARSE",
       "label": "py-unparse",
-      "role": "component",
       "layer": "collector",
       "packages": [
         "native.archkeel_python_collector.unparse"
@@ -4598,7 +4525,6 @@
     {
       "id": "COMP-NATIVE-PY-DUMP",
       "label": "py-dump",
-      "role": "component",
       "layer": "collector",
       "packages": [
         "native.archkeel_python_collector.dump"
@@ -4639,7 +4565,6 @@
     {
       "id": "COMP-NATIVE-PY-ENTRY",
       "label": "py-entry",
-      "role": "component",
       "layer": "collector-entry",
       "packages": [],
       "exact_modules": [
@@ -4711,7 +4636,6 @@
     {
       "id": "COMP-NATIVE-PY-DECLARE",
       "label": "py-declare",
-      "role": "component",
       "layer": "collector",
       "packages": [
         "native.archkeel_python_collector.declare"

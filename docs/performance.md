@@ -112,7 +112,6 @@ contract = "benchmark-contract.json"
     {
       "id": "COMP-CE",
       "label": "ce",
-      "role": "component",
       "packages": [
         "datamimic_ce"
       ],

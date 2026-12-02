@@ -4,11 +4,9 @@
     {
       "id": "controller",
       "label": "controller",
-      "role": "component",
       "packages": [
         "commerce.presentation.controller"
       ],
-      "namespace": "commerce.presentation.controller",
       "public": [
         "commerce.presentation.controller:CheckoutController"
       ],

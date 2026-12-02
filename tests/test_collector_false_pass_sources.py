@@ -32,7 +32,6 @@ CONTRACT = {
         {
             "id": f"COMP-{name.upper()}",
             "label": name,
-            "role": "component",
             "packages": [f"app.src.{name}"],
             "public": [f"app.src.{name}"],
             "responsibilities": [f"Hold {name}."],

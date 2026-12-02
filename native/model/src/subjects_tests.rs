@@ -12,7 +12,7 @@ const HEAD: &str = r#""rationale": "r", "provenance": ["p"], "decided_by": "arch
 
 fn component(id: &str, packages: &str, extra: &str) -> String {
     format!(
-        r#"{{"id": "{id}", "label": "{id}", "role": "component", "packages": {packages},
+        r#"{{"id": "{id}", "label": "{id}", "packages": {packages},
         "responsibilities": ["Own it."], "forbidden_responsibilities": [],
         "provenance": ["docs/a.md"]{extra}}}"#
     )

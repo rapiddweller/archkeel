@@ -21,7 +21,7 @@ const ROOT: &str = "architecture-contract.json";
 
 fn component(label: &str, inside: Option<&str>) -> Value {
     let mut item = json!({
-        "id": format!("C-{label}"), "label": label, "role": "component",
+        "id": format!("C-{label}"), "label": label,
         "packages": [format!("p.{label}")], "responsibilities": ["Own it."],
         "forbidden_responsibilities": [], "provenance": ["d.md"],
     });

@@ -53,7 +53,6 @@ def component(label: str, crate: str, requires: tuple[str, ...] = ()) -> dict[st
     return {
         "id": f"COMP-{label.upper()}",
         "label": label,
-        "role": "component",
         "packages": [f"native.{crate}"],
         "responsibilities": ["Own this crate."],
         "forbidden_responsibilities": [],

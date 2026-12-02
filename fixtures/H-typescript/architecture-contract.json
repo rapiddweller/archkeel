@@ -4,7 +4,6 @@
     {
       "id": "COMP-APP",
       "label": "app",
-      "role": "component",
       "packages": [
         "shop.src.main_x2e_ts"
       ],
@@ -31,7 +30,6 @@
     {
       "id": "COMP-PRESENTATION",
       "label": "presentation",
-      "role": "component",
       "packages": [
         "shop.src.presentation"
       ],
@@ -54,7 +52,6 @@
     {
       "id": "COMP-DATA",
       "label": "data",
-      "role": "component",
       "packages": [
         "shop.src.data"
       ],
@@ -77,7 +74,6 @@
     {
       "id": "COMP-DOMAIN",
       "label": "domain",
-      "role": "component",
       "packages": [
         "shop.src.domain"
       ],

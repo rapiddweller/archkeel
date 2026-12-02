@@ -12,7 +12,7 @@ use crate::contract::parse_file;
 use crate::document::{Contract, ParsedContract};
 use crate::model::{Component, ContractDigest};
 use crate::policy::issue::{IssueKind, Place, SourceProblem, TreeError, TreeIssue};
-use crate::policy::reference::{identity, python_repr, safe};
+use crate::policy::reference::{identity, safe};
 use crate::policy::scope::{
     provenance_paths, record_ids, scope_key, scoped_contract, unsupported_fields,
 };
@@ -110,7 +110,7 @@ struct Frame {
 /// ```
 /// use archkeel_contract::{parse, policy::assemble_tree};
 /// let root = br#"{"schema_version": "3.14.0", "rules": [], "components": [{"id": "C-a",
-///   "label": "a", "role": "component", "packages": ["p.a"], "responsibilities": ["Own a."],
+///   "label": "a", "packages": ["p.a"], "responsibilities": ["Own a."],
 ///   "forbidden_responsibilities": [], "provenance": ["d.md"], "inside": "a.json"}]}"#;
 /// let inside = br#"{"schema_version": "3.14.0", "components": [], "rules": []}"#;
 /// let parsed = parse(root).unwrap();
@@ -143,7 +143,6 @@ pub fn assemble_tree(
     };
     walk.paths.insert(root_identity.clone());
     walk.children(&root, &root_identity);
-    walk.module_targets(&root_identity, &root);
     if !walk.issues.is_empty() {
         return Err(TreeError::Issues(walk.issues));
     }
@@ -396,55 +395,4 @@ impl Walk<'_> {
         }
         self.paths.extend(provenance_paths(contract));
     }
-
-    /// One module target path may occur in one contract only. A
-    /// path that the root declares two times is a parse error of the root, not an issue here.
-    fn module_targets(&mut self, root_path: &str, root: &Contract) {
-        let mut owners: BTreeMap<String, String> = BTreeMap::new();
-        for target in module_paths(root) {
-            owners
-                .entry(target.to_owned())
-                .or_insert_with(|| root_path.to_owned());
-        }
-        let mut issues = Vec::new();
-        let declared = self
-            .mounts
-            .iter()
-            .flat_map(|mount| module_paths(&mount.contract).map(move |target| (mount, target)));
-        for (mount, target) in declared {
-            match owners.get(target) {
-                None => {
-                    owners.insert(target.to_owned(), mount.path.clone());
-                }
-                Some(previous) => issues.push(module_issue(mount, target, previous)),
-            }
-        }
-        self.issues.extend(issues);
-    }
-}
-
-fn module_paths(contract: &Contract) -> impl Iterator<Item = &str> {
-    let targets = contract
-        .declarations
-        .as_ref()
-        .and_then(|d| d.modules.as_ref());
-    targets
-        .into_iter()
-        .flatten()
-        .map(|target| target.path.0.as_str())
-}
-
-fn module_issue(mount: &InsideMount, target: &str, previous: &str) -> TreeIssue {
-    let reason = format!(
-        "duplicate module target path {} in {}; already declared in {}",
-        python_repr(target),
-        python_repr(&mount.path),
-        python_repr(previous)
-    );
-    let place = Place {
-        pointer: mount.pointer.clone(),
-        parent_id: mount.parent_id.clone(),
-        path: mount.path.clone(),
-    };
-    TreeIssue::new(IssueKind::DuplicateModuleTarget, &place, reason)
 }

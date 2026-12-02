@@ -438,7 +438,6 @@ def build(root: Path, plant: Plant) -> Path:
 
 def contract(plant: Plant) -> dict[str, Any]:
     base = {
-        "role": "component",
         "responsibilities": ["Own the modules."],
         "forbidden_responsibilities": [],
         "provenance": ["docs/target.md"],

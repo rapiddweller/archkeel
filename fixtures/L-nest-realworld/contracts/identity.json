@@ -4,7 +4,6 @@
     {
       "id": "account-http",
       "label": "Account HTTP contracts",
-      "role": "component",
       "packages": [],
       "public": [
         "nestjs.realworld.src.user.user_x2e_controller_x2e_ts",
@@ -44,7 +43,6 @@
     {
       "id": "account-service",
       "label": "Account application service",
-      "role": "component",
       "packages": [],
       "public": [
         "nestjs.realworld.src.user.user_x2e_service_x2e_ts"
@@ -98,7 +96,6 @@
     {
       "id": "account-model",
       "label": "User model and repository",
-      "role": "component",
       "packages": [],
       "public": [
         "nestjs.realworld.src.user.user_x2e_entity_x2e_ts",
@@ -121,7 +118,6 @@
     {
       "id": "account-module",
       "label": "Account module wiring",
-      "role": "component",
       "packages": [],
       "public": [
         "nestjs.realworld.src.user.user_x2e_module_x2e_ts"

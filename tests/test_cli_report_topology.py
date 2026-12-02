@@ -187,7 +187,6 @@ def planned_owner(root: Path, document: dict) -> None:
         {
             "id": "COMP-P",
             "label": "p",
-            "role": "component",
             "lifecycle": "planned",
             "packages": [],
             "planned": ["app.src.p"],

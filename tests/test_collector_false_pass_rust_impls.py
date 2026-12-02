@@ -81,7 +81,6 @@ def _modules(
     root = {
         "id": "COMP-ROOT",
         "label": "root",
-        "role": "component",
         "packages": [],
         "exact_modules": ["native.app", "native.app.cargo_toml"],
         "responsibilities": ["Own the crate root."],

@@ -676,7 +676,6 @@
       "required": [
         "id",
         "label",
-        "role",
         "packages",
         "responsibilities",
         "forbidden_responsibilities",
@@ -689,15 +688,6 @@
         },
         "label": {
           "$ref": "#/$defs/nonEmpty"
-        },
-        "role": {
-          "enum": [
-            "component",
-            "interface",
-            "contract",
-            "projection",
-            "foundation"
-          ]
         },
         "packages": {
           "type": "array",
@@ -714,10 +704,6 @@
             "pattern": "^[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)*$"
           }
         },
-        "namespace": {
-          "type": "string",
-          "pattern": "^[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)*$"
-        },
         "responsibilities": {
           "$ref": "#/$defs/strings"
         },
@@ -726,9 +712,6 @@
         },
         "provenance": {
           "$ref": "#/$defs/provenance"
-        },
-        "capability_id": {
-          "$ref": "#/$defs/nonEmpty"
         },
         "requires": {
           "type": "array",
@@ -1690,52 +1673,17 @@
       "description": "Declarations are documented, public_api is checked for existence (AD-66), compat is checked for logic-free lifetime-bounded shims (AD-87), and facade and coupling budgets are checked against the declared facade measurements (AD-99). See docs/rules.md.",
       "additionalProperties": false,
       "properties": {
-        "capabilities": {
-          "type": "array",
-          "uniqueItems": true,
-          "items": {
-            "$ref": "#/$defs/capability"
-          }
-        },
-        "review_scopes": {
-          "type": "array",
-          "uniqueItems": true,
-          "items": {
-            "$ref": "#/$defs/reviewScope"
-          }
-        },
         "public_api": {
           "$ref": "#/$defs/strings"
         },
         "public_api_provenance": {
           "$ref": "#/$defs/strings"
         },
-        "public_commands": {
-          "type": "array",
-          "uniqueItems": true,
-          "items": {
-            "$ref": "#/$defs/command"
-          }
-        },
         "context_roots": {
           "$ref": "#/$defs/strings"
         },
         "context_roots_provenance": {
           "$ref": "#/$defs/strings"
-        },
-        "paths": {
-          "type": "array",
-          "uniqueItems": true,
-          "items": {
-            "$ref": "#/$defs/path"
-          }
-        },
-        "spot_owners": {
-          "type": "array",
-          "uniqueItems": true,
-          "items": {
-            "$ref": "#/$defs/owner"
-          }
         },
         "compat": {
           "type": "array",
@@ -1768,37 +1716,8 @@
           },
           "description": "At most max_names facade names the source component imports from the target component (AD-99). Raising or removing one is a widening."
         },
-        "modules": {
-          "type": "array",
-          "uniqueItems": true,
-          "items": {
-            "$ref": "#/$defs/moduleTarget"
-          },
-          "description": "Exact source files and their intended responsibilities in this contract level."
-        },
         "uml": {
           "$ref": "#/$defs/uml"
-        }
-      }
-    },
-    "moduleTarget": {
-      "type": "object",
-      "required": [
-        "path",
-        "responsibility"
-      ],
-      "additionalProperties": false,
-      "properties": {
-        "path": {
-          "type": "string",
-          "pattern": "^(?!/)(?![A-Za-z]:)(?![^\\u0000]*\\\\)(?![^\\u0000]*(?:^|/)\\.\\.?/)(?:[^/\\u0000]+/)*[^/\\u0000]+\\.(?:py|dart|ts|tsx|mts|cts|js|jsx|mjs|cjs)(?![\\s\\S])"
-        },
-        "responsibility": {
-          "type": "string",
-          "pattern": "^.*\\S.*$",
-          "not": {
-            "pattern": "[\\r\\n]"
-          }
         }
       }
     },
@@ -1824,156 +1743,6 @@
             "permanent",
             "migration"
           ]
-        }
-      }
-    },
-    "capability": {
-      "type": "object",
-      "required": [
-        "id",
-        "name",
-        "label",
-        "review_order",
-        "provenance"
-      ],
-      "additionalProperties": false,
-      "properties": {
-        "id": {
-          "$ref": "#/$defs/nonEmpty"
-        },
-        "name": {
-          "$ref": "#/$defs/nonEmpty"
-        },
-        "label": {
-          "$ref": "#/$defs/nonEmpty"
-        },
-        "review_order": {
-          "type": "integer",
-          "minimum": 1
-        },
-        "provenance": {
-          "$ref": "#/$defs/provenance"
-        }
-      }
-    },
-    "reviewScope": {
-      "type": "object",
-      "required": [
-        "id",
-        "label",
-        "parent_id",
-        "subjects",
-        "provenance"
-      ],
-      "additionalProperties": false,
-      "properties": {
-        "id": {
-          "$ref": "#/$defs/nonEmpty"
-        },
-        "label": {
-          "$ref": "#/$defs/nonEmpty"
-        },
-        "parent_id": {
-          "$ref": "#/$defs/nonEmpty"
-        },
-        "subjects": {
-          "type": "array",
-          "minItems": 1,
-          "uniqueItems": true,
-          "items": {
-            "$ref": "#/$defs/nonEmpty"
-          }
-        },
-        "provenance": {
-          "$ref": "#/$defs/provenance"
-        }
-      }
-    },
-    "command": {
-      "type": "object",
-      "required": [
-        "id",
-        "command",
-        "description",
-        "provenance"
-      ],
-      "additionalProperties": false,
-      "properties": {
-        "id": {
-          "$ref": "#/$defs/nonEmpty"
-        },
-        "command": {
-          "$ref": "#/$defs/nonEmpty"
-        },
-        "description": {
-          "$ref": "#/$defs/nonEmpty"
-        },
-        "provenance": {
-          "$ref": "#/$defs/provenance"
-        }
-      }
-    },
-    "path": {
-      "type": "object",
-      "required": [
-        "id",
-        "label",
-        "kind",
-        "steps",
-        "provenance"
-      ],
-      "additionalProperties": false,
-      "properties": {
-        "id": {
-          "$ref": "#/$defs/nonEmpty"
-        },
-        "label": {
-          "$ref": "#/$defs/nonEmpty"
-        },
-        "kind": {
-          "enum": [
-            "read",
-            "write"
-          ]
-        },
-        "steps": {
-          "type": "array",
-          "minItems": 1,
-          "uniqueItems": true,
-          "items": {
-            "$ref": "#/$defs/nonEmpty"
-          }
-        },
-        "provenance": {
-          "$ref": "#/$defs/provenance"
-        }
-      }
-    },
-    "owner": {
-      "type": "object",
-      "required": [
-        "id",
-        "label",
-        "owner",
-        "responsibility",
-        "provenance"
-      ],
-      "additionalProperties": false,
-      "properties": {
-        "id": {
-          "$ref": "#/$defs/nonEmpty"
-        },
-        "label": {
-          "$ref": "#/$defs/nonEmpty"
-        },
-        "owner": {
-          "$ref": "#/$defs/nonEmpty"
-        },
-        "responsibility": {
-          "$ref": "#/$defs/nonEmpty"
-        },
-        "provenance": {
-          "$ref": "#/$defs/provenance"
         }
       }
     },

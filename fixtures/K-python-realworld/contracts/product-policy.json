@@ -4,7 +4,6 @@
     {
       "id": "policy-identity",
       "label": "Account, credentials, and token policy",
-      "role": "component",
       "packages": [],
       "public": [
         "app.services",
@@ -31,7 +30,6 @@
     {
       "id": "policy-publishing",
       "label": "Article and comment policy",
-      "role": "component",
       "packages": [],
       "public": [
         "app.services.articles",

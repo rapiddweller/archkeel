@@ -215,7 +215,7 @@ fn components(json: &str) -> Option<Table<ComponentId, Component>> {
 
 fn component(id: &str, packages: &str, exact: &str) -> String {
     format!(
-        r#"{{"id": "{id}", "label": "{id}", "role": "component", "packages": {packages},
+        r#"{{"id": "{id}", "label": "{id}", "packages": {packages},
         "responsibilities": ["Own it."], "forbidden_responsibilities": [], "provenance": ["docs/a.md"],
         "exact_modules": {exact}}}"#
     )

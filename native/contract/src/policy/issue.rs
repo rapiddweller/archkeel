@@ -28,8 +28,6 @@ pub enum IssueKind {
     UnsupportedDeclarations,
     /// A scoped ID of the inside is an ID of the tree already.
     DeclarationIdCollision,
-    /// Two contracts of the tree declare one module target path.
-    DuplicateModuleTarget,
     /// The mount is deeper than `MAX_DEPTH` (stricter than Python, which stops without a verdict).
     TooDeep,
     /// The shell resolved the path to another file: a symbolic link (stricter than Python).
@@ -51,7 +49,6 @@ impl IssueKind {
             IssueKind::Contract(ErrorKind::DuplicateKey) => "contract_duplicate_key",
             IssueKind::UnsupportedDeclarations => "unsupported_declarations",
             IssueKind::DeclarationIdCollision => "declaration_id_collision",
-            IssueKind::DuplicateModuleTarget => "duplicate_module_target",
             IssueKind::TooDeep => "too_deep",
             IssueKind::Linked => "linked",
         }

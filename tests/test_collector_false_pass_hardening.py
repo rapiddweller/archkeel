@@ -60,7 +60,6 @@ def component(label: str, prefix: str, *, public: list[str] | None = None, needs
     found = {
         "id": f"COMP-{label.upper()}",
         "label": label,
-        "role": "component",
         "packages": [f"{prefix}.{label}"],
         "responsibilities": [label],
         "forbidden_responsibilities": [],

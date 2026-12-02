@@ -4,7 +4,6 @@
     {
       "id": "STUDIO-NAVIGATION",
       "label": "navigation",
-      "role": "component",
       "layer": "presentation",
       "packages": [],
       "exact_modules": [
@@ -51,7 +50,6 @@
     {
       "id": "STUDIO-MAP",
       "label": "map",
-      "role": "component",
       "layer": "presentation",
       "packages": [],
       "exact_modules": [
@@ -99,7 +97,6 @@
     {
       "id": "STUDIO-STORY",
       "label": "story",
-      "role": "component",
       "layer": "presentation",
       "packages": [],
       "exact_modules": [
@@ -146,7 +143,6 @@
     {
       "id": "STUDIO-STATE",
       "label": "state",
-      "role": "component",
       "layer": "foundation",
       "packages": [],
       "exact_modules": [
@@ -175,7 +171,6 @@
     {
       "id": "STUDIO-MODEL",
       "label": "model",
-      "role": "component",
       "layer": "foundation",
       "packages": [],
       "exact_modules": [
@@ -201,7 +196,6 @@
     {
       "id": "STUDIO-API",
       "label": "api",
-      "role": "component",
       "layer": "foundation",
       "packages": [],
       "exact_modules": [
@@ -230,7 +224,6 @@
     {
       "id": "STUDIO-DOM",
       "label": "dom",
-      "role": "component",
       "layer": "foundation",
       "packages": [],
       "exact_modules": [
@@ -259,7 +252,6 @@
     {
       "id": "STUDIO-STARTUP",
       "label": "startup",
-      "role": "component",
       "layer": "startup",
       "packages": [],
       "exact_modules": [

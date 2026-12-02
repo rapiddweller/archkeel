@@ -4,7 +4,6 @@
     {
       "id": "repositories",
       "label": "repositories",
-      "role": "component",
       "packages": [
         "shop.data.repositories"
       ],
@@ -30,13 +29,11 @@
           "rationale": "Read and persist values through the service boundary.",
           "decided_by": "agent"
         }
-      ],
-      "namespace": "shop.data.repositories"
+      ]
     },
     {
       "id": "services",
       "label": "services",
-      "role": "component",
       "packages": [
         "shop.data.services"
       ],
@@ -52,8 +49,7 @@
         "docs/target.md"
       ],
       "decided_by": "agent",
-      "requires": [],
-      "namespace": "shop.data.services"
+      "requires": []
     }
   ],
   "rules": [

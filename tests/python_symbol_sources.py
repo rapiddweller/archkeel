@@ -71,7 +71,6 @@ def contract(plant: Plant) -> dict:
     component = {
         "id": "demo-component",
         "label": "demo",
-        "role": "component",
         "packages": ["demo"],
         "namespace": "demo",
         "responsibilities": ["Hold the plants."],

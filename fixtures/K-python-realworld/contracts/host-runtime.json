@@ -4,7 +4,6 @@
     {
       "id": "host-composition",
       "label": "Application composition",
-      "role": "component",
       "packages": [],
       "public": [
         "app",
@@ -44,7 +43,6 @@
     {
       "id": "host-environment",
       "label": "Environment settings and framework configuration",
-      "role": "component",
       "packages": [],
       "public": [
         "app.core",
@@ -88,7 +86,6 @@
     {
       "id": "host-lifecycle",
       "label": "Application and database lifecycle",
-      "role": "component",
       "packages": [],
       "public": [
         "app.core.events",

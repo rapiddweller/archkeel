@@ -239,7 +239,6 @@ def _modules(requires_of_a: tuple[str, ...]) -> tuple[dict[str, Any], ...]:
     root = {
         "id": "COMP-ROOT",
         "label": "root",
-        "role": "component",
         "packages": [],
         "exact_modules": ["native.app", "native.app.cargo_toml"],
         "responsibilities": ["Own the crate root."],
