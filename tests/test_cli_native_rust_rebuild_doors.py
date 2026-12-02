@@ -93,8 +93,9 @@ def test_written_doors_use_the_compiler_owner(
     )
     frame = validate(root)["frame"]
     if "opaque" in body or "generic" in body:
-        assert frame["rules"]["INTERFACE"][1] == "FAIL", frame["explained"]
-        assert frame["rules"]["REQUIRES"][1] == ("UNKNOWN" if grant else "FAIL")
+        # AD-2403: an open `T` or `impl Trait` binds to the trait item; `b` publishes its module.
+        assert frame["rules"]["INTERFACE"][1] == "PASS", frame["explained"]
+        assert frame["rules"]["REQUIRES"][1] == ("PASS" if grant else "FAIL"), frame["explained"]
         return
     assert frame["rules"]["INTERFACE"][1] == "PASS", frame["explained"]
     if grant:

@@ -256,6 +256,11 @@ impl<'tcx> Written<'_, 'tcx> {
             .filter(|&def| inside(def))
             .map(|def| module_of(self.tcx, def));
         let owner_module = owner.map(|def| module_of(self.tcx, def));
+        let inherent_module = self
+            .tcx
+            .inherent_impl_of_assoc(callable)
+            .and(impl_module)
+            .filter(|module| Some(*module) != owner_module);
         if (!nominal || external || owner_module == Some(here))
             && impl_module.is_none_or(|module| module == here || Some(module) == owner_module)
         {
@@ -271,7 +276,7 @@ impl<'tcx> Written<'_, 'tcx> {
             .state
             .names
             .text(self.tcx.item_name(owner.unwrap_or(callable)).as_str());
-        let (module, owner_file) = self.module_ref(owner_module.unwrap_or(here));
+        let (module, owner_file) = self.module_ref(inherent_module.or(owner_module).unwrap_or(here));
         let implementation = impl_module.map_or_else(
             || String::from("null"),
             |module| {
@@ -280,7 +285,8 @@ impl<'tcx> Written<'_, 'tcx> {
             },
         );
         self.site(source, span, &format!(
-            "[1,{module},{owner_file},{name},{owner_id},{callable_id},{external},{nominal},{facade},{implementation}]"
+            "[1,{module},{owner_file},{name},{owner_id},{callable_id},{external},{},{facade},{implementation}]",
+            nominal || inherent_module.is_some()
         ));
     }
 }
