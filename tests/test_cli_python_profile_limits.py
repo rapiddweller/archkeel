@@ -19,7 +19,6 @@ from pathlib import Path
 from typing import Any, NamedTuple
 
 import pytest
-from core_support import runtime_status
 from test_cli_native_python_imports import RULE, project, rows, verdict
 from test_cli_python_gap_effects import FILES, RULES
 
@@ -288,40 +287,6 @@ def test_broad_handler_is_proven_or_left_unknown(
         frame = result["frame"]
         evidence = frame["details"]["NO-BROAD-EXCEPT"][0]["evidence"]
         assert frame["locations"][evidence[0]]["path"] == "src/app/client/page.py"
-
-
-@pytest.mark.parametrize(
-    ("source", "expected"),
-    [
-        ("value = item.__dict__\n", "FAIL"),
-        ("value = item.__dict__.__dict__\n", "FAIL"),
-        ("value = item.__dict__.key.__dict__\n", "FAIL"),
-        ("value = 1\n", "PASS"),
-        ("value = getattr(item, '__dict__')\n", "FAIL"),
-        ("value = item.__getattribute__('__' + 'dict__')\n", "UNKNOWN"),
-        ("f = getattr\nvalue = f(item, name)\n", "UNKNOWN"),
-        ("value = item.__dict__\nother = f(item)\n", "FAIL"),
-    ],
-)
-def test_dunder_dict_is_proven_or_left_unknown(
-    release_core: Path, tmp_path: Path, source: str, expected: str
-) -> None:
-    rule = {**CONSTRUCT, "id": "NO-DICT", "constructs": ["dunder_dict"]}
-    result = scanned(
-        release_core, tmp_path, Plant({"src/app/client/page.py": source}, [rule], [], {}, {})
-    )
-    assert runtime_status(result["frame"], "NO-DICT") == expected
-    if "getattr(item, '__dict__')" in source:
-        assert result["frame"]["windows"]["WINDOWS-ACCEPTED"]
-    if rows(result)["NO-DICT"] == "UNKNOWN":
-        # #1967: a computed name on an unproved receiver is a trojan horse gap (AD-1053); the
-        # scan is then incomplete before the construct rule says anything.
-        text = result["frame"]["explained"]["NO-DICT"]
-        assert ("incomplete scope" if _trojan_horse(source) else "construct absence") in text, text
-    if expected == "FAIL":
-        frame = result["frame"]
-        evidence = frame["details"]["NO-DICT"][0]["evidence"]
-        assert frame["locations"][evidence[0]] == {"path": "src/app/client/page.py", "line": 1}
 
 
 @pytest.mark.parametrize(

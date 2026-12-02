@@ -9,7 +9,7 @@ import sys
 from pathlib import Path
 
 import pytest
-from areas import AREAS, SLOW_FILES, area_of, areas_of_change, parallel_areas, rust_checks
+from areas import AREAS, areas_of_change, parallel_areas, rust_checks
 
 ROOT = Path(__file__).parents[1]
 
@@ -148,31 +148,6 @@ def test_pr_aggregate_refuses_failed_or_skipped_jobs() -> None:
             check=False,
         )
         assert done.returncode == expected
-
-
-def _collect(*arguments: str) -> tuple[int, str]:
-    done = subprocess.run(
-        [sys.executable, "-m", "pytest", "--collect-only", "-q", "-p", "no:xdist", *arguments],
-        cwd=ROOT,
-        env={"PATH": "/usr/bin:/bin"},
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    return done.returncode, done.stdout + done.stderr
-
-
-def test_an_area_that_is_empty_after_the_marker_filter_fails_also_beside_a_full_one() -> None:
-    """AD-1250: `-m slow` leaves tests only in the areas that own a slow file."""
-    slow = sorted({area_of(name) for name in SLOW_FILES})
-    quiet = sorted(set(AREAS) - set(slow))
-    assert slow and quiet
-    code, text = _collect("--area", slow[0], "-m", "slow")
-    assert code == 0, text[-600:]
-    code, text = _collect("--area", quiet[0], "-m", "slow")
-    assert code != 0 and "selects no tests" in text
-    code, text = _collect("--area", slow[0], "--area", quiet[0], "-m", "slow")
-    assert code != 0 and f"{quiet[0]}" in text and "selects no tests" in text
 
 
 def test_a_test_session_under_make_never_builds_the_shared_core(

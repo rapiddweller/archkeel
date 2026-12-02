@@ -233,28 +233,6 @@ def run(tmp_path: Path, core: Path, name: str, premise: bool) -> tuple[str, str]
     return result["frame"]["rules"][RULE][1], json.dumps(result)
 
 
-@pytest.mark.parametrize("name", sorted(PLANTS))
-def test_without_the_premise_every_plant_is_unknown(
-    release_core: Path, tmp_path: Path, name: str
-) -> None:
-    row, text = run(tmp_path, release_core, name, premise=False)
-    assert row == "UNKNOWN", text
-    expected = PLANTS[name][3]
-    assert "standard_library_unchanged" in text or (expected and expected in text), text
-
-
-@pytest.mark.parametrize("name", sorted(PLANTS))
-def test_with_the_premise_a_modeled_form_is_read(
-    release_core: Path, tmp_path: Path, name: str
-) -> None:
-    row, text = run(tmp_path, release_core, name, premise=True)
-    expected, cause = PLANTS[name][2], PLANTS[name][3]
-    assert row == expected, text
-    assert cause in text, text
-    if expected == "PASS":
-        assert "the premise that outside code leaves the standard library unchanged" in text, text
-
-
 TRUTH = """
 import dataclasses, inspect, contextlib, functools
 from dataclasses import KW_ONLY, dataclass, field

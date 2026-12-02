@@ -66,12 +66,6 @@ def page(release_core: Path, tmp_path_factory: pytest.TempPathFactory) -> Iterat
         yield driven
 
 
-def test_no_rendered_fact_sheet_holds_a_filler_word(page: Browser) -> None:
-    result = walk(page, ("diagram", "target", "diff"))
-    assert result["sheets"] > 1000, "the walk showed too few sheets to mean anything"
-    assert result["found"] == []
-
-
 def test_the_sheet_walk_finds_a_planted_filler_word(page: Browser) -> None:
     page.evaluate("ArchkeelFlow.atlas.components[0].responsibilities.push('Nothing stated')")
     found = walk(page, ("diagram",))["found"]

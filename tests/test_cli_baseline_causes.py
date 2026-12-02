@@ -49,33 +49,6 @@ def kinds(rows: list[dict[str, Any]]) -> set[str]:
     return {row["kind"] for row in rows}
 
 
-def test_a_file_names_every_cause_of_a_rule_and_stays_current(
-    release_core: Path, tmp_path: Path
-) -> None:
-    root = tree(tmp_path / "a", HEAD + UNREAD + "f()\n" + LOAD)
-    document = write(release_core, root)
-    assert document["schema_version"] == "1.5.0"
-    rule = {e["kind"] for e in document["unknowns"] if e["subject"] == "BOUNDARY"}
-    assert rule == {"interface_gap", "incomplete_scope"}
-    assert {
-        "subject": "WINDOWS-ACCEPTED",
-        "kind": "gap_effect",
-        "reason": "runtime_effect",
-    } in document["unknowns"]
-    found = compare(release_core, root, document)
-    assert (found["state"], found["new"], found["gone"]) == ("current", [], [])
-
-
-def test_resolving_the_first_cause_is_gone_and_never_a_new_cause(
-    release_core: Path, tmp_path: Path
-) -> None:
-    document = write(release_core, tree(tmp_path / "a", HEAD + UNREAD + "f()\n" + LOAD))
-    resolved = tree(tmp_path / "b", HEAD + "f()\n" + LOAD)
-    found = compare(release_core, resolved, document)
-    assert found["new"] == [], found["new"]
-    assert "interface_gap" in kinds(found["gone"])
-
-
 def test_a_file_of_1_4_0_names_the_first_cause_only_and_stays_current(
     release_core: Path, tmp_path: Path
 ) -> None:

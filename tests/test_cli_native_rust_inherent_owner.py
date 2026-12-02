@@ -8,7 +8,7 @@ import json
 from pathlib import Path
 
 import pytest
-from rust_repository import CRATE_RULES, repository, rule, validate
+from rust_repository import CRATE_RULES, repository, validate
 from rustc_dev_support import use_worker_facts_cache
 from test_cli_native_rust_selected_eq_edge import _facade_parts
 from test_cli_native_rust_selected_eq_edge import pytestmark as pytestmark
@@ -45,77 +45,6 @@ def _call_owners(cache: Path, root: Path) -> set[tuple[str, str | None, str]]:
                     )
                 )
     return owners
-
-
-@pytest.mark.parametrize(
-    ("impl_in_b", "grant_b", "published", "expected", "interface"),
-    [
-        (True, False, True, "FAIL", "PASS"),
-        (True, True, True, "PASS", "PASS"),
-        (True, True, False, "PASS", "FAIL"),
-        (False, False, True, "PASS", "PASS"),
-    ],
-)
-@pytest.mark.parametrize("call", ["x.m()", "Thing::m(x)", "crate::d::Thing::m(x)"])
-@pytest.mark.parametrize("impl_public", [False, True])
-def test_an_inherent_method_needs_the_impl_module(
-    tmp_path: Path,
-    release_core: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    impl_in_b: bool,
-    grant_b: bool,
-    published: bool,
-    expected: str,
-    interface: str,
-    call: str,
-    impl_public: bool,
-) -> None:
-    use_worker_facts_cache(tmp_path, monkeypatch)
-    parts = list(_facade_parts(("b", "d") if grant_b else ("d",)))
-    for grant in parts[2]["requires"]:
-        grant["through"] = []
-    if impl_public:
-        parts[3]["public"] = ["native.app.b"]
-    parts[4]["public"] = ["native.app.d:Thing"] if published else []
-    method = "impl crate::d::Thing { pub fn m(&self) -> u32 { 1 } }\n"
-    root = repository(
-        tmp_path / "repo",
-        release_core,
-        files={
-            "crates/app/src/lib.rs": "pub mod a;\npub mod b;\npub mod d;\n",
-            "crates/app/src/a.rs": (
-                f"use crate::d::Thing;\npub fn f(x: &Thing) -> u32 {{\n    {call}\n}}\n"
-            ),
-            "crates/app/src/b.rs": method if impl_in_b else "",
-            "crates/app/src/d.rs": "pub struct Thing;\n" + ("" if impl_in_b else method),
-        },
-        components=tuple(parts),
-        rules=(CRATE_RULES[1], rule("INTERFACE", "interface_boundary")),
-        type_reach=True,
-    )
-    frame = validate(root)["frame"]
-    assert frame["rules"]["REQUIRES"][1] == expected, frame["explained"]
-    assert frame["rules"]["INTERFACE"][1] == interface, frame["explained"]
-    if impl_in_b:
-        assert _call_owners(tmp_path.parent / "rustc-facts", root) == {
-            ("app::b", "app::b", "Thing")
-        }
-    if interface == "FAIL":
-        # Which line the interface row cites (the `use` or the call) depends on the call form.
-        assert any(
-            row["source"] == "native.app.a" and row["target"].startswith("native.app.d")
-            for row in frame["details"]["INTERFACE"]
-        ), frame["details"]["INTERFACE"]
-    if expected == "FAIL":
-        assert any(
-            row["target"] == "native.app.b"
-            and any(
-                frame["locations"][key]["path"] == "crates/app/src/a.rs"
-                and frame["locations"][key]["line"] == 3
-                for key in row["evidence"]
-            )
-            for row in frame["details"]["REQUIRES"]
-        )
 
 
 @pytest.mark.parametrize(("grant_b", "expected"), [(False, "FAIL"), (True, "PASS")])

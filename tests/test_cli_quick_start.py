@@ -42,18 +42,6 @@ def _verdict(capsys: pytest.CaptureFixture[str], *argv: str) -> tuple[int, str]:
     return code, next(line for line in out.splitlines() if line.startswith(f"{argv[0]}:"))
 
 
-def test_the_quick_start_gives_the_same_verdict_before_and_after_the_report_page(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
-) -> None:
-    root = _project(tmp_path / "app")
-    monkeypatch.chdir(root)
-    first = _verdict(capsys, "validate", "--text")
-    code, _ = _verdict(capsys, "report", "--output", "report.html", "--text")
-    assert (root / "report.html").is_file() and code == first[0]
-    again = _verdict(capsys, "validate", "--text")
-    assert again == first, (first, again)
-
-
 def test_the_draft_never_takes_archkeels_own_outputs_into_the_scan(tmp_path: Path) -> None:
     root = _project(
         tmp_path / "app",

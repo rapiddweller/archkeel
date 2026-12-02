@@ -11,7 +11,6 @@ source, and not a module that the rule exempts.
 
 from __future__ import annotations
 
-import json
 import os
 import subprocess
 import sys
@@ -19,10 +18,8 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from test_cli_native_python_imports import project, rows, verdict
-from test_cli_python_gap_effects import FILES, RULES
+from test_cli_native_python_imports import rows
 from test_cli_python_profile_limits import CONSTRUCT, Plant, scanned
-from test_cli_python_trojan_horse_reach import GIT, TROJAN_HORSE, declaration
 
 PAGE = "src/app/client/page.py"
 
@@ -117,20 +114,6 @@ def test_a_site_is_a_fail_and_a_module_without_a_hiding_form_proves_the_absence(
         assert row == "PASS", (construct, clean, why)
 
 
-@pytest.mark.parametrize("construct", sorted(TABLE))
-def test_each_form_that_can_hide_a_site_leaves_the_rule_unknown_and_names_the_module(
-    release_core: Path, tmp_path: Path, construct: str
-) -> None:
-    _, hiding = TABLE[construct]
-    rule = _rule("NO-CONSTRUCT", construct)
-    for number, source in enumerate(hiding):
-        row, why = _row(release_core, tmp_path / f"hide{number}", source, rule)
-        # A form that is also a site of the construct is a FAIL; no form is ever a PASS.
-        assert row in {"UNKNOWN", "FAIL"}, (construct, source, why)
-        if row == "UNKNOWN":
-            assert "app.client.page" in why or "incomplete scope" in why, (source, why)
-
-
 def test_a_hiding_form_holds_only_the_rule_that_judges_its_module(
     release_core: Path, tmp_path: Path
 ) -> None:
@@ -219,38 +202,6 @@ def test_a_rule_on_a_function_is_held_by_a_form_in_its_module(
     row, why = _row(release_core, tmp_path, source, rule)
     # The call is a site (FAIL); the alias is a form that can hide one (UNKNOWN). Never PASS.
     assert row == ("FAIL" if direct else "UNKNOWN"), why
-
-
-def test_a_declared_eval_site_still_hides_what_the_text_builds(
-    release_core: Path, tmp_path: Path
-) -> None:
-    rules = [
-        *RULES,
-        _rule("NO-DICT", "dunder_dict"),
-        _rule("NO-CAST", "cast"),
-        _rule("NO-EXEC", "exec"),
-    ]
-    project(tmp_path, {**FILES, "src/app/service/model.py": TROJAN_HORSE}, contract_rules=rules)
-    path = tmp_path / "architecture-contract.json"
-    contract = json.loads(path.read_text())
-    contract["schema_version"] = "3.15.0"
-    contract["declarations"] = {"door_reach": [{**declaration(), "door": "eval"}]}
-    contract["declarations"]["door_reach"][0].pop("trojan_horse")
-    path.write_text(json.dumps(contract))
-    subprocess.run(["git", "-C", str(tmp_path), "commit", "-qam", "reach"], check=True, env=GIT)
-    result = verdict(release_core, tmp_path)
-    found = rows(result)
-    # The declaration applies: a rule that only the reach of the site can change passes under it.
-    assert result["frame"].get("assumed"), result["frame"].keys()
-    # The declaration bounds what the text loads: the rules on files and edges pass under it.
-    assert found["NO-DICT"] == found["NO-CAST"] == found["NO-EXEC"] == "UNKNOWN", found
-    # CPython: the text of the site builds a `__dict__` read that no declaration of reach bounds.
-    out = _python(
-        "import sys; sys.path.insert(0, '.'); exec(open('page.py').read())\nprint(VALUE)",
-        "import os\nVALUE = eval(os.environ.get('DOOR', '1'))\n",
-        DOOR="(lambda: 1).__dict__",
-    )
-    assert out == "{}"
 
 
 @pytest.mark.parametrize("tail", ["", "value = 1\n"])

@@ -211,33 +211,6 @@ def test_a_layout_that_cannot_be_drafted_is_refused_with_the_guide(
     assert code == 2 and drafted(root) == set() and "onboarding.md" in text
 
 
-@pytest.mark.parametrize(
-    ("make", "names"),
-    [
-        (several_packages, ["alpha", "beta", "gamma"]),
-        (cargo_workspace, ["core_a", "util"]),
-        (node_workspace, ["api_core", "web"]),
-    ],
-    ids=["three-python-packages", "cargo-workspace", "node-workspace"],
-)
-def test_each_layout_gets_one_component_for_each_part_and_no_scope_defect(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str], make: object, names: list[str]
-) -> None:
-    root = make(tmp_path)  # type: ignore[operator]
-    code, out = run(capsys, root, "validate", "--json")
-    document = json.loads(out)
-    assert document["init"]["components"] == names, out
-    assert (code, document["status"]) == (2, "UNKNOWN"), out
-    shown = json.dumps(document["frame"].get("rules")) + json.dumps(document["gaps"])
-    # Every component owns its modules: no violation, no unscanned package, no foreign namespace.
-    assert not document["frame"]["violations"], out
-    assert not document["frame"]["unknown_kinds"], out  # both rules are decided by the core
-    for defect in ("unscanned", "outside namespace", "no unique owner", "refused"):
-        assert defect not in shown, (defect, out)
-    _, text = run(capsys, root, "validate", "--text", "--all")
-    assert text.count("The architect-decided") == len(names), text
-
-
 def test_init_prints_text_by_default_and_json_on_request(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

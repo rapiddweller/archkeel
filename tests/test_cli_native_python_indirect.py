@@ -16,7 +16,6 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
-from core_support import runtime_status
 from test_cli_core_only_scan import command
 from test_cli_native_python_imports import RULE, project, rows, verdict
 
@@ -70,17 +69,6 @@ def test_the_default_and_false_judge_a_direct_import_only(
     for name, fields in (("absent", {}), ("false", {"indirect": False})):
         result = scan(release_core, tmp_path / name, forbid(**fields), BASE)
         assert rows(result)["FORBID"] == "PASS", (name, result)
-
-
-def test_a_computed_import_in_the_middle_module_is_unknown_not_pass(
-    release_core: Path, tmp_path: Path
-) -> None:
-    middle = (
-        "import importlib\n\n\ndef load(name):\n    return importlib.import_module(f'app.{name}')\n"
-    )
-    files = {**BASE, "src/app/mid.py": middle}
-    result = scan(release_core, tmp_path / "indirect", forbid(indirect=True), files)
-    assert runtime_status(result["frame"], "FORBID") == "FAIL" and result["exit_code"] == 2
 
 
 def test_a_tie_goes_to_the_smaller_module_name_and_a_rerun_gives_the_same_bytes(

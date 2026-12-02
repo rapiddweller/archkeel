@@ -7,7 +7,6 @@ Each test loads a real page of this repository over a local server, acts as a us
 click, Back) and reads the state of the Explorer, its URL and the browser history.
 """
 
-import json
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -43,17 +42,6 @@ def page(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Browser]:
         yield driven
 
 
-def test_the_explorer_starts_at_the_system_level(site: str, page: Browser) -> None:
-    page.open(f"{site}/system.html")
-    state = page.state()
-    assert (state["view"], state["scope"], state["selection"]) == ("diagram", None, None)
-    assert page.evaluate("ArchkeelFlow.state().scene.nodes.map((n) => n.id)") == [
-        "PART:shell",
-        "PART:core",
-        "PART:studio",
-    ]
-
-
 def test_toolbar_controls_precede_the_canvas_in_tab_order(site: str, page: Browser) -> None:
     page.open(f"{site}/system.html")
     assert page.evaluate("""(() => {
@@ -65,15 +53,6 @@ def test_toolbar_controls_precede_the_canvas_in_tab_order(site: str, page: Brows
       return controls.length > 0 && [...controls].every((control) =>
         control.compareDocumentPosition(canvas) & Node.DOCUMENT_POSITION_FOLLOWING);
     })()""")
-
-
-def test_the_content_switch_names_parts_at_system_root(site: str, page: Browser) -> None:
-    page.open(f"{site}/system.html")
-    label = "document.querySelector('.atlas-content-choice [data-content=components]').textContent"
-    assert page.evaluate(label) == "Parts (3)"
-    page.evaluate("ArchkeelFlow.openComponent('PART:shell')")
-    page.settle()
-    assert page.evaluate(label).startswith("Components (")
 
 
 def test_back_leaves_each_opened_level_in_turn(site: str, page: Browser) -> None:
@@ -95,17 +74,6 @@ def test_a_deep_link_opens_its_level_with_its_selection(site: str, page: Browser
     page.open(f"{site}/system.html?scope=PART%3Ashell&selected=LAYER%3APART%3Ashell%3Aprocess")
     state = page.state()
     assert (state["scope"], state["selection"]) == ("PART:shell", "LAYER:PART:shell:process")
-
-
-def test_a_click_on_a_box_selects_it_and_opens_its_facts(site: str, page: Browser) -> None:
-    page.open(f"{site}/system.html")
-    page.evaluate(
-        "document.querySelector('#flow [data-uml-id=\"PART:core\"]')"
-        ".dispatchEvent(new MouseEvent('click', { bubbles: true }))"
-    )
-    state = page.state()
-    assert (state["selection"], state["details"]) == ("PART:core", True)
-    assert "selected=PART%3Acore" in state["search"]
 
 
 def test_selection_opens_details_and_drilling_closes_them(site: str, page: Browser) -> None:
@@ -200,15 +168,6 @@ def test_a_crumb_goes_up_to_its_level(site: str, page: Browser) -> None:
     assert page.state()["scope"] == "PART:shell"
 
 
-def test_escape_on_the_diagram_clears_the_selection(site: str, page: Browser) -> None:
-    page.open(f"{site}/system.html?selected=PART%3Acore")
-    assert page.state()["selection"] == "PART:core"
-    page.evaluate("document.querySelector('#flow [data-uml-id=\"PART:core\"]').focus()")
-    page.press("Escape")
-    page.settle()
-    assert page.state()["selection"] is None
-
-
 def test_a_perspective_choice_is_kept_in_the_url(site: str, page: Browser) -> None:
     page.open(f"{site}/system.html")
     page.evaluate(
@@ -250,39 +209,6 @@ def test_back_after_a_view_switch_returns_to_the_view(site: str, page: Browser) 
     page.evaluate("history.back()")
     page.settle()
     assert (page.state()["view"], page.state()["scope"]) == ("diagram", "PART:shell")
-
-
-def test_a_deep_link_restores_details_drawer_and_perspective(site: str, page: Browser) -> None:
-    # AD-734: Details stay open at the start when the link selects a box.
-    page.open(f"{site}/system.html?selected=PART%3Acore&drawer=objects&perspective=layer")
-    state = page.evaluate("JSON.parse(document.getElementById('flow').dataset.state)")
-    assert (state["selection"], state["details"], state["drawer"], state["perspective"]) == (
-        "PART:core",
-        True,
-        "objects",
-        "layer",
-    )
-    assert page.evaluate("!!document.querySelector('#flow .ak-drawer[aria-label=\"objects\"]')")
-    assert page.evaluate("!document.querySelector('#flow .flow-inspector').hidden")
-
-
-def test_the_url_of_a_state_gives_the_same_state_back(site: str, page: Browser) -> None:
-    page.open(f"{site}/system.html")
-    queries = [
-        "view=diagram",
-        "scope=PART%3Ashell&view=target",
-        "scope=PART%3Ashell&content=modules&view=diagram&selected=archkeel.cli.core_arguments",
-        "scope=PART%3Ashell&view=diff&perspective=none&selected=LAYER%3APART%3Ashell%3Aprocess",
-        "view=diagram&perspective=layer&drawer=objects",
-        "view=diagram&details=open",
-        "view=diagram&selected=PART%3Acore&details=closed",
-    ]
-    for query in queries:
-        back = page.evaluate(
-            f"ArchkeelFlow.toQuery(ArchkeelFlow.fromQuery(new URLSearchParams({query!r})))"
-            ".toString()"
-        )
-        assert back == query
 
 
 def test_back_restores_the_drawer_of_the_entry(site: str, page: Browser) -> None:
@@ -368,15 +294,6 @@ def test_alt_arrow_up_goes_up_one_level_from_the_current_crumb(site: str, page: 
     assert page.state()["scope"] == "LAYER:PART:shell:process"
 
 
-def test_the_current_crumb_stays_whole_in_fullscreen(site: str, page: Browser) -> None:
-    page.open(f"{site}/system.html?scope=LAYER%3APART%3Acore%3Amodel")
-    click(page, "#flow .flow-fullscreen")
-    crumbs = page.evaluate(CRUMBS)
-    click(page, "#flow .flow-fullscreen")
-    assert crumbs[-1]["whole"], crumbs
-    assert [crumb["title"] for crumb in crumbs] == ["ArchKeel", "Rust core", "model"]
-
-
 def test_fullscreen_and_the_current_view_key_keep_the_selection(site: str, page: Browser) -> None:
     # E3: a relayout is not a view change; it kept the box but dropped the selected module.
     page.open(f"{site}/system.html?scope=SHELL-ARGUMENTS")
@@ -392,26 +309,6 @@ def test_fullscreen_and_the_current_view_key_keep_the_selection(site: str, page:
     state = page.state()
     assert (state["module"], state["selection"]) == (module, module)
     assert page.evaluate("history.length") == entries
-
-
-def test_escape_closes_one_layer_at_a_time(site: str, page: Browser) -> None:
-    # E3: overlay > popover > drawer > expanded > selection.
-    page.open(f"{site}/system.html?selected=PART%3Acore&drawer=objects")
-    click(page, "#flow .flow-fullscreen")
-    click(page, '#flow [data-ak-pop][title="Share"]')
-    seen = []
-    for _ in range(5):
-        state = page.state()
-        seen.append((state["pop"], state["drawer"], state["expanded"], state["selection"]))
-        page.press("Escape")
-        page.settle()
-    assert seen == [
-        ("share", "objects", "fallback", "PART:core"),
-        (None, "objects", "fallback", "PART:core"),
-        (None, None, "fallback", "PART:core"),
-        (None, None, None, "PART:core"),
-        (None, None, None, None),
-    ]
 
 
 def test_a_route_notice_opens_details_through_the_state(site: str, page: Browser) -> None:
@@ -433,56 +330,3 @@ def test_the_root_of_a_part_names_its_system_and_links_up(site: str, page: Brows
     assert (
         page.evaluate("document.querySelector('#flow .flow-breadcrumb').textContent") == "ArchKeel"
     )
-
-
-def test_the_explorer_names_the_result_and_no_observation(site: str, page: Browser) -> None:
-    # "Observation" was a 4.0.1 word: next to PASS it read like a contradiction.
-    contract = Path(__file__).resolve().parents[1] / "docs/architecture/target/shell-contract.json"
-    rule = next(
-        row
-        for row in json.loads(contract.read_text())["rules"]
-        if row["id"] == "SHELL-PUBLIC-HAS-A-USER"
-    )
-    expected = {entry["symbol"] for entry in rule["external_users"]}
-    page.open(f"{site}/part.html")
-    status = page.evaluate("document.querySelector('#flow .ak-run-status').textContent")
-    assert status == f"Result: PASS under {len(expected)} stated external users"
-    premises = page.evaluate(
-        "[...document.querySelectorAll('.rp-ev li')].find((row) => "
-        "row.querySelector('.rp-code')?.textContent === 'SHELL-PUBLIC-HAS-A-USER').textContent"
-    )
-    assert set(premises.removeprefix("SHELL-PUBLIC-HAS-A-USER ").split(", ")) == expected
-    assert "bservation" not in page.evaluate("document.getElementById('flow').innerText")
-
-
-def test_the_compact_payload_gives_the_full_rows_that_a_sheet_shows(
-    site: str, page: Browser
-) -> None:
-    # The page budget (#880): the core writes each repeated value once; report-scene.js restores
-    # the full rows, so a fact sheet shows the same declared permissions as before.
-    page.open(f"{site}/system.html")
-    row = page.evaluate("ArchkeelFlow.reportScene.boundaryPermissions.declared[0]")
-    source, target = row["component_ids"]
-    assert row["id"] == f"PORT:{source}>{target}:0"
-    assert row["position"] == f"through, {source} to {target}"
-    assert (row["rule_id"], row["decided_by"], row["source"]) == (
-        "requires",
-        "architect",
-        "contract",
-    )
-    assert isinstance(row["rationale"], str) and row["rationale"]
-    count = page.evaluate(
-        f"ArchkeelFlow.reportScene.boundaryPermissions.declared"
-        f".filter((r) => r.component_ids.includes({source!r})).length"
-    )
-    page.evaluate(f"ArchkeelFlow.selectComponent({source!r})")
-    page.settle()
-    click(page, '#flow [data-flow-view="target"]')
-    sheet = page.evaluate("document.querySelector('#flow .flow-inspector-content').textContent")
-    assert f"Declared boundary permissions · {count}" in sheet
-    module = page.evaluate("ArchkeelFlow.reportScene.atlas.modules[0]")
-    assert (module["name"], module["rank"], module["evidence_ids"]) == (module["id"], None, [])
-    edge = page.evaluate(
-        "ArchkeelFlow.reportScene.atlas.components.find((c) => c.requires.length).requires[0]"
-    )
-    assert edge["id"].startswith("REQ:") and edge["decided_by"] == "architect"

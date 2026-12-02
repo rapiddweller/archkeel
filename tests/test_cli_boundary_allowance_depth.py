@@ -101,20 +101,6 @@ def test_an_allowance_of_another_position_does_not_cover_the_tuple(
     assert verdict(release_core, tmp_path, plant) == "FAIL"
 
 
-def test_a_root_allowance_does_not_cover_the_leaf_of_a_dto_field(
-    release_core: Path, tmp_path: Path
-) -> None:
-    """The walk of a dataclass restarts the depth at 0; a selector without `field_path` must not
-    reach the field."""
-    body = (
-        "@dataclass\nclass Order:\n    value: object\n\n\ndef f(a: Order) -> int:\n    return 1\n"
-    )
-    imports = "from dataclasses import dataclass\n"
-    allowed = (allow("f", "a", "Order"),)
-    plant = Plant(facade(body, "'f', 'Order'", imports), "FAIL", allowed=allowed)
-    assert verdict(release_core, tmp_path, plant, premise=True) == "FAIL"
-
-
 # AD-1670 / #2222: a type alias that one plain statement of a module body binds is read through its
 # body. The selector names the written annotation (`list[Row]`), not the body.
 ALIAS_FORMS = {

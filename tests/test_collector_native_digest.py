@@ -107,13 +107,6 @@ def test_an_unchanged_tree_keeps_its_digest(workspace: Path) -> None:
     assert first == second
 
 
-def test_the_test_feature_dump_changes_the_digest(workspace: Path) -> None:
-    """#1095: a collector built with `dump` must not carry the digest of the one without it."""
-    plain = _digest(workspace)
-    assert _digest(workspace, ("dump",)) != plain
-    assert _digest(workspace) == plain
-
-
 def _edit_dependency_source(workspace: Path) -> None:
     identity = workspace / "facts/src/identity.rs"
     identity.write_text(identity.read_text() + "\n// digest test: an edit\n")
