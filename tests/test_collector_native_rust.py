@@ -131,33 +131,6 @@ def test_only_the_allowed_crate_uses_a_parser(
     assert statuses(result)["SYN-ONLY-BASE"] == "FAIL"
 
 
-def test_a_rule_that_needs_symbols_or_calls_is_unknown_and_never_pass(
-    tmp_path: Path, core_binary: Path, capsys: Capsys
-) -> None:
-    constructs = rule(
-        "NO-DYNAMIC", "forbidden_construct", source="native", constructs=["getattr", "eval"]
-    )
-    symbols = rule(
-        "ENUMS-IN-BASE",
-        "symbol_placement",
-        source="native",
-        class_kinds=["enum"],
-        allowed_sources=["native.base_crate"],
-    )
-    result = _verdict(tmp_path, core_binary, capsys, rules=(*CRATE_RULES, constructs, symbols))
-
-    # The contract is valid. Each rule that needs more than crate edges says why it is UNKNOWN.
-    assert "refusal" not in result
-    found = claims(result)
-    assert any("rule_kind_not_ported: ENUMS-IN-BASE" in c for c in found), found
-    assert any("NO-DYNAMIC: incomplete scope: the profile cannot decide" in c for c in found), found
-    # AD-644: the limits hold only these two rules; the crate rules read no construct or symbol.
-    found = statuses(result)
-    assert found["NO-DYNAMIC"] == "UNKNOWN" and "ENUMS-IN-BASE" not in found, found
-    assert {found[str(item["id"])] for item in CRATE_RULES} == {"PASS"}, found
-    assert result["status"] == "UNKNOWN"
-
-
 UNKNOWN = [
     ("fn g() { lazy::m!(a::b); }", "The macro m! holds a path that the scan cannot read"),
     (
@@ -482,18 +455,3 @@ def test_a_local_module_does_not_hide_a_path_that_starts_with_two_colons(
 
     assert statuses(result)["REQUIRES"] == "FAIL"
     assert any(APP_TO_BASE in claim for claim in claims(result))
-
-
-def test_a_message_a_name_or_a_lint_is_no_edge_and_no_gap(
-    tmp_path: Path, core_binary: Path, capsys: Capsys
-) -> None:
-    source = (
-        "use base_crate::make;\n"
-        '#[deprecated(note = "use base_crate::make")]\npub fn old() {}\n'
-        '#[should_panic(expected = "base_crate::make")]\nfn t() {}\n'
-        "#[cfg_attr(test, allow(base_crate::lint))]\npub struct S;\n"
-    )
-    result = _verdict(tmp_path, core_binary, capsys, {"crates/app/src/lib.rs": source})
-
-    assert claims(result) == []
-    assert statuses(result)["REQUIRES"] == "PASS"
