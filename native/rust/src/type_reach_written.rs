@@ -53,6 +53,10 @@ struct WrittenSite {
 }
 
 impl Written {
+    pub(crate) fn has_modules(&self) -> bool {
+        !self.modules.is_empty()
+    }
+
     pub(crate) fn read(&mut self, kind: &str, record: &Value, names: &[String]) -> Option<()> {
         let text = |value: &Value| names.get(usize::try_from(value.as_u64()?).ok()?).cloned();
         let field = |key| text(record.get(key)?);
@@ -160,7 +164,7 @@ impl Written {
             ..Configuration::default()
         };
         let mut modules = BTreeMap::new();
-        let mut complete = !self.modules.is_empty();
+        let mut complete = self.has_modules();
         for (key, inventory) in &self.modules {
             if !selected.contains(inventory.file.as_str()) {
                 continue;

@@ -31,6 +31,7 @@ pub(crate) struct BinaryFiles {
 /// The facts of one configuration, with the ids of each file resolved to text and all units unioned.
 pub struct Facts {
     pub(crate) written: crate::type_reach_written::Written,
+    pub(crate) linked_written: Option<crate::type_reach_written::Written>,
     pub(crate) configuration: Option<String>,
     pub(crate) mods: Names,
     pub(crate) binary_files: BTreeMap<String, BinaryFiles>,
@@ -59,6 +60,7 @@ impl Facts {
     pub fn empty() -> Facts {
         Facts {
             written: blank(),
+            linked_written: None,
             configuration: None,
             mods: blank(),
             binary_files: blank(),

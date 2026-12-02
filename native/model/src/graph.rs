@@ -387,7 +387,6 @@ impl Graph {
     }
 
     /// The symbol table, when a need of the run reads it (AD-512).
-
     pub(crate) fn symbols(&self) -> Option<&crate::symbols::Symbols> {
         self.symbols.as_ref()
     }

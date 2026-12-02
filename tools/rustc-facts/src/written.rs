@@ -11,7 +11,7 @@ use rustc_hir::intravisit::{self, Visitor};
 use rustc_hir::{AmbigArg, Expr, HirId, Item, ItemKind, Node, Path, QPath, TyKind, UseKind};
 use rustc_middle::hir::nested_filter::OnlyBodies;
 use rustc_middle::ty::{self, TyCtxt};
-use rustc_span::{kw, sym, FileName, Span, Symbol};
+use rustc_span::{kw, FileName, Span, Symbol};
 use std::collections::{BTreeSet, HashMap};
 
 use crate::items::absolute;
@@ -19,6 +19,8 @@ use crate::selected::module_of;
 use crate::state::State;
 #[path = "written_bindings.rs"]
 mod bindings;
+#[path = "written_callbacks.rs"]
+mod callbacks;
 #[path = "written_cause.rs"]
 mod cause;
 #[path = "written_ops.rs"]
@@ -36,9 +38,19 @@ struct Written<'a, 'tcx> {
     modules: Vec<(DefId, Span)>,
     enum_routes: HashMap<(DefId, Symbol, DefId), Option<(DefId, Symbol)>>,
     unlocated: HashMap<DefId, u32>,
+    linked: bool,
+    callback_instances: Option<callbacks::Instances<'tcx>>,
 }
 
 pub(crate) fn write(tcx: TyCtxt<'_>, state: &mut State, lines: &mut Vec<String>) {
+    write_sites(tcx, state, lines, false);
+}
+
+pub(crate) fn write_linked(tcx: TyCtxt<'_>, state: &mut State, lines: &mut Vec<String>) {
+    write_sites(tcx, state, lines, true);
+}
+
+fn write_sites(tcx: TyCtxt<'_>, state: &mut State, lines: &mut Vec<String>, linked: bool) {
     let mut walk = Written {
         tcx,
         state,
@@ -48,6 +60,8 @@ pub(crate) fn write(tcx: TyCtxt<'_>, state: &mut State, lines: &mut Vec<String>)
         modules: Vec::new(),
         enum_routes: HashMap::new(),
         unlocated: HashMap::new(),
+        linked,
+        callback_instances: None,
     };
     walk.modules.push((
         CRATE_DEF_ID.to_def_id(),
@@ -162,21 +176,6 @@ impl<'tcx> Written<'_, 'tcx> {
             let (name, key) = self.module_ref(module);
             self.site(source, span, &format!("[0,{name},{key},null,{key},true]"));
         }
-    }
-    fn external(&mut self, source: DefId, span: Span, krate: rustc_hir::def_id::CrateNum) -> bool {
-        let name = self.tcx.crate_name(krate);
-        if !matches!(name, sym::std | sym::core | sym::alloc)
-            && !self
-                .tcx
-                .extern_crate(krate)
-                .is_some_and(|dep| dep.is_direct())
-        {
-            return false;
-        }
-        let name = self.state.names.text(name.as_str());
-        let identity = self.identity(krate.as_def_id());
-        self.site(source, span, &format!("[3,{name},{identity}]"));
-        true
     }
     fn publication(&mut self, source: DefId, span: Span, name: rustc_span::Symbol) {
         let name = self.state.names.text(name.as_str());
@@ -434,22 +433,14 @@ impl<'tcx> Visitor<'tcx> for Written<'_, 'tcx> {
     }
     fn visit_expr(&mut self, expr: &'tcx Expr<'tcx>) {
         self.expression(expr);
+        if self.linked {
+            self.linked_callback(expr);
+        }
         intravisit::walk_expr(self, expr);
     }
 }
 
 impl<'tcx> Written<'_, 'tcx> {
-    fn extern_crate(&mut self, item: &Item<'tcx>) {
-        let Some(krate) = self.tcx.extern_mod_stmt_cnum(item.owner_id.def_id) else {
-            return;
-        };
-        if !crate::body::inside(self.state, self.tcx, krate.as_def_id()) {
-            if let Some(author) = self.origin(item.owner_id.def_id.to_def_id(), item.span) {
-                self.external(author, item.span, krate);
-            }
-        }
-    }
-
     fn glob(&mut self, source: DefId, declaration: DefId, span: Span, resolutions: &[Res]) {
         if matches!(resolutions, [Res::Def(DefKind::Enum, _)]) {
             return; // The written enum path checks the owner of all of its variants.
