@@ -58,6 +58,7 @@ pub use crate::run::check;
 #[cfg(test)]
 pub(crate) use crate::run::reply_of;
 use archkeel_facts::envelope::Profile;
+use archkeel_facts::protocol::Version;
 
 /// What the caller gives: the scan identity, never facts.
 pub struct Identity<'a> {
@@ -445,12 +446,12 @@ fn request(identity: &Identity<'_>, config: &config::Config) -> Value {
     let mut scope = json!({"roots": config.roots, "namespace": config.namespace});
     let version = if config.profile == Profile::Python {
         scope["exclude_test_sources"] = Value::Bool(config.exclude_test_sources);
-        "10.0.0"
+        Version::V10
     } else if config.exclude_test_sources {
         scope["exclude_test_sources"] = Value::Bool(true);
-        "9.0.0"
+        Version::V9
     } else {
-        "8.0.0"
+        Version::V8
     };
     let mut resolver = match config.profile {
         Profile::Rust => json!({"language": "rust"}),
