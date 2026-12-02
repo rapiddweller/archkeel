@@ -52,31 +52,33 @@ pub(crate) fn script_sources(data: &[u8]) -> PageScripts {
             (b"<object", b"</object>"),
         ]
         .into_iter()
-        .find(|(open, _)| lower[start..].starts_with(open));
+        .find(|(open, _)| tag_at(&lower, start, open));
         if let Some((open, close)) = context {
             result.gaps.push(start);
-            let Some(end) = find(&lower, close, start + open.len()) else {
+            let Some(end) = context_end(&lower, start, open, close) else {
                 break;
             };
-            if find(&lower, open, start + open.len()).is_some_and(|nested| nested < end) {
-                break;
-            }
-            at = end + close.len();
+            at = end;
             continue;
         }
-        if lower[start..].starts_with(b"<base") {
+        if tag_at(&lower, start, b"<base") {
             result.gaps.push(start);
             result.base_uncertain = true;
         }
         if [b"<plaintext".as_slice(), b"<xmp", b"<noembed", b"<noframes"]
             .iter()
-            .any(|tag| lower[start..].starts_with(tag))
+            .any(|tag| tag_at(&lower, start, tag))
         {
             result.gaps.push(start);
             break;
         }
         let next = if tag_at(&lower, start, b"<script") {
             script_element(data, &lower, start, &mut result)
+        } else if !lower
+            .get(start + 1)
+            .is_some_and(|byte| byte.is_ascii_alphabetic() || matches!(byte, b'/' | b'!' | b'?'))
+        {
+            Some(start)
         } else {
             tag_end(&lower, start + 1)
         };
@@ -87,6 +89,53 @@ pub(crate) fn script_sources(data: &[u8]) -> PageScripts {
         at = end_tag + 1;
     }
     result
+}
+
+fn context_end(data: &[u8], start: usize, open: &[u8], close: &[u8]) -> Option<usize> {
+    let mut at = tag_end(data, start + open.len())? + 1;
+    if matches!(
+        open,
+        b"<noscript" | b"<style" | b"<textarea" | b"<title" | b"<iframe"
+    ) {
+        return find(data, close, at).map(|end| end + close.len());
+    }
+    let mut depth = 1;
+    while let Some(next) = find(data, b"<", at) {
+        if data[next..].starts_with(close) {
+            depth -= 1;
+            if depth == 0 {
+                return Some(next + close.len());
+            }
+        } else if tag_at(data, next, open) {
+            depth += 1;
+        }
+        at = if data[next..].starts_with(b"<!--") {
+            find(data, b"-->", next + 4)? + 3
+        } else if tag_at(data, next, b"<script") {
+            let body = tag_end(data, next + SCRIPT_TAG)? + 1;
+            let end = script_end(data, body)?;
+            tag_end(data, end + SCRIPT_TAG + 1)? + 1
+        } else if [
+            b"<style".as_slice(),
+            b"<title",
+            b"<textarea",
+            b"<noscript",
+            b"<iframe",
+            b"<xmp",
+            b"<plaintext",
+            b"<noembed",
+            b"<noframes",
+        ]
+        .iter()
+        .any(|tag| tag_at(data, next, tag))
+        {
+            // A close marker in a nested raw-text element cannot close the outer element.
+            return None;
+        } else {
+            tag_end(data, next + 1)? + 1
+        };
+    }
+    None
 }
 
 fn tag_at(data: &[u8], start: usize, tag: &[u8]) -> bool {
@@ -110,9 +159,7 @@ fn script_element(
     result.import_map |= lower_attrs
         .iter()
         .any(|(name, value)| *name == b"type" && *value == b"importmap");
-    let ordinary = !lower_attrs.iter().any(|(name, value)| {
-        *name == b"nomodule" || (*name == b"type" && matches!(*value, b"text/jsx" | b"text/babel"))
-    });
+    let ordinary = !lower_attrs.iter().any(|(name, _)| *name == b"nomodule");
     let Some(module) = script_type(&lower_attrs).filter(|_| ordinary) else {
         result.gaps.push(start);
         return Some(end_tag);
@@ -144,52 +191,19 @@ fn script_element(
 }
 
 fn script_end(data: &[u8], mut from: usize) -> Option<usize> {
+    let body = from;
     while let Some(end) = find(data, b"</script", from) {
         from = end + SCRIPT_TAG + 1;
         if data
             .get(from)
             .is_some_and(|b| b.is_ascii_whitespace() || matches!(b, b'>' | b'/'))
         {
-            return Some(end);
+            let escaped = find(&data[..end], b"<!--", body)
+                .is_some_and(|at| find(&data[..end], b"<script", at + 4).is_some());
+            return (!escaped).then_some(end);
         }
     }
     None
-}
-
-/// The inline scripts of a page that run as JavaScript, each with a flag for `type="module"` and
-/// with every byte outside the script blanked (a line end stays), so the lines stay the lines of
-/// the page. A script with `src` holds no code of the page.
-pub(crate) fn inline_scripts(data: &[u8]) -> Vec<(bool, Vec<u8>)> {
-    let lower = data.to_ascii_lowercase();
-    let mut found = Vec::new();
-    let mut at = 0;
-    while let Some(start) = find(&lower, b"<script", at) {
-        let after = start + SCRIPT_TAG;
-        let Some(close) = tag_end(&lower, after) else {
-            break;
-        };
-        let attributes = attributes(&lower[after..close]);
-        let end = find(&lower, b"</script", close).unwrap_or(<[u8]>::len(data));
-        at = end.max(close + 1);
-        let tag = lower
-            .get(after)
-            .is_some_and(|b| b.is_ascii_whitespace() || *b == b'>');
-        let kind = script_type(&attributes);
-        if !tag || attributes.iter().any(|(name, _)| *name == b"src") || kind.is_none() {
-            continue;
-        }
-        let mut program: Vec<u8> = data
-            .iter()
-            .map(|b| if *b == b'\n' { b'\n' } else { b' ' })
-            .collect();
-        if let (Some(slot), Some(code)) =
-            (program.get_mut(close + 1..end), data.get(close + 1..end))
-        {
-            slot.copy_from_slice(code);
-        }
-        Vec::push(&mut found, (kind == Some(true), program));
-    }
-    found
 }
 
 /// The script type of an element: `Some(true)` for a module, `Some(false)` for a classic script,
@@ -204,9 +218,7 @@ fn script_type(attributes: &[(&[u8], &[u8])]) -> Option<bool> {
         | b"text/javascript"
         | b"application/javascript"
         | b"text/ecmascript"
-        | b"application/ecmascript"
-        | b"text/jsx"
-        | b"text/babel" => Some(false),
+        | b"application/ecmascript" => Some(false),
         _ => None,
     }
 }
@@ -408,8 +420,8 @@ mod tests {
 
     #[test]
     fn an_uncertain_context_does_not_hide_a_later_load() {
-        let page =
-            b"<template><script src='other.js'></script></template><script src='boot.js'></script>";
+        let page = br#"<template><template><script>"</template>";</script>
+            <script src='other.js'></script></template></template><script src='boot.js'></script>"#;
         let scripts = script_sources(page);
         assert_eq!(
             loaded(page),

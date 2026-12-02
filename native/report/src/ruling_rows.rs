@@ -346,10 +346,9 @@ impl Rows {
             if *verdict != RuleVerdict::Pass {
                 continue;
             }
-            let premises = self
-                .premises
-                .get(id)
-                .map_or(0, |rows| rows.iter().filter(|row| row.qualifies()).count());
+            let premises = self.premises.get(id).map_or(0, |rows| {
+                rows.iter().filter(|row| row.approval.is_some()).count()
+            });
             *verdict = super::status::qualify(premises);
         }
     }

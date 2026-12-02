@@ -33,7 +33,6 @@ mod options_target;
 mod outside_forms;
 mod outside_names;
 mod outside_page;
-mod outside_scripts;
 mod page_loads;
 mod parse;
 mod places;

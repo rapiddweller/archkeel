@@ -61,6 +61,13 @@ impl Collection<'_> {
             );
             return;
         };
+        if std::str::from_utf8(&data).is_err() {
+            self.page_loads.push(
+                LoadSite::new(path, 1, None)
+                    .fact(path, unresolved("cannot decode the HTML page as UTF-8")),
+            );
+            return;
+        }
         let breaks: Vec<_> = data
             .iter()
             .enumerate()
@@ -259,6 +266,11 @@ mod tests {
             archkeel_wire::protocol::Version::V9,
         )
         .unwrap();
+        assert!(!reply
+            .facts
+            .inputs
+            .iter()
+            .any(|input| input.path == "unrelated.js"));
         let loads = reply.facts.page_loads.unwrap();
         assert_eq!(loads.len(), 4);
         assert!(loads.iter().all(|load| load.page == "src/index.html"));
@@ -283,5 +295,21 @@ mod tests {
                 .count(),
             2
         );
+    }
+
+    #[test]
+    fn an_unreadable_page_leaves_a_gap() {
+        let large = " ".repeat(usize::try_from(archkeel_snapshot::MAX_FILE_BYTES).unwrap() + 1);
+        let tree = Tree::new(&[("tsconfig.json", "{}"), ("src/index.html", &large)]);
+        let reply = crate::typed_reply(
+            &request(&tree, true),
+            provenance(),
+            archkeel_wire::protocol::Version::V9,
+        )
+        .unwrap();
+        let loads = reply.facts.page_loads.unwrap();
+        assert_eq!(loads.len(), 1);
+        assert_eq!(loads[0].page, "src/index.html");
+        assert!(matches!(loads[0].target, PageLoadTarget::Unresolved(_)));
     }
 }

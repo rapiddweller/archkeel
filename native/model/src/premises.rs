@@ -172,14 +172,13 @@ fn declared(model: &Model, rule: &Rule) -> Vec<UsedPremise> {
 }
 
 impl Model {
-    /// Whether the contract declares the premise `name` (`declarations.premises`).
-    pub fn declares_premise(&self, name: PremiseName) -> bool {
-        declares(self.contract(), name)
+    /// The page premise needed by a PASS of the window inventory.
+    pub fn page_load_premise(&self) -> Option<UsedPremise> {
+        self.page_boundary.uses_static_serving.then(|| UsedPremise {
+            kind: PremiseKind::Declared(crate::page_boundary::STATIC_SERVING),
+            subject: "relative script URLs of scanned HTML pages".to_owned(),
+        })
     }
-}
-
-pub(crate) fn declares(contract: &archkeel_contract::Contract, name: PremiseName) -> bool {
-    archkeel_contract::declared_premises(contract).contains(&name)
 }
 
 /// The premises of a run in words, or `None` without one: `N declared reaches`,

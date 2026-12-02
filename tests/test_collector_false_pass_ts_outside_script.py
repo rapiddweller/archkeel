@@ -51,6 +51,20 @@ def test_a_page_loads_a_writer_only_under_the_static_page_premise(
         assert "does not state static serving" in json.dumps(frame["scope_holds"]), frame
 
 
+def test_an_unrelated_global_writer_does_not_create_a_window(
+    tmp_path: Path, release_core: Path
+) -> None:
+    files = {
+        "architecture-contract.json": json.dumps(_page_contract(premise=True)),
+        "src/a/a.ts": "export const a = 1;\n",
+        "src/index.html": "<html><body>No scripts.</body></html>",
+        "other/boot.js": OUTSIDE,
+    }
+    frame = _validate(tmp_path, release_core, files)["frame"]
+    assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "PASS", frame
+    assert not frame.get("windows", {}).get("WINDOWS-ACCEPTED"), frame
+
+
 @pytest.mark.parametrize("gap_first", [False, True])
 def test_a_loaded_writer_fails_even_when_the_page_also_has_a_gap(
     tmp_path: Path, release_core: Path, gap_first: bool
@@ -95,6 +109,7 @@ def test_a_forbidden_import_still_fails_beside_an_outside_script(
     files = {
         "architecture-contract.json": json.dumps(contract),
         "src/a/a.ts": 'import { hidden } from "../b/b";\nexport const a = hidden();\n',
+        "src/index.html": '<script src="../boot.js"></script>',
         "boot.js": OUTSIDE,
     }
     frame = _validate(tmp_path, release_core, files)["frame"]
@@ -130,6 +145,9 @@ def test_an_approval_cannot_turn_an_unparsed_script_into_a_conditional_pass(
     }
     approved = _validate(tmp_path / "approved", release_core, files)["frame"]
     assert approved["rules"]["WINDOWS-ACCEPTED"][1] == "CONDITIONAL_PASS", approved
+    assert PAGE_PREMISE["name"] in {
+        premise["kind"] for premise in approved["premises"]["WINDOWS-ACCEPTED"]
+    }, approved
     files["boot.js"] = "function broken(\n"
     result = _validate(tmp_path / "broken", release_core, files)
     assert "frame" in result, result

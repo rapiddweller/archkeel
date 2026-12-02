@@ -37,14 +37,6 @@ impl Premise {
             approval: None,
         }
     }
-
-    pub(super) fn qualifies(&self) -> bool {
-        self.approval.is_some()
-            || archkeel_model::of_kind_word(&self.kind)
-                == Some(PremiseKind::Declared(
-                    archkeel_contract::PremiseName::StaticPagesServedFromTheirDirectory,
-                ))
-    }
 }
 
 /// The premises on which the PASS of the rule `id` of `model` rests.

@@ -108,3 +108,34 @@ fn a_source_over_the_size_limit_is_a_gap_and_the_others_are_collected() {
         ["Source file over the size limit of 4194304 bytes: src/huge.ts"]
     );
 }
+
+#[test]
+fn scanned_global_writes_are_windows_but_reads_are_not() {
+    let tree = Tree::new(&[
+        ("tsconfig.json", "{}"),
+        ("src/a.ts", "export {}; window.value = globalThis.other;\n"),
+    ]);
+    let facts = collect(&request(&tree, true), provenance());
+    assert!(facts.gaps.iter().any(|gap| {
+        gap.title == "Global write in a scanned module" && gap.data.data().runtime_hazard
+    }));
+    let reads: Vec<_> = facts
+        .gaps
+        .iter()
+        .filter(|gap| gap.title == "global access not decided")
+        .collect();
+    assert_eq!(reads.len(), 1);
+    assert!(!reads[0].data.data().runtime_hazard);
+}
+
+#[test]
+fn a_module_without_global_references_has_no_global_gap() {
+    let tree = Tree::new(&[
+        ("tsconfig.json", "{}"),
+        ("src/a.ts", "export const value = 1;\n"),
+    ]);
+    let facts = collect(&request(&tree, true), provenance());
+    assert!(!facts.gaps.iter().any(|gap| {
+        gap.title == "Global write in a scanned module" || gap.title == "global access not decided"
+    }));
+}

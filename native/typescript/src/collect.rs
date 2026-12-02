@@ -147,9 +147,6 @@ pub(crate) fn gather(
     }
     Collection::package_closure(&mut collection);
     collection.unselected(live);
-    if !live {
-        Collection::outside_scripts(&mut collection);
-    }
     let problems: Vec<String> = collection.snapshot.problems.iter().cloned().collect();
     for problem in problems {
         collection.gap(&problem, None, "", GapKind::Collection);
@@ -215,11 +212,9 @@ impl Collection<'_> {
         let roots = self.roots.clone();
         let reach = std::mem::take(&mut self.reach);
         for rel in crate::unselected::project_sources(&mut self.snapshot, &roots, &reach) {
-            if crate::page_loads::is_html(&rel) {
+            if live && crate::page_loads::is_html(&rel) {
                 self.page_loads(&rel);
-                if live {
-                    continue;
-                }
+                continue;
             }
             if self.queued.contains(&rel) {
                 continue;

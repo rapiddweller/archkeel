@@ -49,7 +49,6 @@ pub struct Needs {
     reasons: BTreeSet<Need>,
     trojan_horses: Vec<archkeel_contract::TrojanHorseReach>,
     pub(crate) window_patterns: Vec<archkeel_contract::window_patterns::WindowPattern>,
-    pub(crate) window_approvals: Vec<archkeel_contract::SiteApproval>,
     pub(crate) components: Vec<archkeel_contract::Component>,
 }
 
@@ -88,17 +87,6 @@ impl Needs {
         Self {
             window_patterns,
             components,
-            ..self
-        }
-    }
-
-    /// The root's decisions on exact runtime sites.
-    pub fn with_window_approvals(
-        self,
-        window_approvals: Vec<archkeel_contract::SiteApproval>,
-    ) -> Self {
-        Self {
-            window_approvals,
             ..self
         }
     }

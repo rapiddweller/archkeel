@@ -18,6 +18,75 @@ use crate::reason::{Input, Reason, Unsupported};
 use crate::section::{Porting, Section, Slice};
 use crate::verdict::{Decision, Verdict};
 
+#[test]
+fn each_contract_reads_the_same_load_with_its_own_premise() {
+    use std::sync::Arc;
+
+    use archkeel_facts::identity::outside_script_id;
+    use archkeel_facts::page_load::{PageLoad, PageLoadTarget};
+
+    use crate::graph::Graph;
+    use crate::model::Model;
+    use crate::page_boundary::STATIC_SERVING;
+    use crate::proof::State;
+    use crate::settings::{Producer, Settings};
+
+    let mut facts = crate::edges::tests::golden().unwrap().facts;
+    facts.adapter.name = facts.profile.as_str().to_owned();
+    facts.page_loads = Some(vec![PageLoad {
+        page: "src/index.html".to_owned(),
+        source: "src/index.html".to_owned(),
+        line: 1,
+        url: Some("../boot.js".to_owned()),
+        target: PageLoadTarget::File {
+            path: "boot.js".to_owned(),
+            outside_write: Some(2),
+        },
+    }]);
+    let graph = Arc::new(
+        Graph::recorded(
+            &facts,
+            Settings::default()
+                .with_producer(Producer::Trusted)
+                .with_door_rules(true),
+        )
+        .unwrap(),
+    );
+    let mut contract = serde_json::json!({
+        "schema_version": "3.26.0", "components": [], "rules": []
+    });
+    let read = |value: &serde_json::Value| {
+        let text = serde_json::to_vec(value).unwrap();
+        let ParsedContract::Complete(parsed) = archkeel_contract::parse(&text).unwrap() else {
+            panic!("expected a complete contract");
+        };
+        let components = Model::components_of(&parsed).unwrap();
+        Model::made(
+            parsed,
+            components,
+            Arc::clone(&graph),
+            (State::Complete, State::Complete),
+            None,
+        )
+    };
+    let without = read(&contract);
+    assert!(without.window_findings().is_empty());
+    assert_eq!(without.page_load_gaps().len(), 1);
+    contract["declarations"] = serde_json::json!({
+        "premises": [{
+            "id": "P-PAGES", "name": archkeel_contract::premise_word(STATIC_SERVING),
+            "rationale": "Serve the page from its directory.", "provenance": ["README.md"]
+        }]
+    });
+    let with = read(&contract);
+    assert!(with.page_load_gaps().is_empty());
+    assert_eq!(
+        with.window(&outside_script_id("boot.js")).unwrap().line,
+        Some(2)
+    );
+    assert!(graph.windows().is_empty());
+}
+
 impl crate::graph::Graph {
     /// Recorded inputs for unit tests only; no production caller can bypass the store.
     pub(crate) fn recorded(
