@@ -13,9 +13,12 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from rust_repository import CRATE_RULES, outcome, repository
+import pytest
+from rust_repository import CRATE_RULES, outcome, repository, rule
+from test_cli_native_rust_type_reach import _without_rustup
 
 ASSIGNED, REQUIRES, _ = CRATE_RULES
+DOORS = (REQUIRES, rule("INTERFACE", "interface_boundary"))
 
 
 def test_a_door_rule_without_configured_facts_is_refused_at_load_and_named(
@@ -38,3 +41,31 @@ def test_a_layout_only_rust_contract_without_facts_is_not_refused(
     assert "Rust door rules need compiler facts" not in json.dumps(document)
     assert document["frame"]["rules"]["ASSIGNED"][1] == "PASS", document["frame"]["explained"]
     assert code in (0, 2)
+
+
+@pytest.mark.parametrize(
+    ("name", "kind"), [("REQUIRES", "CompleteRequires"), ("INTERFACE", "InterfaceBoundary")]
+)
+def test_each_unconfigured_door_is_refused_and_named(
+    tmp_path: Path, release_core: Path, name: str, kind: str
+) -> None:
+    root = repository(tmp_path / "off", release_core, rules=DOORS, type_reach=False)
+    code, result = outcome(root, allow_build=False)
+    assert code == 2, result
+    assert f"{name} ({kind})" in json.dumps(result), result
+
+
+@pytest.mark.parametrize("name", ["REQUIRES", "INTERFACE"])
+def test_each_door_is_unknown_when_the_configured_compiler_fails(
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch, name: str
+) -> None:
+    root = repository(tmp_path / "project", release_core, rules=DOORS, type_reach=True)
+    monkeypatch.setenv("PATH", _without_rustup(tmp_path))
+    monkeypatch.setenv("ARCHKEEL_FACTS_CACHE", str(tmp_path / "cache"))
+    code, result = outcome(root)
+    assert code == 2, result
+    assert result["frame"]["rules"][name][1] == "UNKNOWN", result
+    assert any(
+        "compiler type-reach facts are unavailable" in gap["reason"]
+        for gap in result["frame"]["collection_gaps"]
+    ), result
