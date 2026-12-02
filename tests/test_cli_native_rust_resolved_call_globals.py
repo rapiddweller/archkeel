@@ -13,6 +13,7 @@ from rust_resolved_support import (
     COUNTER,
     _cargo_run,
     _hit0_scan,
+    assert_runtime_window,
 )
 from rustc_dev_support import needs_rustc_dev
 
@@ -20,14 +21,6 @@ pytestmark = [
     pytest.mark.skipif(shutil.which("cargo") is None, reason="cargo is the oracle"),
     needs_rustc_dev,
 ]
-
-
-def _window(frame: dict, file: str, line: int) -> None:
-    assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL", frame["rules"]
-    assert any(
-        row["file"] == file and row["line"] == line
-        for row in frame["windows"]["WINDOWS-ACCEPTED"]
-    ), frame["windows"]
 
 
 def test_a_static_callback_of_the_callee_file_is_a_window(
@@ -47,7 +40,7 @@ def test_a_static_callback_of_the_callee_file_is_a_window(
     }
     root, found = _hit0_scan(tmp_path, release_core, monkeypatch, files)
     assert _cargo_run(root) == "1 0", "the static function of `b` runs"
-    _window(found, "crates/app/src/d.rs", 15)
+    assert_runtime_window(found, "crates/app/src/d.rs", 15)
 
 
 def test_a_constant_callback_of_the_callee_file_is_a_window(
@@ -67,7 +60,7 @@ def test_a_constant_callback_of_the_callee_file_is_a_window(
     }
     root, found = _hit0_scan(tmp_path, release_core, monkeypatch, files)
     assert _cargo_run(root) == "1 0", "the constant function of `b` runs"
-    _window(found, "crates/app/src/d.rs", 15)
+    assert_runtime_window(found, "crates/app/src/d.rs", 15)
 
 
 def test_an_associated_constant_callback_of_the_callee_is_a_window(
@@ -88,7 +81,7 @@ def test_an_associated_constant_callback_of_the_callee_is_a_window(
     }
     root, found = _hit0_scan(tmp_path, release_core, monkeypatch, files)
     assert _cargo_run(root) == "1 0", "the associated constant function of `b` runs"
-    _window(found, "crates/app/src/d.rs", 15)
+    assert_runtime_window(found, "crates/app/src/d.rs", 15)
 
 
 def test_a_static_callback_that_a_second_file_holds_is_a_window(
@@ -112,7 +105,7 @@ def test_a_static_callback_that_a_second_file_holds_is_a_window(
     }
     root, found = _hit0_scan(tmp_path, release_core, monkeypatch, files)
     assert _cargo_run(root) == "1 0", "the static function of `b` runs"
-    _window(found, "crates/app/src/c.rs", 15)
+    assert_runtime_window(found, "crates/app/src/c.rs", 15)
 
 
 def test_a_static_callback_that_the_receiver_call_reads_is_a_window(
@@ -131,4 +124,4 @@ def test_a_static_callback_that_the_receiver_call_reads_is_a_window(
     }
     root, found = _hit0_scan(tmp_path, release_core, monkeypatch, files)
     assert _cargo_run(root) == "1 0", "the static function of `b` runs"
-    _window(found, "crates/app/src/c.rs", 8)
+    assert_runtime_window(found, "crates/app/src/c.rs", 8)

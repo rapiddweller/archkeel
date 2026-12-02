@@ -29,6 +29,7 @@ from rust_resolved_support import (
     _parts,
     _scan,
     _sources,
+    assert_runtime_window,
 )
 from rustc_dev_support import needs_rustc_dev, use_worker_facts_cache
 
@@ -285,7 +286,7 @@ def test_a_receiver_that_a_closure_makes_does_not_stop_the_facts(
     assert _cargo_run(root) == "0 1"
 
 
-def test_an_erased_callback_pointer_keeps_the_gap(
+def test_an_erased_callback_pointer_is_a_window(
     tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """`d::U` holds `*const ()`: its type is erased, and `m` calls the function of `b` behind it."""
@@ -304,39 +305,42 @@ def test_an_erased_callback_pointer_keeps_the_gap(
         "    let make = crate::c::make;\n    make().m();\n}\n",
     }
     root, frame = _hit0_scan(tmp_path, release_core, monkeypatch, files)
-    found = statuses({"frame": frame})
     assert _cargo_run(root) == "1 0", "the erased function of `b` runs"
-    assert found["NO-A-TO-B"] != "PASS"
+    assert_runtime_window(frame, "crates/app/src/d.rs", 16)
 
 
 @pytest.mark.parametrize(
-    ("fields", "store", "load"),
+    ("fields", "store", "load", "line"),
     [
         (
             "pub padding: Vec<u8>,\n    pub callback: *const u8,",
             "padding: Vec::new(),\n        callback: crate::b::hit0 as fn() as *const u8,",
             "self.callback",
+            17,
         ),
         (
             "pub callback: std::ptr::NonNull<()>,",
             "callback: std::ptr::NonNull::new(crate::b::hit0 as fn() as *mut ()).unwrap(),",
             "self.callback.as_ptr()",
+            16,
         ),
         (
             "pub callback: std::ptr::NonNull<u8>,",
             "callback: std::ptr::NonNull::new(crate::b::hit0 as fn() as *mut u8).unwrap(),",
             "self.callback.as_ptr()",
+            16,
         ),
     ],
     ids=["a bytes buffer beside an erased pointer", "NonNull of unit", "NonNull of bytes"],
 )
-def test_an_erased_pointer_beside_or_inside_a_container_keeps_the_gap(
+def test_an_erased_pointer_beside_or_inside_a_container_is_a_window(
     tmp_path: Path,
     release_core: Path,
     monkeypatch: pytest.MonkeyPatch,
     fields: str,
     store: str,
     load: str,
+    line: int,
 ) -> None:
     """A container keeps bytes behind raw pointers. That does not clear the pointer of the user."""
     erased = COUNTER.format(
@@ -353,12 +357,11 @@ def test_an_erased_pointer_beside_or_inside_a_container_keeps_the_gap(
         "    let make = crate::c::make;\n    make().m();\n}\n",
     }
     root, frame = _hit0_scan(tmp_path, release_core, monkeypatch, files)
-    found = statuses({"frame": frame})
     assert _cargo_run(root) == "1 0", "the erased function of `b` runs"
-    assert found["NO-A-TO-B"] != "PASS"
+    assert_runtime_window(frame, "crates/app/src/d.rs", line)
 
 
-def test_an_argument_adjustment_that_runs_a_callback_of_b_keeps_the_gap(
+def test_an_argument_adjustment_that_runs_a_callback_has_a_window(
     tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """`make().n(&arg())` coerces `&Wrapper` to `&str` with `Deref`, which calls `b::hit0`."""
@@ -383,9 +386,8 @@ def test_an_argument_adjustment_that_runs_a_callback_of_b_keeps_the_gap(
         "    make().n(&arg());\n}\n",
     }
     root, frame = _hit0_scan(tmp_path, release_core, monkeypatch, files)
-    found = statuses({"frame": frame})
     assert _cargo_run(root) == "1 0", "the deref of the argument runs the function of `b`"
-    assert found["NO-A-TO-B"] != "PASS"
+    assert_runtime_window(frame, "crates/app/src/d.rs", 26)
 
 
 def test_a_std_adapter_with_a_closure_of_the_caller_closes_the_candidate(

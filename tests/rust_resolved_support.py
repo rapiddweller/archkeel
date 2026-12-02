@@ -145,6 +145,14 @@ def _cargo_run(root: Path) -> str:
     return done.stdout.strip()
 
 
+def assert_runtime_window(frame: dict[str, Any], file: str, line: int) -> None:
+    assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL", frame["rules"]
+    assert any(
+        row["file"] == file and row["line"] == line
+        for row in frame["windows"]["WINDOWS-ACCEPTED"]
+    ), frame["windows"]
+
+
 def _hit0_scan(
     tmp_path: Path,
     core: Path,
