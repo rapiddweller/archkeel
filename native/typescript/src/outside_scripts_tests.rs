@@ -159,3 +159,20 @@ fn a_module_without_global_references_has_no_global_gap() {
         gap.title == "Global write in a scanned module" || gap.title == "global access not decided"
     }));
 }
+
+#[test]
+fn a_global_read_on_the_right_of_a_write_stays_undecided() {
+    let tree = Tree::new(&[
+        ("tsconfig.json", "{}"),
+        ("src/a.ts", "export {}; window.value = globalThis.other;\n"),
+    ]);
+    let facts = collect(&request(&tree, true), provenance());
+    assert_eq!(
+        facts
+            .gaps
+            .iter()
+            .filter(|gap| gap.title == "global access not decided")
+            .count(),
+        1
+    );
+}

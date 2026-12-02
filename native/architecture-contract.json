@@ -3283,12 +3283,15 @@
         "native.archkeel_typescript_collector.parse",
         "native.archkeel_typescript_collector.places",
         "native.archkeel_typescript_collector.syntax",
-        "native.archkeel_typescript_collector.export_names"
+        "native.archkeel_typescript_collector.export_names",
+        "native.archkeel_typescript_collector.outside_forms",
+        "native.archkeel_typescript_collector.outside_names"
       ],
       "responsibilities": [
         "Parse each TypeScript file into import bindings, written exports and syntax concerns (AD-2390).",
         "Publish Syntax so the collection and record writer can read the parsed bindings.",
-        "Publish LocalExports so the collection and record writer can read the written export names."
+        "Publish LocalExports so the collection and record writer can read the written export names.",
+        "Read global writes and unresolved global access in a script."
       ],
       "forbidden_responsibilities": [
         "Resolving an import and building facts."
@@ -3327,7 +3330,10 @@
         "native.archkeel_typescript_collector.parse:parse_for",
         "native.archkeel_typescript_collector.syntax:Parsers",
         "native.archkeel_typescript_collector.parse:Syntax",
-        "native.archkeel_typescript_collector.export_names:LocalExports"
+        "native.archkeel_typescript_collector.export_names:LocalExports",
+        "native.archkeel_typescript_collector.outside_forms:writes_of",
+        "native.archkeel_typescript_collector.outside_forms:global_accesses",
+        "native.archkeel_typescript_collector.outside_forms:Found"
       ],
       "decided_by": "architect"
     },
@@ -3502,15 +3508,11 @@
       "role": "component",
       "layer": "collector",
       "packages": [
-        "native.archkeel_typescript_collector.outside_forms",
-        "native.archkeel_typescript_collector.outside_names",
         "native.archkeel_typescript_collector.outside_page"
       ],
       "responsibilities": [
-        "Read the writes that replace or patch a global in a script outside the scan roots (AD-2390).",
         "Read the inline scripts of a page outside the scan roots.",
-        "Publish inline_scripts so the collection can scan each outside script.",
-        "Publish writes_of and Found so the collection can report an outside script window."
+        "Publish inline_scripts so the collection can scan each outside script."
       ],
       "forbidden_responsibilities": [
         "Walking a scanned file, resolving an import and writing the reply.",
@@ -3526,9 +3528,7 @@
         "docs/architecture/decisions/ad-2390-language-support-in-5-0.md"
       ],
       "public": [
-        "native.archkeel_typescript_collector.outside_page:inline_scripts",
-        "native.archkeel_typescript_collector.outside_forms:writes_of",
-        "native.archkeel_typescript_collector.outside_forms:Found"
+        "native.archkeel_typescript_collector.outside_page:inline_scripts"
       ],
       "decided_by": "architect"
     },

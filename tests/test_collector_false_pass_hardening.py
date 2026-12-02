@@ -24,7 +24,7 @@ from pathlib import Path
 import pytest
 from core_support import runtime_status
 from corpus_support import commit_tree
-from test_cli_native_python_imports import verdict
+from test_cli_native_python_imports import command, verdict
 
 GRAPH = "# Target\n\n<!-- archkeel-component-graph -->\n```mermaid\ngraph TD\n    a --> b\n```\n"
 CYCLE_GRAPH = GRAPH.replace("a --> b\n", "a --> b\n    b --> a\n")
@@ -224,7 +224,10 @@ def test_a_forbidden_typescript_construct_is_never_pass(
     }
     root = scan(tmp_path, TS, files, [rule_])
     node(root, "src/a/x.ts")
-    assert never_pass(root, release_core, "CONSTRUCT") in {"FAIL", "UNKNOWN"}
+    done = command(release_core, root, "--json", verb="validate")
+    assert done.returncode == 2, done.stdout
+    assert "TypeScript is supported at import level in 5.0" in done.stdout, done.stdout
+    assert "CONSTRUCT" in done.stdout, done.stdout
 
 
 @needs_node

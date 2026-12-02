@@ -16,11 +16,17 @@ use crate::source_input::is_window_name;
 /// A write that replaces a global: its place.
 pub(crate) struct Found {
     pub span: Span,
+    start: usize,
+    end: usize,
 }
 
 impl Found {
-    pub(crate) fn global(_name: Option<String>, span: Span) -> Self {
-        Found { span }
+    fn global(_name: Option<String>, span: Span, node: Node) -> Self {
+        Found {
+            span,
+            start: node.start_byte(),
+            end: node.end_byte(),
+        }
     }
 }
 
@@ -82,16 +88,18 @@ pub(crate) fn writes_of(root: Node, bytes: &[u8], module: bool) -> Vec<Found> {
             }
             _ => None,
         };
-        if target.and_then(|target| reader.target(target)).is_some() {
-            let span = reader.source.span(node, None);
-            Vec::push(&mut found, Found { span });
+        if let Some(target) = target {
+            if reader.target(target).is_some() {
+                let span = reader.source.span(node, None);
+                Vec::push(&mut found, Found::global(None, span, target));
+            }
         }
     }
     found
 }
 
 /// Global-object references whose effect the import-level collector does not resolve.
-pub(crate) fn global_accesses(root: Node, bytes: &[u8]) -> Vec<Span> {
+pub(crate) fn global_accesses(root: Node, bytes: &[u8], writes: &[Found]) -> Vec<Span> {
     let source = Source::new(bytes);
     all_nodes(root)
         .into_iter()
@@ -101,6 +109,9 @@ pub(crate) fn global_accesses(root: Node, bytes: &[u8]) -> Vec<Span> {
                     node.utf8_text(bytes),
                     Ok("globalThis" | "window" | "self" | "global")
                 )
+                && !writes
+                    .iter()
+                    .any(|write| node.start_byte() >= write.start && node.end_byte() <= write.end)
         })
         .map(|node| source.span(node, None))
         .collect()
@@ -237,12 +248,12 @@ impl Reader<'_> {
             // patches `console` (#1674).
             let key = arguments.first().and_then(|key| self.literal(*key));
             if self.window(object) {
-                return vec![Found::global(key, span())];
+                return vec![Found::global(key, span(), object)];
             }
             return self
                 .free(object)
                 .flatten()
-                .map(|_| Found::global(None, span()))
+                .map(|_| Found::global(None, span(), object))
                 .into_iter()
                 .collect();
         }
@@ -277,7 +288,7 @@ impl Reader<'_> {
             return self
                 .written_keys(&method, &arguments)
                 .into_iter()
-                .map(|_| Found::global(None, span()))
+                .map(|_| Found::global(None, span(), arguments[0]))
                 .collect();
         }
         if !reflective {
@@ -285,7 +296,7 @@ impl Reader<'_> {
         }
         self.written_keys(&method, &arguments)
             .into_iter()
-            .map(|name| Found::global(name, span()))
+            .map(|name| Found::global(name, span(), arguments.first().copied().unwrap_or(object)))
             .collect()
     }
 
@@ -347,7 +358,10 @@ impl Reader<'_> {
             };
             for name in names {
                 let text = (Node::kind(&name) == "identifier").then(|| Reader::text(self, name));
-                Vec::push(&mut found, Found::global(text, self.source.span(top, None)));
+                Vec::push(
+                    &mut found,
+                    Found::global(text, self.source.span(top, None), top),
+                );
             }
         }
         found

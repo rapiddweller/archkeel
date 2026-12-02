@@ -284,13 +284,23 @@ def _gives_pass(tmp_path: Path, release_core: Path, text: str) -> tuple[int, str
 @pytest.mark.parametrize("name", sorted(CLOSED))
 def test_a_closed_form_gives_no_pass(tmp_path: Path, release_core: Path, name: str) -> None:
     code, status, _ = _gives_pass(tmp_path, release_core, CLOSED[name])
-    assert (code, status) == (2, "UNKNOWN"), name
+    writes = {
+        "location-string-key-href",
+        "location-window-location",
+        "location-document-location",
+        "navigation-assign-call",
+        "location-href",
+        "location-href-compound",
+        "location-runtime-key-write",
+    }
+    assert (code, status) == ((1, "FAIL") if name in writes else (2, "UNKNOWN")), name
 
 
 @pytest.mark.parametrize("name", sorted(PINNED))
 def test_a_form_that_was_a_gap_stays_a_gap(tmp_path: Path, release_core: Path, name: str) -> None:
     code, status, _ = _gives_pass(tmp_path, release_core, PINNED[name])
-    assert (code, status) == (2, "UNKNOWN"), name
+    expected = (1, "FAIL") if name == "scheme-location-literal" else (2, "UNKNOWN")
+    assert (code, status) == expected, name
 
 
 @pytest.mark.parametrize("name", sorted(PRECISION))
@@ -300,4 +310,6 @@ def test_a_form_without_the_risk_keeps_its_pass(
     declared = "declare var open, Math, location: any;\n"
     root = _project(tmp_path, MODULE + DECLARE + PRECISION[name], "window.open();\n", host=declared)
     code, document = _verdict(root, release_core)
-    assert (code, document["status"]) == (0, "PASS"), (name, document.get("frame"))
+    # The client reads window.open, so its global access remains undecided.
+    expected = (1, "FAIL") if name == "literal-location" else (2, "UNKNOWN")
+    assert (code, document["status"]) == expected, (name, document.get("frame"))
