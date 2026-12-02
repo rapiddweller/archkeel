@@ -34,6 +34,89 @@ fn named(writer: &str) -> Vec<String> {
 const LIB: [&str; 1] = ["app.lib"];
 
 #[test]
+fn each_write_to_the_same_module_has_its_own_site() {
+    let found = surveyed(&[
+        ("src/app/__init__.py", ""),
+        ("src/app/lib.py", "f = 0\ng = 0\n"),
+        (
+            "src/app/writer.py",
+            "from app import lib\nlib.f = 1; lib.g = 2\n",
+        ),
+    ]);
+    let sites: Vec<_> = found
+        .unknowns
+        .iter()
+        .filter(|gap| gap.title.contains("module namespace can change"))
+        .collect();
+    assert_eq!(sites.len(), 2);
+    assert_ne!(sites[0].id, sites[1].id);
+    assert_ne!(sites[0].evidence_ids, sites[1].evidence_ids);
+    for gap in sites {
+        let archkeel_facts::GapFact::SourceResolutionGap(data) = &gap.data else {
+            panic!("expected a source resolution gap");
+        };
+        assert_eq!(
+            data.effect,
+            Some(archkeel_facts::data::GapEffect::Symbols {
+                modules: vec![archkeel_facts::ids::ModuleName::new("app.lib")],
+            })
+        );
+        assert!(data.runtime_hazard);
+    }
+}
+
+#[test]
+fn a_covered_write_does_not_hide_another_write_to_the_same_module() {
+    use std::collections::HashMap;
+
+    use super::{Escapes, RouteWithheld, Site};
+    let mut found = Escapes::default();
+    for (id, span) in [("first", 1..3), ("second", 5..7)] {
+        found.record(
+            "app.writer",
+            Site {
+                id: id.to_owned(),
+                span: Some(span),
+            },
+            RouteWithheld::EscapedWrite,
+            vec!["app.lib".to_owned()],
+        );
+    }
+    let mut evidence = Default::default();
+    let gaps = found.gaps(&HashMap::from([("app.writer", vec![0..4])]), &mut evidence);
+    assert_eq!(gaps.len(), 1);
+    assert_eq!(gaps[0].evidence_ids[0].as_str(), "second");
+}
+
+#[test]
+fn one_site_aggregates_each_affected_module_without_duplicate_windows() {
+    let found = surveyed(&[
+        ("src/app/__init__.py", ""),
+        ("src/app/lib/__init__.py", ""),
+        ("src/app/lib/child.py", "value = 1\n"),
+        ("src/app/writer.py", "from app import lib\nlib.value = 1\n"),
+    ]);
+    let sites: Vec<_> = found
+        .unknowns
+        .iter()
+        .filter(|gap| gap.title.contains("module namespace can change"))
+        .collect();
+    assert_eq!(sites.len(), 1);
+    let archkeel_facts::GapFact::SourceResolutionGap(data) = &sites[0].data else {
+        panic!("expected a source resolution gap");
+    };
+    assert_eq!(
+        data.effect,
+        Some(archkeel_facts::data::GapEffect::Symbols {
+            modules: ["app.lib", "app.lib.child"]
+                .into_iter()
+                .map(archkeel_facts::ids::ModuleName::new)
+                .collect(),
+        })
+    );
+}
+
+#[test]
 fn each_write_to_a_module_of_the_scan_escapes_it() {
     let prefix = "from app import lib\n";
     for write in [
