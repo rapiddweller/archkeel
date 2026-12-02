@@ -37,6 +37,7 @@ fn a_rule_with_a_violation_still_lists_its_unresolved_written_site(
         used: Use::Unresolved(UnresolvedCause::ClosureCall),
     };
     let written = WrittenSites {
+        platform_coverage: Vec::new(),
         complete: true,
         unavailable: None,
         configurations: vec![Configuration {

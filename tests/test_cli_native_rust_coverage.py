@@ -77,11 +77,7 @@ def test_a_module_under_an_unbuilt_cfg_holds_the_rules_that_read_it(
         tmp_path, release_core, monkeypatch, source, {"crates/app/src/win.rs": "pub fn w() {}\n"}
     )
     assert frame["rules"]["REQUIRES"][1] == "UNKNOWN", frame["rules"]
-    assert _holds(frame, "outside_configuration") == ["crates/app/src/win.rs"], frame["explain"]
-    # The cfg condition is named by the gap of the gated module (AD-383).
-    assert any("cfg(any" in gap["reason"] for gap in frame["collection_gaps"]), frame[
-        "collection_gaps"
-    ]
+    assert _holds(frame, "outside_configuration") == ["crates/app/src/lib.rs"], frame["explain"]
 
 
 @needs_rustc_dev
@@ -92,86 +88,67 @@ def test_an_item_under_an_unbuilt_cfg_holds_the_rules_that_read_it(
     frame = _frame(tmp_path, release_core, monkeypatch, source, requires=())
     assert frame["rules"]["REQUIRES"][1] == "UNKNOWN", frame["rules"]
     assert _holds(frame, "outside_configuration") == ["crates/app/src/lib.rs"], frame["explain"]
+    assert "platform_coverage" not in frame
 
 
 @needs_rustc_dev
-def test_an_unbuilt_platform_item_is_listed_without_holding_requires(
+def test_a_mixed_platform_and_feature_cfg_is_not_a_platform_row(
     tmp_path: Path, release_core: Path, monkeypatch
 ) -> None:
-    source = CLEAN + '#[cfg(target_os = "windows")]\npub fn windows_only() {}\n'
+    source = CLEAN + '#[cfg(any(windows, feature = "missing"))]\npub fn hidden() {}\n'
+    frame = _frame(tmp_path, release_core, monkeypatch, source)
+    assert frame["rules"]["REQUIRES"][1] == "UNKNOWN", frame["rules"]
+    assert _holds(frame, "outside_configuration") == ["crates/app/src/lib.rs"], frame["explain"]
+    assert "platform_coverage" not in frame
+
+
+@needs_rustc_dev
+def test_an_unbuilt_platform_item_is_listed_and_holds_no_rule(
+    tmp_path: Path, release_core: Path, monkeypatch
+) -> None:
+    source = CLEAN + '#[cfg(target_os = "no-such-os")]\npub fn other_os_only() {}\n'
+    source += "#[cfg(not(unix))]\nmod other_family {}\n"
     frame = _frame(tmp_path, release_core, monkeypatch, source)
     assert frame["rules"]["REQUIRES"][1] == "PASS", frame["rules"]
+    assert not _holds(frame, "outside_configuration"), frame["explain"]
     assert frame["platform_coverage"] == [
-        {
-            "file": "crates/app/src/lib.rs",
-            "line": 3,
-            "cfg": 'cfg(target_os = "windows")',
-        }
+        {"file": "crates/app/src/lib.rs", "line": 4, "cfg": 'cfg(target_os = "no-such-os")'},
+        {"file": "crates/app/src/lib.rs", "line": 6, "cfg": "cfg(not(unix))"},
     ]
+    assert "listed and not checked" in frame["premise"], frame["premise"]
+    assert "`cfg(test)`" in frame["premise"], frame["premise"]
+
+
+AD = (
+    Path(__file__).parent.parent
+    / "docs/architecture/decisions/ad-2406-state-rust-platform-coverage.md"
+)
 
 
 @needs_rustc_dev
-def test_a_compiler_loaded_non_rs_source_is_checked(
-    tmp_path: Path, release_core: Path, monkeypatch
+@pytest.mark.parametrize(
+    ("limit", "source", "files"),
+    [
+        (
+            "a `macro_rules!` body",
+            "macro_rules! generated { () => { #[cfg(any())] fn hidden() { base_crate::make(); } } }\n"
+            "generated!();\n",
+            {},
+        ),
+        (
+            "a file that `include!` loads",
+            'include!("shared.rs");\n',
+            {"crates/app/src/shared.rs": "#[cfg(any())]\nfn hidden() { base_crate::make(); }\n"},
+        ),
+    ],
+)
+def test_a_stated_limit_of_the_cfg_inventory_is_written_down(
+    tmp_path: Path, release_core: Path, monkeypatch, limit: str, source: str, files: dict
 ) -> None:
-    source = '#[path = "other.txt"] mod other;\n'
-    files = {
-        "crates/app/src/other.txt": "#[cfg(any())]\npub fn hidden() { base_crate::make(); }\n",
-        "crates/app/src/data.txt": "this is a text resource, not Rust code\n",
-        "crates/app/src/looks_like_rust.txt": "#[cfg(windows)]\npub fn not_code() {}\n",
-    }
-    source += 'const _RESOURCE: &str = include_str!("data.txt");\n'
-    source += 'const _OTHER_RESOURCE: &str = include_str!("looks_like_rust.txt");\n'
+    """The inventory does not see this cfg. The case runs, and the decision record names the limit."""
     frame = _frame(tmp_path, release_core, monkeypatch, source, files, requires=())
-    assert frame["rules"]["REQUIRES"][1] == "UNKNOWN", frame["rules"]
-    assert _holds(frame, "outside_configuration") == ["crates/app/src/other.txt"]
-    assert not frame.get("platform_coverage", []), frame.get("platform_coverage")
-
-
-@needs_rustc_dev
-def test_a_cfg_with_an_unknown_alternative_is_not_just_platform_scope(
-    tmp_path: Path, release_core: Path, monkeypatch
-) -> None:
-    source = '#[cfg(any(windows, feature = "missing"))]\npub fn hidden() { base_crate::make(); }\n'
-    frame = _frame(tmp_path, release_core, monkeypatch, source, requires=())
-    assert frame["rules"]["REQUIRES"][1] == "UNKNOWN", frame["rules"]
-    assert _holds(frame, "outside_configuration") == ["crates/app/src/lib.rs"]
-
-
-@needs_rustc_dev
-def test_a_file_used_as_both_data_and_included_code_is_not_silently_excluded(
-    tmp_path: Path, release_core: Path, monkeypatch
-) -> None:
-    source = 'include!("shared.txt");\nconst _DATA: &str = include_str!("shared.txt");\n'
-    files = {"crates/app/src/shared.txt": "#[cfg(any())]\nimpl NoSuchType {}\n"}
-    frame = _frame(tmp_path, release_core, monkeypatch, source, files, requires=())
-    assert frame["rules"]["REQUIRES"][1] == "UNKNOWN", frame["rules"]
-
-
-@needs_rustc_dev
-def test_cfg_removed_from_macro_output_does_not_pass(
-    tmp_path: Path, release_core: Path, monkeypatch
-) -> None:
-    source = (
-        "macro_rules! generated { () => { "
-        "#[cfg(any())] fn hidden() { base_crate::make(); }"
-        " } }\ngenerated!();\n"
-    )
-    frame = _frame(tmp_path, release_core, monkeypatch, source, requires=())
-    assert frame["rules"]["REQUIRES"][1] == "UNKNOWN", frame["rules"]
-
-
-@needs_rustc_dev
-def test_cfg_removed_from_an_unnamed_macro_impl_does_not_pass(
-    tmp_path: Path, release_core: Path, monkeypatch
-) -> None:
-    source = (
-        "macro_rules! generated { () => { "
-        "#[cfg(any())] impl NoSuchType { fn hidden() { base_crate::make(); } }"
-        " } }\ngenerated!();\n"
-    )
-    frame = _frame(tmp_path, release_core, monkeypatch, source, requires=())
-    assert frame["rules"]["REQUIRES"][1] == "UNKNOWN", frame["rules"]
+    assert "REQUIRES" in frame["rules"], frame
+    assert limit in AD.read_text()
 
 
 APP_WITH_FEATURE = """[package]

@@ -14,6 +14,25 @@ pub(crate) struct Written {
     modules: BTreeMap<String, ModuleBindings>,
     sites: BTreeSet<WrittenSite>,
     unlocated: BTreeSet<(String, String, u64)>,
+    gates: BTreeMap<GateKey, Gate>,
+}
+
+/// Where a cfg-gated item is written: file, then the start and end as line and column.
+#[derive(PartialEq, Eq, PartialOrd, Ord, Clone)]
+pub(crate) struct GateKey {
+    pub(crate) file: String,
+    pub(crate) line: i64,
+    pub(crate) column: i64,
+    pub(crate) end_line: i64,
+    pub(crate) end_column: i64,
+}
+
+/// What the compiler parser found at a gated item, and whether some unit of this configuration built it.
+pub(crate) struct Gate {
+    pub(crate) platform: bool,
+    pub(crate) test: bool,
+    pub(crate) cfg: String,
+    pub(crate) built: bool,
 }
 
 #[derive(PartialEq, Eq)]
@@ -65,6 +84,27 @@ impl Written {
                     used: read_use(record.get("site")?, record.get("cause"), text)?,
                 });
             }
+            "cfg_gate" => {
+                let read = |key| record.get(key)?.as_i64();
+                let flag = |key| record.get(key)?.as_bool();
+                let key = GateKey {
+                    file: field("file")?,
+                    line: read("line")?,
+                    column: read("col")?,
+                    end_line: read("end_line")?,
+                    end_column: read("end_col")?,
+                };
+                let gate = Gate {
+                    platform: flag("platform")?,
+                    test: flag("test")?,
+                    cfg: field("cfg")?,
+                    built: flag("built")?,
+                };
+                self.gates
+                    .entry(key)
+                    .and_modify(|known| known.built |= gate.built)
+                    .or_insert(gate);
+            }
             "door_unlocated" => {
                 self.unlocated.insert((
                     field("from")?,
@@ -77,11 +117,9 @@ impl Written {
         Some(())
     }
 
-    /// The files that some verified unit of this configuration examined.
-    pub(crate) fn examined(&self) -> impl Iterator<Item = &str> {
-        self.modules
-            .values()
-            .map(|inventory| inventory.file.as_str())
+    /// The gated items that the compiler parser found in this configuration.
+    pub(crate) fn gates(&self) -> impl Iterator<Item = (&GateKey, &Gate)> {
+        self.gates.iter()
     }
 
     pub(crate) fn resolve(

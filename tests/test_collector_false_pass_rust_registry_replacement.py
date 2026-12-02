@@ -39,6 +39,15 @@ PREMISE = (
     f"{BASE}; registry crates are built from the identity that Cargo.lock records; "
     f"no outside source replacement; {TEST_SCOPE}"
 )
+PLATFORM = "; the checked platform is the host target "
+
+
+def _premise(document: dict[str, Any]) -> str:
+    """The premise without the host platform clause, which names the machine that ran the scan."""
+    text = document["frame"]["premise"]
+    return text.split(PLATFORM)[0]
+
+
 NO_A_TO_B = rule(
     "NO-A-TO-B",
     "forbidden_dependency",
@@ -119,7 +128,7 @@ def test_a_replacement_inside_the_repository_withholds_the_derive_proof(
     reasons = [gap["reason"] for gap in document["frame"]["collection_gaps"]]
     named = [r for r in reasons if "crates/.cargo/config.toml:2" in r and "serde" in r]
     assert named, reasons
-    assert document["frame"]["premise"] == COMPILES
+    assert _premise(document) == COMPILES
 
 
 def test_a_replacement_outside_the_repository_passes_under_the_printed_premise(
@@ -132,7 +141,7 @@ def test_a_replacement_outside_the_repository_passes_under_the_printed_premise(
     document = validate(root)
     _cargo_builds(root, home)
     assert _row(document) == "PASS"
-    assert document["frame"]["premise"] == PREMISE
+    assert _premise(document) == PREMISE
 
 
 def test_a_configuration_without_a_source_setting_keeps_the_proof(
@@ -153,7 +162,7 @@ def test_a_configuration_without_a_source_setting_keeps_the_proof(
     commit_tree(root)
     document = validate(root)
     assert _row(document) == "PASS"
-    assert document["frame"]["premise"] == PREMISE
+    assert _premise(document) == PREMISE
 
 
 def test_a_cache_tag_does_not_hide_a_nested_paths_override(
@@ -170,7 +179,7 @@ def test_a_cache_tag_does_not_hide_a_nested_paths_override(
     )
     document = validate(root)
     assert _row(document) == "UNKNOWN"
-    assert document["frame"]["premise"] == COMPILES
+    assert _premise(document) == COMPILES
     assert any(
         f"A paths override in {path}:1" in gap["reason"]
         for gap in document["frame"]["collection_gaps"]

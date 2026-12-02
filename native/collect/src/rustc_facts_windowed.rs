@@ -88,6 +88,7 @@ mod tests {
     fn a_closure_call_row_drops_only_where_the_window_is_at_the_same_site() {
         let closure = || Use::Unresolved(UnresolvedCause::ClosureCall);
         let mut written = WrittenSites {
+            platform_coverage: Vec::new(),
             complete: true,
             unavailable: None,
             configurations: vec![Configuration {

@@ -86,6 +86,12 @@ impl Collected {
         let premise = self.lock_premise;
         let reached = self.reached.take();
         let written_sites = self.written_sites.take();
+        let platform = reached.as_ref().map(|found| {
+            format!(
+                "; the checked platform is the host target {}: code built only for other platforms is listed and not checked",
+                found.target_triple
+            )
+        });
         let (head, records) = self.parts();
         let mut reply = assemble(version, head, |writer| records.produce(writer))?;
         reply.facts.profile_limits = Some(ProfileLimits {
@@ -105,12 +111,13 @@ impl Collected {
         });
         reply.facts.written_sites = written_sites;
         reply.facts.scope_premise = Some(format!(
-            "{}; test-only code (`cfg(test)`) is not part of the checked scope",
+            "{}; test-only code (`cfg(test)`) is not part of the checked scope{}",
             if premise {
                 LOCK_PREMISE
             } else {
                 COMPILE_PREMISE
-            }
+            },
+            platform.unwrap_or_default()
         ));
         Ok(reply)
     }

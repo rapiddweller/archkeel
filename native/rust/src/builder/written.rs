@@ -2,9 +2,9 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-use std::collections::BTreeSet;
+use std::collections::BTreeMap;
 
-use archkeel_facts::door::{UnresolvedCause, Use, WrittenSites};
+use archkeel_facts::door::{PlatformGap, UnresolvedCause, Use, WrittenSites};
 
 use crate::builder::Builder;
 use crate::modules::Index;
@@ -25,11 +25,20 @@ impl Builder {
             unavailable: self.facts_missing,
             complete: !facts.is_empty(),
             configurations: Vec::new(),
+            platform_coverage: Vec::new(),
         };
-        let mut examined = BTreeSet::new();
+        let mut gates = BTreeMap::new();
         for facts in &mut facts {
             let written = std::mem::take(&mut facts.written);
-            examined.extend(written.examined().map(str::to_owned));
+            for (key, gate) in written.gates() {
+                let known = gates.entry(key.clone()).or_insert((
+                    gate.platform,
+                    gate.test,
+                    gate.cfg.clone(),
+                    false,
+                ));
+                known.3 |= gate.built;
+            }
             let (configuration, complete) = written.resolve(
                 facts.configuration.as_deref().unwrap_or_default(),
                 &selected,
@@ -50,28 +59,38 @@ impl Builder {
             result.configurations.push(configuration);
         }
         self.type_reach = facts;
-        // A gated module that no configuration compiled has no written site. It is a measured gap of
-        // that module, never an empty and passing inventory (AD-2260, rule 12).
-        let unbuilt: Vec<_> = modules
-            .iter()
-            .filter(|module| module.gated && !examined.contains(&module.rel))
-            .collect();
-        for module in unbuilt {
+        // An item that no configuration builds was not examined (AD-2406). Test code is outside the scope. A
+        // platform condition is listed and holds no rule. Any other condition holds the rules over its module.
+        for (key, (platform, test, cfg, built)) in gates {
+            if built || test {
+                continue;
+            }
+            if platform {
+                if !selected.contains(key.file.as_str()) {
+                    continue;
+                }
+                result.platform_coverage.push(PlatformGap {
+                    file: key.file,
+                    line: key.line,
+                    cfg,
+                });
+                continue;
+            }
+            let Some(owner) = modules.iter().find(|module| module.rel == key.file) else {
+                continue;
+            };
             let evidence = self.cite(
-                &module.rel,
+                &key.file,
                 &Site {
-                    line: 1,
-                    column: 0,
-                    end_line: 1,
-                    excerpt: module.gates.as_ref().map_or_else(
-                        || "cfg".to_owned(),
-                        |gates| format!("cfg: {}", gates.join(", ")),
-                    ),
+                    line: key.line,
+                    column: key.column,
+                    end_line: key.end_line,
+                    excerpt: cfg,
                 },
             );
             if let Some(first) = result.configurations.first_mut() {
                 first.sites.push(archkeel_facts::door::Site {
-                    source: module.module.clone(),
+                    source: owner.module.clone(),
                     evidence,
                     identity: None,
                     used: Use::Unresolved(UnresolvedCause::OutsideConfiguration),

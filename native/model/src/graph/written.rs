@@ -24,6 +24,7 @@ pub(crate) struct DoorInventory {
     complete: bool,
     unavailable: Option<archkeel_facts::door::Unavailability>,
     configurations: Vec<Configuration>,
+    platform_coverage: Vec<archkeel_facts::door::PlatformGap>,
 }
 
 #[derive(Debug)]
@@ -43,6 +44,10 @@ impl Configuration {
 impl DoorInventory {
     pub(crate) fn complete(&self) -> bool {
         self.complete
+    }
+
+    pub(crate) fn platform_coverage(&self) -> &[archkeel_facts::door::PlatformGap] {
+        &self.platform_coverage
     }
 
     pub(crate) fn unavailable(&self) -> Option<archkeel_facts::door::Unavailability> {
@@ -104,6 +109,7 @@ impl DoorInventory {
             complete: facts.complete,
             unavailable: facts.unavailable,
             configurations,
+            platform_coverage: facts.platform_coverage.clone(),
         }
     }
 }
@@ -282,6 +288,7 @@ mod tests {
             exposed: true,
         };
         let mut facts = WrittenSites {
+            platform_coverage: Vec::new(),
             unavailable: None,
             complete: true,
             configurations: vec![archkeel_facts::door::Configuration {
@@ -308,6 +315,7 @@ mod tests {
     #[test]
     fn a_written_operation_uses_its_compiler_owner() {
         let facts = WrittenSites {
+            platform_coverage: Vec::new(),
             unavailable: None,
             complete: true,
             configurations: vec![archkeel_facts::door::Configuration {
@@ -392,6 +400,7 @@ mod tests {
                     .with_producer(Producer::Trusted);
             let mut graph = Graph::recorded(&facts, settings).map_err(|r| r.to_string())?;
             graph.written_doors = Some(DoorInventory::read(&WrittenSites {
+                platform_coverage: Vec::new(),
                 unavailable: None,
                 complete: true,
                 configurations: vec![archkeel_facts::door::Configuration {

@@ -36,3 +36,13 @@ A second known limit: the parser reads source before macro expansion. A `#[cfg(.
 `macro_rules!` body writes is only tokens there, so the inventory does not list it. Measured on
 rustc 1.97: `#[cfg(any())] fn` and `#[cfg(any())] impl` inside a macro body give no inventory row
 and no HIR item. The same holds for `stripped_cfg_items`, which names no unnamed `impl`.
+
+## Known limits (not built)
+
+- `#[cfg]` inside a `macro_rules!` body: the parser reads source before expansion, so this cfg has no inventory row.
+- cfg inside a file that `include!` loads: its code is compiled and its written sites are covered; only the cfg inventory misses it.
+- The per-site key of an unlocated site (compiler owner and ordinal) can differ between configurations. A collapse loses precision; the gap stays a gap, so there is no false PASS.
+- `cfg_attr` and cfg on expressions and statements: not in the inventory.
+- `cfg(test)` items are outside the checked scope (stated in the premise).
+
+Platform rows: an item that only another platform builds is listed in `platform_coverage` with file, line and cfg. It holds no rule.

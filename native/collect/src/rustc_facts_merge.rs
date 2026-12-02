@@ -101,7 +101,9 @@ pub(super) fn merge(base: &str, extras: &[&str]) -> Option<String> {
             let mut value: Value = serde_json::from_str(&record).ok()?;
             match value["k"].as_str() {
                 // Written test sites are outside the Rust checked scope.
-                Some("sel" | "door_site" | "door_bindings" | "door_unlocated") => continue,
+                Some("sel" | "door_site" | "door_bindings" | "door_unlocated" | "cfg_gate") => {
+                    continue
+                }
                 Some("call" | "impl") => value["test"] = Value::Bool(true),
                 Some("mod" | "binary_module" | "fn")
                     if value["m"]

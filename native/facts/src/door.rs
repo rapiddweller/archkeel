@@ -144,6 +144,20 @@ impl Unavailability {
     }
 }
 
+/// Code that only another platform builds. The scope premise names the checked platform, so the row
+/// holds no rule and claims nothing about the code (AD-2406).
+#[derive(
+    Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, schemars::JsonSchema,
+)]
+pub struct PlatformGap {
+    /// The source file of the item.
+    pub file: String,
+    /// The first line of the item.
+    pub line: i64,
+    /// The condition that removes the item.
+    pub cfg: String,
+}
+
 /// Available only from the linked Rust worker. An incomplete inventory keeps a door held.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WrittenSites {
@@ -154,4 +168,7 @@ pub struct WrittenSites {
     pub complete: bool,
     /// One inventory per verified configuration.
     pub configurations: Vec<Configuration>,
+    /// The platform-only items that no verified configuration builds.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub platform_coverage: Vec<PlatformGap>,
 }

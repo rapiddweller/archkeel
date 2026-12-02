@@ -98,8 +98,6 @@ impl rustc_driver::Callbacks for Driver {
     }
 
     fn after_analysis<'tcx>(&mut self, _c: &Compiler, tcx: TyCtxt<'tcx>) -> Compilation {
-        eprintln!("AK_CFG_UNIT\t{}\t{}", std::process::id(), self.unit.test);
-        cfg_probe::inspect(tcx, &self.unit.root, &self.parsed_files);
         // A verified member tells the later runs that its crate id is workspace code. Cargo starts a dependent
         // only when the metadata of its dependency is there, and that comes after this callback.
         let id = tcx.stable_crate_id(rustc_hir::def_id::LOCAL_CRATE).as_u64();
@@ -109,6 +107,9 @@ impl rustc_driver::Callbacks for Driver {
             let sites = windows::read(tcx, &mut state);
             out::write_rows(&self.unit, tcx, &state, &sites);
             return Compilation::Continue;
+        }
+        if !self.unit.test {
+            cfg_probe::inspect(tcx, &self.unit.root, &self.parsed_files);
         }
         // A forced query is cached, so a body that analysis skipped is also covered.
         for d in tcx.hir_body_owners() {
