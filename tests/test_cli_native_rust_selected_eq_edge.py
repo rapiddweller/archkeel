@@ -170,6 +170,28 @@ def test_the_selected_eq_runs_and_the_contract_that_forbids_it_fails(
     assert found["REQUIRES"] == "FAIL", "a -> b crosses components with no requires"
 
 
+def test_an_inferred_field_owner_supplies_a_forbidden_door(
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    files = _app(
+        {
+            "a.rs": "pub fn same() -> bool {\n    crate::c::make().ready\n}\n",
+            "b.rs": "pub struct Y { pub ready: bool }\npub fn hits() -> usize { 0 }\n",
+            "c.rs": "pub fn make() -> crate::b::Y { crate::b::Y { ready: true } }\n",
+        }
+    )
+    root, result = _scan(tmp_path, release_core, monkeypatch, files=files, rules=(NO_A_TO_B,))
+    assert _cargo_run(root) == "0"
+    frame = result["frame"]
+    assert statuses(result)["NO-A-TO-B"] == "FAIL", frame["explained"]
+    assert any(
+        frame["locations"][evidence]["path"] == "crates/app/src/a.rs"
+        and frame["locations"][evidence]["line"] == 2
+        for row in frame["details"]["NO-A-TO-B"]
+        for evidence in row["evidence"]
+    )
+
+
 def test_the_violation_cites_the_call_of_the_compiler(
     tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

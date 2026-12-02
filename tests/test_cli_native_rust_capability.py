@@ -19,7 +19,19 @@ from rust_repository import CRATE_RULES, outcome, repository, rule
 from test_cli_native_rust_type_reach import _without_rustup
 
 ASSIGNED, REQUIRES, _ = CRATE_RULES
-DOORS = (REQUIRES, rule("INTERFACE", "interface_boundary"))
+DOORS = (
+    REQUIRES,
+    rule("INTERFACE", "interface_boundary"),
+    rule(
+        "FORBIDDEN",
+        "forbidden_dependency",
+        source="native.app",
+        target="native.base_crate",
+        include_type_checking=True,
+    ),
+    rule("CYCLES", "no_component_cycles", level="module"),
+    rule("EXTERNALS", "complete_external_scope", source="native.app"),
+)
 
 
 def test_unsupported_rule_is_refused_before_compiler_collection(
@@ -126,16 +138,17 @@ def test_each_unconfigured_door_is_refused_and_named(
     assert f"{name} ({kind})" in json.dumps(result), result
 
 
-@pytest.mark.parametrize("name", ["REQUIRES", "INTERFACE"])
 def test_each_door_is_unknown_when_the_configured_compiler_fails(
-    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch, name: str
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     root = repository(tmp_path / "project", release_core, rules=DOORS, type_reach=True)
     monkeypatch.setenv("PATH", _without_rustup(tmp_path))
     monkeypatch.setenv("ARCHKEEL_FACTS_CACHE", str(tmp_path / "cache"))
     code, result = outcome(root)
     assert code == 2, result
-    assert result["frame"]["rules"][name][1] == "UNKNOWN", result
+    assert {
+        entry["id"]: result["frame"]["rules"][entry["id"]][1] for entry in DOORS
+    } == dict.fromkeys((entry["id"] for entry in DOORS), "UNKNOWN"), result
     assert any(
         "compiler type-reach facts are unavailable" in gap["reason"]
         for gap in result["frame"]["collection_gaps"]
