@@ -9,7 +9,7 @@ import shutil
 from pathlib import Path
 
 import pytest
-from rust_repository import CRATE_RULES, repository, validate
+from rust_repository import CRATE_RULES, repository, rule, validate
 from rust_resolved_support import (
     A_CLOSURE_A,
     A_CLOSURE_B,
@@ -130,10 +130,11 @@ def test_an_inherent_method_of_a_type_that_holds_a_callback_into_b_keeps_the_gap
     assert_runtime_window(validate(root)["frame"], "crates/app/src/d.rs", 20)
 
 
-def test_a_waker_vtable_reports_the_handover(
-    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize("forbidden", [False, True], ids=["local-target", "forbidden-door"])
+def test_a_waker_vtable_names_its_function_items(
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch, forbidden: bool
 ) -> None:
-    """`Waker` holds a vtable of functions of `b` in a field of a std type."""
+    """The compiler binds the function items at construction, before erasure."""
     waker = (
         "\nfn vtable_clone(data: *const ()) -> std::task::RawWaker {\n"
         "    std::task::RawWaker::new(data, &VTABLE)\n}\n\n"
@@ -153,18 +154,38 @@ def test_a_waker_vtable_reports_the_handover(
         "crates/app/src/a.rs": "pub fn run() {\n    let _held = crate::c::other();\n"
         "    let make = crate::c::make;\n    make().wake();\n}\n",
     }
+    if forbidden:
+        files["crates/app/src/b.rs"] = files["crates/app/src/b.rs"].replace(
+            "vtable_clone, vtable_wake, vtable_wake, vtable_drop",
+            "vtable_clone, crate::d::wake, crate::d::wake, vtable_drop",
+        )
+        files["crates/app/src/d.rs"] = _sources(A_CLOSURE_B)["crates/app/src/d.rs"] + (
+            "\npub fn wake(_: *const ()) { HITS.fetch_add(1, Ordering::SeqCst); }\n"
+        )
+    deny = rule(
+        "NO-B-TO-D",
+        "forbidden_dependency",
+        source="native.app.b",
+        target="native.app.d",
+        include_type_checking=True,
+    )
     use_worker_facts_cache(tmp_path, monkeypatch)
     root = repository(
         tmp_path / "repo",
         release_core,
         {**_sources(A_CLOSURE_B), **files},
         components=_parts(),
-        rules=(*CRATE_RULES[1:], _forbid("b"), _forbid("d")),
+        rules=(*CRATE_RULES[1:], _forbid("b"), _forbid("d"), deny),
         type_reach=True,
     )
-    assert _cargo_run(root) == "1 0", "the vtable function of `b` runs"
+    assert _cargo_run(root) == ("0 1" if forbidden else "1 0")
     frame = validate(root)["frame"]
-    assert_runtime_window(frame, "crates/app/src/b.rs", 36)
+    assert frame["rules"]["NO-B-TO-D"][1] == ("FAIL" if forbidden else "PASS"), frame["rules"]
+    assert frame["rules"]["NO-A-TO-B"][1] == "PASS", frame["rules"]
+    assert not any(
+        row["site"]["file"] == "crates/app/src/b.rs" and row["site"]["line"] == 36
+        for row in frame["rust_indirect_calls"]["windows"]
+    ), frame["rust_indirect_calls"]
 
 
 def test_a_std_adapter_whose_item_type_holds_a_callback_into_b_keeps_the_gap(

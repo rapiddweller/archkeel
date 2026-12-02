@@ -329,7 +329,7 @@ pub(crate) fn write(u: &Unit, tcx: TyCtxt<'_>, st: &mut State) {
         ));
     }
     if !u.test {
-        crate::written::write(tcx, st, &mut lines);
+        crate::written::write(tcx, st, &mut lines, false);
         lines.extend(crate::cfg_probe::rows(&u.root, &mut st.names));
     }
     write_rows(u, tcx, st, &lines);

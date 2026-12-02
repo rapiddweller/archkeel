@@ -100,8 +100,10 @@ impl rustc_driver::Callbacks for Driver {
         let _ = std::fs::write(format!("{}/{id:016x}", self.unit.registry), "");
         if self.unit.indirect_calls {
             let mut state = state::finish();
-            let mut sites = windows::read(tcx, &mut state);
-            written::write_linked(tcx, &mut state, &mut sites);
+            let mut doors = Vec::new();
+            let handovers = written::write(tcx, &mut state, &mut doors, true);
+            let mut sites = windows::read(tcx, &mut state, handovers);
+            sites.extend(doors);
             out::write_rows(&self.unit, tcx, &state, &sites);
             return Compilation::Continue;
         }

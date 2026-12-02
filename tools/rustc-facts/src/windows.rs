@@ -13,9 +13,6 @@ use std::collections::BTreeSet;
 
 use crate::{body, items, names::Names, selected::module_of, state::State};
 
-#[path = "erasure_escape.rs"]
-mod erasure_escape;
-
 enum Call {
     Direct,
     Virtual,
@@ -57,7 +54,7 @@ fn site(tcx: TyCtxt<'_>, root: &str, span: Span, names: &mut Names) -> Option<St
     ))
 }
 
-pub(crate) fn read(tcx: TyCtxt<'_>, st: &mut State) -> Vec<String> {
+pub(crate) fn read(tcx: TyCtxt<'_>, st: &mut State, handovers: Vec<(DefId, Span)>) -> Vec<String> {
     let mut sites = BTreeSet::new();
     let mut complete = true;
     // Every local body, instantiated or not: an unused generic function still holds its call sites.
@@ -69,11 +66,7 @@ pub(crate) fn read(tcx: TyCtxt<'_>, st: &mut State) -> Vec<String> {
             complete &= add_body(tcx, st, owner.to_def_id(), &mut sites);
         }
     }
-    let escapes = erasure_escape::sites(tcx, st);
-    for (owner, span) in escapes.erasures {
-        complete &= add_site(tcx, st, owner, span, "virtual", &mut sites);
-    }
-    for (owner, span) in escapes.handovers {
+    for (owner, span) in handovers {
         complete &= add_site(tcx, st, owner, span, "callback_handover", &mut sites);
     }
     let mut rows = vec![format!(

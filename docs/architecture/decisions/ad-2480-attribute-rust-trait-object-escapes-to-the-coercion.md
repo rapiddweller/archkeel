@@ -1,4 +1,4 @@
-# AD-2480: Attribute Rust trait object escapes to the coercion
+# AD-2480: Read the Rust callback target at the handover
 
 [AD-2260](ad-2260-doors-and-windows-the-one-model.md) separates doors from
 runtime windows. A generic callback with no resolved instance leaves a gap at
@@ -13,27 +13,21 @@ not cover macro expansions or callbacks defined in another compiler unit.
 The link and check builds each keep their own complete door list. A cycle
 uses the edges of one build; `cfg(debug_assertions)` can change those edges.
 
-Passing a function pointer or closure to an outside or unresolved callee
-creates a window at the call. Rustc supplies the argument type after coercion.
-This also covers the function pointers passed to a library vtable constructor.
-The driver does not need to name that constructor or read its body.
+A closure or function item with a compiler identity supplies a door at the
+handover. The closure body also supplies its own written doors. A function
+item remains known when the handover coerces it to a pointer. This covers
+named functions passed to a library vtable constructor.
 
-An escaping trait object creates a window at the coercion. The driver uses
-rustc adjustments to find the coercion. It records a window when a proven
-argument route leads from that coercion to an outside or unresolved callee.
-The inventory can then reject the window without guessing an implementation.
+Rustc adjustments identify a concrete type coerced to a trait object. The
+coercion supplies a type door and the selected implementation when rustc
+identifies it. A pointer or trait object with no target at the handover is
+a window when it goes to an outside or unresolved callee. The window cites
+the handover, where the target is unknown.
 
-Do not attach a window to every use of a trait object. The receiver can arrive
-already erased. Do not follow the body of the outside callee to find a vtable
-call. The boundary that exposes the erased value is the evidence.
+The driver reads the type and adjustments of the expression at its site.
+It does not trace stores, parameters or return bodies to recover a target.
+An independent indirect call in project code still has its own window.
 
-The route proof reads direct arguments, immutable formal parameters and tail
-expressions of functions in the same compiler unit. It does not trace stores,
-cross-unit returns or general value flow. This proof adds windows and does not
-discharge existing gaps.
-
-The generic callback probe checks that an open callee keeps the affected rule
-UNKNOWN. The `dyn` caller probe checks that the window cites the coercion and
-that `WINDOWS-ACCEPTED` fails. The closure probe checks an outside handover
-and a local control. The pointer and vtable probes check the two handover
-locations and execute the callbacks.
+The compiler tests check a local and an outside closure handover, a concrete
+coercion, an erased parameter, a returned function pointer and a vtable of
+named items. The generic callback probe still checks the unresolved instance.

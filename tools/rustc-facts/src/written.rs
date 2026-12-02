@@ -23,6 +23,8 @@ mod bindings;
 mod callbacks;
 #[path = "written_cause.rs"]
 mod cause;
+#[path = "written_handovers.rs"]
+mod handovers;
 #[path = "written_ops.rs"]
 mod ops;
 #[path = "written_origin.rs"]
@@ -40,17 +42,15 @@ struct Written<'a, 'tcx> {
     unlocated: HashMap<DefId, u32>,
     linked: bool,
     callback_instances: Option<callbacks::Instances<'tcx>>,
+    handovers: Vec<(DefId, Span)>,
 }
 
-pub(crate) fn write(tcx: TyCtxt<'_>, state: &mut State, lines: &mut Vec<String>) {
-    write_sites(tcx, state, lines, false);
-}
-
-pub(crate) fn write_linked(tcx: TyCtxt<'_>, state: &mut State, lines: &mut Vec<String>) {
-    write_sites(tcx, state, lines, true);
-}
-
-fn write_sites(tcx: TyCtxt<'_>, state: &mut State, lines: &mut Vec<String>, linked: bool) {
+pub(crate) fn write(
+    tcx: TyCtxt<'_>,
+    state: &mut State,
+    lines: &mut Vec<String>,
+    linked: bool,
+) -> Vec<(DefId, Span)> {
     let mut walk = Written {
         tcx,
         state,
@@ -62,6 +62,7 @@ fn write_sites(tcx: TyCtxt<'_>, state: &mut State, lines: &mut Vec<String>, link
         unlocated: HashMap::new(),
         linked,
         callback_instances: None,
+        handovers: Vec::new(),
     };
     walk.modules.push((
         CRATE_DEF_ID.to_def_id(),
@@ -71,6 +72,7 @@ fn write_sites(tcx: TyCtxt<'_>, state: &mut State, lines: &mut Vec<String>, link
     for (module, span) in std::mem::take(&mut walk.modules) {
         walk.bindings(module, span);
     }
+    walk.handovers
 }
 
 impl<'tcx> Written<'_, 'tcx> {
@@ -433,6 +435,7 @@ impl<'tcx> Visitor<'tcx> for Written<'_, 'tcx> {
     }
     fn visit_expr(&mut self, expr: &'tcx Expr<'tcx>) {
         self.expression(expr);
+        self.handover(expr);
         if self.linked {
             self.linked_callback(expr);
         }
