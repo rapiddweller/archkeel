@@ -11,11 +11,13 @@ reads no written site is not refused.
 from __future__ import annotations
 
 import json
+import subprocess
 from pathlib import Path
 
 import pytest
 from corpus_support import commit_tree
-from rust_repository import CRATE_RULES, outcome, repository, rule
+from rust_repository import APP, CRATE_RULES, outcome, repository, rule, validate
+from rustc_dev_support import needs_rustc_dev, use_worker_facts_cache
 from test_cli_native_rust_type_reach import _without_rustup
 
 ASSIGNED, REQUIRES, _ = CRATE_RULES
@@ -153,3 +155,44 @@ def test_each_door_is_unknown_when_the_configured_compiler_fails(
         "compiler type-reach facts are unavailable" in gap["reason"]
         for gap in result["frame"]["collection_gaps"]
     ), result
+
+
+@needs_rustc_dev
+def test_complete_external_scope_names_the_direct_crate_behind_an_alias(
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    use_worker_facts_cache(tmp_path, monkeypatch)
+    complete = rule("EXTERNALS-DECLARED", "complete_external_scope", source="native.app")
+    root = repository(
+        tmp_path / "repo",
+        release_core,
+        {
+            "vendor/api/Cargo.toml": '[package]\nname = "api"\nversion = "0.0.0"\n'
+            'edition = "2021"\n'
+            '[dependencies]\nimplementation = { path = "../implementation" }\n[workspace]\n',
+            "vendor/api/src/lib.rs": "pub use implementation::surface;\n",
+            "vendor/implementation/Cargo.toml": '[package]\nname = "implementation"\n'
+            'version = "0.0.0"\nedition = "2021"\n[workspace]\n',
+            "vendor/implementation/src/lib.rs": "pub mod surface {\n    pub trait T {}\n}\n",
+            "crates/app/Cargo.toml": APP
+            + 'renamed = { package = "api", path = "../../vendor/api" }\n',
+            "crates/app/src/lib.rs": "pub fn use_api(_: &dyn renamed::surface::T) {}\n",
+        },
+        rules=(complete,),
+        type_reach=True,
+    )
+    subprocess.run(
+        ["cargo", "check", "--locked", "--offline", "--target-dir", str(tmp_path / "oracle")],
+        cwd=root / "crates",
+        check=True,
+        capture_output=True,
+    )
+    frame = validate(root)["frame"]
+    assert frame["rules"]["EXTERNALS-DECLARED"][1] == "FAIL", frame["explained"]
+    rows = frame["details"]["EXTERNALS-DECLARED"]
+    assert {row["target"] for row in rows} == {"api"}, rows
+    assert any(
+        frame["locations"][evidence]["path"] == "crates/app/src/lib.rs"
+        for row in rows
+        for evidence in row["evidence"]
+    )

@@ -11,7 +11,7 @@ use rustc_hir::intravisit::{self, Visitor};
 use rustc_hir::{AmbigArg, Expr, HirId, Item, ItemKind, Node, Path, QPath, TyKind, UseKind};
 use rustc_middle::hir::nested_filter::OnlyBodies;
 use rustc_middle::ty::{self, TyCtxt};
-use rustc_span::{kw, FileName, Span, Symbol};
+use rustc_span::{kw, sym, FileName, Span, Symbol};
 use std::collections::{BTreeSet, HashMap};
 
 use crate::items::absolute;
@@ -163,10 +163,20 @@ impl<'tcx> Written<'_, 'tcx> {
             self.site(source, span, &format!("[0,{name},{key},null,{key},true]"));
         }
     }
-    fn external(&mut self, source: DefId, span: Span, krate: rustc_hir::def_id::CrateNum) {
-        let name = self.state.names.text(self.tcx.crate_name(krate).as_str());
+    fn external(&mut self, source: DefId, span: Span, krate: rustc_hir::def_id::CrateNum) -> bool {
+        let name = self.tcx.crate_name(krate);
+        if !matches!(name, sym::std | sym::core | sym::alloc)
+            && !self
+                .tcx
+                .extern_crate(krate)
+                .is_some_and(|dep| dep.is_direct())
+        {
+            return false;
+        }
+        let name = self.state.names.text(name.as_str());
         let identity = self.identity(krate.as_def_id());
         self.site(source, span, &format!("[3,{name},{identity}]"));
+        true
     }
     fn publication(&mut self, source: DefId, span: Span, name: rustc_span::Symbol) {
         let name = self.state.names.text(name.as_str());
@@ -269,9 +279,9 @@ impl<'tcx> Written<'_, 'tcx> {
             .filter(|&def| inside(def))
             .map(|def| module_of(self.tcx, def));
         let owner_module = owner.map(|def| module_of(self.tcx, def));
-        if nominal && external {
-            if let Some(owner) = owner {
-                self.external(source, span, owner.krate);
+        if let Some(owner) = owner.filter(|_| nominal && external) {
+            if !self.external(source, span, owner.krate) {
+                self.unresolved(source, span, Cause::UnresolvedBinding);
             }
         }
         let inherent_module = self

@@ -34,7 +34,6 @@ from rust_repository import (
     rule,
     validate,
 )
-from rustc_dev_support import needs_rustc_dev, use_worker_facts_cache
 
 pytestmark = pytest.mark.skipif(shutil.which("cargo") is None, reason="rustc is the oracle")
 
@@ -241,38 +240,6 @@ def _rustc_accepts(root: Path) -> None:
     command = ["cargo", "check", "--quiet", "--offline", "--manifest-path", str(manifest)]
     done = subprocess.run(command, capture_output=True, text=True, env=env, check=False)
     assert done.returncode == 0, done.stderr
-
-
-@needs_rustc_dev
-def test_complete_external_scope_reads_the_compiler_crate_behind_an_alias(
-    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    use_worker_facts_cache(tmp_path, monkeypatch)
-    complete = rule("EXTERNALS-DECLARED", "complete_external_scope", source="native.app")
-    root = repository(
-        tmp_path / "repo",
-        release_core,
-        {
-            **VENDOR,
-            "crates/app/Cargo.toml": APP
-            + 'renamed = { package = "trait-ext", path = "../../vendor/trait-ext" }\n',
-            "crates/app/src/lib.rs": "pub fn use_api(_: &dyn renamed::T) {}\n",
-        },
-        rules=(complete,),
-        type_reach=True,
-    )
-    _rustc_accepts(root)
-    result = validate(root)
-    frame = result["frame"]
-    assert statuses(result)["EXTERNALS-DECLARED"] == "FAIL", frame["explained"]
-    assert any(
-        row["dependency"] == "trait_ext"
-        and any(
-            frame["locations"][evidence]["path"] == "crates/app/src/lib.rs"
-            for evidence in row["evidence"]
-        )
-        for row in frame["details"]["EXTERNALS-DECLARED"]
-    )
 
 
 def _verdict(tmp_path: Path, core: Path, files: dict[str, str]) -> str:

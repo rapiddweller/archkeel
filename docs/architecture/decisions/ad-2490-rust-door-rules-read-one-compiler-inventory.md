@@ -7,8 +7,11 @@ Rust syntax can name the wrong provider or miss a provider that rustc selects. U
 inventory. Syntax import records can still describe the source. They do not prove a dependency.
 
 The compiler records external doors with the crate name and identity. The name belongs to the
-provider even when the caller uses a different alias. Cycles and indirect dependency paths use
-edges from one build configuration. A failed compiler run gives UNKNOWN for rules that need the
+direct provider even when the caller uses a different alias. An indirect implementation alone
+does not identify the provider at an operation. That missing binding is a gap.
+
+Cycles and indirect dependency paths use edges from one build configuration.
+A failed compiler run gives UNKNOWN for rules that need the
 inventory. The scan does not infer a provider from syntax when the compiler gives none.
 
 The tests check an inferred field owner, an undeclared external crate behind an alias, failed
