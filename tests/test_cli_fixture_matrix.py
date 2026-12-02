@@ -60,7 +60,7 @@ def test_language_and_contract_follow_the_project_config(entry: dict) -> None:
 
 @pytest.mark.parametrize("entry", RUNS, ids=lambda entry: entry["name"])
 def test_fixture_matches_its_product_expectation(
-    release_core: Path, tmp_path: Path, entry: dict
+    release_core: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, entry: dict
 ) -> None:
     if not entry.get("verification", True):
         pytest.skip(entry["verification_reason"])
@@ -69,6 +69,9 @@ def test_fixture_matches_its_product_expectation(
         "ARCHKEEL_FETCH_SOURCES"
     ):
         pytest.skip("the pinned source needs the network")
+    if entry.get("facts_unavailable"):
+        monkeypatch.delenv("ARCHKEEL_ALLOW_BUILD", raising=False)
+        monkeypatch.setenv("ARCHKEEL_FACTS_CACHE", str(tmp_path / "empty-facts"))
     edits = entry.get("plant", {}).get("edits")
     with fixture_tree(FIXTURES / entry["root"], edits, CACHE) as root:
         flags = ["--config", entry["config"]] if entry.get("config") else []
@@ -102,7 +105,7 @@ def test_fixture_matches_its_product_expectation(
     assert result.returncode == exit_code, result.stdout + result.stderr
     envelope = json.loads(result.stdout)
     if entry["intent"] == "REFUSED":
-        assert envelope["outcome"] == "contract_refused"
+        assert envelope["outcome"] == expected.get("outcome", "contract_refused")
         assert expected["refusal_rule"] in json.dumps(envelope["refusal"])
         assert "frame" not in envelope
         assert text.returncode == exit_code, text.stdout + text.stderr
@@ -112,6 +115,10 @@ def test_fixture_matches_its_product_expectation(
         assert html.returncode == exit_code, html.stdout + html.stderr
         assert page.is_file(), html.stdout + html.stderr
     frame = envelope["frame"]
+    if "gap_reason" in expected:
+        assert any(expected["gap_reason"] in gap["reason"] for gap in frame["collection_gaps"]), (
+            frame
+        )
     for rule, status in expected.get("rules", {}).items():
         assert frame["rules"][rule][1] == status, frame
         assert f"{rule}: {status.replace('_', ' ')}" in text.stdout
