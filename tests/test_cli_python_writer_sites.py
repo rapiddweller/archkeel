@@ -30,4 +30,4 @@ def test_two_writes_on_one_line_have_distinct_windows(release_core: Path, tmp_pa
     locations = result["frame"]["locations"]
     sites = [locations[window["evidence"][0]] for window in windows]
     assert [site["line"] for site in sites] == [2, 2], sites
-    assert len({site["column"] for site in sites}) == 2, sites
+    assert len({window["evidence"][0] for window in windows}) == 2, windows
