@@ -129,3 +129,33 @@ fn the_window_cites_the_script_at_its_first_write() {
     assert_eq!(window.data.data().line, Some(3));
     assert!(window.data.data().runtime_hazard);
 }
+
+#[test]
+fn scanned_global_writes_are_windows_but_reads_are_not() {
+    let tree = Tree::new(&[
+        ("tsconfig.json", "{}"),
+        (
+            "src/a.ts",
+            "export const href = window.location.href;\nglobalThis.shared = 1;\n",
+        ),
+    ]);
+    let facts = collect(&request(&tree, true), provenance());
+    assert!(facts.gaps.iter().any(|gap| {
+        gap.title == "Global write in a scanned module" && gap.data.data().runtime_hazard
+    }));
+    assert!(facts.gaps.iter().any(|gap| {
+        gap.title == "global access not decided" && !gap.data.data().runtime_hazard
+    }));
+}
+
+#[test]
+fn a_module_without_global_references_has_no_global_gap() {
+    let tree = Tree::new(&[
+        ("tsconfig.json", "{}"),
+        ("src/a.ts", "export const value = 1;\n"),
+    ]);
+    let facts = collect(&request(&tree, true), provenance());
+    assert!(!facts.gaps.iter().any(|gap| {
+        gap.title == "Global write in a scanned module" || gap.title == "global access not decided"
+    }));
+}

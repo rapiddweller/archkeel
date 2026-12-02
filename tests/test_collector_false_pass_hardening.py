@@ -191,7 +191,11 @@ def test_a_hidden_typescript_edge_is_never_pass(
         files["src/b/y.ts"] += WRITES_ANY_GLOBAL
     root = scan(tmp_path, TS, files, [{**NO_A_TO_B, "source": "app.src.a", "target": "app.src.b"}])
     assert STAMP in node(root, "src/main.ts"), "node must load b: the edge is real"
-    assert never_pass(root, release_core, "A-NO-B") in {"FAIL", "UNKNOWN"}
+    if name == "global-write":
+        frame = verdict(release_core, root)["frame"]
+        assert runtime_status(frame, "WINDOWS-ACCEPTED") == "FAIL", frame
+    else:
+        assert never_pass(root, release_core, "A-NO-B") in {"FAIL", "UNKNOWN"}
 
 
 TS_CONSTRUCTS = {

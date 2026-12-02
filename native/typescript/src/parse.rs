@@ -41,6 +41,8 @@ pub(crate) struct Parsed {
     /// The line of the first repair that the parser made.
     pub first_error: Option<i64>,
     pub syntax: Syntax,
+    pub global_writes: Vec<crate::source::Span>,
+    pub global_accesses: Vec<crate::source::Span>,
 }
 
 /// Parse one file of a project without `paths` and `baseUrl`; the tests read it.
@@ -77,10 +79,17 @@ pub(crate) fn parse_for(
             shadows_require: false,
             first_error: Some(1),
             syntax: Syntax::default(),
+            global_writes: Vec::new(),
+            global_accesses: Vec::new(),
         };
     };
     let source = Source::new(data);
     let root = tree.root_node();
+    let global_writes: Vec<_> = crate::outside_forms::writes_of(root, data, false)
+        .into_iter()
+        .map(|write| write.span)
+        .collect();
+    let global_accesses = crate::outside_forms::global_accesses(root, data);
     let cx = Cx {
         kinds: &grammar.map,
         source: &source,
@@ -132,6 +141,8 @@ pub(crate) fn parse_for(
         shadows_require: found.shadows_require,
         first_error,
         syntax,
+        global_writes,
+        global_accesses,
     }
 }
 

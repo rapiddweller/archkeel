@@ -90,6 +90,22 @@ pub(crate) fn writes_of(root: Node, bytes: &[u8], module: bool) -> Vec<Found> {
     found
 }
 
+/// Global-object references whose effect the import-level collector does not resolve.
+pub(crate) fn global_accesses(root: Node, bytes: &[u8]) -> Vec<Span> {
+    let source = Source::new(bytes);
+    all_nodes(root)
+        .into_iter()
+        .filter(|node| {
+            node.kind() == "identifier"
+                && matches!(
+                    node.utf8_text(bytes),
+                    Ok("globalThis" | "window" | "self" | "global")
+                )
+        })
+        .map(|node| source.span(node, None))
+        .collect()
+}
+
 /// A top-level `import` or `export` makes a program a module.
 fn top_level_module(node: Node) -> bool {
     matches!(Node::kind(&node), "import_statement" | "export_statement")
