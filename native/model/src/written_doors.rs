@@ -113,10 +113,21 @@ pub(crate) fn publishes_nothing(component: &Component) -> bool {
 /// Check the written site receipt of a compiled Rust door rule.
 pub(crate) fn written_receipt(model: &Model, rule: &Rule) -> Result<(), Reason> {
     let policy = match rule {
-        Rule::CompleteRequires(_) => Policy::Requires,
-        Rule::InterfaceBoundary(_) => Policy::Interface,
+        Rule::CompleteRequires(_) => Some(Policy::Requires),
+        Rule::InterfaceBoundary(_) => Some(Policy::Interface),
+        Rule::ForbiddenDependency(_)
+        | Rule::AllowedDependency(_)
+        | Rule::LayerOrder(_)
+        | Rule::SiblingIsolation(_)
+        | Rule::NoComponentCycles(_) => None,
         _ => return Ok(()),
     };
+    if model.graph().written_doors().is_none()
+        && (!model.graph().observed().analysis.written_sites_required
+            || model.graph().settings().producer() != crate::settings::Producer::Trusted)
+    {
+        return Ok(());
+    }
     let Some(doors) = model.graph().written_doors() else {
         return Err(Reason::NotComplete(Cause::Receipt(
             "Missing Rust written site coverage",
@@ -130,6 +141,47 @@ pub(crate) fn written_receipt(model: &Model, rule: &Rule) -> Result<(), Reason> 
             "Missing Rust written site coverage",
         )));
     }
+    let Some(policy) = policy else {
+        let unresolved: Vec<_> = doors
+            .sites()
+            .filter_map(|(used, imports)| match used {
+                Use::Unresolved(cause) => Some((cause, imports)),
+                _ => None,
+            })
+            .flat_map(|(cause, imports)| imports.iter().map(move |import| (cause, import)))
+            .filter(|(_, import)| {
+                let source = import.source_module();
+                model.selects(source)
+                    && match rule {
+                        Rule::ForbiddenDependency(rule) if !*rule.indirect() => {
+                            crate::selection::dependency_sides(rule, model.contract().components())
+                                [0]
+                                .matches(source)
+                        }
+                        Rule::SiblingIsolation(rule) => rule
+                            .members()
+                            .iter()
+                            .any(|member| in_scope(source, member.as_text())),
+                        _ => true,
+                    }
+            })
+            .map(|(cause, import)| HeldImport {
+                gap: InterfaceGap::UnreadBinding,
+                source: import.source_module().to_owned(),
+                target: import.target_module().to_owned(),
+                name: None,
+                cause: None,
+                written_cause: Some(*cause),
+                site_id: None,
+                evidence: import.evidence().to_vec(),
+            })
+            .collect();
+        return if unresolved.is_empty() {
+            Ok(())
+        } else {
+            Err(Reason::NotComplete(Cause::WrittenSites(unresolved)))
+        };
+    };
     if doors.missing_owner(model) {
         return Err(Reason::NotComplete(Cause::Receipt(
             "A written Rust site names a module that no component owns",

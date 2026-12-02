@@ -142,10 +142,11 @@ impl<'tcx> Written<'_, 'tcx> {
                 // A reference to a callable is called through it, so the written type is the one behind the reference.
                 match *types.expr_ty(callee).peel_refs().kind() {
                     ty::FnDef(def, args) => self.bound_operation(source, span, at, def, args, true),
-                    // The compiler binds `F: Fn*` and `impl Fn*` statically: the `Fn*` trait item is the door.
+                    // A bound trait does not identify the callback that a concrete caller supplies.
                     ty::Param(_) | ty::Alias(..) => match types.type_dependent_def_id(at) {
                         Some(def) => {
-                            self.bound_operation(source, span, at, def, types.node_args(at), true)
+                            self.bound_operation(source, span, at, def, types.node_args(at), true);
+                            self.unresolved(source, span, super::Cause::UnresolvedOperation);
                         }
                         None => self.unresolved(source, span, super::Cause::UnresolvedOperation),
                     },
