@@ -141,7 +141,9 @@ def test_a_rule_that_forbids_an_edge_through_the_alias_of_the_own_crate_fails(
     sources = {SRC + name: text for name, text in files.items()}
     sources[SRC + "b.rs"] = B
     rules = (*CRATE_RULES, forbid(f"native.app.{holder}", "native.app.b"))
-    result = validate(repository(tmp_path, core_binary, sources, rules=rules), capsys)
+    result = validate(
+        repository(tmp_path, core_binary, sources, rules=rules, type_reach=True), capsys
+    )
 
     assert statuses(result).get("NO-X-TO-B") == "FAIL", claims(result)
 
@@ -165,7 +167,9 @@ def test_a_local_name_that_shadows_the_alias_gives_no_edge_to_the_crate_module(
         SRC + "x.rs": text,
     }
     rules = (*CRATE_RULES, forbid("native.app.x", "native.app.b"))
-    result = validate(repository(tmp_path, core_binary, sources, rules=rules), capsys)
+    result = validate(
+        repository(tmp_path, core_binary, sources, rules=rules, type_reach=True), capsys
+    )
 
     assert statuses(result).get("NO-X-TO-B") in {"PASS", "UNKNOWN"}, claims(result)
 
@@ -187,7 +191,9 @@ def test_an_alias_in_a_workspace_of_two_crates_names_only_its_own_crate(
         forbid("native.app.x", "native.base_crate.b", "NO-APP-X-TO-BASE-B"),
         forbid("native.base_crate.x", "native.base_crate.b", "NO-BASE-X-TO-B"),
     )
-    result = validate(repository(tmp_path, core_binary, sources, rules=rules), capsys)
+    result = validate(
+        repository(tmp_path, core_binary, sources, rules=rules, type_reach=True), capsys
+    )
 
     found = statuses(result)
     assert found.get("NO-APP-X-TO-B") == "FAIL", claims(result)
@@ -206,6 +212,8 @@ def test_a_manifest_edition_2015_alias_is_an_edge(
         SRC + "x.rs": USE,
     }
     rules = (*CRATE_RULES, forbid("native.app.x", "native.app.b"))
-    result = validate(repository(tmp_path, core_binary, sources, rules=rules), capsys)
+    result = validate(
+        repository(tmp_path, core_binary, sources, rules=rules, type_reach=True), capsys
+    )
 
     assert statuses(result).get("NO-X-TO-B") == "FAIL", claims(result)
