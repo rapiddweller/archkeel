@@ -25,9 +25,9 @@ import pytest
 import rust_repository
 from core_support import HONEST, NATIVE, ROOT, SUFFIX, case_root
 from filelock import FileLock
-from test_cli_conditional_pass import approved
 
 from archkeel.cli.native_scan import SCAN_PROTOCOL, identity
+from tools.fixture_tree import fixture_tree
 
 NAME = f"archkeel-core{SUFFIX}"
 WINDOWS = os.name == "nt"
@@ -218,8 +218,13 @@ def test_the_installed_wheel_gives_its_cores_verdict_and_report(
         with case_root(HONEST) as root:
             _compare_wheel_and_core(installed, root, tmp_path, status, code)
     else:
-        root = approved(installed.core, tmp_path, page)
-        _compare_wheel_and_core(installed, root, tmp_path, status, code)
+        edit = {
+            "path": "src/app/client/page.py",
+            "old": "import app.service.model as model\n",
+            "new": page,
+        }
+        with fixture_tree(ROOT / "fixtures/Q-approved-window", [edit]) as root:
+            _compare_wheel_and_core(installed, root, tmp_path, status, code)
 
 
 def _compare_wheel_and_core(

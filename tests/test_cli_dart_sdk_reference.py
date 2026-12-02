@@ -32,7 +32,9 @@ def _namespace_gaps(frame: dict[str, Any]) -> list[str]:
 def _frame(release_core: Path, root: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
     monkeypatch.setattr(core_only, "locate_core", lambda: release_core)
     _, envelope = run("validate", "--root", str(root))
-    return envelope["frame"]
+    frame = envelope["frame"]
+    assert "DEP-DOMAIN-NO-DART-IO" in frame["rules"], frame["unsupported"]
+    return frame
 
 
 def _planted(tmp_path: Path, target: str) -> Path:

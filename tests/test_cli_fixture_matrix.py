@@ -11,15 +11,23 @@ an intent to make this test pass.
 
 from __future__ import annotations
 
+import json
 import os
 import tomllib
 from pathlib import Path
 
 import pytest
 from core_support import run
-from test_cli_native_python_imports import verdict
+from corpus_support import commit_tree
+from rust_repository import repository as rust_repository
+from test_cli_native_dart_imports import BASE as DART_BASE
+from test_cli_native_dart_imports import project as dart_project
+from test_cli_native_python_imports import BASE, RULE, command, project, verdict
+from test_collector_false_pass_sources import BASE as TYPESCRIPT_BASE
+from test_collector_false_pass_sources import CONTRACT as TYPESCRIPT_CONTRACT
 
 from archkeel.cli import core_only
+from tools import fixture_source
 from tools.fixture_tree import fixture_tree
 from tools.report_gallery import MATRIX, load_runs
 
@@ -50,6 +58,89 @@ def test_language_and_contract_follow_the_project_config(entry: dict) -> None:
     assert all((FIXTURES / entry["root"] / path).is_file() for path in entry["contract"])
 
 
+@pytest.mark.parametrize("entry", RUNS, ids=lambda entry: entry["name"])
+def test_fixture_matches_its_product_expectation(
+    release_core: Path, tmp_path: Path, entry: dict
+) -> None:
+    if not entry.get("verification", True):
+        pytest.skip(entry["verification_reason"])
+    assert "intent" in entry, f"{entry['name']} has no product expectation"
+    if fixture_source.load(FIXTURES / entry["root"]) and not os.environ.get(
+        "ARCHKEEL_FETCH_SOURCES"
+    ):
+        pytest.skip("the pinned source needs the network")
+    edits = entry.get("plant", {}).get("edits")
+    with fixture_tree(FIXTURES / entry["root"], edits, CACHE) as root:
+        flags = ["--config", entry["config"]] if entry.get("config") else []
+        timeout = 900 if entry["language"] == "rust" else 60
+        result = command(
+            release_core, root, "--json", *flags, verb=entry["command"], timeout=timeout
+        )
+        text = command(
+            release_core, root, "--text", "--all", *flags, verb=entry["command"], timeout=timeout
+        )
+        if entry.get("showcase", True):
+            page = tmp_path / "report.html"
+            html = command(
+                release_core,
+                root,
+                "--json",
+                "--output",
+                str(page),
+                "--format",
+                "html",
+                *flags,
+                verb=entry["command"],
+                timeout=timeout,
+            )
+    expected = entry.get("expect", {})
+    exit_code = (
+        expected["exit_code"]
+        if "exit_code" in expected
+        else {"PASS": 0, "CONDITIONAL_PASS": 0, "FAIL": 1, "UNKNOWN": 2}[entry["intent"]]
+    )
+    assert result.returncode == exit_code, result.stdout + result.stderr
+    envelope = json.loads(result.stdout)
+    if entry["intent"] == "REFUSED":
+        assert envelope["outcome"] == "contract_refused"
+        assert expected["refusal_rule"] in json.dumps(envelope["refusal"])
+        assert "frame" not in envelope
+        assert text.returncode == exit_code, text.stdout + text.stderr
+        return
+    assert envelope["status"] == entry["intent"]
+    if entry.get("showcase", True):
+        assert html.returncode == exit_code, html.stdout + html.stderr
+        assert page.is_file(), html.stdout + html.stderr
+    frame = envelope["frame"]
+    for rule, status in expected.get("rules", {}).items():
+        assert frame["rules"][rule][1] == status, frame
+        assert f"{rule}: {status.replace('_', ' ')}" in text.stdout
+    for rule, kind in expected.get("kinds", {}).items():
+        assert frame["rules"][rule][0] == kind, frame
+    for rule, detail in expected.get("details", {}).items():
+        assert any(
+            all(row.get(key) == value for key, value in detail.items())
+            for row in frame["details"][rule]
+        ), frame
+    for rule, count in expected.get("detail_count", {}).items():
+        assert len(frame["details"][rule]) == count, frame
+    for rule, site in expected.get("sites", {}).items():
+        assert any(
+            frame["locations"][evidence] == site
+            for row in frame["details"][rule]
+            for evidence in row["evidence"]
+        ), frame
+    for rule, premises in expected.get("premises", {}).items():
+        assert sorted(row["subject"] for row in frame["premises"][rule]) == sorted(premises)
+    for rule, site in expected.get("windows", {}).items():
+        assert any(
+            not window.get("approval")
+            and any(frame["locations"][evidence] == site for evidence in window["evidence"])
+            for window in frame["windows"][rule]
+        ), frame
+    assert text.returncode == exit_code, text.stdout + text.stderr
+
+
 def test_shop_repository_owns_the_package_entry_point(release_core: Path) -> None:
     rule = "store:STORE-REQUIRES-COMPLETE"
     shop = FIXTURES / "F-architecture"
@@ -60,46 +151,6 @@ def test_shop_repository_owns_the_package_entry_point(release_core: Path) -> Non
     assert frame["rules"][rule][1] == "FAIL"
     [finding] = frame["details"][rule]
     assert (finding["source"], finding["target"]) == ("shop.store", "shop.store.sqlite")
-
-
-@pytest.mark.parametrize(
-    ("name", "rule", "target", "cause"),
-    [
-        (
-            "M-plant-interface",
-            "INTERFACE-BOUNDARY",
-            "orders.pricing.tax:Vat",
-            "missing provider publication",
-        ),
-        (
-            "M-plant-requires",
-            "REQUIRES-COMPLETE",
-            "orders.storage",
-            "undeclared component dependency",
-        ),
-    ],
-)
-def test_review_demo_identifies_the_forbidden_import(
-    release_core: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    name: str,
-    rule: str,
-    target: str,
-    cause: str,
-) -> None:
-    monkeypatch.setattr(core_only, "locate_core", lambda: release_core)
-    entry = next(run for run in RUNS if run["name"] == name)
-    with fixture_tree(FIXTURES / entry["root"], entry["plant"]["edits"], CACHE) as root:
-        _, envelope = run("report", "--root", str(root))
-    frame = envelope["frame"]
-    assert frame["rules"][rule][1] == "FAIL"
-    [detail] = frame["details"][rule]
-    assert (detail["source"], detail["target"], detail["cause"]) == ("orders.api", target, cause)
-    assert any(
-        frame["locations"][evidence]["path"] == "orders/api.py"
-        and frame["locations"][evidence]["line"] == 8
-        for evidence in detail["evidence"]
-    )
 
 
 def test_the_scope_line_counts_the_gaps_that_the_report_lists(
@@ -121,3 +172,84 @@ def test_the_scope_line_counts_the_gaps_that_the_report_lists(
         f"incomplete scope: the collector reports {reported} coverage gaps; "
         f"{whole} of them leave the whole scope unknown"
     )
+
+
+UNIMPLEMENTED = [
+    (
+        "source_ownership",
+        {
+            "source": "app",
+            "mode": "confined",
+            "symbols": ["app.service.VALUE"],
+            "owner": "app.service",
+            "roles": ["definition", "read"],
+        },
+    ),
+    (
+        "bounded_numeric_operand",
+        {"source": "app", "form": "both", "terminal_suffix": "nonce", "minimum_value": 8},
+    ),
+    (
+        "catalog_argument",
+        {
+            "source": "app.client",
+            "target": "app.service.read",
+            "parameter": "key",
+            "catalog": "app.service.Key",
+        },
+    ),
+    ("catalog_use", {"source": "app.client", "catalog": "app.service.Key"}),
+    (
+        "forbidden_effect_under_condition",
+        {
+            "source": "app.client",
+            "target": "app.service.read",
+            "condition": {"kind": "parameter", "owner": "app.client.run", "name": "seeded"},
+        },
+    ),
+]
+
+
+@pytest.mark.parametrize(("kind", "fields"), UNIMPLEMENTED)
+@pytest.mark.parametrize("language", ["python", "typescript", "dart", "rust"])
+def test_unimplemented_rule_is_refused_at_contract_load(
+    release_core: Path, tmp_path: Path, language: str, kind: str, fields: dict
+) -> None:
+    # AD-2260 rules 13 and 14: a rule without an evaluator cannot produce a verdict.
+    rule = {**RULE, **fields, "id": "UNSUPPORTED", "kind": kind}
+    if language == "python":
+        root = project(tmp_path, BASE, contract_rules=[rule])
+        path = root / "architecture-contract.json"
+        contract = json.loads(path.read_text())
+    elif language == "typescript":
+        root = tmp_path
+        rule["provenance"] = ["README.md"]
+        contract = {**TYPESCRIPT_CONTRACT, "rules": [rule]}
+        for name, content in {
+            **TYPESCRIPT_BASE,
+            "src/a/a.ts": "export const a = 1;\n",
+        }.items():
+            path = root / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(content, encoding="utf-8")
+        path = root / "architecture-contract.json"
+        commit_tree(root)
+    elif language == "dart":
+        root = dart_project(tmp_path, DART_BASE)
+        path = root / "architecture-contract.json"
+        contract = json.loads(path.read_text())
+        contract["rules"] = [rule]
+    else:
+        rule["provenance"] = ["docs/target.md"]
+        root = rust_repository(tmp_path, release_core, rules=(rule,), type_reach=False)
+        path = root / "architecture-contract.json"
+        contract = json.loads(path.read_text())
+    contract["schema_version"] = "3.26.0"
+    path.write_text(json.dumps(contract))
+    result = command(release_core, root, "--json", verb="report")
+    assert result.returncode == 2, result.stdout + result.stderr
+    envelope = json.loads(result.stdout)
+    assert envelope["outcome"] == "contract_refused"
+    assert "UNSUPPORTED" in result.stdout
+    assert "refusal" in envelope
+    assert "frame" not in envelope
