@@ -278,14 +278,10 @@ fn a_build_with_a_test_feature_and_a_panic_of_the_collector_are_refusals() {
     assert_eq!(built(&[]), Ok(()));
     assert_eq!(built(&["dump"]).unwrap_err().part, "build");
     let planted: Option<u8> = std::hint::black_box(None);
-    let panicked = run::isolated(move || planted.expect("planted"));
-    assert_eq!(
-        panicked,
-        Err(refused(
-            "collector",
-            "the collector stopped with a panic: planted"
-        ))
-    );
+    let refusal = run::isolated(move || planted.expect("planted")).unwrap_err();
+    assert_eq!(refusal.part, "collector");
+    assert_eq!(refusal.kind, RefusalKind::Unsupported);
+    assert!(!refusal.reason.contains("planted"));
 }
 
 #[test]

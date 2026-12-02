@@ -154,94 +154,48 @@ pub(crate) fn check_rule_features(
     Ok(())
 }
 
-pub(crate) type Parser = fn(&Json, &str) -> Parsed<Rule>;
+macro_rules! rule_parsers {
+    ($raw:ident, $label:ident, $kind:ident; $($variant:ident => $parse:expr),+ $(,)?) => {
+        /// The kinds accepted by the parser, in catalogue order.
+        pub(crate) const PARSERS: &[RuleKind] = &[$(RuleKind::$variant),+];
 
-/// The parser of each kind (`_RULE_PARSERS`).
-pub(crate) const PARSERS: [(RuleKind, Parser); 24] = [
-    (RuleKind::FileSize, |raw, label| {
-        crate::file_size::parse(raw, label).map(Rule::FileSize)
-    }),
-    (RuleKind::ForbiddenDependency, |raw, label| {
-        forbidden_dependency(raw, label).map(Rule::ForbiddenDependency)
-    }),
-    (RuleKind::AllowedDependency, |raw, label| {
-        allowed_dependency(raw, label).map(Rule::AllowedDependency)
-    }),
-    (RuleKind::ForbiddenConstruct, |raw, label| {
-        forbidden_construct(raw, label).map(Rule::ForbiddenConstruct)
-    }),
-    (RuleKind::ExternalDependencyScope, |raw, label| {
-        external_dependency_scope(raw, label).map(Rule::ExternalDependencyScope)
-    }),
-    (RuleKind::CompleteAssignment, |raw, label| {
-        source_rule(raw, label, RuleKind::CompleteAssignment).map(Rule::CompleteAssignment)
-    }),
-    (RuleKind::RootLayout, |raw, label| {
-        root_layout(raw, label).map(Rule::RootLayout)
-    }),
-    (RuleKind::CompleteExternalScope, |raw, label| {
-        source_rule(raw, label, RuleKind::CompleteExternalScope).map(Rule::CompleteExternalScope)
-    }),
-    (RuleKind::CompleteRequires, |raw, label| {
-        complete_requires(raw, label).map(Rule::CompleteRequires)
-    }),
-    (RuleKind::LayerOrder, |raw, label| {
-        layer_order(raw, label).map(Rule::LayerOrder)
-    }),
-    (RuleKind::NoComponentCycles, |raw, label| {
-        no_component_cycles(raw, label).map(Rule::NoComponentCycles)
-    }),
-    (RuleKind::InterfaceBoundary, |raw, label| {
-        interface_boundary(raw, label).map(Rule::InterfaceBoundary)
-    }),
-    (RuleKind::SiblingIsolation, |raw, label| {
-        sibling_isolation(raw, label).map(Rule::SiblingIsolation)
-    }),
-    (RuleKind::SymbolPlacement, |raw, label| {
-        symbol_placement(raw, label).map(Rule::SymbolPlacement)
-    }),
-    (RuleKind::SourceOwnership, |raw, label| {
-        source_ownership(raw, label).map(Rule::SourceOwnership)
-    }),
-    (RuleKind::BoundaryTypes, |raw, label| {
-        boundary_types(raw, label).map(Rule::BoundaryTypes)
-    }),
-    (RuleKind::ProtocolDeclarations, |raw, label| {
-        protocol_declarations(raw, label).map(Rule::ProtocolDeclarations)
-    }),
-    (RuleKind::CallOwner, |raw, label| {
-        call_owner(raw, label).map(Rule::CallOwner)
-    }),
-    (RuleKind::BoundedNumericOperand, |raw, label| {
-        bounded_numeric_operand(raw, label).map(Rule::BoundedNumericOperand)
-    }),
-    (RuleKind::ForbiddenCallArgument, |raw, label| {
-        forbidden_call_argument(raw, label).map(Rule::ForbiddenCallArgument)
-    }),
-    (RuleKind::CatalogArgument, |raw, label| {
-        catalog_argument(raw, label).map(Rule::CatalogArgument)
-    }),
-    (RuleKind::CatalogUse, |raw, label| {
-        catalog_use(raw, label).map(Rule::CatalogUse)
-    }),
-    (RuleKind::ForbiddenEffectUnderCondition, |raw, label| {
+        /// Parse one rule of a validated kind.
+        pub(crate) fn parse_rule($raw: &Json, $label: &str, $kind: RuleKind) -> Parsed<Rule> {
+            match $kind {
+                $(RuleKind::$variant => $parse),+
+            }
+        }
+    };
+}
+
+rule_parsers! {
+    raw, label, kind;
+    FileSize => crate::file_size::parse(raw, label).map(Rule::FileSize),
+    ForbiddenDependency => forbidden_dependency(raw, label).map(Rule::ForbiddenDependency),
+    AllowedDependency => allowed_dependency(raw, label).map(Rule::AllowedDependency),
+    ForbiddenConstruct => forbidden_construct(raw, label).map(Rule::ForbiddenConstruct),
+    ExternalDependencyScope => external_dependency_scope(raw, label).map(Rule::ExternalDependencyScope),
+    CompleteAssignment => source_rule(raw, label, kind).map(Rule::CompleteAssignment),
+    RootLayout => root_layout(raw, label).map(Rule::RootLayout),
+    CompleteExternalScope => source_rule(raw, label, kind).map(Rule::CompleteExternalScope),
+    CompleteRequires => complete_requires(raw, label).map(Rule::CompleteRequires),
+    LayerOrder => layer_order(raw, label).map(Rule::LayerOrder),
+    NoComponentCycles => no_component_cycles(raw, label).map(Rule::NoComponentCycles),
+    InterfaceBoundary => interface_boundary(raw, label).map(Rule::InterfaceBoundary),
+    SiblingIsolation => sibling_isolation(raw, label).map(Rule::SiblingIsolation),
+    SymbolPlacement => symbol_placement(raw, label).map(Rule::SymbolPlacement),
+    SourceOwnership => source_ownership(raw, label).map(Rule::SourceOwnership),
+    BoundaryTypes => boundary_types(raw, label).map(Rule::BoundaryTypes),
+    ProtocolDeclarations => protocol_declarations(raw, label).map(Rule::ProtocolDeclarations),
+    CallOwner => call_owner(raw, label).map(Rule::CallOwner),
+    BoundedNumericOperand => bounded_numeric_operand(raw, label).map(Rule::BoundedNumericOperand),
+    ForbiddenCallArgument => forbidden_call_argument(raw, label).map(Rule::ForbiddenCallArgument),
+    CatalogArgument => catalog_argument(raw, label).map(Rule::CatalogArgument),
+    CatalogUse => catalog_use(raw, label).map(Rule::CatalogUse),
+    ForbiddenEffectUnderCondition => {
         forbidden_effect_under_condition(raw, label).map(Rule::ForbiddenEffectUnderCondition)
-    }),
-    (RuleKind::UnusedPublic, |raw, label| {
-        crate::unused_public::unused_public(raw, label).map(Rule::UnusedPublic)
-    }),
-];
-
-/// The parser of one rule.
-pub(crate) fn parse_rule(raw: &Json, label: &str, kind: RuleKind) -> Parsed<Rule> {
-    let parser = PARSERS
-        .iter()
-        .find(|(known, _)| *known == kind)
-        .map(|(_, parser)| *parser);
-    parser.map_or_else(
-        || Err(invalid(format!("{label}.kind is unsupported"))),
-        |parse| parse(raw, label),
-    )
+    },
+    UnusedPublic => crate::unused_public::unused_public(raw, label).map(Rule::UnusedPublic),
 }
 
 /// The version gates of the allowed boundary positions, after Python parses every rule.

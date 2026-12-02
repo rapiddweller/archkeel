@@ -158,8 +158,11 @@ pub(crate) fn check(
         for finding in findings.into_iter().flatten() {
             found.defect(place, finding);
         }
-        let has = |test: fn(&Rule) -> bool| contract.rules().iter().any(test);
-        if has(|rule| matches!(rule, Rule::InterfaceBoundary(_))) {
+        if contract
+            .rules()
+            .iter()
+            .any(|rule| matches!(rule, Rule::InterfaceBoundary(_)))
+        {
             interface(
                 &mut found,
                 place,

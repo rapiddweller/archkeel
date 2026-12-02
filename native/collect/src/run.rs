@@ -6,8 +6,8 @@
 //!
 //! The request goes through the decode of the wire, the same check that the binary runs on its
 //! stdin, so the in-process collector reads exactly the request that the binary would read. The
-//! collector runs on a thread with a large stack. A panic of the collector ends that thread: in a
-//! test build (unwind) the join gives the panic and this boundary names it as a refusal. In the
+//! collector runs on a thread with a large stack. A panic of the collector ends that thread: in an
+//! unwind build the join gives a refusal with fixed text. In the
 //! release build `panic = "abort"` ends the worker or the core for a linked collector.
 //! Both failures give UNKNOWN (exit 2), never a PASS.
 
@@ -107,7 +107,7 @@ pub fn check(facts: &Facts) -> Result<(), String> {
     }
 }
 
-/// Run `work` on its own thread. A panic is a named error of a test build; see the module text
+/// Run `work` on its own thread. A panic is a named error of an unwind build; see the module text
 /// for the release build.
 pub(crate) fn isolated<T: Send + 'static>(
     work: impl FnOnce() -> T + Send + 'static,
@@ -124,17 +124,7 @@ pub(crate) fn isolated<T: Send + 'static>(
         })?;
     handle
         .join()
-        .map_err(|panic| {
-            let text = panic
-                .downcast_ref::<&str>()
-                .map(|text| (*text).to_owned())
-                .or_else(|| panic.downcast_ref::<String>().cloned())
-                .unwrap_or_default();
-            refused(
-                "collector",
-                format!("the collector stopped with a panic: {text}"),
-            )
-        })?
+        .map_err(|_| refused("collector", "the collector stopped with a panic"))?
         .map_err(|limit| Refusal {
             part: "parse work",
             reason: limit.to_string(),
