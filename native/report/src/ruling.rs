@@ -41,7 +41,7 @@ use crate::{
 };
 
 /// Read the evaluator's aggregate for the parts of a system.
-pub fn system_status(parts: &[Option<Status>]) -> Status {
+pub(crate) fn system_status(parts: &[Option<Status>]) -> Status {
     if parts.is_empty() {
         return Status::Unknown;
     }
