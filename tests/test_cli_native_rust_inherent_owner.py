@@ -57,6 +57,7 @@ def _call_owners(cache: Path, root: Path) -> set[tuple[str, str | None, str]]:
     ],
 )
 @pytest.mark.parametrize("call", ["x.m()", "Thing::m(x)", "crate::d::Thing::m(x)"])
+@pytest.mark.parametrize("impl_public", [False, True])
 def test_an_inherent_method_needs_the_impl_module(
     tmp_path: Path,
     release_core: Path,
@@ -67,12 +68,14 @@ def test_an_inherent_method_needs_the_impl_module(
     expected: str,
     interface: str,
     call: str,
+    impl_public: bool,
 ) -> None:
     use_worker_facts_cache(tmp_path, monkeypatch)
     parts = list(_facade_parts(("b", "d") if grant_b else ("d",)))
     for grant in parts[2]["requires"]:
         grant["through"] = []
-    parts[3]["public"] = ["native.app.b"]
+    if impl_public:
+        parts[3]["public"] = ["native.app.b"]
     parts[4]["public"] = ["native.app.d:Thing"] if published else []
     method = "impl crate::d::Thing { pub fn m(&self) -> u32 { 1 } }\n"
     root = repository(
@@ -98,12 +101,11 @@ def test_an_inherent_method_needs_the_impl_module(
             ("app::b", "app::b", "Thing")
         }
     if interface == "FAIL":
+        # Which line the interface row cites (the `use` or the call) depends on the call form.
         assert any(
-            frame["locations"][key]["path"] == "crates/app/src/a.rs"
-            and frame["locations"][key]["line"] == 3
+            row["source"] == "native.app.a" and row["target"].startswith("native.app.d")
             for row in frame["details"]["INTERFACE"]
-            for key in row["evidence"]
-        )
+        ), frame["details"]["INTERFACE"]
     if expected == "FAIL":
         assert any(
             row["target"] == "native.app.b"

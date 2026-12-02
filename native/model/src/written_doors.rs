@@ -168,7 +168,20 @@ impl Policy {
         let components = model.components();
         let (source, target) = (components.get(from)?, components.get(to)?);
         let mut resolved = !matches!(used, Use::Unresolved(_));
-        if resolved && (from == to || matches!(self, Self::Interface) && target.public().is_none())
+        let through_impl = match used {
+            Use::Operation {
+                module: Some(module),
+                implementation: Some(implementation),
+                owner: Some(identity),
+                ..
+            } if module == implementation => bindings
+                .get(identity.as_str())
+                .is_some_and(|entries| entries.iter().all(|binding| binding.module != *module)),
+            _ => false,
+        };
+        if resolved
+            && (from == to && !(through_impl && matches!(self, Self::Interface))
+                || matches!(self, Self::Interface) && target.public().is_none() && !through_impl)
         {
             return None;
         }
@@ -197,7 +210,6 @@ impl Policy {
                 module,
                 facade,
                 owner: identity,
-                implementation,
                 ..
             } => {
                 let entries = identity
@@ -205,21 +217,17 @@ impl Policy {
                     .and_then(|identity| bindings.get(identity))
                     .map_or(&[][..], Vec::as_slice);
                 let at = import.target_module();
-                if module.as_deref() == Some(at) {
-                    let through_impl = implementation.as_deref() == Some(at)
-                        && entries.iter().all(|binding| binding.module != at);
-                    if through_impl && matches!(self, Self::Requires) {
-                        self.implementation(source, target, at, entries)
-                    } else {
-                        self.operation(
-                            model,
-                            source,
-                            target,
-                            facade.as_deref(),
-                            entries,
-                            through_impl,
-                        )
-                    }
+                if module.as_deref() == Some(at) && through_impl && matches!(self, Self::Requires) {
+                    self.implementation(source, target, at, entries)
+                } else if module.as_deref() == Some(at) {
+                    self.operation(
+                        model,
+                        source,
+                        target,
+                        facade.as_deref(),
+                        entries,
+                        through_impl,
+                    )
                 } else if module.as_deref().and_then(owner) == Some(to) {
                     return None;
                 } else {
@@ -338,7 +346,8 @@ impl Policy {
             Self::Interface => bindings.iter().copied().any(|binding| {
                 owner(binding).is_some_and(|publisher| {
                     (publisher == provider || facade == Some(&binding.module) || through_impl)
-                        && permits(self, publisher, binding)
+                        && (through_impl && publisher.public().is_none()
+                            || permits(self, publisher, binding))
                 })
             }),
             Self::Requires => {
