@@ -12,9 +12,8 @@
         "studio.studio.src.explorer_x2d_navigation_x2e_ts"
       ],
       "public": [
-        "studio.studio.src.explorer_x2d_navigation_x2e_ts:createNavigation",
-        "studio.studio.src.explorer_x2e_ts:createExplorer",
-        "studio.studio.src.explorer_x2e_ts:showRules"
+        "studio.studio.src.explorer_x2d_navigation_x2e_ts",
+        "studio.studio.src.explorer_x2e_ts"
       ],
       "responsibilities": [
         "Navigate scopes and inspect selections, evidence and source."
@@ -63,31 +62,10 @@
         "studio.studio.src.explorer_x2d_uml_x2e_ts"
       ],
       "public": [
-        "studio.studio.src.explorer_x2d_map_x2d_layout_x2e_ts:inspector",
-        "studio.studio.src.explorer_x2d_map_x2d_layout_x2e_ts:layoutMap",
-        "studio.studio.src.explorer_x2d_map_x2d_layout_x2e_ts:mapPage",
-        "studio.studio.src.explorer_x2d_map_x2d_layout_x2e_ts:zoomMap",
-        "studio.studio.src.explorer_x2d_map_x2d_view_x2e_ts:derivedMapGroup",
-        "studio.studio.src.explorer_x2d_map_x2d_view_x2e_ts:mapEdgeName",
-        "studio.studio.src.explorer_x2d_map_x2d_view_x2e_ts:mapView",
-        "studio.studio.src.explorer_x2d_map_x2d_view_x2e_ts:relationDirection",
-        "studio.studio.src.explorer_x2d_map_x2d_view_x2e_ts:relationLabel",
-        "studio.studio.src.explorer_x2d_map_x2e_ts:MapActions",
-        "studio.studio.src.explorer_x2d_map_x2e_ts:appendSelectionNotes",
-        "studio.studio.src.explorer_x2d_map_x2e_ts:bindMap",
-        "studio.studio.src.explorer_x2d_map_x2e_ts:focusMap",
-        "studio.studio.src.explorer_x2d_map_x2e_ts:loadMapFocus",
-        "studio.studio.src.explorer_x2d_map_x2e_ts:mapParents",
-        "studio.studio.src.explorer_x2d_map_x2e_ts:mapScope",
-        "studio.studio.src.explorer_x2d_map_x2e_ts:mapSearchArgs",
-        "studio.studio.src.explorer_x2d_map_x2e_ts:setMapControls",
-        "studio.studio.src.explorer_x2d_map_x2e_ts:setMapTree",
-        "studio.studio.src.explorer_x2d_map_x2e_ts:setStoryLink",
-        "studio.studio.src.explorer_x2d_map_x2e_ts:showMapResponse",
-        "studio.studio.src.explorer_x2d_map_x2e_ts:unknownCalls",
-        "studio.studio.src.explorer_x2d_uml_x2e_ts:canOpenScope",
-        "studio.studio.src.explorer_x2d_uml_x2e_ts:itemKind",
-        "studio.studio.src.explorer_x2d_uml_x2e_ts:paintCards"
+        "studio.studio.src.explorer_x2d_map_x2d_layout_x2e_ts",
+        "studio.studio.src.explorer_x2d_map_x2d_view_x2e_ts",
+        "studio.studio.src.explorer_x2d_map_x2e_ts",
+        "studio.studio.src.explorer_x2d_uml_x2e_ts"
       ],
       "responsibilities": [
         "Present the system map, structure tree and UML views."
@@ -130,7 +108,7 @@
         "studio.studio.src.explorer_x2d_story_x2d_routes_x2e_ts"
       ],
       "public": [
-        "studio.studio.src.explorer_x2d_story_x2e_ts:createStory"
+        "studio.studio.src.explorer_x2d_story_x2e_ts"
       ],
       "responsibilities": [
         "Load, present and play checked stories."
@@ -175,11 +153,7 @@
         "studio.studio.src.studio_x2d_state_x2e_ts"
       ],
       "public": [
-        "studio.studio.src.studio_x2d_state_x2e_ts:known",
-        "studio.studio.src.studio_x2d_state_x2e_ts:label",
-        "studio.studio.src.studio_x2d_state_x2e_ts:pageTrails",
-        "studio.studio.src.studio_x2d_state_x2e_ts:state",
-        "studio.studio.src.studio_x2d_state_x2e_ts:system"
+        "studio.studio.src.studio_x2d_state_x2e_ts"
       ],
       "responsibilities": [
         "Hold the current navigation and selection state."
@@ -209,18 +183,8 @@
         "studio.studio.src.explorer_x2d_story_x2d_types_x2e_ts"
       ],
       "public": [
-        "studio.studio.src.explorer_x2d_story_x2d_types_x2e_ts:CallStoryHop",
-        "studio.studio.src.explorer_x2d_story_x2d_types_x2e_ts:CheckedStory",
-        "studio.studio.src.explorer_x2d_story_x2d_types_x2e_ts:StoryDisplayStep",
-        "studio.studio.src.explorer_x2d_story_x2d_types_x2e_ts:StoryExternal",
-        "studio.studio.src.explorer_x2d_story_x2d_types_x2e_ts:StoryHop",
-        "studio.studio.src.explorer_x2d_story_x2d_types_x2e_ts:StorySite",
-        "studio.studio.src.explorer_x2d_story_x2d_types_x2e_ts:StorySummary",
-        "studio.studio.src.studio_x2d_model_x2e_ts:MapResponse",
-        "studio.studio.src.studio_x2d_model_x2e_ts:StudioCoverage",
-        "studio.studio.src.studio_x2d_model_x2e_ts:StudioEdge",
-        "studio.studio.src.studio_x2d_model_x2e_ts:StudioEntryPoint",
-        "studio.studio.src.studio_x2d_model_x2e_ts:StudioItem"
+        "studio.studio.src.explorer_x2d_story_x2d_types_x2e_ts",
+        "studio.studio.src.studio_x2d_model_x2e_ts"
       ],
       "responsibilities": [
         "Define the Studio model and story data."
@@ -244,10 +208,7 @@
         "studio.studio.src.studio_x2d_api_x2e_ts"
       ],
       "public": [
-        "studio.studio.src.studio_x2d_api_x2e_ts:Page",
-        "studio.studio.src.studio_x2d_api_x2e_ts:api",
-        "studio.studio.src.studio_x2d_api_x2e_ts:draftStory",
-        "studio.studio.src.studio_x2d_api_x2e_ts:fetchSource"
+        "studio.studio.src.studio_x2d_api_x2e_ts"
       ],
       "responsibilities": [
         "Request data from the local Studio server."
@@ -276,18 +237,7 @@
         "studio.studio.src.studio_x2d_dom_x2e_ts"
       ],
       "public": [
-        "studio.studio.src.studio_x2d_dom_x2e_ts:breakPath",
-        "studio.studio.src.studio_x2d_dom_x2e_ts:button",
-        "studio.studio.src.studio_x2d_dom_x2e_ts:canvas",
-        "studio.studio.src.studio_x2d_dom_x2e_ts:cards",
-        "studio.studio.src.studio_x2d_dom_x2e_ts:details",
-        "studio.studio.src.studio_x2d_dom_x2e_ts:element",
-        "studio.studio.src.studio_x2d_dom_x2e_ts:get",
-        "studio.studio.src.studio_x2d_dom_x2e_ts:notice",
-        "studio.studio.src.studio_x2d_dom_x2e_ts:selectionHeading",
-        "studio.studio.src.studio_x2d_dom_x2e_ts:showError",
-        "studio.studio.src.studio_x2d_dom_x2e_ts:svgElement",
-        "studio.studio.src.studio_x2d_dom_x2e_ts:viewport"
+        "studio.studio.src.studio_x2d_dom_x2e_ts"
       ],
       "responsibilities": [
         "Create and access page elements. Begin a new inspector view when the heading changes."
@@ -643,7 +593,7 @@
       "id": "STUDIO-INTERFACE-BOUNDARY",
       "kind": "interface_boundary",
       "include_type_checking": true,
-      "rationale": "Studio components import only the published names of another component.",
+      "rationale": "Studio components import only published modules. TypeScript controls exports; this contract does not restrict future exports of a published module.",
       "provenance": [
         "studio/architecture.md"
       ],

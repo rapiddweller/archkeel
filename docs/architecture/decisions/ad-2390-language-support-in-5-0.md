@@ -13,14 +13,14 @@ Status: accepted. Decided by the owner, 2026-12-01. Supersedes AD-2360.
 
 Import level means: the collector states imports, their targets and the gaps that block
 them. It states no symbols, calls, references, bindings or constructs.
+TypeScript controls exports; ArchKeel 5.0 checks imports and modules, not future exports of a granted module.
 
 ## Refusal at contract load
 
 A reply of an import-level language states no symbol facts. The core reads one capability of
 the reply profile (`Profile::import_level_only`). When the capability is set, the core refuses
-each rule that needs symbol facts, and each symbol-level `through` port. The message names the
-language and each rule: "TypeScript is supported at import level in 5.0; rules that need
-TypeScript symbol facts are refused: ...". Dart and TypeScript use the same check.
+each rule that needs symbol facts, each symbol-level `through` port, and each symbol-level `public`
+entry. The message names the language and the affected contract items. Dart and TypeScript use the same check.
 
 ## What the TypeScript cut deletes
 

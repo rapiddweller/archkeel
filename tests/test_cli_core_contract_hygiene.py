@@ -318,6 +318,10 @@ def test_each_hygiene_defect_keeps_the_run_from_pass(
         plant(root)
         for verb in ("validate", "report"):
             code, result = run(verb, "--root", str(root))
+            if name == "public-underscore":
+                assert code == 2, result
+                assert "shop.src.data.local_x2e_ts:_x" in json.dumps(result), result
+                continue
             assert code != 0 and result["status"] != "PASS", result
             kinds = {gap["kind"] for gap in result["gaps"]}
             if name in REFUSED:

@@ -6,6 +6,7 @@
 import json
 from pathlib import Path
 
+import pytest
 from core_support import runtime_status
 from test_collector_false_pass_sources import CONTRACT
 from ts_validate import _validate
@@ -85,29 +86,47 @@ def _interface(tmp_path: Path, release_core: Path, use: str, public: list[str]) 
         "src/a/a.ts": use,
         "src/b/public.ts": "export const visible = 1;\nexport const secret = 2;\n",
     }
-    return _validate(tmp_path, release_core, files)["frame"]
+    return _validate(tmp_path, release_core, files)
 
 
-def test_a_named_import_of_a_public_name_passes_the_interface_rule(
+def test_an_import_of_a_public_module_passes_the_interface_rule(
     tmp_path: Path, release_core: Path
 ) -> None:
-    # AD-2260 rule 1: the written name is a door. The public entry `module:name` lists it.
-    frame = _interface(
+    # Import-only profiles publish the whole module.
+    result = _interface(
         tmp_path,
         release_core,
         'import { visible } from "../b/public";\nexport const a = visible;\n',
-        ["app.src.b.public_x2e_ts:visible"],
+        ["app.src.b.public_x2e_ts"],
     )
+    frame = result["frame"]
     assert frame["rules"]["IFACE"][1] == "PASS", frame["explained"]
 
 
-def test_a_named_import_of_a_name_that_is_not_public_fails_the_interface_rule(
+def test_an_import_of_a_module_that_is_not_public_fails_the_interface_rule(
     tmp_path: Path, release_core: Path
 ) -> None:
-    frame = _interface(
+    result = _interface(
         tmp_path,
         release_core,
         'import { secret } from "../b/public";\nexport const a = secret;\n',
-        ["app.src.b.public_x2e_ts:visible"],
+        ["app.src.b.other_x2e_ts"],
     )
+    frame = result["frame"]
     assert frame["rules"]["IFACE"][1] == "FAIL", frame["explained"]
+
+
+@pytest.mark.parametrize("name", ["visible", "secret"])
+def test_a_symbol_public_entry_is_refused_for_each_named_import(
+    tmp_path: Path, release_core: Path, name: str
+) -> None:
+    entry = "app.src.b.public_x2e_ts:visible"
+    result = _interface(
+        tmp_path,
+        release_core,
+        f'import {{ {name} }} from "../b/public";\nexport const a = {name};\n',
+        [entry],
+    )
+    text = json.dumps(result)
+    assert result["exit_code"] == 2, result
+    assert "IFACE" in text and entry in text, text

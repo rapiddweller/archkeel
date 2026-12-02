@@ -1,11 +1,11 @@
 # Archkeel
 # Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 # SPDX-License-Identifier: MIT
-"""The interface rule reads the written `export` syntax of TypeScript (AD-2390, AD-2260 rule 1).
+"""The interface rule reads TypeScript exports at import level (AD-2390, AD-2260 rule 1).
 
 A namespace import is a door to the whole export set of its module: every exported name must be
-public. `export *` and `export { X } from` hops are followed with the module resolver. A hop that
-the resolver cannot read is a coverage gap, never a guess.
+public. Symbol-level public entries are refused at contract load. A hop that the resolver cannot
+read is a coverage gap, never a guess.
 """
 
 import json
@@ -21,7 +21,9 @@ USE = 'import * as ns from "../b/public";\nexport const a = ns;\n'
 NAMED = 'import { visible } from "../b/public";\nexport const a = visible;\n'
 
 
-def _frame(tmp_path: Path, release_core: Path, use: str, public: list[str], files: dict) -> dict:
+def _frame(
+    tmp_path: Path, release_core: Path, use: str, public: list[str], files: dict
+) -> dict | None:
     a, b = CONTRACT["components"]
     rule = {**CONTRACT["rules"][0], "id": "IFACE", "kind": "interface_boundary"}
     contract = {
@@ -30,7 +32,13 @@ def _frame(tmp_path: Path, release_core: Path, use: str, public: list[str], file
         "rules": [*CONTRACT["rules"], rule],
     }
     files = {"architecture-contract.json": json.dumps(contract), "src/a/a.ts": use, **files}
-    return _validate(tmp_path, release_core, files)["frame"]
+    result = _validate(tmp_path, release_core, files)
+    if any(":" in entry for entry in public):
+        text = json.dumps(result)
+        assert result["exit_code"] == 2 and "IFACE" in text, result
+        assert all(entry in text for entry in public if ":" in entry), result
+        return None
+    return result["frame"]
 
 
 @pytest.mark.parametrize(
@@ -46,7 +54,8 @@ def test_a_namespace_import_needs_every_exported_name_to_be_public(
 ) -> None:
     files = {"src/b/public.ts": "export const visible = 1;\nexport const other = 2;\n"}
     frame = _frame(tmp_path, release_core, USE, public, files)
-    assert frame["rules"]["IFACE"][1] == verdict, frame["explained"]
+    if frame is not None:
+        assert frame["rules"]["IFACE"][1] == verdict, frame["explained"]
 
 
 @pytest.mark.parametrize(
@@ -64,7 +73,8 @@ def test_an_export_star_chain_gives_the_same_result_for_its_importer(
         "src/b/inner.ts": "export const visible = 1;\nexport const secret = 2;\n",
     }
     frame = _frame(tmp_path, release_core, USE, public, files)
-    assert frame["rules"]["IFACE"][1] == verdict, frame["explained"]
+    if frame is not None:
+        assert frame["rules"]["IFACE"][1] == verdict, frame["explained"]
 
 
 @pytest.mark.parametrize(
@@ -80,7 +90,8 @@ def test_a_named_re_export_is_decided_by_the_publication_rule(
         "src/b/inner.ts": "export const visible = 1;\n",
     }
     frame = _frame(tmp_path, release_core, NAMED, public, files)
-    assert frame["rules"]["IFACE"][1] == "PASS", frame["explained"]
+    if frame is not None:
+        assert frame["rules"]["IFACE"][1] == "PASS", frame["explained"]
 
 
 def test_a_name_that_no_hop_publishes_fails(tmp_path: Path, release_core: Path) -> None:
@@ -89,7 +100,8 @@ def test_a_name_that_no_hop_publishes_fails(tmp_path: Path, release_core: Path) 
         "src/b/inner.ts": "export const visible = 1;\n",
     }
     frame = _frame(tmp_path, release_core, NAMED, ["app.src.b.other_x2e_ts:visible"], files)
-    assert frame["rules"]["IFACE"][1] == "FAIL", frame["explained"]
+    if frame is not None:
+        assert frame["rules"]["IFACE"][1] == "FAIL", frame["explained"]
 
 
 def test_a_hop_that_cannot_be_read_gives_unknown_with_its_cause(
@@ -98,8 +110,8 @@ def test_a_hop_that_cannot_be_read_gives_unknown_with_its_cause(
     files = {
         "src/b/public.ts": "export * from 'not-installed-package';\nexport const visible = 1;\n"
     }
-    frame = _frame(tmp_path, release_core, USE, ["app.src.b.public_x2e_ts:visible"], files)
-    assert frame["rules"]["IFACE"][1] == "UNKNOWN", frame
+    frame = _frame(tmp_path, release_core, USE, ["app.src.b.public_x2e_ts"], files)
+    assert frame is not None and frame["rules"]["IFACE"][1] == "UNKNOWN", frame
     assert "IFACE" in frame["explained"], frame
 
 

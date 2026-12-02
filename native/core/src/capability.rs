@@ -17,11 +17,40 @@ use crate::contract::Usable;
 pub(crate) fn refusal(reply: &Ingested, contract: &Usable) -> Option<String> {
     let facts = &reply.reply().facts;
     if facts.profile.import_level_only() {
-        let symbols = contract.symbol_rules();
+        let mut symbols = contract.symbol_rules();
+        for item in std::iter::once(&contract.root).chain(
+            contract
+                .tree
+                .iter()
+                .flat_map(|tree| tree.mounts().iter().map(|mount| mount.contract())),
+        ) {
+            let before = symbols.len();
+            for component in item.components() {
+                for entry in component.public().iter().flatten() {
+                    if entry.as_text().contains(':') {
+                        symbols.push(format!(
+                            "component {} public entry {}",
+                            component.id().as_text(),
+                            entry.as_text()
+                        ));
+                    }
+                }
+            }
+            if symbols.len() != before {
+                symbols.extend(
+                    item.rules()
+                        .iter()
+                        .filter(|rule| matches!(rule, Rule::InterfaceBoundary(_)))
+                        .map(|rule| {
+                            format!("{} ({:?})", head_of(rule).id().as_text(), kind_of(rule))
+                        }),
+                );
+            }
+        }
         if !symbols.is_empty() {
             let language = facts.profile.display_name();
             return Some(format!(
-                "{language} is supported at import level in 5.0; rules that need {language} symbol facts are refused: {}",
+                "{language} is supported at import level in 5.0; contract items that need {language} symbol facts are refused: {}",
                 symbols.join(", ")
             ));
         }
