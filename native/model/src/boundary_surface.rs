@@ -15,7 +15,7 @@ use std::collections::HashSet;
 use archkeel_contract::BoundaryTypes;
 
 use crate::boundary_facts::{wrapped_of, BoundaryFacts, Origin};
-use crate::boundary_judge::{GapCause, GapRow};
+use crate::boundary_shapes::{GapCause, GapRow};
 use crate::model::Model;
 use crate::ownership::in_scope;
 use crate::selection::{unused_by_module, UnusedAllowance};

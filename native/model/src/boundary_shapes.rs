@@ -2,14 +2,11 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! The verdict of one written type for `boundary_types` (AD-550).
+//! Classify the leaves and gaps of one written boundary type (AD-550).
 //!
-//! The judge reads a shape and nothing else of the source. A leaf is allowed, a violation or a
-//! named gap. It is allowed only when the binding that the collector proved reaches a record that
-//! the rule accepts: a scalar, an enum, a plain literal, or `None`. A leaf that reaches a class of
-//! the repository outside every `public` list is a violation. Anything else is a gap with a
-//! cause, never an accepted type: an alias, a user generic, a type outside the scan, a class whose
-//! fields the rule would walk, a name with no record, a missing annotation.
+//! The reader uses the shape and the bindings that the collector proved. It records leaves
+//! that can break the rule, such as a class outside every `public` list. It records gaps when
+//! evidence is missing, such as an unbound name or a missing annotation.
 
 use std::collections::HashSet;
 
@@ -25,12 +22,12 @@ use crate::boundary_facts::{
 mod outcome;
 pub(crate) use outcome::{GapCause, GapRow};
 
-/// One leaf that breaks the rule.
+/// One leaf that can break the rule.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Leaf {
     /// The text of the leaf as written.
     pub text: String,
-    /// Why the leaf breaks the rule.
+    /// Why the leaf can break the rule.
     pub why: String,
     /// How many collections hold the leaf: 0 for the position itself.
     pub depth: u32,
@@ -38,24 +35,24 @@ pub struct Leaf {
     pub broad: bool,
 }
 
-/// What the judge finds in one shape.
+/// The leaves, gaps and premise use of one shape.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub(crate) struct Judged {
+pub(crate) struct ShapeFindings {
     pub(crate) leaves: Vec<Leaf>,
     pub(crate) gaps: Vec<(GapCause, String)>,
     /// True when a leaf is allowed only under the premise `standard_library_unchanged` (AD-782).
     pub(crate) assumed: bool,
 }
 
-impl Judged {
-    fn merge(&mut self, other: Judged) {
+impl ShapeFindings {
+    fn merge(&mut self, other: Self) {
         self.leaves.extend(other.leaves);
         self.gaps.extend(other.gaps);
         self.assumed |= other.assumed;
     }
 
-    fn gap(cause: GapCause, text: &str) -> Judged {
-        Judged {
+    fn gap(cause: GapCause, text: &str) -> Self {
+        Self {
             leaves: Vec::new(),
             gaps: vec![(cause, text.to_owned())],
             assumed: false,
@@ -63,7 +60,7 @@ impl Judged {
     }
 }
 
-/// What one judged position has walked: the names on the current path (a cycle stops there) and
+/// What the reader has walked: the names on the current path (a cycle stops there) and
 /// the number of alias bodies read, so that a few aliases that repeat each other cannot cost an
 /// exponential walk.
 #[derive(Default)]
@@ -90,21 +87,25 @@ pub(crate) struct Surface<'a> {
     pub(crate) premise: bool,
 }
 
-/// The judge of the shape of one position, keyed `<qualified name>:<position>`. A collection or a
+/// Classify the shape of one position, keyed `<qualified name>:<position>`. A collection or a
 /// special form that the shape reads by its qualified name (`typing.List`, `typing.Optional`)
 /// counts only under the premise `standard_library_unchanged` and while the repository leaves the
 /// name unchanged (#1718); otherwise the position is a gap that names why.
-pub(crate) fn judge_position(shape: &TypeShape, surface: &Surface<'_>, key: &str) -> Judged {
-    judge_position_seen(shape, surface, key, &mut Walk::default())
+pub(crate) fn classify_position(
+    shape: &TypeShape,
+    surface: &Surface<'_>,
+    key: &str,
+) -> ShapeFindings {
+    classify_position_seen(shape, surface, key, &mut Walk::default())
 }
 
-/// Judge a position while preserving the dataclass path for recursive field types.
-fn judge_position_seen(
+/// Classify a position while preserving the dataclass path for recursive field types.
+fn classify_position_seen(
     shape: &TypeShape,
     surface: &Surface<'_>,
     key: &str,
     seen: &mut Walk,
-) -> Judged {
+) -> ShapeFindings {
     let mut assumed = false;
     for name in positions_of(surface.facts, key).into_iter().flatten() {
         let gate = standard(name, name, surface);
@@ -113,58 +114,65 @@ fn judge_position_seen(
         }
         assumed |= gate.assumed;
     }
-    let mut found = judge_seen(shape, surface, 0, seen);
+    let mut found = classify_shape(shape, surface, 0, seen);
     found.assumed |= assumed;
     found
 }
 
-/// Judge a shape while keeping the dataclass types on the current field path.
-fn judge_seen(shape: &TypeShape, surface: &Surface<'_>, depth: u32, seen: &mut Walk) -> Judged {
+/// Classify a shape while keeping the dataclass types on the current field path.
+fn classify_shape(
+    shape: &TypeShape,
+    surface: &Surface<'_>,
+    depth: u32,
+    seen: &mut Walk,
+) -> ShapeFindings {
     match shape {
-        TypeShape::Unannotated {} => Judged::gap(GapCause::MissingAnnotation, ""),
-        TypeShape::Nothing {} | TypeShape::Primitive { .. } => Judged::default(),
-        TypeShape::Dynamic { text, name } if name == "Any" => Judged::gap(GapCause::AnyType, text),
+        TypeShape::Unannotated {} => ShapeFindings::gap(GapCause::MissingAnnotation, ""),
+        TypeShape::Nothing {} | TypeShape::Primitive { .. } => ShapeFindings::default(),
+        TypeShape::Dynamic { text, name } if name == "Any" => {
+            ShapeFindings::gap(GapCause::AnyType, text)
+        }
         TypeShape::Dynamic { text, .. } => broad(text, "a type that holds anything", depth),
         TypeShape::Collection {
             text, family, args, ..
         } => {
-            let mut found = Judged::default();
+            let mut found = ShapeFindings::default();
             if *family == Family::Mapping {
                 found.merge(broad(text, "a mapping is an open record", depth));
             } else if args.is_empty() {
-                found.merge(Judged::gap(GapCause::Generic, text));
+                found.merge(ShapeFindings::gap(GapCause::Generic, text));
             }
             for arg in args {
-                found.merge(judge_seen(arg, surface, depth + 1, seen));
+                found.merge(classify_shape(arg, surface, depth + 1, seen));
             }
             found
         }
         TypeShape::Union { arms, .. } => {
-            let mut found = Judged::default();
+            let mut found = ShapeFindings::default();
             for arm in arms {
-                found.merge(judge_seen(arm, surface, depth, seen));
+                found.merge(classify_shape(arm, surface, depth, seen));
             }
             found
         }
         TypeShape::Literal { text, plain } => {
             if *plain {
-                Judged::default()
+                ShapeFindings::default()
             } else {
-                Judged::gap(GapCause::Other, text)
+                ShapeFindings::gap(GapCause::Other, text)
             }
         }
-        TypeShape::Annotated { inner, .. } => judge_seen(inner, surface, depth, seen),
+        TypeShape::Annotated { inner, .. } => classify_shape(inner, surface, depth, seen),
         TypeShape::Named { text, binding } => named(text, binding, (surface, depth), seen),
         // The head is a type that this reading does not model (`Callable`, a user generic): what
         // it holds is not read, so no leaf of it is a violation either.
-        TypeShape::Applied { text, .. } => Judged::gap(GapCause::Generic, text),
-        TypeShape::Forward { text } => Judged::gap(GapCause::ForwardReference, text),
-        TypeShape::Unreadable { text, .. } => Judged::gap(GapCause::Other, text),
+        TypeShape::Applied { text, .. } => ShapeFindings::gap(GapCause::Generic, text),
+        TypeShape::Forward { text } => ShapeFindings::gap(GapCause::ForwardReference, text),
+        TypeShape::Unreadable { text, .. } => ShapeFindings::gap(GapCause::Other, text),
     }
 }
 
-fn broad(text: &str, why: &str, depth: u32) -> Judged {
-    Judged {
+fn broad(text: &str, why: &str, depth: u32) -> ShapeFindings {
+    ShapeFindings {
         leaves: vec![Leaf {
             text: text.to_owned(),
             why: why.to_owned(),
@@ -181,9 +189,9 @@ fn named(
     binding: &Binding,
     (surface, depth): (&Surface<'_>, u32),
     seen: &mut Walk,
-) -> Judged {
+) -> ShapeFindings {
     match binding {
-        Binding::Unproven { cause } => Judged::gap(
+        Binding::Unproven { cause } => ShapeFindings::gap(
             match cause {
                 Unproven::Dotted => GapCause::DottedName,
                 Unproven::StarImport
@@ -195,27 +203,27 @@ fn named(
             },
             text,
         ),
-        Binding::Builtin { .. } => Judged::gap(GapCause::Other, text),
+        Binding::Builtin { .. } => ShapeFindings::gap(GapCause::Other, text),
         Binding::Defined { target } | Binding::Imported { target } => {
             reached(text, target, (surface, depth), seen)
         }
     }
 }
 
-/// The verdict of a name that one plain binder gives to the qualified name `target`.
+/// The findings for a name that the collector bound to `target`.
 fn reached(
     text: &str,
     target: &str,
     (surface, depth): (&Surface<'_>, u32),
     seen: &mut Walk,
-) -> Judged {
+) -> ShapeFindings {
     match surface.facts.origin_of(target) {
         Origin::Defined(name, Entry::Class(class)) => {
             if class.kind == Some(ClassKind::Enum) {
-                Judged::default()
+                ShapeFindings::default()
             } else if surface.declared.contains(name) {
                 dataclass_fields(text, name, surface, seen)
-                    .unwrap_or_else(|| Judged::gap(GapCause::FieldWalk, text))
+                    .unwrap_or_else(|| ShapeFindings::gap(GapCause::FieldWalk, text))
             } else {
                 undeclared_class(text, false)
             }
@@ -223,10 +231,10 @@ fn reached(
         // An explicit alias with a plain body also has a symbol record: its form is read the same.
         Origin::Defined(name, Entry::Value) => match wrapped_of(surface.facts, name) {
             Some(Wrapped::Alias { shape }) => alias(text, (name, shape), (surface, depth), seen),
-            _ => Judged::gap(GapCause::Alias, text),
+            _ => ShapeFindings::gap(GapCause::Alias, text),
         },
         Origin::Defined(_, Entry::Callable(_)) | Origin::Module => {
-            Judged::gap(GapCause::Other, text)
+            ShapeFindings::gap(GapCause::Other, text)
         }
         Origin::Missing {
             module,
@@ -238,7 +246,7 @@ fn reached(
             }
             match wrapped_of(surface.facts, &qualified) {
                 Some(Wrapped::Unread(reason)) => {
-                    Judged::gap(GapCause::UnresolvedName, &format!("{text}: {reason}"))
+                    ShapeFindings::gap(GapCause::UnresolvedName, &format!("{text}: {reason}"))
                 }
                 Some(Wrapped::Alias { shape }) => {
                     alias(text, (&qualified, shape), (surface, depth), seen)
@@ -246,51 +254,50 @@ fn reached(
                 Some(Wrapped::Class { .. }) if surface.premise => {
                     if surface.declared.contains(&qualified) {
                         dataclass_fields(text, &qualified, surface, seen)
-                            .unwrap_or_else(|| Judged::gap(GapCause::FieldWalk, text))
+                            .unwrap_or_else(|| ShapeFindings::gap(GapCause::FieldWalk, text))
                     } else {
                         undeclared_class(text, true)
                     }
                 }
-                Some(Wrapped::Class { .. }) => Judged::gap(
+                Some(Wrapped::Class { .. }) => ShapeFindings::gap(
                     GapCause::FieldWalk,
                     &format!("{text}: the standard dataclass field model requires {NEEDS_PREMISE}"),
                 ),
                 _ => match blocked {
                     Some(blocked) => {
                         let (cause, detail) = GapCause::blocked(&qualified, blocked);
-                        Judged::gap(cause, &format!("{text}: {detail}"))
+                        ShapeFindings::gap(cause, &format!("{text}: {detail}"))
                     }
-                    None => Judged::gap(GapCause::UnresolvedName, text),
+                    None => ShapeFindings::gap(GapCause::UnresolvedName, text),
                 },
             }
         }
     }
 }
 
-/// The verdict of a name that one plain statement binds to a type alias: the verdict of its body,
-/// read where the alias is written, at the depth of the name. The standard library names that the
+/// Read the alias body where it is written, at the depth of the name. The standard library names that the
 /// body reads count under the premise, as in a signature. An alias that reaches itself is a gap.
 fn alias(
     text: &str,
     (name, body): (&str, &TypeShape),
     (surface, depth): (&Surface<'_>, u32),
     seen: &mut Walk,
-) -> Judged {
+) -> ShapeFindings {
     seen.aliases += 1;
     if seen.aliases > ALIAS_BUDGET {
-        return Judged::gap(
+        return ShapeFindings::gap(
             GapCause::Alias,
             &format!("{text}: too many alias bodies to read"),
         );
     }
     let key = format!("alias {name}");
     if !seen.paths.insert(key.clone()) {
-        return Judged::gap(
+        return ShapeFindings::gap(
             GapCause::Alias,
             &format!("{text}: the alias reaches itself"),
         );
     }
-    let mut found = Judged::default();
+    let mut found = ShapeFindings::default();
     for read in positions_of(surface.facts, &format!("{name}:alias"))
         .into_iter()
         .flatten()
@@ -302,14 +309,14 @@ fn alias(
             return gate;
         }
     }
-    found.merge(judge_seen(body, surface, depth, seen));
+    found.merge(classify_shape(body, surface, depth, seen));
     seen.paths.remove(&key);
     found
 }
 
-/// A repository class that no component declares is a violation, also under the premise.
-fn undeclared_class(text: &str, assumed: bool) -> Judged {
-    Judged {
+/// The premise does not excuse a class that no component declares.
+fn undeclared_class(text: &str, assumed: bool) -> ShapeFindings {
+    ShapeFindings {
         leaves: vec![Leaf {
             text: text.to_owned(),
             why: "a class that no component declares".to_owned(),
@@ -327,7 +334,7 @@ fn dataclass_fields(
     target: &str,
     surface: &Surface<'_>,
     seen: &mut Walk,
-) -> Option<Judged> {
+) -> Option<ShapeFindings> {
     if !surface.premise {
         return None;
     }
@@ -349,34 +356,34 @@ fn dataclass_fields(
         return None;
     }
     if !seen.paths.insert(target.to_owned()) {
-        return Some(Judged::gap(
+        return Some(ShapeFindings::gap(
             GapCause::FieldWalk,
             &format!("{text}: recursive dataclass field walk"),
         ));
     }
-    let mut found = Judged {
+    let mut found = ShapeFindings {
         assumed: true,
-        ..Judged::default()
+        ..ShapeFindings::default()
     };
     for field in fields {
         let field_text = format!("{target}.{}", field.name);
-        let judged = if let Some(shape) = &field.shape {
+        let findings = if let Some(shape) = &field.shape {
             let key = format!("{target}.__init__:{}", field.name);
-            let mut judged = judge_position_seen(shape, surface, &key, seen);
-            for leaf in &mut judged.leaves {
+            let mut findings = classify_position_seen(shape, surface, &key, seen);
+            for leaf in &mut findings.leaves {
                 leaf.text = format!("{field_text}: {}", leaf.text);
                 // A field leaf restarts its depth at 0 and an exception reads no `field_path`:
                 // no exact exception of the position can cover it.
                 leaf.broad = false;
             }
-            for (_, detail) in &mut judged.gaps {
+            for (_, detail) in &mut findings.gaps {
                 *detail = format!("{field_text}: {detail}");
             }
-            judged
+            findings
         } else {
-            Judged::gap(GapCause::MissingAnnotation, &field_text)
+            ShapeFindings::gap(GapCause::MissingAnnotation, &field_text)
         };
-        found.merge(judged);
+        found.merge(findings);
     }
     seen.paths.remove(target);
     Some(found)
@@ -384,18 +391,18 @@ fn dataclass_fields(
 
 /// A name outside the scan: a type of the standard library that the collector names counts under
 /// the premise `standard_library_unchanged` (AD-782); every other name is a type outside the scan.
-pub(crate) fn standard(text: &str, qualified: &str, surface: &Surface<'_>) -> Judged {
+pub(crate) fn standard(text: &str, qualified: &str, surface: &Surface<'_>) -> ShapeFindings {
     match standard_of(surface.facts, qualified) {
-        None => Judged::gap(GapCause::ExternalType, text),
-        Some(Standard::Changed(reason)) => Judged::gap(
+        None => ShapeFindings::gap(GapCause::ExternalType, text),
+        Some(Standard::Changed(reason)) => ShapeFindings::gap(
             GapCause::ExternalType,
             &format!("{text}: the repository may change the standard library name {qualified} ({reason})"),
         ),
-        Some(Standard::Type) if surface.premise => Judged {
+        Some(Standard::Type) if surface.premise => ShapeFindings {
             assumed: true,
-            ..Judged::default()
+            ..ShapeFindings::default()
         },
-        Some(Standard::Type) => Judged::gap(
+        Some(Standard::Type) => ShapeFindings::gap(
             GapCause::ExternalType,
             &format!("{text}: a type of the standard library; {NEEDS_PREMISE}"),
         ),
@@ -403,5 +410,5 @@ pub(crate) fn standard(text: &str, qualified: &str, surface: &Surface<'_>) -> Ju
 }
 
 #[cfg(test)]
-#[path = "boundary_judge_tests.rs"]
+#[path = "boundary_shapes_tests.rs"]
 mod tests;

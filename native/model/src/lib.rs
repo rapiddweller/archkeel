@@ -56,8 +56,8 @@ mod construct_replay_tests;
 
 mod boundary_allowances;
 mod boundary_facts;
-mod boundary_judge;
 mod boundary_positions;
+mod boundary_shapes;
 mod published;
 mod published_items;
 pub use published::{unused as unused_public, Unused};

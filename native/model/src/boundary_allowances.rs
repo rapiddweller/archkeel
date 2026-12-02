@@ -4,7 +4,7 @@
 
 //! Apply the exact type exceptions of a public signature position (AD-550).
 
-use crate::boundary_judge::Leaf;
+use crate::boundary_shapes::Leaf;
 
 /// The part of an allowance needed to match a written position.
 pub(crate) struct Allowance<'a> {

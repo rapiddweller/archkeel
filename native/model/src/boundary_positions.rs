@@ -16,7 +16,7 @@ use crate::boundary_allowances::{self, Allowance};
 use crate::boundary_facts::{
     slots_of, standard_of, wrapped_of, Callable, Class, Entry, Origin, RouteBlock, Slot, Standard,
 };
-use crate::boundary_judge::{judge_position, GapCause, GapRow, Leaf, Surface, NEEDS_PREMISE};
+use crate::boundary_shapes::{classify_position, GapCause, GapRow, Leaf, Surface, NEEDS_PREMISE};
 use crate::boundary_surface::{declared, entries, names, PublicEntry};
 use crate::model::Model;
 use crate::reason::{Hygiene, Reason, Unsupported};
@@ -456,18 +456,18 @@ impl Reader<'_> {
         let subject = format!("{facade}:{position}");
         let text = shape.text().to_owned();
         let key = format!("{}:{position}", self.current);
-        let judged = judge_position(shape, &self.surface, &key);
+        let findings = classify_position(shape, &self.surface, &key);
         let (mut broad, other): (Vec<Leaf>, Vec<Leaf>) =
-            judged.leaves.into_iter().partition(|leaf| leaf.broad);
+            findings.leaves.into_iter().partition(|leaf| leaf.broad);
         let unread =
             boundary_allowances::apply(&mut self.allowances, (facade, position, &text), &mut broad);
-        let mut gaps = judged.gaps;
+        let mut gaps = findings.gaps;
         if unread && !broad.is_empty() {
             gaps.push((GapCause::AllowanceNotRead, text.clone()));
             broad.clear();
         }
         let leaves: Vec<Leaf> = broad.into_iter().chain(other).collect();
-        let assumed = self.assuming || judged.assumed;
+        let assumed = self.assuming || findings.assumed;
         if leaves.is_empty() && gaps.is_empty() && assumed {
             BTreeSet::insert(&mut self.reading.assumed, subject.clone());
         }

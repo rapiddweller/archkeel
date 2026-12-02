@@ -1016,8 +1016,8 @@
       "layer": "model",
       "packages": [
         "native.archkeel_model.boundary_allowances",
-        "native.archkeel_model.boundary_judge",
         "native.archkeel_model.boundary_positions",
+        "native.archkeel_model.boundary_shapes",
         "native.archkeel_model.boundary_surface",
         "native.archkeel_model.closed_path",
         "native.archkeel_model.component_cycles",
@@ -1070,7 +1070,7 @@
         }
       ],
       "public": [
-        "native.archkeel_model.boundary_judge:Leaf",
+        "native.archkeel_model.boundary_shapes:Leaf",
         "native.archkeel_model.boundary_positions:Reading",
         "native.archkeel_model.closed_path:Step",
         "native.archkeel_model.boundary_positions:Position",
