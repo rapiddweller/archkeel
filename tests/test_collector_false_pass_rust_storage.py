@@ -1,7 +1,7 @@
 # Archkeel
 # Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 # SPDX-License-Identifier: MIT
-"""Compiler-backed storage controls for erased destructor dispatch (#1811)."""
+"""AD-2260: dropping a stored value creates no dependency on its origin."""
 
 from __future__ import annotations
 
@@ -317,7 +317,7 @@ def test_drop_from_sibling_storage(tmp_path: Path, release_core: Path, case: str
         # `a` writes `crate::b::secret()`: a written door a -> b, and `b` calls `a`: a cycle.
         assert results["MODULE-CYCLE"] == "FAIL", result["frame"]["explained"]
     else:
-        # AD-2260 rule 2: the destructor runs because the value exists. The dropping side
-        # `a` needs no grant; the boxing site in `b` names its own type.
+        # Drop belongs to the type door. The reader does not name the concrete type.
         assert set(results.values()) == {"PASS"}, result["frame"]["explained"]
-        assert not result["frame"]["windows"].get("WINDOWS-ACCEPTED"), result["frame"]["windows"]
+        windows = result["frame"]["rust_indirect_calls"]["windows"]
+        assert not any(row["site"]["file"] == "crates/app/src/a.rs" for row in windows), windows

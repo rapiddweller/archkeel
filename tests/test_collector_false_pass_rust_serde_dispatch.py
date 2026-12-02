@@ -68,7 +68,7 @@ def _check(result: dict[str, Any], allow_callback: bool) -> None:
             for row in frame["details"]["REQUIRES"]
         ), frame["details"]
     else:
-        assert verdict == "PASS", frame["rules"]
+        assert verdict == "PASS", (frame["explain"]["audit"], frame["collection_gaps"])
 
 
 def test_requires_keeps_evidence_for_a_serialization_hook(

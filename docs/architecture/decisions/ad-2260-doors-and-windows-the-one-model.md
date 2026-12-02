@@ -62,5 +62,11 @@ This is the single source for every agent. Anything that goes against it is corr
 
 - Holder-reach windows for orphan implementations: [AD-516](ad-516-a-trait-impl-in-a-third-module-gives-a-pair-gap-in-rust.md).
 - Value flow for receiver reach: #1571 and [AD-804](ad-804-a-written-receiver-type-narrows-a-rust-method-call.md).
+- Dependencies from possible trait execution along a path: [AD-806](ad-806-a-trait-impl-runs-in-each-module-that-reaches-its-module.md).
+- Drop does not add a dependency from a reader to the module that stored a value.
+  The storage tests keep the named type and cycle controls.
+- Formatting and generic bounds do not add dependencies on the implementation that a factory hides.
+  A call through an erased trait object still has a window at the call.
+- A selected blanket method is a door to its provider. The calls inside it do not add doors to its caller.
 - Release condition A: [AD-2030](ad-2030-the-final-release-keeps-the-window-inventory-and-rejects-new-windows.md).
 - The base review of release condition A.

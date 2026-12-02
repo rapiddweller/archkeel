@@ -140,7 +140,10 @@ def test_a_replacement_outside_the_repository_passes_under_the_printed_premise(
     monkeypatch.setenv("CARGO_HOME", str(home))
     document = validate(root)
     _cargo_builds(root, home)
-    assert _row(document) == "PASS"
+    assert _row(document) == "PASS", (
+        document["frame"]["explain"]["audit"],
+        document["frame"]["collection_gaps"],
+    )
     assert _premise(document) == PREMISE
 
 
@@ -161,7 +164,10 @@ def test_a_configuration_without_a_source_setting_keeps_the_proof(
     )
     commit_tree(root)
     document = validate(root)
-    assert _row(document) == "PASS"
+    assert _row(document) == "PASS", (
+        document["frame"]["explain"]["audit"],
+        document["frame"]["collection_gaps"],
+    )
     assert _premise(document) == PREMISE
 
 
