@@ -69,12 +69,29 @@ impl ComponentCycle {
 /// function, not a method: the collector cannot place a method of an `impl` block of another
 /// file, so a call of it from another crate would be a pair gap of the self-check (AD-357).
 pub fn cycles_of_components(model: &Model) -> Vec<ComponentCycle> {
+    let mut found = match model.graph().configuration_imports() {
+        Some(configurations) => configurations
+            .iter()
+            .flat_map(|range| cycles_in(model, range.clone()))
+            .collect::<Vec<_>>(),
+        None => cycles_in(model, 0..model.graph().imports().len()),
+    };
+    found.sort_by(|a, b| a.members.cmp(&b.members));
+    found.dedup_by(|a, b| a.members == b.members);
+    found
+}
+
+fn cycles_in(model: &Model, range: std::ops::Range<usize>) -> Vec<ComponentCycle> {
     let owner = |module: &str| crate::ownership::owner_of(model.components(), module);
     let owned: Vec<Option<(ComponentId, ComponentId)>> = model
         .graph()
         .imports()
         .iter()
-        .map(|import| {
+        .enumerate()
+        .map(|(index, import)| {
+            if !range.contains(&index) {
+                return None;
+            }
             let pair = (
                 owner(import.source_module())?,
                 owner(import.target_module())?,
@@ -96,7 +113,7 @@ pub fn cycles_of_components(model: &Model) -> Vec<ComponentCycle> {
             .find(|(id, _)| id.index() == index)
             .map(|(_, component)| component.label().as_text().to_owned())
     };
-    let mut found: Vec<ComponentCycle> = components
+    components
         .iter()
         .filter(|component| component.len() > 1)
         .map(|component| {
@@ -114,9 +131,7 @@ pub fn cycles_of_components(model: &Model) -> Vec<ComponentCycle> {
                 .collect();
             ComponentCycle { members, imports }
         })
-        .collect();
-    found.sort_by(|a, b| a.members.cmp(&b.members));
-    found
+        .collect()
 }
 
 #[cfg(test)]

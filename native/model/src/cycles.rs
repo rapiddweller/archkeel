@@ -26,6 +26,7 @@ pub struct Cycle {
     level: Level,
     members: Vec<String>,
     internal_edges: Vec<String>,
+    imports: Vec<String>,
     backed_by: Option<Vec<String>>,
 }
 
@@ -48,6 +49,11 @@ impl Cycle {
     /// The ids of the edges between two members, in the order of their (source, target) pairs.
     pub fn internal_edges(&self) -> &[String] {
         &self.internal_edges
+    }
+
+    /// The imports that prove the cycle in one configuration.
+    pub fn imports(&self) -> &[String] {
+        &self.imports
     }
 
     /// For a package cycle, the ids of the module cycles that back it, sorted; `None` for a
@@ -103,6 +109,11 @@ fn of_level(level: Level, names: &[&str], (measured, edges): LevelGraph<'_>) -> 
                 .filter(|edge| inside.contains(edge.source()) && inside.contains(edge.target()))
                 .map(|edge| edge.id().to_owned())
                 .collect();
+            let imports = edges
+                .iter()
+                .filter(|edge| inside.contains(edge.source()) && inside.contains(edge.target()))
+                .flat_map(|edge| edge.imports().iter().cloned())
+                .collect();
             let mut parts = vec![Part::Text(level.name())];
             parts.extend(members.iter().map(|member| Part::Text(member)));
             Cycle {
@@ -110,6 +121,7 @@ fn of_level(level: Level, names: &[&str], (measured, edges): LevelGraph<'_>) -> 
                 level,
                 members,
                 internal_edges,
+                imports,
                 backed_by: None,
             }
         })

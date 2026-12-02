@@ -61,7 +61,9 @@ pub(crate) fn check(id: &str, rule: &NoComponentCycles, model: &Model) -> Vec<Vi
                         .enumerate()
                         .filter(|(_, import)| {
                             let ends = [import.source_module(), import.target_module()];
-                            ends.iter().all(|end| members.contains(end)) && ends[0] != ends[1]
+                            ends.iter().all(|end| members.contains(end))
+                                && ends[0] != ends[1]
+                                && cycle.imports().iter().any(|id| id == import.id())
                         })
                         .collect();
                     let closing: Vec<&Import> = inside.iter().map(|(_, import)| *import).collect();

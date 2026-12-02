@@ -65,6 +65,7 @@ pub struct Graph {
     /// The symbol table, when a need of the run reads it (AD-512).
     symbols: Option<crate::symbols::Symbols>,
     written_doors: Option<DoorInventory>,
+    configuration_imports: Option<Vec<std::ops::Range<usize>>>,
     /// The declared reach of the trojan horse sites (AD-664).
     trojan_horses: TrojanHorses,
     unresolved_imports: Vec<imports::UnresolvedImport>,
@@ -85,7 +86,6 @@ impl Graph {
         needs: &Needs,
     ) -> Result<Graph, Reason> {
         let facts = admitted(reply, &settings)?;
-        let live = settings.producer() == Producer::Trusted;
         let mut graph = Self::from_facts(facts, reply.analysis_capabilities(), settings, needs)?;
         if needs.symbols() && graph.observed.analysis.symbol_facts {
             graph.symbols = Some(crate::symbol_table::derive(
@@ -96,9 +96,6 @@ impl Graph {
         }
         if needs.published() {
             graph.published = Some(crate::published_items::items(facts));
-        }
-        if live {
-            graph.written_doors = facts.written_sites.as_ref().map(DoorInventory::read);
         }
         Ok(graph)
     }
@@ -116,18 +113,82 @@ impl Graph {
         let mut split = imports::split(facts, analysis.target_marks, |gap| {
             trojan_horses.of_gap(gap).is_some()
         });
+        let written_doors = if settings.producer() == Producer::Trusted {
+            facts.written_sites.as_ref().map(DoorInventory::read)
+        } else {
+            None
+        };
+        let configuration_imports: Option<Vec<std::ops::Range<usize>>> =
+            if settings.producer() == Producer::Trusted && analysis.written_sites_required {
+                let mut start = 0;
+                Some(
+                    written_doors
+                        .iter()
+                        .flat_map(DoorInventory::configuration_lengths)
+                        .map(|length| {
+                            let range = start..start + length;
+                            start += length;
+                            range
+                        })
+                        .collect(),
+                )
+            } else {
+                None
+            };
+        if configuration_imports.is_some() {
+            split.unknown.clear();
+            split.names = imports::Names::default();
+            split.macro_bodies.clear();
+            let packages: HashMap<&str, &str> = facts
+                .files
+                .iter()
+                .map(|file| (file.module.as_str(), file.package.as_str()))
+                .collect();
+            split.imports = written_doors
+                .iter()
+                .flat_map(DoorInventory::door_imports)
+                .cloned()
+                .map(|mut import| {
+                    if let Some(package) = packages.get(import.source_module()) {
+                        import.source_package = (*package).to_owned();
+                    }
+                    if let Some(package) = packages.get(import.target_module()) {
+                        import.target_package = (*package).to_owned();
+                    }
+                    import
+                })
+                .collect();
+        }
         split.imports.extend(trojan_horses.take_imports());
         split.names.declared = crate::published_items::declared(facts);
         let (module_edges, package_edges) =
             edges::both(&facts.files, &split.imports, settings.namespace());
         let module_measured = topology::modules(&modules, &module_edges, &split.macro_bodies);
         let package_measured = topology::packages(&packages, &package_edges);
-        let cycles = cycles::cycles(
+        let mut cycles = cycles::cycles(
             &modules,
             &packages,
             (&module_measured, &module_edges),
             (&package_measured, &package_edges),
         );
+        if let Some(configurations) = &configuration_imports {
+            cycles.clear();
+            for range in configurations {
+                let imports = &split.imports[range.clone()];
+                let (module_edges, package_edges) =
+                    edges::both(&facts.files, imports, settings.namespace());
+                let module_measured = topology::modules(&modules, &module_edges, &[]);
+                let package_measured = topology::packages(&packages, &package_edges);
+                cycles.extend(cycles::cycles(
+                    &modules,
+                    &packages,
+                    (&module_measured, &module_edges),
+                    (&package_measured, &package_edges),
+                ));
+            }
+            cycles.sort_by(|a, b| a.id().cmp(b.id()));
+            cycles.dedup_by(|a, b| a.id() == b.id());
+        }
         // AD-564: each gap has one class; the state, the gap rows and the scope facts read it.
         let names: std::collections::HashSet<&str> =
             modules.iter().map(|(_, module)| module.name()).collect();
@@ -180,7 +241,8 @@ impl Graph {
             builtins: builtins(facts),
             constructs,
             symbols: None,
-            written_doors: None,
+            written_doors,
+            configuration_imports,
             trojan_horses,
             unresolved_imports: split.unknown,
         })
@@ -289,6 +351,11 @@ impl Graph {
     /// The resolved imports that are not macro bodies, in the order of the reply.
     pub fn imports(&self) -> &[Import] {
         &self.imports
+    }
+
+    /// Import indexes in each independently compiled configuration.
+    pub fn configuration_imports(&self) -> Option<&[std::ops::Range<usize>]> {
+        self.configuration_imports.as_deref()
     }
 
     /// Fixed targets from the linked collector, before dependency resolution or declarations.

@@ -66,6 +66,22 @@ impl DoorInventory {
         self.configurations().flat_map(|(_, sites)| sites)
     }
 
+    pub(super) fn door_imports(&self) -> impl Iterator<Item = &Import> {
+        self.sites()
+            .filter(|(used, _)| matches!(used, Use::Entry { .. } | Use::Operation { .. }))
+            .flat_map(|(_, imports)| imports)
+    }
+
+    pub(super) fn configuration_lengths(&self) -> impl Iterator<Item = usize> + '_ {
+        self.configurations.iter().map(|config| {
+            config
+                .sites()
+                .filter(|(used, _)| matches!(used, Use::Entry { .. } | Use::Operation { .. }))
+                .map(|(_, imports)| imports.len())
+                .sum()
+        })
+    }
+
     /// Written entries with a matching compiler binding in their configuration.
     pub(crate) fn named_uses(&self) -> Vec<(&Import, &Binding, Option<&str>, bool)> {
         self.configurations()
@@ -225,7 +241,7 @@ fn imports(site: &Site) -> Vec<Import> {
             under_type_checking: false,
             symbol: name.map(str::to_owned),
             symbols_known: !matches!(site.used, Use::Unresolved(_)),
-            inferred_receiver: false,
+            inferred_receiver: matches!(site.used, Use::Operation { .. }),
             call_form: false,
             published: Published::complete(),
             relative: false,
@@ -264,6 +280,119 @@ fn imports(site: &Site) -> Vec<Import> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rust_graph_uses_compiler_doors_not_syntax_imports() -> Result<(), Box<dyn std::error::Error>>
+    {
+        use crate::{Graph, Producer, Settings};
+
+        let mut facts = crate::gap_effects::tests::facts()?;
+        let source = facts.files[0].module.as_str().to_owned();
+        let target = facts.files[1].module.as_str().to_owned();
+        facts.written_sites = Some(WrittenSites {
+            complete: true,
+            configurations: vec![archkeel_facts::door::Configuration {
+                sites: vec![Site {
+                    source: source.clone(),
+                    evidence: "EVD-compiler".to_owned(),
+                    identity: None,
+                    used: Use::Operation {
+                        module: Some(target.clone()),
+                        facade: None,
+                        name: "method".to_owned(),
+                        owner: None,
+                        callable: "method-id".to_owned(),
+                        nominal: true,
+                        implementation: None,
+                    },
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        });
+        let mut analysis = facts.analysis_capabilities();
+        analysis.written_sites_required = true;
+        let settings = Settings::new("shop".to_owned(), facts.profile.as_str().to_owned(), vec![])
+            .with_producer(Producer::Trusted);
+        let graph = Graph::from_facts(&facts, analysis, settings, &crate::needs::Needs::default())
+            .map_err(|reason| reason.to_string())?;
+        assert_eq!(graph.imports().len(), 1);
+        assert_eq!(graph.imports()[0].source_module(), source);
+        assert_eq!(graph.imports()[0].target_module(), target);
+        assert_eq!(graph.imports()[0].evidence(), ["EVD-compiler"]);
+        Ok(())
+    }
+
+    #[test]
+    fn doors_from_different_configurations_do_not_form_a_cycle(
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        use crate::{Graph, Producer, Settings};
+
+        let mut facts = crate::gap_effects::tests::facts()?;
+        let a = "shop.app.orders".to_owned();
+        let b = "shop.store.sqlite".to_owned();
+        facts.files[0].module = archkeel_facts::ids::ModuleName::new(&a);
+        facts.files[0].package = archkeel_facts::ids::PackageName::new("shop.app");
+        facts.files[1].module = archkeel_facts::ids::ModuleName::new(&b);
+        facts.files[1].package = archkeel_facts::ids::PackageName::new("shop.store");
+        let configuration = |from: &str, to: &str| archkeel_facts::door::Configuration {
+            sites: vec![Site {
+                source: from.to_owned(),
+                evidence: "EVD-door".to_owned(),
+                identity: None,
+                used: Use::Entry {
+                    module: to.to_owned(),
+                    name: None,
+                    identity: "module".to_owned(),
+                    prefix: false,
+                },
+            }],
+            ..Default::default()
+        };
+        facts.written_sites = Some(WrittenSites {
+            complete: true,
+            configurations: vec![configuration(&a, &b), configuration(&b, &a)],
+            ..Default::default()
+        });
+        let mut analysis = facts.analysis_capabilities();
+        analysis.written_sites_required = true;
+        let settings = Settings::new("shop".to_owned(), facts.profile.as_str().to_owned(), vec![])
+            .with_producer(Producer::Trusted);
+        let graph = Graph::from_facts(
+            &facts,
+            analysis,
+            settings.clone(),
+            &crate::needs::Needs::default(),
+        )
+        .map_err(|reason| reason.to_string())?;
+        assert!(
+            graph.cycles().is_empty(),
+            "neither configuration has a cycle"
+        );
+        let contract = crate::gap_effects::tests::contract()?;
+        let model = crate::Model::of(&contract, graph).map_err(|refused| refused.1.to_string())?;
+        assert!(crate::cycles_of_components(&model).is_empty());
+        facts.written_sites = Some(WrittenSites {
+            complete: true,
+            configurations: vec![archkeel_facts::door::Configuration {
+                sites: vec![
+                    configuration(&a, &b).sites[0].clone(),
+                    configuration(&b, &a).sites[0].clone(),
+                ],
+                ..Default::default()
+            }],
+            ..Default::default()
+        });
+        let graph = Graph::from_facts(&facts, analysis, settings, &crate::needs::Needs::default())
+            .map_err(|reason| reason.to_string())?;
+        assert!(graph
+            .cycles()
+            .iter()
+            .any(|cycle| cycle.level() == crate::Level::Module));
+        let model = crate::Model::of(&contract, graph).map_err(|refused| refused.1.to_string())?;
+        assert_eq!(crate::cycles_of_components(&model).len(), 1);
+        Ok(())
+    }
 
     #[test]
     fn unlocated_sites_with_the_same_evidence_keep_distinct_ids() {
