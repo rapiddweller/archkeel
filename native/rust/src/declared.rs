@@ -115,12 +115,7 @@ impl Builder {
 
     /// One `selected_impl` import for each call that the compiler resolved to the impl of another scan module.
     /// An unresolved site gives no edge (AD-1136).
-    fn selected_edges(
-        &mut self,
-        index: &Index<'_>,
-        modules: &[Module],
-        reach: Option<&Filter<'_>>,
-    ) {
+    fn selected_edges(&mut self, index: &Index<'_>, modules: &[Module], reach: Option<&Filter>) {
         let Some(reach) = reach else {
             return;
         };

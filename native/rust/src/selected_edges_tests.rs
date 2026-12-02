@@ -157,6 +157,19 @@ fn facts_without_the_site_give_no_edge() {
 }
 
 #[test]
+fn selected_facts_match_only_the_scan_namespace() {
+    let facts = [facts_of(false, &[IMPL, SITE])];
+    let known = ["ns.app.a".to_owned(), "ns.app.b".to_owned()].into();
+    let other = ["other.m".to_owned()].into();
+    let bound = Filter::new(&facts, &known, false, |_, _, _| Err(Vec::new()));
+    assert_eq!(bound.matched(), 2);
+    assert_eq!(bound.selected_calls().count(), 1);
+    let unmatched = Filter::new(&facts, &other, false, |_, _, _| Err(Vec::new()));
+    assert_eq!(unmatched.matched(), 0);
+    assert_eq!(unmatched.selected_calls().count(), 0);
+}
+
+#[test]
 fn a_competing_callee_keeps_the_physical_edge_but_vetoes_its_operand() {
     let written = r#"{"k":"sel","from":0,"to":1,"impl":6,"file":3,"impl_file":9,"line":1,"col":28,"operand":[1,4,9,4]}"#;
     let other = r#"{"k":"sel","from":0,"to":1,"impl":5,"file":3,"impl_file":9,"line":1,"col":28}"#;

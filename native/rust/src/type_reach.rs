@@ -15,7 +15,6 @@
 //! not a mismatch: it is listed as not built, and its modules keep their gaps. A file that only a test
 //! unit read is listed too, because its `cfg(not(test))` code is not seen.
 
-use crate::type_reach_artifacts::ArtifactSources;
 use crate::type_reach_facts::Facts;
 use archkeel_facts::type_reach::{Config, FactsRefusal, Field, RefusalCause, Unavailable, ENV};
 use serde_json::Value;
@@ -271,28 +270,6 @@ pub struct Reached {
 
 /// The facts of the producer and their provenance, or the cause why a scan that asked has none.
 pub type Announced = Option<Result<(Vec<Facts>, Reached), FactsRefusal>>;
-
-/// Join a written module to a positive production receipt before accepting an exclusion for it.
-pub(crate) fn bind_artifact_source(
-    facts: &mut [Facts],
-    module: &str,
-    root: &str,
-    name: &str,
-    file: &str,
-) {
-    if !facts
-        .iter()
-        .any(|f| ArtifactSources::includes(&f.artifact_sources, root, name, file))
-    {
-        return;
-    }
-    for f in facts
-        .iter_mut()
-        .filter(|f| ArtifactSources::excludes(&f.artifact_sources, root, name, file))
-    {
-        f.inactive_sources.insert(module.to_owned());
-    }
-}
 
 /// The facts that the producer announced in the descriptor that `ARCHKEEL_TYPE_REACH` names, checked
 /// against the scan, with their provenance. `None` when the variable is unset: the scan asks for no facts.
