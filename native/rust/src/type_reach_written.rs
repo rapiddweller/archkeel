@@ -296,24 +296,7 @@ fn read_use(
             identity: text(identity)?,
             prefix: prefix.as_bool()?,
         }),
-        [tag, _, module, name, owner, callable, external, nominal, facade, implementation]
-            if tag.as_u64() == Some(1) =>
-        {
-            let (module, facade) = if external.as_bool()? {
-                (None, None)
-            } else {
-                (Some(text(module)?), Some(text(facade)?))
-            };
-            Some(Use::Operation {
-                module,
-                facade,
-                name: text(name)?,
-                owner: read_optional(owner, &text)?,
-                callable: text(callable)?,
-                nominal: nominal.as_bool()?,
-                implementation: read_implementation(implementation, &text)?,
-            })
-        }
+        [tag, fields @ ..] if tag.as_u64() == Some(1) => read_operation(fields, &text),
         [tag, name] if tag.as_u64() == Some(2) => Some(Use::Publication { name: text(name)? }),
         [tag, krate, identity] if tag.as_u64() == Some(3) => Some(Use::External {
             krate: text(krate)?,
@@ -321,6 +304,27 @@ fn read_use(
         }),
         _ => None,
     }
+}
+
+fn read_operation(fields: &[Value], text: &impl Fn(&Value) -> Option<String>) -> Option<Use> {
+    let [_, module, name, owner, callable, external, nominal, facade, implementation] = fields
+    else {
+        return None;
+    };
+    let (module, facade) = if external.as_bool()? {
+        (None, None)
+    } else {
+        (Some(text(module)?), Some(text(facade)?))
+    };
+    Some(Use::Operation {
+        module,
+        facade,
+        name: text(name)?,
+        owner: read_optional(owner, text)?,
+        callable: text(callable)?,
+        nominal: nominal.as_bool()?,
+        implementation: read_implementation(implementation, text)?,
+    })
 }
 
 fn bind(used: &Use, modules: &BTreeMap<&str, String>) -> Option<Use> {
