@@ -13,6 +13,16 @@ from corpus_support import commit_tree
 from test_cli_native_python_imports import BASE, project, rows, verdict
 
 
+def _writer_evidence(source: str) -> list[str]:
+    line = source.splitlines()[1]
+    columns = [line.index("service"), line.index("service", 1)]
+    location = "src/app/client.py\x1f2\x1f2\x1f"
+    return [
+        "EVD-" + hashlib.sha256(f"{location}{column}".encode()).hexdigest()[:16]
+        for column in columns
+    ]
+
+
 def test_two_writes_on_one_line_have_distinct_windows(release_core: Path, tmp_path: Path) -> None:
     source = "from app import service\nservice.VALUE = 2; service.OTHER = 3\n"
     root = project(tmp_path, {**BASE, "src/app/client.py": source})
@@ -33,7 +43,7 @@ def test_two_writes_on_one_line_have_distinct_windows(release_core: Path, tmp_pa
     locations = result["frame"]["locations"]
     sites = [locations[window["evidence"][0]] for window in windows]
     assert [site["line"] for site in sites] == [2, 2], sites
-    assert len({site["column"] for site in sites}) == 2, sites
+    assert {window["evidence"][0] for window in windows} == set(_writer_evidence(source))
 
 
 def test_approving_writer_one_leaves_writer_two_failed(release_core: Path, tmp_path: Path) -> None:
@@ -41,11 +51,9 @@ def test_approving_writer_one_leaves_writer_two_failed(release_core: Path, tmp_p
     root = project(tmp_path, {**BASE, "src/app/client.py": source}, contract_rules=[])
     subprocess.run([sys.executable, "-c", source], cwd=root / "src", check=True)
     frame = verdict(release_core, root)["frame"]
-    locations = frame["locations"]
-    writer_one, writer_two = sorted(
-        frame["windows"]["WINDOWS-ACCEPTED"],
-        key=lambda window: locations[window["evidence"][0]]["column"],
-    )
+    by_evidence = {window["evidence"][0]: window for window in frame["windows"]["WINDOWS-ACCEPTED"]}
+    assert len(by_evidence) == 2
+    writer_one, writer_two = (by_evidence[key] for key in _writer_evidence(source))
     site = writer_one["runtime_site"]
     witness = site["witness"]["python_writer"]
     assert witness["site_id"] == writer_one["id"]
