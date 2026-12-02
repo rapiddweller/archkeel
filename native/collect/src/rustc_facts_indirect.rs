@@ -150,7 +150,10 @@ fn unit_target(path: &Path) -> Option<(String, String)> {
 }
 
 /// Bind the separate production files to the inputs that the Rust worker actually read.
-pub(crate) fn read(descriptor: Option<&Path>, facts: &Facts) -> IndirectCalls {
+pub(crate) fn read(
+    descriptor: Option<&Path>,
+    facts: &Facts,
+) -> (IndirectCalls, BTreeMap<String, BTreeSet<IndirectSite>>) {
     let read = || {
         let text = std::fs::read_to_string(descriptor?).ok()?;
         let descriptor = serde_json::from_str(&text).ok()?;
@@ -159,11 +162,15 @@ pub(crate) fn read(descriptor: Option<&Path>, facts: &Facts) -> IndirectCalls {
     read().unwrap_or_default()
 }
 
-fn verified(descriptor: &Value, facts: &Facts) -> Option<IndirectCalls> {
+fn verified(
+    descriptor: &Value,
+    facts: &Facts,
+) -> Option<(IndirectCalls, BTreeMap<String, BTreeSet<IndirectSite>>)> {
     let inventory = descriptor.get("indirect")?;
     let runs = inventory.get("configs")?.as_array()?;
     let mut complete = inventory.get("complete")?.as_bool()? && !runs.is_empty();
     let mut sites = BTreeMap::<_, BTreeSet<_>>::new();
+    let mut configured = BTreeMap::<String, BTreeSet<IndirectSite>>::new();
     let mut digests = BTreeMap::new();
     let inputs: BTreeMap<_, _> = facts
         .inputs
@@ -174,10 +181,10 @@ fn verified(descriptor: &Value, facts: &Facts) -> Option<IndirectCalls> {
     let mut configurations = BTreeSet::new();
     for run in runs {
         let name = run.get("name")?.as_str()?;
-        if Config::named(name).is_none() || !configurations.insert(name) {
-            complete = false;
-        }
-        complete &= run.get("complete")?.as_bool()?;
+        let config_valid = Config::named(name).is_some() && configurations.insert(name);
+        complete &= config_valid;
+        let run_complete = run.get("complete")?.as_bool()?;
+        complete &= run_complete;
         let dir = Path::new(run.get("dir")?.as_str()?);
         let units = run.get("units")?.as_array()?;
         complete &= !units.is_empty();
@@ -188,19 +195,19 @@ fn verified(descriptor: &Value, facts: &Facts) -> Option<IndirectCalls> {
                 complete = false;
                 continue;
             };
-            let read = || {
-                let text = std::fs::read_to_string(dir.join(format!("{unit}.jsonl"))).ok()?;
-                let (header, rows) = load(&text)?;
-                let files = check_header(&header, (unit, name), descriptor, &inputs)?;
-                let mut observed = BTreeMap::new();
-                let finished = observe(&rows, &mut observed)?;
-                Some((files, observed, finished))
-            };
-            let Some((files, observed, finished)) = read() else {
+            let Some((files, observed, finished)) =
+                read_unit(dir, (unit, name), descriptor, &inputs)
+            else {
                 complete = false;
                 continue;
             };
             digests.extend(files);
+            record_configured(
+                &mut configured,
+                name,
+                &observed,
+                config_valid && run_complete && finished,
+            );
             for (site, kinds) in observed {
                 sites.entry(site).or_default().extend(kinds);
             }
@@ -249,12 +256,49 @@ fn verified(descriptor: &Value, facts: &Facts) -> Option<IndirectCalls> {
             witness,
         });
     }
-    Some(IndirectCalls {
-        complete,
-        sites: rows,
-        external_sites,
-        milliseconds: Some(inventory.get("milliseconds")?.as_u64()?),
-    })
+    Some((
+        IndirectCalls {
+            complete,
+            sites: rows,
+            external_sites,
+            milliseconds: Some(inventory.get("milliseconds")?.as_u64()?),
+        },
+        configured,
+    ))
+}
+
+type UnitObservation = (
+    Vec<(String, String)>,
+    BTreeMap<IndirectSite, BTreeSet<IndirectKind>>,
+    bool,
+);
+
+fn read_unit(
+    dir: &Path,
+    identity: (&str, &str),
+    descriptor: &Value,
+    inputs: &BTreeMap<&str, &str>,
+) -> Option<UnitObservation> {
+    let text = std::fs::read_to_string(dir.join(format!("{}.jsonl", identity.0))).ok()?;
+    let (header, rows) = load(&text)?;
+    let files = check_header(&header, identity, descriptor, inputs)?;
+    let mut observed = BTreeMap::new();
+    let finished = observe(&rows, &mut observed)?;
+    Some((files, observed, finished))
+}
+
+fn record_configured(
+    configured: &mut BTreeMap<String, BTreeSet<IndirectSite>>,
+    name: &str,
+    observed: &BTreeMap<IndirectSite, BTreeSet<IndirectKind>>,
+    verified: bool,
+) {
+    if verified {
+        configured
+            .entry(name.to_owned())
+            .or_default()
+            .extend(observed.keys().cloned());
+    }
 }
 
 fn unit_byte(byte: u8) -> bool {
