@@ -4,7 +4,6 @@
     {
       "id": "utilities-utilities",
       "label": "Reusable async, result and image utilities",
-      "role": "component",
       "packages": [
         "compass.utils"
       ],
@@ -22,7 +21,6 @@
       ],
       "decided_by": "agent",
       "requires": [],
-      "namespace": "compass.utils",
       "exact_modules": [
         "compass.utils.command",
         "compass.utils.image_error_listener",

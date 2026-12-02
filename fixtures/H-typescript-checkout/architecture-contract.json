@@ -4,7 +4,6 @@
     {
       "id": "domain",
       "label": "domain",
-      "role": "component",
       "packages": ["checkout.src.domain"],
       "responsibilities": ["Own checkout types without an HTTP dependency."],
       "forbidden_responsibilities": [],
@@ -14,7 +13,6 @@
     {
       "id": "http",
       "label": "http",
-      "role": "component",
       "packages": ["checkout.src.http"],
       "responsibilities": ["Convert HTTP request payloads to domain orders."],
       "requires": [{"component": "domain", "rationale": "Convert the request to a domain order.", "decided_by": "architect"}],

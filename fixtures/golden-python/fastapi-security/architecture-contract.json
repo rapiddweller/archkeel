@@ -4,7 +4,6 @@
     {
       "id": "COMP-APP",
       "label": "fastapi",
-      "role": "component",
       "packages": [
         "fastapi"
       ],

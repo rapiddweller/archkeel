@@ -4,7 +4,6 @@
     {
       "id": "async-state",
       "label": "async-state",
-      "role": "component",
       "packages": [
         "shop.state.async_state"
       ],
@@ -19,8 +18,7 @@
         "docs/target.md"
       ],
       "decided_by": "agent",
-      "requires": [],
-      "namespace": "shop.state.async_state"
+      "requires": []
     }
   ],
   "rules": [

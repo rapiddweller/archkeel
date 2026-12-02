@@ -4,9 +4,7 @@
     {
       "id": "catalog",
       "label": "catalog",
-      "role": "component",
       "packages": ["catalog"],
-      "namespace": "catalog",
       "public": ["catalog.models"],
       "responsibilities": ["Own the catalog model."],
       "forbidden_responsibilities": [],

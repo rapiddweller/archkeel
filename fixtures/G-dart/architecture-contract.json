@@ -5,7 +5,6 @@
     {
       "id": "COMP-APP",
       "label": "app",
-      "role": "component",
       "packages": ["shop.main"],
       "responsibilities": ["Composition root: wire the HTTP repository into the order screen and start the app."],
       "forbidden_responsibilities": ["Order rules, persistence details and widget layout."],
@@ -25,7 +24,6 @@
     {
       "id": "COMP-PRESENTATION",
       "label": "presentation",
-      "role": "component",
       "packages": ["shop.presentation"],
       "public": ["shop.presentation.order_page"],
       "responsibilities": ["Pages and widgets that show orders."],
@@ -42,7 +40,6 @@
     {
       "id": "COMP-DOMAIN",
       "label": "domain",
-      "role": "component",
       "packages": ["shop.domain"],
       "public": ["shop.domain.domain", "shop.domain.repository"],
       "responsibilities": ["Order entities and the repository port every implementation fulfils."],
@@ -53,7 +50,6 @@
     {
       "id": "COMP-DATA",
       "label": "data",
-      "role": "component",
       "packages": ["shop.data"],
       "public": ["shop.data.http_order_repository"],
       "responsibilities": ["Load and save orders over HTTP."],

@@ -26,7 +26,6 @@ from test_cli_native_python_imports import rows, verdict
 
 def contract(plant: dict[str, Any]) -> dict[str, Any]:
     base = {
-        "role": "component",
         "responsibilities": ["Own the modules."],
         "forbidden_responsibilities": [],
         "provenance": ["docs/target.md"],

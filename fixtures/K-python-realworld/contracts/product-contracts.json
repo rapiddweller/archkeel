@@ -4,7 +4,6 @@
     {
       "id": "contracts-shared-conventions",
       "label": "Shared model conventions and response strings",
-      "role": "component",
       "packages": [],
       "public": [
         "app.models",
@@ -39,7 +38,6 @@
     {
       "id": "contracts-identity",
       "label": "User, profile, and token contracts",
-      "role": "component",
       "packages": [],
       "public": [
         "app.models.domain.profiles",
@@ -79,7 +77,6 @@
     {
       "id": "contracts-publishing",
       "label": "Article, comment, and tag contracts",
-      "role": "component",
       "packages": [],
       "public": [
         "app.models.domain.articles",

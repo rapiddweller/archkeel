@@ -15,7 +15,7 @@ const HEAD: &str = r#""rationale": "r", "provenance": ["p"], "decided_by": "arch
 fn rule(kind_and_fields: &str) -> Option<Contract> {
     let component = |id: &str| {
         format!(
-            r#"{{"id": "{id}", "label": "{id}", "role": "component", "packages": ["x.{id}"],
+            r#"{{"id": "{id}", "label": "{id}", "packages": ["x.{id}"],
             "responsibilities": ["Own it."], "forbidden_responsibilities": [],
             "provenance": ["docs/a.md"]}}"#
         )

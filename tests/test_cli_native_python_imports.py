@@ -18,7 +18,6 @@ from test_cli_core_only_scan import command
 
 RULE = {"rationale": "Keep the boundary.", "provenance": ["p"], "decided_by": "architect"}
 COMPONENT = {
-    "role": "component",
     "responsibilities": ["Own the modules."],
     "forbidden_responsibilities": [],
     "provenance": ["p"],

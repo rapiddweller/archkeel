@@ -4,7 +4,6 @@
     {
       "id": "catalog",
       "label": "catalog",
-      "role": "component",
       "packages": [
         "shop.presentation.shopping.catalog"
       ],
@@ -29,13 +28,11 @@
           "rationale": "Add a selected product through the cart view model required by the catalog action.",
           "decided_by": "agent"
         }
-      ],
-      "namespace": "shop.presentation.shopping.catalog"
+      ]
     },
     {
       "id": "cart",
       "label": "cart",
-      "role": "component",
       "packages": [
         "shop.presentation.shopping.cart"
       ],
@@ -51,8 +48,7 @@
         "docs/target.md"
       ],
       "decided_by": "agent",
-      "requires": [],
-      "namespace": "shop.presentation.shopping.cart"
+      "requires": []
     }
   ],
   "rules": [

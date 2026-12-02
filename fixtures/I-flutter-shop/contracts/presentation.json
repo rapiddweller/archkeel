@@ -4,7 +4,6 @@
     {
       "id": "shopping",
       "label": "shopping",
-      "role": "component",
       "packages": [
         "shop.presentation.shopping"
       ],
@@ -21,13 +20,11 @@
       ],
       "decided_by": "agent",
       "requires": [],
-      "namespace": "shop.presentation.shopping",
       "inside": "contracts/shopping.json"
     },
     {
       "id": "orders",
       "label": "orders",
-      "role": "component",
       "packages": [
         "shop.presentation.orders"
       ],
@@ -44,8 +41,7 @@
         "docs/target.md"
       ],
       "decided_by": "agent",
-      "requires": [],
-      "namespace": "shop.presentation.orders"
+      "requires": []
     }
   ],
   "rules": [

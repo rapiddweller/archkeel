@@ -147,14 +147,6 @@ fn declaration_references(found: &mut Held, declarations: &Value) {
             false,
         );
     }
-    for (index, scope) in list(&declarations["review_scopes"]).iter().enumerate() {
-        let pointer = format!("/declarations/review_scopes/{index}/subjects");
-        found.add(pointer, &scope["subjects"], false);
-    }
-    for (index, owner) in list(&declarations["spot_owners"]).iter().enumerate() {
-        let pointer = format!("/declarations/spot_owners/{index}/owner");
-        found.add(pointer, &owner["owner"], true);
-    }
     for (index, entity) in list(&declarations["uml"]["entities"]).iter().enumerate() {
         if entity["presence"] != "referenced" {
             let pointer = format!("/declarations/uml/entities/{index}/qualified_name");

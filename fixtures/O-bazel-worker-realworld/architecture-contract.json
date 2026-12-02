@@ -4,7 +4,6 @@
   {
    "id": "COMP-DRIVER",
    "label": "driver",
-   "role": "component",
    "packages": [
     "bazel_worker.src.driver"
    ],
@@ -29,7 +28,6 @@
   {
    "id": "COMP-WORKER",
    "label": "worker",
-   "role": "component",
    "packages": [
     "bazel_worker.src.worker"
    ],
@@ -54,7 +52,6 @@
   {
    "id": "COMP-CORE",
    "label": "core",
-   "role": "component",
    "packages": [],
    "public": [],
    "responsibilities": [

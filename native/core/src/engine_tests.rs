@@ -250,7 +250,7 @@ fn a_contract_that_mounts_an_inside_contract_names_the_missing_paths_and_is_neve
     let mut engine = Engine::default();
     let answer = engine.answer(Request::Contract(ContractInput::root(
         br#"{"schema_version": "2.1.0", "rules": [], "components": [{"id": "C-A",
-        "label": "a", "role": "component", "packages": ["p.a"], "responsibilities": ["A."],
+        "label": "a", "packages": ["p.a"], "responsibilities": ["A."],
         "forbidden_responsibilities": [], "provenance": ["d.md"], "inside": "inner.json"}]}"#
             .to_vec(),
     )));

@@ -41,11 +41,6 @@ text_type!(
 );
 text_type!(
     pub(crate),
-    /// A repository-relative source path.
-    SourcePath
-);
-text_type!(
-    pub(crate),
     /// The SHA-256 of bytes in lower-case hex.
     ContractDigest
 );
@@ -64,22 +59,6 @@ closed_enum!(
         Architect,
         /// An agent decided it.
         Agent,
-    }
-);
-
-closed_enum!(
-    /// What a component is for.
-    ComponentRole {
-        /// An ordinary component.
-        Component,
-        /// An interface that others import.
-        Interface,
-        /// A contract that others follow.
-        Contract,
-        /// A view of another component.
-        Projection,
-        /// A base that every component may use.
-        Foundation,
     }
 );
 
@@ -115,8 +94,6 @@ record!(
         id: ItemId,
         /// The name that a person reads.
         label: ComponentLabel,
-        /// The role that the rule reads.
-        role: ComponentRole,
         /// The packages that the component owns.
         packages: Vec<Package>,
         /// What the element is responsible for.
@@ -125,9 +102,6 @@ record!(
         forbidden_responsibilities: Vec<String>,
         /// Where the item comes from.
         provenance: Vec<String>,
-        /// The id of the capability that the component serves.
-        #[serde(skip_serializing_if = "Option::is_none")]
-        capability_id: Option<ItemId>,
         /// The components that this one may import.
         #[serde(skip_serializing_if = "Option::is_none")]
         requires: Option<Vec<Requirement>>,
@@ -143,9 +117,6 @@ record!(
         /// Who decided it.
         #[serde(skip_serializing_if = "Option::is_none")]
         decided_by: Option<DecidedBy>,
-        /// The namespace of the component.
-        #[serde(skip_serializing_if = "Option::is_none")]
-        namespace: Option<Package>,
         /// Empty when the contract declares no exact module.
         #[serde(skip_serializing_if = "Vec::is_empty")]
         exact_modules: Vec<Package>,

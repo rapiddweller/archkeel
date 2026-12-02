@@ -20,7 +20,7 @@ use crate::{Graph, ModelTree, Producer, Settings};
 const ROOT: &str = include_str!("../../../fixtures/H-typescript/architecture-contract.json");
 
 fn component(id: &str, packages: &[&str], extra: Value) -> Value {
-    let mut item = json!({"id": id, "label": id.to_lowercase(), "role": "component",
+    let mut item = json!({"id": id, "label": id.to_lowercase(),
         "packages": packages, "responsibilities": ["Own it."], "forbidden_responsibilities": [],
         "provenance": ["docs/a.md"]});
     if let (Some(target), Some(more)) = (item.as_object_mut(), extra.as_object()) {

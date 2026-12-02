@@ -75,7 +75,6 @@ def project(root: Path, language: Language, more: dict[str, str]) -> Path:
         {
             "id": f"COMP-{label.upper()}",
             "label": label,
-            "role": "component",
             "packages": [f"app.src.{label}"],
             "public": [f"app.src.{label}"],
             "responsibilities": [label],

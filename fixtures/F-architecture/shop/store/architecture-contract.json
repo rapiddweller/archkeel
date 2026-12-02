@@ -5,7 +5,6 @@
     {
       "id": "COMP-STORE-API",
       "label": "api",
-      "role": "component",
       "packages": ["shop.store.sqlite"],
       "responsibilities": ["Housekeeping on a whole store directory, for the maintenance use case."],
       "forbidden_responsibilities": ["Saving or loading a single order, and knowing the document format."],
@@ -22,7 +21,6 @@
     {
       "id": "COMP-STORE-BACKEND",
       "label": "backend",
-      "role": "component",
       "packages": ["shop.store.backend"],
       "responsibilities": ["Where a document lives, how it is named, and how it is read and replaced."],
       "forbidden_responsibilities": ["Interpreting what a document contains, and knowing about orders at all."],
@@ -33,7 +31,6 @@
     {
       "id": "COMP-STORE-CODEC",
       "label": "codec",
-      "role": "component",
       "packages": ["shop.store.codec"],
       "responsibilities": ["The stored document format and the version stamped into it."],
       "forbidden_responsibilities": ["Touching the filesystem, and deciding where a document is written."],
@@ -44,7 +41,6 @@
     {
       "id": "COMP-STORE-REPOSITORY",
       "label": "repository",
-      "role": "component",
       "packages": ["shop.store.repository", "shop.store.lookup"],
       "exact_modules": ["shop.store"],
       "responsibilities": ["The order-facing persistence API the rest of the shop is written against."],

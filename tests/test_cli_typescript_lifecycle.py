@@ -18,7 +18,6 @@ GRAPH = (
     '    n_0["consumer"]\n    n_1["lib"]\n    n_0 --> n_1\n```\n'
 )
 BASE = {
-    "role": "component",
     "responsibilities": ["Own the modules."],
     "forbidden_responsibilities": [],
     "provenance": ["docs/target.md"],

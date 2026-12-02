@@ -4,7 +4,6 @@
     {
       "id": "application-composition",
       "label": "Environment and app composition",
-      "role": "component",
       "packages": [
         "compass.config"
       ],
@@ -44,7 +43,6 @@
     {
       "id": "application-navigation",
       "label": "Route definitions and navigation",
-      "role": "component",
       "packages": [
         "compass.routing"
       ],
@@ -61,7 +59,6 @@
       ],
       "decided_by": "agent",
       "requires": [],
-      "namespace": "compass.routing",
       "exact_modules": [
         "compass.routing.router",
         "compass.routing.routes"

@@ -70,7 +70,7 @@ const NAMING: &[&str] = &["DOMAIN-NO-DATA", "DATA-PEERS"];
 /// does not see a gap between the other two packages. No cycle rule: the components form one.
 fn nested(contract: &mut Value) {
     let component = |id: &str, label: &str, packages: [&str; 2], requires: &str| {
-        json!({"id": id, "label": label, "role": "component", "packages": packages,
+        json!({"id": id, "label": label, "packages": packages,
                "public": packages, "responsibilities": ["A test."],
                "forbidden_responsibilities": [], "provenance": ["docs/architecture/shop.md"],
                "requires": [{"component": requires, "rationale": "A test."}],

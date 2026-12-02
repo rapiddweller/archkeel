@@ -279,7 +279,7 @@ fn hex_of(bytes: &[u8]) -> String {
 }
 
 const MOUNTING: &str = r#"{"schema_version": "3.14.0", "rules": [], "components": [{"id": "C-a",
-  "label": "a", "role": "component", "packages": ["p.a"], "responsibilities": ["Own a."],
+  "label": "a", "packages": ["p.a"], "responsibilities": ["Own a."],
   "forbidden_responsibilities": [], "provenance": ["d.md"], "inside": "a.json"}]}"#;
 const LEAF: &[u8] = br#"{"schema_version": "3.14.0", "components": [], "rules": []}"#;
 

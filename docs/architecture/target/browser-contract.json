@@ -5,7 +5,6 @@
     {
       "id": "BROWSER-EXPLORER",
       "label": "explorer",
-      "role": "projection",
       "packages": [],
       "exact_modules": [
         "browser.native.report.assets.archkeel_x2d_theme_x2e_js",
@@ -56,7 +55,6 @@
     {
       "id": "BROWSER-REPORT-SCENE",
       "label": "report-scene",
-      "role": "projection",
       "packages": [],
       "exact_modules": [
         "browser.native.report.assets.explorer.report_x2d_scene_x2e_js"
@@ -96,7 +94,6 @@
     {
       "id": "BROWSER-GRAPH-SCENE",
       "label": "graph-scene",
-      "role": "projection",
       "packages": [],
       "exact_modules": [
         "browser.native.report.assets.explorer.report_x2d_graph_x2d_scene_x2e_js",
@@ -121,7 +118,6 @@
     {
       "id": "BROWSER-ATLAS-DEVIATIONS",
       "label": "atlas-deviations",
-      "role": "projection",
       "packages": [],
       "exact_modules": [
         "browser.native.report.assets.explorer.report_x2d_atlas_x2d_deviations_x2e_js"
@@ -153,7 +149,6 @@
     {
       "id": "BROWSER-LAYOUT",
       "label": "layout",
-      "role": "projection",
       "packages": [],
       "exact_modules": [
         "browser.native.report.assets.explorer.report_x2d_layout_x2e_js",

@@ -7,12 +7,9 @@
       "label": "model",
       "layer": "Core",
       "requires": [],
-      "capability_id": "CAP-SHOP",
-      "role": "component",
       "packages": [
         "shop.model"
       ],
-      "namespace": "shop.model",
       "public": [
         "shop.model.entities"
       ],
@@ -31,12 +28,9 @@
       "id": "COMP-STORE",
       "label": "store",
       "layer": "Adapters",
-      "capability_id": "CAP-SHOP",
-      "role": "component",
       "packages": [
         "shop.store"
       ],
-      "namespace": "shop.store",
       "inside": "shop/store/architecture-contract.json",
       "public": [
         "shop.store.repository:OrderRepository",
@@ -58,12 +52,9 @@
       "id": "COMP-APP",
       "label": "app",
       "layer": "Adapters",
-      "capability_id": "CAP-SHOP",
-      "role": "component",
       "packages": [
         "shop.app"
       ],
-      "namespace": "shop.app",
       "public": [
         "shop.app.orders:place_order"
       ],
@@ -82,12 +73,9 @@
       "id": "COMP-RENDER",
       "label": "render",
       "layer": "Edge",
-      "capability_id": "CAP-SHOP",
-      "role": "component",
       "packages": [
         "shop.render"
       ],
-      "namespace": "shop.render",
       "public": [
         "shop.render.text"
       ],
@@ -106,12 +94,9 @@
       "id": "COMP-CLI",
       "label": "cli",
       "layer": "Edge",
-      "capability_id": "CAP-SHOP",
-      "role": "component",
       "packages": [
         "shop.cli"
       ],
-      "namespace": "shop.cli",
       "responsibilities": [
         "Argument parsing, composition and the single broad error boundary."
       ],
@@ -135,30 +120,6 @@
         ]
       }
     ],
-    "capabilities": [
-      {
-        "id": "CAP-SHOP",
-        "name": "SHOP",
-        "label": "Shop sample ordering",
-        "review_order": 1,
-        "provenance": [
-          "docs/architecture/shop.md"
-        ]
-      }
-    ],
-    "review_scopes": [
-      {
-        "id": "SCOPE-SHOP-ORDERS",
-        "label": "Order placement review",
-        "parent_id": "CAP-SHOP",
-        "subjects": [
-          "shop.app.orders"
-        ],
-        "provenance": [
-          "docs/architecture/shop.md"
-        ]
-      }
-    ],
     "public_api": [
       "shop.app.orders:place_order",
       "shop.model.entities:Order",
@@ -168,48 +129,11 @@
     "public_api_provenance": [
       "docs/architecture/shop.md"
     ],
-    "public_commands": [
-      {
-        "id": "CMD-SHOP-PLACE-ORDER",
-        "command": "shop.cli.main:main",
-        "description": "Parse order arguments, place the order and print it as text.",
-        "provenance": [
-          "docs/architecture/shop.md"
-        ]
-      }
-    ],
     "context_roots": [
       "shop"
     ],
     "context_roots_provenance": [
       "docs/architecture/shop.md"
-    ],
-    "paths": [
-      {
-        "id": "PATH-SHOP-PLACE-ORDER",
-        "label": "Place an order",
-        "kind": "write",
-        "steps": [
-          "shop.cli.main",
-          "shop.app.orders",
-          "shop.store",
-          "shop.model.entities"
-        ],
-        "provenance": [
-          "docs/architecture/shop.md"
-        ]
-      }
-    ],
-    "spot_owners": [
-      {
-        "id": "OWNER-SHOP-MODEL",
-        "label": "Order value types",
-        "owner": "shop.model",
-        "responsibility": "Order, Line and Money stay the single source of truth for order arithmetic.",
-        "provenance": [
-          "docs/architecture/shop.md"
-        ]
-      }
     ],
     "compat": []
   },

@@ -24,7 +24,7 @@ fn component(label: &str, requires: &[&str]) -> Value {
         .iter()
         .map(|target| json!({"component": target, "rationale": "Load the orders.", "through": []}))
         .collect();
-    json!({"id": format!("C-{label}"), "label": label, "role": "component",
+    json!({"id": format!("C-{label}"), "label": label,
            "packages": [format!("app.{label}")], "responsibilities": ["Own it."],
            "forbidden_responsibilities": [], "provenance": ["d.md"], "decided_by": "architect",
            "requires": entries})

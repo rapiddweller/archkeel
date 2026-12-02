@@ -5,7 +5,6 @@
     {
       "id": "SHELL-ENTRY",
       "label": "entry",
-      "role": "component",
       "layer": "entry",
       "packages": [],
       "exact_modules": [
@@ -34,7 +33,6 @@
     {
       "id": "SHELL-WORDS",
       "label": "words",
-      "role": "component",
       "layer": "foundation",
       "packages": [],
       "exact_modules": [
@@ -70,7 +68,6 @@
     {
       "id": "SHELL-EXIT",
       "label": "exit",
-      "role": "component",
       "layer": "process",
       "packages": [],
       "exact_modules": [
@@ -109,7 +106,6 @@
     {
       "id": "SHELL-TEXT",
       "label": "text",
-      "role": "component",
       "layer": "present",
       "packages": [],
       "exact_modules": [
@@ -166,7 +162,6 @@
     {
       "id": "SHELL-GUIDE",
       "label": "guide",
-      "role": "component",
       "layer": "present",
       "packages": [],
       "exact_modules": [
@@ -196,7 +191,6 @@
     {
       "id": "SHELL-GAPS",
       "label": "gaps",
-      "role": "component",
       "layer": "present",
       "packages": [],
       "exact_modules": [
@@ -237,7 +231,6 @@
     {
       "id": "SHELL-HELP",
       "label": "help",
-      "role": "component",
       "layer": "present",
       "packages": [],
       "exact_modules": [
@@ -274,7 +267,6 @@
     {
       "id": "SHELL-COMMANDS",
       "label": "commands",
-      "role": "component",
       "layer": "commands",
       "packages": [],
       "exact_modules": [
@@ -366,7 +358,6 @@
     {
       "id": "SHELL-ARGUMENTS",
       "label": "arguments",
-      "role": "component",
       "layer": "process",
       "packages": [],
       "exact_modules": [
@@ -405,7 +396,6 @@
     {
       "id": "SHELL-LOCATE",
       "label": "locate",
-      "role": "component",
       "layer": "process",
       "packages": [],
       "exact_modules": [
@@ -438,7 +428,6 @@
     {
       "id": "SHELL-LAUNCH",
       "label": "launch",
-      "role": "component",
       "layer": "process",
       "packages": [],
       "exact_modules": [
@@ -488,7 +477,6 @@
     {
       "id": "SHELL-FRAME",
       "label": "frame",
-      "role": "component",
       "layer": "frame",
       "packages": [],
       "exact_modules": [
@@ -548,7 +536,6 @@
     {
       "id": "SHELL-DISPLAY",
       "label": "display",
-      "role": "component",
       "layer": "decoding",
       "packages": [],
       "exact_modules": [
@@ -608,7 +595,6 @@
     {
       "id": "SHELL-BASELINE",
       "label": "baseline",
-      "role": "component",
       "layer": "decoding",
       "packages": [],
       "exact_modules": [
@@ -645,7 +631,6 @@
     {
       "id": "SHELL-BINDING",
       "label": "binding",
-      "role": "component",
       "layer": "decoding",
       "packages": [],
       "exact_modules": [
@@ -679,7 +664,6 @@
     {
       "id": "SHELL-OUTPUT",
       "label": "output",
-      "role": "component",
       "layer": "decoding",
       "packages": [],
       "exact_modules": [
@@ -712,7 +696,6 @@
     {
       "id": "SHELL-JSON",
       "label": "json",
-      "role": "component",
       "layer": "foundation",
       "packages": [],
       "exact_modules": [
@@ -747,7 +730,6 @@
     {
       "id": "SHELL-SCHEMA",
       "label": "schema",
-      "role": "component",
       "layer": "foundation",
       "packages": [],
       "exact_modules": [
@@ -779,7 +761,6 @@
     {
       "id": "SHELL-SKILL",
       "label": "skill",
-      "role": "component",
       "layer": "foundation",
       "packages": [],
       "exact_modules": [
@@ -804,7 +785,6 @@
     {
       "id": "SHELL-INIT",
       "label": "init",
-      "role": "component",
       "layer": "foundation",
       "packages": [],
       "exact_modules": [
@@ -846,7 +826,6 @@
     {
       "id": "SHELL-EXPLORER-HOST",
       "label": "explorer-host",
-      "role": "component",
       "layer": "present",
       "packages": [],
       "exact_modules": [
@@ -918,7 +897,6 @@
     {
       "id": "SHELL-EXPLORER-QUERY",
       "label": "explorer-query",
-      "role": "component",
       "layer": "decoding",
       "packages": [],
       "exact_modules": [
@@ -958,7 +936,6 @@
     {
       "id": "SHELL-EXPLORER-STORE",
       "label": "explorer-store",
-      "role": "component",
       "layer": "foundation",
       "packages": [],
       "exact_modules": [
@@ -986,7 +963,6 @@
     {
       "id": "SHELL-EXPLORER-MCP",
       "label": "explorer-mcp",
-      "role": "component",
       "layer": "entry",
       "packages": [],
       "exact_modules": [
@@ -1025,7 +1001,6 @@
     {
       "id": "SHELL-STORYBOARD",
       "label": "storyboard",
-      "role": "component",
       "layer": "frame",
       "packages": [],
       "exact_modules": [

@@ -193,7 +193,7 @@ fn attribute_repository(name: &str) -> Scratch {
         fs::create_dir_all(path.parent().unwrap()).unwrap();
         fs::write(path, text).unwrap();
     }
-    let component = json!({"id": "C-APP", "label": "app", "role": "component",
+    let component = json!({"id": "C-APP", "label": "app",
         "packages": ["app"], "responsibilities": ["Own the fixture."],
         "forbidden_responsibilities": [], "provenance": ["docs/a.md"]});
     let rule = json!({"id": "NO-HIDDEN", "kind": "forbidden_dependency",
@@ -427,7 +427,7 @@ fn the_core_reads_the_inside_contracts_itself_and_names_a_missing_one() {
         .as_str()
         .unwrap()
         .to_owned();
-    let component = json!({"id": "C-0", "label": "c0", "role": "component",
+    let component = json!({"id": "C-0", "label": "c0",
         "packages": ["shop.src.domain"], "responsibilities": ["Own it."],
         "forbidden_responsibilities": [], "provenance": ["docs/a.md"]});
     let rule = json!({"id": "IN", "kind": "complete_assignment", "source": "shop.src.domain",

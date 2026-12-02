@@ -4,11 +4,9 @@
     {
       "id": "memory",
       "label": "memory",
-      "role": "component",
       "packages": [
         "commerce.adapters.memory"
       ],
-      "namespace": "commerce.adapters.memory",
       "public": [
         "commerce.adapters.memory.in_memory_order_repository"
       ],
@@ -25,11 +23,9 @@
     {
       "id": "diagnostics",
       "label": "diagnostics",
-      "role": "component",
       "packages": [
         "commerce.adapters.diagnostics"
       ],
-      "namespace": "commerce.adapters.diagnostics",
       "public": [
         "commerce.adapters.diagnostics.receipt_formatter"
       ],

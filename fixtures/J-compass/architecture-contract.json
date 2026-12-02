@@ -4,7 +4,6 @@
     {
       "id": "application",
       "label": "Compose environment, localization, routes and app shell",
-      "role": "component",
       "packages": [
         "compass.config",
         "compass.routing"
@@ -100,7 +99,6 @@
     {
       "id": "presentation",
       "label": "presentation",
-      "role": "component",
       "packages": [
         "compass.ui"
       ],
@@ -163,13 +161,11 @@
           "decided_by": "agent"
         }
       ],
-      "namespace": "compass.ui",
       "inside": "contracts/presentation.json"
     },
     {
       "id": "domain",
       "label": "domain",
-      "role": "component",
       "packages": [
         "compass.domain"
       ],
@@ -210,13 +206,11 @@
           "decided_by": "agent"
         }
       ],
-      "namespace": "compass.domain",
       "inside": "contracts/domain.json"
     },
     {
       "id": "data",
       "label": "data",
-      "role": "component",
       "packages": [
         "compass.data"
       ],
@@ -261,13 +255,11 @@
           "decided_by": "agent"
         }
       ],
-      "namespace": "compass.data",
       "inside": "contracts/data.json"
     },
     {
       "id": "utilities",
       "label": "utilities",
-      "role": "component",
       "packages": [
         "compass.utils"
       ],
@@ -281,7 +273,6 @@
       ],
       "decided_by": "agent",
       "requires": [],
-      "namespace": "compass.utils",
       "inside": "contracts/utilities.json"
     }
   ],

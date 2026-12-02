@@ -20,7 +20,6 @@ def contract(plant: Plant) -> dict[str, Any]:
     component = {
         "id": "comp-api",
         "label": "api",
-        "role": "component",
         "packages": ["app"],
         "namespace": "app",
         "responsibilities": ["Hold the plants."],

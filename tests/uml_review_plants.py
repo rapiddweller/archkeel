@@ -69,7 +69,6 @@ def component(name, packages, requires=(), **extra):
     return {
         "id": name.upper(),
         "label": name,
-        "role": "component",
         "packages": packages,
         "responsibilities": ["Own."],
         "forbidden_responsibilities": [],

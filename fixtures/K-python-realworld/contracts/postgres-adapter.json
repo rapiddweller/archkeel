@@ -4,7 +4,6 @@
     {
       "id": "persistence-lifecycle",
       "label": "Connection lifecycle and persistence errors",
-      "role": "component",
       "packages": [],
       "public": [
         "app.db",
@@ -29,7 +28,6 @@
     {
       "id": "persistence-query-binding",
       "label": "SQL query and table bindings",
-      "role": "component",
       "packages": [],
       "public": [
         "app.db.queries",
@@ -54,7 +52,6 @@
     {
       "id": "persistence-repository-base",
       "label": "Shared repository connection access",
-      "role": "component",
       "packages": [],
       "public": [
         "app.db.repositories",
@@ -77,7 +74,6 @@
     {
       "id": "persistence-article-repository",
       "label": "Article, feed, and favorite persistence",
-      "role": "component",
       "packages": [],
       "public": [
         "app.db.repositories.articles"
@@ -140,7 +136,6 @@
     {
       "id": "persistence-identity-profile-repositories",
       "label": "Account, profile, and follow persistence",
-      "role": "component",
       "packages": [],
       "public": [
         "app.db.repositories.profiles",
@@ -188,7 +183,6 @@
     {
       "id": "persistence-comment-tag-repositories",
       "label": "Comment and tag persistence",
-      "role": "component",
       "packages": [],
       "public": [
         "app.db.repositories.comments",
@@ -244,7 +238,6 @@
     {
       "id": "persistence-migrations",
       "label": "PostgreSQL schema evolution",
-      "role": "component",
       "packages": [],
       "public": [
         "app.db.migrations.env",

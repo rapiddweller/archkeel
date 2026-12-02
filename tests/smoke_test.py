@@ -154,7 +154,6 @@ CONTRACT = {
         {
             "id": "COMP-APP",
             "label": "app",
-            "role": "component",
             "packages": ["app.src"],
             "responsibilities": ["Own the source."],
             "forbidden_responsibilities": [],

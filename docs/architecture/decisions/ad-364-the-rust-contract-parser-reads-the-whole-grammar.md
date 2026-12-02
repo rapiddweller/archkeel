@@ -1,6 +1,8 @@
 # AD-364 The Rust contract parser reads the whole grammar
 
 **Status.** Accepted. Epic #880, WP6 slice 0c-2. It extends [AD-359](ad-359-the-rust-core-after-the-collector-crates-and-boundaries.md).
+The 5.0 contract no longer accepts the descriptive fields listed in items 1 and 3
+([AD-2470](ad-2470-refuse-contract-fields-without-a-check.md)).
 
 **Decision.**
 1. `archkeel-contract` parses each part of `parse_contract`: the 22 rule kinds, the

@@ -5,7 +5,6 @@
     {
       "id": "COMP-SAMPLE",
       "label": "sample",
-      "role": "component",
       "packages": [
         "sample"
       ],

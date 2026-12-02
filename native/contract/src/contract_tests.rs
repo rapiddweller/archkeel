@@ -8,7 +8,7 @@ use crate::error::ErrorKind;
 use crate::model::{CycleLevel, SelectorMatch};
 use crate::rule::Rule;
 
-const COMPONENT: &str = r#"{"id": "C-A", "label": "a", "role": "component", "packages": ["p.a"],
+const COMPONENT: &str = r#"{"id": "C-A", "label": "a", "packages": ["p.a"],
   "responsibilities": ["Own a."], "forbidden_responsibilities": [], "provenance": ["d.md"],
   "requires": [{"component": "a", "rationale": "Self."}]}"#;
 
@@ -41,7 +41,6 @@ fn a_minimal_contract_parses_and_writes_the_python_canonical_bytes() -> Result<(
     {
       "id": "C-A",
       "label": "a",
-      "role": "component",
       "packages": [
         "p.a"
       ],
@@ -110,7 +109,7 @@ fn a_repeated_label_and_an_unknown_requires_label_are_input_errors() {
 
 #[test]
 fn an_earlier_invalid_component_wins_over_a_later_input_error() {
-    let broken = COMPONENT.replace(r#""role": "component""#, r#""role": "nothing""#);
+    let broken = COMPONENT.replace(r#""packages": ["p.a"]"#, r#""packages": null"#);
     let text = format!(
         r#"{{"schema_version": "2.1.0", "components": [{broken}, {COMPONENT}], "rules": []}}"#
     );

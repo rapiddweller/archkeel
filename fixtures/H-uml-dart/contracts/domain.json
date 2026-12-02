@@ -4,11 +4,9 @@
     {
       "id": "orders",
       "label": "orders",
-      "role": "component",
       "packages": [
         "commerce.ordering.domain.orders"
       ],
-      "namespace": "commerce.ordering.domain.orders",
       "public": [
         "commerce.ordering.domain.orders.order"
       ],
@@ -25,11 +23,9 @@
     {
       "id": "pricing",
       "label": "pricing",
-      "role": "component",
       "packages": [
         "commerce.ordering.domain.pricing"
       ],
-      "namespace": "commerce.ordering.domain.pricing",
       "public": [
         "commerce.ordering.domain.pricing.discount_policy"
       ],
