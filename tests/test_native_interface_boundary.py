@@ -309,8 +309,7 @@ def test_a_path_alias_does_not_publish_a_private_name(built: Path, tmp_path: Pat
     ("implementation", "source", "expected"),
     [
         # A module object of `impl` is a door to its whole export set; the grant covers it.
-        # DEFECT (kept red): the collector reads the literal `import x = require()` as a CommonJS
-        # runtime window and the rule gives FAIL. It is import-equals syntax, a written door.
+        # `import x = require("m")` is a declaration, a written door like `import ... from`.
         (
             "const hidden = { Secret: 1 }; export = hidden;",
             'import hidden = require("./impl"); hidden.Secret;',
@@ -332,6 +331,35 @@ def test_a_module_object_grant_covers_only_the_module_object(
     frame = run_core(built, tmp_path)
     assert frame["rules"]["INTERFACE"][1] == expected, frame
     assert "unread import binding" not in json.dumps(frame), frame
+
+
+def test_import_equals_to_a_private_component_fails_without_a_grant(
+    built: Path, tmp_path: Path
+) -> None:
+    frame = scan(built, tmp_path, 'import hidden = require("./impl"); hidden.Secret;')
+    assert frame["rules"]["INTERFACE"][1] == "FAIL", frame
+
+
+def test_import_equals_to_a_forbidden_component_fails(built: Path, tmp_path: Path) -> None:
+    scan(built, tmp_path, 'import hidden = require("./impl");', grant="app.client")
+    path = tmp_path / "architecture-contract.json"
+    contract = json.loads(path.read_text())
+    grant = contract["rules"][0].pop("module_object_grants")
+    contract["rules"].append(
+        {
+            **contract["rules"][0],
+            "id": "FORBID",
+            "kind": "forbidden_dependency",
+            "source": "app.src.client_x2e_ts",
+            "target": "app.src.impl_x2e_ts",
+            "include_type_checking": True,
+        }
+    )
+    contract["rules"][0]["module_object_grants"] = grant
+    path.write_text(json.dumps(contract))
+    frame = run_core(built, tmp_path)
+    assert frame["rules"]["INTERFACE"][1] == "PASS", frame
+    assert frame["rules"]["FORBID"][1] == "FAIL", frame
 
 
 def test_a_forbidden_side_effect_import_fails_and_a_symbol_selector_is_refused(
