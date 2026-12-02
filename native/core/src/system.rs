@@ -4,13 +4,13 @@
 
 //! The frame of a system run (AD-616): one scan for each part of a system document, joined into
 //! one frame. The rows of each part stay as they are; a rule id that two parts use refuses the run.
-//! The status comes from the status rule of the core (`archkeel_report::system_status`). The part
+//! Eval supplies the system verdict and the verdict of each part. The part
 //! `system` names each part with its profile, which the Language view of the report reads.
 
 use std::collections::BTreeMap;
 
 use archkeel_collect::{System, SystemPart};
-use archkeel_report::{system_status, Status};
+use archkeel_report::Status;
 use serde_json::{json, Map, Value};
 
 use crate::dual_run::{InterfaceRow, PartRow, SystemFrame};
@@ -52,8 +52,9 @@ pub(crate) fn join(
     }
     join_explorer(system, &frames, &mut frame);
     let typed: Vec<PartFrame> = frames.iter().map(PartFrame::of).collect();
-    let statuses: Vec<Option<Status>> = typed.iter().map(|part| part.status).collect();
-    let status = system_status(&statuses);
+    let (status, statuses) =
+        archkeel_eval::decide_system(typed.iter().map(|part| part.status.map(Into::into)));
+    let status = Status::from(status);
     frame.insert("status".to_owned(), json!(status));
     for key in RULE_MAPS {
         frame.insert(key.to_owned(), Value::Object(disjoint(&frames, key)?));
@@ -95,7 +96,7 @@ pub(crate) fn join(
     frame.insert("unsupported".to_owned(), unsupported(&frames));
     let rows = system.parts.iter().zip(&frames).zip(statuses);
     let parts = rows
-        .map(|((part, found), status)| row(part, found, status))
+        .map(|((part, found), status)| row(part, found, status.into()))
         .collect();
     let described = SystemFrame {
         title: system.title.clone(),
@@ -442,7 +443,7 @@ fn unsupported(frames: &[Map<String, Value>]) -> Value {
     Value::Object(joined)
 }
 
-fn row(part: &SystemPart, frame: &Map<String, Value>, status: Option<Status>) -> PartRow {
+fn row(part: &SystemPart, frame: &Map<String, Value>, status: Status) -> PartRow {
     let request = frame
         .get("self_test")
         .and_then(|test| test.get("collect"))
@@ -457,7 +458,7 @@ fn row(part: &SystemPart, frame: &Map<String, Value>, status: Option<Status>) ->
         title: part.title.clone(),
         config: part.config.clone(),
         profile,
-        status: status.unwrap_or(Status::Unknown),
+        status,
         rules: map(frame, "rules").map(|(id, _)| id.clone()).collect(),
         rust_indirect_calls: frame.get("rust_indirect_calls").cloned(),
         platform_coverage: frame.get("platform_coverage").cloned(),

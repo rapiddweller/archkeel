@@ -49,14 +49,11 @@
 //! }
 //! ```
 //!
-//! R8. A decided mark without the run proof: its module is private to the report (E0603).
+//! R8. A caller cannot construct a report mark (E0603).
 //!
 //! ```compile_fail,E0603
-//! use archkeel_report::Status;
-//! fn decided() -> archkeel_report::report::Decided {
-//!     archkeel_report::report::Decided {
-//!         run: archkeel_report::report::RunStatus::Unknown, observation: Status::Pass, rules: Vec::new()
-//!     }
+//! fn decided(run: archkeel_eval::RunOutcome) -> archkeel_report::report::Decided {
+//!     archkeel_report::report::Decided { run, rules: Vec::new() }
 //! }
 //! ```
 //!
@@ -131,8 +128,3 @@ pub(crate) use status::Unexplained;
 
 #[cfg(test)]
 mod run_tests;
-
-/// Read the evaluator's aggregate for the parts of a system.
-pub fn system_status(parts: &[Option<Status>]) -> Status {
-    ruling::system_status(parts)
-}

@@ -1342,7 +1342,10 @@
         "native.archkeel_eval:OversizedFile",
         "native.archkeel_eval:PlacedClass",
         "native.archkeel_eval:Published",
+        "native.archkeel_eval:RunOutcome",
         "native.archkeel_eval:Violation",
+        "native.archkeel_eval:decide_run",
+        "native.archkeel_eval:decide_system",
         "native.archkeel_eval:evaluate",
         "native.archkeel_eval:evaluate_tree",
         "native.archkeel_eval:fixed_runtime_load",
@@ -1493,11 +1496,12 @@
       "layer": "evaluation",
       "packages": [
         "native.archkeel_eval.builtin",
-        "native.archkeel_eval.decide"
+        "native.archkeel_eval.decide",
+        "native.archkeel_eval.run"
       ],
       "responsibilities": [
         "Fold the violations and the scope proof of one rule into its decision (AD-363).",
-        "Decide the built-in rows: the fixed runtime load rule and the window inventory (AD-2260, rule 13)."
+        "Decide built-in rows, runs and systems (AD-2260, rule 13)."
       ],
       "forbidden_responsibilities": [
         "Finding a violation."
@@ -1535,7 +1539,11 @@
         "native.archkeel_eval.builtin:fixed_runtime_load",
         "native.archkeel_eval.builtin:indirect_report",
         "native.archkeel_eval.builtin:windows_accepted",
-        "native.archkeel_eval.decide:decide"
+        "native.archkeel_eval.decide:Conformity",
+        "native.archkeel_eval.decide:decide",
+        "native.archkeel_eval.run:RunOutcome",
+        "native.archkeel_eval.run:decide_run",
+        "native.archkeel_eval.run:decide_system"
       ],
       "decided_by": "architect"
     },
@@ -1640,8 +1648,7 @@
         "native.archkeel_report:page",
         "native.archkeel_report:premise_words",
         "native.archkeel_report:rule",
-        "native.archkeel_report:rule_with_edge_links",
-        "native.archkeel_report:system_status"
+        "native.archkeel_report:rule_with_edge_links"
       ],
       "decided_by": "architect"
     },
@@ -1680,7 +1687,7 @@
         "native.archkeel_report.status"
       ],
       "responsibilities": [
-        "Apply the status rule and hold the decided mark of the engine ruling."
+        "Encode the verdict from eval and hold the run proof."
       ],
       "forbidden_responsibilities": [
         "Building a row from an outcome of the evaluator."
@@ -1697,6 +1704,11 @@
           "rationale": "Hold the Decision and the run proof that a PASS of the frame needs (AD-381)."
         },
         {
+          "component": "eval",
+          "rationale": "Read the verdict and proof of a run (AD-2260 rule 13).",
+          "decided_by": "architect"
+        },
+        {
           "component": "report-payload",
           "rationale": "Read and write the typed payload: codes, head and tables."
         },
@@ -1708,10 +1720,7 @@
       ],
       "public": [
         "native.archkeel_report.report:Decided",
-        "native.archkeel_report.report:RunStatus",
-        "native.archkeel_report.status:Unexplained",
-        "native.archkeel_report.status:run_status",
-        "native.archkeel_report.status:system_status"
+        "native.archkeel_report.status:Unexplained"
       ],
       "decided_by": "architect"
     },
@@ -1939,7 +1948,6 @@
         "native.archkeel_report.ruling:Ruling",
         "native.archkeel_report.ruling:rule",
         "native.archkeel_report.ruling:rule_with_edge_links",
-        "native.archkeel_report.ruling:system_status",
         "native.archkeel_report.run_scope:RunScope"
       ],
       "decided_by": "architect"
@@ -2526,7 +2534,12 @@
         },
         {
           "component": "report",
-          "rationale": "Join the statuses of the parts of a system by the status rule of the report, and draw the one page of the joined frame (AD-616, AD-618)."
+          "rationale": "Draw the one page of the joined frame (AD-616, AD-618)."
+        },
+        {
+          "component": "eval",
+          "rationale": "Read the verdicts of a system and its parts (AD-2260 rule 13).",
+          "decided_by": "architect"
         },
         {
           "component": "model-graph",
