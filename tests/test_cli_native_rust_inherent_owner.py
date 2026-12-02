@@ -8,13 +8,13 @@ import json
 from pathlib import Path
 
 import pytest
-from rust_repository import CRATE_RULES, repository, validate
+from rust_repository import CRATE_RULES, repository, rule, validate
 from rustc_dev_support import use_worker_facts_cache
 from test_cli_native_rust_selected_eq_edge import _facade_parts
 from test_cli_native_rust_selected_eq_edge import pytestmark as pytestmark
 
 
-def _call_owners(cache: Path, root: Path) -> set[tuple[str, str | None]]:
+def _call_owners(cache: Path, root: Path) -> set[tuple[str, str | None, str]]:
     sources = {
         f"crates/app/src/{name}": hashlib.sha256(
             (root / "crates/app/src" / name).read_bytes()
@@ -37,13 +37,24 @@ def _call_owners(cache: Path, root: Path) -> set[tuple[str, str | None]]:
                 and row["site"][0] == 1
             ):
                 physical = row["site"][9]
-                owners.add((names[row["site"][1]], names[physical[0]] if physical else None))
+                owners.add(
+                    (
+                        names[row["site"][1]],
+                        names[physical[0]] if physical else None,
+                        names[row["site"][3]],
+                    )
+                )
     return owners
 
 
 @pytest.mark.parametrize(
-    ("impl_in_b", "grant_b", "expected"),
-    [(True, False, "FAIL"), (True, True, "PASS"), (False, False, "PASS")],
+    ("impl_in_b", "grant_b", "published", "expected", "interface"),
+    [
+        (True, False, True, "FAIL", "PASS"),
+        (True, True, True, "PASS", "PASS"),
+        (True, True, False, "PASS", "FAIL"),
+        (False, False, True, "PASS", "PASS"),
+    ],
 )
 @pytest.mark.parametrize("call", ["x.m()", "Thing::m(x)", "crate::d::Thing::m(x)"])
 def test_an_inherent_method_needs_the_impl_module(
@@ -52,14 +63,17 @@ def test_an_inherent_method_needs_the_impl_module(
     monkeypatch: pytest.MonkeyPatch,
     impl_in_b: bool,
     grant_b: bool,
+    published: bool,
     expected: str,
+    interface: str,
     call: str,
 ) -> None:
     use_worker_facts_cache(tmp_path, monkeypatch)
     parts = list(_facade_parts(("b", "d") if grant_b else ("d",)))
     for grant in parts[2]["requires"]:
         grant["through"] = []
-    parts[4]["public"] = ["native.app.d:Thing"]
+    parts[3]["public"] = ["native.app.b"]
+    parts[4]["public"] = ["native.app.d:Thing"] if published else []
     method = "impl crate::d::Thing { pub fn m(&self) -> u32 { 1 } }\n"
     root = repository(
         tmp_path / "repo",
@@ -73,13 +87,23 @@ def test_an_inherent_method_needs_the_impl_module(
             "crates/app/src/d.rs": "pub struct Thing;\n" + ("" if impl_in_b else method),
         },
         components=tuple(parts),
-        rules=(CRATE_RULES[1],),
+        rules=(CRATE_RULES[1], rule("INTERFACE", "interface_boundary")),
         type_reach=True,
     )
     frame = validate(root)["frame"]
     assert frame["rules"]["REQUIRES"][1] == expected, frame["explained"]
+    assert frame["rules"]["INTERFACE"][1] == interface, frame["explained"]
     if impl_in_b:
-        assert _call_owners(tmp_path.parent / "rustc-facts", root) == {("app::b", None)}
+        assert _call_owners(tmp_path.parent / "rustc-facts", root) == {
+            ("app::b", "app::b", "Thing")
+        }
+    if interface == "FAIL":
+        assert any(
+            frame["locations"][key]["path"] == "crates/app/src/a.rs"
+            and frame["locations"][key]["line"] == 3
+            for row in frame["details"]["INTERFACE"]
+            for key in row["evidence"]
+        )
     if expected == "FAIL":
         assert any(
             row["target"] == "native.app.b"
@@ -124,7 +148,7 @@ def test_a_concrete_trait_call_checks_the_selected_impl(
     )
     frame = validate(root)["frame"]
     assert frame["rules"]["REQUIRES"][1] == expected, frame["explained"]
-    assert _call_owners(tmp_path.parent / "rustc-facts", root) == {("app::d", "app::b")}
+    assert _call_owners(tmp_path.parent / "rustc-facts", root) == {("app::d", "app::b", "Thing")}
     if not grant_b:
         assert any(
             row["target"] == "native.app.b"

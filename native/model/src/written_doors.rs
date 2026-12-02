@@ -197,6 +197,7 @@ impl Policy {
                 module,
                 facade,
                 owner: identity,
+                implementation,
                 ..
             } => {
                 let entries = identity
@@ -205,7 +206,20 @@ impl Policy {
                     .map_or(&[][..], Vec::as_slice);
                 let at = import.target_module();
                 if module.as_deref() == Some(at) {
-                    self.operation(model, source, target, facade.as_deref(), entries)
+                    let through_impl = implementation.as_deref() == Some(at)
+                        && entries.iter().all(|binding| binding.module != at);
+                    if through_impl && matches!(self, Self::Requires) {
+                        self.implementation(source, target, at, entries)
+                    } else {
+                        self.operation(
+                            model,
+                            source,
+                            target,
+                            facade.as_deref(),
+                            entries,
+                            through_impl,
+                        )
+                    }
                 } else if module.as_deref().and_then(owner) == Some(to) {
                     return None;
                 } else {
@@ -305,6 +319,7 @@ impl Policy {
         provider: &Component,
         facade: Option<&str>,
         bindings: &[&Binding],
+        through_impl: bool,
     ) -> bool {
         let owner = |binding: &Binding| {
             owner_of(model.components(), &binding.module).and_then(|id| model.components().get(id))
@@ -322,7 +337,7 @@ impl Policy {
         match self {
             Self::Interface => bindings.iter().copied().any(|binding| {
                 owner(binding).is_some_and(|publisher| {
-                    (publisher == provider || facade == Some(&binding.module))
+                    (publisher == provider || facade == Some(&binding.module) || through_impl)
                         && permits(self, publisher, binding)
                 })
             }),
