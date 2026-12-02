@@ -168,6 +168,8 @@ def _python(root: Path, binary: Path, app: str, users: tuple[str, ...] = ()) -> 
         unused["external_users"] = [{**USER, "symbol": symbol} for symbol in users]
     for part in parts:
         part["provenance"] = ["docs/target.md"]
+        if part["label"] == "base":
+            part["public"] = ["pkg.base:used", "pkg.base:unused", "pkg.base:Shape"]
     contract = {"schema_version": "3.16.0", "components": parts, "rules": [unused]}
     (root / "architecture-contract.json").write_text(json.dumps(contract, indent=2))
     commit_tree(root)

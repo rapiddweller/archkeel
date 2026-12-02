@@ -167,6 +167,9 @@ impl<'m> Writer<'m, '_> {
                 }
                 _ => {}
             }
+            let exported = &self.binders.all_exports;
+            let extra = values::extra(&mut self.scan, statement, &bound, exported, &self.out);
+            self.out.extend(extra);
         }
         while let Some(frame) = pending.pop() {
             let reading = Reading::top(

@@ -3124,7 +3124,6 @@
         "native.archkeel_typescript_collector.kinds:F",
         "native.archkeel_typescript_collector.kinds:K",
         "native.archkeel_typescript_collector.kinds:KindMap",
-        "native.archkeel_typescript_collector.pytext:decode",
         "native.archkeel_typescript_collector.pytext:has_backslash",
         "native.archkeel_typescript_collector.pytext:is_space",
         "native.archkeel_typescript_collector.pytext:is_word",
@@ -3132,7 +3131,6 @@
         "native.archkeel_typescript_collector.source:FileSiteKey",
         "native.archkeel_typescript_collector.source:Source",
         "native.archkeel_typescript_collector.source:Span",
-        "native.archkeel_typescript_collector.source_input:FRAME_ROOTS",
         "native.archkeel_typescript_collector.source_input:HOST_NAMES",
         "native.archkeel_typescript_collector.source_input:ModuleFormat",
         "native.archkeel_typescript_collector.source_input:Reach",
@@ -3140,13 +3138,11 @@
         "native.archkeel_typescript_collector.source_input:Specifier",
         "native.archkeel_typescript_collector.source_input:SpecifierKind",
         "native.archkeel_typescript_collector.source_input:Suffix",
-        "native.archkeel_typescript_collector.source_input:WALK_ROOTS",
         "native.archkeel_typescript_collector.source_input:classify_asset",
         "native.archkeel_typescript_collector.source_input:classify_file",
         "native.archkeel_typescript_collector.source_input:classify_specifier",
         "native.archkeel_typescript_collector.source_input:code_address",
         "native.archkeel_typescript_collector.source_input:installed_directory",
-        "native.archkeel_typescript_collector.source_input:is_script_root",
         "native.archkeel_typescript_collector.source_input:is_window_name",
         "native.archkeel_typescript_collector.source_input:shadowed",
         "native.archkeel_typescript_collector.source_input:skipped_directory",
@@ -3184,7 +3180,6 @@
       "public": [
         "native.archkeel_typescript_collector.tree.cx:Cx",
         "native.archkeel_typescript_collector.tree.nodes:children",
-        "native.archkeel_typescript_collector.tree.nodes:each_child",
         "native.archkeel_typescript_collector.tree.nodes:named_children"
       ],
       "decided_by": "architect"

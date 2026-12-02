@@ -33,7 +33,7 @@ SCAN_PROTOCOL: Final = "archkeel-core-scan-1"
 # The core writes `HEARTBEAT` on standard error when the run made progress (AD-2380). The shell
 # stops it after `_TIMEOUT_SECONDS` of silence, so a long cold compiler-facts build is no timeout
 # and a hung collector is. The ceiling bounds a core that moves and never answers.
-HEARTBEAT: Final = b"archkeel-core-heartbeat\n"
+_HEARTBEAT: Final = b"archkeel-core-heartbeat\n"
 _TIMEOUT_SECONDS: Final = 600
 _CEILING_SECONDS: Final = 2 * 3600
 # Git calls have no heartbeat: they keep one fixed limit.
@@ -205,7 +205,7 @@ def exchange(
         assert process.stderr is not None
         for line in process.stderr:
             last_beat[0] = monotonic()
-            if line != HEARTBEAT:
+            if line != _HEARTBEAT:
                 errors.append(line)
 
     def read_stdout() -> None:

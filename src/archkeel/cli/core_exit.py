@@ -94,7 +94,7 @@ def exit_for(outcome: Outcome, frame: CoreFrame | None, *, baseline: bool) -> in
             return 0
 
 
-class VerdictView(TypedDict):
+class _VerdictView(TypedDict):
     """The status and its public qualification from the core frame."""
 
     status: Status | RuleStatus
@@ -102,7 +102,7 @@ class VerdictView(TypedDict):
     premise_ids: tuple[str, ...]
 
 
-class RuleView(VerdictView):
+class _RuleView(_VerdictView):
     """One rule and the number of windows that the core links to it."""
 
     rule: str
@@ -113,7 +113,7 @@ class RuleView(VerdictView):
 
 def _view(
     status: Status | RuleStatus, ids: tuple[str, ...] = (), other: str | None = None
-) -> VerdictView:
+) -> _VerdictView:
     label = status.word
     if ids:
         label += " under premise " + ", ".join(ids)
@@ -122,7 +122,7 @@ def _view(
     return {"status": status, "label": label, "premise_ids": ids}
 
 
-def verdict_view(frame: CoreFrame) -> VerdictView:
+def verdict_view(frame: CoreFrame) -> _VerdictView:
     """Project the run verdict without making a new decision."""
     if frame.status not in {Status.PASS, Status.CONDITIONAL_PASS}:
         return _view(frame.status)
@@ -142,9 +142,9 @@ def verdict_view(frame: CoreFrame) -> VerdictView:
     return _view(frame.status, ids, other)
 
 
-def rule_views(frame: CoreFrame) -> list[RuleView]:
+def rule_views(frame: CoreFrame) -> list[_RuleView]:
     """Project the rule rows and keep the exact premise IDs."""
-    rows: list[RuleView] = []
+    rows: list[_RuleView] = []
     open_windows = {
         window.id: window
         for windows in frame.windows.values()
@@ -160,7 +160,7 @@ def rule_views(frame: CoreFrame) -> list[RuleView]:
             if rule in frame.windows
             else [open_windows[key] for key in frame.window_links.get(rule, ())]
         )
-        row: RuleView = {
+        row: _RuleView = {
             "status": view["status"],
             "label": view["label"],
             "premise_ids": view["premise_ids"],

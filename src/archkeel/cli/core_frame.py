@@ -144,7 +144,7 @@ FRAME_PROTOCOL: Final = _FrameProtocol.FRAME
 
 
 @dataclass(frozen=True, slots=True)
-class RuleVerdict:
+class _RuleVerdict:
     """The kind and the status of one rule row."""
 
     kind: str
@@ -189,7 +189,7 @@ class CoreFrame:
     engine: str
     status: Status
     scope: str
-    rules: Mapping[str, RuleVerdict]
+    rules: Mapping[str, _RuleVerdict]
     violations: Mapping[str, int]
     explained: Mapping[str, str]
     beyond: Mapping[str, str]
@@ -259,18 +259,18 @@ def _document(stdout: bytes) -> dict[str, object]:
     return found
 
 
-def _rules(frame: Mapping[str, object]) -> dict[str, RuleVerdict]:
-    rules: dict[str, RuleVerdict] = {}
+def _rules(frame: Mapping[str, object]) -> dict[str, _RuleVerdict]:
+    rules: dict[str, _RuleVerdict] = {}
     for rule, pair in as_object(frame["rules"], "rules").items():
         if not isinstance(pair, list) or len(pair) != 2:
             raise CoreError(f"the core frame rule {rule} is not a kind and a status")
         kind = as_text(pair[0], f"rules.{rule}")
-        rules[rule] = RuleVerdict(kind, _word(RuleStatus, pair[1], f"rules.{rule}"))
+        rules[rule] = _RuleVerdict(kind, _word(RuleStatus, pair[1], f"rules.{rule}"))
     return rules
 
 
 def _explained(
-    rules: Mapping[str, RuleVerdict], violations: Mapping[str, int], explained: Mapping[str, str]
+    rules: Mapping[str, _RuleVerdict], violations: Mapping[str, int], explained: Mapping[str, str]
 ) -> None:
     """Each status has its explaining row and each row its rule (AD-361 point 5)."""
     for rule in (*violations, *explained):
