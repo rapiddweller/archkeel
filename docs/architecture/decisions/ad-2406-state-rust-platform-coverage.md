@@ -46,3 +46,6 @@ and no HIR item. The same holds for `stripped_cfg_items`, which names no unnamed
 - `cfg(test)` items are outside the checked scope (stated in the premise).
 
 Platform rows: an item that only another platform builds is listed in `platform_coverage` with file, line and cfg. It holds no rule.
+
+A condition whose every arm is a platform condition or `test` is a platform row (`any(windows, test)`: in production it builds only on Windows). A condition with another arm is a typed UNKNOWN.
+`PlatformGap` is public in the facts component: model, report and the Rust collector read it.

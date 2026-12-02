@@ -2,15 +2,13 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-use std::collections::BTreeMap;
-
-use archkeel_facts::door::{PlatformGap, UnresolvedCause, Use, WrittenSites};
+use archkeel_facts::door::{UnresolvedCause, Use, WrittenSites};
 
 use crate::builder::Builder;
 use crate::modules::Index;
 use crate::site::Site;
 use crate::tree::Module;
-use archkeel_snapshot::paths::dirname;
+use crate::type_reach_written::Written;
 
 impl Builder {
     pub(crate) fn written_sites(
@@ -27,18 +25,9 @@ impl Builder {
             configurations: Vec::new(),
             platform_coverage: Vec::new(),
         };
-        let mut gates = BTreeMap::new();
+        let mut parsed = Vec::new();
         for facts in &mut facts {
             let written = std::mem::take(&mut facts.written);
-            for (key, gate) in written.gates() {
-                let known = gates.entry(key.clone()).or_insert((
-                    gate.platform,
-                    gate.test,
-                    gate.cfg.clone(),
-                    false,
-                ));
-                known.3 |= gate.built;
-            }
             let (configuration, complete) = written.resolve(
                 facts.configuration.as_deref().unwrap_or_default(),
                 &selected,
@@ -57,34 +46,27 @@ impl Builder {
             );
             result.complete &= complete;
             result.configurations.push(configuration);
+            parsed.push(written);
         }
         self.type_reach = facts;
         // An item that no configuration builds was not examined (AD-2406). Test code is outside the scope. A
         // platform condition is listed and holds no rule. Any other condition holds the rules over its module.
-        for (key, (platform, test, cfg, built)) in gates {
-            if built || test {
-                continue;
-            }
-            if platform {
-                if !selected.contains(key.file.as_str()) {
-                    continue;
-                }
-                result.platform_coverage.push(PlatformGap {
-                    file: key.file,
-                    line: key.line,
-                    cfg,
-                });
-                continue;
-            }
-            let Some(owner) = modules.iter().find(|module| module.rel == key.file) else {
+        let (platform, other) = Written::unbuilt(&parsed);
+        result.platform_coverage.extend(
+            platform
+                .into_iter()
+                .filter(|gap| selected.contains(gap.file.as_str())),
+        );
+        for (file, line, column, end_line, cfg) in other {
+            let Some(owner) = modules.iter().find(|module| module.rel == file) else {
                 continue;
             };
             let evidence = self.cite(
-                &key.file,
+                &file,
                 &Site {
-                    line: key.line,
-                    column: key.column,
-                    end_line: key.end_line,
+                    line,
+                    column,
+                    end_line,
                     excerpt: cfg,
                 },
             );
@@ -128,6 +110,13 @@ impl Builder {
         }
         result
     }
+}
+
+fn dirname(path: &str) -> &str {
+    std::path::Path::new(path)
+        .parent()
+        .and_then(std::path::Path::to_str)
+        .unwrap_or_default()
 }
 
 fn within(path: &str, directory: &str) -> bool {

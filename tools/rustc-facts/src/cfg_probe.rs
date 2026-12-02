@@ -79,10 +79,14 @@ fn classify(inner: &MetaItemInner) -> Class {
             }
         }
         (Some(name), Some(list)) if name == sym::any => {
-            if !list.is_empty() && all(list, Class::Platform) {
-                Class::Platform
-            } else {
+            // Test code is outside the scope, so an arm `test` adds nothing to the production build.
+            let known = |one: &MetaItemInner| matches!(classify(one), Class::Platform | Class::Test);
+            if list.is_empty() || !list.iter().all(known) {
                 Class::Other
+            } else if all(list, Class::Test) {
+                Class::Test
+            } else {
+                Class::Platform
             }
         }
         (Some(name), Some(list)) if name == sym::all => {

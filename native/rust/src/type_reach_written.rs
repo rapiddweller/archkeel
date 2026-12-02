@@ -6,7 +6,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use archkeel_facts::door::{Binding, Configuration, UnresolvedCause, Use};
+use archkeel_facts::door::{Binding, Configuration, PlatformGap, UnresolvedCause, Use};
 use serde_json::Value;
 
 #[derive(Default)]
@@ -19,20 +19,20 @@ pub(crate) struct Written {
 
 /// Where a cfg-gated item is written: file, then the start and end as line and column.
 #[derive(PartialEq, Eq, PartialOrd, Ord, Clone)]
-pub(crate) struct GateKey {
-    pub(crate) file: String,
-    pub(crate) line: i64,
-    pub(crate) column: i64,
-    pub(crate) end_line: i64,
-    pub(crate) end_column: i64,
+struct GateKey {
+    file: String,
+    line: i64,
+    column: i64,
+    end_line: i64,
+    end_column: i64,
 }
 
 /// What the compiler parser found at a gated item, and whether some unit of this configuration built it.
-pub(crate) struct Gate {
-    pub(crate) platform: bool,
-    pub(crate) test: bool,
-    pub(crate) cfg: String,
-    pub(crate) built: bool,
+struct Gate {
+    platform: bool,
+    test: bool,
+    cfg: String,
+    built: bool,
 }
 
 #[derive(PartialEq, Eq)]
@@ -117,9 +117,35 @@ impl Written {
         Some(())
     }
 
-    /// The gated items that the compiler parser found in this configuration.
-    pub(crate) fn gates(&self) -> impl Iterator<Item = (&GateKey, &Gate)> {
-        self.gates.iter()
+    /// The gated items that no configuration builds, from the parser of the compiler (AD-2406). Test code is
+    /// outside the scope. Platform items are listed. Each other item is a hold: file, first line, first column,
+    /// last line and the condition.
+    #[allow(clippy::type_complexity)]
+    pub(crate) fn unbuilt(
+        all: &[Written],
+    ) -> (Vec<PlatformGap>, Vec<(String, i64, i64, i64, String)>) {
+        let mut seen: BTreeMap<&GateKey, (&Gate, bool)> = BTreeMap::new();
+        for gate in all.iter().flat_map(|written| written.gates.iter()) {
+            let known = seen.entry(gate.0).or_insert((gate.1, false));
+            known.1 |= gate.1.built;
+        }
+        let (mut platform, mut other) = (Vec::new(), Vec::new());
+        for (key, (gate, built)) in seen {
+            if built || gate.test {
+                continue;
+            }
+            if gate.platform {
+                platform.push(PlatformGap {
+                    file: key.file.clone(),
+                    line: key.line,
+                    cfg: gate.cfg.clone(),
+                });
+            } else {
+                let at = (key.file.clone(), key.line, key.column, key.end_line);
+                other.push((at.0, at.1, at.2, at.3, gate.cfg.clone()));
+            }
+        }
+        (platform, other)
     }
 
     pub(crate) fn resolve(

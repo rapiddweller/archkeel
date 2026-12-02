@@ -431,4 +431,8 @@ pub(crate) struct PartRow {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schemars(with = "Option<archkeel_model::IndirectReport>")]
     pub(crate) rust_indirect_calls: Option<serde_json::Value>,
+    /// The items that only another platform builds, listed and holding no rule (AD-2406).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schemars(with = "Option<Vec<archkeel_facts::door::PlatformGap>>")]
+    pub(crate) platform_coverage: Option<serde_json::Value>,
 }

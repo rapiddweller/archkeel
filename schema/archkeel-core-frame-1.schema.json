@@ -6277,6 +6277,16 @@
             }
           ],
           "description": "The comparison inventory, when the part requests a Rust production build."
+        },
+        "platform_coverage": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "$ref": "#/$defs/PlatformGap"
+          },
+          "description": "The items that only another platform builds, listed and holding no rule (AD-2406)."
         }
       },
       "required": [

@@ -119,6 +119,18 @@ def test_an_unbuilt_platform_item_is_listed_and_holds_no_rule(
     assert "`cfg(test)`" in frame["premise"], frame["premise"]
 
 
+@needs_rustc_dev
+def test_a_platform_or_test_condition_is_a_platform_row(
+    tmp_path: Path, release_core: Path, monkeypatch
+) -> None:
+    source = CLEAN + "#[cfg(any(windows, test))]\npub fn windows_or_test() {}\n"
+    frame = _frame(tmp_path, release_core, monkeypatch, source)
+    assert frame["rules"]["REQUIRES"][1] == "PASS", frame["rules"]
+    assert frame["platform_coverage"] == [
+        {"file": "crates/app/src/lib.rs", "line": 4, "cfg": "cfg(any(windows, test))"}
+    ]
+
+
 AD = (
     Path(__file__).parent.parent
     / "docs/architecture/decisions/ad-2406-state-rust-platform-coverage.md"
