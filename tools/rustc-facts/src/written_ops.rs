@@ -143,13 +143,13 @@ impl<'tcx> Written<'_, 'tcx> {
                 match *types.expr_ty(callee).peel_refs().kind() {
                     ty::FnDef(def, args) => self.bound_operation(source, span, at, def, args, true),
                     // A bound trait does not identify the callback that a concrete caller supplies.
-                    ty::Param(_) | ty::Alias(..) => match types.type_dependent_def_id(at) {
-                        Some(def) => {
+                    ty::Param(_) | ty::Alias(..) => {
+                        if let Some(def) = types.type_dependent_def_id(at) {
                             self.bound_operation(source, span, at, def, types.node_args(at), true);
+                        } else {
                             self.unresolved(source, span, super::Cause::UnresolvedOperation);
                         }
-                        None => self.unresolved(source, span, super::Cause::UnresolvedOperation),
-                    },
+                    }
                     // The run time chooses the callee: a window. The collector drops this row only where the MIR
                     // inventory holds a window at the same site.
                     ty::FnPtr(..) | ty::Dynamic(..) => {

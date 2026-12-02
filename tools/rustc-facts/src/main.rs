@@ -138,7 +138,7 @@ fn main() {
     let probe = args
         .iter()
         .any(|a| a == "-vV" || a == "--print" || a.starts_with("--print="));
-    if probe || args.iter().any(|a| a.contains("build_script_build")) {
+    if probe {
         let mut plain = rustc_driver::TimePassesCallbacks::default();
         rustc_driver::run_compiler(&args, &mut plain);
         return;

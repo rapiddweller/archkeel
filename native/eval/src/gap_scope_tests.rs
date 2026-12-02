@@ -310,6 +310,7 @@ fn fixture_doors(facts: &archkeel_facts::envelope::Facts) -> archkeel_facts::doo
                     name: None,
                     identity: module.as_str().to_owned(),
                     prefix: false,
+                    origin: None,
                 },
                 Target::External { package, .. } => Use::External {
                     krate: package.as_str().to_owned(),

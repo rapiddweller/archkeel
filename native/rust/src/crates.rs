@@ -42,7 +42,7 @@ pub(crate) struct Root {
     pub rel: String,
     /// A `tests/`, `benches/` or `examples/` target: Cargo builds it for tests only.
     pub test: bool,
-    /// A Cargo binary target can have the same compiler crate name as its library.
+    /// An executable needs its source root to disambiguate its compiler crate name.
     pub binary: bool,
 }
 
@@ -296,7 +296,7 @@ impl Workspace {
                 module: format!("{namespace}.{name}"),
                 rel,
                 test: target.kind.is_test(),
-                binary: bin,
+                binary: bin || target.kind == TargetKind::Build,
             };
             if main {
                 primary = Some(root.clone());

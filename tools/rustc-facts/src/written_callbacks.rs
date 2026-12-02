@@ -71,22 +71,28 @@ impl<'tcx> Written<'_, 'tcx> {
             .get(&body)
             .into_iter()
             .flatten()
-            .filter_map(|instance| {
-                let operand = instance
+            .map(|instance| {
+                instance
                     .try_instantiate_mir_and_normalize_erasing_regions(
                         tcx,
                         env,
                         ty::EarlyBinder::bind(operand),
                     )
-                    .ok()?;
-                let ty::FnDef(def, args) = *operand.peel_refs().kind() else {
-                    return None;
-                };
-                Some((def, args))
+                    .ok()
             })
             .collect();
-        for (def, args) in targets {
-            self.instance(source, span, at, def, args, true);
+        let mut open = targets.is_empty();
+        for target in targets {
+            match target.map(|ty| *ty.peel_refs().kind()) {
+                Some(ty::FnDef(def, args)) => self.instance(source, span, at, def, args, true),
+                Some(ty::Closure(def, _)) => {
+                    self.namespace(source, span, crate::selected::module_of(tcx, def));
+                }
+                _ => open = true,
+            }
+        }
+        if open {
+            self.unresolved(source, span, super::Cause::GenericOrVirtual);
         }
     }
 }

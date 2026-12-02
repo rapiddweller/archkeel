@@ -13,20 +13,26 @@ use rustc_span::{sym, Span, Symbol};
 use super::Written;
 
 impl<'tcx> Written<'_, 'tcx> {
-    pub(super) fn external(&mut self, source: DefId, span: Span, krate: CrateNum) -> bool {
+    fn directly_visible(&self, krate: CrateNum) -> bool {
         let name = self.tcx.crate_name(krate);
-        if !matches!(name, sym::std | sym::core | sym::alloc)
-            && !self
+        matches!(name, sym::std | sym::core | sym::alloc)
+            || self
                 .tcx
                 .extern_crate(krate)
                 .is_some_and(|dep| dep.is_direct())
-        {
-            return false;
+    }
+
+    pub(super) fn external(&mut self, source: DefId, span: Span, krate: CrateNum) {
+        if self.directly_visible(krate) {
+            self.emit_external(source, span, krate);
         }
+    }
+
+    pub(super) fn emit_external(&mut self, source: DefId, span: Span, krate: CrateNum) {
+        let name = self.tcx.crate_name(krate);
         let name = self.state.names.text(name.as_str());
         let identity = self.identity(krate.as_def_id());
         self.site(source, span, &format!("[3,{name},{identity}]"));
-        true
     }
 
     pub(super) fn extern_crate(&mut self, item: &Item<'tcx>) {
@@ -42,6 +48,21 @@ impl<'tcx> Written<'_, 'tcx> {
 }
 
 impl Written<'_, '_> {
+    pub(super) fn reexport_origin(&mut self, provider: DefId, name: Symbol, def: DefId) -> String {
+        if self.tcx.def_kind(def) == DefKind::Mod || !crate::body::inside(self.state, self.tcx, def)
+        {
+            return "null".to_owned();
+        }
+        let module = super::module_of(self.tcx, def);
+        let original = self.tcx.item_name(def);
+        if module == provider && original == name {
+            return "null".to_owned();
+        }
+        let module = self.identity(module);
+        let original = self.state.names.text(original.as_str());
+        format!("[{module},{original}]")
+    }
+
     pub(super) fn record_enum_route<R>(
         &mut self,
         source: DefId,

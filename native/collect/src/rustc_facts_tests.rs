@@ -450,7 +450,7 @@ fn more_features_than_the_cap_refuse_and_a_failed_metadata_refuses() {
 
 fn artifact(manifest: &str, kind: &str, file: &str, test: bool) -> String {
     format!(
-        "{{\"reason\":\"compiler-artifact\",\"manifest_path\":\"{manifest}\",\"target\":{{\"kind\":[\"{kind}\"]}},\"profile\":{{\"test\":{test}}},\"filenames\":[\"{file}\"]}}\n"
+        "{{\"reason\":\"compiler-artifact\",\"manifest_path\":\"{manifest}\",\"target\":{{\"kind\":[\"{kind}\"],\"name\":\"build-script-build\"}},\"profile\":{{\"test\":{test}}},\"filenames\":[\"{file}\"]}}\n"
     )
 }
 
@@ -464,7 +464,7 @@ fn the_units_are_the_artifacts_of_the_workspace_with_the_hash_of_their_rmeta_fil
         artifact(
             inside,
             "custom-build",
-            "/t/build/build_script_build-77.rmeta",
+            "/t/build/foo_bar-77/build-script-build",
             false,
         ),
         artifact(outside, "lib", "/t/deps/libdep-55.rmeta", false),
@@ -472,9 +472,9 @@ fn the_units_are_the_artifacts_of_the_workspace_with_the_hash_of_their_rmeta_fil
         "not json\n".to_string(),
     ]
     .concat();
-    let members: BTreeSet<String> = [inside.to_string()].into();
-    let units: Vec<String> = units_of(&text, &members).into_iter().collect();
-    assert_eq!(units, ["foo_bar-1a2b", "foo_bar-9f9f-test"]);
+    let units: BTreeSet<_> = units_of(&text, &[inside.to_owned()].into()).unwrap();
+    let expected = ["build_script_build-77", "foo_bar-1a2b", "foo_bar-9f9f-test"];
+    assert_eq!(units, expected.map(str::to_owned).into());
 }
 
 #[path = "rustc_facts_real_tests.rs"]

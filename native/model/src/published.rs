@@ -335,9 +335,8 @@ impl<'a> Users<'a> {
                 users.open.insert(target.clone());
             }
         }
-        let compiled = model
-            .graph()
-            .written_doors()
+        let doors = model.graph().written_doors();
+        let compiled = doors
             .into_iter()
             .flat_map(crate::graph::DoorInventory::named_uses);
         for (import, binding, _, operation) in compiled {
@@ -354,6 +353,16 @@ impl<'a> Users<'a> {
             };
             if from != to {
                 let key = format!("{target}.{name}");
+                users.written.insert(key.clone());
+                users.named.insert(key);
+            }
+        }
+        for (source, module, name) in doors
+            .into_iter()
+            .flat_map(crate::graph::DoorInventory::reexport_users)
+        {
+            if owner(source) != owner(module) {
+                let key = format!("{module}.{name}");
                 users.written.insert(key.clone());
                 users.named.insert(key);
             }

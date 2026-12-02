@@ -4785,12 +4785,14 @@
         "native.archkeel_dart_collector.cargo_toml",
         "native.archkeel_typescript_collector.outside_forms",
         "native.archkeel_typescript_collector.outside_names",
-        "native.archkeel_typescript_collector.export_names"
+        "native.archkeel_typescript_collector.export_names",
+        "native.archkeel_typescript_collector.page_loads"
       ],
-      "rationale": "Only a collector parses source with Tree-sitter; no library crate does.",
+      "rationale": "Only a collector reads syntax with Tree-sitter. The TypeScript collector also checks the syntax of scripts that a page loads.",
       "provenance": [
         "docs/architecture/decisions/ad-327-rust-architecture-rules-are-measured-in-the-gate.md",
-        "docs/architecture/decisions/ad-369-the-native-dart-syntax-equals-the-python-parse-file-by-file.md"
+        "docs/architecture/decisions/ad-369-the-native-dart-syntax-equals-the-python-parse-file-by-file.md",
+        "docs/architecture/decisions/ad-2510-retain-compiler-bound-owners-and-build-users.md"
       ],
       "decided_by": "architect"
     },
@@ -4914,12 +4916,15 @@
         "native.archkeel_python_collector.survey.external_loader",
         "native.archkeel_python_collector.survey.outside.grammar",
         "native.archkeel_python_collector.survey.outside.sites",
-        "native.archkeel_python_collector.survey.class_writes"
+        "native.archkeel_python_collector.survey.class_writes",
+        "native.archkeel_python_collector.survey.routes",
+        "native.archkeel_python_collector.survey.targets"
       ],
       "rationale": "Only the parse modules, the tree readers of the survey, the CPython view of the tree, the expression text and the definition table of the Python collector read the tree of the Python parser; discovery, naming and the entry read owned values.",
       "provenance": [
         "docs/architecture/decisions/ad-334-the-native-python-collector-reads-the-interpreter-from-the-request.md",
-        "docs/architecture/decisions/ad-377-the-native-python-collector-reads-the-cpython-tree-and-writes-the-definition-table.md"
+        "docs/architecture/decisions/ad-377-the-native-python-collector-reads-the-cpython-tree-and-writes-the-definition-table.md",
+        "docs/architecture/decisions/ad-2510-retain-compiler-bound-owners-and-build-users.md"
       ],
       "decided_by": "architect"
     },
@@ -4953,11 +4958,15 @@
         "native.archkeel_rust_collector.scan.attributes",
         "native.archkeel_rust_collector.scan.macros",
         "native.archkeel_rust_collector.cargo_toml",
-        "native.archkeel_rust_collector.macro_public"
+        "native.archkeel_rust_collector.macro_public",
+        "native.archkeel_rust_collector.attrs",
+        "native.archkeel_rust_collector.attribute_kinds",
+        "native.archkeel_rust_collector.derive_model"
       ],
       "rationale": "Only the lexical modules of the Rust collector read token spans, next to syn.",
       "provenance": [
-        "docs/architecture/decisions/ad-382-the-self-contract-pins-the-crate-chain-and-the-external-homes.md"
+        "docs/architecture/decisions/ad-382-the-self-contract-pins-the-crate-chain-and-the-external-homes.md",
+        "docs/architecture/decisions/ad-2510-retain-compiler-bound-owners-and-build-users.md"
       ],
       "decided_by": "architect"
     },
@@ -4990,12 +4999,16 @@
         "native.archkeel_python_collector.survey.external_loader",
         "native.archkeel_python_collector.survey.outside.grammar",
         "native.archkeel_python_collector.survey.outside.sites",
-        "native.archkeel_python_collector.survey.stable.class_inventory"
+        "native.archkeel_python_collector.survey.stable.class_inventory",
+        "native.archkeel_python_collector.survey.statement",
+        "native.archkeel_python_collector.survey.targets",
+        "native.archkeel_python_collector.survey.uses.visit"
       ],
       "rationale": "Only the survey module and the CPython view, the string check and the definition table of the Python collector read the text ranges of the Python parser (AD-377).",
       "provenance": [
         "docs/architecture/decisions/ad-382-the-self-contract-pins-the-crate-chain-and-the-external-homes.md",
-        "docs/architecture/decisions/ad-377-the-native-python-collector-reads-the-cpython-tree-and-writes-the-definition-table.md"
+        "docs/architecture/decisions/ad-377-the-native-python-collector-reads-the-cpython-tree-and-writes-the-definition-table.md",
+        "docs/architecture/decisions/ad-2510-retain-compiler-bound-owners-and-build-users.md"
       ],
       "decided_by": "architect"
     },
@@ -5036,9 +5049,11 @@
         "native.archkeel_model",
         "native.archkeel_report"
       ],
-      "rationale": "Only the facts crate and the crates of the core frame derive a JSON schema: the facts (AD-345) and the frame of the core (AD-596).",
+      "exact_sources": ["native.archkeel_eval.builtin", "native.archkeel_eval.run"],
+      "rationale": "The facts and the frame types state their schema. The evaluator states the schema of the run scope and indirect call results that the frame copies.",
       "provenance": [
-        "docs/architecture/decisions/ad-382-the-self-contract-pins-the-crate-chain-and-the-external-homes.md"
+        "docs/architecture/decisions/ad-382-the-self-contract-pins-the-crate-chain-and-the-external-homes.md",
+        "docs/architecture/decisions/ad-2510-retain-compiler-bound-owners-and-build-users.md"
       ],
       "decided_by": "architect"
     },
@@ -5090,9 +5105,11 @@
         "native.archkeel_store",
         "native.archkeel_wire"
       ],
-      "rationale": "These crates encode or decode typed values.",
+      "exact_sources": ["native.archkeel_eval.builtin", "native.archkeel_eval.run"],
+      "rationale": "These crates encode or decode typed values. The evaluator exposes serializable results for run scope and indirect calls.",
       "provenance": [
-        "docs/architecture/decisions/ad-382-the-self-contract-pins-the-crate-chain-and-the-external-homes.md"
+        "docs/architecture/decisions/ad-382-the-self-contract-pins-the-crate-chain-and-the-external-homes.md",
+        "docs/architecture/decisions/ad-2510-retain-compiler-bound-owners-and-build-users.md"
       ],
       "decided_by": "architect"
     },
@@ -5128,11 +5145,13 @@
       "allowed_sources": [
         "native.archkeel_dart_collector.import_survey.workspace",
         "native.archkeel_dart_collector.import_survey.pubspec_keys",
+        "native.archkeel_dart_collector.import_survey.package",
         "native.archkeel_dart_collector.cargo_toml"
       ],
       "rationale": "Only the Dart package survey reads YAML package metadata.",
       "provenance": [
-        "docs/architecture/decisions/ad-542-dart-isolate-and-package-keys-need-evidence.md"
+        "docs/architecture/decisions/ad-542-dart-isolate-and-package-keys-need-evidence.md",
+        "docs/architecture/decisions/ad-2510-retain-compiler-bound-owners-and-build-users.md"
       ],
       "decided_by": "architect"
     },

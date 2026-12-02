@@ -26,6 +26,17 @@ impl Builder {
             platform_coverage: Vec::new(),
         };
         let mut parsed = Vec::new();
+        let mut cite = |file: &str, line, column, end_line| {
+            self.cite(
+                file,
+                &Site {
+                    line,
+                    column,
+                    end_line,
+                    excerpt: String::new(),
+                },
+            )
+        };
         for facts in &mut facts {
             let checked = std::mem::take(&mut facts.written);
             for written in std::iter::once(checked).chain(facts.linked_written.take()) {
@@ -33,17 +44,7 @@ impl Builder {
                     facts.configuration.as_deref().unwrap_or_default(),
                     &selected,
                     |name, file| index.compiler_owner(name, file),
-                    |file, line, column, end_line| {
-                        self.cite(
-                            file,
-                            &Site {
-                                line,
-                                column,
-                                end_line,
-                                excerpt: String::new(),
-                            },
-                        )
-                    },
+                    &mut cite,
                 );
                 result.complete &= complete;
                 result.configurations.push(configuration);
