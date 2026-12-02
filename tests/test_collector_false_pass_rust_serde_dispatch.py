@@ -13,7 +13,7 @@ from typing import Any
 
 import pytest
 from core_support import runtime_statuses as statuses
-from rust_repository import APP, BASE, assert_open_pair, component, repository, rule, validate
+from rust_repository import APP, BASE, component, repository, rule, validate
 
 pytestmark = pytest.mark.skipif(shutil.which("cargo") is None, reason="Rust runs the fixtures")
 
@@ -52,7 +52,7 @@ def _exact(label: str, needs: tuple[str, ...], *modules: str) -> dict[str, Any]:
     return {**component(label, label, needs), "packages": [], "exact_modules": list(modules)}
 
 
-def _check(result: dict[str, Any], selects_impl: bool, allow_callback: bool) -> None:
+def _check(result: dict[str, Any], allow_callback: bool) -> None:
     verdict = statuses(result)["REQUIRES"]
     frame = result["frame"]
     if not allow_callback:
@@ -67,18 +67,8 @@ def _check(result: dict[str, Any], selects_impl: bool, allow_callback: bool) -> 
             )
             for row in frame["details"]["REQUIRES"]
         ), frame["details"]
-    elif selects_impl:
-        assert verdict in {"UNKNOWN", "FAIL"}, frame["rules"]
-        if verdict == "UNKNOWN":
-            assert_open_pair(frame, "REQUIRES", PRODUCER, SKIP)
-        else:
-            rows = frame["details"]["REQUIRES"]
-            assert any(row["source"] == PRODUCER and row["target"] == SKIP for row in rows), rows
     else:
-        assert verdict in {"PASS", "UNKNOWN"}, frame["rules"]
-        if frame["rules"]["REQUIRES"][1] == "UNKNOWN":
-            hold = frame["explain"]["holds"]["rules"]["REQUIRES"]
-            assert hold["kind"] == "pair_gaps" and hold["pairs"], hold
+        assert verdict == "PASS", frame["rules"]
 
 
 def test_requires_keeps_evidence_for_a_serialization_hook(
@@ -142,9 +132,14 @@ def test_requires_keeps_evidence_for_a_serialization_hook(
             _exact("producer", ("record",), PRODUCER),
         )
         root = repository(
-            tmp_path / name, release_core, files, parts, (rule("REQUIRES", "complete_requires"),)
+            tmp_path / name,
+            release_core,
+            files,
+            parts,
+            (rule("REQUIRES", "complete_requires"),),
+            type_reach=True,
         )
-        _check(validate(root), selects_impl, allow_callback)
+        _check(validate(root), allow_callback)
 
         witness = subprocess.run(
             [
