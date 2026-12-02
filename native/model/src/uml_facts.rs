@@ -24,10 +24,13 @@ pub struct UmlDiff {
     pub evidence: Vec<String>,
 }
 
-/// One assessment.
-pub(crate) enum Assessed {
+/// The available evidence for one comparison.
+pub enum Assessed {
+    /// The observation matches the target.
     Pass,
+    /// The observation differs from the target.
     Fail(UmlDiff),
+    /// Evidence is missing for the stated reason.
     Unknown(String),
     /// A target symbol that the symbol inventory does not hold (#2089): its qualified name.
     Absent(AbsentSymbol),

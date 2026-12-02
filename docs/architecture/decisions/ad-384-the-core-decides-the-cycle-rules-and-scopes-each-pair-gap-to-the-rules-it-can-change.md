@@ -39,4 +39,4 @@
 
 **Corpus (645 cases, the ten decided kinds).** Both agree: `no_component_cycles` 149 PASS, 26 FAIL, 86 UNKNOWN; `complete_requires` 71, 38, 34 (0 PASS before). Core decides where Python differs: 0. Run status PASS or FAIL where Python differs: 0.
 
-**Tests.** `native/model/src/roots_tests.rs`, `pair_gaps_tests.rs`, `settings_tests.rs`, `component_cycles_tests.rs`; `native/eval/src/gap_scope_tests.rs`, `drop_rule_tests.rs`, `cycle_receipt_tests.rs`, `scope_tests.rs`; `native/model/src/receipts_tests.rs`; the attempts 21 to 25 of `native/model-barrier`; `tests/test_native_core.py` (`BEYOND_CASES`); the 10 cases `s7/*`.
+**Tests.** `native/model/src/roots_tests.rs`, `pair_gaps_tests.rs`, `settings_tests.rs`, `component_cycles_tests.rs`; `native/eval/src/gap_scope_tests.rs`, `drop_rule_tests.rs`, `cycle_receipt_tests.rs`, `scope_tests.rs`; `native/model/src/receipts_tests.rs`; `tests/test_native_core.py` (`BEYOND_CASES`); the 10 cases `s7/*`.

@@ -598,12 +598,14 @@
         "native.archkeel_model:Shape",
         "native.archkeel_model:TrojanHorseProblem",
         "native.archkeel_model:TrojanHorses",
+        "native.archkeel_model:UmlAssessment",
         "native.archkeel_model:UmlDeclared",
         "native.archkeel_model:UmlDiff",
         "native.archkeel_model:UmlGap",
-        "native.archkeel_model:UmlOutcome",
         "native.archkeel_model:UmlPart",
+        "native.archkeel_model:UmlReading",
         "native.archkeel_model:UmlTarget",
+        "native.archkeel_model:read_uml_tree",
         "native.archkeel_model:UnassignedModule",
         "native.archkeel_model:UnresolvedImport",
         "native.archkeel_model:Unsupported",
@@ -612,14 +614,12 @@
         "native.archkeel_model:Verdict",
         "native.archkeel_model:Window",
         "native.archkeel_model:WindowDecision",
-        "native.archkeel_model:IndirectReport",
         "native.archkeel_model:WindowDiagnosis",
         "native.archkeel_model:WindowKind",
         "native.archkeel_model:boundary_hygiene",
         "native.archkeel_model:boundary_reading",
         "native.archkeel_model:call_owner_violations",
         "native.archkeel_model:claims",
-        "native.archkeel_model:compare_uml_tree",
         "native.archkeel_model:construct_matches",
         "native.archkeel_model:crossings",
         "native.archkeel_model:cycle_path",
@@ -630,6 +630,7 @@
         "native.archkeel_model:forbidden_chains",
         "native.archkeel_model:gap_kind",
         "native.archkeel_model:in_scope",
+        "native.archkeel_model:indirect_anchor",
         "native.archkeel_model:interface_crossings",
         "native.archkeel_model:interface_publications",
         "native.archkeel_model:kind_word",
@@ -825,8 +826,7 @@
         "native.archkeel_model.gaps:CoverageGap",
         "native.archkeel_model.gaps:Window",
         "native.archkeel_model.gaps:WindowDiagnosis",
-        "native.archkeel_model.window_patterns:IndirectReport",
-        "native.archkeel_model.window_patterns:indirect_report",
+        "native.archkeel_model.window_patterns:indirect_anchor",
         "native.archkeel_model.window_patterns:site_approval",
         "native.archkeel_model.graph:CallInventory",
         "native.archkeel_model.graph:DoorInventory",
@@ -1197,7 +1197,7 @@
         "native.archkeel_model.run:RunPass",
         "native.archkeel_model.scope:Model",
         "native.archkeel_model.scope:rule_window_kinds",
-        "native.archkeel_model.scope:uml_pass",
+        "native.archkeel_model.scope:uml_coverage",
         "native.archkeel_model.scope:uml_run",
         "native.archkeel_model.scope_receipt:call_owner_violations",
         "native.archkeel_model.scope_receipt:unused_allowances",
@@ -1266,11 +1266,12 @@
       ],
       "public": [
         "native.archkeel_model.uml:UmlDiff",
-        "native.archkeel_model.uml:UmlOutcome",
+        "native.archkeel_model.uml:UmlReading",
         "native.archkeel_model.uml:UmlTarget",
         "native.archkeel_model.uml_declared:UmlDeclared",
         "native.archkeel_model.uml_declared:UmlPart",
-        "native.archkeel_model.uml_tree:compare_tree"
+        "native.archkeel_model.uml_facts:Assessed",
+        "native.archkeel_model.uml_tree:read_tree"
       ],
       "decided_by": "architect"
     },
@@ -1337,16 +1338,26 @@
         "native.archkeel_eval:ConstructViolation",
         "native.archkeel_eval:CycleStep",
         "native.archkeel_eval:Cyclic",
+        "native.archkeel_eval:IndirectReport",
         "native.archkeel_eval:Inventory",
         "native.archkeel_eval:Layered",
         "native.archkeel_eval:Outcome",
         "native.archkeel_eval:OversizedFile",
         "native.archkeel_eval:PlacedClass",
         "native.archkeel_eval:Published",
+        "native.archkeel_eval:RunOutcome",
+        "native.archkeel_eval:RunScope",
+        "native.archkeel_eval:SystemOutcome",
+        "native.archkeel_eval:UmlOutcome",
         "native.archkeel_eval:Violation",
+        "native.archkeel_eval:decide_run",
+        "native.archkeel_eval:decide_system",
+        "native.archkeel_eval:decide_uml",
         "native.archkeel_eval:evaluate",
         "native.archkeel_eval:evaluate_tree",
         "native.archkeel_eval:fixed_runtime_load",
+        "native.archkeel_eval:indirect_report",
+        "native.archkeel_eval:run_scope",
         "native.archkeel_eval:windows_accepted"
       ],
       "decided_by": "architect"
@@ -1493,11 +1504,13 @@
       "layer": "evaluation",
       "packages": [
         "native.archkeel_eval.builtin",
-        "native.archkeel_eval.decide"
+        "native.archkeel_eval.decide",
+        "native.archkeel_eval.run",
+        "native.archkeel_eval.uml"
       ],
       "responsibilities": [
         "Fold the violations and the scope proof of one rule into its decision (AD-363).",
-        "Decide the built-in rows: the fixed runtime load rule and the window inventory (AD-2260, rule 13)."
+        "Decide built-in rows, UML targets, runs and systems (AD-2260, rule 13)."
       ],
       "forbidden_responsibilities": [
         "Finding a violation."
@@ -1530,40 +1543,22 @@
         }
       ],
       "public": [
+        "native.archkeel_eval.builtin:IndirectReport",
         "native.archkeel_eval.builtin:Inventory",
         "native.archkeel_eval.builtin:fixed_runtime_load",
+        "native.archkeel_eval.builtin:indirect_report",
         "native.archkeel_eval.builtin:windows_accepted",
-        "native.archkeel_eval.decide:decide"
+        "native.archkeel_eval.decide:Conformity",
+        "native.archkeel_eval.decide:decide",
+        "native.archkeel_eval.run:RunOutcome",
+        "native.archkeel_eval.run:RunScope",
+        "native.archkeel_eval.run:SystemOutcome",
+        "native.archkeel_eval.run:decide_run",
+        "native.archkeel_eval.run:decide_system",
+        "native.archkeel_eval.run:run_scope",
+        "native.archkeel_eval.uml:UmlOutcome",
+        "native.archkeel_eval.uml:decide_uml"
       ],
-      "decided_by": "architect"
-    },
-    {
-      "id": "COMP-NATIVE-MODEL-BARRIER",
-      "label": "model-barrier",
-      "layer": "barrier",
-      "packages": [
-        "native.archkeel_model_barrier"
-      ],
-      "responsibilities": [
-        "Try, from a crate outside the model, each way to build a PASS without the scope proof of the same model, and a run PASS without the run proof; each try is a compile_fail test with a twin that compiles (AD-378, AD-381)."
-      ],
-      "forbidden_responsibilities": [
-        "Holding code that a binary or a library of the core calls."
-      ],
-      "provenance": [
-        "docs/architecture/decisions/ad-378-a-rule-passes-only-with-the-scope-proof-of-its-own-model.md"
-      ],
-      "requires": [
-        {
-          "component": "model",
-          "rationale": "Try to build a PASS Decision, a proof or a scope of the model from outside it (AD-378)."
-        },
-        {
-          "component": "contract",
-          "rationale": "Name the rule that a proof is for (AD-378)."
-        }
-      ],
-      "public": [],
       "decided_by": "architect"
     },
     {
@@ -1638,8 +1633,7 @@
         "native.archkeel_report:page",
         "native.archkeel_report:premise_words",
         "native.archkeel_report:rule",
-        "native.archkeel_report:rule_with_edge_links",
-        "native.archkeel_report:system_status"
+        "native.archkeel_report:rule_with_edge_links"
       ],
       "decided_by": "architect"
     },
@@ -1678,7 +1672,7 @@
         "native.archkeel_report.status"
       ],
       "responsibilities": [
-        "Apply the status rule and hold the decided mark of the engine ruling."
+        "Encode the verdict from eval and hold the run proof."
       ],
       "forbidden_responsibilities": [
         "Building a row from an outcome of the evaluator."
@@ -1695,6 +1689,11 @@
           "rationale": "Hold the Decision and the run proof that a PASS of the frame needs (AD-381)."
         },
         {
+          "component": "eval",
+          "rationale": "Read the verdict and proof of a run (AD-2260 rule 13).",
+          "decided_by": "architect"
+        },
+        {
           "component": "report-payload",
           "rationale": "Read and write the typed payload: codes, head and tables."
         },
@@ -1706,10 +1705,7 @@
       ],
       "public": [
         "native.archkeel_report.report:Decided",
-        "native.archkeel_report.report:RunStatus",
-        "native.archkeel_report.status:Unexplained",
-        "native.archkeel_report.status:run_status",
-        "native.archkeel_report.status:system_status"
+        "native.archkeel_report.status:Unexplained"
       ],
       "decided_by": "architect"
     },
@@ -1937,7 +1933,6 @@
         "native.archkeel_report.ruling:Ruling",
         "native.archkeel_report.ruling:rule",
         "native.archkeel_report.ruling:rule_with_edge_links",
-        "native.archkeel_report.ruling:system_status",
         "native.archkeel_report.run_scope:RunScope"
       ],
       "decided_by": "architect"
@@ -2524,7 +2519,12 @@
         },
         {
           "component": "report",
-          "rationale": "Join the statuses of the parts of a system by the status rule of the report, and draw the one page of the joined frame (AD-616, AD-618)."
+          "rationale": "Draw the one page of the joined frame (AD-616, AD-618)."
+        },
+        {
+          "component": "eval",
+          "rationale": "Read the verdicts of a system and its parts (AD-2260 rule 13).",
+          "decided_by": "architect"
         },
         {
           "component": "model-graph",
@@ -4690,12 +4690,11 @@
         "collection",
         "contract",
         "model",
-        "barrier",
         "evaluation",
         "report",
         "core"
       ],
-      "rationale": "A declared requirement points down or stays in its layer, never up: the foundation, the transport, the collectors, their entries and the collection are the read side, and the contract, the model, its barrier, the evaluation, the report and the core are the decision side above it.",
+      "rationale": "A declared requirement points down or stays in its layer. The foundation, transport, collectors, entries and collection supply facts. The contract, model, evaluation, report and core use them.",
       "provenance": [
         "docs/architecture/decisions/ad-588-the-self-contract-states-layers-parts-and-crossings.md"
       ],

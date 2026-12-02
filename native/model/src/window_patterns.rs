@@ -4,79 +4,13 @@
 
 //! Match contract entries to the Rust indirect call windows.
 
-use std::collections::BTreeSet;
-
 use archkeel_contract::window_patterns::{
     OperationWitness, PatternBound, PatternWitness, WindowKind, WindowPattern,
 };
 use archkeel_facts::identity::sha256_hex;
-use archkeel_facts::indirect_calls::{IndirectCall, IndirectCalls};
+use archkeel_facts::indirect_calls::IndirectSite;
 
 use crate::window_approval::WindowDecision;
-
-/// The comparison verdict for the production Rust call inventory.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, schemars::JsonSchema)]
-#[serde(rename_all = "UPPERCASE")]
-enum IndirectVerdict {
-    Pass,
-    Fail,
-    Unknown,
-}
-
-/// The Rust windows observed by rustc, before this inventory replaces holder reach.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, schemars::JsonSchema)]
-pub struct IndirectReport {
-    verdict: IndirectVerdict,
-    complete: bool,
-    milliseconds: Option<u64>,
-    external_sites: u64,
-    #[serde(skip_serializing_if = "BTreeSet::is_empty")]
-    premise_ids: BTreeSet<String>,
-    windows: Vec<IndirectWindow>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, schemars::JsonSchema)]
-struct IndirectWindow {
-    #[serde(flatten)]
-    call: IndirectCall,
-    anchor: String,
-    approval: Option<WindowDecision>,
-}
-
-pub(crate) fn indirect_report(inventory: &IndirectCalls) -> IndirectReport {
-    let windows: Vec<_> = inventory
-        .sites
-        .iter()
-        .map(|call| {
-            let anchor = digest(&call.site).unwrap_or_default();
-            IndirectWindow {
-                call: call.clone(),
-                anchor,
-                approval: None,
-            }
-        })
-        .collect();
-    let verdict = if windows.iter().any(|window| window.approval.is_none()) {
-        IndirectVerdict::Fail
-    } else if inventory.complete {
-        IndirectVerdict::Pass
-    } else {
-        IndirectVerdict::Unknown
-    };
-    let premise_ids = windows
-        .iter()
-        .filter(|_| verdict == IndirectVerdict::Pass)
-        .filter_map(|window| Some(window.approval.as_ref()?.premise_id.clone()))
-        .collect();
-    IndirectReport {
-        verdict,
-        complete: inventory.complete,
-        milliseconds: inventory.milliseconds,
-        external_sites: inventory.external_sites,
-        premise_ids,
-        windows,
-    }
-}
 
 pub(crate) fn site_approval(
     site: &archkeel_facts::data::RuntimeSite,
@@ -156,8 +90,9 @@ fn reviewed_site(
     })
 }
 
-pub(crate) fn digest(value: &impl serde::Serialize) -> Option<String> {
-    Some(sha256_hex(&serde_json::to_vec(value).ok()?))
+/// The stable anchor of an indirect call site.
+pub fn indirect_anchor(site: &IndirectSite) -> Option<String> {
+    Some(sha256_hex(&serde_json::to_vec(site).ok()?))
 }
 
 #[cfg(test)]

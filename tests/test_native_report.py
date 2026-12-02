@@ -18,15 +18,11 @@ from filelock import FileLock
 
 ROOT = Path(__file__).resolve().parents[1]
 NATIVE = ROOT / "native"
-# The attempts of AD-381: the run proof in the barrier crate, the report and the evaluator in
-# their own document tests (the barrier crate is below them in the crate order, AD-382).
-# AD-385 adds the attempts of the models of a tree to the barrier crate.
-BARRIER = NATIVE / "model-barrier/src/lib.rs"
 MODEL_BARRIERS = [
     NATIVE / "model/src" / f"{name}.rs" for name in ("ids", "scope", "run", "verdict")
 ]
-BARRIER_FILES = [BARRIER, *MODEL_BARRIERS, NATIVE / "report/src/lib.rs", NATIVE / "eval/src/lib.rs"]
-CRATES = ("archkeel-model", "archkeel-model-barrier", "archkeel-report", "archkeel-eval")
+BARRIER_FILES = [*MODEL_BARRIERS, NATIVE / "report/src/lib.rs", NATIVE / "eval/src/lib.rs"]
+CRATES = ("archkeel-model", "archkeel-report", "archkeel-eval")
 
 
 def test_each_barrier_attempt_of_ad_381_fails_with_its_error_code() -> None:
@@ -73,8 +69,6 @@ def test_barriers_have_no_missing_name_errors(tmp_path: Path) -> None:
             "build",
             "--locked",
             "--message-format=json",
-            "-p",
-            "archkeel-model-barrier",
             "-p",
             "archkeel-report",
         ],

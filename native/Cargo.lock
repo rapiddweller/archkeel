@@ -103,6 +103,8 @@ dependencies = [
  "archkeel-model",
  "archkeel-store",
  "flate2",
+ "schemars",
+ "serde",
  "serde_json",
 ]
 
@@ -128,14 +130,6 @@ dependencies = [
  "schemars",
  "serde",
  "serde_json",
-]
-
-[[package]]
-name = "archkeel-model-barrier"
-version = "0.0.0"
-dependencies = [
- "archkeel-contract",
- "archkeel-model",
 ]
 
 [[package]]

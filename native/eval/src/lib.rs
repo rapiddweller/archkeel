@@ -64,6 +64,8 @@ mod interface;
 mod layout;
 mod placement;
 mod placement_row;
+mod run;
+mod uml;
 mod unused_public;
 mod violation;
 
@@ -78,48 +80,15 @@ use archkeel_facts::identity::{stable_id, Part as IdentityPart};
 use archkeel_facts::ids::{EvidenceId, FactId};
 use archkeel_model::{Decision, Model, ModelTree, Part, Reason, Unsupported, Verdict};
 
-pub use builtin::{fixed_runtime_load, windows_accepted, Inventory};
+pub use builtin::{
+    fixed_runtime_load, indirect_report, windows_accepted, IndirectReport, Inventory,
+};
+pub use decide::Conformity;
 pub use file_size::OversizedFile;
 pub use placement_row::PlacedClass;
+pub use run::{decide_run, decide_system, run_scope, RunOutcome, RunScope, SystemOutcome};
+pub use uml::{decide_uml, UmlOutcome};
 pub use violation::{Cited, ConstructViolation, CycleStep, Cyclic, Layered, Published, Violation};
-
-/// The result of a rule, a part or a system, ordered by strength of finding.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub enum Conformity {
-    /// Conformity is proven in the checked scope.
-    Pass,
-    /// Conformity holds under an approved window.
-    ConditionalPass,
-    /// The evidence is not enough for a verdict.
-    Unknown,
-    /// A violation is proven.
-    Fail,
-}
-
-impl Conformity {
-    /// A rule verdict qualified by the number of approved windows.
-    pub fn of(verdict: &Verdict, premises: usize) -> Self {
-        match verdict {
-            Verdict::Fail => Self::Fail,
-            Verdict::Unknown => Self::Unknown,
-            Verdict::Pass(_) => Self::passing(premises),
-        }
-    }
-
-    /// A passing rule qualified by the number of approved windows.
-    pub fn passing(premises: usize) -> Self {
-        if premises == 0 {
-            Self::Pass
-        } else {
-            Self::ConditionalPass
-        }
-    }
-
-    /// Aggregate the results in the fixed order of AD-2260 rule 9.
-    pub fn fold(parts: impl IntoIterator<Item = Self>) -> Self {
-        parts.into_iter().max().unwrap_or(Self::Pass)
-    }
-}
 
 /// The result of one rule.
 pub struct Outcome {

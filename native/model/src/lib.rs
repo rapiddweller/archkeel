@@ -80,7 +80,7 @@ mod window_effects;
 mod window_patterns;
 mod written_doors;
 pub use window_approval::WindowDecision;
-pub use window_patterns::IndirectReport;
+pub use window_patterns::indirect_anchor;
 mod gap_effects;
 mod premises;
 pub use gap_effects::protocol_violations;
@@ -145,9 +145,10 @@ pub use receipts::forbidden_argument_violations;
 pub use scope_receipt::{call_owner_violations, unused_allowances};
 pub use section::Section;
 pub use settings::{Producer, Settings};
-pub use uml::{UmlDiff, UmlOutcome, UmlTarget};
+pub use uml::{UmlDiff, UmlReading, UmlTarget};
 pub use uml_declared::{UmlDeclared, UmlPart};
-pub use uml_tree::compare_tree as compare_uml_tree;
+pub use uml_facts::Assessed as UmlAssessment;
+pub use uml_tree::read_tree as read_uml_tree;
 pub use verdict::{Decision, Verdict};
 
 // Slice S4: the scope proof (AD-378).

@@ -10,7 +10,7 @@ The contract states the order first ([AD-588](decisions/ad-588-the-self-contract
 Each component has a `layer`, and rule `NATIVE-LAYER-ORDER` gives the layers from the inside to the outside:
 `foundation` (`facts`, `build`, `pytext`, `dart-grammar`), `transport` (`snapshot`, `wire`, `store`),
 `collector` (the parts of the four collectors), `collector-entry` (their entries), `collection` (`collect`),
-`contract`, `model`, `barrier` (`model-barrier`), `evaluation`, `report` and `core`.
+`contract`, `model`, `evaluation`, `report` and `core`.
 A declared `requires` points down or stays in its layer. A component without a layer holds every rule UNKNOWN.
 
 Below the order the contract has two levels. The crates are the base (`facts`, `wire`, `snapshot`, `store`, `contract`, `build`, `pytext`) and the core after the collector (`model`, `report`, `core`, AD-359). Each
@@ -48,8 +48,8 @@ passes when one hop of the publication route of its name is listed: a re-export 
 the module that defines the name. A crate root is the one public path of each name that it
 publishes ([AD-608](decisions/ad-608-a-crate-root-is-the-one-public-path-of-each-name-it-publishes.md)):
 a component that owns a crate root lists such a name only at the root, so another crate that takes a
-deeper path fails. A method call passes through a root entry of its type. `model-barrier` and `core`
-list no name, because no other component uses them.
+deeper path fails. A method call passes through a root entry of its type.
+`core` lists no name because no other component uses it.
 
 An unresolved named receiver holds the interface even beside a known module edge
 ([AD-898](decisions/ad-898-a-known-module-edge-does-not-prove-a-second-named-use.md)).
@@ -71,7 +71,6 @@ not say them and no test checks them (owner decision 2026-11-27). #1075 lists wh
 | `archkeel-store` | Validates a reply once and keeps the facts for the model; holds the pinned standard library (AD-346). | `archkeel-facts` |
 | `archkeel-contract` | Parses contract, amendment and baseline bytes into typed values, as Python does (AD-359, AD-375, AD-386). It reads no file. | no crate of the workspace |
 | `archkeel-model` | The typed model of one run: ids, tables, the components, the modules, packages and owners of slice S1, the imports and the module and package edges of slice S2, what the reply proves not seen, the cycles and ranks of slice S3, and the scope proof that a PASS needs: slice S4 checks each cause that makes the scope incomplete one time per model, the import matchers of the direction kinds of slice S5 that the evaluator and the scope proof share, and the scan roots, the component cycles, the cycle receipts and the rules that each pair gap can change of slice S7 (AD-363, AD-370, AD-372, AD-374, AD-378, AD-380, AD-384). | `archkeel-contract`, `archkeel-store`, `archkeel-facts` |
-| `archkeel-model-barrier` | A test crate without code: each document test tries to build a PASS without the scope proof of the same model, from outside the model, and has a twin that compiles (AD-378). It also tries a run PASS without the run proof; the report and the evaluator hold their own attempts as document tests (AD-381, AD-382). Attempts 25 to 29 try the gap scope and the scan proof of slice S7 (AD-384). | `archkeel-model`, `archkeel-contract` |
 | `archkeel-eval` | Decides each rule over the model: an outcome with a decision and its violations. Slice S1 decides `complete_assignment` and `root_layout`, slice S2 `external_dependency_scope` and `complete_external_scope`, slice S5 the direction kinds (`forbidden_dependency`, `allowed_dependency` as a declaration, `sibling_isolation`, `layer_order`, `complete_requires`), slice S7 `no_component_cycles`; each other kind names its slice (AD-370, AD-372, AD-380, AD-384). | `archkeel-model`, `archkeel-contract`, `archkeel-facts` |
 | `archkeel-report` | The engine ruling, its frame and the HTML presentation. The core writes its status and rule verdicts only through its `Ruling` (AD-388). A PASS needs the model and the run proof. The unused report v2 builder and checker are removed (AD-612). | `archkeel-eval`, `archkeel-model`, `archkeel-contract` |
 | `archkeel-core` | Handles the engine command, check request and scan request (AD-363, AD-390, AD-399). It delegates collection to `archkeel-collect` and reads the frame status from the report (AD-388). | `archkeel-collect`, `archkeel-report`, `archkeel-eval`, `archkeel-model`, `archkeel-contract`, `archkeel-store`, `archkeel-build-support` |
@@ -295,7 +294,6 @@ flowchart LR
     n_45["py-inputs"]
     n_46["py-survey"]
     n_47["py-reply"]
-    n_48["model-barrier"]
     n_49["py-tree"]
     n_50["py-unparse"]
     n_10 --> n_12
@@ -417,8 +415,6 @@ flowchart LR
     n_40 --> n_45
     n_40 --> n_14
     n_40 --> n_30
-    n_48 --> n_5
-    n_48 --> n_1
     n_40 --> n_0
     n_40 --> n_39
     n_32 --> n_43

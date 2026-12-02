@@ -19,7 +19,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use archkeel_contract::fixed_runtime_load::FixedRuntimeLoadRule;
 use archkeel_eval::evaluate;
-use archkeel_model::{Decision, Model, ModelTree, Reason, UmlTarget, Unsupported};
+use archkeel_model::{Model, ModelTree, Reason, UmlTarget, Unsupported};
 use serde::Serialize;
 
 #[path = "ruling_rows.rs"]
@@ -28,30 +28,16 @@ mod rows;
 mod status;
 pub use explain::Explain;
 use rows::{explain, InventoryCoverage, PatternCoverage, Rows, RuleWindows};
-use status::run_status;
 
 use crate::{
     build_error::BuildError,
     engine_frame::{EngineFrame, FrameError},
     head::{RuleVerdict, Status},
-    report::{Decided, RunStatus},
+    report::Decided,
     run_scope::{link_door, RunScope, ScopeHolds},
     violation_detail::ViolationDetail,
     why::WhyUnknown,
 };
-
-/// Read the evaluator's aggregate for the parts of a system.
-pub(crate) fn system_status(parts: &[Option<Status>]) -> Status {
-    if parts.is_empty() {
-        return Status::Unknown;
-    }
-    archkeel_eval::Conformity::fold(
-        parts
-            .iter()
-            .map(|part| part.map_or(archkeel_eval::Conformity::Unknown, Into::into)),
-    )
-    .into()
-}
 
 /// The gaps that the core names next to the model. No field holds a verdict: each gap only
 /// holds back a PASS.
@@ -117,7 +103,7 @@ pub struct Ruling {
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     window_patterns: BTreeMap<String, BTreeMap<String, PatternCoverage>>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    rust_indirect_calls: Option<archkeel_model::IndirectReport>,
+    rust_indirect_calls: Option<archkeel_eval::IndirectReport>,
     /// Items that only another platform builds: listed, holding no rule (AD-2406).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     platform_coverage: Vec<archkeel_facts::door::PlatformGap>,
@@ -252,10 +238,7 @@ pub fn rule_with_edge_links(
 ) -> Result<(Ruling, BTreeMap<String, BTreeSet<String>>), BuildError> {
     let observed = models.ok();
     let premise = observed.and_then(|tree| tree.models().find_map(Model::scope_premise));
-    let (scope_reasons, holds_complete) = run_causes(models);
-    let scope = scope_reasons
-        .first()
-        .map_or(RunScope::Complete, |reason| RunScope::Open(reason.clone()));
+    let (scope, scope_reasons, holds_complete) = archkeel_eval::run_scope(models);
     let mut rows = Rows::default();
     let mut reasons: BTreeMap<String, String> = BTreeMap::new();
     let mut gaps = named.rules;
@@ -299,12 +282,22 @@ pub fn rule_with_edge_links(
         .then(|| Reason::Unsupported(Unsupported::NoRules).to_string())
     });
     rows.apply_premises();
-    let decided = decide_run(
+    let run = archkeel_eval::decide_run(
+        rows.rules
+            .values()
+            .filter_map(|(_, verdict)| status::rule_conformity(*verdict)),
+        rows.decisions
+            .iter()
+            .filter_map(|(_, decision)| decision.as_ref()),
+        models.ok(),
         &scope,
-        &mut rows,
-        models,
         contract.is_some() || !reasons.is_empty(),
-    )?;
+    )
+    .map_err(BuildError::PassWithoutProof)?;
+    let decided = Decided {
+        run,
+        rules: std::mem::take(&mut rows.decisions),
+    };
     let contract_kind = match (given, contract.is_some()) {
         (true, _) => Some(
             named
@@ -337,7 +330,9 @@ pub fn rule_with_edge_links(
         window_inventory: rows.window_inventory,
         rule_windows: rows.rule_windows,
         window_patterns: rows.window_patterns,
-        rust_indirect_calls: observed.and_then(|tree| tree.root().rust_indirect_calls()),
+        rust_indirect_calls: observed
+            .and_then(|tree| tree.root().rust_indirect_calls())
+            .map(archkeel_eval::indirect_report),
         platform_coverage: observed
             .map(|tree| tree.root().platform_coverage().to_vec())
             .unwrap_or_default(),
@@ -409,43 +404,6 @@ fn collect_rules(
     Ok(edge_links)
 }
 
-fn decide_run(
-    scope: &RunScope,
-    rows: &mut Rows,
-    models: Result<&ModelTree, &Reason>,
-    unsupported: bool,
-) -> Result<Decided, BuildError> {
-    let open = unsupported || rows.rules.values().any(|(_, v)| *v == RuleVerdict::Unknown);
-    let conditional = rows
-        .rules
-        .values()
-        .any(|(_, v)| *v == RuleVerdict::ConditionalPass);
-    let failed = rows.rules.values().any(|(_, v)| *v == RuleVerdict::Fail);
-    let complete = scope.is_complete();
-    let run = match run_status(true, failed, complete, open, conditional) {
-        Status::Pass => RunStatus::Pass(run_pass(
-            &rows.decisions,
-            models.map_err(|_| BuildError::PassWithoutProof(None))?,
-        )?),
-        Status::ConditionalPass => RunStatus::ConditionalPass(run_pass(
-            &rows.decisions,
-            models.map_err(|_| BuildError::PassWithoutProof(None))?,
-        )?),
-        Status::Fail => RunStatus::Fail,
-        Status::Unknown => RunStatus::Unknown,
-    };
-    let observation = if complete {
-        Status::Pass
-    } else {
-        Status::Unknown
-    };
-    Ok(Decided {
-        run,
-        observation,
-        rules: std::mem::take(&mut rows.decisions),
-    })
-}
-
 fn collect_secondary(
     rows: &mut Rows,
     model: &Model,
@@ -463,35 +421,6 @@ fn collect_secondary(
         }
         rows.explain.secondary(id, primary, reasons);
     }
-}
-
-fn run_causes(models: Result<&ModelTree, &Reason>) -> (Vec<Reason>, bool) {
-    let models = match models {
-        Ok(models) => models,
-        Err(reason) => return (vec![reason.clone()], false),
-    };
-    let mut holds = Vec::new();
-    let mut complete = true;
-    for model in models.models() {
-        let (reasons, accounted) = model.run_causes();
-        holds.extend(reasons);
-        complete &= accounted;
-    }
-    (holds, complete)
-}
-
-/// The run proof of the model over the decided rules (L-35b): a PASS needs it.
-/// The run proof of the tree (`ModelTree::pass_run`, the one maker of a run PASS of a tree).
-fn run_pass(
-    decisions: &[(String, Option<Decision>)],
-    models: &ModelTree,
-) -> Result<archkeel_model::RunPass, BuildError> {
-    let decided = decisions
-        .iter()
-        .filter_map(|(_, decision)| decision.as_ref());
-    models
-        .pass_run(decided)
-        .map_err(|gap| BuildError::PassWithoutProof(Some(gap)))
 }
 
 #[cfg(test)]
