@@ -101,7 +101,9 @@ def test_a_rule_that_forbids_the_edge_is_never_pass_where_rust_reads_it(
     sources[SRC + "b.rs"] = B
     sources[SRC + "c.rs"] = C
     rules = (*CRATE_RULES, forbid("native.app.x", "native.app.b"))
-    result = validate(repository(tmp_path, core_binary, sources, rules=rules), capsys)
+    result = validate(
+        repository(tmp_path, core_binary, sources, rules=rules, type_reach=True), capsys
+    )
 
     assert statuses(result).get("NO-X-TO-B") in expected, claims(result)
 
@@ -116,7 +118,9 @@ def test_an_alias_named_like_a_dependency_gives_no_edge_to_the_dependency(
     }
     sources = {SRC + name: text for name, text in files.items()}
     rules = (*CRATE_RULES, forbid("native.app.x", "native.base_crate", "NO-X-TO-BASE"))
-    result = validate(repository(tmp_path, core_binary, sources, rules=rules), capsys)
+    result = validate(
+        repository(tmp_path, core_binary, sources, rules=rules, type_reach=True), capsys
+    )
 
     assert statuses(result).get("NO-X-TO-BASE") == "PASS", claims(result)
 
@@ -133,7 +137,9 @@ def test_an_edition_2015_use_path_starts_at_the_alias_of_the_root_not_at_a_local
         SRC + "x.rs": local,
     }
     rules = (*CRATE_RULES, forbid("native.app.x", "native.app.b"))
-    result = validate(repository(tmp_path, core_binary, sources, rules=rules), capsys)
+    result = validate(
+        repository(tmp_path, core_binary, sources, rules=rules, type_reach=True), capsys
+    )
 
     assert statuses(result).get("NO-X-TO-B") == "FAIL", claims(result)
 
@@ -153,7 +159,9 @@ def test_a_declaration_of_the_scope_that_holds_the_path_still_resolves_without_a
     sources = {SRC + "lib.rs": WITH_Y, SRC + "b.rs": B, SRC + "c.rs": C, SRC + "x.rs": text}
     sources[SRC + "y.rs"] = 'pub fn p() { println!("y"); }\n'
     rules = (*CRATE_RULES, forbid("native.app.x", "native.app.b"))
-    result = validate(repository(tmp_path, core_binary, sources, rules=rules), capsys)
+    result = validate(
+        repository(tmp_path, core_binary, sources, rules=rules, type_reach=True), capsys
+    )
 
     assert statuses(result).get("NO-X-TO-B") == "PASS", claims(result)
     assert result["status"] == "PASS", claims(result)
@@ -172,7 +180,9 @@ def test_a_glob_over_a_macro_that_defines_only_a_type_is_unknown(
         SRC + "x.rs": "use crate::y::*;\npub fn f() { T::make(); }\n",
     }
     rules = (*CRATE_RULES, forbid("native.app.x", "native.app.b"))
-    result = validate(repository(tmp_path, core_binary, sources, rules=rules), capsys)
+    result = validate(
+        repository(tmp_path, core_binary, sources, rules=rules, type_reach=True), capsys
+    )
 
     assert statuses(result).get("NO-X-TO-B") == "UNKNOWN", claims(result)
 
@@ -183,6 +193,8 @@ def test_the_alias_item_of_the_root_is_no_shadow_in_an_inline_module_of_the_root
     lib = "extern crate self as me;\npub mod b;\nmod inner { pub fn f() { me::b::g(); } }\n"
     sources = {SRC + "lib.rs": lib, SRC + "b.rs": B}
     rules = (*CRATE_RULES, forbid("native.app", "native.app.b"))
-    result = validate(repository(tmp_path, core_binary, sources, rules=rules), capsys)
+    result = validate(
+        repository(tmp_path, core_binary, sources, rules=rules, type_reach=True), capsys
+    )
 
     assert statuses(result).get("NO-X-TO-B") == "FAIL", claims(result)

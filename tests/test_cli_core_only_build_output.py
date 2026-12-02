@@ -89,7 +89,7 @@ def _validate(
         include_type_checking=True,
     )
     rules = (*CRATE_RULES, forbidden)
-    return validate(repository(tmp_path, core_binary, sources, rules=rules))
+    return validate(repository(tmp_path, core_binary, sources, rules=rules, type_reach=True))
 
 
 @pytest.mark.parametrize(("files", "source"), PLANTS.values(), ids=PLANTS.keys())
