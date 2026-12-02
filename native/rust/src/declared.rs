@@ -173,10 +173,6 @@ impl Builder {
                 specifier: Some(found.imp.to_owned()),
                 route_complete: route.as_ref().map(|_| true),
                 reexport_chain: route,
-                receiver_publication: found
-                    .receiver_publication
-                    .zip(target)
-                    .map(|(name, target)| format!("{}.{name}", target.module.target)),
                 ..ImportData::statement()
             };
             let subjects = vec![found.from.to_owned(), found.to.to_owned()];

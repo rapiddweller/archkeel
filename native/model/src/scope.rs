@@ -190,6 +190,17 @@ impl Model {
 
     fn window_inventory(&self) -> Result<(), Reason> {
         use crate::proof::State;
+        if let Some(held) = crate::gap_class::Scoped::of(
+            self.graph()
+                .coverage_gaps()
+                .iter()
+                .filter(|gap| gap.window_inventory_incomplete)
+                .map(|gap| gap.id.clone())
+                .collect(),
+            vec![crate::gap_class::Doubt::WindowInventory],
+        ) {
+            return Err(Cause::ScopedGaps(held).into());
+        }
         match self.layout_state() {
             State::Incomplete(reason) => Err(reason.clone()),
             State::Unread(part) => Err(part.clone().into()),

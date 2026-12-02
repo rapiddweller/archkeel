@@ -102,9 +102,11 @@ struct Packet {
     unknown_runtime_hazards: Vec<u32>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     coverage_runtime_hazards: Vec<u32>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    unknown_window_inventory: Vec<u32>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    coverage_window_inventory: Vec<u32>,
     inferred_receivers: BTreeSet<FactId>,
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    receiver_publications: BTreeMap<FactId, String>,
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     fixed_runtime_loads: BTreeSet<FactId>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
@@ -177,6 +179,14 @@ impl Packet {
         let unknown_runtime_hazards = flag_slots(all_unknowns(&reply.facts.sections), |g| {
             g.data.data().runtime_hazard
         })?;
+        let unknown_window_inventory = flag_slots(all_unknowns(&reply.facts.sections), |g| {
+            g.data.data().window_inventory_incomplete
+        })?;
+        let coverage_window_inventory = if coverage_prefix.is_some() {
+            Vec::new()
+        } else {
+            flag_slots(gaps.iter(), |g| g.data.data().window_inventory_incomplete)?
+        };
         let (coverage_dispatch, coverage_name_free, coverage_runtime_hazards) =
             if coverage_prefix.is_some() {
                 reply.facts.coverage.gaps = Vec::new();
@@ -189,7 +199,6 @@ impl Packet {
                 )
             };
         let mut inferred_receivers = BTreeSet::new();
-        let mut receiver_publications = BTreeMap::new();
         let mut fixed_runtime_loads = BTreeSet::new();
         let mut route_blockers = BTreeMap::new();
         let imports = reply
@@ -204,9 +213,6 @@ impl Packet {
             let data = record.data.data();
             if data.inferred_receiver {
                 inferred_receivers.insert(record.id.clone());
-            }
-            if let Some(name) = &data.receiver_publication {
-                receiver_publications.insert(record.id.clone(), name.clone());
             }
             if data.fixed_runtime_load {
                 fixed_runtime_loads.insert(record.id.clone());
@@ -239,8 +245,9 @@ impl Packet {
             rust_dispatch,
             unknown_runtime_hazards,
             coverage_runtime_hazards,
+            unknown_window_inventory,
+            coverage_window_inventory,
             inferred_receivers,
-            receiver_publications,
             fixed_runtime_loads,
             route_blockers,
             excluded_sources,
@@ -264,8 +271,9 @@ impl Packet {
             mut rust_dispatch,
             unknown_runtime_hazards,
             coverage_runtime_hazards,
+            unknown_window_inventory,
+            coverage_window_inventory,
             mut inferred_receivers,
-            mut receiver_publications,
             mut fixed_runtime_loads,
             mut route_blockers,
             excluded_sources,
@@ -280,7 +288,6 @@ impl Packet {
                 Section::Imports(imports) => imports.iter_mut().for_each(|record| {
                     let data = record.data.data_mut();
                     data.inferred_receiver = inferred_receivers.remove(&record.id);
-                    data.receiver_publication = receiver_publications.remove(&record.id);
                     data.fixed_runtime_load = fixed_runtime_loads.remove(&record.id);
                     (data.route_withheld, data.route_withheld_at) = route_blockers
                         .remove(&record.id)
@@ -292,6 +299,7 @@ impl Packet {
         restore_dispatch_refs(&mut unknowns, &unknown_dispatch)?;
         restore_name_refs(&mut unknowns, &unknown_name_free)?;
         restore_runtime_hazards(&mut unknowns, &unknown_runtime_hazards)?;
+        restore_window_inventory(&mut unknowns, &unknown_window_inventory)?;
         for gap in unknowns {
             if let Some(hold) = rust_dispatch.get(&gap.id) {
                 put_compiler_hold(gap, hold.clone())?;
@@ -307,6 +315,7 @@ impl Packet {
             restore_dispatch_refs(&mut cov, &coverage_dispatch)?;
             restore_name_refs(&mut cov, &coverage_name_free)?;
             restore_runtime_hazards(&mut cov, &coverage_runtime_hazards)?;
+            restore_window_inventory(&mut cov, &coverage_window_inventory)?;
         }
         for gap in &mut reply.facts.coverage.gaps {
             if let Some(hold) = rust_dispatch.remove(&gap.id) {
@@ -316,7 +325,7 @@ impl Packet {
         if !rust_dispatch.is_empty() {
             return Err("unbound worker window fact".into());
         }
-        if !inferred_receivers.is_empty() || !receiver_publications.is_empty() {
+        if !inferred_receivers.is_empty() {
             return Err("unbound worker receiver".into());
         }
         if !fixed_runtime_loads.is_empty() {
@@ -400,6 +409,19 @@ fn restore_runtime_hazards(gaps: &mut [&mut Record<GapFact>], slots: &[u32]) -> 
             return Err("invalid runtime hazard kind".into());
         };
         data.runtime_hazard = true;
+        Ok(())
+    })
+}
+
+fn restore_window_inventory(
+    gaps: &mut [&mut Record<GapFact>],
+    slots: &[u32],
+) -> Result<(), String> {
+    restore_slots(gaps, slots, "unbound worker window inventory", |gap| {
+        let GapFact::SourceResolutionGap(data) = &mut gap.data else {
+            return Err("invalid window inventory gap kind".into());
+        };
+        data.window_inventory_incomplete = true;
         Ok(())
     })
 }

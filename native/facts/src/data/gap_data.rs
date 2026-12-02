@@ -31,6 +31,9 @@ pub struct GapData {
     /// A linked collector observed a runtime hazard at this site.
     #[serde(skip)]
     pub runtime_hazard: bool,
+    /// The gap can hide a runtime window.
+    #[serde(skip)]
+    pub window_inventory_incomplete: bool,
     /// The names that the call of an `eval` or `exec` site hands to the code that it runs (#2239).
     /// It is not on the wire: only the live collector states it.
     #[serde(skip)]

@@ -7,11 +7,10 @@
 //!
 //! Release 4.0.1 refuses a contract with an `interface_boundary` rule when a component receives
 //! imports and declares no `public` entry (`interface.undeclared`), when a `public` entry is
-//! reached by no import and no declared facade signature (`interface.unused`, `interface.missing`,
+//! reached by no import (`interface.unused`, `interface.missing`,
 //! `interface.usage_unknown`), or when a built `planned` entry is reached (`interface.planned_built`).
 //!
-//! The core reads the imports and, since AD-580, the written types of the declared facade
-//! signatures, so it can prove a use and never an absence of use. It counts only a use that it can prove, and it names each other case:
+//! The core reads the imports. It counts only a use that it can prove, and it names each other case:
 //!
 //! - a component that receives imports and has no `public` entry: `interface.undeclared`;
 //! - an import counts when it crosses components, or crates of one component (AD-622);
@@ -30,8 +29,7 @@ use crate::hygiene_entries::{lists_name, written_entry};
 use archkeel_contract::policy::InsideMount;
 use archkeel_contract::Component;
 use archkeel_model::{
-    facade_types, publishes, withheld_cause, withheld_hops, ComponentId, Graph, Import, Model,
-    ModelTree,
+    publishes, withheld_cause, withheld_hops, ComponentId, Graph, Import, Model, ModelTree,
 };
 
 use crate::hygiene_refs::Finding;
@@ -39,9 +37,8 @@ use crate::hygiene_refs::Finding;
 /// The two answers to `interface.usage_unknown` (#1963): the action word of each, and its text.
 const NO_IMPORT: (&str, &str) = (
     "no_import_found",
-    "No import of this module reaches the component, and the core reads no declared facade \
-     signature that could reach it. Remove the entry from `public`, or name the component that \
-     imports it.",
+    "No import of this module reaches the component. Remove the entry from `public`, or name the \
+     component that imports it.",
 );
 const ROUTE_HELD: (&str, &str) = (
     "route_held",
@@ -63,7 +60,6 @@ pub(crate) fn findings(tree: &ModelTree, mounts: &[InsideMount], index: Option<u
     };
     let uses = uses(tree, mounts, index, model);
     let written = written_uses(model);
-    let signatures = facade_types(model);
     let scanned: HashSet<&str> = Graph::module_rows(model.graph())
         .map(|(_, module)| module.name())
         .collect();
@@ -97,9 +93,6 @@ pub(crate) fn findings(tree: &ModelTree, mounts: &[InsideMount], index: Option<u
                             && !written
                                 .get(component.label().as_text())
                                 .is_some_and(|records| written_entry(records, entry.as_text()))
-                            && !signatures
-                                .as_ref()
-                                .is_some_and(|names| exposed(entry.as_text(), names))
                     })
                     .map(|(item, entry)| {
                         unknown(format!("{place}/public/{item}"), entry.as_text(), records)
@@ -425,18 +418,6 @@ fn published(tree: &ModelTree, mounts: &[InsideMount], at: usize, import: &Impor
         }
     }
     false
-}
-
-/// A declared signature names the entry: the dotted name `module.Name` for a `module:Name` entry,
-/// any name of the module for a `module` entry (`_entry_reached_by` of 4.0.1, AD-580).
-fn exposed(entry: &str, names: &std::collections::HashSet<String>) -> bool {
-    match entry.split_once(':') {
-        Some((module, name)) => names.contains(&format!("{module}.{name}")),
-        None => names.iter().any(|name| {
-            name.rsplit_once('.')
-                .is_some_and(|(module, _)| module == entry)
-        }),
-    }
 }
 
 /// `_entry_used`: a name of the route reaches the entry, or the import names the entry's module

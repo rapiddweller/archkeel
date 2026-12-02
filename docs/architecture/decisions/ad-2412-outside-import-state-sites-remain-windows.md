@@ -1,5 +1,7 @@
 # AD-2412: Outside import-state sites remain windows
 
+Superseded by AD-2426.
+
 A Python file outside the scan can change the import state of the scanned modules.
 The collector keeps each observed import-system site as a window with an effect on every module.
 For example, `sys.modules[name] = replacement` can change which module an import returns.

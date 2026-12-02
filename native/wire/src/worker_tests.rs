@@ -173,6 +173,7 @@ fn a_runtime_hazard_survives_both_forms_of_coverage_transfer() {
     let mut hazard = GapFact::resolution("observed write", "src");
     if let GapFact::SourceResolutionGap(data) = &mut hazard {
         data.runtime_hazard = true;
+        data.window_inventory_incomplete = true;
     }
     let hazard = Record::unknown(
         FactId::new("WRITE"),
@@ -193,7 +194,15 @@ fn a_runtime_hazard_survives_both_forms_of_coverage_transfer() {
         write_v1(&mut bytes, Ok(Ok(reply))).unwrap();
         let restored = read_rust_v1(bytes.as_slice()).unwrap().unwrap();
         assert!(restored.facts.coverage.gaps[0].data.data().runtime_hazard);
+        assert!(
+            restored.facts.coverage.gaps[0]
+                .data
+                .data()
+                .window_inventory_incomplete
+        );
         assert!(all_unknowns(&restored.facts.sections).all(|gap| gap.data.data().runtime_hazard));
+        assert!(all_unknowns(&restored.facts.sections)
+            .all(|gap| gap.data.data().window_inventory_incomplete));
     }
 }
 

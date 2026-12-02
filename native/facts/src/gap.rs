@@ -26,6 +26,7 @@ impl GapData {
             namespace: None,
             import_system: false,
             runtime_hazard: false,
+            window_inventory_incomplete: false,
             reason: Some(reason.to_owned()),
             module: Some(ModuleName::new(module)),
             resolution_dimension: None,

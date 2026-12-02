@@ -123,13 +123,24 @@ fn a_loader_that_can_name_a_module_of_the_scan_escapes_it() {
 }
 
 #[test]
-fn import_state_in_an_outside_file_keeps_the_modules_open() {
+fn import_state_in_an_outside_file_is_a_reach_gap() {
     for text in [
         "import sys\nsys.modules['app.lib'] = other\n",
         "import sys as state\nstate.modules[name] = other\n",
         "from sys import modules\nmodules['app.lib'] = other\n",
     ] {
-        let found = escaped(&[("tools/run.py", text)]);
-        assert!(found.contains(&"app.lib".to_owned()), "{text}: {found:?}");
+        let found = surveyed(&[("src/app/lib.py", ""), ("tools/run.py", text)]);
+        assert!(
+            found.unknowns.iter().any(|gap| {
+                let data = gap.data.data();
+                data.file.as_deref() == Some("tools/run.py")
+                    && !data.runtime_hazard
+                    && matches!(
+                        data.effect,
+                        Some(archkeel_facts::data::GapEffect::Edges { .. })
+                    )
+            }),
+            "{text}"
+        );
     }
 }

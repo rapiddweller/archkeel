@@ -25,7 +25,6 @@ pub(crate) struct SelectedCall<'a> {
     pub(crate) impl_file: &'a str,
     pub(crate) line: i64,
     pub(crate) column: i64,
-    pub(crate) receiver_publication: Option<&'a str>,
     operand: Option<&'a Operand>,
 }
 
@@ -112,11 +111,7 @@ impl<'f> Filter<'f> {
                         && other.imp == site.imp
                         && other.impl_file == site.impl_file
                 };
-                let same_receiver = |other: &&SelectedFacts| {
-                    !same_callee(other) || other.receiver_publication == site.receiver_publication
-                };
                 let mut agreed = true;
-                let mut receiver_agreed = true;
                 for model in &sites {
                     let receipts = model
                         .get(&at)
@@ -124,7 +119,6 @@ impl<'f> Filter<'f> {
                     agreed &= receipts
                         .iter()
                         .all(|other| same_callee(other) && other.operand == site.operand);
-                    receiver_agreed &= receipts.iter().all(same_receiver);
                 }
                 if !seen.insert((at, &site.to, &site.imp, &site.impl_file)) {
                     return None;
@@ -137,10 +131,6 @@ impl<'f> Filter<'f> {
                     impl_file: &site.impl_file,
                     line: site.line,
                     column: site.column,
-                    receiver_publication: site
-                        .receiver_publication
-                        .as_deref()
-                        .filter(|_| receiver_agreed),
                     operand: site.operand.as_ref().filter(|_| agreed),
                 })
             })

@@ -14,7 +14,7 @@
 //! - A Python file is read with the escape rule of AD-504 (`uses.rs`): a use of a module of the scan
 //!   other than a load or call of an attribute escapes that module. A literal import call of a
 //!   module of the scan escapes it and the packages above it.
-//! - An import-system site in an outside file can replace any module of the scan.
+//! - An import-system site in an outside file has unknown process reach.
 //!   A hazard inferred only from a string is covered by the scope premise.
 //! - A Python file that Python cannot run (it does not decode or parse at Python 3.14) writes
 //!   nothing.
@@ -99,16 +99,23 @@ pub(super) fn gaps(withheld: &[Withheld]) -> Vec<Record<GapFact>> {
             let unit = if count == 1 { "module" } else { "modules" };
             let at = line.map_or_else(|| file.to_owned(), |line| format!("{file}:{line}"));
             let prefix = format!("{WITHHELD}: {at} {site} names {count} {unit} of the scan");
-            let reason = format!("{prefix}; their namespaces can change at runtime");
+            let reason = if import_system {
+                format!("{prefix}; whether this site runs in the scanned process is unknown")
+            } else {
+                format!("{prefix}; their namespaces can change at runtime")
+            };
             let legacy = format!("{prefix}; their symbol records are withheld");
             let id = FactId::new(stable_id("UNKNOWN", &[Part::Text(&legacy), Part::Text("")]));
             let mut data = GapData::at(&reason, "");
             data.resolution_dimension = Some(ResolutionDimension::Imports);
-            data.runtime_hazard = true;
+            data.runtime_hazard = !import_system;
+            data.window_inventory_incomplete = import_system;
             data.file = Some(file.to_owned());
             data.line = line;
             data.effect = Some(if import_system {
-                GapEffect::EveryModule
+                GapEffect::Edges {
+                    sources: modules.into_iter().map(ModuleName::new).collect(),
+                }
             } else {
                 GapEffect::Symbols {
                     modules: modules.into_iter().map(ModuleName::new).collect(),
@@ -186,7 +193,6 @@ pub(super) fn written(
             &hit,
             true,
         ));
-        found.extend(hit);
     }
     let (names_used, uses) = escaped(scan, outside, namespace);
     found.extend(names_used);
