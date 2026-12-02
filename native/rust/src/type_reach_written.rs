@@ -53,6 +53,20 @@ struct WrittenSite {
 }
 
 impl Written {
+    /// Keep the check inventory if the additional link receipt disagrees on a shared identity.
+    pub(crate) fn add_linked(&mut self, linked: Self) {
+        if linked
+            .modules
+            .iter()
+            .any(|(key, binding)| self.modules.get(key).is_some_and(|known| known != binding))
+        {
+            return;
+        }
+        self.modules.extend(linked.modules);
+        self.sites.extend(linked.sites);
+        self.unlocated.extend(linked.unlocated);
+    }
+
     pub(crate) fn read(&mut self, kind: &str, record: &Value, names: &[String]) -> Option<()> {
         let text = |value: &Value| names.get(usize::try_from(value.as_u64()?).ok()?).cloned();
         let field = |key| text(record.get(key)?);

@@ -4,6 +4,13 @@
 runtime windows. A generic callback with no resolved instance leaves a gap at
 the call. It does not prove a runtime window or a conforming door.
 
+For a linked instance, rustc can give the function item that a generic
+callback invokes. Record that door at the callback expression. Read it
+through the same written inventory as the check receipt. Keep the gap for
+instances that the build does not prove. A proven forbidden door still fails.
+Metadata-only builds do not supply these instances. The link receipt does
+not cover macro expansions or callbacks defined in another compiler unit.
+
 Passing a function pointer or closure to an outside or unresolved callee
 creates a window at the call. Rustc supplies the argument type after coercion.
 This also covers the function pointers passed to a library vtable constructor.

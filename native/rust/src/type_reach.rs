@@ -388,6 +388,9 @@ fn read_descriptor(
             message: "the facts cannot be read".to_owned(),
         })?;
         facts.configuration = Some(config.cfg_name());
+        if let Some(linked) = linked_callbacks(&descriptor, &want, scanned) {
+            facts.written.add_linked(linked.written);
+        }
         all.push(facts);
     }
     if all.is_empty() {
@@ -405,6 +408,46 @@ fn read_descriptor(
         configs: names,
     };
     Ok((all, fact))
+}
+
+/// A link receipt adds concrete doors. It cannot replace the check receipt or clear its gaps.
+fn linked_callbacks(
+    descriptor: &Value,
+    checked: &Expected<'_>,
+    scanned: &BTreeMap<String, String>,
+) -> Option<Facts> {
+    let name = checked.config.cfg_name();
+    let entry = descriptor
+        .pointer("/indirect/configs")?
+        .as_array()?
+        .iter()
+        .find(|entry| entry.get("name").and_then(Value::as_str) == Some(name.as_str()))?;
+    if !entry.get("complete")?.as_bool()? {
+        return None;
+    }
+    let units: Vec<String> = entry
+        .get("units")?
+        .as_array()?
+        .iter()
+        .map(|unit| {
+            unit.as_str()
+                .filter(|name| {
+                    !name.is_empty()
+                        && name
+                            .bytes()
+                            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
+                })
+                .map(str::to_owned)
+        })
+        .collect::<Option<_>>()?;
+    let expected = Expected {
+        units: &units,
+        excludes_tests: false,
+        ..*checked
+    };
+    let dir = Path::new(entry.get("dir")?.as_str()?);
+    expected.verify_dir(dir, scanned).ok()?;
+    Facts::load_dir(dir, &units)
 }
 
 #[cfg(test)]
