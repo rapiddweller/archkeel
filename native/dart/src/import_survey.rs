@@ -175,10 +175,8 @@ fn parse_sources<'a>(found: &'a Discovery, gaps: &mut Gaps) -> Result<Index<'a>,
         .collect();
     let mut syntax = Vec::with_capacity(found.sources.len());
     let mut kinds = Vec::with_capacity(found.sources.len());
-    let mut isolate_loader = false;
     for source in &found.sources {
         if let Err(reason) = budget.charge(&source.content) {
-            isolate_loader = true;
             let message = format!("{reason}; it is not parsed");
             gaps.named(
                 GapName::ParseBudget,
@@ -204,15 +202,6 @@ fn parse_sources<'a>(found: &'a Discovery, gaps: &mut Gaps) -> Result<Index<'a>,
                 "mirror access can reach code without an import",
             );
         }
-        isolate_loader |= mirrors.is_some() || parsed.first_error.is_some();
-        isolate_loader |= parsed.directives.iter().any(|directive| {
-            directive
-                .target
-                .as_deref()
-                .into_iter()
-                .chain(directive.alternatives.iter().map(|(_, uri)| uri.as_str()))
-                .any(|uri| uri.eq_ignore_ascii_case("dart:mirrors"))
-        });
         for (span, kind, message) in parse_gaps(&parsed) {
             if kind == archkeel_facts::vocab::ExceptionName::DirectiveError {
                 gaps.named(GapName::UriNotLiteral, Place::Span(source, span), message);
@@ -253,7 +242,6 @@ fn parse_sources<'a>(found: &'a Discovery, gaps: &mut Gaps) -> Result<Index<'a>,
             .collect(),
         syntax,
         kinds,
-        isolate_loader,
         packages: package_map::PackageMap::default(),
     })
 }
