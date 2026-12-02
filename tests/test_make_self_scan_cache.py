@@ -21,6 +21,7 @@ from timeout_support import run_bounded
 
 ROOT = Path(__file__).parents[1]
 GOOD: dict[str, Any] = {
+    "status": "PASS",
     "rules": {"R": ["forbidden_dependency", "PASS"]},
     "details": {},
     "violations": {},
@@ -120,6 +121,7 @@ def test_the_saved_result_of_the_same_inputs_runs_no_scan_and_is_judged(repo: Pa
 
 def test_a_saved_fail_is_red_as_a_fresh_fail_is(repo: Path) -> None:
     failing = json.loads(json.dumps(GOOD))
+    failing["status"] = "FAIL"
     failing["rules"]["R"][1] = "FAIL"
     done = make(repo, saved(repo, failing))
     assert done.returncode != 0 and "rule R is FAIL" in done.stdout + done.stderr
