@@ -152,8 +152,10 @@ fn whole_package_rules_decide_pairs_and_name_the_closed_world_defects() {
     ];
     let contract = contract(components, rules);
     let observed: BTreeSet<(String, String)> = [("b".to_owned(), "a".to_owned())].into();
-    let found: Vec<String> = closed_world(&contract, &observed)
+    let (open, found) = closed_world(&contract, &observed);
+    let found: Vec<String> = open
         .into_iter()
+        .chain(found)
         .map(|(code, subject, _)| format!("{code} {subject}"))
         .collect();
     assert_eq!(
@@ -177,7 +179,8 @@ fn whole_package_rules_decide_pairs_and_name_the_closed_world_defects() {
 fn complete_requires_leaves_no_pair_open() {
     let components = vec![component("a", &[]), component("b", &[])];
     let contract = contract(components, vec![rule("R", "complete_requires", json!({}))]);
-    assert!(closed_world(&contract, &BTreeSet::new()).is_empty());
+    let (open, found) = closed_world(&contract, &BTreeSet::new());
+    assert!(open.is_none() && found.is_empty());
 }
 
 #[test]

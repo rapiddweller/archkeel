@@ -53,6 +53,16 @@ def _baseline(state: str, exit_code: int, unknowns: int = 0, new: int = 0) -> di
     }
 
 
+def test_a_declaration_is_not_counted_as_a_pass(capsys: pytest.CaptureFixture[str]) -> None:
+    document = json.loads(frame(Status.PASS))
+    document["rules"]["ALLOW"] = ["allowed_dependency", "DECLARATION"]
+    done, text = _run(document, ["validate", "--text", "--all"], capsys)
+    assert done == 0
+    assert "all 1 rules pass" in text
+    assert "all 2 rules pass" not in text
+    assert "ALLOW: DECLARATION" in text
+
+
 def _matrix() -> list[tuple[str, dict, list[str], int, str]]:
     """(name, frame, argv, exit code, text that the reason must contain)."""
     cases = []

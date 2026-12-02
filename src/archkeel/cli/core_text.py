@@ -112,7 +112,7 @@ def _reason_of(frame: CoreFrame, code: int, outcome: Outcome) -> str:
     if not frame.rules and any(gap.kind is GapKind.CONTRACT_REFUSED for gap in frame.gaps):
         return "the contract is invalid; no rule ran"
     counts = Counter(verdict.status for verdict in frame.rules.values())
-    total = len(frame.rules)
+    total = len(frame.rules) - counts[RuleStatus.DECLARATION]
     if not frame.rules and any(gap.kind in PROBLEM_KINDS for gap in frame.gaps):
         return "no rule could be read: see the problem below"
     if frame.status in {Status.PASS, Status.CONDITIONAL_PASS} and frame.premises.rules:

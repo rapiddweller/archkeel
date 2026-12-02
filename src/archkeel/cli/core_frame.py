@@ -378,7 +378,7 @@ def read_frame(
         collection_gaps=read_collection_gaps(frame.get("collection_gaps", [])),
         topology=frame_topology(frame, rules),
         explain=read_explain(frame["explain"], violations) if "explain" in frame else None,
-        html=read_html(frame, status, request),
+        html=read_html(frame, request),
         baseline=read_baseline(frame["baseline"], status) if "baseline" in frame else None,
         measures=measures,
         premise=_premise(frame, scan, passes),

@@ -58,15 +58,19 @@ pub(crate) struct Note {
     /// The stable code of the note, such as `deprecated.trojan_horse_reach`.
     code: &'static str,
     /// The note in words.
-    text: &'static str,
+    text: String,
 }
 
 /// The note of a contract that spells its trojan horse keys with the deprecated word `door`.
-const DEPRECATED_SPELLING: Note = Note {
-    code: "deprecated.trojan_horse_reach",
-    text: "The contract spells the key door_reach or the field door. Use trojan_horse_reach and \
-           trojan_horse. The old spelling stops working at the next major version.",
-};
+fn deprecated_spelling() -> Note {
+    Note {
+        code: "deprecated.trojan_horse_reach",
+        text:
+            "The contract spells the key door_reach or the field door. Use trojan_horse_reach and \
+               trojan_horse. The old spelling stops working at the next major version."
+                .to_owned(),
+    }
+}
 
 /// The premises of a run as the frame writes them. The first two keys are the keys of AD-664.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, schemars::JsonSchema)]
@@ -97,9 +101,11 @@ impl Premises {
         premises: BTreeMap<String, Vec<Premise>>,
         models: Option<&ModelTree>,
         (details, cycles): &(DeclaredPairs, BTreeMap<String, Vec<String>>),
+        findings: BTreeMap<&'static str, String>,
     ) -> Self {
         let trojan_horse_reach = once(rows(models));
-        let notes = notes_of(models);
+        let mut notes = notes_of(models);
+        notes.extend(findings.into_iter().map(|(code, text)| Note { code, text }));
         let fail_from_declared_reach = declared_fails(&trojan_horse_reach, (details, cycles));
         let mut pairs: Vec<(&str, &str)> = Vec::new();
         for found in premises.values() {
@@ -185,7 +191,7 @@ fn is_zero(count: &usize) -> bool {
 /// The notes of the run: one for a contract that uses the deprecated word `door` (AD-1054).
 fn notes_of(models: Option<&ModelTree>) -> Vec<Note> {
     if models.is_some_and(ModelTree::deprecated_spelling) {
-        vec![DEPRECATED_SPELLING]
+        vec![deprecated_spelling()]
     } else {
         Vec::new()
     }

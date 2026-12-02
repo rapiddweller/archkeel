@@ -119,7 +119,8 @@ fn every_rule_decided<'a>(frame: &Frame, mut rules: impl Iterator<Item = &'a Str
 /// rule of the run that is not decided may break inside any box.
 fn floor(status: Option<Status>, decided: bool) -> Shown {
     match status {
-        Some(Status::Pass | Status::ConditionalPass) => Shown::Pass,
+        Some(Status::Pass) => Shown::Pass,
+        Some(Status::ConditionalPass) => Shown::Conditional,
         Some(Status::Fail) if decided => Shown::Pass,
         Some(Status::Fail | Status::Unknown) | None => Shown::Unknown,
     }
@@ -164,6 +165,10 @@ impl Floors {
 pub(super) fn node_status(floor: Shown, fail: usize, unknown: usize) -> (Shown, String) {
     match (fail, unknown, floor) {
         (0, 0, Shown::Pass) => (Shown::Pass, "No violated place and no gap inside.".to_owned()),
+        (0, 0, Shown::Conditional) => (
+            Shown::Conditional,
+            "No violated place and no gap inside, under the approved windows of the run.".to_owned(),
+        ),
         (0, 0, Shown::Unknown | Shown::Fail) => (
             Shown::Unknown,
             "No violated place and no gap inside, but the run is not decided: no rule is proven here. See Unknown.".to_owned(),
@@ -184,6 +189,9 @@ mod tests {
     fn each_transition_of_the_box_status() {
         let word = |floor, fail, unknown| node_status(floor, fail, unknown).0;
         assert_eq!(word(Shown::Pass, 0, 0), Shown::Pass);
+        assert_eq!(word(Shown::Conditional, 0, 0), Shown::Conditional);
+        assert_eq!(word(Shown::Conditional, 0, 1), Shown::Unknown);
+        assert_eq!(word(Shown::Conditional, 1, 0), Shown::Fail);
         assert_eq!(word(Shown::Unknown, 0, 0), Shown::Unknown);
         assert_eq!(word(Shown::Pass, 0, 2), Shown::Unknown);
         assert_eq!(word(Shown::Unknown, 0, 2), Shown::Unknown);

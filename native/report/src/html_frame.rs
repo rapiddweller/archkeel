@@ -45,6 +45,7 @@ row! {
     Interface { id: String, source: String, target: String, title: String, schema: String }
     Part { id: String, status: Option<Status>, rules: Vec<String> }
     PremiseRow { kind: String, subject: String }
+    Note { code: String, text: String }
     Explain { rules: BTreeMap<String, Shape>, cycles: BTreeMap<String, Cycles>, holds: Holds }
 }
 
@@ -133,6 +134,8 @@ pub(super) struct Frame {
     pub(super) calls: Option<Calls>,
     /// Each PASS rule that rests on a premise of the contract, with its premises (AD-664, #1549).
     pub(super) premises: BTreeMap<String, Vec<PremiseRow>>,
+    /// Findings that do not change the verdict.
+    pub(super) notes: Vec<Note>,
     /// The premises of the run in words, as the core writes them (#1549), or `None`.
     pub(super) assuming: Option<String>,
 }
@@ -193,6 +196,7 @@ impl Frame {
             excluded_sources: field(frame, "excluded_sources"),
             calls: serde_json::from_value(frame["measures"].clone()).ok(),
             premises: field(frame, "premises"),
+            notes: field(frame, "notes"),
             assuming: text(&frame["assuming"]),
             status: serde_json::from_value(frame["status"].clone()).ok(),
             rules: field(frame, "rules"),

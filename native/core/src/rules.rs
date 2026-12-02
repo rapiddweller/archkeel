@@ -94,6 +94,7 @@ pub(crate) fn named(
     let whole = models.mounts().len() == tree.mounts;
     Named {
         rules,
+        notes: BTreeMap::new(),
         contract: None,
         contract_kind: None,
         hold: (!whole).then_some(Reason::Unsupported(Unsupported::TreeScope)),

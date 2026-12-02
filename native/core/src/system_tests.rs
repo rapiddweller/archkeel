@@ -74,6 +74,26 @@ fn the_system_frame_keeps_the_premise_of_each_part_once() {
 }
 
 #[test]
+fn the_system_keeps_notes_from_each_part_without_changing_the_verdict() {
+    let make = |text| {
+        serde_json::to_vec(&json!({
+            "engine": "e", "protocol": "p", "status": "PASS", "scope": "complete",
+            "notes": [{"code": "decision.open", "text": text}]
+        }))
+        .unwrap()
+    };
+    let frame = joined(&[make("first"), make("second")]);
+    assert_eq!(frame["status"], "PASS");
+    assert_eq!(
+        frame["notes"],
+        json!([
+            {"code": "decision.open", "text": "first"},
+            {"code": "decision.open", "text": "second"}
+        ])
+    );
+}
+
+#[test]
 fn the_system_keeps_exclusions_from_each_part() {
     let make = |path: &str| {
         serde_json::to_vec(&json!({

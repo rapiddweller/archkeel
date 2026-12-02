@@ -11,10 +11,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{json, Value};
 
-use super::atlas_tree::{held, Finding, Refs, Tree};
+use super::atlas_tree::{Finding, Refs, Tree};
 use super::frame::{Frame, Topology};
-use super::status::{Floors, Shown};
-use crate::head::RuleVerdict;
+use super::status::Shown;
 
 /// One import between two modules of the topology.
 struct Cell {
@@ -22,7 +21,6 @@ struct Cell {
     target: usize,
     owners: (Option<usize>, Option<usize>),
     count: usize,
-    status: Shown,
     findings: Vec<usize>,
 }
 
@@ -53,30 +51,14 @@ impl Levels {
     }
 }
 
-/// The imports between the modules of the topology. A cell is FAIL when a failing rule names it,
-/// UNKNOWN when a gap holds its pair, else the floor of the run (AD-730).
-fn cells(
-    frame: &Frame,
-    topology: &Topology,
-    tree: &Tree,
-    found: &[Finding],
-    floors: &Floors,
-) -> Vec<Cell> {
+/// The imports between the modules of the topology.
+fn cells(topology: &Topology, tree: &Tree, found: &[Finding]) -> Vec<Cell> {
     let index: BTreeMap<&str, usize> = topology
         .modules
         .iter()
         .enumerate()
         .map(|(i, m)| (m.name.as_str(), i))
         .collect();
-    let held = held(frame);
-    let failing = |rules: &[String]| {
-        rules.iter().any(|r| {
-            frame
-                .rules
-                .get(r)
-                .is_some_and(|row| row.1 == RuleVerdict::Fail)
-        })
-    };
     topology
         .edges
         .iter()
@@ -91,20 +73,11 @@ fn cells(
                 tree.place.get(&e.source).copied(),
                 tree.place.get(&e.target).copied(),
             );
-            let floor = floors.at(tree, owners.0).max(floors.at(tree, owners.1));
-            let status = if failing(&e.rules) {
-                Shown::Fail
-            } else if held.contains(&pair) {
-                Shown::Unknown
-            } else {
-                floor
-            };
             Some(Cell {
                 source,
                 target,
                 owners,
                 count: e.count,
-                status,
                 findings: (0..found.len())
                     .filter(|f| found[*f].pair.as_ref() == Some(&pair))
                     .collect(),
@@ -170,7 +143,7 @@ fn modules(
     (rows, assignments)
 }
 
-type Pairs = BTreeMap<(usize, usize), (usize, Shown)>;
+type Pairs = BTreeMap<(usize, usize), usize>;
 
 /// The observed and the declared pairs between the children of one level.
 fn pairs(
@@ -187,8 +160,7 @@ fn pairs(
         let ends = (tree.child_under(level, so), tree.child_under(level, to));
         if let (Some(s), Some(t)) = ends {
             if s != t {
-                let row = observed.entry((s, t)).or_insert((0, Shown::Pass));
-                *row = (row.0 + cell.count, row.1.max(cell.status));
+                *observed.entry((s, t)).or_default() += cell.count;
             }
         }
     }
@@ -200,7 +172,7 @@ fn pairs(
         );
         if let (Some(s), Some(t)) = ends {
             if s != t {
-                permitted.entry((s, t)).or_insert((0, Shown::Pass)).0 += imports;
+                *permitted.entry((s, t)).or_default() += imports;
             }
         }
     }
@@ -215,7 +187,7 @@ pub(super) fn levels(
     found: &[Finding],
     refs: &mut Refs,
 ) -> Levels {
-    let cells = cells(frame, topology, tree, found, &Floors::of(frame));
+    let cells = cells(topology, tree, found);
     let (modules, assignments) = modules(topology, tree, &cells, refs);
     let ids: BTreeMap<&str, usize> = tree
         .nodes
@@ -293,7 +265,7 @@ pub(super) fn levels(
     }
     out.cells = cells
         .iter()
-        .map(|c| json!([c.source, c.target, c.count, c.status, [], c.findings, []]))
+        .map(|c| json!([c.source, c.target, c.count, null, [], c.findings, []]))
         .collect();
     out
 }
@@ -342,16 +314,16 @@ fn level_row(
     }
     let unused: Vec<(usize, usize)> = permitted
         .iter()
-        .filter(|(p, row)| row.0 == 0 && !observed.contains_key(p))
+        .filter(|(p, count)| **count == 0 && !observed.contains_key(p))
         .map(|(p, _)| *p)
         .collect();
     for pair in &unused {
         deviation("allowed_unused", *pair, out);
     }
-    for ((s, t), (imports, _)) in &permitted {
+    for ((s, t), imports) in &permitted {
         out.requires.entry(*s).or_default().push((*t, *imports));
     }
-    for ((s, t), (sites, _)) in &observed {
+    for ((s, t), sites) in &observed {
         out.used_by.entry(*t).or_default().push((*s, *sites));
     }
     let inside =
@@ -364,12 +336,12 @@ fn level_row(
         children: (0..tree.nodes.len()).filter(|n| tree.nodes[*n].parent == level).map(id).collect(),
         edges: observed
             .iter()
-            .map(|((s, t), (sites, status))| json!({"source_id": id(*s), "target_id": id(*t), "import_sites": sites, "status": status}))
+            .map(|((s, t), sites)| json!({"source_id": id(*s), "target_id": id(*t), "import_sites": sites}))
             .chain(crossings.iter().filter_map(|(s, t, i)| {
                 let ends = (tree.child_under(level, *s)?, tree.child_under(level, *t)?);
                 (ends.0 != ends.1).then(|| json!({
                     "source_id": id(ends.0), "target_id": id(ends.1), "import_sites": 0,
-                    "status": Shown::Unknown, "interface_id": i.id, "crossing": i.title, "schema": i.schema,
+                    "interface_id": i.id, "crossing": i.title, "schema": i.schema,
                 }))
             }))
             .collect(),

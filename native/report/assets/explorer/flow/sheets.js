@@ -29,9 +29,10 @@
     const failureGroups = new Map();
     findings.forEach((finding) => finding.rule_ids.forEach((rule) =>
       failureGroups.set(rule, (failureGroups.get(rule) || 0) + 1)));
-    const statuses = ["PASS", "FAIL", "UNKNOWN"].map((status) =>
-      `${status} ${assessments.filter((item) => item.status === status).length}`).join(" · ");
-    const notChecked = ATLAS.declared_rules === "NOT CHECKED" ? " · NOT CHECKED" : "";
+    const counts = new Map();
+    assessments.forEach((item) => counts.set(item.status, (counts.get(item.status) || 0) + 1));
+    const statuses = [...counts].map(([status, count]) =>
+      `${status.replaceAll("_", " ")} ${count}`).join(" · ");
     const recordedChecks = `<section class="atlas-scoped-findings"><h3>Recorded checks${component ? ` · ${esc(component.label)}` : ""}</h3>
       <p>${findings.length ? `${REPORT_SCENE.countLabel(findings.length, "finding")} recorded in this scope.` : (component ? "No violation in this component." : "No violation in this scope.")}</p>
       ${failureGroups.size ? `<ul class="plain">${[...failureGroups].map(([ruleId, count]) => {
@@ -39,7 +40,7 @@
         return `<li>${href ? `<a href="${esc(href)}">${label}</a>` : label} <small class="muted">(${esc(ruleId)})</small></li>`;
       }).join("")}</ul>` : ""}</section>`;
     if (component) return recordedChecks;
-    return `${recordedChecks}<details class="atlas-rule-assessments"><summary>Rules · whole run ${esc(ATLAS.declared_rules || "NOT CHECKED")} · ${statuses}${notChecked}</summary>
+    return `${recordedChecks}<details class="atlas-rule-assessments"><summary>Rules · whole run · ${statuses}</summary>
       <p>Whole-run rule assessments; local findings are scoped separately above. Each UNKNOWN keeps its rule, reason and scope.</p>
       ${assessments.length ? `<ul class="plain">${assessments.map((item) => {
       const rule = `<code>${esc(item.id)}</code>`;
@@ -59,6 +60,7 @@
             : "<p>Next action: inspect the recorded reason and affected scope. No cause was established for this uncertainty.</p>"}
           ${auditInstructions()}` : "";
       return `<li id="atlas-assessment-${esc(item.id)}" tabindex="-1"><strong class="atlas-rule-status ${esc(item.status.toLowerCase())}">${esc(item.status)}</strong> · ${rule} (${esc(item.kind)}) · ${scope} · ${esc(item.reason)}`
+        + `${item.premises?.length ? ` · Premises: ${item.premises.map(esc).join(", ")}` : ""}`
         + `${item.count ? ` · ${REPORT_SCENE.countLabel(item.count, "recorded result")}` : ""}`
         + `${item.undecided ? ` · ${REPORT_SCENE.countLabel(item.undecided, "undecided result")}` : ""}`
         + `${uncertainEvidence}</li>`;
@@ -152,7 +154,7 @@
       const source = REPORT_SCENE.atlasModuleById(cell.source_id), target = REPORT_SCENE.atlasModuleById(cell.target_id);
       inspectorContent.innerHTML = `<div class="kicker">Observed import cell</div><h2>${esc(source.name)} → ${esc(target.name)}</h2>
         <p>${atlasModuleLink(source, `Show ${source.name}`)}</p>
-        <p>${cell.import_sites ?? "UNKNOWN"} import sites · Core finding status: <strong>${esc(cell.status)}</strong></p>
+        <p>${cell.import_sites ?? "UNKNOWN"} import sites</p>
         <p>Permission: <strong>${esc(cell.permission)}</strong></p><p>${esc(cell.permission_reason)}</p>
         ${list("Recorded reasons", cell.reasons)}${list("Finding IDs", atlasReferences(cell, "finding_ids"))}
         ${list("Evidence IDs", atlasReferences(cell, "evidence_ids"))}`;
@@ -225,7 +227,7 @@
       <details><summary>Component details</summary>${boundaryPermissionMarkup(component.id)}${list(component.directory ? "About" : "Responsibility", component.responsibilities)}
       ${list("Not responsible for", component.not_responsible_for)}${atlasProvidesMarkup(component.public)}
       ${list("Planned interface", component.planned)}${atlasRequiresMarkup(component)}
-      ${S.view === "target" ? "" : atlasRuleAssessmentMarkup(level, component)}${S.view !== "target" ? `<h3>In this run</h3><p>${REPORT_SCENE.countLabel(component.observed_modules, "module")}${component.observed_symbols == null ? "" : ` · ${REPORT_SCENE.countLabel(component.observed_symbols, "observed symbol")}`} · ${esc(component.status)} · ${esc(component.reason)}</p>${usedBy ? `<h3>Used by</h3><p>${usedBy}</p>` : ""}` : ""}
+      ${S.view === "target" ? "" : atlasRuleAssessmentMarkup(level, component)}${S.view !== "target" ? `<h3>In this run</h3><p>${REPORT_SCENE.countLabel(component.observed_modules, "module")}${component.observed_symbols == null ? "" : ` · ${REPORT_SCENE.countLabel(component.observed_symbols, "observed symbol")}`}</p>${usedBy ? `<h3>Used by</h3><p>${usedBy}</p>` : ""}` : ""}
       <p class="muted">${component.directory ? `The report made this box from the module paths; ${esc(REPORT_SCENE.atlasComponent(component.parent_id)?.label || component.parent_id)} owns the modules in the contract.` : component.decided_by === "report" ? "Grouped by the report (structure): the report made this box to keep the level readable. Each component inside keeps its own decisions in the contract." : `Decided by ${esc(component.decided_by || "the contract")}`}</p>${S.view === "target" || !component.path || component.directory ? "" : atlasOwnsMarkup(component.path)}
       ${component.provenance.length ? `<details><summary>Reasons · ${REPORT_SCENE.countLabel(component.provenance.length, "document")}</summary><ul class="plain">${component.provenance.map((item) => `<li>${esc(item)}</li>`).join("")}</ul></details>` : ""}${inventory}
       ${S.view === "target" && componentLevel ? `<p><a href="${esc(atlasLevelHref(component.id))}" data-atlas-level-route="${esc(component.id)}">Open declared component details</a></p>` : ""}</details>`;

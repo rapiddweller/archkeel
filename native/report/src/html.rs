@@ -72,6 +72,17 @@ pub(super) fn render(frame: &Map<String, Value>) -> Result<Value, serde_json::Er
     page.push_str(&arch::section(&view, &places, &names));
     page.push_str(&cases::section(&view, &places, &names));
     page.push_str(&unknown::section(&view, &names));
+    if !view.notes.is_empty() {
+        page.push_str("<section class=\"rp-sec\"><h2>Notes</h2><ul>");
+        for note in &view.notes {
+            page.push_str(&format!(
+                "<li><strong>{}</strong>: {}</li>",
+                markup::escape(&note.code),
+                markup::escape(&note.text)
+            ));
+        }
+        page.push_str("</ul></section>");
+    }
     page.push_str(&components::section(&view, &places, &names));
     page.push_str(&rules::section(&view));
     page.push_str(&footer::section(&view));

@@ -19,6 +19,7 @@ from pathlib import Path
 import pytest
 from core_support import run
 from corpus_support import commit_tree
+from explorer_support import browser, serve
 from rust_repository import repository as rust_repository
 from test_cli_native_dart_imports import BASE as DART_BASE
 from test_cli_native_dart_imports import project as dart_project
@@ -114,6 +115,29 @@ def test_fixture_matches_its_product_expectation(
     if entry.get("showcase", True):
         assert html.returncode == exit_code, html.stdout + html.stderr
         assert page.is_file(), html.stdout + html.stderr
+        if entry["intent"] == "CONDITIONAL_PASS":
+            with serve(tmp_path) as base, browser(tmp_path / "profile") as viewer:
+                viewer.open(f"{base}/report.html")
+                assert viewer.evaluate(
+                    "ArchkeelFlow.reportScene.atlas.components.every(c => c.status === undefined)"
+                )
+                assert viewer.evaluate(
+                    "ArchkeelFlow.reportScene.atlas.cells.every(c => c.status == null)"
+                )
+                assert viewer.evaluate(
+                    "ArchkeelFlow.reportScene.atlas.levels.every("
+                    "level => level.edges.every(edge => edge.status === undefined))"
+                )
+                assert viewer.evaluate("ArchkeelFlow.reportScene.atlas.status") == "CONDITIONAL PASS"
+                assert viewer.evaluate(
+                    "ArchkeelFlow.reportScene.atlas.rule_assessments"
+                    ".some(rule => rule.status === 'CONDITIONAL_PASS')"
+                )
+                rendered = viewer.evaluate("document.body.innerText")
+                assert "CONDITIONAL PASS" in rendered
+                for premises in expected.get("premises", {}).values():
+                    for premise in premises:
+                        assert premise in rendered
     frame = envelope["frame"]
     if "gap_reason" in expected:
         assert any(expected["gap_reason"] in gap["reason"] for gap in frame["collection_gaps"]), (

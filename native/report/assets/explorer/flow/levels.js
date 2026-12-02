@@ -301,13 +301,12 @@
           last.textContent = last.textContent.trimEnd().slice(0, -1) + "…";
         }
         if (S.view !== "target") {
-          if (node.component) group.dataset.assessmentStatus = node.component.status;
           if (node.inventory) group.appendChild(createWrappedText(node.inventory,
             { class: "atlas-weight", x: "16", y: "129" }, CARD.w - 32, `11px ${monoFontFamily}`, 14));
         }
         if (S.view !== "target" && !scene.moduleOverview && node.component) {
           const findingCount = atlasComponentFindingCount(node.id);
-          const chipText = window.ArchkeelReportScene.deviationChipText(node.component.status, atlasInsideDeviations(node.id));
+          const chipText = window.ArchkeelReportScene.deviationChipText(atlasInsideDeviations(node.id));
           // Each chip, and each part of the deviation chip, has its own line inside the box (issue 1694).
           const lines = [
             ...(findingCount ? [["atlas-finding-chip", `${REPORT_SCENE.countLabel(findingCount, "finding")} inside`]] : []),

@@ -14,7 +14,7 @@ from core_support import ROOT, run
 from frozen_native import frozen_root as frozen_root
 from planted_cycle import cycle_root as cycle_root
 
-from archkeel.cli import core_only
+from archkeel.cli import core_only, core_output
 
 RUNS = {
     # AD-1260: a self run has no pinned status; the page must show the status of its own result.
@@ -77,9 +77,12 @@ def test_the_page_loads_nothing_and_links_to_its_gap_file(self_page: str) -> Non
     assert "default-src 'none'" in self_page and "connect-src" not in self_page
 
 
-def test_the_verdict_heading_is_the_one_exact_line_that_the_shell_checks(cycle_page: str) -> None:
-    assert cycle_page.count("<h1>Verdict: FAIL</h1>") == 1
-    assert len(re.findall(r"<h1\b", cycle_page)) == 1
+def test_the_shell_reads_the_frame_not_a_heading() -> None:
+    document = "<h1>A report</h1>"
+    frame = {
+        "html": {"protocol": "archkeel-core-html-1", "status": "UNKNOWN", "document": document}
+    }
+    assert core_output.read_html(frame, {"html": True}) == document
 
 
 def test_a_cycle_page_shows_one_block_for_its_cycle(cycle_page: str) -> None:

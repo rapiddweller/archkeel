@@ -165,11 +165,15 @@ fn repeated(items: &[Pair]) -> BTreeSet<Pair> {
 
 /// The closed-world findings of the root contract and the observed edges
 /// (`closed_world_diagnostics`).
-pub(crate) fn closed_world(contract: &Contract, observed: &BTreeSet<Pair>) -> Vec<Finding> {
+pub(crate) fn closed_world(
+    contract: &Contract,
+    observed: &BTreeSet<Pair>,
+) -> (Option<Finding>, Vec<Finding>) {
     let (forbidden_items, allowed_items) = decided(contract);
     let forbidden: BTreeSet<Pair> = forbidden_items.iter().cloned().collect();
     let allowed: BTreeSet<Pair> = allowed_items.iter().cloned().collect();
-    let mut found: Vec<Finding> = open(contract, &forbidden, &allowed).into_iter().collect();
+    let open = open(contract, &forbidden, &allowed);
+    let mut found: Vec<Finding> = Vec::new();
     let groups = [
         (
             "closed_world.observed_forbidden",
@@ -200,7 +204,7 @@ pub(crate) fn closed_world(contract: &Contract, observed: &BTreeSet<Pair>) -> Ve
             found.push((code, format!("{source} -> {target}"), claim.to_owned()));
         }
     }
-    found
+    (open, found)
 }
 
 /// The ordered pairs of distinct labels that no whole-package rule decides, as `a -> b`, for the

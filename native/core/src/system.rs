@@ -176,6 +176,10 @@ fn join_premises(
     frames: &[Map<String, Value>],
     frame: &mut Map<String, Value>,
 ) -> Result<(), String> {
+    let notes: Vec<Value> = frames.iter().flat_map(|part| list(part, "notes")).collect();
+    if !notes.is_empty() {
+        frame.insert("notes".to_owned(), Value::Array(notes));
+    }
     let trojan_horses: Vec<Value> = frames
         .iter()
         .flat_map(|part| list(part, "trojan_horse_reach"))

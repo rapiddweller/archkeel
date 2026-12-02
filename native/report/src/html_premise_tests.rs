@@ -7,6 +7,35 @@
 
 use super::*;
 
+#[test]
+fn each_frame_status_is_shown_once_and_conditional_pass_names_its_premise() {
+    for (wire, word) in [
+        ("PASS", "PASS"),
+        ("CONDITIONAL_PASS", "CONDITIONAL PASS"),
+        ("UNKNOWN", "UNKNOWN"),
+        ("FAIL", "FAIL"),
+    ] {
+        let mut frame = json!({
+            "status": wire, "scope": "complete",
+            "rules": {"R": ["root_layout", wire]}
+        });
+        if wire == "CONDITIONAL_PASS" {
+            frame["premises"] = json!({"R": [{"kind": "approved_window", "subject": "P-WINDOW"}]});
+            frame["assuming"] = json!("1 approved window");
+        }
+        let page = document(&frame);
+        assert_eq!(page.matches("<h1>Verdict:").count(), 1);
+        assert!(
+            page.contains(&format!("<h1>Verdict: {word}</h1>")),
+            "{page}"
+        );
+        if wire == "CONDITIONAL_PASS" {
+            assert!(page.contains("P-WINDOW"), "{page}");
+            assert!(page.contains("1 approved window"), "{page}");
+        }
+    }
+}
+
 // #1549: a PASS that holds because of a stated external user reads like one under a trojan horse reach:
 // the badge, the title, the note and the list of the rules name the premise and the entry.
 #[test]
