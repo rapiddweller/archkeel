@@ -36,6 +36,7 @@ def test_an_all_pass_result_without_a_gap_is_green(tmp_path: Path) -> None:
     result["gaps"] = []
     result["frame"]["collection_gaps"] = []
     result["frame"]["status"] = "PASS"
+    result["status"] = "PASS"
     result["exit_code"] = 0
     done = gate(save(tmp_path, "r.json", result))
     assert done.returncode == 0, done.stdout
@@ -153,7 +154,49 @@ def test_a_conditional_pass_result_is_green_with_exit_code_zero(tmp_path: Path) 
     result["gaps"] = []
     result["frame"]["collection_gaps"] = []
     result["frame"]["status"] = "CONDITIONAL_PASS"
+    result["status"] = "CONDITIONAL_PASS"
     result["exit_code"] = 0
     done = gate(save(tmp_path, "r.json", result))
     assert done.returncode == 0, done.stdout
     assert "0 rules PASS, 1 CONDITIONAL PASS" in done.stdout
+
+
+@pytest.mark.parametrize("system", [False, True])
+def test_an_overall_fail_with_no_fail_rows_is_red(tmp_path: Path, system: bool) -> None:
+    frame = system_frame(tmp_path) if system else real("base.json")["frame"]
+    frame["status"] = "FAIL"
+    red(
+        gate(save(tmp_path, "fail.json", {"frame": frame, "status": "FAIL", "exit_code": 1})),
+        "the frame status is FAIL",
+    )
+
+
+@pytest.mark.parametrize("status", ["FAIL", "PASS"])
+def test_an_unassigned_rule_or_violation_is_red(tmp_path: Path, status: str) -> None:
+    frame = system_frame(tmp_path)
+    frame["rules"]["UNASSIGNED"] = ["forbidden_dependency", status]  # type: ignore[index]
+    if status == "PASS":
+        frame["details"] = {"UNASSIGNED": [{"source": "a", "target": "b"}]}
+        frame["violations"] = {"UNASSIGNED": 1}
+    red(gate(save(tmp_path, "unassigned.json", frame)), "rule UNASSIGNED has no system part")
+
+
+def test_a_system_exit_code_must_match_its_status(tmp_path: Path) -> None:
+    frame = system_frame(tmp_path)
+    result = {"frame": frame, "status": "UNKNOWN", "exit_code": 0}
+    red(gate(save(tmp_path, "exit.json", result)), "exit code 0 differs from 2")
+    result["status"] = "FAIL"
+    result["exit_code"] = 2
+    red(gate(save(tmp_path, "status.json", result)), "result status FAIL differs from UNKNOWN")
+
+
+def test_a_shared_rule_is_checked(tmp_path: Path) -> None:
+    frame = system_frame(tmp_path)
+    frame["system"]["parts"][1]["rules"].append(RULE)  # type: ignore[index]
+    assert gate(save(tmp_path, "shared.json", frame)).returncode == 0
+
+
+def test_a_violation_without_a_rule_is_red(tmp_path: Path) -> None:
+    frame = system_frame(tmp_path)
+    frame["violations"] = {"MISSING": 1}
+    red(gate(save(tmp_path, "missing.json", frame)), "violations names rule MISSING")
