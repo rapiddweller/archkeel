@@ -98,10 +98,7 @@ fn cargo_targets(job: &Job<'_>, stdout: &str) -> Option<BTreeMap<(String, String
             continue;
         }
         let manifest = row.get("manifest_path")?.as_str()?;
-        let kinds = row.pointer("/target/kind")?.as_array()?;
-        if !job.members.manifests.contains(manifest)
-            || kinds.iter().any(|kind| kind == "custom-build")
-        {
+        if !job.members.manifests.contains(manifest) {
             continue;
         }
         let path = Path::new(row.pointer("/target/src_path")?.as_str()?)

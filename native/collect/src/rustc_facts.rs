@@ -238,7 +238,7 @@ pub(crate) fn toolchain(tools: &FactsTools, channel: &str) -> Result<String, Una
 
 /// The units of the workspace that `cargo check` reported, fresh ones too. The name of a unit is the
 /// crate name and the metadata hash of its `.rmeta` file, as the driver names its file, and `-test`.
-pub(crate) fn units_of(stdout: &str, members: &BTreeSet<String>) -> BTreeSet<String> {
+pub(crate) fn units_of(stdout: &str, members: &BTreeSet<String>) -> Option<BTreeSet<String>> {
     let mut units = BTreeSet::new();
     for message in stdout
         .lines()
@@ -247,8 +247,15 @@ pub(crate) fn units_of(stdout: &str, members: &BTreeSet<String>) -> BTreeSet<Str
         let text =
             |value: &Value, key: &str| value.get(key).and_then(Value::as_str).map(str::to_string);
         let member = text(&message, "manifest_path").is_some_and(|m| members.contains(&m));
+        if text(&message, "reason").as_deref() != Some("compiler-artifact") || !member {
+            continue;
+        }
         let kinds = message.pointer("/target/kind").and_then(Value::as_array);
         let script = kinds.is_some_and(|k| k.iter().any(|kind| kind == "custom-build"));
+        if script {
+            units.insert(build_script_unit(&message)?);
+            continue;
+        }
         let rmeta = message
             .get("filenames")
             .and_then(Value::as_array)
@@ -258,9 +265,6 @@ pub(crate) fn units_of(stdout: &str, members: &BTreeSet<String>) -> BTreeSet<Str
                     .find(|f| f.ends_with(".rmeta"))
                     .map(str::to_string)
             });
-        if text(&message, "reason").as_deref() != Some("compiler-artifact") || !member || script {
-            continue;
-        }
         let stem = rmeta.and_then(|f| {
             Path::new(&f)
                 .file_stem()
@@ -275,7 +279,18 @@ pub(crate) fn units_of(stdout: &str, members: &BTreeSet<String>) -> BTreeSet<Str
             )
         }));
     }
-    units
+    Some(units)
+}
+
+fn build_script_unit(artifact: &Value) -> Option<String> {
+    let name = artifact
+        .pointer("/target/name")?
+        .as_str()?
+        .replace('-', "_");
+    // Cargo exposes the executable alias and puts rustc's extra filename hash in its directory.
+    let output = Path::new(artifact.get("filenames")?.as_array()?.first()?.as_str()?);
+    let (_, hash) = output.parent()?.file_name()?.to_str()?.rsplit_once('-')?;
+    Some(format!("{name}-{hash}"))
 }
 
 /// Run `cargo check` for one configuration: the units that it reported, or `None` when it fails.
@@ -343,7 +358,8 @@ fn run_check(
     Ok(output
         .status
         .success()
-        .then(|| units_of(&text, &job.members.manifests)))
+        .then(|| units_of(&text, &job.members.manifests))
+        .flatten())
 }
 
 /// Run `cargo check` for one configuration, then write the facts directory.

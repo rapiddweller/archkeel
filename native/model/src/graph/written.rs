@@ -121,6 +121,20 @@ impl DoorInventory {
         })
     }
 
+    pub(crate) fn reexport_users(&self) -> impl Iterator<Item = (&str, &str, &str)> {
+        self.sites().filter_map(|(used, imports)| match used {
+            Use::Entry {
+                origin: Some((module, name)),
+                ..
+            } => Some((
+                imports.first()?.source_module(),
+                module.as_str(),
+                name.as_str(),
+            )),
+            _ => None,
+        })
+    }
+
     pub(super) fn read(facts: &WrittenSites) -> Self {
         let configurations = facts
             .configurations
@@ -345,6 +359,7 @@ mod tests {
                         name: Some("read".to_owned()),
                         identity: "function".to_owned(),
                         prefix: false,
+                        origin: None,
                     },
                 }],
                 ..archkeel_facts::door::Configuration::default()

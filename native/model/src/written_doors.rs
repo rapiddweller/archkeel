@@ -303,6 +303,7 @@ impl Policy {
             name,
             identity,
             prefix,
+            ..
         } = used
         else {
             return (true, false);

@@ -162,11 +162,12 @@ impl<'tcx> Written<'_, 'tcx> {
         let definition = self.nominal(def);
         let key = self.identity(definition);
         let (module, file) = self.module_ref(provider);
+        let origin = self.reexport_origin(provider, name, def);
         let name = self.state.names.text(name.as_str());
         self.site(
             source,
             span,
-            &format!("[0,{module},{file},{name},{key},{prefix}]"),
+            &format!("[0,{module},{file},{name},{key},{prefix},{origin}]"),
         );
     }
     fn namespace(&mut self, source: DefId, span: Span, module: DefId) {
@@ -279,9 +280,8 @@ impl<'tcx> Written<'_, 'tcx> {
             .map(|def| module_of(self.tcx, def));
         let owner_module = owner.map(|def| module_of(self.tcx, def));
         if let Some(owner) = owner.filter(|_| nominal && external) {
-            if !self.external(source, span, owner.krate) {
-                self.unresolved(source, span, Cause::UnresolvedBinding);
-            }
+            // The nominal owner is a compiler binding even when Cargo does not link it directly.
+            self.emit_external(source, span, owner.krate);
         }
         let inherent_module = self
             .tcx

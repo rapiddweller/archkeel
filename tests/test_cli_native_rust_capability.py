@@ -156,8 +156,9 @@ def test_each_door_is_unknown_when_the_configured_compiler_fails(
 
 
 @needs_rustc_dev
+@pytest.mark.parametrize("operation", [False, True], ids=["written-path", "selected-owner"])
 def test_complete_external_scope_names_the_direct_crate_behind_an_alias(
-    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch, operation: bool
 ) -> None:
     use_worker_facts_cache(tmp_path, monkeypatch)
     complete = rule("EXTERNALS-DECLARED", "complete_external_scope", source="native.app")
@@ -171,10 +172,16 @@ def test_complete_external_scope_names_the_direct_crate_behind_an_alias(
             "vendor/api/src/lib.rs": "pub use implementation::surface;\n",
             "vendor/implementation/Cargo.toml": '[package]\nname = "implementation"\n'
             'version = "0.0.0"\nedition = "2021"\n[workspace]\n',
-            "vendor/implementation/src/lib.rs": "pub mod surface {\n    pub trait T {}\n}\n",
+            "vendor/implementation/src/lib.rs": (
+                "pub mod surface { pub struct T; impl T { pub fn method(&self) {} } }\n"
+            ),
             "crates/app/Cargo.toml": APP
             + 'renamed = { package = "api", path = "../../vendor/api" }\n',
-            "crates/app/src/lib.rs": "pub fn use_api(_: &dyn renamed::surface::T) {}\n",
+            "crates/app/src/lib.rs": (
+                "pub fn use_api(x: &renamed::surface::T) { x.method(); }\n"
+                if operation
+                else "pub fn use_api(_: &renamed::surface::T) {}\n"
+            ),
         },
         rules=(complete,),
         type_reach=True,
@@ -188,9 +195,62 @@ def test_complete_external_scope_names_the_direct_crate_behind_an_alias(
     frame = validate(root)["frame"]
     assert frame["rules"]["EXTERNALS-DECLARED"][1] == "FAIL", frame["explained"]
     rows = frame["details"]["EXTERNALS-DECLARED"]
-    assert {row["target"] for row in rows} == {"api"}, rows
+    expected = {"api", "implementation"} if operation else {"api"}
+    assert {row["target"] for row in rows} == expected, rows
     assert any(
         frame["locations"][evidence]["path"] == "crates/app/src/lib.rs"
         for row in rows
         for evidence in row["evidence"]
     )
+
+
+@needs_rustc_dev
+def test_a_compiler_bound_generic_callback_has_no_written_site_gap(
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    use_worker_facts_cache(tmp_path, monkeypatch)
+    complete = rule("EXTERNALS-DECLARED", "complete_external_scope", source="native.app")
+    root = repository(
+        tmp_path / "repo",
+        release_core,
+        {"crates/app/src/lib.rs": "pub fn invoke<F: Fn()>(call: F) { call(); }\n"},
+        rules=(complete,),
+        type_reach=True,
+    )
+    frame = validate(root)["frame"]
+    assert frame["rules"]["EXTERNALS-DECLARED"][1] == "PASS", frame["explained"]
+
+
+@needs_rustc_dev
+@pytest.mark.parametrize("uses_name", [False, True])
+@pytest.mark.parametrize("build_script", [False, True], ids=["library", "build-script"])
+def test_unused_public_reads_compiler_users_through_a_reexport(
+    tmp_path: Path,
+    release_core: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    uses_name: bool,
+    build_script: bool,
+) -> None:
+    use_worker_facts_cache(tmp_path, monkeypatch)
+    caller = "build.rs" if build_script else "src/lib.rs"
+    body = "base_crate::public();" if uses_name else "base_crate::different::actual();"
+    unused = rule("HAS-USER", "unused_public", source="native.base_crate.implementation")
+    root = repository(
+        tmp_path / "repo",
+        release_core,
+        {
+            "crates/app/Cargo.toml": APP
+            + '[build-dependencies]\nbase-crate = { path = "../base" }\n',
+            "crates/app/src/lib.rs": "",
+            f"crates/app/{caller}": f"pub fn main() {{ {body} }}",
+            "crates/base/src/lib.rs": (
+                "mod implementation; pub use implementation::actual as public; "
+                "pub mod different { pub fn actual() {} }"
+            ),
+            "crates/base/src/implementation.rs": "pub fn actual() {}",
+        },
+        rules=(unused,),
+        type_reach=True,
+    )
+    frame = validate(root)["frame"]
+    assert frame["rules"]["HAS-USER"][1] == ("PASS" if uses_name else "FAIL"), frame["explained"]
