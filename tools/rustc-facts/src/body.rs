@@ -41,6 +41,12 @@ pub(crate) fn inside(st: &mut State, tcx: TyCtxt<'_>, d: DefId) -> bool {
     inside
 }
 
+/// Derived code belongs to its type door (AD-2260 rule 2).
+pub(crate) fn derived(tcx: TyCtxt<'_>, source: DefId) -> bool {
+    tcx.impl_of_assoc(tcx.typeck_root_def_id(source))
+        .is_some_and(|implementation| tcx.is_automatically_derived(implementation))
+}
+
 impl<'tcx> Visitor<'tcx> for Walk<'_, 'tcx> {
     fn visit_terminator(&mut self, t: &Terminator<'tcx>, l: Location) {
         if let TerminatorKind::Call { func, fn_span, .. } = &t.kind {

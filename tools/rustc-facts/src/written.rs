@@ -376,7 +376,7 @@ impl<'tcx> Visitor<'tcx> for Written<'_, 'tcx> {
         };
         if let Some((segment, implicit_owner)) = associated {
             let source = at.owner.def_id.to_def_id();
-            if self.derived(source) {
+            if crate::body::derived(self.tcx, source) {
                 return;
             }
             if let Some(source) = self.origin(source, segment.ident.span) {

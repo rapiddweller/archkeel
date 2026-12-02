@@ -764,9 +764,14 @@
           "type": "string",
           "const": "fn_pointer",
           "description": "rustc calls a function pointer."
+        },
+        {
+          "type": "string",
+          "const": "callback_handover",
+          "description": "The project hands a callback to an outside or unresolved callee."
         }
       ],
-      "description": "What makes a MIR call indirect."
+      "description": "What makes a compiler site a runtime window."
     },
     "PlatformGap": {
       "type": "object",

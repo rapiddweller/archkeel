@@ -182,11 +182,15 @@ pub(crate) fn indirect_windows(inventory: &IndirectCalls, needs: &Needs) -> Vec<
                 owns,
             );
             let kinds: Vec<_> = call.kinds.iter().map(|kind| format!("{kind:?}")).collect();
-            let cause = format!(
-                "A Rust call chooses its callee at run time ({}) in {}",
-                kinds.join(", "),
-                site.caller
-            );
+            let effect = if call
+                .kinds
+                .contains(&archkeel_facts::indirect_calls::IndirectKind::CallbackHandover)
+            {
+                "Rust hands a callback to an outside or unresolved callee"
+            } else {
+                "A Rust call chooses its callee at run time"
+            };
+            let cause = format!("{effect} ({}) in {}", kinds.join(", "), site.caller);
             indirect_window(cause, site, id, approval)
         })
         .collect()

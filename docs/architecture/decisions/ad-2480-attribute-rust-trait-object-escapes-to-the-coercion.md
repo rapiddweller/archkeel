@@ -4,6 +4,11 @@
 runtime windows. A generic callback with no resolved instance leaves a gap at
 the call. It does not prove a runtime window or a conforming door.
 
+Passing a function pointer or closure to an outside or unresolved callee
+creates a window at the call. Rustc supplies the argument type after coercion.
+This also covers the function pointers passed to a library vtable constructor.
+The driver does not need to name that constructor or read its body.
+
 An escaping trait object creates a window at the coercion. The driver uses
 rustc adjustments to find the coercion. It records a window when a proven
 argument route leads from that coercion to an outside or unresolved callee.
@@ -20,4 +25,6 @@ discharge existing gaps.
 
 The generic callback probe checks that an open callee keeps the affected rule
 UNKNOWN. The `dyn` caller probe checks that the window cites the coercion and
-that `WINDOWS-ACCEPTED` fails.
+that `WINDOWS-ACCEPTED` fails. The closure probe checks an outside handover
+and a local control. The pointer and vtable probes check the two handover
+locations and execute the callbacks.

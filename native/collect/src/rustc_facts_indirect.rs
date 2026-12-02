@@ -218,9 +218,9 @@ fn verified(
     let mut rows = Vec::new();
     let mut external_sites = 0;
     for (site, kinds) in sites {
-        // A span in no source file of a verified workspace unit is library code that our code
-        // calls statically: a door, no window. The compiler lists the sources of each unit.
+        // A library call can be inlined, but a handover must bind to a project source file.
         if !digests.contains_key(&site.file) {
+            complete &= !kinds.contains(&IndirectKind::CallbackHandover);
             external_sites += 1;
             continue;
         }
