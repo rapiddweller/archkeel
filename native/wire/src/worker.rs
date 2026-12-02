@@ -170,18 +170,12 @@ impl Packet {
             .iter()
             .filter_map(|gap| Some((gap.id.clone(), gap.data.data().rust_dispatch.clone()?)))
             .collect();
-        let unknown_dispatch = flag_slots(all_unknowns(&reply.facts.sections), |g| {
-            g.data.data().dispatch
-        })?;
-        let unknown_name_free = flag_slots(all_unknowns(&reply.facts.sections), |g| {
-            g.data.data().no_name_route
-        })?;
-        let unknown_runtime_hazards = flag_slots(all_unknowns(&reply.facts.sections), |g| {
-            g.data.data().runtime_hazard
-        })?;
-        let unknown_window_inventory = flag_slots(all_unknowns(&reply.facts.sections), |g| {
-            g.data.data().window_inventory_incomplete
-        })?;
+        let unknowns = || all_unknowns(&reply.facts.sections);
+        let unknown_dispatch = flag_slots(unknowns(), |g| g.data.data().dispatch)?;
+        let unknown_name_free = flag_slots(unknowns(), |g| g.data.data().no_name_route)?;
+        let unknown_runtime_hazards = flag_slots(unknowns(), |g| g.data.data().runtime_hazard)?;
+        let unknown_window_inventory =
+            flag_slots(unknowns(), |g| g.data.data().window_inventory_incomplete)?;
         let coverage_window_inventory = if coverage_prefix.is_some() {
             Vec::new()
         } else {
