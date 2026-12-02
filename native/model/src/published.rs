@@ -115,10 +115,33 @@ fn selects(model: &Model, rule: &UnusedPublic, item: &PublicItem) -> bool {
     let kinds = rule.item_kinds();
     model.selects(&item.module)
         && in_scope(&item.module, rule.source().as_text())
+        && (!interface_by_contract(model) || listed(model, item))
         // An item whose name is unread can have any kind (AD-718).
         && (kinds.is_empty()
             || kinds.contains(&item.kind)
             || (!item.named && item.kind == PublicItemKind::DynamicBinding))
+}
+
+/// A language whose visibility is a naming convention takes its interface from the `public`
+/// lists of the contract (AD-2404): the name alone says nothing about a component boundary.
+/// Rust and TypeScript keep the language's own visibility until their collectors state
+/// declarations from the compiler.
+fn interface_by_contract(model: &Model) -> bool {
+    let analysis = &model.graph().observed().analysis;
+    analysis.public_symbols && !analysis.signatures_need_public_types
+}
+
+/// The `public` list of the component that owns the item names the item or its module.
+fn listed(model: &Model, item: &PublicItem) -> bool {
+    let symbol = format!("{}:{}", item.module, item.name);
+    owner_of(model.components(), &item.module)
+        .and_then(|owner| model.components().get(owner))
+        .and_then(|component| component.public().as_ref())
+        .is_some_and(|entries| {
+            entries
+                .iter()
+                .any(|entry| entry.as_text() == item.module || entry.as_text() == symbol)
+        })
 }
 
 /// Each module through which dispatch can reach a selected item with no written user.
@@ -201,6 +224,24 @@ pub(crate) fn receipt(model: &Model, rule: &UnusedPublic) -> Result<bool, Reason
             Unused::UnprovenRoute(import) => return Err(crate::direction::item_route_hold(import)),
             Unused::Undecided(why) => undecided.push((item, why)),
             Unused::Fail => {}
+        }
+    }
+    if interface_by_contract(model) {
+        if let Some(items) = model.graph().published() {
+            for component in model.contract().components() {
+                for entry in component.public().iter().flatten() {
+                    let Some((module, name)) = entry.as_text().split_once(':') else {
+                        continue;
+                    };
+                    let stated = items.iter().any(|i| i.module == module && i.name == name);
+                    if in_scope(module, rule.source().as_text()) && !stated {
+                        return Err(Reason::Hygiene(Hygiene::new(
+                            "unused_public_missing_item",
+                            format!("the collector did not state the listed item {module}:{name}"),
+                        )));
+                    }
+                }
+            }
         }
     }
     let Some((first, why)) = undecided.first() else {

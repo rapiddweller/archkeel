@@ -165,6 +165,15 @@ impl<'m> Writer<'m, '_> {
                         &reading,
                     ));
                 }
+                Stmt::ImportFrom(_) => {
+                    let found = values::reexports(
+                        &mut self.scan,
+                        statement,
+                        &bound,
+                        &self.binders.all_exports,
+                    );
+                    self.out.extend(found);
+                }
                 _ => {}
             }
         }
