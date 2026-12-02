@@ -3465,6 +3465,11 @@
           "type": "string",
           "const": "missing_compiler_binding",
           "description": "The model cannot join a compiler item binding."
+        },
+        {
+          "type": "string",
+          "const": "unvisited_compiled_item",
+          "description": "The written-door walk did not visit a compiled item or body."
         }
       ],
       "description": "The compiler evidence that is missing for a written site."
