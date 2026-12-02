@@ -340,11 +340,6 @@ fn outside_of(
         .flatten())
     .filter_map(Value::as_str)
     .collect();
-    let runs = Runs {
-        resolve: &resolve_metadata,
-        check: &check_json,
-        build,
-    };
     let below = |dir: &String| {
         scanned
             .iter()
@@ -354,7 +349,12 @@ fn outside_of(
         .filter(|(dir, _)| below(dir))
         .map(|(dir, files)| (dir.clone(), files.keys().cloned().collect()))
         .collect();
-    dependents(&meta, &ids, &dirs, &all.names, &runs)
+    let runs = Runs {
+        resolve: resolve_metadata,
+        check: check_json,
+        build,
+    };
+    dependents(&meta, &ids, &dirs, &all.names, runs)
 }
 
 /// A Cargo command with a clean environment. The `--config` flags beat a config file for a string key, so a config of the

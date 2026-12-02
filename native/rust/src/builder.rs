@@ -172,7 +172,7 @@ impl Builder {
     }
 
     /// Stream compact named sites in exact `UNKNOWN-*` id order without bulk `Record` allocation.
-    pub(crate) fn stream_named_sites(&self, emit: &mut dyn FnMut(&Record<GapFact>)) {
+    pub(crate) fn stream_named_sites(&self, emit: &mut impl FnMut(&Record<GapFact>)) {
         let strings = &self.strings.values;
         let mut order: Vec<(u64, usize)> = self
             .named_sites

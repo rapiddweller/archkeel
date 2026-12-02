@@ -219,9 +219,6 @@ fn is_string_list(value: &Value) -> bool {
         .is_some_and(|items| items.iter().all(Value::is_string))
 }
 
-/// Whether a lower-case option text is a value of its enumeration.
-type Accepts = fn(&str) -> bool;
-
 /// `config._invalid`: name unknown options and refuse malformed values.
 pub(crate) fn invalid(options: &Map<String, Value>) -> Vec<String> {
     let mut found: Vec<String> = options
@@ -229,17 +226,30 @@ pub(crate) fn invalid(options: &Map<String, Value>) -> Vec<String> {
         .filter(|name| !KNOWN_OPTIONS.split(' ').any(|known| known == name.as_str()))
         .map(|name| format!("Unknown compiler option '{name}'."))
         .collect();
-    let enums: [(&str, Accepts); 4] = [
-        ("module", |name| module_kind(name).is_some()),
-        ("moduleResolution", |name| resolution_kind(name).is_some()),
-        ("moduleDetection", |name| {
-            matches!(name, "auto" | "legacy" | "force")
-        }),
-        ("target", |name| target_kind(name).is_some()),
+    enum Enumeration {
+        Module,
+        Resolution,
+        Detection,
+        Target,
+    }
+    let enumerations = [
+        ("module", Enumeration::Module),
+        ("moduleResolution", Enumeration::Resolution),
+        ("moduleDetection", Enumeration::Detection),
+        ("target", Enumeration::Target),
     ];
-    for (name, accepted) in enums {
+    for (name, kind) in enumerations {
         let present = options.get(name).is_some_and(|value| !value.is_null());
-        if present && !accepted(&normalized(options, name)) {
+        let accepted = || {
+            let value = normalized(options, name);
+            match kind {
+                Enumeration::Module => module_kind(&value).is_some(),
+                Enumeration::Resolution => resolution_kind(&value).is_some(),
+                Enumeration::Detection => matches!(value.as_str(), "auto" | "legacy" | "force"),
+                Enumeration::Target => target_kind(&value).is_some(),
+            }
+        };
+        if present && !accepted() {
             found.push(format!(
                 "Compiler option 6046: argument for '{name}' is not valid."
             ));

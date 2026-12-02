@@ -316,7 +316,7 @@ fn pair_gaps<'id>(
 /// The pair gaps that hold, as the cause that `cause` makes of them; `Ok` for no gap.
 fn holds<'a>(
     gaps: impl Iterator<Item = (&'a str, &'a str, &'a str)>,
-    cause: fn(Held) -> Cause,
+    cause: impl Fn(Held) -> Cause,
 ) -> Result<(), Reason> {
     Held::with_ids(gaps).map_or(Ok(()), |held| Err(Reason::NotComplete(cause(held))))
 }
