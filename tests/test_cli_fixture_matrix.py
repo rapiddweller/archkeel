@@ -27,6 +27,7 @@ from test_collector_false_pass_sources import BASE as TYPESCRIPT_BASE
 from test_collector_false_pass_sources import CONTRACT as TYPESCRIPT_CONTRACT
 
 from archkeel.cli import core_only
+from tools import fixture_source
 from tools.fixture_tree import fixture_tree
 from tools.report_gallery import MATRIX, load_runs
 
@@ -57,6 +58,89 @@ def test_language_and_contract_follow_the_project_config(entry: dict) -> None:
     assert all((FIXTURES / entry["root"] / path).is_file() for path in entry["contract"])
 
 
+@pytest.mark.parametrize("entry", RUNS, ids=lambda entry: entry["name"])
+def test_fixture_matches_its_product_expectation(
+    release_core: Path, tmp_path: Path, entry: dict
+) -> None:
+    if not entry.get("verification", True):
+        pytest.skip(entry["verification_reason"])
+    assert "intent" in entry, f"{entry['name']} has no product expectation"
+    if fixture_source.load(FIXTURES / entry["root"]) and not os.environ.get(
+        "ARCHKEEL_FETCH_SOURCES"
+    ):
+        pytest.skip("the pinned source needs the network")
+    edits = entry.get("plant", {}).get("edits")
+    with fixture_tree(FIXTURES / entry["root"], edits, CACHE) as root:
+        flags = ["--config", entry["config"]] if entry.get("config") else []
+        timeout = 900 if entry["language"] == "rust" else 60
+        result = command(
+            release_core, root, "--json", *flags, verb=entry["command"], timeout=timeout
+        )
+        text = command(
+            release_core, root, "--text", "--all", *flags, verb=entry["command"], timeout=timeout
+        )
+        if entry.get("showcase", True):
+            page = tmp_path / "report.html"
+            html = command(
+                release_core,
+                root,
+                "--json",
+                "--output",
+                str(page),
+                "--format",
+                "html",
+                *flags,
+                verb=entry["command"],
+                timeout=timeout,
+            )
+    expected = entry.get("expect", {})
+    exit_code = (
+        expected["exit_code"]
+        if "exit_code" in expected
+        else {"PASS": 0, "CONDITIONAL_PASS": 0, "FAIL": 1, "UNKNOWN": 2}[entry["intent"]]
+    )
+    assert result.returncode == exit_code, result.stdout + result.stderr
+    envelope = json.loads(result.stdout)
+    if entry["intent"] == "REFUSED":
+        assert envelope["outcome"] == "contract_refused"
+        assert expected["refusal_rule"] in json.dumps(envelope["refusal"])
+        assert "frame" not in envelope
+        assert text.returncode == exit_code, text.stdout + text.stderr
+        return
+    assert envelope["status"] == entry["intent"]
+    if entry.get("showcase", True):
+        assert html.returncode == exit_code, html.stdout + html.stderr
+        assert page.is_file(), html.stdout + html.stderr
+    frame = envelope["frame"]
+    for rule, status in expected.get("rules", {}).items():
+        assert frame["rules"][rule][1] == status, frame
+        assert f"{rule}: {status.replace('_', ' ')}" in text.stdout
+    for rule, kind in expected.get("kinds", {}).items():
+        assert frame["rules"][rule][0] == kind, frame
+    for rule, detail in expected.get("details", {}).items():
+        assert any(
+            all(row.get(key) == value for key, value in detail.items())
+            for row in frame["details"][rule]
+        ), frame
+    for rule, count in expected.get("detail_count", {}).items():
+        assert len(frame["details"][rule]) == count, frame
+    for rule, site in expected.get("sites", {}).items():
+        assert any(
+            frame["locations"][evidence] == site
+            for row in frame["details"][rule]
+            for evidence in row["evidence"]
+        ), frame
+    for rule, premises in expected.get("premises", {}).items():
+        assert sorted(row["subject"] for row in frame["premises"][rule]) == sorted(premises)
+    for rule, site in expected.get("windows", {}).items():
+        assert any(
+            not window.get("approval")
+            and any(frame["locations"][evidence] == site for evidence in window["evidence"])
+            for window in frame["windows"][rule]
+        ), frame
+    assert text.returncode == exit_code, text.stdout + text.stderr
+
+
 def test_shop_repository_owns_the_package_entry_point(release_core: Path) -> None:
     rule = "store:STORE-REQUIRES-COMPLETE"
     shop = FIXTURES / "F-architecture"
@@ -67,49 +151,6 @@ def test_shop_repository_owns_the_package_entry_point(release_core: Path) -> Non
     assert frame["rules"][rule][1] == "FAIL"
     [finding] = frame["details"][rule]
     assert (finding["source"], finding["target"]) == ("shop.store", "shop.store.sqlite")
-
-
-@pytest.mark.parametrize(
-    ("name", "rule", "target", "cause"),
-    [
-        (
-            "M-plant-interface",
-            "INTERFACE-BOUNDARY",
-            "orders.pricing.tax:Vat",
-            "missing provider publication",
-        ),
-        (
-            "M-plant-requires",
-            "REQUIRES-COMPLETE",
-            "orders.storage",
-            "undeclared component dependency",
-        ),
-    ],
-)
-def test_review_demo_identifies_the_forbidden_import(
-    release_core: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    name: str,
-    rule: str,
-    target: str,
-    cause: str,
-) -> None:
-    monkeypatch.setattr(core_only, "locate_core", lambda: release_core)
-    entry = next(run for run in RUNS if run["name"] == name)
-    with fixture_tree(FIXTURES / entry["root"], entry["plant"]["edits"], CACHE) as root:
-        code, envelope = run("report", "--root", str(root))
-        text = command(release_core, root, "--text", "--all", verb="report")
-    frame = envelope["frame"]
-    assert code == text.returncode == 1
-    assert frame["rules"][rule][1] == "FAIL"
-    assert f"{rule}: FAIL" in text.stdout
-    [detail] = frame["details"][rule]
-    assert (detail["source"], detail["target"], detail["cause"]) == ("orders.api", target, cause)
-    assert any(
-        frame["locations"][evidence]["path"] == "orders/api.py"
-        and frame["locations"][evidence]["line"] == 8
-        for evidence in detail["evidence"]
-    )
 
 
 def test_the_scope_line_counts_the_gaps_that_the_report_lists(
@@ -131,191 +172,6 @@ def test_the_scope_line_counts_the_gaps_that_the_report_lists(
         f"incomplete scope: the collector reports {reported} coverage gaps; "
         f"{whole} of them leave the whole scope unknown"
     )
-
-
-@pytest.mark.parametrize(
-    ("kind", "rule", "source", "expected", "exit_code"),
-    [
-        (
-            "forbidden_dependency",
-            {"source": "app.client", "target": "app.service", "include_type_checking": True},
-            "import os\n",
-            "PASS",
-            0,
-        ),
-        (
-            "forbidden_dependency",
-            {"source": "app.client", "target": "app.service", "include_type_checking": True},
-            "import app.service\n",
-            "FAIL",
-            1,
-        ),
-        (
-            "forbidden_construct",
-            {
-                "source": "app.client",
-                "constructs": ["any_annotation"],
-                "allowed_sources": [],
-                "exact_sources": [],
-            },
-            "def f(x: int): pass\n",
-            "PASS",
-            0,
-        ),
-        (
-            "forbidden_construct",
-            {
-                "source": "app.client",
-                "constructs": ["any_annotation"],
-                "allowed_sources": [],
-                "exact_sources": [],
-            },
-            "from typing import Any\ndef f(x: Any): pass\n",
-            "FAIL",
-            1,
-        ),
-    ],
-)
-def test_python_capability_through_json_and_text_report(
-    release_core: Path,
-    tmp_path: Path,
-    kind: str,
-    rule: dict,
-    source: str,
-    expected: str,
-    exit_code: int,
-) -> None:
-    # AD-2260 rules 1 and 9: a written violation fails; a conforming source passes.
-    contract_rule = {**RULE, **rule, "id": "CAPABILITY", "kind": kind}
-    root = project(tmp_path, {**BASE, "src/app/client.py": source}, contract_rules=[contract_rule])
-    result = command(release_core, root, "--json", verb="report")
-    assert result.returncode == exit_code, result.stdout + result.stderr
-    envelope = json.loads(result.stdout)
-    assert envelope["status"] == expected
-    assert envelope["frame"]["rules"]["CAPABILITY"] == [kind, expected]
-    text = command(release_core, root, "--text", "--all", verb="report")
-    assert text.returncode == exit_code, text.stdout + text.stderr
-    assert f"CAPABILITY: {expected}" in text.stdout
-
-
-@pytest.mark.parametrize(
-    ("source", "expected", "exit_code"),
-    [
-        ("export const a = 1;\n", "PASS", 0),
-        ('import "../b/t";\nexport const a = 1;\n', "FAIL", 1),
-    ],
-)
-def test_typescript_forbidden_import_through_json_and_text_report(
-    release_core: Path, tmp_path: Path, source: str, expected: str, exit_code: int
-) -> None:
-    # AD-2260 rule 1: the written import is a door; AD-2390 keeps import-level rules.
-    rule = {
-        **RULE,
-        "provenance": ["README.md"],
-        "id": "CAPABILITY",
-        "kind": "forbidden_dependency",
-        "source": "app.src.a",
-        "target": "app.src.b",
-        "include_type_checking": True,
-    }
-    contract = {**TYPESCRIPT_CONTRACT, "rules": [rule]}
-    files = {
-        **TYPESCRIPT_BASE,
-        "architecture-contract.json": json.dumps(contract),
-        "src/a/a.ts": source,
-    }
-    for name, content in files.items():
-        path = tmp_path / name
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(content, encoding="utf-8")
-    commit_tree(tmp_path)
-    result = command(release_core, tmp_path, "--json", verb="report")
-    assert result.returncode == exit_code, result.stdout + result.stderr
-    envelope = json.loads(result.stdout)
-    assert envelope["status"] == expected
-    assert envelope["frame"]["rules"]["CAPABILITY"] == ["forbidden_dependency", expected]
-    text = command(release_core, tmp_path, "--text", "--all", verb="report")
-    assert text.returncode == exit_code, text.stdout + text.stderr
-    assert f"CAPABILITY: {expected}" in text.stdout
-
-
-def test_python_boundary_types_is_refused_at_contract_load(
-    release_core: Path, tmp_path: Path
-) -> None:
-    # AD-2260 rule 14: a rule that the Python profile cannot check is refused.
-    rule = {**RULE, "id": "TYPES", "kind": "boundary_types", "source": "app.client"}
-    root = project(tmp_path, BASE, contract_rules=[rule])
-    result = command(release_core, root, "--json", verb="report")
-    assert result.returncode == 2, result.stdout + result.stderr
-    envelope = json.loads(result.stdout)
-    assert envelope["status"] is None
-    assert "TYPES" in result.stdout
-    assert "refusal" in envelope
-    assert "frame" not in envelope
-
-
-def test_python_missing_import_holds_only_import_rules(release_core: Path, tmp_path: Path) -> None:
-    # AD-2260 rule 12: a missing import affects dependency evidence, not file assignment.
-    rules = [
-        {
-            **RULE,
-            "id": "FORBID",
-            "kind": "forbidden_dependency",
-            "source": "app.client",
-            "target": "app.service",
-            "include_type_checking": True,
-        },
-        {**RULE, "id": "ASSIGN", "kind": "complete_assignment", "source": "app"},
-    ]
-    root = project(
-        tmp_path, {**BASE, "src/app/client.py": "import app.missing\n"}, contract_rules=rules
-    )
-    result = command(release_core, root, "--json", verb="report")
-    assert result.returncode == 2, result.stdout + result.stderr
-    envelope = json.loads(result.stdout)
-    assert envelope["status"] == "UNKNOWN"
-    assert envelope["frame"]["rules"]["FORBID"] == ["forbidden_dependency", "UNKNOWN"]
-    assert envelope["frame"]["rules"]["ASSIGN"] == ["complete_assignment", "PASS"]
-    text = command(release_core, root, "--text", "--all", verb="report")
-    assert text.returncode == 2, text.stdout + text.stderr
-    assert "FORBID: UNKNOWN" in text.stdout
-    assert "ASSIGN: PASS" in text.stdout
-
-
-def test_python_allowed_dependency_is_refused_at_contract_load(
-    release_core: Path, tmp_path: Path
-) -> None:
-    # AD-2260 rules 4 and 14: requires grants an edge; unsupported declarations are refused.
-    rules = [
-        {
-            **RULE,
-            "id": "ALLOW",
-            "kind": "allowed_dependency",
-            "source": "app.client",
-            "target": "app.service",
-        },
-        {**RULE, "id": "REQUIRES", "kind": "complete_requires"},
-    ]
-    root = project(tmp_path, BASE, contract_rules=rules)
-    result = command(release_core, root, "--json", verb="report")
-    assert result.returncode == 2, result.stdout + result.stderr
-    envelope = json.loads(result.stdout)
-    assert envelope["status"] is None
-    assert "ALLOW" in result.stdout
-    assert "refusal" in envelope
-    assert "frame" not in envelope
-
-
-def test_dart_symbol_uml_is_refused_at_contract_load(
-    release_core: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    # AD-2260 rule 14: a symbol-level UML target needs facts that Dart does not provide.
-    monkeypatch.setattr(core_only, "locate_core", lambda: release_core)
-    code, envelope = run("validate", "--root", str(FIXTURES / "H-uml-dart"))
-    assert code == 2
-    assert envelope["status"] is None
-    assert "refusal" in envelope
-    assert "frame" not in envelope
 
 
 UNIMPLEMENTED = [
@@ -393,7 +249,7 @@ def test_unimplemented_rule_is_refused_at_contract_load(
     result = command(release_core, root, "--json", verb="report")
     assert result.returncode == 2, result.stdout + result.stderr
     envelope = json.loads(result.stdout)
-    assert envelope["status"] is None
+    assert envelope["outcome"] == "contract_refused"
     assert "UNSUPPORTED" in result.stdout
     assert "refusal" in envelope
     assert "frame" not in envelope

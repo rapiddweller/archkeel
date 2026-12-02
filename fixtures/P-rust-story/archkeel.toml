@@ -3,3 +3,4 @@ language = "rust"
 roots = ["."]
 namespace = "inventory"
 contract = "architecture-contract.json"
+rust_type_reach = true

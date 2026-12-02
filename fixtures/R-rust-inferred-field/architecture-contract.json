@@ -1,0 +1,66 @@
+{
+  "schema_version": "3.22.0",
+  "components": [
+    {
+      "id": "COMP-BASE", "label": "base", "role": "component",
+      "packages": ["native.base_crate"], "requires": [],
+      "responsibilities": ["Own this crate."], "forbidden_responsibilities": [],
+      "provenance": ["docs/target.md"], "decided_by": "architect"
+    },
+    {
+      "id": "COMP-ROOT", "label": "root", "role": "component",
+      "packages": [], "exact_modules": ["native.app", "native.app.cargo_toml"], "public": [],
+      "requires": [{"component": "base", "rationale": "The root crate calls into the base crate."}],
+      "responsibilities": ["Own this crate."], "forbidden_responsibilities": [],
+      "provenance": ["docs/target.md"], "decided_by": "architect"
+    },
+    {
+      "id": "COMP-A", "label": "a", "role": "component",
+      "packages": [], "exact_modules": ["native.app.a"], "public": [],
+      "requires": [{"component": "c", "rationale": "The a crate calls into the c crate."}],
+      "responsibilities": ["Own this crate."], "forbidden_responsibilities": [],
+      "provenance": ["docs/target.md"], "decided_by": "architect"
+    },
+    {
+      "id": "COMP-B", "label": "b", "role": "component",
+      "packages": [], "exact_modules": ["native.app.b"], "public": ["native.app.b"], "requires": [],
+      "responsibilities": ["Own this crate."], "forbidden_responsibilities": [],
+      "provenance": ["docs/target.md"], "decided_by": "architect"
+    },
+    {
+      "id": "COMP-C", "label": "c", "role": "component",
+      "packages": [], "exact_modules": ["native.app.c"], "public": ["native.app.c"],
+      "requires": [{"component": "b", "rationale": "The c crate calls into the b crate."}],
+      "responsibilities": ["Own this crate."], "forbidden_responsibilities": [],
+      "provenance": ["docs/target.md"], "decided_by": "architect"
+    }
+  ],
+  "rules": [
+    {
+      "id": "BLOCK", "kind": "forbidden_dependency",
+      "source": "native.app.a", "target": "native.app.b", "include_type_checking": true,
+      "rationale": "The fixture states this rule.", "provenance": ["docs/target.md"],
+      "decided_by": "architect"
+    },
+    {
+      "id": "BLOCK-ITEM", "kind": "forbidden_dependency",
+      "source": "native.app.a", "target": "native.app.b", "target_symbol": "Item",
+      "include_type_checking": true, "rationale": "The fixture states this rule.",
+      "provenance": ["docs/target.md"], "decided_by": "architect"
+    },
+    {
+      "id": "REQUIRES", "kind": "complete_requires",
+      "rationale": "The fixture states this rule.", "provenance": ["docs/target.md"],
+      "decided_by": "architect"
+    }
+  ],
+  "declarations": {
+    "premises": [
+      {
+        "id": "PREMISE-RUST-TYPE-REACH", "name": "rust_type_reach",
+        "rationale": "The fixture is the whole program and builds with its toolchain.",
+        "provenance": ["docs/target.md"]
+      }
+    ]
+  }
+}

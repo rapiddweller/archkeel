@@ -1,0 +1,87 @@
+{
+  "schema_version": "3.24.0",
+  "components": [
+    {
+      "id": "COMP-ROOT", "label": "root", "role": "component",
+      "exact_modules": ["app"], "packages": [], "requires": [],
+      "responsibilities": ["Own the modules."], "forbidden_responsibilities": [],
+      "provenance": ["p"], "decided_by": "architect"
+    },
+    {
+      "id": "COMP-CLIENT", "label": "client", "role": "component",
+      "packages": ["app.client"],
+      "requires": [{"component": "service", "rationale": "Use it."}],
+      "responsibilities": ["Own the modules."], "forbidden_responsibilities": [],
+      "provenance": ["p"], "decided_by": "architect"
+    },
+    {
+      "id": "COMP-SERVICE", "label": "service", "role": "component",
+      "packages": ["app.service"], "requires": [],
+      "responsibilities": ["Own the modules."], "forbidden_responsibilities": [],
+      "provenance": ["p"], "decided_by": "architect"
+    }
+  ],
+  "rules": [
+    {
+      "id": "CLIENT-NO-SECRET", "kind": "forbidden_dependency",
+      "source": "app.client", "target": "app.service.secret", "include_type_checking": true,
+      "rationale": "Keep the boundary.", "provenance": ["p"], "decided_by": "architect"
+    },
+    {
+      "id": "SERVICE-NO-CLIENT", "kind": "forbidden_dependency",
+      "source": "app.service", "target": "app.client", "include_type_checking": true,
+      "rationale": "Keep the boundary.", "provenance": ["p"], "decided_by": "architect"
+    },
+    {
+      "id": "ASSIGN", "kind": "complete_assignment", "source": "app",
+      "rationale": "Keep the boundary.", "provenance": ["p"], "decided_by": "architect"
+    },
+    {
+      "id": "LAYOUT", "kind": "root_layout", "root": "app",
+      "allowed_children": ["app.client", "app.service"],
+      "rationale": "Keep the boundary.", "provenance": ["p"], "decided_by": "architect"
+    },
+    {
+      "id": "CYCLES", "kind": "no_component_cycles",
+      "rationale": "Keep the boundary.", "provenance": ["p"], "decided_by": "architect"
+    },
+    {
+      "id": "EXTERNAL", "kind": "complete_external_scope", "source": "app",
+      "rationale": "Keep the boundary.", "provenance": ["p"], "decided_by": "architect"
+    },
+    {
+      "id": "REQUIRES", "kind": "complete_requires",
+      "rationale": "Keep the boundary.", "provenance": ["p"], "decided_by": "architect"
+    }
+  ],
+  "declarations": {
+    "trojan_horse_reach": [
+      {
+        "id": "U-EVAL",
+        "module": "app.service.model",
+        "trojan_horse": "eval",
+        "line": 2,
+        "changes": [],
+        "user_code": true,
+        "rationale": "The text is user input.",
+        "provenance": ["p"],
+        "scope": "run",
+        "statement": "65972e8aaa5e6931",
+        "premise_id": "P-USER",
+        "authored_by": "agent",
+        "decided_by": "architect",
+        "approved_by": "Project architect",
+        "path": "src/app/service/model.py",
+        "entry_digest": "4d25908e7806341f69dbb2616845bb805640df3c98febad014ea8ab28ad9e1af"
+      }
+    ],
+    "premises": [
+      {
+        "id": "P-USER",
+        "name": "user_code_outside_product",
+        "rationale": "The expression text is user input.",
+        "provenance": ["p"]
+      }
+    ]
+  }
+}

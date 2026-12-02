@@ -1,0 +1,6 @@
+[scan]
+language = "rust"
+roots = ["crates"]
+namespace = "native"
+contract = "architecture-contract.json"
+rust_type_reach = true

@@ -21,6 +21,7 @@ def command(
     *flags: str,
     cwd: Path | None = None,
     verb: str = "validate",
+    timeout: int = 60,
 ) -> subprocess.CompletedProcess[str]:
     guard = GUARD.replace(
         "from archkeel.cli import main",
@@ -40,7 +41,7 @@ def command(
         capture_output=True,
         text=True,
         check=False,
-        timeout=60,
+        timeout=timeout,
         cwd=cwd,
     )
 

@@ -1,5 +1,5 @@
 {
-  "schema_version": "2.2.0",
+  "schema_version": "3.22.0",
   "components": [
     {
       "id": "COMP-INVENTORY",
@@ -14,5 +14,26 @@
       "decided_by": "architect"
     }
   ],
-  "rules": []
+  "rules": [
+    {
+      "id": "RESERVATION-NO-STOCK",
+      "kind": "forbidden_dependency",
+      "source": "inventory.inventory.reservation",
+      "target": "inventory.inventory.stock",
+      "include_type_checking": true,
+      "rationale": "Reservations must not directly depend on stock.",
+      "provenance": ["docs/architecture/inventory.md"],
+      "decided_by": "architect"
+    }
+  ],
+  "declarations": {
+    "premises": [
+      {
+        "id": "RUST-FACTS",
+        "name": "rust_type_reach",
+        "rationale": "The fixture builds with its selected Rust toolchain.",
+        "provenance": ["docs/architecture/inventory.md"]
+      }
+    ]
+  }
 }
