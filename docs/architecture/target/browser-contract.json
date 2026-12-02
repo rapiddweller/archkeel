@@ -8,7 +8,18 @@
       "role": "projection",
       "packages": [],
       "exact_modules": [
-        "browser.native.report.assets.explorer.flow_x2e_runtime_x2e_js",
+        "browser.native.report.assets.archkeel_x2d_theme_x2e_js",
+        "browser.native.report.assets.explorer.flow.boot_x2e_js",
+        "browser.native.report.assets.explorer.flow.uml_x2e_js",
+        "browser.native.report.assets.explorer.flow.route_x2e_js",
+        "browser.native.report.assets.explorer.flow.permissions_x2e_js",
+        "browser.native.report.assets.explorer.flow.canvas_x2e_js",
+        "browser.native.report.assets.explorer.flow.sheets_x2e_js",
+        "browser.native.report.assets.explorer.flow.explore_x2e_js",
+        "browser.native.report.assets.explorer.flow.navigate_x2e_js",
+        "browser.native.report.assets.explorer.flow.levels_x2e_js",
+        "browser.native.report.assets.explorer.flow.state_x2e_js",
+        "browser.native.report.assets.explorer.flow.start_x2e_js",
         "browser.native.report.assets.explorer.report_x2d_canvas_x2e_js",
         "browser.native.report.assets.explorer.report_x2d_presentation_x2e_js"
       ],
@@ -27,11 +38,7 @@
         {
           "component": "report-scene",
           "through": [
-            "browser.native.report.assets.explorer.report_x2d_scene_x2e_js:create",
-            "browser.native.report.assets.explorer.report_x2d_scene_x2e_js:search",
-            "browser.native.report.assets.explorer.report_x2d_scene_x2e_js:sceneToMermaid",
-            "browser.native.report.assets.explorer.report_x2d_scene_x2e_js:decider",
-            "browser.native.report.assets.explorer.report_x2d_scene_x2e_js:perspectives"
+            "browser.native.report.assets.explorer.report_x2d_scene_x2e_js"
           ],
           "rationale": "Read projected scene data through the published scene facade.",
           "decided_by": "agent"
@@ -39,10 +46,7 @@
         {
           "component": "layout",
           "through": [
-            "browser.native.report.assets.explorer.report_x2d_layout_x2e_js:routeUmlRelationships",
-            "browser.native.report.assets.explorer.report_x2d_layout_x2e_js:hasCompleteManualPositions",
-            "browser.native.report.assets.explorer.report_x2d_layout_x2e_js:layoutUml",
-            "browser.native.report.assets.explorer.report_x2d_layout_x2e_js:layoutAtlas"
+            "browser.native.report.assets.explorer.report_x2d_layout_x2e_js"
           ],
           "rationale": "Place and route projected scenes through validated layout operations.",
           "decided_by": "agent"
@@ -58,11 +62,7 @@
         "browser.native.report.assets.explorer.report_x2d_scene_x2e_js"
       ],
       "public": [
-        "browser.native.report.assets.explorer.report_x2d_scene_x2e_js:create",
-        "browser.native.report.assets.explorer.report_x2d_scene_x2e_js:search",
-        "browser.native.report.assets.explorer.report_x2d_scene_x2e_js:sceneToMermaid",
-        "browser.native.report.assets.explorer.report_x2d_scene_x2e_js:decider",
-        "browser.native.report.assets.explorer.report_x2d_scene_x2e_js:perspectives"
+        "browser.native.report.assets.explorer.report_x2d_scene_x2e_js"
       ],
       "responsibilities": [
         "Project recorded Atlas data and compose the graph and deviation readers."
@@ -78,7 +78,7 @@
         {
           "component": "graph-scene",
           "through": [
-            "browser.native.report.assets.explorer.report_x2d_graph_x2d_scene_x2e_js:create"
+            "browser.native.report.assets.explorer.report_x2d_graph_x2d_scene_x2e_js"
           ],
           "rationale": "Reuse the authenticated graph reader and scene projection.",
           "decided_by": "agent"
@@ -86,7 +86,7 @@
         {
           "component": "atlas-deviations",
           "through": [
-            "browser.native.report.assets.explorer.report_x2d_atlas_x2d_deviations_x2e_js:create"
+            "browser.native.report.assets.explorer.report_x2d_atlas_x2d_deviations_x2e_js"
           ],
           "rationale": "Index recorded deviations without re-evaluating rules.",
           "decided_by": "agent"
@@ -103,9 +103,8 @@
         "browser.native.report.assets.explorer.report_x2d_graph_x2d_protocol_x2e_js"
       ],
       "public": [
-        "browser.native.report.assets.explorer.report_x2d_graph_x2d_scene_x2e_js:create",
-        "browser.native.report.assets.explorer.report_x2d_graph_x2d_protocol_x2e_js:ArchkeelGraphProtocol",
-        "browser.native.report.assets.explorer.report_x2d_graph_x2d_protocol_x2e_js:ArchkeelGraphSceneProtocol"
+        "browser.native.report.assets.explorer.report_x2d_graph_x2d_scene_x2e_js",
+        "browser.native.report.assets.explorer.report_x2d_graph_x2d_protocol_x2e_js"
       ],
       "responsibilities": [
         "Read the canonical graph wire format and project graph scenes through the shared generated protocol."
@@ -128,7 +127,7 @@
         "browser.native.report.assets.explorer.report_x2d_atlas_x2d_deviations_x2e_js"
       ],
       "public": [
-        "browser.native.report.assets.explorer.report_x2d_atlas_x2d_deviations_x2e_js:create"
+        "browser.native.report.assets.explorer.report_x2d_atlas_x2d_deviations_x2e_js"
       ],
       "responsibilities": [
         "Index recorded deviations using the canonical graph protocol."
@@ -144,8 +143,7 @@
         {
           "component": "graph-scene",
           "through": [
-            "browser.native.report.assets.explorer.report_x2d_graph_x2d_protocol_x2e_js:ArchkeelGraphProtocol",
-            "browser.native.report.assets.explorer.report_x2d_graph_x2d_protocol_x2e_js:ArchkeelGraphSceneProtocol"
+            "browser.native.report.assets.explorer.report_x2d_graph_x2d_protocol_x2e_js"
           ],
           "rationale": "Read the generated protocol vocabulary shared with graph projection.",
           "decided_by": "agent"
@@ -162,10 +160,7 @@
         "browser.native.report.assets.explorer.report_x2d_placement_x2e_js"
       ],
       "public": [
-        "browser.native.report.assets.explorer.report_x2d_layout_x2e_js:routeUmlRelationships",
-        "browser.native.report.assets.explorer.report_x2d_layout_x2e_js:hasCompleteManualPositions",
-        "browser.native.report.assets.explorer.report_x2d_layout_x2e_js:layoutUml",
-        "browser.native.report.assets.explorer.report_x2d_layout_x2e_js:layoutAtlas"
+        "browser.native.report.assets.explorer.report_x2d_layout_x2e_js"
       ],
       "responsibilities": [
         "Place and route scene inputs; reject incomplete or invalid layout output.",

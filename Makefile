@@ -12,7 +12,7 @@ export CARGO_TERM_PROGRESS_WHEN := never
 export CARGO_TERM_QUIET := true
 endif
 
-.PHONY: type-reach-setup gate full-test ci ci-check ci-core-check ci-pr-check ci-pr-static decision-index fast-test pr-native-lint pr-gate pr-gate-report pr-precheck pr-selected-test ci-artifacts-clean check test typescript-compiler-check lint typecheck flutter-demo-check compass-pinned-build plugin plugin-release build sdist smoke release-check browser-runtime-install browser-runtime-generate studio-ui-generate studio-ui-check browser-architecture-check typescript-libs-check core core-run native-check native-test native-fmt native-driver-fmt native-clippy native-clippy-min native-clippy-features native-deny self-validate self-validate-system self-check self-check-run native-report rustc-facts-e2e rustc-facts-clippy native-tools cargo-deny-install native-wheel report-gallery
+.PHONY: type-reach-setup gate full-test ci ci-check ci-core-check ci-pr-check ci-pr-static decision-index fast-test pr-native-lint pr-gate pr-gate-report pr-precheck pr-selected-test ci-artifacts-clean check test typescript-compiler-check lint typecheck flutter-demo-check compass-pinned-build plugin plugin-release build sdist smoke release-check browser-runtime-install browser-runtime-generate studio-ui-generate studio-ui-check typescript-libs-check core core-run native-check native-test native-fmt native-driver-fmt native-clippy native-clippy-min native-clippy-features native-deny self-validate self-validate-system self-check self-check-run native-report rustc-facts-e2e rustc-facts-clippy native-tools cargo-deny-install native-wheel report-gallery
 
 # These stages consume the previous stage's success, even with make -j.
 .NOTPARALLEL: gate full-test release-check ci ci-check ci-core-check ci-pr-check ci-pr-static pr-gate
@@ -206,9 +206,9 @@ core-run:
 self-validate-system report-gallery: export ARCHKEEL_ALLOW_BUILD = 1
 
 # AD-616, AD-1380: ArchKeel as one system. One core run checks each part of the system document (the
-# shell, the core and the studio) and gives one status by the status rule of the core, then one line for
+# shell, the core, Studio and the report Explorer) and gives one status by the status rule of the core, then one line for
 # each part. The gate (AD-1260) then checks each part on its own rules: it fails when the core gave no
-# usable answer, or says FAIL or a violation for any part; UNKNOWN never fails it. A FAIL or UNKNOWN exit
+# usable answer, or says FAIL, UNKNOWN or a violation for any part. A FAIL or UNKNOWN exit
 # (1 or 2) of the run does not stop make; a refusal leaves no result, and the gate fails on that.
 # AD-1450: when `ARCHKEEL_SELFSCAN_CACHE` names a directory that holds the saved result of main for these exact
 # inputs (`tools/self_scan_cache.py`), the scan is not run and the gate judges that result; else the scan runs.
@@ -220,7 +220,7 @@ self-validate-system: core
 	@rm -f $(SYSTEM_RESULT)
 	@if [ -n "$(ARCHKEEL_SELFSCAN_CACHE)" ] && $(UV) run --locked python tools/self_scan_cache.py hit --dir "$(ARCHKEEL_SELFSCAN_CACHE)" --out $(SYSTEM_RESULT); then :; \
 	else $(UV) run --locked archkeel report --text --topology --config $(SYSTEM_DOCUMENT) --output $(SYSTEM_RESULT) --format json $(if $(NATIVE_SELFCHECK_TIMINGS),--timings "$(NATIVE_SELFCHECK_TIMINGS)"); test $$? -le 2; fi
-	@$(UV) run --locked python tools/self_check_gate.py $(SYSTEM_RESULT)
+	@$(UV) run --locked python tools/self_check_gate.py $(SYSTEM_RESULT) $(SYSTEM_DOCUMENT)
 	@echo "Architecture rules of the system: full result: $(SYSTEM_RESULT)"
 
 self-validate: self-validate-system
@@ -234,13 +234,6 @@ self-check-run: core
 	@status=0; $(MAKE) -k --no-print-directory self-validate > test-artifacts/selfcheck/self-validate.log 2>&1 || status=$$?; \
 	$(UV) run --locked python tools/self_check_summary.py --status $$status --log test-artifacts/selfcheck/self-validate.log; \
 	exit $$status
-
-# AD-606: the core checks the Explorer scripts of the report page with their contract. The result is
-# shown, not gated: the gaps of the scripts stay visible until a change removes them.
-browser-architecture-check: core browser-runtime-install
-	@mkdir -p test-artifacts/validation
-	@$(UV) run --locked archkeel validate --config docs/architecture/browser.toml --json > test-artifacts/validation/browser.json || test $$? -eq 2
-	@$(UV) run --locked python -c "import json, collections; f = json.load(open('test-artifacts/validation/browser.json'))['frame']; print('browser:', f['status'], dict(collections.Counter(v[1] for v in f['rules'].values()))); print('gaps:', len(f['collection_gaps'])); [print(f'  {n} {r}') for r, n in collections.Counter(g['reason'].split(':')[0] for g in f['collection_gaps']).most_common()]"
 
 # AD-462: one report pair for each run of fixtures/matrix.json, in test-artifacts/gallery. The
 # shell decides nothing; the job `publish-gallery` of CI publishes this directory.

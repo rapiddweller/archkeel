@@ -188,10 +188,10 @@ make self-validate
 ```
 
 This builds the core, runs one system check of `docs/architecture/architecture-system.json` (the shell,
-`native/` and the Studio UI) and prints the counts (rules PASS, FAIL and UNKNOWN, gap records,
-violations). The gate checks each part on its own rules. It is red only when the result is missing,
-empty, malformed or a refusal, or when the core reports a FAIL or a violation in any part. An UNKNOWN rule and a gap never fail it and never turn into
-a PASS. The last line is `self-check gate: GREEN` or `self-check gate: RED (exit 1)`. A FAIL or a
+`native/`, the Studio UI and the report Explorer) and prints the counts (rules PASS, FAIL and UNKNOWN,
+gap records, violations). The gate checks each part on its own rules. It is red when the result is missing,
+empty, malformed or a refusal, or when the core reports FAIL, UNKNOWN or a violation in any part.
+The last line is `self-check gate: GREEN` or `self-check gate: RED (exit 1)`. A FAIL or a
 violation has no approval path: fix it. A new class of gaps gets a decision record. Never change
 checked code so the analyzer can see it; fix the instrument (AD-2260 rules 7 and 11). The
 full result is in ignored `test-artifacts/validation-system/result.json`.

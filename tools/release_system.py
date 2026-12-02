@@ -17,7 +17,7 @@ import zipfile
 from pathlib import Path
 
 from archkeel.cli.core_binding import parse_scan_toml
-from archkeel.cli.core_exit import EXIT_TABLE
+from archkeel.cli.core_exit import ACCEPTED_STATUSES, EXIT_TABLE
 from tools.release_inputs import Object, array, loads, obj, require, text
 
 BUILT_IN_RULES = {
@@ -80,6 +80,7 @@ def check(result: object, root: Path, document: str, wheel: Path, commit: str) -
         require("refusal" not in envelope, "no accepted frame")
         frame = obj(envelope["frame"])
         require(text(frame["engine"]).startswith("archkeel-core "), "wrong engine")
+        require(frame["status"] in ACCEPTED_STATUSES, "system status not accepted")
         _verify_core(envelope, _core_bytes(wheel))
         collect = obj(obj(frame["self_test"])["collect"])
         snapshot = obj(collect["request"])["snapshot"]
@@ -128,8 +129,17 @@ def check(result: object, root: Path, document: str, wheel: Path, commit: str) -
         require(
             bool(expected) and set(rows) == set(expected), "system rule IDs differ from contracts"
         )
-        failed = [name for name, kind in expected.items() if rows[name] != [kind, "PASS"]]
-        require(not failed, f"rules not PASS: {failed}")
+        failed = []
+        for name, kind in expected.items():
+            row = rows[name]
+            if (
+                not isinstance(row, list)
+                or len(row) != 2
+                or row[0] != kind
+                or row[1] not in ACCEPTED_STATUSES
+            ):
+                failed.append(name)
+        require(not failed, f"rules not accepted: {failed}")
         return []
     except (AssertionError, KeyError, TypeError, ValueError, OSError, zipfile.BadZipFile) as error:
         return [str(error) or f"invalid system evidence: {type(error).__name__}"]
