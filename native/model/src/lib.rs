@@ -157,6 +157,7 @@ mod limits;
 pub use gap_effects::WindowKind;
 pub use limits::undecided_kind;
 mod observed;
+mod page_boundary;
 mod proof;
 mod subjects;
 pub use scope::rule_window_kinds;

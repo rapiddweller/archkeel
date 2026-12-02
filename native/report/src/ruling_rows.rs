@@ -125,6 +125,28 @@ impl Rows {
         );
     }
 
+    fn page_inventory_premises(&mut self, rule: &str, model: &Model) {
+        let findings = model.window_findings();
+        self.approved(
+            rule,
+            findings
+                .iter()
+                .filter_map(|window| window.approval.as_ref()),
+        );
+        if self
+            .rules
+            .get(rule)
+            .is_some_and(|(_, status)| *status == RuleVerdict::Pass)
+        {
+            if let Some(premise) = model.page_load_premise() {
+                self.premises
+                    .entry(rule.to_owned())
+                    .or_default()
+                    .push(crate::assumed::Premise::declared(premise));
+            }
+        }
+    }
+
     /// A PASS needs a decision of its own rule. Each other verdict needs its explanation.
     pub(super) fn add(
         &mut self,
@@ -302,7 +324,7 @@ impl Rows {
         };
         self.rules.insert(id.clone(), (kind.to_owned(), verdict));
         if let Ok(tree) = models {
-            self.approved_inventory(&id, tree.root());
+            self.page_inventory_premises(&id, tree.root());
         }
         Ok(())
     }

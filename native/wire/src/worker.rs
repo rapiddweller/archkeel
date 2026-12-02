@@ -116,6 +116,8 @@ struct Packet {
     namespace_packages: Vec<String>,
     type_reach: Option<TypeReach>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    page_loads: Option<Vec<archkeel_facts::page_load::PageLoad>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     written_sites: Option<archkeel_facts::door::WrittenSites>,
 }
 
@@ -217,9 +219,10 @@ impl Packet {
         }
         let excluded_sources = std::mem::take(&mut reply.facts.excluded_sources);
         let namespace_packages = std::mem::take(&mut reply.facts.namespace_packages);
-        let type_reach = reply.facts.type_reach.take();
-        let written_sites = reply.facts.written_sites.take();
         Ok(Self {
+            type_reach: reply.facts.type_reach.take(),
+            written_sites: reply.facts.written_sites.take(),
+            page_loads: reply.facts.page_loads.take(),
             limits: reply
                 .facts
                 .profile_limits
@@ -246,8 +249,6 @@ impl Packet {
             route_blockers,
             excluded_sources,
             namespace_packages,
-            type_reach,
-            written_sites,
         })
     }
 
@@ -273,6 +274,7 @@ impl Packet {
             excluded_sources,
             namespace_packages,
             type_reach,
+            page_loads,
             written_sites,
         } = self;
         let mut unknowns: Vec<&mut Record<GapFact>> = Vec::new();
@@ -333,6 +335,7 @@ impl Packet {
         reply.facts.excluded_sources = excluded_sources;
         reply.facts.namespace_packages = namespace_packages;
         reply.facts.type_reach = type_reach;
+        reply.facts.page_loads = page_loads;
         reply.facts.written_sites = written_sites;
         Ok(reply)
     }

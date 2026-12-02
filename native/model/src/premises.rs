@@ -124,6 +124,11 @@ fn declared(model: &Model, rule: &Rule) -> Vec<UsedPremise> {
             | Rule::NoComponentCycles(_)
             | Rule::InterfaceBoundary(_)
     );
+    if !crate::gap_effects::reads_layout_only(model, rule) {
+        if let Some(premise) = model.page_load_premise() {
+            return vec![premise];
+        }
+    }
     // The contract declares the premise and the reply proves that the facts were used (AD-1116): the
     // declaration alone is a wish, not evidence.
     if reads_pairs
@@ -167,10 +172,12 @@ fn declared(model: &Model, rule: &Rule) -> Vec<UsedPremise> {
 }
 
 impl Model {
-    /// Whether the contract declares the premise `name` (`declarations.premises`).
-    pub fn declares_premise(&self, name: PremiseName) -> bool {
-        let declared: Vec<PremiseName> = archkeel_contract::declared_premises(self.contract());
-        declared.contains(&name)
+    /// The page premise needed by a PASS of the window inventory.
+    pub fn page_load_premise(&self) -> Option<UsedPremise> {
+        self.page_boundary.uses_static_serving.then(|| UsedPremise {
+            kind: PremiseKind::Declared(crate::page_boundary::STATIC_SERVING),
+            subject: "relative script URLs of scanned HTML pages".to_owned(),
+        })
     }
 }
 

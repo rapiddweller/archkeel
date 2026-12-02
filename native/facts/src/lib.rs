@@ -39,6 +39,7 @@ pub mod indirect_calls;
 pub mod measures;
 pub mod nested;
 pub mod nullable;
+pub mod page_load;
 mod printable;
 pub mod profile_traits;
 pub mod protocol;

@@ -30,6 +30,7 @@ pub(crate) struct Facts {
     pub files_read: usize,
     /// Coverage gaps. The collection is complete only when there is none.
     pub gaps: Vec<Record<GapFact>>,
+    pub page_loads: Vec<archkeel_facts::page_load::PageLoad>,
     pub evidence: Vec<Evidence>,
 }
 

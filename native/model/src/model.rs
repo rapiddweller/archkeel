@@ -7,13 +7,15 @@
 use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, OnceLock};
 
-use archkeel_contract::{Component, Contract};
+use archkeel_contract::{Component, Contract, PremiseName};
 use archkeel_store::Ingested;
 
 use crate::domain::Domain;
+use crate::gaps::{CoverageGap, Window};
 use crate::graph::Graph;
 use crate::ids::{ComponentId, ModuleId, Table};
 use crate::ownership;
+use crate::page_boundary::{PageBoundary, STATIC_SERVING};
 use crate::pair_gaps::{self, Pairs};
 use crate::proof::{self, State};
 use crate::reason::{Reason, Unsupported};
@@ -51,6 +53,7 @@ pub struct Model {
     scope: State,
     layout_scope: State,
     pairs: Pairs,
+    pub(crate) page_boundary: PageBoundary,
     pub(crate) pair_window_effects: OnceLock<BTreeMap<String, PairWindowEffect>>,
     serial: u64,
     domain: Option<Domain>,
@@ -130,6 +133,8 @@ impl Model {
         };
         // Slice S7 (AD-384). In a tree each gap is already a cause of the shared state (AD-385).
         let pairs = pair_gaps::pairs(&contract, &components, &graph);
+        let static_serving = declares_premise(&contract, STATIC_SERVING);
+        let page_boundary = PageBoundary::read(&contract, &graph, static_serving);
         Model {
             contract,
             components,
@@ -138,6 +143,7 @@ impl Model {
             scope,
             layout_scope,
             pairs,
+            page_boundary,
             pair_window_effects: OnceLock::new(),
             serial: SERIALS.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
             domain,
@@ -152,6 +158,11 @@ impl Model {
     /// The contract of the model.
     pub fn contract(&self) -> &Contract {
         &self.contract
+    }
+
+    /// Whether this contract declares the named premise.
+    pub fn declares_premise(&self, name: PremiseName) -> bool {
+        declares_premise(self.contract(), name)
     }
 
     /// The ID and expected member count of each declared window pattern.
@@ -215,6 +226,19 @@ impl Model {
     /// The reply part of the model.
     pub fn graph(&self) -> &Graph {
         &self.graph
+    }
+
+    /// The window of this contract, including its page load boundary.
+    pub fn window(&self, id: &str) -> Option<&Window> {
+        self.page_boundary
+            .windows
+            .get(id)
+            .or_else(|| self.graph().windows().get(id))
+    }
+
+    /// The page load gaps of this contract.
+    pub fn page_load_gaps(&self) -> &[CoverageGap] {
+        &self.page_boundary.gaps
     }
 
     /// The items that only another platform builds. They hold no rule (AD-2406).
@@ -361,6 +385,10 @@ impl Model {
     pub fn rows(&self, section: Section) -> Result<Rows, Reason> {
         Err(Reason::Unsupported(Unsupported::Section(section)))
     }
+}
+
+fn declares_premise(contract: &Contract, name: PremiseName) -> bool {
+    archkeel_contract::declared_premises(contract).contains(&name)
 }
 
 #[cfg(test)]

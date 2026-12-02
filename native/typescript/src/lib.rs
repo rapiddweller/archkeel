@@ -33,7 +33,7 @@ mod options_target;
 mod outside_forms;
 mod outside_names;
 mod outside_page;
-mod outside_scripts;
+mod page_loads;
 mod parse;
 mod places;
 mod pytext;
@@ -69,7 +69,7 @@ pub fn typed_reply(
     provenance: Provenance,
     version: Version,
 ) -> Result<Reply, String> {
-    let (facts, pending) = collect::gather(request, provenance);
+    let (facts, pending) = collect::gather(request, provenance, true);
     let reply = records::typed_reply(version, facts, &pending);
     drop(pending);
     reply

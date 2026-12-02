@@ -131,6 +131,8 @@
         "native.archkeel_facts.nested:ResultBinding",
         "native.archkeel_facts.nested:VisibilityDetail",
         "native.archkeel_facts.nullable:Nullable",
+        "native.archkeel_facts.page_load:PageLoad",
+        "native.archkeel_facts.page_load:PageLoadTarget",
         "native.archkeel_facts.profile_traits:AnalysisCapabilities",
         "native.archkeel_facts.profile_traits:Layout",
         "native.archkeel_facts.profile_traits:PairGapDrop",
@@ -851,6 +853,8 @@
         "native.archkeel_model.symbols:Symbols",
         "native.archkeel_model.symbols:module_id",
         "native.archkeel_model.window_approval:WindowDecision",
+        "native.archkeel_model.window_approval:Decision",
+        "native.archkeel_model.window_approval:file_decision",
         "native.archkeel_model.symbols:Edge",
         "native.archkeel_model.symbols:Param",
         "native.archkeel_model.symbols:Visibility"
@@ -944,11 +948,13 @@
       "layer": "model",
       "packages": [
         "native.archkeel_model.model",
+        "native.archkeel_model.page_boundary",
         "native.archkeel_model.proof",
         "native.archkeel_model.tree"
       ],
       "responsibilities": [
-        "Build the model of one run and of each mount of its contract tree, with the facts behind the scope proof (AD-363, AD-378, AD-385)."
+        "Build the model of one run and of each mount of its contract tree, with the facts behind the scope proof (AD-363, AD-378, AD-385).",
+        "Apply the static serving premise to page loads in the model of each contract (AD-2460)."
       ],
       "forbidden_responsibilities": [
         "Matching an import with a rule and making a PASS."
@@ -989,6 +995,8 @@
         "native.archkeel_model.model:Model",
         "native.archkeel_model.model:PairWindowEffect",
         "native.archkeel_model.model:UnassignedModule",
+        "native.archkeel_model.page_boundary:PageBoundary",
+        "native.archkeel_model.page_boundary:STATIC_SERVING",
         "native.archkeel_model.proof:State",
         "native.archkeel_model.proof:hold_rule",
         "native.archkeel_model.proof:hold_run",
@@ -3066,7 +3074,7 @@
         "native.archkeel_typescript_collector.source_input"
       ],
       "responsibilities": [
-        "The typed input of the walk and repository directory classifications: source text with spans, nominal source inputs, closed node kinds, text helpers and the directories excluded from repository-source walks."
+        "The typed input of the walk: source text with spans, nominal source inputs, closed node kinds and text helpers."
       ],
       "forbidden_responsibilities": [
         "Reading the snapshot, walking a tree and building facts."
@@ -3099,7 +3107,6 @@
         "native.archkeel_typescript_collector.source_input:installed_directory",
         "native.archkeel_typescript_collector.source_input:is_window_name",
         "native.archkeel_typescript_collector.source_input:shadowed",
-        "native.archkeel_typescript_collector.source_input:skipped_directory",
         "native.archkeel_typescript_collector.source_input:split_file",
         "native.archkeel_typescript_collector.kinds:Info"
       ],
@@ -3343,6 +3350,7 @@
         "native.archkeel_typescript_collector.test_sources:is_test_source",
         "native.archkeel_typescript_collector.unselected:is_page",
         "native.archkeel_typescript_collector.unselected:page_with_code",
+        "native.archkeel_typescript_collector.unselected:page_with_other_code",
         "native.archkeel_typescript_collector.unselected:project_sources",
         "native.archkeel_typescript_collector.unselected:reference_types",
         "native.archkeel_typescript_collector.unselected:type_candidates",
@@ -3456,8 +3464,7 @@
         "native.archkeel_typescript_collector.outside_page"
       ],
       "responsibilities": [
-        "Read the inline scripts of a page outside the scan roots.",
-        "Publish inline_scripts so the collection can scan each outside script."
+        "Extract script entries and unresolved contexts from a scanned HTML page (AD-2460)."
       ],
       "forbidden_responsibilities": [
         "Walking a scanned file, resolving an import and writing the reply.",
@@ -3473,7 +3480,9 @@
         "docs/architecture/decisions/ad-2390-language-support-in-5-0.md"
       ],
       "public": [
-        "native.archkeel_typescript_collector.outside_page:inline_scripts"
+        "native.archkeel_typescript_collector.outside_page:PageScript",
+        "native.archkeel_typescript_collector.outside_page:PageScripts",
+        "native.archkeel_typescript_collector.outside_page:script_sources"
       ],
       "decided_by": "architect"
     },
@@ -3488,7 +3497,7 @@
         "native.archkeel_typescript_collector.collect.imports",
         "native.archkeel_typescript_collector.collect.package_closure",
         "native.archkeel_typescript_collector.collection",
-        "native.archkeel_typescript_collector.outside_scripts"
+        "native.archkeel_typescript_collector.page_loads"
       ],
       "responsibilities": [
         "Orchestrate one collection: select the files, parse them, resolve the imports and write the reply.",

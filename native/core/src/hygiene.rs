@@ -143,9 +143,7 @@ pub(crate) fn check(
             };
             let accepted = tree
                 .root()
-                .graph()
-                .windows()
-                .get(&id)
+                .window(&id)
                 .and_then(|window| window.approval.as_ref())
                 .is_some_and(|decision| {
                     decision.premise_id == approval.premise_id.as_text()

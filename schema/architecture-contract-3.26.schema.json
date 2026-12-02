@@ -2656,7 +2656,8 @@
           "enum": [
             "standard_library_unchanged",
             "rust_type_reach",
-            "user_code_outside_product"
+            "user_code_outside_product",
+            "static_pages_served_from_their_directory"
           ]
         },
         "rationale": {

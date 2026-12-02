@@ -185,11 +185,19 @@ impl Model {
 
     /// Every window of the run, approved or open.
     pub fn window_findings(&self) -> Vec<Window> {
-        self.graph().windows().values().cloned().collect()
+        self.graph()
+            .windows()
+            .values()
+            .chain(self.page_boundary.windows.values())
+            .cloned()
+            .collect()
     }
 
     fn window_inventory(&self) -> Result<(), Reason> {
         use crate::proof::State;
+        if let Some(held) = self.page_boundary.hold() {
+            return Err(held);
+        }
         if let Some(held) = crate::gap_class::Scoped::of(
             self.graph()
                 .coverage_gaps()

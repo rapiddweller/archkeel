@@ -39,42 +39,18 @@ pub(crate) enum Decision {
     Open,
 }
 
-pub(crate) fn file_decisions<'f>(
-    facts: &'f Facts,
-    approvals: &[archkeel_contract::SiteApproval],
-) -> BTreeMap<&'f str, Decision> {
-    let mut decisions = BTreeMap::new();
-    for gap in &facts.coverage.gaps {
-        let data = gap.data.data();
-        let Some(path) = data.file.as_deref() else {
-            continue;
-        };
-        if !data.runtime_hazard
-            || gap.id.as_str() != archkeel_facts::identity::outside_script_id(path)
-        {
-            continue;
-        }
-        for approval in approvals {
-            if approval.kind != archkeel_contract::SiteKind::TypescriptOutsideScript
-                || approval.path != path
-            {
-                continue;
-            }
-            let decision = if approval.is_approved() {
-                Decision::Approved(WindowDecision {
-                    premise_id: approval.premise_id.as_text().to_owned(),
-                    decided_by: approval.decided_by,
-                    authored_by: approval.authored_by,
-                    approved_by: approval.approved_by.clone(),
-                    pattern_id: None,
-                })
-            } else {
-                Decision::Stale
-            };
-            decisions.insert(gap.id.as_str(), decision);
-        }
+pub(crate) fn file_decision(approval: &archkeel_contract::SiteApproval) -> Decision {
+    if approval.is_approved() {
+        Decision::Approved(WindowDecision {
+            premise_id: approval.premise_id.as_text().to_owned(),
+            decided_by: approval.decided_by,
+            authored_by: approval.authored_by,
+            approved_by: approval.approved_by.clone(),
+            pattern_id: None,
+        })
+    } else {
+        Decision::Stale
     }
-    decisions
 }
 
 pub(crate) fn decisions<'f>(
@@ -206,55 +182,4 @@ fn decide(
         approved_by: approved_by.clone(),
         pattern_id: None,
     })
-}
-
-#[cfg(test)]
-#[test]
-fn file_approval_matches_only_the_exact_outside_script() {
-    use archkeel_facts::identity::{outside_script_id, sha256_hex};
-    use archkeel_facts::ids::FactId;
-    use archkeel_facts::{GapFact, Record};
-    use serde_json::json;
-
-    let mut entry = json!({
-        "id": "SITE-1", "path": "outside/boot.js",
-        "kind": "typescript_outside_script", "premise_id": "P-SITE",
-        "rationale": "The reviewed file has a bounded effect.",
-        "authored_by": "agent", "decided_by": "agent", "approved_by": "lead"
-    });
-    entry.sort_all_objects();
-    entry["entry_digest"] = json!(sha256_hex(&serde_json::to_vec(&entry).unwrap()));
-    let approval: archkeel_contract::SiteApproval = serde_json::from_value(entry).unwrap();
-    let mut facts = crate::edges::tests::golden().unwrap().facts;
-    facts.coverage.gaps.clear();
-    let mut data = GapFact::resolution("outside write", "app.main");
-    // A different gap kind leaves the site unmarked, and the approved assertion below fails.
-    if let GapFact::SourceResolutionGap(site) = &mut data {
-        site.file = Some("outside/boot.js".to_owned());
-        site.runtime_hazard = true;
-    }
-    facts.coverage.gaps.push(Record::unknown(
-        FactId::new(outside_script_id("outside/boot.js")),
-        "outside write",
-        None,
-        "app.main",
-        data,
-    ));
-    assert!(matches!(
-        file_decisions(&facts, std::slice::from_ref(&approval))
-            .values()
-            .next(),
-        Some(Decision::Approved(_))
-    ));
-    if let GapFact::SourceResolutionGap(site) = &mut facts.coverage.gaps[0].data {
-        site.file = Some("outside/other.js".to_owned());
-    }
-    facts.coverage.gaps[0].id = FactId::new(outside_script_id("outside/other.js"));
-    assert!(file_decisions(&facts, std::slice::from_ref(&approval)).is_empty());
-    if let GapFact::SourceResolutionGap(site) = &mut facts.coverage.gaps[0].data {
-        site.file = Some("outside/boot.js".to_owned());
-        site.runtime_hazard = false;
-    }
-    facts.coverage.gaps[0].id = FactId::new(outside_script_id("outside/boot.js"));
-    assert!(file_decisions(&facts, &[approval]).is_empty());
 }

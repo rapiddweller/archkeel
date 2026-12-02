@@ -49,6 +49,8 @@ enum Source {
     ProfileLimit,
     /// A gap that states its effect holds the subject when it reads the effect.
     ScopedGaps,
+    /// The page loads that this contract cannot decide.
+    PageLoads,
     /// A kept pair gap holds only what it can change; a gap that the drop rule drops holds a rule
     /// as well when it can change it.
     PairGaps,
@@ -70,17 +72,19 @@ const RULE_ORDER: [Source; 9] = [
     Source::State,
     Source::ProfileLimit,
     Source::ScopedGaps,
+    Source::PageLoads,
     Source::PairGaps,
     Source::DynamicImport,
     Source::Receipt,
 ];
 
 /// The sources of the whole run, in the order that the proof reads them.
-const RUN_ORDER: [Source; 5] = [
+const RUN_ORDER: [Source; 6] = [
     Source::State,
     Source::ProfileLimit,
     Source::PairGaps,
     Source::ScopedGaps,
+    Source::PageLoads,
     Source::DroppedGaps,
 ];
 
@@ -209,6 +213,10 @@ fn read<'id>(
         Source::State => state(model, subject, carry),
         Source::ProfileLimit => profile_limit(model, subject, carry),
         Source::ScopedGaps => scoped_gaps(model, subject),
+        Source::PageLoads => match subject {
+            Subject::Rule(rule) if crate::gap_effects::reads_layout_only(model, rule) => Ok(()),
+            _ => model.page_boundary.hold().map_or(Ok(()), Err),
+        },
         Source::PairGaps => pair_gaps(model, subject, carry),
         Source::DroppedGaps => dropped(model, subject),
         Source::DynamicImport => dynamic(model, subject),

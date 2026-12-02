@@ -53,7 +53,7 @@ pub fn reply(
     version: archkeel_wire::protocol::Version,
     out: impl Write,
 ) -> Result<(), String> {
-    let (facts, pending) = gather(request, provenance);
+    let (facts, pending) = gather(request, provenance, false);
     let done = write_reply(version, facts, &pending, out);
     drop(pending);
     done
@@ -62,10 +62,14 @@ pub fn reply(
 /// The facts of a request for the unit tests: the targets, the gaps and the evidence.
 #[cfg(test)]
 pub(crate) fn collect(request: &TypeScriptRequest, provenance: Provenance) -> Facts {
-    gather(request, provenance).0
+    gather(request, provenance, false).0
 }
 
-pub(crate) fn gather(request: &TypeScriptRequest, provenance: Provenance) -> (Facts, Pending) {
+pub(crate) fn gather(
+    request: &TypeScriptRequest,
+    provenance: Provenance,
+    live: bool,
+) -> (Facts, Pending) {
     let roots: Vec<String> = request
         .scope
         .roots
@@ -98,6 +102,7 @@ pub(crate) fn gather(request: &TypeScriptRequest, provenance: Provenance) -> (Fa
         queued: HashSet::new(),
         excluded: Default::default(),
         gaps: BTreeMap::new(),
+        page_loads: Vec::new(),
         reach: reach.into_iter().collect(),
         evidence: BTreeMap::new(),
         files: Vec::new(),
@@ -141,8 +146,7 @@ pub(crate) fn gather(request: &TypeScriptRequest, provenance: Provenance) -> (Fa
         index += 1;
     }
     Collection::package_closure(&mut collection);
-    collection.unselected();
-    Collection::outside_scripts(&mut collection);
+    collection.unselected(live);
     let problems: Vec<String> = collection.snapshot.problems.iter().cloned().collect();
     for problem in problems {
         collection.gap(&problem, None, "", GapKind::Collection);
@@ -193,6 +197,7 @@ pub(crate) fn gather(request: &TypeScriptRequest, provenance: Provenance) -> (Fa
         excluded_sources: collection.excluded.into_iter().collect(),
         files_read: collection.read,
         gaps,
+        page_loads: collection.page_loads,
         evidence: collection.evidence.into_values().collect(),
     };
     (facts, pending)
@@ -203,10 +208,14 @@ impl Collection<'_> {
     /// coverage gap. The TSConfig can drop a file that holds an import, so silence could pass a
     /// rule. A test source that a 9.0.0 request removes is not a gap (AD-313). `reach` makes a
     /// package of an installed-package directory project source.
-    fn unselected(&mut self) {
+    fn unselected(&mut self, live: bool) {
         let roots = self.roots.clone();
         let reach = std::mem::take(&mut self.reach);
         for rel in crate::unselected::project_sources(&mut self.snapshot, &roots, &reach) {
+            if live && crate::page_loads::is_html(&rel) {
+                self.page_loads(&rel);
+                continue;
+            }
             if self.queued.contains(&rel) {
                 continue;
             }
@@ -229,10 +238,10 @@ impl Collection<'_> {
             return Some(format!("{UNSELECTED}: {rel}"));
         };
         let silent = crate::unselected::is_page(rel)
-            && !self
+            && self
                 .snapshot
                 .read(rel)
-                .is_some_and(|text| crate::unselected::page_with_code(&text));
+                .is_some_and(|text| !crate::unselected::page_with_code(&text));
         (!silent).then(|| format!("{UNREAD}: {rel}: {form}"))
     }
 

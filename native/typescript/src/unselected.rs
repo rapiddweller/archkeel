@@ -78,8 +78,7 @@ pub(crate) fn unread_form(name: &str) -> Option<&'static str> {
 
 /// Text that starts code in a page, besides an `on*` attribute: a script element, a script URL,
 /// an inline frame document, or a data URL that can hold a page or an image with script.
-const CODE_MARKS: [&[u8]; 6] = [
-    b"<script",
+const CODE_MARKS: [&[u8]; 5] = [
     b"javascript:",
     b"srcdoc",
     b"data:text/",
@@ -96,6 +95,14 @@ const ENTITIES: [&[u8]; 4] = [b"&#", b"&colon", b"&tab;", b"&newline;"];
 /// drops tabs and line breaks inside a URL scheme and decodes entities, so the check drops white
 /// space and treats an entity beside the word `script` as code.
 pub(crate) fn page_with_code(text: &[u8]) -> bool {
+    page_code(text, true)
+}
+
+pub(crate) fn page_with_other_code(text: &[u8]) -> bool {
+    page_code(text, false)
+}
+
+fn page_code(text: &[u8], script_element: bool) -> bool {
     let lower = text.to_ascii_lowercase();
     let squeezed: Vec<u8> = lower
         .iter()
@@ -105,7 +112,8 @@ pub(crate) fn page_with_code(text: &[u8]) -> bool {
     let has = |haystack: &[u8], needle: &[u8]| {
         (0..haystack.len()).any(|at| haystack[at..].starts_with(needle))
     };
-    CODE_MARKS.iter().any(|mark| has(&squeezed, mark))
+    (script_element && has(&squeezed, b"<script"))
+        || CODE_MARKS.iter().any(|mark| has(&squeezed, mark))
         || (has(&squeezed, b"script") && ENTITIES.iter().any(|entity| has(&squeezed, entity)))
         || has_event_attribute(&lower)
 }

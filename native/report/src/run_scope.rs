@@ -119,14 +119,14 @@ pub(crate) fn link_door(doors: &mut BTreeMap<String, String>, rule: &str, reason
 }
 
 impl ScopeHolds {
-    pub(crate) fn of(
+    pub(crate) fn of<'a>(
         reasons: &[Reason],
-        gaps: &[CoverageGap],
+        gaps: impl IntoIterator<Item = &'a CoverageGap>,
         windows: &BTreeMap<String, Vec<Window>>,
         doors: &BTreeMap<String, String>,
         complete: bool,
     ) -> Self {
-        let gaps: BTreeMap<_, _> = gaps.iter().map(|gap| (gap.id.as_str(), gap)).collect();
+        let gaps: BTreeMap<_, _> = gaps.into_iter().map(|gap| (gap.id.as_str(), gap)).collect();
         let inventory: BTreeMap<_, _> = windows
             .iter()
             .flat_map(|(rule, rows)| rows.iter().map(move |window| (&window.id, rule)))

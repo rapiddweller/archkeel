@@ -129,18 +129,12 @@ pub(crate) fn windows(
         .flatten()
         .filter(|gap| matches!(gap.data, GapFact::DynamicImportLimit(_)) && has_site(gap));
     let mut windows: BTreeMap<_, _> = coverage.clone().chain(dynamic).map(window).collect();
-    let mut decisions = window_approval::decisions(
+    let decisions = window_approval::decisions(
         |id| windows.contains_key(id),
         needs.trojan_horses(),
         trojan_horses,
         facts,
     );
-    for (id, decision) in window_approval::file_decisions(facts, &needs.window_approvals) {
-        decisions
-            .entry(id)
-            .and_modify(|prior| *prior = Decision::Open)
-            .or_insert(decision);
-    }
     for (gap, decision) in decisions {
         let Some(window) = windows.get_mut(gap) else {
             continue;

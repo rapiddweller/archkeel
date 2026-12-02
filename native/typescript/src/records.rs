@@ -126,14 +126,16 @@ pub(crate) fn write_reply(
 /// `write_reply`, given to the typed sink of the wire instead of the compressor.
 pub(crate) fn typed_reply(
     version: Version,
-    facts: Facts,
+    mut facts: Facts,
     pending: &Pending,
 ) -> Result<archkeel_facts::envelope::Reply, String> {
     use archkeel_facts::envelope::{LimitSupport, ProfileLimits};
     let excluded_sources = facts.excluded_sources.clone();
+    let page_loads = std::mem::take(&mut facts.page_loads);
     let (head, plan) = plan(facts, pending);
     let mut reply = archkeel_wire::typed::assemble(version, head, |sink| plan.write(sink))?;
     reply.facts.excluded_sources = excluded_sources;
+    reply.facts.page_loads = Some(page_loads);
     reply.facts.scope_premise = Some(premise(pending).to_owned());
     reply.facts.profile_limits = Some(ProfileLimits {
         dependency_symbols: LimitSupport::Unsupported,
