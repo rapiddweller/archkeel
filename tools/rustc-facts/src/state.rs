@@ -8,7 +8,7 @@
 //! module, not one for each function: the sets are what the model reads, and this keeps the file small.
 
 use crate::names::Names;
-use rustc_hir::def_id::{CrateNum, DefId};
+use rustc_hir::def_id::DefId;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::ops::{Deref, DerefMut};
 use std::sync::{LazyLock, Mutex, MutexGuard};
@@ -89,7 +89,6 @@ pub(crate) struct Resolved {
     pub(crate) file: u32,
     pub(crate) callee_file: Option<u32>,
     /// The sole public root name of the type whose inherent member is selected.
-    pub(crate) receiver_publication: Option<u32>,
     /// The files that the type arguments of the call can run (their types, closures and impls), and whether an
     /// argument is not fully known. A candidate in such a file, or any candidate when open, is not excluded.
     pub(crate) touch: BTreeSet<u32>,
@@ -151,7 +150,6 @@ pub(crate) struct State {
     /// The impl index, built at the first resolved call.
     pub(crate) impls: Option<ImplIndex>,
     pub(crate) workspace_defs: HashMap<DefId, bool>,
-    pub(crate) receiver_publications: HashMap<CrateNum, HashMap<DefId, rustc_span::Symbol>>,
     /// The file id of a definition, and the verdict of `holders::classify`: each is a pure function of the
     /// definition, and the closedness walk asks for them once for each type that it visits.
     pub(crate) files: HashMap<DefId, u32>,
@@ -182,7 +180,6 @@ static STATE: LazyLock<Mutex<Option<State>>> = LazyLock::new(|| {
         calls: BTreeSet::new(),
         impls: None,
         workspace_defs: HashMap::new(),
-        receiver_publications: HashMap::new(),
         files: HashMap::new(),
         holders: HashMap::new(),
         root: String::new(),

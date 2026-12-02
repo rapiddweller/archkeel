@@ -177,6 +177,8 @@ pub enum Doubt {
     RuntimeLoad,
     /// The effect of running a site has no approved bound.
     RuntimeEffect,
+    /// A runtime window may be missing from the inventory.
+    WindowInventory,
 }
 
 impl Doubt {
@@ -198,6 +200,7 @@ impl Doubt {
             Doubt::Layout(module) => ("layout", "the file and the layout of", Some(module)),
             Doubt::RuntimeLoad => ("runtime_load", "the target of a runtime loader", None),
             Doubt::RuntimeEffect => ("runtime_effect", "the effects of open windows", None),
+            Doubt::WindowInventory => ("window_inventory", "the runtime window inventory", None),
         }
     }
 }

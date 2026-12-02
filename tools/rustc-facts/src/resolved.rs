@@ -324,7 +324,6 @@ fn unresolved(st: &mut State, tcx: TyCtxt<'_>, caller: u32, fn_span: Span) {
         callee,
         file,
         callee_file: None,
-        receiver_publication: None,
         touch: BTreeSet::new(),
         open: Some(st.names.text("<unresolved>")),
         line,
@@ -403,9 +402,6 @@ pub(crate) fn method_site<'tcx>(
         st.names.def(tcx, module)
     });
     let callee_file = inside.then(|| crate::items::file(tcx, st, callee));
-    let receiver_publication = inside
-        .then(|| crate::items::public_receiver(tcx, st, callee))
-        .flatten();
     st.calls.insert(Resolved {
         operand: to
             .filter(|to| *to != caller)
@@ -415,7 +411,6 @@ pub(crate) fn method_site<'tcx>(
         callee: callee_id,
         file,
         callee_file,
-        receiver_publication,
         touch,
         open: why,
         line,

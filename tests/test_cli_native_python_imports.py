@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 import os
 import subprocess
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -130,6 +131,59 @@ def test_a_clean_project_passes_each_import_rule(
     ]
     assert rows(result) == dict.fromkeys(names, "PASS")
     assert result["status"] == "PASS" and result["exit_code"] == 0
+
+
+@pytest.mark.parametrize("inside", [False, True])
+def test_import_system_site_keeps_its_scope_evidence(
+    release_core: Path, tmp_path: Path, inside: bool
+) -> None:
+    site = "src/app/tool.py" if inside else "tools/tool.py"
+    files = {**BASE, site: "import sys\nsys.path.append('other')\n"}
+    result = verdict(release_core, project(tmp_path, files))
+    windows = result["frame"]["windows"].get("WINDOWS-ACCEPTED", [])
+    if inside:
+        assert any(
+            result["frame"]["locations"][evidence]["path"] == site
+            for window in windows
+            for evidence in window["evidence"]
+        )
+        assert rows(result)["WINDOWS-ACCEPTED"] == "FAIL"
+    else:
+        assert not any(window.get("file") == site for window in windows)
+        assert any(
+            site in gap["reason"] and "unknown" in gap["reason"]
+            for gap in result["frame"]["collection_gaps"]
+        )
+        assert rows(result)["FORBID"] == "UNKNOWN"
+        assert rows(result)["ASSIGN"] == "PASS"
+        assert rows(result)["WINDOWS-ACCEPTED"] == "UNKNOWN"
+
+
+def test_an_import_that_can_load_an_outside_writer_stays_unknown(
+    release_core: Path, tmp_path: Path
+) -> None:
+    files = {
+        **BASE,
+        "src/app/client.py": "import tools.hook\n",
+        "tools/__init__.py": "",
+        "tools/hook.py": "import sys\nsys.path.append('other')\n",
+    }
+    root = project(tmp_path, files)
+    executed = subprocess.run(
+        [sys.executable, "-c", "import app.client; import tools.hook; print(tools.hook.__file__)"],
+        cwd=root,
+        env={**os.environ, "PYTHONPATH": f"{root / 'src'}{os.pathsep}{root}"},
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    assert Path(executed.stdout.strip()) == root / "tools/hook.py"
+    result = verdict(release_core, root)
+    windows = result["frame"]["windows"].get("WINDOWS-ACCEPTED", [])
+    assert not any(window.get("file") == "tools/hook.py" for window in windows)
+    assert any("tools/hook.py" in gap["reason"] for gap in result["frame"]["collection_gaps"])
+    assert rows(result)["FORBID"] == "UNKNOWN"
+    assert rows(result)["WINDOWS-ACCEPTED"] == "UNKNOWN"
 
 
 @pytest.mark.parametrize(
