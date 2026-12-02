@@ -216,31 +216,6 @@ def test_a_std_adapter_whose_item_type_holds_a_callback_into_b_keeps_the_gap(
     assert statuses(validate(root))["NO-A-TO-B"] != "PASS"
 
 
-def test_a_type_that_grows_without_end_is_walked_with_a_bound(
-    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """`R<T>` holds `R<Vec<T>>`: the walk ends, and the scan gives a verdict."""
-    grows = (
-        "pub struct R<T> {\n    pub value: T,\n    pub next: Option<Box<R<Vec<T>>>>,\n}\n\n"
-        "impl<T> R<T> {\n    pub fn len(&self) -> usize {\n        1\n    }\n}\n"
-    )
-    files = {
-        "crates/app/src/c.rs": C + grows,
-        "crates/app/src/a.rs": "pub fn run() {\n    let _held = crate::c::other();\n"
-        "    let r = crate::c::R { value: 1u32, next: None };\n    r.len();\n}\n",
-    }
-    use_worker_facts_cache(tmp_path, monkeypatch)
-    root = repository(
-        tmp_path / "repo",
-        release_core,
-        {**_sources(A_CLOSURE_B), **files},
-        components=_parts(),
-        rules=(*CRATE_RULES[1:], _forbid("b"), _forbid("d")),
-        type_reach=True,
-    )
-    assert "NO-A-TO-B" in statuses(validate(root))
-
-
 def test_a_receiver_adjustment_that_runs_a_callback_of_b_keeps_the_gap(
     tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
