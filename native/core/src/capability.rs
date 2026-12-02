@@ -130,7 +130,7 @@ pub(crate) fn refusal_for(
         }
     }
     if profile.import_level_only() {
-        let mut symbols = contract.symbol_rules();
+        let mut symbols = symbol_rules(contract);
         for item in std::iter::once(&contract.root).chain(
             contract
                 .tree
@@ -192,6 +192,42 @@ pub(crate) fn refusal_for(
     }
     None
 }
+
+/// The rules that need symbol facts. Dart and TypeScript are supported at import level only in 5.0.
+fn symbol_rules(contract: &Usable) -> Vec<String> {
+    let contracts = || {
+        std::iter::once(&contract.root).chain(
+            contract
+                .tree
+                .iter()
+                .flat_map(|tree| tree.mounts().iter().map(|mount| mount.contract())),
+        )
+    };
+    let mut found: Vec<String> = contracts()
+        .flat_map(|contract| contract.rules())
+        .filter(|rule| {
+            !crate::capability::supports_kind(
+                archkeel_facts::envelope::Profile::TypeScript,
+                kind_of(rule),
+            ) || matches!(rule, Rule::ForbiddenDependency(r) if r.target_symbol().is_some())
+        })
+        .map(|rule| format!("{} ({:?})", head_of(rule).id().as_text(), kind_of(rule)))
+        .collect();
+    for contract in contracts() {
+        if contract.components().iter().any(|component| {
+            component
+                .requires()
+                .iter()
+                .flatten()
+                .flat_map(|required| required.through())
+                .any(|port| port.as_text().contains(':'))
+        }) {
+            found.push("symbol-level through port".to_owned());
+        }
+    }
+    found
+}
+
 
 fn uml_has_imports(contract: &Usable) -> bool {
     let Some(archkeel_model::UmlTarget::Compare(target)) = &contract.uml else {
