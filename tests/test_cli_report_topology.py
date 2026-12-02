@@ -17,7 +17,7 @@ from archkeel.cli.core_frame import CoreError, read_frame
 
 
 def test_small_rust_topology(release_core: Path, tmp_path: Path) -> None:
-    root = repository(tmp_path / "project", release_core)
+    root = repository(tmp_path / "project", release_core, type_reach=True)
     done = command(release_core, root, "--json", "--topology", verb="report")
     assert done.returncode == 0, done.stdout + done.stderr
     topology = json.loads(done.stdout)["frame"]["topology"]
