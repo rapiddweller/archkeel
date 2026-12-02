@@ -93,6 +93,19 @@ def test_a_status_the_core_never_writes_is_red(tmp_path: Path) -> None:
     red(gate(save(tmp_path, "r.json", result)), "not PASS, CONDITIONAL_PASS, FAIL or UNKNOWN")
 
 
+@pytest.mark.parametrize("system", [False, True])
+@pytest.mark.parametrize("status", [None, "MAYBE"])
+def test_missing_or_invalid_frame_status_is_red(
+    tmp_path: Path, system: bool, status: str | None
+) -> None:
+    frame = system_frame(tmp_path) if system else real("base.json")["frame"]
+    if status is None:
+        frame.pop("status")
+    else:
+        frame["status"] = status
+    red(gate(save(tmp_path, "status.json", frame)), f"the frame has an invalid status: {status}")
+
+
 def test_an_exit_code_that_its_statuses_do_not_give_is_red(tmp_path: Path) -> None:
     unknown = real("base.json")
     unknown["exit_code"] = 0  # UNKNOWN must not read as PASS
