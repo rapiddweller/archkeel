@@ -160,6 +160,10 @@ pub(crate) fn topology(
     if !found {
         return Ok(None);
     }
+    // The schema (`Counts`) needs every count, also when no part gave a row to sum.
+    for key in ["edges", "requires", "layers"] {
+        totals.entry(key.to_owned()).or_insert(json!(0));
+    }
     totals.insert("components".to_owned(), json!(components.len()));
     totals.insert("modules".to_owned(), json!(modules.len()));
     let first = parts

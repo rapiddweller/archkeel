@@ -163,3 +163,31 @@ fn a_location_that_two_parts_share_counts_once() {
     assert_eq!(row["evidence"].as_array().map(Vec::len), Some(1));
     assert_eq!(row["evidence_total"], 1);
 }
+
+#[test]
+fn the_total_of_a_system_holds_every_count_when_no_part_has_a_row() {
+    let a = part("a");
+    let empty = json!({"topology": {
+        "version": 1, "complete": false, "truncated": false, "gaps": [], "budgets": {},
+        "total": {"components": 0, "modules": 0},
+        "components": [], "modules": [], "edges": [], "component_edges": [],
+        "requires": [], "layers": [],
+    }});
+    let frame = empty.as_object().cloned().unwrap_or_default();
+    let joined = topology(&[(&a, &frame)], None).unwrap().unwrap();
+    let total = joined["total"].as_object().unwrap();
+    let mut keys: Vec<_> = total.keys().map(String::as_str).collect();
+    keys.sort_unstable();
+    assert_eq!(
+        keys,
+        [
+            "component_edges",
+            "components",
+            "edges",
+            "evidence_per_edge",
+            "layers",
+            "modules",
+            "requires"
+        ]
+    );
+}
