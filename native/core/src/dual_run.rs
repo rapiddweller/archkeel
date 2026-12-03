@@ -224,7 +224,7 @@ pub(crate) fn run(
 ) -> Result<Answered, String> {
     let evaluating = clock.map(|now| now());
     let mut engine = Engine::default();
-    let reply = ingest(&mut engine, run.reply)?;
+    let reply = ingest(&mut engine, run.reply);
     let input = ContractInput {
         path: run.path,
         bytes: run.contract,
@@ -467,12 +467,11 @@ fn named(contract: &ContractState, baseline: bool, engine: &Engine, path: &str) 
 }
 
 /// What the engine knows of the reply of the request, after it ingests the reply.
-fn ingest(engine: &mut Engine, reply: ReplyInput) -> Result<ReplyCheck, String> {
+fn ingest(engine: &mut Engine, reply: ReplyInput) -> ReplyCheck {
     let request = match reply {
         #[cfg(any(test, feature = "harness"))]
         ReplyInput::Absent => {
-            let absent = "the request carries no collector reply".to_owned();
-            return Ok(ReplyCheck::Absent(absent));
+            return ReplyCheck::Absent("the request carries no collector reply".to_owned());
         }
         #[cfg(any(test, feature = "harness"))]
         ReplyInput::Bytes(bytes) => Request::Ingest {
@@ -481,11 +480,11 @@ fn ingest(engine: &mut Engine, reply: ReplyInput) -> Result<ReplyCheck, String> 
         },
         ReplyInput::Collected(collected) => Request::Collected(request::Collected(collected)),
     };
-    Ok(match engine.answer(request) {
+    match engine.answer(request) {
         Answer::Reply(ReplyState::Ingested(files)) => ReplyCheck::Files(files),
         Answer::Reply(ReplyState::Refused(message)) => ReplyCheck::Refused(message),
         other => ReplyCheck::Refused(format!("unexpected answer {other:?}")),
-    })
+    }
 }
 
 #[cfg(test)]
