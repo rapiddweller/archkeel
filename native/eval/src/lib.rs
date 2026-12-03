@@ -143,29 +143,27 @@ fn outcome(
     let id = head_of(rule).id().as_text();
     let test_scope = test_scope.filter(|_| model.reads_excluded_sources(rule));
     let found = match rule {
-        Rule::FileSize(rule) => Ok(file_size_violations(id, rule, model)),
+        Rule::FileSize(rule) => file_size_violations(id, rule, model).into(),
         Rule::CompleteAssignment(rule) => {
             let source = rule.source().as_text();
-            Ok(assignment::check(
-                id,
-                source,
-                model.unassigned_modules(source),
-            ))
+            assignment::check(id, source, model.unassigned_modules(source)).into()
         }
         Rule::RootLayout(rule) => layout::check(id, rule, model),
-        Rule::InterfaceBoundary(rule) => Ok(interface::check(id, rule, model)),
-        Rule::ExternalDependencyScope(rule) => Ok(external::dependency_scope(id, rule, model)),
-        Rule::CompleteExternalScope(rule) => Ok(external::complete_scope(id, rule, rules, model)),
-        Rule::ForbiddenDependency(rule) => Ok(direction::forbidden(id, rule, model)),
-        Rule::SiblingIsolation(rule) => Ok(direction::siblings(id, rule, model)),
-        Rule::CompleteRequires(rule) => Ok(direction::requires(id, rule, model)),
+        Rule::InterfaceBoundary(rule) => interface::check(id, rule, model).into(),
+        Rule::ExternalDependencyScope(rule) => external::dependency_scope(id, rule, model).into(),
+        Rule::CompleteExternalScope(rule) => {
+            external::complete_scope(id, rule, rules, model).into()
+        }
+        Rule::ForbiddenDependency(rule) => direction::forbidden(id, rule, model).into(),
+        Rule::SiblingIsolation(rule) => direction::siblings(id, rule, model).into(),
+        Rule::CompleteRequires(rule) => direction::requires(id, rule, model).into(),
         Rule::LayerOrder(rule) => direction::layers(id, rule, model),
-        Rule::NoComponentCycles(rule) => Ok(cycles::check(id, rule, model)),
+        Rule::NoComponentCycles(rule) => cycles::check(id, rule, model).into(),
         Rule::ForbiddenConstruct(rule) => constructs::check(id, rule, model),
         // A missing user invalidates the proof that a public item has no user.
         Rule::UnusedPublic(rule) => match test_scope {
-            Some(reason) => Err(reason.clone()),
-            None => Ok(unused_public::check(id, rule, model)),
+            Some(_) => decide::Check::default(),
+            None => unused_public::check(id, rule, model).into(),
         },
     };
     decide::decide(model, rule, found, tree_hold, test_scope)

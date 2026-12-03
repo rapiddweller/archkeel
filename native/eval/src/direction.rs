@@ -117,7 +117,7 @@ pub(crate) fn requires(id: &str, rule: &CompleteRequires, model: &Model) -> Vec<
 /// The violations of a `layer_order` rule: each first `requires` entry of a selected source that
 /// points to a component of an outer layer. A row cites the contract file; without its source the
 /// reference engine drops the rows and gives UNKNOWN, so the rule has the named part.
-pub(crate) fn layers(id: &str, rule: &LayerOrder, model: &Model) -> Result<Vec<Violation>, Reason> {
+pub(crate) fn layers(id: &str, rule: &LayerOrder, model: &Model) -> crate::decide::Check {
     let contract = model.contract();
     // `{layer: index}`: a repeated layer keeps its last index.
     let order: HashMap<&str, usize> = rule
@@ -133,10 +133,14 @@ pub(crate) fn layers(id: &str, rule: &LayerOrder, model: &Model) -> Result<Vec<V
         .collect();
     // AD-385: the receipt and each row of an inside rule cite the inside contract file.
     if model.is_mount() {
-        return Err(Part::MountedLayerOrder.into());
+        return crate::decide::Check {
+            holds: vec![Part::MountedLayerOrder.into()],
+            ..Default::default()
+        };
     }
     let receipt = stable_id("RULE-EVALUATION", &[IdPart::Text("root"), IdPart::Text(id)]);
     let mut found = Vec::new();
+    let mut holds = Vec::new();
     for source in contract.components() {
         let selected = rule
             .components()
@@ -159,9 +163,10 @@ pub(crate) fn layers(id: &str, rule: &LayerOrder, model: &Model) -> Result<Vec<V
                 continue;
             }
             // The parser refuses a `requires` entry of an unknown label (`codec_contract.py:411`).
-            let target = by_label
-                .get(label)
-                .ok_or(Reason::MissingInput(Input::Contract))?;
+            let Some(target) = by_label.get(label) else {
+                holds.push(Reason::MissingInput(Input::Contract));
+                continue;
+            };
             let Some((target_layer, &outer)) = target
                 .layer()
                 .as_deref()
@@ -174,7 +179,10 @@ pub(crate) fn layers(id: &str, rule: &LayerOrder, model: &Model) -> Result<Vec<V
             }
             let digest = contract.digest().as_text();
             let evidence = model.graph().settings().contract_evidence(digest);
-            let evidence = evidence.ok_or(Reason::from(Part::ContractSource))?;
+            let Some(evidence) = evidence else {
+                holds.push(Part::ContractSource.into());
+                continue;
+            };
             let parts = [id, source.id().as_text(), target.id().as_text()].map(IdPart::Text);
             let mut provenance = source.provenance().clone();
             provenance.sort();
@@ -192,7 +200,10 @@ pub(crate) fn layers(id: &str, rule: &LayerOrder, model: &Model) -> Result<Vec<V
             })));
         }
     }
-    Ok(sorted(found))
+    crate::decide::Check {
+        violations: sorted(found),
+        holds,
+    }
 }
 
 fn sorted(mut violations: Vec<Violation>) -> Vec<Violation> {

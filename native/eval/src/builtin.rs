@@ -30,27 +30,35 @@ pub fn fixed_runtime_load<'m>(
     let tree = match models {
         Ok(tree) => tree,
         Err(reason) => {
+            let mut result = RuleResult::new(Conformity::Unknown);
+            result.add_holds([reason.clone()]);
             return RuntimeLoad {
                 decision: Decision::unknown(reason.clone()),
-                result: RuleResult::new(Conformity::Unknown),
+                result,
                 loads: &[],
-            }
+            };
         }
     };
     let model = tree.root();
     let loads = model.graph().fixed_runtime_loads();
+    let load_hold = model.runtime_load_hold();
+    let layout = model.prove_layout(rule.id());
+    let layout_hold = layout.as_ref().err().cloned();
     let decision = if !loads.is_empty() {
         Decision::fail()
-    } else if let Some(reason) = model.runtime_load_hold() {
-        Decision::unknown(reason)
+    } else if let Some(reason) = &load_hold {
+        Decision::unknown(reason.clone())
     } else {
-        hold_pass(
-            Decision::from_scope(model.prove_layout(rule.id())),
-            test_scope,
-        )
+        hold_pass(Decision::from_scope(layout), test_scope)
     };
-    let (result, window_hold) =
-        RuleResult::new(decision.verdict().into()).linked(model, model.runtime_load_windows());
+    let mut result = RuleResult::new(decision.verdict().into());
+    result.add_holds(
+        load_hold
+            .into_iter()
+            .chain(layout_hold)
+            .chain(test_scope.cloned()),
+    );
+    let (result, window_hold) = result.linked(model, model.runtime_load_windows());
     RuntimeLoad {
         decision: hold_pass(decision, window_hold.as_ref()),
         result,
@@ -92,17 +100,20 @@ pub fn windows_accepted(
     let tree = match models {
         Ok(tree) => tree,
         Err(reason) => {
+            let mut result = RuleResult::new(Conformity::Unknown);
+            result.add_holds([reason.clone()]);
             return Inventory {
                 decision: Decision::unknown(reason.clone()),
-                result: RuleResult::new(Conformity::Unknown),
+                result,
                 findings: None,
                 complete: false,
-            }
+            };
         }
     };
     let model = tree.root();
     let findings = model.window_findings();
     let proof = model.prove_window_inventory(rule);
+    let coverage_hold = proof.as_ref().err().cloned();
     let complete = proof.is_ok() && test_scope.is_none();
     // An open window is a FAIL, whatever the inventory says.
     let decision = if open_windows(&findings).next().is_some() {
@@ -111,13 +122,14 @@ pub fn windows_accepted(
         Decision::from_scope(proof)
     };
     let decision = hold_pass(decision, test_scope);
-    let result = RuleResult::new(decision.verdict().into())
+    let mut result = RuleResult::new(decision.verdict().into())
         .approved(
             findings
                 .iter()
                 .filter_map(|window| window.approval.as_ref()),
         )
         .with_declared(|| model.page_load_premise().into_iter().collect());
+    result.add_holds(coverage_hold.into_iter().chain(test_scope.cloned()));
     Inventory {
         decision,
         result,

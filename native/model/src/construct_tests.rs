@@ -76,9 +76,12 @@ fn observe(model: &Model) -> Result<Evidence, String> {
     let Rule::ForbiddenConstruct(construct) = rule else {
         return Err("wrong rule".to_owned());
     };
-    let matched = crate::construct_matches(model, construct).map_err(|r| r.to_string())?;
+    let (matched, hold) = crate::construct_matches(model, construct);
     if matched.iter().any(|m| m.known) {
         return Ok(Evidence::Match);
+    }
+    if let Some(reason) = hold {
+        return Ok(Evidence::Held(reason));
     }
     Ok(match model.prove_scope(rule) {
         Ok(_) => Evidence::Covered,

@@ -48,16 +48,12 @@ pub fn decide_uml(tree: &ModelTree, target: &UmlTarget, test_scope: Option<&Reas
     };
     let model = tree.root();
     let (result, window_hold) = RuleResult::new(conformity).linked(model, model.uml_edge_windows());
-    let comparison = window_hold.map_or(comparison, |reason| {
-        UmlOutcome::Unknown(UmlGap::Incomplete(reason.to_string()))
-    });
-    let result = result.approved(
-        model
-            .graph()
-            .windows()
-            .values()
-            .filter_map(|window| window.approval.as_ref()),
-    );
+    let comparison = match (comparison, window_hold) {
+        (UmlOutcome::Pass, Some(reason)) => {
+            UmlOutcome::Unknown(UmlGap::Incomplete(reason.to_string()))
+        }
+        (comparison, _) => comparison,
+    };
     UmlResult { comparison, result }
 }
 

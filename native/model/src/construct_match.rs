@@ -17,21 +17,24 @@ use crate::ownership::in_scope;
 use crate::reason::Reason;
 use crate::selection::{unused_by_module, UnusedAllowance};
 
-/// Matching forbidden sites; a literal conflict of a proven selector is not forbidden.
+/// Matching forbidden sites and any work limit. A limit keeps all matches already observed.
 pub fn matches<'a>(
     model: &'a Model,
     rule: &ForbiddenConstruct,
-) -> Result<Vec<ConstructMatch<'a>>, Reason> {
+) -> (Vec<ConstructMatch<'a>>, Option<Reason>) {
     let inventory = model.graph().constructs();
     let mut work = Work(4_000_000);
+    let cost = 1usize
+        .saturating_add(model.graph().modules().len())
+        .saturating_add(rule.allowed_sources().len())
+        .saturating_add(rule.exact_sources().len())
+        .saturating_add(rule.constructs().len())
+        .saturating_add(rule.allowed_type_ignores().len());
     let mut found = Vec::new();
     for site in &inventory.sites {
-        work.charge(1)?;
-        work.charge(model.graph().modules().len())?;
-        work.charge(rule.allowed_sources().len())?;
-        work.charge(rule.exact_sources().len())?;
-        work.charge(rule.constructs().len())?;
-        work.charge(rule.allowed_type_ignores().len())?;
+        if let Err(hold) = work.charge(cost) {
+            return (found, Some(hold));
+        }
         if !selected(model, rule, site) {
             continue;
         }
@@ -48,7 +51,7 @@ pub fn matches<'a>(
             found.push(ConstructMatch { site, known });
         }
     }
-    Ok(found)
+    (found, None)
 }
 
 pub(crate) fn receipt<'a>(
@@ -185,7 +188,10 @@ fn selector_receipt(
     if !observed.construct_selectors || !observed.inventory_complete {
         return Err(Cause::Receipt("the selector inventory is not complete").into());
     }
-    let matches = matches(model, rule)?;
+    let (matches, hold) = matches(model, rule);
+    if let Some(hold) = hold {
+        return Err(hold);
+    }
     if matches.iter().any(|m| !m.known) {
         return Err(Cause::Receipt("unresolved selected identity").into());
     }

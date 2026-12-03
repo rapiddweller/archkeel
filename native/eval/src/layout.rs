@@ -12,10 +12,11 @@ use std::collections::{BTreeSet, HashMap};
 use archkeel_contract::RootLayout;
 use archkeel_model::{in_scope, Model, Reason};
 
+use crate::decide::Check;
 use crate::violation::Violation;
 
-/// The violations of the rule, or the reason that a child has no record to cite.
-pub(crate) fn check(id: &str, rule: &RootLayout, model: &Model) -> Result<Vec<Violation>, Reason> {
+/// The violations of the rule and any child without a record to cite.
+pub(crate) fn check(id: &str, rule: &RootLayout, model: &Model) -> Check {
     let root = rule.root().as_text();
     let depth = root.split('.').count() + 1;
     // A mount reads the packages below the packages of its parent (`package_facts`) and the
@@ -43,21 +44,25 @@ pub(crate) fn check(id: &str, rule: &RootLayout, model: &Model) -> Result<Vec<Vi
         .iter()
         .map(|child| child.as_text())
         .collect();
-    let mut violations = Vec::new();
+    let mut check = Check::default();
     for child in children
         .into_iter()
         .filter(|child| !allowed.contains(child))
     {
-        let record = cite(child, &records)?;
-        let row = graph
-            .module(record)
-            .ok_or_else(|| Reason::UncitedChild(child.to_owned()))?;
-        violations.push(Violation::not_allowed(
-            id, root, child, &allowed, record, row,
-        ));
+        match cite(child, &records).and_then(|record| {
+            graph
+                .module(record)
+                .map(|row| (record, row))
+                .ok_or_else(|| Reason::UncitedChild(child.to_owned()))
+        }) {
+            Ok((record, row)) => check.violations.push(Violation::not_allowed(
+                id, root, child, &allowed, record, row,
+            )),
+            Err(hold) => check.holds.push(hold),
+        }
     }
-    violations.sort_by(|a, b| a.id().cmp(b.id()));
-    Ok(violations)
+    check.violations.sort_by(|a, b| a.id().cmp(b.id()));
+    check
 }
 
 /// The record that cites a child. The reference engine stops (`KeyError`) for a child without
