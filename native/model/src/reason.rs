@@ -14,15 +14,12 @@ use archkeel_facts::vocab::RouteWithheld;
 use crate::causes::{Cause, Part};
 use crate::causes_interface::InterfaceHold;
 use crate::coverage::Incomplete;
-use crate::section::{Porting, Section};
 
 /// A part of the core that no slice has ported yet. It is a named answer, never an empty one.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Unsupported {
     /// A part of the scope proof that the core cannot read (slice S4, AD-378).
     ScopeProof(Part),
-    /// The rows of one section.
-    Section(Section),
     /// The rules of one kind (the slice of its family).
     Rule(RuleKind),
     /// The report v2 payload (slice 0d).
@@ -278,15 +275,6 @@ impl fmt::Display for Unsupported {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Unsupported::ScopeProof(part) => write!(formatter, "the scope proof: {part}"),
-            Unsupported::Section(section) => {
-                let by = match section.porting() {
-                    Porting::Slice(slice) => format!("slice {slice:?} ports it"),
-                    Porting::Store => "the store writes it; the core does not yet".to_owned(),
-                    Porting::RuleFamilies => "the slice of each rule family ports it".to_owned(),
-                    Porting::Unowned(needs) => format!("no slice owns it yet; {needs}"),
-                };
-                write!(formatter, "section {}: {by}", section.name())
-            }
             Unsupported::Rule(kind) => {
                 write!(
                     formatter,

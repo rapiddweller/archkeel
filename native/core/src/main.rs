@@ -37,6 +37,7 @@ mod provenance;
 mod refusal;
 mod report;
 mod request;
+mod requested_sections;
 mod rule_catalog;
 mod rules;
 mod scan;

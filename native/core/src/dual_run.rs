@@ -158,7 +158,7 @@ pub(crate) struct Run<B, T> {
     pub(crate) contract: Vec<u8>,
     pub(crate) tree: RunTree,
     pub(crate) reply: ReplyInput,
-    pub(crate) sections: Vec<archkeel_model::Section>,
+    pub(crate) sections: Vec<crate::requested_sections::Section>,
     pub(crate) namespace: String,
     pub(crate) roots: Vec<String>,
     /// A baseline of the dual-run harness is refused by name; the scan request uses `accept`.

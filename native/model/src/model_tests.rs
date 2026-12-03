@@ -15,7 +15,6 @@ use crate::ids::{ComponentId, Id, ModuleId, Table};
 use crate::modules::Module;
 use crate::ownership::{in_scope, owner_of, source_modules};
 use crate::reason::{Input, Reason, Unsupported};
-use crate::section::{Porting, Section, Slice};
 
 #[test]
 fn each_contract_reads_the_same_load_with_its_own_premise() -> Result<(), &'static str> {
@@ -107,54 +106,6 @@ impl crate::graph::Graph {
             &crate::Needs::default(),
         )
     }
-}
-
-#[test]
-fn each_section_has_a_unique_name_that_names_it_back() {
-    let names: Vec<&str> = Section::ALL.iter().map(|s| s.name()).collect();
-    let unique: std::collections::BTreeSet<&str> = names.iter().copied().collect();
-    assert_eq!(unique.len(), names.len(), "{names:?}");
-    for section in Section::ALL {
-        assert_eq!(Section::of_name(section.name()), Some(*section));
-    }
-    assert_eq!(Section::of_name("transitive_paths"), None);
-}
-
-#[test]
-fn slice_s3_owns_the_four_topology_sections() {
-    let s3: Vec<Section> = Section::ALL
-        .iter()
-        .copied()
-        .filter(|section| section.porting() == Porting::Slice(Slice::S3))
-        .collect();
-    assert_eq!(
-        s3,
-        vec![
-            Section::Packages,
-            Section::Modules,
-            Section::DependencyEdges,
-            Section::Cycles
-        ]
-    );
-}
-
-#[test]
-fn an_unported_section_names_the_slice_that_ports_it() {
-    let reason = Reason::Unsupported(Unsupported::Section(Section::Metrics));
-    assert_eq!(
-        reason.to_string(),
-        "unsupported: section metrics: slice S10 ports it"
-    );
-    let store = Reason::Unsupported(Unsupported::Section(Section::Evidence));
-    assert!(store.to_string().contains("the store writes it"));
-    // Slice S4 makes the scope proof and no section; each section that it does not write names
-    // what its rows need (AD-378).
-    let paths = Reason::Unsupported(Unsupported::Section(Section::PathObservations));
-    assert_eq!(
-        paths.to_string(),
-        "unsupported: section path_observations: no slice owns it yet; it holds the declared \
-         paths of the contract over the package edges"
-    );
 }
 
 #[test]

@@ -117,7 +117,7 @@ fn unsupported_kind(part: &Unsupported) -> GapKind {
         Unsupported::ScopeProof(_) => GapKind::ScopeProof,
         Unsupported::Rule(_) => GapKind::RuleKindNotPorted,
         Unsupported::InsideTree => GapKind::InsideContractMissing,
-        Unsupported::Section(_) | Unsupported::Report | Unsupported::Baseline => GapKind::Other,
+        Unsupported::Report | Unsupported::Baseline => GapKind::Other,
         Unsupported::InsideRule => GapKind::InsideRule,
         Unsupported::TreeScope => GapKind::TreeScope,
         Unsupported::NoRules => GapKind::NoDecidedRule,
@@ -130,7 +130,6 @@ fn unsupported(part: &Unsupported) -> Stable {
     let kind = unsupported_kind(part).as_str();
     match part {
         Unsupported::ScopeProof(part) => Stable::of(kind, part_code(part)),
-        Unsupported::Section(section) => Stable::of("section", section.name()),
         Unsupported::Rule(rule) => Stable::of(kind, format!("{rule:?}")),
         Unsupported::Hygiene(codes) => Stable::of(kind, *codes),
         Unsupported::Report => Stable::of("report", "report"),

@@ -581,7 +581,6 @@
         "native.archkeel_model:Resolved",
         "native.archkeel_model:ScopeComplete",
         "native.archkeel_model:Scoped",
-        "native.archkeel_model:Section",
         "native.archkeel_model:Settings",
         "native.archkeel_model:Shape",
         "native.archkeel_model:TrojanHorseProblem",
@@ -655,11 +654,10 @@
         "native.archkeel_model.ids",
         "native.archkeel_model.needs",
         "native.archkeel_model.reason",
-        "native.archkeel_model.reason_key",
-        "native.archkeel_model.section"
+        "native.archkeel_model.reason_key"
       ],
       "responsibilities": [
-        "Name the ids, the sections, the coverage facts of the reply and the reasons why a part of a run has no result."
+        "Name IDs, coverage facts and the reasons why a part of a run has no result."
       ],
       "forbidden_responsibilities": [
         "Deriving a graph, selecting the side of a rule and deciding a verdict."
@@ -719,8 +717,7 @@
         "native.archkeel_model.reason:UmlGap",
         "native.archkeel_model.reason:Unsupported",
         "native.archkeel_model.reason_key:gap_kind",
-        "native.archkeel_model.reason_key:stable",
-        "native.archkeel_model.section:Section"
+        "native.archkeel_model.reason_key:stable"
       ],
       "decided_by": "architect"
     },
@@ -2092,6 +2089,7 @@
         "native.archkeel_core.ingest",
         "native.archkeel_core.report",
         "native.archkeel_core.request",
+        "native.archkeel_core.requested_sections",
         "native.archkeel_core.rules",
         "native.archkeel_core.sections",
         "native.archkeel_core.topology",
@@ -2182,6 +2180,7 @@
         "native.archkeel_core.request:Collected",
         "native.archkeel_core.request:Request",
         "native.archkeel_core.request:sections",
+        "native.archkeel_core.requested_sections:Section",
         "native.archkeel_core.rules:ruling",
         "native.archkeel_core.rules:Holds",
         "native.archkeel_core.rules:Ruled",

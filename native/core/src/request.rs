@@ -7,7 +7,7 @@
 //! exception: `archkeel-collect` reads the repository for it, and the core still reads no file.
 
 #[cfg(any(test, feature = "harness"))]
-use archkeel_model::Section;
+use crate::requested_sections::Section;
 use archkeel_model::Settings;
 use archkeel_store::Ingested;
 

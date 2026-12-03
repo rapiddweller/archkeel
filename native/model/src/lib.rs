@@ -11,7 +11,6 @@
 //! - `ScopeComplete` binds a coverage receipt to a model and a rule (`Model::prove_scope`).
 //! - `Reason` and `Unsupported`: a part that no slice has ported answers with its name, never
 //!   with an empty result.
-//! - `Section`: the 20 compared sections of `architecture.json` and the slice that ports each.
 //! - Slice S1: the modules and packages of the reply, the one owner of each module, the modules
 //!   that a rule source selects, and what the reply proves not seen (`Incomplete`).
 //! - Slice S2: the resolved imports with their typed targets, the module and package edges, the
@@ -97,7 +96,6 @@ pub use reason_key::{gap_kind, stable};
 mod scope;
 mod scope_order;
 mod scope_receipt;
-mod section;
 mod settings;
 mod sides;
 mod symbol_inventory;
@@ -123,7 +121,6 @@ pub use modules::Module;
 pub use ownership::{claims, in_scope};
 pub use reason::{AbsentSymbol, Hygiene, Input, Reason, UmlGap, Unsupported};
 pub use scope_receipt::unused_allowances;
-pub use section::Section;
 pub use settings::{Producer, Settings};
 pub use symbols::{
     module_id as symbol_module_id, Entity as SymbolEntity, Signature as SymbolSignature, Symbols,

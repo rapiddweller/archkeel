@@ -11,7 +11,8 @@ use serde_json::{json, Value};
 
 use std::collections::BTreeMap;
 
-use archkeel_model::{Input, Reason, Section, Settings, Unsupported};
+use crate::requested_sections::Section;
+use archkeel_model::{Input, Reason, Settings, Unsupported};
 use archkeel_report::{Named, RuleReasons};
 
 use super::{Answer, Engine};
@@ -321,10 +322,7 @@ fn the_engine_ingests_a_reply_and_each_section_has_rows_or_names_its_slice() {
             );
             continue;
         }
-        assert_eq!(
-            rows.err(),
-            Some(Reason::Unsupported(Unsupported::Section(section)))
-        );
+        assert_eq!(rows.err(), Some(section.unavailable()));
     }
 }
 
@@ -442,21 +440,32 @@ fn the_report_is_unsupported_until_slice_0d() {
 fn a_section_without_a_contract_or_a_reply_names_the_missing_input() {
     let mut engine = Engine::default();
     let rows = run_sections(&mut engine, &[Section::Metrics]).sections;
-    let text = format!("{rows:?}");
-    assert!(text.contains("MissingInput(Contract)"), "{text}");
+    assert_eq!(
+        rows,
+        vec![(
+            Section::Metrics,
+            Err("missing input: no valid contract".to_owned())
+        )],
+    );
     // A section of slice S3 needs only the reply part of the model: it names the reply.
     let rows = run_sections(&mut engine, &[Section::Modules]).sections;
-    let text = format!("{rows:?}");
-    assert!(text.contains("MissingInput(Reply)"), "{text}");
+    assert_eq!(
+        rows,
+        vec![(
+            Section::Modules,
+            Err("missing input: no valid collector reply".to_owned())
+        )],
+    );
     let _ = engine.answer(Request::Contract(ContractInput::root(
         NATIVE_CONTRACT.as_bytes().to_vec(),
     )));
     let rows = run_sections(&mut engine, &[Section::Metrics]).sections;
-    let text = format!("{rows:?}");
-    assert!(text.contains("MissingInput(Reply)"), "{text}");
     assert_eq!(
-        Reason::MissingInput(Input::Reply).to_string(),
-        "missing input: no valid collector reply"
+        rows,
+        vec![(
+            Section::Metrics,
+            Err("missing input: no valid collector reply".to_owned())
+        )],
     );
 }
 

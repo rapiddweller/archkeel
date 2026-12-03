@@ -11,8 +11,10 @@
 //! The rows need only the reply part of the model (`Graph`), so a run whose contract the core
 //! cannot use yet still has them.
 
-use archkeel_model::{Cycle, Edge, Graph, Level, Section};
+use archkeel_model::{Cycle, Edge, Graph, Level};
 use serde_json::{json, Value};
+
+use crate::requested_sections::Section;
 
 /// The sections of slice S3.
 const OWNED: [Section; 4] = [

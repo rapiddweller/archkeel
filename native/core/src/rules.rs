@@ -6,10 +6,11 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use crate::requested_sections::Section;
 use archkeel_contract::{head_of, Contract, RuleKind};
 use archkeel_eval::RunRows;
 use archkeel_facts::reason::GapKind;
-use archkeel_model::{Cause, Graph, ModelTree, Reason, Section, Unsupported};
+use archkeel_model::{Cause, Graph, ModelTree, Reason, Unsupported};
 use archkeel_report::{Named, Ruling};
 
 use crate::contract::Usable;
