@@ -171,6 +171,8 @@ pub struct UnusedItem {
     pub name: String,
     /// The kind of the item, as the symbol facts name it.
     pub kind: &'static str,
+    /// The original symbol fact.
+    pub fact_id: String,
     /// The evidence rows of its definition.
     pub evidence: Vec<String>,
 }
@@ -317,8 +319,10 @@ impl Violation {
         }
     }
     pub(crate) fn unassigned(rule: &str, source: &str, row: UnassignedModule<'_>) -> Self {
+        // Keep the existing finding ID when its citation uses the original file record.
+        let subject = stable_id("MOD", &[Part::Text(row.name)]);
         Violation::Unassigned {
-            id: stable_id("VIO", &[Part::Text(rule), Part::Text(row.fact_id)]),
+            id: stable_id("VIO", &[Part::Text(rule), Part::Text(&subject)]),
             rule: rule.to_owned(),
             source: source.to_owned(),
             module: row.module,

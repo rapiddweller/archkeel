@@ -31,7 +31,7 @@ use crate::topology::{self, Measure};
 
 mod written;
 
-pub(crate) use written::DoorInventory;
+pub use written::DoorInventory;
 
 /// The reply part of the model of one run.
 #[derive(Debug)]
@@ -159,7 +159,7 @@ impl Graph {
         });
         let gaps = crate::gaps::coverage_gaps(&facts.coverage, &classes);
         drop(names);
-        let constructs = Constructs::derive(facts)?;
+        let constructs = Constructs::derive(facts);
         Ok(Graph {
             symbol_counts: modules::symbol_counts(facts, &modules),
             modules,
@@ -204,7 +204,8 @@ impl Graph {
         &self.trojan_horses
     }
 
-    pub(crate) fn written_doors(&self) -> Option<&DoorInventory> {
+    /// The compiler's written sites and their bound imports, when supplied.
+    pub fn written_doors(&self) -> Option<&DoorInventory> {
         self.written_doors.as_ref()
     }
 
@@ -335,17 +336,17 @@ impl Graph {
     }
 
     /// The source and target module of each resolved macro body (AD-670).
-    pub(crate) fn macro_bodies(&self) -> &[(String, String)] {
+    pub fn macro_bodies(&self) -> &[(String, String)] {
         &self.macro_bodies
     }
 
     /// The public module-level items, when a rule of the run reads them (AD-670).
-    pub(crate) fn published(&self) -> Option<&[crate::published_items::PublicItem]> {
+    pub fn published(&self) -> Option<&[crate::published_items::PublicItem]> {
         self.published.as_deref()
     }
 
     /// Whether a record binds `symbol` under another name (`use a::Profile as Lang`, AD-668).
-    pub(crate) fn renamed(&self, symbol: &str) -> bool {
+    pub fn renamed(&self, symbol: &str) -> bool {
         self.names.renamed(symbol)
     }
 
@@ -410,8 +411,13 @@ impl Graph {
         &self.observed
     }
 
+    /// Symbol names and their physical modules.
+    pub fn construct_symbols(&self) -> &[(String, String)] {
+        self.constructs.symbols()
+    }
+
     /// The names of the builtin import targets of the reply.
-    pub(crate) fn builtins(&self) -> &[String] {
+    pub fn builtins(&self) -> &[String] {
         &self.builtins
     }
 }

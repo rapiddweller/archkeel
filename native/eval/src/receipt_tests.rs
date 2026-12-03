@@ -46,10 +46,12 @@ fn a_rule_of_another_contract_gets_no_proof() {
         return assert_eq!("the model derives", "");
     };
     let rule = &other.rules()[1];
-    let reason = model.rule_causes(rule).into_iter().next();
+    let reason = crate::scope_order::rule_causes(&model, rule, false)
+        .into_iter()
+        .next();
     assert_eq!(reason, Some(unread(Part::ForeignRule)));
     let own_rule = &own.rules()[1];
-    assert!(model.rule_causes(own_rule).is_empty());
+    assert!(crate::scope_order::rule_causes(&model, own_rule, false).is_empty());
 }
 
 #[test]
@@ -62,7 +64,9 @@ fn a_kind_whose_receipt_the_model_does_not_know_gets_no_proof() {
     };
     for rule in own.rules() {
         let kind = archkeel_contract::kind_of(rule);
-        let reason = model.rule_causes(rule).into_iter().next();
+        let reason = crate::scope_order::rule_causes(&model, rule, false)
+            .into_iter()
+            .next();
         use archkeel_contract::RuleKind as K;
         let expected = match kind {
             K::CompleteAssignment

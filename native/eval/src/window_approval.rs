@@ -4,12 +4,12 @@
 
 //! Applicable approvals for the measured windows of one model.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use archkeel_contract::window_patterns::{OperationWitness, WindowKind, WindowPattern};
 use archkeel_contract::DecidedBy;
 use archkeel_facts::data::{RuntimeSite, RuntimeSiteKind, RuntimeWitness};
-use archkeel_model::Model;
+use archkeel_model::{Model, Window};
 use serde::Serialize;
 
 /// The approved contract decision that a finding or a passing row uses.
@@ -84,9 +84,26 @@ impl WindowApprovals {
                 .push(pattern);
         }
         let mut decisions = Self::default();
-        for window in model.windows() {
-            if let Some((kind, site)) = window.window_kind.zip(window.runtime_site.as_ref()) {
-                decisions.match_window(&window.id, kind, site, &candidates);
+        let observations = || model.windows().filter_map(observation);
+        let mut seen = BTreeSet::new();
+        let ambiguous: BTreeSet<_> = observations()
+            .filter_map(|(_, key, _)| (!seen.insert(key)).then_some(key))
+            .collect();
+        for (window, key, site) in observations() {
+            if model.is_mount()
+                && !model
+                    .window_source(window)
+                    .is_some_and(|module| model.holds(module))
+            {
+                continue;
+            }
+            if let Some(entries) = candidates.get(&key) {
+                decisions.match_window(
+                    &window.id,
+                    site,
+                    site.ambiguous || ambiguous.contains(&key),
+                    entries,
+                );
             }
         }
         decisions
@@ -95,20 +112,12 @@ impl WindowApprovals {
     fn match_window(
         &mut self,
         id: &str,
-        kind: RuntimeSiteKind,
         site: &RuntimeSite,
-        candidates: &BTreeMap<Key<'_>, Vec<&WindowPattern>>,
+        ambiguous: bool,
+        entries: &[&WindowPattern],
     ) {
-        let anchor = match &site.witness {
-            RuntimeWitness::ExactOperation { anchor, .. }
-            | RuntimeWitness::PythonWriter { anchor, .. } => anchor,
-        };
-        let Some(entries) = candidates.get(&(kind_of(kind), &site.path, &site.caller, anchor))
-        else {
-            return;
-        };
         for entry in entries {
-            let reason = if site.ambiguous {
+            let reason = if ambiguous {
                 ApprovalRejection::AmbiguousOperation
             } else if !same_effect(&site.witness, &entry.site.witness) {
                 ApprovalRejection::WitnessChanged
@@ -146,6 +155,19 @@ impl WindowApprovals {
     pub fn rejected(&self, window: &str) -> &[RejectedApproval] {
         self.rejected.get(window).map_or(&[], Vec::as_slice)
     }
+}
+
+fn observation(window: &Window) -> Option<(&Window, Key<'_>, &RuntimeSite)> {
+    let (kind, site) = window.window_kind.zip(window.runtime_site.as_ref())?;
+    let anchor = match &site.witness {
+        RuntimeWitness::ExactOperation { anchor, .. }
+        | RuntimeWitness::PythonWriter { anchor, .. } => anchor,
+    };
+    Some((
+        window,
+        (kind_of(kind), &site.path, &site.caller, anchor),
+        site,
+    ))
 }
 
 fn same_effect(observed: &RuntimeWitness, reviewed: &OperationWitness) -> bool {
@@ -208,10 +230,7 @@ mod tests {
             &serde_json::to_vec(&raw).map_err(|why| why.to_string())?
         ));
         let entry: WindowPattern = serde_json::from_value(raw).map_err(|why| why.to_string())?;
-        let candidates = BTreeMap::from([(
-            (WindowKind::PythonRuntime, path, caller, anchor.as_str()),
-            vec![&entry],
-        )]);
+        let entries = [&entry];
         let site = |ambiguous, digest| RuntimeSite {
             path: path.to_owned(),
             caller: caller.to_owned(),
@@ -222,12 +241,7 @@ mod tests {
             ambiguous,
         };
         let mut found = WindowApprovals::default();
-        found.match_window(
-            "unique",
-            RuntimeSiteKind::PythonRuntime,
-            &site(false, digest.clone()),
-            &candidates,
-        );
+        found.match_window("unique", &site(false, digest.clone()), false, &entries);
         assert_eq!(
             found
                 .get("unique")
@@ -235,24 +249,14 @@ mod tests {
             Some("P")
         );
         for id in ["first-copy", "second-copy"] {
-            found.match_window(
-                id,
-                RuntimeSiteKind::PythonRuntime,
-                &site(true, digest.clone()),
-                &candidates,
-            );
+            found.match_window(id, &site(true, digest.clone()), true, &entries);
             assert!(found.get(id).is_none());
             assert_eq!(
                 found.rejected(id)[0].reason,
                 ApprovalRejection::AmbiguousOperation
             );
         }
-        found.match_window(
-            "changed",
-            RuntimeSiteKind::PythonRuntime,
-            &site(false, "e".repeat(64)),
-            &candidates,
-        );
+        found.match_window("changed", &site(false, "e".repeat(64)), false, &entries);
         assert!(found.get("changed").is_none());
         assert_eq!(
             found.rejected("changed")[0].reason,

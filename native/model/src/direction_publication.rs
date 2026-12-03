@@ -121,7 +121,7 @@ fn operand_port<'a>(
 }
 
 /// Whether a requirement covers a known import or a possible edge without a proven symbol.
-pub(crate) fn grant_covers(
+pub fn grant_covers(
     source: &Component,
     target: &Component,
     module: &str,
@@ -160,12 +160,7 @@ pub(crate) fn grant_covers(
 }
 
 /// `_required_port_assessment`: a module prefix, or an exact `module:symbol` port.
-pub(crate) fn port_matches(
-    port: &str,
-    module: &str,
-    symbol: Option<&str>,
-    known: bool,
-) -> Option<bool> {
+pub fn port_matches(port: &str, module: &str, symbol: Option<&str>, known: bool) -> Option<bool> {
     let Some((port_module, port_symbol)) = port.split_once(':') else {
         return Some(in_scope(module, port));
     };
@@ -177,7 +172,7 @@ pub(crate) fn port_matches(
 }
 
 /// True when a selected impl is undecided: a port of its component can publish the type (AD-1136, #2069).
-pub(crate) fn published_impl(found: &[Crossing<'_>]) -> bool {
+pub fn published_impl(found: &[Crossing<'_>]) -> bool {
     let selected = |c: &Crossing<'_>| c.permission.is_none() && c.import.selected_impl();
     found.iter().any(selected)
 }

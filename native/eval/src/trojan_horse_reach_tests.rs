@@ -139,7 +139,7 @@ fn run_in(
             .find(|rule| archkeel_contract::head_of(rule).id().as_text() == outcome.rule())
             .expect("the rule");
         // The trojan horse premises of the rule (AD-764), as the ids of their applied declarations.
-        let premised: Vec<String> = crate::premises::for_rule(&model, rule)
+        let premised: Vec<String> = crate::premises::for_rule(&model, rule, Vec::new())
             .into_iter()
             .filter(|p| p.kind == archkeel_model::PremiseKind::TrojanHorseReach)
             .map(|p| p.subject)
@@ -160,7 +160,7 @@ fn run_in(
     let trojan_horses = model.graph().trojan_horses();
     Found {
         rules,
-        run: model.run_coverage(),
+        run: crate::scope_order::run(&model),
         applied: trojan_horses
             .applied()
             .iter()

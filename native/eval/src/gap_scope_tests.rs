@@ -55,7 +55,7 @@ pub(crate) fn run(
             (outcome.rule().to_owned(), found)
         })
         .collect();
-    Some((rules, model.run_coverage()))
+    Some((rules, crate::scope_order::run(&model)))
 }
 
 /// A gap `source -> module` in the coverage and the unknowns of the reply.

@@ -31,7 +31,8 @@
 
 use archkeel_contract::Rule;
 
-use crate::pair_gaps::{PairGap, Reads};
+use crate::pair_reads::{intersects, Reads};
+use archkeel_model::PairGap;
 
 /// True when the dropped gap can change what the rule reads. A free function, not a method:
 /// the collector cannot place a method of an `impl` block of another file (AD-357).
@@ -39,7 +40,7 @@ pub(crate) fn holds(gap: &PairGap, rule: &Rule, reading: &Reads<'_>) -> bool {
     match rule {
         // An end that the scan did not see can have edges that no reach saw.
         Rule::CompleteRequires(_) => !gap.observed,
-        _ => gap.holds(reading),
+        _ => intersects(gap, reading),
     }
 }
 

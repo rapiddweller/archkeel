@@ -37,19 +37,19 @@ pub struct UmlResult {
     pub result: RuleResult,
 }
 
-/// Decide a UML target against the root model of its tree.
 pub(crate) fn decide_uml(
     tree: &ModelTree,
     target: &UmlTarget,
     test_scope: Option<&Reason>,
     approvals: &WindowApprovals,
+    scope: &crate::proof::Scope,
 ) -> UmlResult {
     let model = tree.root();
     let (comparison, holds, windows) = match target {
         UmlTarget::Compare(declared) => match read_uml_tree(tree, declared) {
             Ok(target) => {
                 let relevant = test_scope.filter(|_| reads_excluded(model, &target));
-                compare(model, &target, relevant)
+                compare(model, &target, relevant, scope)
             }
             Err(gap) => missing(gap),
         },
@@ -220,7 +220,8 @@ fn reads_effect(target: &Target, effect: &GapEffect) -> Option<Doubt> {
 fn scope_evidence(
     model: &Model,
     target: &Target,
-    facts: &UmlFacts<'_>,
+    modules: &[&str],
+    scope: &crate::proof::Scope,
 ) -> (Vec<Reason>, Vec<String>) {
     let mut windows = Vec::new();
     let mut ids = Vec::new();
@@ -236,7 +237,15 @@ fn scope_evidence(
             doubts.insert(doubt);
         }
     }
-    let mut holds: Vec<_> = facts.coverage().err().into_iter().collect();
+    use crate::scope_order::{run_causes, RunCoverage};
+    let (mut holds, _) = run_causes(model, RunCoverage::Written, &Default::default(), scope);
+    let dropped = model.pairs().dropped.iter().filter(|gap| {
+        modules.contains(&gap.source.as_str()) || modules.contains(&gap.target.as_str())
+    });
+    holds.extend(
+        archkeel_model::Held::with_ids(dropped.map(crate::scope_receipt::identity))
+            .map(|held| Cause::AllowedPairGaps(held).into()),
+    );
     holds.extend(
         Scoped::of(ids, doubts.into_iter().collect()).map(|scope| Cause::ScopedGaps(scope).into()),
     );
@@ -247,6 +256,7 @@ fn compare(
     model: &Model,
     target: &Target,
     test_scope: Option<&Reason>,
+    scope: &crate::proof::Scope,
 ) -> (UmlOutcome, Vec<Reason>, Vec<String>) {
     let modules: Vec<&str> = target
         .entities()
@@ -254,8 +264,8 @@ fn compare(
         .filter(|item| *item.kind() == EntityKind::Module)
         .map(|item| item.qualified_name().as_str())
         .collect();
-    let facts = UmlFacts::of(model, &modules);
-    let (mut holds, windows) = scope_evidence(model, target, &facts);
+    let facts = UmlFacts::of(model);
+    let (mut holds, windows) = scope_evidence(model, target, &modules, scope);
     holds.extend(test_scope.cloned());
     let written_complete = holds.is_empty();
     let mut found = Vec::new();
@@ -478,7 +488,9 @@ mod tests {
                 .map_err(|why| why.to_string())?;
             assert_eq!(reads_excluded(&model, target), affected);
             assert!(!reads_imports(target, subject));
-            let (outcome, holds, windows) = compare(&model, target, affected.then_some(&hold));
+            let scope = crate::proof::Scope::of(&model, None);
+            let (outcome, holds, windows) =
+                compare(&model, target, affected.then_some(&hold), &scope);
             assert_eq!(holds.contains(&hold), affected);
             assert!(windows.is_empty());
             assert_eq!(matches!(outcome, UmlOutcome::Pass), !affected);

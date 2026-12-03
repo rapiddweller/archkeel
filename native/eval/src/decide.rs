@@ -236,6 +236,12 @@ impl Outcome {
     }
 }
 
+pub(crate) struct RuleEvidence {
+    pub(crate) holds: Vec<Reason>,
+    pub(crate) windows: Vec<String>,
+    pub(crate) premises: Vec<UsedPremise>,
+}
+
 pub(crate) fn decide(
     model: &Model,
     rule: &Rule,
@@ -243,12 +249,12 @@ pub(crate) fn decide(
     tree_hold: Option<&Reason>,
     test_scope: Option<&Reason>,
     approvals: &WindowApprovals,
+    evidence: RuleEvidence,
 ) -> Outcome {
     let id = head_of(rule).id().as_text();
-    let scope = model.rule_causes(rule);
     let mut decision = match (
         found.violations.is_empty(),
-        found.holds.first().or(scope.first()),
+        found.holds.first().or(evidence.holds.first()),
     ) {
         (false, _) => Decision::fail(),
         (true, Some(reason)) => Decision::unknown(reason.clone()),
@@ -265,13 +271,13 @@ pub(crate) fn decide(
     let decision = hold_pass(decision, test_scope);
     let mut result = RuleResult::new(decision.verdict().into());
     result.add_holds(found.holds);
-    result.add_holds(scope);
+    result.add_holds(evidence.holds);
     result.add_holds(tree_hold.cloned());
     result.add_holds(test_scope.cloned());
     result.add_holds(decision.reason().cloned());
     let (result, window_hold) = result
-        .with_declared(|| crate::premises::for_rule(model, rule))
-        .linked(approvals, model.rule_windows(rule));
+        .with_declared(|| evidence.premises)
+        .linked(approvals, evidence.windows);
     Outcome {
         rule: id.to_owned(),
         kind: kind_of(rule),

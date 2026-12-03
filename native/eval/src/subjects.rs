@@ -15,7 +15,7 @@
 
 use archkeel_contract::{Component, ForbiddenDependency, Rule, Selector, TargetKind};
 
-use crate::ownership::in_scope;
+use archkeel_model::{dependency_sides, in_scope, Selection};
 
 /// The result of the subject check of one rule.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -102,15 +102,14 @@ fn texts(selectors: &[Selector]) -> Vec<&str> {
 /// `forbidden_dependency`: the sides of `DependencySelector.select`. A target that names a
 /// builtin target or an import namespace has no target side.
 fn forbidden(rule: &ForbiddenDependency, components: &[Component], names: &Names<'_>) -> Subjects {
-    let [source, target] = crate::selection::dependency_sides(rule, components);
+    let [source, target] = dependency_sides(rule, components);
     let target_side = !(*rule.target_kind() == TargetKind::ImportNamespace
         || names
             .builtins
             .iter()
             .any(|name| name == rule.target().as_text()));
-    let found = |selection: &crate::selection::Selection<'_>, among: &[&str]| {
-        among.iter().any(|m| selection.matches(m))
-    };
+    let found =
+        |selection: &Selection<'_>, among: &[&str]| among.iter().any(|m| selection.matches(m));
     if found(&source, &names.subjects) && (!target_side || found(&target, &names.targets)) {
         Subjects::Found
     } else {

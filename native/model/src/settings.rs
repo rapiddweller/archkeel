@@ -100,7 +100,8 @@ impl Settings {
         }
     }
 
-    pub(crate) fn compared_budgets(&self) -> &[BudgetName] {
+    /// The budgets for which the shell supplies a comparison.
+    pub fn compared_budgets(&self) -> &[BudgetName] {
         &self.compared_budgets
     }
 
@@ -136,7 +137,7 @@ impl Settings {
 
     /// The scan roots, when the shell sent them and they agree with the reply (`Graph::derive`
     /// refuses the settings otherwise).
-    pub(crate) fn roots(&self) -> Option<&[String]> {
+    pub fn roots(&self) -> Option<&[String]> {
         self.roots.as_deref()
     }
 

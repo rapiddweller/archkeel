@@ -15,10 +15,8 @@
 //!    (`_inside_source_domain`), and the claims of the inside contract are clipped to the parent
 //!    (`archkeel_contract::policy::clip_inside`).
 //!
-//! Each contract of the tree has a model of its own, with its own brand and serial: a PASS of a
-//! rule needs the scope proof of the model whose contract holds the rule. The models share the
-//! reply part and one scope state: a coverage failure of any mount (a cut claim, a profile limit,
-//! a rule without subjects) is a failure of the whole run in the reference engine.
+//! Each contract of the tree has a model with its own serial and source domain.
+//! The models share the observed graph. Eval decides which coverage holds the tree.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
@@ -26,13 +24,11 @@ use std::sync::Arc;
 use archkeel_contract::policy::{clip_inside, ContractTree, InsideMount};
 use archkeel_contract::{head_of, Component, Contract, Package};
 
-use crate::causes::Part;
 use crate::domain::Domain;
 use crate::graph::Graph;
 use crate::ids::ModuleId;
 use crate::model::Model;
 use crate::ownership::in_scope;
-use crate::proof::{self, MountFacts, State};
 use crate::reason::Reason;
 
 /// The models of one run: the model of the root contract, and the model of each inside contract
@@ -41,6 +37,7 @@ use crate::reason::Reason;
 pub struct ModelTree {
     root: Model,
     mounts: Vec<Model>,
+    missing_parent: Option<String>,
 }
 
 /// One mount after its clip: the clipped contract, whether the clip cut a claim, and its domain.
@@ -71,6 +68,7 @@ impl ModelTree {
         Model::of(contract, graph, static_serving).map(|root| ModelTree {
             root,
             mounts: Vec::new(),
+            missing_parent: None,
         })
     }
 
@@ -94,25 +92,6 @@ impl ModelTree {
         let Some(root_table) = tables.next() else {
             return Err(Box::new((graph, Reason::TooManyRows("components"))));
         };
-        let state = {
-            let facts: Vec<MountFacts<'_>> = clips
-                .iter()
-                .zip(tree.mounts())
-                .map(|(clip, mount)| MountFacts {
-                    contract: &clip.contract,
-                    outside: clip.outside,
-                    parent_id: mount.parent_id(),
-                    domain: clip.domain.names().map(String::as_str).collect(),
-                })
-                .collect();
-            let state = proof::state(root, &graph, Some(&facts));
-            let layout = proof::layout_state(root, &graph, Some(&facts), &state);
-            let unread = |state: State| match (state, &missing) {
-                (State::Complete, Some(parent)) => State::Unread(Part::MountParent(parent.clone())),
-                (state, _) => state,
-            };
-            (unread(state), unread(layout))
-        };
         let graph = Arc::new(graph);
         let mounts = clips
             .into_iter()
@@ -124,7 +103,7 @@ impl ModelTree {
                     clip.contract,
                     table,
                     shared,
-                    state.clone(),
+                    clip.outside.then(|| mount.parent_id().clone()),
                     Some(clip.domain),
                     static_serving(mount.contract()),
                 )
@@ -134,11 +113,15 @@ impl ModelTree {
             root.clone(),
             root_table,
             graph,
-            state,
+            None,
             None,
             static_serving(root),
         );
-        Ok(ModelTree { root, mounts })
+        Ok(ModelTree {
+            root,
+            mounts,
+            missing_parent: missing,
+        })
     }
 
     /// The model of the root contract.
@@ -168,6 +151,11 @@ impl ModelTree {
     /// The model of each inside contract, in the order of the walk.
     pub fn mounts(&self) -> &[Model] {
         &self.mounts
+    }
+
+    /// The first mount whose parent is absent from the clipped owner.
+    pub fn missing_parent(&self) -> Option<&str> {
+        self.missing_parent.as_deref()
     }
 
     /// The model of each contract of the tree: the root first.

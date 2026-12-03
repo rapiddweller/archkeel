@@ -19,22 +19,17 @@
 //!   types. Where the visibility is a name convention, such a type is judged by its name like any
 //!   other item (owner decision).
 //!
-//! A PASS needs every public symbol: a profile whose collector does not state its symbol facts
-//! in full gives FAIL or UNKNOWN (`limits.rs`).
+//! An unused name requires both an observed item and sufficient evidence about its users.
 
 use std::collections::{HashMap, HashSet};
 
 use archkeel_contract::{PublicItemKind, Rule, UnusedPublic};
 
-use crate::imports::{Import, Resolved};
-use crate::model::Model;
-use crate::ownership::{in_scope, owner_of};
-use crate::published_items::PublicItem;
-use crate::reason::{Hygiene, Reason};
+use archkeel_model::{in_scope, owner_of, Hygiene, Import, Model, PublicItem, Reason, Resolved};
 
 /// What the model observed about a public item with no proven user.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Unused<'a> {
+pub(crate) enum Unused<'a> {
     /// No observed user or unresolved route to this item.
     NoObservedUser,
     /// No proven user, but a use may exist that the facts do not show.
@@ -43,35 +38,27 @@ pub enum Unused<'a> {
     UnprovenRoute(&'a Import),
 }
 
-/// The items of one rule that no other component is proven to use, in reply order.
-pub fn unused<'m>(model: &'m Model, rule: &UnusedPublic) -> Vec<(&'m PublicItem, Unused<'m>)> {
-    judged(model, rule, false)
-}
-
-/// The items of one rule that an `external_users` entry names and that no other component is
-/// proven to use (#1549). The entry states a user outside the scan: a premise of the contract,
-/// not a proof. A PASS of the rule rests on each of these items.
-pub fn stated_users<'m>(model: &'m Model, rule: &UnusedPublic) -> Vec<&'m PublicItem> {
-    judged(model, rule, true)
-        .into_iter()
-        .map(|(item, _)| item)
-        .collect()
+#[derive(Default)]
+pub(crate) struct PublicUse<'m> {
+    pub(crate) unused: Vec<(&'m PublicItem, Unused<'m>)>,
+    pub(crate) stated_users: Vec<&'m PublicItem>,
 }
 
 /// An observed pair can add a user. It cannot remove a proven user or add a public item.
 pub(crate) fn reads_pair<'m>(
     model: &'m Model,
     rule: &Rule,
+    no_unproved_user: bool,
     has_observed_dispatch: bool,
 ) -> impl Fn(bool, bool, (&str, &str)) -> bool + 'm {
     let graph = model.graph();
     let mut selected = HashSet::new();
     let users_proven = match rule {
-        Rule::UnusedPublic(rule) if graph.published().is_some() => {
+        Rule::UnusedPublic(_) if graph.published().is_some() => {
             if let Some(doors) = graph.written_doors() {
                 selected.extend(doors.selected_pairs());
             }
-            (!selected.is_empty() || has_observed_dispatch) && unused(model, rule).is_empty()
+            (!selected.is_empty() || has_observed_dispatch) && no_unproved_user
         }
         _ => false,
     };
@@ -80,15 +67,10 @@ pub(crate) fn reads_pair<'m>(
     }
 }
 
-/// The items of the rule without a proven user: those that no `external_users` entry names, or
-/// with `stated` those that one names.
-fn judged<'m>(
-    model: &'m Model,
-    rule: &UnusedPublic,
-    stated: bool,
-) -> Vec<(&'m PublicItem, Unused<'m>)> {
+/// Use the same user decision for findings, premises and pair coverage.
+pub(crate) fn judge<'m>(model: &'m Model, rule: &UnusedPublic) -> PublicUse<'m> {
     let Some(items) = model.graph().published() else {
-        return Vec::new();
+        return PublicUse::default();
     };
     let users = Users::of(model);
     let unresolved = model.graph().written_doors().is_some_and(|doors| {
@@ -101,18 +83,18 @@ fn judged<'m>(
         .iter()
         .map(|u| u.symbol().as_str())
         .collect();
-    items
-        .iter()
-        .filter(|item| {
-            selects(model, rule, item)
-                && exempt.contains(format!("{}:{}", item.module, item.name).as_str()) == stated
-        })
-        .filter_map(|item| {
-            users
-                .judge(item, model.graph().renamed(&item.name), unresolved)
-                .map(|judged| (item, judged))
-        })
-        .collect()
+    let mut result = PublicUse::default();
+    for item in items.iter().filter(|item| selects(model, rule, item)) {
+        let Some(unused) = users.judge(item, model.graph().renamed(&item.name), unresolved) else {
+            continue;
+        };
+        if exempt.contains(format!("{}:{}", item.module, item.name).as_str()) {
+            result.stated_users.push(item);
+        } else {
+            result.unused.push((item, unused));
+        }
+    }
+    result
 }
 
 fn selects(model: &Model, rule: &UnusedPublic, item: &PublicItem) -> bool {
@@ -131,7 +113,7 @@ fn selects(model: &Model, rule: &UnusedPublic, item: &PublicItem) -> bool {
 /// Rust and TypeScript keep the language's own visibility until their collectors state
 /// declarations from the compiler.
 fn interface_by_contract(model: &Model) -> bool {
-    let analysis = &model.graph().observed().analysis;
+    let analysis = model.graph().analysis();
     analysis.public_symbols && !analysis.signatures_need_public_types
 }
 
@@ -154,7 +136,7 @@ pub(crate) fn window_targets_without_door_users<'a>(
     rule: &UnusedPublic,
 ) -> Option<HashSet<&'a str>> {
     let graph = Model::graph(model);
-    if !graph.observed().analysis.public_symbols {
+    if !graph.analysis().public_symbols {
         return None;
     }
     let items = graph.published()?;
@@ -186,7 +168,7 @@ fn published_window_targets<'a>(
     targets: &mut HashSet<&'a str>,
 ) {
     let mut globs: HashMap<&str, Vec<&str>> = HashMap::new();
-    let exports = imports.iter().filter(|import| import.reexport);
+    let exports = imports.iter().filter(|import| import.is_reexport());
     for import in exports.filter(|import| matches!(import.resolved(), Resolved::Local)) {
         let (from, to) = (import.source_module(), import.target_module());
         if !import.route_complete() {
@@ -245,8 +227,7 @@ fn check_listed_items(model: &Model, rule: &UnusedPublic) -> Result<(), Reason> 
             Some(name) => items.iter().any(|i| i.module == module && i.name == name),
             None => model
                 .graph()
-                .modules()
-                .iter()
+                .module_rows()
                 .any(|(_, row)| row.name() == module),
         };
         if in_scope(module, rule.source().as_text()) && !stated {
@@ -294,16 +275,10 @@ impl<'a> Users<'a> {
             let from = owner(source);
             from.is_none() || from != owner(target)
         };
-        let mut users = Users::default_sets(
-            model
-                .graph()
-                .observed()
-                .analysis
-                .signatures_need_public_types,
-        );
+        let mut users = Users::default_sets(model.graph().analysis().signatures_need_public_types);
         // AD-604: a profile that writes each use through a whole-module import as a record of
         // its own binds no name with that import.
-        let namespace_uses = model.graph().observed().analysis.namespace_uses;
+        let namespace_uses = model.graph().analysis().namespace_uses;
         let imports = model.graph().imports();
         for import in imports {
             let target = import.target_module();
@@ -317,11 +292,7 @@ impl<'a> Users<'a> {
                 users.open.insert(target.clone());
             }
         }
-        let doors = model.graph().written_doors();
-        let compiled = doors
-            .into_iter()
-            .flat_map(crate::graph::DoorInventory::named_uses);
-        for (import, binding, _, operation) in compiled {
+        for (import, binding, _, operation) in model.graph().written_named_uses() {
             let target = import.target_module();
             if operation || target != binding.module || import.symbol() != Some(&binding.name) {
                 continue;
@@ -339,9 +310,11 @@ impl<'a> Users<'a> {
                 users.named.insert(key);
             }
         }
-        for (import, module, name) in doors
+        for (import, module, name) in model
+            .graph()
+            .written_doors()
             .into_iter()
-            .flat_map(crate::graph::DoorInventory::reexport_users)
+            .flat_map(archkeel_model::DoorInventory::reexport_users)
         {
             if owner(import.source_module()) != owner(module) || import.other_crate() {
                 let key = format!("{module}.{name}");
@@ -386,7 +359,7 @@ impl<'a> Users<'a> {
 
     /// The module that an import of an open module opens, or none when the import names an item
     /// (which it reaches instead).
-    fn follow(&mut self, import: &crate::imports::Import) -> Option<String> {
+    fn follow(&mut self, import: &Import) -> Option<String> {
         let target = import.target_module();
         match import.symbol() {
             Some("*") | None => (!self.open.contains(target)).then(|| target.to_owned()),
@@ -411,7 +384,7 @@ impl<'a> Users<'a> {
     }
 
     /// Follow each import of an open module: a glob opens its target, a name is reached.
-    fn close(&mut self, imports: &[crate::imports::Import]) {
+    fn close(&mut self, imports: &[Import]) {
         loop {
             let mut added = Vec::new();
             let open: Vec<_> = imports

@@ -29,7 +29,7 @@ use chains::{chain_from, chain_starts, fewest_imports, hop_table};
 #[path = "direction_publication.rs"]
 mod publication;
 pub use publication::crossings;
-pub(crate) use publication::{grant_covers, port_matches, published_impl};
+pub use publication::{grant_covers, port_matches, published_impl};
 
 /// The imports that a `forbidden_dependency` rule names before its `allowed_sources` apply. A mount
 /// judges only the imports whose source lies in its domain (AD-385).
@@ -163,7 +163,7 @@ pub fn forbidden_chains<'m>(
 
 /// A chain can run through a module outside the domain of a mount, and the mount reads none of
 /// its edges or gaps, so an `indirect` rule of a mount has no PASS (AD-1085).
-pub(crate) fn chains_readable(model: &Model, rule: &ForbiddenDependency) -> Result<(), Reason> {
+pub fn chains_readable(model: &Model, rule: &ForbiddenDependency) -> Result<(), Reason> {
     if *rule.indirect() && model.is_mount() {
         return Err(Reason::NotComplete(Cause::Receipt(
             "an indirect rule reads no module outside the domain of a mounted contract",
@@ -174,7 +174,7 @@ pub(crate) fn chains_readable(model: &Model, rule: &ForbiddenDependency) -> Resu
 
 /// A PASS needs an import that names `dependency`, else a typo in the name looks like a clean
 /// project (AD-1048). The scan gives the import root, not the distribution name.
-pub(crate) fn dependency_named(model: &Model, dependency: &str) -> Result<(), Reason> {
+pub fn dependency_named(model: &Model, dependency: &str) -> Result<(), Reason> {
     if named_by(model, dependency).next().is_some() {
         Ok(())
     } else {
@@ -186,7 +186,7 @@ pub(crate) fn dependency_named(model: &Model, dependency: &str) -> Result<(), Re
 
 /// A `target_symbol` receipt needs each selected import to be decidable. An import or declaration
 /// must also name the symbol in the target, so a typo cannot give PASS (AD-1048).
-pub(crate) fn symbol_named(model: &Model, rule: &ForbiddenDependency) -> Result<(), Reason> {
+pub fn symbol_named(model: &Model, rule: &ForbiddenDependency) -> Result<(), Reason> {
     let Some(symbol) = rule.target_symbol() else {
         return Ok(());
     };
@@ -217,6 +217,20 @@ pub(crate) fn symbol_named(model: &Model, rule: &ForbiddenDependency) -> Result<
         Err(Reason::NotComplete(Cause::Receipt(
             "the target symbol is named by no import and declared in no target module",
         )))
+    }
+}
+
+/// Exception entries that no observed subject uses.
+pub fn unused_allowances(
+    model: &Model,
+    rule: &archkeel_contract::Rule,
+) -> Vec<crate::selection::UnusedAllowance> {
+    use archkeel_contract::Rule;
+    match rule {
+        Rule::ForbiddenDependency(rule) => unused_dependency_allowances(model, rule),
+        Rule::ExternalDependencyScope(rule) => unused_scope_allowances(model, rule),
+        Rule::ForbiddenConstruct(rule) => crate::construct_match::unused_allowances(model, rule),
+        _ => Vec::new(),
     }
 }
 

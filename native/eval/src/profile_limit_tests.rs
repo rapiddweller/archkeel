@@ -49,7 +49,7 @@ fn found(
             (outcome.rule().to_owned(), row)
         })
         .collect();
-    let run = model.run_coverage();
+    let run = crate::scope_order::run(&model);
     let passed = |d: &&Decision| matches!(d.verdict(), Verdict::Pass(_));
     let decisions: Vec<_> = outcomes
         .iter()

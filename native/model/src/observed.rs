@@ -33,6 +33,87 @@ use archkeel_facts::{GapFact, Section};
 
 use crate::coverage::data_of;
 use crate::gap_class::{Class, EffectGap};
+use crate::graph::Graph;
+
+impl Graph {
+    /// The analysis capabilities of the collector for these facts.
+    pub fn analysis(&self) -> &AnalysisCapabilities {
+        &self.observed().analysis
+    }
+
+    /// The features that the linked collector supports, when stated.
+    pub fn profile_limits(&self) -> Option<ProfileLimits> {
+        self.observed().profile_limits
+    }
+
+    /// Whether the producer reports a symbol resolution feature.
+    pub fn symbol_feature(&self) -> bool {
+        self.observed().symbol_feature
+    }
+
+    /// The construct kinds that the collector examines.
+    pub fn construct_kinds(&self) -> &[String] {
+        &self.observed().constructs
+    }
+
+    /// Whether the collector reports support for the construct selector inventory.
+    pub fn construct_selectors(&self) -> bool {
+        self.observed().construct_selectors
+    }
+
+    /// Whether the collector could read the repository state.
+    pub fn git_unknown(&self) -> bool {
+        self.observed().git_unknown
+    }
+
+    /// The producer runtime compared with its stated requirement.
+    pub fn runtime_requirement(&self) -> Runtime {
+        self.observed().runtime
+    }
+
+    /// The path, its module name and the owning module of each file without its own module.
+    pub fn owned_files(&self) -> &[(String, String, String)] {
+        &self.observed().owned_files
+    }
+
+    /// The namespace packages the scan records.
+    pub fn namespace_packages(&self) -> &[String] {
+        &self.observed().namespace_packages
+    }
+
+    /// Whether the producer read each selected file.
+    pub fn inventory_complete(&self) -> bool {
+        self.observed().inventory_complete
+    }
+
+    /// The observed unresolved dynamic imports.
+    pub fn dynamic_imports(&self) -> &[Dynamic] {
+        &self.observed().dynamic_imports
+    }
+
+    /// Whether each observed site of a pair has no open written route.
+    pub fn named_sites(&self) -> &BTreeMap<(String, String), bool> {
+        &self.observed().named_sites
+    }
+
+    /// Whether the producer states a dependency scope receipt.
+    pub fn scope_receipt(&self) -> bool {
+        self.observed().scope_receipt
+    }
+
+    /// An explicitly incomplete compiler inventory of indirect calls.
+    pub fn indirect_inventory_incomplete(&self) -> bool {
+        self.observed()
+            .rust_indirect_calls
+            .as_ref()
+            .is_some_and(|inventory| !inventory.complete)
+    }
+
+    /// The gap IDs of unresolved loader sites.
+    pub fn runtime_load_gaps(&self) -> &[String] {
+        &self.observed().runtime_load_gaps
+    }
+}
 
 /// The resolution feature after which the reference engine reads symbol-level selectors of one
 /// profile (`evaluate_source`: `dependency_symbols=True`). The core does not know the profile,
@@ -41,7 +122,7 @@ const SYMBOL_FEATURE: &str = "script-globals-v1";
 
 /// How the collector runtime holds against its declared requirement.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Runtime {
+pub enum Runtime {
     /// The version satisfies a `>=` requirement of numeric releases.
     Satisfied,
     /// The requirement is absent or the version is below it: a runtime diagnostic.
@@ -106,9 +187,11 @@ pub(crate) struct ObservedPairGap {
 
 /// One dynamic import limit of the `unknowns` section (`dynamic_dependency_limits`).
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Dynamic {
-    pub(crate) id: String,
-    pub(crate) source: Option<String>,
+pub struct Dynamic {
+    /// The observed gap ID.
+    pub id: String,
+    /// The module that contains the import, when known.
+    pub source: Option<String>,
     pub(crate) type_checking: Option<bool>,
 }
 
@@ -116,7 +199,7 @@ impl Dynamic {
     /// True when a rule that leaves out type-only imports does not see this limit. The
     /// reference engine reads the flag of the record; a record without it stops that engine,
     /// so the limit reaches every rule (fail closed).
-    pub(crate) fn type_only(&self) -> bool {
+    pub fn type_only(&self) -> bool {
         self.type_checking == Some(true)
     }
 }

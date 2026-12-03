@@ -127,11 +127,14 @@ fn supported_profile_does_not_remove_the_per_import_symbol_check(
         .with_producer(Producer::Trusted);
         let graph = Graph::recorded(&reply.facts, settings).map_err(|r| r.to_string())?;
         let model = Model::of(&contract, graph, None).map_err(|r| r.1.to_string())?;
-        let rule = contract.rules().first().ok_or("the selector rule")?;
-        let holds = model.rule_causes(rule);
-        assert_eq!(holds.is_empty(), known, "{holds:?}");
+        let [archkeel_contract::Rule::ForbiddenDependency(rule)] = contract.rules().as_slice()
+        else {
+            return Err("the selector rule".into());
+        };
+        let coverage = crate::direction::symbol_named(&model, rule);
+        assert_eq!(coverage.is_ok(), known, "{coverage:?}");
         if !known {
-            assert_eq!(holds, [Reason::NotComplete(Cause::Undecided(1))]);
+            assert_eq!(coverage, Err(Reason::NotComplete(Cause::Undecided(1))));
         }
     }
     Ok(())

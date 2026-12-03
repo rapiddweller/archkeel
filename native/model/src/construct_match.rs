@@ -11,11 +11,18 @@ use archkeel_facts::vocab::Status;
 
 use crate::causes::Cause;
 use crate::constructs::{ConstructMatch, ConstructSite, Constructs, Work};
-use crate::limits::word;
 use crate::model::Model;
 use crate::ownership::in_scope;
 use crate::reason::Reason;
 use crate::selection::{unused_by_module, UnusedAllowance};
+
+/// The wire word of a closed contract value.
+pub fn word<T: serde::Serialize>(value: &T) -> String {
+    serde_json::to_value(value)
+        .ok()
+        .and_then(|value| value.as_str().map(str::to_owned))
+        .unwrap_or_default()
+}
 
 /// Matching forbidden sites and any work limit. A limit keeps all matches already observed.
 pub fn matches<'a>(
@@ -45,8 +52,12 @@ pub fn matches<'a>(
     (found, None)
 }
 
-pub(crate) fn receipt(model: &Model, rule: &ForbiddenConstruct) -> Result<(), Reason> {
+/// The coverage of the selected construct inventory.
+pub fn receipt(model: &Model, rule: &ForbiddenConstruct) -> Result<(), Reason> {
     let inventory = model.graph().constructs();
+    if let Some(reason) = &inventory.limit {
+        return Err(reason.clone());
+    }
     let mut work = Work(4_000_000);
     let modules = model.graph().modules().len();
     work.charge(

@@ -26,7 +26,6 @@ fn each_contract_reads_the_same_load_with_its_own_premise() -> Result<(), &'stat
 
     use crate::graph::Graph;
     use crate::model::Model;
-    use crate::proof::State;
     use crate::settings::{Producer, Settings};
 
     let mut facts = crate::edges::tests::golden().unwrap().facts;
@@ -70,13 +69,13 @@ fn each_contract_reads_the_same_load_with_its_own_premise() -> Result<(), &'stat
             parsed,
             components,
             Arc::clone(&graph),
-            (State::Complete, State::Complete),
+            None,
             None,
             static_serving,
         ))
     };
     let without = read(&contract, None)?;
-    assert!(without.window_findings().is_empty());
+    assert_eq!(without.windows().count(), 0);
     assert_eq!(without.page_load_gaps().len(), 1);
     contract["declarations"] = serde_json::json!({
         "premises": [{
@@ -194,8 +193,7 @@ fn modules_keep_the_reply_order_and_packages_sort_by_name() {
         .collect();
     assert_eq!(packages, [("a", vec![1]), ("b", vec![0, 2])]);
     let first = modules.get(ModuleId::from_index(0));
-    // `stable_id("MOD", "b.z")` of `ir/facts.py`.
-    assert_eq!(first.map(Module::fact_id), Some("MOD-d55b1134d40767ff"));
+    assert_eq!(first.map(Module::fact_id), Some(files[0].id.as_str()));
 }
 
 #[test]

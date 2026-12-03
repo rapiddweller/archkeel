@@ -50,7 +50,7 @@ impl serde::Serialize for RunScope {
 fn run_scope(
     models: Result<&ModelTree, &Reason>,
     test_scope: Option<&Reason>,
-    approvals: &BTreeMap<u64, WindowApprovals>,
+    rows: &RunRows<'_>,
 ) -> (RunScope, Vec<Reason>, bool) {
     let models = match models {
         Ok(models) => models,
@@ -59,16 +59,26 @@ fn run_scope(
     let mut holds: Vec<_> = test_scope.into_iter().cloned().collect();
     let mut accounted = true;
     for model in models.models() {
-        let (reasons, all) = model.run_causes();
-        let applicable = approvals.get(&model.serial());
-        holds.extend(reasons.into_iter().filter(|reason| {
-            let Reason::NotComplete(Cause::ScopedGaps(scoped)) = reason else {
-                return true;
-            };
-            applicable
-                .is_none_or(|approved| scoped.ids().iter().any(|id| approved.get(id).is_none()))
-        }));
-        accounted &= all;
+        let Some((reasons, all)) = rows.coverage.get(&model.serial()) else {
+            holds.push(Cause::Receipt("the verification did not evaluate this scope").into());
+            accounted = false;
+            continue;
+        };
+        let applicable = rows.approvals.get(&model.serial());
+        holds.extend(
+            reasons
+                .iter()
+                .filter(|reason| {
+                    let Reason::NotComplete(Cause::ScopedGaps(scoped)) = reason else {
+                        return true;
+                    };
+                    applicable.is_none_or(|approved| {
+                        scoped.ids().iter().any(|id| approved.get(id).is_none())
+                    })
+                })
+                .cloned(),
+        );
+        accounted &= *all;
     }
     let scope = holds
         .first()
@@ -138,6 +148,7 @@ pub struct RunRows<'m> {
     pub builtins: Option<(Inventory, RuntimeLoad<'m>)>,
     /// The window approval judgments, keyed by their model serial within this run.
     pub approvals: BTreeMap<u64, WindowApprovals>,
+    pub(crate) coverage: BTreeMap<u64, (Vec<Reason>, bool)>,
 }
 
 /// One run verdict bound to the exact rule results that eval aggregated.
@@ -162,7 +173,7 @@ pub fn decide_run<'m>(
     named_checks: &BTreeMap<String, Reason>,
     test_scope: Option<&Reason>,
 ) -> Result<Evaluated<'m>, Option<RunGap>> {
-    let (scope, holds, holds_complete) = run_scope(models, test_scope, &rows.approvals);
+    let (scope, holds, holds_complete) = run_scope(models, test_scope, &rows);
     let complete = matches!(scope, RunScope::Complete);
     let outcomes = || rows.rules.iter().flat_map(|(_, outcomes)| outcomes);
     let uml = rows.uml.iter().map(|(_, outcome)| {

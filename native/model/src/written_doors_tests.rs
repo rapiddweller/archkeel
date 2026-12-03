@@ -4,13 +4,44 @@
 
 //! AD-2260 rule 12: an unresolved written site stays listed when the same rule has a violation.
 
-use archkeel_contract::head_of;
 use archkeel_facts::door::{Binding, Configuration, Site, UnresolvedCause, Use, WrittenSites};
 use archkeel_facts::ids::{ModuleName, PackageName};
 
 use super::Policy;
-use crate::gap_effects::tests::{contract, facts, APP, STORE};
 use crate::{Cause, Graph, Model, Producer, Reason, Settings};
+
+const APP: &str = "shop.app.orders";
+const STORE: &str = "shop.store.sqlite";
+
+fn facts() -> Result<archkeel_facts::envelope::Facts, String> {
+    crate::edges::tests::golden()
+        .map(|reply| reply.facts)
+        .ok_or("golden reply".to_owned())
+}
+
+fn contract() -> Result<archkeel_contract::Contract, Box<dyn std::error::Error>> {
+    let mut value: serde_json::Value = serde_json::from_str(include_str!(
+        "../../../fixtures/F-architecture/architecture-contract.json"
+    ))?;
+    for component in value["components"].as_array_mut().ok_or("components")? {
+        component
+            .as_object_mut()
+            .ok_or("component")?
+            .remove("inside");
+    }
+    value["schema_version"] = serde_json::json!("3.21.0");
+    let rules = value["rules"].as_array_mut().ok_or("rules")?;
+    rules.extend([
+        serde_json::json!({"id": "REQUIRES", "kind": "complete_requires",
+            "rationale": "Require written grants.", "provenance": ["test"], "decided_by": "architect"}),
+        serde_json::json!({"id": "MODULE-CYCLES", "kind": "no_component_cycles", "level": "module",
+            "rationale": "Check observed cycles.", "provenance": ["test"], "decided_by": "architect"}),
+    ]);
+    match archkeel_contract::parse(value.to_string().as_bytes())? {
+        archkeel_contract::ParsedContract::Complete(contract) => Ok(contract),
+        _ => Err("complete contract".into()),
+    }
+}
 
 #[test]
 fn rust_cycles_require_doors_from_one_configuration() -> Result<(), Box<dyn std::error::Error>> {
@@ -132,11 +163,6 @@ fn a_rule_with_a_violation_still_lists_its_unresolved_written_site(
         .map_err(|reason| reason.to_string())?
         .with_written(&written);
     let model = Model::of(&contract, graph, None).map_err(|refused| refused.1.to_string())?;
-    let rule = contract
-        .rules()
-        .iter()
-        .find(|rule| head_of(rule).id().as_text() == "REQUIRES")
-        .ok_or("REQUIRES")?;
     let doors = model.graph().written_doors().ok_or("written doors")?;
     let permissions: Vec<_> = doors
         .crossings(&model, Policy::Requires)
@@ -151,12 +177,13 @@ fn a_rule_with_a_violation_still_lists_its_unresolved_written_site(
         1,
         "one crossing has evidence that it is outside the grant"
     );
-    let Some(Reason::NotComplete(Cause::WrittenSites(sites))) = model.written_site_holds(rule)
-    else {
-        return Err("the unresolved site is not listed".into());
-    };
+    let sites: Vec<_> = doors
+        .crossings(&model, Policy::Requires)
+        .into_iter()
+        .filter(|site| site.permission.is_none())
+        .collect();
     assert_eq!(sites.len(), 1);
-    assert_eq!(sites[0].source, APP);
+    assert_eq!(sites[0].import.source_module(), APP);
     assert_eq!(sites[0].written_cause, Some(UnresolvedCause::ClosureCall));
     Ok(())
 }
@@ -202,22 +229,17 @@ fn repeated_configurations_keep_one_gap_per_site_and_cause(
         .map_err(|reason| reason.to_string())?
         .with_written(&written);
     let model = Model::of(&contract, graph, None).map_err(|refused| refused.1.to_string())?;
-    for id in ["MODULE-CYCLES", "REQUIRES"] {
-        let rule = contract
-            .rules()
-            .iter()
-            .find(|rule| head_of(rule).id().as_text() == id)
-            .ok_or(id)?;
-        let Some(Reason::NotComplete(Cause::WrittenSites(sites))) = model.written_site_holds(rule)
-        else {
-            return Err("unresolved sites are not listed".into());
-        };
-        assert_eq!(sites.len(), 4, "{id}");
-        let ids: std::collections::BTreeSet<_> = sites
-            .iter()
-            .filter_map(|site| site.site_id.as_ref())
-            .collect();
-        assert_eq!(ids.len(), 2, "{id}");
-    }
+    let doors = model.graph().written_doors().ok_or("written doors")?;
+    let Err(Reason::NotComplete(Cause::WrittenSites(sites))) =
+        super::unresolved_receipt(doors, |_| true)
+    else {
+        return Err("unresolved sites are not listed".into());
+    };
+    assert_eq!(sites.len(), 4);
+    let ids: std::collections::BTreeSet<_> = sites
+        .iter()
+        .filter_map(|site| site.site_id.as_ref())
+        .collect();
+    assert_eq!(ids.len(), 2);
     Ok(())
 }

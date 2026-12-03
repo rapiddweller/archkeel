@@ -195,7 +195,7 @@ fn a_module_without_an_owner_fails_with_the_ids_of_python() {
     };
     // `stable_id("VIO", "ASSIGNMENT", stable_id("MOD", "shop.src.data.local_x2e_ts"))`.
     assert_eq!(id, "VIO-671ede9c9771d825");
-    assert_eq!(fact_id, "MOD-18a1182dc796d79c");
+    assert_eq!(fact_id, "FILE-18a1182dc796d79c");
     assert_eq!(source, "shop");
     let mut found = names(&outcomes, "ASSIGNMENT");
     found.sort();
@@ -304,7 +304,7 @@ fn a_package_child_that_is_not_allowed_cites_the_first_module_of_the_package() {
         return;
     };
     assert_eq!(id, "VIO-bbf16d08d43f196c");
-    assert_eq!(fact_id, "MOD-18a1182dc796d79c");
+    assert_eq!(fact_id, "FILE-18a1182dc796d79c");
     assert_eq!(
         allowed,
         &[

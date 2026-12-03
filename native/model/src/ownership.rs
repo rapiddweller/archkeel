@@ -119,10 +119,7 @@ pub(crate) fn owners<'m>(
 }
 
 /// The one component that claims a module name, or `None` when zero or many claim it.
-pub(crate) fn owner_of(
-    components: &Table<ComponentId, Component>,
-    module: &str,
-) -> Option<ComponentId> {
+pub fn owner_of(components: &Table<ComponentId, Component>, module: &str) -> Option<ComponentId> {
     sole(
         components
             .iter()
