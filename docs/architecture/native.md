@@ -246,97 +246,136 @@ part that is not ported answers with the slice that ports it, never with an empt
 #### Four scan paths at a glance
 
 **Static evidence.** Each lane shows one standalone scan. The lanes do not imply concurrent scans.
-Boxes with process names group in-process steps. The core before and after a worker is the same process.
-Solid arrows stay in process. Dashed arrows cross a process or file boundary. Arrows show the flow
-of data; report calls eval. The numbered tags mark review findings.
+Boxes with process names group in-process steps. A repeated process name in a lane denotes the
+same process. Solid arrows stay in process. Dashed arrows cross a process or file boundary.
+Requests across process boundaries use JSON on stdin. Sibling workers return compressed replies on stdout.
+Arrows show the flow of data; report calls eval. The Rust compiler group runs before the worker.
+It writes JSONL receipts, which the core uses during collection. The numbered tags mark review findings.
 
 ```mermaid
-flowchart TB
+%%{init: {"flowchart": {"nodeSpacing": 18, "rankSpacing": 24, "padding": 10}}}%%
+flowchart LR
+    %% Blank label lines give each step the same height across the four lanes.
     subgraph rust["Rust"]
+        direction TB
         subgraph rshell["Python CLI"]
             r1["Validate<br/>2nd decode at delivery [1]"]
         end
         subgraph rcore_in["archkeel-core"]
+            direction TB
             r2["Contract and capability<br/>Late refusal [2]"]
-            r3["Collection: prepare facts, start worker<br/>Cargo metadata ×2 [4]<br/>Receipt copy needed? [4]"]
+            r3["Collection: prepare facts<br/>Cargo metadata ×2 [4]<br/>Receipt copy needed? [4]"]
             r2 --> r3
         end
         subgraph rcomp["Compiler processes"]
-            r4["rustup / Cargo / driver with rustc<br/>Skipped release rows [6]"]
+            r4["rustup / Cargo<br/>Driver with rustc<br/>Skipped release rows [6]"]
         end
         subgraph rworker["archkeel-rust-collector"]
-            r5["Rust syntax, facts and wire<br/>Worker boundary needed? [5]"]
+            r5["Rust syntax, facts and wire<br/>Worker boundary needed? [5]<br/>Compressed reply"]
         end
-        subgraph rcore_out["archkeel-core, continued"]
+        subgraph rcore_out["archkeel-core"]
+            direction TB
             r6["Model and store: merged facts<br/>2nd parse and capability check [3]"]
             r7["Eval"]
             r8["Report<br/>Drives eval [11]<br/>2nd verdict field [12]"]
             r6 --> r7 --> r8
         end
-        r1 -. stdin JSON .-> r2
-        r3 -. launch, before worker .-> r4
-        r3 -. stdin JSON .-> r5
-        r4 -. release JSONL via files .-> r6
-        r5 -. compressed reply .-> r6
+        r1 -.-> r2
+        r3 -.-> r4
+        r4 ~~~ r5
+        r3 -.-> r5
+        r4 -.-> r6
+        r5 -.-> r6
     end
 
     subgraph python["Python"]
+        direction TB
         subgraph pshell["Python CLI"]
             p1["Validate<br/>2nd decode at delivery [1]"]
         end
-        subgraph pcore["archkeel-core"]
+        subgraph pcore_in["archkeel-core"]
+            direction TB
             p2["Contract and capability<br/>Late refusal [2]"]
-            p3["Collection: in-process thread<br/>Request JSON round trip [7]"]
-            p4["Ruff parser and resolver<br/>Repeated binding [8]"]
-            p5["Facts: typed reply"]
+            p3["Collection: in-process thread<br/>Request JSON round trip [7]<br/>#160;"]
+            p2 --> p3
+        end
+        subgraph pparse["archkeel-core"]
+            p4["Ruff parser and resolver<br/>Repeated binding [8]<br/>#160;"]
+        end
+        subgraph pfacts["archkeel-core"]
+            p5["Facts: typed reply<br/>#160;<br/>#160;"]
+        end
+        subgraph pcore_out["archkeel-core"]
+            direction TB
             p6["Model and store<br/>2nd parse and capability check [3]"]
             p7["Eval"]
-            p8["Report<br/>Drives eval [11]"]
-            p2 --> p3 --> p4 --> p5 --> p6 --> p7 --> p8
+            p8["Report<br/>Drives eval [11]<br/>#160;"]
+            p6 --> p7 --> p8
         end
-        p1 -. stdin JSON .-> p2
+        p1 -.-> p2
+        p3 --> p4 --> p5 --> p6
     end
 
     subgraph typescript["TypeScript"]
+        direction TB
         subgraph tshell["Python CLI"]
             t1["Validate<br/>2nd decode at delivery [1]"]
         end
         subgraph tcore_in["archkeel-core"]
+            direction TB
             t2["Contract and capability<br/>Late refusal [2]"]
+            t3["Collection: start worker<br/>Worker boundary needed? [5]<br/>#160;"]
+            t2 --> t3
         end
-        subgraph tworker["archkeel-typescript-collector"]
-            t3["Collection: worker process<br/>Worker boundary needed? [5]"]
-            t4["Tree-sitter and resolver<br/>Config and script parsed again [9]"]
-            t5["Facts and wire: page loads and imports"]
-            t3 --> t4 --> t5
+        subgraph tparse["archkeel-typescript-collector"]
+            t4["Tree-sitter and resolver<br/>Config and script parsed again [9]<br/>#160;"]
         end
-        subgraph tcore_out["archkeel-core, continued"]
+        subgraph tfacts["archkeel-typescript-collector"]
+            t5["Facts and wire<br/>Page loads and imports<br/>Compressed reply"]
+        end
+        subgraph tcore_out["archkeel-core"]
+            direction TB
             t6["Model and store<br/>2nd parse and capability check [3]"]
             t7["Eval"]
-            t8["Report<br/>Drives eval [11]"]
+            t8["Report<br/>Drives eval [11]<br/>#160;"]
             t6 --> t7 --> t8
         end
-        t1 -. stdin JSON .-> t2
-        t2 -. stdin JSON .-> t3
-        t5 -. compressed reply .-> t6
+        t1 -.-> t2
+        t3 -.-> t4
+        t4 --> t5
+        t5 -.-> t6
     end
 
     subgraph dart["Dart"]
+        direction TB
         subgraph dshell["Python CLI"]
             d1["Validate<br/>2nd decode at delivery [1]"]
         end
-        subgraph dcore["archkeel-core"]
+        subgraph dcore_in["archkeel-core"]
+            direction TB
             d2["Contract and capability<br/>Late refusal [2]"]
-            d3["Collection: in-process thread<br/>Request JSON round trip [7]"]
-            d4["Tree-sitter and Dart C grammar"]
-            d5["Facts: typed reply<br/>Test and dump gap index [10]"]
+            d3["Collection: in-process thread<br/>Request JSON round trip [7]<br/>#160;"]
+            d2 --> d3
+        end
+        subgraph dparse["archkeel-core"]
+            d4["Tree-sitter and Dart C grammar<br/>#160;<br/>#160;"]
+        end
+        subgraph dfacts["archkeel-core"]
+            d5["Facts: typed reply<br/>Test and dump gap index [10]<br/>#160;"]
+        end
+        subgraph dcore_out["archkeel-core"]
+            direction TB
             d6["Model and store<br/>2nd parse and capability check [3]"]
             d7["Eval"]
-            d8["Report<br/>Drives eval [11]"]
-            d2 --> d3 --> d4 --> d5 --> d6 --> d7 --> d8
+            d8["Report<br/>Drives eval [11]<br/>#160;"]
+            d6 --> d7 --> d8
         end
-        d1 -. stdin JSON .-> d2
+        d1 -.-> d2
+        d3 --> d4 --> d5 --> d6
     end
+
+    %% Link the lanes, not their steps, to preserve their internal direction.
+    rust ~~~ python ~~~ typescript ~~~ dart
 ```
 
 In the table, **Same** means the same operation across all four lanes. Differences name the part
