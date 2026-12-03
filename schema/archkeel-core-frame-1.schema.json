@@ -509,6 +509,34 @@
         {
           "type": "object",
           "properties": {
+            "exact_operation": {
+              "type": "object",
+              "properties": {
+                "anchor": {
+                  "description": "The content anchor at this source position.",
+                  "type": "string"
+                },
+                "digest": {
+                  "description": "The digest of the normalized operation.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "anchor",
+                "digest"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "exact_operation"
+          ],
+          "additionalProperties": false,
+          "description": "One observed operation. Its witness says nothing about a run-time target."
+        },
+        {
+          "type": "object",
+          "properties": {
             "python_operation": {
               "type": "object",
               "properties": {
@@ -642,6 +670,36 @@
     },
     "RuntimeSiteKind": {
       "oneOf": [
+        {
+          "type": "string",
+          "const": "dynamic_import",
+          "description": "A run-time loader with no proved fixed target."
+        },
+        {
+          "type": "string",
+          "const": "python_runtime",
+          "description": "A Python run-time operation other than a loader."
+        },
+        {
+          "type": "string",
+          "const": "typescript_runtime",
+          "description": "A TypeScript run-time operation other than a loader."
+        },
+        {
+          "type": "string",
+          "const": "dart_mirror",
+          "description": "A Dart mirror operation."
+        },
+        {
+          "type": "string",
+          "const": "dart_isolate",
+          "description": "A Dart isolate operation."
+        },
+        {
+          "type": "string",
+          "const": "rust_dispatch",
+          "description": "A compiler-observed Rust indirect call or callback handover."
+        },
         {
           "type": "string",
           "const": "python_import_system",

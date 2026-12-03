@@ -148,19 +148,8 @@ pub(crate) fn windows(
         else {
             continue;
         };
-        let expected = match kind {
-            archkeel_facts::data::RuntimeSiteKind::PythonImportSystem => {
-                archkeel_contract::window_patterns::WindowKind::PythonImportSystem
-            }
-            archkeel_facts::data::RuntimeSiteKind::PythonWriter => {
-                archkeel_contract::window_patterns::WindowKind::PythonWriter
-            }
-            archkeel_facts::data::RuntimeSiteKind::TypeScriptOutsideScript => {
-                archkeel_contract::window_patterns::WindowKind::TypescriptOutsideScript
-            }
-        };
         let Some(approval) =
-            crate::window_patterns::site_approval(site, expected, count, &needs.window_patterns)
+            crate::window_patterns::site_approval(site, kind, count, &needs.window_patterns)
         else {
             continue;
         };

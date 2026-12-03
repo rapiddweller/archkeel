@@ -2,11 +2,12 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! Match contract entries to the Rust indirect call windows.
+//! Match reviewed entries to observed runtime sites.
 
 use archkeel_contract::window_patterns::{
     OperationWitness, PatternBound, PatternWitness, WindowKind, WindowPattern,
 };
+use archkeel_facts::data::RuntimeSiteKind;
 use archkeel_facts::identity::sha256_hex;
 use archkeel_facts::indirect_calls::IndirectSite;
 
@@ -14,13 +15,21 @@ use crate::window_approval::WindowDecision;
 
 pub(crate) fn site_approval(
     site: &archkeel_facts::data::RuntimeSite,
-    expected: WindowKind,
+    kind: RuntimeSiteKind,
     count: u32,
     patterns: &[WindowPattern],
 ) -> Option<WindowDecision> {
-    if expected == WindowKind::RustDispatch {
-        return None;
-    }
+    let expected = match kind {
+        RuntimeSiteKind::DynamicImport => WindowKind::DynamicImport,
+        RuntimeSiteKind::PythonRuntime => WindowKind::PythonRuntime,
+        RuntimeSiteKind::TypescriptRuntime => WindowKind::TypescriptRuntime,
+        RuntimeSiteKind::DartMirror => WindowKind::DartMirror,
+        RuntimeSiteKind::DartIsolate => WindowKind::DartIsolate,
+        RuntimeSiteKind::RustDispatch => WindowKind::RustDispatch,
+        RuntimeSiteKind::PythonImportSystem => WindowKind::PythonImportSystem,
+        RuntimeSiteKind::PythonWriter => WindowKind::PythonWriter,
+        RuntimeSiteKind::TypeScriptOutsideScript => WindowKind::TypescriptOutsideScript,
+    };
     let mut entries = patterns
         .iter()
         .filter(|pattern| pattern.window_kind == expected)
@@ -37,14 +46,6 @@ pub(crate) fn site_approval(
     if !covers || !entry.is_approved() || member.count != Some(count) {
         return None;
     }
-    let site_kind = match expected {
-        WindowKind::PythonImportSystem => archkeel_facts::data::RuntimeSiteKind::PythonImportSystem,
-        WindowKind::PythonWriter => archkeel_facts::data::RuntimeSiteKind::PythonWriter,
-        WindowKind::TypescriptOutsideScript => {
-            archkeel_facts::data::RuntimeSiteKind::TypeScriptOutsideScript
-        }
-        _ => return None,
-    };
     Some(WindowDecision {
         premise_id: entry.premise_id().to_owned(),
         decided_by: entry.decided_by,
@@ -52,7 +53,7 @@ pub(crate) fn site_approval(
         approved_by: entry.approved_by.clone(),
         pattern_id: entry.id().to_owned(),
         runtime_site: site.clone(),
-        site_kind,
+        site_kind: kind,
         match_count: count,
     })
 }
@@ -61,6 +62,12 @@ fn reviewed_site(
     member: &archkeel_contract::window_patterns::PatternMember,
 ) -> Option<archkeel_facts::data::RuntimeSite> {
     let witness = match &member.witness {
+        PatternWitness::Runtime(OperationWitness::ExactOperation { anchor, digest }) => {
+            archkeel_facts::data::RuntimeWitness::ExactOperation {
+                anchor: anchor.clone(),
+                digest: digest.clone(),
+            }
+        }
         PatternWitness::Runtime(OperationWitness::PythonOperation {
             operation,
             statement,
@@ -104,7 +111,7 @@ fn exact_runtime_site_matching_is_shared_by_python_and_typescript() {
     for (word, kind, witness) in [
         (
             "python_import_system",
-            WindowKind::PythonImportSystem,
+            RuntimeSiteKind::PythonImportSystem,
             RuntimeWitness::PythonOperation {
                 operation: "sys.path.append".to_owned(),
                 statement: "append".to_owned(),
@@ -112,7 +119,7 @@ fn exact_runtime_site_matching_is_shared_by_python_and_typescript() {
         ),
         (
             "typescript_outside_script",
-            WindowKind::TypescriptOutsideScript,
+            RuntimeSiteKind::TypeScriptOutsideScript,
             RuntimeWitness::GlobalNames(vec!["name".to_owned()]),
         ),
     ] {
@@ -136,8 +143,8 @@ fn exact_runtime_site_matching_is_shared_by_python_and_typescript() {
         assert!(site_approval(&site, kind, 1, std::slice::from_ref(&pattern)).is_some());
         assert!(site_approval(&site, kind, 2, std::slice::from_ref(&pattern)).is_none());
         let other_kind = match kind {
-            WindowKind::PythonImportSystem => WindowKind::TypescriptOutsideScript,
-            _ => WindowKind::PythonImportSystem,
+            RuntimeSiteKind::PythonImportSystem => RuntimeSiteKind::TypeScriptOutsideScript,
+            _ => RuntimeSiteKind::PythonImportSystem,
         };
         assert!(site_approval(&site, other_kind, 1, std::slice::from_ref(&pattern)).is_none());
         assert!(site_approval(&site, kind, 1, &[pattern.clone(), pattern]).is_none());

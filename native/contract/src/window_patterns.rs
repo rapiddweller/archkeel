@@ -87,6 +87,13 @@ pub enum PatternWitness {
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum OperationWitness {
+    /// One observed operation and the content anchor at its source position.
+    ExactOperation {
+        /// The content anchor.
+        anchor: String,
+        /// The digest of the normalized operation.
+        digest: String,
+    },
     /// A Python operation and its normalized statement.
     PythonOperation {
         /// The written operation.
@@ -191,31 +198,13 @@ pub(crate) fn read(raw: &Json, label: &str, version: ContractVersion) -> Parsed<
     let value = value(raw).ok_or_else(|| invalid(format!("{label}: invalid window pattern")))?;
     let pattern: WindowPattern =
         serde_json::from_value(value).map_err(|why| invalid(format!("{label}: {why}")))?;
-    if matches!(
-        pattern.window_kind,
-        WindowKind::DynamicImport
-            | WindowKind::PythonRuntime
-            | WindowKind::TypescriptRuntime
-            | WindowKind::DartMirror
-            | WindowKind::DartIsolate
-    ) {
-        return Err(invalid(format!(
-            "{label}: {:?} window patterns are not approvable without a typed witness producer",
-            pattern.window_kind
-        )));
-    }
     if pattern
         .members
         .iter()
         .any(|member| matches!(&member.witness, PatternWitness::Rust(_)))
     {
         return Err(invalid(format!(
-            "{label}: legacy window pattern witnesses are retired; use a reviewed typed witness and group count"
-        )));
-    }
-    if pattern.window_kind == WindowKind::RustDispatch {
-        return Err(invalid(format!(
-            "{label}: Rust dispatch approval requires a target-bound witness, which is not supported"
+            "{label}: legacy window pattern witnesses are retired; use a reviewed typed witness"
         )));
     }
     let item = crate::read::object(raw, label)?;
@@ -274,6 +263,15 @@ fn valid_member(member: &PatternMember, kind: WindowKind) -> bool {
         return false;
     }
     match (&member.witness, kind) {
+        (
+            PatternWitness::Runtime(OperationWitness::ExactOperation { anchor, digest }),
+            WindowKind::DynamicImport
+            | WindowKind::PythonRuntime
+            | WindowKind::TypescriptRuntime
+            | WindowKind::DartMirror
+            | WindowKind::DartIsolate
+            | WindowKind::RustDispatch,
+        ) => member.count == Some(1) && sha(anchor) && sha(digest),
         (
             PatternWitness::Runtime(OperationWitness::PythonWriter {
                 site_id,
@@ -380,11 +378,6 @@ mod refused_patterns {
         };
     }
 
-    case!(dynamic_import, "dynamic_import", "not approvable");
-    case!(python_runtime, "python_runtime", "not approvable");
-    case!(typescript_runtime, "typescript_runtime", "not approvable");
-    case!(dart_mirror, "dart_mirror", "not approvable");
-    case!(dart_isolate, "dart_isolate", "not approvable");
     case!(
         legacy_rust,
         "rust_dispatch",
@@ -392,7 +385,7 @@ mod refused_patterns {
     );
 
     #[test]
-    fn rust_signature_without_target_is_refused() {
+    fn rust_signature_without_an_operation_is_refused() {
         let contract = serde_json::json!({
             "schema_version": "3.25.0", "components": [], "rules": [],
             "declarations": {"window_patterns": [{
@@ -408,9 +401,9 @@ mod refused_patterns {
             }]}
         });
         let error = crate::contract::parse_file(contract.to_string().as_bytes())
-            .expect_err("an unbounded target cannot be approved");
+            .expect_err("a signature without an operation cannot be approved");
         assert!(
-            error.message.contains("target-bound witness"),
+            error.message.contains("closed, unique facts"),
             "{}",
             error.message
         );

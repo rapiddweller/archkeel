@@ -56,19 +56,42 @@ pub(super) fn hazard_gap(
     module: &crate::module::Module,
     (id, exposed, statement): (&str, Vec<String>, Option<String>),
 ) -> (String, Record<GapFact>) {
+    use archkeel_facts::data::{RuntimeSite, RuntimeSiteKind, TrojanHorseForm};
+
     let (key, mut gap) = site_gap(site.kind, &site.detail, &module.name, id);
     if let GapFact::SourceResolutionGap(data) = &mut gap.data {
         data.runtime_hazard = true;
         data.namespace = site.namespace;
         data.import_system = site.kind == super::hazards_names::IMPORT_SYSTEM;
-        if let Some(runtime_site) = data
-            .import_system
-            .then(|| import_system_site(&site, module))
-            .flatten()
-        {
+        let kind = if data.import_system {
+            RuntimeSiteKind::PythonImportSystem
+        } else if matches!(
+            site.trojan_horse,
+            Some(TrojanHorseForm::Loader | TrojanHorseForm::DunderImport)
+        ) {
+            RuntimeSiteKind::DynamicImport
+        } else {
+            RuntimeSiteKind::PythonRuntime
+        };
+        let witness = if data.import_system {
+            import_system_site(&site, module)
+        } else {
+            site.statement
+                .filter(|range| range.contains_range(site.range))
+                .and_then(|range| module.source_of(&range))
+                .and_then(|text| {
+                    let operation = super::statement::normalize(text);
+                    RuntimeSite::exact(
+                        &module.rel,
+                        site.scope.as_deref().unwrap_or(&module.name),
+                        &key,
+                        &format!("{}\0{operation}", site.detail),
+                    )
+                })
+        };
+        if let Some(runtime_site) = witness {
             data.runtime_site = Some(runtime_site);
-            data.runtime_site_kind =
-                Some(archkeel_facts::data::RuntimeSiteKind::PythonImportSystem);
+            data.runtime_site_kind = Some(kind);
             data.file = Some(module.rel.clone());
             data.line = Some(module.location(&site.range).line);
         }

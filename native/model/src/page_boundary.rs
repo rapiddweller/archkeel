@@ -6,9 +6,9 @@
 
 use std::collections::BTreeMap;
 
-use archkeel_contract::window_patterns::{WindowKind, WindowPattern};
+use archkeel_contract::window_patterns::WindowPattern;
 use archkeel_contract::PremiseName;
-use archkeel_facts::data::{RuntimeSite, RuntimeWitness};
+use archkeel_facts::data::{RuntimeSite, RuntimeSiteKind, RuntimeWitness};
 use archkeel_facts::identity::sha256_hex;
 use archkeel_facts::page_load::{PageLoad, PageLoadTarget, PageWrite};
 
@@ -62,7 +62,7 @@ impl PageBoundary {
             };
             window.approval = crate::window_patterns::site_approval(
                 site,
-                WindowKind::TypescriptOutsideScript,
+                RuntimeSiteKind::TypeScriptOutsideScript,
                 1,
                 patterns,
             );
