@@ -2,13 +2,12 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! Bind generic callback sites to the instances that rustc compiled.
+//! Check coverage of generic callback calls against the instances that rustc compiled.
 
-use rustc_hir::def_id::{DefId, LocalDefId};
+use rustc_hir::def_id::LocalDefId;
 use rustc_hir::{Expr, ExprKind, HirId};
 use rustc_middle::mono::MonoItem;
 use rustc_middle::ty::{self, TyCtxt};
-use rustc_span::Span;
 use std::collections::{HashMap, HashSet};
 
 use super::Written;
@@ -55,44 +54,34 @@ impl<'tcx> Written<'_, 'tcx> {
         {
             return;
         }
-        self.callback_instances(source, span, at, operand);
+        // A linked target proves coverage here. Its door belongs to the site that names it.
+        if !self.callback_is_bound(at, operand) {
+            self.unresolved(source, span, super::Cause::GenericOrVirtual);
+        }
     }
 
-    fn callback_instances(&mut self, source: DefId, span: Span, at: HirId, operand: ty::Ty<'tcx>) {
+    fn callback_is_bound(&mut self, at: HirId, operand: ty::Ty<'tcx>) -> bool {
         let tcx = self.tcx;
         let Some(body) = super::ops::body_owner(tcx, at) else {
-            return;
+            return false;
         };
         let env = ty::TypingEnv::fully_monomorphized();
         let index = self
             .callback_instances
             .get_or_insert_with(|| instances(tcx));
-        let targets: Vec<_> = index
-            .get(&body)
-            .into_iter()
-            .flatten()
-            .map(|instance| {
-                instance
-                    .try_instantiate_mir_and_normalize_erasing_regions(
-                        tcx,
-                        env,
-                        ty::EarlyBinder::bind(operand),
-                    )
-                    .ok()
-            })
-            .collect();
-        let mut open = targets.is_empty();
-        for target in targets {
-            match target.map(|ty| *ty.peel_refs().kind()) {
-                Some(ty::FnDef(def, args)) => self.instance(source, span, at, def, args, true),
-                Some(ty::Closure(def, _)) => {
-                    self.namespace(source, span, crate::selected::module_of(tcx, def));
-                }
-                _ => open = true,
-            }
-        }
-        if open {
-            self.unresolved(source, span, super::Cause::GenericOrVirtual);
-        }
+        index.get(&body).is_some_and(|instances| {
+            !instances.is_empty()
+                && instances.iter().all(|instance| {
+                    instance
+                        .try_instantiate_mir_and_normalize_erasing_regions(
+                            tcx,
+                            env,
+                            ty::EarlyBinder::bind(operand),
+                        )
+                        .is_ok_and(|ty| {
+                            matches!(ty.peel_refs().kind(), ty::FnDef(..) | ty::Closure(..))
+                        })
+                })
+        })
     }
 }
