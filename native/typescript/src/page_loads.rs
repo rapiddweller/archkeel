@@ -255,7 +255,9 @@ fn inspect(
     });
     let start = inline_start.unwrap_or_default();
     let observed = writes.into_iter().map(|write| {
-        let site = crate::outside_forms::runtime_site(root, &write.span, data, path);
+        let site = (!write.opaque)
+            .then(|| crate::outside_forms::runtime_site(root, &write.span, data, path))
+            .flatten();
         measured_write(path, start, write.span, site)
     });
     let missing = opaque
@@ -285,6 +287,14 @@ mod tests {
     use super::*;
     use crate::collect::tests::{provenance, request};
     use archkeel_snapshot::test_tree::Tree;
+
+    #[test]
+    fn a_write_in_with_has_no_exact_page_site() {
+        let mut parsers = Parsers::new();
+        let source = b"function f(obj) { with (obj) { window.changed = 1; } } { let window; }";
+        let script = inspect(&mut parsers, source, false, ("page.js", None)).unwrap();
+        assert!(script.writes.iter().any(|write| write.site.is_none()));
+    }
 
     #[test]
     fn page_loads_keep_written_routes_and_gaps_in_one_reply() {

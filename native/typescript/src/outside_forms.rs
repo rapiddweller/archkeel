@@ -10,7 +10,7 @@ use std::collections::HashMap;
 use archkeel_facts::data::{OperationAnchor, RuntimeSite};
 use tree_sitter::Node;
 
-use crate::outside_names::declares;
+use crate::outside_names::{declaration, declares};
 use crate::source::{Source, Span};
 use crate::source_input::is_window_name;
 
@@ -18,6 +18,7 @@ use crate::source_input::is_window_name;
 pub(crate) struct Found {
     pub span: Span,
     pub target: std::ops::Range<usize>,
+    pub opaque: bool,
 }
 
 impl Found {
@@ -25,6 +26,7 @@ impl Found {
         Found {
             span,
             target: node.byte_range(),
+            opaque: false,
         }
     }
 }
@@ -55,6 +57,16 @@ pub(crate) fn writes_of(root: Node, bytes: &[u8], module: bool) -> Vec<Found> {
         declared: HashMap::new(),
     };
     let nodes = all_nodes(root);
+    let eval_scopes: Vec<_> = nodes
+        .iter()
+        .filter(|node| {
+            node.kind() == "call_expression"
+                && node.child_by_field_name("function").is_some_and(|callee| {
+                    callee.kind() == "identifier" && callee.utf8_text(bytes) == Ok("eval")
+                })
+        })
+        .filter_map(|node| execution_scope(*node))
+        .collect();
     for node in &nodes {
         if matches!(
             Node::kind(node),
@@ -80,14 +92,21 @@ pub(crate) fn writes_of(root: Node, bytes: &[u8], module: bool) -> Vec<Found> {
             }
             "update_expression" => node.child_by_field_name("argument"),
             "call_expression" => {
-                found.extend(reader.reflective(node));
+                if let Some(mut write) = reader.reflective(node) {
+                    write.opaque = opaque_scope(node, &eval_scopes);
+                    found.push(write);
+                }
                 None
             }
             _ => None,
         };
-        if let Some(target) = target.filter(|target| reader.target(*target)) {
+        if let Some(target) =
+            target.filter(|target| opaque_scope(node, &eval_scopes) || reader.target(*target))
+        {
             let span = reader.source.span(node, None);
-            Vec::push(&mut found, Found::global(span, target));
+            let mut write = Found::global(span, target);
+            write.opaque = opaque_scope(node, &eval_scopes);
+            Vec::push(&mut found, write);
         }
     }
     found
@@ -167,6 +186,43 @@ fn top_level_module(node: Node) -> bool {
     matches!(Node::kind(&node), "import_statement" | "export_statement")
 }
 
+fn opaque_scope(node: Node, eval_scopes: &[Node]) -> bool {
+    if eval_scopes
+        .iter()
+        .any(|scope| scope.start_byte() <= node.start_byte() && node.end_byte() <= scope.end_byte())
+    {
+        return true;
+    }
+    let mut parent = node.parent();
+    while let Some(at) = parent {
+        if at.kind() == "with_statement" {
+            return true;
+        }
+        parent = at.parent();
+    }
+    false
+}
+
+fn execution_scope(node: Node) -> Option<Node> {
+    let mut at = node.parent();
+    while let Some(node) = at {
+        if matches!(
+            node.kind(),
+            "program"
+                | "function_declaration"
+                | "function_expression"
+                | "generator_function"
+                | "generator_function_declaration"
+                | "arrow_function"
+                | "method_definition"
+        ) {
+            return Some(node);
+        }
+        at = node.parent();
+    }
+    None
+}
+
 /// The nodes of the tree in document order, without a recursion.
 fn all_nodes(root: Node) -> Vec<Node> {
     let mut found = Vec::new();
@@ -189,9 +245,8 @@ impl Reader<'_, '_> {
         self.declared
             .get(&self.text(node))
             .is_some_and(|declarations| {
-                declarations.iter().any(|declaration| {
-                    let block = declaration
-                        .parent()
+                declarations.iter().any(|name| {
+                    let block = declaration(*name)
                         .filter(|parent| parent.kind() == "variable_declarator")
                         .and_then(|parent| parent.parent())
                         .filter(|parent| parent.kind() == "lexical_declaration")

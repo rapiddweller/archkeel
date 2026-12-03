@@ -42,6 +42,11 @@ const DECLARERS: [&str; 17] = [
 
 /// The identifier is a declared name: a name, a pattern or a parameter of a declaration.
 pub(crate) fn declares(node: Node) -> bool {
+    declaration(node).is_some()
+}
+
+/// The declaration that binds the identifier, when the pattern is known.
+pub(crate) fn declaration(node: Node) -> Option<Node> {
     let mut at = node;
     while let Some(parent) = at.parent() {
         let kind = Node::kind(&parent);
@@ -51,7 +56,7 @@ pub(crate) fn declares(node: Node) -> bool {
                     .child_by_field_name(name)
                     .is_some_and(|found| found.id() == at.id())
             };
-            return match kind {
+            let bound = match kind {
                 "variable_declarator"
                 | "function_declaration"
                 | "generator_function_declaration"
@@ -67,13 +72,14 @@ pub(crate) fn declares(node: Node) -> bool {
                 "for_in_statement" => field("left") && parent.child_by_field_name("kind").is_some(),
                 _ => true,
             };
+            return bound.then_some(parent);
         }
         if !PATTERNS.contains(&kind) || !pattern_part(parent, at) {
-            return false;
+            return None;
         }
         at = parent;
     }
-    false
+    None
 }
 
 /// `at` is the bound part of the pattern `parent`, not a default value or a key.

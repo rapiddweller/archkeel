@@ -159,6 +159,8 @@ fn a_nested_lexical_binding_does_not_hide_an_outside_global_write() {
     for source in [
         "export {}; function unrelated() { let window; } window.changed = 1;",
         "export {}; { let window; } window.changed = 1;",
+        "export {}; { let { window } = source; } window.changed = 1;",
+        "export {}; { let { key: [window] } = source; } window.changed = 1;",
         "export {}; function outer() { { const window = {}; } window.changed = 1; }",
         "export {}; window.changed = 1;",
     ] {
@@ -174,6 +176,7 @@ fn an_enclosing_or_uncertain_binding_does_not_claim_a_global_write() {
     let mut parsers = crate::syntax::Parsers::new();
     for source in [
         "export {}; { let window; window.changed = 1; }",
+        "export {}; { let { window } = source; window.changed = 1; }",
         "export {}; function f() { let window; function g() { window.changed = 1; } }",
         "export {}; function f(window) { window.changed = 1; }",
     ] {
@@ -183,4 +186,36 @@ fn an_enclosing_or_uncertain_binding_does_not_claim_a_global_write() {
         assert!(!parsed.global_accesses.is_empty(), "{source}");
         parsers = crate::syntax::Parsers::new();
     }
+}
+
+#[test]
+fn with_scope_keeps_the_write_unresolved() {
+    let source = b"function f(obj) { with (obj) { window.changed = 1; } } { let window; }";
+    let mut parsers = crate::syntax::Parsers::new();
+    let parsed = crate::parse::parse(&mut parsers, "src/a.js", source);
+    assert!(parsed.first_error.is_none());
+    assert!(!parsed
+        .global_writes
+        .iter()
+        .any(|span| span.excerpt.contains("window.changed")));
+    assert!(parsed
+        .global_accesses
+        .iter()
+        .any(|span| span.excerpt.contains("window.changed")));
+}
+
+#[test]
+fn direct_eval_keeps_the_enclosing_scope_unresolved() {
+    let source = b"function f() { eval('var window = {}'); { let window; } window.changed = 1; }";
+    let mut parsers = crate::syntax::Parsers::new();
+    let parsed = crate::parse::parse(&mut parsers, "src/a.js", source);
+    assert!(parsed.first_error.is_none());
+    assert!(!parsed
+        .global_writes
+        .iter()
+        .any(|span| span.excerpt.contains("window.changed")));
+    assert!(parsed
+        .global_accesses
+        .iter()
+        .any(|span| span.excerpt.contains("window.changed")));
 }
