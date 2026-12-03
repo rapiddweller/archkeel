@@ -99,14 +99,10 @@ def test_a_scan_frame_of_a_language_with_a_premise_must_state_it(language: str) 
 
 
 @pytest.mark.parametrize("status", [Status.PASS, Status.FAIL, Status.UNKNOWN])
-def test_the_text_verdict_prints_the_assumption(
-    status: Status, capsys: pytest.CaptureFixture[str]
-) -> None:
+def test_the_text_verdict_prints_the_assumption(status: Status) -> None:
     document = json.loads(frame(status))
     document["premise"] = "code outside the scan roots hands in no global object"
     lines = core_text.render("validate", _read(document), EXIT[status], outcome=Outcome.VERDICT)
-    print("\n".join(lines))
-    lines = capsys.readouterr().out.splitlines()
     assert lines[0].startswith(f"validate: {status} -> exit {EXIT[status]} (")
     assert "Assumption: code outside the scan roots hands in no global object" in lines
 
@@ -128,12 +124,9 @@ def _stated_once_frame() -> dict:
     return document
 
 
-def test_a_collection_gap_may_carry_a_detail_and_the_text_names_it_once(
-    capsys: pytest.CaptureFixture[str],
-) -> None:
+def test_a_collection_gap_may_carry_a_detail_and_the_text_names_it_once() -> None:
     lines = core_text.render("validate", _read(_stated_once_frame()), 2, outcome=Outcome.VERDICT)
-    print("\n".join(lines))
-    text = capsys.readouterr().out
+    text = "\n".join(lines)
     assert text.count("7 uses of 2 free standard names depend on it") == 1
     assert "src/u1.ts:1" in text and "source_resolution_gap" not in text
 
@@ -214,18 +207,14 @@ def frame(status: Status = Status.PASS) -> bytes:
 
 
 def test_shell_copies_the_core_scope_without_redeciding_the_verdict() -> None:
-    from archkeel.cli.core_frame import read_frame
-
     document = json.loads(frame())
     document["scope"] = "incomplete scope: test reason"
-    result = read_frame(_response(document), 0, scan=True, require_protocol=True)
+    result = _read(document)
     assert result.status is Status.PASS
     assert result.scope == document["scope"]
 
 
 def test_call_measure_is_checked_before_the_frame_is_accepted() -> None:
-    from archkeel.cli.core_frame import read_frame
-
     document = json.loads(frame())
     measure = dict.fromkeys(
         (
@@ -245,10 +234,10 @@ def test_call_measure_is_checked_before_the_frame_is_accepted() -> None:
         0,
     )
     document["measures"] = measure
-    read_frame(_response(document), 0, scan=True, require_protocol=True)
+    _read(document)
     measure["calls_unresolved"] = 1
     with pytest.raises(CoreError, match="inconsistent call measures"):
-        read_frame(_response(document), 0, scan=True, require_protocol=True)
+        _read(document)
 
 
 @pytest.fixture(autouse=True)
@@ -499,9 +488,7 @@ def test_lookup_uses_the_build_output_only_from_a_real_checkout(
         core_binary.locate_core(package)
 
 
-def test_the_text_shows_the_real_characters_of_an_escaped_module_name(
-    capsys: pytest.CaptureFixture[str],
-) -> None:
+def test_the_text_shows_the_real_characters_of_an_escaped_module_name() -> None:
     """#1617: a TypeScript module identity escapes `.`, `-` and `_` (`_x2e_`, `_x2d_`, `_x5f_`).
     The text shows the real characters; the JSON keeps the identity."""
     planted = json.dumps(_stated_once_frame())

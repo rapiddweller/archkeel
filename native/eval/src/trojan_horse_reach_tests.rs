@@ -468,19 +468,8 @@ fn a_declaration_that_matches_two_trojan_horses_applies_to_neither() {
         found.problems,
         [("D-EVAL".to_owned(), TrojanHorseProblem::Ambiguous(2))]
     );
-    let one = |reply: &mut Value| {
-        let site = json!({"form": "eval", "line": 7, "scope": "Calc.run"});
-        let other = json!({"form": "eval", "line": 9, "scope": "Calc.run"});
-        trojan_horses(
-            reply,
-            vec![
-                trojan_horse_gap(ID, site),
-                trojan_horse_gap("UNKNOWN-0000000000000ddd", other),
-            ],
-        );
-    };
     let narrowed = declared("D-EVAL", json!({"scope": "Calc.run", "line": 7}), &[]);
-    let found = run_with(vec![narrowed], one);
+    let found = run_with(vec![narrowed], two);
     assert_eq!(found.applied, ["D-EVAL"]);
 }
 

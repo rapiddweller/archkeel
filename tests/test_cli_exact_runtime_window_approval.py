@@ -104,9 +104,9 @@ def test_python_requires_the_reviewed_expression(
     frame = verdict(release_core, root)["frame"]
     assert frame["rules"][RULE][1] == "FAIL"
     _approve(root, kind, _sites(frame, path, kind))
-    replacement = setup + changed + "\n"
-    subprocess.run([sys.executable, "-I", "-B", "-c", replacement + invoke], check=True)
-    for label, code, expected, approved in _edits(original, original, replacement, "#"):
+    changed = setup + changed + "\n"
+    subprocess.run([sys.executable, "-I", "-B", "-c", changed + invoke], check=True)
+    for label, code, expected, approved in _edits(original, original, changed, "#"):
         (root / path).write_text(code)
         commit_tree(root)
         _check(verdict(release_core, root)["frame"], label, expected, approved)
@@ -141,8 +141,7 @@ def test_python_approval_survives_a_comment_but_reopens_after_an_operation_edit(
     root = python_project(tmp_path, {**PYTHON_BASE, path: original}, contract_rules=[])
     before = verdict(release_core, root)["frame"]
     assert before["rules"][RULE][1] == "FAIL"
-    sites = _sites(before, path, kind)
-    _approve(root, kind, sites)
+    _approve(root, kind, _sites(before, path, kind))
 
     for label, code, expected, approved in _edits(
         original, item, item.replace(operation, changed), "#"
@@ -222,12 +221,10 @@ def test_typescript_requires_the_reviewed_expression(
     assert frame["rules"][RULE][1] == "FAIL"
     contract = {**TYPESCRIPT_CONTRACT}
     _add_pattern(contract, kind, _sites(frame, path, kind))
-    files = {"architecture-contract.json": json.dumps(contract)}
     original = code.format(source)
     for label, edited, expected, approved in _edits(original, original, code.format(changed), "//"):
-        observed = _validate(tmp_path / label, release_core, {**files, path: edited}, caller=path)[
-            "frame"
-        ]
+        files = {"architecture-contract.json": json.dumps(contract), path: edited}
+        observed = _validate(tmp_path / label, release_core, files, caller=path)["frame"]
         _check(observed, label, expected, approved)
     for label, sources, expected in [
         ("unparsed", {path: "export function bad( {\n"}, "UNKNOWN"),
@@ -237,7 +234,8 @@ def test_typescript_requires_the_reviewed_expression(
             "UNKNOWN",
         ),
     ]:
-        result = _validate(tmp_path / label, release_core, {**files, **sources}, caller=path)
+        files = {"architecture-contract.json": json.dumps(contract), **sources}
+        result = _validate(tmp_path / label, release_core, files, caller=path)
         assert result["frame"]["rules"][RULE][1] == expected, result
         if label == "independent-gap":
             [window] = result["frame"]["windows"][RULE]
