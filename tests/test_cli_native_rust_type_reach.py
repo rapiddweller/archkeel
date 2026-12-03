@@ -119,9 +119,10 @@ def test_a_proven_rust_failure_keeps_its_site_and_unapproved_premise_hold(
     assert code == 1 and result["status"] == "FAIL", result
     assert frame["rules"][rule][1] == "FAIL"
     assert frame["details"][rule][0]["fact_ids"][0].startswith("SITE-")
-    assert "rust_type_reach is declared but has no approved decision" in frame["rule_holds"][
-        rule
-    ][0]["reason"]
+    assert (
+        "rust_type_reach is declared but has no approved decision"
+        in frame["rule_holds"][rule][0]["reason"]
+    )
     assert rule not in frame.get("premises", {})
 
 
@@ -167,9 +168,9 @@ def test_an_unapproved_premise_does_not_make_a_conditional_pass(
         for uses in frame.get("premises", {}).values()
         for use in uses
     )
-    assert "rust_type_reach is declared but has no approved decision" in frame["explained"][
-        "REQUIRES"
-    ]
+    assert (
+        "rust_type_reach is declared but has no approved decision" in frame["explained"]["REQUIRES"]
+    )
 
 
 @needs_rustc_dev
