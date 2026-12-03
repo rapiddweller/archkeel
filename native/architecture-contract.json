@@ -1006,7 +1006,7 @@
         "native.archkeel_model.written_doors"
       ],
       "responsibilities": [
-        "Match the facts of the model with one rule: the direction kinds, the interface, the constructs, the boundary types and the component cycles (AD-380, AD-408, AD-428, AD-550)."
+        "Match the facts of the model with one rule: the direction kinds, the interface, the constructs and the component cycles (AD-380, AD-408, AD-428, AD-550)."
       ],
       "forbidden_responsibilities": [
         "Writing a violation and making a PASS.",
@@ -1389,7 +1389,7 @@
         "native.archkeel_eval.unused_public"
       ],
       "responsibilities": [
-        "Turn what the model matched into the violations of each rule kind: assignment, layout, external scope, direction, cycles, interface, boundary types and constructs (AD-370, AD-372, AD-380, AD-384)."
+        "Turn what the model matched into the violations of each rule kind: assignment, layout, external scope, direction, cycles, interface and constructs (AD-370, AD-372, AD-380, AD-384)."
       ],
       "forbidden_responsibilities": [
         "Matching an import again and making a PASS."
