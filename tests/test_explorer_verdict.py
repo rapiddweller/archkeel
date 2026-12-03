@@ -117,6 +117,107 @@ def test_published_windows_keep_approval_origin_and_evidence(
         assert item["window"]["rejected_approvals"][0]["reason"] == "digest_changed"
 
 
+def test_real_system_gap_parts_and_fail_match_mcp_and_http(
+    release_core: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path))
+    with materialized(Case("system", "fixtures/H-uml-typescript")) as root:
+        source = root / "src/core.ts"
+        source.write_text('import "./missing";\n' + source.read_text())
+        contract = json.loads((root / "architecture-contract.json").read_text())
+        contract["schema_version"] = "3.26.0"
+        contract["declarations"] = {}
+        parts = []
+        for part in ("shop", "control"):
+            contract["components"][0]["id"] = f"{part}-component"
+            contract["components"][0]["packages"] = [part]
+            contract["components"][0]["public"] = []
+            contract["rules"] = [
+                {
+                    "id": f"{part}-FILE",
+                    "kind": "file_size",
+                    "source": {"include": ["src/core.ts"]},
+                    "max_lines": 1,
+                    "rationale": "Limit lines.",
+                    "provenance": ["docs/target.md"],
+                    "decided_by": "architect",
+                }
+            ]
+            (root / f"{part}.json").write_text(json.dumps(contract))
+            (root / f"{part}.toml").write_text(
+                f'[scan]\nlanguage = "typescript"\nroots = ["src"]\nnamespace = "{part}"\n'
+                f'contract = "{part}.json"\ntsconfig = "tsconfig.json"\n'
+            )
+            parts.append(
+                {
+                    "id": part,
+                    "title": part,
+                    "config": f"{part}.toml",
+                    "responsibilities": ["Check code."],
+                    "forbidden_responsibilities": ["Change code."],
+                    "provides": ["Verdict."],
+                }
+            )
+        (root / "system.json").write_text(
+            json.dumps(
+                {
+                    "schema_version": "archkeel-system-contract-1",
+                    "kind": "system",
+                    "title": "Example",
+                    "parts": parts,
+                    "interfaces": [],
+                    "rules": [],
+                }
+            )
+        )
+        project = ProjectRoot.of(root, "system.json")
+
+        def scan(target: ProjectRoot):
+            return core_only._exchange_scan(
+                Options(config=target.config, topology=True, explorer=True),
+                target,
+                release_core,
+                [],
+            )
+
+        snapshot, _ = core_explorer._prepare_snapshot(project, release_core, scan, observed=False)
+        with sqlite3.connect(snapshot) as db:
+            frame = json.loads(db.execute("SELECT document FROM frame").fetchone()[0])
+        assert frame["status"] == "FAIL"
+        assert frame["rules"]["shop-FILE"][1] == "FAIL"
+        gaps = frame["collection_gaps"]
+        assert {gap["part"] for gap in gaps} == {"shop", "control"}
+        assert all(
+            gap["id"]
+            in next(row for row in frame["coverage"] if row["part"] == gap["part"])["gap_ids"]
+            for gap in gaps
+        )
+        assert query(snapshot, root, "findings", {"rule": "shop-FILE"})["total"] == 1
+        answer = query(snapshot, root, "unknowns", {"kind": "source_resolution_gap"})
+        assert {(item["part"], item["fact_id"]) for item in answer["items"]} == {
+            (gap["part"], gap["id"]) for gap in gaps
+        }
+        registered = {}
+
+        class Server:
+            def tool(self, operation):
+                registered[operation.__name__] = operation
+
+        explorer_mcp._verdict_tools(Server(), snapshot, root)
+        assert registered["unknowns"]("source_resolution_gap") == answer
+        with _ExplorerServer(snapshot, root, None, 0) as server, ThreadPoolExecutor() as pool:
+            running = pool.submit(server.serve_forever)
+            try:
+                client = HTTPConnection("127.0.0.1", server.server_port, timeout=3)
+                client.request("GET", "/api/unknowns?kind=source_resolution_gap")
+                response = client.getresponse()
+                assert response.status == 200
+                assert json.loads(response.read()) == answer
+            finally:
+                server.shutdown()
+                running.result(timeout=3)
+
+
 def _text(path: str) -> str:
     return (REPOSITORY / SHOP / path).read_text(encoding="utf-8")
 
@@ -227,6 +328,39 @@ def test_real_findings_match_shared_mcp_and_http_queries(broken: Scan) -> None:
     assert item["detail"]["evidence"]
 
 
+def test_real_cycle_component_filter_matches_mcp_and_http(broken: Scan) -> None:
+    args = {"rule": "COMPONENT-NO-CYCLES", "component": "COMP-MODEL"}
+    answer = query(broken.snapshot, broken.root, "findings", args)
+    registered = {}
+
+    class Server:
+        def tool(self, operation):
+            registered[operation.__name__] = operation
+
+    explorer_mcp._verdict_tools(Server(), broken.snapshot, broken.root)
+    assert registered["findings"]("COMPONENT-NO-CYCLES", "COMP-MODEL") == answer
+    with (
+        _ExplorerServer(broken.snapshot, broken.root, None, 0) as server,
+        ThreadPoolExecutor() as pool,
+    ):
+        running = pool.submit(server.serve_forever)
+        try:
+            client = HTTPConnection("127.0.0.1", server.server_port, timeout=3)
+            client.request("GET", "/api/findings?rule=COMPONENT-NO-CYCLES&component=COMP-MODEL")
+            response = client.getresponse()
+            assert response.status == 200
+            assert json.loads(response.read()) == answer
+        finally:
+            server.shutdown()
+            running.result(timeout=3)
+    [item] = answer["items"]
+    with sqlite3.connect(broken.snapshot) as db:
+        frame = json.loads(db.execute("SELECT document FROM frame").fetchone()[0])
+    assert item["detail"] == frame["details"]["COMPONENT-NO-CYCLES"][0]
+    assert item["basis"] == "proven"
+    assert any(step["source_component"] == "COMP-MODEL" for step in item["detail"]["path"])
+
+
 def test_findings_list_each_violation_as_proven_in_rule_order(broken: Scan) -> None:  # item 2
     answer = broken.ask("findings")
     items = answer["items"]
@@ -270,12 +404,15 @@ def test_rules_and_windows_use_the_core_frame(dynamic: Scan) -> None:
     rows = {row["rule"]: row for row in dynamic.ask("rules", limit=100)["items"]}
     acceptance = rows["WINDOWS-ACCEPTED"]
     assert acceptance["status"] == "FAIL"
-    assert rows["DEP-MODEL-NO-STORE"]["status"] == "PASS"
+    assert rows["DEP-MODEL-NO-STORE"]["status"] == "UNKNOWN"
     assert rows["DEP-MODEL-NO-STORE"]["windows"] == acceptance["windows"] == 1
     [item] = dynamic.ask("windows", component="COMP-MODEL")["items"]
     window = item["window"]
     assert item["rule"] == "WINDOWS-ACCEPTED"
     assert window["origin"]["id"] == window["id"]
+    with sqlite3.connect(dynamic.snapshot) as db:
+        frame = json.loads(db.execute("SELECT document FROM frame").fetchone()[0])
+    assert frame["rule_windows"]["DEP-MODEL-NO-STORE"]["ids"] == [window["id"]]
     assert window["file"] == ENTITIES
     assert "Make it a door" in window["action"]
     assert not dynamic.ask("unknowns", kind="window")["items"]

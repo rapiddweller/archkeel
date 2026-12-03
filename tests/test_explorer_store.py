@@ -41,7 +41,7 @@ def test_identity_reuse_and_format(tmp_path: Path) -> None:
         pass
 
 
-@pytest.mark.parametrize("version", [3, 4, 5, 6, 7, 8, 9, 10, 11, 12])
+@pytest.mark.parametrize("version", [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13])
 def test_previous_snapshot_is_refused_after_frame_upgrade(tmp_path: Path, version: int) -> None:
     identity = SnapshotIdentity("rev", "policy", "source")
     path = cache_path(tmp_path, tmp_path, identity)
@@ -56,7 +56,7 @@ def test_previous_snapshot_is_refused_after_frame_upgrade(tmp_path: Path, versio
             pass
     publish_snapshot(path, identity, _populate, "UNKNOWN")
     with open_snapshot(path, identity) as db:
-        assert db.execute("PRAGMA user_version").fetchone()[0] == 13
+        assert db.execute("PRAGMA user_version").fetchone()[0] == 14
 
 
 def test_a_previous_snapshot_with_boundary_hints_is_not_served(tmp_path: Path) -> None:
