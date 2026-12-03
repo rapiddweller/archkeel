@@ -248,18 +248,21 @@ mod tests {
                 catalog["contract_limits"][language.as_str()],
                 json!(["symbol_ports_refused", "symbol_uml_refused"])
             );
-            let refused = Capability::refusal_for(language, false, &symbol).unwrap();
+            let refused = Capability::refusal_for(language, &symbol).unwrap();
             assert!(refused.contains("BOUNDARY"), "{refused}");
-            assert!(Capability::refusal_for(language, false, &import).is_none());
+            assert!(Capability::refusal_for(language, &import).is_none());
         }
         assert_eq!(statuses["rust"], "compiler_facts_required");
         assert_eq!(
             catalog["contract_limits"]["rust"],
             json!(["symbol_uml_refused", "uml_imports_require_compiler_facts"])
         );
-        let refused = Capability::refusal_for(Language::Rust, true, &import).unwrap();
-        assert!(refused.contains("BOUNDARY"), "{refused}");
-        assert!(Capability::refusal_for(Language::Rust, false, &import).is_none());
+        let required = Capability::evidence_requirements(Language::Rust, &import);
+        assert!(
+            required.iter().any(|label| label.contains("BOUNDARY")),
+            "{required:?}"
+        );
+        assert!(Capability::refusal_for(Language::Rust, &import).is_none());
 
         let mut text = Vec::new();
         write(true, &mut text).unwrap();

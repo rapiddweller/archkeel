@@ -25,7 +25,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use archkeel_facts::data::{
-    GapData, GapEffect, OperationAnchors, RuntimeSite, RuntimeSiteKind, RuntimeWitness,
+    GapData, GapEffect, OperationAnchor, RuntimeSite, RuntimeSiteKind, RuntimeWitness,
 };
 use archkeel_facts::identity::{stable_id, Part};
 use archkeel_facts::ids::{FactId, ModuleName};
@@ -159,17 +159,15 @@ impl Outside {
         let names = scan.iter().map(|module| module.name.clone()).collect();
         let (literals, hazards) =
             super::hazards_split::split((&self.modules, &self.binders, &self.bounds), imports, &[]);
-        let mut anchors = OperationAnchors::default();
         for (index, load) in &literals {
             let hit = reached(&load.target, &names);
             let module = &self.modules[*index];
             self.withheld.extend(site_of(
                 module,
                 "import call",
-                (&load.range, Some((load.scope.0.as_str(), load.scope.1))),
+                (&load.range, Some(load.scope.as_str())),
                 &hit,
                 false,
-                &mut anchors,
             ));
             self.written.extend(hit);
         }
@@ -186,7 +184,6 @@ impl Outside {
                 (&site.range, None),
                 &scope,
                 true,
-                &mut anchors,
             ));
         }
     }
@@ -286,10 +283,9 @@ fn reached(text: &str, names: &HashSet<String>) -> Vec<String> {
 fn site_of(
     module: &Module,
     site: &str,
-    (range, item): (&TextRange, Option<(&str, usize)>),
+    (range, item): (&TextRange, Option<&str>),
     hit: &[String],
     import_system: bool,
-    anchors: &mut OperationAnchors,
 ) -> Option<Withheld> {
     let modules: Vec<String> = hit
         .iter()
@@ -300,7 +296,7 @@ fn site_of(
     let operation = (|| {
         let item = item?;
         let expression = super::statement::normalize(module.source_of(range)?);
-        let anchor = anchors.next(&module.rel, item, &expression)?;
+        let anchor = OperationAnchor::of(item, &expression)?;
         let effect = serde_json::to_string(&(expression, &modules)).ok()?;
         RuntimeSite::exact(&module.rel, OUTSIDE, anchor, &effect)
     })();

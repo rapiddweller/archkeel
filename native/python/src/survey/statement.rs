@@ -8,7 +8,7 @@
 
 use std::collections::HashMap;
 
-use archkeel_facts::data::{OperationAnchor, OperationAnchors, RuntimeSite, RuntimeSiteKind};
+use archkeel_facts::data::{OperationAnchor, RuntimeSite, RuntimeSiteKind};
 use archkeel_facts::identity::sha256_hex;
 use ruff_python_ast::Stmt;
 use ruff_text_size::Ranged;
@@ -17,7 +17,7 @@ use super::hazards::Site;
 use crate::module::Module;
 
 #[derive(Default)]
-pub(super) struct ItemPath(Vec<(String, usize)>);
+pub(super) struct ItemPath(Vec<String>);
 
 impl ItemPath {
     pub(super) fn enter(&mut self, stmt: &Stmt) -> bool {
@@ -26,7 +26,7 @@ impl ItemPath {
             Stmt::FunctionDef(node) => &node.name,
             _ => return false,
         };
-        self.0.push((name.to_string(), stmt.start().to_usize() + 1));
+        self.0.push(name.to_string());
         true
     }
 
@@ -34,15 +34,8 @@ impl ItemPath {
         self.0.pop();
     }
 
-    pub(super) fn snapshot(&self) -> (String, usize) {
-        let item = self
-            .0
-            .iter()
-            .map(|(name, _)| name.as_str())
-            .collect::<Vec<_>>()
-            .join(".");
-        let instance = self.0.last().map_or(0, |(_, instance)| *instance);
-        (item, instance)
+    pub(super) fn snapshot(&self) -> String {
+        self.0.join(".")
     }
 }
 
@@ -78,14 +71,12 @@ pub(super) fn namespace_site(
 }
 
 pub(super) fn anchored(
-    anchors: &mut OperationAnchors,
     module: &Module,
     item: &ItemPath,
     statement: &impl Ranged,
 ) -> Option<AnchoredStatement> {
     let statement = normalize(module.source_of(statement)?);
-    let (item, instance) = item.snapshot();
-    let anchor = anchors.next(&module.rel, (&item, instance), &statement)?;
+    let anchor = OperationAnchor::of(&item.snapshot(), &statement)?;
     Some(AnchoredStatement { anchor, statement })
 }
 

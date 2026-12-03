@@ -31,7 +31,7 @@ pub(super) fn preflight(
     explorer: bool,
     clock: Option<&impl Fn() -> Duration>,
 ) -> Result<Preflight, Error> {
-    let collector = match Prepared::prepare(identity, max_bytes, clock, explorer) {
+    let mut collector = match Prepared::prepare(identity, Some(max_bytes), clock, explorer) {
         Ok(prepared) => prepared,
         Err(PrepareError::Configuration { refusal, contract }) => {
             if let Some(files) = contract {
@@ -44,14 +44,18 @@ pub(super) fn preflight(
             RefusalKind::Unsupported => return Ok(Err(refusal)),
         },
     };
-    let contracts = prepared_tree(&collector.contract, max_bytes, root_only)?;
-    if let Some(reason) = Capability::refusal_for(
-        collector.language,
-        !collector.rust_facts_configured,
-        &contracts.0,
-    ) {
+    let contract = collector
+        .contract
+        .as_ref()
+        .ok_or_else(|| Error::contract("verification requires a contract"))?;
+    let contracts = prepared_tree(contract, max_bytes, root_only)?;
+    if let Some(reason) = Capability::refusal_for(collector.language, &contracts.0) {
         return Err(Error::contract(reason));
     }
+    let requirements = Capability::evidence_requirements(collector.language, &contracts.0);
+    collector
+        .bind_contract(&contracts.0.root, &requirements)
+        .map_err(Error::contract)?;
     Ok(Ok(PreparedScan {
         collector,
         contracts,

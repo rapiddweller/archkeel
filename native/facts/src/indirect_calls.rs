@@ -21,6 +21,33 @@ pub enum IndirectKind {
     CallbackHandover,
 }
 
+/// Compiler evidence at a runtime choice. These fields do not identify a runtime target.
+#[derive(
+    Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, schemars::JsonSchema,
+)]
+#[serde(rename_all = "snake_case")]
+pub enum CompilerOperation {
+    /// A vtable call.
+    Virtual {
+        /// Compiler-observed receiver type.
+        receiver: String,
+        /// Compiler-observed trait method.
+        method: String,
+        /// Normalized method signature.
+        signature: String,
+    },
+    /// A function pointer call.
+    FnPointer {
+        /// Normalized pointer signature.
+        signature: String,
+    },
+    /// A handover of erased callbacks.
+    CallbackHandover {
+        /// The argument indices and adjusted types.
+        arguments: Vec<(usize, String)>,
+    },
+}
+
 /// The caller and full source span that identify one indirect site.
 #[derive(
     Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, schemars::JsonSchema,
@@ -51,6 +78,9 @@ pub struct IndirectCall {
     pub module: Option<String>,
     /// The kinds seen at the site across monomorphizations.
     pub kinds: BTreeSet<IndirectKind>,
+    /// The compiler facts, kept even when other facts at the site are incomplete.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub operations: BTreeSet<CompilerOperation>,
     /// The fingerprint of the operation text, enclosing item and compiler call facts.
     pub witness: Option<String>,
     /// The observed expression that an approval can bind to, if the compiler located it.
@@ -58,9 +88,26 @@ pub struct IndirectCall {
     pub runtime_site: Option<crate::data::RuntimeSite>,
 }
 
+/// Identity checked on the compiler receipt before the producer uses its records.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct CompilerProvenance {
+    /// The compiler version and host.
+    pub rustc: String,
+    /// The host target of the build.
+    pub target_triple: String,
+    /// The digest of the driver source.
+    pub driver_sha256: String,
+    /// The digest of the workspace lockfile.
+    pub cargo_lock_sha256: String,
+}
+
 /// The receipt of the default production build, separate from the live rule inventory.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct IndirectCalls {
+    /// The verified producer and inputs, when any unit bound to the scan.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub provenance: Option<CompilerProvenance>,
     /// Every unit completed, and each dynamic site was classified and bound to its owner.
     pub complete: bool,
     /// Elapsed release build time, when the build yielded a receipt.

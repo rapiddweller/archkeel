@@ -13,7 +13,7 @@
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
-use archkeel_facts::data::{GapData, OperationAnchors};
+use archkeel_facts::data::{GapData, OperationAnchor};
 use archkeel_facts::envelope::{FileFact, Target};
 use archkeel_facts::vocab::ResolutionDimension;
 use archkeel_facts::{GapFact, ImportFact, Record};
@@ -55,7 +55,6 @@ pub(super) fn hazard_gap(
     site: super::hazards::Site,
     module: &crate::module::Module,
     (id, exposed, statement): (&str, Vec<String>, Option<String>),
-    anchors: &mut OperationAnchors,
 ) -> (String, Record<GapFact>) {
     use archkeel_facts::data::{RuntimeSite, RuntimeSiteKind, TrojanHorseForm};
 
@@ -80,7 +79,7 @@ pub(super) fn hazard_gap(
             .and_then(|range| module.source_of(&range))
             .and_then(|text| {
                 let operation = super::statement::normalize(text);
-                let anchor = anchors.next(&module.rel, site.scope.item(), &operation)?;
+                let anchor = OperationAnchor::of(site.scope.item(), &operation)?;
                 let caller = site.scope.named().unwrap_or(&module.name);
                 RuntimeSite::exact(&module.rel, caller, anchor, &operation)
             });

@@ -6,7 +6,7 @@
 
 use serde_json::Value;
 
-pub(super) fn load(text: &str) -> Option<(String, Vec<String>)> {
+pub(super) fn load(text: &str) -> Option<(Value, Vec<Value>, bool)> {
     let lines: Vec<&str> = text.lines().collect();
     let end: Value = serde_json::from_str(lines.last()?).ok()?;
     let table: Value = serde_json::from_str(lines.get(1)?).ok()?;
@@ -15,14 +15,27 @@ pub(super) fn load(text: &str) -> Option<(String, Vec<String>)> {
     }
     let names = table.get("v")?.as_array()?;
     let mut records = Vec::new();
+    let mut complete = true;
     for line in lines.get(2..lines.len() - 1)? {
-        let mut record: Value = serde_json::from_str(line).ok()?;
-        if record.get("k")?.as_str()? == "indirect_call" {
-            resolve_call_names(&mut record, names)?;
+        let record = serde_json::from_str(line)
+            .ok()
+            .and_then(|mut record: Value| {
+                if record.get("k")?.as_str()? == "indirect_call" {
+                    resolve_call_names(&mut record, names)?;
+                }
+                Some(record)
+            });
+        if let Some(record) = record {
+            records.push(record);
+        } else {
+            complete = false;
         }
-        records.push(record.to_string());
     }
-    Some((lines.first()?.to_string(), records))
+    Some((
+        serde_json::from_str(lines.first()?).ok()?,
+        records,
+        complete,
+    ))
 }
 
 fn resolve_call_names(record: &mut Value, names: &[Value]) -> Option<()> {
@@ -30,16 +43,18 @@ fn resolve_call_names(record: &mut Value, names: &[Value]) -> Option<()> {
     for key in ["module", "owner_file", "file", "kind"] {
         record[key] = lookup(record.get(key)?)?;
     }
-    for key in [
-        "item",
-        "expression",
-        "receiver",
-        "method",
-        "signature",
-        "callbacks",
-    ] {
+    for key in ["item", "expression", "receiver", "method", "signature"] {
         if let Some(value) = record.get(key).filter(|value| !value.is_null()) {
             record[key] = lookup(value)?;
+        }
+    }
+    if let Some(arguments) = record.get_mut("callbacks") {
+        for argument in arguments.as_array_mut()? {
+            let [index, ty] = argument.as_array_mut()?.as_mut_slice() else {
+                return None;
+            };
+            index.as_u64()?;
+            *ty = lookup(ty)?;
         }
     }
     Some(())
@@ -58,8 +73,9 @@ mod tests {
             "{\"k\":\"indirect_call\",\"module\":0,\"owner_file\":1,\"file\":1,\"line\":9,\"kind\":2,\"item\":3,\"signature\":4,\"expression\":5}\n",
             "{\"k\":\"end\",\"lines\":4}\n"
         );
-        let (_, rows) = load(text).unwrap();
-        let call: Value = serde_json::from_str(&rows[1]).unwrap();
+        let (_, rows, complete) = load(text).unwrap();
+        let call = &rows[1];
+        assert!(complete);
         assert_eq!(call["module"], "app");
         assert_eq!(call["file"], "src/lib.rs");
         assert_eq!(call["kind"], "fn_pointer");
@@ -67,5 +83,21 @@ mod tests {
         assert_eq!(call["item"], "app::run");
         assert_eq!(call["signature"], "fn() -> u8");
         assert_eq!(call["expression"], "call()");
+    }
+
+    #[test]
+    fn a_bad_row_leaves_the_other_compiler_observations_visible() {
+        let text = concat!(
+            "{\"k\":\"build\"}\n",
+            "{\"k\":\"str\",\"v\":[\"app\",\"src/lib.rs\",\"callback_handover\",\"dyn Fn()\"]}\n",
+            "{\"k\":\"indirect_inventory\",\"complete\":true}\n",
+            "{\"k\":\"indirect_call\",\"module\":0,\"owner_file\":1,\"file\":1,\"line\":9,\"kind\":2,\"callbacks\":[[0,3]]}\n",
+            "{\"k\":\"indirect_call\",\"module\":99}\n",
+            "{\"k\":\"end\",\"lines\":5}\n"
+        );
+        let (_, rows, complete) = load(text).unwrap();
+        assert!(!complete);
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[1]["callbacks"], serde_json::json!([[0, "dyn Fn()"]]));
     }
 }

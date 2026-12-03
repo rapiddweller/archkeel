@@ -47,7 +47,6 @@ pub use system::{System, SystemPart};
 use std::time::Duration;
 
 use archkeel_store::Ingested;
-use serde_json::Value;
 
 pub use crate::progress::steps;
 use crate::refusal::refused;
@@ -58,7 +57,7 @@ pub use crate::run::check;
 pub(crate) use crate::run::reply_of;
 #[cfg(test)]
 pub(crate) use crate::rustc_facts_preparation::ALLOW_BUILD;
-use crate::rustc_facts_preparation::{build_allowed, facts_cache, prepare_rust_inputs};
+use crate::rustc_facts_preparation::{facts_cache, RustPlan};
 use archkeel_facts::envelope::{Dirty, Profile};
 use archkeel_facts::protocol::Version;
 use archkeel_facts::request::{
@@ -89,9 +88,9 @@ pub struct Scanned {
     /// The namespace of the scanned code.
     pub namespace: String,
     /// The repository path of the root contract and its bytes.
-    pub contract: (String, Vec<u8>),
-    /// The collection request that the core derived, as the wire writes it.
-    pub request: Value,
+    pub contract: Option<(String, Vec<u8>)>,
+    /// The typed collection request that ran.
+    pub request: Request,
     /// The reply of the linked collector, validated once by the store.
     pub reply: Ingested,
     /// The time of the configuration, the Git state and the survey, before the collector (#659).
@@ -190,15 +189,12 @@ impl Prepared {
     ) -> Result<Scanned, Refusal> {
         let Prepared {
             config,
-            contract:
-                ContractFiles {
-                    root,
-                    file: contract,
-                },
+            root,
+            contract,
             request,
             implicit,
             prepared,
-            rust_type_reach_premise,
+            rust,
             ..
         } = self;
         // A missing collector input must not hide a contract that preflight can check.
@@ -214,18 +210,9 @@ impl Prepared {
             let reason = format!("scan TypeScript config is not a file: {}", config.tsconfig);
             return Err(refused("config", reason));
         }
-        let rust = prepare_rust_inputs(&root, &config, rust_type_reach_premise)?;
-        let receipt = serde_json::to_value(&request)
-            .map_err(|error| refused("request", error.to_string()))?;
-        let collected_reply = run::collect_timed(
-            config.profile,
-            request,
-            clock,
-            explorer,
-            rust.receipts.as_ref(),
-            rust.members,
-            config.rust_type_reach,
-        );
+        let rust = rust.map(|plan| plan.prepare(&root, &config.roots, config.exclude_test_sources));
+        let receipt = request.clone();
+        let collected_reply = run::collect_timed(config.profile, request, clock, explorer, rust);
         let (reply, collected, validated) = collected_reply?;
         let bound = match config.profile {
             Profile::Python => python::bound(&root, reply.reply()),
@@ -237,7 +224,7 @@ impl Prepared {
             profile: config.profile,
             roots: config.roots,
             namespace: config.namespace,
-            contract,
+            contract: contract.map(|files| files.file),
             request: receipt,
             reply,
             prepared,
@@ -263,12 +250,12 @@ fn language(profile: Profile) -> archkeel_facts::language::Language {
 pub struct Prepared {
     config: config::Config,
     /// The root contract and the reader for its mounts.
-    pub contract: ContractFiles,
+    pub contract: Option<ContractFiles>,
     /// The selected collector profile.
     pub language: archkeel_facts::language::Language,
     /// Whether the scan announces compiler facts to the Rust collector.
-    pub rust_facts_configured: bool,
-    rust_type_reach_premise: bool,
+    rust: Option<RustPlan>,
+    root: repository::Root,
     request: Request,
     implicit: bool,
     prepared: Duration,
@@ -295,10 +282,16 @@ impl From<Refusal> for PrepareError {
 }
 
 impl Prepared {
-    /// Record the validated root's premise. Only the operator can allow compiler execution.
-    pub fn with_rust_type_reach_premise(mut self, declared: bool) -> Self {
-        self.rust_type_reach_premise = declared;
-        self
+    /// Bind the validated contract to the selected evidence producer before collection.
+    pub fn bind_contract(
+        &mut self,
+        contract: &archkeel_contract::Contract,
+        requirements: &[String],
+    ) -> Result<(), String> {
+        if let Some(plan) = &mut self.rust {
+            plan.bind(contract, requirements)?;
+        }
+        Ok(())
     }
 
     /// Read the language of validated collector facts.
@@ -311,7 +304,7 @@ impl Prepared {
     /// Read the configuration and contract without running a collector.
     pub fn prepare(
         identity: &Identity<'_>,
-        contract_budget: u64,
+        contract_budget: Option<u64>,
         clock: Option<&impl Fn() -> Duration>,
         explorer: bool,
     ) -> Result<Prepared, PrepareError> {
@@ -352,12 +345,17 @@ impl Prepared {
         let prepared = clock
             .zip(started)
             .map_or(Duration::ZERO, |(now, start)| now() - start);
-        let contract = ContractFiles::read(root, config.contract.clone(), contract_budget)?;
+        let contract = config
+            .contract
+            .as_ref()
+            .zip(contract_budget)
+            .map(|(path, budget)| ContractFiles::read(root.clone(), path.clone(), budget))
+            .transpose()?;
         Ok(Prepared {
             contract,
             language: language(config.profile),
-            rust_facts_configured: config.rust_type_reach || build_allowed(),
-            rust_type_reach_premise: false,
+            rust: (config.profile == Profile::Rust).then(|| RustPlan::new(config.rust_type_reach)),
+            root,
             config,
             request,
             implicit,
@@ -396,7 +394,7 @@ fn root_of(identity: &Identity<'_>) -> Result<repository::Root, Refusal> {
 fn read_config(
     root: repository::Root,
     path: &str,
-    contract_budget: u64,
+    contract_budget: Option<u64>,
 ) -> Result<(repository::Root, config::Config), PrepareError> {
     repository::safe_config(path).map_err(|refusal| PrepareError::Configuration {
         refusal,
@@ -412,7 +410,7 @@ fn read_config(
             })
         }
     };
-    match config::parse(&payload, path) {
+    match config::parse(&payload, path, contract_budget.is_some()) {
         Ok(config) => Ok((root, config)),
         Err(config::Rejected { reason, contract }) => {
             let refusal = match reason {
@@ -420,7 +418,8 @@ fn read_config(
                 config::Refused::Unsupported(part, why) => refused(part, why),
             };
             let contract = contract
-                .map(|path| ContractFiles::read(root, path, contract_budget))
+                .zip(contract_budget)
+                .map(|(path, budget)| ContractFiles::read(root, path, budget))
                 .transpose()?;
             Err(PrepareError::Configuration { refusal, contract })
         }

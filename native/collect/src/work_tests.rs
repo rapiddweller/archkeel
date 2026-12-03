@@ -30,10 +30,7 @@ fn a_typescript_corpus_project_below_both_bounds_keeps_byte_equal_reply() {
     let root = repository("H-typescript");
     let scanned = scan(&identity(root.to_str().unwrap()), 1 << 26).unwrap();
     let request = serde_json::to_vec(&scanned.request).unwrap();
-    assert_eq!(
-        crate::tests::public_typescript_bytes(&request),
-        serde_json::to_vec(scanned.reply.reply()).unwrap()
-    );
+    crate::tests::check_typescript_source_facts(&request, scanned.reply.reply());
 }
 
 #[test]
@@ -49,8 +46,7 @@ fn a_file_just_below_the_byte_cap_keeps_every_fact() {
     std::fs::write(&path, &source).unwrap();
     let scanned = scan(&identity(root.to_str().unwrap()), 1 << 26).unwrap();
     let request = serde_json::to_vec(&scanned.request).unwrap();
-    let before = crate::tests::public_typescript_bytes(&request);
-    assert_eq!(before, serde_json::to_vec(scanned.reply.reply()).unwrap());
+    crate::tests::check_typescript_source_facts(&request, scanned.reply.reply());
     std::fs::write(path, above).unwrap();
     let refusal = scan(&identity(root.to_str().unwrap()), 1 << 26)
         .err()
@@ -70,7 +66,7 @@ fn measure_scan_input_from_public_corpus_roots() {
         serde_json::from_slice(&std::fs::read(manifest).unwrap()).unwrap();
     for (name, path, config_path) in cases {
         let root = crate::repository::Root::of(&path).unwrap();
-        let Ok((_, config)) = read_config(root, &config_path, 1 << 26) else {
+        let Ok((_, config)) = read_config(root, &config_path, Some(1 << 26)) else {
             continue;
         };
         let identity = Identity {
@@ -78,7 +74,7 @@ fn measure_scan_input_from_public_corpus_roots() {
             ..identity(&path)
         };
         let prepared =
-            Prepared::prepare(&identity, 1 << 26, None::<&fn() -> Duration>, false).unwrap();
+            Prepared::prepare(&identity, Some(1 << 26), None::<&fn() -> Duration>, false).unwrap();
         let request = serde_json::to_vec(&prepared.request).unwrap();
         let profile = config.profile;
         let reply = reply_of(profile, &request).unwrap();

@@ -11,12 +11,13 @@
 use std::time::Duration;
 
 use crate::refusal::{refused, Refusal, RefusalKind};
-use crate::rustc_facts_preparation::ScanReceipts;
-use archkeel_facts::envelope::{Facts, Profile, Reply};
+use crate::rustc_facts_preparation::RustInputs;
+use archkeel_facts::data::{RuntimeSite, RuntimeSiteKind};
+use archkeel_facts::envelope::{CollectionState, Facts, Profile, Reply, ScopeStates};
+use archkeel_facts::page_load::PageLoadTarget;
 use archkeel_facts::protocol::reply_version;
 use archkeel_facts::request::Request;
-use archkeel_facts::type_reach::{CompilerReceipts, FactsRefusal};
-use archkeel_rust_collector::WorkspaceMembers;
+use archkeel_facts::{GapFact, Section};
 use archkeel_store::Ingested;
 
 /// The Rust syntax walk needs more stack than the default thread stack.
@@ -31,8 +32,6 @@ pub(crate) fn collect(profile: Profile, request: &[u8]) -> Result<Ingested, Refu
         None::<&fn() -> Duration>,
         false,
         None,
-        None,
-        false,
     )
     .map(|(ingested, _, _)| ingested)
 }
@@ -43,36 +42,43 @@ pub(crate) fn collect_timed(
     request: Request,
     clock: Option<&impl Fn() -> Duration>,
     explorer: bool,
-    facts: Option<&ScanReceipts>,
-    members: Option<Result<WorkspaceMembers, String>>,
-    legacy_reach: bool,
+    rust: Option<RustInputs>,
 ) -> Result<(Ingested, Duration, Duration), Refusal> {
     let started = clock.map(|now| now());
-    let check_receipts = facts.filter(|_| legacy_reach).and_then(|facts| {
-        if let Some(refusal) = &facts.check_refusal {
-            Some(Err(refusal))
-        } else {
-            facts.receipts.as_ref().map(Ok)
-        }
-    });
     crate::progress::step();
-    let mut reply =
-        isolated(move || linked_reply(profile, request, explorer, check_receipts, members))?
+    let (mut reply, producer_windows) =
+        isolated(move || linked_reply(profile, request, explorer, rust))?
             .map_err(|why| refused("collector", why))?;
     crate::progress::step();
-    if profile == Profile::Rust {
-        let receipts = facts.and_then(|facts| facts.receipts.as_ref());
-        let (calls, configured) = crate::rustc_facts::read_indirect(receipts, &reply.facts);
-        if let Some(written) = reply.facts.written_sites.as_mut() {
-            crate::rustc_facts_windowed::drop_windowed(
-                written,
-                &reply.facts.evidence,
-                &calls,
-                &configured,
-            );
-        }
-        reply.facts.indirect_calls = Some(calls);
-    }
+    let incomplete_windows = mark_ambiguity(&mut reply.facts);
+    let facts = &mut reply.facts;
+    let source = if facts.coverage.full_scope {
+        CollectionState::Complete
+    } else {
+        CollectionState::Partial
+    };
+    let files_parsed = usize::try_from(facts.coverage.files_parsed).ok();
+    let unread_source = files_parsed != Some(facts.coverage.selected_files.len())
+        || facts.coverage.files_read != facts.coverage.files_parsed;
+    let windows = match producer_windows {
+        Some(
+            state @ (CollectionState::NotRequested
+            | CollectionState::Unsupported
+            | CollectionState::Partial),
+        ) => state,
+        _ if incomplete_windows || unread_source => CollectionState::Partial,
+        _ => CollectionState::Complete,
+    };
+    let source_calls = match (explorer, profile) {
+        (false, _) => CollectionState::NotRequested,
+        (true, Profile::Python) => source,
+        (true, _) => CollectionState::Unsupported,
+    };
+    facts.coverage.scope_states = Some(ScopeStates {
+        source,
+        windows,
+        source_calls,
+    });
     let collected = clock
         .zip(started)
         .map_or(Duration::ZERO, |(now, start)| now() - start);
@@ -96,6 +102,55 @@ pub(crate) fn collect_timed(
             .zip(validating)
             .map_or(Duration::ZERO, |(now, start)| now() - start),
     ))
+}
+
+fn mark_ambiguity(facts: &mut Facts) -> bool {
+    let gaps = facts
+        .coverage
+        .gaps
+        .iter_mut()
+        .chain(facts.sections.iter_mut().flat_map(|section| match section {
+            Section::Unknowns(gaps) => gaps.as_mut_slice(),
+            _ => &mut [],
+        }));
+    let mut incomplete = false;
+    RuntimeSite::mark_copies(gaps.filter_map(|gap| {
+        let data = match &mut gap.data {
+            GapFact::CollectionGap(data)
+            | GapFact::SourceResolutionGap(data)
+            | GapFact::DynamicImportLimit(data)
+            | GapFact::PrivateAttributeAccessLimit(data)
+            | GapFact::ExceptionGap { data, .. } => data,
+        };
+        incomplete |= data.window_inventory_incomplete;
+        Some((
+            gap.evidence_ids
+                .first()
+                .map_or_else(|| gap.id.as_str(), |id| id.as_str()),
+            data.runtime_site_kind?,
+            data.runtime_site.as_mut()?,
+        ))
+    }));
+    let page_writes = facts.page_loads.iter_mut().flatten().flat_map(|load| {
+        let writes = match &mut load.target {
+            PageLoadTarget::File { outside_writes, .. } => outside_writes.as_mut_slice(),
+            PageLoadTarget::Inline { writes } => writes.as_mut_slice(),
+            PageLoadTarget::Unresolved(_) => {
+                incomplete = true;
+                &mut []
+            }
+        };
+        incomplete |= writes.iter().any(|write| write.site.is_none());
+        writes
+    });
+    RuntimeSite::mark_copies(page_writes.filter_map(|write| {
+        Some((
+            write.id.as_str(),
+            RuntimeSiteKind::TypescriptOutsideScript,
+            write.site.as_mut()?,
+        ))
+    }));
+    incomplete
 }
 
 /// The checks that only the collector of the profile of a reply knows (AD-688). They run after
@@ -138,17 +193,17 @@ pub(crate) fn isolated<T: Send>(work: impl FnOnce() -> T + Send) -> Result<T, Re
 #[cfg(test)]
 pub(crate) fn reply_of(profile: Profile, request: &[u8]) -> Result<Reply, String> {
     let request = serde_json::from_slice(request).map_err(|why| why.to_string())?;
-    isolated(move || linked_reply(profile, request, false, None, None))
+    isolated(move || linked_reply(profile, request, false, None))
         .map_err(|why| why.to_string())?
+        .map(|(reply, _)| reply)
 }
 
 fn linked_reply(
     profile: Profile,
     request: Request,
     explorer: bool,
-    receipts: Option<Result<&CompilerReceipts, &FactsRefusal>>,
-    members: Option<Result<WorkspaceMembers, String>>,
-) -> Result<Reply, String> {
+    rust: Option<RustInputs>,
+) -> Result<(Reply, Option<CollectionState>), String> {
     request.validate()?;
     let version = reply_version(request.protocol_version);
     match profile {
@@ -169,17 +224,17 @@ fn linked_reply(
                 version,
             )
         }
-        Profile::Rust => archkeel_rust_collector::typed_reply(
-            &request.rust()?,
-            archkeel_rust_collector::provenance(),
-            version,
-            receipts,
-            members,
-        ),
+        Profile::Rust => {
+            return rust
+                .unwrap_or_default()
+                .collect(&request.rust()?, version)
+                .map(|(reply, state)| (reply, Some(state)));
+        }
         Profile::TypeScript => archkeel_typescript_collector::typed_reply(
             &request.typescript()?,
             archkeel_typescript_collector::provenance(),
             version,
         ),
     }
+    .map(|reply| (reply, None))
 }

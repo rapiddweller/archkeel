@@ -33,9 +33,6 @@ pub(crate) use kind::{project, Project};
 use members::inventory;
 use reader::{header, Reader, Unwritable};
 
-mod direct_calls;
-pub(crate) use direct_calls::DirectMethods;
-mod escapes;
 mod found;
 mod kind;
 mod members;
@@ -50,8 +47,6 @@ mod values;
 pub(crate) use found::{Found, Source};
 pub(crate) use shapes::attach as attach_shapes;
 pub(crate) use sites::{site_records, Context, Sites};
-
-pub(in crate::survey) use escapes::all as scan_escapes;
 
 /// The declarations of one module. A module that native cannot read completely has none.
 pub(crate) fn records<'m>(
@@ -74,14 +69,10 @@ pub(crate) fn records<'m>(
         project,
         out: Vec::new(),
         sources: Vec::new(),
-        constructible: HashSet::new(),
     };
     let done = writer.run();
     let Writer {
-        mut out,
-        sources,
-        constructible,
-        ..
+        mut out, sources, ..
     } = writer;
     if done.is_err() {
         return Found::default();
@@ -92,7 +83,6 @@ pub(crate) fn records<'m>(
         index: 0,
         records: out,
         sources,
-        constructible,
     }
 }
 
@@ -103,7 +93,6 @@ struct Writer<'m, 'b> {
     project: &'b Project,
     out: Vec<Record<SymbolFact>>,
     sources: Vec<Source<'m>>,
-    constructible: HashSet<String>,
 }
 
 impl<'m> Writer<'m, '_> {
@@ -254,7 +243,6 @@ impl<'m> Writer<'m, '_> {
             foreign: true,
             kind: Kind::Plain,
             bases: Vec::new(),
-            constructible: false,
         });
         let class_kind = found.kind;
         let module: &'m Module = self.scan.module;
@@ -296,10 +284,6 @@ impl<'m> Writer<'m, '_> {
         ];
         data.attribute_declarations = attributes.declarations;
         data.base_declarations = self.bases(&id, class_kind, &found.bases)?;
-        let constructible = class_kind == Kind::Plain
-            && found.constructible
-            && node.decorator_list.is_empty()
-            && !bound.names().contains("__new__");
         self.push(Def::Class(node), (holder, name), SymbolFact::Class(data))?;
         for (record, _) in methods {
             self.out.push(record);
@@ -311,13 +295,9 @@ impl<'m> Writer<'m, '_> {
             bound,
             open: false,
         };
-        if owner.is_none() && constructible {
-            self.constructible.insert(frame.qualname.clone());
-        }
         let local = Local {
             kind: class_kind,
             kind_known,
-            constructible,
             foreign: found.foreign,
         };
         Ok(Some((frame, local)))

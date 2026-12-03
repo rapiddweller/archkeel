@@ -19,7 +19,6 @@ use serde_json::Value;
 
 use archkeel_collect::{Identity, Over, Refusal, RefusalKind, Scanned};
 use archkeel_contract::fixed_runtime_load::FixedRuntimeLoadRule;
-use archkeel_contract::{declared_premise_id, PremiseName};
 use archkeel_facts::data::file_sizes::FileSizeInventory;
 use archkeel_facts::envelope::validation::library_family;
 use archkeel_model::{Producer, Settings};
@@ -263,11 +262,7 @@ fn collect_scan(
     };
     #[cfg(test)]
     COLLECTION_STARTS.with(|count| count.set(count.get() + 1));
-    let rust_type_reach_premise =
-        declared_premise_id(&contracts.0.root, PremiseName::RustTypeReach).is_some();
-    let scanned = collector
-        .with_rust_type_reach_premise(rust_type_reach_premise)
-        .collect(clock, request.explorer);
+    let scanned = collector.collect(clock, request.explorer);
     match scanned {
         Ok(scanned) => {
             let accept = baseline_input(&scanned, request.baseline.clone(), request.write_baseline);
@@ -316,18 +311,20 @@ fn decide(
     let read = clock
         .zip(reading)
         .map_or(Duration::ZERO, |(now, start)| now() - start);
-    let contract_files: std::collections::BTreeMap<_, _> = std::iter::once((
-        scanned.contract.0.clone(),
-        tree.root.digest().as_text().to_owned(),
-    ))
-    .chain(
-        tree.tree
-            .iter()
-            .flat_map(|tree| tree.mounts())
-            .map(|mount| (mount.path().clone(), mount.digest().as_text().to_owned())),
-    )
-    .chain(documents.bound())
-    .collect();
+    let (path, _) = scanned
+        .contract
+        .as_ref()
+        .ok_or_else(|| crate::refusal::Error::contract("verification requires a contract"))?;
+    let contract_files: std::collections::BTreeMap<_, _> =
+        std::iter::once((path.clone(), tree.root.digest().as_text().to_owned()))
+            .chain(
+                tree.tree
+                    .iter()
+                    .flat_map(|tree| tree.mounts())
+                    .map(|mount| (mount.path().clone(), mount.digest().as_text().to_owned())),
+            )
+            .chain(documents.bound())
+            .collect();
     let collector = scanned.collector();
     let file_sizes = scan_contracts::file_sizes(&scanned, &tree, MAX_BYTES);
     let scope_hold = scanned.test_scope_hold();
@@ -335,11 +332,13 @@ fn decide(
     let Scanned {
         roots,
         namespace,
-        contract: (path, contract),
+        contract,
         request,
         reply,
         ..
     } = scanned;
+    let (path, contract) = contract
+        .ok_or_else(|| crate::refusal::Error::contract("verification requires a contract"))?;
     let target = reply.reply().facts.runtime.target_description.clone();
     let library_key = reply.reply().facts.validation.standard_library.clone();
     let answered = dual_run::run(

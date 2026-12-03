@@ -85,18 +85,10 @@ impl Capability {
     /// Check the language of a supplied harness reply; the harness has no scan configuration.
     #[cfg(any(test, feature = "harness"))]
     pub(crate) fn harness_refusal(reply: Option<&Ingested>, contract: &Usable) -> Option<String> {
-        Self::refusal_for(
-            archkeel_collect::Prepared::language_of(reply?),
-            false,
-            contract,
-        )
+        Self::refusal_for(archkeel_collect::Prepared::language_of(reply?), contract)
     }
 
-    pub(crate) fn refusal_for(
-        profile: Language,
-        not_configured: bool,
-        contract: &Usable,
-    ) -> Option<String> {
+    pub(crate) fn refusal_for(profile: Language, contract: &Usable) -> Option<String> {
         #[cfg(test)]
         CAPABILITY_DECISIONS.with(|count| count.set(count.get() + 1));
         let limits = Self::contract_limits(profile);
@@ -137,25 +129,17 @@ impl Capability {
         } else if symbol_uml {
             return Some("Rust does not support symbol-level UML targets".to_owned());
         }
-        // A Rust door rule reads written sites, and only the compiler gives them (rule 5). Facts that
-        // were not configured cannot check it; facts that failed leave the rule UNKNOWN instead.
-        if profile == Language::Rust && not_configured {
-            let mut doors = door_rules(profile, contract);
-            if limits.contains(&ContractLimit::UmlImportsRequireCompilerFacts)
-                && uml_has_imports(contract)
-            {
-                doors.push("UML import relationships".to_owned());
-            }
-            if !doors.is_empty() {
-                return Some(format!(
-                "Rust door rules need compiler facts, and this run has none: builds are not allowed \
-                 or the contract does not declare the premise rust_type_reach. Allow builds \
-                 (ARCHKEEL_ALLOW_BUILD=1) and declare the premise, or remove these rules: {}",
-                doors.join(", ")
-            ));
-            }
-        }
         None
+    }
+
+    pub(crate) fn evidence_requirements(profile: Language, contract: &Usable) -> Vec<String> {
+        let mut doors = door_rules(profile, contract);
+        if Self::contract_limits(profile).contains(&ContractLimit::UmlImportsRequireCompilerFacts)
+            && uml_has_imports(contract)
+        {
+            doors.push("UML import relationships".to_owned());
+        }
+        doors
     }
 }
 

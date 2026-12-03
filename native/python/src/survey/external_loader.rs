@@ -21,7 +21,7 @@ use crate::module::Module;
 pub(super) const EXTERNAL_LOADER: &str = "external_loader";
 
 /// One call: the module index, the range, its item and the module its string names.
-pub(super) type Site = (usize, TextRange, (String, usize), String);
+pub(super) type Site = (usize, TextRange, String, String);
 
 /// The calls of each module whose callee comes from a module outside the scan and the standard
 /// library, with a string that names another module of the scan.
@@ -104,7 +104,7 @@ struct Walk<'s> {
     external: HashMap<String, ()>,
     names: &'s HashSet<&'s str>,
     own: &'s str,
-    calls: Vec<(TextRange, (String, usize), String)>,
+    calls: Vec<(TextRange, String, String)>,
     item: super::statement::ItemPath,
 }
 

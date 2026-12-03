@@ -2,9 +2,7 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-// Consumer: the fact that nothing replaces `typing.Any` (AD-880, AD-1640). A read of a namespace is
-// no change; a store with a computed key, a store of `Any` or `typing`, and code that runs on a
-// shared namespace stay changes.
+// Check which written operations may change the observed names.
 
 use ruff_python_parser::parse_module;
 
@@ -16,9 +14,10 @@ fn writes(source: &str) -> ClassWrites {
     found
 }
 
-/// True when the source leaves `typing.Any` unchanged.
+/// True when the source shows no change to these names.
 fn holds(source: &str) -> bool {
-    writes(source).typing_unchanged()
+    let found = writes(source);
+    !found.namespace && !found.can_write("Any") && !found.can_write("typing")
 }
 
 #[test]

@@ -16,13 +16,13 @@ use crate::vocab::{ResolutionDimension, SiteNamespace};
 #[serde(deny_unknown_fields)]
 pub struct GapData {
     /// The exact runtime site, when the collector can identify it.
-    #[serde(skip)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub runtime_site: Option<RuntimeSite>,
     /// The typed runtime window kind of the site.
-    #[serde(skip)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub runtime_site_kind: Option<RuntimeSiteKind>,
     /// The closed code of the reason.
-    #[serde(skip)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub code: Option<ReasonCode>,
     /// The gap is an unresolved dispatch to an internal module in a linked collector reply.
     #[serde(skip)]
@@ -35,10 +35,10 @@ pub struct GapData {
     #[serde(skip)]
     pub import_system: bool,
     /// A linked collector observed a runtime hazard at this site.
-    #[serde(skip)]
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub runtime_hazard: bool,
     /// The gap can hide a runtime window.
-    #[serde(skip)]
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub window_inventory_incomplete: bool,
     /// The names that the call of an `eval` or `exec` site hands to the code that it runs (#2239).
     /// It is not on the wire: only the live collector states it.
@@ -112,12 +112,36 @@ pub struct RuntimeSite {
     pub caller: String,
     /// The measured effect of the site.
     pub witness: RuntimeWitness,
-    /// The observed item and operation text, shared by copies. Only observations carry it.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub operation_family: Option<String>,
+    /// More than one observed source site has this operation anchor.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub ambiguous: bool,
 }
 
 impl RuntimeSite {
+    /// Mark operations with the same anchor at different source sites.
+    pub fn mark_copies<'a, Id: Copy + PartialEq>(
+        sites: impl Iterator<Item = (Id, RuntimeSiteKind, &'a mut Self)>,
+    ) {
+        let mut anchors = std::collections::BTreeMap::new();
+        let mut observed = Vec::new();
+        for (id, kind, site) in sites {
+            let key = (
+                kind,
+                site.path.clone(),
+                site.caller.clone(),
+                site.witness.anchor().to_owned(),
+            );
+            let first = anchors.entry(key.clone()).or_insert(Some(id));
+            if first.is_some_and(|first| first != id) {
+                *first = None;
+            }
+            observed.push((key, site));
+        }
+        for (key, site) in observed {
+            site.ambiguous = anchors.get(&key).is_some_and(Option::is_none);
+        }
+    }
+
     /// Bind an anchored operation to the evidence that describes its effect.
     pub fn exact(
         path: &str,
@@ -135,9 +159,9 @@ impl RuntimeSite {
             caller: caller.to_owned(),
             witness: RuntimeWitness::ExactOperation {
                 digest: sha256_hex(evidence.as_bytes()),
-                anchor: anchor.digest,
+                anchor: anchor.0,
             },
-            operation_family: Some(anchor.family),
+            ambiguous: false,
         })
     }
 
@@ -153,47 +177,28 @@ impl RuntimeSite {
             path: path.to_owned(),
             caller: caller.to_owned(),
             witness: RuntimeWitness::PythonWriter {
-                anchor: anchor.digest,
+                anchor: anchor.0,
                 statement,
                 modules,
             },
-            operation_family: Some(anchor.family),
+            ambiguous: false,
         }
     }
 }
 
 /// The content identity of an operation within its enclosing item.
-pub struct OperationAnchor {
-    digest: String,
-    family: String,
-}
+pub struct OperationAnchor(String);
 
-/// Assign an ordinal to each occurrence of the same operation in an item, in source order.
-#[derive(Default)]
-pub struct OperationAnchors(std::collections::BTreeMap<(String, usize, String), usize>);
-
-impl OperationAnchors {
-    /// Bind the item path, normalized operation and its ordinal without using source coordinates.
-    /// Keep separate ordinal counters for distinct declarations that share an item name.
-    /// The instance locates an item in this scan and is never part of the approval.
-    pub fn next(
-        &mut self,
-        path: &str,
-        (item, instance): (&str, usize),
-        expression: &str,
-    ) -> Option<OperationAnchor> {
+impl OperationAnchor {
+    /// Bind the enclosing item and operation text without using source positions.
+    pub fn of(item: &str, expression: &str) -> Option<Self> {
         if expression.is_empty() {
             return None;
         }
         use crate::identity::sha256_hex;
-        let family = sha256_hex(&serde_json::to_vec(&(item, expression)).ok()?);
-        let ordinal = self
-            .0
-            .entry((path.to_owned(), instance, family.clone()))
-            .or_default();
-        *ordinal += 1;
-        let digest = sha256_hex(&serde_json::to_vec(&(&family, *ordinal)).ok()?);
-        Some(OperationAnchor { digest, family })
+        Some(Self(sha256_hex(
+            &serde_json::to_vec(&(item, expression)).ok()?,
+        )))
     }
 }
 
@@ -227,6 +232,15 @@ pub enum RuntimeWitness {
         /// The sorted unique modules whose symbols the writer can change.
         modules: Vec<String>,
     },
+}
+
+impl RuntimeWitness {
+    /// The position-independent anchor. Copies of an operation share this anchor.
+    pub fn anchor(&self) -> &str {
+        match self {
+            Self::ExactOperation { anchor, .. } | Self::PythonWriter { anchor, .. } => anchor,
+        }
+    }
 }
 
 /// The runtime window kind stated by the collector.

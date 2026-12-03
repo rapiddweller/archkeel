@@ -59,24 +59,6 @@ impl ClassWrites {
     pub(crate) fn can_write(&self, name: &str) -> bool {
         self.any || self.names.contains(name)
     }
-
-    /// Why code of the repository may change the attribute `name` of a module, if it may
-    /// (AD-782): a store of that name, a store with a computed name, or a namespace store.
-    pub(crate) fn change_of(&self, name: &str) -> Option<&'static str> {
-        if self.namespace {
-            return Some(
-                "a store through vars, __dict__, sys.modules or globals, or code run from a text",
-            );
-        }
-        self.attribute_change_of(name)
-    }
-
-    pub(super) fn attribute_change_of(&self, name: &str) -> Option<&'static str> {
-        if self.any {
-            return Some("an attribute store with a computed name");
-        }
-        HashSet::contains(&self.names, name).then_some("an attribute store of this name")
-    }
 }
 
 impl ClassWrites {
@@ -103,52 +85,6 @@ impl ClassWrites {
     pub(super) fn shadows(&self, module: &str) -> bool {
         HashSet::contains(&self.shadowed, module)
     }
-
-    /// Nothing in the repository can replace the `Any` of the standard module `typing` (AD-880): no
-    /// file shadows `typing`, and no store (a name, a computed name, `sys.modules`, a namespace)
-    /// can change `Any`.
-    pub(super) fn typing_unchanged(&self) -> bool {
-        self.typing_holds("Any")
-    }
-
-    /// True when no store can change the standard class forms that the Any inventory admits.
-    pub(super) fn annotation_classes_unchanged(&self) -> bool {
-        [
-            "TYPE_CHECKING",
-            "__bases__",
-            "__build_class__",
-            "__call__",
-            "__class__",
-            "__class_getitem__",
-            "__closure__",
-            "__code__",
-            "__defaults__",
-            "__globals__",
-            "__init_subclass__",
-            "__kwdefaults__",
-            "__mro_entries__",
-            "__new__",
-            "__prepare__",
-            "_TypedDictMeta",
-            "_add_slots",
-            "_process_class",
-            "EnumType",
-        ]
-        .into_iter()
-        .all(|name| self.change_of(name).is_none())
-    }
-
-    /// True when no observed file shadows typing or can write this attribute of it.
-    pub(super) fn typing_holds(&self, name: &str) -> bool {
-        !self.shadows("typing")
-            && !HashSet::contains(&self.names, "typing")
-            && Option::is_none(&ClassWrites::change_of(self, name))
-    }
-}
-
-/// True when repository code may change a name, including a store through a namespace.
-pub(crate) fn may_write(writes: &ClassWrites, name: &str) -> bool {
-    writes.any || writes.namespace || HashSet::contains(&writes.names, name)
 }
 
 /// True when the module has `from __future__ import annotations`: its annotations are strings.

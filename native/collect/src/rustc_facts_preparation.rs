@@ -6,8 +6,12 @@
 
 use crate::refusal::{refused, Refusal};
 use crate::rustc_facts_command::WorkspaceMetadata;
-use crate::{config, repository, rustc_facts, rustc_facts_cache, rustc_facts_members};
-use archkeel_facts::envelope::Profile;
+use crate::{repository, rustc_facts, rustc_facts_cache, rustc_facts_members};
+use archkeel_contract::{declared_premise_id, Contract, PremiseName};
+use archkeel_facts::data::{RuntimeSite, RuntimeSiteKind};
+use archkeel_facts::envelope::{CollectionState, Reply};
+use archkeel_facts::protocol::Version;
+use archkeel_facts::request::RustRequest;
 use archkeel_facts::type_reach::{CompilerReceipts, FactsRefusal, RefusalCause, PREMISE};
 use archkeel_rust_collector::WorkspaceMembers;
 use std::path::PathBuf;
@@ -37,74 +41,157 @@ pub(crate) fn facts_cache() -> Result<PathBuf, Refusal> {
 }
 
 pub(crate) struct ScanReceipts {
-    directory: PathBuf,
+    directory: Option<PathBuf>,
     pub(crate) receipts: Option<CompilerReceipts>,
     pub(crate) check_refusal: Option<FactsRefusal>,
 }
 
 impl Drop for ScanReceipts {
     fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.directory);
+        if let Some(directory) = &self.directory {
+            let _ = std::fs::remove_dir_all(directory);
+        }
     }
 }
 
 #[derive(Default)]
 pub(crate) struct RustInputs {
-    pub(crate) receipts: Option<ScanReceipts>,
-    pub(crate) members: Option<Result<WorkspaceMembers, String>>,
+    receipts: Option<ScanReceipts>,
+    members: Option<Result<WorkspaceMembers, String>>,
+    legacy: bool,
 }
 
-pub(crate) fn prepare_rust_inputs(
-    root: &repository::Root,
-    config: &config::Config,
-    rust_type_reach_premise: bool,
-) -> Result<RustInputs, Refusal> {
-    if config.profile != Profile::Rust {
-        return Ok(RustInputs::default());
+pub(crate) struct RustPlan {
+    build: bool,
+    legacy: bool,
+    premise: bool,
+}
+
+impl RustPlan {
+    pub(crate) fn new(legacy: bool) -> Self {
+        Self {
+            build: build_allowed(),
+            legacy,
+            premise: false,
+        }
     }
-    let tools = rustc_facts::FactsTools::system();
-    let mut metadata = WorkspaceMetadata::new(&tools.rustup, rustc_facts::channel());
-    let build = build_allowed();
-    let receipts = (config.rust_type_reach || build)
-        .then(|| {
-            prepare_compiler_receipts(
-                root,
-                config,
-                rust_type_reach_premise,
-                &tools,
-                build,
-                &mut metadata,
-            )
-        })
-        .transpose()?;
-    let members = rustc_facts_members::for_scan(root.path(), &config.roots, build, &mut metadata);
-    Ok(RustInputs {
-        receipts,
-        members: Some(members),
-    })
+
+    pub(crate) fn bind(
+        &mut self,
+        contract: &Contract,
+        requirements: &[String],
+    ) -> Result<(), String> {
+        if !self.build && !self.legacy && !requirements.is_empty() {
+            return Err(format!(
+                "Rust door rules need compiler facts, and this run has none: builds are not allowed \
+                 or the contract does not declare the premise rust_type_reach. Allow builds \
+                 (ARCHKEEL_ALLOW_BUILD=1) and declare the premise, or remove these rules: {}",
+                requirements.join(", ")
+            ));
+        }
+        self.premise =
+            self.legacy && declared_premise_id(contract, PremiseName::RustTypeReach).is_some();
+        Ok(())
+    }
+
+    pub(crate) fn prepare(
+        self,
+        root: &repository::Root,
+        roots: &[String],
+        exclude_tests: bool,
+    ) -> RustInputs {
+        let tools = rustc_facts::FactsTools::system();
+        let mut metadata = WorkspaceMetadata::new(&tools.rustup, rustc_facts::channel());
+        let receipts = (self.legacy || self.build).then(|| {
+            prepare_compiler_receipts(root, roots, exclude_tests, &self, &tools, &mut metadata)
+                .unwrap_or_else(|failure| ScanReceipts {
+                    directory: None,
+                    receipts: None,
+                    check_refusal: Some(FactsRefusal::new(
+                        RefusalCause::FactsUnreadable,
+                        failure.reason,
+                    )),
+                })
+        });
+        let members = rustc_facts_members::for_scan(root.path(), roots, self.build, &mut metadata);
+        RustInputs {
+            receipts,
+            members: Some(members),
+            legacy: self.legacy,
+        }
+    }
+}
+
+impl RustInputs {
+    pub(crate) fn collect(
+        self,
+        request: &RustRequest,
+        version: Version,
+    ) -> Result<(Reply, CollectionState), String> {
+        let facts = self.receipts.as_ref();
+        let check_receipts = facts.and_then(|facts| {
+            if let Some(refusal) = &facts.check_refusal {
+                Some(Err(refusal))
+            } else {
+                facts.receipts.as_ref().filter(|_| self.legacy).map(Ok)
+            }
+        });
+        let mut reply = archkeel_rust_collector::typed_reply(
+            request,
+            archkeel_rust_collector::provenance(),
+            version,
+            check_receipts,
+            self.members,
+        )?;
+        let Some(facts) = facts else {
+            return Ok((reply, CollectionState::NotRequested));
+        };
+        let (mut calls, configured) =
+            rustc_facts::read_indirect(facts.receipts.as_ref(), &reply.facts);
+        if let Some(written) = reply.facts.written_sites.as_mut() {
+            crate::rustc_facts_windowed::drop_windowed(
+                written,
+                &reply.facts.evidence,
+                &calls,
+                &configured,
+            );
+        }
+        RuntimeSite::mark_copies(calls.sites.iter_mut().filter_map(|row| {
+            Some((
+                &row.site,
+                RuntimeSiteKind::RustDispatch,
+                row.runtime_site.as_mut()?,
+            ))
+        }));
+        let windows = if calls.complete {
+            CollectionState::Complete
+        } else {
+            CollectionState::Partial
+        };
+        reply.facts.indirect_calls = Some(calls);
+        Ok((reply, windows))
+    }
 }
 
 fn prepare_compiler_receipts(
     root: &repository::Root,
-    config: &config::Config,
-    rust_type_reach_premise: bool,
+    roots: &[String],
+    exclude_tests: bool,
+    plan: &RustPlan,
     tools: &rustc_facts::FactsTools,
-    build: bool,
     metadata: &mut WorkspaceMetadata<'_>,
 ) -> Result<ScanReceipts, Refusal> {
     let base = facts_cache()?;
     let directory = rustc_facts_cache::receipt_dir(&base)
         .map_err(|why| refused("type reach", format!("cannot reserve receipts: {why}")))?;
-    let manifest = config
-        .roots
+    let manifest = roots
         .iter()
         .map(|r| root.path().join(r).join("Cargo.toml"))
         .find(|m| m.is_file())
         .unwrap_or_else(|| root.path().join("Cargo.toml"));
-    let missing = config.rust_type_reach && !rust_type_reach_premise;
-    let legacy =
-        (config.rust_type_reach && rust_type_reach_premise).then_some(config.exclude_test_sources);
-    let (receipts, check_refusal) = if build {
+    let missing = plan.legacy && !plan.premise;
+    let legacy = plan.premise.then_some(exclude_tests);
+    let (receipts, check_refusal) = if plan.build {
         let produced = rustc_facts::produce_for_scan(
             tools,
             root.path(),
@@ -137,7 +224,7 @@ fn prepare_compiler_receipts(
         )
     };
     Ok(ScanReceipts {
-        directory,
+        directory: Some(directory),
         receipts,
         check_refusal,
     })

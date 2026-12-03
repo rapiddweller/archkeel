@@ -10,7 +10,7 @@ use crate::import_bindings::{of_export, of_statement, ImportBinding};
 use crate::kinds::K;
 use std::collections::BTreeMap;
 
-use archkeel_facts::data::{OperationAnchors, RuntimeSite};
+use archkeel_facts::data::RuntimeSite;
 
 use crate::references::{self, Reference};
 use crate::scan::scan;
@@ -196,12 +196,10 @@ fn runtime_sites<'a>(
         .collect();
     spans.sort_by_key(|span| (span.bytes.start, span.bytes.end));
     spans.dedup_by_key(|span| (span.bytes.start, span.bytes.end));
-    let mut anchors = OperationAnchors::default();
     spans
         .into_iter()
         .filter_map(|span| {
-            let site =
-                crate::outside_forms::runtime_site(root, span, data, (rel, 0), &mut anchors)?;
+            let site = crate::outside_forms::runtime_site(root, span, data, rel)?;
             Some(((span.bytes.start, span.bytes.end), site))
         })
         .collect()

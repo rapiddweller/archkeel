@@ -98,6 +98,10 @@ pub(super) struct Lookup<'a> {
 }
 
 impl<'a> Lookup<'a> {
+    pub(super) fn scope_names(&self) -> (&HashSet<&'a str>, &HashSet<&'a str>) {
+        (&self.names, &self.directories)
+    }
+
     pub(super) fn of(
         modules: &'a [Module],
         bounds: &[Bound],

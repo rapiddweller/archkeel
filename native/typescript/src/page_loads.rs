@@ -6,7 +6,7 @@
 
 use std::collections::BTreeMap;
 
-use archkeel_facts::data::{OperationAnchors, RuntimeSite};
+use archkeel_facts::data::RuntimeSite;
 use archkeel_facts::identity::outside_script_id;
 use archkeel_facts::page_load::{PageLoad, PageLoadTarget, PageWrite};
 use archkeel_snapshot::paths::{dirname, is_outside, join, within};
@@ -53,7 +53,6 @@ struct Page {
     import_map: bool,
     pending: Vec<(LoadSite, bool, bool)>,
     inspected: BTreeMap<(String, bool), Vec<PageWrite>>,
-    inline_anchors: OperationAnchors,
 }
 
 impl Collection<'_> {
@@ -84,7 +83,6 @@ impl Collection<'_> {
             import_map: scripts.import_map,
             pending: Vec::new(),
             inspected: BTreeMap::new(),
-            inline_anchors: OperationAnchors::default(),
         };
         for offset in scripts.gaps {
             self.page_loads.push(
@@ -130,13 +128,7 @@ impl Collection<'_> {
         let Some(Script {
             mut writes,
             imports,
-        }) = inspect(
-            &mut self.parsers,
-            code,
-            module,
-            (&site.source, Some(start)),
-            &mut page.inline_anchors,
-        )
+        }) = inspect(&mut self.parsers, code, module, (&site.source, Some(start)))
         else {
             return unresolved("cannot parse the inline script");
         };
@@ -172,13 +164,7 @@ impl Collection<'_> {
             let Some(data) = self.snapshot.read(&path) else {
                 return unresolved("cannot read the script at its static URL");
             };
-            let parsed = inspect(
-                &mut self.parsers,
-                &data,
-                module,
-                (&path, None),
-                &mut OperationAnchors::default(),
-            );
+            let parsed = inspect(&mut self.parsers, &data, module, (&path, None));
             self.page_scripts.insert(key.clone(), parsed);
         }
         let Some(script) = self.page_scripts[&key].clone() else {
@@ -235,7 +221,6 @@ fn inspect(
     data: &[u8],
     module: bool,
     (path, inline_start): (&str, Option<usize>),
-    anchors: &mut OperationAnchors,
 ) -> Option<Script> {
     std::str::from_utf8(data).ok()?;
     let (tree, grammar) = if inline_start.is_some() {
@@ -270,8 +255,7 @@ fn inspect(
     });
     let start = inline_start.unwrap_or_default();
     let observed = writes.into_iter().map(|write| {
-        let site =
-            crate::outside_forms::runtime_site(root, &write.span, data, (path, start), anchors);
+        let site = crate::outside_forms::runtime_site(root, &write.span, data, path);
         measured_write(path, start, write.span, site)
     });
     let missing = opaque
@@ -389,15 +373,8 @@ mod tests {
         let data = b"window.value = 1;";
         crate::parse::parse(&mut parsers, "src/app.js", data);
         let origin = ("src/app.js", None);
-        let read = |parsers: &mut Parsers, data: &[u8], module| {
-            inspect(
-                parsers,
-                data,
-                module,
-                origin,
-                &mut OperationAnchors::default(),
-            )
-        };
+        let read =
+            |parsers: &mut Parsers, data: &[u8], module| inspect(parsers, data, module, origin);
         let classic = read(&mut parsers, data, false).unwrap().writes;
         assert_eq!(classic.len(), 1);
         for module in [true, false, true] {

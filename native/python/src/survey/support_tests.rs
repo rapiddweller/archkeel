@@ -94,17 +94,11 @@ fn the_reply_lists_each_construct_once_in_its_order() {
 }
 
 #[test]
-fn a_protocol_receipt_does_not_claim_unconditional_support_on_the_wire() {
-    let mut conditional = Support::start();
-    conditional.observe_placeholder(super::PlaceholderCoverage::UsesProtocol);
-    assert!(conditional.placeholder_under_premise());
-    assert!(conditional
-        .reply()
-        .contains(&("placeholder_body", "partial")));
+fn an_unread_placeholder_retains_partial_coverage() {
     let mut unread = Support::start();
-    unread.downgrade(Construct::Placeholder);
-    conditional.meet(&unread);
-    assert!(!conditional.placeholder_under_premise());
+    unread.observe_placeholder(super::PlaceholderCoverage::Incomplete);
+    unread.meet(&Support::start());
+    assert!(unread.reply().contains(&("placeholder_body", "partial")));
 }
 
 /// The survey of a project with a clean module and one module with this source.
@@ -247,6 +241,24 @@ fn each_form_that_can_hide_a_construct_is_a_record_of_its_module() {
         .evidence
         .iter()
         .any(|evidence| { gap.evidence_ids.contains(&evidence.id) && evidence.line == 2 }));
+}
+
+#[test]
+fn a_comparison_does_not_read_an_assigned_value_as_its_written_operand() {
+    let read = survey("expected = 'ready'\nmatch_name = name == expected\n");
+    assert!(
+        hidden("expected = 'ready'\nmatch_name = name == expected\n")
+            .contains(Construct::StringLiteralCompare.word())
+    );
+    assert!(!read
+        .constructs
+        .iter()
+        .any(|row| matches!(row.data, ConstructFact::StringLiteralCompare(_))));
+    let written = survey("match_name = name == 'ready'\n");
+    assert!(written
+        .constructs
+        .iter()
+        .any(|row| matches!(row.data, ConstructFact::StringLiteralCompare(_))));
 }
 
 #[test]

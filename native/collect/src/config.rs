@@ -13,8 +13,9 @@ use archkeel_facts::envelope::Profile;
 use toml::{Table, Value};
 
 /// The fields that `[scan]` must have and may have (`_REQUIRED_SCAN`, `_OPTIONAL_SCAN`).
-const REQUIRED: [&str; 3] = ["roots", "namespace", "contract"];
-const OPTIONAL: [&str; 11] = [
+const REQUIRED: [&str; 2] = ["roots", "namespace"];
+const OPTIONAL: [&str; 12] = [
+    "contract",
     "language",
     "tsconfig",
     "collector_argv",
@@ -66,7 +67,7 @@ pub(crate) struct Config {
     pub profile: Profile,
     pub roots: Vec<String>,
     pub namespace: String,
-    pub contract: String,
+    pub contract: Option<String>,
     pub tsconfig: String,
     pub bundler: bool,
     pub exclude_test_sources: bool,
@@ -82,7 +83,7 @@ fn invalid(text: &str) -> Refused {
 }
 
 /// Parse and check the configuration bytes. `name` is the file in the messages.
-pub(crate) fn parse(payload: &[u8], name: &str) -> Result<Config, Rejected> {
+pub(crate) fn parse(payload: &[u8], name: &str, verification: bool) -> Result<Config, Rejected> {
     let text = std::str::from_utf8(payload)
         .map_err(|error| Refused::Invalid(format!("invalid {name}: {error}")))?;
     let raw = text
@@ -91,28 +92,36 @@ pub(crate) fn parse(payload: &[u8], name: &str) -> Result<Config, Rejected> {
     let Some(Value::Table(scan)) = raw.get("scan") else {
         return Err(invalid("configuration must contain only [scan]").into());
     };
-    let contract = safe_path(
-        scan.get("contract").unwrap_or(&Value::Boolean(false)),
-        "scan.contract",
-        false,
-    )
-    .map(|path| posix(&path));
-    settings(scan, raw.len() == 1, &contract).map_err(|reason| Rejected {
+    let contract = verification
+        .then(|| {
+            safe_path(
+                scan.get("contract").unwrap_or(&Value::Boolean(false)),
+                "scan.contract",
+                false,
+            )
+            .map(|path| posix(&path))
+        })
+        .transpose();
+    settings(scan, raw.len() == 1, &contract, verification).map_err(|reason| Rejected {
         reason,
-        contract: contract.ok(),
+        contract: contract.ok().flatten(),
     })
 }
 
 fn settings(
     scan: &Table,
     only_scan: bool,
-    contract: &Result<String, Refused>,
+    contract: &Result<Option<String>, Refused>,
+    verification: bool,
 ) -> Result<Config, Refused> {
     if !only_scan {
         return Err(invalid("configuration must contain only [scan]"));
     }
     let known = |key: &String| REQUIRED.contains(&key.as_str()) || OPTIONAL.contains(&key.as_str());
-    if !REQUIRED.iter().all(|key| scan.contains_key(*key)) || !scan.keys().all(known) {
+    if !REQUIRED.iter().all(|key| scan.contains_key(*key))
+        || (verification && !scan.contains_key("contract"))
+        || !scan.keys().all(known)
+    {
         return Err(invalid(
             "[scan] requires roots, namespace, and contract; language, tsconfig, \
              collector_argv, collector_output_limit_bytes, collector_timeout_seconds, \

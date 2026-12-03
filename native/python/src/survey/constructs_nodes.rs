@@ -11,8 +11,7 @@ use archkeel_facts::ConstructFact;
 use ruff_python_ast::visitor::{self, Visitor};
 use ruff_python_ast::{ExceptHandler, Expr, Parameter, Stmt};
 use ruff_text_size::{Ranged, TextRange};
-use std::collections::{HashMap, HashSet};
-use std::mem::{replace, take};
+use std::collections::HashSet;
 
 use super::super::binders::Binders;
 use super::super::support::Construct;
@@ -21,7 +20,6 @@ use super::ignores;
 use super::records::{Findings, Records};
 use super::walk::Walk;
 use crate::module::{EvidenceMap, Module};
-use crate::survey::bound::Bound;
 
 #[path = "constructs_calls.rs"]
 mod calls;
@@ -31,22 +29,17 @@ mod comparisons;
 pub(super) fn one(
     module: &Module,
     binders: &Binders,
-    (typing_shadowed, any_complete): (bool, bool),
+    typing_shadowed: bool,
     evidence: &mut EvidenceMap,
 ) -> Findings {
     let mut walk = Walk {
         rows: Records::new(module, evidence),
         binders,
         typing_shadowed,
-        any_complete,
         calls: named_calls(module, binders),
         aliases: Aliases::of(module),
         consumed: HashSet::new(),
         comments: ignores::Comments::new(module.text(), crate::parse::comments(module.text())),
-        module_comparison_bindings: comparisons::bindings(&module.tree.body, |name, _| {
-            binders.count(name) == Some(1)
-        }),
-        local_comparison_bindings: HashMap::new(),
     };
     walk.rows.hide_by_import(&walk.aliases);
     for comment in crate::parse::comments(module.text()) {
@@ -126,11 +119,6 @@ impl<'a> Visitor<'a> for Walk<'_> {
         }
         match stmt {
             Stmt::FunctionDef(node) => self.function(node),
-            Stmt::ClassDef(_) => {
-                let outer = take(&mut self.local_comparison_bindings);
-                visitor::walk_stmt(self, stmt);
-                self.local_comparison_bindings = outer;
-            }
             _ => visitor::walk_stmt(self, stmt),
         }
         self.rows.owner.truncate(length);
@@ -194,20 +182,7 @@ impl<'a> Visitor<'a> for Walk<'_> {
                 );
             }
         }
-        if matches!(
-            expr,
-            Expr::Lambda(_)
-                | Expr::ListComp(_)
-                | Expr::SetComp(_)
-                | Expr::DictComp(_)
-                | Expr::Generator(_)
-        ) {
-            let outer = take(&mut self.local_comparison_bindings);
-            visitor::walk_expr(self, expr);
-            self.local_comparison_bindings = outer;
-        } else {
-            visitor::walk_expr(self, expr);
-        }
+        visitor::walk_expr(self, expr);
     }
 }
 
@@ -223,17 +198,7 @@ impl Walk<'_> {
         node.returns
             .iter()
             .for_each(|item| self.visit_annotation(item));
-        let bound = Bound::of(&node.body);
-        let locals = comparisons::bindings(&node.body, |name, start| {
-            bound.sole(name, start)
-                && !node
-                    .parameters
-                    .iter()
-                    .any(|param| param.as_parameter().name.as_str() == name)
-        });
-        let outer = replace(&mut self.local_comparison_bindings, locals);
         self.visit_body(&node.body);
-        self.local_comparison_bindings = outer;
     }
 
     fn type_ignore(&mut self, stmt: &Stmt) {
@@ -272,7 +237,7 @@ impl Walk<'_> {
             &self.aliases,
             self.binders,
         );
-        if (result.unread && !self.any_complete) || self.typing_shadowed {
+        if result.unread || self.typing_shadowed {
             self.rows.hide(Construct::AnyAnnotation, annotation);
         }
         if !result.found || self.typing_shadowed {

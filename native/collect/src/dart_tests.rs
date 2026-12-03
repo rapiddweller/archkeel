@@ -150,7 +150,7 @@ fn an_import_with_known_symbols_or_a_specifier_is_refused() {
 fn a_dart_test_exclusion_is_accepted_by_the_configuration() {
     let config = "[scan]\nlanguage = \"dart\"\nroots = [\"lib\"]\nnamespace = \"shop\"\n\
                   contract = \"c.json\"\nexclude_test_sources = true\n";
-    let parsed = crate::config::parse(config.as_bytes(), "archkeel.toml").unwrap();
+    let parsed = crate::config::parse(config.as_bytes(), "archkeel.toml", true).unwrap();
     assert!(parsed.exclude_test_sources);
 }
 

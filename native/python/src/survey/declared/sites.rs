@@ -12,9 +12,8 @@
 
 use std::collections::{HashMap, HashSet};
 
-use super::direct_calls::DirectMethods;
 use archkeel_facts::data::{CallData, ReferenceData};
-use archkeel_facts::envelope::{ConstructedCall, DirectCall};
+use archkeel_facts::envelope::DirectCall;
 use archkeel_facts::identity::{stable_id, Part};
 use archkeel_facts::{
     ids::{EvidenceId, FactId, ModuleName},
@@ -37,7 +36,6 @@ use crate::survey::bound::Bound;
 pub(crate) struct Sym {
     pub class: bool,
     pub function: bool,
-    pub constructible: bool,
     direct_function: Option<FactId>,
 }
 
@@ -77,11 +75,9 @@ impl Context {
                     SymbolFact::Function(_) => (false, true),
                     _ => (false, false),
                 };
-                let constructible = module.constructible.contains(name);
                 let sym = Sym {
                     class,
                     function,
-                    constructible,
                     direct_function: function.then(|| record.id.clone()),
                 };
                 symbols.insert(name.to_owned(), sym);
@@ -143,14 +139,13 @@ pub(crate) struct Sites {
     pub references: Vec<Record<ReferenceFact>>,
     pub dead: HashSet<String>,
     pub direct: Vec<DirectCall>,
-    pub constructed: Vec<ConstructedCall>,
 }
 
 /// The sites of the sources of one module.
 pub(crate) fn site_records(
     (module, binders): (&Module, &Binders),
     found: &Found<'_>,
-    (context, methods): (&Context, &DirectMethods),
+    context: &Context,
     evidence: &mut EvidenceMap,
 ) -> Sites {
     let mut reader = Reader {
@@ -161,7 +156,6 @@ pub(crate) fn site_records(
     };
     let (mut calls, mut references, mut dead_sites) = (Vec::new(), Vec::new(), HashSet::new());
     let mut direct = Vec::new();
-    let mut constructed = Vec::new();
     for source in &found.sources {
         let params = scope::parameters(source.node);
         let mut hidden = Bound::of(&source.node.body).names();
@@ -174,7 +168,6 @@ pub(crate) fn site_records(
         };
         let uses = Uses::of(source.node);
         let stored = scope::stored(source.node, &reader, &params);
-        let start = calls.len();
         for (call, dead) in &uses.calls {
             let record = call_record(&mut reader, &reading, (call, *dead), &stored);
             if *dead {
@@ -184,11 +177,6 @@ pub(crate) fn site_records(
             }
             calls.push(record);
         }
-        constructed.extend(methods.witness(
-            (source.node, found.index),
-            &calls[start..],
-            &uses.calls,
-        ));
         for (name, _) in uses.names.iter().filter(|(_, dead)| !dead) {
             references.extend(reference(&mut reader, &reading, name));
         }
@@ -199,7 +187,6 @@ pub(crate) fn site_records(
         references,
         dead: dead_sites,
         direct,
-        constructed,
     }
 }
 
@@ -315,11 +302,11 @@ fn call_record(
         None if local_function => "callee is the sole direct local function binding".to_owned(),
         None => "callee is not a plain name of one symbol with a record".to_owned(),
     });
-    if let Some((name, sym)) = callee.filter(|(_, sym)| sym.class) {
+    if let Some((name, _)) = callee.filter(|(_, sym)| sym.class) {
         data.construction = Nullable::Value(Construction {
             candidates_truncated: false,
-            reason: "call of a class with a stable direct binding".to_owned(),
-            status: Status::of_candidates(1, sym.constructible),
+            reason: "written class name; the result of the call is not known".to_owned(),
+            status: Status::PartiallyResolved,
             targets: vec![name],
         });
         data.result_bindings = stored

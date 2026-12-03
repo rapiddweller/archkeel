@@ -1,7 +1,7 @@
 # Archkeel
 # Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 # SPDX-License-Identifier: MIT
-"""AD-2260: a compiler-bound callback is a door; an erased value can be a window."""
+"""A written callback stays visible; an erased value does not prove its target."""
 
 import subprocess
 from pathlib import Path
@@ -52,7 +52,7 @@ def test_a_closure_literal_keeps_its_written_body(
 
 
 @pytest.mark.parametrize("concrete", [True, False], ids=["known-impl", "erased-parameter"])
-def test_a_dyn_argument_uses_the_type_at_the_handover(
+def test_a_dyn_argument_does_not_infer_an_implementation(
     tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch, concrete: bool
 ) -> None:
     use_worker_facts_cache(tmp_path, monkeypatch)
@@ -77,21 +77,14 @@ def test_a_dyn_argument_uses_the_type_at_the_handover(
     subprocess.run(["cargo", "check", "--locked", "--offline"], cwd=root / "crates", check=True)
     frame = validate(root)["frame"]
     windows = frame["rust_indirect_calls"]["windows"]
-    if concrete:
-        assert frame["rules"]["NO-A-TO-D"][1] == "FAIL", frame["rules"]
-        assert ("native.app.a", "native.app.d") in {
-            (row["source"], row["target"]) for row in frame["details"]["NO-A-TO-D"]
-        }
-        assert not windows, windows
-    else:
-        assert frame["rules"]["NO-A-TO-D"][1] == "UNKNOWN", frame["rules"]
-        assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL", frame["rules"]
-        assert any(
-            row["site"]["file"] == "crates/app/src/a.rs"
-            and row["site"]["line"] == 3
-            and "callback_handover" in row["kinds"]
-            for row in windows
-        ), windows
+    assert frame["rules"]["NO-A-TO-D"][1] == "UNKNOWN", frame["rules"]
+    assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL", frame["rules"]
+    assert any(
+        row["site"]["file"] == "crates/app/src/a.rs"
+        and row["site"]["line"] == (2 if concrete else 3)
+        and "callback_handover" in row["kinds"]
+        for row in windows
+    ), windows
 
 
 @pytest.mark.parametrize(

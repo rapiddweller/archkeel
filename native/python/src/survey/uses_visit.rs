@@ -7,7 +7,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
-use archkeel_facts::data::{GapEffect, OperationAnchors};
+use archkeel_facts::data::GapEffect;
 use archkeel_facts::ids::ModuleName;
 use archkeel_facts::vocab::RouteWithheld;
 use archkeel_facts::{GapFact, Record};
@@ -153,7 +153,6 @@ pub(super) struct Uses<'s, 'm> {
     pub(super) found: &'s mut Escapes,
     pub(super) statement: Option<TextRange>,
     pub(super) item: statement::ItemPath,
-    pub(super) anchors: OperationAnchors,
     pub(super) local: HashMap<String, Local>,
     pub(super) in_class: bool,
 }
@@ -238,7 +237,7 @@ impl Uses<'_, '_> {
     fn record_operation(&mut self, expr: &Expr, kind: RouteWithheld, affected: Vec<String>) {
         let id = self.module.evidence(&mut self.found.evidence, expr);
         let range = self.statement.unwrap_or_else(|| expr.range());
-        let operation = statement::anchored(&mut self.anchors, self.module, &self.item, &range);
+        let operation = statement::anchored(self.module, &self.item, &range);
         self.found.record(
             &self.module.name,
             Site {
@@ -264,7 +263,7 @@ impl Uses<'_, '_> {
         let Some(site) = self.found.sites.get_mut(&key) else {
             return;
         };
-        site.operation = statement::anchored(&mut self.anchors, self.module, &self.item, stmt);
+        site.operation = statement::anchored(self.module, &self.item, stmt);
         self.module.evidence(&mut self.found.evidence, stmt);
     }
     /// An attribute of a module binding: true when the use is decided (harmless or escaped).

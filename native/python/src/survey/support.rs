@@ -116,24 +116,16 @@ impl Seen {
     }
 }
 
-/// The interpretation of a written placeholder candidate.
-#[derive(Clone, Copy)]
-pub(crate) enum PlaceholderDecision {
-    Declaration,
-    Unread,
-}
-
 /// How much the placeholder walk can decide.
 #[derive(Clone, Copy)]
 pub(crate) enum PlaceholderCoverage {
     Complete,
-    UsesProtocol,
     Incomplete,
 }
 
 /// The support of each construct, keyed by construct.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Support(BTreeMap<Construct, Seen>, bool);
+pub(crate) struct Support(BTreeMap<Construct, Seen>);
 
 impl Support {
     /// The support before a module is read.
@@ -143,7 +135,6 @@ impl Support {
                 .iter()
                 .map(|c| (*c, Seen::Supported))
                 .collect(),
-            false,
         )
     }
 
@@ -163,19 +154,12 @@ impl Support {
     pub(crate) fn observe_placeholder(&mut self, coverage: PlaceholderCoverage) {
         match coverage {
             PlaceholderCoverage::Complete => {}
-            PlaceholderCoverage::UsesProtocol => self.1 = true,
             PlaceholderCoverage::Incomplete => Self::downgrade(self, Construct::Placeholder),
         }
     }
 
-    /// True when the placeholder inventory is complete under a stable standard library.
-    pub(crate) fn placeholder_under_premise(&self) -> bool {
-        self.1 && self.of(Construct::Placeholder) == Seen::Supported
-    }
-
     /// The support of two parts together: each construct is the worse of the two.
     pub(crate) fn meet(&mut self, other: &Support) {
-        self.1 |= other.1;
         for (construct, seen) in &other.0 {
             let mine = self.0.entry(*construct).or_insert(*seen);
             *mine = (*mine).max(*seen);
@@ -194,8 +178,6 @@ impl Support {
             .map(|c| {
                 let seen = if *c == Construct::AnyAnnotation && self.of(*c) == Seen::Supported {
                     "decided"
-                } else if self.1 && *c == Construct::Placeholder {
-                    Seen::Partial.word()
                 } else {
                     self.of(*c).word()
                 };

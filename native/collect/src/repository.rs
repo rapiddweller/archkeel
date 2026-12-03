@@ -27,7 +27,7 @@ const MAX_DEPTH: usize = 256;
 const MAX_TOTAL_BYTES: u64 = 1 << 30;
 
 /// The repository root: a canonical absolute directory.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub(crate) struct Root(PathBuf);
 
 /// Root contract bytes and the repository boundary for its mounts.

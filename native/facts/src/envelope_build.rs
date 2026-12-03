@@ -41,8 +41,6 @@ impl FileFact {
             all_literal: false,
             compatibility_logic_free: false,
             stable_bindings: Vec::new(),
-            literal_tuples: Default::default(),
-            loader_calls: Default::default(),
             blank,
             class_inventory_empty: None,
             class_inventory_site: None,
@@ -141,6 +139,7 @@ impl Coverage {
         gaps: Vec<Record<GapFact>>,
     ) -> Self {
         Self {
+            scope_states: None,
             files_parsed: files_parsed as u64,
             files_read: files_read as u64,
             full_scope: Self::is_full(gaps.len(), 0),
