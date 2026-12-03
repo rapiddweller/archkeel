@@ -200,7 +200,7 @@ jobs:
         run: python -m tools.publish_release
 
   refresh-report-gallery:
-    name: Verify and publish current Main reports
+    name: Refresh the report gallery
     needs: publish
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -208,7 +208,7 @@ jobs:
       actions: write
       contents: read
     steps:
-      - name: Verify and publish reports from Main
+      - name: Publish reports from main
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -217,4 +217,4 @@ jobs:
             echo "Release tag is no longer current Main; skipping report refresh."
             exit 0
           fi
-          gh workflow run full-verification.yml --ref main --repo "$GITHUB_REPOSITORY"
+          gh workflow run pages.yml --ref main --repo "$GITHUB_REPOSITORY"

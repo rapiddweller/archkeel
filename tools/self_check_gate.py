@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: MIT
 """The integrity gate of the self-check run (AD-1260).
 
-Run: `python tools/self_check_gate.py <result.json>`. `make self-validate-system` calls it on the
+Run: `python tools/self_check_gate.py <result.json>`. `make self-check` calls it on the
 frame of the one system run; the gate checks each part on its own. It reads the JSON of
 `archkeel report --json` too.
 

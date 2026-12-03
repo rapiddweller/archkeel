@@ -3,9 +3,9 @@
 # SPDX-License-Identifier: MIT
 """The 40-line text of `make self-check` for an agent that changes ArchKeel (AD-1088).
 
-Run: `python tools/self_check_summary.py --status <make exit code> --log <file> [--dir D]`.
-`make self-check` calls it after `make self-validate`. It reads the frame from that run.
-Each group ends with one `next:` line. The exit code comes from `make self-validate` (AD-1260).
+Run: `python tools/self_check_summary.py --status <gate exit code> --log <file> [--dir D]`.
+`make self-check` calls it after the gate. It reads the frame from that run.
+Each group ends with one `next:` line (AD-1260).
 """
 
 from __future__ import annotations
@@ -194,7 +194,7 @@ def summary(dir_: Path, status: int, log: str) -> list[str]:
     lines += sizes(result.get("file_sizes", {}) if result else {})
     lines += hotspots(frames)
     lines += cycles(frames)
-    lines.append(f"self-validate exit {status} (the gate); full output: {log}")
+    lines.append(f"self-check gate exit {status}; full output: {log}")
     return lines
 
 
