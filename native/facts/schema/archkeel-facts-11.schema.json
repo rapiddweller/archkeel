@@ -1209,7 +1209,10 @@
       "additionalProperties": false,
       "properties": {
         "annotation": {
-          "type": "string",
+          "type": [
+            "string",
+            "null"
+          ],
           "description": "The annotation as written."
         },
         "constant": {
@@ -1570,7 +1573,10 @@
           "description": "The kind of the members."
         },
         "reason": {
-          "type": "string",
+          "type": [
+            "string",
+            "null"
+          ],
           "description": "Why the collector does not prove it."
         },
         "schema_version": {
@@ -2138,11 +2144,17 @@
       "additionalProperties": false,
       "properties": {
         "annotation": {
-          "type": "string",
+          "type": [
+            "string",
+            "null"
+          ],
           "description": "The annotation as written."
         },
         "default": {
-          "type": "string",
+          "type": [
+            "string",
+            "null"
+          ],
           "description": "The default value as written."
         },
         "default_known": {
@@ -3218,7 +3230,10 @@
           "description": "The ids of the evidence records that back the value."
         },
         "keyword": {
-          "type": "string",
+          "type": [
+            "string",
+            "null"
+          ],
           "description": "The keyword of the argument, when it has one."
         },
         "kind": {
@@ -3226,7 +3241,10 @@
           "description": "The kind of the value, as a closed word."
         },
         "value": {
-          "type": "string",
+          "type": [
+            "string",
+            "null"
+          ],
           "description": "The argument as written."
         },
         "value_kind": {
@@ -3436,7 +3454,10 @@
           "description": "The evidence of the condition."
         },
         "condition_value": {
-          "type": "boolean",
+          "type": [
+            "boolean",
+            "null"
+          ],
           "description": "The value of the condition, when the collector proves it."
         },
         "effect_binding_evidence_ids": {
@@ -3461,7 +3482,10 @@
           "description": "The evidence of the path to the effect."
         },
         "unknown_reason": {
-          "type": "string",
+          "type": [
+            "string",
+            "null"
+          ],
           "description": "Why the condition is not proven."
         }
       },
@@ -3506,7 +3530,10 @@
       "additionalProperties": false,
       "properties": {
         "annotation": {
-          "type": "string",
+          "type": [
+            "string",
+            "null"
+          ],
           "description": "The annotation as written."
         },
         "definition_contexts": {

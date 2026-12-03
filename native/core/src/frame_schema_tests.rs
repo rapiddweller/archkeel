@@ -107,6 +107,24 @@ fn cited_record_branches_close_where_the_envelope_fields_are_declared() {
 }
 
 #[test]
+fn required_nullable_parameter_fields_accept_null_but_not_other_types() {
+    let value = schema();
+    let parameter = &value["$defs"]["Parameter"];
+    for name in ["annotation", "default"] {
+        assert!(parameter["required"]
+            .as_array()
+            .unwrap()
+            .contains(&serde_json::json!(name)));
+        assert_eq!(
+            parameter["properties"][name]["type"],
+            serde_json::json!(["string", "null"]),
+            "{name}"
+        );
+    }
+    assert_eq!(parameter["properties"]["name"]["type"], "string");
+}
+
+#[test]
 #[ignore = "writes the frame schema file; run it after a change of the frame types"]
 fn write_the_frame_schema() {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(PATH);

@@ -20,7 +20,7 @@ use crate::vocab::{InventoryStatus, MemberKind, RelationshipKind, Status};
 pub struct AttributeDeclaration {
     /// The annotation as written.
     #[serde(deserialize_with = "crate::nullable::required")]
-    #[schemars(required)]
+    #[schemars(required, with = "Nullable<String>")]
     pub annotation: Option<String>,
     /// The value of a constant attribute, when it is one.
     #[serde(default, skip_serializing_if = "Nullable::is_absent")]
@@ -97,13 +97,13 @@ pub struct CallArgument {
     pub evidence_ids: Vec<EvidenceId>,
     /// The keyword of the argument, when it has one.
     #[serde(deserialize_with = "crate::nullable::required")]
-    #[schemars(required)]
+    #[schemars(required, with = "Nullable<String>")]
     pub keyword: Option<String>,
     /// The kind of the value, as a closed word.
     pub kind: String,
     /// The argument as written.
     #[serde(deserialize_with = "crate::nullable::required")]
-    #[schemars(required)]
+    #[schemars(required, with = "Nullable<String>")]
     pub value: Option<String>,
     /// The kind of the value of the argument.
     pub value_kind: String,
@@ -212,7 +212,7 @@ pub struct GuardedEffect {
     pub condition_evidence_ids: Vec<EvidenceId>,
     /// The value of the condition, when the collector proves it.
     #[serde(deserialize_with = "crate::nullable::required")]
-    #[schemars(required)]
+    #[schemars(required, with = "Nullable<bool>")]
     pub condition_value: Option<bool>,
     /// The evidence of the bindings that the effect makes.
     pub effect_binding_evidence_ids: Vec<EvidenceId>,
@@ -222,7 +222,7 @@ pub struct GuardedEffect {
     pub path_evidence_ids: Vec<EvidenceId>,
     /// Why the condition is not proven.
     #[serde(deserialize_with = "crate::nullable::required")]
-    #[schemars(required)]
+    #[schemars(required, with = "Nullable<String>")]
     pub unknown_reason: Option<String>,
 }
 
@@ -236,7 +236,7 @@ pub struct MemberInventory {
     pub kind: MemberKind,
     /// Why the collector does not prove it.
     #[serde(deserialize_with = "crate::nullable::required")]
-    #[schemars(required)]
+    #[schemars(required, with = "Nullable<String>")]
     pub reason: Option<String>,
     /// The version of the inventory format.
     pub schema_version: String,
@@ -250,11 +250,11 @@ pub struct MemberInventory {
 pub struct Parameter {
     /// The annotation as written.
     #[serde(deserialize_with = "crate::nullable::required")]
-    #[schemars(required)]
+    #[schemars(required, with = "Nullable<String>")]
     pub annotation: Option<String>,
     /// The default value as written.
     #[serde(deserialize_with = "crate::nullable::required")]
-    #[schemars(required)]
+    #[schemars(required, with = "Nullable<String>")]
     pub default: Option<String>,
     /// True when the collector reads the default.
     pub default_known: bool,
@@ -299,7 +299,7 @@ pub struct ReceiverBinding {
 pub struct ResultBinding {
     /// The annotation as written.
     #[serde(deserialize_with = "crate::nullable::required")]
-    #[schemars(required)]
+    #[schemars(required, with = "Nullable<String>")]
     pub annotation: Option<String>,
     /// The static type spelling proven by the linked collector for an untyped local.
     #[serde(skip)]
