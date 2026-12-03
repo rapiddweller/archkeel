@@ -847,47 +847,63 @@ def test_a_snapshot_of_an_older_format_has_no_verdict(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize("observed_break", [False, True])
-def test_implicit_test_exclusion_holds_coverage_but_keeps_proven_failures(
+def test_explorer_keeps_a_proven_failure_an_independent_hold_and_a_disjoint_rule(
     release_core: Path, tmp_path: Path, observed_break: bool
 ) -> None:
-    """The same dependency breaks the contract in a test and, optionally, in a scanned file."""
-    test_file = "shop/model/test_entities.py"
-    contract = json.loads(_text("architecture-contract.json"))
-    contract["schema_version"] = "3.26.0"
-    contract["rules"].append(
-        {
-            "id": "FILE-SIZE",
-            "kind": "file_size",
-            "source": {"include": [ENTITIES]},
-            "max_lines": 500,
-            "rationale": "Limit the physical length of the model file.",
-            "provenance": ["docs/architecture/shop.md"],
-            "decided_by": "architect",
-        }
-    )
-    files = {
-        test_file: "from shop.store import repository\n",
-        "architecture-contract.json": json.dumps(contract),
-    }
-    if observed_break:
-        files[ENTITIES] = _plants()[ENTITIES]
-    with _scan(release_core, tmp_path / "cache", files) as scan:
-        code, result = _validate(release_core, scan.root)
-        assert result["frame"]["status"] == "FAIL", result["frame"]["violations"]
+    """A proven failure cannot erase an unrelated source gap or a disjoint PASS."""
+    with case_root(HONEST) as root:
+        source_with_gap = root / "src/b/t.ts"
+        source_with_gap.write_text('import "./missing";\n' + source_with_gap.read_text())
+        contract_path = root / "architecture-contract.json"
+        contract = json.loads(contract_path.read_text())
+        contract["schema_version"] = "3.26.0"
+        contract["rules"].append(
+            {
+                "id": "B-NO-A",
+                "kind": "forbidden_dependency",
+                "source": "app.src.b",
+                "target": "app.src.a",
+                "include_type_checking": True,
+                "rationale": "Keep these components separate.",
+                "provenance": ["README.md"],
+                "decided_by": "architect",
+            }
+        )
+        for rule_id, source, max_lines in (
+            ("FILE-SIZE-A", "src/a/a.ts", 1),
+            ("FILE-SIZE-B", "src/b/t.ts", 500),
+        ):
+            contract["rules"].append(
+                {
+                    "id": rule_id,
+                    "kind": "file_size",
+                    "source": {"include": [source]},
+                    "max_lines": max_lines,
+                    "rationale": "Limit the source file length.",
+                    "provenance": ["README.md"],
+                    "decided_by": "architect",
+                }
+            )
+        contract_path.write_text(json.dumps(contract))
+        if observed_break:
+            source = root / "src/a/a.ts"
+            source.write_text(source.read_text() + "export const second = 2;\n")
+        code, result = _validate(release_core, root)
+        assert result["frame"]["status"] == ("FAIL" if observed_break else "UNKNOWN")
         assert code != 0
+        scan = _view(release_core, tmp_path / "cache", root)
         verdict = scan.ask("verdict")
-        assert verdict["excluded_sources"] >= 1
-        assert test_file in verdict["excluded_paths"]
-        assert verdict["status"] == ("FAIL" if observed_break else "UNKNOWN")
+        assert verdict["status"] == result["frame"]["status"]
         assert bool(verdict["violations"]) is observed_break
         rows = {row["rule"]: row["status"] for row in scan.ask("rules", limit=100)["items"]}
-        assert rows["DEP-MODEL-NO-STORE"] == ("FAIL" if observed_break else "UNKNOWN")
-        assert rows["STORE-PEERS-ISOLATED"] == "PASS"
-        assert rows["ROOT-LAYOUT"] == "UNKNOWN"
-        assert rows["FILE-SIZE"] == "PASS"
-        assert "validate" in verdict["scope"]
+        for rule, expected in (
+            ("FILE-SIZE-A", "FAIL" if observed_break else "PASS"),
+            ("B-NO-A", "UNKNOWN"),
+            ("FILE-SIZE-B", "PASS"),
+        ):
+            assert result["frame"]["rules"][rule][1] == rows[rule] == expected
         kinds = {item["kind"] for item in scan.ask("unknowns", limit=100)["items"]}
-        assert "implicit_test_exclusion" in kinds
+        assert "source_resolution_gap" in kinds
 
 
 def test_a_path_that_two_parts_exclude_is_stored_once(tmp_path: Path) -> None:
@@ -897,8 +913,8 @@ def test_a_path_that_two_parts_exclude_is_stored_once(tmp_path: Path) -> None:
     assert answer["excluded_paths"] == ["t/test_a.py", "t/test_b.py"]
 
 
-def _view_verdict(core: Path, cache: Path, root: Path) -> dict[str, object]:
-    """The verdict and excluded paths of the Explorer snapshot of `root`."""
+def _view(core: Path, cache: Path, root: Path) -> Scan:
+    """The Explorer snapshot of `root`."""
     launched: list[tuple[object, ...]] = []
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(core_only, "locate_core", lambda: core)
@@ -908,7 +924,7 @@ def _view_verdict(core: Path, cache: Path, root: Path) -> dict[str, object]:
         core_only._explore(options, OutputMode.TEXT)
         options, _, project, binary, scan, render = launched[0]
         path, _ = core_explorer._prepare_snapshot(project, binary, scan, observed=render is None)
-    return query(path, root.resolve(), "verdict", {})
+    return Scan(root.resolve(), path)
 
 
 def _honest_with_test_file(root: Path, scope: str = "") -> None:
@@ -928,12 +944,13 @@ def _honest_with_test_file(root: Path, scope: str = "") -> None:
 def test_an_implicit_scope_includes_the_test_source_in_both_runs(
     release_core: Path, tmp_path: Path
 ) -> None:
+    """A test-named file is selected unless the config excludes it."""
     with case_root(HONEST) as root:
         _honest_with_test_file(root)
         code, result = _validate(release_core, root)
         assert result["frame"]["status"] == "FAIL" and code != 0, result["frame"]["rules"]
         assert "src/b/protocol.test.ts" in result["frame"]["coverage"][0]["selected_files"]
-        view = _view_verdict(release_core, tmp_path / "cache", root)
+        view = _view(release_core, tmp_path / "cache", root).ask("verdict")
         assert view["status"] == "FAIL"
         assert view["excluded_sources"] == 0 and view["excluded_paths"] == []
 
@@ -948,7 +965,7 @@ def test_a_stated_test_scope_gives_the_view_the_ruling_of_validate(
         with case_root(HONEST) as root:
             _honest_with_test_file(root, scope)
             _, result = _validate(release_core, root)
-            view = _view_verdict(release_core, tmp_path / f"cache-{expected}", root)
+            view = _view(release_core, tmp_path / f"cache-{expected}", root).ask("verdict")
             assert result["frame"]["status"] == view["status"] == expected
             assert result["frame"].get("excluded_sources", []) == excluded
             selected = result["frame"]["coverage"][0]["selected_files"]
@@ -964,7 +981,7 @@ def test_a_non_test_shadow_remains_selected_when_test_sources_are_excluded(
         (root / "src/b/protocol.ts").write_text('import "../a/a";\n')
         _honest_with_test_file(root, "exclude_test_sources = true\n")
         code, result = _validate(release_core, root)
-        view = _view_verdict(release_core, tmp_path / "cache-shadow", root)
+        view = _view(release_core, tmp_path / "cache-shadow", root).ask("verdict")
         assert code == 1 and result["frame"]["rules"]["REQUIRES"][1] == "FAIL"
         assert result["frame"]["status"] == view["status"] == "FAIL"
         assert any(

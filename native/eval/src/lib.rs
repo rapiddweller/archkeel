@@ -43,6 +43,24 @@
 //!     archkeel_eval::evaluate(other, model, None)
 //! }
 //! ```
+//!
+//! A caller cannot replace eval's run verdict (E0451).
+//!
+//! ```compile_fail,E0451
+//! use archkeel_eval::{Conformity, RunOutcome};
+//! fn forge(previous: RunOutcome) -> RunOutcome {
+//!     RunOutcome { status: Conformity::Pass, ..previous }
+//! }
+//! ```
+//!
+//! A caller cannot replace the evaluated rows after the run decision (E0451).
+//!
+//! ```compile_fail,E0451
+//! use archkeel_eval::{Evaluated, RunRows};
+//! fn forge<'m>(previous: Evaluated<'m>, rows: RunRows<'m>) -> Evaluated<'m> {
+//!     Evaluated { rows, ..previous }
+//! }
+//! ```
 
 #![deny(unreachable_pub)]
 
