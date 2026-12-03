@@ -12,28 +12,36 @@ from test_cli_native_python_imports import RULE, project
 
 
 @pytest.mark.parametrize(
-    "rule",
+    "rule, guidance",
     [
-        {
-            **RULE,
-            "id": "PLACEMENT",
-            "kind": "symbol_placement",
-            "source": "app",
-            "class_kinds": ["class"],
-            "allowed_sources": ["app.service"],
-        },
-        {
-            **RULE,
-            "id": "OWNER",
-            "kind": "call_owner",
-            "source": "app.client",
-            "target": "app.service.Store.page",
-            "exact_sources": ["app.service"],
-        },
+        (
+            {
+                **RULE,
+                "id": "PLACEMENT",
+                "kind": "symbol_placement",
+                "source": "app",
+                "class_kinds": ["class"],
+                "allowed_sources": ["app.service"],
+            },
+            "use component packages and exact_modules to declare module ownership",
+        ),
+        (
+            {
+                **RULE,
+                "id": "OWNER",
+                "kind": "call_owner",
+                "source": "app.client",
+                "target": "app.service.Store.page",
+                "exact_sources": ["app.service"],
+            },
+            "use requires and public to restrict written dependencies across components",
+        ),
     ],
     ids=["symbol-placement", "call-owner"],
 )
-def test_unsupported_python_rule_is_refused(release_core: Path, tmp_path: Path, rule: dict) -> None:
+def test_unsupported_python_rule_is_refused(
+    release_core: Path, tmp_path: Path, rule: dict, guidance: str
+) -> None:
     root = project(tmp_path, {"src/app/__init__.py": ""}, contract_rules=[rule])
     path = root / "architecture-contract.json"
     contract = json.loads(path.read_text())
@@ -42,6 +50,8 @@ def test_unsupported_python_rule_is_refused(release_core: Path, tmp_path: Path, 
     result = command(release_core, root, "--json")
     envelope = json.loads(result.stdout)
     assert result.returncode == 2
-    assert rule["id"] in str(envelope["refusal"])
-    assert "does not support" in str(envelope["refusal"])
+    assert f"rules[0] ({rule['id']}).kind {rule['kind']}: removed in 5.0" in str(
+        envelope["refusal"]
+    )
+    assert guidance in str(envelope["refusal"])
     assert "frame" not in envelope

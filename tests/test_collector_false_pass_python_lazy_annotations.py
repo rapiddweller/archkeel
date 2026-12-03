@@ -22,8 +22,10 @@ def test_python_boundary_types_are_refused(release_core: Path, tmp_path: Path) -
     result = command(release_core, root, "--json")
     envelope = json.loads(result.stdout)
     assert result.returncode == 2
-    assert "API-TYPES" in str(envelope["refusal"])
-    assert "does not support" in str(envelope["refusal"])
+    assert "rules[0] (API-TYPES).kind boundary_types: removed in 5.0" in str(envelope["refusal"])
+    assert "use public to declare the interface and a type checker to check its types" in str(
+        envelope["refusal"]
+    )
     assert "frame" not in envelope
 
 
