@@ -33,9 +33,6 @@ pub(crate) use kind::{project, Project};
 use members::inventory;
 use reader::{header, Reader, Unwritable};
 
-mod direct_calls;
-pub(crate) use direct_calls::DirectMethods;
-mod escapes;
 mod found;
 mod kind;
 mod members;
@@ -50,8 +47,6 @@ mod values;
 pub(crate) use found::{Found, Source};
 pub(crate) use shapes::attach as attach_shapes;
 pub(crate) use sites::{site_records, Context, Sites};
-
-pub(in crate::survey) use escapes::all as scan_escapes;
 
 /// The declarations of one module. A module that native cannot read completely has none.
 pub(crate) fn records<'m>(

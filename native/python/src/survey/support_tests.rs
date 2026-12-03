@@ -94,17 +94,11 @@ fn the_reply_lists_each_construct_once_in_its_order() {
 }
 
 #[test]
-fn a_protocol_receipt_does_not_claim_unconditional_support_on_the_wire() {
-    let mut conditional = Support::start();
-    conditional.observe_placeholder(super::PlaceholderCoverage::UsesProtocol);
-    assert!(conditional.placeholder_under_premise());
-    assert!(conditional
-        .reply()
-        .contains(&("placeholder_body", "partial")));
+fn an_unread_placeholder_retains_partial_coverage() {
     let mut unread = Support::start();
-    unread.downgrade(Construct::Placeholder);
-    conditional.meet(&unread);
-    assert!(!conditional.placeholder_under_premise());
+    unread.observe_placeholder(super::PlaceholderCoverage::Incomplete);
+    unread.meet(&Support::start());
+    assert!(unread.reply().contains(&("placeholder_body", "partial")));
 }
 
 /// The survey of a project with a clean module and one module with this source.

@@ -7,7 +7,7 @@
 use super::*;
 
 fn parsed(text: &str) -> Result<Config, Refused> {
-    parse(text.as_bytes(), "archkeel.toml").map_err(|error| error.reason)
+    parse(text.as_bytes(), "archkeel.toml", true).map_err(|error| error.reason)
 }
 
 const BASE: &str = "[scan]\nroots = [\"src\"]\nnamespace = \"app\"\ncontract = \"c.json\"\n";
@@ -24,7 +24,7 @@ fn a_typescript_scan_gives_its_settings_with_the_python_defaults() {
             profile: archkeel_facts::envelope::Profile::TypeScript,
             roots: vec!["src".to_owned()],
             namespace: "app".to_owned(),
-            contract: "c.json".to_owned(),
+            contract: Some("c.json".to_owned()),
             tsconfig: "tsconfig.json".to_owned(),
             bundler: false,
             exclude_test_sources: false,
@@ -56,8 +56,15 @@ fn roots_and_contract_take_the_form_of_pure_posix_path() {
                 contract = \"./x//c.json\"\nlanguage = \"typescript\"\n";
     let config = parsed(text).unwrap();
     assert_eq!(config.roots, ["src", "lib/a"]);
-    assert_eq!(config.contract, "x/c.json");
+    assert_eq!(config.contract.as_deref(), Some("x/c.json"));
     assert_eq!(posix("."), ".");
+}
+
+#[test]
+fn discovery_does_not_require_a_contract_path() {
+    let text = b"[scan]\nroots = [\"src\"]\nnamespace = \"app\"\n";
+    assert!(parse(text, "archkeel.toml", true).is_err());
+    assert_eq!(parse(text, "archkeel.toml", false).unwrap().contract, None);
 }
 
 #[test]

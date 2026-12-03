@@ -8,15 +8,13 @@
 //! The scan must see no replacement of the loader. A module that accesses its namespace
 //! proves nothing. Only the call gets an edge; other references keep their gaps.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::HashMap;
 
-use archkeel_facts::identity::{evidence_id, is_identifier};
-use ruff_python_ast::visitor::{self, Visitor};
-use ruff_python_ast::{Expr, ExprCall, Stmt};
+use archkeel_facts::identity::is_identifier;
+use ruff_python_ast::{Expr, ExprCall};
 use ruff_text_size::TextRange;
 
 use super::binders::Binders;
-use crate::module::Module;
 
 /// A written target of a runtime load. A finite table can name targets without a fixed call.
 #[derive(Clone)]
@@ -155,40 +153,6 @@ impl LoaderImports {
     }
 }
 
-/// A stable direct assignment supplies its written immutable tuple, not its callers.
-pub(super) fn literal_tuples(
-    module: &Module,
-    stable: &[String],
-) -> BTreeMap<String, (u32, Vec<String>)> {
-    module
-        .tree
-        .body
-        .iter()
-        .filter_map(|stmt| tuple_binding(module, stable, stmt))
-        .collect()
-}
-
-fn tuple_binding(
-    module: &Module,
-    stable: &[String],
-    stmt: &Stmt,
-) -> Option<(String, (u32, Vec<String>))> {
-    let Stmt::Assign(node) = stmt else {
-        return None;
-    };
-    let ([Expr::Name(name)], Expr::Tuple(tuple)) = (node.targets.as_slice(), node.value.as_ref())
-    else {
-        return None;
-    };
-    let name = name.id.as_str();
-    stable
-        .binary_search_by(|item| String::as_str(item).cmp(name))
-        .ok()?;
-    let members = tuple.elts.iter().map(member).collect::<Option<Vec<_>>>()?;
-    let line = u32::try_from(module.location(stmt).line).ok()?;
-    (!Vec::is_empty(&members)).then(|| (name.to_owned(), (line, members)))
-}
-
 fn member(expr: &Expr) -> Option<String> {
     let text = string(expr)?;
     text.split('.').all(is_identifier).then(|| text.to_owned())
@@ -227,56 +191,6 @@ pub(super) fn resolve_relative(name: &str, package: &str) -> Option<String> {
         });
     }
     super::package_body::resolve(level, rest, package)
-}
-
-/// Cite the same callee position as the unresolved loader gap.
-pub(super) fn loader_calls(
-    module: &Module,
-    binders: &Binders,
-    proof: &Proof,
-) -> BTreeMap<String, String> {
-    if binders.count("importlib").unwrap_or(0) == 0 {
-        return BTreeMap::new();
-    }
-    let mut walk = Calls {
-        module,
-        proof,
-        found: BTreeMap::new(),
-    };
-    walk.visit_body(&module.tree.body);
-    walk.found
-}
-
-struct Calls<'m> {
-    module: &'m Module,
-    proof: &'m Proof,
-    found: BTreeMap<String, String>,
-}
-
-impl<'a> Visitor<'a> for Calls<'_> {
-    fn visit_expr(&mut self, expr: &'a Expr) {
-        if let Expr::Call(call) = expr {
-            self.record(expr, call);
-        }
-        visitor::walk_expr(self, expr);
-    }
-}
-
-impl Calls<'_> {
-    fn record(&mut self, expr: &Expr, call: &ExprCall) {
-        if self.proof.loader(&call.func) != Some(Loader::ImportModule)
-            || !call.arguments.keywords.is_empty()
-            || !matches!(&*call.arguments.args, [Expr::Name(_) | Expr::FString(_)])
-        {
-            return;
-        }
-        let Some(text) = self.module.source_of(expr) else {
-            return;
-        };
-        let at = self.module.location(&*call.func);
-        let id = evidence_id(&self.module.rel, at.line, at.end_line, at.column);
-        BTreeMap::insert(&mut self.found, id, text.to_owned());
-    }
 }
 
 #[cfg(test)]

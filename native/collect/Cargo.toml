@@ -16,6 +16,7 @@ publish.workspace = true
 # and gives the store its typed reply. Each other profile and a configured collector are refused by
 # name.
 [dependencies]
+archkeel-contract = { path = "../contract" }
 archkeel-facts.workspace = true
 archkeel-pytext.workspace = true
 archkeel-snapshot.workspace = true

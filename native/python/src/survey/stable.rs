@@ -28,14 +28,11 @@ use archkeel_facts::pyminor::PyMinor;
 pub(super) fn file_fact(
     module: &Module,
     binders: &Binders,
-    proof: &super::literal::Proof,
     stable_bindings: Vec<String>,
     evidence: &mut EvidenceMap,
 ) -> FileFact {
     let mut exports: Vec<String> = binders.all_exports.iter().cloned().collect();
     exports.sort();
-    let literal_tuples = super::literal::literal_tuples(module, &stable_bindings);
-    let loader_calls = super::literal::loader_calls(module, binders, proof);
     FileFact {
         id: FactId::new(stable_id("FILE", &[Part::Text(&module.name)])),
         rel_path: module.rel.clone(),
@@ -45,8 +42,6 @@ pub(super) fn file_fact(
         all_literal: binders.all_literal,
         compatibility_logic_free: binders.logic_free,
         stable_bindings,
-        literal_tuples,
-        loader_calls,
         blank: module.tree.body.is_empty(),
         class_inventory_empty: None,
         class_inventory_site: None,

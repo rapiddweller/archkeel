@@ -5,12 +5,9 @@
 //! The `stable_bindings` of a file fact are `source._stable_direct_module_bindings` (`stable`).
 use crate::discover;
 use crate::module::{EvidenceMap, Module};
-use crate::parse::comments;
 use crate::requirement::Prepared;
-use archkeel_facts::data::OperationAnchors;
-use archkeel_facts::envelope::{
-    ConstructedCalls, Coverage, Evidence, ExcludedSource, FileFact, Input, Role, Target,
-};
+use archkeel_facts::data::OperationAnchor;
+use archkeel_facts::envelope::{Coverage, Evidence, ExcludedSource, FileFact, Input, Role, Target};
 use archkeel_facts::ids::ModuleName;
 use archkeel_facts::pyminor::PyMinor;
 use archkeel_facts::request::PythonRequest;
@@ -43,7 +40,6 @@ mod hazards;
 mod hazards_names;
 mod hazards_split;
 mod imports;
-mod initialization;
 mod layout;
 mod literal;
 mod module_scopes;
@@ -84,17 +80,14 @@ pub(crate) struct Survey {
     /// the name may be the attribute or the submodule, so no route is written for it.
     pub ambiguous: HashSet<String>,
     pub parsed: Vec<Input>,
-    pub standard: archkeel_facts::standard::StandardFacts,
     pub symbols: Vec<Record<SymbolFact>>,
     pub calls: Vec<Record<archkeel_facts::CallFact>>,
     pub references: Vec<Record<archkeel_facts::ReferenceFact>>,
     pub direct_calls: Vec<archkeel_facts::envelope::DirectCall>,
-    pub constructed: ConstructedCalls,
     pub source_call_candidates: Vec<archkeel_facts::envelope::SourceCallCandidate>,
     pub constructs: Vec<Record<ConstructFact>>,
     pub signals: Vec<Record<SignalFact>>,
     pub construct_capabilities: Vec<(&'static str, &'static str)>,
-    pub placeholder_under_premise: bool,
 }
 
 #[expect(
@@ -168,9 +161,13 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
     let outside_gaps = outside.escape_gaps(outside_escapes, &mut evidence);
     let mut written = outside.written;
     written.extend(escapes.modules.iter().cloned());
-    let uses = module_uses::find(modules, &collected.guards, &collected.records, |record| {
-        collected.bound_modules(record)
-    });
+    let uses = module_uses::find(
+        modules,
+        lookup.scope_names(),
+        &collected.guards,
+        &collected.records,
+        |record| collected.bound_modules(record),
+    );
     collected.add_uses(
         input,
         &lookup,
@@ -185,7 +182,6 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
         aliases,
         sole: sole_binders,
         ambiguous,
-        written: written_imports,
         ..
     } = collected;
     let calls = imports::literal_records(modules, &binders, namespace, &mut evidence, &literals);
@@ -197,37 +193,25 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
         .iter()
         .map(String::as_str)
         .collect();
-    let closed_initialization = hazards.is_empty()
-        && read
-        && scope.selected.len() == modules.len()
-        && modules
-            .iter()
-            .zip(&binders)
-            .all(|(module, binders)| initialization::closed(module, binders, &writes));
-    let protocol_if_declared =
-        read && declared::placeholder::standard_protocol(modules, &imports, &stdlib, &writes);
     let unread_all = binders::unread_all(modules, &binders);
+    #[cfg(test)]
     let mut opaque_surface = unread_all.clone();
+    #[cfg(test)]
     opaque_surface.extend(written.iter().cloned());
     let symbols = declarations(
         input,
         &imports,
         (&sole_binders, &ambiguous),
-        (
-            &writes,
-            lazy_314,
-            closed_initialization && opaque_surface.is_empty(),
-        ),
+        (&writes, lazy_314),
         &mut evidence,
     );
     let files: Vec<FileFact> = modules
         .iter()
         .zip(&binders)
         .zip(&aliases)
-        .zip(written_imports)
-        .map(|(((module, binders), aliases), imports)| {
+        .map(|((module, binders), aliases)| {
             let stable = stable::bindings(module, binders, aliases, minor);
-            stable::file_fact(module, binders, &imports.proof, stable, &mut evidence)
+            stable::file_fact(module, binders, stable, &mut evidence)
         })
         .collect();
     let mut unknowns = parsed.gaps;
@@ -246,7 +230,6 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
     let mut sites = resolved.gaps;
     let mut covered = HashMap::<_, Vec<_>>::new();
     let mut hashes = statement::Hashes::default();
-    let mut anchors = OperationAnchors::default();
     for (index, site) in hazards {
         let module = &modules[index];
         let span = Module::span(
@@ -258,7 +241,7 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
         let id = module.evidence(&mut evidence, &site.range);
         let exposed = hazards::exposed(modules, &imports, (&module.name, &site.binding));
         let stated = hashes.of(index, module, &site);
-        let (key, gap) = targets::hazard_gap(site, module, (&id, exposed, stated), &mut anchors);
+        let (key, gap) = targets::hazard_gap(site, module, (&id, exposed, stated));
         if matches!(&gap.data, archkeel_facts::GapFact::SourceResolutionGap(data)
             if matches!(data.effect, Some(archkeel_facts::data::GapEffect::EveryModule)))
         {
@@ -276,7 +259,7 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
 
             data.runtime_site = module.source_of(&range).and_then(|text| {
                 let operation = statement::normalize(text);
-                let anchor = anchors.next(&module.rel, (&item.0, item.1), &operation)?;
+                let anchor = OperationAnchor::of(&item.0, &operation)?;
                 let effect = serde_json::to_string(&(operation, target)).ok()?;
                 RuntimeSite::exact(&module.rel, &module.name, anchor, &effect)
             });
@@ -326,27 +309,12 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
             })
             .collect(),
     );
-    let any_scope_read = protocol_if_declared && coverage.full_scope && opaque_surface.is_empty();
-    let any_complete = if any_scope_read {
-        typing_count::complete_any_modules((modules, &binders), &writes, comments)
-    } else {
-        HashSet::new()
-    };
-    let any_annotation_under_premise = any_scope_read && any_complete.len() == modules.len();
-    let no_proven_modules = HashSet::new();
     let constructs = constructs::collect(
         input,
         &imports,
         (&sole_binders, &ambiguous),
-        (closed_initialization && protocol_if_declared, read),
-        (
-            writes.shadows("typing") || writes.shadows("typing_extensions"),
-            if closed_initialization {
-                &any_complete
-            } else {
-                &no_proven_modules
-            },
-        ),
+        read,
+        writes.shadows("typing") || writes.shadows("typing_extensions"),
         &mut evidence,
     );
     let source_call_candidates = if prepared.navigation && !uncertain && unambiguous_layout {
@@ -361,7 +329,6 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
     } else {
         Vec::new()
     };
-    let placeholder_under_premise = constructs.support.placeholder_under_premise();
     let construct_capabilities = constructs.support.reply();
     Ok(Survey {
         source_call_candidates,
@@ -397,18 +364,12 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
                     || inspected_outside.contains(input.path.as_str())
             })
             .collect(),
-        standard: archkeel_facts::standard::StandardFacts {
-            any_annotation_under_premise,
-            placeholder_under_premise: false,
-        },
         symbols: symbols.records,
         calls: symbols.sites.calls,
         references: symbols.sites.references,
         direct_calls: symbols.sites.direct,
-        constructed: symbols.constructed,
         signals: constructs.signals,
         construct_capabilities,
-        placeholder_under_premise,
         constructs: constructs.records,
     })
 }
@@ -416,7 +377,6 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
 struct Symbols {
     records: Vec<Record<SymbolFact>>,
     sites: declared::Sites,
-    constructed: ConstructedCalls,
 }
 
 /// Build declarations and sites only for admitted modules (AD-518, AD-520).
@@ -424,12 +384,11 @@ fn declarations(
     (modules, binders, bounds): (&[Module], &[Binders], &[Bound]),
     imports: &[Record<ImportFact>],
     sets: (&HashSet<String>, &HashSet<String>),
-    (writes, lazy_314, closed_namespace): (&class_writes::ClassWrites, bool, bool),
+    (writes, lazy_314): (&class_writes::ClassWrites, bool),
     evidence: &mut EvidenceMap,
 ) -> Symbols {
     let kinds = declared::project(modules, binders, bounds, |_, _| true);
     let mut found = Vec::new();
-    let escapes = declared::scan_escapes(modules, imports);
     for (index, ((module, binders), bound)) in modules.iter().zip(binders).zip(bounds).enumerate() {
         // #1714: a class annotation reads the class namespace on 3.14, and `get_type_hints`
         // reads it for a string annotation on every version (AD-802).
@@ -442,41 +401,24 @@ fn declarations(
     let context = declared::Context::collect(&found, imports, sets);
     let lazy = lazy_314.then_some(writes);
     declared::attach_shapes(&mut found, (modules, binders, bounds), imports, sets, lazy);
-    let methods = declared::DirectMethods::for_survey(
-        &found,
-        (modules, &escapes),
-        writes,
-        imports,
-        closed_namespace,
-    );
     let mut sites = declared::Sites {
         calls: Vec::new(),
         references: Vec::new(),
         dead: HashSet::new(),
         direct: Vec::new(),
-        constructed: Vec::new(),
     };
     for item in &found {
         let more = declared::site_records(
             (&modules[item.index], &binders[item.index]),
             item,
-            (&context, &methods),
+            &context,
             evidence,
         );
         sites.calls.extend(more.calls);
         sites.references.extend(more.references);
         sites.dead.extend(more.dead);
         sites.direct.extend(more.direct);
-        sites.constructed.extend(more.constructed);
     }
     let records = found.into_iter().flat_map(|item| item.records).collect();
-    let constructed = ConstructedCalls {
-        targets: declared::DirectMethods::targets(&methods),
-        calls: std::mem::take(&mut sites.constructed),
-    };
-    Symbols {
-        constructed,
-        records,
-        sites,
-    }
+    Symbols { records, sites }
 }

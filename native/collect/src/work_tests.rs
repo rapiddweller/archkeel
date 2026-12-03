@@ -70,7 +70,7 @@ fn measure_scan_input_from_public_corpus_roots() {
         serde_json::from_slice(&std::fs::read(manifest).unwrap()).unwrap();
     for (name, path, config_path) in cases {
         let root = crate::repository::Root::of(&path).unwrap();
-        let Ok((_, config)) = read_config(root, &config_path, 1 << 26) else {
+        let Ok((_, config)) = read_config(root, &config_path, Some(1 << 26)) else {
             continue;
         };
         let identity = Identity {
@@ -78,7 +78,7 @@ fn measure_scan_input_from_public_corpus_roots() {
             ..identity(&path)
         };
         let prepared =
-            Prepared::prepare(&identity, 1 << 26, None::<&fn() -> Duration>, false).unwrap();
+            Prepared::prepare(&identity, Some(1 << 26), None::<&fn() -> Duration>, false).unwrap();
         let request = serde_json::to_vec(&prepared.request).unwrap();
         let profile = config.profile;
         let reply = reply_of(profile, &request).unwrap();

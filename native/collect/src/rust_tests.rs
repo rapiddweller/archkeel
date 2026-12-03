@@ -134,7 +134,7 @@ fn hostile_gap(text: &str, reason: &str) {
     let root = repository();
     let prepared = Prepared::prepare(
         &identity(root.to_str().unwrap()),
-        1 << 26,
+        Some(1 << 26),
         None::<&fn() -> Duration>,
         false,
     )

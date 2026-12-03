@@ -30,3 +30,33 @@ pub struct ProfileLimits {
     /// `interface_boundary` alone. A profile with `dependency_symbols` needs no such statement.
     pub publication_surface: LimitSupport,
 }
+
+/// How much of a requested evidence stream the producer collected.
+#[derive(
+    Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize, schemars::JsonSchema,
+)]
+#[serde(rename_all = "snake_case")]
+pub enum CollectionState {
+    /// The caller did not request this stream.
+    NotRequested,
+    /// The producer does not support this stream.
+    Unsupported,
+    /// The producer did not cover all requested inputs. Observations still apply.
+    Partial,
+    /// The producer covered the requested inputs, including when there are no observations.
+    Complete,
+}
+
+/// Coverage of the evidence streams that have separate collection conditions.
+#[derive(
+    Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize, schemars::JsonSchema,
+)]
+#[serde(deny_unknown_fields)]
+pub struct ScopeStates {
+    /// Coverage of the selected source and its dependencies.
+    pub source: CollectionState,
+    /// Coverage of observed runtime windows.
+    pub windows: CollectionState,
+    /// Coverage of optional source call navigation.
+    pub source_calls: CollectionState,
+}

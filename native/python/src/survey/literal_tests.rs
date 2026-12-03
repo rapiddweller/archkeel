@@ -6,9 +6,7 @@
 // must keep a `dynamic_import` gap, so each one has a case. The cases run the hazard walk, so the
 // exemption of the callee is checked too.
 
-use super::super::bound::Bound;
 use super::super::hazards::{sites, DYNAMIC, LITERAL};
-use super::super::imports::collect_for_hazard_tests;
 use super::*;
 
 /// The kinds and texts of the sites of a module.
@@ -140,29 +138,16 @@ fn a_locals_call_proves_nothing() {
 }
 
 #[test]
-fn a_constant_bound_uses_the_same_callee_identity_as_the_gap() {
-    let source = "import importlib\nMODULES = ('one', 'two')\nimportlib.import_module(name)\n";
-    let tree = crate::test_tree(source, 14).expect("valid probe");
-    let binders = Binders::of(&tree);
-    let module = Module::new("src/app.py".into(), "app".into(), source.into(), tree);
-    let gaps = sites(source, 14, true);
-    let gap = gaps
-        .iter()
-        .find(|gap| gap.trojan_horse.is_some())
-        .expect("a loader gap");
-    let at = module.location(&gap.range);
-    let id = evidence_id(&module.rel, at.line, at.end_line, at.column);
-    let imports = collect_for_hazard_tests((
-        std::slice::from_ref(&module),
-        std::slice::from_ref(&binders),
-        &[Bound::of(&module.tree.body)],
-    ));
-    let calls = loader_calls(&module, &binders, &imports[0].proof);
-    assert_eq!(
-        calls.get(&id).map(String::as_str),
-        Some("importlib.import_module(name)")
+fn a_tuple_member_is_not_a_written_loader_target() {
+    let source =
+        "import importlib\nMODULES = ('one', 'two')\nimportlib.import_module(MODULES[0])\n";
+    let observed = found(source);
+    assert!(
+        observed.iter().any(|(kind, _)| *kind == DYNAMIC),
+        "{observed:?}"
     );
-    let tuples = literal_tuples(&module, &["MODULES".to_owned()]);
-    assert_eq!(tuples["MODULES"], (2, vec!["one".into(), "two".into()]));
-    assert!(literal_tuples(&module, &[]).is_empty());
+    assert!(
+        !observed.iter().any(|(kind, _)| *kind == LITERAL),
+        "{observed:?}"
+    );
 }

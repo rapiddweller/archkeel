@@ -31,14 +31,13 @@ mod comparisons;
 pub(super) fn one(
     module: &Module,
     binders: &Binders,
-    (typing_shadowed, any_complete): (bool, bool),
+    typing_shadowed: bool,
     evidence: &mut EvidenceMap,
 ) -> Findings {
     let mut walk = Walk {
         rows: Records::new(module, evidence),
         binders,
         typing_shadowed,
-        any_complete,
         calls: named_calls(module, binders),
         aliases: Aliases::of(module),
         consumed: HashSet::new(),
@@ -272,7 +271,7 @@ impl Walk<'_> {
             &self.aliases,
             self.binders,
         );
-        if (result.unread && !self.any_complete) || self.typing_shadowed {
+        if result.unread || self.typing_shadowed {
             self.rows.hide(Construct::AnyAnnotation, annotation);
         }
         if !result.found || self.typing_shadowed {

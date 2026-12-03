@@ -78,11 +78,11 @@ pub(super) struct ModuleUses {
 /// The uses of each whole-module binding that `imports` states.
 pub(super) fn find<'a, Targets: IntoIterator<Item = &'a str>>(
     modules: &[Module],
+    (names, directories): (&HashSet<&str>, &HashSet<&str>),
     guards: &[Guard],
     imports: &'a [Record<ImportFact>],
     bound_modules: impl Fn(&'a Record<ImportFact>) -> Targets,
 ) -> ModuleUses {
-    let (names, directories) = module_names(modules);
     let mut bindings: HashMap<&str, HashMap<&str, HashSet<String>>> = HashMap::new();
     for record in imports {
         let ImportFact::Import(data) = &record.data else {
@@ -100,8 +100,8 @@ pub(super) fn find<'a, Targets: IntoIterator<Item = &'a str>>(
     let mut found = ModuleUses::default();
     for (module, guard) in modules.iter().zip(guards) {
         let mut walk = Walk {
-            names: &names,
-            directories: &directories,
+            names,
+            directories,
             bindings: bindings.get(module.name.as_str()),
             guard,
             guarded: false,

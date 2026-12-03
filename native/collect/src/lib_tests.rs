@@ -41,7 +41,7 @@ fn request_version_and_test_scope_match_the_profile() {
                 profile,
                 roots: vec!["src".to_owned()],
                 namespace: "app".to_owned(),
-                contract: "contract.json".to_owned(),
+                contract: Some("contract.json".to_owned()),
                 tsconfig: "tsconfig.json".to_owned(),
                 bundler: false,
                 exclude_test_sources: excluded,
@@ -148,7 +148,7 @@ fn scan_with_options(
     clock: Option<&impl Fn() -> Duration>,
     explorer: bool,
 ) -> Result<Scanned, Refusal> {
-    Prepared::prepare(identity, budget, clock, explorer)
+    Prepared::prepare(identity, Some(budget), clock, explorer)
         .map_err(|error| match error {
             PrepareError::Input(refusal) | PrepareError::Configuration { refusal, .. } => refusal,
         })?
@@ -203,7 +203,7 @@ fn each_fixture_scans_in_the_core_and_keeps_the_typed_reply() {
             typed,
             "{fixture}: the store keeps the typed reply as it is"
         );
-        assert!(!scanned.contract.1.is_empty());
+        assert!(!scanned.contract.as_ref().unwrap().1.is_empty());
     }
 }
 

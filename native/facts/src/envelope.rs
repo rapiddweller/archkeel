@@ -13,17 +13,13 @@ use crate::measures::FileMeasures;
 use crate::page_load::PageLoad;
 use crate::record::Record;
 use crate::sections::{GapFact, Section};
-use crate::standard::StandardFacts;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::collections::BTreeMap;
 
 mod no_entries;
 pub use no_entries::NoEntries;
 
-pub use crate::nested::{
-    ConstructedCall, ConstructedCalls, ConstructedMember, DirectCall, SourceCallCandidate,
-};
+pub use crate::nested::{DirectCall, SourceCallCandidate};
 
 /// A closed object of the envelope: an unknown key is a decode error.
 macro_rules! object {
@@ -62,9 +58,6 @@ object! {
         /// Exact calls from the linked producer, never from a saved reply.
         #[serde(skip)]
         pub direct_calls: Option<Vec<DirectCall>>,
-        /// Live linked constructor-to-method witnesses (AD-1027).
-        #[serde(skip)]
-        pub constructed_calls: Option<ConstructedCalls>,
         /// Written calls linked to declarations for Explorer, independent of runtime resolution.
         #[serde(skip)]
         pub source_call_candidates: Vec<SourceCallCandidate>,
@@ -80,17 +73,14 @@ object! {
         /// Files that the linked collector assigns to another module (AD-468).
         #[serde(skip)]
         pub owned_files: Vec<OwnedFile>,
-        /// The linked producer's facts for `standard_library_unchanged` (AD-782).
-        #[serde(skip)]
-        pub standard: Option<StandardFacts>,
-        /// Page loads from the live TypeScript collector (AD-2460).
-        #[serde(skip)]
+        /// Observed page loads (AD-2460).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
         pub page_loads: Option<Vec<PageLoad>>,
         /// Compiler-resolved written sites, never supplied by a saved reply.
         #[serde(skip)]
         pub written_sites: Option<WrittenSites>,
-        /// Compiler-observed indirect calls, never supplied by a saved reply.
-        #[serde(skip)]
+        /// Compiler-observed indirect calls. An archive carries a claim about these calls.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
         pub indirect_calls: Option<IndirectCalls>,
         /// The adapter that wrote the reply.
         pub adapter: Adapter,
@@ -181,7 +171,7 @@ pub struct Runtime {
 mod target_source;
 pub use target_source::TargetSource;
 mod limits;
-pub use limits::{LimitSupport, ProfileLimits};
+pub use limits::{CollectionState, LimitSupport, ProfileLimits, ScopeStates};
 pub mod validation;
 pub use validation::Validation;
 
@@ -283,12 +273,6 @@ pub struct FileFact {
     pub compatibility_logic_free: bool,
     /// The names that one plain statement binds and nothing rebinds.
     pub stable_bindings: Vec<String>,
-    /// Written immutable tuple bindings of a linked collector: name, line and literal members.
-    #[serde(skip)]
-    pub literal_tuples: BTreeMap<String, (u32, Vec<String>)>,
-    /// Eligible linked loader calls: evidence id of the callee and exact text of the call.
-    #[serde(skip)]
-    pub loader_calls: BTreeMap<String, String>,
     /// True when the file has no code.
     pub blank: bool,
     /// The class inventory flag from an older observation.
@@ -371,6 +355,9 @@ impl Target {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Coverage {
+    /// Measured states of the collected streams. An older archive does not state these.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scope_states: Option<ScopeStates>,
     /// How many files the collector parsed.
     pub files_parsed: u64,
     /// How many files the collector read.

@@ -142,30 +142,17 @@ pub(crate) fn typed(
         &survey.unread_all,
         (&survey.sole_binders, &survey.ambiguous),
     );
-    let mut standard = std::mem::take(&mut survey.standard);
-    standard.placeholder_under_premise =
-        survey.coverage.full_scope && survey.placeholder_under_premise;
     let excluded_sources = std::mem::take(&mut survey.excluded_sources);
     let namespace_packages = std::mem::take(&mut survey.namespace_packages);
     let candidates = std::mem::take(&mut survey.source_call_candidates);
-    let direct_calls = if survey.coverage.full_scope {
-        std::mem::take(&mut survey.direct_calls)
-    } else {
-        Vec::new()
-    };
-    let constructed_calls = survey
-        .coverage
-        .full_scope
-        .then(|| std::mem::take(&mut survey.constructed));
+    let direct_calls = std::mem::take(&mut survey.direct_calls);
     let (head, records) = parts(prepared, survey, build)?;
     let mut reply = assemble(reply_version(request.protocol_version), head, |writer| {
         records.produce(writer)
     })?;
-    reply.facts.standard = Some(standard);
     reply.facts.excluded_sources = excluded_sources;
     reply.facts.namespace_packages = namespace_packages;
     reply.facts.direct_calls = Some(direct_calls);
-    reply.facts.constructed_calls = constructed_calls;
     reply.facts.source_call_candidates = candidates;
     let features = &mut reply.facts.capabilities.resolution_features;
     features.push(ROUTES_FEATURE.to_owned());

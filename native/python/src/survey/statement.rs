@@ -8,7 +8,7 @@
 
 use std::collections::HashMap;
 
-use archkeel_facts::data::{OperationAnchor, OperationAnchors, RuntimeSite, RuntimeSiteKind};
+use archkeel_facts::data::{OperationAnchor, RuntimeSite, RuntimeSiteKind};
 use archkeel_facts::identity::sha256_hex;
 use ruff_python_ast::Stmt;
 use ruff_text_size::Ranged;
@@ -78,14 +78,12 @@ pub(super) fn namespace_site(
 }
 
 pub(super) fn anchored(
-    anchors: &mut OperationAnchors,
     module: &Module,
     item: &ItemPath,
     statement: &impl Ranged,
 ) -> Option<AnchoredStatement> {
     let statement = normalize(module.source_of(statement)?);
-    let (item, instance) = item.snapshot();
-    let anchor = anchors.next(&module.rel, (&item, instance), &statement)?;
+    let anchor = OperationAnchor::of(&item.snapshot().0, &statement)?;
     Some(AnchoredStatement { anchor, statement })
 }
 

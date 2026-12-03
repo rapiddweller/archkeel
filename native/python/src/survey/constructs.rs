@@ -38,8 +38,8 @@ pub(super) fn collect(
     (modules, binders, bounds): (&[Module], &[Binders], &[Bound]),
     imports: &[Record<ImportFact>],
     sets: (&HashSet<String>, &HashSet<String>),
-    (protocol_unchanged, all_inputs_read): (bool, bool),
-    (typing_shadowed, any_complete): (bool, &HashSet<&str>),
+    all_inputs_read: bool,
+    typing_shadowed: bool,
     evidence: &mut EvidenceMap,
 ) -> Findings {
     let mut records = Vec::new();
@@ -51,20 +51,8 @@ pub(super) fn collect(
         let source_imports = by_module
             .get(module.name.as_str())
             .map_or(&[][..], Vec::as_slice);
-        let decisions = declarations::decisions(
-            module,
-            binders,
-            bound,
-            source_imports,
-            sets,
-            protocol_unchanged,
-        );
-        let mut found = nodes::one(
-            module,
-            binders,
-            (typing_shadowed, any_complete.contains(module.name.as_str())),
-            evidence,
-        );
+        let decisions = declarations::decisions(module, binders, bound, source_imports, sets);
+        let mut found = nodes::one(module, binders, typing_shadowed, evidence);
         let (placeholders, coverage) = placeholder::collect(module, evidence, &decisions);
         found.records.extend(placeholders);
         found.support.observe_placeholder(coverage);

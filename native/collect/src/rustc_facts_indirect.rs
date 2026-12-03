@@ -8,7 +8,7 @@ use crate::rustc_facts_command::sealed;
 use crate::rustc_facts_job::Job;
 use crate::rustc_facts_members::{configs, flags, set_driver_vars};
 use crate::rustc_facts_records::load;
-use archkeel_facts::data::{OperationAnchors, RuntimeSite};
+use archkeel_facts::data::{OperationAnchor, RuntimeSite};
 use archkeel_facts::envelope::Facts;
 use archkeel_facts::identity::sha256_hex;
 use archkeel_facts::indirect_calls::{IndirectCall, IndirectCalls, IndirectKind, IndirectSite};
@@ -229,7 +229,6 @@ fn verified(
     complete &= !names.is_empty();
     let mut rows = Vec::new();
     let mut external_sites = 0;
-    let mut anchors = OperationAnchors::default();
     for (site, seen) in sites {
         // A library call can be inlined, but a handover must bind to a project source file.
         if !digests.contains_key(&site.file) {
@@ -238,7 +237,7 @@ fn verified(
             continue;
         }
         let own = inputs.contains_key(site.owner_file.as_str());
-        let row = call_row(site, seen, own, facts, &mut anchors);
+        let row = call_row(site, seen, own, facts);
         complete &= row.runtime_site.is_some();
         rows.push(row);
     }
@@ -253,13 +252,7 @@ fn verified(
     )
 }
 
-fn call_row(
-    site: IndirectSite,
-    seen: ObservedSite,
-    own: bool,
-    facts: &Facts,
-    anchors: &mut OperationAnchors,
-) -> IndirectCall {
+fn call_row(site: IndirectSite, seen: ObservedSite, own: bool, facts: &Facts) -> IndirectCall {
     let ObservedSite {
         kinds,
         source,
@@ -293,8 +286,8 @@ fn call_row(
         Some(sha256_hex(&material))
     })();
     let runtime_site = (|| {
-        let (item, instance, expression) = text?;
-        let anchor = anchors.next(&site.file, (item, *instance), expression)?;
+        let (item, _, expression) = text?;
+        let anchor = OperationAnchor::of(item, expression)?;
         let compiler = witness.as_ref()?;
         RuntimeSite::exact(&site.file, &site.caller, anchor, compiler)
     })();
