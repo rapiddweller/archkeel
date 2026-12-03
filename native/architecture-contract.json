@@ -378,6 +378,7 @@
         "native.archkeel_contract.policy:TreeError",
         "native.archkeel_contract.policy:ValidationBaseline",
         "native.archkeel_contract.policy:assemble_tree",
+        "native.archkeel_contract.policy:assemble_tree_from",
         "native.archkeel_contract.policy:baseline_bytes",
         "native.archkeel_contract.policy:budget_word",
         "native.archkeel_contract.policy:clip_inside",
@@ -2046,9 +2047,12 @@
         "native.archkeel_core.contract:ContractState",
         "native.archkeel_core.contract:InsideFile",
         "native.archkeel_core.contract:MAX_INSIDE_FILES",
+        "native.archkeel_core.contract:RunTree",
         "native.archkeel_core.contract:Usable",
         "native.archkeel_core.contract:answer",
+        "native.archkeel_core.contract:load",
         "native.archkeel_core.contract:missing_reason",
+        "native.archkeel_core.contract:scan_tree",
         "native.archkeel_core.contract:uml_row"
       ],
       "decided_by": "architect"

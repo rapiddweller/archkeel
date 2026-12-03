@@ -8,8 +8,8 @@
 //! capability; a new profile limit is one more branch here, never a second refusal path.
 
 use archkeel_contract::{head_of, kind_of, EntityKind, RelationshipKind, Rule, RuleKind};
-use archkeel_facts::door::Unavailability;
 use archkeel_facts::language::Language;
+#[cfg(any(test, feature = "harness"))]
 use archkeel_store::Ingested;
 
 use crate::contract::Usable;
@@ -28,25 +28,21 @@ impl Capability {
         }
     }
 
-    /// The reason to refuse the contract for this reply, or `None` when the collector can check it.
-    pub(crate) fn refusal(reply: Option<&Ingested>, contract: &Usable) -> Option<String> {
-        let facts = reply.map(|reply| &reply.reply().facts);
-        let not_configured = facts
-            .and_then(|facts| facts.written_sites.as_ref())
-            .is_some_and(|sites| sites.unavailable == Some(Unavailability::NotConfigured));
+    /// Check the language of a supplied harness reply; the harness has no scan configuration.
+    #[cfg(any(test, feature = "harness"))]
+    pub(crate) fn harness_refusal(reply: Option<&Ingested>, contract: &Usable) -> Option<String> {
         Self::refusal_for(
-            reply.map(archkeel_collect::Prepared::language_of),
-            not_configured,
+            archkeel_collect::Prepared::language_of(reply?),
+            false,
             contract,
         )
     }
 
     pub(crate) fn refusal_for(
-        profile: Option<Language>,
+        profile: Language,
         not_configured: bool,
         contract: &Usable,
     ) -> Option<String> {
-        let profile = profile?;
         if profile == Language::Rust {
             let unsupported: Vec<_> = std::iter::once(&contract.root)
                 .chain(
