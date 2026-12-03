@@ -4780,7 +4780,6 @@
         "native.archkeel_python_collector:TEST_FEATURES",
         "native.archkeel_python_collector:check",
         "native.archkeel_python_collector:scripts",
-        "native.archkeel_python_collector:typed_reply",
         "native.archkeel_python_collector:typed_reply_with_navigation"
       ],
       "decided_by": "architect"

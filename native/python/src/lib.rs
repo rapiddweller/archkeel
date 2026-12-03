@@ -73,13 +73,6 @@ pub fn compressed_reply(request: &PythonRequest, build: &Build<'_>) -> Result<Ve
     Ok(result)
 }
 
-/// The same survey through the typed sink, without reply bytes from a caller. The linked reply
-/// states that the survey reads the symbol of each named import and writes its publication route
-/// (AD-426, AD-450, AD-504).
-pub fn typed_reply(request: &PythonRequest, build: &Build<'_>) -> Result<Reply, String> {
-    typed_reply_with_navigation(request, build, false).map(|(reply, _)| reply)
-}
-
 /// Collect the reply and the coverage of optional written call links.
 pub fn typed_reply_with_navigation(
     request: &PythonRequest,
