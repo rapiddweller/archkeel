@@ -158,8 +158,6 @@ pub enum Part {
     RuntimeRequirement,
     /// A limit of some profiles only: the subject that it names.
     ProfileLimit(String),
-    /// A `forbidden_construct` rule that selects no module: a symbol can be its subject.
-    ConstructSubjects(String),
     /// The rule is not a rule of the contract of this model.
     ForeignRule,
     /// The contract mounts inside contracts, but the model reads no mount (AD-379, AD-385).
@@ -272,10 +270,6 @@ impl fmt::Display for Part {
             Part::ProfileLimit(subject) => write!(
                 formatter,
                 "{subject} is a limit of some profiles; the core does not know the profile"
-            ),
-            Part::ConstructSubjects(rule) => write!(
-                formatter,
-                "{rule} selects no module; the core does not read the symbols of its source"
             ),
             Part::ForeignRule => formatter.write_str("the rule is not a rule of this model"),
             Part::MountedTree => formatter

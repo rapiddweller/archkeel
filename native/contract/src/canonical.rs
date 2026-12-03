@@ -59,23 +59,9 @@ fn head_position(kind: RuleKind) -> usize {
         | K::CompleteExternalScope
         | K::LayerOrder
         | K::SiblingIsolation
-        | K::BoundaryTypes
         | K::UnusedPublic => 1,
-        K::AllowedDependency
-        | K::FileSize
-        | K::ForbiddenConstruct
-        | K::ExternalDependencyScope
-        | K::RootLayout
-        | K::SymbolPlacement
-        | K::CallOwner => 2,
-        K::ForbiddenDependency
-        | K::SourceOwnership
-        | K::ProtocolDeclarations
-        | K::ForbiddenCallArgument
-        | K::CatalogUse
-        | K::ForbiddenEffectUnderCondition => 3,
-        K::BoundedNumericOperand => 4,
-        K::CatalogArgument => 5,
+        K::FileSize | K::ForbiddenConstruct | K::ExternalDependencyScope | K::RootLayout => 2,
+        K::ForbiddenDependency => 3,
     }
 }
 

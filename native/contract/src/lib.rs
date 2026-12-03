@@ -17,7 +17,6 @@
 
 #[macro_use]
 mod macros;
-mod boundary;
 mod catalog;
 pub use catalog::{
     declaration_forms, rule_field_versions, rule_forms, DeclarationForm, FieldVersion, RuleForm,
@@ -41,13 +40,11 @@ mod json;
 mod model;
 mod model_constructs;
 mod model_declarations;
-mod model_rules;
 mod model_uml;
 mod names;
 mod paths;
 pub mod policy;
 mod premises;
-mod python_rules;
 mod read;
 mod rule;
 mod rules;
@@ -77,10 +74,6 @@ pub use model::{
 };
 pub use model_constructs::{ConstructSelector, ForbiddenConstruct};
 pub use model_declarations::BudgetName;
-pub use model_rules::{
-    BoundaryAllowance, BoundaryTypes, CallOwner, ForbiddenCallArgument, ProtocolDeclarations,
-    ProtocolRole, ProtocolSelector, ProtocolVisibility, SymbolClassKind, SymbolPlacement,
-};
 pub use model_uml::{
     CompletenessMode, Entity, EntityKind, ModifierKind, ParameterKind, PresenceKind, Relationship,
     RelationshipKind, ResolutionKind, Signature, Target, TargetScope, VisibilityBasis,

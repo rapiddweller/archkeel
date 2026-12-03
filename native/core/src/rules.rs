@@ -11,7 +11,7 @@
 
 use std::collections::BTreeMap;
 
-use archkeel_contract::{head_of, kind_of, Contract, RuleKind};
+use archkeel_contract::{head_of, Contract, RuleKind};
 use archkeel_eval::Outcome;
 use archkeel_model::{ModelTree, Reason, Unsupported};
 use archkeel_report::Named;
@@ -71,17 +71,12 @@ pub(crate) fn named(
     let models = match models {
         Ok(models) => models,
         Err(reason) => {
-            let root = contract.rules().iter().map(|rule| {
-                let id = head_of(rule).id().as_text().to_owned();
-                (id, kind_of(rule))
-            });
-            for (id, kind) in root.chain(tree.inside.iter().cloned()) {
-                let reason = if !crate::capability::Capability::globally_refused(kind) {
-                    reason.clone()
-                } else {
-                    Reason::Unsupported(Unsupported::Rule(kind))
-                };
-                rules.insert(id, reason);
+            let root = contract
+                .rules()
+                .iter()
+                .map(|rule| head_of(rule).id().as_text());
+            for id in root.chain(tree.inside.iter().map(|(id, _)| id.as_str())) {
+                rules.insert(id.to_owned(), reason.clone());
             }
             return Named {
                 rules,

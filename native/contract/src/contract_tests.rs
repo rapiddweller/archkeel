@@ -144,7 +144,10 @@ fn retired_kinds_are_refused_before_rule_fields_and_version_gates() {
         ("catalog_argument", "check catalog values"),
         ("catalog_use", "check catalog values"),
         ("source_ownership", "declare module ownership"),
-        ("forbidden_effect_under_condition", "check conditional effects"),
+        (
+            "forbidden_effect_under_condition",
+            "check conditional effects",
+        ),
     ] {
         let raw = serde_json::json!({
             "schema_version": "2.1.0", "components": [],

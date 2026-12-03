@@ -881,7 +881,6 @@
         "native.archkeel_model.limits",
         "native.archkeel_model.pair_gaps",
         "native.archkeel_model.roots",
-        "native.archkeel_model.rule_kinds",
         "native.archkeel_model.selection",
         "native.archkeel_model.sides",
         "native.archkeel_model.subjects"
@@ -935,7 +934,6 @@
         "native.archkeel_model.pair_gaps:reads_dispatch_windows",
         "native.archkeel_model.pair_gaps:sides_match",
         "native.archkeel_model.roots:Roots",
-        "native.archkeel_model.rule_kinds:undecided_rule",
         "native.archkeel_model.selection:Selection",
         "native.archkeel_model.selection:UnusedAllowance",
         "native.archkeel_model.selection:dependency_sides",

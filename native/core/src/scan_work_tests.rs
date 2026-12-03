@@ -62,8 +62,14 @@ fn refused_rules_do_not_start_any_collector() {
         assert_eq!(code, 2, "{language}: {reason:?}");
         let reason = reason.unwrap().to_string();
         assert!(reason.contains("REFUSED"), "{language}: {reason}");
-        assert!(reason.contains("allowed_dependency"), "{language}: {reason}");
-        assert!(reason.contains("requires and public"), "{language}: {reason}");
+        assert!(
+            reason.contains("allowed_dependency"),
+            "{language}: {reason}"
+        );
+        assert!(
+            reason.contains("requires and public"),
+            "{language}: {reason}"
+        );
         assert!(out.is_empty(), "{language}");
         assert_eq!(archkeel_collect::steps(), before, "{language}");
     }

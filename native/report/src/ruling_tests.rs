@@ -9,7 +9,7 @@ use archkeel_model::{Input, Reason, UmlGap, UmlTarget, Unsupported};
 use serde_json::{json, Value};
 
 use super::{rows::fits, rule, Named, RuleReasons};
-use crate::run_tests::{allow, contract, model, model_of, parsed, reply_with, undeclared_import};
+use crate::run_tests::{contract, model, model_of, parsed, reply_with, undeclared_import};
 use crate::{BuildError, FrameError, RuleVerdict, Status, Unexplained};
 
 const BOTH: [&str; 2] = ["ASSIGNMENT", "LAYOUT"];
@@ -111,20 +111,6 @@ fn a_frame_without_rules_is_unknown_and_names_the_contract() {
             value["unsupported"]["rules"],
             "unsupported: contract has no decided rule"
         );
-        assert!(!ruling.unsupported().is_empty());
-        assert!(ruling.decided().pass().is_none());
-    }
-}
-
-#[test]
-fn an_unchecked_permission_never_produces_a_declaration_or_run_pass() {
-    for trusted in [true, false] {
-        let tree = model(&parsed(&[], vec![allow()]).unwrap(), trusted);
-        let ruling = rule(Ok(&tree), Named::default()).unwrap();
-        let bytes = ruling.frame(&json!({})).unwrap().into_bytes();
-        let value: Value = serde_json::from_slice(&bytes).unwrap();
-        assert_eq!(value["status"], "UNKNOWN");
-        assert!(value["rules"].get("ALLOW").is_none());
         assert!(!ruling.unsupported().is_empty());
         assert!(ruling.decided().pass().is_none());
     }
@@ -312,14 +298,6 @@ fn a_run_without_a_model_is_unknown_with_the_reason_as_its_scope() {
     let ruling = rule(Err(&reason), Named::default()).unwrap();
     assert_eq!(ruling.decided().status(), Status::Unknown);
     assert_eq!(frame(&ruling)["scope"], reason.to_string());
-}
-
-#[test]
-fn an_unchecked_permission_cannot_make_a_run_pass() {
-    let model = model(&parsed(&["ASSIGNMENT"], vec![allow()]).unwrap(), true);
-    let ruling = rule(Ok(&model), Named::default()).unwrap();
-    assert_eq!(ruling.decided().status(), Status::Unknown);
-    assert!(frame(&ruling)["rules"].get("ALLOW").is_none());
 }
 
 /// L-23: a FAIL row without a violation and a row of another verdict with one are refused.

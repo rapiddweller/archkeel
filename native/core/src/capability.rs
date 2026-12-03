@@ -19,45 +19,13 @@ pub(crate) struct Capability;
 impl Capability {
     /// Whether this profile can load a rule of this kind without symbol selectors.
     pub(crate) fn supports_kind(profile: Language, kind: RuleKind) -> bool {
-        !Self::globally_refused(kind)
-            && !(matches!(profile, Language::Python | Language::Rust)
-                && matches!(
-                    kind,
-                    RuleKind::BoundaryTypes
-                        | RuleKind::CallOwner
-                        | RuleKind::ForbiddenCallArgument
-                        | RuleKind::SymbolPlacement
-                        | RuleKind::ProtocolDeclarations
-                ))
-            && !(profile == Language::Rust && kind == RuleKind::ForbiddenConstruct)
-            && (!matches!(profile, Language::Dart | Language::TypeScript)
-                || !matches!(
-                    kind,
-                    RuleKind::CallOwner
-                        | RuleKind::ForbiddenCallArgument
-                        | RuleKind::CatalogArgument
-                        | RuleKind::CatalogUse
-                        | RuleKind::ForbiddenEffectUnderCondition
-                        | RuleKind::ForbiddenConstruct
-                        | RuleKind::SourceOwnership
-                        | RuleKind::SymbolPlacement
-                        | RuleKind::BoundaryTypes
-                        | RuleKind::BoundedNumericOperand
-                        | RuleKind::ProtocolDeclarations
-                        | RuleKind::UnusedPublic
-                ))
-    }
-
-    pub(crate) fn globally_refused(kind: RuleKind) -> bool {
-        matches!(
-            kind,
-            RuleKind::AllowedDependency
-                | RuleKind::BoundedNumericOperand
-                | RuleKind::CatalogArgument
-                | RuleKind::CatalogUse
-                | RuleKind::SourceOwnership
-                | RuleKind::ForbiddenEffectUnderCondition
-        )
+        match profile {
+            Language::Python => true,
+            Language::Rust => kind != RuleKind::ForbiddenConstruct,
+            Language::Dart | Language::TypeScript => {
+                !matches!(kind, RuleKind::ForbiddenConstruct | RuleKind::UnusedPublic)
+            }
+        }
     }
 
     /// The reason to refuse the contract for this reply, or `None` when the collector can check it.
@@ -78,25 +46,8 @@ impl Capability {
         not_configured: bool,
         contract: &Usable,
     ) -> Option<String> {
-        let unported: Vec<_> = std::iter::once(&contract.root)
-            .chain(
-                contract
-                    .tree
-                    .iter()
-                    .flat_map(|tree| tree.mounts().iter().map(|mount| mount.contract())),
-            )
-            .flat_map(|contract| contract.rules())
-            .filter(|rule| Self::globally_refused(kind_of(rule)))
-            .map(|rule| format!("{} ({:?})", head_of(rule).id().as_text(), kind_of(rule)))
-            .collect();
-        if !unported.is_empty() {
-            return Some(format!(
-                "These rule kinds are not supported and are refused: {}",
-                unported.join(", ")
-            ));
-        }
         let profile = profile?;
-        if matches!(profile, Language::Python | Language::Rust) {
+        if profile == Language::Rust {
             let unsupported: Vec<_> = std::iter::once(&contract.root)
                 .chain(
                     contract
