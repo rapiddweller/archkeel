@@ -11,7 +11,8 @@
 
 use std::collections::BTreeMap;
 
-use archkeel_model::{Cause, Graph, Model, Needs, Reason, TrojanHorseProblem, Verdict};
+use crate::Verdict;
+use archkeel_model::{Cause, Graph, Model, Needs, Reason, TrojanHorseProblem};
 use serde_json::{json, Value};
 
 use crate::evaluate;
@@ -129,7 +130,7 @@ fn run_in(
     let model = Model::of(&contract, graph).expect("the model");
     let mut rules = BTreeMap::new();
     let mut assumed = BTreeMap::new();
-    for outcome in evaluate(&model) {
+    for outcome in evaluate(&model, None) {
         let decision = outcome.decision();
         let word = match decision.verdict() {
             Verdict::Pass(_) => "PASS",
@@ -164,7 +165,7 @@ fn run_in(
     let trojan_horses = model.graph().trojan_horses();
     Found {
         rules,
-        run: model.scope(|scope| scope.run()),
+        run: model.run_coverage(),
         applied: trojan_horses
             .applied()
             .iter()

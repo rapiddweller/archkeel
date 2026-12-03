@@ -8,7 +8,8 @@
 //! violations of one rule. Each doubt source of a direction kind has a test where exactly that
 //! doubt turns PASS into UNKNOWN.
 
-use archkeel_model::{Cause, Judged, Model, Part, Reason, Settings, Unsupported, Verdict};
+use crate::Verdict;
+use archkeel_model::{Cause, Judged, Model, Part, Reason, Settings, Unsupported};
 use serde_json::{json, Value};
 
 use crate::tests::{contract, reply, shop_settings};
@@ -50,7 +51,7 @@ pub(crate) fn seen(
     let contract = contract(contract_change)?;
     let reply = reply(reply_change)?;
     let model = Model::derive(&contract, &reply, settings).ok()?;
-    let outcomes = evaluate(&model);
+    let outcomes = evaluate(&model, None);
     let outcome = outcomes.iter().find(|o| o.rule() == rule)?;
     Some(word_of(outcome))
 }

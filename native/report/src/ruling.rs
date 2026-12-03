@@ -4,11 +4,8 @@
 
 //! `Ruling`: the decided head of the engine frame of the core (AD-388, #1073 item 4).
 //!
-//! The core writes the status of a run and the verdict of each rule only through a `Ruling`.
-//! `rule` is its only maker. It evaluates the model itself, so no other outcome can enter. The
-//! status comes from `run_status`. A PASS status needs the run proof of the model
-//! (`Scope::run_complete`). The core adds only gaps (`Named`): a gap can make a status stricter,
-//! never PASS. The frame keeps its rows and the `Decided` mark.
+//! Eval supplies the status of the run and the verdict of each rule. The frame keeps the
+//! rendered rows and the `Decided` mark. The core can supply named gaps.
 
 #![deny(
     clippy::wildcard_enum_match_arm,
@@ -18,7 +15,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use archkeel_contract::fixed_runtime_load::FixedRuntimeLoadRule;
-use archkeel_eval::evaluate;
+use archkeel_eval::{evaluate, Outcome, RuleResult};
+use archkeel_facts::reason::GapKind;
 use archkeel_model::{Model, ModelTree, Reason, UmlTarget, Unsupported};
 use serde::Serialize;
 
@@ -249,29 +247,33 @@ pub fn rule_with_edge_links(
     // Each row reads the model whose contract holds its rule; a reason for the whole contract
     // leaves no row.
     let decided = models.ok().filter(|_| named.contract.is_none());
-    let edge_links = collect_rules(
+    let evaluated: Vec<_> = decided
+        .into_iter()
+        .flat_map(ModelTree::models)
+        .map(|model| (model, evaluate(model, named.hold.as_ref())))
+        .collect();
+    let edge_links = collect_rules(&mut rows, &evaluated, &mut gaps, &mut doors, keep_links)?;
+    let uml_result = decided
+        .zip(named.uml.as_ref())
+        .map(|(tree, (_, target))| archkeel_eval::decide_uml(tree, target));
+    let uml = rows.uml(named.uml, uml_result.as_ref(), models.err(), &mut gaps)?;
+    let builtins = collect_builtins(
         &mut rows,
-        decided,
-        named.hold.as_ref(),
-        &mut gaps,
-        &mut doors,
-        keep_links,
+        named.fixed_runtime_load.as_ref(),
+        models,
+        named.contract.as_deref(),
     )?;
-    let uml = rows.uml(named.uml, decided, models.err(), &mut gaps)?;
-    if let Some(rule) = &named.fixed_runtime_load {
-        rows.windows_accepted(rule, models, named.contract.as_deref())?;
-    }
-    let fixed_runtime_load =
-        rows.fixed_runtime_load(named.fixed_runtime_load, models, named.contract.as_deref())?;
+    let fixed_runtime_load = builtins.as_ref().map(|(load, _)| *load);
     let reasons = record_gaps(&mut rows, gaps);
     let given = named.contract.is_some();
     let contract = contract_reason(named.contract, models.is_ok(), uml, &rows, &reasons);
-    rows.apply_premises();
+    let supplemental = uml_result
+        .iter()
+        .map(|uml| &uml.result)
+        .chain(builtins.iter().flat_map(|(_, results)| results));
     let run = archkeel_eval::decide_run(
-        rows.rules
-            .values()
-            .filter_map(|(_, verdict)| status::rule_conformity(*verdict)),
-        rows.decisions.iter().map(|(_, decision)| decision),
+        evaluated.iter().flat_map(|(_, outcomes)| outcomes),
+        supplemental,
         models.ok(),
         &scope,
         contract.is_some() || !reasons.is_empty(),
@@ -281,14 +283,10 @@ pub fn rule_with_edge_links(
         run,
         rules: std::mem::take(&mut rows.decisions),
     };
-    let contract_kind = match (given, contract.is_some()) {
-        (true, _) => Some(
-            named
-                .contract_kind
-                .unwrap_or(archkeel_facts::reason::GapKind::Other),
-        ),
-        (false, true) => Some(archkeel_facts::reason::GapKind::NoDecidedRule),
-        (false, false) => None,
+    let contract_kind = if given {
+        Some(named.contract_kind.unwrap_or(GapKind::Other))
+    } else {
+        contract.as_ref().map(|_| GapKind::NoDecidedRule)
     };
     let unsupported = match contract {
         Some(reason) => RuleReasons::All(reason),
@@ -338,6 +336,22 @@ pub fn rule_with_edge_links(
     Ok((ruling, edge_links))
 }
 
+fn collect_builtins(
+    rows: &mut Rows,
+    rule: Option<&FixedRuntimeLoadRule>,
+    models: Result<&ModelTree, &Reason>,
+    hold: Option<&str>,
+) -> Result<Option<(RuleVerdict, [RuleResult; 2])>, BuildError> {
+    let Some(rule) = rule else {
+        return Ok(None);
+    };
+    let mut inventory = archkeel_eval::windows_accepted(models, rule, hold);
+    let load = archkeel_eval::fixed_runtime_load(models, rule, hold);
+    rows.windows_accepted(rule, models, &mut inventory)?;
+    let encoded = rows.fixed_runtime_load(rule, &load)?;
+    Ok(Some((encoded, [inventory.result, load.result])))
+}
+
 fn record_gaps(rows: &mut Rows, gaps: BTreeMap<String, Reason>) -> BTreeMap<String, String> {
     let mut reasons = BTreeMap::new();
     for (id, reason) in gaps {
@@ -385,24 +399,22 @@ fn scope_holds(
 
 fn collect_rules(
     rows: &mut Rows,
-    decided: Option<&ModelTree>,
-    hold: Option<&Reason>,
+    evaluated: &[(&Model, Vec<Outcome>)],
     gaps: &mut BTreeMap<String, Reason>,
     doors: &mut BTreeMap<String, String>,
     keep_links: bool,
 ) -> Result<crate::edge_links::Links, BuildError> {
     let mut edge_links = crate::edge_links::Links::new();
-    for model in decided.into_iter().flat_map(ModelTree::models) {
-        for (rule, outcome) in model.contract().rules().iter().zip(evaluate(model)) {
-            rows.explain.rule(&outcome, model);
-            rows.add(&outcome, model, hold, gaps)?;
-            rows.link_windows(outcome.rule(), model, Model::rule_windows(model, rule));
+    for (model, outcomes) in evaluated {
+        for (rule, outcome) in model.contract().rules().iter().zip(outcomes) {
+            rows.explain.rule(outcome, model);
+            rows.add(outcome, model, gaps)?;
             collect_secondary(rows, model, rule, outcome.rule(), doors);
             if let Some(held) = model.written_site_holds(rule) {
                 rows.explain.written(outcome.rule(), held);
             }
             if keep_links {
-                crate::edge_links::add(&mut edge_links, &outcome);
+                crate::edge_links::add(&mut edge_links, outcome);
             }
         }
     }

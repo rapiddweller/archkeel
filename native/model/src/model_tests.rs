@@ -16,7 +16,6 @@ use crate::modules::Module;
 use crate::ownership::{in_scope, owner_of, source_modules};
 use crate::reason::{Input, Reason, Unsupported};
 use crate::section::{Porting, Section, Slice};
-use crate::verdict::{Decision, Verdict};
 
 #[test]
 fn each_contract_reads_the_same_load_with_its_own_premise() -> Result<(), &'static str> {
@@ -153,20 +152,6 @@ fn an_unported_section_names_the_slice_that_ports_it() {
         "unsupported: section path_observations: no slice owns it yet; it holds the declared \
          paths of the contract over the package edges"
     );
-}
-
-#[test]
-fn an_unknown_carries_its_reason_and_no_pass_exists_without_the_proof() {
-    let reason = Reason::Unsupported(Unsupported::ScopeProof(crate::causes::Part::ForeignRule));
-    let decision = Decision::unknown(reason.clone());
-    assert_eq!(decision.verdict(), &Verdict::Unknown);
-    assert_eq!(decision.reason(), Some(&reason));
-    assert_eq!(Decision::fail().reason(), None);
-    assert_eq!(Decision::fail().verdict(), &Verdict::Fail);
-    assert!(matches!(
-        Decision::passed("R".to_owned(), 0).verdict(),
-        Verdict::Pass(_)
-    ));
 }
 
 #[test]

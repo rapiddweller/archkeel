@@ -9,7 +9,8 @@
 //! engine (`Reason::NotComplete`, `Reason::Incomplete`, `Reason::NoSubjects`) or a part that the
 //! core cannot read (`Unsupported::ScopeProof`), never PASS.
 
-use archkeel_model::{Cause, Model, Part, Producer, Reason, Settings, Unsupported, Verdict};
+use crate::Verdict;
+use archkeel_model::{Cause, Model, Part, Producer, Reason, Settings, Unsupported};
 use serde_json::{json, Value};
 
 use crate::evaluate;
@@ -29,7 +30,7 @@ fn decided(
     let contract = contract(contract_change)?;
     let reply = reply(reply_change)?;
     let model = Model::derive(&contract, &reply, settings).ok()?;
-    let outcomes = evaluate(&model);
+    let outcomes = evaluate(&model, None);
     let found = DECIDED
         .iter()
         .filter_map(|rule| outcomes.iter().find(|o| o.rule() == *rule))
@@ -397,7 +398,7 @@ fn a_dynamic_import_holds_back_each_kind_that_no_slice_decides() {
     let cycles = own.rules().iter().find(|rule| {
         archkeel_contract::kind_of(rule) == archkeel_contract::RuleKind::NoComponentCycles
     });
-    let reason = cycles.and_then(|rule| model.scope(|scope| scope.complete(rule).err()));
+    let reason = cycles.and_then(|rule| model.prove_scope(rule).err());
     assert_eq!(reason, Some(not_complete(Cause::DynamicImport)));
 }
 

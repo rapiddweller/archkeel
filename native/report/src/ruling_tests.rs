@@ -28,15 +28,13 @@ fn a_foreign_pass_cannot_change_the_live_ruling() {
         &reply,
         true,
     );
-    let passes: Vec<_> = archkeel_eval::evaluate(foreign.root())
+    let passes: Vec<_> = archkeel_eval::evaluate(foreign.root(), None)
         .into_iter()
         .filter(|outcome| outcome.rule() == "EXTERNAL-COMPLETE")
         .map(|outcome| outcome.decision().clone())
         .collect();
     assert!(passes[0].passes(foreign.root(), "EXTERNAL-COMPLETE"));
-    assert!(model
-        .root()
-        .scope(|scope| scope.run_complete(&passes).is_err()));
+    assert!(!passes[0].passes(model.root(), "EXTERNAL-COMPLETE"));
     let ruling = rule(Ok(&model), Named::default()).unwrap();
     assert_eq!(ruling.decided().status(), Status::Fail);
 }
@@ -120,12 +118,12 @@ fn a_frame_without_rules_is_unknown_and_names_the_contract() {
 fn a_repeated_outcome_is_refused_before_a_frame_can_be_made() {
     let tree = model(&contract(&["ASSIGNMENT", "COMPONENT-CYCLES"]), true);
     let model = tree.root();
-    for outcome in archkeel_eval::evaluate(model) {
+    for outcome in archkeel_eval::evaluate(model, None) {
         let mut rows = super::Rows::default();
         let mut gaps = Default::default();
-        rows.add(&outcome, model, None, &mut gaps).unwrap();
+        rows.add(&outcome, model, &mut gaps).unwrap();
         assert_eq!(
-            rows.add(&outcome, model, None, &mut gaps),
+            rows.add(&outcome, model, &mut gaps),
             Err(BuildError::DuplicateRule {
                 rule: outcome.rule().to_owned()
             })

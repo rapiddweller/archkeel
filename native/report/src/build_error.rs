@@ -7,7 +7,7 @@
 use std::fmt;
 
 use crate::status::Unexplained;
-use archkeel_model::RunGap;
+use archkeel_eval::RunGap;
 
 /// Why the engine ruling cannot be built.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -19,11 +19,6 @@ pub enum BuildError {
     },
     /// A PASS has no run proof.
     PassWithoutProof(Option<RunGap>),
-    /// A PASS belongs to another rule or model.
-    ForeignPass {
-        /// The rule id.
-        rule: String,
-    },
     /// The status has no row that explains it.
     Unexplained(Vec<Unexplained>),
     /// Two outcomes have the same rule id.
@@ -40,14 +35,9 @@ impl fmt::Display for BuildError {
                 formatter,
                 "rule {rule} has a reason that its verdict cannot have"
             ),
-            Self::PassWithoutProof(gap) => write!(
-                formatter,
-                "the rows give PASS and the model gives no run proof: {gap:?}"
-            ),
-            Self::ForeignPass { rule } => write!(
-                formatter,
-                "rule {rule} holds a PASS of another rule or model"
-            ),
+            Self::PassWithoutProof(gap) => {
+                write!(formatter, "eval could not prove the passing run: {gap:?}")
+            }
             Self::Unexplained(found) => write!(formatter, "{found:?}"),
             Self::DuplicateRule { rule } => write!(formatter, "rule {rule} occurs twice"),
         }

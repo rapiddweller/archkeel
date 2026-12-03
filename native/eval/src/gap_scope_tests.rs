@@ -8,7 +8,8 @@
 
 use std::collections::BTreeMap;
 
-use archkeel_model::{Cause, Model, Reason, Settings, Verdict};
+use crate::Verdict;
+use archkeel_model::{Cause, Model, Reason, Settings};
 use serde_json::{json, Value};
 
 use crate::direction_tests::{both, point, unchanged, MAIN, PAGE_IMPORT};
@@ -41,7 +42,7 @@ pub(crate) fn run(
         reply
     };
     let model = Model::derive(&contract, &reply, settings).ok()?;
-    let rules = evaluate(&model)
+    let rules = evaluate(&model, None)
         .iter()
         .map(|outcome| {
             let decision = outcome.decision();
@@ -54,7 +55,7 @@ pub(crate) fn run(
             (outcome.rule().to_owned(), found)
         })
         .collect();
-    Some((rules, model.scope(|scope| scope.run())))
+    Some((rules, model.run_coverage()))
 }
 
 /// A gap `source -> module` in the coverage and the unknowns of the reply.

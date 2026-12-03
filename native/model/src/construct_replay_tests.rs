@@ -152,14 +152,13 @@ fn corpus_case(
 }
 
 fn absence(model: &Model, rule: &Rule, id: &str) -> (&'static str, Option<String>) {
-    model.scope(|scope| match scope.complete(rule) {
-        Ok(proof) => {
-            let decision = scope.pass(proof);
-            assert!(decision.passes(model, id));
+    match model.prove_scope(rule) {
+        Ok(receipt) => {
+            assert!(receipt.covers(model, id));
             ("PASS", None)
         }
         Err(reason) => ("UNKNOWN", Some(reason.to_string())),
-    })
+    }
 }
 
 fn corpus_model(case: &Value) -> Result<ModelTree, String> {

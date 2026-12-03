@@ -3,16 +3,18 @@
 // SPDX-License-Identifier: MIT
 
 //! The verdicts of the two built-in rows: the fixed runtime load rule and the window inventory.
-//! Only `eval` makes a FAIL or an UNKNOWN (AD-2260, rule 13). The model mints the PASS.
+//! Eval decides from the model's coverage and findings (AD-2260, rule 13).
 
 use std::collections::BTreeSet;
 
 use archkeel_contract::fixed_runtime_load::FixedRuntimeLoadRule;
 use archkeel_facts::indirect_calls::{IndirectCall, IndirectCalls};
 use archkeel_model::{
-    indirect_anchor, Cause, Decision, FixedRuntimeLoad, ModelTree, Reason, Verdict, Window,
-    WindowDecision,
+    indirect_anchor, Cause, FixedRuntimeLoad, ModelTree, Reason, Window, WindowDecision,
 };
+
+use crate::decide::{Conformity, RuleResult};
+use crate::verdict::{Decision, Verdict};
 
 fn contract_hold(decision: Decision, hold: Option<&str>) -> Decision {
     match (decision.verdict(), hold) {
@@ -23,38 +25,73 @@ fn contract_hold(decision: Decision, hold: Option<&str>) -> Decision {
     }
 }
 
-/// The decision of the fixed runtime load rule and the observed loads that fail it.
+/// The fixed runtime load rule and its observed loads.
+pub struct RuntimeLoad<'m> {
+    /// The decision, including the reason of an UNKNOWN.
+    pub decision: Decision,
+    /// The verdict and its evidence.
+    pub result: RuleResult,
+    /// The observed loads that fail the rule.
+    pub loads: &'m [FixedRuntimeLoad],
+}
+
+/// Decide the fixed runtime load rule.
 pub fn fixed_runtime_load<'m>(
     models: Result<&'m ModelTree, &Reason>,
     rule: &FixedRuntimeLoadRule,
     hold: Option<&str>,
-) -> (Decision, &'m [FixedRuntimeLoad]) {
+) -> RuntimeLoad<'m> {
     let tree = match models {
         Ok(tree) => tree,
-        Err(reason) => return (Decision::unknown(reason.clone()), &[]),
+        Err(reason) => {
+            return RuntimeLoad {
+                decision: Decision::unknown(reason.clone()),
+                result: RuleResult::new(Conformity::Unknown),
+                loads: &[],
+            }
+        }
     };
     let model = tree.root();
     let loads = model.graph().fixed_runtime_loads();
-    if !loads.is_empty() {
-        return (Decision::fail(), loads);
+    let decision = if !loads.is_empty() {
+        Decision::fail()
+    } else if let Some(reason) = model.runtime_load_hold() {
+        Decision::unknown(reason)
+    } else {
+        contract_hold(Decision::from_scope(model.prove_layout(rule.id())), hold)
+    };
+    let result =
+        RuleResult::new(decision.verdict().into()).linked(model, model.runtime_load_windows());
+    RuntimeLoad {
+        decision,
+        result,
+        loads,
     }
-    if let Some(reason) = model.runtime_load_hold() {
-        return (Decision::unknown(reason), loads);
-    }
-    let decision = model
-        .prove_layout(rule.id())
-        .unwrap_or_else(Decision::unknown);
-    (contract_hold(decision, hold), loads)
 }
 
 /// The window inventory: every finding, whether the inventory is complete, and the decision.
 pub struct Inventory {
-    /// FAIL for an open window, UNKNOWN for an incomplete inventory, else the PASS of the model.
+    /// FAIL for an open window, UNKNOWN for an incomplete inventory, else PASS.
     pub decision: Decision,
-    /// Every window of the run.
-    pub findings: Vec<Window>,
+    /// The verdict and its evidence.
+    pub result: RuleResult,
+    /// Every window of the run, when the model was read.
+    pub findings: Option<Vec<Window>>,
     /// The inventory is complete.
     pub complete: bool,
+}
+
+impl Inventory {
+    /// The unapproved windows that violate the inventory rule.
+    pub fn violations(&self) -> impl Iterator<Item = &Window> {
+        self.findings
+            .iter()
+            .flat_map(|findings| open_windows(findings))
+    }
+}
+
+fn open_windows(findings: &[Window]) -> impl Iterator<Item = &Window> {
+    findings.iter().filter(|window| window.approval.is_none())
 }
 
 /// Decide the window inventory of the root model.
@@ -62,23 +99,42 @@ pub fn windows_accepted(
     models: Result<&ModelTree, &Reason>,
     rule: &FixedRuntimeLoadRule,
     hold: Option<&str>,
-) -> Result<Inventory, Box<Decision>> {
-    let tree = models.map_err(|reason| Box::new(Decision::unknown(reason.clone())))?;
+) -> Inventory {
+    let tree = match models {
+        Ok(tree) => tree,
+        Err(reason) => {
+            return Inventory {
+                decision: Decision::unknown(reason.clone()),
+                result: RuleResult::new(Conformity::Unknown),
+                findings: None,
+                complete: false,
+            }
+        }
+    };
     let model = tree.root();
     let findings = model.window_findings();
     let proof = model.prove_window_inventory(rule);
     let complete = proof.is_ok();
     // An open window is a FAIL, whatever the inventory says.
-    let decision = if findings.iter().any(|window| window.approval.is_none()) {
+    let decision = if open_windows(&findings).next().is_some() {
         Decision::fail()
     } else {
-        proof.unwrap_or_else(Decision::unknown)
+        Decision::from_scope(proof)
     };
-    Ok(Inventory {
-        decision: contract_hold(decision, hold),
-        findings,
+    let decision = contract_hold(decision, hold);
+    let result = RuleResult::new(decision.verdict().into())
+        .approved(
+            findings
+                .iter()
+                .filter_map(|window| window.approval.as_ref()),
+        )
+        .with_declared(|| model.page_load_premise().into_iter().collect());
+    Inventory {
+        decision,
+        result,
+        findings: Some(findings),
         complete,
-    })
+    }
 }
 
 /// The comparison verdict for the production Rust call inventory.

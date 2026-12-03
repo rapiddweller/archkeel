@@ -6,11 +6,9 @@
 //!
 //! The model is the typed derivation of one run: the components of the contract and, slice by
 //! slice, the modules, packages, edges, cycles and the scope proof of the reply. This skeleton has
-//! the ids, the tables, the components and the vocabulary of a decision:
+//! the ids, the tables, the components and the evidence for evaluation:
 //!
-//! - `Verdict` and `Decision`: a PASS needs a `ScopeComplete` proof of the same model, and only
-//!   the scope of this crate makes one (`Model::scope`, `Scope::complete`). `Verdict::Pass`
-//!   holds a mark that only this crate makes.
+//! - `ScopeComplete` binds a coverage receipt to a model and a rule (`Model::prove_scope`).
 //! - `Reason` and `Unsupported`: a part that no slice has ported answers with its name, never
 //!   with an empty result.
 //! - `Section`: the 20 compared sections of `architecture.json` and the slice that ports each.
@@ -25,7 +23,7 @@
 //! - Slice S4: the scope proof (`proof.rs`, AD-378): the causes that make the scope of a run
 //!   incomplete in the reference engine (pair gaps, the work tree, the runtime, the producer, the
 //!   profile limits, the subject check of every rule), made one time per model, and the receipt
-//!   and the undecided positions of each rule (`Scope::complete`).
+//!   and the undecided positions of each rule (`Model::prove_scope`).
 //!
 //! - Slice S5: the import matchers of the direction kinds (`direction.rs`, AD-380): one matcher
 //!   per kind serves the violations of the evaluator and the undecided positions of the scope
@@ -117,7 +115,6 @@ mod uml_scope;
 mod uml_scope_symbols;
 mod uml_symbols;
 mod uml_tree;
-mod verdict;
 
 pub use coverage::Incomplete;
 pub use cycles::Cycle;
@@ -136,7 +133,6 @@ pub use uml::{UmlDiff, UmlReading, UmlTarget};
 pub use uml_declared::{UmlDeclared, UmlPart};
 pub use uml_facts::Assessed as UmlAssessment;
 pub use uml_tree::read_tree as read_uml_tree;
-pub use verdict::{Decision, Verdict};
 
 // Slice S4: the scope proof (AD-378).
 mod causes;
@@ -147,7 +143,7 @@ mod observed;
 mod page_boundary;
 mod proof;
 mod subjects;
-pub use scope::rule_window_kinds;
+pub use scope::{rule_window_kinds, ScopeComplete};
 
 pub use causes::{Cause, Held, Part};
 pub use causes_interface::{InterfaceGap, InterfaceHold};
@@ -159,11 +155,6 @@ mod direction;
 mod selection;
 
 pub use direction::{crossings, forbidden, forbidden_chains, peers, Judged};
-
-// The run proof (lead decision L-35b, AD-381).
-mod run;
-
-pub use run::{RunGap, RunPass};
 
 // Slice S7: the scan roots, the cycle receipts, the component cycles and the rules that each
 // pair gap can change (AD-384).

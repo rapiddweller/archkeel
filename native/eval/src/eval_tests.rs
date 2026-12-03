@@ -6,10 +6,9 @@
 
 use std::io::{Read, Write};
 
+use crate::{Decision, Verdict};
 use archkeel_contract::{Contract, ParsedContract};
-use archkeel_model::{
-    Cause, Decision, Incomplete, Model, Producer, Reason, Settings, Unsupported, Verdict,
-};
+use archkeel_model::{Cause, Incomplete, Model, Producer, Reason, Settings, Unsupported};
 use flate2::read::GzDecoder;
 use flate2::write::ZlibEncoder;
 use flate2::Compression;
@@ -85,7 +84,7 @@ pub(crate) fn run(
     let Ok(model) = Model::derive(&contract, &reply, shop_settings()) else {
         return Vec::new();
     };
-    evaluate(&model)
+    evaluate(&model, None)
         .into_iter()
         .filter(|outcome| matches!(outcome.rule(), "ASSIGNMENT" | "LAYOUT"))
         .collect()
@@ -398,7 +397,7 @@ fn a_cycle_rule_without_the_scan_roots_names_them() {
         fail("the model derives");
         return;
     };
-    let outcomes = evaluate(&model);
+    let outcomes = evaluate(&model, None);
     let cycles = outcomes
         .iter()
         .find(|outcome| outcome.rule() == "MODULE-CYCLES");

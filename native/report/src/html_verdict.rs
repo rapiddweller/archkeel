@@ -79,9 +79,11 @@ fn premise(frame: &Frame) -> String {
 
 /// The premises of the contract (AD-664, #1549): a PASS under one is never a plain PASS.
 fn trojan_horses(frame: &Frame) -> String {
-    let Some(qualifier) = super::rules::qualifier(frame) else {
+    let Some(assuming) = &frame.assuming else {
         return String::new();
     };
+    let qualifier =
+        super::rules::qualifier(frame).unwrap_or_else(|| format!("Premises: {assuming}"));
     let rules = frame.premises.len();
     let verb = if rules == 1 { "holds" } else { "hold" };
     format!(
@@ -95,14 +97,10 @@ contract; a premise is not a proof.</p>",
 /// The word of the badge: `CONDITIONAL PASS under <premises>` for a PASS that rests on a premise of the
 /// contract (#1549), else the word of the status.
 fn badge(frame: &Frame) -> String {
-    match super::rules::qualifier(frame) {
-        Some(qualified)
-            if matches!(frame.status, Some(Status::Pass | Status::ConditionalPass))
-                && !frame.premises.is_empty() =>
-        {
-            escape(&qualified)
-        }
-        Some(_) | None => run_word(frame.status).to_owned(),
+    if let Some(qualified) = super::rules::qualifier(frame).filter(|_| !frame.premises.is_empty()) {
+        escape(&qualified)
+    } else {
+        run_word(frame.status).to_owned()
     }
 }
 

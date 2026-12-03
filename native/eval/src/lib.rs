@@ -29,7 +29,7 @@
 //!
 //! ```
 //! fn outcomes(model: &archkeel_model::Model) -> Vec<archkeel_eval::Outcome> {
-//!     archkeel_eval::evaluate(model)
+//!     archkeel_eval::evaluate(model, None)
 //! }
 //! ```
 //!
@@ -40,7 +40,7 @@
 //! use archkeel_contract::Contract;
 //! use archkeel_model::Model;
 //! fn forge(other: &Contract, model: &Model) -> Vec<archkeel_eval::Outcome> {
-//!     archkeel_eval::evaluate(other, model)
+//!     archkeel_eval::evaluate(other, model, None)
 //! }
 //! ```
 
@@ -59,8 +59,10 @@ mod file_size;
 mod interface;
 mod layout;
 mod run;
+mod run_proof;
 mod uml;
 mod unused_public;
+mod verdict;
 mod violation;
 
 #[cfg(test)]
@@ -69,69 +71,43 @@ mod construct_tests;
 #[cfg(test)]
 mod layout_citation_tests;
 
-use archkeel_contract::{head_of, kind_of, FileSize, Rule, RuleKind};
+use archkeel_contract::{head_of, FileSize, Rule};
 use archkeel_facts::identity::{stable_id, Part as IdentityPart};
-use archkeel_model::{Decision, Model, ModelTree, Part, Verdict};
+use archkeel_model::{Model, ModelTree, Reason};
 
 pub use builtin::{
-    fixed_runtime_load, indirect_report, windows_accepted, IndirectReport, Inventory,
+    fixed_runtime_load, indirect_report, windows_accepted, IndirectReport, Inventory, RuntimeLoad,
 };
-pub use decide::Conformity;
+pub use decide::{Conformity, Outcome, RulePremise, RuleResult};
 pub use file_size::OversizedFile;
 pub use run::{decide_run, decide_system, run_scope, RunOutcome, RunScope, SystemOutcome};
-pub use uml::{decide_uml, UmlOutcome};
+pub use run_proof::{RunGap, RunPass};
+pub use uml::{decide_uml, UmlOutcome, UmlResult};
+pub use verdict::{Decision, Verdict};
 pub use violation::{Cited, ConstructViolation, CycleStep, Cyclic, Layered, Published, Violation};
-
-/// The result of one rule.
-pub struct Outcome {
-    rule: String,
-    kind: RuleKind,
-    decision: Decision,
-    violations: Vec<Violation>,
-}
-
-impl Outcome {
-    /// The rule id.
-    pub fn rule(&self) -> &str {
-        &self.rule
-    }
-
-    /// The rule kind.
-    pub fn kind(&self) -> RuleKind {
-        self.kind
-    }
-
-    /// The verdict and the reason of an UNKNOWN.
-    pub fn decision(&self) -> &Decision {
-        &self.decision
-    }
-
-    /// The violations of the rule, in the order of their ids.
-    pub fn violations(&self) -> &[Violation] {
-        &self.violations
-    }
-}
 
 /// The outcome of each rule of the contract of the model, in contract order. The rules and the
 /// sibling rules come only from `model.contract()`: a caller cannot pass another contract, so a
-/// rule of another contract cannot change a verdict (AD-381, B1 of the review of #1080).
-pub fn evaluate(model: &Model) -> Vec<Outcome> {
+/// rule of another contract cannot change a verdict (AD-381). A tree hold replaces a passing row
+/// with a named gap.
+pub fn evaluate(model: &Model, hold: Option<&Reason>) -> Vec<Outcome> {
     let rules = model.contract().rules();
     rules
         .iter()
-        .map(|rule| outcome(rule, rules, model))
+        .map(|rule| outcome(rule, rules, model, hold))
         .collect()
 }
 
 /// The outcome of each rule of each contract of a tree: the root rules first, then the rules of
 /// each mount in the order of the walk. Each rule reads the model of its own contract (AD-385).
 pub fn evaluate_tree(tree: &ModelTree) -> Vec<Outcome> {
-    tree.models().flat_map(evaluate).collect()
+    tree.models()
+        .flat_map(|model| evaluate(model, None))
+        .collect()
 }
 
-fn outcome(rule: &Rule, rules: &[Rule], model: &Model) -> Outcome {
+fn outcome(rule: &Rule, rules: &[Rule], model: &Model, hold: Option<&Reason>) -> Outcome {
     let id = head_of(rule).id().as_text();
-    let kind = kind_of(rule);
     let found = match rule {
         Rule::FileSize(rule) => Ok(file_size_violations(id, rule, model)),
         Rule::CompleteAssignment(rule) => {
@@ -154,17 +130,7 @@ fn outcome(rule: &Rule, rules: &[Rule], model: &Model) -> Outcome {
         Rule::ForbiddenConstruct(rule) => constructs::check(id, rule, model),
         Rule::UnusedPublic(rule) => Ok(unused_public::check(id, rule, model)), // AD-670
     };
-    let violations = match found {
-        Ok(found) => found,
-        Err(reason) => return outcome_of(id, kind, Decision::unknown(reason), Vec::new()),
-    };
-    let mut decision = decide::decide(model, rule, &violations);
-    // AD-378: a PASS must name this rule of this model; a type cannot stop a value of another
-    // rule or model from moving here, so the identity is checked.
-    if matches!(decision.verdict(), Verdict::Pass(_)) && !decision.passes(model, id) {
-        decision = Decision::unknown(Part::ForeignRule.into());
-    }
-    outcome_of(id, kind, decision, violations)
+    decide::decide(model, rule, found, hold)
 }
 
 fn file_size_violations(id: &str, rule: &FileSize, model: &Model) -> Vec<Violation> {
@@ -186,15 +152,6 @@ fn file_size_violations(id: &str, rule: &FileSize, model: &Model) -> Vec<Violati
         .collect();
     found.sort_by(|a, b| a.id().cmp(b.id()));
     found
-}
-
-fn outcome_of(id: &str, kind: RuleKind, decision: Decision, violations: Vec<Violation>) -> Outcome {
-    Outcome {
-        rule: id.to_owned(),
-        kind,
-        decision,
-        violations,
-    }
 }
 
 #[cfg(test)]

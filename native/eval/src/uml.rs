@@ -10,6 +10,8 @@ use archkeel_model::{
     read_uml_tree, ModelTree, UmlAssessment, UmlDiff, UmlGap, UmlReading, UmlTarget,
 };
 
+use crate::decide::{Conformity, RuleResult};
+
 /// The verdict of a UML target.
 pub enum UmlOutcome {
     /// Each comparison matches and the run covers the target.
@@ -20,15 +22,39 @@ pub enum UmlOutcome {
     Unknown(UmlGap),
 }
 
+/// The UML rule and the comparisons that support it.
+pub struct UmlResult {
+    /// The outcome of the comparison.
+    pub comparison: UmlOutcome,
+    /// The verdict and its evidence.
+    pub result: RuleResult,
+}
+
 /// Decide a UML target against the root model of its tree.
-pub fn decide_uml(tree: &ModelTree, target: &UmlTarget) -> UmlOutcome {
-    match target {
+pub fn decide_uml(tree: &ModelTree, target: &UmlTarget) -> UmlResult {
+    let comparison = match target {
         UmlTarget::Compare(declared) => match read_uml_tree(tree, declared) {
             Ok(reading) => decide(reading),
             Err(gap) => UmlOutcome::Unknown(gap),
         },
         UmlTarget::Gap(gap) => UmlOutcome::Unknown(gap.clone()),
-    }
+    };
+    let conformity = match comparison {
+        UmlOutcome::Pass => Conformity::Pass,
+        UmlOutcome::Fail(_) => Conformity::Fail,
+        UmlOutcome::Unknown(_) => Conformity::Unknown,
+    };
+    let model = tree.root();
+    let result = RuleResult::new(conformity)
+        .linked(model, model.uml_edge_windows())
+        .approved(
+            model
+                .graph()
+                .windows()
+                .values()
+                .filter_map(|window| window.approval.as_ref()),
+        );
+    UmlResult { comparison, result }
 }
 
 fn decide(reading: UmlReading) -> UmlOutcome {

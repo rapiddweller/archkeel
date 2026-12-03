@@ -2,7 +2,8 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-use archkeel_model::{Model, Verdict};
+use crate::Verdict;
+use archkeel_model::Model;
 use serde_json::{json, Value};
 
 use crate::tests::{contract, reply_or_refusal, shop_settings};
@@ -62,7 +63,7 @@ fn run(options: Value, records: bool, support: &str, gap: bool) -> Result<crate:
         }
     })?;
     let model = Model::derive(&contract, &reply, shop_settings()).map_err(|r| r.to_string())?;
-    crate::evaluate(&model)
+    crate::evaluate(&model, None)
         .into_iter()
         .next()
         .ok_or("no outcome".to_owned())
