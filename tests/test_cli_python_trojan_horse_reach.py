@@ -170,31 +170,34 @@ def test_root_reach_does_not_supply_a_dependency_to_a_mount(release_core: Path) 
         "decided_by": "architect",
     }
 
-    def scan(declared: bool) -> dict[str, Any]:
+    def scan(placement: str | None = None, *, written: bool = False) -> dict[str, Any]:
         contract = json.loads((REPOSITORY / fixture / root_path).read_text())
         inside = json.loads((REPOSITORY / fixture / mount_path).read_text())
         contract["schema_version"] = "3.20.0"
+        inside["schema_version"] = "3.20.0"
         contract["rules"].append(rule | {"id": root_rule})
         inside["rules"].append(rule | {"id": "MOUNT-REACH-PROBE"})
-        if declared:
-            contract["declarations"]["trojan_horse_reach"] = [
+        contracts = {root_path: contract, mount_path: inside}
+        if placement is not None:
+            contracts[placement].setdefault("declarations", {})["trojan_horse_reach"] = [
                 declaration(
                     id="R-PROBE",
                     module=module,
                     line=len(code.splitlines()),
                     loads=[target],
                     covers=["shop"],
+                    provenance=["docs/architecture/shop.md"],
                 )
             ]
         files = {
             root_path: json.dumps(contract),
             mount_path: json.dumps(inside),
-            source_path: code,
+            source_path: code + (f"import {target}\n" if written else ""),
         }
         with materialized(Case("mounted-reach", fixture, files=files)) as root:
             return verdict(release_core, root)
 
-    control, declared = scan(False), scan(True)
+    control, declared = scan(), scan(root_path)
     assert rows(control)[root_rule] == rows(control)[mount_rule] == "UNKNOWN"
     assert rows(declared)[root_rule] == "FAIL"
     assert rows(declared)[mount_rule] == "UNKNOWN"
@@ -210,6 +213,28 @@ def test_root_reach_does_not_supply_a_dependency_to_a_mount(release_core: Path) 
     assert after["rule_holds"][mount_rule] == before["rule_holds"][mount_rule]
     assert after["rule_windows"][mount_rule] == before["rule_windows"][mount_rule]
     assert after["rule_windows"][mount_rule]["count"] == 1
+
+    mounted, observed = scan(mount_path), scan(mount_path, written=True)
+    [refused] = [
+        gap for gap in mounted["frame"]["gaps"] if gap["kind"] == "trojan_horse_reach.inside"
+    ]
+    pointer = f"{mount_path}/declarations/trojan_horse_reach/0"
+    assert refused["subject"] == f"hygiene:trojan_horse_reach.inside:{pointer}:R-PROBE"
+    for result, expected in ((mounted, "UNKNOWN"), (observed, "FAIL")):
+        frame = result["frame"]
+        assert rows(result)[root_rule] == rows(result)[mount_rule] == expected
+        assert "trojan_horse_reach" not in frame
+        for rule_id in (root_rule, mount_rule):
+            assert rule_id not in frame.get("fail_from_declared_reach", {})
+            assert rule_id not in frame.get("premises", {})
+            assert frame["rule_windows"][rule_id] == before["rule_windows"][rule_id]
+            assert frame["rule_holds"][rule_id] == before["rule_holds"][rule_id]
+    assert all(rule_id not in mounted["frame"]["details"] for rule_id in (root_rule, mount_rule))
+    [root_import] = observed["frame"]["details"][root_rule]
+    [mount_import] = observed["frame"]["details"][mount_rule]
+    assert root_import["evidence_origin"] == mount_import["evidence_origin"] == "observed"
+    assert root_import["fact_ids"] == mount_import["fact_ids"]
+    assert root_import["evidence"] == mount_import["evidence"]
 
 
 def test_the_native_self_check_declares_no_trojan_horse_reach() -> None:
