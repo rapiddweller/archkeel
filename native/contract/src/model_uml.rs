@@ -91,6 +91,20 @@ closed_enum!(
     }
 );
 
+impl EntityKind {
+    /// The spelling used by the contract and its evidence rows.
+    pub fn word(self) -> String {
+        crate::words::spelling(&self)
+    }
+}
+
+impl RelationshipKind {
+    /// The spelling used by the contract and its evidence rows.
+    pub fn word(self) -> String {
+        crate::words::spelling(&self)
+    }
+}
+
 closed_enum!(
     /// How visible an element is.
     VisibilityKind {

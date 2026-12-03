@@ -2,25 +2,14 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! The judgements shared by the direction and interface matchers.
+//! The observed sites and contract relations used by direction and interface rules.
 
 use archkeel_contract::Component;
 use archkeel_facts::door::UnresolvedCause;
 
 use crate::imports::Import;
 
-/// The judgement of one import that a rule names.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Judged {
-    /// The rule rejects the import.
-    Fail,
-    /// The rule accepts the import.
-    Pass,
-    /// The reply does not prove which names the import uses.
-    Undecided,
-}
-
-/// One import between two components that a dependency rule judges.
+/// One import between two components and its relation to a grant or public entry.
 #[derive(Clone, Copy, Debug)]
 pub struct Crossing<'m> {
     /// The import that crosses.
@@ -29,8 +18,9 @@ pub struct Crossing<'m> {
     pub source: &'m Component,
     /// The component of the imported module.
     pub target: &'m Component,
-    /// How the rule judged the crossing.
-    pub judged: Judged,
+    /// Whether a contract entry covers the site. `None` means the binding evidence
+    /// does not establish that relation.
+    pub permission: Option<bool>,
     /// The missing compiler evidence for a written site.
     pub written_cause: Option<UnresolvedCause>,
 }
@@ -43,6 +33,8 @@ pub struct Publication<'m> {
     pub component: &'m Component,
     /// The published name, `*` for an unresolved glob.
     pub name: &'m str,
-    /// How the interface rule judged the publication.
-    pub judged: Judged,
+    /// The name or its whole module appears in `public`.
+    pub listed: bool,
+    /// The record states one name, rather than an unresolved glob.
+    pub name_known: bool,
 }

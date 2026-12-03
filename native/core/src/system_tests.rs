@@ -161,11 +161,11 @@ fn unknown_part(rule: &str, why: &str) -> Vec<u8> {
 }
 
 #[test]
-fn an_unknown_system_never_says_that_its_scope_is_complete() {
+fn an_unknown_rule_does_not_change_the_scope_of_the_system() {
     let why = "incomplete scope: the profile cannot decide R1";
     let frame = joined(&[part("PASS", None), unknown_part("R1", why)]);
     assert_eq!(frame["status"], json!("UNKNOWN"));
-    assert_eq!(frame["scope"], json!(why));
+    assert_eq!(frame["scope"], json!("complete"));
     assert_eq!(frame["system"]["scope_complete"], json!(true));
     // A PASS system keeps the word complete.
     assert_eq!(joined(&[part("PASS", None)])["scope"], json!("complete"));
@@ -205,14 +205,15 @@ fn topology_part(why: &str) -> Vec<u8> {
 }
 
 #[test]
-fn the_topology_of_an_unknown_system_names_the_scope_reason_as_a_gap() {
+fn an_unknown_rule_does_not_open_the_topology_of_a_complete_system() {
     let why = "incomplete scope: the profile cannot decide R1";
     let ids = ["p0"];
     let frame = join(&system(&ids), &[topology_part(why)], (false, true)).unwrap();
     let frame: Value = serde_json::from_slice(&frame).unwrap();
-    assert_eq!(frame["scope"], json!(why));
-    assert_eq!(frame["topology"]["gaps"], json!([why]));
-    assert_eq!(frame["topology"]["complete"], json!(false));
+    assert_eq!(frame["scope"], json!("complete"));
+    assert_eq!(frame["explained"]["R1"], json!(why));
+    assert_eq!(frame["topology"]["gaps"], json!([]));
+    assert_eq!(frame["topology"]["complete"], json!(true));
 }
 
 /// A part that names one gap row for a rule, and the frame of a part whose collect is refused.

@@ -8,7 +8,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use archkeel_contract::fixed_runtime_load::FixedRuntimeLoadRule;
 use archkeel_eval::{Decision, Inventory, Outcome, RuleResult, RuntimeLoad, UmlOutcome, UmlResult};
-use archkeel_model::{Model, ModelTree, Reason, UmlGap, UmlTarget, Window};
+use archkeel_model::{Model, ModelTree, Reason, Window};
 
 use crate::{
     build_error::BuildError, head::RuleVerdict, status::Unexplained,
@@ -93,7 +93,7 @@ impl Rows {
             gaps.insert(id, reason.clone());
             return Ok(());
         }
-        let verdict = RuleVerdict::from(result.conformity());
+        let verdict = result.conformity();
         if matches!(verdict, RuleVerdict::Pass | RuleVerdict::ConditionalPass) {
             if let Some(why) = crate::beyond::reason(model) {
                 self.beyond.insert(id.clone(), why);
@@ -133,7 +133,7 @@ impl Rows {
         }
         let loads = outcome.loads;
         self.explain.built_in(&id, FixedRuntimeLoadRule::KIND);
-        let verdict = outcome.result.conformity().into();
+        let verdict = outcome.result.conformity();
         if !loads.is_empty() {
             self.violations.insert(id.clone(), loads.len());
             self.details.insert(
@@ -156,8 +156,8 @@ impl Rows {
     pub(super) fn windows_accepted(
         &mut self,
         rule: &FixedRuntimeLoadRule,
-        models: Result<&ModelTree, &Reason>,
-        outcome: &mut Inventory,
+        models: Option<&ModelTree>,
+        outcome: Inventory,
     ) -> Result<(), BuildError> {
         let id = rule.windows_id();
         if !self.seen.insert(id.clone()) {
@@ -173,7 +173,7 @@ impl Rows {
             self.violations.insert(id.clone(), open.len());
             self.details.insert(id.clone(), open);
         }
-        if let (Ok(tree), Some(findings)) = (models, outcome.findings.take()) {
+        if let (Some(tree), Some(findings)) = (models, outcome.findings) {
             self.window_inventory.insert(
                 id.clone(),
                 InventoryCoverage {
@@ -188,7 +188,7 @@ impl Rows {
         }
         self.evidence(&id, &outcome.result);
         self.rules
-            .insert(id, (kind.to_owned(), outcome.result.conformity().into()));
+            .insert(id, (kind.to_owned(), outcome.result.conformity()));
         Ok(())
     }
 
@@ -233,31 +233,19 @@ impl Rows {
     /// The UML row reads the root model. It never enters `decisions` (AD-470, AD-494).
     pub(super) fn uml(
         &mut self,
-        target: Option<(String, UmlTarget)>,
-        evaluated: Option<&UmlResult>,
-        run: Option<&Reason>,
+        id: String,
+        evaluated: Result<UmlResult, Reason>,
         gaps: &mut BTreeMap<String, Reason>,
-    ) -> Result<bool, BuildError> {
-        let Some((id, target)) = target else {
-            return Ok(false);
-        };
+    ) -> Result<(), BuildError> {
         if !self.seen.insert(id.clone()) {
             return Err(BuildError::DuplicateRule { rule: id });
         }
-        let Some(outcome) = evaluated else {
-            let gap = match target {
-                UmlTarget::Gap(gap) => gap,
-                UmlTarget::Compare(found) => {
-                    let (entities, relationships, scopes) = found.counts();
-                    UmlGap::NotCompared {
-                        entities,
-                        relationships,
-                        scopes,
-                    }
-                }
-            };
-            gaps.insert(id, run.cloned().unwrap_or(Reason::Uml(gap)));
-            return Ok(false);
+        let outcome = match evaluated {
+            Ok(outcome) => outcome,
+            Err(reason) => {
+                gaps.insert(id, reason);
+                return Ok(());
+            }
         };
         match &outcome.comparison {
             UmlOutcome::Pass => {}
@@ -271,11 +259,9 @@ impl Rows {
             }
         }
         self.evidence(&id, &outcome.result);
-        self.rules.insert(
-            id,
-            ("uml_target".to_owned(), outcome.result.conformity().into()),
-        );
-        Ok(true)
+        self.rules
+            .insert(id, ("uml_target".to_owned(), outcome.result.conformity()));
+        Ok(())
     }
 }
 

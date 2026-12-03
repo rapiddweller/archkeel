@@ -11,6 +11,7 @@ use std::collections::BTreeMap;
 
 use archkeel_collect::{System, SystemPart};
 use archkeel_eval::Conformity;
+use serde::Deserialize;
 use serde_json::{json, Map, Value};
 
 use crate::dual_run::{InterfaceRow, PartRow, SystemFrame};
@@ -51,12 +52,7 @@ pub(crate) fn join(
         );
     }
     join_explorer(system, &frames, &mut frame);
-    let typed: Vec<PartFrame> = frames.iter().map(PartFrame::of).collect();
-    let outcome = archkeel_eval::decide_system(
-        typed
-            .iter()
-            .map(|part| (part.status, part.scope == PartScope::Complete)),
-    );
+    let outcome = archkeel_eval::decide_system(frames.iter().map(part_result));
     let status = outcome.status;
     frame.insert("status".to_owned(), json!(status));
     for key in RULE_MAPS {
@@ -86,8 +82,14 @@ pub(crate) fn join(
         frame.insert("excluded_sources".to_owned(), Value::Array(excluded));
     }
     join_premises(&frames, &mut frame)?;
-    let ids: Vec<&str> = system.parts.iter().map(|part| part.id.as_str()).collect();
-    let scope = scope(&ids, &typed, status, outcome.scope_complete)?;
+    let scope = match outcome.scope {
+        Some(Ok(())) => json!(COMPLETE),
+        Some(Err(reason)) => reason.clone(),
+        None => json!("scope of a system part is unavailable"),
+    };
+    if !matches!(outcome.scope, Some(Err(_))) {
+        check_explanations(system, &frames, &outcome.parts)?;
+    }
     frame.insert("scope".to_owned(), scope.clone());
     if let Some(premise) = premise(&frames) {
         frame.insert("premise".to_owned(), json!(premise));
@@ -104,7 +106,7 @@ pub(crate) fn join(
     let described = SystemFrame {
         title: system.title.clone(),
         document: system.document.0.clone(),
-        scope_complete: Some(outcome.scope_complete),
+        scope_complete: Some(matches!(outcome.scope, Some(Ok(())))),
         parts,
         interfaces: system
             .interfaces
@@ -122,7 +124,7 @@ pub(crate) fn join(
         let sources: Vec<_> = system.parts.iter().zip(&frames).collect();
         if let Some(found) = crate::system_topology::topology(
             &sources,
-            scope.as_str().filter(|word| *word != "complete"),
+            scope.as_str().filter(|word| *word != COMPLETE),
         )? {
             frame.insert("topology".to_owned(), found);
         }
@@ -274,102 +276,53 @@ fn premise(frames: &[Map<String, Value>]) -> Option<String> {
     Some(found.join("; "))
 }
 
-/// The scope of one part: complete, or open with the value that the frame of the part carries.
-#[derive(Clone, PartialEq)]
-enum PartScope {
-    Absent,
-    Complete,
-    Open(Value),
-}
+const COMPLETE: &str = "complete";
 
-/// What the join reads of the frame of one part, typed once: its status (none when unreadable)
-/// and its scope. A missing scope adds no display reason and gives no proof.
-struct PartFrame {
-    status: Option<Conformity>,
-    scope: PartScope,
-    /// The first row that explains why the part is not PASS: the text of a rule row that is
-    /// UNKNOWN, of a rule without a decision, or of a gap.
-    explanation: Option<String>,
-}
-
-impl PartFrame {
-    fn of(part: &Map<String, Value>) -> Self {
-        let status = part
-            .get("status")
-            .and_then(|status| serde_json::from_value(status.clone()).ok());
-        let scope = match part.get("scope") {
-            None => PartScope::Absent,
-            Some(scope) if scope.as_str() == Some("complete") => PartScope::Complete,
-            Some(open) => PartScope::Open(open.clone()),
-        };
-        PartFrame {
-            status,
-            scope,
-            explanation: explanation(part),
+fn part_result(part: &Map<String, Value>) -> (Option<Conformity>, Option<Result<(), &Value>>) {
+    let status = part
+        .get("status")
+        .and_then(|status| Conformity::deserialize(status).ok());
+    let scope = part.get("scope").map(|scope| {
+        if scope.as_str() == Some(COMPLETE) {
+            Ok(())
+        } else {
+            Err(scope)
         }
-    }
+    });
+    (status, scope)
 }
 
 /// The first explaining row of a part frame: an UNKNOWN rule (by rule id), a rule without a
 /// decision, or a gap. A part that is UNKNOWN has one, or the frame is unsound.
-fn explanation(part: &Map<String, Value>) -> Option<String> {
-    let text = |value: &Value| value.as_str().map(str::to_owned);
-    let rule = map(part, "explained").find_map(|(_, why)| text(why));
-    let unsupported = || match part.get("unsupported")?.get("rules")? {
-        Value::Object(rules) => rules.values().find_map(text),
-        other => text(other),
-    };
-    let gap = || {
-        ["gaps", "collection_gaps"]
+fn has_explanation(part: &Map<String, Value>) -> bool {
+    map(part, "explained").any(|(_, why)| why.is_string())
+        || part
+            .get("unsupported")
+            .and_then(|value| value.get("rules"))
+            .is_some_and(|rules| match rules {
+                Value::Object(rules) => rules.values().any(Value::is_string),
+                other => other.is_string(),
+            })
+        || ["gaps", "collection_gaps"]
             .into_iter()
             .flat_map(|key| list(part, key))
-            .find_map(|gap| text(gap.get("reason")?))
-    };
-    rule.or_else(unsupported).or_else(gap)
+            .any(|gap| gap.get("reason").is_some_and(Value::is_string))
 }
 
-/// The scope text names the first open part or an UNKNOWN rule; completeness comes from eval.
-/// An UNKNOWN part without an explaining row refuses the system.
-fn scope(
-    ids: &[&str],
-    parts: &[PartFrame],
-    status: Conformity,
-    scope_complete: bool,
-) -> Result<Value, String> {
-    let open = parts.iter().find_map(|part| match &part.scope {
-        PartScope::Absent | PartScope::Complete => None,
-        PartScope::Open(reason) => Some(reason.clone()),
-    });
-    if let Some(reason) = open {
-        return Ok(reason);
-    }
-    for (id, part) in ids.iter().zip(parts) {
-        if !matches!(
-            part.status,
-            Some(Conformity::Pass | Conformity::ConditionalPass | Conformity::Fail)
-        ) && part.explanation.is_none()
-        {
+fn check_explanations(
+    system: &System,
+    frames: &[Map<String, Value>],
+    statuses: &[Conformity],
+) -> Result<(), String> {
+    for ((part, frame), status) in system.parts.iter().zip(frames).zip(statuses) {
+        if *status == Conformity::Unknown && !has_explanation(frame) {
             return Err(format!(
-                "system: the part {id} is UNKNOWN without an explaining row"
+                "system: the part {} is UNKNOWN without an explaining row",
+                part.id
             ));
         }
     }
-    if !scope_complete {
-        return Ok(json!("scope of a system part is unavailable"));
-    }
-    if status != Conformity::Unknown {
-        return Ok(json!("complete"));
-    }
-    let why = parts
-        .iter()
-        .filter(|part| {
-            !matches!(
-                part.status,
-                Some(Conformity::Pass | Conformity::ConditionalPass)
-            )
-        })
-        .find_map(|part| part.explanation.clone());
-    Ok(why.map_or_else(|| json!("complete"), Value::from))
+    Ok(())
 }
 
 /// The self-test of the system: the rule kinds of all parts, the files of all replies, and the

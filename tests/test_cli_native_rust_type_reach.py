@@ -306,14 +306,15 @@ def test_indirect_calls_use_the_caller_and_span_and_refuse_legacy_approval(
             "crates/app/src/other.rs": "pub fn call(work: &dyn super::Work) -> u32 { work.run() }",
         },
     )
-    before = validate(root, allow_build=False)["frame"]
+    code, before = outcome(root, allow_build=False)
+    assert code == 2, before
+    assert "Rust door rules need compiler facts" in before["refusal"]["message"]
+    assert "frame" not in before
+
     frame = validate(root)["frame"]
     result = frame["rust_indirect_calls"]
-    assert result["verdict"] == "FAIL", result
+    assert "verdict" not in result, result
     assert result["complete"], result
-    # No build, no receipt: UNKNOWN, never PASS and never a window of the inventory.
-    assert before["rules"]["WINDOWS-ACCEPTED"][1] == "UNKNOWN", before["rules"]
-    assert before["windows"]["WINDOWS-ACCEPTED"] == []
     # An unapproved site is a FAIL of the inventory that cites the site.
     assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL", frame["rules"]
     inventory = frame["windows"]["WINDOWS-ACCEPTED"]
@@ -338,15 +339,14 @@ def test_indirect_calls_use_the_caller_and_span_and_refuse_legacy_approval(
     assert child["site"]["owner_file"] == "crates/app/src/other.rs"
     assert child["module"].endswith(".other")
     _approve_indirect(root, windows)
-    after = validate(root)["frame"]
-    assert after["status"] == "UNKNOWN", after
-    assert any(
-        "legacy window pattern witnesses are retired" in gap["reason"] for gap in after["gaps"]
-    )
+    code, after = outcome(root)
+    assert code == 2, after
+    assert "legacy window pattern witnesses are retired" in after["refusal"]["message"]
+    assert "frame" not in after
 
 
 @needs_rustc_dev
-def test_an_attested_empty_build_passes_but_a_failed_build_does_not(
+def test_an_attested_empty_build_has_complete_indirect_coverage(
     tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     _facts_run(tmp_path, monkeypatch)
@@ -354,11 +354,11 @@ def test_an_attested_empty_build_passes_but_a_failed_build_does_not(
         tmp_path / "repo", release_core, rules=(CRATE_RULES[0], CRATE_RULES[2]), type_reach=True
     )
     empty = validate(root)["frame"]["rust_indirect_calls"]
-    assert empty["verdict"] == "PASS" and empty["complete"] and empty["windows"] == []
-    assert "premise_ids" not in empty
+    assert empty["complete"] and empty["windows"] == []
+    assert "verdict" not in empty
 
     missing = validate(root, allow_build=False)["frame"]["rust_indirect_calls"]
-    assert missing["verdict"] == "UNKNOWN" and not missing["complete"] and missing["windows"] == []
+    assert not missing["complete"] and missing["windows"] == []
 
     source = root / "crates/app/src/lib.rs"
     source.write_text(
@@ -366,11 +366,11 @@ def test_an_attested_empty_build_passes_but_a_failed_build_does_not(
     )
     commit_tree(root)
     failed = validate(root)["frame"]["rust_indirect_calls"]
-    assert failed["verdict"] == "UNKNOWN" and not failed["complete"] and failed["windows"] == []
+    assert not failed["complete"] and failed["windows"] == []
 
     base = root / "crates/base/src/lib.rs"
     base.write_text(base.read_text() + "\npub fn indirect(call: fn()) { call(); }\n")
     commit_tree(root)
     partial = validate(root)["frame"]["rust_indirect_calls"]
-    assert partial["verdict"] == "FAIL" and not partial["complete"]
+    assert not partial["complete"]
     assert [row["kinds"] for row in partial["windows"]] == [["fn_pointer"]]

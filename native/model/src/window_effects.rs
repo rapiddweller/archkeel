@@ -8,7 +8,7 @@ use std::collections::{BTreeMap, HashSet};
 
 use archkeel_contract::{head_of, Rule};
 
-use crate::direction::{port_judged, Judged};
+use crate::direction::port_matches;
 use crate::model::{Model, PairWindowEffect};
 use crate::ownership::owner_of;
 use crate::pair_gaps::{reads, PairGap, Reads};
@@ -134,7 +134,7 @@ fn permission(model: &Model, gap: &PairGap) -> Option<&'static str> {
     // A pair gap identifies the implementation module but proves no symbol.
     let permitted = ports
         .into_iter()
-        .any(|port| port_judged(port.as_text(), &gap.target, None, false) == Judged::Pass);
+        .any(|port| port_matches(port.as_text(), &gap.target, None, false) == Some(true));
     permitted.then_some("The implementation module is inside the declared through port.")
 }
 

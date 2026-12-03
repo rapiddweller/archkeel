@@ -8,8 +8,8 @@
 use archkeel_model::{Input, Reason, UmlGap, UmlTarget, Unsupported};
 use serde_json::{json, Value};
 
-use super::{rows::fits, rule, Named, RuleReasons};
-use crate::run_tests::{contract, model, model_of, parsed, reply_with, undeclared_import};
+use super::{rows::fits, Named, RuleReasons};
+use crate::run_tests::{contract, model, model_of, parsed, reply_with, rule, undeclared_import};
 use crate::{BuildError, FrameError, RuleVerdict, Status, Unexplained};
 
 const BOTH: [&str; 2] = ["ASSIGNMENT", "LAYOUT"];
@@ -94,24 +94,6 @@ fn the_refused_fixture_has_one_golden_static_page() {
     };
     let skeleton = cut(&cut(page, "<script>", "</script>"), "<style>", "</style>");
     assert_eq!(skeleton, include_str!("../testdata/refused.html"));
-}
-
-#[test]
-fn a_frame_without_rules_is_unknown_and_names_the_contract() {
-    for trusted in [true, false] {
-        let model = model(&contract(&[]), trusted);
-        let ruling = rule(Ok(&model), Named::default()).unwrap();
-        let bytes = ruling.frame(&json!({})).unwrap().into_bytes();
-        let value: Value = serde_json::from_slice(&bytes).unwrap();
-        assert_eq!(value["status"], "UNKNOWN");
-        assert_eq!(value["rules"], json!({}));
-        assert_eq!(
-            value["unsupported"]["rules"],
-            "unsupported: contract has no decided rule"
-        );
-        assert!(!ruling.unsupported().is_empty());
-        assert!(ruling.decided().pass().is_none());
-    }
 }
 
 #[test]
