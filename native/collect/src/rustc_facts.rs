@@ -100,9 +100,8 @@ pub(super) fn ensure(
         return Ok(binary);
     }
     std::fs::create_dir_all(cache).map_err(Unavailable::Cache)?;
-    // Driver revisions share one Cargo target, but a scan with a published driver never waits here.
-    let _driver =
-        crate::facts_lock::acquire(&cache.join("work.lock")).map_err(Unavailable::Cache)?;
+    std::fs::create_dir_all(&dir).map_err(Unavailable::Cache)?;
+    let _driver = crate::facts_lock::acquire(&dir.join("work.lock")).map_err(Unavailable::Cache)?;
     if binary.is_file() {
         return Ok(binary);
     }
@@ -112,7 +111,7 @@ pub(super) fn ensure(
         std::fs::create_dir_all(file.parent().unwrap_or(&dir)).map_err(fail)?;
         std::fs::write(&file, text).map_err(fail)?;
     }
-    let target = cache.join("driver-target");
+    let target = dir.join("driver-target");
     let mut command = sealed(rustup, channel, "build");
     command
         .args([

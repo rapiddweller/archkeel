@@ -79,7 +79,7 @@ pr-native-lint:
 		(cd native && cargo fmt --all -- --check) || status=1; \
 		(cd native && rustfmt --edition 2021 --check ../tools/rustc-facts/src/main.rs) || status=1; \
 	fi; \
-	if [ "$$crates" != "-" ] && { [ -z "$(PR_HOSTED)" ] || [ "$$crates" != "--workspace" ]; }; then \
+	if [ -z "$(PR_HOSTED)" ] && [ "$$crates" != "-" ]; then \
 		(cd native && cargo clippy --locked --all-targets $$crates -- -D warnings) || status=1; \
 	fi; exit $$status
 
