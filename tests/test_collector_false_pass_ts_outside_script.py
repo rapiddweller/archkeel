@@ -258,7 +258,7 @@ def test_a_data_src_attribute_cannot_hide_an_inline_writer(
     assert any(w["file"] == "src/index.html" for w in frame["windows"]["WINDOWS-ACCEPTED"])
 
 
-def test_the_core_refuses_a_symbol_rule_for_typescript(tmp_path: Path, release_core: Path) -> None:
+def test_the_core_refuses_retired_boundary_types(tmp_path: Path, release_core: Path) -> None:
     symbols = {
         **CONTRACT["rules"][0],
         "id": "TYPES",
@@ -267,9 +267,14 @@ def test_the_core_refuses_a_symbol_rule_for_typescript(tmp_path: Path, release_c
     }
     contract = {**CONTRACT, "rules": [*CONTRACT["rules"], symbols]}
     result = _validate(tmp_path, release_core, {"architecture-contract.json": json.dumps(contract)})
-    text = json.dumps(result)
-    assert "TypeScript is supported at import level in 5.0" in text, text[:600]
-    assert "TYPES" in text
+    assert result["outcome"] == "command_refused"
+    assert result["exit_code"] == 2
+    assert result["status"] is None
+    assert "frame" not in result
+    text = result["refusal"]["message"]
+    assert "TYPES" in text and "boundary_types" in text
+    assert "removed in 5.0" in text
+    assert "use public to declare the interface and a type checker" in text
 
 
 def _interface(tmp_path: Path, release_core: Path, use: str, public: list[str]) -> dict:
