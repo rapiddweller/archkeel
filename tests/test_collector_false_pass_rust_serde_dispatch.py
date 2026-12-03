@@ -22,7 +22,8 @@ RECORD = "native.base_crate.record"
 SKIP = "native.base_crate.skip"
 RECORD_FILE = "crates/base/src/record.rs"
 RECORD_SOURCE = """\
-#[derive(serde::Serialize)]
+use serde::Serialize;
+#[derive(Serialize)]
 pub struct Record {
     #[serde(default, skip_serializing_if = "crate::skip::omitted")]
     pub field: Option<u8>,
@@ -62,7 +63,7 @@ def _check(result: dict[str, Any], allow_callback: bool) -> None:
             row["source"] == RECORD
             and row["target"] == SKIP
             and any(
-                (locations[key]["path"], locations[key]["line"]) == (RECORD_FILE, 3)
+                (locations[key]["path"], locations[key]["line"]) == (RECORD_FILE, 4)
                 for key in row["evidence"]
             )
             for row in frame["details"]["REQUIRES"]
@@ -158,3 +159,27 @@ def test_requires_keeps_evidence_for_a_serialization_hook(
             check=False,
         )
         assert witness.returncode == 0, (name, witness.stderr)
+
+
+def test_derive_with_an_array_length_has_complete_written_coverage(
+    tmp_path: Path, release_core: Path
+) -> None:
+    lock = Path(__file__).with_name("rust_serde_dispatch.lock").read_text(encoding="utf-8")
+    root = repository(
+        tmp_path,
+        release_core,
+        {
+            "crates/Cargo.lock": lock,
+            "crates/base/Cargo.toml": BASE
+            + '[dependencies]\nserde = { version = "1", features = ["derive"] }\n',
+            "crates/base/src/lib.rs": (
+                "use serde::Deserialize;\npub fn make() {}\n"
+                "#[derive(Deserialize)]\npub struct Record { pub edges: Vec<[String; 2]> }\n"
+            ),
+            "crates/app/Cargo.toml": APP + 'serde_json = "1"\n',
+        },
+        rules=(rule("REQUIRES", "complete_requires"),),
+        type_reach=True,
+    )
+    result = validate(root)
+    assert statuses(result)["REQUIRES"] == "PASS", result["frame"]["explain"]["audit"]

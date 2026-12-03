@@ -153,3 +153,64 @@ fn a_rule_with_a_violation_still_lists_its_unresolved_written_site(
     assert_eq!(sites[0].written_cause, Some(UnresolvedCause::ClosureCall));
     Ok(())
 }
+
+#[test]
+fn repeated_configurations_keep_one_gap_per_site_and_cause(
+) -> Result<(), Box<dyn std::error::Error>> {
+    let contract = contract()?;
+    let facts = facts()?;
+    let gap = |identity: Option<&str>, cause| Site {
+        source: APP.to_owned(),
+        evidence: "EVD-held".to_owned(),
+        identity: identity.map(str::to_owned),
+        target_kind: None,
+        other_crate: false,
+        used: Use::Unresolved(cause),
+    };
+    let sites = vec![
+        gap(None, UnresolvedCause::ClosureCall),
+        gap(None, UnresolvedCause::MissingCompilerBinding),
+        gap(Some("owner:1"), UnresolvedCause::UnlocatedSpan),
+        gap(Some("owner:2"), UnresolvedCause::UnlocatedSpan),
+    ];
+    let written = WrittenSites {
+        complete: true,
+        configurations: vec![
+            Configuration {
+                name: "default".to_owned(),
+                sites: sites.clone(),
+                ..Configuration::default()
+            },
+            Configuration {
+                name: "all-features".to_owned(),
+                sites,
+                ..Configuration::default()
+            },
+        ],
+        ..WrittenSites::default()
+    };
+    let settings = Settings::new("shop".to_owned(), facts.profile.as_str().to_owned(), vec![])
+        .with_producer(Producer::Trusted);
+    let graph = Graph::recorded(&facts, settings)
+        .map_err(|reason| reason.to_string())?
+        .with_written(&written);
+    let model = Model::of(&contract, graph).map_err(|refused| refused.1.to_string())?;
+    for id in ["MODULE-CYCLES", "REQUIRES"] {
+        let rule = contract
+            .rules()
+            .iter()
+            .find(|rule| head_of(rule).id().as_text() == id)
+            .ok_or(id)?;
+        let Some(Reason::NotComplete(Cause::WrittenSites(sites))) = model.written_site_holds(rule)
+        else {
+            return Err("unresolved sites are not listed".into());
+        };
+        assert_eq!(sites.len(), 4, "{id}");
+        let ids: std::collections::BTreeSet<_> = sites
+            .iter()
+            .filter_map(|site| site.site_id.as_ref())
+            .collect();
+        assert_eq!(ids.len(), 2, "{id}");
+    }
+    Ok(())
+}

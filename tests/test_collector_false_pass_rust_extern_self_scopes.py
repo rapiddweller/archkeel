@@ -160,7 +160,7 @@ def test_a_declaration_of_the_scope_that_holds_the_path_still_resolves_without_a
     sources[SRC + "y.rs"] = 'pub fn p() { println!("y"); }\n'
     rules = (*CRATE_RULES, forbid("native.app.x", "native.app.b"))
     result = validate(
-        repository(tmp_path, core_binary, sources, rules=rules, type_reach=True), capsys
+        repository(tmp_path, core_binary, sources, rules=rules, drawn="", type_reach=True), capsys
     )
 
     assert statuses(result).get("NO-X-TO-B") == "PASS", claims(result)

@@ -121,7 +121,9 @@ pub(crate) fn members(metadata: &[u8], scan_root: &Path) -> Result<Members, Unav
             let role = match target["kind"].as_array().map(Vec::as_slice) {
                 Some([kind]) if kind == "bin" => TargetRole::Binary,
                 Some([kind]) if kind == "custom-build" => TargetRole::BuildScript,
-                Some([kind]) if kind == "test" => TargetRole::Test,
+                Some([kind]) if kind == "test" || kind == "bench" || kind == "example" => {
+                    TargetRole::Test
+                }
                 _ => TargetRole::Other,
             };
             found

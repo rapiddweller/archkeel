@@ -1,12 +1,7 @@
 # Archkeel
 # Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 # SPDX-License-Identifier: MIT
-"""AD-335: the native Rust collector gives crate edges, and what it cannot read is UNKNOWN.
-
-Consumer: `archkeel validate` with `[scan] language = "rust"`. Each test writes a small Cargo
-workspace and a contract (`rust_repository.py`) and reads the verdict of the whole product: the
-shell starts the core, and the core collects the sources and evaluates the rules.
-"""
+"""Check Rust crate edges and coverage gaps through `archkeel validate` (AD-335)."""
 
 from __future__ import annotations
 
@@ -160,13 +155,15 @@ def test_what_the_scan_cannot_read_is_unknown_with_its_reason(
     tmp_path: Path, core_binary: Path, capsys: Capsys, source: str, reason: str
 ) -> None:
     result = _verdict(
-        tmp_path, core_binary, capsys, {"crates/app/src/lib.rs": source}, type_reach=None
+        tmp_path, core_binary, capsys, {"crates/app/src/lib.rs": source}, type_reach=False
     )
 
     assert result["status"] == "UNKNOWN"
-    found = statuses(result)
-    assert {found[str(item["id"])] for item in CRATE_RULES} == {"UNKNOWN"}
-    assert any(reason in claim for claim in claims(result)), claims(result)
+    # AD-2260: lexical diagnostics do not supply a verdict for Rust door rules.
+    assert statuses(result) == {}
+    findings = claims(result)
+    assert any("Rust door rules need compiler facts" in claim for claim in findings), findings
+    assert any(reason in claim for claim in findings), findings
 
 
 def test_an_attribute_expansion_with_an_unseen_target_is_unknown(
@@ -373,7 +370,7 @@ def test_a_crate_name_that_the_file_does_not_declare_is_an_edge(
         '#[educe(Debug(method = "base_crate::fmt"))]',
     ],
 )
-def test_a_path_under_a_key_of_another_crate_is_an_edge(
+def test_an_unbound_attribute_path_cannot_establish_a_door(
     tmp_path: Path, core_binary: Path, capsys: Capsys, attribute: str
 ) -> None:
     parts = (component("base", "base_crate"), component("app", "app"))
@@ -384,10 +381,12 @@ def test_a_path_under_a_key_of_another_crate_is_an_edge(
         {"crates/app/src/lib.rs": f"{attribute}\npub struct S;\n"},
         components=parts,
         keep_gaps=True,
-        type_reach=None,
+        type_reach=False,
     )
 
-    assert statuses(result)["REQUIRES"] == "FAIL"
+    # A string in an attribute is no compiler binding (AD-2260).
+    assert statuses(result) == {}
+    assert any("Rust door rules need compiler facts" in claim for claim in claims(result))
 
 
 def test_a_path_in_a_bound_string_is_an_edge_and_one_that_does_not_read_is_unknown(

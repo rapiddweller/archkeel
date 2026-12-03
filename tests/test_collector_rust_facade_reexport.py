@@ -7,8 +7,8 @@
 never writes `m`. Rust runs the code of `m` (the counter is 101). The import edge names the facade
 `f`, as AD-772 decides (the facade semantics of an item re-export do not change). So a direct
 `forbidden_dependency` `c -> m` is PASS by design, and the contract that wants the facade to be
-the only way adds `indirect: true` (AD-1085): that rule is FAIL. A method call on a value of `T`
-is a pair gap `c -> m` (UNKNOWN). A path that writes `m` is FAIL in both modes.
+the only way adds `indirect: true` (AD-1085): that rule is FAIL. Rustc binds a written method
+call to its owner in `m` (AD-2260). This call and a path that writes `m` fail in both modes.
 """
 
 from __future__ import annotations
@@ -63,7 +63,7 @@ VERDICTS = {
     "associated function": ("PASS", "FAIL"),
     "function": ("PASS", "FAIL"),
     "glob": ("PASS", "FAIL"),
-    "method call": ("UNKNOWN", "FAIL"),
+    "method call": ("FAIL", "FAIL"),
     "written m": ("FAIL", "FAIL"),
 }
 LAYOUT = (
