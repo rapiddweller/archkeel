@@ -37,7 +37,8 @@ def test_a_run_time_call_is_one_window_and_no_gap(
     """The MIR window is at the site, so the written row drops. No approval keeps it open."""
     frame = _generic(tmp_path, release_core, monkeypatch, source, [])
     assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL", frame["rules"]
-    assert frame["rules"]["REQUIRES"][1] == "PASS", frame["explained"]
+    assert frame["rules"]["REQUIRES"][1] == "UNKNOWN", frame["explained"]
+    assert "unapproved window" in frame["explained"]["REQUIRES"]
 
 
 @pytest.mark.parametrize("source", STATIC)

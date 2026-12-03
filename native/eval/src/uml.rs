@@ -47,15 +47,17 @@ pub fn decide_uml(tree: &ModelTree, target: &UmlTarget, test_scope: Option<&Reas
         UmlOutcome::Unknown(_) => Conformity::Unknown,
     };
     let model = tree.root();
-    let result = RuleResult::new(conformity)
-        .linked(model, model.uml_edge_windows())
-        .approved(
-            model
-                .graph()
-                .windows()
-                .values()
-                .filter_map(|window| window.approval.as_ref()),
-        );
+    let (result, window_hold) = RuleResult::new(conformity).linked(model, model.uml_edge_windows());
+    let comparison = window_hold.map_or(comparison, |reason| {
+        UmlOutcome::Unknown(UmlGap::Incomplete(reason.to_string()))
+    });
+    let result = result.approved(
+        model
+            .graph()
+            .windows()
+            .values()
+            .filter_map(|window| window.approval.as_ref()),
+    );
     UmlResult { comparison, result }
 }
 

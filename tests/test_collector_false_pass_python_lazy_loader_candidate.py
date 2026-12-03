@@ -17,7 +17,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
-from core_support import run, runtime_status
+from core_support import run
 from python_interface_plants import Plant, build
 from rust_repository import rule
 
@@ -91,12 +91,13 @@ def test_a_proven_edge_beside_a_loader_candidate_fails_and_names_the_gap(
     assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL"
 
 
-def test_a_table_with_loader_candidates_only_fails(
+def test_a_table_with_loader_candidates_only_holds_the_rule(
     tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     frame = _frame(_root(tmp_path, LOADERS_ONLY), release_core, monkeypatch)
 
-    assert runtime_status(frame, "NO-LIB") == "FAIL", frame["collection_gaps"]
+    assert frame["rules"]["NO-LIB"][1] == "UNKNOWN", frame["collection_gaps"]
+    assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL"
 
 
 def test_a_table_without_a_loader_candidate_is_unchanged(
@@ -106,7 +107,7 @@ def test_a_table_without_a_loader_candidate_is_unchanged(
     assert _loads_lib(root)
     frame = _frame(root, release_core, monkeypatch)
 
-    assert runtime_status(frame, "NO-LIB") == "FAIL", frame["collection_gaps"]
+    assert frame["rules"]["NO-LIB"][1] == "UNKNOWN", frame["collection_gaps"]
     assert "dynamic_import: import_module" in [gap["reason"] for gap in frame["collection_gaps"]]
 
 
@@ -116,5 +117,5 @@ def test_a_nonliteral_table_target_keeps_the_call_open(
     root = _root(tmp_path, CLEAN.replace("'app.lib'", "str('app.lib')"))
     assert _loads_lib(root)
     frame = _frame(root, release_core, monkeypatch)
-    assert runtime_status(frame, "NO-LIB") == "FAIL"
+    assert frame["rules"]["NO-LIB"][1] == "UNKNOWN"
     assert "dynamic_import: import_module" in [gap["reason"] for gap in frame["collection_gaps"]]

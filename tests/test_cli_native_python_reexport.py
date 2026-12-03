@@ -18,7 +18,6 @@ import sys
 from pathlib import Path
 
 import pytest
-from core_support import runtime_status
 from python_reexport_plants import CLIENT, Plant
 from python_setattr_plants import ALL as PLANTS
 from test_cli_native_python_imports import RULE, project, verdict
@@ -41,10 +40,8 @@ MOVED = {
     "parameter-named-like-a-door-module",
     "literal-getattr-of-a-module-attribute",
 }
-# AD-2260 rules 6 and 10: the scan no longer guesses what an imported name may denote. The door
-# row of each plant below is PASS from the written imports alone: the client writes
-# `from app.pkg import sub`, `sub` is a submodule, and no written statement of the package
-# rebinds it.
+# The client imports the submodule `app.pkg.sub`. A window holds the rule only if it can change
+# what the rule reads.
 # `truth` is what CPython does. The negative control of each plant is the same tree with
 # `import app.service` added to the client: the rule must give FAIL (`test_the_rule_still_bites`).
 NO_WINDOW = {
@@ -57,11 +54,12 @@ NO_WINDOW = {
     # `COPY = BASE` under a flag binds a value; nothing touches `sub`.
     "inert-name-with-a-conditional-origin",
 }
-# A write that the scan cannot bind is one window at its site: WINDOWS-ACCEPTED is FAIL.
-WRITE_WINDOW = {
-    # A store through a module alias writes the namespace of `app.service`, not of `app.pkg`.
+# These writes affect `app.service`, outside the source of FORBID.
+UNLINKED_WRITE = {
     "inert-name-whose-origin-is-rebound-to-a-module",
     "name-of-a-module-of-the-scan-stays-an-escape",
+}
+WRITE_WINDOW = UNLINKED_WRITE | {
     # `setattr` or `delattr` on a receiver that the scan cannot read: a copy, a global, a call
     # result, an attribute of a parameter, a `getmodule` result, a path patch.
     "setattr-on-a-copied-local",
@@ -75,7 +73,7 @@ WRITE_WINDOW = {
     "setattr-on-a-local-that-holds-the-getmodule-result",
 }
 DOOR_ONLY = NO_WINDOW | WRITE_WINDOW
-# AD-2260 rule 9: these plants hold the door PASS under an unapproved window, which is FAIL.
+# An open window that can change the rule gives UNKNOWN. WINDOWS-ACCEPTED gives FAIL.
 OPEN_WINDOW = {
     "frame-globals-write-at-import",
     "globals-builtins-key",
@@ -147,19 +145,21 @@ def truth(root: Path, plant: Plant) -> str:
 
 
 def row(name: str) -> str:
-    return "PASS" if name in DOOR_ONLY else PLANTS[name].after
+    if name in NO_WINDOW | UNLINKED_WRITE:
+        return "PASS"
+    if name in WRITE_WINDOW | OPEN_WINDOW:
+        return "UNKNOWN"
+    return PLANTS[name].after
 
 
 @pytest.mark.parametrize("name", sorted(PLANTS))
 def test_the_core_row_is_the_pinned_row(release_core: Path, tmp_path: Path, name: str) -> None:
     plant = PLANTS[name]
     frame = verdict(release_core, write(tmp_path, plant))["frame"]
+    assert frame["rules"]["FORBID"][1] == row(name)
     if name in DOOR_ONLY:
-        # The door rule reads the written imports only; the window rule reads the writes.
-        assert frame["rules"]["FORBID"][1] == "PASS"
         assert frame["rules"]["WINDOWS-ACCEPTED"][1] == ("FAIL" if name in WRITE_WINDOW else "PASS")
         return
-    assert runtime_status(frame, "FORBID") == ("FAIL" if name in OPEN_WINDOW else row(name))
     gaps = [gap["reason"] for gap in frame.get("collection_gaps", [])]
     assert bool(gaps) == (row(name) == "UNKNOWN"), gaps
 
@@ -212,7 +212,7 @@ def test_the_core_is_never_weaker_than_the_release_and_cpython_agrees(
 
 def test_each_row_that_moves_toward_pass_is_listed_and_is_a_release_pass() -> None:
     moved = {n for n in PLANTS if (PLANTS[n].before, row(n)) == ("UNKNOWN", "PASS")}
-    assert moved == MOVED | DOOR_ONLY
+    assert moved == MOVED | NO_WINDOW | UNLINKED_WRITE
     assert all(PLANTS[name].release == "PASS" for name in moved)
     # No plant gets worse than before, and none moves from FAIL.
     assert all(p.after in {p.before, "PASS"} or n in STRICTER for n, p in PLANTS.items())

@@ -16,7 +16,6 @@ import subprocess
 from pathlib import Path
 
 import pytest
-from core_support import runtime_status, runtime_statuses
 from python_syspath_plants import CONTROL, Plant, plants
 from test_cli_native_python_imports import RULE, project, rows, rules, verdict
 
@@ -53,7 +52,8 @@ def tree(root: Path, plant: Plant) -> Path:
 def test_the_form_of_k_keeps_the_path_write_window(release_core: Path, tmp_path: Path) -> None:
     control = Plant("control", CONTROL)
     result = verdict(release_core, tree(tmp_path, control))
-    assert runtime_status(result["frame"], "FORBID") == "FAIL"
+    assert rows(result)["FORBID"] == "UNKNOWN"
+    assert rows(result)["WINDOWS-ACCEPTED"] == "FAIL"
     assert (result["status"], result["exit_code"]) == ("FAIL", 1)
     assert any(
         gap["reason"] == "import_system_change: sys.path" and gap["evidence"]
@@ -62,7 +62,7 @@ def test_the_form_of_k_keeps_the_path_write_window(release_core: Path, tmp_path:
 
 
 @pytest.mark.parametrize("regular", [False, True], ids=["namespace", "regular"])
-def test_path_write_does_not_make_an_acyclic_package_unknown(
+def test_path_write_holds_the_cycle_rule_for_an_acyclic_package(
     release_core: Path, tmp_path: Path, regular: bool
 ) -> None:
     plant = Plant(
@@ -72,9 +72,8 @@ def test_path_write_does_not_make_an_acyclic_package_unknown(
     )
     root = tree(tmp_path, plant)
     result = verdict(release_core, root)
-    assert result["frame"]["rules"]["CYCLES"][1] == "PASS"
-    assert runtime_status(result["frame"], "CYCLES") == "FAIL"
-    assert runtime_status(result["frame"], "WINDOWS-ACCEPTED") == "FAIL"
+    assert rows(result)["CYCLES"] == "UNKNOWN"
+    assert rows(result)["WINDOWS-ACCEPTED"] == "FAIL"
 
 
 @pytest.mark.parametrize("regular", [False, True], ids=["namespace", "regular"])
@@ -106,8 +105,8 @@ def test_path_write_does_not_hide_a_package_cycle(
         capture_output=True,
     )
     result = verdict(release_core, root)
-    assert runtime_status(result["frame"], "CYCLES") == "FAIL"
-    assert runtime_status(result["frame"], "WINDOWS-ACCEPTED") == "FAIL"
+    assert rows(result)["CYCLES"] == "FAIL"
+    assert rows(result)["WINDOWS-ACCEPTED"] == "FAIL"
 
 
 def test_two_namespace_portions_have_a_decided_import(release_core: Path, tmp_path: Path) -> None:
@@ -283,11 +282,12 @@ def test_each_other_write_keeps_the_gap_of_the_whole_run(
     release_core: Path, tmp_path: Path, plant: Plant
 ) -> None:
     result = verdict(release_core, tree(tmp_path, plant))
-    found = runtime_statuses(result)
+    found = rows(result)
     # A write to `sys.path` can affect every import. It adds no file to the scan.
     assert result["status"] != "PASS" and result["exit_code"] != 0, (plant.name, found)
     assert "import_system_change" in json.dumps(result), plant.name
-    assert {found[name] for name in ("CYCLES", "FORBID")} == {"FAIL"}, (plant.name, found)
+    assert {found[name] for name in ("CYCLES", "FORBID")} == {"UNKNOWN"}, (plant.name, found)
+    assert found["WINDOWS-ACCEPTED"] == "FAIL"
     # A second gap without an effect (a link out of the snapshot) holds the rule on the files too.
     why = result["frame"]["explained"].get("ASSIGN", "")
     assert found["ASSIGN"] != "UNKNOWN" or "coverage gap" in why, (plant.name, found, why)

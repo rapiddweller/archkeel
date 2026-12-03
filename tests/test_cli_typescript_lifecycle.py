@@ -9,7 +9,6 @@ import json
 from pathlib import Path
 
 import pytest
-from core_support import runtime_status
 from corpus_support import commit_tree
 from test_cli_native_python_imports import command, verdict
 
@@ -95,8 +94,7 @@ def assert_symbol_refusal(core: Path, root: Path, *entries: str) -> None:
     ("source", "expected"),
     [
         ("import { t } from '../b/missing';\nexport const used = t;\n", "UNKNOWN"),
-        # A computed import is a window; no owner approved it, so the rule is FAIL (AD-2260 rule 9).
-        ("export const load = (name: string) => import(name);\n", "FAIL"),
+        ("export const load = (name: string) => import(name);\n", "UNKNOWN"),
         ("export const alone = 1;\n", "PASS"),
     ],
 )
@@ -105,7 +103,7 @@ def test_requires_with_typescript_import_limits(
 ) -> None:
     result = verdict(release_core, tree(tmp_path, source, requires_only=True))
     frame = result["frame"]
-    assert runtime_status(frame, "REQUIRES") == expected
+    assert frame["rules"]["REQUIRES"][1] == expected
     if expected != "PASS":
         assert frame["explained"].get("REQUIRES") or frame["rule_windows"]["REQUIRES"]["ids"]
     else:

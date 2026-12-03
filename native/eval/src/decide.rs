@@ -11,7 +11,7 @@
 //! a complete scope gives PASS.
 
 use archkeel_contract::{head_of, kind_of, Rule, RuleKind};
-use archkeel_model::{Model, Part, Reason, UsedPremise, WindowDecision};
+use archkeel_model::{Cause, Model, Part, Reason, UsedPremise, WindowDecision};
 
 use crate::verdict::{Decision, Verdict};
 use crate::violation::Violation;
@@ -99,7 +99,7 @@ impl RuleResult {
         }
     }
 
-    pub(crate) fn linked(mut self, model: &Model, ids: Vec<String>) -> Self {
+    pub(crate) fn linked(mut self, model: &Model, ids: Vec<String>) -> (Self, Option<Reason>) {
         for id in ids {
             match model
                 .graph()
@@ -111,7 +111,14 @@ impl RuleResult {
                 None => self.windows.push(id),
             }
         }
-        self
+        let hold = if self.holds() && !self.windows.is_empty() {
+            self.conformity = Conformity::Unknown;
+            self.premises.clear();
+            Some(Cause::Receipt("an unapproved window can change what the rule reads").into())
+        } else {
+            None
+        };
+        (self, hold)
     }
 
     pub(crate) fn approved<'a>(
@@ -231,13 +238,13 @@ pub(crate) fn decide(
         gap = true;
     }
     let decision = hold_pass(decision, test_scope);
-    let result = RuleResult::new(decision.verdict().into())
+    let (result, window_hold) = RuleResult::new(decision.verdict().into())
         .with_declared(|| archkeel_model::rule_premises(model, rule))
         .linked(model, model.rule_windows(rule));
     Outcome {
         rule: id.to_owned(),
         kind: kind_of(rule),
-        decision,
+        decision: hold_pass(decision, window_hold.as_ref()),
         result,
         gap,
         violations,
