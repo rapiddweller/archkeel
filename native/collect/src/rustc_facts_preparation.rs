@@ -57,13 +57,12 @@ impl Drop for ScanReceipts {
 pub(crate) struct RustInputs {
     receipts: Option<ScanReceipts>,
     members: Option<Result<WorkspaceMembers, String>>,
-    legacy: bool,
 }
 
 pub(crate) struct RustPlan {
     build: bool,
     legacy: bool,
-    premise: bool,
+    written: bool,
 }
 
 impl RustPlan {
@@ -71,7 +70,7 @@ impl RustPlan {
         Self {
             build: build_allowed(),
             legacy,
-            premise: false,
+            written: false,
         }
     }
 
@@ -84,7 +83,11 @@ impl RustPlan {
                 requirements.join(", ")
             ));
         }
-        self.premise = self.legacy && premise;
+        self.written = if self.legacy {
+            premise
+        } else {
+            !requirements.is_empty()
+        };
         Ok(())
     }
 
@@ -111,7 +114,6 @@ impl RustPlan {
         RustInputs {
             receipts,
             members: Some(members),
-            legacy: self.legacy,
         }
     }
 }
@@ -127,7 +129,11 @@ impl RustInputs {
             if let Some(refusal) = &facts.check_refusal {
                 Some(Err(refusal))
             } else {
-                facts.receipts.as_ref().filter(|_| self.legacy).map(Ok)
+                facts
+                    .receipts
+                    .as_ref()
+                    .filter(|receipts| !receipts.runs.is_empty())
+                    .map(Ok)
             }
         });
         let mut reply = archkeel_rust_collector::typed_reply(
@@ -183,8 +189,8 @@ fn prepare_compiler_receipts(
         .map(|r| root.path().join(r).join("Cargo.toml"))
         .find(|m| m.is_file())
         .unwrap_or_else(|| root.path().join("Cargo.toml"));
-    let missing = plan.legacy && !plan.premise;
-    let legacy = plan.premise.then_some(exclude_tests);
+    let missing = plan.legacy && !plan.written;
+    let written_excludes_tests = plan.written.then_some(exclude_tests);
     let (receipts, check_refusal) = if plan.build {
         let produced = rustc_facts::produce_for_scan(
             tools,
@@ -192,7 +198,7 @@ fn prepare_compiler_receipts(
             &manifest,
             &base,
             &directory,
-            legacy,
+            written_excludes_tests,
             metadata,
         );
         let (receipts, failure) = match produced {

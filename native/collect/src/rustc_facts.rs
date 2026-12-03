@@ -368,10 +368,10 @@ pub(super) fn produce_for_scan(
     manifest: &Path,
     cache: &Path,
     published: &Path,
-    legacy_excludes_tests: Option<bool>,
+    written_excludes_tests: Option<bool>,
     metadata: &mut WorkspaceMetadata<'_>,
 ) -> Result<(CompilerReceipts, Option<Unavailable>), Unavailable> {
-    let excludes_tests = legacy_excludes_tests.unwrap_or_default();
+    let excludes_tests = written_excludes_tests.unwrap_or_default();
     // Both sides are real paths: macOS `/var` is `/private/var`, and the driver compares text.
     let real = |path: &Path| {
         path.canonicalize()
@@ -423,7 +423,7 @@ pub(super) fn produce_for_scan(
             .map(|config| check(&job, config))
             .collect::<Result<Vec<_>, _>>()
     };
-    let (runs, legacy_failure) = match legacy_excludes_tests.map(checked).transpose() {
+    let (runs, check_failure) = match written_excludes_tests.map(checked).transpose() {
         Ok(runs) => (runs.unwrap_or_default(), None),
         Err(cause) => (Vec::new(), Some(cause)),
     };
@@ -444,7 +444,7 @@ pub(super) fn produce_for_scan(
         runs,
         release,
     };
-    Ok((receipts, legacy_failure))
+    Ok((receipts, check_failure))
 }
 
 #[cfg(test)]
