@@ -2,6 +2,15 @@
 
 Status: accepted. Part of #874. Amends AD-313.
 
+**Current scope (supersedes the implicit exclusion below).** Explorer changes the view, not the
+verification scan. `Prepared::prepare` ignores the Explorer flag for source selection and does not
+apply an implicit test exclusion (`native/collect/src/lib.rs`). If `scan.exclude_test_sources` is
+absent or `false`, both `validate` and Explorer include test sources. If it is `true`, both exclude
+them and report the excluded paths. Neither run gets an implicit test-scope hold. A violation in
+`protocol.test.ts` therefore makes both runs FAIL when the setting is absent or `false`; both
+PASS when the setting is `true` and no other violation exists. A violation in `protocol.ts` still
+fails both runs when test sources are excluded.
+
 ## Why
 
 Test code in a source root adds test-only calls and components to the Explorer view. `scan.exclude_test_sources` exists
@@ -12,7 +21,7 @@ A first design only left the files out. Then the Explorer verdict could read PAS
 naming rule takes for a test (`protocol.test.ts`, `test_result_exporter.py`) can hold the only violation. Agents read the
 `verdict` answer as a verdict, so that is a false PASS.
 
-## Decision
+## Historical decision (no longer the verification scope)
 
 1. For a Python or TypeScript scan that the Explorer requests, `archkeel-collect` sets `exclude_test_sources = true` when
    the config does not state the key (`Config::test_scope_set`). The scan keeps `Scanned::implicit_test_exclusion`.
@@ -25,12 +34,12 @@ naming rule takes for a test (`protocol.test.ts`, `test_result_exporter.py`) can
    `excluded_paths` (cut by the byte bound, `excluded_paths_cut`) and a `scope` note. A snapshot of an older format says `null`.
 6. Rust and Dart keep the config as it is. Their test rules differ.
 
-## Effect
+## Historical effect
 
 An Explorer on a project with test files and no stated scope shows the source coverage gap.
 Violations with evidence from scanned files remain visible. `archkeel init` writes the key, so an initialized project is not held.
 
-## Not done yet
+## Historical limits
 
 - The view could hide test modules in the display only and keep the full ruling. That needs the collector to name the test
   files without removing them, and a filter of the topology. Not built.
@@ -38,8 +47,15 @@ Violations with evidence from scanned files remain visible. `archkeel init` writ
   (`test_result_exporter.py`, `data_mimic_test.py`); the Explorer verdict reads UNKNOWN and names them.
 - The Studio browser view shows no count yet. The public collector stream carries no list (see #874).
 
-## Checks
+## Historical checks
 
 `native/collect/src/lib_tests.rs` (default, explicit false, explicit true, the hold) and `tests/test_explorer_verdict.py`
 (a TypeScript project whose `protocol.test.ts` holds the only violation: `validate` FAIL, implicit view UNKNOWN, stated scope:
 the view equals `validate`).
+
+## Current checks
+
+`native/collect/src/lib_tests.rs::explorer_does_not_change_verification_scope_with_or_without_an_explicit_test_flag`
+checks equal source selection with Explorer off and on. `tests/test_explorer_verdict.py` checks the
+planted `protocol.test.ts` with no setting, explicit `false` and explicit `true`. It also checks
+that a non-test `protocol.ts` violation stays visible with explicit `true`.
