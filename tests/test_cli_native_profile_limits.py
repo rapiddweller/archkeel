@@ -15,19 +15,14 @@ from core_support import SUFFIX
 from corpus_support import case as corpus_case
 from corpus_support import commit_tree, materialized
 
-CASES = (
-    "s4/a-symbol-selector-is-a-limit-of-some-profiles",
-    "s4/an-interface-boundary-is-a-limit-of-some-profiles",
-    "s5/requires-symbol-port-is-judged-with-the-symbol-feature",
-    "probe/full-test-a-changed-reply-gives-no-pass-for-each-rule-family-inte",
-)
 MAIN = "shop.src.main_x2e_ts"
 PRIVATE = "missing provider publication"
 
 
 def scan(built: Path, root: Path) -> dict[str, Any]:
     request = {
-        "protocol": "archkeel-core-scan-1",
+        "protocol": "archkeel-core-scan-2",
+        "mode": "verification",
         "root": str(root.resolve()),
         "config": "archkeel.toml",
     }
@@ -40,8 +35,8 @@ def scan(built: Path, root: Path) -> dict[str, Any]:
         timeout=60,
     )
     assert done.returncode in (0, 3), done.stderr
-    frame: dict[str, Any] = json.loads(done.stdout)
-    assert "refused" not in frame["self_test"]["collect"], frame
+    frame: dict[str, Any] = json.loads(done.stdout)["frame"]
+    assert frame["outcome"] == "completed", frame
     frame["rules"] = {key: value[1] for key, value in frame["rules"].items()}
     return frame
 
@@ -62,7 +57,11 @@ def test_scan_derives_fixture_state_not_the_callers_checkout(
     if checkout_dirty:
         (checkout / "untracked").write_text("build output")
     monkeypatch.chdir(checkout)
-    with materialized(corpus_case(CASES[0])) as root:
+    with materialized(corpus_case("fixture/H-typescript")) as root:
+        contract_path = root / "architecture-contract.json"
+        contract = json.loads(contract_path.read_text())
+        contract.pop("declarations", None)
+        contract_path.write_text(json.dumps(contract))
         (root / "tracked-state.txt").write_text("committed fixture")
         commit_tree(root)
         if fixture_dirty:

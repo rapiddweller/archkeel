@@ -93,7 +93,8 @@ def scan(
 def run_core(built: Path, root: Path) -> dict[str, Any]:
     head = subprocess.check_output(["git", "-C", str(root), "rev-parse", "HEAD"], text=True).strip()
     request = {
-        "protocol": "archkeel-core-scan-1",
+        "protocol": "archkeel-core-scan-2",
+        "mode": "verification",
         "root": str(root),
         "config": "archkeel.toml",
         "git_head": head,
@@ -107,7 +108,7 @@ def run_core(built: Path, root: Path) -> dict[str, Any]:
         check=False,
     )
     assert done.returncode in (0, 3), done.stderr
-    frame = json.loads(done.stdout)
+    frame = json.loads(done.stdout)["frame"]
     assert "INTERFACE" in frame["rules"], frame
     return frame
 

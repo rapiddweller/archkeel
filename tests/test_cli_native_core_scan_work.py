@@ -106,7 +106,8 @@ def project(root: Path, files: int, depth: int, language: str = "typescript") ->
             )
         (root / f"src/deep{number}.{suffix}").write_text(text)
     return {
-        "protocol": "archkeel-core-scan-1",
+        "protocol": "archkeel-core-scan-2",
+        "mode": "verification",
         "root": str(canonical(root)),
         "config": "archkeel.toml",
     }
@@ -138,14 +139,16 @@ def measured_scan(
 
 @pytest.mark.parametrize(("files", "depth"), [(6, 1_992_294), (1, 1_500_000), (400, 0)])
 @pytest.mark.parametrize("language", ["typescript", "rust"])
-def test_release_scans_refuse_without_a_frame_under_the_rss_bound(
+def test_release_scans_refuse_without_a_verdict_under_the_rss_bound(
     release_core: Path, tmp_path: Path, files: int, depth: int, language: str
 ) -> None:
     request = project(tmp_path / "project", files, depth, language)
     done, peak = measured_scan(release_core, request)
-    assert done.returncode == 2, done.stderr.decode()
-    assert done.stdout == b""
-    assert b"parse_work_limit" in done.stderr
+    assert done.returncode == 3, done.stderr.decode()
+    frame = json.loads(done.stdout)["frame"]
+    assert frame["outcome"] == "refused"
+    assert "status" not in frame
+    assert "parse_work_limit" in frame["reason"]
     bound = 300 << 20 if depth == 0 else PEAK_BOUND
     print(f"{language}: {files} files, depth {depth}: peak {peak} bytes; bound {bound} bytes")
     assert peak is None or peak < bound

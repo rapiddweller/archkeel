@@ -38,7 +38,7 @@
         "Trusting a status, a digest or a reply that a caller gives."
       ],
       "provides": [
-        "The core frame protocol archkeel-core-frame-1: one frame for each request, with the schema schema/archkeel-core-frame-1.schema.json."
+        "The core frame protocol archkeel-core-frame-2: one frame for each request, with the schema schema/archkeel-core-frame-2.schema.json."
       ]
     },
     {
@@ -77,7 +77,7 @@
       "source": "shell",
       "target": "core",
       "title": "Core frame protocol",
-      "schema": "schema/archkeel-core-frame-1.schema.json"
+      "schema": "schema/archkeel-core-frame-2.schema.json"
     }
   ],
   "rules": []

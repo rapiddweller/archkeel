@@ -736,7 +736,7 @@
         "archkeel.cli.core_schema"
       ],
       "responsibilities": [
-        "Check a frame against the one JSON schema that the core generates from its types (`schema/archkeel-core-frame-1.schema.json`). The shell keeps no list of frame keys."
+        "Check a frame against the one JSON schema that the core generates from its types (`schema/archkeel-core-frame-2.schema.json`). The shell keeps no list of frame keys."
       ],
       "forbidden_responsibilities": [
         "Decide a verdict, read a frame field for its meaning, or start a process."

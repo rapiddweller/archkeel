@@ -132,7 +132,8 @@ def test_windows_network_and_device_roots_refuse(release_core: Path, text: str) 
         [str(release_core), "scan"],
         input=json.dumps(
             {
-                "protocol": "archkeel-core-scan-1",
+                "protocol": "archkeel-core-scan-2",
+                "mode": "verification",
                 "root": text,
                 "config": "archkeel.toml",
                 "root_only": True,
@@ -144,9 +145,10 @@ def test_windows_network_and_device_roots_refuse(release_core: Path, text: str) 
         timeout=10,
     )
     assert refused.returncode == 3, refused.stdout + refused.stderr
-    frame = json.loads(refused.stdout)
-    assert frame["status"] == "UNKNOWN"
-    assert "root" in frame["self_test"]["collect"]["refused"]
+    frame = json.loads(refused.stdout)["frame"]
+    assert frame["outcome"] == "refused"
+    assert "status" not in frame
+    assert "root" in frame["reason"]
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="Windows junction containment")
