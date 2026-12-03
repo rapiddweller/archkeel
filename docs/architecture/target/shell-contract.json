@@ -1029,6 +1029,14 @@
       ],
       "requires": [
         {
+          "component": "explorer-query",
+          "rationale": "Use the shared snapshot query for story selection and relations (D7).",
+          "through": [
+            "archkeel.explorer_queries:query"
+          ],
+          "decided_by": "architect"
+        },
+        {
           "component": "explorer-store",
           "rationale": "Read the pinned snapshot."
         },
