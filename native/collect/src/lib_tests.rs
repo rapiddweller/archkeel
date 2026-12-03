@@ -148,7 +148,7 @@ fn scan_with_options(
     clock: Option<&impl Fn() -> Duration>,
     explorer: bool,
 ) -> Result<Scanned, Refusal> {
-    Prepared::prepare(identity, Some(budget), clock, explorer)
+    LanguagePrepared::prepare(identity, Some(budget), clock, explorer)
         .map_err(|error| match error {
             PrepareError::Input(refusal) | PrepareError::Configuration { refusal, .. } => refusal,
         })?
@@ -226,8 +226,8 @@ fn discovery_collects_when_the_configured_contract_is_missing() {
     .unwrap();
     let input = identity(root.to_str().unwrap());
     let clock = None::<&fn() -> Duration>;
-    assert!(Prepared::prepare(&input, Some(1 << 26), clock, true).is_err());
-    let scanned = Prepared::prepare(&input, None, clock, true)
+    assert!(LanguagePrepared::prepare(&input, Some(1 << 26), clock, true).is_err());
+    let scanned = LanguagePrepared::prepare(&input, None, clock, true)
         .unwrap()
         .collect(clock, true)
         .unwrap();

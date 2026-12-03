@@ -260,14 +260,14 @@ fn the_rust_corpus_uses_byte_equal_facts_through_both_store_doors() {
 
 fn hostile_gap(text: &str, reason: &str) {
     let root = repository();
-    let prepared = Prepared::prepare(
+    let prepared = LanguagePrepared::prepare(
         &identity(root.to_str().unwrap()),
         Some(1 << 26),
         None::<&fn() -> Duration>,
         false,
     )
     .unwrap();
-    let request = prepared.request;
+    let request = prepared.request.request;
     let payload = serde_json::to_vec(&request).unwrap();
     let source = root.join("src/lib.rs");
     fs::write(&source, text).unwrap();

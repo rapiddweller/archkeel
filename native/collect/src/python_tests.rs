@@ -13,7 +13,7 @@ use archkeel_snapshot::test_tree::Tree;
 use serde_json::json;
 
 use super::*;
-use crate::Prepared;
+use crate::LanguagePrepared;
 
 /// The canonical root of a tree, as the composition requires it.
 fn root(tree: &Tree) -> Root {

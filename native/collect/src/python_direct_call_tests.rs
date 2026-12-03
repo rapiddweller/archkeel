@@ -106,7 +106,7 @@ fn a_shop_direct_call_needs_its_binding_and_not_whole_scan_coverage() {
     let scan = || {
         let identity = crate::tests::identity(root.to_str().unwrap());
         let clock = None::<&fn() -> Duration>;
-        Prepared::prepare(&identity, Some(1 << 26), clock, true)
+        LanguagePrepared::prepare(&identity, Some(1 << 26), clock, true)
             .unwrap()
             .collect(clock, true)
             .unwrap()

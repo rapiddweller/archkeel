@@ -161,14 +161,15 @@ fn discover(
         )
         .map_err(Into::into);
     }
-    let prepared = archkeel_collect::Prepared::prepare(identity, None, clock, request.explorer)
-        .map_err(|error| {
-            let refusal = match error {
-                archkeel_collect::PrepareError::Input(refusal)
-                | archkeel_collect::PrepareError::Configuration { refusal, .. } => refusal,
-            };
-            crate::refusal::Error::Refused(refusal)
-        })?;
+    let prepared =
+        archkeel_collect::LanguagePrepared::prepare(identity, None, clock, request.explorer)
+            .map_err(|error| {
+                let refusal = match error {
+                    archkeel_collect::PrepareError::Input(refusal)
+                    | archkeel_collect::PrepareError::Configuration { refusal, .. } => refusal,
+                };
+                crate::refusal::Error::Refused(refusal)
+            })?;
     #[cfg(test)]
     COLLECTION_STARTS.with(|count| count.set(count.get() + 1));
     let scanned = prepared

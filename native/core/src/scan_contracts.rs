@@ -7,7 +7,7 @@
 use std::time::Duration;
 
 use archkeel_collect::{
-    ContractFiles, Identity, Over, PrepareError, Prepared, Refusal, RefusalKind, Scanned,
+    ContractFiles, Identity, LanguagePrepared, Over, PrepareError, Refusal, RefusalKind, Scanned,
 };
 use archkeel_contract::Rule;
 use archkeel_facts::data::file_sizes::FileSizeInventory;
@@ -16,7 +16,7 @@ use crate::contract::{self, Usable, MAX_INSIDE_FILES};
 use crate::refusal::Error;
 
 pub(super) struct PreparedScan {
-    pub(super) collector: Prepared,
+    pub(super) collector: LanguagePrepared,
     pub(super) contracts: (Usable, u64),
 }
 
@@ -35,7 +35,8 @@ pub(super) fn preflight(
     explorer: bool,
     clock: Option<&impl Fn() -> Duration>,
 ) -> Result<Preflight, Error> {
-    let mut collector = match Prepared::prepare(identity, Some(max_bytes), clock, explorer) {
+    let mut collector = match LanguagePrepared::prepare(identity, Some(max_bytes), clock, explorer)
+    {
         Ok(prepared) => prepared,
         Err(PrepareError::Configuration { refusal, contract }) => {
             if let Some(files) = contract {

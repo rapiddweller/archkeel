@@ -74,8 +74,9 @@ fn measure_scan_input_from_public_corpus_roots() {
             ..identity(&path)
         };
         let prepared =
-            Prepared::prepare(&identity, Some(1 << 26), None::<&fn() -> Duration>, false).unwrap();
-        let request = serde_json::to_vec(&prepared.request).unwrap();
+            LanguagePrepared::prepare(&identity, Some(1 << 26), None::<&fn() -> Duration>, false)
+                .unwrap();
+        let request = serde_json::to_vec(&prepared.request.request).unwrap();
         let profile = config.profile;
         let reply = reply_of(profile, &request).unwrap();
         let distinct = input_bytes(&path, &reply);

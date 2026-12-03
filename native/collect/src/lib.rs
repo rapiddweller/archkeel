@@ -61,7 +61,7 @@ pub(crate) use crate::run::reply_of;
 use crate::rustc_facts_preparation::facts_cache;
 #[cfg(test)]
 pub(crate) use crate::rustc_facts_preparation::ALLOW_BUILD;
-use archkeel_facts::envelope::{Dirty, Profile};
+use archkeel_facts::envelope::{Dirty, Profile, Reply};
 use archkeel_facts::protocol::Version;
 use archkeel_facts::request::{
     DartSettings, PythonPhase, PythonSettings, Request, Resolver, RustSettings, Scope, Snapshot,
@@ -183,7 +183,55 @@ pub fn prepare_rustc_facts() -> Result<String, Refusal> {
     Ok(sha)
 }
 
-impl Prepared {
+/// A typed request planned for the bounded collector and Store path.
+pub(crate) struct Prepared<R, S> {
+    request: Request<R, S>,
+}
+
+trait CollectRequest {
+    fn check(&self) -> Result<(), String>;
+}
+
+impl CollectRequest for Request {
+    fn check(&self) -> Result<(), String> {
+        self.validate()
+    }
+}
+
+impl CollectRequest
+    for Request<archkeel_facts::request::SourceKind, archkeel_facts::request::SourceScope>
+{
+    fn check(&self) -> Result<(), String> {
+        self.validate()
+    }
+}
+
+impl<R: Send, S: Send> Prepared<R, S>
+where
+    Request<R, S>: CollectRequest,
+{
+    fn new(request: Request<R, S>) -> Self {
+        Self { request }
+    }
+
+    fn collect<F: archkeel_store::StoreFacts + Send>(
+        self,
+        clock: Option<&impl Fn() -> Duration>,
+        produce: impl FnOnce(Request<R, S>) -> Result<Reply<F>, String> + Send,
+        check: impl FnOnce(&F) -> Result<(), String>,
+    ) -> Result<(archkeel_store::Ingested<F>, Duration, Duration), Refusal> {
+        run::collect_timed(
+            clock,
+            move || {
+                self.request.check()?;
+                produce(self.request)
+            },
+            check,
+        )
+    }
+}
+
+impl LanguagePrepared {
     /// Run the collector for a prepared configuration.
     pub fn collect(
         self,
@@ -191,7 +239,7 @@ impl Prepared {
         explorer: bool,
     ) -> Result<Scanned, Refusal> {
         self.check_inputs()?;
-        let Prepared {
+        let LanguagePrepared {
             config,
             root,
             contract,
@@ -202,11 +250,11 @@ impl Prepared {
             ..
         } = self;
         let producer = producer.prepare(&root, &config);
-        let receipt = request.clone();
+        let receipt = request.request.clone();
         let profile = config.profile;
-        let collected_reply = run::collect_timed(
+        let collected_reply = request.collect(
             clock,
-            move || producer.language(profile, request, explorer),
+            move |request| producer.language(profile, request, explorer),
             check,
         );
         let (reply, collected, validated) = collected_reply?;
@@ -243,7 +291,7 @@ fn language(profile: Profile) -> archkeel_facts::language::Language {
 }
 
 /// The configuration and contract read before the collector runs.
-pub struct Prepared {
+pub struct LanguagePrepared {
     config: config::Config,
     /// The root contract and the reader for its mounts.
     pub contract: Option<ContractFiles>,
@@ -251,7 +299,7 @@ pub struct Prepared {
     pub language: archkeel_facts::language::Language,
     producer: producer::Plan,
     root: repository::Root,
-    request: Request,
+    request: Prepared<Resolver, Scope>,
     implicit: bool,
     prepared: Duration,
 }
@@ -276,7 +324,7 @@ impl From<Refusal> for PrepareError {
     }
 }
 
-impl Prepared {
+impl LanguagePrepared {
     /// Check the collector inputs after the contract has been validated.
     pub fn check_inputs(&self) -> Result<(), Refusal> {
         for relative in &self.config.roots {
@@ -314,14 +362,14 @@ impl Prepared {
     }
 }
 
-impl Prepared {
+impl LanguagePrepared {
     /// Read the configuration and contract without running a collector.
     pub fn prepare(
         identity: &Identity<'_>,
         contract_budget: Option<u64>,
         clock: Option<&impl Fn() -> Duration>,
         _explorer: bool,
-    ) -> Result<Prepared, PrepareError> {
+    ) -> Result<LanguagePrepared, PrepareError> {
         let started = clock.map(|now| now());
         built(test_features())?;
         let root = root_of(identity)?;
@@ -362,13 +410,13 @@ impl Prepared {
             .zip(contract_budget)
             .map(|(path, budget)| ContractFiles::read(root.clone(), path.clone(), budget))
             .transpose()?;
-        Ok(Prepared {
+        Ok(LanguagePrepared {
             contract,
             language: language(config.profile),
             producer: producer::Plan::new(&config),
             root,
             config,
-            request,
+            request: Prepared::new(request),
             implicit,
             prepared,
         })

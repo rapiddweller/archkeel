@@ -26,12 +26,13 @@ const STACK_BYTES: usize = 256 << 20;
 pub(crate) fn collect(profile: Profile, request: &[u8]) -> Result<Ingested, Refusal> {
     let request =
         serde_json::from_slice(request).map_err(|why| refused("request", why.to_string()))?;
-    collect_timed(
-        None::<&fn() -> Duration>,
-        move || crate::producer::Ready::default().language(profile, request, false),
-        check,
-    )
-    .map(|(ingested, _, _)| ingested)
+    crate::Prepared::new(request)
+        .collect(
+            None::<&fn() -> Duration>,
+            move |request| crate::producer::Ready::default().language(profile, request, false),
+            check,
+        )
+        .map(|(ingested, _, _)| ingested)
 }
 
 /// The typed reply, and the time of the collector and of the validation of its reply (#659).
@@ -138,25 +139,36 @@ mod source_port_tests {
         .unwrap();
         let mut forged = reply.clone();
         forged.facts.entities[0].source_id = archkeel_facts::ids::FactId::new("FILE-absent");
-        let refusal = collect_timed(None::<&fn() -> Duration>, move || Ok(forged), |_| Ok(()))
+        let refusal = crate::Prepared::new(request.clone())
+            .collect(None::<&fn() -> Duration>, move |_| Ok(forged), |_| Ok(()))
             .err()
             .unwrap();
         assert_eq!(refusal.part, "collector");
         assert!(refusal.reason.contains("entity needs an observed source"));
-        let (stored, _, _) = collect_timed(
-            None::<&fn() -> Duration>,
-            move || {
-                request.validate()?;
-                Ok(reply)
-            },
-            |_| Ok(()),
-        )
-        .unwrap();
+        let (stored, _, _) = crate::Prepared::new(request.clone())
+            .collect(None::<&fn() -> Duration>, move |_| Ok(reply), |_| Ok(()))
+            .unwrap();
         assert!(stored.linked());
         assert_eq!(stored.reply().facts.sources.len(), 1);
         assert_eq!(
             stored.reply().facts.entities[0].source_id.as_str(),
             "FILE-manifest"
         );
+        let mut invalid = request;
+        invalid.scope.roots.clear();
+        let refusal = crate::Prepared::new(invalid)
+            .collect(
+                None::<&fn() -> Duration>,
+                |_| -> Result<Reply<EvidenceFacts>, String> {
+                    Err("invalid request started the producer".to_owned())
+                },
+                |_| Ok(()),
+            )
+            .err()
+            .unwrap();
+        assert_eq!(refusal.part, "collector");
+        assert!(refusal
+            .reason
+            .contains("scope.roots must be a nonempty array"));
     }
 }
