@@ -20,8 +20,6 @@ use crate::parse::Operation;
 use crate::records::{cite, gap};
 use crate::syntax::Span;
 
-use super::index::{Index, Kind, Owners};
-
 /// The closed vocabulary of the gap names: each name has the Dart prefix.
 macro_rules! gap_names {
     ($vis:vis, $($name:ident),+ $(,)?) => {
@@ -133,7 +131,7 @@ impl GapName {
     }
 }
 
-fn module_effect(module: &str) -> GapEffect {
+pub(crate) fn module_effect(module: &str) -> GapEffect {
     GapEffect::Modules {
         modules: vec![ModuleName::new(module)],
     }
@@ -160,37 +158,6 @@ pub(crate) struct Gaps {
 }
 
 impl Gaps {
-    /// A part has a physical site, but its runtime effect belongs to its library.
-    pub(crate) fn bind_runtime_owners(&mut self, index: &Index<'_>, owners: &Owners) {
-        for record in self.records.values_mut() {
-            let GapFact::ExceptionGap { data, .. } = &mut record.data else {
-                continue;
-            };
-            let Some(site) = &mut data.runtime_site else {
-                continue;
-            };
-            let owner =
-                index
-                    .by_rel
-                    .get(site.path.as_str())
-                    .and_then(|at| match index.kinds[*at] {
-                        Kind::Library => Some(*at),
-                        Kind::Part => owners.get(at).copied(),
-                        Kind::Unknown => None,
-                    });
-            if let Some(owner) = owner {
-                let module = &index.sources[owner].module;
-                site.caller.clone_from(module);
-                data.effect = Some(module_effect(module));
-            } else {
-                data.runtime_site = None;
-                data.runtime_site_kind = None;
-                data.runtime_hazard = false;
-                data.window_inventory_incomplete = true;
-            }
-        }
-    }
-
     /// A gap of the discovery or the parse: it has a problem kind and no survey name.
     pub(crate) fn plain(
         &mut self,
