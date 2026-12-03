@@ -45,17 +45,6 @@ def test_wrong_and_conflicting_part_owners_cite_each_directive(
         edits.append({"path": "lib/other.dart", "append": "\npart 'model_members.dart';\n"})
     with fixture_tree(ROOT, edits) as root:
         code, result = run("report", "--root", str(root))
-    frame = result["frame"]
-    assert (code, frame["rules"][RULE][1]) == (2, "UNKNOWN")
-    [gap] = frame["collection_gaps"]
-    assert gap["detail"].startswith(f"{reason}:")
-    assert gap["subjects"] == ["lib/model_members.dart:5"]
-    expected = {("lib/model_members.dart", 5), ("lib/models.dart", 6 if library else 5)}
-    if other_claim:
-        expected.add(("lib/other.dart", 2))
-    if "\n" in owner:
-        expected.add(("lib/model_members.dart", 6))
-    assert {
-        (frame["locations"][site]["path"], frame["locations"][site]["line"])
-        for site in gap["evidence"]
-    } == expected
+    assert (code, result["status"], result["outcome"]) == (2, "UNKNOWN", "command_refused")
+    assert "symbol-level UML target" in result["refusal"]["message"]
+    assert "frame" not in result

@@ -186,6 +186,11 @@ def test_a_type_import_without_a_name_proves_no_use_of_a_public_entry(
     ]
     done = command(release_core, project(tmp_path, plant, rules), "--json")
     result = json.loads(done.stdout)
+    if any(":" in entry for entry in public):
+        assert done.returncode == 2 and result["outcome"] == "command_refused"
+        assert "InterfaceBoundary" in result["refusal"]["message"]
+        assert "frame" not in result
+        return
     assert "refusal" not in result, result
     assert result["frame"]["rules"]["FIXED-RUNTIME-LOAD"][1] == "PASS"
     assert result["frame"]["rules"]["NO-RUNTIME"][1] == "PASS"
