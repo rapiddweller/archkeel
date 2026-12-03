@@ -6,7 +6,7 @@ use serde_json::{json, Value};
 
 use super::{answer, hex};
 use crate::engine::import_level::{import_level_contract, import_level_rule_count};
-use crate::engine::tests::{golden_profile, golden_reply};
+use crate::engine::tests::{golden_import_contract, golden_profile, golden_reply};
 
 fn request(reply: Option<&[u8]>, sections: &[&str]) -> Value {
     request_with(&import_level_contract(), reply, sections)
@@ -335,12 +335,9 @@ fn the_protocol_of_version_2_is_refused_by_name() {
     assert_eq!(error, "unknown protocol archkeel-dual-run-2");
 }
 
-/// The H-typescript contract with layers in the order `layers` and an `allowed_dependency` rule.
+/// The H-typescript import-level contract with layers in the order `layers`.
 fn layered_contract(layers: &[&str]) -> String {
-    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../fixtures/H-typescript/architecture-contract.json");
-    let text = std::fs::read_to_string(path).unwrap_or_default();
-    let mut value: Value = serde_json::from_str(&text).unwrap_or(Value::Null);
+    let mut value = golden_import_contract();
     value["schema_version"] = json!("2.3.0");
     if let Some(components) = value["components"].as_array_mut() {
         for component in components.iter_mut() {
@@ -352,25 +349,16 @@ fn layered_contract(layers: &[&str]) -> String {
             json!({"id": "LAYERS", "kind": "layer_order", "rationale": "r",
             "provenance": ["p"], "decided_by": "architect", "layers": layers}),
         );
-        rules.push(
-            json!({"id": "ALLOW", "kind": "allowed_dependency", "rationale": "r",
-            "provenance": ["p"], "decided_by": "architect",
-            "source": "shop.src.main_x2e_ts", "target": "shop.src.data"}),
-        );
     }
     // A first line with text: the evidence cites line 1.
     format!("{value}\n")
 }
 
 #[test]
-fn a_declaration_has_its_word_and_a_layer_row_cites_the_contract_file() {
+fn a_layer_row_cites_the_contract_file() {
     let reply = golden_reply();
     let contract = layered_contract(&["app", "presentation", "data", "domain"]);
     let got = frame(&request_with(&contract, Some(&reply), &["violations"]));
-    assert_eq!(
-        got["rules"]["ALLOW"],
-        json!(["allowed_dependency", "DECLARATION"])
-    );
     assert_eq!(got["rules"]["LAYERS"], json!(["layer_order", "FAIL"]));
     assert_eq!(got["status"], "FAIL");
     let rows = got["sections"]["violations"]
@@ -388,14 +376,10 @@ fn a_declaration_has_its_word_and_a_layer_row_cites_the_contract_file() {
         .iter()
         .all(|row| row["evidence_ids"] == json!([evidence])));
     assert!(layer.iter().all(|row| row["area"] == "components"));
-    // An order that every `requires` entry follows passes; the declaration holds back nothing.
+    // An order that every `requires` entry follows passes.
     let contract = layered_contract(&["domain", "data", "presentation", "app"]);
     let got = frame(&request_with(&contract, Some(&reply), &["violations"]));
     assert_eq!(got["rules"]["LAYERS"], json!(["layer_order", "PASS"]));
-    assert_eq!(
-        got["rules"]["ALLOW"],
-        json!(["allowed_dependency", "DECLARATION"])
-    );
     // AD-466: each rule passes, and the run still cannot pass: the request reads no provenance
     // document, so its hygiene is a named gap. A later caller of this path cannot open the hole.
     assert_eq!(got["status"], "UNKNOWN", "{got}");

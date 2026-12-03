@@ -49,6 +49,19 @@ pub(crate) fn native_rule_count() -> usize {
     document["rules"].as_array().map_or(0, Vec::len)
 }
 
+/// The contract of the frozen reply, without the UML target that needs symbol facts.
+pub(crate) fn golden_import_contract() -> Value {
+    let mut document: Value = serde_json::from_str(include_str!(
+        "../../../fixtures/H-typescript/architecture-contract.json"
+    ))
+    .expect("the fixture contract is JSON");
+    document["declarations"]
+        .as_object_mut()
+        .expect("the fixture has declarations")
+        .remove("uml");
+    document
+}
+
 /// The frozen H-typescript reply (AD-343), with the provenance of a run, compressed.
 pub(crate) fn golden_reply() -> Vec<u8> {
     golden_reply_by(None)

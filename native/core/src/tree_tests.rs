@@ -14,13 +14,11 @@ use archkeel_model::{Producer, Reason, Settings, Unsupported};
 use archkeel_report::Named;
 
 use super::answer;
-use crate::engine::tests::{golden_profile, golden_reply, ruled};
+use crate::engine::tests::{golden_import_contract, golden_profile, golden_reply, ruled};
 use crate::engine::Engine;
 use crate::request::Request;
 use crate::rules::Tree;
 
-/// The contract of the H-typescript fixture: its decided rules pass on the frozen reply.
-const CONTRACT: &str = include_str!("../../../fixtures/H-typescript/architecture-contract.json");
 const LEAF: &[u8] = br#"{"schema_version": "2.2.0", "components": [], "rules": []}"#;
 const DOMAIN: &str = "shop.src.domain";
 
@@ -30,7 +28,7 @@ fn hex_of(bytes: &[u8]) -> String {
 
 /// The fixture contract, with `inside` on the component `domain` when `mount` is set.
 fn contract(mount: bool) -> String {
-    let mut value: Value = serde_json::from_str(CONTRACT).unwrap_or(Value::Null);
+    let mut value = golden_import_contract();
     if mount {
         if let Some(components) = value["components"].as_array_mut() {
             for item in components
