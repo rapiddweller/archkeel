@@ -36,7 +36,7 @@ fn found(
     let contract = contract(contract_change)?;
     let reply = reply(reply_change)?;
     let model = Model::derive(&contract, &reply, shop_settings()).ok()?;
-    let outcomes = evaluate(&model);
+    let outcomes = evaluate(&model, None);
     let rules = outcomes
         .iter()
         .map(|outcome| {
@@ -50,7 +50,7 @@ fn found(
             (outcome.rule().to_owned(), row)
         })
         .collect();
-    let run = model.scope(|scope| scope.run());
+    let run = model.run_coverage();
     let passed = |d: &&Decision| matches!(d.verdict(), Verdict::Pass(_));
     let decisions: Vec<_> = outcomes
         .iter()

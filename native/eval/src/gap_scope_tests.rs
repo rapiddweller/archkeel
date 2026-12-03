@@ -42,7 +42,7 @@ pub(crate) fn run(
         reply
     };
     let model = Model::derive(&contract, &reply, settings).ok()?;
-    let rules = evaluate(&model)
+    let rules = evaluate(&model, None)
         .iter()
         .map(|outcome| {
             let decision = outcome.decision();
@@ -55,7 +55,7 @@ pub(crate) fn run(
             (outcome.rule().to_owned(), found)
         })
         .collect();
-    Some((rules, model.scope(|scope| scope.run())))
+    Some((rules, model.run_coverage()))
 }
 
 /// A gap `source -> module` in the coverage and the unknowns of the reply.

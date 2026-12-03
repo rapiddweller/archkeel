@@ -33,7 +33,7 @@ impl RunPass {
 /// Why a run has no run proof.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum RunGap {
-    /// The scope of the model is not complete (`Scope::run`).
+    /// The scope of the model is not complete (`Model::run_coverage`).
     Scope(Reason),
     /// A rule of the contract has no PASS of this model: the rule id.
     Rule(String),
@@ -42,7 +42,7 @@ pub enum RunGap {
 }
 
 pub(crate) fn run_proof(model: &Model, decisions: &[&Decision]) -> Result<u64, RunGap> {
-    model.scope(|scope| scope.run()).map_err(RunGap::Scope)?;
+    model.run_coverage().map_err(RunGap::Scope)?;
     let ids = || {
         model
             .contract()

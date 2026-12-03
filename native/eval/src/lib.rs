@@ -30,7 +30,7 @@
 //!
 //! ```
 //! fn outcomes(model: &archkeel_model::Model) -> Vec<archkeel_eval::Outcome> {
-//!     archkeel_eval::evaluate(model)
+//!     archkeel_eval::evaluate(model, None)
 //! }
 //! ```
 //!
@@ -41,7 +41,7 @@
 //! use archkeel_contract::Contract;
 //! use archkeel_model::Model;
 //! fn forge(other: &Contract, model: &Model) -> Vec<archkeel_eval::Outcome> {
-//!     archkeel_eval::evaluate(other, model)
+//!     archkeel_eval::evaluate(other, model, None)
 //! }
 //! ```
 
@@ -91,13 +91,9 @@ pub use violation::{Cited, ConstructViolation, CycleStep, Cyclic, Layered, Publi
 
 /// The outcome of each rule of the contract of the model, in contract order. The rules and the
 /// sibling rules come only from `model.contract()`: a caller cannot pass another contract, so a
-/// rule of another contract cannot change a verdict (AD-381, B1 of the review of #1080).
-pub fn evaluate(model: &Model) -> Vec<Outcome> {
-    evaluate_with_hold(model, None)
-}
-
-/// Evaluate each rule and keep a named gap where a tree hold prevents a rule row.
-pub fn evaluate_with_hold(model: &Model, hold: Option<&Reason>) -> Vec<Outcome> {
+/// rule of another contract cannot change a verdict (AD-381). A tree hold replaces a passing row
+/// with a named gap.
+pub fn evaluate(model: &Model, hold: Option<&Reason>) -> Vec<Outcome> {
     let rules = model.contract().rules();
     rules
         .iter()
@@ -108,7 +104,9 @@ pub fn evaluate_with_hold(model: &Model, hold: Option<&Reason>) -> Vec<Outcome> 
 /// The outcome of each rule of each contract of a tree: the root rules first, then the rules of
 /// each mount in the order of the walk. Each rule reads the model of its own contract (AD-385).
 pub fn evaluate_tree(tree: &ModelTree) -> Vec<Outcome> {
-    tree.models().flat_map(evaluate).collect()
+    tree.models()
+        .flat_map(|model| evaluate(model, None))
+        .collect()
 }
 
 fn outcome(rule: &Rule, rules: &[Rule], model: &Model, hold: Option<&Reason>) -> Outcome {

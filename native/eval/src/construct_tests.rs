@@ -63,7 +63,7 @@ fn run(options: Value, records: bool, support: &str, gap: bool) -> Result<crate:
         }
     })?;
     let model = Model::derive(&contract, &reply, shop_settings()).map_err(|r| r.to_string())?;
-    crate::evaluate(&model)
+    crate::evaluate(&model, None)
         .into_iter()
         .next()
         .ok_or("no outcome".to_owned())

@@ -28,7 +28,7 @@ fn a_foreign_pass_cannot_change_the_live_ruling() {
         &reply,
         true,
     );
-    let passes: Vec<_> = archkeel_eval::evaluate(foreign.root())
+    let passes: Vec<_> = archkeel_eval::evaluate(foreign.root(), None)
         .into_iter()
         .filter(|outcome| outcome.rule() == "EXTERNAL-COMPLETE")
         .map(|outcome| outcome.decision().clone())
@@ -132,7 +132,7 @@ fn an_unchecked_permission_never_produces_a_declaration_or_run_pass() {
 fn a_repeated_outcome_is_refused_before_a_frame_can_be_made() {
     let tree = model(&contract(&["ASSIGNMENT", "COMPONENT-CYCLES"]), true);
     let model = tree.root();
-    for outcome in archkeel_eval::evaluate(model) {
+    for outcome in archkeel_eval::evaluate(model, None) {
         let mut rows = super::Rows::default();
         let mut gaps = Default::default();
         rows.add(&outcome, model, &mut gaps).unwrap();

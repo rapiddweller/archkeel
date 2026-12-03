@@ -67,7 +67,7 @@ fn run(
     let Ok(model) = Model::derive(&contract, &reply, settings) else {
         return Vec::new();
     };
-    evaluate(&model)
+    evaluate(&model, None)
         .into_iter()
         .filter(|outcome| outcome.rule().starts_with("EXTERNAL-"))
         .collect()
@@ -368,9 +368,9 @@ fn a_sibling_rule_comes_only_from_the_contract_of_the_model() {
     let reply = reply(external(DOMAIN, "transport.client")).unwrap();
     let model = Model::derive(&own, &reply, shop_settings()).unwrap();
     let complete = |outcomes: &[Outcome]| decision(outcomes, "EXTERNAL-COMPLETE").cloned();
-    assert_eq!(complete(&evaluate(&model)), Some(Decision::fail()));
+    assert_eq!(complete(&evaluate(&model, None)), Some(Decision::fail()));
     let other = Model::derive(&forged, &reply, shop_settings()).unwrap();
-    let pass = complete(&evaluate(&other)).unwrap();
+    let pass = complete(&evaluate(&other, None)).unwrap();
     assert!(pass.passes(&other, "EXTERNAL-COMPLETE"));
     assert!(!pass.passes(&model, "EXTERNAL-COMPLETE"));
     let run = crate::run_proof::run_proof(&model, &[&pass]);

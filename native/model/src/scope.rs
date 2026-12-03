@@ -100,6 +100,11 @@ impl Model {
         self.scope(|scope| scope.audit_causes(rule))
     }
 
+    /// The coverage of the whole run, or its first hold.
+    pub fn run_coverage(&self) -> Result<(), Reason> {
+        crate::scope_order::run(self, RunCoverage::All)
+    }
+
     /// The run causes and whether they account for every incomplete scope.
     pub fn run_causes(&self) -> (Vec<Reason>, bool) {
         self.scope(|scope| scope.run_causes())
@@ -273,27 +278,15 @@ impl<'id, 'm> Scope<'id, 'm> {
         crate::scope_order::audit_causes(self.model, rule)
     }
 
-    /// The scope state of the whole run: `Ok` only when the model has no cause and no unread
-    /// part. The status of a frame reads it (lead decision L-35b): a run whose scope is not
-    /// complete is never PASS, also with zero rules. It reads the same sources as `prove_scope`, in
-    /// the run order of `scope_order.rs`.
-    ///
-    /// Slice S7 (AD-384): each kept pair gap holds the run. AD-418: a gap that the drop rule
-    /// drops holds the run when it can change a rule of the contract; one that changes no rule
-    /// cannot change the run, as in the reference engine, which forgets it.
-    pub fn run(&self) -> Result<(), Reason> {
-        crate::scope_order::run(self.model, RunCoverage::All)
-    }
-
     /// The run holds in proof order, and whether a pair state can hide another hold.
     pub fn run_causes(&self) -> (Vec<Reason>, bool) {
         crate::scope_order::run_causes(self.model)
     }
 
     /// The scope of the run for the UML target row (AD-494): the run is complete, and no pair
-    /// gap that the drop rule drops touches a module that the target names. `run` lets such a
+    /// gap that the drop rule drops touches a module that the target names. `Model::run_coverage` lets such a
     /// gap hold only the rules of the contract, but the gap can be an import edge between two
-    /// modules of the target, so it holds the row for a PASS and for a FAIL.
+    /// modules of the target, so it holds the comparison even if some observations differ.
     fn uml_run(&self, modules: &[&str], coverage: RunCoverage) -> Result<(), Reason> {
         crate::scope_order::run(self.model, coverage)?;
         let touched = self.model.pairs().dropped.iter().filter(|gap| {

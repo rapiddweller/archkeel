@@ -1357,7 +1357,6 @@
         "native.archkeel_eval:decide_uml",
         "native.archkeel_eval:evaluate",
         "native.archkeel_eval:evaluate_tree",
-        "native.archkeel_eval:evaluate_with_hold",
         "native.archkeel_eval:fixed_runtime_load",
         "native.archkeel_eval:indirect_report",
         "native.archkeel_eval:run_scope",

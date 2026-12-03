@@ -15,7 +15,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use archkeel_contract::fixed_runtime_load::FixedRuntimeLoadRule;
-use archkeel_eval::{evaluate_with_hold, Outcome, RuleResult};
+use archkeel_eval::{evaluate, Outcome, RuleResult};
 use archkeel_facts::reason::GapKind;
 use archkeel_model::{Model, ModelTree, Reason, UmlTarget, Unsupported};
 use serde::Serialize;
@@ -250,7 +250,7 @@ pub fn rule_with_edge_links(
     let evaluated: Vec<_> = decided
         .into_iter()
         .flat_map(ModelTree::models)
-        .map(|model| (model, evaluate_with_hold(model, named.hold.as_ref())))
+        .map(|model| (model, evaluate(model, named.hold.as_ref())))
         .collect();
     let edge_links = collect_rules(&mut rows, &evaluated, &mut gaps, &mut doors, keep_links)?;
     let uml_result = decided

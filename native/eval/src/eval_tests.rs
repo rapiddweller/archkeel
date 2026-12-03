@@ -84,7 +84,7 @@ pub(crate) fn run(
     let Ok(model) = Model::derive(&contract, &reply, shop_settings()) else {
         return Vec::new();
     };
-    evaluate(&model)
+    evaluate(&model, None)
         .into_iter()
         .filter(|outcome| matches!(outcome.rule(), "ASSIGNMENT" | "LAYOUT"))
         .collect()
@@ -401,7 +401,7 @@ fn a_cycle_rule_without_the_scan_roots_names_them() {
         fail("the model derives");
         return;
     };
-    let outcomes = evaluate(&model);
+    let outcomes = evaluate(&model, None);
     let cycles = outcomes
         .iter()
         .find(|outcome| outcome.rule() == "MODULE-CYCLES");
