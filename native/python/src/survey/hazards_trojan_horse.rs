@@ -34,13 +34,18 @@ pub(in crate::survey) struct Site {
 
 impl Site {
     /// A site of a name that carries no scope and no binding.
-    pub(in crate::survey) fn plain(kind: &'static str, detail: &str, range: TextRange) -> Self {
+    pub(in crate::survey) fn plain(
+        kind: &'static str,
+        detail: &str,
+        range: TextRange,
+        statement: TextRange,
+    ) -> Self {
         let (trojan_horse, scope, binding) = (None, None, None);
         Self {
             kind,
             detail: detail.to_owned(),
             range,
-            statement: None,
+            statement: Some(statement),
             trojan_horse,
             scope,
             binding,

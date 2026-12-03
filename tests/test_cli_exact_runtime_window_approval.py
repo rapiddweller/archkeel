@@ -93,6 +93,20 @@ def test_python_requires_the_reviewed_expression(
     assert verdict(release_core, root)["frame"]["rules"][RULE][1] == "UNKNOWN"
 
 
+def test_python_reflective_write_binds_the_value(release_core: Path, tmp_path: Path) -> None:
+    path = "src/app/client.py"
+    code = "class Handler:\n    pass\nHandler.__call__ = lambda self: {}\n"
+    root = python_project(tmp_path, {**PYTHON_BASE, path: code.format(1)}, contract_rules=[])
+    frame = verdict(release_core, root)["frame"]
+    assert frame["rules"][RULE][1] == "FAIL"
+    _approve(root, "python_runtime", _sites(frame, path))
+    assert verdict(release_core, root)["frame"]["rules"][RULE][1] == "CONDITIONAL_PASS"
+
+    (root / path).write_text(code.format(2))
+    commit_tree(root)
+    assert verdict(release_core, root)["frame"]["rules"][RULE][1] == "FAIL"
+
+
 @pytest.mark.parametrize(
     ("kind", "source", "changed"),
     [
@@ -110,12 +124,17 @@ def test_typescript_requires_the_reviewed_expression(
     contract = {**TYPESCRIPT_CONTRACT}
     _add_pattern(contract, kind, _sites(frame, path))
     files = {"architecture-contract.json": json.dumps(contract)}
-    for label, text, expected in [
-        ("approved", code.format(source), "CONDITIONAL_PASS"),
-        ("changed", code.format(changed), "FAIL"),
-        ("unparsed", "export function bad( {\n", "UNKNOWN"),
+    for label, sources, expected in [
+        ("approved", {path: code.format(source)}, "CONDITIONAL_PASS"),
+        ("changed", {path: code.format(changed)}, "FAIL"),
+        ("unparsed", {path: "export function bad( {\n"}, "UNKNOWN"),
+        (
+            "independent-gap",
+            {path: code.format(source), "src/a/b.ts": "export function bad( {\n"},
+            "UNKNOWN",
+        ),
     ]:
-        result = _validate(tmp_path / label, release_core, {**files, path: text})
+        result = _validate(tmp_path / label, release_core, {**files, **sources})
         assert result["frame"]["rules"][RULE][1] == expected, result
 
 
@@ -160,6 +179,30 @@ def test_dart_two_calls_on_one_line_need_two_approvals(release_core: Path, tmp_p
     assert changed["rules"][RULE][1] == "FAIL"
     assert len(_sites(changed, path)) == 3
     assert sum("approval" in row for row in changed["windows"][RULE]) == 2
+
+
+def test_dart_part_uses_its_library_owner(release_core: Path, tmp_path: Path) -> None:
+    library = "lib/data/x.dart"
+    part = "lib/data/p.dart"
+    root = dart_project(
+        tmp_path,
+        {
+            **DART_BASE,
+            library: "import 'dart:mirrors' as p;\npart 'p.dart';",
+            part: "part of 'x.dart';\nObject run(Object a) => p.reflect(a);",
+        },
+    )
+    frame = verdict(release_core, root)["frame"]
+    assert frame["rules"][RULE][1] == "FAIL"
+    [directive] = _sites(frame, library)
+    [operation] = _sites(frame, part)
+    assert operation["caller"] == directive["caller"]
+    _approve(root, "dart_mirror", [directive, operation])
+    assert verdict(release_core, root)["frame"]["rules"][RULE][1] == "CONDITIONAL_PASS"
+
+    (root / library).write_text("import 'dart:mirrors' as p;\n")
+    commit_tree(root)
+    assert verdict(release_core, root)["frame"]["rules"][RULE][1] == "UNKNOWN"
 
 
 @needs_rustc_dev

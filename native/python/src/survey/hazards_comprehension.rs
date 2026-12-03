@@ -28,7 +28,8 @@ use std::collections::{HashMap, HashSet};
 
 use ruff_python_ast::name::Name;
 
-use crate::survey::hazards_names::module_hazard;
+use super::trojan_horse::Site;
+use crate::survey::hazards_names::{module_hazard, DYNAMIC};
 use ruff_python_ast::visitor::{self, Visitor};
 use ruff_python_ast::{
     Comprehension, Expr, ExprCall, ExprContext, Identifier, ModModule, Stmt, StmtFunctionDef,
@@ -99,7 +100,8 @@ struct Trojans<'n> {
     taken: HashSet<String>,
     scope: Option<Scope>,
     depth: usize,
-    found: Vec<(&'static str, TextRange)>,
+    statement: Option<TextRange>,
+    found: Vec<Site>,
 }
 
 /// The sites of the module: a computed attribute name on a receiver that is not proven. `names`
@@ -109,7 +111,7 @@ pub(in crate::survey) fn trojans(
     names: &(HashSet<String>, HashSet<String>, HashSet<String>),
     reexports: &HashMap<String, Vec<String>>,
     imports: &HashMap<String, Vec<String>>,
-) -> Vec<(&'static str, TextRange)> {
+) -> Vec<Site> {
     // The premise of the run: code outside the scan roots writes no binding of the scan (AD-1053).
     // The name of such a file starts with `<`, which no module of the scan can (`outside.rs`).
     if module.starts_with('<') {
@@ -125,6 +127,7 @@ pub(in crate::survey) fn trojans(
         taken: HashSet::new(),
         scope: None,
         depth: 0,
+        statement: None,
         found: Vec::new(),
     };
     let mut globals = Declared(HashSet::new());
@@ -236,6 +239,12 @@ fn dict_view(expr: &Expr) -> bool {
 }
 
 impl Trojans<'_> {
+    fn record(&mut self, kind: &str, range: TextRange) {
+        let statement = self.statement.unwrap_or(range);
+        self.found
+            .push(Site::plain(DYNAMIC, kind, range, statement));
+    }
+
     /// The scope of an outermost function: the names that hold one literal.
     fn scope_of(&self, def: &StmtFunctionDef) -> Scope {
         let mut literals = HashSet::new();
@@ -338,7 +347,7 @@ impl<'a> Trojans<'_> {
             !self.resolved(name) || WRITING.contains(kind) || self.named(name)
         });
         if let Some((kind, _, _)) = site {
-            self.found.push((kind, call.range()));
+            self.record(kind, call.range());
         }
         if self.form(&call.func).is_none() {
             return false;
@@ -358,6 +367,7 @@ impl<'a> Trojans<'_> {
 
 impl<'a> Visitor<'a> for Trojans<'_> {
     fn visit_stmt(&mut self, stmt: &'a Stmt) {
+        let enclosing = self.statement.replace(stmt.range());
         let outer = self.scope.take();
         let depth = self.depth;
         match stmt {
@@ -372,13 +382,15 @@ impl<'a> Visitor<'a> for Trojans<'_> {
                     .names
                     .iter()
                     .filter(|alias| LIBRARY_ACCESS.contains(&Identifier::as_str(&alias.name)));
-                self.found
-                    .extend(named.map(|alias| ("getattr_value", alias.range())));
+                for alias in named {
+                    self.record("getattr_value", alias.range());
+                }
                 self.scope = outer.clone();
             }
             _ => self.scope = outer.clone(),
         }
         visitor::walk_stmt(self, stmt);
+        self.statement = enclosing;
         self.depth = depth;
         self.scope = outer;
     }
@@ -398,7 +410,7 @@ impl<'a> Visitor<'a> for Trojans<'_> {
         if matches!(expr, Expr::Attribute(node) if node.ctx == ExprContext::Load && self.reexports.contains_key(node.attr.as_str()))
             && !self.bases.contains(&expr.range())
         {
-            self.found.push(("module_value", expr.range()));
+            self.record("module_value", expr.range());
         }
         match expr {
             Expr::Call(call) if self.access_call(call) => return,
@@ -410,7 +422,7 @@ impl<'a> Visitor<'a> for Trojans<'_> {
                     || self.module_value(&node.value)
                     || (node.ctx == ExprContext::Load && self.named(&node.slice))
                 {
-                    self.found.push(("__dict__", node.range()));
+                    self.record("__dict__", node.range());
                 }
                 match &*node.value {
                     Expr::Attribute(inner) => self.visit_expr(&inner.value),
@@ -422,7 +434,7 @@ impl<'a> Visitor<'a> for Trojans<'_> {
                 return self.visit_expr(&node.slice);
             }
             Expr::Attribute(node) if Identifier::as_str(&node.attr) == "__dict__" => {
-                self.found.push(("__dict__", expr.range()));
+                self.record("__dict__", expr.range());
             }
             // `K.__call__ = f` and `del K.__call__` write a literal dunder: the same site as `setattr`.
             Expr::Attribute(node) if node.ctx != ExprContext::Load && written(node) => {
@@ -431,12 +443,12 @@ impl<'a> Visitor<'a> for Trojans<'_> {
                 } else {
                     "setattr"
                 };
-                self.found.push((kind, expr.range()));
+                self.record(kind, expr.range());
             }
             // A form that is no callee is a call that the scan does not follow: `g = getattr`,
             // `map(getattr, ...)`, `partial(getattr, f)`, `ga = f.__getattribute__` (AD-1058).
             Expr::Name(_) | Expr::Attribute(_) if self.form(expr).is_some() => {
-                self.found.push(("getattr_value", expr.range()));
+                self.record("getattr_value", expr.range());
             }
             _ => {}
         }

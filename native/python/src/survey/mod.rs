@@ -215,7 +215,12 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
     let mut hashes = statement::Hashes::default();
     for (index, site) in hazards {
         let module = &modules[index];
-        let span = Module::span(site.statement.as_ref().unwrap_or(&site.range));
+        let span = Module::span(
+            site.statement
+                .as_ref()
+                .filter(|_| site.scope.is_some())
+                .unwrap_or(&site.range),
+        );
         let id = module.evidence(&mut evidence, &site.range);
         let exposed = hazards::exposed(modules, &imports, (&module.name, &site.binding));
         let stated = hashes.of(index, module, &site);

@@ -20,6 +20,8 @@ use crate::parse::Operation;
 use crate::records::{cite, gap};
 use crate::syntax::Span;
 
+use super::index::{Index, Kind, Owners};
+
 /// The closed vocabulary of the gap names: each name has the Dart prefix.
 macro_rules! gap_names {
     ($vis:vis, $($name:ident),+ $(,)?) => {
@@ -107,11 +109,6 @@ impl GapName {
     ///   file over the parse budget can put code or a file in a library that the gap does not
     ///   name: no statement, so the whole scope stays unknown.
     fn effect(self, module: Option<&str>) -> Option<GapEffect> {
-        let own = || {
-            module.map(|name| GapEffect::Modules {
-                modules: vec![ModuleName::new(name)],
-            })
-        };
         match self {
             Self::Workspace | Self::PathDependency | Self::PackageConfig => {
                 Some(GapEffect::EveryModule)
@@ -124,7 +121,7 @@ impl GapName {
             | Self::Mirrors
             | Self::Isolate
             | Self::LocalPackage
-            | Self::UndeclaredPackage => own(),
+            | Self::UndeclaredPackage => module.map(module_effect),
             Self::TargetIsPart
             | Self::TargetUnparsed
             | Self::PartUnowned
@@ -133,6 +130,12 @@ impl GapName {
             | Self::NestedPackage
             | Self::ParseBudget => None,
         }
+    }
+}
+
+fn module_effect(module: &str) -> GapEffect {
+    GapEffect::Modules {
+        modules: vec![ModuleName::new(module)],
     }
 }
 
@@ -155,6 +158,37 @@ pub(crate) struct Gaps {
 }
 
 impl Gaps {
+    /// A part has a physical site, but its runtime effect belongs to its library.
+    pub(crate) fn bind_runtime_owners(&mut self, index: &Index<'_>, owners: &Owners) {
+        for record in self.records.values_mut() {
+            let GapFact::ExceptionGap { data, .. } = &mut record.data else {
+                continue;
+            };
+            let Some(site) = &mut data.runtime_site else {
+                continue;
+            };
+            let owner =
+                index
+                    .by_rel
+                    .get(site.path.as_str())
+                    .and_then(|at| match index.kinds[*at] {
+                        Kind::Library => Some(*at),
+                        Kind::Part => owners.get(at).copied(),
+                        Kind::Unknown => None,
+                    });
+            if let Some(owner) = owner {
+                let module = &index.sources[owner].module;
+                site.caller.clone_from(module);
+                data.effect = Some(module_effect(module));
+            } else {
+                data.runtime_site = None;
+                data.runtime_site_kind = None;
+                data.runtime_hazard = false;
+                data.window_inventory_incomplete = true;
+            }
+        }
+    }
+
     /// A gap of the discovery or the parse: it has a problem kind and no survey name.
     pub(crate) fn plain(
         &mut self,
@@ -200,12 +234,13 @@ impl Gaps {
             record.id = FactId::new(id.clone());
         }
         if let GapFact::ExceptionGap { data, .. } = &mut record.data {
-            data.effect = name.effect(module);
             if let Some(kind) = runtime_kind {
                 data.runtime_site = at.runtime_site(&id);
                 data.runtime_hazard = data.runtime_site.is_some();
                 data.runtime_site_kind = data.runtime_site.as_ref().map(|_| kind);
                 data.window_inventory_incomplete = data.runtime_site.is_none();
+            } else {
+                data.effect = name.effect(module);
             }
         }
         record.evidence_ids.extend(

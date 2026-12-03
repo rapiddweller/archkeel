@@ -85,7 +85,7 @@ pub(super) fn hazard_gap(
                         &module.rel,
                         site.scope.as_deref().unwrap_or(&module.name),
                         &key,
-                        &format!("{}\0{operation}", site.detail),
+                        &operation,
                     )
                 })
         };
@@ -94,6 +94,9 @@ pub(super) fn hazard_gap(
             data.runtime_site_kind = Some(kind);
             data.file = Some(module.rel.clone());
             data.line = Some(module.location(&site.range).line);
+        } else if !data.import_system {
+            data.runtime_hazard = false;
+            data.window_inventory_incomplete = true;
         }
         data.trojan_horse = Some(archkeel_facts::data::TrojanHorseSite {
             form: site.trojan_horse,
