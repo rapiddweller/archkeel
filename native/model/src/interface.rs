@@ -10,7 +10,7 @@ use std::collections::HashSet;
 use archkeel_contract::{Component, InterfaceBoundary, Rule};
 use archkeel_facts::envelope::LimitSupport;
 
-use crate::causes_interface::InterfaceGap;
+use crate::causes_interface::{HeldImport, InterfaceGap};
 use crate::direction_types::{Crossing, Publication};
 use crate::imports::Import;
 use crate::model::Model;
@@ -122,7 +122,7 @@ pub fn interface_publications<'m>(
 }
 
 /// Imports and publications whose binding evidence does not establish a public relation.
-pub fn unresolved_publications(model: &Model, rule: &InterfaceBoundary) -> Vec<crate::HeldImport> {
+pub fn unresolved_publications(model: &Model, rule: &InterfaceBoundary) -> Vec<HeldImport> {
     let mut undecided: Vec<(InterfaceGap, &Import, Option<&str>)> = Vec::new();
     for crossing in interface_crossings(model, rule) {
         if let Err(gap) = public_relation(model, rule, crossing.target, crossing.import) {
