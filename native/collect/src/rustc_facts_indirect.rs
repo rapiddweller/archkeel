@@ -236,7 +236,7 @@ fn verified(
             continue;
         }
         let own = inputs.contains_key(site.owner_file.as_str());
-        let row = call_row(site, seen, own, facts, &digests, receipts);
+        let row = call_row(site, seen, own, facts, &digests);
         complete &= row.runtime_site.is_some();
         rows.push(row);
     }
@@ -257,7 +257,6 @@ fn call_row(
     own: bool,
     facts: &Facts,
     digests: &BTreeMap<String, String>,
-    receipts: &CompilerReceipts,
 ) -> IndirectCall {
     let ObservedSite { kinds, expressions } = seen;
     let mut owners = facts
@@ -269,15 +268,9 @@ fn call_row(
         _ => None,
     };
     let witness = (|| {
-        let material = serde_json::to_vec(&(
-            &site,
-            &kinds,
-            digests.get(&site.owner_file)?,
-            digests.get(&site.file)?,
-            &receipts.rustc,
-            &receipts.cargo_lock_sha256,
-        ))
-        .ok()?;
+        let material =
+            serde_json::to_vec(&(&site, &kinds, digests.get(&site.file)?, module.as_deref()?))
+                .ok()?;
         Some(sha256_hex(&material))
     })();
     let runtime_site = (|| {
@@ -285,15 +278,13 @@ fn call_row(
         else {
             return None;
         };
-        witness.as_ref()?;
-        module.as_ref()?;
+        let compiler = witness.as_ref()?;
         let position = serde_json::to_string(&site).ok()?;
-        let kinds = serde_json::to_string(&kinds).ok()?;
         RuntimeSite::exact(
             &site.file,
             &site.caller,
             &position,
-            &format!("{kinds}\0{expression}"),
+            &format!("{compiler}\0{expression}"),
         )
     })();
     IndirectCall {

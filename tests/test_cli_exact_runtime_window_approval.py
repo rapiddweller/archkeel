@@ -176,6 +176,11 @@ def test_typescript_requires_the_reviewed_expression(
     ("kind", "source", "changed"),
     [
         ("dart_isolate", "import 'dart:isolate' as p;", "import 'dart:isolate' as q;"),
+        (
+            "dart_isolate",
+            "import 'dart:isolate';\nvoid f(Uri a, Uri b) { Isolate.spawnUri(a, [], null); }",
+            "import 'dart:isolate';\nvoid f(Uri a, Uri b) { Isolate.spawnUri(b, [], null); }",
+        ),
         ("dart_mirror", "import 'dart:mirrors' as p;", "import 'dart:mirrors' as q;"),
     ],
 )
@@ -186,12 +191,15 @@ def test_dart_requires_the_reviewed_operation(
     root = dart_project(tmp_path, {**DART_BASE, path: source})
     frame = verdict(release_core, root)["frame"]
     assert frame["rules"][RULE][1] == "FAIL"
-    _approve(root, kind, _sites(frame, path, kind))
+    sites = _sites(frame, path, kind)
+    _approve(root, kind, sites)
     assert verdict(release_core, root)["frame"]["rules"][RULE][1] == "CONDITIONAL_PASS"
 
     (root / path).write_text(changed)
     commit_tree(root)
-    assert verdict(release_core, root)["frame"]["rules"][RULE][1] == "FAIL"
+    replaced = verdict(release_core, root)["frame"]
+    assert replaced["rules"][RULE][1] == "FAIL"
+    assert len(_sites(replaced, path, kind)) == len(sites)
     (root / path).write_text("void f( {\n")
     commit_tree(root)
     assert verdict(release_core, root)["frame"]["rules"][RULE][1] == "UNKNOWN"
@@ -239,26 +247,55 @@ def test_dart_part_uses_its_library_owner(release_core: Path, tmp_path: Path) ->
     assert verdict(release_core, root)["frame"]["rules"][RULE][1] == "UNKNOWN"
 
 
+RUST_CALLBACK = "pub type Target = &'static dyn Fn() -> u32;\n"
+
+
 @needs_rustc_dev
 @pytest.mark.parametrize(
-    ("signature", "written", "edited"),
+    ("signature", "written", "edited", "dependency", "expected"),
     [
-        ("a: &dyn Fn() -> u32, b: &dyn Fn() -> u32", "a()", "b()"),
-        ("a: &dyn Fn(fn() -> u32) -> u32", "a(|| 1)", "a(|| 2)"),
+        pytest.param(
+            "a: &dyn Fn() -> u32, b: &dyn Fn() -> u32", "a()", "b()", None, "FAIL", id="callee"
+        ),
+        pytest.param(
+            "a: &dyn Fn(fn() -> u32) -> u32", "a(|| 1)", "a(|| 2)", None, "FAIL", id="closure"
+        ),
+        pytest.param("a: &dyn Fn() -> u32", "a()", None, None, "FAIL", id="source-digest"),
+        pytest.param(
+            "a: base_crate::Target",
+            "a()",
+            None,
+            "pub type Target = fn() -> u32;\n",
+            "FAIL",
+            id="observed-kind",
+        ),
+        pytest.param(
+            "a: base_crate::Target",
+            "a()",
+            None,
+            RUST_CALLBACK + "pub const MARKER: u32 = 1;\n",
+            "CONDITIONAL_PASS",
+            id="unrelated-input",
+        ),
     ],
 )
-def test_rust_replacing_the_expression_at_the_same_span_reopens_the_window(
+def test_rust_approval_binds_the_expression_and_its_witness(
     release_core: Path,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     signature: str,
     written: str,
-    edited: str,
+    edited: str | None,
+    dependency: str | None,
+    expected: str,
 ) -> None:
     use_worker_facts_cache(tmp_path, monkeypatch)
     path = "crates/app/src/lib.rs"
+    base = "crates/base/src/lib.rs"
     original = f"pub fn run({signature}) -> u32 {{ {written} }}\n"
-    root = repository(tmp_path / "repo", release_core, {path: original}, type_reach=True)
+    root = repository(
+        tmp_path / "repo", release_core, {path: original, base: RUST_CALLBACK}, type_reach=True
+    )
     frame = validate(root)["frame"]
     assert frame["rules"][RULE][1] == "FAIL"
     [site] = _sites(frame, path, "rust_dispatch")
@@ -266,10 +303,24 @@ def test_rust_replacing_the_expression_at_the_same_span_reopens_the_window(
     assert validate(root)["frame"]["rules"][RULE][1] == "CONDITIONAL_PASS"
     assert validate(root, allow_build=False)["frame"]["rules"][RULE][1] == "UNKNOWN"
 
-    (root / path).write_text(original.replace(written, edited))
+    if dependency is not None:
+        (root / base).write_text(dependency)
+    else:
+        updated = (
+            original.replace(written, edited)
+            if edited
+            else original + "pub const MARKER: u32 = 1;\n"
+        )
+        (root / path).write_text(updated)
     commit_tree(root)
     changed = validate(root)["frame"]
-    assert changed["rules"][RULE][1] == "FAIL"
+    assert changed["rules"][RULE][1] == expected
     [replacement] = _sites(changed, path, "rust_dispatch")
-    assert replacement["caller"] == site["caller"]
-    assert replacement["witness"] != site["witness"]
+    [before] = frame["rust_indirect_calls"]["windows"]
+    [after] = changed["rust_indirect_calls"]["windows"]
+    assert before["site"] == after["site"]
+    same_witness = expected == "CONDITIONAL_PASS"
+    assert (replacement == site) == same_witness
+    assert (before["witness"] == after["witness"]) == same_witness
+    if dependency is not None and not same_witness:
+        assert before["kinds"] != after["kinds"]
