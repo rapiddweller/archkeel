@@ -89,7 +89,6 @@ fn a_covered_write_does_not_hide_another_write_to_the_same_module() {
     let covered = std::iter::once(0..4).collect();
     let gaps = found.gaps(
         &HashMap::from([("app.writer", covered)]),
-        (&Default::default(), &Default::default()),
         &mut evidence,
         None,
     );
@@ -191,6 +190,12 @@ fn each_simple_alias_write_is_a_writer_site() {
                 let data = gap.data.data();
                 data.runtime_site_kind == Some(archkeel_facts::data::RuntimeSiteKind::PythonWriter)
                     && data.line == Some(line)
+                    && data.effect == Some(archkeel_facts::data::GapEffect::EveryModule)
+                    && matches!(
+                        data.runtime_site.as_ref().map(|site| &site.witness),
+                        Some(archkeel_facts::data::RuntimeWitness::PythonWriter { modules, .. })
+                            if modules.is_empty()
+                    )
             }),
             "{writer}"
         );
@@ -219,7 +224,7 @@ fn an_unproved_alias_keeps_the_escape_without_a_writer_claim() {
 }
 
 #[test]
-fn an_alias_of_a_submodule_with_an_open_parent_keeps_the_escape() {
+fn an_alias_of_a_submodule_with_an_open_parent_keeps_the_writer_and_escape() {
     let found = surveyed(&[
         ("src/app/__init__.py", ""),
         ("src/app/lib.py", ""),
@@ -233,7 +238,7 @@ fn an_alias_of_a_submodule_with_an_open_parent_keeps_the_escape() {
         .unknowns
         .iter()
         .any(|gap| gap.title.contains("without locating a write")));
-    assert!(!found.unknowns.iter().any(|gap| {
+    assert!(found.unknowns.iter().any(|gap| {
         gap.data.data().file.as_deref() == Some("src/app/writer.py")
             && gap.data.data().runtime_site_kind
                 == Some(archkeel_facts::data::RuntimeSiteKind::PythonWriter)
@@ -241,7 +246,7 @@ fn an_alias_of_a_submodule_with_an_open_parent_keeps_the_escape() {
 }
 
 #[test]
-fn an_alias_of_a_replaced_import_keeps_the_escape() {
+fn an_alias_of_a_replaced_import_keeps_the_writer_and_escape() {
     let found = surveyed(&[
         ("src/app/lib.py", ""),
         (
@@ -257,7 +262,7 @@ fn an_alias_of_a_replaced_import_keeps_the_escape() {
         .unknowns
         .iter()
         .any(|gap| gap.title.contains("without locating a write")));
-    assert!(!found.unknowns.iter().any(|gap| {
+    assert!(found.unknowns.iter().any(|gap| {
         gap.data.data().file.as_deref() == Some("src/app/writer.py")
             && gap.data.data().runtime_site_kind
                 == Some(archkeel_facts::data::RuntimeSiteKind::PythonWriter)

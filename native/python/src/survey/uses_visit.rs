@@ -24,9 +24,9 @@ pub(super) const NAMESPACE: [&str; 4] = ["__dict__", "__all__", "__setattr__", "
 /// What one imported name is in a module.
 pub(super) enum Binding<'a> {
     /// `import a.b` (the name `a`), `import a.b as c`, `from a import b` where `a.b` is a module.
-    Module(&'a str, Option<&'a str>),
+    Module(&'a str),
     /// `from a import x` where `a.x` is no module of the scan: the origin of the name.
-    Attribute(&'a str, &'a str, Option<&'a str>),
+    Attribute(&'a str, &'a str),
 }
 
 /// The modules that escape and the written sites that expose their namespaces.
@@ -41,34 +41,13 @@ pub(crate) struct Escapes {
 pub(super) struct Site {
     pub(super) id: String,
     pub(super) span: Option<std::ops::Range<usize>>,
-    pub(super) operation: Option<Operation>,
+    pub(super) operation: Option<String>,
 }
 
 struct Affected {
     span: Option<std::ops::Range<usize>>,
     targets: BTreeSet<String>,
-    operation: Option<Operation>,
-}
-
-pub(super) struct Operation {
-    statement: String,
-    alias: Option<Alias>,
-}
-
-#[derive(Clone)]
-struct Alias {
-    import: String,
-    reexport: Option<(String, String)>,
-}
-
-impl Alias {
-    fn is_open(&self, source: &str, ambiguous: &HashSet<&str>, written: &HashSet<String>) -> bool {
-        ambiguous.contains(self.import.as_str())
-            || written.contains(source)
-            || self.reexport.as_ref().is_some_and(|(provider, import)| {
-                written.contains(provider) || ambiguous.contains(import.as_str())
-            })
-    }
+    operation: Option<String>,
 }
 
 impl Escapes {
@@ -94,7 +73,6 @@ impl Escapes {
     pub(in crate::survey) fn gaps(
         self,
         covered: &HashMap<&str, Vec<std::ops::Range<usize>>>,
-        (ambiguous, written): (&HashSet<&str>, &HashSet<String>),
         evidence: &mut EvidenceMap,
         outside_caller: Option<&str>,
     ) -> Vec<Record<GapFact>> {
@@ -107,10 +85,6 @@ impl Escapes {
                     targets,
                     operation,
                 } = affected;
-                let unproved_alias = operation
-                    .as_ref()
-                    .and_then(|operation| operation.alias.as_ref())
-                    .is_some_and(|alias| alias.is_open(&source, ambiguous, written));
                 let enclosed = span.is_some_and(|span| {
                     covered
                         .get(source.as_str())
@@ -118,7 +92,7 @@ impl Escapes {
                         .flatten()
                         .any(|outer| outer.start <= span.start && outer.end >= span.end)
                 });
-                if enclosed || unproved_alias {
+                if enclosed && (kind != RouteWithheld::EscapedWrite || !targets.is_empty()) {
                     return None;
                 }
                 if let Some(location) = cited.remove(&id) {
@@ -141,7 +115,7 @@ impl Escapes {
                         .push_str("; the use hands on the module without locating a write");
                     data.reason = Some(gap.title.clone());
                 }
-                if let (Some(operation), Some(location)) = (operation, evidence.get(&id)) {
+                if let (Some(statement), Some(location)) = (operation, evidence.get(&id)) {
                     data.file = Some(location.file.clone());
                     data.line = Some(location.line);
                     let (site_kind, site) = namespace_site(
@@ -149,7 +123,7 @@ impl Escapes {
                         gap.id.as_str(),
                         &location.file,
                         outside_caller.unwrap_or(&source),
-                        operation.statement,
+                        statement,
                         &targets,
                     );
                     data.runtime_site_kind = site.as_ref().map(|_| site_kind);
@@ -157,9 +131,15 @@ impl Escapes {
                 }
                 data.runtime_hazard = data.runtime_site.is_some();
                 data.window_inventory_incomplete = data.runtime_site.is_none();
-                data.effect = Some(GapEffect::Symbols {
-                    modules: targets.into_iter().map(ModuleName::new).collect(),
-                });
+                data.effect = Some(
+                    if kind == RouteWithheld::EscapedWrite && targets.is_empty() {
+                        GapEffect::EveryModule
+                    } else {
+                        GapEffect::Symbols {
+                            modules: targets.into_iter().map(ModuleName::new).collect(),
+                        }
+                    },
+                );
                 Some(gap)
             })
             .collect()
@@ -201,15 +181,14 @@ pub(super) struct Uses<'s, 'm> {
     pub(super) binders: &'s Binders,
     pub(super) found: &'s mut Escapes,
     pub(super) statement: Option<TextRange>,
-    pub(super) local: HashMap<String, LocalModule>,
+    pub(super) local: HashMap<String, Local>,
     pub(super) in_class: bool,
 }
 
-#[derive(Clone)]
-pub(super) struct LocalModule {
-    module: String,
-    route: Alias,
-    alias: bool,
+#[derive(PartialEq, Eq)]
+pub(super) enum Local {
+    Import,
+    Alias,
 }
 
 impl Uses<'_, '_> {
@@ -240,8 +219,8 @@ impl Uses<'_, '_> {
 
     fn name(&self, kind: &Binding<'_>) -> Option<String> {
         match kind {
-            Binding::Module(module, _) => Some((*module).to_owned()),
-            Binding::Attribute(anchor, symbol, _) => self.scan.module_value(anchor, symbol, 0),
+            Binding::Module(module) => Some((*module).to_owned()),
+            Binding::Attribute(anchor, symbol) => self.scan.module_value(anchor, symbol, 0),
         }
     }
 
@@ -259,7 +238,7 @@ impl Uses<'_, '_> {
         possible: Vec<String>,
         exact: Vec<String>,
         kind: RouteWithheld,
-        (expr, alias): (&Expr, Option<Alias>),
+        expr: &Expr,
     ) {
         self.found
             .modules
@@ -280,15 +259,16 @@ impl Uses<'_, '_> {
         if affected.is_empty() {
             return;
         }
+        self.record_operation(expr, kind, affected);
+    }
+
+    fn record_operation(&mut self, expr: &Expr, kind: RouteWithheld, affected: Vec<String>) {
         let id = self.module.evidence(&mut self.found.evidence, expr);
         let operation = self
             .statement
             .and_then(|range| self.module.source_of(&range))
             .or_else(|| self.module.source_of(expr))
-            .map(|text| Operation {
-                statement: super::super::statement::normalize(text),
-                alias,
-            });
+            .map(super::super::statement::normalize);
         self.found.record(
             &self.module.name,
             Site {
@@ -314,10 +294,10 @@ impl Uses<'_, '_> {
         let Some(site) = self.found.sites.get_mut(&key) else {
             return;
         };
-        site.operation = self.module.source_of(stmt).map(|text| Operation {
-            statement: super::super::statement::normalize(text),
-            alias: None,
-        });
+        site.operation = self
+            .module
+            .source_of(stmt)
+            .map(super::super::statement::normalize);
         self.module.evidence(&mut self.found.evidence, stmt);
     }
     /// An attribute of a module binding: true when the use is decided (harmless or escaped).
@@ -334,14 +314,9 @@ impl Uses<'_, '_> {
             } else {
                 RouteWithheld::EscapedWrite
             };
-            self.escape(Vec::new(), base, kind, (expr, None));
+            self.escape(Vec::new(), base, kind, expr);
         } else if !child.is_empty() {
-            self.escape(
-                Vec::new(),
-                child,
-                RouteWithheld::EscapedChildModule,
-                (expr, None),
-            );
+            self.escape(Vec::new(), child, RouteWithheld::EscapedChildModule, expr);
         }
         true
     }
@@ -350,50 +325,27 @@ impl Uses<'_, '_> {
         let Expr::Name(name) = &*node.value else {
             return false;
         };
-        let Some(binding) = self
-            .local
-            .get(name.id.as_str())
-            .filter(|binding| binding.alias && !node.ctx.is_load() && !self.in_class)
-        else {
+        if node.ctx.is_load()
+            || self.in_class
+            || self.local.get(name.id.as_str()) != Some(&Local::Alias)
+        {
             return false;
-        };
-        self.escape(
-            Vec::new(),
-            vec![binding.module.clone()],
-            RouteWithheld::EscapedWrite,
-            (expr, Some(binding.route.clone())),
-        );
+        }
+        self.record_operation(expr, RouteWithheld::EscapedWrite, Vec::new());
         true
     }
-    fn imported(&self, name: &str) -> Option<LocalModule> {
-        if self.binders.count(name) != Some(1) {
-            return None;
-        }
-        let (module, import, reexport) = match self.names.get(name)?.as_slice() {
-            [Binding::Module(module, Some(import))] => (*module, *import, None),
-            [Binding::Attribute(provider, name, Some(import))] => {
-                let ((module, None), Some(site)) = self.scan.written_import(provider, name)? else {
-                    return None;
-                };
-                (
-                    module,
-                    *import,
-                    Some(((*provider).to_owned(), site.to_owned())),
-                )
-            }
-            _ => return None,
+
+    fn module_import(&self, name: &str) -> bool {
+        let Some([binding]) = self.names.get(name).map(Vec::as_slice) else {
+            return false;
         };
-        self.scan.modules.contains(module).then(|| LocalModule {
-            module: module.to_owned(),
-            route: Alias {
-                import: import.to_owned(),
-                reexport,
-            },
-            alias: false,
-        })
+        self.binders.count(name) == Some(1)
+            && self
+                .name(binding)
+                .is_some_and(|module| self.scan.modules.contains(module.as_str()))
     }
 
-    fn assigned(&self, stmt: &Stmt) -> Option<(String, LocalModule)> {
+    fn assigned(&self, stmt: &Stmt) -> Option<String> {
         let Stmt::Assign(assign) = stmt else {
             return None;
         };
@@ -402,31 +354,21 @@ impl Uses<'_, '_> {
             return None;
         };
         let name = target.id.as_str();
-        // A written name can bind one import. Do not follow a value through another assignment.
-        let source = self
-            .local
-            .get(value.id.as_str())
-            .filter(|source| !source.alias)?;
-        (self.binders.count(name) == Some(1)).then(|| {
-            (
-                name.to_owned(),
-                LocalModule {
-                    alias: true,
-                    ..source.clone()
-                },
-            )
-        })
+        // The syntax identifies a writer to inspect. The receiver supplies no target.
+        (self.local.get(value.id.as_str()) == Some(&Local::Import)
+            && self.binders.count(name) == Some(1))
+        .then(|| name.to_owned())
     }
 
     fn learn(&mut self, stmt: &Stmt, introduced: &mut Vec<String>) {
-        if let Some((name, binding)) = self.assigned(stmt) {
+        if let Some(name) = self.assigned(stmt) {
             introduced.push(name.clone());
-            self.local.insert(name, binding);
+            self.local.insert(name, Local::Alias);
         }
         for name in import_bindings(stmt) {
-            if let Some(binding) = self.imported(&name) {
+            if self.module_import(&name) {
                 introduced.push(name.clone());
-                self.local.insert(name, binding);
+                self.local.insert(name, Local::Import);
             }
         }
     }
@@ -477,7 +419,7 @@ impl<'a> Visitor<'a> for Uses<'_, '_> {
                 Expr::Name(node) if node.ctx != ExprContext::Load => Vec::new(),
                 _ => self.denotes(expr),
             };
-            self.escape(bare, exact, kind, (expr, None));
+            self.escape(bare, exact, kind, expr);
         }
         visitor::walk_expr(self, expr);
     }

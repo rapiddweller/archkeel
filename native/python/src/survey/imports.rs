@@ -64,6 +64,7 @@ pub(super) struct Collected {
     pub records: Vec<Record<ImportFact>>,
     pub aliases: Vec<Aliases>,
     pub written: Vec<Written>,
+    pub guards: Vec<Guard>,
     bound_modules: HashMap<String, HashSet<String>>,
     /// The ids of each `from pkg import name` where `pkg` can give an attribute or the module
     /// `pkg.name` (AD-450): the package binds the name, or has `__getattr__` or a star import.
@@ -87,7 +88,15 @@ pub(super) fn collect_all(
     namespace: &str,
     evidence: &mut EvidenceMap,
 ) -> Collected {
-    let mut found = Collected::default();
+    let (modules, binders, _) = input;
+    let mut found = Collected {
+        guards: modules
+            .iter()
+            .zip(binders)
+            .map(|(module, binders)| Guard::of(&module.tree, binders))
+            .collect(),
+        ..Collected::default()
+    };
     found.collect(input, lookup, namespace, evidence, None);
     found
 }
@@ -139,9 +148,8 @@ impl Collected {
         evidence: &mut EvidenceMap,
         attributes: Option<(&HashSet<String>, &[Vec<super::module_uses::Use>])>,
     ) {
-        for (index, ((module, binders), bound)) in
-            modules.iter().zip(binders).zip(bounds).enumerate()
-        {
+        let each = modules.iter().zip(binders).zip(bounds).zip(&self.guards);
+        for (index, (((module, binders), bound), guard)) in each.enumerate() {
             let mut found = Aliases::new();
             let mut collector = Collector {
                 module,
@@ -149,7 +157,7 @@ impl Collected {
                 bound,
                 sole: &mut self.sole,
                 unique: binders.unique(),
-                guard: Guard::of(&module.tree, binders),
+                guard,
                 lookup,
                 namespace,
                 evidence: &mut *evidence,
@@ -190,6 +198,7 @@ pub(super) fn literal_records(
     let (mut records, mut aliases, mut ambiguous) = (Vec::new(), Aliases::new(), HashSet::new());
     let (bound, mut sole) = (Bound::default(), HashSet::new());
     let mut bound_modules = HashMap::new();
+    let guard = Guard::default();
     for (index, load) in sites {
         let (module, binders) = (&modules[*index], &binders[*index]);
         let mut collector = Collector {
@@ -198,7 +207,7 @@ pub(super) fn literal_records(
             bound: &bound,
             sole: &mut sole,
             unique: HashSet::new(),
-            guard: Guard::default(),
+            guard: &guard,
             lookup: &lookup,
             namespace,
             evidence: &mut *evidence,
@@ -229,7 +238,7 @@ struct Collector<'m, 'e> {
     bound: &'m Bound,
     sole: &'e mut HashSet<String>,
     unique: HashSet<String>,
-    guard: Guard,
+    guard: &'m Guard,
     lookup: &'m Lookup<'m>,
     namespace: &'m str,
     evidence: &'e mut EvidenceMap,

@@ -78,7 +78,7 @@ pub(super) struct ModuleUses {
 /// The uses of each whole-module binding that `imports` states.
 pub(super) fn find<'a, Targets: IntoIterator<Item = &'a str>>(
     modules: &[Module],
-    binders: &[Binders],
+    guards: &[Guard],
     imports: &'a [Record<ImportFact>],
     bound_modules: impl Fn(&'a Record<ImportFact>) -> Targets,
 ) -> ModuleUses {
@@ -98,12 +98,12 @@ pub(super) fn find<'a, Targets: IntoIterator<Item = &'a str>>(
         }
     }
     let mut found = ModuleUses::default();
-    for (module, binders) in modules.iter().zip(binders) {
+    for (module, guard) in modules.iter().zip(guards) {
         let mut walk = Walk {
             names: &names,
             directories: &directories,
             bindings: bindings.get(module.name.as_str()),
-            guard: Guard::of(&module.tree, binders),
+            guard,
             guarded: false,
             scopes: vec![Scope::of(Kind::Module, &module.tree.body, None)],
             uses: Vec::new(),
@@ -140,7 +140,7 @@ struct Walk<'s, 'm> {
     names: &'s HashSet<&'m str>,
     directories: &'s HashSet<&'m str>,
     bindings: Option<&'s HashMap<&'m str, HashSet<String>>>,
-    guard: Guard,
+    guard: &'s Guard,
     guarded: bool,
     /// The scopes that enclose the walk, the module first (#1506).
     scopes: Vec<Scope>,

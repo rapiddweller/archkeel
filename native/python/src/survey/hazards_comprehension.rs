@@ -10,11 +10,8 @@
 //! that does this is a trojan horse: a place that can load code the scan does not see. It is not a
 //! claim of malice. The site is a `dynamic_import` gap, and a contract can declare it by its name.
 //!
-//! The collector clears only what is obviously safe. A call is no site when the name is a string
-//! literal, or a local that the module binds exactly once, in an outermost function, to a string
-//! literal. No receiver is proven: not `self`, not a class (a decorator or a store through an alias
-//! can replace it), not a module (each module has `__builtins__`). A nested function or a lambda
-//! has no scope of its own.
+//! A read with a plain literal name can be harmless. A name supplied through a local assignment
+//! stays open (AD-2260 rules 6 and 10).
 //!
 //! These forms are sites: a call of the builtin `getattr`, `setattr`, `delattr` or `vars`, or of a
 //! method `__getattribute__`, `__setattr__` or `__delattr__`, with an unproven name; each call of
@@ -29,11 +26,10 @@ use std::collections::{HashMap, HashSet};
 use ruff_python_ast::name::Name;
 
 use super::trojan_horse::Site;
+use crate::survey::binders::Binders;
 use crate::survey::hazards_names::{module_hazard, DYNAMIC};
 use ruff_python_ast::visitor::{self, Visitor};
-use ruff_python_ast::{
-    Comprehension, Expr, ExprCall, ExprContext, Identifier, ModModule, Stmt, StmtFunctionDef,
-};
+use ruff_python_ast::{Comprehension, Expr, ExprCall, ExprContext, Identifier, ModModule, Stmt};
 use ruff_text_size::{Ranged, TextRange};
 
 /// The first generator, later generators, local names and result expressions.
@@ -86,29 +82,21 @@ impl<'a> Visitor<'a> for Targets {
     }
 }
 
-/// What one outermost function proves: the names that hold one literal.
-type Scope = HashSet<String>;
-
 /// The proofs of the module and the sites found so far.
 struct Trojans<'n> {
     /// The attributes that a call or a longer chain reads further: they are no value (AD-1152).
     bases: HashSet<TextRange>,
     reexports: &'n HashMap<String, Vec<String>>,
     imports: &'n HashMap<String, Vec<String>>,
-    single: &'n HashSet<String>,
-    visible: &'n HashSet<String>,
-    taken: HashSet<String>,
-    scope: Option<Scope>,
-    depth: usize,
+    binders: &'n Binders,
     statement: Option<TextRange>,
     found: Vec<Site>,
 }
 
-/// The sites of the module: a computed attribute name on a receiver that is not proven. `names`
-/// holds the unique names, the names bound once and the visible builtins (`Binders::proof_facts`).
+/// The sites of the module that read or write attributes by name.
 pub(in crate::survey) fn trojans(
     (tree, module): (&ModModule, &str),
-    names: &(HashSet<String>, HashSet<String>, HashSet<String>),
+    binders: &Binders,
     reexports: &HashMap<String, Vec<String>>,
     imports: &HashMap<String, Vec<String>>,
 ) -> Vec<Site> {
@@ -117,56 +105,16 @@ pub(in crate::survey) fn trojans(
     if module.starts_with('<') {
         return Vec::new();
     }
-    let (_, single, visible) = names;
     let mut walk = Trojans {
         bases: HashSet::new(),
         reexports,
         imports,
-        single,
-        visible,
-        taken: HashSet::new(),
-        scope: None,
-        depth: 0,
+        binders,
         statement: None,
         found: Vec::new(),
     };
-    let mut globals = Declared(HashSet::new());
-    globals.visit_body(&tree.body);
-    walk.taken = globals.0;
     walk.visit_body(&tree.body);
     walk.found
-}
-
-/// The assignments of a function body, without the bodies of nested functions and classes.
-struct Assigns<'a>(Vec<&'a ruff_python_ast::StmtAssign>);
-
-impl<'a> Visitor<'a> for Assigns<'a> {
-    fn visit_stmt(&mut self, stmt: &'a Stmt) {
-        match stmt {
-            Stmt::FunctionDef(_) | Stmt::ClassDef(_) => {}
-            Stmt::Assign(node) => self.0.push(node),
-            _ => visitor::walk_stmt(self, stmt),
-        }
-    }
-}
-
-/// The names that a `global` or `nonlocal` statement names.
-struct Declared(HashSet<String>);
-
-impl<'a> Visitor<'a> for Declared {
-    fn visit_stmt(&mut self, stmt: &'a Stmt) {
-        let listed: &[Identifier] = match stmt {
-            Stmt::Global(node) => &node.names,
-            Stmt::Nonlocal(node) => &node.names,
-            _ => &[],
-        };
-        self.0.extend(
-            listed
-                .iter()
-                .map(|name| Identifier::as_str(name).to_owned()),
-        );
-        visitor::walk_stmt(self, stmt);
-    }
 }
 
 /// The access forms that write or delete an attribute.
@@ -245,27 +193,6 @@ impl Trojans<'_> {
             .push(Site::plain(DYNAMIC, kind, range, statement));
     }
 
-    /// The scope of an outermost function: the names that hold one literal.
-    fn scope_of(&self, def: &StmtFunctionDef) -> Scope {
-        let mut literals = HashSet::new();
-        let mut assigns = Assigns(Vec::new());
-        assigns.visit_body(&def.body);
-        for node in assigns.0 {
-            let [Expr::Name(target)] = node.targets.as_slice() else {
-                continue;
-            };
-            let id = Name::as_str(&target.id);
-            // The module binds the name once: this assignment is its only binder.
-            let once = !self.taken.contains(id) && self.single.contains(id);
-            let plain =
-                matches!(&*node.value, Expr::StringLiteral(t) if !reflective(t.value.to_str()));
-            if once && plain {
-                literals.insert(id.to_owned());
-            }
-        }
-        literals
-    }
-
     /// A literal key that names a re-exported module (`getattr(util, 'cp')`, `vars(util)['cp']`):
     /// the read hands the module on as a value (AD-1152).
     fn named(&self, key: &Expr) -> bool {
@@ -293,7 +220,8 @@ impl Trojans<'_> {
             _ => return None,
         };
         let found = |list: &'static [&'static str]| list.iter().find(|each| **each == name);
-        let builtin = found(&BUILTIN_ACCESS).filter(|_| local && self.visible.contains(name));
+        let builtin =
+            found(&BUILTIN_ACCESS).filter(|_| local && self.binders.builtin_visible(name));
         let library = found(&LIBRARY_ACCESS);
         builtin
             .or(library)
@@ -323,17 +251,10 @@ impl Trojans<'_> {
             _ => Some((kind, callee, callee)),
         }
     }
+}
 
-    /// True when the name is a literal or a local with one literal.
-    fn resolved(&self, name: &Expr) -> bool {
-        match (name, &self.scope) {
-            (Expr::StringLiteral(text), _) => !reflective(text.value.to_str()),
-            (Expr::Name(node), Some(literals)) => {
-                HashSet::contains(literals, Name::as_str(&node.id))
-            }
-            _ => false,
-        }
-    }
+fn plain_literal(name: &Expr) -> bool {
+    matches!(name, Expr::StringLiteral(text) if !reflective(text.value.to_str()))
 }
 
 impl<'a> Trojans<'_> {
@@ -344,7 +265,7 @@ impl<'a> Trojans<'_> {
         // A write by a literal name still writes an attribute of a value that the scan cannot
         // read (a package, say): it is a window at its site (AD-2260 rules 6 and 10).
         let site = site.filter(|(kind, _, name)| {
-            !self.resolved(name) || WRITING.contains(kind) || self.named(name)
+            !plain_literal(name) || WRITING.contains(kind) || self.named(name)
         });
         if let Some((kind, _, _)) = site {
             self.record(kind, call.range());
@@ -368,31 +289,18 @@ impl<'a> Trojans<'_> {
 impl<'a> Visitor<'a> for Trojans<'_> {
     fn visit_stmt(&mut self, stmt: &'a Stmt) {
         let enclosing = self.statement.replace(stmt.range());
-        let outer = self.scope.take();
-        let depth = self.depth;
-        match stmt {
-            Stmt::FunctionDef(def) => {
-                self.depth += 1;
-                // Only an outermost function has a proof; a nested one has none (it can rebind).
-                self.scope = (depth == 0).then(|| self.scope_of(def));
+        if let Stmt::ImportFrom(node) = stmt {
+            // `from inspect import getmembers as gm`: the alias hides each later use.
+            let named = node
+                .names
+                .iter()
+                .filter(|alias| LIBRARY_ACCESS.contains(&Identifier::as_str(&alias.name)));
+            for alias in named {
+                self.record("getattr_value", alias.range());
             }
-            Stmt::ImportFrom(node) => {
-                // `from inspect import getmembers as gm`: the alias hides each later use.
-                let named = node
-                    .names
-                    .iter()
-                    .filter(|alias| LIBRARY_ACCESS.contains(&Identifier::as_str(&alias.name)));
-                for alias in named {
-                    self.record("getattr_value", alias.range());
-                }
-                self.scope = outer.clone();
-            }
-            _ => self.scope = outer.clone(),
         }
         visitor::walk_stmt(self, stmt);
         self.statement = enclosing;
-        self.depth = depth;
-        self.scope = outer;
     }
 
     fn visit_expr(&mut self, expr: &'a Expr) {
@@ -418,7 +326,7 @@ impl<'a> Visitor<'a> for Trojans<'_> {
             // key that the scan cannot read reaches `__builtins__` and `__code__`. Only a direct
             // subscript with a literal key is no site; `d = vars(m)` is one (AD-1058).
             Expr::Subscript(node) if dict_view(&node.value) => {
-                if !self.resolved(&node.slice)
+                if !plain_literal(&node.slice)
                     || self.module_value(&node.value)
                     || (node.ctx == ExprContext::Load && self.named(&node.slice))
                 {
@@ -452,14 +360,6 @@ impl<'a> Visitor<'a> for Trojans<'_> {
             }
             _ => {}
         }
-        let outer = self.scope.take();
-        // A lambda has no proof: its parameters can rebind a name.
-        self.scope = if matches!(expr, Expr::Lambda(_)) {
-            None
-        } else {
-            outer.clone()
-        };
         visitor::walk_expr(self, expr);
-        self.scope = outer;
     }
 }
