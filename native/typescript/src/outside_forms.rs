@@ -89,12 +89,18 @@ pub(crate) fn writes_of(root: Node, bytes: &[u8], module: bool) -> Vec<Found> {
         found.extend(reader.script_bindings(root));
     }
     for node in nodes {
+        let script_var_loop = !module
+            && node.kind() == "for_in_statement"
+            && node
+                .child_by_field_name("kind")
+                .is_some_and(|kind| kind.kind() == "var")
+            && execution_scope(node).is_some_and(|scope| scope.kind() == "program");
         let target = match Node::kind(&node) {
             "assignment_expression" | "augmented_assignment_expression" => {
                 node.child_by_field_name("left")
             }
             "update_expression" => node.child_by_field_name("argument"),
-            "for_in_statement" if node.child_by_field_name("kind").is_none() => {
+            "for_in_statement" if script_var_loop || node.child_by_field_name("kind").is_none() => {
                 node.child_by_field_name("left")
             }
             "call_expression" => {
@@ -111,7 +117,8 @@ pub(crate) fn writes_of(root: Node, bytes: &[u8], module: bool) -> Vec<Found> {
             _ => None,
         };
         if let Some(target) = target.filter(|target| {
-            opaque_scope(node, &eval_scopes)
+            script_var_loop
+                || opaque_scope(node, &eval_scopes)
                 || opaque_target(*target)
                 || (node.kind() == "for_in_statement" && reader.unknown_loop_target(*target))
                 || reader.uncertain_target(*target)
@@ -126,10 +133,12 @@ pub(crate) fn writes_of(root: Node, bytes: &[u8], module: bool) -> Vec<Found> {
                 None,
             );
             let mut write = Found::global(span, target);
-            write.opaque = opaque_scope(node, &eval_scopes)
+            write.opaque = (script_var_loop && node.parent() != Some(root))
+                || opaque_scope(node, &eval_scopes)
                 || opaque_target(target)
-                || (node.kind() == "for_in_statement" && reader.unknown_loop_target(target))
-                || reader.uncertain_target(target);
+                || (!script_var_loop
+                    && (node.kind() == "for_in_statement" && reader.unknown_loop_target(target)
+                        || reader.uncertain_target(target)));
             Vec::push(&mut found, write);
         }
     }
@@ -267,7 +276,9 @@ impl Reader<'_, '_> {
 
     fn unknown_loop_target(&self, target: Node) -> bool {
         let root = target_root(target);
-        root.kind() != "identifier" || self.binding(root).is_none()
+        root.kind() != "identifier"
+            || self.binding(root).is_none()
+            || (root.id() != unwrapped(target).id() && self.binding(root) == Some(true))
     }
 
     fn uncertain_reflective(&self, call: Node) -> bool {

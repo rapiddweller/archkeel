@@ -307,3 +307,44 @@ fn destructured_loop_target_is_unresolved() {
         assert!(!parsed.global_accesses.is_empty());
     }
 }
+
+#[test]
+fn script_var_iteration_is_global_but_module_and_function_vars_are_not() {
+    let mut parsers = crate::syntax::Parsers::new();
+    let script = crate::parse::parse(&mut parsers, "script.js", b"for (var x of [1]) {}");
+    assert!(script.first_error.is_none());
+    assert_eq!(script.global_writes.len(), 1);
+    assert_eq!(script.global_writes[0].excerpt, "x");
+
+    for source in [
+        "export {}; for (var x of [1]) {}",
+        "(function () { for (var x of [1]) {} })();",
+    ] {
+        let mut parsers = crate::syntax::Parsers::new();
+        let parsed = crate::parse::parse(&mut parsers, "script.js", source.as_bytes());
+        assert!(parsed.first_error.is_none(), "{source}");
+        assert!(parsed.global_writes.is_empty(), "{source}");
+    }
+
+    let mut parsers = crate::syntax::Parsers::new();
+    let nested = crate::parse::parse(&mut parsers, "script.js", b"{ for (var x of [1]) {} }");
+    assert!(nested.first_error.is_none());
+    assert!(nested.global_writes.is_empty());
+    assert!(!nested.global_accesses.is_empty());
+}
+
+#[test]
+fn loop_member_of_a_local_parameter_has_unknown_object_identity() {
+    let source = b"function f(target){for(target.x of [1]){}} f(globalThis)";
+    let mut parsers = crate::syntax::Parsers::new();
+    let parsed = crate::parse::parse(&mut parsers, "script.js", source);
+    assert!(parsed.first_error.is_none());
+    assert!(!parsed
+        .global_writes
+        .iter()
+        .any(|span| span.excerpt == "target.x"));
+    assert!(parsed
+        .global_accesses
+        .iter()
+        .any(|span| span.excerpt == "target.x"));
+}
