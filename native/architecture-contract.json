@@ -2740,7 +2740,7 @@
         "native.archkeel_collect:Identity",
         "native.archkeel_collect:Over",
         "native.archkeel_collect:PrepareError",
-        "native.archkeel_collect:Prepared",
+        "native.archkeel_collect:LanguagePrepared",
         "native.archkeel_collect:Refusal",
         "native.archkeel_collect:RefusalKind",
         "native.archkeel_collect:RuleSupport",
