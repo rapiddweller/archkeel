@@ -1961,6 +1961,7 @@
         "native.archkeel_report.assumed",
         "native.archkeel_report.beyond",
         "native.archkeel_report.edge_links",
+        "native.archkeel_report.rule_publication",
         "native.archkeel_report.ruling",
         "native.archkeel_report.run_scope",
         "native.archkeel_report.violation_detail"
