@@ -166,11 +166,12 @@ TOUCHES: tuple[tuple[str, tuple[str, ...] | str], ...] = (
     ("src/*", ("core scans", "CLI and core", "self-check and CI")),
     ("schema/*", ("core scans", "CLI and core", "self-check and CI")),
     ("fixtures/*", ("core scans", "CLI and core", "collectors")),
-    ("tools/*", ("self-check and CI", "reports")),
     # AD-736: a shared helper of the tests and the area table can change any area.
     ("tests/conftest.py", ALL),
     ("tests/areas.py", ALL),
     ("tools/select_areas.py", ALL),
+    ("tools/rustc-facts/*", ALL),
+    ("tools/*", ("self-check and CI", "reports")),
     (".github/workflows/area-checks.yml", ALL),
     (".github/workflows/ci.yml", ALL),
     (".github/workflows/pr-gate.yml", ALL),
@@ -228,7 +229,9 @@ GATE_FILES = frozenset(
 
 
 def rust_checks(paths: list[str]) -> bool:
-    return any(path.startswith("native/") or path in GATE_FILES for path in paths)
+    return any(
+        path.startswith(("native/", "tools/rustc-facts/")) or path in GATE_FILES for path in paths
+    )
 
 
 # AD-1062: a change to these paths can change the result of a real project, so the PR gate fetches
@@ -246,7 +249,10 @@ FETCH_FILES = frozenset(
 
 
 def fetch_sources(paths: list[str]) -> bool:
-    return any(path.startswith(("native/", "fixtures/")) or path in FETCH_FILES for path in paths)
+    return any(
+        path.startswith(("native/", "fixtures/", "tools/rustc-facts/")) or path in FETCH_FILES
+        for path in paths
+    )
 
 
 def parallel_areas(paths: list[str]) -> list[str]:
