@@ -364,14 +364,15 @@ pub(crate) fn run(
         locations,
     };
     let rendering = clock.map(|now| now());
-    let frame = ruling
+    let (frame, html) = ruling
         .with_html(run.html)
         .frame(&parts)
         .map_err(|error| format!("{}: an inconsistent frame: {error}", run.case))?
-        .into_document();
+        .into_parts();
     let timings = Phases::evaluation(evaluating, rendering, clock.map(|now| now()));
     Ok(Answered {
         frame,
+        html,
         names_a_gap,
         timings: Some(timings),
         timings_asked: false,

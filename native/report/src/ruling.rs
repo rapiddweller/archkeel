@@ -81,7 +81,7 @@ impl RuleReasons {
 /// The decided head of the engine frame. The fields are private: only `rule` makes one.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, schemars::JsonSchema)]
 pub struct Ruling {
-    #[schemars(extend("const" = "archkeel-core-frame-1"))]
+    #[schemars(extend("const" = "archkeel-core-frame-2"))]
     protocol: &'static str,
     #[serde(skip)]
     html: bool,
@@ -304,7 +304,7 @@ pub fn render_ruling(
     let fails = rows.explain.declared(&rows.details);
     let premises = crate::assumed::Premises::of(rows.premises, observed, &fails, named.notes);
     let ruling = Ruling {
-        protocol: "archkeel-core-frame-1",
+        protocol: "archkeel-core-frame-2",
         html: false,
         status: decided.status(),
         decided,

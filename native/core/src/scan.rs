@@ -176,8 +176,10 @@ fn system_run(
     }
     let joining = clock.map(|now| now());
     let frame = crate::system::join(system, &frames, (request.html, request.topology))?;
+    let html = request.html.then(|| archkeel_report::page(&frame));
     Ok(Answered {
         frame,
+        html,
         names_a_gap,
         timings: timings.map(|sum| Phases {
             join: clock

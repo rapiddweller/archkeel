@@ -1627,6 +1627,7 @@
       "public": [
         "native.archkeel_report:EngineFrame",
         "native.archkeel_report:Explain",
+        "native.archkeel_report:HtmlPage",
         "native.archkeel_report:IndirectReport",
         "native.archkeel_report:Named",
         "native.archkeel_report:RuleReasons",
@@ -1635,7 +1636,6 @@
         "native.archkeel_report:Status",
         "native.archkeel_report:construct_row",
         "native.archkeel_report:page",
-        "native.archkeel_report:premise_words",
         "native.archkeel_report:render_ruling"
       ],
       "decided_by": "architect"
@@ -1800,12 +1800,22 @@
         "docs/architecture/decisions/ad-371-the-report-crate-owns-the-payload-and-builds-only-an-explained-frame.md"
       ],
       "public": [
+        "native.archkeel_report.html:HtmlPage",
         "native.archkeel_report.html:render"
       ],
       "requires": [
         {
           "component": "report-payload",
           "rationale": "Read the status of the run and the verdict of each rule row as the typed wire form of the frame, not as words (AD-730)."
+        },
+        {
+          "component": "model",
+          "through": [
+            "native.archkeel_model:of_kind_word",
+            "native.archkeel_model:premise_words"
+          ],
+          "rationale": "Format the published premises for the page (Round 4 D5).",
+          "decided_by": "agent"
         },
         {
           "component": "facts",
@@ -2369,6 +2379,7 @@
           "rationale": "Take the finished frame bytes for the one write of the core (AD-388). Check if the ruling has unsupported reasons when naming a gap in the frame. Ask the ruling to write the frame without changing its verdict (AD-388). Write the status of the run and each rule verdict only through the ruling of the report (AD-388).",
           "through": [
             "native.archkeel_report:EngineFrame",
+            "native.archkeel_report:HtmlPage",
             "native.archkeel_report:IndirectReport",
             "native.archkeel_report:RuleReasons",
             "native.archkeel_report:Ruling",

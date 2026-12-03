@@ -129,10 +129,6 @@ pub(crate) fn join(
     }
     let described = serde_json::to_value(described).map_err(|error| error.to_string())?;
     frame.insert("system".to_owned(), described);
-    if html {
-        let page = archkeel_report::page(&frame).map_err(|error| error.to_string())?;
-        frame.insert("html".to_owned(), page);
-    }
     Ok(frame)
 }
 
@@ -172,7 +168,7 @@ fn list<'a>(part: &'a Map<String, Value>, key: &str) -> impl Iterator<Item = Val
 }
 
 /// The premises of the parts (AD-664, #1549): a PASS under a declared trojan horse reach or a stated
-/// external user stays qualified in the system frame, and the run names its premises in words.
+/// external user stays qualified in the system frame.
 fn join_premises(
     frames: &[Map<String, Value>],
     frame: &mut Map<String, Value>,
@@ -185,31 +181,12 @@ fn join_premises(
         .iter()
         .flat_map(|part| list(part, "trojan_horse_reach"))
         .collect();
-    // A user-code row is no declared reach: its premise has its own words (#2239).
-    let trojan_horse_count = trojan_horses
-        .iter()
-        .filter(|row| row["user_code"] != Value::Bool(true))
-        .count();
     if !trojan_horses.is_empty() {
         frame.insert("trojan_horse_reach".to_owned(), Value::Array(trojan_horses));
     }
-    // #1549: each premise of a part stays with its rule, and the run names them in words.
     let premises = disjoint(frames, "premises")?;
-    let mut pairs: Vec<(&str, &str)> = Vec::new();
-    for rows in premises.values() {
-        for row in Value::as_array(rows).into_iter().flatten() {
-            let row: &Value = row;
-            let kind = Value::as_str(&row["kind"]).unwrap_or("");
-            pairs.push((kind, Value::as_str(&row["subject"]).unwrap_or("")));
-        }
-    }
-    let words = archkeel_report::premise_words(trojan_horse_count, pairs.into_iter())
-        .map_err(|why| format!("system: {why}"))?;
     if !premises.is_empty() {
         frame.insert("premises".to_owned(), Value::Object(premises));
-    }
-    if let Some(words) = words {
-        frame.insert("assuming".to_owned(), json!(words));
     }
     Ok(())
 }

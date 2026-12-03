@@ -12,18 +12,19 @@
 use serde::Serialize;
 use serde_json::{Map, Value};
 
-use crate::html;
+use crate::html::{self, HtmlPage};
 
 /// The object of one engine frame. Only `Ruling::frame` makes one.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct EngineFrame {
     document: Map<String, Value>,
+    html: Option<HtmlPage>,
 }
 
 impl EngineFrame {
-    /// The object to join with other parts or write to the shell.
-    pub fn into_document(self) -> Map<String, Value> {
-        self.document
+    /// The frame to publish and its optional HTML presentation.
+    pub fn into_parts(self) -> (Map<String, Value>, Option<HtmlPage>) {
+        (self.document, self.html)
     }
 }
 
@@ -64,7 +65,7 @@ fn object(value: Result<Value, serde_json::Error>) -> Result<Map<String, Value>,
 
 /// The page of a frame that the core joined itself: a system frame (AD-618). The page reads the
 /// frame and decides nothing.
-pub fn page(frame: &Map<String, Value>) -> Result<Value, serde_json::Error> {
+pub fn page(frame: &Map<String, Value>) -> HtmlPage {
     html::render(frame)
 }
 
@@ -103,7 +104,7 @@ pub(crate) fn write<P: Serialize>(
     frame.extend(ruling);
     frame.extend(parts);
     frame.insert("unsupported".to_owned(), Value::Object(merged));
-    if html {
+    let html = if html {
         // E4: the system of a part is an input of the page only; the frame does not carry it.
         let rendered = match part_of {
             Some(link) => {
@@ -112,9 +113,13 @@ pub(crate) fn write<P: Serialize>(
                 html::render(&input)
             }
             None => html::render(&frame),
-        }
-        .map_err(|error| FrameError::Encode(error.to_string()))?;
-        frame.insert("html".to_owned(), rendered);
-    }
-    Ok(EngineFrame { document: frame })
+        };
+        Some(rendered)
+    } else {
+        None
+    };
+    Ok(EngineFrame {
+        document: frame,
+        html,
+    })
 }

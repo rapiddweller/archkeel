@@ -12,8 +12,7 @@ use super::*;
 const HOSTILE: &str = "<script>\"&'";
 
 fn document(frame: &Value) -> String {
-    let rendered = render(frame.as_object().unwrap()).unwrap();
-    rendered["document"].as_str().unwrap().to_owned()
+    render(frame.as_object().unwrap()).document
 }
 
 fn holds(kind: &str, total: usize, pairs: &[(&str, &str)]) -> Value {
@@ -121,8 +120,7 @@ fn a_page_names_each_pass_under_a_declared_trojan_horse_reach() {
         "rules": {"A": ["no_component_cycles", "PASS"], "L": ["root_layout", "PASS"]},
         "trojan_horse_reach": [{"id": "D-EVAL", "module": "app.model", "line": 2, "trojan_horse": "eval",
                         "loads": [], "changes": []}],
-        "premises": {"A": [{"kind": "trojan_horse_reach", "subject": site}]},
-        "assuming": "1 declared reach"});
+        "premises": {"A": [{"kind": "trojan_horse_reach", "subject": site}]}});
     let page = document(&frame);
     assert!(page.contains("1 hold under 1 declared reach"), "{page}");
     assert!(page.contains("PASS under 1 declared reach: 1 rule holds only"));

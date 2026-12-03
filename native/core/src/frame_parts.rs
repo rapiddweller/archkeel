@@ -233,6 +233,8 @@ pub(super) fn refusals(
 /// The frame document and whether it names an unsupported or refused part.
 pub(crate) struct Answered {
     pub(crate) frame: Map<String, Value>,
+    /// HTML belongs to the scan response only.
+    pub(crate) html: Option<archkeel_report::HtmlPage>,
     pub(crate) names_a_gap: bool,
     /// The seconds of the phases (#659). `None` when a scan was refused, in whole or in a part of a
     /// system run. Not part of the frame.
@@ -326,13 +328,14 @@ pub(crate) fn refused_scan(reason: &str, html: bool) -> Result<Answered, String>
             }),
         },
     };
-    let frame = ruling
+    let (frame, html) = ruling
         .with_html(html)
         .frame(&parts)
         .map_err(|error| error.to_string())?
-        .into_document();
+        .into_parts();
     Ok(Answered {
         frame,
+        html,
         names_a_gap: true,
         timings: None,
         timings_asked: false,

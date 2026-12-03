@@ -1,12 +1,12 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "archkeel core frame, protocol archkeel-core-frame-1",
+  "title": "archkeel core frame, protocol archkeel-core-frame-2",
   "description": "The one frame that the core writes and the shell reads. Generated from the types that write it.",
   "type": "object",
   "properties": {
     "protocol": {
       "type": "string",
-      "const": "archkeel-core-frame-1"
+      "const": "archkeel-core-frame-2"
     },
     "status": {
       "$ref": "#/$defs/Conformity"
@@ -147,13 +147,6 @@
       },
       "description": "Each PASS rule that rests on a premise of the contract, with each premise (AD-764): never\na plain PASS."
     },
-    "assuming": {
-      "type": [
-        "string",
-        "null"
-      ],
-      "description": "The premises of the run in words: a PASS that rests on them reads \"PASS under\" and\nthese words (AD-764)."
-    },
     "scope": {
       "type": "string",
       "description": "Why the scope of the run is not complete, or `complete`."
@@ -289,26 +282,6 @@
         }
       ],
       "description": "The parts of a system run (AD-616); `crate::system::join` writes it."
-    },
-    "html": {
-      "type": "object",
-      "properties": {
-        "protocol": {
-          "const": "archkeel-core-html-1"
-        },
-        "status": {
-          "type": "string"
-        },
-        "document": {
-          "type": "string"
-        }
-      },
-      "required": [
-        "protocol",
-        "status",
-        "document"
-      ],
-      "additionalProperties": false
     }
   },
   "required": [

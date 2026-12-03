@@ -74,7 +74,6 @@
 #![deny(unreachable_pub)]
 
 mod construct;
-pub use assumed::words as premise_words;
 pub use construct::construct_row;
 
 #[cfg(test)]
@@ -103,6 +102,7 @@ pub use engine_frame::{page, EngineFrame};
 #[cfg(test)]
 pub(crate) use head::RuleVerdict;
 pub use head::Status;
+pub use html::HtmlPage;
 pub use ruling::{render_ruling, Explain, IndirectReport, Named, RuleReasons, Ruling};
 pub use run_scope::RunScope;
 #[cfg(test)]

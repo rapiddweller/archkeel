@@ -2,13 +2,13 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! The JSON schema of the frame `archkeel-core-frame-1`, generated from the types that write it.
+//! The JSON schema of the frame `archkeel-core-frame-2`, generated from the types that write it.
 //!
 //! The frame is the one interface between the core and the shell. Its keys come from the
 //! `Ruling` of the report and from `Parts` of the core (`engine_frame::write` joins them). This
-//! module takes the object schema of each, joins the properties into one object and adds the two
-//! keys that the join writes itself: `unsupported.rules` and `html`. Each object is closed. The
-//! committed file `schema/archkeel-core-frame-1.schema.json` must equal `schema()`; the shell
+//! module takes the object schema of each, joins the properties and adds `unsupported.rules`.
+//! Each object is closed. The
+//! committed file `schema/archkeel-core-frame-2.schema.json` must equal `schema()`; the shell
 //! reads that file and keeps no list of keys of its own.
 
 use schemars::generate::SchemaSettings;
@@ -17,7 +17,7 @@ use serde_json::{json, Value};
 use crate::dual_run::FrameParts as Parts;
 
 /// The path of the committed schema, relative to the crate.
-pub(crate) const PATH: &str = "../../schema/archkeel-core-frame-1.schema.json";
+pub(crate) const PATH: &str = "../../schema/archkeel-core-frame-2.schema.json";
 
 /// The object schema that `$defs` holds for a type.
 fn definition(definitions: &mut serde_json::Map<String, Value>, name: &str) -> Value {
@@ -126,25 +126,11 @@ pub(crate) fn schema() -> Value {
             found.push(Value::String("rules".to_owned()));
         }
     }
-    // The part that `engine_frame::write` renders (`html.rs`): a protocol word, the status and
-    // the one document.
-    properties.insert(
-        "html".to_owned(),
-        json!({
-            "type": "object",
-            "properties": {
-                "protocol": {"const": "archkeel-core-html-1"},
-                "status": {"type": "string"},
-                "document": {"type": "string"},
-            },
-            "required": ["protocol", "status", "document"],
-        }),
-    );
     required.sort_by(|a, b| a.as_str().cmp(&b.as_str()));
     required.dedup();
     let mut schema = json!({
         "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "title": "archkeel core frame, protocol archkeel-core-frame-1",
+        "title": "archkeel core frame, protocol archkeel-core-frame-2",
         "description": "The one frame that the core writes and the shell reads. Generated from the types that write it.",
         "type": "object",
         "properties": properties,

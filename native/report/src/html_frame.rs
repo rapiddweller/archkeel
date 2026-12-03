@@ -44,6 +44,7 @@ row! {
     Holds { rules: BTreeMap<String, RuleHolds> }
     Interface { id: String, source: String, target: String, title: String, schema: String }
     PremiseRow { kind: String, subject: String }
+    ReachRow { user_code: bool }
     Note { code: String, text: String }
     Explain { rules: BTreeMap<String, Shape>, cycles: BTreeMap<String, Cycles>, holds: Holds }
 }
@@ -105,7 +106,7 @@ pub(super) struct Frame {
     pub(super) premises: BTreeMap<String, Vec<PremiseRow>>,
     /// Findings that do not change the verdict.
     pub(super) notes: Vec<Note>,
-    /// The premises of the run in words, as the core writes them (#1549), or `None`.
+    /// The premises of the run in words for the page (#1549), or `None`.
     pub(super) assuming: Option<String>,
 }
 
@@ -152,6 +153,21 @@ impl Frame {
                 .trim_start_matches("archkeel-core ")
                 .to_owned(),
         };
+        let premises: BTreeMap<String, Vec<PremiseRow>> = field(frame, "premises");
+        let reaches: Vec<ReachRow> = field(frame, "trojan_horse_reach");
+        let used: Option<Vec<_>> = premises
+            .values()
+            .flatten()
+            .map(|row| {
+                archkeel_model::of_kind_word(&row.kind).map(|kind| (kind, row.subject.as_str()))
+            })
+            .collect();
+        let assuming = used.and_then(|used| {
+            archkeel_model::premise_words(
+                reaches.iter().filter(|row| !row.user_code).count(),
+                &used,
+            )
+        });
         Frame {
             identity,
             explained: field(frame, "explained"),
@@ -162,9 +178,9 @@ impl Frame {
             premise: text(&frame["premise"]).unwrap_or_default(),
             excluded_sources: field(frame, "excluded_sources"),
             calls: serde_json::from_value(frame["measures"].clone()).ok(),
-            premises: field(frame, "premises"),
+            premises,
             notes: field(frame, "notes"),
-            assuming: text(&frame["assuming"]),
+            assuming,
             status: serde_json::from_value(frame["status"].clone()).ok(),
             rules: field(frame, "rules"),
             rule_rationales: field(frame, "rule_rationales"),
