@@ -10,9 +10,7 @@
 //! matches no module of the reply and no planned module is a coverage failure: the observation
 //! is not complete, so no rule of the run passes.
 //!
-//! The kinds that the store-accepted profiles cannot decide are profile limits (`limits.rs`),
-//! and the reference engine leaves them out of this check. For `forbidden_construct` the
-//! reference engine adds the classes and functions of the symbols to the subjects. A count above
+//! For `forbidden_construct` the reference engine adds classes and functions to the subjects. A count above
 //! zero is final without them; a count of zero is not read, so the rule gives no PASS.
 
 use archkeel_contract::{Component, ForbiddenDependency, Rule, Selector, TargetKind};
@@ -26,8 +24,6 @@ pub(crate) enum Subjects {
     Found,
     /// A side matches no subject: a coverage failure of the reference engine.
     Missing,
-    /// The core cannot count the subjects of a side: the symbols can add one.
-    Unread,
 }
 
 /// The names that a rule side can match, and the names of the builtin targets of the reply.
@@ -81,21 +77,7 @@ pub(crate) fn check(rule: &Rule, components: &[Component], names: &Names<'_>) ->
         Rule::CompleteRequires(_)
         | Rule::LayerOrder(_)
         | Rule::NoComponentCycles(_)
-        | Rule::InterfaceBoundary(_)
-        | Rule::CallOwner(_)
-        | Rule::ForbiddenCallArgument(_) => Vec::new(),
-        // The profile-limited kinds: the scope state stops at their limit before this check
-        // (`limits.rs`); a kind here never reaches a PASS.
-        Rule::AllowedDependency(_)
-        | Rule::CatalogArgument(_)
-        | Rule::CatalogUse(_)
-        | Rule::ForbiddenEffectUnderCondition(_)
-        | Rule::SourceOwnership(_)
-        | Rule::BoundedNumericOperand(_) => return Subjects::Unread,
-        // AD-550: the facade modules below `source` are the subjects of the rule.
-        Rule::BoundaryTypes(rule) => vec![vec![rule.source().as_text()]],
-        Rule::ProtocolDeclarations(rule) => vec![vec![rule.source().as_text()]],
-        Rule::SymbolPlacement(rule) => vec![vec![rule.source().as_text()]],
+        | Rule::InterfaceBoundary(_) => Vec::new(),
         // AD-670: the modules below `source` hold the public items of the rule.
         Rule::UnusedPublic(rule) => vec![vec![rule.source().as_text()]],
     };

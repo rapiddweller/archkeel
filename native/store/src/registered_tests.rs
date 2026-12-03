@@ -147,18 +147,17 @@ fn typed_profile_statements_must_match_the_symbol_capability() {
 }
 
 #[test]
-fn a_wire_reply_cannot_supply_live_call_arguments() {
+fn a_wire_reply_cannot_supply_live_call_witnesses() {
     let error = error_after(|reply| {
-        reply["facts"]["direct_calls"] =
-            json!([["SITE-archived", "SYM-archived", null, [[null, false]]]]);
+        reply["facts"]["direct_calls"] = json!([["SITE-archived", "SYM-archived", null]]);
     });
     assert!(error.contains("unknown field `direct_calls`"), "{error}");
 }
 
 #[test]
-fn a_wire_reply_cannot_supply_live_protocol_members() {
+fn a_wire_reply_cannot_supply_live_construct_premises() {
     let error = error_after(|reply| {
-        reply["facts"]["standard"] = json!({"protocol_unchanged": true, "protocol_members": {}});
+        reply["facts"]["standard"] = json!({"placeholder_under_premise": true});
     });
     assert!(error.contains("unknown field `standard`"), "{error}");
 }

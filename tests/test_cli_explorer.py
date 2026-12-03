@@ -229,7 +229,13 @@ def test_report_cache_is_bounded_and_checks_snapshot(
         server_port = 42
 
         def __init__(
-            self, path: object, root: object, report: object, port: object, confirm: object
+            self,
+            path: object,
+            root: object,
+            report: object,
+            port: object,
+            confirm: object,
+            fingerprint: object,
         ) -> None:
             self.report = report
 

@@ -204,18 +204,7 @@ pub(crate) fn receipt(model: &Model, rule: &Rule) -> Result<(), Reason> {
         }
         // AD-670: an item that another component may use without a proven import holds it back.
         Rule::UnusedPublic(rule) => crate::published::receipt(model, rule)?,
-        other @ (Rule::CatalogArgument(_)
-        | Rule::CatalogUse(_)
-        | Rule::ForbiddenEffectUnderCondition(_)
-        | Rule::AllowedDependency(_)
-        | Rule::BoundaryTypes(_)
-        | Rule::SymbolPlacement(_)
-        | Rule::CallOwner(_)
-        | Rule::ForbiddenCallArgument(_)
-        | Rule::ProtocolDeclarations(_)
-        | Rule::SourceOwnership(_)
-        | Rule::NoComponentCycles(_)
-        | Rule::BoundedNumericOperand(_)) => {
+        other @ Rule::NoComponentCycles(_) => {
             // `receipts::cycle` gives the receipt of `no_component_cycles` (slice S7).
             return Err(Reason::Unsupported(Unsupported::Rule(kind_of(other))));
         }
@@ -257,7 +246,6 @@ pub(crate) fn reads_dynamic_imports(kind: RuleKind) -> bool {
             | RuleKind::FileSize
             | RuleKind::RootLayout
             | RuleKind::LayerOrder
-            | RuleKind::AllowedDependency
             | RuleKind::ForbiddenConstruct
     )
 }

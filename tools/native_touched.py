@@ -6,8 +6,8 @@
 `python tools/native_touched.py <base-ref>` reads `git diff --name-only --no-renames
 <base-ref>...HEAD` and prints one line for `make pr-native-lint`:
 
-- nothing: the change does not touch `native/`, so no Rust lint runs;
-- `-`: `native/` changed but no crate (a data file): only `cargo fmt --check` runs;
+- nothing: the change touches neither `native/` nor the Rust compiler driver;
+- `-`: a data file or the driver changed: the Rust format checks run;
 - `--workspace`: `Cargo.toml`, `Cargo.lock`, the toolchain or `clippy.toml` changed;
 - `-p <name> -p <name>`: the crates whose directory holds a changed file.
 """
@@ -41,7 +41,7 @@ def selection(changed: list[str], crates: dict[str, str]) -> str:
     """The line to print for the changed paths."""
     native = [path for path in changed if path.startswith("native/")]
     if not native:
-        return ""
+        return "-" if any(path.startswith("tools/rustc-facts/") for path in changed) else ""
     if any(path in WORKSPACE_FILES for path in native):
         return "--workspace"
     names = set()
@@ -65,7 +65,7 @@ def main(argv: list[str]) -> int:
     )
     changed = [line for line in diff.stdout.splitlines() if line]
     if not any(path.startswith("native/") for path in changed):
-        print("")
+        print(selection(changed, {}))
         return 0
     metadata = json.loads(
         subprocess.run(

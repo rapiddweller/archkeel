@@ -221,7 +221,7 @@ impl Walk<'_> {
                 }
                 let first = self.found.len();
                 visitor::walk_expr(self, expr);
-                if names::unresolved_file_config(&call.func, self.bound, self.file_config_local_end)
+                if reflect::file_config_gap(&call.func, self.bound, self.file_config_local_end)
                     && !self.found[first..]
                         .iter()
                         .any(|site| site.range == call.func.range())

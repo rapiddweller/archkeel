@@ -134,24 +134,10 @@ closed_enum!(
     RuleKind {
         /// A rule on the physical line count of a file.
         FileSize,
-        /// A rule on who may call a target.
-        CallOwner,
-        /// A rule on an argument that no call may pass.
-        ForbiddenCallArgument,
-        /// A rule on an argument that a catalog limits.
-        CatalogArgument,
-        /// A rule on the use of a catalog value.
-        CatalogUse,
-        /// A rule on an effect that a condition forbids.
-        ForbiddenEffectUnderCondition,
         /// A rule on an import that is forbidden.
         ForbiddenDependency,
-        /// A rule on an import that is allowed.
-        AllowedDependency,
         /// A rule on a written construct that is forbidden.
         ForbiddenConstruct,
-        /// A rule on who owns a source value.
-        SourceOwnership,
         /// A rule on where an external dependency may be imported.
         ExternalDependencyScope,
         /// A rule that each module has one owner.
@@ -170,14 +156,6 @@ closed_enum!(
         InterfaceBoundary,
         /// A rule that siblings do not import each other.
         SiblingIsolation,
-        /// A rule on where a kind of class may live.
-        SymbolPlacement,
-        /// A rule on the types at a boundary.
-        BoundaryTypes,
-        /// A rule on a bounded numeric operand.
-        BoundedNumericOperand,
-        /// A rule on the declarations of a protocol.
-        ProtocolDeclarations,
         /// A rule that each public name of a component has a user in another component.
         UnusedPublic,
     }
@@ -250,15 +228,6 @@ record!(
         /// True when a path of imports through other modules also breaks the rule.
         #[serde(skip_serializing_if = "is_false")]
         indirect: bool,
-    }
-);
-
-record!(
-    pub(crate),
-    /// The identity of a refused permission rule.
-    AllowedDependency {
-        /// The id, rationale, provenance and decider that every rule holds.
-        head: RuleHead,
     }
 );
 

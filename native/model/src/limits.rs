@@ -140,8 +140,6 @@ fn symbol_limit(observed: &Observed, subject: &str) -> Option<Limit> {
 /// What the evaluation of one rule reads besides the module-level import edges (AD-500).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Reads {
-    /// No store-accepted profile decides the kind (`unsupported_rules`).
-    Undecided,
     /// The source constructs (`forbidden_construct`).
     Constructs,
     /// The `target_symbol` of the rule itself (`direction::forbidden`).
@@ -151,12 +149,8 @@ enum Reads {
     /// The module interface: the `public` entries of each component and the verdicts of each
     /// `target_symbol` rule (`interface::assess`, `interface::interface_crossings`).
     Interface,
-    /// The shapes of the written signature types (`boundary_types`, AD-550).
-    Shapes,
     /// The public symbols of the modules and every import (`unused_public`, AD-670).
     Published,
-    /// The class inventory and class symbols.
-    Placement,
     /// Only the module-level import edges.
     Edges,
 }
@@ -169,15 +163,9 @@ fn reads(rule: &Rule) -> Reads {
         Rule::ForbiddenConstruct(_) => Reads::Constructs,
         Rule::ForbiddenDependency(rule) if rule.target_symbol().is_some() => Reads::OwnSymbol,
         Rule::CompleteRequires(_) => Reads::Ports,
-        undecided_rule!() => Reads::Undecided,
-        Rule::BoundaryTypes(_) | Rule::ProtocolDeclarations(_) => Reads::Shapes,
         Rule::UnusedPublic(_) => Reads::Published,
-        Rule::SymbolPlacement(_) => Reads::Placement,
-        Rule::CallOwner(_)
-        | Rule::FileSize(_)
-        | Rule::ForbiddenCallArgument(_)
+        Rule::FileSize(_)
         | Rule::ForbiddenDependency(_)
-        | Rule::AllowedDependency(_)
         | Rule::ExternalDependencyScope(_)
         | Rule::CompleteAssignment(_)
         | Rule::RootLayout(_)
@@ -189,7 +177,7 @@ fn reads(rule: &Rule) -> Reads {
 }
 
 /// The limit of the part that only this rule reads (AD-644): its unexamined constructs, its
-/// kind that no profile decides, its shapes, or its interface. A symbol selector is read by more
+/// public symbols, or its interface. A symbol selector is read by more
 /// rules (`symbol_reader`), so `rule_limit` gives it.
 fn own_limit(rule: &Rule, observed: &Observed) -> Option<Limit> {
     let id = archkeel_contract::head_of(rule).id().as_text().to_owned();
@@ -223,9 +211,6 @@ fn own_limit(rule: &Rule, observed: &Observed) -> Option<Limit> {
                 None
             }
         }
-        (Reads::Undecided, _) => Some(Limit::Certain(id)),
-        // AD-550: a profile whose collector writes no shape cannot read the types.
-        (Reads::Shapes, _) if !observed.analysis.type_shapes => Some(Limit::Certain(id)),
         // AD-670: an absent symbol record may be an item that nobody uses, so a PASS needs every
         // public symbol; a violation that the model sees stays FAIL (AD-718).
         (Reads::Published, _) if !observed.analysis.public_symbols => Some(Limit::Certain(
@@ -234,13 +219,7 @@ fn own_limit(rule: &Rule, observed: &Observed) -> Option<Limit> {
         // No store-accepted profile limits these kinds (`profile_failures`); `rule_limit` gives
         // the limit of the own symbol of a `target_symbol` rule.
         (
-            Reads::Constructs
-            | Reads::OwnSymbol
-            | Reads::Ports
-            | Reads::Edges
-            | Reads::Shapes
-            | Reads::Published
-            | Reads::Placement,
+            Reads::Constructs | Reads::OwnSymbol | Reads::Ports | Reads::Edges | Reads::Published,
             _,
         ) => None,
     }
@@ -299,9 +278,7 @@ fn symbol_reader(contract: &Contract, rule: &Rule) -> Option<String> {
         Reads::Interface => publics().chain(selectors(contract)).next(),
         // AD-670: without the names of the imports, every item would look unused.
         Reads::Published => Some(archkeel_contract::head_of(rule).id().as_text().to_owned()),
-        Reads::Undecided | Reads::Constructs | Reads::Edges | Reads::Shapes | Reads::Placement => {
-            None
-        }
+        Reads::Constructs | Reads::Edges => None,
     }
 }
 

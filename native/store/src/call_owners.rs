@@ -29,21 +29,15 @@ pub struct OwnedCall {
     pub evidence: Vec<EvidenceId>,
 }
 
-/// The live bound calls and the modules in which every written call has a witness.
+/// The live bound calls.
 pub struct CallOwners {
     calls: Vec<OwnedCall>,
-    targets: HashSet<String>,
 }
 
 impl CallOwners {
     /// The validated method calls in producer order.
     pub fn calls(&self) -> &[OwnedCall] {
         &self.calls
-    }
-
-    /// The exact method declarations from the linked producer.
-    pub fn targets(&self) -> &HashSet<String> {
-        &self.targets
     }
 }
 
@@ -64,7 +58,7 @@ pub(crate) fn validate(facts: &Facts) -> Result<Option<CallOwners>, String> {
     let mut methods = HashSet::new();
     for id in &witnesses.targets {
         let (_, _, member, _) = index.target(id).ok_or(INVALID)?;
-        if !methods.insert(id) || !targets.insert(member.qualified_name.clone()) {
+        if !methods.insert(id) || !targets.insert(member.qualified_name.as_str()) {
             return Err(INVALID.to_owned());
         }
     }
@@ -100,7 +94,7 @@ pub(crate) fn validate(facts: &Facts) -> Result<Option<CallOwners>, String> {
             return Err(INVALID.to_owned());
         }
     }
-    Ok(Some(CallOwners { calls, targets }))
+    Ok(Some(CallOwners { calls }))
 }
 
 fn import_route(record: &Record<ImportFact>) -> Option<(&FactId, [&str; 4])> {

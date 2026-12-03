@@ -5,8 +5,7 @@
 //! archkeel-eval: the rule families over the model (AD-359, AD-363, AD-370; epic #880).
 //!
 //! Each rule gives one `Outcome`. An outcome holds a `Decision`, never a bare `Verdict`: a PASS
-//! comes only from the scope proof of the model (AD-363). A rule kind that no slice has ported
-//! answers `Unsupported::Rule` by name.
+//! comes only from the scope proof of the model (AD-363).
 //!
 //! Slice S1 decides `complete_assignment` and `root_layout`: they read only the modules, the
 //! packages and the owners of the model. A violation is a fact also in an incomplete scope, so
@@ -59,7 +58,6 @@ mod external;
 mod file_size;
 mod interface;
 mod layout;
-mod placement_row;
 mod run;
 mod run_proof;
 mod uml;
@@ -73,16 +71,15 @@ mod construct_tests;
 #[cfg(test)]
 mod layout_citation_tests;
 
-use archkeel_contract::{head_of, kind_of, FileSize, Rule, RuleKind};
+use archkeel_contract::{head_of, FileSize, Rule};
 use archkeel_facts::identity::{stable_id, Part as IdentityPart};
-use archkeel_model::{Model, ModelTree, Reason, Unsupported};
+use archkeel_model::{Model, ModelTree, Reason};
 
 pub use builtin::{
     fixed_runtime_load, indirect_report, windows_accepted, IndirectReport, Inventory, RuntimeLoad,
 };
 pub use decide::{Conformity, Outcome, RulePremise, RuleResult};
 pub use file_size::OversizedFile;
-pub use placement_row::PlacedClass;
 pub use run::{decide_run, decide_system, run_scope, RunOutcome, RunScope, SystemOutcome};
 pub use run_proof::{RunGap, RunPass};
 pub use uml::{decide_uml, UmlOutcome, UmlResult};
@@ -111,7 +108,6 @@ pub fn evaluate_tree(tree: &ModelTree) -> Vec<Outcome> {
 
 fn outcome(rule: &Rule, rules: &[Rule], model: &Model, hold: Option<&Reason>) -> Outcome {
     let id = head_of(rule).id().as_text();
-    let kind = kind_of(rule);
     let found = match rule {
         Rule::FileSize(rule) => Ok(file_size_violations(id, rule, model)),
         Rule::CompleteAssignment(rule) => {
@@ -132,17 +128,6 @@ fn outcome(rule: &Rule, rules: &[Rule], model: &Model, hold: Option<&Reason>) ->
         Rule::LayerOrder(rule) => direction::layers(id, rule, model),
         Rule::NoComponentCycles(rule) => Ok(cycles::check(id, rule, model)),
         Rule::ForbiddenConstruct(rule) => constructs::check(id, rule, model),
-        Rule::AllowedDependency(_)
-        | Rule::SymbolPlacement(_)
-        | Rule::SourceOwnership(_)
-        | Rule::BoundedNumericOperand(_)
-        | Rule::CallOwner(_)
-        | Rule::ForbiddenCallArgument(_)
-        | Rule::CatalogArgument(_)
-        | Rule::CatalogUse(_)
-        | Rule::ForbiddenEffectUnderCondition(_)
-        | Rule::ProtocolDeclarations(_)
-        | Rule::BoundaryTypes(_) => unported(kind),
         Rule::UnusedPublic(rule) => Ok(unused_public::check(id, rule, model)), // AD-670
     };
     decide::decide(model, rule, found, hold)
@@ -167,11 +152,6 @@ fn file_size_violations(id: &str, rule: &FileSize, model: &Model) -> Vec<Violati
         .collect();
     found.sort_by(|a, b| a.id().cmp(b.id()));
     found
-}
-
-/// The reason of a kind that no slice decides yet.
-fn unported(kind: RuleKind) -> Result<Vec<Violation>, Reason> {
-    Err(Reason::Unsupported(Unsupported::Rule(kind)))
 }
 
 #[cfg(test)]

@@ -11,20 +11,7 @@ use crate::engine::tests::NATIVE_CONTRACT;
 /// The native contract without the rules that need symbol facts: a TypeScript reply is import
 /// level only, and the core refuses such rules at contract load.
 pub(crate) fn import_level_contract() -> String {
-    const SYMBOL_RULES: [&str; 12] = [
-        "call_owner",
-        "forbidden_call_argument",
-        "catalog_argument",
-        "catalog_use",
-        "forbidden_effect_under_condition",
-        "forbidden_construct",
-        "source_ownership",
-        "symbol_placement",
-        "boundary_types",
-        "bounded_numeric_operand",
-        "protocol_declarations",
-        "unused_public",
-    ];
+    const SYMBOL_RULES: [&str; 2] = ["forbidden_construct", "unused_public"];
     let mut document: Value =
         serde_json::from_str(NATIVE_CONTRACT).expect("the native contract is JSON");
     if let Some(rules) = document["rules"].as_array_mut() {

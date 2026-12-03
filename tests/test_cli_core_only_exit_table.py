@@ -48,7 +48,7 @@ TABLE: dict[str, tuple[dict[str, Any], int, str, str]] = {
         {"rules": (*CRATE_RULES, ENUMS)},
         2,
         "UNKNOWN",
-        "ENUMS-IN-BASE (SymbolPlacement)",
+        "(ENUMS-IN-BASE).kind symbol_placement",
     ),
     # AD-468: the core collects Dart; a tree without `pubspec.yaml` is a named gap, never PASS.
     "a Dart scan without a package": (

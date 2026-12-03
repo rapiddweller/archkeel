@@ -170,7 +170,7 @@ pub(crate) fn check(
                 (inside, index),
             );
         }
-        // AD-1070: an unused exception entry needs the models, as the rows of `boundary_types` do.
+        // AD-1070: an unused exception entry needs the same model as its rule.
         if let Ok(tree) = models {
             for finding in unused_allowances(tree, index) {
                 found.defect(place, finding);

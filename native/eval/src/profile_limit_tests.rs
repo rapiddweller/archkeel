@@ -12,8 +12,7 @@
 use std::collections::BTreeMap;
 
 use crate::{Decision, RunGap, Verdict};
-use archkeel_contract::RuleKind;
-use archkeel_model::{Cause, Model, Part, Reason, Unsupported};
+use archkeel_model::{Cause, Model, Part, Reason};
 use serde_json::{json, Value};
 
 use crate::evaluate;
@@ -79,21 +78,6 @@ fn holds_only(found: Option<Found>, held: &str, reason: &Reason) {
         .get(held)
         .map(|(word, why)| (word.as_str(), why));
     assert_eq!(row, Some(("UNKNOWN", &Some(reason.clone()))), "{held}");
-}
-
-#[test]
-fn a_kind_that_no_profile_decides_holds_only_itself() {
-    let rule = with(
-        head("TYPES", "boundary_types"),
-        json!({"source": "shop.src.domain"}),
-    );
-    let change = |c: &mut Value| {
-        c["schema_version"] = json!("2.3.0");
-        add_rule(c, rule);
-    };
-    // The evaluator names the kind first; the limit holds no other rule.
-    let held = Reason::Unsupported(Unsupported::Rule(RuleKind::BoundaryTypes));
-    holds_only(found(change, unchanged), "TYPES", &held);
 }
 
 #[test]

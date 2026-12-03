@@ -132,7 +132,7 @@ fn state_with(
         return cause(Cause::OutsideNamespace(reference));
     }
     let all = names(graph, contract.components(), None);
-    if let Some(found) = rule_failures(contract, &all, &mut unread) {
+    if let Some(found) = rule_failures(contract, &all) {
         return cause(found);
     }
     if let Some(path) = split_owner(contract.components(), observed) {
@@ -148,7 +148,7 @@ fn state_with(
             return cause(Cause::OwnedFileOwner(path));
         }
         let scoped = names(graph, mount.contract.components(), Some(&mount.domain));
-        if let Some(found) = rule_failures(mount.contract, &scoped, &mut unread) {
+        if let Some(found) = rule_failures(mount.contract, &scoped) {
             return cause(found);
         }
     }
@@ -299,13 +299,9 @@ fn note(unread: &mut Option<Part>, part: Part) {
 }
 
 /// The first rule failure of one contract, `rule_subject_failures` (with the layer metadata of
-/// each `layer_order` rule); an unread subject count goes to `unread`. The profile limits of
+/// each `layer_order` rule). The profile limits of
 /// `root_limits` and `inside_limits` hold only what reads them (AD-644, `limits::rule_limit`).
-fn rule_failures(
-    contract: &Contract,
-    names: &Names<'_>,
-    unread: &mut Option<Part>,
-) -> Option<Cause> {
+fn rule_failures(contract: &Contract, names: &Names<'_>) -> Option<Cause> {
     let components = contract.components();
     for rule in contract.rules() {
         let id = archkeel_contract::head_of(rule).id().as_text();
@@ -314,10 +310,8 @@ fn rule_failures(
                 return Some(Cause::LayerMetadata(id.to_owned()));
             }
         }
-        match subjects::check(rule, components, names) {
-            Subjects::Found => {}
-            Subjects::Missing => return Some(Cause::NoRuleSubjects(id.to_owned())),
-            Subjects::Unread => note(unread, Part::ConstructSubjects(id.to_owned())),
+        if subjects::check(rule, components, names) == Subjects::Missing {
+            return Some(Cause::NoRuleSubjects(id.to_owned()));
         }
     }
     None

@@ -15,6 +15,7 @@ from urllib.parse import parse_qsl, urlsplit
 
 from archkeel.explorer_agent import _create_story
 from archkeel.explorer_queries import query
+from archkeel.explorer_store import SnapshotIdentity
 from archkeel.explorer_stories import list_stories, read_story
 
 from .core_frame import CoreError
@@ -74,11 +75,13 @@ class _ExplorerServer(ThreadingHTTPServer):
         report: Callable[[], tuple[str, tuple[str, bytes]]] | None,
         port: int,
         confirm: Callable[[], None] | None = None,
+        fingerprint: Callable[[], SnapshotIdentity | None] | None = None,
     ) -> None:
         self.snapshot = path
         self.root = root
         self.report = report
         self.confirm = confirm
+        self.fingerprint = fingerprint
         self.chat_lock = Lock()
         self.report_lock = Lock()
         tokens = _ASSETS / "explorer-tokens.css"
@@ -268,7 +271,13 @@ class _Browse(BaseHTTPRequestHandler):
         if len(arguments) != len(pairs):
             raise ValueError("repeated argument")
         try:
-            result = query(self.server.snapshot, self.server.root, operation, arguments)
+            if operation in {"verdict", "findings", "unknowns", "rules"}:
+                current = self.server.fingerprint() if self.server.fingerprint else None
+                result = query(
+                    self.server.snapshot, self.server.root, operation, arguments, current=current
+                )
+            else:
+                result = query(self.server.snapshot, self.server.root, operation, arguments)
         except (OSError, ValueError, sqlite3.Error) as error:
             if operation == "source":
                 reason = str(error) if isinstance(error, ValueError) else "source cannot be read"

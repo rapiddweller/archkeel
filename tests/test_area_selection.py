@@ -111,6 +111,16 @@ def test_parallel_jobs_follow_the_changed_paths() -> None:
     assert rust_checks(["Makefile"])
 
 
+@pytest.mark.parametrize("path", ["tools/rustc-facts/src/main.rs", "tools/rustc-facts/Cargo.toml"])
+def test_rustc_facts_changes_run_the_native_gate_and_all_areas(path: str) -> None:
+    assert areas_of_change([path]) == list(AREAS)
+    assert rust_checks([path])
+
+
+def test_the_area_selector_change_runs_all_areas() -> None:
+    assert areas_of_change(["tools/select_areas.py"]) == list(AREAS)
+
+
 def test_job_selector_reports_empty_and_rejects_unknown_areas(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:

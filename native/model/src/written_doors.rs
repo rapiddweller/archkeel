@@ -120,7 +120,6 @@ pub(crate) fn written_receipt(model: &Model, rule: &Rule) -> Result<(), Reason> 
         Rule::CompleteRequires(_) => Some(Policy::Requires),
         Rule::InterfaceBoundary(_) => Some(Policy::Interface),
         Rule::ForbiddenDependency(_)
-        | Rule::AllowedDependency(_)
         | Rule::LayerOrder(_)
         | Rule::SiblingIsolation(_)
         | Rule::ExternalDependencyScope(_)

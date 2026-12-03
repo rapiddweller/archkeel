@@ -53,7 +53,8 @@ This is the single source for every agent. Anything that goes against it is corr
    classifications (bound, dynamic, unrecognized, owner), not verdicts. How many functions `eval` uses inside is free.
 14. **Contract validation versus evidence validation.** If the collector (its capability profile: language, version,
    configuration) cannot check a rule in principle, the contract load refuses the rule. If it can, but the evidence of
-   this project is not enough, the rule is UNKNOWN.
+   this project is not enough, the rule is UNKNOWN. The contract parser refuses retired kind words and gives
+   migration hints before it builds a typed rule. The rule catalog lists the remaining contract forms.
 15. **The compiler is an instrument, not the authority.** ArchKeel records what each fact kind guarantees and what it
    does not: a statically bound reference does not prove run-time behaviour; code in an unbuilt `cfg` branch or
    feature is not covered.

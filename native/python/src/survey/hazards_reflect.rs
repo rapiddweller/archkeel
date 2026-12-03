@@ -4,9 +4,11 @@
 
 //! One-step aliases and literal reflection of import-bound module names.
 
+use crate::survey::hazards_names::FILE_CONFIG_MEMBER;
 use crate::survey::value::assignment_parts;
 use ruff_python_ast::visitor::{self, Visitor};
 use ruff_python_ast::{Expr, ExprContext, ModModule, Stmt};
+use ruff_text_size::{Ranged, TextSize};
 use std::collections::{HashMap, HashSet};
 
 type Bindings = HashMap<String, Vec<String>>;
@@ -99,6 +101,27 @@ fn call<'a>(expr: &'a Expr, name: &str) -> Option<&'a [Expr]> {
         return None;
     }
     Some(&node.arguments.args)
+}
+
+/// Keep an open call when the binding names `fileConfig` but the walk has no hazard origin.
+pub(super) fn file_config_gap(
+    callee: &Expr,
+    bound: &Bindings,
+    local_end: Option<TextSize>,
+) -> bool {
+    match callee {
+        Expr::Name(name) => {
+            let id = name.id.as_str();
+            (id == FILE_CONFIG_MEMBER && local_end.is_none_or(|end| callee.start() < end))
+                || bound.get(id).is_some_and(|origins| {
+                    origins
+                        .iter()
+                        .any(|origin| origin.rsplit('.').next() == Some(FILE_CONFIG_MEMBER))
+                })
+        }
+        Expr::Attribute(attr) => attr.attr.as_str() == FILE_CONFIG_MEMBER,
+        _ => false,
+    }
 }
 
 /// The functions and classes of the `code` module that run text (#1520).

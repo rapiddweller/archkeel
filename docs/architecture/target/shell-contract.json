@@ -892,7 +892,8 @@
         }
       ],
       "public": [
-        "archkeel.cli.core_explorer:launch"
+        "archkeel.cli.core_explorer:launch",
+        "archkeel.cli.core_explorer_identity:configured_identity"
       ],
       "decided_by": "architect"
     },
@@ -987,6 +988,11 @@
         {
           "component": "explorer-query",
           "rationale": "Read indexed architecture views."
+        },
+        {
+          "component": "explorer-host",
+          "rationale": "Compare the snapshot identity with the current project inputs.",
+          "decided_by": "architect"
         },
         {
           "component": "explorer-store",

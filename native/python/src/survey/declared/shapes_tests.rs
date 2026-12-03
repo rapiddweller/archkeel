@@ -357,20 +357,6 @@ fn a_runtime_hazard_does_not_hide_a_written_function() {
     assert!(!found.unknowns.is_empty());
 }
 
-#[test]
-fn a_runtime_namespace_effect_does_not_change_a_written_standard_type() {
-    let found = surveyed(&[
-        ("src/app/__init__.py", ""),
-        (
-            "src/app/m.py",
-            "import sys\nsys.modules[input()] = None\nfrom typing import Optional\ndef f(x: Optional[int]) -> int: return 1\n",
-        ),
-    ]);
-    assert!(found.standard.types.contains("typing.Optional"));
-    assert!(!found.standard.changed.contains_key("typing.Optional"));
-    assert!(!found.unknowns.is_empty());
-}
-
 /// #1523: on Python 3.14 (the target of these trees) a method annotation reads the namespace of its
 /// class when it is evaluated. A slot or an attribute store can put the name there.
 #[test]

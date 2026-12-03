@@ -19,7 +19,6 @@ fn declared(text: &str, minor: u32) -> Vec<Record<SymbolFact>> {
     records(
         &module,
         &binders,
-        &escapes::all(std::slice::from_ref(&module), &[])[0],
         None,
         (&mut EvidenceMap::new(), &Project::empty()),
     )
@@ -230,15 +229,8 @@ fn a_bare_annotation_is_a_declaration_but_mangled_names_and_aliases_are_not() {
 fn sites_of(text: &str) -> (Vec<archkeel_facts::Record<archkeel_facts::CallFact>>, usize) {
     let module = crate::test_module(text, 12);
     let binders = Binders::of(&module.tree);
-    let escapes = escapes::all(std::slice::from_ref(&module), &[]).remove(0);
     let mut evidence = EvidenceMap::new();
-    let found = records(
-        &module,
-        &binders,
-        &escapes,
-        None,
-        (&mut evidence, &Project::empty()),
-    );
+    let found = records(&module, &binders, None, (&mut evidence, &Project::empty()));
     let none = std::collections::HashSet::new();
     let context = Context::collect(std::slice::from_ref(&found), &[], (&none, &none));
     let sites = site_records(

@@ -309,7 +309,7 @@ fn project(reply: &archkeel_store::Ingested, entry_points: Option<EntryPoints>) 
         .direct_calls
         .iter()
         .flatten()
-        .map(|(site, declaration, _, _)| (site, declaration))
+        .map(|(site, declaration, _)| (site, declaration))
         .collect();
     let owners: &[archkeel_store::OwnedCall] = match reply.call_owners() {
         Some(owners) => {
