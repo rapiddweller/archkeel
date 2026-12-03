@@ -162,6 +162,30 @@ def test_a_failed_report_write_without_a_baseline_still_exits_2(built: Path) -> 
     assert result["refusal"]["kind"] == "io_error"
 
 
+@pytest.mark.parametrize("status", ["FAIL", "UNKNOWN"])
+def test_failed_delivery_keeps_real_frame_as_diagnostic(built: Path, status: str) -> None:
+    with case_root(HONEST) as root:
+        if status == "FAIL":
+            (root / "src/a/a.ts").write_text(
+                'import type { T } from "../b/t";\nexport const a: T = 1;\n'
+            )
+        else:
+            (root / "src/b/t.ts").write_text(BROKEN)
+        code, control = _core(built, root)
+        assert (code, control["status"]) == (1 if status == "FAIL" else 2, status)
+        binary = built / f"archkeel-core{SUFFIX}"
+        flags = ("--output", "missing/r.json", "--format", "json")
+        machine = command(binary, root, "--json", *flags, verb="report")
+        text = command(binary, root, "--text", *flags, verb="report")
+    result = json.loads(machine.stdout)
+    assert machine.returncode == text.returncode == 2
+    assert result["outcome"] == "delivery_failed" and result["status"] is None
+    assert result["frame"]["status"] == status
+    assert "label" not in result and "rule_verdicts" not in result
+    assert "DELIVERY FAILED" in text.stdout
+    assert f"recorded frame status is {status}" in text.stdout
+
+
 def test_a_refused_run_that_compares_and_writes_exits_1_and_keeps_the_frame(
     built: Path,
 ) -> None:
