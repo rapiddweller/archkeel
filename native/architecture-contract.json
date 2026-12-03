@@ -984,6 +984,7 @@
         "native.archkeel_model.model:Model",
         "native.archkeel_model.model:UnassignedModule",
         "native.archkeel_model.page_boundary:PageBoundary",
+        "native.archkeel_model.tree:ComponentRelationship",
         "native.archkeel_model.tree:ModelTree"
       ],
       "decided_by": "architect"
