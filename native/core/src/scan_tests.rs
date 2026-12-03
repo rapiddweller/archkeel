@@ -462,14 +462,23 @@ fn the_core_loads_a_nested_contract_tree_once_before_collection() {
     assert!(refused.to_string().contains("inside.json"), "{refused}");
     assert_eq!(super::COLLECTION_STARTS.get(), starts);
 
-    let parses = crate::contract::ROOT_PARSES.get();
+    let parses = archkeel_contract::parse_count();
+    let capability_decisions = crate::capability::CAPABILITY_DECISIONS.get();
     let (read, _) = frame(&request(&root));
-    assert_eq!(crate::contract::ROOT_PARSES.get(), parses + 1);
+    assert_eq!(archkeel_contract::parse_count(), parses + 3);
+    assert_eq!(
+        crate::capability::CAPABILITY_DECISIONS.get(),
+        capability_decisions + 1
+    );
     assert_eq!(super::COLLECTION_STARTS.get(), starts + 1);
     let rules = read["self_test"]["contract"]["rules"].as_object().unwrap();
     assert!(rules.keys().any(|rule| rule.ends_with("IN")), "{read}");
     let files = &read["self_test"]["collect"]["contract_files"];
-    for (path, body) in [("inside.json", inside), ("nested.json", nested)] {
+    for (path, body) in [
+        ("architecture-contract.json", contract),
+        ("inside.json", inside),
+        ("nested.json", nested),
+    ] {
         let digest = archkeel_facts::identity::sha256_hex(body.to_string().as_bytes());
         assert_eq!(files[path], digest, "{read}");
     }

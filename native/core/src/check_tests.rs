@@ -76,9 +76,13 @@ fn a_reply_of_the_collector_of_this_build_is_decided_without_a_gap() {
 }
 
 #[test]
-fn a_reply_with_another_code_digest_names_the_whole_contract() {
-    let (got, names_a_gap) = frame(&request(Some(&golden_reply())));
-    let reason = got["unsupported"]["rules"].as_str().unwrap_or_default();
+fn an_unverified_reply_cannot_prove_a_violation() {
+    let mut broken = request(Some(&golden_reply()));
+    broken["contract"]["hex"] = json!(hex(&crate::engine::tests::unowned_contract()));
+    let (got, names_a_gap) = frame(&broken);
+    let reason = got["unsupported"]["rules"]["ASSIGNMENT"]
+        .as_str()
+        .unwrap_or_default();
     assert!(reason.starts_with(PRODUCER_NOT_VERIFIED), "{got}");
     assert!(names_a_gap);
     assert_eq!(got["rules"], json!({}));
@@ -88,7 +92,7 @@ fn a_reply_with_another_code_digest_names_the_whole_contract() {
 #[test]
 fn a_reply_of_another_adapter_with_the_digest_of_this_build_is_not_verified() {
     let (got, names_a_gap) = frame(&request(Some(&reply_with(Some("other"), CODE_DIGEST))));
-    let reason = got["unsupported"]["rules"].as_str().unwrap_or_default();
+    let reason = got["scope"].as_str().unwrap_or_default();
     assert!(reason.starts_with(PRODUCER_NOT_VERIFIED), "{got}");
     assert!(names_a_gap);
 }

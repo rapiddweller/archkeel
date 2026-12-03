@@ -136,6 +136,8 @@ fn the_scope_of_the_system_is_complete_or_the_reason_of_the_first_open_part() {
     // An absent scope does not prove completeness.
     let bare = document(json!({"engine": "e", "protocol": "p", "status": "PASS"}));
     let bare = joined(&[bare]);
+    assert_eq!(bare["status"], json!("UNKNOWN"));
+    assert_eq!(bare["system"]["parts"][0]["status"], json!("UNKNOWN"));
     assert_eq!(
         bare["scope"],
         json!("scope of a system part is unavailable")

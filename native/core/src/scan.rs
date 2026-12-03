@@ -28,7 +28,7 @@ use archkeel_store::Ingested;
 use crate::baseline_frame;
 use crate::contract::{RunTree, Usable};
 use crate::dual_run::{self, Answered, Phases, ReplyInput, Run, Shared, Trust, CODE_DIGEST};
-use crate::scan_contracts;
+use crate::scan_contracts::{self, Preflight, PreparedScan};
 
 /// The first words of the reason of a reply that the core cannot verify. The shell counts it.
 pub(crate) const PRODUCER_NOT_VERIFIED: &str = "producer not verified";
@@ -124,7 +124,7 @@ fn of_request(
         Ok(None) => {}
         Err(refusal) => return refused(&refusal, request.html).map_err(Into::into),
     }
-    one(request, &identity, None, clock)
+    one(request, &identity, clock)
 }
 
 /// The run of a system document (AD-616): one scan for each part, joined into one frame. A part
@@ -147,14 +147,27 @@ fn system_run(
         topology: request.topology || request.html,
         ..request.clone()
     };
-    // A part that the core refused has no timings, so the system has none: never a partial sum.
-    let (mut frames, mut names_a_gap, mut timings) = (Vec::new(), false, Some(Phases::default()));
+    let mut prepared = Vec::with_capacity(system.parts.len());
     for part in &system.parts {
         let part_identity = Identity {
             config: &part.config,
             ..*identity
         };
-        let answered = one(&part_request, &part_identity, Some(&part.id), clock)?;
+        prepared.push((
+            &part.id,
+            scan_contracts::preflight(
+                &part_identity,
+                MAX_BYTES,
+                request.root_only,
+                request.explorer,
+                clock,
+            )?,
+        ));
+    }
+    // A part that the core refused has no timings, so the system has none: never a partial sum.
+    let (mut frames, mut names_a_gap, mut timings) = (Vec::new(), false, Some(Phases::default()));
+    for (id, part) in prepared {
+        let answered = collect_scan(&part_request, part, None, Some(id), clock)?;
         names_a_gap |= answered.names_a_gap;
         timings = timings
             .zip(answered.timings)
@@ -213,7 +226,6 @@ fn part_of(asked: &PartOfRequest, identity: &Identity<'_>) -> Result<dual_run::P
 fn one(
     request: &ScanRequest,
     identity: &Identity<'_>,
-    system_part: Option<&str>,
     clock: Option<&impl Fn() -> Duration>,
 ) -> Result<Answered, crate::refusal::Error> {
     let part_of = match (&request.part_of, request.html) {
@@ -225,27 +237,35 @@ fn one(
         },
         _ => None,
     };
-    let prepared =
-        match archkeel_collect::Prepared::prepare(identity, MAX_BYTES, clock, request.explorer) {
-            Ok(prepared) => prepared,
-            Err(refusal) if refusal.kind == RefusalKind::ParseWork => {
-                return Err(crate::refusal::Error::Refused(refusal));
-            }
-            Err(refusal) => return refused(&refusal, request.html).map_err(Into::into),
-        };
-    let contracts = scan_contracts::prepared_tree(&prepared, MAX_BYTES, request.root_only)?;
-    if let Some(reason) = crate::capability::Capability::refusal_for(
-        prepared.language,
-        !prepared.rust_facts_configured,
-        &contracts.0,
-    ) {
-        return Err(crate::refusal::Error::contract(reason));
-    }
+    let part = scan_contracts::preflight(
+        identity,
+        MAX_BYTES,
+        request.root_only,
+        request.explorer,
+        clock,
+    )?;
+    collect_scan(request, part, part_of, None, clock)
+}
+
+fn collect_scan(
+    request: &ScanRequest,
+    preflight: Preflight,
+    part_of: Option<dual_run::PartOf>,
+    system_part: Option<&str>,
+    clock: Option<&impl Fn() -> Duration>,
+) -> Result<Answered, crate::refusal::Error> {
+    let PreparedScan {
+        collector,
+        contracts,
+    } = match preflight {
+        Ok(ready) => ready,
+        Err(refusal) => return refused(&refusal, request.html).map_err(Into::into),
+    };
     #[cfg(test)]
     COLLECTION_STARTS.with(|count| count.set(count.get() + 1));
     let rust_type_reach_premise =
         declared_premise_id(&contracts.0.root, PremiseName::RustTypeReach).is_some();
-    let scanned = prepared
+    let scanned = collector
         .with_rust_type_reach_premise(rust_type_reach_premise)
         .collect(clock, request.explorer);
     match scanned {

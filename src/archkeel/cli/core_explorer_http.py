@@ -55,6 +55,7 @@ _OPERATIONS = frozenset(
         "story",
         "map",
         "rules",
+        "verify",
         "unknowns",
     }
 )
@@ -271,7 +272,7 @@ class _Browse(BaseHTTPRequestHandler):
         if len(arguments) != len(pairs):
             raise ValueError("repeated argument")
         try:
-            if operation in {"verdict", "findings", "unknowns", "rules"}:
+            if operation in {"verdict", "verify", "findings", "unknowns", "rules"}:
                 current = self.server.fingerprint() if self.server.fingerprint else None
                 result = query(
                     self.server.snapshot, self.server.root, operation, arguments, current=current

@@ -1334,6 +1334,7 @@
         "native.archkeel_eval:decide_system",
         "native.archkeel_eval:decide_uml",
         "native.archkeel_eval:evaluate",
+        "native.archkeel_eval:evaluate_scanned",
         "native.archkeel_eval:evaluate_tree",
         "native.archkeel_eval:fixed_runtime_load",
         "native.archkeel_eval:windows_accepted"
@@ -2160,6 +2161,8 @@
       ],
       "public": [
         "native.archkeel_core.capability:Capability",
+        "native.archkeel_core.capability:ContractLimit",
+        "native.archkeel_core.capability:RuleSupport",
         "native.archkeel_core.engine:Answer",
         "native.archkeel_core.engine:Engine",
         "native.archkeel_core.ingest:ReplyState",
@@ -2167,6 +2170,7 @@
         "native.archkeel_core.request:Request",
         "native.archkeel_core.request:sections",
         "native.archkeel_core.rules:ruling",
+        "native.archkeel_core.rules:Holds",
         "native.archkeel_core.sections:split",
         "native.archkeel_core.topology_projection:Topology"
       ],

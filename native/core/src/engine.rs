@@ -8,7 +8,8 @@
 
 use archkeel_contract::policy::ContractTree;
 use archkeel_contract::Contract;
-use archkeel_model::{Graph, Input, Model, ModelTree, Needs, Reason, Settings};
+use archkeel_facts::reason::GapKind;
+use archkeel_model::{Cause, Graph, Input, Model, ModelTree, Needs, Reason, Settings};
 use archkeel_store::Ingested;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -34,7 +35,6 @@ pub(crate) enum Answer {
     Reply(ReplyState),
     Sections(Vec<SectionAnswer>),
     /// The ruling of the report, or why the frame breaks a rule of the report (no frame).
-    Rules(Box<Result<Ruling, String>>),
     Report(Reason),
     Settings,
 }
@@ -45,6 +45,8 @@ pub(crate) struct Engine {
     /// The root contract and the rules of its inside contracts (AD-379).
     contract: Option<Usable>,
     reply: Option<Ingested>,
+    /// Why a stored reply cannot supply evidence for this run.
+    producer_hold: Option<Reason>,
     settings: Option<Settings>,
     /// The derivation of the inputs above, made at the first request that needs it and dropped
     /// when an input changes. So a run derives its model one time (#1059).
@@ -149,28 +151,7 @@ impl Engine {
                 let derivation = (derived.graph(), derived.model());
                 Answer::Sections(crate::sections::answer(derivation, &outcomes, &sections))
             }
-            Request::Rules(named) => {
-                Answer::Rules(Box::new(self.rule(named, false).map(|(ruling, _)| ruling)))
-            }
             Request::Report => Answer::Report(crate::report::answer()),
-        }
-    }
-
-    /// The ruling of a request: with the links of the edges to their rules when the request builds
-    /// the topology, else with no link.
-    pub(crate) fn ruled(
-        &mut self,
-        named: Named,
-        topology: bool,
-    ) -> Result<(Ruling, BTreeMap<String, BTreeSet<String>>), String> {
-        #[cfg(test)]
-        EVALUATIONS.with(|count| count.set(count.get() + 1));
-        if topology {
-            return self.rule(named, true);
-        }
-        match self.answer(Request::Rules(named)) {
-            Answer::Rules(ruling) => (*ruling).map(|ruling| (ruling, BTreeMap::new())),
-            other => Err(format!("unexpected answer {other:?}")),
         }
     }
 
@@ -178,6 +159,7 @@ impl Engine {
     pub(crate) fn rule(
         &mut self,
         mut named: Named,
+        holds: crate::rules::Holds,
         keep_links: bool,
     ) -> Result<(Ruling, BTreeMap<String, BTreeSet<String>>), String> {
         let tree = self.contract.as_ref().map(crate::rules::Tree::of);
@@ -185,13 +167,29 @@ impl Engine {
         let models = derived.models();
         let core = crate::rules::named(contract, models.clone(), tree);
         named.rules.extend(core.rules);
+        if let Some(reason) = models.as_ref().err().filter(|reason| {
+            named.rules.is_empty()
+                && matches!(
+                    reason,
+                    Reason::NotComplete(Cause::InputHold(GapKind::ProducerNotVerified, _))
+                )
+        }) {
+            named.rules.insert("producer".to_owned(), reason.clone());
+        }
         named.notes.extend(core.notes);
         named.hold = named.hold.or(core.hold);
         if named.contract.is_none() {
             named.contract = core.contract;
             named.contract_kind = core.contract_kind;
         }
-        crate::rules::ruling(models.as_ref().map(|models| *models), named, keep_links)
+        #[cfg(test)]
+        EVALUATIONS.with(|count| count.set(count.get() + 1));
+        crate::rules::ruling(
+            models.as_ref().map(|models| *models),
+            named,
+            holds,
+            keep_links,
+        )
     }
 
     /// Install the contract tree that preparation validated for this scan.
@@ -224,6 +222,13 @@ impl Engine {
         self.reply.as_ref()
     }
 
+    /// A reply from an unverified producer cannot prove a rule.
+    pub(crate) fn hold_unverified_reply(&mut self, gap: Option<String>) {
+        self.producer_hold =
+            gap.map(|why| Cause::InputHold(GapKind::ProducerNotVerified, why).into());
+        self.derived = None;
+    }
+
     /// The usable contract: the root and the rules of its inside contracts.
     pub(crate) fn usable(&self) -> Option<&Usable> {
         self.contract.as_ref()
@@ -243,9 +248,16 @@ impl Engine {
             .map(Usable::needs)
             .unwrap_or_default();
         let (reply, settings) = (&self.reply, &self.settings);
+        let producer_hold = self.producer_hold.as_ref();
         let derivations = &mut self.derivations;
         let derived = self.derived.get_or_insert_with(|| {
             *derivations += 1;
+            if let Some(reason) = producer_hold {
+                return Derived::Neither {
+                    graph: reason.clone(),
+                    model: reason.clone(),
+                };
+            }
             let inputs = (reply.as_ref(), settings.as_ref());
             derive_model(contract, tree, inputs, &needs)
         });

@@ -84,11 +84,6 @@ impl From<TreeError> for ContractState {
     }
 }
 
-#[cfg(test)]
-thread_local! {
-    pub(crate) static ROOT_PARSES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
-}
-
 /// A contract that the core can use: the root, the rules of its inside contracts and the
 /// assembled tree, from which the model makes one model for each contract (AD-385).
 #[derive(Debug)]
@@ -184,8 +179,6 @@ pub(crate) fn load(input: &ContractInput) -> Result<Usable, ContractState> {
     if let Err(message) = bounded(&input.insides) {
         return Err(ContractState::Refused(message));
     }
-    #[cfg(test)]
-    ROOT_PARSES.with(|count| count.set(count.get() + 1));
     let parsed = match archkeel_contract::parse(&input.bytes) {
         Ok(parsed) => parsed,
         Err(error) => {
@@ -210,8 +203,6 @@ pub(crate) fn scan_tree(
     bytes: &[u8],
     read: impl FnMut(&str) -> Option<(String, Vec<u8>)>,
 ) -> Result<Usable, String> {
-    #[cfg(test)]
-    ROOT_PARSES.with(|count| count.set(count.get() + 1));
     match archkeel_contract::parse(bytes).map_err(|error| error.message)? {
         ParsedContract::Complete(contract) => Ok(standalone(contract)),
         parsed => assemble_tree_from(path, parsed, read)

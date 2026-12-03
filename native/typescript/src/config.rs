@@ -9,7 +9,7 @@
 //! reports each value that it does not understand as a problem.
 
 use std::cell::Cell;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{Map, Value};
 
@@ -22,6 +22,8 @@ use archkeel_snapshot::paths::{dirname, is_outside, join, within};
 use archkeel_snapshot::Snapshot;
 
 use crate::layer::CONFIG_DIRECTORY;
+
+type ConfigDocuments = BTreeMap<String, (Option<Map<String, Value>>, String)>;
 
 /// What the resolver and the collector need from one TSConfig.
 pub(crate) struct Config {
@@ -69,7 +71,14 @@ pub(crate) fn load_config(snapshot: &mut Snapshot, tsconfig: &str, roots: &[Stri
         "" => ".",
         directory => directory,
     };
-    let (layer, references) = read_layer(snapshot, tsconfig, own, &mut problems, &[]);
+    let (layer, references) = read_layer(
+        snapshot,
+        tsconfig,
+        own,
+        &mut problems,
+        &[],
+        &mut BTreeMap::new(),
+    );
     let layer_reason = problems.first().cloned();
     if references {
         problems.push("Project references require separately observed projects".to_owned());
@@ -225,8 +234,12 @@ fn read_layer(
     own: &str,
     problems: &mut Vec<String>,
     stack: &[String],
+    parsed: &mut ConfigDocuments,
 ) -> (Layer, bool) {
-    let (raw, error) = read_json(snapshot, rel);
+    let (raw, error) = parsed
+        .entry(rel.to_owned())
+        .or_insert_with(|| read_json(snapshot, rel))
+        .clone();
     let directory = match dirname(rel) {
         "" => ".",
         directory => directory,
@@ -320,7 +333,7 @@ fn read_layer(
             inherited = inherited.overlay(Layer::unread(&directory));
             continue;
         }
-        inherited = inherited.overlay(read_layer(snapshot, &path, own, problems, &chain).0);
+        inherited = inherited.overlay(read_layer(snapshot, &path, own, problems, &chain, parsed).0);
     }
     (inherited.overlay(layer), references)
 }

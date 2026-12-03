@@ -44,8 +44,6 @@ const COMPATIBILITY: &str = "compatibility.invalid";
 /// What the hygiene of a run adds to the gaps of the core.
 #[derive(Debug, Default)]
 pub(crate) struct Found {
-    /// A reason that refuses the whole contract.
-    pub(crate) refusal: Option<(GapKind, String)>,
     /// The reason of each hygiene row.
     pub(crate) rules: BTreeMap<String, Reason>,
     /// Contract findings that do not decide an architecture rule.
@@ -96,11 +94,10 @@ impl Found {
         self.rules.insert(id, reason);
     }
 
-    fn refuse(&mut self, code: GapKind, detail: String) {
-        self.refusal = Some((
-            code,
-            Reason::Hygiene(Hygiene::new(code, detail)).to_string(),
-        ));
+    fn provenance_gap(&mut self, path: &str, detail: String) {
+        let reason = Reason::Hygiene(Hygiene::new(GapKind::ReferenceProvenance, detail));
+        self.rules
+            .insert(format!("hygiene:provenance:{path}"), reason);
     }
 }
 
@@ -132,16 +129,6 @@ pub(crate) fn check(
     let Some(usable) = usable else {
         return found;
     };
-    if !documents.unread().is_empty() {
-        let list: Vec<&str> = documents.unread().iter().map(String::as_str).collect();
-        let detail = format!(
-            "the core cannot read the provenance files {}: each must be a regular file inside \
-             the repository, not a link",
-            list.join(", ")
-        );
-        found.refuse(GapKind::ReferenceProvenance, detail);
-        return found;
-    }
     let mounts = usable.tree.iter().flat_map(|tree| tree.mounts());
     let contracts = iter::once((path, &usable.root, None)).chain(
         mounts
@@ -271,6 +258,18 @@ fn root(
     models: Result<&ModelTree, Reason>,
     (path, compares_baseline): (&str, bool),
 ) {
+    let unread = documents.unread();
+    if !unread.is_empty() {
+        let paths: Vec<&str> = unread.iter().map(String::as_str).collect();
+        found.provenance_gap(
+            path,
+            format!(
+                "the core cannot read the provenance files {}: each must be a regular file inside \
+                 the repository, not a link",
+                paths.join(", ")
+            ),
+        );
+    }
     for finding in hygiene_refs::rationale(contract) {
         found.defect(path, finding);
     }
@@ -318,12 +317,15 @@ fn root(
     for (code, subject, claim) in findings {
         found.defect(path, (code, "/rules".to_owned(), subject, claim));
     }
+    if !unread.is_empty() {
+        return;
+    }
     let mut texts = Vec::new();
     for reference in archkeel_contract::policy::provenance_paths(contract) {
         let text = documents.bytes(&reference).and_then(hygiene_graph::text);
         let Some(text) = text else {
             let detail = format!("the provenance document {reference} is not UTF-8 text");
-            found.refuse(GapKind::ReferenceProvenance, detail);
+            found.provenance_gap(path, detail);
             return;
         };
         texts.push((reference, text));

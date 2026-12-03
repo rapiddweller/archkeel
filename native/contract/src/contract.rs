@@ -27,9 +27,22 @@ pub fn parse(bytes: &[u8]) -> Result<ParsedContract, ParseError> {
     parse_file(bytes).map(classify)
 }
 
+#[cfg(feature = "test-parse-count")]
+thread_local! {
+    static PARSES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// The number of parser calls on this test thread.
+#[cfg(feature = "test-parse-count")]
+pub fn parse_count() -> usize {
+    PARSES.get()
+}
+
 /// Parse the bytes of one contract file, without its inside tree. The digest of the contract is
 /// the SHA-256 of these bytes. The tree assembly reads each file of the tree with this function.
 pub(crate) fn parse_file(bytes: &[u8]) -> Result<Contract, ParseError> {
+    #[cfg(feature = "test-parse-count")]
+    PARSES.with(|count| count.set(count.get() + 1));
     let raw = read(bytes)?;
     let root = fields(
         &raw,

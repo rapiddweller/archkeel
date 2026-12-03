@@ -7,7 +7,7 @@
 use std::io::{Read, Write};
 
 use archkeel_contract::{Contract, ParsedContract};
-use archkeel_model::{Graph, ModelTree, Producer, Reason, Settings, UmlGap, UmlTarget};
+use archkeel_model::{Graph, ModelTree, Producer, Reason, Settings};
 use flate2::read::GzDecoder;
 use flate2::write::ZlibEncoder;
 use flate2::Compression;
@@ -132,25 +132,22 @@ pub(crate) fn rule(
     models: Result<&ModelTree, &Reason>,
     named: Named,
 ) -> Result<Ruling, BuildError> {
-    let subject = models.ok().filter(|_| named.contract.is_none());
-    let rules: Vec<_> = subject
+    let rules: Vec<_> = models
+        .ok()
         .into_iter()
         .flat_map(ModelTree::models)
         .map(|model| (model, archkeel_eval::evaluate(model, named.hold.as_ref())))
         .collect();
     let uml = named.uml.as_ref().map(|(id, target)| {
-        let result = match (subject, models, target) {
-            (Some(tree), _, _) => Ok(archkeel_eval::decide_uml(tree, target)),
-            (_, Err(reason), _) => Err(reason.clone()),
-            (_, _, UmlTarget::Gap(gap)) => Err(Reason::Uml(gap.clone())),
-            (_, _, UmlTarget::Compare(_)) => Err(Reason::Uml(UmlGap::NothingCompared)),
-        };
+        let result = models
+            .map(|tree| archkeel_eval::decide_uml(tree, target, None))
+            .map_err(Clone::clone);
         (id.clone(), result)
     });
     let builtins = named.fixed_runtime_load.as_ref().map(|rule| {
         (
-            archkeel_eval::windows_accepted(models, rule, named.contract.as_deref()),
-            archkeel_eval::fixed_runtime_load(models, rule, named.contract.as_deref()),
+            archkeel_eval::windows_accepted(models, rule, None),
+            archkeel_eval::fixed_runtime_load(models, rule, None),
         )
     });
     let evaluated = archkeel_eval::decide_run(
@@ -160,7 +157,9 @@ pub(crate) fn rule(
             builtins,
         },
         models,
-        named.contract.is_some() || !named.rules.is_empty(),
+        named.contract.is_some(),
+        &named.rules,
+        None,
     )
     .expect("passing fixtures have a run proof");
     render_ruling(models.ok(), named, evaluated, false).map(|(ruling, _)| ruling)

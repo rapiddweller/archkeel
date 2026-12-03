@@ -4,56 +4,144 @@
 
 //! A parse-work refusal writes no frame, even after another file gave facts.
 
+use std::path::Path;
+
+use serde_json::{json, Value};
+
 use super::tests::{repository, request};
 use super::COLLECTION_STARTS;
+
+fn assert_contract_refusal(request: &Value, expected: &str) -> String {
+    let before = COLLECTION_STARTS.get();
+    let mut out = Vec::new();
+    let (code, reason) =
+        crate::write_response(crate::scan_answer, request.to_string().as_bytes(), &mut out);
+    assert_eq!(code, 2, "{expected}: {reason:?}");
+    let reason: Value = serde_json::from_str(&reason.unwrap().to_string()).unwrap();
+    assert_eq!(reason["kind"], "unsupported", "{reason}");
+    assert_eq!(reason["subject"], "contract", "{reason}");
+    assert!(
+        reason["reason"].as_str().unwrap().contains(expected),
+        "{reason}"
+    );
+    assert!(out.is_empty());
+    assert_eq!(COLLECTION_STARTS.get(), before, "{reason}");
+    reason["reason"].as_str().unwrap().to_owned()
+}
+
+fn write_contract(root: &Path, path: &str, body: &Value) {
+    std::fs::write(root.join(path), body.to_string()).unwrap();
+}
+
+fn empty_contract() -> Value {
+    json!({"schema_version": "3.26.0", "components": [], "rules": []})
+}
+
+fn mount(path: &str) -> Value {
+    json!({
+        "id": "C-A", "label": "a", "packages": ["shop.a"],
+        "responsibilities": ["Own a."], "forbidden_responsibilities": [],
+        "provenance": ["README.md"], "inside": path
+    })
+}
+
+#[test]
+fn a_system_refuses_an_invalid_later_contract_before_any_collection() {
+    let root = repository("system-preflight");
+    let part = |name| {
+        json!({
+            "id": name, "title": name, "config": format!("{name}.toml"),
+            "responsibilities": ["Check this part."],
+            "forbidden_responsibilities": ["Check another part."],
+            "provides": ["The result of this part."]
+        })
+    };
+    write_contract(
+        &root,
+        "system.json",
+        &json!({
+            "schema_version": "archkeel-system-contract-1", "kind": "system", "title": "Fixture",
+            "parts": [part("one"), part("two")], "interfaces": [], "rules": []
+        }),
+    );
+    let config = std::fs::read_to_string(root.join("archkeel.toml")).unwrap();
+    for name in ["one", "two"] {
+        std::fs::write(
+            root.join(format!("{name}.toml")),
+            config.replace("architecture-contract.json", &format!("{name}.json")),
+        )
+        .unwrap();
+    }
+    write_contract(&root, "one.json", &empty_contract());
+    let mut request = request(&root);
+    request["config"] = json!("system.json");
+
+    let mut invalid = empty_contract();
+    invalid["rules"] = json!([{"kind": "unknown_rule"}]);
+    write_contract(&root, "two.json", &invalid);
+    assert_contract_refusal(&request, "rules[0].kind");
+    let second_config = config.replace("architecture-contract.json", "two.json");
+    for unavailable in [
+        second_config.replace("\"tsconfig.json\"", "\"missing-tsconfig.json\""),
+        second_config.replace("roots = [\"src\"]", "roots = [\"missing-src\"]"),
+    ] {
+        std::fs::write(root.join("two.toml"), unavailable).unwrap();
+        assert_contract_refusal(&request, "rules[0].kind");
+    }
+    std::fs::write(root.join("two.toml"), second_config).unwrap();
+
+    let mut mounted = empty_contract();
+    mounted["components"] = json!([mount("inside.json")]);
+    write_contract(&root, "two.json", &mounted);
+    assert_contract_refusal(&request, "inside.json");
+    write_contract(&root, "inside.json", &invalid);
+    assert_contract_refusal(&request, "inside.json");
+
+    std::fs::rename(root.join("two.json"), root.join("unused.json")).unwrap();
+    assert_contract_refusal(&request, "cannot read the contract two.json");
+
+    let mut unsupported = empty_contract();
+    unsupported["rules"] = json!([{
+        "id": "SYMBOL", "kind": "forbidden_dependency", "source": "shop.a", "target": "shop.b",
+        "target_symbol": "item", "include_type_checking": true,
+        "rationale": "Keep the boundary.", "provenance": ["README.md"], "decided_by": "architect"
+    }]);
+    write_contract(&root, "two.json", &unsupported);
+    assert_contract_refusal(&request, "SYMBOL");
+
+    write_contract(&root, "two.json", &empty_contract());
+    let before = COLLECTION_STARTS.get();
+    let parses = archkeel_contract::parse_count();
+    let capabilities = crate::capability::CAPABILITY_DECISIONS.get();
+    let mut out = Vec::new();
+    let (_, reason) =
+        crate::write_response(crate::scan_answer, request.to_string().as_bytes(), &mut out);
+    assert!(reason.is_none(), "{reason:?}");
+    let frame: Value = serde_json::from_slice(&out).unwrap();
+    assert_eq!(frame["system"]["parts"].as_array().unwrap().len(), 2);
+    assert_eq!(COLLECTION_STARTS.get(), before + 2);
+    assert_eq!(archkeel_contract::parse_count(), parses + 2);
+    assert_eq!(
+        crate::capability::CAPABILITY_DECISIONS.get(),
+        capabilities + 2
+    );
+}
 
 #[test]
 fn invalid_contracts_do_not_start_a_collector() {
     let root = repository("invalid-before-collector");
-    let missing = serde_json::json!({
-        "id": "C-A", "label": "a", "packages": ["shop.a"],
-        "responsibilities": ["Own a."], "forbidden_responsibilities": [],
-        "provenance": ["README.md"], "inside": "missing.json"
-    });
     for (field, value, expected) in [
         (
             "rules",
             serde_json::json!([{"kind": "unknown_rule"}]),
             "rules[0].kind",
         ),
-        (
-            "declarations",
-            serde_json::json!({"window_approvals": []}),
-            "window_approvals",
-        ),
-        ("components", serde_json::json!([missing]), "missing.json"),
+        ("components", json!([mount("missing.json")]), "missing.json"),
     ] {
-        let mut contract = serde_json::json!({
-            "schema_version": "3.26.0", "components": [], "rules": []
-        });
+        let mut contract = empty_contract();
         contract[field] = value;
-        std::fs::write(
-            root.join("architecture-contract.json"),
-            contract.to_string(),
-        )
-        .unwrap();
-        let before = COLLECTION_STARTS.get();
-        let mut out = Vec::new();
-        let (code, reason) = crate::write_response(
-            crate::scan_answer,
-            request(&root).to_string().as_bytes(),
-            &mut out,
-        );
-        assert_eq!(code, 2, "{reason:?}");
-        let reason: serde_json::Value = serde_json::from_str(&reason.unwrap().to_string()).unwrap();
-        assert_eq!(reason["kind"], "unsupported", "{reason}");
-        assert_eq!(reason["subject"], "contract", "{reason}");
-        assert!(
-            reason["reason"].as_str().unwrap().contains(expected),
-            "{reason}"
-        );
-        assert!(out.is_empty());
-        assert_eq!(COLLECTION_STARTS.get(), before);
+        write_contract(&root, "architecture-contract.json", &contract);
+        assert_contract_refusal(&request(&root), expected);
     }
 }
 
@@ -111,104 +199,69 @@ fn refused_rules_do_not_start_any_collector() {
             ),
         )
         .unwrap();
-        let before = COLLECTION_STARTS.get();
-        let mut out = Vec::new();
-        let (code, reason) = crate::write_response(
-            crate::scan_answer,
-            request(&root).to_string().as_bytes(),
-            &mut out,
-        );
-        assert_eq!(code, 2, "{language}: {reason:?}");
-        let reason = reason.unwrap().to_string();
+        let reason = assert_contract_refusal(&request(&root), "allowed_dependency");
         assert!(reason.contains("REFUSED"), "{language}: {reason}");
-        assert!(
-            reason.contains("allowed_dependency"),
-            "{language}: {reason}"
-        );
         assert!(
             reason.contains("requires and public"),
             "{language}: {reason}"
         );
-        assert!(out.is_empty(), "{language}");
-        assert_eq!(COLLECTION_STARTS.get(), before, "{language}");
     }
 }
 
 #[test]
-fn retired_context_roots_do_not_start_a_collector() {
-    let root = repository("retired-context-roots");
-    let before = COLLECTION_STARTS.get();
-    for field in ["context_roots", "context_roots_provenance"] {
-        let contract = serde_json::json!({
-            "schema_version": "2.2.0",
-            "components": [],
-            "rules": [],
-            "declarations": {(field): []}
-        });
-        std::fs::write(
-            root.join("architecture-contract.json"),
-            contract.to_string(),
-        )
-        .unwrap();
-        let mut out = Vec::new();
-        let (code, reason) = crate::write_response(
-            crate::scan_answer,
-            request(&root).to_string().as_bytes(),
-            &mut out,
-        );
-        assert_eq!(code, 2, "{reason:?}");
-        assert!(reason.unwrap().to_string().contains(field));
-        assert!(out.is_empty());
-        assert_eq!(COLLECTION_STARTS.get(), before);
+fn retired_items_in_the_root_or_a_mount_do_not_start_a_collector() {
+    let root = repository("retired-items");
+    let request = request(&root);
+    let mut cases = Vec::new();
+    let mut component = mount("inside.json");
+    component.as_object_mut().unwrap().remove("inside");
+    for field in ["role", "namespace", "capability_id"] {
+        let mut contract = empty_contract();
+        let mut item = component.clone();
+        item[field] = Value::Null;
+        contract["components"] = json!([item]);
+        cases.push((field, contract));
     }
-}
-
-#[test]
-fn retired_items_in_a_mount_do_not_start_a_collector() {
-    let root = repository("retired-items-in-mount");
-    let contract = serde_json::json!({
-        "schema_version": "2.2.0",
-        "components": [{
-            "id": "C-A", "label": "a", "packages": ["app.a"],
-            "responsibilities": ["Own a."], "forbidden_responsibilities": [],
-            "provenance": ["README.md"], "inside": "inside.json"
-        }],
-        "rules": []
-    });
-    std::fs::write(
-        root.join("architecture-contract.json"),
-        contract.to_string(),
-    )
-    .unwrap();
-    let before = COLLECTION_STARTS.get();
-    for (name, inside) in [
-        (
-            "context_roots",
-            serde_json::json!({
-                "schema_version": "2.2.0", "components": [], "rules": [],
-                "declarations": {"context_roots": ["app"]}
-            }),
-        ),
-        (
-            "boundary_types",
-            serde_json::json!({
-                "schema_version": "2.2.0", "components": [],
-                "rules": [{"kind": "boundary_types"}]
-            }),
-        ),
+    for field in [
+        "spot_owners",
+        "paths",
+        "modules",
+        "public_commands",
+        "review_scopes",
+        "capabilities",
+        "context_roots",
+        "context_roots_provenance",
+        "window_approvals",
     ] {
-        std::fs::write(root.join("inside.json"), inside.to_string()).unwrap();
-        let mut out = Vec::new();
-        let (code, reason) = crate::write_response(
-            crate::scan_answer,
-            request(&root).to_string().as_bytes(),
-            &mut out,
-        );
-        assert_eq!(code, 2, "{reason:?}");
-        let reason = reason.unwrap().to_string();
-        assert!(reason.contains(name), "{reason}");
+        let mut contract = empty_contract();
+        contract["declarations"] = json!({(field): []});
+        cases.push((field, contract));
+    }
+    for field in [
+        "authored_by",
+        "decided_by",
+        "approved_by",
+        "premise_id",
+        "path",
+        "entry_digest",
+    ] {
+        let mut contract = empty_contract();
+        contract["declarations"] = json!({"trojan_horse_reach": [{(field): "old"}]});
+        cases.push(("trojan_horse_reach approvals are retired", contract));
+    }
+    let mut retired_rule = empty_contract();
+    retired_rule["rules"] = json!([{"kind": "boundary_types"}]);
+    cases.push(("boundary_types", retired_rule));
+
+    let mut mounted = empty_contract();
+    mounted["components"] = json!([mount("inside.json")]);
+    for (expected, body) in cases {
+        write_contract(&root, "architecture-contract.json", &body);
+        assert_contract_refusal(&request, expected);
+
+        write_contract(&root, "architecture-contract.json", &mounted);
+        write_contract(&root, "inside.json", &body);
+        let reason = assert_contract_refusal(&request, expected);
         assert!(reason.contains("inside.json"), "{reason}");
-        assert!(out.is_empty());
-        assert_eq!(COLLECTION_STARTS.get(), before);
     }
 }

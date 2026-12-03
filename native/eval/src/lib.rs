@@ -96,10 +96,20 @@ pub use violation::{Cited, ConstructViolation, CycleStep, Cyclic, Layered, Publi
 /// rule of another contract cannot change a verdict (AD-381). A tree hold replaces a passing row
 /// with a named gap.
 pub fn evaluate(model: &Model, hold: Option<&Reason>) -> Vec<Outcome> {
+    evaluate_scanned(model, hold, None)
+}
+
+/// Evaluate after a scan. An implicit exclusion can leave source facts missing, but file
+/// sizes are measured independently of language collection.
+pub fn evaluate_scanned(
+    model: &Model,
+    tree_hold: Option<&Reason>,
+    test_scope: Option<&Reason>,
+) -> Vec<Outcome> {
     let rules = model.contract().rules();
     rules
         .iter()
-        .map(|rule| outcome(rule, rules, model, hold))
+        .map(|rule| outcome(rule, rules, model, tree_hold, test_scope))
         .collect()
 }
 
@@ -111,8 +121,15 @@ pub fn evaluate_tree(tree: &ModelTree) -> Vec<Outcome> {
         .collect()
 }
 
-fn outcome(rule: &Rule, rules: &[Rule], model: &Model, hold: Option<&Reason>) -> Outcome {
+fn outcome(
+    rule: &Rule,
+    rules: &[Rule],
+    model: &Model,
+    tree_hold: Option<&Reason>,
+    test_scope: Option<&Reason>,
+) -> Outcome {
     let id = head_of(rule).id().as_text();
+    let test_scope = test_scope.filter(|_| !matches!(rule, Rule::FileSize(_)));
     let found = match rule {
         Rule::FileSize(rule) => Ok(file_size_violations(id, rule, model)),
         Rule::CompleteAssignment(rule) => {
@@ -133,9 +150,13 @@ fn outcome(rule: &Rule, rules: &[Rule], model: &Model, hold: Option<&Reason>) ->
         Rule::LayerOrder(rule) => direction::layers(id, rule, model),
         Rule::NoComponentCycles(rule) => Ok(cycles::check(id, rule, model)),
         Rule::ForbiddenConstruct(rule) => constructs::check(id, rule, model),
-        Rule::UnusedPublic(rule) => Ok(unused_public::check(id, rule, model)), // AD-670
+        // A missing user invalidates the proof that a public item has no user.
+        Rule::UnusedPublic(rule) => match test_scope {
+            Some(reason) => Err(reason.clone()),
+            None => Ok(unused_public::check(id, rule, model)),
+        },
     };
-    decide::decide(model, rule, found, hold)
+    decide::decide(model, rule, found, tree_hold, test_scope)
 }
 
 fn file_size_violations(id: &str, rule: &FileSize, model: &Model) -> Vec<Violation> {

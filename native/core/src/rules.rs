@@ -9,7 +9,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use archkeel_contract::{head_of, Contract, RuleKind};
 use archkeel_eval::{Outcome, RunRows};
 use archkeel_facts::reason::GapKind;
-use archkeel_model::{ModelTree, Reason, UmlGap, UmlTarget, Unsupported};
+use archkeel_model::{Cause, ModelTree, Reason, Unsupported};
 use archkeel_report::{Named, Ruling};
 
 use crate::contract::Usable;
@@ -47,31 +47,58 @@ pub(crate) fn outcomes(models: Result<&ModelTree, Reason>) -> Vec<Outcome> {
     }
 }
 
+/// Missing inputs for the base comparison and source coverage.
+#[derive(Default)]
+pub(crate) struct Holds {
+    pub(crate) base: Option<String>,
+    pub(crate) excluded_tests: Option<(Option<String>, String)>,
+}
+
 pub(crate) fn ruling(
     models: Result<&ModelTree, &Reason>,
     mut named: Named,
+    holds: Holds,
     keep_links: bool,
 ) -> Result<(Ruling, BTreeMap<String, BTreeSet<String>>), String> {
-    let subject = models.ok().filter(|_| named.contract.is_none());
-    let rules: Vec<_> = subject
+    if let Some(why) = holds.base {
+        named.rules.insert(
+            "base".to_owned(),
+            Cause::InputHold(GapKind::Base, why).into(),
+        );
+    }
+    let test_scope = holds.excluded_tests.map(|(part, why)| {
+        let reason = Reason::from(Cause::InputHold(GapKind::ImplicitTestExclusion, why));
+        let id = part.map_or_else(
+            || "source_scope".to_owned(),
+            |part| format!("source_scope/{part}"),
+        );
+        named.rules.insert(id, reason.clone());
+        reason
+    });
+    let rules: Vec<_> = models
+        .ok()
         .into_iter()
         .flat_map(ModelTree::models)
-        .map(|model| (model, archkeel_eval::evaluate(model, named.hold.as_ref())))
+        .map(|model| {
+            let outcomes =
+                archkeel_eval::evaluate_scanned(model, named.hold.as_ref(), test_scope.as_ref());
+            (model, outcomes)
+        })
         .collect();
     let uml = named.uml.take().map(|(id, target)| {
-        let result = subject
-            .map(|tree| archkeel_eval::decide_uml(tree, &target))
-            .ok_or_else(|| models.err().cloned().unwrap_or_else(|| uml_gap(target)));
+        let result = models
+            .map(|tree| archkeel_eval::decide_uml(tree, &target, test_scope.as_ref()))
+            .map_err(Clone::clone);
         (id, result)
     });
     let builtins = named.fixed_runtime_load.as_ref().map(|rule| {
-        let hold = named.contract.as_deref();
         (
-            archkeel_eval::windows_accepted(models, rule, hold),
-            archkeel_eval::fixed_runtime_load(models, rule, hold),
+            archkeel_eval::windows_accepted(models, rule, test_scope.as_ref()),
+            archkeel_eval::fixed_runtime_load(models, rule, test_scope.as_ref()),
         )
     });
-    if subject.is_some()
+    if models.is_ok()
+        && named.contract.is_none()
         && rules.iter().all(|(_, outcomes)| outcomes.is_empty())
         && uml.is_none()
         && named.rules.is_empty()
@@ -86,25 +113,13 @@ pub(crate) fn ruling(
             builtins,
         },
         models,
-        named.contract.is_some() || !named.rules.is_empty(),
+        named.contract.is_some(),
+        &named.rules,
+        test_scope.as_ref(),
     )
     .map_err(|gap| format!("eval could not prove the passing run: {gap:?}"))?;
     archkeel_report::render_ruling(models.ok(), named, evaluated, keep_links)
         .map_err(|error| error.to_string())
-}
-
-fn uml_gap(target: UmlTarget) -> Reason {
-    Reason::Uml(match target {
-        UmlTarget::Gap(gap) => gap,
-        UmlTarget::Compare(found) => {
-            let (entities, relationships, scopes) = found.counts();
-            UmlGap::NotCompared {
-                entities,
-                relationships,
-                scopes,
-            }
-        }
-    })
 }
 
 /// The gaps of the run: each inside rule of a tree, the hold of a mounted root, and without a

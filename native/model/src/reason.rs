@@ -181,15 +181,6 @@ const UML_ABSENT_SHOWN: usize = 5;
 pub enum UmlGap {
     /// The target declares no entity, relationship or scope (the reference `UML-EMPTY` row).
     Empty,
-    /// The declared intent that the core does not compare: no model decides the run.
-    NotCompared {
-        /// How many entities the target declares.
-        entities: usize,
-        /// How many relationships the target declares.
-        relationships: usize,
-        /// How many scopes the target declares.
-        scopes: usize,
-    },
     /// The targets of the tree contradict each other or leave a mount (AD-526): the reason.
     Nested(String),
     /// The target gives no assessment that the core can make.
@@ -212,15 +203,6 @@ impl fmt::Display for UmlGap {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             UmlGap::Empty => formatter.write_str("it declares no entity, relationship or scope"),
-            UmlGap::NotCompared {
-                entities,
-                relationships,
-                scopes,
-            } => write!(
-                formatter,
-                "the core does not compare {entities} entities, {relationships} relationships \
-                 and {scopes} scopes with the source facts"
-            ),
             UmlGap::Nested(reason) => formatter.write_str(reason),
             UmlGap::NothingCompared => {
                 formatter.write_str("the target gives no assessment that the core can make")
@@ -385,6 +367,7 @@ impl fmt::Display for Reason {
             Reason::NoSubjects => formatter
                 .write_str("the rule selects no module of the reply: no evaluator receipt exists"),
             Reason::Refused(refusal) => write!(formatter, "refused settings: {refusal}"),
+            Reason::NotComplete(Cause::InputHold(_, detail)) => formatter.write_str(detail),
             Reason::NotComplete(cause) => write!(formatter, "incomplete scope: {cause}"),
             Reason::Interface(hold) => write!(formatter, "incomplete scope: {hold}"),
             Reason::Hygiene(found) => {

@@ -4,12 +4,51 @@
 
 //! Read the inside contracts and checked launch inputs of a scan contract.
 
-use archkeel_collect::{Over, Scanned};
+use std::time::Duration;
+
+use archkeel_collect::{Identity, Over, Prepared, Refusal, RefusalKind, Scanned};
 use archkeel_contract::Rule;
 use archkeel_facts::data::file_sizes::FileSizeInventory;
 
+use crate::capability::Capability;
 use crate::contract::{self, Usable, MAX_INSIDE_FILES};
 use crate::refusal::Error;
+
+pub(super) struct PreparedScan {
+    pub(super) collector: Prepared,
+    pub(super) contracts: (Usable, u64),
+}
+
+/// A part with unavailable preparation inputs can still have an UNKNOWN frame.
+pub(super) type Preflight = Result<PreparedScan, Refusal>;
+
+pub(super) fn preflight(
+    identity: &Identity<'_>,
+    max_bytes: u64,
+    root_only: bool,
+    explorer: bool,
+    clock: Option<&impl Fn() -> Duration>,
+) -> Result<Preflight, Error> {
+    let collector = match Prepared::prepare(identity, max_bytes, clock, explorer) {
+        Ok(prepared) => prepared,
+        Err(refusal) => match refusal.kind {
+            RefusalKind::Contract | RefusalKind::ParseWork => return Err(Error::Refused(refusal)),
+            RefusalKind::Unsupported => return Ok(Err(refusal)),
+        },
+    };
+    let contracts = prepared_tree(&collector, max_bytes, root_only)?;
+    if let Some(reason) = Capability::refusal_for(
+        collector.language,
+        !collector.rust_facts_configured,
+        &contracts.0,
+    ) {
+        return Err(Error::contract(reason));
+    }
+    Ok(Ok(PreparedScan {
+        collector,
+        contracts,
+    }))
+}
 
 pub(crate) fn file_sizes(
     scanned: &Scanned,
@@ -40,8 +79,8 @@ pub(crate) fn file_sizes(
 }
 
 /// Follow the inside contract references before collection.
-pub(crate) fn prepared_tree(
-    prepared: &archkeel_collect::Prepared,
+fn prepared_tree(
+    prepared: &Prepared,
     max_bytes: u64,
     root_only: bool,
 ) -> Result<(Usable, u64), Error> {

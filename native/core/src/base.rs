@@ -10,7 +10,7 @@
 //! before it compares the two commits: the store must accept the reply, the trust function of the
 //! request kind (`check::stage_one_shell_trust`) must trust it, its profile must be the profile of
 //! the candidate, and the model of the base must derive under the contract of the request. Each
-//! other result is one reason that names the whole contract, so the frame never decides the run.
+//! other result holds the base comparison. The candidate rules still use their own evidence.
 //! The core takes no verdict of the base from the caller; the request carries only bytes.
 
 use archkeel_store::Ingested;
