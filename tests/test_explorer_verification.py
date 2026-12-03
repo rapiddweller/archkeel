@@ -1,7 +1,7 @@
 # Archkeel
 # Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 # SPDX-License-Identifier: MIT
-"""Current verification keeps the historical verdict when snapshot inputs change."""
+"""Snapshot inspection never claims current verification."""
 
 import hashlib
 import json
@@ -80,7 +80,7 @@ def test_changed_contract_identity_makes_the_verdict_stale(tmp_path: Path) -> No
     assert verification["verdict"] == answer
     assert answer["historical"] is True
     assert Scan(tmp_path, scan.snapshot).ask("verify")["exit_code"] != 0
-    assert scan.ask("verify")["exit_code"] == 0
+    assert scan.ask("verify")["exit_code"] != 0
     with _ExplorerServer(scan.snapshot, tmp_path, None, 0, fingerprint=scan.fingerprint) as server:
         with ThreadPoolExecutor() as pool:
             running = pool.submit(server.serve_forever)
@@ -88,7 +88,7 @@ def test_changed_contract_identity_makes_the_verdict_stale(tmp_path: Path) -> No
                 client = HTTPConnection("127.0.0.1", server.server_port, timeout=3)
                 client.request("GET", "/api/verify")
                 fresh = json.loads(client.getresponse().read())
-                assert fresh["exit_code"] == 0
+                assert fresh["exit_code"] != 0
                 (tmp_path / "scanned.txt").write_text("changed")
                 client.request("GET", "/api/verify")
                 stale = json.loads(client.getresponse().read())

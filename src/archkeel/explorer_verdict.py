@@ -229,7 +229,11 @@ def _freshness(db: sqlite3.Connection, root: Path, current: SnapshotIdentity | N
         }
     changed = [name for name, digest in inputs if not _same_input(root, name, digest)]
     if not changed and (current.source, current.contract) == (saved[0], saved[1]):
-        return {"freshness": _Freshness.FRESH, "changed_inputs": []}
+        return {
+            "freshness": _Freshness.FRESH,
+            "changed_inputs": [],
+            "freshness_reason": "The inputs match; snapshot result integrity is not verified.",
+        }
     shown = [name[:_TEXT_CHARS] for name in changed[:25]]
     while shown and len(json.dumps(shown).encode()) > _ANSWER_BYTES // 4:
         shown.pop()
@@ -321,9 +325,11 @@ def _verify(
     db: sqlite3.Connection, root: Path, args: Row, snapshot: str, current: SnapshotIdentity | None
 ) -> Row:
     history = _verdict(db, root, args, snapshot, current)
-    if history.get("freshness") != _Freshness.FRESH:
-        return {"exit_code": 2, "verdict": history}
-    return {"exit_code": history["exit_code"], "verdict": history}
+    return {
+        "exit_code": 2,
+        "verdict": history,
+        "reason": "A saved snapshot cannot prove a current verification. Run validate again.",
+    }
 
 
 def _page(
@@ -387,7 +393,7 @@ def _findings(
         marks = ",".join("?" * len(rules))
         text = dict(db.execute(f"SELECT rule,text FROM rationale WHERE rule IN ({marks})", rules))
         return {
-            "items": [{key: item[key] for key in item if key != "components"} for item in items],
+            "items": items,
             "rationales": {rule: _untrusted(text[rule]) for rule in rules if rule in text},
         }
 

@@ -105,7 +105,7 @@ def _verdict_tools(
         return query(path, root, "verdict", {}, current=fingerprint() if fingerprint else None)
 
     def verify() -> Row:
-        """Verify the current inputs against the snapshot, or return a non-zero exit code."""
+        """Inspect the saved verdict. Run validate for a current verification."""
         return query(path, root, "verify", {}, current=fingerprint() if fingerprint else None)
 
     def findings(rule: str = "", component: str = "", cursor: str = "", limit: int = 25) -> Row:

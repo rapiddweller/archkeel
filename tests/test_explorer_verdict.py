@@ -61,6 +61,14 @@ def test_discovery_explorer_keeps_observations_without_a_contract(
         assert frame["mode"] == "discovery" and frame["outcome"] == "completed"
         assert "status" not in frame and "rules" not in frame
         assert not (root / "architecture-contract.json").exists()
+        calls = []
+
+        def rescan(target: ProjectRoot):
+            calls.append(True)
+            return scan(target)
+
+        assert core_explorer._prepare_snapshot(project, binary, rescan, observed=True)[0] == path
+        assert calls == [True]
 
 
 def test_published_windows_keep_approval_origin_and_evidence(
@@ -320,6 +328,7 @@ def test_real_findings_match_shared_mcp_and_http_queries(broken: Scan) -> None:
             server.shutdown()
             running.result(timeout=3)
     [item] = answer["items"]
+    assert "COMP-MODEL" in item["components"]
     with sqlite3.connect(broken.snapshot) as db:
         frame = json.loads(db.execute("SELECT document FROM frame").fetchone()[0])
     assert item["detail"] == frame["details"][rule][0]
@@ -359,6 +368,64 @@ def test_real_cycle_component_filter_matches_mcp_and_http(broken: Scan) -> None:
     assert item["detail"] == frame["details"]["COMPONENT-NO-CYCLES"][0]
     assert item["basis"] == "proven"
     assert any(step["source_component"] == "COMP-MODEL" for step in item["detail"]["path"])
+
+
+def test_mutated_snapshot_never_verifies_and_explore_scans_again(
+    release_core: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path))
+    with materialized(Case("shop", SHOP, files=_plants())) as root:
+        project = ProjectRoot.of(root, None)
+        scans = []
+
+        def scan(target: ProjectRoot):
+            scans.append(True)
+            return core_only._exchange_scan(
+                Options(config=target.config, topology=True, explorer=True),
+                target,
+                release_core,
+                [],
+            )
+
+        path, identity = core_explorer._prepare_snapshot(
+            project, release_core, scan, observed=False
+        )
+        current = current_identity(project, release_core)
+        assert current == identity
+        assert query(path, root, "verdict", {}, current=current)["status"] == "FAIL"
+        with sqlite3.connect(path) as db:
+            db.execute("UPDATE verdict SET status='PASS',exit_code=0")
+
+        registered = {}
+
+        class Server:
+            def tool(self, operation):
+                registered[operation.__name__] = operation
+
+        explorer_mcp._verdict_tools(Server(), path, root, lambda: current)
+        assert registered["verify"]()["exit_code"] != 0
+        with _ExplorerServer(path, root, None, 0, fingerprint=lambda: current) as server:
+            with ThreadPoolExecutor() as pool:
+                running = pool.submit(server.serve_forever)
+                try:
+                    client = HTTPConnection("127.0.0.1", server.server_port, timeout=3)
+                    client.request("GET", "/api/verify")
+                    assert json.loads(client.getresponse().read())["exit_code"] != 0
+                finally:
+                    server.shutdown()
+                    running.result(timeout=3)
+
+        again, _ = core_explorer._prepare_snapshot(project, release_core, scan, observed=False)
+        assert again == path and len(scans) == 2
+        verdict = query(again, root, "verdict", {}, current=current)
+        assert verdict["status"] == "FAIL" and verdict["freshness"] == "fresh"
+        assert query(again, root, "verify", {}, current=current)["exit_code"] != 0
+        monkeypatch.setattr(core_only, "locate_core", lambda: release_core)
+        code, result = run("validate", "--root", str(root))
+        assert code == 1 and result["status"] == "FAIL"
+    with case_root(HONEST) as root:
+        code, result = run("validate", "--root", str(root))
+        assert code == 0 and result["status"] == "PASS"
 
 
 def test_findings_list_each_violation_as_proven_in_rule_order(broken: Scan) -> None:  # item 2

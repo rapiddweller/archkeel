@@ -20,11 +20,11 @@ def _populate(db: sqlite3.Connection) -> None:
     db.execute("INSERT INTO fact VALUES ('known')")
 
 
-def test_identity_reuse_and_format(tmp_path: Path) -> None:
+def test_same_identity_rebuilds_and_keeps_format(tmp_path: Path) -> None:
     identity = SnapshotIdentity("rev", "policy", "source")
     path = cache_path(tmp_path, tmp_path, identity)
     publish_snapshot(path, identity, _populate, "UNKNOWN")
-    publish_snapshot(path, identity, lambda db: pytest.fail("recollected"), "UNKNOWN")
+    publish_snapshot(path, identity, _populate, "UNKNOWN")
     with open_snapshot(path) as db:
         assert db.execute("SELECT name FROM fact").fetchone()["name"] == "known"
         assert db.execute("SELECT coverage FROM snapshot").fetchone()[0] == "UNKNOWN"
@@ -79,7 +79,7 @@ def test_a_previous_snapshot_with_boundary_hints_is_not_served(tmp_path: Path) -
         pass
 
 
-def test_interrupted_build_and_concurrent_reuse(tmp_path: Path) -> None:
+def test_interrupted_build_and_concurrent_rebuild(tmp_path: Path) -> None:
     identity = SnapshotIdentity("rev", "policy", "source")
     path = cache_path(tmp_path, tmp_path, identity)
 
@@ -103,7 +103,7 @@ def test_interrupted_build_and_concurrent_reuse(tmp_path: Path) -> None:
         ]
         for job in jobs:
             job.result()
-    assert called == [True]
+    assert called == [True, True]
 
 
 def test_global_budget_and_active_readers(tmp_path: Path) -> None:

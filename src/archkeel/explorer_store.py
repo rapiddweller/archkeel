@@ -160,7 +160,7 @@ def publish_snapshot(
     *,
     max_bytes: int = CACHE_BYTES,
 ) -> None:
-    """Reuse a matching snapshot or publish a completed private build within the global cap."""
+    """Publish a completed private build within the global cap."""
     if not coverage or max_bytes < _PAGE:
         raise ValueError("missing coverage or invalid Explorer snapshot cache budget")
     if _KEY.fullmatch(path.stem) and path.stem != identity.key():
@@ -171,9 +171,6 @@ def publish_snapshot(
     with _lock(root / ".publisher", exclusive=True, timeout=30):
         temp = root / ".building.sqlite3"
         temp.unlink(missing_ok=True)
-        if path.is_file():
-            with open_snapshot(path, identity):
-                return
         available = max_bytes - _usage(root)
         try:
             while True:
@@ -193,6 +190,7 @@ def publish_snapshot(
                     if not reclaimed:
                         raise
                     available += reclaimed
-            temp.replace(path)
+            with _lock(_lease(path), exclusive=True, timeout=30):
+                temp.replace(path)
         finally:
             temp.unlink(missing_ok=True)
