@@ -38,7 +38,7 @@ fn an_edit_above_the_site_moves_the_line_and_a_declaration_with_a_scope_still_ap
     )]);
     assert_eq!(found.applied, ["D-EVAL"], "{:?}", found.problems);
     assert!(found.problems.is_empty());
-    assert_eq!(word(&found, "DOMAIN-NO-DATA"), "PASS");
+    assert_eq!(word(&found, "DOMAIN-NO-DATA"), "UNKNOWN");
     // Without a scope the line must still be exact: the old declaration does not apply.
     let strict = run(vec![declared("D-EVAL", json!({"line": 99}), &[])]);
     assert!(strict.applied.is_empty());

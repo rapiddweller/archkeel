@@ -232,16 +232,22 @@ fn an_undeclared_trojan_horse_holds_each_rule_but_the_rules_of_the_files() {
 }
 
 #[test]
-fn a_matched_declaration_decides_each_rule_and_each_pass_names_the_trojan_horse() {
+fn a_matched_declaration_does_not_authorize_a_passing_rule() {
     let found = run(vec![declared("D-EVAL", json!({"line": 7}), &[])]);
     assert_eq!(found.applied, ["D-EVAL"]);
     assert!(found.problems.is_empty());
     for (rule, (word, why)) in &found.rules {
-        assert_eq!((*word, why), ("PASS", &None), "{rule}");
-        // The rules of the files read nothing that the trojan horse can change: a plain PASS.
-        let expected = (!FILES_ONLY.contains(&rule.as_str())).then(|| vec!["D-EVAL".to_owned()]);
-        assert_eq!(found.assumed.get(rule).cloned(), expected, "{rule}");
+        if FILES_ONLY.contains(&rule.as_str()) {
+            assert_eq!((*word, why), ("PASS", &None), "{rule}");
+        } else {
+            assert_eq!(*word, "UNKNOWN", "{rule}");
+            assert!(
+                matches!(why, Some(Reason::NotComplete(Cause::Receipt(message))) if message.contains("trojan_horse_reach")),
+                "{rule}: {why:?}"
+            );
+        }
     }
+    assert!(found.assumed.is_empty());
     assert_eq!(found.run, Ok(()));
 }
 
@@ -353,8 +359,8 @@ fn a_declared_change_keeps_the_code_of_the_changed_modules_unknown() {
     assert_eq!(word(&found, "MODULE-CYCLES"), "UNKNOWN");
     assert_eq!(doubts("MODULE-CYCLES"), [format!("modules: {PAGE}")]);
     // DOMAIN-NO-DATA reads the edges of `domain` only.
-    assert_eq!(word(&found, "DOMAIN-NO-DATA"), "PASS");
-    assert!(found.assumed.contains_key("DOMAIN-NO-DATA"));
+    assert_eq!(word(&found, "DOMAIN-NO-DATA"), "UNKNOWN");
+    assert!(!found.assumed.contains_key("DOMAIN-NO-DATA"));
     assert!(found.run.is_err(), "the changed code holds the run");
 }
 
@@ -435,9 +441,9 @@ fn an_outside_load_is_an_external_edge_of_the_trojan_horse_module() {
     // `lodash` is no package of the scan: the trojan horse may import it, so the external rules read it.
     let found = run(vec![declared("D-EVAL", json!({"line": 7}), &["lodash"])]);
     assert_eq!(found.applied, ["D-EVAL"]);
-    assert_ne!(word(&found, "EXTERNAL-SHOP"), "UNKNOWN");
+    assert_eq!(word(&found, "EXTERNAL-SHOP"), "UNKNOWN");
     // A load of a member module of DATA-PEERS from `domain` is no sibling edge.
-    assert_eq!(word(&found, "DATA-PEERS"), "PASS", "{LOCAL}");
+    assert_eq!(word(&found, "DATA-PEERS"), "UNKNOWN", "{LOCAL}");
 }
 
 #[test]

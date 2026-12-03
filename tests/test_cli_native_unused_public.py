@@ -17,8 +17,6 @@ and an unused class without a leading underscore are FAIL; a name with one is pr
 
 from __future__ import annotations
 
-import contextlib
-import io
 import json
 import shutil
 import subprocess
@@ -260,30 +258,13 @@ def test_python_states_every_public_symbol_so_a_run_can_pass(
 
 
 @pytest.mark.skipif(shutil.which("python3.12") is None, reason="python3.12 is the oracle")
-def test_a_pass_that_rests_on_stated_external_users_is_never_a_bare_pass(
+def test_stated_external_users_without_approval_do_not_make_a_pass(
     core_binary: Path, tmp_path: Path
 ) -> None:
-    """#1549: the two items without a user pass only because the contract states an external
-    user of each. The rule reads "PASS under 2 stated external users" in the frame and the
-    text. The entry of a used item is no premise: a proven user holds that item. (The run of this
-    plant stays UNKNOWN for its contract hygiene; the header of a PASS run is in
-    `test_cli_text_output.py`.)"""
+    """A declared external user is not proof of an approved decision."""
     users = ("pkg.base:Shape", "pkg.base:unused", "pkg.base:used")
     result = _python(tmp_path, core_binary, PY_APP_ONE, users)
     frame = result["frame"]
-    assert frame["rules"]["UNUSED"][1] == "PASS", frame.get("explained")
-    assert {p["subject"] for p in frame["premises"]["UNUSED"]} == {
-        "pkg.base:Shape",
-        "pkg.base:unused",
-    }
-    assert {p["kind"] for p in frame["premises"]["UNUSED"]} == {"external_user"}
-    assert frame["assuming"] == "2 stated external users"
-    assert "assumed" not in frame and "trojan_horse_reach" not in frame
-    output = io.StringIO()
-    with pytest.MonkeyPatch.context() as patch, contextlib.redirect_stdout(output):
-        patch.setattr(core_only, "locate_core", lambda: core_binary)
-        core_only.run(["validate", "--text", "--root", str(tmp_path)])
-    text = output.getvalue()
-    assert "PASS under 2 stated external users (1 rule); a premise is not a proof:" in text
-    assert "stated external users: pkg.base:Shape, pkg.base:unused" in text
-    assert "UNUSED: under pkg.base:Shape, pkg.base:unused" in text
+    assert frame["rules"]["UNUSED"][1] == "UNKNOWN", frame.get("explained")
+    assert "UNUSED" not in frame.get("premises", {})
+    assert "external_user has no approved decision" in frame["explained"]["UNUSED"]

@@ -84,7 +84,7 @@ def _writer_pattern(site: dict) -> dict:
 @pytest.mark.parametrize(
     ("change", "verdict", "approved_count"),
     [
-        ("none", "CONDITIONAL_PASS", 1),
+        ("none", "UNKNOWN", 1),
         ("value", "FAIL", 0),
         ("same_global", "FAIL", 0),
         ("other_script", "FAIL", 1),
@@ -121,10 +121,8 @@ def test_a_page_writer_approval_covers_only_the_reviewed_operation(
     assert len(windows) == (2 if change in {"same_global", "other_script"} else 1), windows
     assert all(window["id"] == original["id"] for window in approved), windows
     if change == "none":
-        assert {(row["kind"], row["subject"]) for row in frame["premises"]["WINDOWS-ACCEPTED"]} == {
-            (PAGE_PREMISE["name"], PAGE_PREMISE["id"]),
-            ("approved_window", "P-BOOT"),
-        }, frame
+        assert "WINDOWS-ACCEPTED" not in frame.get("premises", {}), frame
+        assert PAGE_PREMISE["name"] in frame["rule_holds"]["WINDOWS-ACCEPTED"][0]["reason"]
 
 
 @pytest.mark.parametrize("gap_first", [False, True])
@@ -228,7 +226,8 @@ def test_the_operation_can_be_reviewed_without_a_global_name(
     contract["declarations"]["window_patterns"] = [_writer_pattern(site)]
     files["architecture-contract.json"] = json.dumps(contract)
     approved = _validate(tmp_path / "typed", release_core, files)["frame"]
-    assert approved["rules"]["WINDOWS-ACCEPTED"][1] == "CONDITIONAL_PASS", approved
+    assert approved["rules"]["WINDOWS-ACCEPTED"][1] == "UNKNOWN", approved
+    assert PAGE_PREMISE["name"] in approved["rule_holds"]["WINDOWS-ACCEPTED"][0]["reason"]
     files["boot.js"] += "void globalThis;\n"
     incomplete = _validate(tmp_path / "incomplete", release_core, files)["frame"]
     assert incomplete["rules"]["WINDOWS-ACCEPTED"][1] == "UNKNOWN", incomplete

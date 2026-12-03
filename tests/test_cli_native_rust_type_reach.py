@@ -101,27 +101,23 @@ def test_a_declared_premise_without_facts_is_not_named_in_the_receipt(
 
 
 @needs_rustc_dev
-def test_a_pass_on_the_facts_names_the_premise_in_its_receipt(
+def test_an_unapproved_premise_does_not_make_a_conditional_pass(
     tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     _facts_run(tmp_path, monkeypatch)
     root = repository(tmp_path / "repo", release_core, rules=CRATE_RULES, type_reach=True)
     result = validate(root)
     frame = result["frame"]
-    assert frame["rules"]["REQUIRES"][1] == "PASS", frame["collection_gaps"]
-    used = {
-        name
-        for name, uses in frame["premises"].items()
+    assert frame["status"] == "UNKNOWN"
+    assert frame["rules"]["REQUIRES"][1] == "UNKNOWN"
+    assert not any(
+        use["kind"] == "rust_type_reach"
+        for uses in frame.get("premises", {}).values()
         for use in uses
-        if use["kind"] == "rust_type_reach"
-    }
-    assert {"ASSIGNED", "REQUIRES", "NO-CYCLES"} >= used >= {"REQUIRES", "NO-CYCLES"}
-    assert (
-        "rust_type_reach: the pinned compiler supplies the written Rust inventory"
-        in frame["assuming"]
     )
-    assert "whole program" in frame["assuming"]
-    assert "this target" in frame["assuming"]
+    assert "rust_type_reach is declared but has no approved decision" in frame["explained"][
+        "REQUIRES"
+    ]
 
 
 @needs_rustc_dev

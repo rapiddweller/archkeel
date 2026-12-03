@@ -8,7 +8,7 @@
 //! gives UNKNOWN, an applicable approval gives CONDITIONAL PASS, and complete evidence gives PASS.
 
 use archkeel_contract::{head_of, kind_of, Rule, RuleKind};
-use archkeel_model::{Cause, Model, Part, Reason, UsedPremise};
+use archkeel_model::{Cause, Model, Part, PremiseKind, Reason, UsedPremise};
 
 use crate::verdict::{Decision, Verdict};
 use crate::violation::{Check, Violation};
@@ -134,10 +134,8 @@ impl RuleResult {
             return self;
         }
         let declared = collect();
-        if !declared.is_empty() {
-            self.premises
-                .extend(declared.into_iter().map(RulePremise::Declared));
-            self.conformity = self.conformity.under_premise();
+        if let Some(first) = declared.first() {
+            self.add_holds([Cause::Receipt(unapproved_premise(first.kind)).into()]);
         }
         self
     }
@@ -191,6 +189,26 @@ impl RuleResult {
             self.conformity = Conformity::Unknown;
             self.premises.clear();
         }
+    }
+}
+
+fn unapproved_premise(kind: PremiseKind) -> &'static str {
+    match kind {
+        PremiseKind::Declared(archkeel_contract::PremiseName::RustTypeReach) => {
+            "rust_type_reach is declared but has no approved decision"
+        }
+        PremiseKind::Declared(
+            archkeel_contract::PremiseName::StaticPagesServedFromTheirDirectory,
+        ) => "static_pages_served_from_their_directory is declared but has no approved decision",
+        PremiseKind::Declared(archkeel_contract::PremiseName::StandardLibraryUnchanged) => {
+            "standard_library_unchanged is declared but has no approved decision"
+        }
+        PremiseKind::Declared(archkeel_contract::PremiseName::UserCodeOutsideProduct) => {
+            "user_code_outside_product is declared but has no approved decision"
+        }
+        PremiseKind::TrojanHorseReach => "trojan_horse_reach has no approved decision",
+        PremiseKind::ExternalUser => "external_user has no approved decision",
+        PremiseKind::ApprovedWindow => "an approved_window premise has no approved decision",
     }
 }
 
@@ -287,7 +305,7 @@ pub(crate) fn decide(
     result.add_holds(tree_hold.cloned());
     result.add_holds(test_scope.cloned());
     result.add_holds(decision.reason().cloned());
-    let (result, window_hold) = result
+    let (result, _) = result
         .with_declared(|| evidence.premises)
         .linked(approvals, evidence.windows);
     let declared_reach =
@@ -295,7 +313,7 @@ pub(crate) fn decide(
     Outcome {
         rule: id.to_owned(),
         kind: kind_of(rule),
-        decision: hold_pass(decision, window_hold.as_ref()),
+        decision: hold_pass(decision, result.holds().first()),
         result,
         gap,
         violations: found.violations,
@@ -324,8 +342,9 @@ fn an_open_window_holds_a_premised_pass_and_does_not_erase_a_failure() {
         })
     };
     let passing = result(Conformity::Pass);
-    assert_eq!(passing.conformity(), Conformity::ConditionalPass);
-    assert_eq!(passing.premises().len(), 1);
+    assert_eq!(passing.conformity(), Conformity::Unknown);
+    assert!(passing.premises().is_empty());
+    assert_eq!(passing.holds().len(), 1);
     for (before, expected) in [
         (passing, Conformity::Unknown),
         (result(Conformity::Fail), Conformity::Fail),
@@ -335,6 +354,53 @@ fn an_open_window_holds_a_premised_pass_and_does_not_erase_a_failure() {
         assert_eq!(after.conformity(), expected);
         assert!(after.premises().is_empty());
         assert_eq!(after.windows(), ids);
-        assert_eq!(after.holds(), hold.as_slice());
+        assert!(hold
+            .as_ref()
+            .is_some_and(|reason| after.holds().contains(reason)));
     }
+}
+
+#[cfg(test)]
+#[test]
+fn only_an_approved_window_can_make_a_conditional_pass() {
+    use archkeel_contract::DecidedBy;
+    use archkeel_model::PremiseKind;
+
+    let approval = WindowDecision {
+        premise_id: "P-approved".to_owned(),
+        decided_by: DecidedBy::Architect,
+        authored_by: DecidedBy::Agent,
+        approved_by: "Reviewer".to_owned(),
+        pattern_id: "APPROVAL".to_owned(),
+    };
+    let declared = || {
+        vec![UsedPremise {
+            kind: PremiseKind::Declared(archkeel_contract::PremiseName::RustTypeReach),
+            subject: "written Rust inventory".to_owned(),
+        }]
+    };
+    let approved = RuleResult::new(Conformity::Pass).approved([&approval]);
+    assert_eq!(approved.conformity(), Conformity::ConditionalPass);
+    assert_eq!(approved.premises().len(), 1);
+    let unsupported = approved.with_declared(declared);
+    assert_eq!(unsupported.conformity(), Conformity::Unknown);
+    assert!(unsupported.premises().is_empty());
+    assert_eq!(unsupported.holds().len(), 1);
+    assert!(format!("{:?}", unsupported.holds()[0]).contains("rust_type_reach"));
+    let static_page = RuleResult::new(Conformity::Pass).with_declared(|| {
+        vec![UsedPremise {
+            kind: PremiseKind::Declared(
+                archkeel_contract::PremiseName::StaticPagesServedFromTheirDirectory,
+            ),
+            subject: "P-pages".to_owned(),
+        }]
+    });
+    assert_eq!(static_page.conformity(), Conformity::Unknown);
+    assert!(format!("{:?}", static_page.holds()[0])
+        .contains("static_pages_served_from_their_directory"));
+    let failed = RuleResult::new(Conformity::Fail)
+        .approved([&approval])
+        .with_declared(declared);
+    assert_eq!(failed.conformity(), Conformity::Fail);
+    assert!(failed.premises().is_empty());
 }
