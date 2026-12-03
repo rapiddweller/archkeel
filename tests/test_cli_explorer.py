@@ -100,10 +100,9 @@ def test_report_builds_gap_link_only_when_requested(
         options: object, project: object, binary: object, sink: object
     ) -> tuple[bytes, object]:
         calls.append(options)
-        frame = SimpleNamespace(
-            html='<section id="gap-records-file">Gap records file unavailable.</section>'
-        )
-        return json.dumps({**document, "html": frame.html}).encode(), frame
+        html = '<section id="gap-records-file">Gap records file unavailable.</section>'
+        frame = SimpleNamespace(html=html, document={**document, "html": html})
+        return b"", frame
 
     def launch(
         options: object, mode: object, project: object, binary: object, scan: object, render: object

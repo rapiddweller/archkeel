@@ -182,11 +182,11 @@ def _publish(
     *,
     observed: bool,
 ) -> None:
-    stdout, frame = _observed_scan(project, digests, scan) if observed else scan(project)
+    _, frame = _observed_scan(project, digests, scan) if observed else scan(project)
     refused = next((gap for gap in frame.gaps if gap.kind is GapKind.COLLECT), None)
     if frame.topology is None:
         raise CoreError(refused.reason if refused else "the core did not give Explorer topology")
-    document = as_object(json.loads(stdout), "frame")
+    document = frame.document
     topology = dict(as_object(document["topology"], "frame.topology"))
     topology["explorer"] = document.get("explorer", [])
     topology["locations"] = document.get("locations", {})

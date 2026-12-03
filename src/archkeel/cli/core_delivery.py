@@ -21,7 +21,6 @@ from .core_arguments import Options
 from .core_baseline import BaselineResult, BaselineState
 from .core_frame import CoreError, CoreFrame, GapKind, RefusalKind
 from .core_guide import render
-from .core_json import as_object
 from .core_output import write_new, write_output
 
 _Refusal = tuple[RefusalKind, str]
@@ -158,10 +157,10 @@ def _missing_report_part(frame: CoreFrame, part: str) -> CoreError:
     return CoreError(f"the core frame lacks the requested {part}")
 
 
-def _explorer_report(stdout: bytes, frame: CoreFrame) -> tuple[str, tuple[str, bytes]]:
+def _explorer_report(frame: CoreFrame) -> tuple[str, tuple[str, bytes]]:
     if frame.html is None:
         raise CoreError("the core did not give the native report")
-    document = as_object(json.loads(stdout), "frame")
+    document = dict(frame.document)
     document.pop("html", None)
     gaps = document.get("collection_gaps")
     if not isinstance(gaps, list):
