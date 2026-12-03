@@ -139,24 +139,26 @@ impl ScopedCoverage {
         }
     }
 
-    pub(super) fn cite<'a>(&mut self, reply: &Ingested, ids: impl Iterator<Item = &'a str>) {
+    pub(super) fn observe_records<'a>(
+        &mut self,
+        reply: &Ingested,
+        ids: impl Iterator<Item = &'a str>,
+    ) {
         let Some(observations) = &mut self.source_observations else {
             return;
         };
         let ids: BTreeSet<_> = ids.collect();
-        if !ids.is_empty() {
-            observations.cited_records = reply
-                .reply()
-                .facts
-                .sections
-                .iter()
-                .filter_map(|section| cited(section, &ids))
-                .collect();
-        }
+        observations.cited_records = reply
+            .reply()
+            .facts
+            .sections
+            .iter()
+            .filter_map(|section| observed(section, &ids))
+            .collect();
     }
 }
 
-fn cited(section: &Section, ids: &BTreeSet<&str>) -> Option<Section> {
+fn observed(section: &Section, ids: &BTreeSet<&str>) -> Option<Section> {
     fn rows<T: Clone>(records: &[Record<T>], ids: &BTreeSet<&str>) -> Vec<Record<T>> {
         records
             .iter()
@@ -165,7 +167,8 @@ fn cited(section: &Section, ids: &BTreeSet<&str>) -> Option<Section> {
             .collect()
     }
     let section = match section {
-        Section::Imports(records) => Section::Imports(rows(records, ids)),
+        // The coverage carries measured imports even when no rule cites them.
+        Section::Imports(records) => Section::Imports(records.clone()),
         Section::Symbols(records) => Section::Symbols(rows(records, ids)),
         Section::Calls(records) => Section::Calls(rows(records, ids)),
         Section::References(records) => Section::References(rows(records, ids)),

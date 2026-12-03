@@ -382,7 +382,6 @@ pub(crate) fn evaluate(
     let verification = frame_parts::Verification::of(
         &ruling,
         engine.reply(),
-        parts.topology.as_ref(),
         &parts.self_test.collect,
         system_part.as_deref(),
     );
@@ -391,6 +390,7 @@ pub(crate) fn evaluate(
         ruling,
         parts,
         verification,
+        system_names: system_part.map(|_| evaluated_scan::SystemNames::of(&engine)),
         case: run.case,
         html: run.html,
         names_a_gap,

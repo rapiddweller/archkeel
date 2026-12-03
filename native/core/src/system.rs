@@ -4,7 +4,7 @@
 
 //! Assemble one system frame from evaluated scans before serialization.
 
-use std::collections::{btree_map::Entry, BTreeMap};
+use std::collections::{btree_map::Entry, BTreeMap, BTreeSet};
 
 use archkeel_collect::{System, SystemPart};
 use archkeel_eval::Conformity;
@@ -46,6 +46,9 @@ pub(crate) fn join(
     if scans.len() != system.parts.len() || scans.is_empty() {
         return Err("system: each part must have exactly one verification".to_owned());
     }
+    let names = || scans.iter().filter_map(|scan| scan.system_names.as_ref());
+    unique(names().flat_map(|part| &part.components), "component")?;
+    unique(names().flat_map(|part| &part.modules), "module")?;
     let outcome = archkeel_eval::decide_system(scans.iter().map(|scan| {
         (
             Some(scan.verification.status),
@@ -64,6 +67,16 @@ pub(crate) fn join(
         joined.add_part(part, scan, status, scope.is_ok())?;
     }
     joined.finish(system, status, scope, topology)
+}
+
+fn unique<'a>(ids: impl Iterator<Item = &'a String>, kind: &str) -> Result<(), String> {
+    let mut seen = BTreeSet::new();
+    for id in ids {
+        if !seen.insert(id) {
+            return Err(format!("system: two parts name the {kind} {id}"));
+        }
+    }
+    Ok(())
 }
 
 struct Assembly {
@@ -274,7 +287,7 @@ impl Assembly {
         };
         let open = verification.scope.as_ref().err().map(String::as_str);
         if topology {
-            self.parts.topology = Topology::join(self.topologies, open)?;
+            self.parts.topology = Topology::join(self.topologies, open);
         }
         self.parts.explain = Explain::join(self.explanations);
         let published = SystemPublication {

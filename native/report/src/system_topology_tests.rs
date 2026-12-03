@@ -100,7 +100,6 @@ fn system_topology_keeps_real_parts_and_their_bounded_evidence() {
         ],
         None,
     )
-    .unwrap()
     .unwrap();
     assert_eq!(result.components[0].part.as_deref(), Some("one"));
     assert_eq!(result.components[1].part.as_deref(), Some("two"));
@@ -112,25 +111,6 @@ fn system_topology_keeps_real_parts_and_their_bounded_evidence() {
     );
     assert!(result.truncated && !result.complete);
     assert_eq!(json!(result)["total"]["component_edges"], 2);
-}
-
-#[test]
-fn duplicate_modules_refuse() {
-    let mut second = topology("b", edge("b", "same.py", 1, 1));
-    second.modules[0].name = "a".to_owned();
-    let error = Topology::join(
-        [
-            (
-                "one".to_owned(),
-                Some(topology("a", edge("a", "same.py", 1, 1))),
-            ),
-            ("two".to_owned(), Some(second)),
-        ],
-        None,
-    )
-    .err()
-    .unwrap();
-    assert!(error.contains("module a"));
 }
 
 #[test]
@@ -154,7 +134,6 @@ fn joined_budgets_keep_totals_before_truncation() {
         ],
         None,
     )
-    .unwrap()
     .unwrap();
     assert_eq!((joined.total.components, joined.total.modules), (3, 3));
     assert_eq!((joined.components.len(), joined.modules.len()), (1, 1));

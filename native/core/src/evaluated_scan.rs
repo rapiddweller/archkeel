@@ -34,10 +34,36 @@ pub(crate) struct EvaluatedScan {
     pub(super) ruling: archkeel_report::Ruling,
     pub(super) parts: Parts,
     pub(super) verification: Verification,
+    pub(super) system_names: Option<SystemNames>,
     pub(super) case: String,
     pub(super) html: bool,
     pub(crate) names_a_gap: bool,
     pub(crate) timings: Phases,
+}
+
+pub(super) struct SystemNames {
+    pub(super) components: Vec<String>,
+    pub(super) modules: Vec<String>,
+}
+
+impl SystemNames {
+    pub(super) fn of(engine: &crate::engine::Engine) -> Self {
+        Self {
+            components: engine
+                .usable()
+                .into_iter()
+                .flat_map(crate::contract::Usable::collection_intent)
+                .flat_map(|contract| contract.components())
+                .map(|component| component.id().as_text().to_owned())
+                .collect(),
+            modules: engine
+                .graph()
+                .into_iter()
+                .flat_map(archkeel_model::Graph::module_rows)
+                .map(|(_, module)| module.name().to_owned())
+                .collect(),
+        }
+    }
 }
 
 impl EvaluatedScan {

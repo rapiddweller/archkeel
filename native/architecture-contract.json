@@ -2428,7 +2428,8 @@
         "native.archkeel_core.section_rows"
       ],
       "responsibilities": [
-        "Turn one request into one engine frame: send the typed requests to the engine and add the frame metadata and the source locations (AD-360)."
+        "Turn one request into one engine frame: send the typed requests to the engine and add the frame metadata and the source locations (AD-360).",
+        "Check that each component ID and module name identifies only one row in the system (AD-618)."
       ],
       "forbidden_responsibilities": [
         "Deciding a verdict."
@@ -2514,7 +2515,7 @@
         },
         {
           "component": "model-graph",
-          "rationale": "Hand the budgets that the baseline compares to the settings of the run, which the model reads for its scope proof (AD-1231)."
+          "rationale": "Read the graph module names for system identity checks and hand the baseline budgets to the model (AD-618, AD-1231)."
         }
       ],
       "public": [

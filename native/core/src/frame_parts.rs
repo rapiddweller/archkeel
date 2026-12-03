@@ -307,7 +307,6 @@ impl Verification {
     pub(super) fn of(
         ruling: &archkeel_report::Ruling,
         reply: Option<&Ingested>,
-        topology: Option<&archkeel_report::Topology>,
         collect: &Option<Collect>,
         part: Option<&str>,
     ) -> Self {
@@ -318,10 +317,7 @@ impl Verification {
         let coverage = match (reply, collect) {
             (Some(reply), Some(Collect::Derived { request, .. })) => {
                 let mut coverage = ScopedCoverage::of(reply, &request.snapshot, part);
-                let topology_facts = topology
-                    .into_iter()
-                    .flat_map(archkeel_report::Topology::cited_facts);
-                coverage.cite(reply, ruling.cited_facts().chain(topology_facts));
+                coverage.observe_records(reply, ruling.cited_facts());
                 vec![coverage]
             }
             _ => Vec::new(),

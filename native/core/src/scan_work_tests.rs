@@ -85,6 +85,41 @@ fn empty_contract() -> Value {
 }
 
 #[test]
+fn overlapping_system_components_stop_verification_with_or_without_a_view() {
+    let root = fixture_repository("system-overlap", "Q-approved-window");
+    let part = |id| {
+        json!({
+            "id": id, "title": id, "config": "archkeel.toml",
+            "responsibilities": ["Check the service."],
+            "forbidden_responsibilities": ["Check another part."],
+            "provides": ["The service."],
+        })
+    };
+    write_contract(
+        &root,
+        "system.json",
+        &json!({
+            "schema_version": "archkeel-system-contract-1", "kind": "system", "title": "Overlap",
+            "parts": [part("one"), part("two")], "interfaces": [], "rules": [],
+        }),
+    );
+    let mut request = request(&root);
+    request["config"] = json!("system.json");
+    for (topology, html) in [(false, false), (true, false), (false, true), (true, true)] {
+        request["topology"] = json!(topology);
+        request["html"] = json!(html);
+        let answer = crate::scan_answer(request.to_string().as_bytes()).unwrap();
+        let frame = answer.frame;
+        assert_eq!(frame["outcome"], "failed");
+        assert!(frame["reason"]
+            .as_str()
+            .unwrap()
+            .starts_with("system: two parts name the component "));
+        assert!(!frame.contains_key("status"));
+    }
+}
+
+#[test]
 fn system_publication_preserves_window_evidence_and_contract_provenance() {
     let root = fixture_repository("system-publication", "Q-approved-window");
     let document = json!({

@@ -4,25 +4,14 @@
 
 //! Join typed topology projections before a system is published.
 
-use std::collections::BTreeSet;
-
 use super::Topology;
 
 impl Topology {
-    /// The original import facts cited by the published edges.
-    pub fn cited_facts(&self) -> impl Iterator<Item = &str> {
-        self.edges
-            .iter()
-            .chain(&self.component_edges)
-            .flat_map(|edge| &edge.facts)
-            .map(|fact| fact.id.as_str())
-    }
-
     /// Combine the reported topology of each part, keeping each part's evidence limits.
     pub fn join(
         parts: impl IntoIterator<Item = (String, Option<Self>)>,
         open: Option<&str>,
-    ) -> Result<Option<Self>, String> {
+    ) -> Option<Self> {
         let mut complete = true;
         let mut joined: Option<Self> = None;
         for (part, topology) in parts {
@@ -54,9 +43,9 @@ impl Topology {
             }
         }
         if let Some(system) = &mut joined {
-            system.finish_system(complete, open)?;
+            system.finish_system(complete, open);
         }
-        Ok(joined)
+        joined
     }
 
     fn extend_part(&mut self, part: Self) {
@@ -81,19 +70,13 @@ impl Topology {
             .max(part.total.evidence_per_edge);
     }
 
-    fn finish_system(&mut self, all_present: bool, open: Option<&str>) -> Result<(), String> {
-        unique(
-            self.components.iter().map(|row| row.id.as_str()),
-            "component",
-        )?;
-        unique(self.modules.iter().map(|row| row.name.as_str()), "module")?;
+    fn finish_system(&mut self, all_present: bool, open: Option<&str>) {
         self.complete &= all_present;
         if let Some(reason) = open.filter(|reason| !self.gaps.iter().any(|gap| gap == *reason)) {
             self.gaps.push(reason.to_owned());
             self.complete = false;
         }
         self.apply_budgets();
-        Ok(())
     }
 
     pub(super) fn apply_budgets(&mut self) {
@@ -114,16 +97,6 @@ impl Topology {
         self.requires.truncate(budget.requires);
         self.layers.truncate(budget.layers);
     }
-}
-
-fn unique<'a>(ids: impl Iterator<Item = &'a str>, kind: &str) -> Result<(), String> {
-    let mut seen = BTreeSet::new();
-    for id in ids {
-        if !seen.insert(id) {
-            return Err(format!("system: two parts name the {kind} {id}"));
-        }
-    }
-    Ok(())
 }
 
 #[cfg(test)]
