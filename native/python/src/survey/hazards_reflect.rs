@@ -4,9 +4,11 @@
 
 //! One-step aliases and literal reflection of import-bound module names.
 
+use crate::survey::hazards_names::{FILE_CONFIG_MEMBER, STATE};
 use crate::survey::value::assignment_parts;
 use ruff_python_ast::visitor::{self, Visitor};
 use ruff_python_ast::{Expr, ExprContext, ModModule, Stmt};
+use ruff_text_size::{Ranged, TextSize};
 use std::collections::{HashMap, HashSet};
 
 type Bindings = HashMap<String, Vec<String>>;
@@ -101,6 +103,27 @@ fn call<'a>(expr: &'a Expr, name: &str) -> Option<&'a [Expr]> {
     Some(&node.arguments.args)
 }
 
+/// Keep an open call when the binding names `fileConfig` but the walk has no hazard origin.
+pub(super) fn unresolved_file_config(
+    callee: &Expr,
+    bound: &Bindings,
+    local_end: Option<TextSize>,
+) -> bool {
+    match callee {
+        Expr::Name(name) => {
+            let id = name.id.as_str();
+            (id == FILE_CONFIG_MEMBER && local_end.is_none_or(|end| callee.start() < end))
+                || bound.get(id).is_some_and(|origins| {
+                    origins
+                        .iter()
+                        .any(|origin| origin.rsplit('.').next() == Some(FILE_CONFIG_MEMBER))
+                })
+        }
+        Expr::Attribute(attr) => attr.attr.as_str() == FILE_CONFIG_MEMBER,
+        _ => false,
+    }
+}
+
 /// The functions and classes of the `code` module that run text (#1520).
 const RUNNERS: [&str; 3] = ["interact", "InteractiveConsole", "InteractiveInterpreter"];
 
@@ -155,8 +178,42 @@ pub(super) fn code(expr: &Expr, bindings: &Bindings) -> bool {
     if !text(&node.slice, "code") {
         return false;
     }
-    if let Some([base]) = call(&node.value, "vars") {
-        return module(base, bindings);
+    dict_receiver(&node.value, true).is_some_and(|base| module(base, bindings))
+}
+
+fn dict_receiver(expr: &Expr, builtin_vars: bool) -> Option<&Expr> {
+    match expr {
+        Expr::Attribute(attr) if attr.attr.as_str() == "__dict__" => Some(&attr.value),
+        _ if builtin_vars => match call(expr, "vars") {
+            Some([base]) => Some(base),
+            _ => None,
+        },
+        _ => None,
     }
-    matches!(&*node.value, Expr::Attribute(attr) if attr.attr.as_str() == "__dict__" && module(&attr.value, bindings))
+}
+
+/// A literal dictionary key can name the same import state as a written attribute.
+pub(super) fn import_state(
+    expr: &Expr,
+    bindings: &Bindings,
+    builtin_vars: bool,
+) -> Option<&'static str> {
+    let Expr::Subscript(node) = expr else {
+        return None;
+    };
+    let Expr::Name(base) = dict_receiver(&node.value, builtin_vars)? else {
+        return None;
+    };
+    let origins = bindings.get(base.id.as_str())?;
+    if !origins
+        .iter()
+        .any(|name| matches!(name.as_str(), "sys" | "os.sys"))
+    {
+        return None;
+    }
+    STATE.into_iter().find(|state| {
+        state
+            .strip_prefix("sys.")
+            .is_some_and(|member| text(&node.slice, member))
+    })
 }

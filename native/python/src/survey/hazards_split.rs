@@ -53,7 +53,7 @@ pub(super) fn split(
         let named = named
             .into_iter()
             .map(|(name, at)| Site::plain(DYNAMIC, name, at));
-        for site in sites_with_bindings(&module.tree, proof, &reexports, bound)
+        for site in sites_with_bindings(&module.tree, proof, &reexports, (binders, bound))
             .into_iter()
             .chain(named)
         {

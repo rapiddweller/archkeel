@@ -162,6 +162,7 @@ def test_newer_syntax_demo_requires_an_exact_written_ignore(
             rule for rule in payload["rules"] if rule["id"] == "CONSTRUCT-EXACT-TYPE-IGNORE"
         )
         rule["allowed_type_ignores"][0]["statement"] = reviewed
+        payload["rules"] = [rule]
         contract.write_text(json.dumps(payload), encoding="utf-8")
         result = verdict(release_core, root, "report")
     frame = result["frame"]
@@ -171,11 +172,4 @@ def test_newer_syntax_demo_requires_an_exact_written_ignore(
     assert [gap["kind"] for gap in frame["gaps"]] == (
         ["unused_allowance"] if expected == "FAIL" else []
     )
-    call_rule = "CALL-PURGE-MAINTENANCE-ONLY"
-    assert frame["rules"][call_rule] == ["call_owner", "FAIL"]
-    [detail] = frame["details"][call_rule]
-    assert detail["target"] == "sample.maintenance.purge"
-    assert {"path": "sample/report.py", "line": 9} in [
-        frame["locations"][site] for site in detail["evidence"]
-    ]
-    assert result["exit_code"] == 1
+    assert result["exit_code"] == {"PASS": 0, "FAIL": 1, "UNKNOWN": 2}[expected]

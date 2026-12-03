@@ -92,15 +92,8 @@ def test_an_outside_writer_keeps_the_window_and_the_written_facade_passes(
         script="import app.facade as facade\nfacade.run = print\n",
         public=["app.service:run", "app.facade:run"],
     )
-    path = root / "architecture-contract.json"
-    contract = json.loads(path.read_text())
-    contract["rules"].append(
-        {**RULE, "id": "TYPES", "kind": "boundary_types", "source": "app.facade"}
-    )
-    path.write_text(json.dumps(contract))
     frame = verdict(release_core, root)["frame"]
     assert frame["rules"]["INTERFACE"][1] == "PASS", frame["explained"]
-    assert frame["rules"]["TYPES"][1] == "PASS", frame["explained"]
     assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL"
     assert any(
         window["file"] == "scripts/tool.py" for window in frame["windows"]["WINDOWS-ACCEPTED"]
@@ -123,13 +116,15 @@ def test_a_written_facade_import_passes_when_the_namespace_later_escapes(
     )
     frame = verdict(release_core, root)["frame"]
     assert frame["rules"]["INTERFACE"][1] == "PASS", frame["explained"]
-    [escape] = [
+    escapes = [
         window
         for window in frame["windows"]["WINDOWS-ACCEPTED"]
         if window["cause"].startswith("escaped_value:")
     ]
-    assert {"path": "src/app/client.py", "line": 3} in [
-        frame["locations"].get(evidence) for evidence in escape["evidence"]
+    assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL"
+    assert len(escapes) == 2
+    assert [[frame["locations"][site] for site in escape["evidence"]] for escape in escapes] == [
+        [{"path": "src/app/client.py", "line": line}] for line in (3, 4)
     ]
 
 

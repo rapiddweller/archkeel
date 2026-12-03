@@ -1,7 +1,7 @@
 # Archkeel
 # Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 # SPDX-License-Identifier: MIT
-"""Outside writes are subject to the scope premise.
+"""Outside import-state access needs process evidence (AD-2426).
 
 Each plant that writes is run with Python to prove its effect.
 """
@@ -15,7 +15,7 @@ from pathlib import Path
 
 import pytest
 from test_cli_native_python_imports import verdict
-from test_cli_python_outside_withheld import statuses, tree
+from test_cli_python_outside_withheld import EDGE_RULES, statuses, tree
 
 CLIENT = "from app.service import f\n\n\ndef run() -> str:\n    return f()\n"
 SERVICE = 'def f() -> str:\n    return "orig"\n'
@@ -145,7 +145,18 @@ WRITES = {
 }
 
 
-# The hold stays, and no effect is shown: the use can give a module object or load by name.
+IMPORT_STATE = {
+    "subscript write": ("3 sys.modules",),
+    "replaced module": ("6 sys.modules",),
+    "get then write": ("3 sys.modules",),
+    "namespace through dict": ("3 sys.modules",),
+    "namespace through vars": ("3 sys.modules",),
+    "namespace in a name": ("3 sys.modules",),
+    "walk then subscript": ("3 sys.modules", "5 sys.modules"),
+    "membership chain": ("11 sys.modules",),
+}
+
+
 def run(root: Path, script: str) -> str:
     (root / "scripts").mkdir(exist_ok=True)
     path = root / "scripts/tool.py"
@@ -163,8 +174,9 @@ def check(
     script: str,
     extra: dict[str, str] | None = None,
     *,
-    window: bool = False,
-) -> dict[str, str]:
+    state_gaps: tuple[str, ...] = (),
+    window_file: str | None = None,
+) -> None:
     tree(root, script.replace("NEW", repr(NEW_SOURCE)))
     (root / "src/app/client.py").write_text(CLIENT)
     (root / "src/app/service.py").write_text(SERVICE)
@@ -177,19 +189,38 @@ def check(
     ):
         subprocess.run(["git", "-C", str(root), *step], check=True, capture_output=True)
     result = verdict(release_core, root)
-    if window:
-        frame = result["frame"]
-        assert frame["rules"]["INTERFACE"][1] == "PASS", frame["explained"]
-        assert "writes no binding" in frame["premise"]
-        assert "No code outside the scan roots rewrites a scanned source file" in frame["premise"]
-    return statuses(result)
+    frame = result["frame"]
+    found = statuses(result)
+    expected = dict.fromkeys(
+        (*EDGE_RULES, "INTERFACE", "FIXED-RUNTIME-LOAD", "WINDOWS-ACCEPTED"), "PASS"
+    )
+    if state_gaps:
+        expected.update(
+            dict.fromkeys(
+                ("FORBID", "CYCLES", "EXTERNAL", "INTERFACE", "WINDOWS-ACCEPTED"), "UNKNOWN"
+            )
+        )
+    if window_file:
+        expected["WINDOWS-ACCEPTED"] = "FAIL"
+    assert found == expected, frame["explained"]
+    windows = frame.get("windows", {}).get("WINDOWS-ACCEPTED", [])
+    assert [window["file"] for window in windows] == ([window_file] if window_file else [])
+    gaps = [
+        gap["reason"]
+        for gap in frame["collection_gaps"]
+        if "whether this site runs in the scanned process is unknown" in gap["reason"]
+    ]
+    assert len(gaps) == len(state_gaps)
+    for location in state_gaps:
+        assert any(f"scripts/tool.py:{location} " in reason for reason in gaps), gaps
+    assert "writes no binding" in frame["premise"]
+    assert "No code outside the scan roots rewrites a scanned source file" in frame["premise"]
 
 
-def test_a_read_only_outside_script_is_subject_to_the_premise(
+def test_a_read_only_outside_script_keeps_the_import_state_gap(
     release_core: Path, tmp_path: Path
 ) -> None:
-    """The outside script is subject to the stated scope premise."""
-    check(release_core, tmp_path, READS, window=True)
+    check(release_core, tmp_path, READS, state_gaps=("13 sys.modules", "14 sys.modules"))
     assert run(tmp_path, READS) == "orig"
 
 
@@ -197,12 +228,17 @@ def test_a_read_only_outside_script_is_subject_to_the_premise(
 def test_an_outside_script_can_write_a_binding(
     release_core: Path, tmp_path: Path, name: str
 ) -> None:
-    check(release_core, tmp_path, WRITES[name], window=True)
+    check(
+        release_core,
+        tmp_path,
+        WRITES[name],
+        state_gaps=IMPORT_STATE.get(name, ()),
+        window_file="scripts/tool.py" if name == "imported module attribute" else None,
+    )
     assert run(tmp_path, WRITES[name]) == "hooked", "the plant must change the scanned code"
 
 
-# These outside scripts read values without changing the scanned code.
-CLOSED = {
+READ_ONLY = {
     "reads": (
         "import sys\n\n"
         'assert "zzz_never_installed" not in sys.modules\n'
@@ -214,15 +250,18 @@ CLOSED = {
     ),
     "plain values": 'print(1, None, True, "app.service")\n',
 }
+READ_GAPS = {
+    "reads": ("3 sys.modules", "4 sys.modules", "5 sys.modules"),
+    "plain f-string is the text": ("3 sys.modules",),
+}
 
 
-@pytest.mark.parametrize("name", sorted(CLOSED))
-def test_a_read_only_outside_script_holds_nothing(
+@pytest.mark.parametrize("name", sorted(READ_ONLY))
+def test_only_the_import_state_reads_hold_the_rules(
     release_core: Path, tmp_path: Path, name: str
 ) -> None:
-    found = check(release_core, tmp_path, CLOSED[name])
-    assert found == dict.fromkeys(found, "PASS"), found
-    assert "hooked" not in run(tmp_path, CLOSED[name])
+    check(release_core, tmp_path, READ_ONLY[name], state_gaps=READ_GAPS.get(name, ()))
+    assert "hooked" not in run(tmp_path, READ_ONLY[name])
 
 
 # `files(text)` imports the package of the text: the initializer of a package outside the scan runs
@@ -253,7 +292,7 @@ def test_an_import_of_importlib_metadata_keeps_the_hold_when_a_csv_file_sits_bes
     release_core: Path, tmp_path: Path
 ) -> None:
     script = 'import importlib.metadata\nprint("app.service")\n'
-    assert check(release_core, tmp_path, script, CSV, window=True)["WINDOWS-ACCEPTED"] == "PASS"
+    check(release_core, tmp_path, script, CSV)
     run(tmp_path, script)
     assert "hooked" in (tmp_path / "src/app/service.py").read_text()
 
@@ -269,8 +308,7 @@ SHADOWED = (
 def test_files_of_a_name_that_a_package_beside_the_script_shadows_keeps_the_hold(
     release_core: Path, tmp_path: Path
 ) -> None:
-    found = check(release_core, tmp_path, SHADOWED, SHADOW, window=True)
-    assert found["WINDOWS-ACCEPTED"] == "PASS"
+    check(release_core, tmp_path, SHADOWED, SHADOW)
     run(tmp_path, SHADOWED)
     assert "hooked" in (tmp_path / "src/app/service.py").read_text()
 
@@ -280,14 +318,14 @@ def test_a_resource_read_of_a_package_outside_the_scan_keeps_the_hold(
     release_core: Path, tmp_path: Path, name: str
 ) -> None:
     script = RUNS_PACKAGE_CODE[name]
-    assert check(release_core, tmp_path, script, PAYLOAD, window=True)["WINDOWS-ACCEPTED"] == "PASS"
+    check(release_core, tmp_path, script, PAYLOAD)
     assert run(tmp_path, script) != "orig"
     assert "hooked" in (tmp_path / "src/app/service.py").read_text()
 
 
 def test_find_spec_of_a_top_level_name_imports_nothing(release_core: Path, tmp_path: Path) -> None:
     script = 'import importlib.util\nassert importlib.util.find_spec("payload") is not None\n'
-    assert check(release_core, tmp_path, script, PAYLOAD)["INTERFACE"] == "PASS"
+    check(release_core, tmp_path, script, PAYLOAD)
     run(tmp_path, script)
     assert "hooked" not in (tmp_path / "src/app/service.py").read_text()
 
@@ -303,7 +341,7 @@ DUNDER_FILES = {
 
 def test_a_path_binding_keeps_the_hold(release_core: Path, tmp_path: Path) -> None:
     script = "import sys\n__path__ = 'h'\nprint('app.service' in sys.modules)\n"
-    check(release_core, tmp_path, script, DUNDER_FILES, window=True)
+    check(release_core, tmp_path, script, DUNDER_FILES, state_gaps=("2 __path__", "3 sys.modules"))
 
 
 def test_a_path_binding_really_loads_the_writer_below_the_module(tmp_path: Path) -> None:
@@ -333,10 +371,12 @@ def test_only_a_valid_cache_tag_skips_a_folder(
     release_core: Path, tmp_path: Path, name: str
 ) -> None:
     extra = {**LIB_WRITER, **TAGS[name]}
-    check(release_core, tmp_path, CLOSED["reads"], extra, window=True)
+    check(
+        release_core, tmp_path, READ_ONLY["plain values"], extra, window_file="scripts/lib/patch.py"
+    )
 
 
 def test_a_valid_cache_tag_skips_the_folder(release_core: Path, tmp_path: Path) -> None:
     tag = "Signature: 8a477f597d28d172789f06886806bc55\n# cache\n"
     extra = {**LIB_WRITER, "scripts/lib/CACHEDIR.TAG": tag}
-    assert check(release_core, tmp_path, CLOSED["reads"], extra)["INTERFACE"] == "PASS"
+    check(release_core, tmp_path, READ_ONLY["plain values"], extra)

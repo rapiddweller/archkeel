@@ -236,6 +236,26 @@ fn dict_view(expr: &Expr) -> bool {
 }
 
 impl Trojans<'_> {
+    fn dict_read(&mut self, expr: &Expr, node: &ruff_python_ast::ExprSubscript) {
+        if super::reflect::import_state(expr, self.imports, self.visible.contains("vars")).is_some()
+        {
+            return;
+        }
+        // A computed key can expose a hidden binding (AD-1058).
+        if !self.resolved(&node.slice)
+            || self.module_value(&node.value)
+            || (node.ctx == ExprContext::Load && self.named(&node.slice))
+        {
+            self.found.push(("__dict__", node.range()));
+        }
+        match &*node.value {
+            Expr::Attribute(inner) => self.visit_expr(&inner.value),
+            Expr::Call(inner) => inner.arguments.args.iter().for_each(|a| self.visit_expr(a)),
+            _ => {}
+        }
+        self.visit_expr(&node.slice);
+    }
+
     /// The scope of an outermost function: the names that hold one literal.
     fn scope_of(&self, def: &StmtFunctionDef) -> Scope {
         let mut literals = HashSet::new();
@@ -402,25 +422,7 @@ impl<'a> Visitor<'a> for Trojans<'_> {
         }
         match expr {
             Expr::Call(call) if self.access_call(call) => return,
-            // `x.__dict__` and `vars(x)` hand out the dictionary of the attributes of any value: a
-            // key that the scan cannot read reaches `__builtins__` and `__code__`. Only a direct
-            // subscript with a literal key is no site; `d = vars(m)` is one (AD-1058).
-            Expr::Subscript(node) if dict_view(&node.value) => {
-                if !self.resolved(&node.slice)
-                    || self.module_value(&node.value)
-                    || (node.ctx == ExprContext::Load && self.named(&node.slice))
-                {
-                    self.found.push(("__dict__", node.range()));
-                }
-                match &*node.value {
-                    Expr::Attribute(inner) => self.visit_expr(&inner.value),
-                    Expr::Call(inner) => {
-                        inner.arguments.args.iter().for_each(|a| self.visit_expr(a))
-                    }
-                    _ => {}
-                }
-                return self.visit_expr(&node.slice);
-            }
+            Expr::Subscript(node) if dict_view(&node.value) => return self.dict_read(expr, node),
             Expr::Attribute(node) if Identifier::as_str(&node.attr) == "__dict__" => {
                 self.found.push(("__dict__", expr.range()));
             }

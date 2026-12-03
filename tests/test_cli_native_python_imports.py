@@ -396,8 +396,10 @@ def test_a_poetry_caret_requirement_is_read(release_core: Path, tmp_path: Path) 
             "GIT_COMMITTER_EMAIL": "t@t",
         },
     )
-    refused = command(release_core, root, "--text")
-    assert refused.returncode == 2 and "3.9" in refused.stdout, refused.stdout
+    done = command(release_core, root, "--text")
+    assert done.returncode == 0, done.stdout
+    assert 'Python 3.11 (from requires-python ">=3.9,<4.0"' in done.stdout, done.stdout
+    assert "the lowest supported version inside that range is used" in done.stdout, done.stdout
     config = root / "archkeel.toml"
     config.write_text(config.read_text() + 'python = "3.11"\n')
     result = verdict(release_core, root)

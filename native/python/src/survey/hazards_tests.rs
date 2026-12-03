@@ -339,6 +339,8 @@ fn each_reference_to_the_import_state_is_an_import_system_change() {
         "import sys\nwith manager as sys.path:\n    pass\n",
         "import sys\nsys.modules['x'] = module\n",
         "import sys\nx = sys.modules.get('x')\n",
+        "import sys\nsys.__dict__['modules']['x'] = module\n",
+        "import sys as s\nvars(s)['modules']['x'] = module\n",
         "import sys\nsys.meta_path.append(finder)\n",
         "import site\nsite.addsitedir('x')\n",
         "__path__ = paths\n",
@@ -350,8 +352,11 @@ fn each_reference_to_the_import_state_is_an_import_system_change() {
     for source in [
         "import sys\nsetattr(sys, 'path', [])\n",
         "import sys\nvars(sys)\n",
+        "import sys\nsys.__dict__['version']\n",
+        "import sys\nvars = other\nvars(sys)['modules']\n",
     ] {
         assert!(has(source, DYNAMIC), "{source}");
+        assert!(!has(source, IMPORT_SYSTEM), "{source}");
     }
     let extended = kinds("import pkgutil\n__path__ = pkgutil.extend_path(__path__, __name__)\n");
     assert!(extended.len() >= 2, "{extended:?}");

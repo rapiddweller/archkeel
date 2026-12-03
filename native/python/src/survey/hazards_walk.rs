@@ -30,6 +30,7 @@ pub(super) struct Walk<'r> {
     strings: annotation::Strings,
     pub(super) found: Vec<Site>,
     bound: &'r HashMap<String, Vec<String>>,
+    builtin_vars: bool,
     file_config_local_end: Option<TextSize>,
     uncertain_code: bool,
     class_body: bool,
@@ -38,13 +39,10 @@ pub(super) struct Walk<'r> {
     locals: Vec<(HashSet<String>, HashSet<String>, bool)>,
     getattr_bound: bool,
     rebound_loaders: [(Loader, Option<TextSize>); Loader::ALL.len()],
-    /// The names of the classes and functions that hold the walk, outermost first.
     scope: Vec<String>,
-    /// The ranges of the calls that hold the walk, outermost first (AD-1480).
+    // The enclosing ranges let the walker attach each site to its statement (AD-1480).
     calls: Vec<TextRange>,
-    /// The ranges of the statements that hold the walk, outermost first (AD-1480).
     stmts: Vec<TextRange>,
-    /// The names that the file assigns from `code` or from an attribute `code` (#1520).
     code_aliases: HashSet<String>,
 }
 
@@ -92,18 +90,13 @@ impl Walk<'_> {
     }
 
     fn origins(&self, name: &str) -> Vec<String> {
-        if name == "code"
-            && !self.uncertain_code
-            && !self.class_body
-            && !self.bound.contains_key(name)
-        {
-            return Vec::new();
+        match self.bound.get(name) {
+            Some(origins) => origins.clone(),
+            None if name == "code" && !self.uncertain_code && !self.class_body => Vec::new(),
+            None => vec![name.to_owned()],
         }
-        self.bound
-            .get(name)
-            .cloned()
-            .unwrap_or_else(|| vec![name.to_owned()])
     }
+
     fn push_import(&mut self, kind: &'static str, name: &str, stmt: &Stmt) {
         self.push(kind, name, stmt);
         if let Some(site) = self.found.last_mut() {
@@ -221,10 +214,13 @@ impl Walk<'_> {
                 }
                 let first = self.found.len();
                 visitor::walk_expr(self, expr);
-                if names::unresolved_file_config(&call.func, self.bound, self.file_config_local_end)
-                    && !self.found[first..]
-                        .iter()
-                        .any(|site| site.range == call.func.range())
+                if reflect::unresolved_file_config(
+                    &call.func,
+                    self.bound,
+                    self.file_config_local_end,
+                ) && !self.found[first..]
+                    .iter()
+                    .any(|site| site.range == call.func.range())
                 {
                     self.push_text(
                         DYNAMIC,
@@ -264,8 +260,6 @@ impl Walk<'_> {
         }
     }
 
-    /// An attribute chain `base.a.b`: the first hazard on it, or a module above a hazard as
-    /// the value of the whole chain.
     fn chain(&mut self, expr: &Expr) {
         let mut attributes = Vec::new();
         let mut base = expr;
@@ -338,11 +332,13 @@ impl<'r> Walk<'r> {
         proof: Proof,
         reexports: &'r Reexports,
         bound: &'r HashMap<String, Vec<String>>,
+        builtin_vars: bool,
     ) -> Self {
         let module_bindings = Bound::of(&tree.body);
         Self {
             found: Vec::new(),
             bound,
+            builtin_vars,
             file_config_local_end: module_bindings
                 .local_callable_end(&tree.body, names::FILE_CONFIG_MEMBER),
             uncertain_code: module_bindings.opaque || reflect::deleted_code(tree),
@@ -466,6 +462,9 @@ impl<'a> Visitor<'a> for Walk<'_> {
             values.into_iter().for_each(|value| self.visit_expr(value));
             self.locals.pop();
             return;
+        }
+        if let Some(state) = reflect::import_state(expr, self.bound, self.builtin_vars) {
+            return self.push(IMPORT_SYSTEM, state, expr);
         }
         match expr {
             Expr::Lambda(node) => self.lambda(node),
