@@ -28,6 +28,7 @@ use archkeel_facts::data::ImportData;
 use archkeel_facts::{ImportFact, Record};
 use ruff_python_ast::visitor::Visitor;
 
+use super::binders::Binders;
 use super::bound::Bound;
 use super::uses_scan::{Origin, Scan};
 pub(crate) use visit::Escapes;
@@ -39,8 +40,9 @@ use crate::module::Module;
 
 /// Read each source against the same scanned import and package facts.
 pub(super) fn escaped(
-    (modules, bounds, imports): (&[Module], &[Bound], &[Record<ImportFact>]),
-    (outside, outside_imports): (&[Module], &[Record<ImportFact>]),
+    (modules, binders, imports): Sources<'_>,
+    (outside, outside_binders, outside_imports): Sources<'_>,
+    bounds: &[Bound],
 ) -> (Escapes, Vec<Escapes>) {
     let scan = Scan {
         modules: modules.iter().map(|module| module.name.as_str()).collect(),
@@ -53,27 +55,34 @@ pub(super) fn escaped(
     };
     let mut found = Escapes::default();
     let inside_imports = by_source(imports);
-    for module in modules {
+    for (module, binders) in modules.iter().zip(binders) {
         read(
             module,
+            binders,
             &scan,
             inside_imports.get(module.name.as_str()),
             &mut found,
         );
     }
     let outside_imports = by_source(outside_imports);
-    let outside = outside.iter().map(|module| {
-        let mut found = Escapes::default();
-        read(
-            module,
-            &scan,
-            outside_imports.get(module.name.as_str()),
-            &mut found,
-        );
-        found
-    });
+    let outside = outside
+        .iter()
+        .zip(outside_binders)
+        .map(|(module, binders)| {
+            let mut found = Escapes::default();
+            read(
+                module,
+                binders,
+                &scan,
+                outside_imports.get(module.name.as_str()),
+                &mut found,
+            );
+            found
+        });
     (found, outside.collect())
 }
+
+type Sources<'a> = (&'a [Module], &'a [Binders], &'a [Record<ImportFact>]);
 
 fn origin<'a>(data: &'a ImportData, binding: &str) -> Origin<'a> {
     let (target, symbol) = (data.target_module.as_str(), data.symbol.as_deref());
@@ -111,11 +120,12 @@ fn by_source(imports: &[Record<ImportFact>]) -> HashMap<&str, Vec<&Record<Import
 
 fn read(
     module: &Module,
+    binders: &Binders,
     scan: &Scan<'_>,
     imports: Option<&Vec<&Record<ImportFact>>>,
     found: &mut Escapes,
 ) {
-    let mut bindings: HashMap<&str, Vec<Binding>> = HashMap::new();
+    let mut bindings: HashMap<&str, Vec<Binding<'_>>> = HashMap::new();
     for record in imports.into_iter().flatten() {
         let data = record.data.data();
         let Some(binding) = data.binding.as_deref().filter(|name| *name != "*") else {
@@ -132,14 +142,17 @@ fn read(
                 Site {
                     id: id.as_str().to_owned(),
                     span: None,
-                    writer_statement: None,
+                    writer: None,
                 },
                 RouteWithheld::EscapedNamespace,
                 scan.below(target),
             );
         }
         let kind = match symbol {
-            None => Binding::Module(target.to_owned()),
+            None => Binding::Module(
+                target.to_owned(),
+                (data.written_binding != Some(false)).then(|| record.id.as_str()),
+            ),
             Some(name) => Binding::Attribute(target.to_owned(), name.to_owned()),
         };
         bindings.entry(binding).or_default().push(kind);
@@ -148,8 +161,11 @@ fn read(
         module,
         scan,
         names: &bindings,
+        binders,
         found,
         statement: None,
+        local: HashMap::new(),
+        in_class: false,
     }
     .visit_body(&module.tree.body);
 }

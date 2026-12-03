@@ -160,8 +160,9 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
         &mut EvidenceMap::new(),
     );
     let (escapes, outside_escapes) = uses::escaped(
-        (modules, &bounds, &collected.records),
-        (&outside.modules, &outside_imports.records),
+        (modules, &binders, &collected.records),
+        (&outside.modules, &outside.binders, &outside_imports.records),
+        &bounds,
     );
     outside.add_escapes(outside_escapes);
     let mut written = outside.written;
@@ -268,7 +269,7 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
     let unambiguous_layout = found.is_empty();
     unknowns.extend(found.into_iter().chain(outside::gaps(&outside.withheld)));
     unknowns.extend(outside.unread);
-    unknowns.extend(escapes.gaps(&covered, &mut evidence));
+    unknowns.extend(escapes.gaps(&covered, (&imports, &written), &mut evidence));
     unknowns.extend(sites.into_values());
     unknowns.extend(layout::problems(&snapshot.problems));
     let selected: HashSet<&str> = scope.selected.iter().map(String::as_str).collect();
