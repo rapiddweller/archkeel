@@ -110,6 +110,7 @@ def _source_calls(topology: Row) -> Iterator[Row]:
             site = _text(row, "call_evidence")
             declaration = _text(row, "declaration_evidence")
             yield {
+                **row,
                 "id": json.dumps(["source_call", part.get("part"), site, declaration]),
                 "source": _text(row, "source_module"),
                 "target": _text(row, "target_module"),

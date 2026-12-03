@@ -321,12 +321,19 @@ def test_import_evidence_pages_indexed_locations_beyond_the_report_sample(tmp_pa
     assert page["next_cursor"] is None
 
 
-def test_source_candidate_links_both_sites_without_becoming_a_story_call(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    ("binding", "trust"),
+    [({"kind": "import", "import_id": "import-1"}, "linked"), ({"kind": "module"}, "unverified")],
+)
+def test_source_candidate_links_both_sites_without_becoming_a_story_call(
+    tmp_path: Path, binding: dict[str, str], trust: str
+) -> None:
     (tmp_path / "entry.py").write_text("from model import build\nbuild()\n")
     (tmp_path / "model.py").write_text("def build(): pass\n")
     parts = [{"name": m, "component": None, "path": m + ".py"} for m in ("entry", "model")]
     topology = {
         "version": 1,
+        "truncated": True,
         "components": [],
         "modules": parts,
         "edges": [],
@@ -345,6 +352,10 @@ def test_source_candidate_links_both_sites_without_becoming_a_story_call(tmp_pat
                         "expression": "build",
                         "call_evidence": "site",
                         "declaration_evidence": "decl",
+                        "call_id": "call-1",
+                        "declaration_id": "definition-1",
+                        "binding": binding,
+                        "trust": trust,
                     }
                 ],
             }
@@ -364,8 +375,28 @@ def test_source_candidate_links_both_sites_without_becoming_a_story_call(tmp_pat
         "source_call",
         "candidate",
     )
-    (site,) = query(path, tmp_path, "relations", {"aggregate": edge["aggregate_id"]})["items"]
+    answer = query(path, tmp_path, "relations", {"aggregate": edge["aggregate_id"]})
+    (site,) = answer["items"]
     assert site["declaration"] == "model.build"
+    assert {
+        key: site[key]
+        for key in (
+            "call_id",
+            "declaration_id",
+            "binding",
+            "trust",
+            "call_evidence",
+            "declaration_evidence",
+        )
+    } == {
+        "call_id": "call-1",
+        "declaration_id": "definition-1",
+        "binding": binding,
+        "trust": trust,
+        "call_evidence": "site",
+        "declaration_evidence": "decl",
+    }
+    assert answer["coverage"]["truncated"]
     locations = query(path, tmp_path, "evidence", {"relation": site["id"]})["items"]
     assert [(loc["role"], loc["path"], loc["line"]) for loc in locations] == [
         ("call_site", "entry.py", 2),
