@@ -57,7 +57,8 @@ fn a_foreign_pass_cannot_change_the_live_ruling() {
     assert!(passes[0].passes(foreign.root(), "EXTERNAL-COMPLETE"));
     assert!(!passes[0].passes(model.root(), "EXTERNAL-COMPLETE"));
     let ruling = rule(Ok(&model), Named::default()).unwrap();
-    assert_eq!(ruling.decided().status(), Status::Fail);
+    assert_eq!(ruling.status(), Status::Fail);
+    assert_eq!(ruling.status(), ruling.decided().status());
 }
 
 #[test]
@@ -142,7 +143,8 @@ fn frame(ruling: &super::Ruling) -> Value {
 fn a_complete_run_whose_rules_pass_writes_pass_with_the_run_proof() {
     let model = model(&contract(&BOTH), true);
     let ruling = rule(Ok(&model), Named::default()).unwrap();
-    assert_eq!(ruling.decided().status(), Status::Pass);
+    assert_eq!(ruling.status(), Status::Pass);
+    assert_eq!(ruling.status(), ruling.decided().status());
     assert!(ruling
         .decided()
         .pass()
@@ -214,7 +216,8 @@ fn each_gap_of_the_core_holds_back_a_pass() {
     ];
     for named in gaps {
         let ruling = rule(Ok(&model), named.clone()).unwrap();
-        assert_eq!(ruling.decided().status(), Status::Unknown, "{named:?}");
+        assert_eq!(ruling.status(), Status::Unknown, "{named:?}");
+        assert_eq!(ruling.status(), ruling.decided().status());
         assert!(ruling.decided().pass().is_none());
     }
     let whole = Named {

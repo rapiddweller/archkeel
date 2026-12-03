@@ -177,6 +177,11 @@ impl IndirectReport {
 }
 
 impl Ruling {
+    /// The verdict published in the frame.
+    pub fn status(&self) -> Status {
+        self.status
+    }
+
     /// Hand the typed ruling and its evidence to the system publisher.
     pub fn into_system_part(self) -> PartRuling {
         PartRuling {

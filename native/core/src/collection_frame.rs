@@ -223,7 +223,7 @@ impl Verification {
             _ => Vec::new(),
         };
         Self {
-            status: ruling.decided().status(),
+            status: ruling.status(),
             scope,
             coverage,
         }
