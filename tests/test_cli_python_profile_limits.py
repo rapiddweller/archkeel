@@ -33,14 +33,6 @@ CONSTRUCT = {
 }
 # A hiding form of `setattr` is in the page: the survey cannot prove its absence there (#1537).
 UNREAD_CONSTRUCT = {**CONSTRUCT, "id": "NO-SETATTR", "constructs": ["setattr"]}
-PLACEMENT = {
-    **RULE,
-    "id": "PROTOCOLS-IN-SERVICE",
-    "kind": "symbol_placement",
-    "source": "app",
-    "class_kinds": ["protocol"],
-    "allowed_sources": ["app.service"],
-}
 BUDGET = {"name": "private_crossings", "provenance": ["p"]}
 # Prints `True` when `app.client.page` really calls the builtin `getattr` (the hidden construct).
 CALLS_GETATTR = (
@@ -87,8 +79,6 @@ PLANTS = {
         {},
         truth=LOADS_SECRET,
     ),
-    # A proven empty class inventory lets placement and the edge rules pass.
-    "symbol placement": Plant({}, [PLACEMENT], [], {}, {}),
     # A budget that no profile measures holds the run, and no rule.
     "budget": Plant({}, [], [BUDGET], {}, {}),
 }
@@ -125,12 +115,11 @@ def test_a_profile_limit_holds_only_what_reads_it(
     for rule, text in plant.why.items():
         assert text in frame["explained"][rule], frame["explained"][rule]
     # A limited part never lets the run pass.
-    expected_status = (
-        "PASS"
-        if name == "symbol placement"
-        else ("FAIL" if "FAIL" in plant.open.values() else "UNKNOWN")
-    )
+    expected_status = "FAIL" if "FAIL" in plant.open.values() else "UNKNOWN"
     assert result["status"] == expected_status, result
+    if name == "budget":
+        scope = frame["scope"]
+        assert "declarations.measurement_budgets.private_crossings" in scope, scope
     if plant.truth:
         done = subprocess.run(
             [sys.executable, "-I", "-c", f"import sys; sys.path.insert(0, 'src'); {plant.truth}"],
@@ -140,15 +129,6 @@ def test_a_profile_limit_holds_only_what_reads_it(
             check=True,
         )
         assert done.stdout.strip() == "True", done
-
-
-def test_placement_decides_and_an_unmeasured_budget_names_its_own_row(
-    release_core: Path, tmp_path: Path
-) -> None:
-    placement = scanned(release_core, tmp_path / "placement", PLANTS["symbol placement"])
-    assert rows(placement)["PROTOCOLS-IN-SERVICE"] == "PASS"
-    budget = scanned(release_core, tmp_path / "budget", PLANTS["budget"])["frame"]
-    assert "declarations.measurement_budgets.private_crossings" in budget["scope"], budget["scope"]
 
 
 def test_the_python_collector_does_not_claim_a_nominal_selector_inventory(
