@@ -21,6 +21,9 @@ It passes the result to collection. Only the operator can grant build permission
 The supplied-bytes harness keeps its own input and missing-path response. The scan
 does not lock the repository while it reads the tree.
 
+[AD-2622](ad-2622-preflight-system-contracts-and-publish-capability-limits.md)
+applies this preflight to all parts of a system scan before any part collects.
+
 `scan_work_tests.rs` checks the exit code and collector count for invalid inputs.
 `scan_tests.rs` checks one root parse and one collector call for a nested tree.
 `policy/tree_tests.rs` checks that the reader does not load a path twice.

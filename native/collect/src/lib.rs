@@ -327,12 +327,16 @@ impl Prepared {
             .map_or(Duration::ZERO, |(now, start)| now() - start);
         let contract = match root.read(&config.contract, contract_budget) {
             Ok(Some((_, bytes))) => bytes,
-            Ok(None) => return Err(refused("contract", "the core cannot read the contract")),
+            Ok(None) => {
+                return Err(Refusal::contract(format!(
+                    "the core cannot read the contract {}",
+                    config.contract
+                )))
+            }
             Err(Over(path)) => {
-                return Err(refused(
-                    "contract",
-                    format!("{path} holds more than {contract_budget} bytes"),
-                ))
+                return Err(Refusal::contract(format!(
+                    "{path} holds more than {contract_budget} bytes"
+                )))
             }
         };
         Ok(Prepared {
@@ -394,10 +398,6 @@ fn read_config(root: &repository::Root, path: &str) -> Result<config::Config, Re
                 format!("scan root is not a directory or file: {relative}"),
             ));
         }
-    }
-    if !root.is_file(&config.contract) {
-        let reason = format!("scan contract is not a file: {}", config.contract);
-        return Err(refused("config", reason));
     }
     if config.profile == Profile::TypeScript && !root.is_file(&config.tsconfig) {
         let reason = format!("scan TypeScript config is not a file: {}", config.tsconfig);

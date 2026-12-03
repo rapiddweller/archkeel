@@ -43,11 +43,7 @@ impl From<String> for Error {
 impl Error {
     /// The scan cannot use its contract.
     pub(crate) fn contract(reason: String) -> Self {
-        Self::Refused(archkeel_collect::Refusal {
-            part: "contract",
-            reason,
-            kind: archkeel_collect::RefusalKind::Unsupported,
-        })
+        Self::Refused(archkeel_collect::Refusal::contract(reason))
     }
 }
 
@@ -58,7 +54,8 @@ impl std::fmt::Display for Error {
             Self::Refused(refusal) => {
                 let kind = match refusal.kind {
                     archkeel_collect::RefusalKind::ParseWork => Kind::ParseWorkLimit,
-                    archkeel_collect::RefusalKind::Unsupported => Kind::Unsupported,
+                    archkeel_collect::RefusalKind::Unsupported
+                    | archkeel_collect::RefusalKind::Contract => Kind::Unsupported,
                 };
                 let line = serde_json::to_string(&Refusal {
                     protocol: Protocol::V1,
