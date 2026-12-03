@@ -31,11 +31,14 @@ pub(super) fn public_reply(request: &[u8]) -> archkeel_store::Ingested {
     let request: Request = serde_json::from_slice(request).unwrap();
     request.validate().unwrap();
     let request = request.rust().unwrap();
-    let bytes = archkeel_rust_collector::encoded_reply(
-        &request,
-        archkeel_rust_collector::provenance(),
-        archkeel_facts::protocol::reply_version(request.protocol_version),
-    )
+    let bytes = run::isolated(move || {
+        archkeel_rust_collector::encoded_reply(
+            &request,
+            archkeel_rust_collector::provenance(),
+            archkeel_facts::protocol::reply_version(request.protocol_version),
+        )
+    })
+    .unwrap()
     .unwrap();
     archkeel_store::ingest_reply(&bytes, 1 << 30).unwrap()
 }

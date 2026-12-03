@@ -81,7 +81,7 @@ fn measure_scan_input_from_public_corpus_roots() {
             Prepared::prepare(&identity, 1 << 26, None::<&fn() -> Duration>, false).unwrap();
         let request = serde_json::to_vec(&prepared.request).unwrap();
         let profile = config.profile;
-        let reply = run::isolated(move || reply_of(profile, &request).unwrap()).unwrap();
+        let reply = reply_of(profile, &request).unwrap();
         let distinct = input_bytes(&path, &reply);
         println!(
             "SCAN_INPUT {}",
@@ -95,8 +95,7 @@ fn measure_scan_input_from_public_corpus_roots() {
 }
 
 fn guarded_rust(root: &str, request: &[u8]) -> (archkeel_facts::envelope::Reply, u64) {
-    let request = request.to_vec();
-    let reply = run::isolated(move || reply_of(Profile::Rust, &request).unwrap()).unwrap();
+    let reply = reply_of(Profile::Rust, request).unwrap();
     let charged = input_bytes(root, &reply);
     (reply, charged)
 }

@@ -33,7 +33,15 @@ from .core_evidence import (
 from .core_explain import Explain, read_explain
 from .core_frame_gaps import _gaps, _word
 from .core_json import CoreError as CoreError
-from .core_json import CoreExit, as_count, as_object, as_text, as_texts, check_measures
+from .core_json import (
+    CoreExecutionError,
+    CoreExit,
+    as_count,
+    as_object,
+    as_text,
+    as_texts,
+    check_measures,
+)
 from .core_json import Gap as Gap
 from .core_json import GapKind as GapKind
 from .core_json import as_text_list as _as_text_list
@@ -305,9 +313,12 @@ def read_frame(
     started_ns: int | None = None,
 ) -> CoreFrame:
     """Read one frame. A saved verdict envelope does not carry the native exit code."""
-    if exit_code is not None and exit_code not in (CoreExit.DECIDED, CoreExit.NAMES_A_GAP):
+    if exit_code is not None and (
+        exit_code not in (CoreExit.DECIDED, CoreExit.NAMES_A_GAP)
+        or (exit_code == CoreExit.NAMES_A_GAP and not stdout)
+    ):
         signal = f" (signal {-exit_code})" if exit_code < 0 else ""
-        raise CoreError(f"the core exits with {exit_code}{signal}")
+        raise CoreExecutionError(f"the core exits with {exit_code}{signal}")
     frame = _document(stdout)
     require_topology(frame, request)
     default_protocol = None if require_protocol else FRAME_PROTOCOL
