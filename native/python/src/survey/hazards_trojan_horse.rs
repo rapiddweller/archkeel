@@ -24,12 +24,30 @@ pub(in crate::survey) struct Site {
     /// The call or the statement that holds the site, where the walk knows it (AD-1480).
     pub statement: Option<TextRange>,
     pub trojan_horse: Option<archkeel_facts::data::TrojanHorseForm>,
-    /// The scope that holds the site, where the walk knows it. A site built elsewhere has none, and
-    /// a contract can name it by its line only (AD-1480).
-    pub scope: Option<String>,
+    pub scope: Scope,
     pub binding: Option<String>,
     /// The names that the call hands to the code that it runs (`eval`, `exec`; #2239).
     pub namespace: Option<archkeel_facts::vocab::SiteNamespace>,
+}
+
+pub(in crate::survey) enum Scope {
+    Named(String),
+    LineOnly(String),
+}
+
+impl Scope {
+    pub(in crate::survey) fn item(&self) -> &str {
+        match self {
+            Self::Named(item) | Self::LineOnly(item) => item,
+        }
+    }
+
+    pub(in crate::survey) fn named(&self) -> Option<&str> {
+        match self {
+            Self::Named(item) => Some(item),
+            Self::LineOnly(_) => None,
+        }
+    }
 }
 
 impl Site {
@@ -39,16 +57,16 @@ impl Site {
         detail: &str,
         range: TextRange,
         statement: TextRange,
+        item: String,
     ) -> Self {
-        let (trojan_horse, scope, binding) = (None, None, None);
         Self {
             kind,
             detail: detail.to_owned(),
             range,
             statement: Some(statement),
-            trojan_horse,
-            scope,
-            binding,
+            trojan_horse: None,
+            scope: Scope::LineOnly(item),
+            binding: None,
             namespace: None,
         }
     }

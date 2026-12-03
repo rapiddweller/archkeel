@@ -87,7 +87,7 @@ pub enum PatternWitness {
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub enum OperationWitness {
-    /// One observed operation and the content anchor at its source position.
+    /// One observed operation and its content anchor.
     ExactOperation {
         /// The content anchor.
         anchor: String,
@@ -96,8 +96,8 @@ pub enum OperationWitness {
     },
     /// One observed Python module writer and its measured effect.
     PythonWriter {
-        /// The observed writer's gap ID (AD-2471).
-        site_id: String,
+        /// The observed writer's content anchor.
+        anchor: String,
         /// The token-normalized statement at the writer.
         statement: String,
         /// The sorted modules whose symbols the writer can change.
@@ -267,16 +267,14 @@ fn valid_member(member: &PatternMember, kind: WindowKind) -> bool {
         ) => sha(anchor) && sha(digest),
         (
             PatternWitness::Runtime(OperationWitness::PythonWriter {
-                site_id,
+                anchor,
                 statement,
                 modules,
             }),
             WindowKind::PythonWriter,
         ) => {
             member.caller.as_deref().is_some_and(exact_module)
-                && site_id
-                    .strip_prefix("UNKNOWN-")
-                    .is_some_and(|id| id.len() == 16 && id.bytes().all(lower_hex))
+                && sha(anchor)
                 && !statement.is_empty()
                 && !modules.is_empty()
                 && modules.iter().all(|module| exact_module(module))

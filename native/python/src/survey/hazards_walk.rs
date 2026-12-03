@@ -85,7 +85,7 @@ impl Walk<'_> {
             range: node.range(),
             statement: Some(enclosing.unwrap_or_else(|| node.range())),
             trojan_horse,
-            scope: Some(self.scope.join(".")),
+            scope: trojan_horse::Scope::Named(self.scope.join(".")),
             binding: None,
             namespace: None,
         });

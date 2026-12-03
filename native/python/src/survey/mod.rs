@@ -7,6 +7,7 @@ use crate::discover;
 use crate::module::{EvidenceMap, Module};
 use crate::parse::comments;
 use crate::requirement::Prepared;
+use archkeel_facts::data::OperationAnchors;
 use archkeel_facts::envelope::{
     ConstructedCalls, Coverage, Evidence, FileFact, Input, Role, Target,
 };
@@ -245,18 +246,19 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
     let mut sites = resolved.gaps;
     let mut covered = HashMap::<_, Vec<_>>::new();
     let mut hashes = statement::Hashes::default();
+    let mut anchors = OperationAnchors::default();
     for (index, site) in hazards {
         let module = &modules[index];
         let span = Module::span(
             site.statement
                 .as_ref()
-                .filter(|_| site.scope.is_some())
+                .filter(|_| site.scope.named().is_some())
                 .unwrap_or(&site.range),
         );
         let id = module.evidence(&mut evidence, &site.range);
         let exposed = hazards::exposed(modules, &imports, (&module.name, &site.binding));
         let stated = hashes.of(index, module, &site);
-        let (key, gap) = targets::hazard_gap(site, module, (&id, exposed, stated));
+        let (key, gap) = targets::hazard_gap(site, module, (&id, exposed, stated), &mut anchors);
         if matches!(&gap.data, archkeel_facts::GapFact::SourceResolutionGap(data)
             if matches!(data.effect, Some(archkeel_facts::data::GapEffect::EveryModule)))
         {
@@ -264,7 +266,7 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
         }
         sites.insert(key, gap);
     }
-    for (index, range, target) in external_loader::find(modules, &stdlib, &project) {
+    for (index, range, item, target) in external_loader::find(modules, &stdlib, &project) {
         let module = &modules[index];
         let id = module.evidence(&mut evidence, &range);
         let kind = external_loader::EXTERNAL_LOADER;
@@ -274,7 +276,9 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
 
             data.runtime_site = module.source_of(&range).and_then(|text| {
                 let operation = statement::normalize(text);
-                RuntimeSite::exact(&module.rel, &module.name, &key, &operation)
+                let anchor = anchors.next(&module.rel, &item, &operation)?;
+                let effect = serde_json::to_string(&(operation, target)).ok()?;
+                RuntimeSite::exact(&module.rel, &module.name, anchor, &effect)
             });
             data.runtime_hazard = data.runtime_site.is_some();
             data.runtime_site_kind = data

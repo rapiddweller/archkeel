@@ -30,7 +30,14 @@ fn resolve_call_names(record: &mut Value, names: &[Value]) -> Option<()> {
     for key in ["module", "owner_file", "file", "kind"] {
         record[key] = lookup(record.get(key)?)?;
     }
-    for key in ["expression", "receiver", "method", "signature"] {
+    for key in [
+        "item",
+        "expression",
+        "receiver",
+        "method",
+        "signature",
+        "callbacks",
+    ] {
         if let Some(value) = record.get(key).filter(|value| !value.is_null()) {
             record[key] = lookup(value)?;
         }
@@ -43,12 +50,12 @@ mod tests {
     use super::*;
 
     #[test]
-    fn an_indirect_record_keeps_its_kind_and_source_position() {
+    fn an_indirect_record_keeps_its_source_position_and_compiler_facts() {
         let text = concat!(
             "{\"k\":\"build\"}\n",
-            "{\"k\":\"str\",\"v\":[\"app\",\"src/lib.rs\",\"fn_pointer\"]}\n",
+            "{\"k\":\"str\",\"v\":[\"app\",\"src/lib.rs\",\"fn_pointer\",\"app::run\",\"fn() -> u8\",\"call()\"]}\n",
             "{\"k\":\"indirect_inventory\",\"complete\":true}\n",
-            "{\"k\":\"indirect_call\",\"module\":0,\"owner_file\":1,\"file\":1,\"line\":9,\"kind\":2}\n",
+            "{\"k\":\"indirect_call\",\"module\":0,\"owner_file\":1,\"file\":1,\"line\":9,\"kind\":2,\"item\":3,\"signature\":4,\"expression\":5}\n",
             "{\"k\":\"end\",\"lines\":4}\n"
         );
         let (_, rows) = load(text).unwrap();
@@ -57,5 +64,8 @@ mod tests {
         assert_eq!(call["file"], "src/lib.rs");
         assert_eq!(call["kind"], "fn_pointer");
         assert_eq!(call["line"], 9);
+        assert_eq!(call["item"], "app::run");
+        assert_eq!(call["signature"], "fn() -> u8");
+        assert_eq!(call["expression"], "call()");
     }
 }

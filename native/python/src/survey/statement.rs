@@ -8,10 +8,61 @@
 
 use std::collections::HashMap;
 
+use archkeel_facts::data::{
+    OperationAnchor, OperationAnchors, RuntimeSite, RuntimeSiteKind, RuntimeWitness,
+};
 use archkeel_facts::identity::sha256_hex;
+use ruff_python_ast::{Identifier, Stmt};
 
 use super::hazards::Site;
 use crate::module::Module;
+
+pub(super) fn item_name(stmt: &Stmt) -> Option<&Identifier> {
+    match stmt {
+        Stmt::ClassDef(node) => Some(&node.name),
+        Stmt::FunctionDef(node) => Some(&node.name),
+        _ => None,
+    }
+}
+
+pub(super) fn namespace_site(
+    writer: bool,
+    path: &str,
+    caller: &str,
+    (anchor, statement): (OperationAnchor, String),
+    targets: &std::collections::BTreeSet<String>,
+) -> (RuntimeSiteKind, Option<RuntimeSite>) {
+    if writer {
+        return (
+            RuntimeSiteKind::PythonWriter,
+            Some(RuntimeSite {
+                path: path.to_owned(),
+                caller: caller.to_owned(),
+                witness: RuntimeWitness::PythonWriter {
+                    anchor: anchor.into_digest(),
+                    statement,
+                    modules: targets.iter().cloned().collect(),
+                },
+            }),
+        );
+    }
+    let effect = serde_json::to_string(&(statement, targets)).ok();
+    (
+        RuntimeSiteKind::PythonRuntime,
+        effect.and_then(|effect| RuntimeSite::exact(path, caller, anchor, &effect)),
+    )
+}
+
+pub(super) fn anchored(
+    anchors: &mut OperationAnchors,
+    module: &Module,
+    item: &[String],
+    statement: &impl ruff_text_size::Ranged,
+) -> Option<(OperationAnchor, String)> {
+    let statement = normalize(module.source_of(statement)?);
+    let anchor = anchors.next(&module.rel, &item.join("."), &statement)?;
+    Some((anchor, statement))
+}
 
 /// The hashes of the statements of a scan, one for each module and range: a statement with many
 /// sites is lexed once.

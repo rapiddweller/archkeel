@@ -8,6 +8,10 @@ use crate::concerns::{self, Concern};
 use crate::export_names::{local_exports, LocalExports};
 use crate::import_bindings::{of_export, of_statement, ImportBinding};
 use crate::kinds::K;
+use std::collections::BTreeMap;
+
+use archkeel_facts::data::{OperationAnchors, RuntimeSite};
+
 use crate::references::{self, Reference};
 use crate::scan::scan;
 use crate::source::Source;
@@ -43,6 +47,22 @@ pub(crate) struct Parsed {
     pub syntax: Syntax,
     pub global_writes: Vec<crate::source::Span>,
     pub global_accesses: Vec<crate::source::Span>,
+    runtime_sites: BTreeMap<(usize, usize), RuntimeSite>,
+}
+
+impl Parsed {
+    pub(crate) fn runtime_site(
+        &self,
+        span: &crate::source::Span,
+        module: &str,
+    ) -> Option<RuntimeSite> {
+        let mut site = self
+            .runtime_sites
+            .get(&(span.bytes.start, span.bytes.end))?
+            .clone();
+        site.caller = module.to_owned();
+        Some(site)
+    }
 }
 
 /// Parse one file of a project without `paths` and `baseUrl`; the tests read it.
@@ -81,6 +101,7 @@ pub(crate) fn parse_for(
             syntax: Syntax::default(),
             global_writes: Vec::new(),
             global_accesses: Vec::new(),
+            runtime_sites: BTreeMap::new(),
         };
     };
     let source = Source::new(data);
@@ -91,7 +112,7 @@ pub(crate) fn parse_for(
             node.start_byte() >= write.target.start && node.end_byte() <= write.target.end
         })
     });
-    let global_writes = writes.into_iter().map(|write| write.span).collect();
+    let global_writes: Vec<_> = writes.into_iter().map(|write| write.span).collect();
     let cx = Cx {
         kinds: &grammar.map,
         source: &source,
@@ -120,6 +141,13 @@ pub(crate) fn parse_for(
     };
     let extracted = references::trusted(&source, root, &found_nodes);
     let references = extracted.trusted;
+    let runtime_sites = runtime_sites(
+        root,
+        data,
+        rel,
+        global_writes.iter().chain(&syntax.exports.runtime_exports),
+        &references,
+    );
     let directives = concerns::type_directives(&source, root, &found_nodes, reach.type_roots);
     let found = concerns::read(
         &source,
@@ -145,7 +173,37 @@ pub(crate) fn parse_for(
         syntax,
         global_writes,
         global_accesses,
+        runtime_sites,
     }
+}
+
+fn runtime_sites<'a>(
+    root: tree_sitter::Node<'_>,
+    data: &[u8],
+    rel: &str,
+    writes: impl Iterator<Item = &'a crate::source::Span>,
+    references: &'a [Reference],
+) -> BTreeMap<(usize, usize), RuntimeSite> {
+    let mut spans: Vec<_> = writes
+        .chain(
+            references
+                .iter()
+                .filter(|reference| {
+                    reference.specifier.is_none() || reference.form == references::Form::Require
+                })
+                .map(|reference| &reference.span),
+        )
+        .collect();
+    spans.sort_by_key(|span| (span.bytes.start, span.bytes.end));
+    spans.dedup_by_key(|span| (span.bytes.start, span.bytes.end));
+    let mut anchors = OperationAnchors::default();
+    spans
+        .into_iter()
+        .filter_map(|span| {
+            let site = crate::outside_forms::runtime_site(root, span, data, rel, &mut anchors)?;
+            Some(((span.bytes.start, span.bytes.end), site))
+        })
+        .collect()
 }
 
 fn brackets_too_deep(root: tree_sitter::Node<'_>, limit: usize) -> bool {

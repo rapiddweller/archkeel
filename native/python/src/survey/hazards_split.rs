@@ -55,6 +55,7 @@ pub(super) fn split(
                 literals.push((
                     index,
                     Load {
+                        scope: site.scope.item().to_owned(),
                         range: site.range,
                         target: site.detail,
                         fixed: true,

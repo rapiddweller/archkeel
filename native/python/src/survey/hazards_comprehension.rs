@@ -101,6 +101,7 @@ struct Trojans<'n> {
     scope: Option<Scope>,
     depth: usize,
     statement: Option<TextRange>,
+    item: Vec<String>,
     found: Vec<Site>,
 }
 
@@ -128,6 +129,7 @@ pub(in crate::survey) fn trojans(
         scope: None,
         depth: 0,
         statement: None,
+        item: Vec::new(),
         found: Vec::new(),
     };
     let mut globals = Declared(HashSet::new());
@@ -241,8 +243,13 @@ fn dict_view(expr: &Expr) -> bool {
 impl Trojans<'_> {
     fn record(&mut self, kind: &str, range: TextRange) {
         let statement = self.statement.unwrap_or(range);
-        self.found
-            .push(Site::plain(DYNAMIC, kind, range, statement));
+        self.found.push(Site::plain(
+            DYNAMIC,
+            kind,
+            range,
+            statement,
+            self.item.join("."),
+        ));
     }
 
     /// The scope of an outermost function: the names that hold one literal.
@@ -368,6 +375,10 @@ impl<'a> Trojans<'_> {
 impl<'a> Visitor<'a> for Trojans<'_> {
     fn visit_stmt(&mut self, stmt: &'a Stmt) {
         let enclosing = self.statement.replace(stmt.range());
+        let name = super::super::statement::item_name(stmt);
+        if let Some(name) = name {
+            self.item.push(name.to_string());
+        }
         let outer = self.scope.take();
         let depth = self.depth;
         match stmt {
@@ -390,6 +401,9 @@ impl<'a> Visitor<'a> for Trojans<'_> {
             _ => self.scope = outer.clone(),
         }
         visitor::walk_stmt(self, stmt);
+        if name.is_some() {
+            self.item.pop();
+        }
         self.statement = enclosing;
         self.depth = depth;
         self.scope = outer;

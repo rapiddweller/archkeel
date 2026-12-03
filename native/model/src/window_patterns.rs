@@ -69,11 +69,11 @@ fn reviewed_site(
             }
         }
         PatternWitness::Runtime(OperationWitness::PythonWriter {
-            site_id,
+            anchor,
             statement,
             modules,
         }) => archkeel_facts::data::RuntimeWitness::PythonWriter {
-            site_id: site_id.clone(),
+            anchor: anchor.clone(),
             statement: statement.clone(),
             modules: modules.clone(),
         },
@@ -95,7 +95,7 @@ pub fn indirect_anchor(site: &IndirectSite) -> Option<String> {
 #[cfg(test)]
 #[test]
 fn exact_runtime_site_matching_is_shared_by_python_and_typescript() {
-    use archkeel_facts::data::RuntimeSite;
+    use archkeel_facts::data::{OperationAnchors, RuntimeSite};
     use serde_json::json;
 
     for (word, kind) in [
@@ -105,7 +105,11 @@ fn exact_runtime_site_matching_is_shared_by_python_and_typescript() {
             RuntimeSiteKind::TypescriptOutsideScript,
         ),
     ] {
-        let site = RuntimeSite::exact("src/start", "run", "1:2", "write(name)").unwrap();
+        let write = "write(name)";
+        let anchor = OperationAnchors::default()
+            .next("src/start", "run", write)
+            .unwrap();
+        let site = RuntimeSite::exact("src/start", "run", anchor, write).unwrap();
         let member =
             json!({"path": site.path, "caller": site.caller, "witness": site.witness, "count": 1});
         let mut raw = json!({

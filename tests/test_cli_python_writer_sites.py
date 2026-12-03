@@ -96,9 +96,9 @@ def test_approving_writer_one_leaves_writer_two_failed(
     writer_one, writer_two = (by_evidence[key] for key in keys)
     site = writer_one["runtime_site"]
     witness = site["witness"]["python_writer"]
-    assert witness["site_id"] == writer_one["id"]
     assert witness["modules"] == ["app.service"]
     other_witness = writer_two["runtime_site"]["witness"]["python_writer"]
+    assert witness["anchor"] != other_witness["anchor"]
     assert witness["statement"] == other_witness["statement"]
     pattern = {
         "id": "REVIEW-WRITER",

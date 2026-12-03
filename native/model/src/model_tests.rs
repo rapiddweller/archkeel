@@ -21,7 +21,7 @@ use crate::section::{Porting, Section, Slice};
 fn each_contract_reads_the_same_load_with_its_own_premise() -> Result<(), &'static str> {
     use std::sync::Arc;
 
-    use archkeel_facts::data::RuntimeSite;
+    use archkeel_facts::data::{OperationAnchors, RuntimeSite};
     use archkeel_facts::identity::outside_script_id;
     use archkeel_facts::page_load::{PageLoad, PageLoadTarget, PageWrite};
 
@@ -34,6 +34,10 @@ fn each_contract_reads_the_same_load_with_its_own_premise() -> Result<(), &'stat
     let mut facts = crate::edges::tests::golden().unwrap().facts;
     facts.adapter.name = facts.profile.as_str().to_owned();
     let id = outside_script_id("boot.js", "1:15");
+    let write = "window.Math = f";
+    let anchor = OperationAnchors::default()
+        .next("boot.js", "", write)
+        .unwrap();
     facts.page_loads = Some(vec![PageLoad {
         page: "src/index.html".to_owned(),
         source: "src/index.html".to_owned(),
@@ -44,7 +48,7 @@ fn each_contract_reads_the_same_load_with_its_own_premise() -> Result<(), &'stat
             outside_writes: vec![PageWrite {
                 id: id.clone(),
                 line: 2,
-                site: RuntimeSite::exact("boot.js", "", "1:15", "window.Math = f"),
+                site: RuntimeSite::exact("boot.js", "", anchor, write),
             }],
         },
     }]);

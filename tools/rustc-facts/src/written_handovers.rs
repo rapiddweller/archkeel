@@ -110,8 +110,8 @@ impl<'tcx> Written<'_, 'tcx> {
             ),
             _ => return,
         };
-        let mut unknown = false;
-        for input in inputs {
+        let mut unknown = Vec::new();
+        for (index, input) in inputs.into_iter().enumerate() {
             let (callback_expr, callback) = callback_type(self.tcx, env, types, input);
             match *callback.kind() {
                 ty::FnDef(def, args) => {
@@ -130,16 +130,22 @@ impl<'tcx> Written<'_, 'tcx> {
                     }
                 }
                 _ => {
-                    unknown |= erased(types.expr_ty_adjusted(input), self.tcx)
-                        && concrete_object(self.tcx, env, types, input).is_none();
+                    let adjusted = types.expr_ty_adjusted(input);
+                    if self.linked
+                        && erased(adjusted, self.tcx)
+                        && concrete_object(self.tcx, env, types, input).is_none()
+                    {
+                        unknown.push((index, crate::names::type_path(adjusted)));
+                    }
                 }
             }
         }
         let constructor =
             callee.is_some_and(|def| matches!(self.tcx.def_kind(def), DefKind::Ctor(..)));
         // A known receiver does not bind the erased callback it receives.
-        if self.linked && unknown && !constructor {
-            self.handovers.push((source, expr.span.source_callsite()));
+        if !unknown.is_empty() && !constructor {
+            self.handovers
+                .push((source, expr.span.source_callsite(), unknown));
         }
     }
 

@@ -240,12 +240,11 @@ def test_python_import_system_approval_is_exact(
     assert approved["status"] == "CONDITIONAL_PASS", approved
     assert approved["scope_holds"]["WINDOWS-ACCEPTED"]["count"] == 0, approved
 
-    script.write_text("import sys\nsys.path.append( 'one' )\n")
+    script.write_text("import sys\n# Unrelated comment.\nsys.path.append( 'one' )\n")
     commit_tree(root)
     assert frame()["rules"]["WINDOWS-ACCEPTED"][1] == "CONDITIONAL_PASS"
 
     for changed in [
-        "import sys\n# Move the operation to another site.\nsys.path.append('one')\n",
         "import sys\nsys.path.append('one'); sys.path.append('two')\n",
         "import sys\nsys.path.append('one'); sys.path.append('one')\n",
         "import sys\nsys.path.append('two')\n",

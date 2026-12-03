@@ -57,7 +57,7 @@ pub(super) fn drop_windowed(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use archkeel_facts::data::RuntimeSite;
+    use archkeel_facts::data::{OperationAnchors, RuntimeSite};
     use archkeel_facts::door::{Configuration, Site};
     use archkeel_facts::ids::EvidenceId;
     use archkeel_facts::indirect_calls::{IndirectCall, IndirectKind, IndirectSite};
@@ -85,6 +85,9 @@ mod tests {
     }
 
     fn window(file: &str, line: u64, col: u64) -> IndirectCall {
+        let anchor = OperationAnchors::default()
+            .next(file, "run", "callback()")
+            .unwrap();
         IndirectCall {
             site: IndirectSite {
                 caller: "app".to_owned(),
@@ -98,7 +101,7 @@ mod tests {
             module: Some("app".to_owned()),
             kinds: BTreeSet::from([IndirectKind::FnPointer]),
             witness: Some("verified".to_owned()),
-            runtime_site: RuntimeSite::exact(file, "app", &format!("{line}:{col}"), "callback()"),
+            runtime_site: RuntimeSite::exact(file, "app", anchor, "callback()"),
         }
     }
 

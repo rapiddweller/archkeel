@@ -115,20 +115,56 @@ pub struct RuntimeSite {
 }
 
 impl RuntimeSite {
-    /// Bind an observed operation to its source position and the bytes of its normalized expression.
-    pub fn exact(path: &str, caller: &str, position: &str, expression: &str) -> Option<Self> {
+    /// Bind an anchored operation to the evidence that describes its effect.
+    pub fn exact(
+        path: &str,
+        caller: &str,
+        anchor: OperationAnchor,
+        evidence: &str,
+    ) -> Option<Self> {
         use crate::identity::sha256_hex;
 
-        if expression.is_empty() || position.is_empty() {
+        if evidence.is_empty() {
             return None;
         }
-        let digest = sha256_hex(expression.as_bytes());
-        let anchor = sha256_hex(format!("{position}\0{digest}").as_bytes());
         Some(Self {
             path: path.to_owned(),
             caller: caller.to_owned(),
-            witness: RuntimeWitness::ExactOperation { anchor, digest },
+            witness: RuntimeWitness::ExactOperation {
+                anchor: anchor.into_digest(),
+                digest: sha256_hex(evidence.as_bytes()),
+            },
         })
+    }
+}
+
+/// The content identity of an operation within its enclosing item.
+pub struct OperationAnchor(String);
+
+impl OperationAnchor {
+    /// Take the digest for an approval witness.
+    pub fn into_digest(self) -> String {
+        self.0
+    }
+}
+
+/// Assign an ordinal to each occurrence of the same operation in an item, in source order.
+#[derive(Default)]
+pub struct OperationAnchors(std::collections::BTreeMap<(String, String, String), usize>);
+
+impl OperationAnchors {
+    /// Bind the item path, normalized operation and its ordinal without using source coordinates.
+    pub fn next(&mut self, path: &str, item: &str, expression: &str) -> Option<OperationAnchor> {
+        if expression.is_empty() {
+            return None;
+        }
+        let ordinal = self
+            .0
+            .entry((path.to_owned(), item.to_owned(), expression.to_owned()))
+            .or_default();
+        *ordinal += 1;
+        let material = serde_json::to_vec(&(item, expression, *ordinal)).ok()?;
+        Some(OperationAnchor(crate::identity::sha256_hex(&material)))
     }
 }
 
@@ -148,15 +184,15 @@ impl RuntimeSite {
 pub enum RuntimeWitness {
     /// One observed operation. Its witness says nothing about a run-time target.
     ExactOperation {
-        /// The content anchor at this source position.
+        /// The content anchor of the observed operation.
         anchor: String,
         /// The digest of the normalized operation.
         digest: String,
     },
     /// One observed Python module writer and its measured effect.
     PythonWriter {
-        /// The gap identity of the writer (AD-2471).
-        site_id: String,
+        /// The content anchor of the writer.
+        anchor: String,
         /// The token-normalized statement at the writer.
         statement: String,
         /// The sorted unique modules whose symbols the writer can change.

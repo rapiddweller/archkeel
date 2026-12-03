@@ -7,19 +7,24 @@
 use rustc_hir::def::DefKind;
 use rustc_hir::def_id::DefId;
 use rustc_middle::mir::TerminatorKind;
-use rustc_middle::ty::{
-    self,
-    print::{with_no_trimmed_paths, with_no_visible_paths},
-    Ty, TyCtxt,
-};
+use rustc_middle::ty::{self, Ty, TyCtxt};
 use rustc_span::{FileName, Span};
 use std::collections::BTreeSet;
 
-use crate::{body, items, names::Names, state::State, written::module_of};
+use crate::{
+    body, items,
+    names::{self, Names},
+    state::State,
+    written::{module_of, Handover},
+};
 
 enum Call<'tcx> {
     Direct,
-    Virtual { receiver: Ty<'tcx>, method: DefId },
+    Virtual {
+        receiver: Ty<'tcx>,
+        method: DefId,
+        args: ty::GenericArgsRef<'tcx>,
+    },
     Pointer(Ty<'tcx>),
     Unread,
 }
@@ -34,6 +39,7 @@ fn classify<'tcx>(tcx: TyCtxt<'tcx>, operand: Ty<'tcx>) -> Call<'tcx> {
                 Some(receiver) if matches!(receiver.kind(), ty::Dynamic(..)) => Call::Virtual {
                     receiver,
                     method: def,
+                    args,
                 },
                 _ => Call::Direct,
             }
@@ -61,7 +67,7 @@ fn site(tcx: TyCtxt<'_>, root: &str, span: Span, names: &mut Names) -> Option<St
     ))
 }
 
-pub(crate) fn read(tcx: TyCtxt<'_>, st: &mut State, handovers: Vec<(DefId, Span)>) -> Vec<String> {
+pub(crate) fn read(tcx: TyCtxt<'_>, st: &mut State, handovers: Vec<Handover>) -> Vec<String> {
     let mut sites = BTreeSet::new();
     let mut complete = true;
     // Every local body, instantiated or not: an unused generic function still holds its call sites.
@@ -73,13 +79,14 @@ pub(crate) fn read(tcx: TyCtxt<'_>, st: &mut State, handovers: Vec<(DefId, Span)
             complete &= add_body(tcx, st, owner.to_def_id(), &mut sites);
         }
     }
-    for (owner, span) in handovers {
+    for (owner, span, callbacks) in handovers {
+        let callbacks = st.names.text(&format!("{callbacks:?}"));
         complete &= add_site(
             tcx,
             st,
             owner,
             span,
-            ("callback_handover", String::new()),
+            ("callback_handover", format!(",\"callbacks\":{callbacks}")),
             &mut sites,
         );
     }
@@ -111,24 +118,29 @@ fn add_body(
                 complete = false;
                 continue;
             }
-            Call::Virtual { receiver, method } => {
-                let receiver = st
-                    .names
-                    .text(&with_no_trimmed_paths!(with_no_visible_paths!(
-                        receiver.to_string()
-                    )));
-                let method = st.names.text(&crate::names::path(tcx, method));
+            Call::Virtual {
+                receiver,
+                method,
+                args,
+            } => {
+                let receiver = st.names.text(&names::type_path(receiver));
+                let signature = tcx.fn_sig(method).instantiate(tcx, args);
+                let env = ty::TypingEnv::post_analysis(tcx, body_def);
+                let Ok(signature) = tcx.try_normalize_erasing_regions(env, signature) else {
+                    complete = false;
+                    continue;
+                };
+                let signature = st.names.text(&names::type_path(signature));
+                let method = st.names.text(&names::path(tcx, method));
                 (
                     "virtual",
-                    format!(",\"receiver\":{receiver},\"method\":{method}"),
+                    format!(
+                        ",\"receiver\":{receiver},\"method\":{method},\"signature\":{signature}"
+                    ),
                 )
             }
             Call::Pointer(pointer) => {
-                let signature = st
-                    .names
-                    .text(&with_no_trimmed_paths!(with_no_visible_paths!(
-                        pointer.to_string()
-                    )));
+                let signature = st.names.text(&names::type_path(pointer));
                 ("fn_pointer", format!(",\"signature\":{signature}"))
             }
         };
@@ -161,6 +173,7 @@ fn add_site(
         return false;
     };
     let module = st.names.def(tcx, module_of(tcx, origin));
+    let item = st.names.text(&names::path(tcx, origin));
     let owner_file = match origin.as_local() {
         Some(local) => {
             let (hir, _, _) = tcx.hir_get_module(tcx.parent_module_from_def_id(local));
@@ -172,7 +185,7 @@ fn add_site(
     let expression =
         expression.map_or_else(|| "null".to_owned(), |text| st.names.text(text).to_string());
     sites.insert(format!(
-        "{{\"k\":\"indirect_call\",\"module\":{module},\"owner_file\":{owner_file},{span},\"kind\":{kind},\"expression\":{expression}{operation}}}"
+        "{{\"k\":\"indirect_call\",\"module\":{module},\"item\":{item},\"owner_file\":{owner_file},{span},\"kind\":{kind},\"expression\":{expression}{operation}}}"
     ));
     true
 }

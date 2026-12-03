@@ -45,6 +45,8 @@
         "native.archkeel_facts.data:Declared",
         "native.archkeel_facts.data:GapEffect",
         "native.archkeel_facts.data:ImportData",
+        "native.archkeel_facts.data:OperationAnchor",
+        "native.archkeel_facts.data:OperationAnchors",
         "native.archkeel_facts.data:PlaceholderData",
         "native.archkeel_facts.data:PlainConstructData",
         "native.archkeel_facts.data:ReferenceData",

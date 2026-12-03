@@ -24,7 +24,9 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
-use archkeel_facts::data::{GapData, GapEffect, RuntimeSite, RuntimeSiteKind, RuntimeWitness};
+use archkeel_facts::data::{
+    GapData, GapEffect, OperationAnchors, RuntimeSite, RuntimeSiteKind, RuntimeWitness,
+};
 use archkeel_facts::identity::{stable_id, Part};
 use archkeel_facts::ids::{FactId, ModuleName};
 use archkeel_facts::pyminor::PyMinor;
@@ -157,11 +159,18 @@ impl Outside {
         let names = scan.iter().map(|module| module.name.clone()).collect();
         let (literals, hazards) =
             super::hazards_split::split((&self.modules, &self.binders, &self.bounds), imports, &[]);
+        let mut anchors = OperationAnchors::default();
         for (index, load) in &literals {
             let hit = reached(&load.target, &names);
             let module = &self.modules[*index];
-            self.withheld
-                .extend(site_of(module, "import call", &load.range, &hit, false));
+            self.withheld.extend(site_of(
+                module,
+                "import call",
+                (&load.range, Some(&load.scope)),
+                &hit,
+                false,
+                &mut anchors,
+            ));
             self.written.extend(hit);
         }
         // The full set bounds the missing import evidence. It is not a set of observed targets.
@@ -171,8 +180,14 @@ impl Outside {
             .filter(|(_, site)| site.kind == IMPORT_SYSTEM)
         {
             let module = &self.modules[*index];
-            self.withheld
-                .extend(site_of(module, &site.detail, &site.range, &scope, true));
+            self.withheld.extend(site_of(
+                module,
+                &site.detail,
+                (&site.range, None),
+                &scope,
+                true,
+                &mut anchors,
+            ));
         }
     }
 
@@ -274,9 +289,10 @@ fn reached(text: &str, names: &HashSet<String>) -> Vec<String> {
 fn site_of(
     module: &Module,
     site: &str,
-    range: &TextRange,
+    (range, item): (&TextRange, Option<&str>),
     hit: &[String],
     import_system: bool,
+    anchors: &mut OperationAnchors,
 ) -> Option<Withheld> {
     let modules: Vec<String> = hit
         .iter()
@@ -284,21 +300,20 @@ fn site_of(
         .collect::<BTreeSet<_>>()
         .into_iter()
         .collect();
+    let operation = (|| {
+        let item = item?;
+        let expression = super::statement::normalize(module.source_of(range)?);
+        let anchor = anchors.next(&module.rel, item, &expression)?;
+        let effect = serde_json::to_string(&(expression, &modules)).ok()?;
+        RuntimeSite::exact(&module.rel, OUTSIDE, anchor, &effect)
+    })();
     (import_system || !modules.is_empty()).then(|| Withheld {
         file: module.rel.clone(),
         line: Some(module.location(range).line),
         site: site.to_owned(),
         modules,
         import_system,
-        operation: if import_system {
-            None
-        } else {
-            module.source_of(range).and_then(|text| {
-                let position = module.evidence_id(range);
-                let operation = super::statement::normalize(text);
-                RuntimeSite::exact(&module.rel, OUTSIDE, &position, &operation)
-            })
-        },
+        operation,
     })
 }
 

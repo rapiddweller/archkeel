@@ -8,7 +8,7 @@ use crate::rustc_facts_command::sealed;
 use crate::rustc_facts_job::Job;
 use crate::rustc_facts_members::{configs, flags, set_driver_vars};
 use crate::rustc_facts_records::load;
-use archkeel_facts::data::RuntimeSite;
+use archkeel_facts::data::{OperationAnchors, RuntimeSite};
 use archkeel_facts::envelope::Facts;
 use archkeel_facts::identity::sha256_hex;
 use archkeel_facts::indirect_calls::{IndirectCall, IndirectCalls, IndirectKind, IndirectSite};
@@ -220,7 +220,7 @@ fn verified(
             for (site, seen) in observed {
                 let entry = sites.entry(site).or_default();
                 entry.kinds.extend(seen.kinds);
-                entry.expressions.extend(seen.expressions);
+                entry.source.extend(seen.source);
                 entry.operations.extend(seen.operations);
             }
             complete &= finished;
@@ -229,6 +229,7 @@ fn verified(
     complete &= !names.is_empty();
     let mut rows = Vec::new();
     let mut external_sites = 0;
+    let mut anchors = OperationAnchors::default();
     for (site, seen) in sites {
         // A library call can be inlined, but a handover must bind to a project source file.
         if !digests.contains_key(&site.file) {
@@ -237,7 +238,7 @@ fn verified(
             continue;
         }
         let own = inputs.contains_key(site.owner_file.as_str());
-        let row = call_row(site, seen, own, facts, &digests);
+        let row = call_row(site, seen, own, facts, &mut anchors);
         complete &= row.runtime_site.is_some();
         rows.push(row);
     }
@@ -257,11 +258,11 @@ fn call_row(
     seen: ObservedSite,
     own: bool,
     facts: &Facts,
-    digests: &BTreeMap<String, String>,
+    anchors: &mut OperationAnchors,
 ) -> IndirectCall {
     let ObservedSite {
         kinds,
-        expressions,
+        source,
         operations,
     } = seen;
     let mut owners = facts
@@ -272,32 +273,30 @@ fn call_row(
         (true, Some(owner), None) => Some(owner.module.as_str().to_owned()),
         _ => None,
     };
+    let text = source
+        .first()
+        .filter(|_| source.len() == 1)
+        .and_then(Option::as_ref);
     let witness = (|| {
+        let (item, expression) = text?;
         if operations.contains(&None) {
             return None;
         }
         let material = serde_json::to_vec(&(
-            &site,
+            item,
+            expression,
             &operations,
-            digests.get(&site.file)?,
+            &site.owner_file,
             module.as_deref()?,
         ))
         .ok()?;
         Some(sha256_hex(&material))
     })();
     let runtime_site = (|| {
-        let (Some(Some(expression)), None) = (expressions.first(), expressions.iter().nth(1))
-        else {
-            return None;
-        };
+        let (item, expression) = text?;
+        let anchor = anchors.next(&site.file, item, expression)?;
         let compiler = witness.as_ref()?;
-        let position = serde_json::to_string(&site).ok()?;
-        RuntimeSite::exact(
-            &site.file,
-            &site.caller,
-            &position,
-            &format!("{compiler}\0{expression}"),
-        )
+        RuntimeSite::exact(&site.file, &site.caller, anchor, compiler)
     })();
     IndirectCall {
         site,
@@ -311,7 +310,7 @@ fn call_row(
 #[derive(Default)]
 struct ObservedSite {
     kinds: BTreeSet<IndirectKind>,
-    expressions: BTreeSet<Option<String>>,
+    source: BTreeSet<Option<(String, String)>>,
     operations: BTreeSet<Option<(IndirectKind, Vec<String>)>>,
 }
 
@@ -429,16 +428,18 @@ fn observe(rows: &[String], sites: &mut BTreeMap<IndirectSite, ObservedSite>) ->
         let kind = serde_json::from_value(row.get("kind")?.clone()).ok()?;
         let operation = (|| {
             let facts = match kind {
-                IndirectKind::Virtual => vec![name("receiver")?, name("method")?],
+                IndirectKind::Virtual => {
+                    vec![name("receiver")?, name("method")?, name("signature")?]
+                }
                 IndirectKind::FnPointer => vec![name("signature")?],
-                IndirectKind::CallbackHandover => Vec::new(),
+                IndirectKind::CallbackHandover => vec![name("callbacks")?],
             };
             Some((kind, facts))
         })();
-        let expression = name("expression");
+        let source = name("item").zip(name("expression"));
         let site = sites.entry(site).or_default();
         site.kinds.insert(kind);
-        site.expressions.insert(expression);
+        site.source.insert(source);
         site.operations.insert(operation);
     }
     inventory.get("complete")?.as_bool()

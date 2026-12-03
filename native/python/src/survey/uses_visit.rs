@@ -7,7 +7,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
-use archkeel_facts::data::{GapEffect, RuntimeSite, RuntimeSiteKind, RuntimeWitness};
+use archkeel_facts::data::{GapEffect, OperationAnchor, OperationAnchors};
 use archkeel_facts::ids::ModuleName;
 use archkeel_facts::vocab::RouteWithheld;
 use archkeel_facts::{GapFact, Record};
@@ -15,7 +15,7 @@ use ruff_python_ast::visitor::{self, Visitor};
 use ruff_python_ast::{Expr, ExprAttribute, ExprCall, ExprContext, Stmt};
 use ruff_text_size::{Ranged, TextRange};
 
-use super::super::{binders::Binders, uses_scan::Scan};
+use super::super::{binders::Binders, statement, uses_scan::Scan};
 use crate::module::{import_bindings, EvidenceMap, Module};
 
 /// The attributes of a module that are its namespace.
@@ -51,7 +51,7 @@ struct Affected {
 }
 
 pub(super) struct Operation {
-    statement: String,
+    anchor: (OperationAnchor, String),
     alias: Option<Alias>,
 }
 
@@ -144,12 +144,11 @@ impl Escapes {
                 if let (Some(operation), Some(location)) = (operation, evidence.get(&id)) {
                     data.file = Some(location.file.clone());
                     data.line = Some(location.line);
-                    let (site_kind, site) = namespace_site(
+                    let (site_kind, site) = statement::namespace_site(
                         kind == RouteWithheld::EscapedWrite && outside_caller.is_none(),
-                        gap.id.as_str(),
                         &location.file,
                         outside_caller.unwrap_or(&source),
-                        operation.statement,
+                        operation.anchor,
                         &targets,
                     );
                     data.runtime_site_kind = site.as_ref().map(|_| site_kind);
@@ -166,34 +165,6 @@ impl Escapes {
     }
 }
 
-fn namespace_site(
-    writer: bool,
-    id: &str,
-    path: &str,
-    caller: &str,
-    statement: String,
-    targets: &BTreeSet<String>,
-) -> (RuntimeSiteKind, Option<RuntimeSite>) {
-    if writer {
-        return (
-            RuntimeSiteKind::PythonWriter,
-            Some(RuntimeSite {
-                path: path.to_owned(),
-                caller: caller.to_owned(),
-                witness: RuntimeWitness::PythonWriter {
-                    site_id: id.to_owned(),
-                    statement,
-                    modules: targets.iter().cloned().collect(),
-                },
-            }),
-        );
-    }
-    (
-        RuntimeSiteKind::PythonRuntime,
-        RuntimeSite::exact(path, caller, id, &statement),
-    )
-}
-
 pub(super) struct Uses<'s, 'm> {
     pub(super) module: &'m Module,
     pub(super) scan: &'s Scan<'m>,
@@ -201,6 +172,8 @@ pub(super) struct Uses<'s, 'm> {
     pub(super) binders: &'s Binders,
     pub(super) found: &'s mut Escapes,
     pub(super) statement: Option<TextRange>,
+    pub(super) item: Vec<String>,
+    pub(super) anchors: OperationAnchors,
     pub(super) local: HashMap<String, LocalModule>,
     pub(super) in_class: bool,
 }
@@ -281,14 +254,9 @@ impl Uses<'_, '_> {
             return;
         }
         let id = self.module.evidence(&mut self.found.evidence, expr);
-        let operation = self
-            .statement
-            .and_then(|range| self.module.source_of(&range))
-            .or_else(|| self.module.source_of(expr))
-            .map(|text| Operation {
-                statement: super::super::statement::normalize(text),
-                alias,
-            });
+        let range = self.statement.unwrap_or_else(|| expr.range());
+        let operation = statement::anchored(&mut self.anchors, self.module, &self.item, &range)
+            .map(|anchor| Operation { anchor, alias });
         self.found.record(
             &self.module.name,
             Site {
@@ -314,10 +282,13 @@ impl Uses<'_, '_> {
         let Some(site) = self.found.sites.get_mut(&key) else {
             return;
         };
-        site.operation = self.module.source_of(stmt).map(|text| Operation {
-            statement: super::super::statement::normalize(text),
-            alias: None,
-        });
+        site.operation =
+            statement::anchored(&mut self.anchors, self.module, &self.item, stmt).map(|anchor| {
+                Operation {
+                    anchor,
+                    alias: None,
+                }
+            });
         self.module.evidence(&mut self.found.evidence, stmt);
     }
     /// An attribute of a module binding: true when the use is decided (harmless or escaped).
@@ -450,9 +421,16 @@ impl<'a> Visitor<'a> for Uses<'_, '_> {
         self.cite_namespace_import(stmt);
         let outer = self.statement.replace(stmt.range());
         let in_class = self.in_class;
+        let name = statement::item_name(stmt);
+        if let Some(name) = name {
+            self.item.push(name.to_string());
+        }
         // A method does not inherit the bindings of its class body.
         self.in_class |= matches!(stmt, Stmt::ClassDef(_));
         visitor::walk_stmt(self, stmt);
+        if name.is_some() {
+            self.item.pop();
+        }
         self.in_class = in_class;
         self.statement = outer;
     }
