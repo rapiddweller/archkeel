@@ -72,6 +72,8 @@ mod tests {
 
     fn row(id: &str, used: Use) -> Site {
         Site {
+            target_kind: None,
+            other_crate: false,
             source: "app".to_owned(),
             evidence: id.to_owned(),
             identity: None,

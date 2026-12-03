@@ -63,6 +63,7 @@
         "native.archkeel_facts.door:Configuration",
         "native.archkeel_facts.door:PlatformGap",
         "native.archkeel_facts.door:Site",
+        "native.archkeel_facts.door:SourceTarget",
         "native.archkeel_facts.door:Unavailability",
         "native.archkeel_facts.door:UnresolvedCause",
         "native.archkeel_facts.door:Use",

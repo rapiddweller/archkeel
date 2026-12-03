@@ -34,6 +34,8 @@ pub(crate) struct Members {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum TargetRole {
     Binary,
+    BuildScript,
+    Test,
     Other,
     Ambiguous,
 }
@@ -48,6 +50,8 @@ impl TargetRole {
     fn word(self) -> &'static str {
         match self {
             Self::Binary => "bin",
+            Self::BuildScript => "build_script",
+            Self::Test => "test",
             Self::Other => "other",
             Self::Ambiguous => "ambiguous",
         }
@@ -114,14 +118,11 @@ pub(crate) fn members(metadata: &[u8], scan_root: &Path) -> Result<Members, Unav
             else {
                 continue;
             };
-            let role = if target["kind"].as_array().is_some_and(|kinds| {
-                kinds
-                    .iter()
-                    .any(|kind| kind == "bin" || kind == "custom-build")
-            }) {
-                TargetRole::Binary
-            } else {
-                TargetRole::Other
+            let role = match target["kind"].as_array().map(Vec::as_slice) {
+                Some([kind]) if kind == "bin" => TargetRole::Binary,
+                Some([kind]) if kind == "custom-build" => TargetRole::BuildScript,
+                Some([kind]) if kind == "test" => TargetRole::Test,
+                _ => TargetRole::Other,
             };
             found
                 .roots

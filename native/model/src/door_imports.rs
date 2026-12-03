@@ -65,7 +65,7 @@ pub(super) fn declared(
         inferred_receiver: false,
         call_form: true,
         call_by_name: true,
-        published: Published::complete(),
+        published: Published::complete(false),
         relative: false,
         resolved,
         evidence,

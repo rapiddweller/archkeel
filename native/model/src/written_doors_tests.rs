@@ -23,6 +23,8 @@ fn rust_cycles_require_doors_from_one_configuration() -> Result<(), Box<dyn std:
     }
     let site = |source: &str, target: &str| Site {
         source: source.to_owned(),
+        target_kind: None,
+        other_crate: false,
         evidence: "EVD-compiler".to_owned(),
         identity: None,
         used: Use::Entry {
@@ -85,6 +87,8 @@ fn a_rule_with_a_violation_still_lists_its_unresolved_written_site(
     // that the compiler did not resolve.
     let violation = Site {
         source: STORE.to_owned(),
+        target_kind: None,
+        other_crate: false,
         evidence: "EVD-violation".to_owned(),
         identity: None,
         used: Use::Entry {
@@ -97,6 +101,8 @@ fn a_rule_with_a_violation_still_lists_its_unresolved_written_site(
     };
     let held = Site {
         source: APP.to_owned(),
+        target_kind: None,
+        other_crate: false,
         evidence: "EVD-held".to_owned(),
         identity: None,
         used: Use::Unresolved(UnresolvedCause::ClosureCall),
