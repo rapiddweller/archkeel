@@ -7,6 +7,7 @@
 use crate::rustc_facts_command::{sealed, Job};
 use crate::rustc_facts_members::{configs, flags, set_driver_vars};
 use crate::rustc_facts_records::load;
+use archkeel_facts::data::RuntimeSite;
 use archkeel_facts::envelope::Facts;
 use archkeel_facts::identity::sha256_hex;
 use archkeel_facts::indirect_calls::{IndirectCall, IndirectCalls, IndirectKind, IndirectSite};
@@ -165,7 +166,7 @@ fn verified(
     let inventory = descriptor.get("indirect")?;
     let runs = inventory.get("configs")?.as_array()?;
     let mut complete = inventory.get("complete")?.as_bool()? && !runs.is_empty();
-    let mut sites = BTreeMap::<_, BTreeSet<_>>::new();
+    let mut sites = BTreeMap::<_, ObservedSite>::new();
     let mut configured = BTreeMap::<String, BTreeSet<IndirectSite>>::new();
     let mut digests = BTreeMap::new();
     let inputs: BTreeMap<_, _> = facts
@@ -204,8 +205,10 @@ fn verified(
                 &observed,
                 config_valid && run_complete && finished,
             );
-            for (site, kinds) in observed {
-                sites.entry(site).or_default().extend(kinds);
+            for (site, seen) in observed {
+                let entry = sites.entry(site).or_default();
+                entry.kinds.extend(seen.kinds);
+                entry.expressions.extend(seen.expressions);
             }
             complete &= finished;
         }
@@ -213,44 +216,17 @@ fn verified(
     complete &= !names.is_empty();
     let mut rows = Vec::new();
     let mut external_sites = 0;
-    for (site, kinds) in sites {
+    for (site, seen) in sites {
         // A library call can be inlined, but a handover must bind to a project source file.
         if !digests.contains_key(&site.file) {
-            complete &= !kinds.contains(&IndirectKind::CallbackHandover);
+            complete &= !seen.kinds.contains(&IndirectKind::CallbackHandover);
             external_sites += 1;
             continue;
         }
-        let mut owners = facts
-            .files
-            .iter()
-            .filter(|file| file.rel_path == site.owner_file);
-        let module = match (
-            inputs.get(site.owner_file.as_str()),
-            owners.next(),
-            owners.next(),
-        ) {
-            (Some(_), Some(owner), None) => Some(owner.module.as_str().to_owned()),
-            _ => None,
-        };
-        let witness = (|| {
-            let material = serde_json::to_vec(&(
-                &site,
-                &kinds,
-                digests.get(&site.owner_file)?,
-                digests.get(&site.file)?,
-                descriptor.get("rustc")?,
-                descriptor.get("cargo_lock_sha256")?,
-            ))
-            .ok()?;
-            Some(sha256_hex(&material))
-        })();
-        complete &= module.is_some() && witness.is_some();
-        rows.push(IndirectCall {
-            site,
-            kinds,
-            module,
-            witness,
-        });
+        let own = inputs.contains_key(site.owner_file.as_str());
+        let row = call_row(site, seen, own, facts, &digests, descriptor);
+        complete &= row.runtime_site.is_some();
+        rows.push(row);
     }
     Some((
         IndirectCalls {
@@ -263,9 +239,69 @@ fn verified(
     ))
 }
 
+fn call_row(
+    site: IndirectSite,
+    seen: ObservedSite,
+    own: bool,
+    facts: &Facts,
+    digests: &BTreeMap<String, String>,
+    descriptor: &Value,
+) -> IndirectCall {
+    let ObservedSite { kinds, expressions } = seen;
+    let mut owners = facts
+        .files
+        .iter()
+        .filter(|file| file.rel_path == site.owner_file);
+    let module = match (own, owners.next(), owners.next()) {
+        (true, Some(owner), None) => Some(owner.module.as_str().to_owned()),
+        _ => None,
+    };
+    let witness = (|| {
+        let material = serde_json::to_vec(&(
+            &site,
+            &kinds,
+            digests.get(&site.owner_file)?,
+            digests.get(&site.file)?,
+            descriptor.get("rustc")?,
+            descriptor.get("cargo_lock_sha256")?,
+        ))
+        .ok()?;
+        Some(sha256_hex(&material))
+    })();
+    let runtime_site = (|| {
+        let (Some(Some(expression)), None) = (expressions.first(), expressions.iter().nth(1))
+        else {
+            return None;
+        };
+        witness.as_ref()?;
+        module.as_ref()?;
+        let position = serde_json::to_string(&site).ok()?;
+        let kinds = serde_json::to_string(&kinds).ok()?;
+        RuntimeSite::exact(
+            &site.file,
+            &site.caller,
+            &position,
+            &format!("{kinds}\0{expression}"),
+        )
+    })();
+    IndirectCall {
+        site,
+        kinds,
+        module,
+        witness,
+        runtime_site,
+    }
+}
+
+#[derive(Default)]
+struct ObservedSite {
+    kinds: BTreeSet<IndirectKind>,
+    expressions: BTreeSet<Option<String>>,
+}
+
 type UnitObservation = (
     Vec<(String, String)>,
-    BTreeMap<IndirectSite, BTreeSet<IndirectKind>>,
+    BTreeMap<IndirectSite, ObservedSite>,
     bool,
 );
 
@@ -286,7 +322,7 @@ fn read_unit(
 fn record_configured(
     configured: &mut BTreeMap<String, BTreeSet<IndirectSite>>,
     name: &str,
-    observed: &BTreeMap<IndirectSite, BTreeSet<IndirectKind>>,
+    observed: &BTreeMap<IndirectSite, ObservedSite>,
     verified: bool,
 ) {
     if verified {
@@ -342,10 +378,7 @@ fn check_header(
         .collect()
 }
 
-fn observe(
-    rows: &[String],
-    sites: &mut BTreeMap<IndirectSite, BTreeSet<IndirectKind>>,
-) -> Option<bool> {
+fn observe(rows: &[String], sites: &mut BTreeMap<IndirectSite, ObservedSite>) -> Option<bool> {
     let (inventory, calls) = rows.split_first()?;
     let inventory: Value = serde_json::from_str(inventory).ok()?;
     if inventory.get("k")?.as_str()? != "indirect_inventory" {
@@ -378,7 +411,10 @@ fn observe(
             return None;
         }
         let kind = serde_json::from_value(row.get("kind")?.clone()).ok()?;
-        sites.entry(site).or_default().insert(kind);
+        let expression = name("expression");
+        let site = sites.entry(site).or_default();
+        site.kinds.insert(kind);
+        site.expressions.insert(expression);
     }
     inventory.get("complete")?.as_bool()
 }

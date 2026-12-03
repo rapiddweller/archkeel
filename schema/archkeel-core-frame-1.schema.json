@@ -840,6 +840,7 @@
       "type": "string",
       "enum": [
         "PASS",
+        "CONDITIONAL_PASS",
         "FAIL",
         "UNKNOWN"
       ],
@@ -873,6 +874,17 @@
             "null"
           ],
           "description": "The fingerprint of the verified sources and build inputs, when all are known."
+        },
+        "runtime_site": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RuntimeSite"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The observed expression that an approval can bind to, if the compiler located it."
         },
         "anchor": {
           "type": "string"

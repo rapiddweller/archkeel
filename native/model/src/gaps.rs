@@ -8,6 +8,7 @@
 
 use std::collections::BTreeMap;
 
+use archkeel_facts::data::RuntimeSiteKind;
 use archkeel_facts::envelope::{Coverage, Facts};
 use archkeel_facts::indirect_calls::IndirectCalls;
 use archkeel_facts::{GapFact, Record, Section};
@@ -172,18 +173,22 @@ pub(crate) fn windows(
         };
     }
     if let Some(inventory) = &facts.indirect_calls {
-        windows.extend(indirect_windows(inventory));
+        windows.extend(indirect_windows(inventory, &needs.window_patterns));
     }
     windows
 }
 
 /// One typed window for each workspace indirect call site of the build receipt. The key is the caller
-/// module and the full span for reporting. The runtime target is not yet approvable.
-pub(crate) fn indirect_windows(inventory: &IndirectCalls) -> Vec<(String, Window)> {
+/// module and the full span for reporting.
+fn indirect_windows(
+    inventory: &IndirectCalls,
+    patterns: &[archkeel_contract::window_patterns::WindowPattern],
+) -> Vec<(String, Window)> {
     inventory
         .sites
         .iter()
-        .map(|call| {
+        .filter_map(|call| {
+            let runtime_site = call.runtime_site.as_ref()?;
             let site = &call.site;
             let anchor = crate::window_patterns::indirect_anchor(site).unwrap_or_default();
             let id = format!("INDIRECT-{anchor}");
@@ -197,30 +202,31 @@ pub(crate) fn indirect_windows(inventory: &IndirectCalls) -> Vec<(String, Window
                 "A Rust call chooses its callee at run time"
             };
             let cause = format!("{effect} ({}) in {}", kinds.join(", "), site.caller);
-            indirect_window(cause, site, id)
+            let approval = crate::window_patterns::site_approval(
+                runtime_site,
+                RuntimeSiteKind::RustDispatch,
+                1,
+                patterns,
+            );
+            let action = if approval.is_some() {
+                "Accepted under a contract decision."
+            } else {
+                "Replace the indirect call with written structure or approve the exact operation."
+            };
+            let window = Window {
+                id: id.clone(),
+                cause,
+                action,
+                evidence: Vec::new(),
+                file: Some(site.file.clone()),
+                line: i64::try_from(site.line).ok(),
+                runtime_site: Some(runtime_site.clone()),
+                approval,
+                diagnosis: None,
+            };
+            Some((id, window))
         })
         .collect()
-}
-
-/// A window that the compiler observed: a Rust call whose callee the run time chooses (AD-2260).
-pub(crate) fn indirect_window(
-    cause: String,
-    site: &archkeel_facts::indirect_calls::IndirectSite,
-    id: String,
-) -> (String, Window) {
-    let action = "Replace the indirect call with written structure. Approval requires a target-bound witness.";
-    let window = Window {
-        id: id.clone(),
-        cause,
-        action,
-        evidence: Vec::new(),
-        file: Some(site.file.clone()),
-        line: i64::try_from(site.line).ok(),
-        runtime_site: None,
-        approval: None,
-        diagnosis: None,
-    };
-    (id, window)
 }
 
 fn window(gap: &Record<GapFact>) -> (String, Window) {

@@ -18,14 +18,22 @@ pub(super) fn load(text: &str) -> Option<(String, Vec<String>)> {
     for line in lines.get(2..lines.len() - 1)? {
         let mut record: Value = serde_json::from_str(line).ok()?;
         if record.get("k")?.as_str()? == "indirect_call" {
-            for key in ["module", "owner_file", "file", "kind"] {
-                let id = usize::try_from(record.get(key)?.as_u64()?).ok()?;
-                record[key] = names.get(id)?.clone();
-            }
+            resolve_call_names(&mut record, names)?;
         }
         records.push(record.to_string());
     }
     Some((lines.first()?.to_string(), records))
+}
+
+fn resolve_call_names(record: &mut Value, names: &[Value]) -> Option<()> {
+    let lookup = |value: &Value| names.get(usize::try_from(value.as_u64()?).ok()?).cloned();
+    for key in ["module", "owner_file", "file", "kind"] {
+        record[key] = lookup(record.get(key)?)?;
+    }
+    if let Some(value) = record.get("expression").filter(|value| !value.is_null()) {
+        record["expression"] = lookup(value)?;
+    }
+    Some(())
 }
 
 #[cfg(test)]

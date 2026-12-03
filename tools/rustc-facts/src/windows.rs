@@ -120,6 +120,11 @@ fn add_site(
     kind: &str,
     sites: &mut BTreeSet<String>,
 ) -> bool {
+    let expression = tcx.sess.source_map().span_to_snippet(span).ok();
+    let expression = expression
+        .as_deref()
+        .map(str::trim)
+        .filter(|text| !text.is_empty());
     let Some(span) = site(tcx, &st.root, span, &mut st.names) else {
         return false;
     };
@@ -132,8 +137,10 @@ fn add_site(
         None => items::file(tcx, st, origin),
     };
     let kind = st.names.text(kind);
+    let expression =
+        expression.map_or_else(|| "null".to_owned(), |text| st.names.text(text).to_string());
     sites.insert(format!(
-        "{{\"k\":\"indirect_call\",\"module\":{module},\"owner_file\":{owner_file},{span},\"kind\":{kind}}}"
+        "{{\"k\":\"indirect_call\",\"module\":{module},\"owner_file\":{owner_file},{span},\"kind\":{kind},\"expression\":{expression}}}"
     ));
     true
 }

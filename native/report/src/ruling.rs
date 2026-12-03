@@ -311,9 +311,7 @@ pub fn rule_with_edge_links(
         window_inventory: rows.window_inventory,
         rule_windows: rows.rule_windows,
         window_patterns: rows.window_patterns,
-        rust_indirect_calls: observed
-            .and_then(|tree| tree.root().rust_indirect_calls())
-            .map(archkeel_eval::indirect_report),
+        rust_indirect_calls: observed.and_then(|tree| archkeel_eval::indirect_report(tree.root())),
         platform_coverage: observed
             .map(|tree| tree.root().platform_coverage().to_vec())
             .unwrap_or_default(),

@@ -20,9 +20,11 @@ is absent.
 The approval fields on `trojan_horse_reach` are retired. The contract loader refuses them and
 points to `window_patterns`. A reach declaration without approval fields remains a reach
 declaration. A window kind without a typed witness remains open; it cannot yet be migrated.
-The loader refuses `dynamic_import`, `python_runtime`, `typescript_runtime`, `dart_mirror` and
-`dart_isolate` patterns until their collectors provide typed witnesses. It also refuses legacy
-digest witnesses. The existing Rust entries are not approved.
+For a dynamic import, Python or TypeScript runtime operation, Dart mirror or isolate operation,
+or Rust dispatch, each member approves exactly one operation. It names its path and caller.
+Its typed witness records the content anchor at the position and the digest of the expression.
+The loader refuses legacy digest and Rust signature witnesses.
 
-A Rust approval binds the site, not the set of callees; a target-bound witness is required before
-any Rust window approval is accepted.
+A Rust approval uses the expression that rustc observed. It does not claim to know the target.
+A changed expression at the same site reopens the window. An unlocated expression keeps a
+coverage gap. An approval cannot close that gap.
