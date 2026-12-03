@@ -7,7 +7,9 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
-use archkeel_facts::data::{GapEffect, TrojanHorseForm, TrojanHorseSite};
+use archkeel_facts::data::{
+    GapEffect, RuntimeSite, RuntimeSiteKind, TrojanHorseForm, TrojanHorseSite,
+};
 use archkeel_facts::envelope::{Evidence, FileFact, Target};
 use archkeel_facts::request::TypeScriptRequest;
 use archkeel_facts::{GapFact, Record};
@@ -22,8 +24,8 @@ use archkeel_snapshot::Snapshot;
 pub(crate) enum GapKind {
     Collection,
     Resolution,
-    ComputedImport(u32),
-    RuntimeExport,
+    ComputedImport(u32, Option<RuntimeSite>),
+    RuntimeExport(Option<RuntimeSite>),
 }
 
 pub(crate) struct Collection<'a> {
@@ -100,20 +102,28 @@ impl Collection<'_> {
     ) {
         let mut fact = match kind {
             GapKind::Collection => GapFact::collection(reason, module),
-            GapKind::Resolution | GapKind::ComputedImport(_) | GapKind::RuntimeExport => {
+            GapKind::Resolution | GapKind::ComputedImport(..) | GapKind::RuntimeExport(_) => {
                 GapFact::resolution(reason, module)
             }
         };
-        if let (GapKind::RuntimeExport, GapFact::SourceResolutionGap(data)) = (&kind, &mut fact) {
+        if let (GapKind::RuntimeExport(site), GapFact::SourceResolutionGap(data)) =
+            (&kind, &mut fact)
+        {
             data.effect = Some(GapEffect::EveryModule);
-            data.runtime_hazard = true;
+            data.runtime_hazard = site.is_some();
+            data.window_inventory_incomplete = site.is_none();
+            data.runtime_site = site.clone();
+            data.runtime_site_kind = site.as_ref().map(|_| RuntimeSiteKind::TypescriptRuntime);
         }
-        if let (GapKind::ComputedImport(line), GapFact::SourceResolutionGap(data)) =
+        if let (GapKind::ComputedImport(line, site), GapFact::SourceResolutionGap(data)) =
             (kind, &mut fact)
         {
             // An unknown module can run code that changes bindings elsewhere.
             data.effect = Some(GapEffect::EveryModule);
-            data.trojan_horse = Some(TrojanHorseSite {
+            data.window_inventory_incomplete = site.is_none();
+            data.runtime_site_kind = site.as_ref().map(|_| RuntimeSiteKind::DynamicImport);
+            data.runtime_site = site;
+            data.trojan_horse = data.runtime_site.as_ref().map(|_| TrojanHorseSite {
                 form: Some(TrojanHorseForm::Loader),
                 site_name: None,
                 line,

@@ -7,6 +7,8 @@
 //! A reference that cannot be proven is an UNKNOWN gap, never a PASS: a computed specifier, a
 //! setting that is not observed, a target that no rule covers.
 
+use archkeel_facts::data::RuntimeSite;
+
 use crate::collection::{Collection, GapKind};
 use crate::installed::in_node_modules;
 use crate::kept::Kept;
@@ -17,9 +19,11 @@ use crate::references::{Form, Reference};
 use crate::resolve::format_of;
 use crate::source_input::{classify_file, classify_specifier, ModuleFormat, SourceKind};
 
-fn runtime_gap(reference: &Reference, shadowed: bool) -> GapKind {
+fn runtime_gap(reference: &Reference, shadowed: bool, site: Option<RuntimeSite>) -> GapKind {
     match (reference.form, u32::try_from(reference.span.line), shadowed) {
-        (Form::DynamicImport | Form::Require, Ok(line), false) => GapKind::ComputedImport(line),
+        (Form::DynamicImport | Form::Require, Ok(line), false) => {
+            GapKind::ComputedImport(line, site)
+        }
         _ => GapKind::Resolution,
     }
 }
@@ -55,11 +59,12 @@ impl Collection<'_> {
         }
         for span in &parsed.global_writes {
             let evidence = self.cite(rel, span);
+            let site = exact_site(rel, module, &evidence, text, span);
             self.gap(
                 "Global write in a scanned module",
                 Some(&evidence),
                 module,
-                GapKind::RuntimeExport,
+                GapKind::RuntimeExport(site),
             );
         }
         for span in &parsed.global_accesses {
@@ -73,11 +78,12 @@ impl Collection<'_> {
         }
         for span in &parsed.syntax.exports.runtime_exports {
             let evidence = self.cite(rel, span);
+            let site = exact_site(rel, module, &evidence, text, span);
             self.gap(
                 "Runtime export value is not bounded",
                 Some(&evidence),
                 module,
-                GapKind::RuntimeExport,
+                GapKind::RuntimeExport(site),
             );
         }
         let format = format_of(&mut self.resolver, &mut self.snapshot, rel);
@@ -93,9 +99,10 @@ impl Collection<'_> {
         let mut handled = 0usize;
         for reference in &parsed.references {
             let evidence = self.cite(rel, &reference.span);
+            let site = || exact_site(rel, module, &evidence, text, &reference.span);
             if reference.form == Form::Require && (!cjs || parsed.shadows_require) {
                 let reason = "Unproven or shadowed require call";
-                let kind = runtime_gap(reference, parsed.shadows_require);
+                let kind = runtime_gap(reference, parsed.shadows_require, site());
                 self.gap(reason, Some(&evidence), module, kind);
             } else if reference.specifier.is_none() {
                 let reason = format!("Computed {} cannot be resolved", reference.form.as_str());
@@ -103,7 +110,7 @@ impl Collection<'_> {
                     &reason,
                     Some(&evidence),
                     module,
-                    runtime_gap(reference, false),
+                    runtime_gap(reference, false, site()),
                 );
             } else {
                 self.import(rel, module, reference, &evidence, &format);
@@ -208,4 +215,20 @@ impl Collection<'_> {
             self.gap(&reason, Some(evidence), module, GapKind::Collection);
         }
     }
+}
+
+fn exact_site(
+    rel: &str,
+    module: &str,
+    evidence: &str,
+    source: &str,
+    span: &crate::source::Span,
+) -> Option<RuntimeSite> {
+    let position = format!("{evidence}:{}:{}", span.bytes.start, span.bytes.end);
+    RuntimeSite::exact(
+        rel,
+        module,
+        &position,
+        source.get(span.bytes.clone())?.trim(),
+    )
 }

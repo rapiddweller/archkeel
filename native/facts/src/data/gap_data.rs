@@ -114,6 +114,24 @@ pub struct RuntimeSite {
     pub witness: RuntimeWitness,
 }
 
+impl RuntimeSite {
+    /// Bind an observed operation to its source position and the bytes of its normalized expression.
+    pub fn exact(path: &str, caller: &str, position: &str, expression: &str) -> Option<Self> {
+        use crate::identity::sha256_hex;
+
+        if expression.is_empty() || position.is_empty() {
+            return None;
+        }
+        let digest = sha256_hex(expression.as_bytes());
+        let anchor = sha256_hex(format!("{position}\0{digest}").as_bytes());
+        Some(Self {
+            path: path.to_owned(),
+            caller: caller.to_owned(),
+            witness: RuntimeWitness::ExactOperation { anchor, digest },
+        })
+    }
+}
+
 /// A typed fact that identifies a runtime effect.
 #[derive(
     Clone,
@@ -128,6 +146,13 @@ pub struct RuntimeSite {
 )]
 #[serde(rename_all = "snake_case")]
 pub enum RuntimeWitness {
+    /// One observed operation. Its witness says nothing about a run-time target.
+    ExactOperation {
+        /// The content anchor at this source position.
+        anchor: String,
+        /// The digest of the normalized operation.
+        digest: String,
+    },
     /// The token-normalized source of a Python expression.
     PythonOperation {
         /// The written operation.
@@ -163,6 +188,18 @@ pub enum RuntimeWitness {
 )]
 #[serde(rename_all = "snake_case")]
 pub enum RuntimeSiteKind {
+    /// A run-time loader with no proved fixed target.
+    DynamicImport,
+    /// A Python run-time operation other than a loader.
+    PythonRuntime,
+    /// A TypeScript run-time operation other than a loader.
+    TypescriptRuntime,
+    /// A Dart mirror operation.
+    DartMirror,
+    /// A Dart isolate operation.
+    DartIsolate,
+    /// A compiler-observed Rust indirect call or callback handover.
+    RustDispatch,
     /// A Python runtime effect.
     PythonImportSystem,
     /// A written Python module namespace change.

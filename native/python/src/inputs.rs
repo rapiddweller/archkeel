@@ -4,9 +4,11 @@
 
 //! The digested inputs of a survey and its source digest, as `collect._inputs` gives them.
 //!
-//! The inputs are the selected files and `pyproject.toml` when it is a file inside the snapshot.
+//! The inputs include selected files, inspected outside sources and the project's settings.
 //! The source digest is SHA-256 over `path \0 bytes \0` of each input, in the order of the paths.
 //! A file that cannot be read is no input; the snapshot cannot read a file over 4 MiB (AD-319).
+
+use std::collections::BTreeMap;
 
 use archkeel_facts::envelope::{Input, Role};
 use archkeel_facts::identity::sha256_hex;
@@ -16,15 +18,21 @@ use sha2::{Digest, Sha256};
 pub(crate) const PYPROJECT: &str = "pyproject.toml";
 
 /// The inputs, sorted by path, and the source digest.
-pub(crate) fn inputs(snapshot: &mut Snapshot, selected: &[String]) -> (Vec<Input>, String) {
-    let mut paths: Vec<(&str, Role)> = selected
+pub(crate) fn inputs(
+    snapshot: &mut Snapshot,
+    selected: &[String],
+    parsed: &[Input],
+) -> (Vec<Input>, String) {
+    let mut paths: BTreeMap<_, _> = selected
         .iter()
         .map(|rel| (rel.as_str(), Role::Selected))
         .collect();
-    if snapshot.is_file(PYPROJECT) {
-        paths.push((PYPROJECT, Role::Resolution));
+    for input in parsed {
+        paths.entry(input.path.as_str()).or_insert(Role::Resolution);
     }
-    paths.sort_by(|left, right| left.0.cmp(right.0));
+    if snapshot.is_file(PYPROJECT) {
+        paths.entry(PYPROJECT).or_insert(Role::Resolution);
+    }
     let mut source = Sha256::new();
     let mut found = Vec::new();
     for (rel, role) in paths {

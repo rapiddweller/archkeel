@@ -79,7 +79,7 @@ fn a_covered_write_does_not_hide_another_write_to_the_same_module() {
             Site {
                 id: id.to_owned(),
                 span: Some(span),
-                writer: None,
+                operation: None,
             },
             RouteWithheld::EscapedWrite,
             vec!["app.lib".to_owned()],
@@ -89,8 +89,9 @@ fn a_covered_write_does_not_hide_another_write_to_the_same_module() {
     let covered = std::iter::once(0..4).collect();
     let gaps = found.gaps(
         &HashMap::from([("app.writer", covered)]),
-        (&[], &Default::default()),
+        (&Default::default(), &Default::default()),
         &mut evidence,
+        None,
     );
     assert_eq!(gaps.len(), 1);
     assert_eq!(gaps[0].evidence_ids[0].as_str(), "second");
@@ -201,7 +202,13 @@ fn an_unproved_alias_keeps_the_escape_without_a_writer_claim() {
     ] {
         let found = surveyed(&[("src/app/lib.py", ""), ("src/app/writer.py", writer)]);
         assert!(found.unknowns.iter().any(|gap| gap.title.contains("without locating a write")), "{writer}");
-        assert!(!found.unknowns.iter().any(|gap| gap.data.data().runtime_site.is_some()), "{writer}");
+        assert!(
+            !found.unknowns.iter().any(|gap| {
+                gap.data.data().runtime_site_kind
+                    == Some(archkeel_facts::data::RuntimeSiteKind::PythonWriter)
+            }),
+            "{writer}"
+        );
     }
 }
 
@@ -222,7 +229,8 @@ fn an_alias_of_a_submodule_with_an_open_parent_keeps_the_escape() {
         .any(|gap| gap.title.contains("without locating a write")));
     assert!(!found.unknowns.iter().any(|gap| {
         gap.data.data().file.as_deref() == Some("src/app/writer.py")
-            && gap.data.data().runtime_site.is_some()
+            && gap.data.data().runtime_site_kind
+                == Some(archkeel_facts::data::RuntimeSiteKind::PythonWriter)
     }));
 }
 
@@ -245,7 +253,8 @@ fn an_alias_of_a_replaced_import_keeps_the_escape() {
         .any(|gap| gap.title.contains("without locating a write")));
     assert!(!found.unknowns.iter().any(|gap| {
         gap.data.data().file.as_deref() == Some("src/app/writer.py")
-            && gap.data.data().runtime_site.is_some()
+            && gap.data.data().runtime_site_kind
+                == Some(archkeel_facts::data::RuntimeSiteKind::PythonWriter)
     }));
 }
 

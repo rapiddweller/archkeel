@@ -3010,6 +3010,12 @@
           "enum": [
             "python_import_system",
             "python_writer",
+            "dynamic_import",
+            "python_runtime",
+            "typescript_runtime",
+            "dart_mirror",
+            "dart_isolate",
+            "rust_dispatch",
             "typescript_outside_script"
           ]
         },
@@ -3056,9 +3062,19 @@
                     "oneOf": [
                       {"required": ["python_operation"]},
                       {"required": ["python_writer"]},
+                      {"required": ["exact_operation"]},
                       {"required": ["global_names"]}
                     ],
                     "properties": {
+                      "exact_operation": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": ["anchor", "digest"],
+                        "properties": {
+                          "anchor": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+                          "digest": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+                        }
+                      },
                       "python_operation": {"type": "object", "additionalProperties": false, "required": ["operation", "statement"], "properties": {"operation": {"type": "string", "minLength": 1}, "statement": {"type": "string", "minLength": 1}}},
                       "python_writer": {
                         "type": "object",
@@ -3111,6 +3127,10 @@
         }
       },
       "allOf": [
+        {
+          "if": {"properties": {"window_kind": {"enum": ["dynamic_import", "python_runtime", "typescript_runtime", "dart_mirror", "dart_isolate", "rust_dispatch"]}}},
+          "then": {"properties": {"members": {"items": {"properties": {"witness": {"required": ["exact_operation"]}, "count": {"const": 1}}}}}}
+        },
         {
           "if": {"properties": {"window_kind": {"const": "python_import_system"}}},
           "then": {"properties": {"members": {"items": {"properties": {"witness": {"required": ["python_operation"]}}}}}}

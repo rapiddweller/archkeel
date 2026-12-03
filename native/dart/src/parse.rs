@@ -5,6 +5,7 @@
 //! `parse` of `analyzer/dart/parse.py` (slices 3a and 3b of #880): the definitions, the
 //! directives, the sites, the concerns, the first error and the language version of one source.
 
+use std::ops::Range;
 use tree_sitter::{Node, Parser};
 
 use crate::dartstr::unclosed_block_comment;
@@ -40,7 +41,10 @@ impl DartParser {
 
     /// The directives, the concerns and the language version of one source, without the
     /// definitions and the sites: the import survey reads no more (AD-454).
-    pub(crate) fn directives(&mut self, content: &[u8]) -> (Syntax, Option<Span>, Option<Span>) {
+    pub(crate) fn directives(
+        &mut self,
+        content: &[u8],
+    ) -> (Syntax, Vec<Operation>, Vec<Operation>) {
         let source = Source::new(content);
         self.work_permille = 0;
         match self.front(content, &source) {
@@ -52,7 +56,7 @@ impl DartParser {
                     mirrors,
                 )
             }
-            Err(stopped) => (*stopped, None, None),
+            Err(stopped) => (*stopped, Vec::new(), Vec::new()),
         }
     }
 
@@ -93,24 +97,55 @@ impl DartParser {
     }
 }
 
-fn token_spans(root: Node<'_>, source: &Source<'_>) -> (Option<Span>, Option<Span>) {
-    let mut loader = None;
-    let mut mirrors = None;
+pub(crate) struct Operation {
+    pub(crate) site: Span,
+    pub(crate) expression: Range<usize>,
+}
+
+fn token_spans(root: Node<'_>, source: &Source<'_>) -> (Vec<Operation>, Vec<Operation>) {
+    let mut loader = Vec::new();
+    let mut mirrors = Vec::new();
     for node in walk(root) {
         if !matches!(node.kind(), "identifier" | "type_identifier") {
             continue;
         }
-        match source.data.get(node.byte_range()) {
-            Some(b"spawnUri") if loader.is_none() => loader = Some(source.span(node)),
-            Some(b"currentMirrorSystem" | b"reflect" | b"reflectClass" | b"reflectType")
-                if mirrors.is_none() =>
-            {
-                mirrors = Some(source.span(node))
+        let sites = match source.data.get(node.byte_range()) {
+            Some(b"spawnUri") => &mut loader,
+            Some(b"currentMirrorSystem" | b"reflect" | b"reflectClass" | b"reflectType") => {
+                &mut mirrors
             }
-            _ => {}
+            _ => continue,
+        };
+        let expression = expression_of(node);
+        if expression.has_error() {
+            continue;
         }
+        sites.push(Operation {
+            site: source.span(node),
+            expression: expression.byte_range(),
+        });
     }
     (loader, mirrors)
+}
+
+fn expression_of(mut node: Node<'_>) -> Node<'_> {
+    while let Some(parent) = node.parent() {
+        if parent.parent().is_none() {
+            break;
+        }
+        node = parent;
+        if matches!(
+            node.kind(),
+            "expression_statement"
+                | "return_statement"
+                | "function_body"
+                | "initialized_variable_definition"
+                | "local_variable_declaration"
+        ) {
+            break;
+        }
+    }
+    node
 }
 
 /// The parse of one source up to its directives.

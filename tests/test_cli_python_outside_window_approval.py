@@ -90,15 +90,15 @@ def test_legacy_partial_approval_is_refused(
 @pytest.mark.parametrize(
     ("kind", "message"),
     [
-        ("dynamic_import", "not approvable"),
-        ("python_runtime", "not approvable"),
-        ("typescript_runtime", "not approvable"),
-        ("dart_mirror", "not approvable"),
-        ("dart_isolate", "not approvable"),
-        ("rust_dispatch", "target-bound witness"),
+        ("dynamic_import", "legacy window pattern witnesses are retired"),
+        ("python_runtime", "legacy window pattern witnesses are retired"),
+        ("typescript_runtime", "legacy window pattern witnesses are retired"),
+        ("dart_mirror", "legacy window pattern witnesses are retired"),
+        ("dart_isolate", "legacy window pattern witnesses are retired"),
+        ("rust_dispatch", "closed, unique facts"),
     ],
 )
-def test_unimplemented_window_pattern_is_refused(
+def test_window_pattern_without_an_exact_witness_is_refused(
     kind: str, message: str, tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     fixture = (

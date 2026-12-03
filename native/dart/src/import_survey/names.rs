@@ -7,18 +7,20 @@
 
 use std::collections::BTreeMap;
 
-use archkeel_facts::data::GapEffect;
+use archkeel_facts::data::{GapEffect, RuntimeSite, RuntimeSiteKind};
 use archkeel_facts::envelope::Evidence;
-#[cfg(any(test, feature = "dump"))]
-use archkeel_facts::ids::FactId;
-use archkeel_facts::ids::{EvidenceId, ModuleName};
+use archkeel_facts::identity::{stable_id, Part};
+use archkeel_facts::ids::{EvidenceId, FactId, ModuleName};
 use archkeel_facts::vocab::ExceptionName;
 use archkeel_facts::GapFact;
 use archkeel_facts::Record;
 
 use crate::discover::Source;
+use crate::parse::Operation;
 use crate::records::{cite, gap};
 use crate::syntax::Span;
+
+use super::index::{Index, Kind, Owners};
 
 /// The closed vocabulary of the gap names: each name has the Dart prefix.
 macro_rules! gap_names {
@@ -83,6 +85,14 @@ impl GapName {
             _ => ExceptionName::DirectiveError,
         }
     }
+
+    fn runtime_kind(self) -> Option<RuntimeSiteKind> {
+        match self {
+            Self::Mirrors => Some(RuntimeSiteKind::DartMirror),
+            Self::Isolate => Some(RuntimeSiteKind::DartIsolate),
+            _ => None,
+        }
+    }
 }
 
 impl GapName {
@@ -99,11 +109,6 @@ impl GapName {
     ///   file over the parse budget can put code or a file in a library that the gap does not
     ///   name: no statement, so the whole scope stays unknown.
     fn effect(self, module: Option<&str>) -> Option<GapEffect> {
-        let own = || {
-            module.map(|name| GapEffect::Modules {
-                modules: vec![ModuleName::new(name)],
-            })
-        };
         match self {
             Self::Workspace | Self::PathDependency | Self::PackageConfig => {
                 Some(GapEffect::EveryModule)
@@ -116,7 +121,7 @@ impl GapName {
             | Self::Mirrors
             | Self::Isolate
             | Self::LocalPackage
-            | Self::UndeclaredPackage => own(),
+            | Self::UndeclaredPackage => module.map(module_effect),
             Self::TargetIsPart
             | Self::TargetUnparsed
             | Self::PartUnowned
@@ -125,6 +130,12 @@ impl GapName {
             | Self::NestedPackage
             | Self::ParseBudget => None,
         }
+    }
+}
+
+fn module_effect(module: &str) -> GapEffect {
+    GapEffect::Modules {
+        modules: vec![ModuleName::new(module)],
     }
 }
 
@@ -149,6 +160,37 @@ pub(crate) struct Gaps {
 }
 
 impl Gaps {
+    /// A part has a physical site, but its runtime effect belongs to its library.
+    pub(crate) fn bind_runtime_owners(&mut self, index: &Index<'_>, owners: &Owners) {
+        for record in self.records.values_mut() {
+            let GapFact::ExceptionGap { data, .. } = &mut record.data else {
+                continue;
+            };
+            let Some(site) = &mut data.runtime_site else {
+                continue;
+            };
+            let owner =
+                index
+                    .by_rel
+                    .get(site.path.as_str())
+                    .and_then(|at| match index.kinds[*at] {
+                        Kind::Library => Some(*at),
+                        Kind::Part => owners.get(at).copied(),
+                        Kind::Unknown => None,
+                    });
+            if let Some(owner) = owner {
+                let module = &index.sources[owner].module;
+                site.caller.clone_from(module);
+                data.effect = Some(module_effect(module));
+            } else {
+                data.runtime_site = None;
+                data.runtime_site_kind = None;
+                data.runtime_hazard = false;
+                data.window_inventory_incomplete = true;
+            }
+        }
+    }
+
     /// A gap of the discovery or the parse: it has a problem kind and no survey name.
     pub(crate) fn plain(
         &mut self,
@@ -176,7 +218,7 @@ impl Gaps {
     ) {
         let text = format!("{}: {message}", name.as_str());
         let (rel, line, cited, module) = match at {
-            Place::Span(source, span) => (
+            Place::Span(source, span) | Place::Operation(source, Operation { site: span, .. }) => (
                 source.rel_path.as_str(),
                 span.line,
                 Some(cite(&mut self.evidence, source, span)),
@@ -184,10 +226,24 @@ impl Gaps {
             ),
             Place::File(rel) => (rel, 1, None, None),
         };
-        let (id, mut record) = gap(rel, line, name.exception(), &text, cited);
+        let (mut id, mut record) = gap(rel, line, name.exception(), &text, cited);
+        let runtime_kind = name.runtime_kind();
+        if let Some((_, evidence)) = runtime_kind.zip(record.evidence_ids.first()) {
+            id = stable_id(
+                "COVERAGE",
+                &[Part::Text(&id), Part::Text(evidence.as_str())],
+            );
+            record.id = FactId::new(id.clone());
+        }
         if let GapFact::ExceptionGap { data, .. } = &mut record.data {
-            data.effect = name.effect(module);
-            data.runtime_hazard = matches!(name, GapName::Mirrors | GapName::Isolate);
+            if let Some(kind) = runtime_kind {
+                data.runtime_site = at.runtime_site(&id);
+                data.runtime_hazard = data.runtime_site.is_some();
+                data.runtime_site_kind = data.runtime_site.as_ref().map(|_| kind);
+                data.window_inventory_incomplete = data.runtime_site.is_none();
+            } else {
+                data.effect = name.effect(module);
+            }
         }
         record.evidence_ids.extend(
             related.map(|(source, span)| EvidenceId::new(cite(&mut self.evidence, source, span))),
@@ -202,7 +258,20 @@ impl Gaps {
 #[derive(Clone, Copy)]
 pub(crate) enum Place<'a> {
     Span(&'a Source, &'a Span),
+    Operation(&'a Source, &'a Operation),
     File(&'a str),
+}
+
+impl Place<'_> {
+    fn runtime_site(self, id: &str) -> Option<RuntimeSite> {
+        let (source, range) = match self {
+            Self::Span(source, span) => (source, span.start_byte..span.end_byte),
+            Self::Operation(source, operation) => (source, operation.expression.clone()),
+            Self::File(_) => return None,
+        };
+        let expression = std::str::from_utf8(source.content.get(range)?).ok()?.trim();
+        RuntimeSite::exact(&source.rel_path, &source.module, id, expression)
+    }
 }
 
 #[cfg(test)]

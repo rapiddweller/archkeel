@@ -57,6 +57,9 @@ pub(crate) fn nature(
         return Nature::MissingInput;
     }
     let data = data_of(&gap.data);
+    if data.window_inventory_incomplete {
+        return Nature::MissingInput;
+    }
     let runtime = data.resolution_dimension == Some(ResolutionDimension::RuntimeEffects);
     let window = match (&gap.data, class) {
         (GapFact::CollectionGap(_), Class::Pair) => {

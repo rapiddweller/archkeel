@@ -410,6 +410,17 @@
           "format": "int64",
           "description": "The line of that site, if available."
         },
+        "window_kind": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RuntimeSiteKind"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The contract window kind stated by the collector."
+        },
         "runtime_site": {
           "anyOf": [
             {
@@ -455,6 +466,56 @@
       "description": "A runtime effect that the scan cannot bound.",
       "additionalProperties": false
     },
+    "RuntimeSiteKind": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "dynamic_import",
+          "description": "A run-time loader with no proved fixed target."
+        },
+        {
+          "type": "string",
+          "const": "python_runtime",
+          "description": "A Python run-time operation other than a loader."
+        },
+        {
+          "type": "string",
+          "const": "typescript_runtime",
+          "description": "A TypeScript run-time operation other than a loader."
+        },
+        {
+          "type": "string",
+          "const": "dart_mirror",
+          "description": "A Dart mirror operation."
+        },
+        {
+          "type": "string",
+          "const": "dart_isolate",
+          "description": "A Dart isolate operation."
+        },
+        {
+          "type": "string",
+          "const": "rust_dispatch",
+          "description": "A compiler-observed Rust indirect call or callback handover."
+        },
+        {
+          "type": "string",
+          "const": "python_import_system",
+          "description": "A Python runtime effect."
+        },
+        {
+          "type": "string",
+          "const": "python_writer",
+          "description": "A written Python module namespace change."
+        },
+        {
+          "type": "string",
+          "const": "type_script_outside_script",
+          "description": "A TypeScript outside-script global write."
+        }
+      ],
+      "description": "The runtime window kind stated by the collector."
+    },
     "RuntimeSite": {
       "type": "object",
       "properties": {
@@ -481,6 +542,34 @@
     },
     "RuntimeWitness": {
       "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "exact_operation": {
+              "type": "object",
+              "properties": {
+                "anchor": {
+                  "description": "The content anchor at this source position.",
+                  "type": "string"
+                },
+                "digest": {
+                  "description": "The digest of the normalized operation.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "anchor",
+                "digest"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "exact_operation"
+          ],
+          "additionalProperties": false,
+          "description": "One observed operation. Its witness says nothing about a run-time target."
+        },
         {
           "type": "object",
           "properties": {
@@ -614,26 +703,6 @@
       ],
       "description": "The approved contract decision that a finding or a passing row uses.",
       "additionalProperties": false
-    },
-    "RuntimeSiteKind": {
-      "oneOf": [
-        {
-          "type": "string",
-          "const": "python_import_system",
-          "description": "A Python runtime effect."
-        },
-        {
-          "type": "string",
-          "const": "python_writer",
-          "description": "A written Python module namespace change."
-        },
-        {
-          "type": "string",
-          "const": "type_script_outside_script",
-          "description": "A TypeScript outside-script global write."
-        }
-      ],
-      "description": "The runtime window kind stated by the collector."
     },
     "WindowDiagnosis": {
       "oneOf": [
@@ -770,6 +839,17 @@
             "null"
           ],
           "description": "The fingerprint of the verified sources and build inputs, when all are known."
+        },
+        "runtime_site": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RuntimeSite"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The observed expression that an approval can bind to, if the compiler located it."
         },
         "anchor": {
           "type": "string"

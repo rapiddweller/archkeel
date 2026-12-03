@@ -24,14 +24,15 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
-use archkeel_facts::data::{GapData, GapEffect};
+use archkeel_facts::data::{GapData, GapEffect, RuntimeSite, RuntimeSiteKind, RuntimeWitness};
 use archkeel_facts::identity::{stable_id, Part};
 use archkeel_facts::ids::{FactId, ModuleName};
 use archkeel_facts::pyminor::PyMinor;
 use archkeel_facts::vocab::ResolutionDimension;
-use archkeel_facts::{GapFact, Record};
+use archkeel_facts::{GapFact, ImportFact, Record};
 use archkeel_snapshot::paths::{is_cache_tag, join, CACHE_TAG};
 use archkeel_snapshot::{Entry, Snapshot};
+use ruff_text_size::TextRange;
 
 use super::binders::Binders;
 use super::bound::Bound;
@@ -39,7 +40,7 @@ use super::class_writes::ClassWrites;
 use super::hazards::IMPORT_SYSTEM;
 use super::uses::Escapes;
 use crate::discover::is_test_source;
-use crate::module::Module;
+use crate::module::{EvidenceMap, Module};
 use crate::parse::parse;
 use crate::source::{declared_encoding, decode, newlines};
 
@@ -71,19 +72,19 @@ pub(super) struct Withheld {
     site: String,
     modules: Vec<String>,
     import_system: bool,
+    operation: Option<RuntimeSite>,
 }
 
 /// The runtime effect of each outside-file site.
 pub(super) fn gaps(withheld: &[Withheld]) -> Vec<Record<GapFact>> {
-    // Two equal sites on one line give one reason and so one id; the facts allow each id once.
-    // The sites of one place join, so no module drops out of the effect.
-    let mut places: BTreeMap<(&str, Option<i64>, &str, bool), BTreeSet<&str>> = BTreeMap::new();
+    let mut places = BTreeMap::<_, BTreeSet<&str>>::new();
     for found in withheld {
         let key = (
             found.file.as_str(),
             found.line,
             found.site.as_str(),
             found.import_system,
+            found.operation.as_ref(),
         );
         places
             .entry(key)
@@ -92,22 +93,30 @@ pub(super) fn gaps(withheld: &[Withheld]) -> Vec<Record<GapFact>> {
     }
     places
         .into_iter()
-        .map(|((file, line, site, import_system), modules)| {
+        .map(|((file, line, site, import_system, operation), modules)| {
             let count = BTreeSet::len(&modules);
             let unit = if count == 1 { "module" } else { "modules" };
             let at = line.map_or_else(|| file.to_owned(), |line| format!("{file}:{line}"));
             let prefix = format!("{WITHHELD}: {at} {site} names {count} {unit} of the scan");
             let reason = if import_system {
                 format!("{WITHHELD}: {at} {site}; whole-scope hold for import edges and the window inventory because process reach is unknown")
-            } else {
+            } else if operation.is_some() {
                 format!("{prefix}; their namespaces can change at runtime")
+            } else {
+                format!("{prefix}; the operation is not known")
             };
             let legacy = format!("{prefix}; their symbol records are withheld");
-            let id = FactId::new(stable_id("UNKNOWN", &[Part::Text(&legacy), Part::Text("")]));
+            let anchor = match operation.map(|site| &site.witness) {
+                Some(RuntimeWitness::ExactOperation { anchor, .. }) => anchor.as_str(),
+                _ => "",
+            };
+            let id = FactId::new(stable_id("UNKNOWN", &[Part::Text(&legacy), Part::Text(anchor)]));
             let mut data = GapData::at(&reason, "");
             data.resolution_dimension = Some(ResolutionDimension::Imports);
-            data.runtime_hazard = !import_system;
-            data.window_inventory_incomplete = import_system;
+            data.runtime_hazard = operation.is_some();
+            data.window_inventory_incomplete = operation.is_none();
+            data.runtime_site_kind = operation.map(|_| RuntimeSiteKind::DynamicImport);
+            data.runtime_site = operation.cloned();
             data.file = Some(file.to_owned());
             data.line = line;
             data.effect = Some(if import_system {
@@ -143,20 +152,34 @@ pub(super) struct Outside {
 }
 
 impl Outside {
-    pub(super) fn add_escapes(&mut self, escapes: Vec<Escapes>) {
+    pub(super) fn escape_gaps(
+        &mut self,
+        escapes: Vec<Escapes>,
+        imports: &[Record<ImportFact>],
+        evidence: &mut EvidenceMap,
+    ) -> Vec<Record<GapFact>> {
+        let mut gaps = Vec::new();
+        let covered = HashMap::new();
+        let written = HashSet::new();
+        let ambiguous = super::uses::unproved_imports(imports);
         for (module, escape) in self.modules.iter().zip(escapes) {
             if escape.modules.is_empty() {
                 continue;
             }
             self.written.extend(escape.modules.iter().cloned());
-            self.withheld.push(Withheld {
-                file: module.rel.clone(),
-                line: None,
-                site: "use of a module".to_owned(),
-                modules: escape.modules.into_iter().collect(),
-                import_system: false,
-            });
+            if !escape.unmeasured.is_empty() {
+                self.withheld.push(Withheld {
+                    file: module.rel.clone(),
+                    line: None,
+                    site: "use of a module".to_owned(),
+                    modules: escape.unmeasured.iter().cloned().collect(),
+                    import_system: false,
+                    operation: None,
+                });
+            }
+            gaps.extend(escape.gaps(&covered, (&ambiguous, &written), evidence, Some(OUTSIDE)));
         }
+        gaps
     }
 }
 
@@ -197,13 +220,7 @@ pub(super) fn inspect(
     for (index, load) in &literals {
         let hit = reached(&load.target, &names);
         let module = &outside[*index];
-        withheld.extend(site_of(
-            module,
-            "import call",
-            module.location(&load.range).line,
-            &hit,
-            false,
-        ));
+        withheld.extend(site_of(module, "import call", &load.range, &hit, false));
         found.extend(hit);
     }
     // The full set bounds the missing import evidence. It is not a set of observed targets.
@@ -213,13 +230,7 @@ pub(super) fn inspect(
         .filter(|(_, site)| site.kind == IMPORT_SYSTEM)
     {
         let module = &outside[*index];
-        withheld.extend(site_of(
-            module,
-            &site.detail,
-            module.location(&site.range).line,
-            &scope,
-            true,
-        ));
+        withheld.extend(site_of(module, &site.detail, &site.range, &scope, true));
     }
     let bounds = outside
         .iter()
@@ -258,7 +269,7 @@ fn reached(text: &str, names: &HashSet<String>) -> Vec<String> {
 fn site_of(
     module: &Module,
     site: &str,
-    line: i64,
+    range: &TextRange,
     hit: &[String],
     import_system: bool,
 ) -> Option<Withheld> {
@@ -270,10 +281,19 @@ fn site_of(
         .collect();
     (import_system || !modules.is_empty()).then(|| Withheld {
         file: module.rel.clone(),
-        line: Some(line),
+        line: Some(module.location(range).line),
         site: site.to_owned(),
         modules,
         import_system,
+        operation: if import_system {
+            None
+        } else {
+            module.source_of(range).and_then(|text| {
+                let position = module.evidence_id(range);
+                let operation = super::statement::normalize(text);
+                RuntimeSite::exact(&module.rel, OUTSIDE, &position, &operation)
+            })
+        },
     })
 }
 

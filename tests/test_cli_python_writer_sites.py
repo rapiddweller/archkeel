@@ -28,7 +28,7 @@ def test_write_through_a_local_module_alias_has_its_own_window(
     result = verdict(release_core, root)
     assert rows(result)["WINDOWS-ACCEPTED"] == "FAIL", result
     windows = result["frame"]["windows"]["WINDOWS-ACCEPTED"]
-    writers = [window for window in windows if window.get("runtime_site")]
+    writers = [window for window in windows if window.get("window_kind") == "python_writer"]
     assert len(writers) == 1, windows
     writer = writers[0]
     assert (writer["file"], writer["line"]) == ("src/app/client.py", 4)

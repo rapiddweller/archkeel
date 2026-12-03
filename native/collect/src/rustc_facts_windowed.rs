@@ -95,6 +95,7 @@ mod tests {
             module: Some("app".to_owned()),
             kinds: BTreeSet::from([IndirectKind::FnPointer]),
             witness: Some("verified".to_owned()),
+            runtime_site: None,
         }
     }
 

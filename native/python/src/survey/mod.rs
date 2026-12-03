@@ -164,7 +164,8 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
         (&outside.modules, &outside.binders, &outside_imports.records),
         &bounds,
     );
-    outside.add_escapes(outside_escapes);
+    let outside_gaps =
+        outside.escape_gaps(outside_escapes, &outside_imports.records, &mut evidence);
     let mut written = outside.written;
     written.extend(escapes.modules.iter().cloned());
     let uses = module_uses::find(modules, &binders, &collected.records);
@@ -244,7 +245,12 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
     let mut hashes = statement::Hashes::default();
     for (index, site) in hazards {
         let module = &modules[index];
-        let span = Module::span(site.statement.as_ref().unwrap_or(&site.range));
+        let span = Module::span(
+            site.statement
+                .as_ref()
+                .filter(|_| site.scope.is_some())
+                .unwrap_or(&site.range),
+        );
         let id = module.evidence(&mut evidence, &site.range);
         let exposed = hazards::exposed(modules, &imports, (&module.name, &site.binding));
         let stated = hashes.of(index, module, &site);
@@ -262,17 +268,35 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
         let kind = external_loader::EXTERNAL_LOADER;
         let (key, mut gap) = targets::site_gap(kind, &target, &module.name, &id);
         if let archkeel_facts::GapFact::SourceResolutionGap(data) = &mut gap.data {
-            data.runtime_hazard = true;
+            use archkeel_facts::data::{RuntimeSite, RuntimeSiteKind};
+
+            data.runtime_site = module.source_of(&range).and_then(|text| {
+                let operation = statement::normalize(text);
+                RuntimeSite::exact(&module.rel, &module.name, &key, &operation)
+            });
+            data.runtime_hazard = data.runtime_site.is_some();
+            data.runtime_site_kind = data
+                .runtime_site
+                .as_ref()
+                .map(|_| RuntimeSiteKind::PythonRuntime);
+            data.window_inventory_incomplete = data.runtime_site.is_none();
         }
         sites.insert(key, gap);
     }
     let unambiguous_layout = found.is_empty();
     unknowns.extend(found.into_iter().chain(outside::gaps(&outside.withheld)));
     unknowns.extend(outside.unread);
-    unknowns.extend(escapes.gaps(&covered, (&imports, &written), &mut evidence));
+    unknowns.extend(outside_gaps);
+    unknowns.extend(escapes.gaps(
+        &covered,
+        (&uses::unproved_imports(&imports), &written),
+        &mut evidence,
+        None,
+    ));
     unknowns.extend(sites.into_values());
     unknowns.extend(layout::problems(&snapshot.problems));
     let selected: HashSet<&str> = scope.selected.iter().map(String::as_str).collect();
+    let inspected_outside: HashSet<&str> = outside.modules.iter().map(|m| m.rel.as_str()).collect();
     let count_context = call_count::Context::new(
         &imports,
         &resolved.targets,
@@ -359,7 +383,10 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
                 role: Role::of_read(selected),
             })
             .into_iter()
-            .filter(|input| selected.contains(input.path.as_str()))
+            .filter(|input| {
+                selected.contains(input.path.as_str())
+                    || inspected_outside.contains(input.path.as_str())
+            })
             .collect(),
         standard: archkeel_facts::standard::StandardFacts {
             any_annotation_under_premise,

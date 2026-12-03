@@ -9,7 +9,7 @@ use std::collections::HashSet;
 
 use super::binders::Binders;
 use super::hazards::{
-    bindings, comprehension_trojans, sites_with_bindings, table, Site, BUILTINS, DYNAMIC, LITERAL,
+    bindings, comprehension_trojans, sites_with_bindings, table, Site, BUILTINS, LITERAL,
 };
 use super::literal::{Load, Loader, Proof};
 use crate::module::Module;
@@ -50,9 +50,6 @@ pub(super) fn split(
         let start = literals.len();
         let bound = &bindings[index];
         let named = comprehension_trojans((&module.tree, &module.name), &facts, &reexports, bound);
-        let named = named
-            .into_iter()
-            .map(|(name, at)| Site::plain(DYNAMIC, name, at));
         for site in sites_with_bindings(&module.tree, proof, &reexports, bound)
             .into_iter()
             .chain(named)

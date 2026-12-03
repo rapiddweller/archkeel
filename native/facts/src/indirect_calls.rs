@@ -53,6 +53,9 @@ pub struct IndirectCall {
     pub kinds: BTreeSet<IndirectKind>,
     /// The fingerprint of the verified sources and build inputs, when all are known.
     pub witness: Option<String>,
+    /// The observed expression that an approval can bind to, if the compiler located it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub runtime_site: Option<crate::data::RuntimeSite>,
 }
 
 /// The receipt of the default production build, separate from the live rule inventory.
