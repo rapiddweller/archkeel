@@ -4,7 +4,78 @@
 
 //! Join typed topology projections before a system is published.
 
-use super::Topology;
+use serde::Serialize;
+
+use super::edge_rows::Edge;
+use crate::topology_declared::{LayerOrder, Require};
+
+/// The bounded topology projection and its coverage markers.
+#[derive(Serialize, schemars::JsonSchema)]
+#[schemars(description = "")]
+pub struct Topology {
+    pub(super) version: u8,
+    pub(super) complete: bool,
+    pub(super) gaps: Vec<String>,
+    pub(super) truncated: bool,
+    pub(super) budgets: Counts,
+    pub(super) total: Counts,
+    pub(super) components: Vec<Component>,
+    pub(super) modules: Vec<Module>,
+    pub(super) edges: Vec<Edge>,
+    pub(super) component_edges: Vec<Edge>,
+    /// The declared structure (AD-594): each `requires` entry and each `layer_order`.
+    pub(super) requires: Vec<Require>,
+    pub(super) layers: Vec<LayerOrder>,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub(super) struct Counts {
+    pub(super) components: usize,
+    pub(super) modules: usize,
+    pub(super) edges: usize,
+    pub(super) component_edges: usize,
+    pub(super) evidence_per_edge: usize,
+    pub(super) requires: usize,
+    pub(super) layers: usize,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub(super) struct Component {
+    pub(super) id: String,
+    pub(super) contract_digest: String,
+    pub(super) name: String,
+    pub(super) parent: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) part: Option<String>,
+    pub(super) packages: Vec<String>,
+    pub(super) exact_modules: Vec<String>,
+    pub(super) planned: bool,
+    /// The declared layer and the declared public surface. Empty when the contract states none.
+    pub(super) layer: Option<String>,
+    pub(super) public: Vec<String>,
+    /// What the component is responsible for, as the contract states it.
+    pub(super) responsibilities: Vec<String>,
+    /// What the component must not do, as the contract states it.
+    pub(super) forbidden_responsibilities: Vec<String>,
+    /// The selectors of its planned surface. Empty when the contract states none.
+    pub(super) planned_public: Vec<String>,
+    /// The documents that give the reasons of the component, as the contract names them.
+    pub(super) provenance: Vec<String>,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub(super) struct Module {
+    pub(super) fact_id: String,
+    pub(super) evidence_id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) part: Option<String>,
+    pub(super) name: String,
+    pub(super) path: String,
+    pub(super) component: Option<String>,
+    pub(super) ownership: &'static str,
+    /// The language of the collector reply that names the module.
+    pub(super) language: &'static str,
+}
 
 impl Topology {
     /// Combine the reported topology of each part, keeping each part's evidence limits.

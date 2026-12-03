@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
+use super::super::edge_rows::EdgeFact;
 use super::super::{Component, Counts, Edge, Location, Module, Resolution, Topology};
 use serde_json::json;
 
@@ -140,4 +141,30 @@ fn joined_budgets_keep_totals_before_truncation() {
     assert_eq!(joined.total.component_edges, 2);
     assert_eq!(joined.component_edges.len(), 1);
     assert!(joined.truncated && !joined.complete);
+}
+
+#[test]
+fn joining_keeps_edge_identity_evidence_and_fact_coverage() {
+    let mut row = edge("a", "a.py", 8, 6);
+    row.facts.push(EdgeFact {
+        id: "original-import".to_owned(),
+        part: None,
+    });
+    row.facts_truncated = true;
+    let result = Topology::join(
+        [("part-a".to_owned(), Some(topology("a", row)))],
+        Some("open coverage"),
+    )
+    .unwrap();
+    let row = &result.component_edges[0];
+    assert_eq!(row.id, "EDGE-a");
+    assert_eq!(
+        (row.count, row.evidence_total, row.evidence.len()),
+        (8, 6, 5)
+    );
+    assert_eq!(row.evidence[0].evidence_id, "a.py:1");
+    assert_eq!(row.facts[0].id, "original-import");
+    assert_eq!(row.facts[0].part.as_deref(), Some("part-a"));
+    assert!(row.facts_truncated && result.truncated && !result.complete);
+    assert_eq!(result.gaps, ["open coverage"]);
 }

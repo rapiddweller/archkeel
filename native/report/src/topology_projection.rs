@@ -11,10 +11,11 @@ use archkeel_eval::RunScope;
 use archkeel_facts::envelope::{Facts, Target};
 use archkeel_facts::Section;
 use archkeel_model::{claims, Graph, Model, ModelTree, Reason};
-use serde::Serialize;
 
-use crate::topology_declared::{self as declared, LayerOrder, Require};
-use edge_rows::{finish, observed_target, Key, Resolution};
+use crate::topology_declared::{self as declared, Require};
+use edge_rows::{finish, observed_target, Bucket, Edge, Key, Location, Resolution, MAX_EVIDENCE};
+pub use system_join::Topology;
+use system_join::{Component, Counts, Module};
 
 #[path = "topology_edge_rows.rs"]
 mod edge_rows;
@@ -24,116 +25,8 @@ mod system_join;
 const MAX_COMPONENTS: usize = 4_096;
 const MAX_MODULES: usize = 10_000;
 const MAX_EDGES: usize = 20_000;
-const MAX_EVIDENCE: usize = 5;
 const MAX_REQUIRES: usize = 20_000;
 const MAX_LAYER_ORDERS: usize = 4_096;
-
-/// The bounded topology projection and its coverage markers.
-#[derive(Serialize, schemars::JsonSchema)]
-#[schemars(description = "")]
-pub struct Topology {
-    version: u8,
-    complete: bool,
-    gaps: Vec<String>,
-    truncated: bool,
-    budgets: Counts,
-    total: Counts,
-    components: Vec<Component>,
-    modules: Vec<Module>,
-    edges: Vec<Edge>,
-    component_edges: Vec<Edge>,
-    /// The declared structure (AD-594): each `requires` entry and each `layer_order`.
-    requires: Vec<Require>,
-    layers: Vec<LayerOrder>,
-}
-
-#[derive(Serialize, schemars::JsonSchema)]
-struct Counts {
-    components: usize,
-    modules: usize,
-    edges: usize,
-    component_edges: usize,
-    evidence_per_edge: usize,
-    requires: usize,
-    layers: usize,
-}
-
-#[derive(Serialize, schemars::JsonSchema)]
-struct Component {
-    id: String,
-    contract_digest: String,
-    name: String,
-    parent: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    part: Option<String>,
-    packages: Vec<String>,
-    exact_modules: Vec<String>,
-    planned: bool,
-    /// The declared layer and the declared public surface. Empty when the contract states none.
-    layer: Option<String>,
-    public: Vec<String>,
-    /// What the component is responsible for, as the contract states it.
-    responsibilities: Vec<String>,
-    /// What the component must not do, as the contract states it.
-    forbidden_responsibilities: Vec<String>,
-    /// The selectors of its planned surface. Empty when the contract states none.
-    planned_public: Vec<String>,
-    /// The documents that give the reasons of the component, as the contract names them.
-    provenance: Vec<String>,
-}
-
-#[derive(Serialize, schemars::JsonSchema)]
-struct Module {
-    fact_id: String,
-    evidence_id: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    part: Option<String>,
-    name: String,
-    path: String,
-    component: Option<String>,
-    ownership: &'static str,
-    /// The language of the collector reply that names the module.
-    language: &'static str,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, schemars::JsonSchema)]
-struct Location {
-    path: String,
-    line: i64,
-    evidence_id: String,
-}
-
-#[derive(PartialEq, Eq, PartialOrd, Ord, Serialize, schemars::JsonSchema)]
-struct EdgeFact {
-    id: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    part: Option<String>,
-}
-
-#[derive(Serialize, schemars::JsonSchema)]
-struct Edge {
-    id: String,
-    source: String,
-    target: String,
-    resolution: Resolution,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(with = "String")]
-    target_file: Option<String>,
-    count: usize,
-    evidence: Vec<Location>,
-    evidence_total: usize,
-    facts: Vec<EdgeFact>,
-    facts_truncated: bool,
-    rules: BTreeSet<String>,
-}
-
-#[derive(Default)]
-struct Bucket {
-    count: usize,
-    evidence: BTreeSet<Location>,
-    facts: BTreeSet<String>,
-    rules: BTreeSet<String>,
-}
 
 /// Project the observed and declared topology within the publication budgets.
 pub fn project_topology(

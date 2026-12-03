@@ -4,7 +4,7 @@
 
 //! Give topology edge rows stable IDs and bound their citations.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use archkeel_facts::{
     envelope::Target,
@@ -13,7 +13,46 @@ use archkeel_facts::{
 use archkeel_model::{Import, Resolved};
 use serde::Serialize;
 
-use super::{Bucket, Edge, EdgeFact, MAX_EVIDENCE};
+pub(super) const MAX_EVIDENCE: usize = 5;
+
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, schemars::JsonSchema)]
+pub(super) struct Location {
+    pub(super) path: String,
+    pub(super) line: i64,
+    pub(super) evidence_id: String,
+}
+
+#[derive(PartialEq, Eq, PartialOrd, Ord, Serialize, schemars::JsonSchema)]
+pub(super) struct EdgeFact {
+    pub(super) id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) part: Option<String>,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub(super) struct Edge {
+    pub(super) id: String,
+    pub(super) source: String,
+    pub(super) target: String,
+    pub(super) resolution: Resolution,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schemars(with = "String")]
+    pub(super) target_file: Option<String>,
+    pub(super) count: usize,
+    pub(super) evidence: Vec<Location>,
+    pub(super) evidence_total: usize,
+    pub(super) facts: Vec<EdgeFact>,
+    pub(super) facts_truncated: bool,
+    pub(super) rules: BTreeSet<String>,
+}
+
+#[derive(Default)]
+pub(super) struct Bucket {
+    pub(super) count: usize,
+    pub(super) evidence: BTreeSet<Location>,
+    pub(super) facts: BTreeSet<String>,
+    pub(super) rules: BTreeSet<String>,
+}
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
