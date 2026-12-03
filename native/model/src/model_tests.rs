@@ -21,6 +21,7 @@ use crate::section::{Porting, Section, Slice};
 fn each_contract_reads_the_same_load_with_its_own_premise() -> Result<(), &'static str> {
     use std::sync::Arc;
 
+    use archkeel_facts::data::RuntimeSite;
     use archkeel_facts::identity::outside_script_id;
     use archkeel_facts::page_load::{PageLoad, PageLoadTarget, PageWrite};
 
@@ -32,6 +33,7 @@ fn each_contract_reads_the_same_load_with_its_own_premise() -> Result<(), &'stat
 
     let mut facts = crate::edges::tests::golden().unwrap().facts;
     facts.adapter.name = facts.profile.as_str().to_owned();
+    let id = outside_script_id("boot.js", "1:15");
     facts.page_loads = Some(vec![PageLoad {
         page: "src/index.html".to_owned(),
         source: "src/index.html".to_owned(),
@@ -39,11 +41,11 @@ fn each_contract_reads_the_same_load_with_its_own_premise() -> Result<(), &'stat
         url: Some("../boot.js".to_owned()),
         target: PageLoadTarget::File {
             path: "boot.js".to_owned(),
-            outside_write: Some(PageWrite {
-                id: outside_script_id("boot.js"),
+            outside_writes: vec![PageWrite {
+                id: id.clone(),
                 line: 2,
-                global_names: Some(vec!["Math".to_owned()]),
-            }),
+                site: RuntimeSite::exact("boot.js", "", "1:15", "window.Math = f"),
+            }],
         },
     }]);
     let graph = Arc::new(
@@ -83,10 +85,7 @@ fn each_contract_reads_the_same_load_with_its_own_premise() -> Result<(), &'stat
     });
     let with = read(&contract)?;
     assert!(with.page_load_gaps().is_empty());
-    assert_eq!(
-        with.window(&outside_script_id("boot.js")).unwrap().line,
-        Some(2)
-    );
+    assert_eq!(with.window(&id).unwrap().line, Some(2));
     assert!(graph.windows().is_empty());
     Ok(())
 }

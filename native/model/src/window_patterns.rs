@@ -28,7 +28,7 @@ pub(crate) fn site_approval(
         RuntimeSiteKind::RustDispatch => WindowKind::RustDispatch,
         RuntimeSiteKind::PythonImportSystem => WindowKind::PythonImportSystem,
         RuntimeSiteKind::PythonWriter => WindowKind::PythonWriter,
-        RuntimeSiteKind::TypeScriptOutsideScript => WindowKind::TypescriptOutsideScript,
+        RuntimeSiteKind::TypescriptOutsideScript => WindowKind::TypescriptOutsideScript,
     };
     let mut entries = patterns
         .iter()
@@ -68,13 +68,6 @@ fn reviewed_site(
                 digest: digest.clone(),
             }
         }
-        PatternWitness::Runtime(OperationWitness::PythonOperation {
-            operation,
-            statement,
-        }) => archkeel_facts::data::RuntimeWitness::PythonOperation {
-            operation: operation.clone(),
-            statement: statement.clone(),
-        },
         PatternWitness::Runtime(OperationWitness::PythonWriter {
             site_id,
             statement,
@@ -84,9 +77,6 @@ fn reviewed_site(
             statement: statement.clone(),
             modules: modules.clone(),
         },
-        PatternWitness::Runtime(OperationWitness::GlobalNames(names)) => {
-            archkeel_facts::data::RuntimeWitness::GlobalNames(names.clone())
-        }
         PatternWitness::Runtime(OperationWitness::RustDispatch { .. }) => return None,
         PatternWitness::Rust(_) => return None,
     };
@@ -105,29 +95,17 @@ pub fn indirect_anchor(site: &IndirectSite) -> Option<String> {
 #[cfg(test)]
 #[test]
 fn exact_runtime_site_matching_is_shared_by_python_and_typescript() {
-    use archkeel_facts::data::{RuntimeSite, RuntimeWitness};
+    use archkeel_facts::data::RuntimeSite;
     use serde_json::json;
 
-    for (word, kind, witness) in [
-        (
-            "python_import_system",
-            RuntimeSiteKind::PythonImportSystem,
-            RuntimeWitness::PythonOperation {
-                operation: "sys.path.append".to_owned(),
-                statement: "append".to_owned(),
-            },
-        ),
+    for (word, kind) in [
+        ("python_import_system", RuntimeSiteKind::PythonImportSystem),
         (
             "typescript_outside_script",
-            RuntimeSiteKind::TypeScriptOutsideScript,
-            RuntimeWitness::GlobalNames(vec!["name".to_owned()]),
+            RuntimeSiteKind::TypescriptOutsideScript,
         ),
     ] {
-        let site = RuntimeSite {
-            path: "src/start".to_owned(),
-            caller: "run".to_owned(),
-            witness,
-        };
+        let site = RuntimeSite::exact("src/start", "run", "1:2", "write(name)").unwrap();
         let member =
             json!({"path": site.path, "caller": site.caller, "witness": site.witness, "count": 1});
         let mut raw = json!({
@@ -143,7 +121,7 @@ fn exact_runtime_site_matching_is_shared_by_python_and_typescript() {
         assert!(site_approval(&site, kind, 1, std::slice::from_ref(&pattern)).is_some());
         assert!(site_approval(&site, kind, 2, std::slice::from_ref(&pattern)).is_none());
         let other_kind = match kind {
-            RuntimeSiteKind::PythonImportSystem => RuntimeSiteKind::TypeScriptOutsideScript,
+            RuntimeSiteKind::PythonImportSystem => RuntimeSiteKind::TypescriptOutsideScript,
             _ => RuntimeSiteKind::PythonImportSystem,
         };
         assert!(site_approval(&site, other_kind, 1, std::slice::from_ref(&pattern)).is_none());

@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 
 use archkeel_contract::window_patterns::WindowPattern;
 use archkeel_contract::PremiseName;
-use archkeel_facts::data::{RuntimeSite, RuntimeSiteKind, RuntimeWitness};
+use archkeel_facts::data::RuntimeSiteKind;
 use archkeel_facts::identity::sha256_hex;
 use archkeel_facts::page_load::{PageLoad, PageLoadTarget, PageWrite};
 
@@ -37,22 +37,18 @@ impl PageBoundary {
             match &load.target {
                 PageLoadTarget::File {
                     path,
-                    outside_write: Some(write),
+                    outside_writes,
                 } if static_serving => {
                     boundary.uses_static_serving = true;
-                    boundary.add_window(load, path, "", write);
-                }
-                PageLoadTarget::File { .. } if static_serving => {
-                    boundary.uses_static_serving = true
+                    boundary.add_windows(load, path, outside_writes);
                 }
                 PageLoadTarget::File { .. } => boundary.gaps.push(load_gap(
                     load,
                     "the contract does not state static serving for the page",
                 )),
-                PageLoadTarget::Inline { write: Some(write) } => {
-                    boundary.add_window(load, &load.page, &write.id, write);
+                PageLoadTarget::Inline { writes } => {
+                    boundary.add_windows(load, &load.page, writes);
                 }
-                PageLoadTarget::Inline { write: None } => {}
                 PageLoadTarget::Unresolved(reason) => boundary.gaps.push(load_gap(load, reason)),
             }
         }
@@ -62,7 +58,7 @@ impl PageBoundary {
             };
             window.approval = crate::window_patterns::site_approval(
                 site,
-                RuntimeSiteKind::TypeScriptOutsideScript,
+                RuntimeSiteKind::TypescriptOutsideScript,
                 1,
                 patterns,
             );
@@ -73,38 +69,37 @@ impl PageBoundary {
         boundary
     }
 
-    fn add_window(&mut self, load: &PageLoad, path: &str, caller: &str, write: &PageWrite) {
-        let runtime_site = write.global_names.as_ref().map(|names| RuntimeSite {
-            path: path.to_owned(),
-            caller: caller.to_owned(),
-            witness: RuntimeWitness::GlobalNames(names.clone()),
-        });
-        if let Some(window) = self.windows.get_mut(&write.id) {
-            // A file can load as both a classic script and a module.
-            if window.runtime_site != runtime_site {
-                window.runtime_site = None;
-            }
-            return;
+    fn add_windows(&mut self, load: &PageLoad, path: &str, writes: &[PageWrite]) {
+        for write in writes {
+            let Some(site) = &write.site else {
+                self.gaps.push(load_gap(
+                    load,
+                    &format!(
+                        "cannot measure the global operation in {path}:{}",
+                        write.line
+                    ),
+                ));
+                continue;
+            };
+            // A written operation can be reached from more than one load.
+            self.windows
+                .entry(write.id.clone())
+                .or_insert_with(|| Window {
+                    id: write.id.clone(),
+                    cause: format!(
+                        "Script {path} reached from {} can write a global",
+                        load.page
+                    ),
+                    action: "Remove the global write or approve the exact operation.",
+                    evidence: Vec::new(),
+                    file: Some(path.to_owned()),
+                    line: Some(write.line),
+                    window_kind: Some(RuntimeSiteKind::TypescriptOutsideScript),
+                    runtime_site: Some(site.clone()),
+                    approval: None,
+                    diagnosis: None,
+                });
         }
-        self.windows.insert(
-            write.id.clone(),
-            Window {
-                id: write.id.clone(),
-                cause: format!(
-                    "Script {path} reached from {} can write a global",
-                    load.page
-                ),
-                action:
-                    "Remove the global write or approve the exact site with a global-name witness.",
-                evidence: Vec::new(),
-                file: Some(path.to_owned()),
-                line: Some(write.line),
-                window_kind: None,
-                runtime_site,
-                approval: None,
-                diagnosis: None,
-            },
-        );
     }
 
     pub(crate) fn hold(&self) -> Option<Reason> {

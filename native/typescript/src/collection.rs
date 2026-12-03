@@ -32,7 +32,7 @@ pub(crate) enum GapKind {
 
 #[derive(Clone)]
 pub(crate) struct Script {
-    pub(crate) write: Option<PageWrite>,
+    pub(crate) writes: Vec<PageWrite>,
     pub(crate) imports: Vec<Reference>,
 }
 

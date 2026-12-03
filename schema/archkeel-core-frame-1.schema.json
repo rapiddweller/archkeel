@@ -510,7 +510,7 @@
         },
         {
           "type": "string",
-          "const": "type_script_outside_script",
+          "const": "typescript_outside_script",
           "description": "A TypeScript outside-script global write."
         }
       ],
@@ -573,34 +573,6 @@
         {
           "type": "object",
           "properties": {
-            "python_operation": {
-              "type": "object",
-              "properties": {
-                "operation": {
-                  "description": "The written operation.",
-                  "type": "string"
-                },
-                "statement": {
-                  "description": "The token-normalized enclosing expression.",
-                  "type": "string"
-                }
-              },
-              "required": [
-                "operation",
-                "statement"
-              ],
-              "additionalProperties": false
-            }
-          },
-          "required": [
-            "python_operation"
-          ],
-          "additionalProperties": false,
-          "description": "The token-normalized source of a Python expression."
-        },
-        {
-          "type": "object",
-          "properties": {
             "python_writer": {
               "type": "object",
               "properties": {
@@ -633,22 +605,6 @@
           ],
           "additionalProperties": false,
           "description": "One observed Python module writer and its measured effect."
-        },
-        {
-          "type": "object",
-          "properties": {
-            "global_names": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              }
-            }
-          },
-          "required": [
-            "global_names"
-          ],
-          "additionalProperties": false,
-          "description": "The sorted unique names written by an outside script."
         }
       ],
       "description": "A typed fact that identifies a runtime effect."
@@ -838,7 +794,7 @@
             "string",
             "null"
           ],
-          "description": "The fingerprint of the verified sources and build inputs, when all are known."
+          "description": "The fingerprint of the observed call and the verified source at its span."
         },
         "runtime_site": {
           "anyOf": [

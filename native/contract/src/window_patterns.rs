@@ -94,13 +94,6 @@ pub enum OperationWitness {
         /// The digest of the normalized operation.
         digest: String,
     },
-    /// A Python operation and its normalized statement.
-    PythonOperation {
-        /// The written operation.
-        operation: String,
-        /// The token-normalized expression.
-        statement: String,
-    },
     /// One observed Python module writer and its measured effect.
     PythonWriter {
         /// The observed writer's gap ID (AD-2471).
@@ -110,8 +103,6 @@ pub enum OperationWitness {
         /// The sorted modules whose symbols the writer can change.
         modules: Vec<String>,
     },
-    /// The sorted unique names written by an outside script.
-    GlobalNames(Vec<String>),
     /// The compiler-observed indirect operations.
     RustDispatch {
         /// The compiler-observed operations.
@@ -257,7 +248,7 @@ fn valid_member(member: &PatternMember, kind: WindowKind) -> bool {
     if member.module.is_some()
         || member.anchor.is_some()
         || member.caller.is_none()
-        || !member.count.is_some_and(|count| count > 0)
+        || member.count != Some(1)
         || !exact_path(&member.path)
     {
         return false;
@@ -270,8 +261,10 @@ fn valid_member(member: &PatternMember, kind: WindowKind) -> bool {
             | WindowKind::TypescriptRuntime
             | WindowKind::DartMirror
             | WindowKind::DartIsolate
-            | WindowKind::RustDispatch,
-        ) => member.count == Some(1) && sha(anchor) && sha(digest),
+            | WindowKind::RustDispatch
+            | WindowKind::PythonImportSystem
+            | WindowKind::TypescriptOutsideScript,
+        ) => sha(anchor) && sha(digest),
         (
             PatternWitness::Runtime(OperationWitness::PythonWriter {
                 site_id,
@@ -281,7 +274,6 @@ fn valid_member(member: &PatternMember, kind: WindowKind) -> bool {
             WindowKind::PythonWriter,
         ) => {
             member.caller.as_deref().is_some_and(exact_module)
-                && member.count == Some(1)
                 && site_id
                     .strip_prefix("UNKNOWN-")
                     .is_some_and(|id| id.len() == 16 && id.bytes().all(lower_hex))
@@ -289,21 +281,6 @@ fn valid_member(member: &PatternMember, kind: WindowKind) -> bool {
                 && !modules.is_empty()
                 && modules.iter().all(|module| exact_module(module))
                 && modules.windows(2).all(|pair| pair[0] < pair[1])
-        }
-        (
-            PatternWitness::Runtime(OperationWitness::PythonOperation {
-                operation,
-                statement,
-            }),
-            WindowKind::PythonImportSystem,
-        ) => !operation.is_empty() && !statement.is_empty(),
-        (
-            PatternWitness::Runtime(OperationWitness::GlobalNames(names)),
-            WindowKind::TypescriptOutsideScript,
-        ) => {
-            !names.is_empty()
-                && names.iter().all(|name| !name.is_empty())
-                && names.windows(2).all(|pair| pair[0] < pair[1])
         }
         _ => false,
     }
@@ -420,7 +397,7 @@ fn two_patterns_cannot_approve_the_same_typed_site() {
         "bound": {"paths": ["tools/run.py"]},
         "members": [{
             "path": "tools/run.py", "caller": "run",
-            "witness": {"python_operation": {"operation": "sys.path.append", "statement": "append"}},
+            "witness": {"exact_operation": {"anchor": "1".repeat(64), "digest": "2".repeat(64)}},
             "count": 1
         }],
         "decided_by": "agent", "authored_by": "agent", "approved_by": "reviewer",

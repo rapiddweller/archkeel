@@ -6,6 +6,8 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::data::RuntimeSite;
+
 /// One script entry or import reached from a page.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -30,26 +32,26 @@ pub enum PageLoadTarget {
     File {
         /// The snapshot-relative URL path.
         path: String,
-        /// The writer if the file lies outside the scan roots.
-        outside_write: Option<PageWrite>,
+        /// The operations if the file lies outside the scan roots.
+        outside_writes: Vec<PageWrite>,
     },
     /// A script in the page itself. No URL mapping is necessary.
     Inline {
-        /// The writer at this inline script.
-        write: Option<PageWrite>,
+        /// The operations in this inline script.
+        writes: Vec<PageWrite>,
     },
     /// The collector cannot decide what the site loads or inspect its code.
     Unresolved(String),
 }
 
-/// The global writes of one loaded script (AD-2460).
+/// One global operation of a loaded script (AD-2460).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PageWrite {
-    /// The window identity of the external file or inline script.
+    /// The identity of the operation in the external file or inline script.
     pub id: String,
-    /// The line of the first observed write.
+    /// The line of the operation.
     pub line: i64,
-    /// All written global names, sorted and unique. An opaque name withholds the witness.
-    pub global_names: Option<Vec<String>>,
+    /// The exact operation, absent where the collector lacks evidence.
+    pub site: Option<RuntimeSite>,
 }

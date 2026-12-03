@@ -1,24 +1,21 @@
 # AD-2451: Approve measured runtime operations
 
 A runtime approval names the kind, path, caller and typed operation. It also states the number
-of sites that share that key. The collector keeps one window for each site.
-
-For a group witness, an added identical operation changes the count and reopens the group.
+of sites that share that key. This count must be one under
+[AD-2639](ad-2639-bind-window-approvals-to-the-observed-operation.md).
 Two approvals for one key are a contract error.
 
-An in-scope Python import-system window states a token-normalized operation and statement.
+An in-scope Python import-system window binds its source position and token-normalized operation.
 Outside import-system sites remain coverage gaps under AD-2426.
 
 A Python module writer uses its exact site ID from AD-2471. Its witness also states the
 token-normalized statement and the affected modules. A writer approval accepts one site.
 
-TypeScript outside-script approval
-requires the sorted names of the globals written by the script. It stays open when that evidence
-is absent.
+Each TypeScript outside-script approval binds the position and text of one write.
 
 The approval fields on `trojan_horse_reach` are retired. The contract loader refuses them and
 points to `window_patterns`. A reach declaration without approval fields remains a reach
-declaration. A window kind without a typed witness remains open; it cannot yet be migrated.
+declaration. A missing operation witness leaves a coverage gap.
 For a dynamic import, Python or TypeScript runtime operation, Dart mirror or isolate operation,
 or Rust dispatch, each member approves exactly one operation. It names its path and caller.
 Its typed witness records the content anchor at the position and the digest of the expression.
