@@ -451,7 +451,7 @@ fn collect_rules(
 
 fn collect_holds(rows: &mut Rows, outcome: &Outcome, doors: &mut BTreeMap<String, String>) {
     let id = outcome.rule();
-    let holds = outcome.holds();
+    let holds = outcome.result().holds();
     if let Some(primary) = rows.causes.get(id) {
         link_door(doors, id, primary);
         rows.explain.secondary(id, primary, holds.to_vec());

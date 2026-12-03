@@ -256,11 +256,6 @@ impl Outcome {
     pub fn declared_reach(&self) -> &[String] {
         &self.declared_reach
     }
-
-    /// What remains unproved, even when a violation decides the rule.
-    pub fn holds(&self) -> &[Reason] {
-        self.result.holds()
-    }
 }
 
 pub(crate) struct RuleEvidence {

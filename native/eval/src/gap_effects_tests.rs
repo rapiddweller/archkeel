@@ -330,7 +330,7 @@ fn only_a_window_that_can_change_the_selected_edges_holds_the_rule() -> Result<(
             outcome.result().conformity(),
             expected,
             "{:?}",
-            outcome.holds()
+            outcome.result().holds()
         );
         assert_eq!(outcome.result().windows(), expected_windows);
         assert!(model.window("WINDOW-effect").is_some());

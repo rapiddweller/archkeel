@@ -88,6 +88,7 @@ fn a_construct_violation_survives_exhaustion_of_the_matching_budget() -> Result<
     assert!(matches!(outcome.decision().verdict(), Verdict::Fail));
     assert_eq!(outcome.violations().len(), 1);
     assert!(outcome
+        .result()
         .holds()
         .contains(&archkeel_model::Reason::TooManyRows("construct work")));
     Ok(())
