@@ -294,6 +294,7 @@ def _verdict(
         | view
         | {
             "exit_code": exit_code,
+            "historical": True,
             "violations": _count(db, "violation"),
             "rules_violated": rules_violated,
             "unknown": unknown,
@@ -303,6 +304,15 @@ def _verdict(
         }
         | freshness
     )
+
+
+def _verify(
+    db: sqlite3.Connection, root: Path, args: Row, snapshot: str, current: SnapshotIdentity | None
+) -> Row:
+    history = _verdict(db, root, args, snapshot, current)
+    if history.get("freshness") != _Freshness.FRESH:
+        return {"exit_code": 2, "verdict": history}
+    return {"exit_code": history["exit_code"], "verdict": history}
 
 
 def _page(
@@ -409,6 +419,7 @@ _ANSWERS: Mapping[
     str, Callable[[sqlite3.Connection, Path, Row, str, SnapshotIdentity | None], Row]
 ] = {
     "verdict": _verdict,
+    "verify": _verify,
     "findings": _findings,
     "unknowns": _unknowns,
     "rules": _rules,
