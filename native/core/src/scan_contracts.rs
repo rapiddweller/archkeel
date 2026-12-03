@@ -6,7 +6,9 @@
 
 use std::time::Duration;
 
-use archkeel_collect::{Identity, Over, Prepared, Refusal, RefusalKind, Scanned};
+use archkeel_collect::{
+    ContractFiles, Identity, Over, PrepareError, Prepared, Refusal, RefusalKind, Scanned,
+};
 use archkeel_contract::Rule;
 use archkeel_facts::data::file_sizes::FileSizeInventory;
 
@@ -31,12 +33,18 @@ pub(super) fn preflight(
 ) -> Result<Preflight, Error> {
     let collector = match Prepared::prepare(identity, max_bytes, clock, explorer) {
         Ok(prepared) => prepared,
-        Err(refusal) => match refusal.kind {
+        Err(PrepareError::Configuration { refusal, contract }) => {
+            if let Some(files) = contract {
+                prepared_tree(&files, max_bytes, root_only)?;
+            }
+            return Err(Error::Refused(refusal));
+        }
+        Err(PrepareError::Input(refusal)) => match refusal.kind {
             RefusalKind::Contract | RefusalKind::ParseWork => return Err(Error::Refused(refusal)),
             RefusalKind::Unsupported => return Ok(Err(refusal)),
         },
     };
-    let contracts = prepared_tree(&collector, max_bytes, root_only)?;
+    let contracts = prepared_tree(&collector.contract, max_bytes, root_only)?;
     if let Some(reason) = Capability::refusal_for(
         collector.language,
         !collector.rust_facts_configured,
@@ -80,11 +88,11 @@ pub(crate) fn file_sizes(
 
 /// Follow the inside contract references before collection.
 fn prepared_tree(
-    prepared: &Prepared,
+    files: &ContractFiles,
     max_bytes: u64,
     root_only: bool,
 ) -> Result<(Usable, u64), Error> {
-    let (path, bytes) = &prepared.contract;
+    let (path, bytes) = &files.file;
     let (mut count, mut total, mut exceeded) = (0, 0u64, None);
     let tree = contract::scan_tree(path, bytes, |reference| {
         if root_only || exceeded.is_some() {
@@ -96,7 +104,7 @@ fn prepared_tree(
             ));
             return None;
         }
-        match prepared.read_inside(reference, max_bytes - total) {
+        match files.read_inside(reference, max_bytes - total) {
             Ok(Some((identity, bytes))) => {
                 total += bytes.len() as u64;
                 count += 1;

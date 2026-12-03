@@ -2620,8 +2620,10 @@
       ],
       "public": [
         "native.archkeel_collect.system:SystemInterface",
+        "native.archkeel_collect:ContractFiles",
         "native.archkeel_collect:Identity",
         "native.archkeel_collect:Over",
+        "native.archkeel_collect:PrepareError",
         "native.archkeel_collect:Prepared",
         "native.archkeel_collect:Refusal",
         "native.archkeel_collect:RefusalKind",

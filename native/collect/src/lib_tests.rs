@@ -148,7 +148,11 @@ fn scan_with_options(
     clock: Option<&impl Fn() -> Duration>,
     explorer: bool,
 ) -> Result<Scanned, Refusal> {
-    Prepared::prepare(identity, budget, clock, explorer)?.collect(clock, explorer)
+    Prepared::prepare(identity, budget, clock, explorer)
+        .map_err(|error| match error {
+            PrepareError::Input(refusal) | PrepareError::Configuration { refusal, .. } => refusal,
+        })?
+        .collect(clock, explorer)
 }
 
 fn refusal(root: &Path) -> Refusal {

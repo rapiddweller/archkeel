@@ -11,8 +11,10 @@ would repeat work and could read different bytes.
 
 If a part configuration is unavailable, the core has no contract to check for
 that part. The system keeps the existing UNKNOWN frame for that part if no
-contract refusal stops the run. A missing source path or TypeScript
+preflight refusal stops the run. A missing source path or TypeScript
 configuration does not hide a contract that the core can read.
+An invalid configuration is a request refusal
+([AD-2647](ad-2647-refuse-invalid-configuration-before-system-collection.md)).
 
 `scan_work_tests.rs` checks that an invalid later part starts no collector.
 

@@ -11,7 +11,7 @@ use serde_json::{json, Value};
 use super::tests::{repository, request};
 use super::COLLECTION_STARTS;
 
-fn assert_contract_refusal(request: &Value, expected: &str) -> String {
+fn assert_refusal(request: &Value, subject: &str, expected: &str) -> String {
     let before = COLLECTION_STARTS.get();
     let mut out = Vec::new();
     let (code, reason) =
@@ -19,7 +19,7 @@ fn assert_contract_refusal(request: &Value, expected: &str) -> String {
     assert_eq!(code, 2, "{expected}: {reason:?}");
     let reason: Value = serde_json::from_str(&reason.unwrap().to_string()).unwrap();
     assert_eq!(reason["kind"], "unsupported", "{reason}");
-    assert_eq!(reason["subject"], "contract", "{reason}");
+    assert_eq!(reason["subject"], subject, "{reason}");
     assert!(
         reason["reason"].as_str().unwrap().contains(expected),
         "{reason}"
@@ -79,26 +79,46 @@ fn a_system_refuses_an_invalid_later_contract_before_any_collection() {
     let mut invalid = empty_contract();
     invalid["rules"] = json!([{"kind": "unknown_rule"}]);
     write_contract(&root, "two.json", &invalid);
-    assert_contract_refusal(&request, "rules[0].kind");
+    assert_refusal(&request, "contract", "rules[0].kind");
     let second_config = config.replace("architecture-contract.json", "two.json");
+    let external = format!("{second_config}\ncollector_argv = [\"/unused\"]\n");
+    std::fs::write(root.join("two.toml"), &external).unwrap();
+    assert_refusal(&request, "contract", "rules[0].kind");
+    write_contract(&root, "two.json", &empty_contract());
+    assert_refusal(
+        &request,
+        "collector",
+        "the run uses the configured collector",
+    );
+    std::fs::write(
+        root.join("two.toml"),
+        format!("{second_config}\nroots_typo = []\n"),
+    )
+    .unwrap();
+    assert_refusal(&request, "config", "[scan] requires");
+    write_contract(&root, "two.json", &invalid);
+    assert_refusal(&request, "contract", "rules[0].kind");
     for unavailable in [
         second_config.replace("\"tsconfig.json\"", "\"missing-tsconfig.json\""),
         second_config.replace("roots = [\"src\"]", "roots = [\"missing-src\"]"),
     ] {
         std::fs::write(root.join("two.toml"), unavailable).unwrap();
-        assert_contract_refusal(&request, "rules[0].kind");
+        assert_refusal(&request, "contract", "rules[0].kind");
     }
-    std::fs::write(root.join("two.toml"), second_config).unwrap();
+    std::fs::write(root.join("two.toml"), &second_config).unwrap();
 
     let mut mounted = empty_contract();
     mounted["components"] = json!([mount("inside.json")]);
     write_contract(&root, "two.json", &mounted);
-    assert_contract_refusal(&request, "inside.json");
+    assert_refusal(&request, "contract", "inside.json");
     write_contract(&root, "inside.json", &invalid);
-    assert_contract_refusal(&request, "inside.json");
+    assert_refusal(&request, "contract", "inside.json");
+    std::fs::write(root.join("two.toml"), external).unwrap();
+    assert_refusal(&request, "contract", "rules[0].kind");
+    std::fs::write(root.join("two.toml"), second_config).unwrap();
 
     std::fs::rename(root.join("two.json"), root.join("unused.json")).unwrap();
-    assert_contract_refusal(&request, "cannot read the contract two.json");
+    assert_refusal(&request, "contract", "cannot read the contract two.json");
 
     let mut unsupported = empty_contract();
     unsupported["rules"] = json!([{
@@ -107,7 +127,7 @@ fn a_system_refuses_an_invalid_later_contract_before_any_collection() {
         "rationale": "Keep the boundary.", "provenance": ["README.md"], "decided_by": "architect"
     }]);
     write_contract(&root, "two.json", &unsupported);
-    assert_contract_refusal(&request, "SYMBOL");
+    assert_refusal(&request, "contract", "SYMBOL");
 
     write_contract(&root, "two.json", &empty_contract());
     let before = COLLECTION_STARTS.get();
@@ -125,6 +145,13 @@ fn a_system_refuses_an_invalid_later_contract_before_any_collection() {
         crate::capability::CAPABILITY_DECISIONS.get(),
         capabilities + 2
     );
+
+    std::fs::rename(root.join("two.toml"), root.join("unused.toml")).unwrap();
+    let frame = crate::scan_answer(request.to_string().as_bytes())
+        .unwrap()
+        .frame;
+    assert_eq!(frame["system"]["parts"][1]["status"], "UNKNOWN");
+    assert_eq!(COLLECTION_STARTS.get(), before + 3);
 }
 
 #[test]
@@ -141,7 +168,7 @@ fn invalid_contracts_do_not_start_a_collector() {
         let mut contract = empty_contract();
         contract[field] = value;
         write_contract(&root, "architecture-contract.json", &contract);
-        assert_contract_refusal(&request(&root), expected);
+        assert_refusal(&request(&root), "contract", expected);
     }
 }
 
@@ -199,7 +226,7 @@ fn refused_rules_do_not_start_any_collector() {
             ),
         )
         .unwrap();
-        let reason = assert_contract_refusal(&request(&root), "allowed_dependency");
+        let reason = assert_refusal(&request(&root), "contract", "allowed_dependency");
         assert!(reason.contains("REFUSED"), "{language}: {reason}");
         assert!(
             reason.contains("requires and public"),
@@ -257,11 +284,11 @@ fn retired_items_in_the_root_or_a_mount_do_not_start_a_collector() {
     mounted["components"] = json!([mount("inside.json")]);
     for (expected, body) in cases {
         write_contract(&root, "architecture-contract.json", &body);
-        assert_contract_refusal(&request, expected);
+        assert_refusal(&request, "contract", expected);
 
         write_contract(&root, "architecture-contract.json", &mounted);
         write_contract(&root, "inside.json", &body);
-        let reason = assert_contract_refusal(&request, expected);
+        let reason = assert_refusal(&request, "contract", expected);
         assert!(reason.contains("inside.json"), "{reason}");
     }
 }
