@@ -263,6 +263,42 @@ impl ModelTree {
             })
             .collect()
     }
+
+    /// Count observed imports for each component pair and its distinct ancestor pairs.
+    pub fn observed_component_relationship_counts<'a>(
+        &'a self,
+        facts: &Facts,
+    ) -> BTreeMap<(&'a str, &'a str), usize> {
+        let mut keys = BTreeMap::new();
+        let mut parents = BTreeMap::new();
+        for model in self.models() {
+            let mount = model.contract().mount();
+            let parent = mount.as_ref().and_then(|key| keys.get(key)).copied();
+            for component in model.component_rows() {
+                let id = component.id().as_text();
+                let name = component.label().as_text();
+                let key = mount
+                    .as_ref()
+                    .map_or_else(|| name.to_owned(), |key| format!("{key}:{name}"));
+                keys.insert(key, id);
+                if let Some(parent) = parent {
+                    parents.insert(id, parent);
+                }
+            }
+        }
+        let chain =
+            |start: &'a str| std::iter::successors(Some(start), |id| parents.get(id).copied());
+        let mut counts = BTreeMap::new();
+        for relationship in self.observed_component_relationships(facts) {
+            let count = relationship.count();
+            for source in chain(relationship.source) {
+                for target in chain(relationship.target).filter(|target| *target != source) {
+                    *counts.entry((source, target)).or_default() += count;
+                }
+            }
+        }
+        counts
+    }
 }
 
 /// The clip of each mount in the order of the walk, and the parent key of the first mount whose

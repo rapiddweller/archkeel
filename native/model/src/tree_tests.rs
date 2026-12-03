@@ -108,3 +108,109 @@ fn component_relationships_keep_resolved_imports_and_their_evidence() {
     assert!(!expected.is_empty());
     assert_eq!(relationship.imports, expected);
 }
+
+#[test]
+fn mounted_relationship_counts_match_the_report_rollup() {
+    use std::collections::BTreeMap;
+
+    use crate::settings::Producer;
+    use archkeel_facts::door::{Configuration, Site, Use, WrittenSites};
+    use archkeel_facts::envelope::Profile;
+    use archkeel_facts::ids::{ModuleName, PackageName};
+
+    let mut facts = crate::edges::tests::golden()
+        .expect("the golden reply")
+        .facts;
+    facts.profile = Profile::Rust;
+    facts.adapter.name = facts.profile.as_str().to_owned();
+    for (index, module, package) in [
+        (0, "shop.app.worker", "shop.app"),
+        (1, "shop.store.db", "shop.store"),
+        (2, "shop.other", "shop"),
+    ] {
+        facts.files[index].module = ModuleName::new(module);
+        facts.files[index].package = PackageName::new(package);
+    }
+    let site = |source: &str| Site {
+        source: source.to_owned(),
+        target_kind: None,
+        other_crate: false,
+        evidence: "EVD-site".to_owned(),
+        identity: None,
+        used: Use::Entry {
+            module: "shop.store.db".to_owned(),
+            name: None,
+            identity: "db".to_owned(),
+            prefix: false,
+            origin: None,
+        },
+    };
+    let config = || Configuration {
+        sites: vec![site("shop.app.worker"), site("shop.other")],
+        ..Configuration::default()
+    };
+    facts.written_sites = Some(WrittenSites {
+        complete: true,
+        configurations: vec![config(), config()],
+        ..WrittenSites::default()
+    });
+    let component = |id, label, packages| {
+        serde_json::json!({
+            "id": id, "label": label, "packages": packages,
+            "responsibilities": ["Own the module."], "forbidden_responsibilities": [],
+            "provenance": ["test"], "decided_by": "architect"
+        })
+    };
+    let mut app = component("COMP-APP", "app", vec!["shop.app"]);
+    app["inside"] = serde_json::json!("inside.json");
+    let root = serde_json::json!({
+        "schema_version": "3.26.0",
+        "components": [app, component("COMP-STORE", "store", vec!["shop.store"])],
+        "rules": []
+    });
+    let inside = serde_json::json!({
+        "schema_version": "3.26.0",
+        "components": [component("COMP-WORKER", "worker", vec!["shop.app.worker"])],
+        "rules": []
+    });
+    let inside_bytes = serde_json::to_vec(&inside).expect("inside bytes");
+    let contracts = archkeel_contract::policy::assemble_tree(
+        "architecture-contract.json",
+        archkeel_contract::parse(root.to_string().as_bytes()).expect("root contract"),
+        &[("inside.json", "inside.json", &inside_bytes)],
+    )
+    .expect("contract tree");
+    let settings = Settings::new("shop".to_owned(), facts.profile.as_str().to_owned(), vec![])
+        .with_producer(Producer::Trusted);
+    let graph = Graph::recorded(&facts, settings).expect("graph");
+    let tree = ModelTree::tree(&contracts, graph, None, |_| None).expect("model tree");
+    let direct = tree.observed_component_relationships(&facts);
+    assert_eq!(direct.len(), 1);
+    assert_eq!(direct[0].imports.len(), 2);
+    assert_eq!(direct[0].imports[0].id(), direct[0].imports[1].id());
+    assert_eq!(direct[0].count(), 1);
+    let parents = BTreeMap::from([("app:COMP-WORKER", "COMP-APP")]);
+    let mut old = BTreeMap::new();
+    for edge in &direct {
+        for source in [Some(edge.source), parents.get(edge.source).copied()]
+            .into_iter()
+            .flatten()
+        {
+            for target in [Some(edge.target), parents.get(edge.target).copied()]
+                .into_iter()
+                .flatten()
+                .filter(|target| *target != source)
+            {
+                *old.entry((source, target)).or_default() += edge.count();
+            }
+        }
+    }
+    assert_eq!(
+        old,
+        BTreeMap::from([
+            (("COMP-APP", "COMP-STORE"), 1),
+            (("app:COMP-WORKER", "COMP-STORE"), 1)
+        ])
+    );
+    assert_eq!(tree.observed_component_relationship_counts(&facts), old);
+}

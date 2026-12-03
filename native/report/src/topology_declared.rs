@@ -77,27 +77,15 @@ pub(crate) fn pairs(models: &ModelTree) -> BTreeMap<(String, String), Declared> 
     pairs
 }
 
-/// The rows of the declared pairs. An import between two components counts for each pair of
-/// their ancestors too: a `requires` entry of a component with an inside contract covers the
-/// imports of its sub-components.
-pub(crate) fn requires<'a>(
+/// The declared pairs with the observed counts from the model.
+pub(crate) fn requires(
     pairs: BTreeMap<(String, String), Declared>,
-    parents: &BTreeMap<&'a str, &'a str>,
-    observed: impl Iterator<Item = (&'a str, &'a str, usize)>,
+    counts: &BTreeMap<(&str, &str), usize>,
 ) -> Vec<Require> {
-    let chain = |start: &'a str| std::iter::successors(Some(start), |id| parents.get(id).copied());
-    let mut sums: BTreeMap<(&str, &str), usize> = BTreeMap::new();
-    for (source, target, count) in observed {
-        for from in chain(source) {
-            for to in chain(target).filter(|to| *to != from) {
-                *sums.entry((from, to)).or_default() += count;
-            }
-        }
-    }
     pairs
         .into_iter()
         .map(|((source, target), declared)| Require {
-            imports: sums
+            imports: counts
                 .get(&(source.as_str(), target.as_str()))
                 .copied()
                 .unwrap_or(0),

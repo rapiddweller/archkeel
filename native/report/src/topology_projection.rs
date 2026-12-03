@@ -12,7 +12,7 @@ use archkeel_facts::envelope::{Facts, Target};
 use archkeel_facts::Section;
 use archkeel_model::{claims, Graph, Model, ModelTree, Reason};
 
-use crate::topology_declared::{self as declared, Require};
+use crate::topology_declared as declared;
 use edge_rows::{finish, observed_target, Bucket, Edge, Key, Location, Resolution, MAX_EVIDENCE};
 pub use system_join::Topology;
 use system_join::{Component, Counts, Module};
@@ -55,7 +55,10 @@ pub fn project_topology(
             components = component_rows(models);
             modules = module_rows(models, models.root().graph().language());
             (edges, component_edges) = edge_rows(models, facts, links, &modules, explorer);
-            requires = require_rows(models, &components, &component_edges);
+            requires = declared::requires(
+                declared::pairs(models),
+                &models.observed_component_relationship_counts(facts),
+            );
             layers = declared::layers(models);
         }
         (Err(reason), _) => {
@@ -104,20 +107,6 @@ pub fn project_topology(
     };
     topology.apply_budgets();
     topology
-}
-
-/// The declared pairs with the observed imports of each. It reads the whole list of the edges,
-/// before the budget cuts it.
-fn require_rows(models: &ModelTree, components: &[Component], edges: &[Edge]) -> Vec<Require> {
-    let parents = components
-        .iter()
-        .filter_map(|row| Some((row.id.as_str(), row.parent.as_deref()?)))
-        .collect();
-    let observed = edges
-        .iter()
-        .filter(|edge| edge.resolution == Resolution::Resolved)
-        .map(|edge| (edge.source.as_str(), edge.target.as_str(), edge.count));
-    declared::requires(declared::pairs(models), &parents, observed)
 }
 
 fn component_rows(models: &ModelTree) -> Vec<Component> {
