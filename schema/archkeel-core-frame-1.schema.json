@@ -982,13 +982,6 @@
           "type": "boolean",
           "description": "True for a possible dependency supplied by a declaration."
         },
-        "misplaced_class_fact": {
-          "type": [
-            "string",
-            "null"
-          ],
-          "description": "The class fact of a placement violation: source names the class and target its module."
-        },
         "members": {
           "type": [
             "array",
@@ -4749,74 +4742,6 @@
             },
             "kind": {
               "type": "string",
-              "const": "boundary_types"
-            },
-            "data": {
-              "$ref": "#/$defs/BoundaryTypes"
-            }
-          },
-          "required": [
-            "id",
-            "evidence_class",
-            "area",
-            "title",
-            "subjects",
-            "evidence_ids",
-            "rule_ids",
-            "fact_ids",
-            "provenance",
-            "kind",
-            "data"
-          ],
-          "additionalProperties": false
-        },
-        {
-          "type": "object",
-          "properties": {
-            "id": {
-              "type": "string"
-            },
-            "evidence_class": {
-              "$ref": "#/$defs/EvidenceClass"
-            },
-            "area": {
-              "$ref": "#/$defs/Area"
-            },
-            "title": {
-              "type": "string"
-            },
-            "subjects": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              }
-            },
-            "evidence_ids": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              }
-            },
-            "rule_ids": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              }
-            },
-            "fact_ids": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              }
-            },
-            "provenance": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              }
-            },
-            "kind": {
-              "type": "string",
               "const": "unused_public"
             },
             "data": {
@@ -4889,142 +4814,6 @@
             },
             "data": {
               "$ref": "#/$defs/ConstructData"
-            }
-          },
-          "required": [
-            "id",
-            "evidence_class",
-            "area",
-            "title",
-            "subjects",
-            "evidence_ids",
-            "rule_ids",
-            "fact_ids",
-            "provenance",
-            "kind",
-            "data"
-          ],
-          "additionalProperties": false
-        },
-        {
-          "type": "object",
-          "properties": {
-            "id": {
-              "type": "string"
-            },
-            "evidence_class": {
-              "$ref": "#/$defs/EvidenceClass"
-            },
-            "area": {
-              "$ref": "#/$defs/Area"
-            },
-            "title": {
-              "type": "string"
-            },
-            "subjects": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              }
-            },
-            "evidence_ids": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              }
-            },
-            "rule_ids": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              }
-            },
-            "fact_ids": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              }
-            },
-            "provenance": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              }
-            },
-            "kind": {
-              "type": "string",
-              "const": "forbidden_call_argument"
-            },
-            "data": {
-              "$ref": "#/$defs/ForbiddenCallArgument"
-            }
-          },
-          "required": [
-            "id",
-            "evidence_class",
-            "area",
-            "title",
-            "subjects",
-            "evidence_ids",
-            "rule_ids",
-            "fact_ids",
-            "provenance",
-            "kind",
-            "data"
-          ],
-          "additionalProperties": false
-        },
-        {
-          "type": "object",
-          "properties": {
-            "id": {
-              "type": "string"
-            },
-            "evidence_class": {
-              "$ref": "#/$defs/EvidenceClass"
-            },
-            "area": {
-              "$ref": "#/$defs/Area"
-            },
-            "title": {
-              "type": "string"
-            },
-            "subjects": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              }
-            },
-            "evidence_ids": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              }
-            },
-            "rule_ids": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              }
-            },
-            "fact_ids": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              }
-            },
-            "provenance": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              }
-            },
-            "kind": {
-              "type": "string",
-              "const": "protocol_declarations"
-            },
-            "data": {
-              "$ref": "#/$defs/ProtocolDeclarations"
             }
           },
           "required": [
@@ -5533,33 +5322,6 @@
         "line_count"
       ]
     },
-    "BoundaryTypes": {
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-        "qualified_name": {
-          "type": "string"
-        },
-        "position": {
-          "type": "string"
-        },
-        "annotation": {
-          "type": "string"
-        },
-        "reasons": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        }
-      },
-      "required": [
-        "qualified_name",
-        "position",
-        "annotation",
-        "reasons"
-      ]
-    },
     "UnusedPublic": {
       "type": "object",
       "additionalProperties": false,
@@ -5640,42 +5402,6 @@
       "required": [
         "source",
         "construct"
-      ]
-    },
-    "ForbiddenCallArgument": {
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-        "source_scope": {
-          "type": "string"
-        },
-        "target": {
-          "type": "string"
-        },
-        "parameter": {
-          "type": "string"
-        }
-      },
-      "required": [
-        "source_scope",
-        "target",
-        "parameter"
-      ]
-    },
-    "ProtocolDeclarations": {
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-        "member": {
-          "type": "string"
-        },
-        "annotation": {
-          "type": "string"
-        }
-      },
-      "required": [
-        "member",
-        "annotation"
       ]
     },
     "UnsupportedParts": {

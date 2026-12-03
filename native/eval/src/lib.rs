@@ -58,7 +58,6 @@ mod external;
 mod file_size;
 mod interface;
 mod layout;
-mod placement_row;
 mod run;
 mod uml;
 mod unused_public;
@@ -79,7 +78,6 @@ pub use builtin::{
 };
 pub use decide::Conformity;
 pub use file_size::OversizedFile;
-pub use placement_row::PlacedClass;
 pub use run::{decide_run, decide_system, run_scope, RunOutcome, RunScope, SystemOutcome};
 pub use uml::{decide_uml, UmlOutcome};
 pub use violation::{Cited, ConstructViolation, CycleStep, Cyclic, Layered, Published, Violation};
@@ -88,8 +86,7 @@ pub use violation::{Cited, ConstructViolation, CycleStep, Cyclic, Layered, Publi
 pub struct Outcome {
     rule: String,
     kind: RuleKind,
-    /// `None` for a permission declaration, which has no verdict.
-    decision: Option<Decision>,
+    decision: Decision,
     violations: Vec<Violation>,
 }
 
@@ -104,10 +101,9 @@ impl Outcome {
         self.kind
     }
 
-    /// The decision: the verdict, and the reason of an UNKNOWN. A permission declaration
-    /// (`allowed_dependency`) has none: it is neither PASS, FAIL nor UNKNOWN.
-    pub fn decision(&self) -> Option<&Decision> {
-        self.decision.as_ref()
+    /// The verdict and the reason of an UNKNOWN.
+    pub fn decision(&self) -> &Decision {
+        &self.decision
     }
 
     /// The violations of the rule, in the order of their ids.
@@ -160,7 +156,7 @@ fn outcome(rule: &Rule, rules: &[Rule], model: &Model) -> Outcome {
     };
     let violations = match found {
         Ok(found) => found,
-        Err(reason) => return outcome_of(id, kind, Some(Decision::unknown(reason)), Vec::new()),
+        Err(reason) => return outcome_of(id, kind, Decision::unknown(reason), Vec::new()),
     };
     let mut decision = decide::decide(model, rule, &violations);
     // AD-378: a PASS must name this rule of this model; a type cannot stop a value of another
@@ -168,7 +164,7 @@ fn outcome(rule: &Rule, rules: &[Rule], model: &Model) -> Outcome {
     if matches!(decision.verdict(), Verdict::Pass(_)) && !decision.passes(model, id) {
         decision = Decision::unknown(Part::ForeignRule.into());
     }
-    outcome_of(id, kind, Some(decision), violations)
+    outcome_of(id, kind, decision, violations)
 }
 
 fn file_size_violations(id: &str, rule: &FileSize, model: &Model) -> Vec<Violation> {
@@ -192,12 +188,7 @@ fn file_size_violations(id: &str, rule: &FileSize, model: &Model) -> Vec<Violati
     found
 }
 
-fn outcome_of(
-    id: &str,
-    kind: RuleKind,
-    decision: Option<Decision>,
-    violations: Vec<Violation>,
-) -> Outcome {
+fn outcome_of(id: &str, kind: RuleKind, decision: Decision, violations: Vec<Violation>) -> Outcome {
     Outcome {
         rule: id.to_owned(),
         kind,

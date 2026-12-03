@@ -37,20 +37,20 @@ fn found(
     let outcomes = evaluate(&model);
     let rules = outcomes
         .iter()
-        .filter_map(|outcome| {
-            let decision = outcome.decision()?;
+        .map(|outcome| {
+            let decision = outcome.decision();
             let word = match decision.verdict() {
                 Verdict::Pass(_) => "PASS",
                 Verdict::Fail => "FAIL",
                 Verdict::Unknown => "UNKNOWN",
             };
             let row = (word.to_owned(), decision.reason().cloned());
-            Some((outcome.rule().to_owned(), row))
+            (outcome.rule().to_owned(), row)
         })
         .collect();
     let run = model.scope(|scope| scope.run());
     let passed = |d: &&archkeel_model::Decision| matches!(d.verdict(), Verdict::Pass(_));
-    let decisions = outcomes.iter().filter_map(|o| o.decision()).filter(passed);
+    let decisions = outcomes.iter().map(|o| o.decision()).filter(passed);
     let proof = model.scope(|scope| scope.run_complete(decisions).err());
     Some(Found { rules, run, proof })
 }

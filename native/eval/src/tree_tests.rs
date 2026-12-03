@@ -106,7 +106,7 @@ pub(crate) fn find<'a>(outcomes: &'a [Outcome], rule: &str) -> Option<&'a Outcom
 
 /// The verdict word and the reason of a rule.
 pub(crate) fn verdict(outcomes: &[Outcome], rule: &str) -> (String, Option<Reason>) {
-    let decision = find(outcomes, rule).and_then(Outcome::decision);
+    let decision = find(outcomes, rule).map(Outcome::decision);
     let word = decision.map_or("NONE", |d| match d.verdict() {
         Verdict::Pass(_) => "PASS",
         Verdict::Fail => "FAIL",
@@ -137,11 +137,7 @@ pub(crate) fn rows(outcomes: &[Outcome], rule: &str) -> Vec<String> {
         Violation::OuterLayer(layered) => layered.id.clone(),
         Violation::Cycle(..) => "cycle".to_owned(),
         Violation::Construct(row) => row.owner.clone(),
-        Violation::BoundaryType(row) | Violation::ProtocolDeclaration(row) => row.subject.clone(),
         Violation::UnusedPublic(row) => row.name.clone(),
-        Violation::SymbolPlacement(row) => row.name.clone(),
-        Violation::CallOwner { source, .. } => source.clone(),
-        Violation::ForbiddenArgument { source, .. } => source.clone(),
     };
     find(outcomes, rule).map_or_else(Vec::new, |o| o.violations().iter().map(cite).collect())
 }

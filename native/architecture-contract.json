@@ -1370,7 +1370,6 @@
       "layer": "evaluation",
       "packages": [
         "native.archkeel_eval.file_size",
-        "native.archkeel_eval.placement_row",
         "native.archkeel_eval.violation"
       ],
       "responsibilities": [
@@ -1404,7 +1403,6 @@
       ],
       "public": [
         "native.archkeel_eval.file_size:OversizedFile",
-        "native.archkeel_eval.placement_row:PlacedClass",
         "native.archkeel_eval.violation:BoundaryViolation",
         "native.archkeel_eval.violation:Cited",
         "native.archkeel_eval.violation:ConstructViolation",

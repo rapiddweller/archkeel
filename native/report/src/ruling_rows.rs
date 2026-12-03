@@ -32,7 +32,7 @@ pub(super) struct Rows {
     pub(super) causes: BTreeMap<String, Reason>,
     pub(super) beyond: BTreeMap<String, String>,
     pub(super) premises: BTreeMap<String, Vec<crate::assumed::Premise>>,
-    pub(super) decisions: Vec<(String, Option<Decision>)>,
+    pub(super) decisions: Vec<(String, Decision)>,
     pub(super) explain: explain::Collected,
     pub(super) windows: BTreeMap<String, Vec<Window>>,
     pub(super) window_inventory: BTreeMap<String, InventoryCoverage>,
@@ -160,42 +160,39 @@ impl Rows {
             return Err(BuildError::DuplicateRule { rule: id });
         }
         let count = outcome.violations().len();
-        let verdict = match outcome.decision() {
-            None => return Err(BuildError::ForeignDeclaration { rule: id }),
-            Some(decision) => match (decision.verdict(), decision.reason()) {
-                (_, Some(reason @ Reason::Unsupported(_))) => {
+        let decision = outcome.decision();
+        let verdict = match (decision.verdict(), decision.reason()) {
+            (_, Some(reason @ Reason::Unsupported(_))) => {
+                gaps.insert(id, reason.clone());
+                return Ok(());
+            }
+            (ModelVerdict::Pass(_), _) if !decision.passes(model, &id) => {
+                return Err(BuildError::ForeignPass { rule: id });
+            }
+            // AD-379: a root rule of a mounted tree never passes.
+            (ModelVerdict::Pass(_), _) => match hold {
+                Some(reason) => {
                     gaps.insert(id, reason.clone());
                     return Ok(());
                 }
-                (ModelVerdict::Pass(_), _) if !decision.passes(model, &id) => {
-                    return Err(BuildError::ForeignPass { rule: id });
-                }
-                // AD-379: a root rule of a mounted tree never passes.
-                (ModelVerdict::Pass(_), _) => match hold {
-                    Some(reason) => {
-                        gaps.insert(id, reason.clone());
-                        return Ok(());
+                None => {
+                    if let Some(why) = crate::beyond::reason(model) {
+                        self.beyond.insert(id.clone(), why);
                     }
-                    None => {
-                        if let Some(why) = crate::beyond::reason(model) {
-                            self.beyond.insert(id.clone(), why);
-                        }
-                        let premises = crate::assumed::of(model, &id);
-                        if !premises.is_empty() {
-                            self.premises.insert(id.clone(), premises);
-                        }
-                        RuleVerdict::Pass
+                    let premises = crate::assumed::of(model, &id);
+                    if !premises.is_empty() {
+                        self.premises.insert(id.clone(), premises);
                     }
-                },
-                (ModelVerdict::Fail, _) => RuleVerdict::Fail,
-                (ModelVerdict::Unknown, reason) => {
-                    let reason = reason.ok_or_else(|| {
-                        BuildError::Unexplained(vec![Unexplained::UnknownWithoutRow])
-                    })?;
-                    self.unknown(&id, reason)?;
-                    RuleVerdict::Unknown
+                    RuleVerdict::Pass
                 }
             },
+            (ModelVerdict::Fail, _) => RuleVerdict::Fail,
+            (ModelVerdict::Unknown, reason) => {
+                let reason = reason
+                    .ok_or_else(|| BuildError::Unexplained(vec![Unexplained::UnknownWithoutRow]))?;
+                self.unknown(&id, reason)?;
+                RuleVerdict::Unknown
+            }
         };
         fits(verdict, count, &id)?;
         if verdict == RuleVerdict::Fail {
@@ -211,7 +208,7 @@ impl Rows {
         }
         let kind = crate::kind::word(outcome.kind()).to_owned();
         self.rules.insert(id.clone(), (kind, verdict));
-        self.decisions.push((id, outcome.decision().cloned()));
+        self.decisions.push((id, decision.clone()));
         Ok(())
     }
 

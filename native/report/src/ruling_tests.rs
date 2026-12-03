@@ -31,7 +31,7 @@ fn a_foreign_pass_cannot_change_the_live_ruling() {
     let passes: Vec<_> = archkeel_eval::evaluate(foreign.root())
         .into_iter()
         .filter(|outcome| outcome.rule() == "EXTERNAL-COMPLETE")
-        .filter_map(|outcome| outcome.decision().cloned())
+        .map(|outcome| outcome.decision().clone())
         .collect();
     assert!(passes[0].passes(foreign.root(), "EXTERNAL-COMPLETE"));
     assert!(model

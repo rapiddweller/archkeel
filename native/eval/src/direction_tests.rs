@@ -57,9 +57,7 @@ pub(crate) fn seen(
 
 fn word_of(outcome: &Outcome) -> Seen {
     let ids = outcome.violations().iter().map(describe).collect();
-    let Some(decision) = outcome.decision() else {
-        return ("DECLARATION".to_owned(), None, ids);
-    };
+    let decision = outcome.decision();
     let word = match decision.verdict() {
         Verdict::Pass(_) => "PASS",
         Verdict::Fail => "FAIL",

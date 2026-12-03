@@ -24,9 +24,6 @@ pub(crate) struct ViolationDetail {
     /// True for a possible dependency supplied by a declaration.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     possible: bool,
-    /// The class fact of a placement violation: source names the class and target its module.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    misplaced_class_fact: Option<String>,
     /// The members of a cycle, sorted: a set without order.
     #[serde(skip_serializing_if = "Option::is_none")]
     members: Option<Vec<String>>,
@@ -74,7 +71,6 @@ fn detail(
         evidence: evidence.to_vec(),
         line_count: None,
         possible: false,
-        misplaced_class_fact: None,
         members: None,
         path: None,
     }
@@ -181,7 +177,6 @@ impl ViolationDetail {
             evidence: cycle.evidence.clone(),
             line_count: None,
             possible: IntoIterator::into_iter(&cycle.path).any(|step| step.possible),
-            misplaced_class_fact: None,
             members: Some(cycle.members.clone()),
             path: Some(
                 IntoIterator::into_iter(&cycle.path)
@@ -207,10 +202,6 @@ impl ViolationDetail {
         }
     }
 
-    #[expect(
-        clippy::too_many_lines,
-        reason = "Keep the detail of each kind in one match"
-    )]
     pub(crate) fn of(violation: &Violation) -> Self {
         match violation {
             Violation::FileSize(row) => Self::file_size(&row.path, row.lines),
@@ -257,18 +248,6 @@ impl ViolationDetail {
                 "forbidden construct",
                 &row.evidence,
             ),
-            Violation::ProtocolDeclaration(row) => detail(
-                row.subject.clone(),
-                None,
-                "member does not name the canonical Protocol",
-                &row.evidence,
-            ),
-            Violation::BoundaryType(row) => detail(
-                row.subject.clone(),
-                Some(row.text.clone()),
-                "written type outside the boundary types",
-                &row.evidence,
-            ),
             // AD-670: the source is the module, the target the item in the form `module:name`.
             Violation::UnusedPublic(row) => detail(
                 row.module.clone(),
@@ -276,37 +255,6 @@ impl ViolationDetail {
                 "public name that no other component uses",
                 &row.evidence,
             ),
-            Violation::CallOwner {
-                source,
-                target,
-                evidence,
-                ..
-            } => {
-                let target = Some(target.clone());
-                detail(source.clone(), target, "call outside its owner", evidence)
-            }
-            Violation::ForbiddenArgument {
-                source,
-                target,
-                parameter,
-                evidence,
-                ..
-            } => detail(
-                source.clone(),
-                Some(format!("{target}.{parameter}")),
-                "written string literal passed to restricted parameter",
-                evidence,
-            ),
-            Violation::SymbolPlacement(row) => Self {
-                possible: false,
-                misplaced_class_fact: Some(row.fact_id.clone()),
-                ..detail(
-                    row.name.clone(),
-                    Some(row.module.clone()),
-                    "class outside allowed modules",
-                    &row.evidence,
-                )
-            },
             // AD-428: the target names the imported symbol in the selector form `module:name`.
             Violation::PrivateImport { cited, symbol, .. } => detail(
                 cited.source_module.clone(),
@@ -420,26 +368,5 @@ mod tests {
         assert_eq!(named.evidence, ["EVD-1"]);
         let module = ViolationDetail::of(&private_import(None));
         assert_eq!(module.target.as_deref(), Some("app.impl"));
-    }
-
-    #[test]
-    fn only_the_placement_row_exports_the_cited_class_fact() {
-        let placement = Violation::SymbolPlacement(Box::new(archkeel_eval::PlacedClass {
-            id: "VIO-1".into(),
-            rule: "LAYOUT".into(),
-            fact_id: "SYM-1".into(),
-            name: "app.Client".into(),
-            module: "app".into(),
-            kind: "class".into(),
-            evidence: vec!["E1".into()],
-        }));
-        let wire = |v: &Violation| serde_json::to_value(ViolationDetail::of(v)).unwrap();
-        let row = wire(&placement);
-        assert_eq!(row["misplaced_class_fact"], "SYM-1");
-        assert_eq!(row["source"], "app.Client");
-        assert_eq!(row["target"], "app");
-        assert!(wire(&private_import(Some("Client")))
-            .get("misplaced_class_fact")
-            .is_none());
     }
 }

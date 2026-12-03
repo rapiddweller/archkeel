@@ -77,10 +77,6 @@ fn violation_rows(outcomes: &[Outcome]) -> Vec<Value> {
     violations.into_iter().map(row).collect()
 }
 /// The 2.9 row of a violation (`classified` in `ir/source_records.py`).
-#[expect(
-    clippy::too_many_lines,
-    reason = "keep all record kinds in one exhaustive match"
-)]
 fn row(violation: &Violation) -> Value {
     match violation {
         Violation::FileSize(found) => record(
@@ -160,58 +156,6 @@ fn row(violation: &Violation) -> Value {
         Violation::OuterLayer(layered) => layer_record(layered),
         Violation::Cycle(cyclic) => cycle_record(cyclic),
         Violation::Construct(row) => archkeel_report::construct_row(row),
-        Violation::ProtocolDeclaration(row) => record(
-            [&row.id, &row.rule, &row.id],
-            &row.evidence,
-            ["source", "protocol_declarations"],
-            &[&row.qualified_name, &row.subject],
-            format!("{} does not name the canonical Protocol", row.subject),
-            json!({"member": row.subject, "annotation": row.text}),
-        ),
-        Violation::BoundaryType(found) => record(
-            [&found.id, &found.rule, &found.id],
-            &found.evidence,
-            ["source", "boundary_types"],
-            &[&found.qualified_name, &found.subject],
-            format!(
-                "{} breaks the boundary types: {}",
-                found.subject, found.text
-            ),
-            json!({"qualified_name": found.qualified_name, "position": found.position,
-                   "annotation": found.text, "reasons": found.reasons}),
-        ),
-        Violation::SymbolPlacement(found) => placement_record(found),
-        Violation::CallOwner {
-            id,
-            rule,
-            fact,
-            source,
-            target,
-            evidence,
-        } => record(
-            [id, rule, fact],
-            evidence,
-            ["calls", "call_owner"],
-            &[source, target],
-            format!("{source} invokes {target} outside its owner"),
-            json!({"source_scope": source, "target": target}),
-        ),
-        Violation::ForbiddenArgument {
-            id,
-            rule,
-            fact,
-            source,
-            target,
-            parameter,
-            evidence,
-        } => record(
-            [id, rule, fact],
-            evidence,
-            ["source", "forbidden_call_argument"],
-            &[source, target],
-            format!("{source} passes a written string literal to {target}.{parameter}"),
-            json!({"source_scope": source, "target": target, "parameter": parameter}),
-        ),
         Violation::UnusedPublic(found) => {
             let item = format!("{}:{}", found.module, found.name);
             let data = json!({"module": found.module, "name": found.name, "item_kind": found.kind});
@@ -227,16 +171,6 @@ fn row(violation: &Violation) -> Value {
             )
         }
     }
-}
-fn placement_record(found: &archkeel_eval::PlacedClass) -> Value {
-    record(
-        [&found.id, &found.rule, &found.fact_id],
-        &found.evidence,
-        ["source", "symbol_placement"],
-        &[&found.name, &found.module],
-        format!("{} is outside the allowed modules", found.name),
-        json!({"qualified_name": found.name, "module": found.module, "class_kind": found.kind}),
-    )
 }
 /// A `no_component_cycles` record (slice S7, AD-384): a component cycle has the kind of its rule
 /// and the members; a module cycle has the kind `module_cycle` and its edges.
