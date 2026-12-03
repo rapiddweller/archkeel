@@ -87,9 +87,11 @@ fn cycle_path(index: usize, cycle: &Cyclic, applied: &[Applied]) -> CyclePath {
     }
 }
 
-/// The declared edges behind the imports of a step: a declared import has the id that its
-/// declaration gives it, so the join needs no module name.
+/// Copy the suppliers of a step that Eval marks as declared-only (AD-1057).
 fn declared_edges(step: &CycleStep, applied: &[Applied]) -> Vec<DeclaredEdge> {
+    if !step.possible {
+        return Vec::new();
+    }
     let edges = applied
         .iter()
         .flat_map(|site| site.edges.iter().map(move |edge| (site, edge)));
