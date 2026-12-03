@@ -144,6 +144,19 @@ def test_fixture_matches_its_product_expectation(
                     for premise in premises:
                         assert premise in rendered
     frame = envelope["frame"]
+    if entry["name"] == "K-python-realworld":
+        sites = {
+            (location["path"], location["line"])
+            for window in frame["windows"]["WINDOWS-ACCEPTED"]
+            for evidence in window["evidence"]
+            if (location := frame["locations"].get(evidence))
+        }
+        assert {
+            ("app/db/migrations/env.py", 8),
+            ("app/db/migrations/env.py", 17),
+            ("app/core/logging.py", 17),
+        } <= sites
+        assert ("app/db/migrations/env.py", 3) not in sites
     for scenario in entry.get("scenarios", []):
         assert frame["rules"][scenario["rule"]] == [scenario["kind"], scenario["expected"]]
     if "gap_reason" in expected:
