@@ -46,7 +46,6 @@ fn request_version_and_test_scope_match_the_profile() {
                 tsconfig: "tsconfig.json".to_owned(),
                 bundler: false,
                 exclude_test_sources: excluded,
-                test_scope_set: true,
                 python: None,
                 import_roots_ambiguous: false,
                 rust_type_reach: false,
@@ -403,51 +402,37 @@ fn a_reply_that_names_the_python_or_the_dart_profile_meets_the_check_of_that_col
     }
 }
 
-// AD-1119: the Explorer leaves test sources out of a Python or TypeScript scan unless the config
-// states the scope. `validate` and `report` keep the tests.
-fn test_scope(root: &Path, explorer: bool) -> Option<bool> {
-    let text = root.to_str().unwrap();
-    let scanned = scan_with_options(
-        &identity(text),
-        1 << 26,
-        None::<&fn() -> Duration>,
-        explorer,
-    )
-    .unwrap();
-    scanned.request.scope.exclude_test_sources
-}
-
 #[test]
-fn the_explorer_excludes_test_sources_by_default_and_the_config_decides_otherwise() {
+fn explorer_does_not_change_verification_scope_with_or_without_an_explicit_test_flag() {
     let root = repository("H-typescript");
-    assert_eq!(test_scope(&root, false), None);
-    assert_eq!(test_scope(&root, true), Some(true));
     let config = root.join("archkeel.toml");
     let text = fs::read_to_string(&config).unwrap();
-    fs::write(&config, format!("{text}exclude_test_sources = false\n")).unwrap();
-    commit(&root);
-    assert_eq!(test_scope(&root, true), None);
-    fs::write(&config, format!("{text}exclude_test_sources = true\n")).unwrap();
-    commit(&root);
-    assert_eq!(test_scope(&root, false), Some(true));
-    // A removed file with an implicit scope holds the verdict; a stated scope does not (AD-1119).
-    fs::write(&config, &text).unwrap();
     fs::write(root.join("src/x.test.ts"), "export const x = 1;\n").unwrap();
     commit(&root);
-    let hold = |explorer| {
-        let text = root.to_str().unwrap();
-        scan_with_options(
-            &identity(text),
-            1 << 26,
-            None::<&fn() -> Duration>,
-            explorer,
-        )
-        .unwrap()
-        .test_scope_hold()
-    };
-    assert!(hold(true).is_some_and(|why| why.contains("src/x.test.ts")));
-    assert!(hold(false).is_none());
-    fs::write(&config, format!("{text}exclude_test_sources = true\n")).unwrap();
-    commit(&root);
-    assert!(hold(true).is_none());
+    for (setting, expected) in [(None, None), (Some(false), None), (Some(true), Some(true))] {
+        if let Some(excluded) = setting {
+            fs::write(&config, format!("{text}exclude_test_sources = {excluded}\n")).unwrap();
+            commit(&root);
+        }
+        let scans: Vec<_> = [false, true]
+            .into_iter()
+            .map(|explorer| {
+                scan_with_options(
+                    &identity(root.to_str().unwrap()),
+                    1 << 26,
+                    None::<&fn() -> Duration>,
+                    explorer,
+                )
+                .unwrap()
+            })
+            .collect();
+        for scanned in &scans {
+            assert_eq!(scanned.request.scope.exclude_test_sources, expected);
+            assert!(scanned.test_scope_hold().is_none());
+        }
+        assert_eq!(
+            scans[0].reply.reply().facts.coverage.selected_files,
+            scans[1].reply.reply().facts.coverage.selected_files
+        );
+    }
 }

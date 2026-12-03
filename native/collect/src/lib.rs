@@ -311,21 +311,18 @@ impl Prepared {
         identity: &Identity<'_>,
         contract_budget: Option<u64>,
         clock: Option<&impl Fn() -> Duration>,
-        explorer: bool,
+        _explorer: bool,
     ) -> Result<Prepared, PrepareError> {
         let started = clock.map(|now| now());
         built(test_features())?;
         let root = root_of(identity)?;
-        let (root, mut config) = read_config(root, identity.config, contract_budget)?;
+        let (root, config) = read_config(root, identity.config, contract_budget)?;
         let root_text = root
             .path()
             .to_str()
             .ok_or_else(|| refused("root", "the root is not UTF-8"))?;
-        // AD-1119: the Explorer leaves test sources out unless the config states the scope. `validate` and `report` keep tests.
-        let implicit = explorer
-            && !config.test_scope_set
-            && matches!(config.profile, Profile::Python | Profile::TypeScript);
-        config.exclude_test_sources |= implicit;
+        // Explorer changes the projection, not the Verification collection scope.
+        let implicit = false;
         let head = git::head(root.path()).map_err(|why| refused("git head", why))?;
         if let Some(claimed) = identity.git_head {
             if head != claimed {
