@@ -49,8 +49,19 @@ pub struct ComponentRelationship<'a> {
     pub source: &'a str,
     /// The target component ID.
     pub target: &'a str,
-    /// The original imports, including their IDs and evidence.
+    /// The original imports, including all configuration evidence.
     pub imports: Vec<&'a Import>,
+}
+
+impl ComponentRelationship<'_> {
+    /// The number of distinct import or written-site IDs.
+    pub fn count(&self) -> usize {
+        self.imports
+            .iter()
+            .map(|import| import.id())
+            .collect::<std::collections::BTreeSet<_>>()
+            .len()
+    }
 }
 
 /// One mount after its clip: the clipped contract, whether the clip cut a claim, and its domain.

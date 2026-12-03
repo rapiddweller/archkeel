@@ -157,6 +157,7 @@ pub use sides::{shape, Direction, Shape};
 
 // The models of an inside-contract tree (AD-385): one model for each contract of the tree.
 mod domain;
-mod tree;
+/// Models for a contract tree and their observed component relationships.
+pub mod tree;
 
-pub use tree::{ComponentRelationship, ModelTree};
+pub use tree::ModelTree;

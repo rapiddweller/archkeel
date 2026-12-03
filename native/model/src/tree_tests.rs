@@ -8,7 +8,33 @@ use archkeel_facts::envelope::Target;
 use crate::graph::Graph;
 use crate::settings::Settings;
 
-use super::ModelTree;
+use super::{ComponentRelationship, ModelTree};
+
+#[test]
+fn relationship_count_uses_ids_without_discarding_configuration_evidence() {
+    let reply = crate::edges::tests::golden().expect("the golden reply");
+    let graph = Graph::recorded(&reply.facts, Settings::default()).expect("the graph");
+    let first = graph.imports().first().expect("an import").clone();
+    let mut repeated = first.clone();
+    repeated.evidence.push("EVD-other-configuration".to_owned());
+    let mut other = first.clone();
+    other.id = "SITE-another".to_owned();
+    let relationship = ComponentRelationship {
+        source: "COMP-SOURCE",
+        target: "COMP-TARGET",
+        imports: vec![&first, &repeated, &other],
+    };
+    assert_eq!(relationship.count(), 2);
+    assert_eq!(relationship.imports.len(), 3);
+    assert!(relationship.imports[1]
+        .evidence()
+        .iter()
+        .any(|id| id == "EVD-other-configuration"));
+    assert_eq!(
+        relationship.imports[0].evidence(),
+        relationship.imports[2].evidence()
+    );
+}
 
 #[test]
 fn component_relationships_keep_resolved_imports_and_their_evidence() {
