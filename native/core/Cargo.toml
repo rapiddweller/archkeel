@@ -41,6 +41,7 @@ archkeel-build-support.workspace = true
 [dev-dependencies]
 archkeel-contract = { path = "../contract", features = ["test-parse-count"] }
 archkeel-eval = { path = "../eval", features = ["test-rule-count"] }
+archkeel-rust-collector = { path = "../rust" }
 flate2.workspace = true
 
 [lints]

@@ -85,8 +85,17 @@ impl Graph {
         reach: TrojanHorses,
     ) -> Result<Graph, Reason> {
         let facts = admitted(reply, &settings)?;
-        let mut graph = Self::from_facts(facts, reply.analysis_capabilities(), settings, reach)?;
+        let mut graph = Self::from_facts(
+            facts,
+            reply.analysis_capabilities(),
+            settings,
+            reach,
+            reply.linked(),
+        )?;
         graph.linked = reply.linked();
+        if !reply.linked() {
+            graph.observed.scope_premise = None;
+        }
         if needs.symbols() && graph.observed.analysis.symbol_facts {
             graph.symbols = Some(crate::symbol_table::derive(
                 facts,
@@ -105,11 +114,12 @@ impl Graph {
         analysis: AnalysisCapabilities,
         settings: Settings,
         mut trojan_horses: TrojanHorses,
+        linked: bool,
     ) -> Result<Graph, Reason> {
         let settings = settings.bound(&facts.adapter.name, facts.profile.as_str());
         let (modules, packages) = modules::tables(&facts.files)?;
         // AD-664: the declared reach of the trojan horses; a declared gap names no unresolved import.
-        let written_doors = if settings.producer() == Producer::Trusted {
+        let written_doors = if linked && settings.producer() == Producer::Trusted {
             facts.written_sites.as_ref().map(DoorInventory::read)
         } else {
             None

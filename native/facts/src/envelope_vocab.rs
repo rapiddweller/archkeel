@@ -10,6 +10,8 @@ closed! {
         /// Protocol 11: the facts carry the validation block (AD-688). The store reads no older
         /// reply; the 8.0.0, 9.0.0 and 10.0.0 replies had no block.
         V11 = "11.0.0",
+        /// Protocol 12: a saved reply can carry written-site observations.
+        V12 = "12.0.0",
     }
 }
 

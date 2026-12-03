@@ -6,6 +6,38 @@ use std::path::Path;
 
 use super::{request_schema, request_text, schema, text, PATH, REQUEST_PATH};
 
+#[test]
+fn saved_reply_schema_comes_from_the_writer_type() {
+    let schema = super::saved_reply_schema();
+    let saved = &schema["$defs"]["SavedReply"];
+    assert_eq!(saved["properties"]["protocol_version"]["const"], "12.0.0");
+    let facts = &schema["$defs"]["SavedFacts"];
+    assert!(facts.to_string().contains("written_sites"));
+    assert!(facts.to_string().contains("scope_premise"));
+    assert_eq!(facts["additionalProperties"], false);
+    assert_eq!(facts["properties"]["scope_premise"]["type"], "string");
+    assert_eq!(
+        facts["properties"]["written_sites"]["$ref"],
+        "#/$defs/WrittenSites"
+    );
+    assert!(schema["$defs"]["WrittenSites"].is_object());
+}
+
+#[test]
+fn committed_saved_reply_schema_equals_the_writer_type() {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(super::SAVED_REPLY_PATH);
+    let expected = serde_json::to_string_pretty(&super::saved_reply_schema()).unwrap() + "\n";
+    assert_eq!(std::fs::read_to_string(path).unwrap(), expected);
+}
+
+#[test]
+#[ignore = "writes the schema file for protocol 12"]
+fn write_saved_reply_schema() {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(super::SAVED_REPLY_PATH);
+    let text = serde_json::to_string_pretty(&super::saved_reply_schema()).unwrap() + "\n";
+    std::fs::write(path, text).unwrap();
+}
+
 /// The words of a closed vocabulary: a plain `enum`, or a `oneOf` of `const` words once the
 /// variants carry documents.
 fn words(definition: &serde_json::Value) -> Vec<&str> {

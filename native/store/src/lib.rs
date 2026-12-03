@@ -32,7 +32,7 @@ mod construct_tests;
 #[cfg(test)]
 mod construct_consistency_tests;
 
-use archkeel_facts::envelope::{EvidenceFacts, Facts, Reply};
+use archkeel_facts::envelope::{EvidenceFacts, Facts, ProtocolVersion, Reply, SavedReply};
 use archkeel_facts::Section;
 
 pub use crate::standard::{
@@ -66,9 +66,14 @@ impl Ingested {
     }
 }
 
-/// Decode and validate one compressed reply (protocol 11) for a library of the core.
+/// Decode and validate a compressed reply for a library of the core.
 pub fn ingest_reply(payload: &[u8], inflate_limit: u64) -> Result<Ingested, String> {
     let mut reply = decode::reply(payload, inflate_limit)?;
+    if reply.protocol_version == ProtocolVersion::V11
+        && (reply.facts.written_sites.is_some() || reply.facts.scope_premise.is_some())
+    {
+        return Err("protocol 11 cannot carry saved written-site observations".to_owned());
+    }
     for candidate in &mut reply.facts.source_call_candidates {
         candidate.trust = archkeel_facts::nested::NavigationTrust::Unverified;
     }
@@ -78,6 +83,14 @@ pub fn ingest_reply(payload: &[u8], inflate_limit: u64) -> Result<Ingested, Stri
         }
     }
     validated(reply, false)
+}
+
+/// Save observations without granting the resulting reply linked authority.
+pub fn save_reply(reply: &Ingested) -> Result<Vec<u8>, String> {
+    let saved = SavedReply::new(reply.reply());
+    let mut encoder = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::fast());
+    serde_json::to_writer(&mut encoder, &saved).map_err(|error| error.to_string())?;
+    encoder.finish().map_err(|error| error.to_string())
 }
 
 mod sealed {

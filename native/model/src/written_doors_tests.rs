@@ -99,6 +99,7 @@ fn rust_cycles_require_doors_from_one_configuration() -> Result<(), Box<dyn std:
             analysis,
             settings.clone(),
             crate::TrojanHorses::default(),
+            true,
         )
         .map_err(|reason| reason.to_string())?;
         assert_eq!(graph.imports().len(), 2);

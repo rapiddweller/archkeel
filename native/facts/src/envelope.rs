@@ -45,11 +45,65 @@ pub struct Reply<F = Facts> {
     pub facts: F,
 }
 
+/// Protocol 12 writes a saved observation, not a linked producer.
+#[derive(Serialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct SavedReply<'a> {
+    /// The saved reply version.
+    #[schemars(extend("const" = "12.0.0"))]
+    protocol_version: ProtocolVersion,
+    /// Reserved; always empty.
+    provider_sources: NoEntries,
+    /// The saved facts and their written-site observations.
+    facts: SavedFacts<'a>,
+}
+
+/// The facts that protocol 12 saves.
+#[derive(Serialize, schemars::JsonSchema)]
+#[schemars(extend("additionalProperties" = false))]
+pub struct SavedFacts<'a> {
+    /// The common collector facts.
+    #[serde(flatten)]
+    pub facts: &'a Facts,
+    /// The compiler inventory, when the producer supplied one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schemars(with = "WrittenSites")]
+    pub written_sites: &'a Option<WrittenSites>,
+    /// The producer's scope statement, when present.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schemars(with = "String")]
+    pub scope_premise: &'a Option<String>,
+}
+
+impl<'a> SavedReply<'a> {
+    /// Save a reply without making its observations live.
+    pub fn new(reply: &'a Reply) -> Self {
+        Self {
+            protocol_version: ProtocolVersion::V12,
+            provider_sources: reply.provider_sources,
+            facts: SavedFacts {
+                facts: &reply.facts,
+                written_sites: &reply.facts.written_sites,
+                scope_premise: &reply.facts.scope_premise,
+            },
+        }
+    }
+}
+
 mod source;
 pub use source::{EntityFact, EntityKind, EvidenceFacts, SourceFileFact};
 
+fn present<'de, D, T>(deserializer: D) -> Result<Option<T>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: Deserialize<'de>,
+{
+    T::deserialize(deserializer).map(Some)
+}
+
 object! {
     /// The facts of a reply.
+    #[derive(schemars::JsonSchema)]
     pub struct Facts {
         /// The profile of the analyzer.
         pub profile: Profile,
@@ -64,8 +118,8 @@ object! {
         /// Written calls linked to declarations for Explorer, independent of runtime resolution.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         pub source_call_candidates: Vec<SourceCallCandidate>,
-        /// The premise of the linked proof, shown with the verdict (AD-540).
-        #[serde(skip)]
+        /// The producer's scope statement. A saved statement is not live authority.
+        #[serde(default, skip_serializing, deserialize_with = "present")]
         pub scope_premise: Option<String>,
         /// Paths intentionally excluded from the linked collector's source scope.
         #[serde(skip)]
@@ -79,8 +133,8 @@ object! {
         /// Observed page loads (AD-2460).
         #[serde(default, skip_serializing_if = "Option::is_none")]
         pub page_loads: Option<Vec<PageLoad>>,
-        /// Compiler-resolved written sites, never supplied by a saved reply.
-        #[serde(skip)]
+        /// Compiler-resolved written sites. A saved inventory is an untrusted observation.
+        #[serde(default, skip_serializing, deserialize_with = "present")]
         pub written_sites: Option<WrittenSites>,
         /// Compiler-observed indirect calls. An archive carries a claim about these calls.
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -210,7 +264,7 @@ closed! {
 }
 
 /// The source that the reply covers: commit, dirty state, scope and digest.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Source {
     /// Whether the tree has uncommitted changes.
@@ -224,7 +278,7 @@ pub struct Source {
 }
 
 /// What the collector declares that it can read.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Capabilities {
     /// The construct kinds that the collector reads, with their support.
@@ -237,6 +291,7 @@ pub struct Capabilities {
 
 object! {
     /// The support of one construct kind.
+    #[derive(schemars::JsonSchema)]
     pub struct ConstructCapability {
         /// The name as written.
         pub name: String,
@@ -259,7 +314,7 @@ object! {
 }
 
 /// The facts of one source file.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct FileFact {
     /// The id of the record.
@@ -291,7 +346,7 @@ pub struct FileFact {
 }
 
 /// The typed resolution of one import. `import_id` is the id of its import record.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Target {
     /// An import of a module that the scan holds.
@@ -357,7 +412,7 @@ impl Target {
 }
 
 /// How much of the scope the collection read, and its gaps.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Coverage {
     /// Measured states of the collected streams. An older archive does not state these.
@@ -379,7 +434,7 @@ pub struct Coverage {
 }
 
 /// One place in a source file that a fact cites.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Evidence {
     /// The id of the evidence record.
@@ -397,7 +452,7 @@ pub struct Evidence {
 }
 
 /// The state facts of the Python collector. Only an empty state is read yet.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct State {
     /// Reserved for classes that only the Python collector writes; always empty.

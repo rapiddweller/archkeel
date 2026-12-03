@@ -79,6 +79,82 @@ fn the_rust_fixtures_use_the_same_validated_facts_and_request() {
 }
 
 #[test]
+fn a_saved_rust_reply_keeps_its_written_inventory_without_live_authority() {
+    let root = repository();
+    let scanned = scan(&identity(root.to_str().unwrap()), 1 << 26).unwrap();
+    let live = &scanned.reply;
+    assert!(live.linked());
+    let written = live.reply().facts.written_sites.as_ref().unwrap();
+    assert!(!written.complete);
+
+    let bytes = archkeel_store::save_reply(live).unwrap();
+    let saved = archkeel_store::ingest_reply(&bytes, 1 << 26).unwrap();
+    assert!(!saved.linked());
+    assert_eq!(saved.reply().facts.written_sites.as_ref(), Some(written));
+    assert_eq!(
+        saved.reply().facts.scope_premise,
+        live.reply().facts.scope_premise
+    );
+    assert_eq!(
+        saved.reply().protocol_version,
+        archkeel_facts::envelope::ProtocolVersion::V12
+    );
+}
+
+#[test]
+fn rust_archive_reads_legacy_and_rejects_a_damaged_inventory() {
+    use std::io::Read;
+
+    let root = repository();
+    let scanned = scan(&identity(root.to_str().unwrap()), 1 << 26).unwrap();
+    let live = &scanned.reply;
+    let compressed = |value: &Value| {
+        let mut encoder = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::fast());
+        serde_json::to_writer(&mut encoder, value).unwrap();
+        encoder.finish().unwrap()
+    };
+    let legacy = serde_json::to_value(live.reply()).unwrap();
+    let old = archkeel_store::ingest_reply(&compressed(&legacy), 1 << 26).unwrap();
+    assert!(!old.linked());
+    assert!(old.reply().facts.written_sites.is_none());
+
+    let saved = archkeel_store::save_reply(live).unwrap();
+    let mut json = String::new();
+    flate2::read::ZlibDecoder::new(saved.as_slice())
+        .read_to_string(&mut json)
+        .unwrap();
+    let mut damaged: Value = serde_json::from_str(&json).unwrap();
+    let mut missing = damaged.clone();
+    missing["facts"]
+        .as_object_mut()
+        .unwrap()
+        .remove("written_sites");
+    missing["facts"]
+        .as_object_mut()
+        .unwrap()
+        .remove("scope_premise");
+    let missing = archkeel_store::ingest_reply(&compressed(&missing), 1 << 26).unwrap();
+    assert!(!missing.linked());
+    assert!(missing.reply().facts.written_sites.is_none());
+    assert!(missing.reply().facts.scope_premise.is_none());
+    let mut bad_scope = damaged.clone();
+    bad_scope["facts"]["scope_premise"] = serde_json::json!(42);
+    assert!(archkeel_store::ingest_reply(&compressed(&bad_scope), 1 << 26).is_err());
+    damaged["facts"]["written_sites"] = serde_json::json!({
+        "complete": true,
+        "configurations": [{"name": "default", "bindings": [], "sites": [{"source": 42}]}]
+    });
+    assert!(archkeel_store::ingest_reply(&compressed(&damaged), 1 << 26).is_err());
+    damaged["protocol_version"] = serde_json::json!("11.0.0");
+    damaged["facts"]["written_sites"] =
+        serde_json::to_value(live.reply().facts.written_sites.as_ref().unwrap()).unwrap();
+    assert!(archkeel_store::ingest_reply(&compressed(&damaged), 1 << 26).is_err());
+    let mut old_extra = legacy;
+    old_extra["facts"]["written_sites"] = Value::Null;
+    assert!(archkeel_store::ingest_reply(&compressed(&old_extra), 1 << 26).is_err());
+}
+
+#[test]
 fn the_native_workspace_collects_without_a_shell_reply() {
     let root = crate::repository::tests::scratch("native");
     let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");

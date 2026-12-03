@@ -41,7 +41,9 @@ closed! {
 }
 
 /// One binding in a module in one compiler configuration.
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[derive(
+    Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, schemars::JsonSchema,
+)]
 pub struct Binding {
     /// Scan module that binds the name.
     pub module: String,
@@ -54,7 +56,9 @@ pub struct Binding {
 }
 
 /// The item that a written entry or a selected operation uses.
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[derive(
+    Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, schemars::JsonSchema,
+)]
 pub enum Use {
     /// A written path or declaration that binds to a crate outside the scanned workspace.
     External {
@@ -107,7 +111,19 @@ pub enum Use {
 }
 
 /// The role of the Cargo target that supplied a written site.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[derive(
+    Clone,
+    Copy,
+    Debug,
+    Default,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    Serialize,
+    Deserialize,
+    schemars::JsonSchema,
+)]
 #[serde(rename_all = "snake_case")]
 pub enum SourceTarget {
     /// A library or another target with no executable consumer role.
@@ -122,7 +138,9 @@ pub enum SourceTarget {
 }
 
 /// One authored site; the compiler's configuration is the containing `Configuration`.
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[derive(
+    Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, schemars::JsonSchema,
+)]
 pub struct Site {
     /// Scan module where the author wrote the site.
     pub source: String,
@@ -142,7 +160,7 @@ pub struct Site {
 }
 
 /// Identities compare only inside this configuration.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct Configuration {
     /// Build configuration ID.
     pub name: String,
@@ -156,7 +174,7 @@ pub struct Configuration {
 ///
 /// `NotConfigured` means that no facts were requested or the compiler premise is missing.
 /// `Failed` means that facts were requested and did not come, including when a build is denied.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Unavailability {
     /// No compiler facts were asked for or allowed.
@@ -193,7 +211,7 @@ pub struct PlatformGap {
 }
 
 /// Available only from the linked Rust worker. An incomplete inventory keeps a door held.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct WrittenSites {
     /// Why there are no compiler facts, when there are none.
     #[serde(default, skip_serializing_if = "Option::is_none")]

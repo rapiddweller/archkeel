@@ -22,6 +22,8 @@ use crate::vocab::Kind;
 
 /// The path of the committed schema, relative to the crate.
 pub(crate) const PATH: &str = "schema/archkeel-facts-11.schema.json";
+#[cfg(test)]
+pub(crate) const SAVED_REPLY_PATH: &str = "schema/archkeel-facts-12.schema.json";
 
 /// The schema bundle of protocol 11.
 pub(crate) fn schema() -> Value {
@@ -38,6 +40,20 @@ pub(crate) fn schema() -> Value {
         "title": "archkeel-facts protocol 11",
         "description": "The source records of a collector reply. Generated from the Rust types.",
         "$defs": definitions,
+    })
+}
+
+/// The schema of the saved reply that the Store writes.
+#[cfg(test)]
+pub(crate) fn saved_reply_schema() -> Value {
+    let mut generator = SchemaSettings::draft2020_12()
+        .for_serialize()
+        .into_generator();
+    let root = generator.subschema_for::<crate::envelope::SavedReply<'static>>();
+    json!({
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "$ref": root.get("$ref"),
+        "$defs": generator.take_definitions(true),
     })
 }
 

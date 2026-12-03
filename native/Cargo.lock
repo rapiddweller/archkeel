@@ -64,6 +64,7 @@ dependencies = [
  "archkeel-facts",
  "archkeel-model",
  "archkeel-report",
+ "archkeel-rust-collector",
  "archkeel-store",
  "flate2",
  "schemars",

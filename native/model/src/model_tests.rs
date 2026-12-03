@@ -107,6 +107,7 @@ impl crate::graph::Graph {
             facts.analysis_capabilities(),
             settings,
             crate::TrojanHorses::default(),
+            true,
         )
     }
 }
