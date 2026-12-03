@@ -75,6 +75,10 @@ fn the_frame_schema_is_closed_and_names_the_ruling_and_the_parts() {
         .is_some());
     assert!(verification["properties"].get("html").is_none());
     assert!(verification["properties"].get("assuming").is_none());
+    check_discovery_and_stopped_schemas(&value);
+}
+
+fn check_discovery_and_stopped_schemas(value: &serde_json::Value) {
     let discovery = &value["$defs"]["Discovered"];
     assert_eq!(discovery["properties"]["mode"]["const"], "discovery");
     assert_eq!(discovery["additionalProperties"], false);

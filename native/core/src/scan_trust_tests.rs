@@ -19,7 +19,7 @@ fn ours(value: &mut Value) {
 }
 
 #[test]
-fn a_saved_rust_inventory_cannot_become_linked_coverage() {
+fn a_saved_rust_inventory_cannot_become_linked_coverage() -> Result<(), &'static str> {
     let root = super::attribute_repository("saved-rust-inventory");
     let identity = archkeel_collect::Identity {
         root: root.to_str().unwrap(),
@@ -84,7 +84,7 @@ fn a_saved_rust_inventory_cannot_become_linked_coverage() {
     let archkeel_contract::ParsedContract::Complete(contract) =
         archkeel_contract::parse(&contract).unwrap()
     else {
-        panic!("complete contract");
+        return Err("complete contract");
     };
     let model = archkeel_model::Model::of(&contract, saved_graph, None).unwrap();
     let outcomes = archkeel_eval::evaluate(&model, None);
@@ -93,12 +93,13 @@ fn a_saved_rust_inventory_cannot_become_linked_coverage() {
         .find(|row| row.rule() == "NO-HIDDEN")
         .unwrap();
     assert_eq!(rule.decision().verdict(), &archkeel_eval::Verdict::Unknown);
+    Ok(())
 }
 
 #[test]
 #[ignore = "requires retained compiler receipts and the pinned Rust toolchain"]
-fn real_compiler_inventory_is_saved_without_verdict_authority() {
-    use archkeel_facts::envelope::{Dirty, Profile};
+fn real_compiler_inventory_is_saved_without_verdict_authority() -> Result<(), &'static str> {
+    use archkeel_facts::envelope::Dirty;
     use archkeel_facts::request::{RustRequest, RustSettings, Scope, Snapshot};
     use archkeel_facts::type_reach::{
         CompilerReceipts, CompilerRun, Config, ReleaseReceipts, ReleaseRun,
@@ -122,27 +123,7 @@ fn real_compiler_inventory_is_saved_without_verdict_authority() {
     );
     assert_eq!(lock, string("cargo_lock_sha256"));
     let driver = string("driver_sha256");
-    let driver_path = fixture.join("cache").join(format!("1.97.0-{driver}"));
-    let source = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tools/rustc-facts");
-    let mut names = vec![
-        "Cargo.toml".to_owned(),
-        "Cargo.lock".to_owned(),
-        "rust-toolchain.toml".to_owned(),
-    ];
-    let mut source_names: Vec<_> = std::fs::read_dir(source.join("src"))
-        .unwrap()
-        .map(|entry| format!("src/{}", entry.unwrap().file_name().to_string_lossy()))
-        .collect();
-    source_names.sort();
-    names.extend(source_names);
-    let mut content = Vec::new();
-    for name in names {
-        let text = std::fs::read(source.join(&name)).unwrap();
-        assert_eq!(text, std::fs::read(driver_path.join(&name)).unwrap());
-        content.extend_from_slice(format!("{name}\0{}\0", text.len()).as_bytes());
-        content.extend_from_slice(&text);
-    }
-    assert_eq!(archkeel_facts::identity::sha256_hex(&content), driver);
+    check_driver_sources(&fixture, &driver);
     let run = |config: Config, release: bool| {
         let dir = if release {
             receipt_dir.join("indirect")
@@ -204,15 +185,22 @@ fn real_compiler_inventory_is_saved_without_verdict_authority() {
         },
         resolver: RustSettings {},
     };
+    check_saved_compiler_inventory(&request, &receipts)
+}
+
+fn check_saved_compiler_inventory(
+    request: &archkeel_facts::request::RustRequest,
+    receipts: &archkeel_facts::type_reach::CompilerReceipts,
+) -> Result<(), &'static str> {
     let reply = archkeel_rust_collector::typed_reply(
-        &request,
+        request,
         archkeel_rust_collector::provenance(),
         request.protocol_version,
-        Some(Ok(&receipts)),
+        Some(Ok(receipts)),
         None,
     )
     .unwrap();
-    assert_eq!(reply.facts.profile, Profile::Rust);
+    assert_eq!(reply.facts.profile, archkeel_facts::envelope::Profile::Rust);
     let inventory = reply.facts.written_sites.as_ref().unwrap();
     assert!(inventory.complete, "{inventory:?}");
     assert!(inventory
@@ -227,6 +215,11 @@ fn real_compiler_inventory_is_saved_without_verdict_authority() {
         saved.reply().facts.written_sites
     );
     assert!(!saved.linked());
+    saved_inventory_cannot_decide(&saved)
+}
+
+fn saved_inventory_cannot_decide(saved: &Ingested) -> Result<(), &'static str> {
+    use archkeel_facts::envelope::Profile;
     let contract = serde_json::json!({"schema_version":"2.1.0", "components":[],
         "rules":[{"id":"NO-EDGE", "kind":"forbidden_dependency", "source":"app.app.caller",
         "target":"app.app.base", "include_type_checking":true, "rationale":"Check the door.",
@@ -234,7 +227,7 @@ fn real_compiler_inventory_is_saved_without_verdict_authority() {
     let archkeel_contract::ParsedContract::Complete(contract) =
         archkeel_contract::parse(contract.to_string().as_bytes()).unwrap()
     else {
-        panic!("contract")
+        return Err("contract");
     };
     let settings = archkeel_model::Settings::new(
         "app".to_owned(),
@@ -245,7 +238,7 @@ fn real_compiler_inventory_is_saved_without_verdict_authority() {
             .collect(),
     )
     .with_producer(archkeel_model::Producer::Trusted);
-    let model = archkeel_model::Model::derive(&contract, &saved, settings).unwrap();
+    let model = archkeel_model::Model::derive(&contract, saved, settings).unwrap();
     let outcomes = archkeel_eval::evaluate(&model, None);
     assert_eq!(
         outcomes
@@ -256,6 +249,31 @@ fn real_compiler_inventory_is_saved_without_verdict_authority() {
             .verdict(),
         &archkeel_eval::Verdict::Unknown
     );
+    Ok(())
+}
+
+fn check_driver_sources(fixture: &std::path::Path, driver: &str) {
+    let driver_path = fixture.join("cache").join(format!("1.97.0-{driver}"));
+    let source = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tools/rustc-facts");
+    let mut names = vec![
+        "Cargo.toml".to_owned(),
+        "Cargo.lock".to_owned(),
+        "rust-toolchain.toml".to_owned(),
+    ];
+    let mut source_names: Vec<_> = std::fs::read_dir(source.join("src"))
+        .unwrap()
+        .map(|entry| format!("src/{}", entry.unwrap().file_name().to_string_lossy()))
+        .collect();
+    source_names.sort();
+    names.extend(source_names);
+    let mut content = Vec::new();
+    for name in names {
+        let text = std::fs::read(source.join(&name)).unwrap();
+        assert_eq!(text, std::fs::read(driver_path.join(&name)).unwrap());
+        content.extend_from_slice(format!("{name}\0{}\0", text.len()).as_bytes());
+        content.extend_from_slice(&text);
+    }
+    assert_eq!(archkeel_facts::identity::sha256_hex(&content), driver);
 }
 
 #[test]

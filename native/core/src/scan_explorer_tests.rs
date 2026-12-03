@@ -8,7 +8,7 @@ use super::*;
 
 #[test]
 #[ignore = "requires compiler facts; run with ARCHKEEL_ALLOW_BUILD=1"]
-fn compiler_written_site_keeps_its_topology_edge_and_evidence() {
+fn compiler_written_site_keeps_its_topology_edge_and_evidence() -> Result<(), String> {
     let root = fixture_repository("compiler-topology", "P-rust-story");
     let path = root.join("architecture-contract.json");
     let mut contract: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
@@ -49,7 +49,7 @@ fn compiler_written_site_keeps_its_topology_edge_and_evidence() {
             .unwrap()
             .iter()
             .find(|edge| edge["source"] == *source && edge["target"] == *target)
-            .unwrap_or_else(|| panic!("missing {level} for {site}: {topology}"));
+            .ok_or_else(|| format!("missing {level} for {site}: {topology}"))?;
         assert_eq!(edge["resolution"], "resolved");
         assert!(edge["facts"]
             .as_array()
@@ -62,6 +62,7 @@ fn compiler_written_site_keeps_its_topology_edge_and_evidence() {
             .any(|row| row["evidence_id"] == *evidence));
         assert!(edge["rules"].as_array().unwrap().contains(&json!(rule)));
     }
+    Ok(())
 }
 
 #[test]
