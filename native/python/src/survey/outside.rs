@@ -216,7 +216,12 @@ pub(super) fn inspect(
         .iter()
         .map(|module| Binders::of(&module.tree))
         .collect();
-    let (literals, hazards) = super::hazards_split::split(&outside, &binders, (&[], &[]));
+    let bounds: Vec<_> = outside
+        .iter()
+        .map(|module| Bound::of(&module.tree.body))
+        .collect();
+    let (literals, hazards) =
+        super::hazards_split::split(&outside, (&binders, &bounds), (&[], &[]));
     for (index, load) in &literals {
         let hit = reached(&load.target, &names);
         let module = &outside[*index];
@@ -232,10 +237,6 @@ pub(super) fn inspect(
         let module = &outside[*index];
         withheld.extend(site_of(module, &site.detail, &site.range, &scope, true));
     }
-    let bounds = outside
-        .iter()
-        .map(|module| Bound::of(&module.tree.body))
-        .collect();
     Outside {
         modules: outside,
         binders,

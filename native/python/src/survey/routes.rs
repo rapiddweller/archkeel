@@ -38,16 +38,15 @@ struct Link {
 }
 
 /// Resolve the written entry without following the definition behind a re-export.
-pub(super) fn written(imports: &mut [Record<ImportFact>], modules: &[Module], binders: &[Binders]) {
+pub(super) fn written(
+    imports: &mut [Record<ImportFact>],
+    (modules, binders, bounds): (&[Module], &[Binders], &[Bound]),
+) {
     let bounds: HashMap<_, _> = modules
         .iter()
         .zip(binders)
-        .map(|(module, binders)| {
-            (
-                module.name.as_str(),
-                (Bound::of(&module.tree.body), binders),
-            )
-        })
+        .zip(bounds)
+        .map(|((module, binders), bound)| (module.name.as_str(), (bound, binders)))
         .collect();
     for record in imports {
         let ImportFact::Import(data) = &mut record.data else {

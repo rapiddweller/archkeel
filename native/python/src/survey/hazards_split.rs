@@ -8,6 +8,7 @@
 use std::collections::HashSet;
 
 use super::binders::Binders;
+use super::bound::Bound;
 use super::hazards::{
     bindings, comprehension_trojans, sites_with_bindings, table, Site, BUILTINS, LITERAL,
 };
@@ -20,10 +21,19 @@ mod inert_texts_tests;
 
 type Split = (Vec<(usize, Load)>, Vec<(usize, Site)>);
 
+#[cfg(test)]
+pub(super) fn split_for_tests(modules: &[Module], binders: &[Binders]) -> Split {
+    let bounds: Vec<_> = modules
+        .iter()
+        .map(|module| Bound::of(&module.tree.body))
+        .collect();
+    split(modules, (binders, &bounds), (&[], &[]))
+}
+
 /// Keep each open site even when a table names a possible target of the call.
 pub(super) fn split(
     modules: &[Module],
-    binders: &[Binders],
+    (binders, bounds): (&[Binders], &[Bound]),
     (lazy, replaced): (&[Vec<Load>], &[Loader]),
 ) -> Split {
     let (mut literals, mut found) = (Vec::new(), Vec::new());
@@ -42,13 +52,13 @@ pub(super) fn split(
         })
         .collect();
     let reexports = table(bindings.iter());
-    for (index, (module, binders)) in modules.iter().zip(binders).enumerate() {
+    for (index, ((module, binders), body)) in modules.iter().zip(binders).zip(bounds).enumerate() {
         let facts = binders.proof_facts(&BUILTINS);
         let proof = Proof::of(&module.tree, binders).without_replacements(replaced);
         let start = literals.len();
         let bound = &bindings[index];
         let named = comprehension_trojans((&module.tree, &module.name), &facts, &reexports, bound);
-        for site in sites_with_bindings(&module.tree, proof, &reexports, bound)
+        for site in sites_with_bindings(&module.tree, proof, &reexports, (bound, body))
             .into_iter()
             .chain(named)
         {

@@ -13,6 +13,7 @@ use ruff_python_ast::ModModule;
 
 #[cfg(test)]
 use super::binders::Binders;
+use super::bound::Bound;
 pub(super) use super::hazards_names::{DYNAMIC, IMPORT_SYSTEM, LITERAL};
 use super::literal::Proof;
 use walk::Walk;
@@ -64,7 +65,12 @@ pub(super) fn sites(
     _binders: &Binders,
     reexports: &Reexports,
 ) -> Vec<Site> {
-    sites_with_bindings(tree, proof, reexports, &bindings(tree, ""))
+    sites_with_bindings(
+        tree,
+        proof,
+        reexports,
+        (&bindings(tree, ""), &Bound::of(&tree.body)),
+    )
 }
 
 /// Reuse the import bindings that feed the re-export table.
@@ -72,9 +78,9 @@ pub(super) fn sites_with_bindings(
     tree: &ModModule,
     proof: Proof,
     reexports: &Reexports,
-    bound: &std::collections::HashMap<String, Vec<String>>,
+    (bound, module_bindings): (&std::collections::HashMap<String, Vec<String>>, &Bound),
 ) -> Vec<Site> {
-    let mut walk = Walk::new(tree, proof, reexports, bound);
+    let mut walk = Walk::new(tree, proof, reexports, bound, module_bindings);
     for stmt in &tree.body {
         walk.visit_stmt(stmt);
     }

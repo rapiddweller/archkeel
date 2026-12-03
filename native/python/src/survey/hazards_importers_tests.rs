@@ -8,6 +8,7 @@
 //! `tests/test_collector_false_pass_python_stdlib_importers.py`.
 
 use super::*;
+use crate::survey::hazards_split::split_for_tests;
 
 fn details(source: &str) -> Vec<String> {
     clear_details(source)
@@ -57,7 +58,7 @@ fn a_reexported_file_config_call_is_a_window_at_the_call() {
         .iter()
         .map(|module| Binders::of(&module.tree))
         .collect();
-    let (_, found) = split(&modules, &binders, (&[], &[]));
+    let (_, found) = split_for_tests(&modules, &binders);
     let locations: Vec<_> = found
         .iter()
         .map(|(index, site)| {

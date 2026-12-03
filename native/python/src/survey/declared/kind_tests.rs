@@ -24,11 +24,13 @@ fn module(name: &str, text: &str) -> Module {
 fn targets(files: &[(&str, &str)], name: &str) -> Vec<(String, Vec<String>)> {
     let modules: Vec<Module> = files.iter().map(|(n, t)| module(n, t)).collect();
     let binders: Vec<Binders> = modules.iter().map(|m| Binders::of(&m.tree)).collect();
-    let table = project(&modules, &binders, |_, _| true);
+    let bounds: Vec<_> = modules.iter().map(|m| Bound::of(&m.tree.body)).collect();
+    let table = project(&modules, &binders, &bounds, |_, _| true);
     let at = modules.iter().position(|m| m.name == name).unwrap();
     let found = records(
         &modules[at],
         &binders[at],
+        &bounds[at],
         None,
         (&mut EvidenceMap::new(), &table),
     );
@@ -76,10 +78,12 @@ fn a_class_with_a_base_of_another_module_keeps_written_members() {
     );
     let modules: Vec<Module> = [BASE, derived].iter().map(|(n, t)| module(n, t)).collect();
     let binders: Vec<Binders> = modules.iter().map(|m| Binders::of(&m.tree)).collect();
-    let table = project(&modules, &binders, |_, _| true);
+    let bounds: Vec<_> = modules.iter().map(|m| Bound::of(&m.tree.body)).collect();
+    let table = project(&modules, &binders, &bounds, |_, _| true);
     let found = records(
         &modules[1],
         &binders[1],
+        &bounds[1],
         None,
         (&mut EvidenceMap::new(), &table),
     );
@@ -99,10 +103,12 @@ fn a_local_subclass_of_a_class_with_a_foreign_base_keeps_written_members() {
     );
     let modules: Vec<Module> = [BASE, derived].iter().map(|(n, t)| module(n, t)).collect();
     let binders: Vec<Binders> = modules.iter().map(|m| Binders::of(&m.tree)).collect();
-    let table = project(&modules, &binders, |_, _| true);
+    let bounds: Vec<_> = modules.iter().map(|m| Bound::of(&m.tree.body)).collect();
+    let table = project(&modules, &binders, &bounds, |_, _| true);
     let found = records(
         &modules[1],
         &binders[1],
+        &bounds[1],
         None,
         (&mut EvidenceMap::new(), &table),
     );
@@ -166,9 +172,10 @@ fn a_name_bound_twice_in_a_facade_does_not_bind_the_base() {
 fn a_module_that_is_not_admitted_gives_no_kind() {
     let modules: Vec<Module> = [BASE, DERIVED].iter().map(|(n, t)| module(n, t)).collect();
     let binders: Vec<Binders> = modules.iter().map(|m| Binders::of(&m.tree)).collect();
-    let table = project(&modules, &binders, |_, m| m.name != "app.base");
+    let bounds: Vec<_> = modules.iter().map(|m| Bound::of(&m.tree.body)).collect();
+    let table = project(&modules, &binders, &bounds, |_, m| m.name != "app.base");
     assert!(table.class("app.base", "Base").is_none());
-    assert!(project(&modules, &binders, |_, _| true)
+    assert!(project(&modules, &binders, &bounds, |_, _| true)
         .class("app.base", "Base")
         .is_some());
 }

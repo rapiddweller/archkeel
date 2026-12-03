@@ -19,6 +19,7 @@ fn declared(text: &str, minor: u32) -> Vec<Record<SymbolFact>> {
     records(
         &module,
         &binders,
+        &Bound::of(&module.tree.body),
         None,
         (&mut EvidenceMap::new(), &Project::empty()),
     )
@@ -230,7 +231,13 @@ fn sites_of(text: &str) -> (Vec<archkeel_facts::Record<archkeel_facts::CallFact>
     let module = crate::test_module(text, 12);
     let binders = Binders::of(&module.tree);
     let mut evidence = EvidenceMap::new();
-    let found = records(&module, &binders, None, (&mut evidence, &Project::empty()));
+    let found = records(
+        &module,
+        &binders,
+        &Bound::of(&module.tree.body),
+        None,
+        (&mut evidence, &Project::empty()),
+    );
     let none = std::collections::HashSet::new();
     let context = Context::collect(std::slice::from_ref(&found), &[], (&none, &none));
     let sites = site_records(

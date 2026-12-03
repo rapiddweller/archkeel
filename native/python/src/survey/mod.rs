@@ -149,7 +149,7 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
     let mut evidence = EvidenceMap::new();
     let replaced = module_uses::replaced_loaders(modules, &binders, |name| writes.shadows(name));
     let read = parsed.gaps.is_empty() && found.is_empty() && outside.unread.is_empty();
-    let (literals, hazards) = hazards_split::split(modules, &binders, (&[], &replaced));
+    let (literals, hazards) = hazards_split::split(modules, (&binders, &bounds), (&[], &replaced));
     let mut collected = imports::collect_all(input, &lookup, namespace, &mut evidence);
     let outside_imports = imports::collect_all(
         (&outside.modules, &outside.binders, &outside.bounds),
@@ -186,7 +186,7 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
     let calls = imports::literal_records(modules, &binders, namespace, &mut evidence, &literals);
     imports.extend(calls);
     imports.sort_by(|a, b| a.id.as_str().cmp(b.id.as_str()));
-    routes::written(&mut imports, modules, &binders);
+    routes::written(&mut imports, input);
     let stdlib: HashSet<&str> = interpreter
         .stdlib_module_names
         .iter()
@@ -205,7 +205,7 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
     let mut opaque_surface = unread_all.clone();
     opaque_surface.extend(written.iter().cloned());
     let symbols = declarations(
-        (modules, &binders),
+        input,
         &imports,
         (&sole_binders, &ambiguous),
         (
@@ -227,8 +227,7 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
     let mut unknowns = parsed.gaps;
     if exclude {
         let excluded = Excluded::find(&mut snapshot, roots, namespace, minor);
-        let bindings = package_body::package_bindings(modules);
-        unknowns.extend(excluded.gaps(&imports, &bindings, scope.selected.is_empty()));
+        unknowns.extend(excluded.gaps(&imports, &lookup.bindings, scope.selected.is_empty()));
     }
     let resolved = targets::resolve(
         &imports,
@@ -236,7 +235,7 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
         &stdlib,
         (&project, namespace.is_empty(), uncertain),
         &ambiguous,
-        (modules, &written, &mut evidence),
+        ((modules, &bounds), &written, &mut evidence),
     );
     let mut sites = resolved.gaps;
     let mut covered = HashMap::<_, Vec<_>>::new();
@@ -332,7 +331,8 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
     let any_annotation_under_premise = any_scope_read && any_complete.len() == modules.len();
     let no_proven_modules = HashSet::new();
     let constructs = constructs::collect(
-        (modules, &binders, &imports),
+        input,
+        &imports,
         (&sole_binders, &ambiguous),
         (closed_initialization && protocol_if_declared, read),
         (
@@ -410,27 +410,27 @@ struct Symbols {
 
 /// Build declarations and sites only for admitted modules (AD-518, AD-520).
 fn declarations(
-    (modules, binders): (&[Module], &[Binders]),
+    (modules, binders, bounds): (&[Module], &[Binders], &[Bound]),
     imports: &[Record<ImportFact>],
     sets: (&HashSet<String>, &HashSet<String>),
     (writes, lazy_314, closed_namespace): (&class_writes::ClassWrites, bool, bool),
     evidence: &mut EvidenceMap,
 ) -> Symbols {
-    let kinds = declared::project(modules, binders, |_, _| true);
+    let kinds = declared::project(modules, binders, bounds, |_, _| true);
     let mut found = Vec::new();
     let escapes = declared::scan_escapes(modules, imports);
-    for (index, (module, binders)) in modules.iter().zip(binders).enumerate() {
+    for (index, ((module, binders), bound)) in modules.iter().zip(binders).zip(bounds).enumerate() {
         // #1714: a class annotation reads the class namespace on 3.14, and `get_type_hints`
         // reads it for a string annotation on every version (AD-802).
         let late = lazy_314 || class_writes::future_annotations(&module.tree);
         let lazy = late.then_some(writes);
-        let mut item = declared::records(module, binders, lazy, (evidence, &kinds));
+        let mut item = declared::records(module, binders, bound, lazy, (evidence, &kinds));
         item.index = index;
         found.push(item);
     }
     let context = declared::Context::collect(&found, imports, sets);
     let lazy = lazy_314.then_some(writes);
-    declared::attach_shapes(&mut found, (modules, binders), imports, sets, lazy);
+    declared::attach_shapes(&mut found, (modules, binders, bounds), imports, sets, lazy);
     let methods = declared::DirectMethods::for_survey(
         &found,
         (modules, &escapes),

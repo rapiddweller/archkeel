@@ -121,6 +121,7 @@ impl Project {
 pub(crate) fn project(
     modules: &[Module],
     binders: &[Binders],
+    bounds: &[Bound],
     admitted: impl Fn(usize, &Module) -> bool,
 ) -> Project {
     let mut table = Project::empty();
@@ -131,25 +132,19 @@ pub(crate) fn project(
         .map(|(_, module)| module.name.as_str())
         .filter(|name| !matches!(*name, "typing" | "typing_extensions" | "enum" | "abc"))
         .collect();
-    let bounds: Vec<Option<Bound>> = modules
-        .iter()
-        .map(|module| {
-            names
-                .contains(module.name.as_str())
-                .then(|| Bound::of(&module.tree.body))
-        })
-        .collect();
     for (module, bound) in modules
         .iter()
-        .zip(&bounds)
-        .filter_map(|(m, b)| Some((m, b.as_ref()?)))
+        .zip(bounds)
+        .filter(|(module, _)| names.contains(module.name.as_str()))
     {
         table.routes.extend(plain_imports(module, bound, &names));
     }
     for _ in 0..ROUNDS {
         let mut grew = false;
-        let each = modules.iter().zip(binders).zip(&bounds);
-        for ((module, binders), bound) in each.filter_map(|(m, b)| Some((m, b.as_ref()?))) {
+        let each = modules.iter().zip(binders).zip(bounds);
+        for ((module, binders), bound) in
+            each.filter(|((module, _), _)| names.contains(module.name.as_str()))
+        {
             grew |= add_classes(&mut table, (module, binders), bound);
         }
         if !grew {
