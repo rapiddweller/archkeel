@@ -67,9 +67,7 @@ pub(crate) enum ContractState {
 
 impl From<TreeError> for ContractState {
     fn from(error: TreeError) -> Self {
-        if matches!(&error, TreeError::Issues(issues) if issues.iter().any(|issue|
-            *issue.kind() == archkeel_contract::policy::IssueKind::Contract(archkeel_contract::ErrorKind::Retired)))
-        {
+        if error.is_retired() {
             return Self::Retired(format!("inside-contract tree: {error}"));
         }
         match error.missing_paths() {
@@ -155,7 +153,7 @@ pub(crate) fn answer(input: ContractInput) -> (ContractState, Option<Usable>) {
     let parsed = match archkeel_contract::parse(&input.bytes) {
         Ok(parsed) => parsed,
         Err(error) => {
-            let state = if error.kind == archkeel_contract::ErrorKind::Retired {
+            let state = if error.is_retired() {
                 ContractState::Retired(error.message)
             } else {
                 ContractState::Refused(error.message)

@@ -35,6 +35,13 @@ pub struct ParseError {
     pub message: String,
 }
 
+impl ParseError {
+    /// A retired field cannot be checked by any profile.
+    pub fn is_retired(&self) -> bool {
+        self.kind == ErrorKind::Retired
+    }
+}
+
 impl fmt::Display for ParseError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter.write_str(&self.message)
