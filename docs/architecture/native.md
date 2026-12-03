@@ -126,7 +126,8 @@ The public wire reply omits these statements. Each live reply keeps them in type
 Slice S11 decides `forbidden_construct` from construct and typing-signal facts (AD-408).
 A known occurrence can FAIL with incomplete coverage. Absence needs the existing scope proof,
 a matching receipt and a complete construct capability. A partial capability remains UNKNOWN.
-The store still refuses Python replies; recorded-input unit tests do not change that boundary.
+The store validates the linked Python reply through the same typed boundary as the other
+collectors (`native/collect/src/run.rs:58–62,79–91,145–163`).
 
 > **History.** The Python engine, `make dual-run` and the harness `tools/dual_run*.py` are deleted
 > ([AD-432](decisions/ad-432-the-rust-core-is-the-only-decision-path.md)). The text about them below is the record of how the
@@ -231,551 +232,595 @@ part that is not ported answers with the slice that ports it, never with an empt
 
 ### Execution architecture
 
-1. **System context.** A person, agent or CI job calls `archkeel validate`. The CLI reads a Git worktree and starts the native core. `archkeel explore` serves Studio over local HTTP. A separate MCP entry can query its store. Report Explorer runs in the report page. The [system contract](architecture-system.json) lists the code parts.
-2. **Components.** Use the generated graph below and the component view in the [ArchKeel report](../explorer.md). The component edges show imports, not process calls.
-3. **Execution.** The diagrams show a standalone scan for each language. A system scan runs the same part requests in order in one core process. It passes the part results to eval for the system verdict (`native/core/src/scan.rs:127–159`, `native/core/src/system.rs:35–70`, `native/eval/src/run.rs:146–162`).
-4. **Data and decisions.** The contract states the rules. Collectors supply facts and limits. The in-memory store checks the typed reply. The model binds facts to the contract. Eval owns the rule, UML, run and system verdicts on this path. Report requests those decisions and writes the frame. The [shell](shell.md#validate-and-explorer-at-runtime) checks and presents it.
+This section describes `6bbf20b13`. The generated component graph shows imports. The
+execution diagrams show how [`validate`](shell.md#validate-and-explorer-at-runtime) produces
+one frame. The four lanes use the same process steps and decision owners.
 
-**Notation.** A box identifies one OS process per invocation. Repeated Cargo and compiler launches use the same diagram participants. Each participant inside a box names an in-process responsibility. A solid arrow calls an in-process responsibility. A dashed arrow crosses a process or file boundary. File participants name storage, not processes. `[static path:line]` refers to this commit. All arrows are **static only** unless an observation is named. The diagrams group repository inputs under one file participant per scan. Git identity, shell pipes and Explorer storage are expanded on the [shell page](shell.md#validate-and-explorer-at-runtime).
+- **Process boundary.** The Python CLI starts the core. All four collectors link into the core
+  and run on a bounded thread with a 256 MiB stack. The core passes a typed request and joins
+  for a typed reply. There is no collector subprocess, IPC or JSON round trip. Rust compiler
+  evidence still uses the external Cargo toolchain and `archkeel-rustc-facts`. The shell and
+  core also use Git for repository identity and file selection
+  (`src/archkeel/cli/native_scan.py:190–227`, `native/collect/src/run.rs:20–23,41–91,114–134,145–185`,
+  `native/collect/src/rustc_facts_command.rs:65–78`, `native/collect/src/git.rs:30–91`).
+- **Preflight before collection.** The core completes the preflight loop before it starts
+  any system collector. The contract loader parses each reachable tree once. The core
+  checks scan capability for each prepared tree.
+  An invalid or unreadable contract or an unsupported contract capability refuses the request
+  on stderr with exit 2 and no frame. Other unavailable preparation inputs can give a
+  collection-refusal frame for that part without starting its collector. Provenance and the
+  engine use the already validated tree
+  (`native/core/src/scan.rs:144–178,240–270,312–351`, `native/core/src/scan_contracts.rs:22–50,81–117`,
+  `native/collect/src/lib.rs:341–356`, `native/core/src/dual_run.rs:219–235`).
+- **One rule evaluation per live part.** The core sends an empty sections request, which
+  returns without evaluating. The rule pass then evaluates the available model once. Eval
+  folds FAIL > UNKNOWN > CONDITIONAL PASS > PASS. Holds preserve proven violations and can
+  turn an otherwise passing result into UNKNOWN. An unverified reply cannot supply the
+  model. At system level, incomplete or missing part scope cannot support a pass. It does
+  not erase a FAIL
+  (`native/core/src/scan.rs:345–352`, `native/core/src/engine.rs:137–152,159–192,225–260`,
+  `native/core/src/rules.rs:57–121`, `native/eval/src/decide.rs:219–251`,
+  `native/eval/src/run.rs:110–119,147–187,202–232`).
+- **Failure before publication.** A handled compiler failure can leave incomplete evidence.
+  A collector work limit gives a typed refusal. A release panic aborts the core. Even if
+  an earlier part finished, the shell gets no verdict and cannot replace a saved report
+  (`native/core/src/scan.rs:167–178,295–298`, `native/core/src/main.rs:238–255`,
+  `native/Cargo.toml:62–66`, `src/archkeel/cli/core_frame.py:290–307`,
+  `src/archkeel/cli/core_only.py:76–84,372–390`).
 
-**Shared branches.** The core reads the configuration and validates the contract tree before collection.
-An invalid contract or unsupported capability gives a refusal without a frame (AD-2621).
-The engine and provenance reader reuse the validated tree. The legacy Rust premise also comes from
-that tree. A collector work limit gives a typed refusal. A source syntax error can give a gap.
+#### Step owners and frame contract
 
-**Shared verdicts.** Eval folds FAIL > UNKNOWN > CONDITIONAL PASS > PASS. A proved violation or an open window gives FAIL. Missing evidence can give UNKNOWN. A complete, conforming run needs a proof. An applicable approved window qualifies a passing result and carries its premise. An approval does not override a proved violation or unrelated missing evidence. The report writes the result in the frame and can embed HTML when requested. A launch or protocol refusal is separate from a rule verdict (`native/eval/src/builtin.rs:93–137`, `native/eval/src/run.rs:88–132`, `native/report/src/ruling.rs:249–307`, `native/core/src/dual_run.rs:367–372`, `native/core/src/main.rs:248–273`).
+| Step | Owner | Input | Output and authority |
+|---|---|---|---|
+| Preflight | Core | Scan identity, config and contract files | Prepared tree and typed collector request, or refusal. Core controls when collection starts (`native/core/src/scan_contracts.rs:25–50`). |
+| Prepare Rust evidence | Core | Workspace, toolchain and scan settings | Member metadata and optional compiler receipts or a reason for missing evidence. The compiler driver writes receipt rows (`native/collect/src/rustc_facts_preparation.rs:26–84`, `native/collect/src/rustc_facts.rs:378–445`). |
+| Collect | Selected collector | Typed request, source and language evidence | Typed facts, witnesses and gaps. Rust reads verified check and matching release receipts for written sites (`native/collect/src/run.rs:41–62,145–185`, `native/rust/src/type_reach.rs:241–264,299–329`). |
+| Reconcile Rust facts | Core collect | Linked Rust reply and release receipts | Checked indirect call inventory and reconciled written sites (`native/collect/src/run.rs:63–75`). |
+| Validate facts | Store | Typed reply | Validated reply or reason for refusal. This check does not decide a rule (`native/collect/src/run.rs:79–91`, `native/store/src/lib.rs:71–90`). |
+| Bind | Model | Prepared contract and verified facts | Assignments, scope evidence and approval matches for eval. The contract records the human approval. The model checks applicability (`native/core/src/engine.rs:159–192`, `native/model/src/window_patterns.rs:16–58`). |
+| Decide | Eval | Model facts, holds and matched approvals | Rule, UML, window, run and system results. Eval alone decides architecture conformity (`native/core/src/rules.rs:78–121`, `native/eval/src/run.rs:147–232`). |
+| Render | Report | Evaluated results and core metadata | Structured frame document and optional HTML. The report presents the decisions (`native/report/src/ruling.rs:249–290,305–331`, `native/report/src/engine_frame.rs:71–119`). |
+| Join and write | Core | Structured part documents for a system, or one standalone document | Join system parts using eval's system result. Write one JSON response after the run finishes (`native/core/src/system.rs:35–55,80–105,130–136`, `native/core/src/main.rs:238–267`). |
+| Check the frame | Shell frame reader | Process exit, response bytes and scan request | Checked frame bound to the request, or an error (`src/archkeel/cli/core_frame.py:290–327,359–379`). |
+| Present the frame | CLI | Checked frame and output options | Text, JSON or requested files. The CLI exit maps the frame and delivery result (`src/archkeel/cli/core_only.py:364–417`, `src/archkeel/cli/core_exit.py:74–98`). |
+| Publish the Explorer view | Explorer publisher | Checked frame and snapshot identity | A pinned, read-only snapshot for MCP and HTTP. Publish only if the fingerprint still matches (`src/archkeel/cli/core_explorer.py:175–244`). |
+
+**One versioned information contract.** `archkeel-core-frame-1` carries identity, scope,
+rule verdicts, findings, gaps, premises and requested views. The core owns its schema.
+The report uses the frame document for HTML. The shell checks the wire document once
+and reuses it for CLI and saved output. MCP, HTTP and Studio read Explorer projections
+of a checked frame. A presentation can change without changes to the core if the
+frame already supplies its data. Freshness describes the projection against current
+inputs
+(`native/core/src/frame_schema.rs:5–12,93–99`, `native/report/src/ruling.rs:305–331`,
+`native/report/src/engine_frame.rs:99–119`, `src/archkeel/cli/core_frame.py:245–257,290–327,359–379`,
+`src/archkeel/cli/core_explorer.py:185–192,217–244`).
+See [the Explorer limits](shell.md#explorer-publish-read-history-and-verify-current-inputs)
+for the paths that still need other inputs.
+
+**Notation.** Every arrow below is static evidence. The detail diagrams name its source.
+Named process boxes group in-process calls. A solid arrow stays in process. A dashed arrow
+crosses a process or file boundary. The overview repeats some process boxes to align steps.
+Repeated names in one lane denote the same process. Git and the shell's transport are
+detailed on the [shell page](shell.md#validate-and-explorer-at-runtime).
 
 #### Four scan paths at a glance
 
-**Static evidence.** Each lane shows one standalone scan. The lanes do not imply concurrent scans.
-Boxes with process names group in-process steps. A repeated process name in a lane denotes the
-same process. Solid arrows stay in process. Dashed arrows cross a process or file boundary.
-The shell sends its scan request as JSON on stdin. Collectors receive typed requests in the core.
-Arrows show the flow of data. The core calls eval before report (AD-2610).
-The Rust compiler group runs before collection.
-It writes JSONL receipts, which the core uses during collection. The numbered tags mark review findings.
+The lanes are alternatives. Rust can ask Cargo for workspace metadata even when compiler
+receipts are off. When enabled, the core prepares receipts before the Rust thread starts.
+The shell uses JSON to exchange a request and frame with the core. Within a lane, the
+core passes typed facts to the next step.
 
 ```mermaid
 %%{init: {"flowchart": {"nodeSpacing": 18, "rankSpacing": 24, "padding": 10}}}%%
 flowchart LR
-    %% Blank label lines give each step the same height across the four lanes.
+    %% Link the lanes, not their steps, to preserve their internal direction.
     subgraph rust["Rust"]
         direction TB
         subgraph rshell["Python CLI"]
-            r1["Validate<br/>2nd decode at delivery [1]"]
+            r1["Validate<br/>Decode frame once"]
         end
-        subgraph rcore_in["archkeel-core"]
+        subgraph rpre["archkeel-core"]
             direction TB
-            r2["Validate contract and capability [2]"]
-            r3["Collection: prepare facts<br/>Cargo metadata ×2 [4]<br/>Receipt copy needed? [4]"]
+            r2["Read and validate contract<br/>Check capability [1]"]
+            r3["Prepare Rust inputs"]
             r2 --> r3
         end
-        subgraph rcomp["Compiler processes"]
-            r4["rustup / Cargo<br/>Driver with rustc<br/>Release door rows [6]"]
+        subgraph rtools["External compiler tools"]
+            r4["Cargo toolchain<br/>rustc-facts driver"]
         end
-        subgraph rparse["archkeel-core"]
-            r5["Rust syntax and facts<br/>Typed collector thread<br/>Typed reply"]
+        subgraph rfacts["archkeel-core"]
+            r5["Linked thread: Rust syntax<br/>Typed facts + receipts [2]"]
         end
-        subgraph rcore_out["archkeel-core"]
+        subgraph rpost["archkeel-core"]
             direction TB
-            r6["Model and store: merged facts<br/>Use validated contract [3]"]
-            r7["Eval"]
-            r8["Report<br/>Renders eval results [11]<br/>Indirect-call evidence [12]"]
+            r6["Store validates; model binds"]
+            r7["Eval decides once"]
+            r8["Report: frame document"]
             r6 --> r7 --> r8
         end
         r1 -.-> r2
         r3 -.-> r4
-        r4 ~~~ r5
+        r4 -.-> r5
         r3 --> r5
-        r4 -.-> r6
         r5 --> r6
     end
-
     subgraph python["Python"]
         direction TB
         subgraph pshell["Python CLI"]
-            p1["Validate<br/>2nd decode at delivery [1]"]
+            p1["Validate<br/>Decode frame once"]
         end
-        subgraph pcore_in["archkeel-core"]
+        subgraph ppre["archkeel-core"]
             direction TB
-            p2["Validate contract and capability [2]"]
-            p3["Collection: in-process thread<br/>Typed request<br/>#160;"]
+            p2["Read and validate contract<br/>Check capability [1]"]
+            p3["Start linked thread"]
             p2 --> p3
         end
-        subgraph pparse["archkeel-core"]
-            p4["Ruff parser and resolver<br/>Repeated binding [8]<br/>#160;"]
+        subgraph pparser["archkeel-core"]
+            p4["Ruff parser<br/>Python syntax"]
         end
         subgraph pfacts["archkeel-core"]
-            p5["Facts: typed reply<br/>#160;<br/>#160;"]
+            p5["Typed imports and effects<br/>Return through thread join"]
         end
-        subgraph pcore_out["archkeel-core"]
+        subgraph ppost["archkeel-core"]
             direction TB
-            p6["Model and store<br/>Use validated contract [3]"]
-            p7["Eval"]
-            p8["Report<br/>Renders eval results [11]"]
+            p6["Store validates; model binds"]
+            p7["Eval decides once"]
+            p8["Report: frame document"]
             p6 --> p7 --> p8
         end
         p1 -.-> p2
         p3 --> p4 --> p5 --> p6
     end
-
     subgraph typescript["TypeScript"]
         direction TB
         subgraph tshell["Python CLI"]
-            t1["Validate<br/>2nd decode at delivery [1]"]
+            t1["Validate<br/>Decode frame once"]
         end
-        subgraph tcore_in["archkeel-core"]
+        subgraph tpre["archkeel-core"]
             direction TB
-            t2["Validate contract and capability [2]"]
-            t3["Collection: in-process thread<br/>Typed request<br/>#160;"]
+            t2["Read and validate contract<br/>Check capability [1]"]
+            t3["Start linked thread"]
             t2 --> t3
         end
-        subgraph tparse["archkeel-core"]
-            t4["Tree-sitter and resolver<br/>Config and script parsed again [9]<br/>#160;"]
+        subgraph tparser["archkeel-core"]
+            t4["Tree-sitter<br/>Shared file parse cache"]
         end
         subgraph tfacts["archkeel-core"]
-            t5["Facts: typed reply<br/>Page loads and imports<br/>#160;"]
+            t5["Typed imports and pages<br/>Return through thread join"]
         end
-        subgraph tcore_out["archkeel-core"]
+        subgraph tpost["archkeel-core"]
             direction TB
-            t6["Model and store<br/>Use validated contract [3]"]
-            t7["Eval"]
-            t8["Report<br/>Renders eval results [11]"]
+            t6["Store validates; model binds"]
+            t7["Eval decides once"]
+            t8["Report: frame document"]
             t6 --> t7 --> t8
         end
         t1 -.-> t2
-        t3 --> t4
-        t4 --> t5
-        t5 --> t6
+        t3 --> t4 --> t5 --> t6
     end
-
     subgraph dart["Dart"]
         direction TB
         subgraph dshell["Python CLI"]
-            d1["Validate<br/>2nd decode at delivery [1]"]
+            d1["Validate<br/>Decode frame once"]
         end
-        subgraph dcore_in["archkeel-core"]
+        subgraph dpre["archkeel-core"]
             direction TB
-            d2["Validate contract and capability [2]"]
-            d3["Collection: in-process thread<br/>Typed request<br/>#160;"]
+            d2["Read and validate contract<br/>Check capability [1]"]
+            d3["Start linked thread"]
             d2 --> d3
         end
-        subgraph dparse["archkeel-core"]
-            d4["Tree-sitter and Dart C grammar<br/>#160;<br/>#160;"]
+        subgraph dparser["archkeel-core"]
+            d4["Tree-sitter<br/>Vendored Dart C grammar"]
         end
         subgraph dfacts["archkeel-core"]
-            d5["Facts: typed reply<br/>Test and dump gap index [10]<br/>#160;"]
+            d5["Typed directives and gaps<br/>Return through thread join"]
         end
-        subgraph dcore_out["archkeel-core"]
+        subgraph dpost["archkeel-core"]
             direction TB
-            d6["Model and store<br/>Use validated contract [3]"]
-            d7["Eval"]
-            d8["Report<br/>Renders eval results [11]"]
+            d6["Store validates; model binds"]
+            d7["Eval decides once"]
+            d8["Report: frame document"]
             d6 --> d7 --> d8
         end
         d1 -.-> d2
         d3 --> d4 --> d5 --> d6
     end
-
-    %% Link the lanes, not their steps, to preserve their internal direction.
     rust ~~~ python ~~~ typescript ~~~ dart
 ```
-
-In the table, **Same** means the same operation across all four lanes. Differences name the part
-that changes.
 
 | Step | Rust | Python | TypeScript | Dart |
 |---|---|---|---|---|
 | Validate | Same | Same | Same | Same |
-| Contract and capability | Door rules need compiler facts | No kind filter at this check | Rejects symbol-dependent contract items | Rejects symbol-dependent contract items |
-| Collection | Compiler receipts when enabled, then bounded in-process thread | Bounded in-process thread | Bounded in-process thread | Bounded in-process thread |
-| Parser or compiler | External compiler driver and linked syntax scan | Ruff parser | TypeScript and JavaScript Tree-sitter grammars | Tree-sitter with linked Dart C grammar |
-| Facts | Typed reply with verified compiler evidence when available | Typed reply via thread join | Typed reply with page facts | Typed reply via thread join |
-| Model | Reads merged written and indirect call evidence | Binds imports, constructs and runtime sites | Binds page loads under a contract premise | Binds directive, package and SDK evidence |
-| Eval | Same | Same | Same | Same |
-| Report | Also lists the indirect-call evidence and coverage | Same frame and optional HTML | Same frame and optional HTML | Same frame and optional HTML |
+| Contract and capability | Selected door rules and import UML need configured compiler facts. Symbol UML and forbidden constructs are refused | No profile-specific rule refusal at preflight | Refuses symbol ports, symbol UML, unused public and forbidden constructs | Same capability limits as TypeScript |
+| Collection | Prepare workspace members and optional compiler receipts, then start the linked thread | Same bounded thread, no compiler receipts | Same bounded thread, no compiler receipts | Same bounded thread, no compiler receipts |
+| Parser or compiler | Rust syntax plus check and optimized compiler evidence when enabled | Ruff with the selected Python minor | Tree-sitter for TypeScript and JavaScript | Tree-sitter with a linked, vendored C grammar |
+| Facts and store | Typed reply plus verified compiler receipts | Typed reply and input binding | Typed reply including HTML page loads | Typed reply and input binding |
+| Model | Reads reconciled written and indirect call facts | Binds imports, constructs and runtime sites | Binds page loads under a contract premise | Binds directives, library parts, package and SDK evidence |
+| Eval | Same authority | Same authority | Same authority | Same authority |
+| Report | Same frame protocol and optional HTML | Same frame protocol and optional HTML | Same frame protocol and optional HTML | Same frame protocol and optional HTML |
 
-**Static references for the tags**
+Capability limits come from `native/core/src/capability.rs:53–82,95–158`.
 
-1. **Second decode.** The CLI decodes the frame again for delivery. Eval, report and CLI also represent status at separate stages; the delivery decode does not decide a new status (`native/eval/src/run.rs:88–132`, `native/report/src/ruling.rs:249–307`, `src/archkeel/cli/core_only.py:332–381`).
-2. **Early refusal.** Contract and capability refusals stop collection (`native/core/src/scan.rs`, `one`).
-3. **One contract tree.** The core passes the validated tree to provenance and the engine (AD-2621).
-4. **Cargo metadata twice; receipt copy needed?** The two member paths can query the same manifest. The need to copy receipts remains open; the copy separates the reader from the writable cache (`native/collect/src/rustc_facts.rs:424–446`, `native/collect/src/rustc_facts_members.rs:240–292`, `native/collect/src/rustc_facts_cache.rs:153–162`).
-5. **Worker boundary removed.** AD-406 records the accepted loss of partial system results on a release collector panic.
-6. **Release door rows.** The indirect reader skips these rows. The Rust collector reads them when it verifies the matching release receipts (`native/rust/src/type_reach.rs`, `linked_written`).
-7. **Request conversion removed.** `native/collect/src/run.rs` passes typed requests directly.
-8. **Repeated Python binding.** The outside pass repeats binding for an extended set. It does not prove that the application reaches that code (`native/python/src/survey/outside.rs:183–199,295–337,404–437`).
-9. **TypeScript parses again.** The config loader reads `tsconfig` for options and again for references. The page scan caches script inspection per page, so another page can parse the same script again (`native/typescript/src/config.rs:66–112`, `native/typescript/src/page_loads.rs:58–180`).
-10. **Dart gap index.** The production survey builds a named-gap index for tests and dumps. The typed reply takes the gap records without that index (`native/dart/src/import_survey.rs:86–153`, `native/dart/src/import_survey/reply.rs:45–101`).
-11. **Eval owns the verdict.** The core calls eval and passes its result to report (AD-2610).
-12. **Rust indirect-call evidence.** The report lists the observed sites and coverage (`native/report/src/ruling.rs`, `IndirectReport`).
-
-**Observed evidence.** See the [earlier Rust lock comparison](#rust) below. It does not measure
-the costs or scheduling in this overview.
+**Approval input.** Each approval member names one observed operation. A matching kind, covered
+path, caller, content anchor, operation witness and count are required. The model attaches
+the recorded approval; eval qualifies a pass and preserves the premise. A changed operation
+or changed witness no longer matches. Missing coverage remains a gap. For Rust, the witness
+includes the compiler-observed call kinds, file digest at the span, owner and expression.
+The toolchain and lockfile identify the receipt, not the approval
+([AD-2639](decisions/ad-2639-bind-window-approvals-to-the-observed-operation.md);
+`native/model/src/window_patterns.rs:16–87`, `native/facts/src/data/gap_data.rs:108–130`,
+`native/eval/src/builtin.rs:87–126`, `native/collect/src/rustc_facts_indirect.rs:254–296,343–381`).
+Python keeps a writer-specific statement and module witness. Python import-system sites,
+TypeScript writes and Dart operations use exact operation witnesses
+(`native/python/src/survey/uses_visit.rs:171–194`, `native/python/src/survey/mod.rs:259–278`,
+`native/typescript/src/page_loads.rs:250–275`, `native/dart/src/import_survey/names.rs:256–275`).
 
 #### Rust
 
-`R` denotes `$ARCHKEEL_FACTS_CACHE`, or `~/.cache/archkeel/rustc-facts`. The work key includes the toolchain, driver source and scan identity. The driver invokes `rustc_driver` in its own process. It does not start another `rustc` to perform the wrapped compilation. It can start a separate `rustc --print sysroot` if no sysroot was supplied (`tools/rustc-facts/src/main.rs:87–106,121–142`, `tools/rustc-facts/src/out.rs:134–147`).
+`R` denotes `$ARCHKEEL_FACTS_CACHE` or `~/.cache/archkeel/rustc-facts`. The driver hosts
+`rustc_driver` for workspace compilation. The toolchain also starts ordinary `rustc` for
+probes and compilation outside the wrapper. The driver itself reads `rustc -vV` and can
+ask `rustc --print sysroot` (`native/collect/src/rustc_facts_preparation.rs:26–36`,
+`native/collect/src/rustc_facts.rs:187–213,307–319`, `tools/rustc-facts/src/main.rs:89–105,123–143`,
+`tools/rustc-facts/src/out.rs:135–165`).
 
 ```mermaid
 sequenceDiagram
-    actor U as CLI caller
-    box archkeel shell (Python)
-        participant S as CLI (in-process)
+    box Python CLI
+        participant S as validate (in-process)
     end
     box archkeel-core
-        participant C as scan and collect (in-process)
-        participant W as linked Rust collector thread (in-process)
-        participant M as store and model (in-process)
-        participant E as eval, verdict authority (in-process)
+        participant C as scan and orchestration (in-process)
+        participant L as linked Rust thread (in-process)
+        participant V as store (in-process)
+        participant M as model (in-process)
+        participant E as eval (in-process)
         participant P as report (in-process)
     end
-    box rustup
-        participant T as toolchain launch (in-process)
+    box Rustup
+        participant T as pinned toolchain launch (in-process)
     end
-    box cargo
-        participant A as workspace and build (in-process)
+    box Cargo
+        participant A as metadata and builds (in-process)
     end
     box archkeel-rustc-facts
-        participant D as rustc driver and compiler fact source (in-process)
+        participant D as driver and rustc library (in-process)
     end
     box rustc
-        participant R as ordinary compiler or sysroot probe (in-process)
+        participant Q as compiler and probe (in-process)
     end
-    box second archkeel-core
-        participant V as same-key waiter (in-process)
+    box Contending archkeel-core
+        participant W as same revision or work key (in-process)
     end
-    participant F as files / config, contract, Cargo.toml, Cargo.lock, .rs
-    participant K as cache R/work.lock, R/work.progress, R/driver-target and R/channel-sha/target/release
-    participant B as cache R/work-v2/key.lock, key.progress, key/config/{raw,target} and key/indirect-release/target
-    participant Q as private check and release unit JSONL receipts
+    participant F as project / config, contract tree, Cargo manifests and .rs
+    participant K as cache / R/channel-sha/work.lock, work.progress, driver-target
+    participant B as cache / R/work-v2/key.lock, key.progress and key/ targets
+    participant J as files / R/descriptors/pid-id/{config,indirect/config}/*.jsonl
 
-    U-->>S: argv archkeel validate --config native/archkeel.toml, caller supplies, CLI parses [static src/archkeel/cli/core_only.py:50]
-    S-->>C: argv scan and stdin JSON, shell serializes, core decodes [static src/archkeel/cli/core_only.py:332–352, native/core/src/main.rs:117–137]
-    C-->>F: file TOML and JSON, project supplies bytes, prepare and contract decode [static native/collect/src/lib.rs:292–341, native/core/src/scan_contracts.rs:44–99]
-    alt Contract or capability refusal
-        C-->>S: stderr refusal JSON and exit code 2, core writes, shell decodes [static native/core/src/main.rs:136–141,250–273, src/archkeel/cli/core_frame.py:163–177]
-    else Collection path
-        Note over C: The validated root supplies legacy Rust premise presence.
-        opt Compiler facts requested and operator allows builds
-            opt Driver binary not in cache
-                C-->>K: file lock, core acquires by handle [static native/collect/src/rustc_facts.rs:96–105]
-                activate C
-                Note over C,K: Other cold driver builds wait. Acquire facts_lock.rs:48–59. Guard releases by closing its File at scope exit, facts_lock.rs:16–28 and rustc_facts.rs:90–144.
-                C-->>K: file driver sources, core writes embedded bytes [static native/collect/src/rustc_facts.rs:110–115]
-                C-->>T: argv rustup run channel cargo build, core supplies arguments, rustup reads them [static native/collect/src/rustc_facts.rs:115–129, native/collect/src/rustc_facts_command.rs:29–42]
-                T-->>A: argv offline build with target path, rustup forwards, Cargo parses [static native/collect/src/rustc_facts_command.rs:29–42, native/collect/src/rustc_facts.rs:116–129]
-                A-->>R: argv driver build, Cargo supplies flags, rustc compiles [static native/collect/src/rustc_facts.rs:115–129]
-                R-->>A: compiler exit status, Cargo reads [static native/collect/src/rustc_facts.rs:129–142]
-                A-->>K: file driver binary in driver-target, Cargo build writes, core copies and renames [static native/collect/src/rustc_facts.rs:127–135]
-                A-->>C: exit code, Cargo process result read by core [static native/collect/src/rustc_facts.rs:129–138]
-                deactivate C
-            end
-            C-->>B: file per-key lock, core acquires by handle [static native/collect/src/rustc_facts.rs:415–420, native/collect/src/rustc_facts_cache.rs:44–47]
+    S-->>C: argv scan and stdin JSON, shell encodes, core decodes<br/>[static src/archkeel/cli/core_only.py:340–360,<br/>native/core/src/main.rs:117–148,<br/>native/core/src/scan.rs:88–96]
+    C-->>F: read config TOML and contract JSON, core validates tree once<br/>[static native/collect/src/lib.rs:299–356,<br/>native/core/src/scan_contracts.rs:25–50,82–117]
+    opt System request
+        C->>C: preflight every part before collection<br/>[static native/core/src/scan.rs:144–170]
+    end
+    break Invalid contract tree or unsupported capability
+        C-->>S: stderr JSON refusal and exit 2, no frame<br/>[static native/core/src/scan_contracts.rs:25–50,<br/>native/core/src/refusal.rs:43–70,<br/>native/core/src/main.rs:243–267]
+    end
+    opt Operator permits compiler receipts
+        C-->>T: argv toolchain probes for rustc and rustc-dev, core reads text and exit status<br/>[static native/collect/src/rustc_facts.rs:187–213,381–384]
+        opt Driver missing for this revision
+            C-->>K: acquire this revision's exclusive file lock and recheck binary<br/>[static native/collect/src/rustc_facts.rs:96–107,<br/>native/collect/src/facts_lock.rs:48–59]
             activate C
-            Note over C,B: The holder releases at rustc_facts.rs:475 or on error return. Guard drop closes the file, facts_lock.rs:16–28.
-            par Holder prepares compiler receipts
-            C-->>F: file Cargo.lock bytes, core hashes [static native/collect/src/rustc_facts.rs:421–423]
-            C-->>T: argv workspace metadata, core sets manifest, rustup parses [static native/collect/src/rustc_facts.rs:424–437]
-            T-->>A: argv Cargo subcommand and config, rustup forwards, Cargo parses [static native/collect/src/rustc_facts_command.rs:29–42]
-            A-->>C: stdout metadata JSON and exit code, Cargo writes, core reads member set [static native/collect/src/rustc_facts.rs:433–441]
-            loop First the full legacy check pass if enabled, then the full release pass, each in config order
-                C-->>B: member list TSV, registry and target and log paths, core prepares, driver and Cargo use [static native/collect/src/rustc_facts_members.rs:186–226, native/collect/src/rustc_facts.rs:319–364, native/collect/src/rustc_facts_indirect.rs:40–85]
-                C-->>T: argv clean when required and check or release build, core sets flags and paths, rustup parses [static native/collect/src/rustc_facts.rs:319–367, native/collect/src/rustc_facts_indirect.rs:40–85]
-                T-->>A: argv Cargo subcommand and config, rustup forwards, Cargo parses [static native/collect/src/rustc_facts_command.rs:29–42]
-                A-->>D: argv rustc path and flags plus wrapper settings for workspace units, Cargo supplies, driver parses [static native/collect/src/rustc_facts.rs:338–364, native/collect/src/rustc_facts_indirect.rs:66–83, tools/rustc-facts/src/main.rs:81–106,121–140]
-                opt No sysroot flag, non-probe wrapper call
-                    D-->>R: argv --print sysroot, driver supplies, rustc parses [static tools/rustc-facts/src/main.rs:87–103, tools/rustc-facts/src/out.rs:134–140]
-                    R-->>D: stdout sysroot path text, rustc writes, driver decodes [static tools/rustc-facts/src/out.rs:134–140]
-                end
-                D-->>F: file Rust sources, rustc loader reads bytes [static tools/rustc-facts/src/main.rs:47–50,133–140]
-                D->>D: after analysis, write binding and site facts or read optimized MIR [static tools/rustc-facts/src/main.rs:59–77, tools/rustc-facts/src/windows.rs:85]
-                alt Legacy check
-                    D-->>B: file check unit JSONL, driver serializes, core copies selected units [static tools/rustc-facts/src/out.rs:309–336, native/collect/src/rustc_facts.rs:377–393]
-                else Release build
-                    D-->>Q: file release unit JSONL, driver serializes, core later decodes [static native/collect/src/rustc_facts_indirect.rs:40–43,71–83,272–283, tools/rustc-facts/src/out.rs:309–336]
-                end
-                D-->>A: exit code and compiler output, rustc writes, Cargo reads [static tools/rustc-facts/src/main.rs:117–142, native/collect/src/rustc_facts_indirect.rs:85–88]
-                A-->>C: stdout Cargo JSON and exit code, Cargo writes, core selects units or records failure [static native/collect/src/rustc_facts.rs:366–387, native/collect/src/rustc_facts_indirect.rs:85–88]
-                opt Successful legacy check
-                    C-->>Q: core copies the check receipt files for the linked collector
-                end
+            opt Another core needs the same cold revision
+                W-->>K: contender waits for the file lock<br/>[static native/collect/src/rustc_facts.rs:98–107,<br/>native/collect/src/facts_lock.rs:48–59]
             end
-            and Holder progress thread publishes as work advances
-                C-->>B: progress file text PID and step count, holder formats and writes [static native/collect/src/facts_lock.rs:60–70]
-            and Same-key contender if present
-                V-->>B: file lock, contender waits for the holder [static native/collect/src/facts_lock.rs:48–59]
-                activate V
-                V-->>B: progress file text, waiter thread reads and compares while lock call blocks [static native/collect/src/facts_lock.rs:52–55,78–87]
-                deactivate V
-            end
+            C-->>T: argv cargo build for embedded driver, using revision's driver-target<br/>[static native/collect/src/rustc_facts.rs:109–128,<br/>native/collect/src/rustc_facts_command.rs:65–78]
+            T-->>A: pinned offline Cargo build<br/>[static native/collect/src/rustc_facts_command.rs:65–78]
+            A-->>C: stdout JSON and process exit, core checks success<br/>[static native/collect/src/rustc_facts.rs:115–142,<br/>native/collect/src/progress.rs:29–57]
+            C-->>K: stage and rename binary on success, then close guard on return<br/>[static native/collect/src/rustc_facts.rs:129–143,<br/>native/collect/src/facts_lock.rs:16–28]
             deactivate C
         end
-        C-->>A: argv metadata and optional outside-member checks, core supplies flags, Cargo parses [static native/collect/src/lib.rs:202–203, native/collect/src/rustc_facts_members.rs:234–292,332–365,412–467]
-        A-->>C: stdout Cargo JSON and exit status, Cargo writes, core builds member map [static native/collect/src/rustc_facts_members.rs:251–292,412–467]
-        C->>W: typed request, workspace membership and optional compiler receipts
-        W-->>F: file manifests and Rust source, collector reads syntax, layout and digests
-        opt Configured written facts available
-            W-->>Q: linked collector reads and verifies the compiler's unit files
+        C-->>B: acquire exclusive workspace work-key lock<br/>[static native/collect/src/rustc_facts.rs:385–390,<br/>native/collect/src/rustc_facts_cache.rs:44–47]
+        activate C
+        opt Another core needs the same workspace key
+            W-->>B: contender waits while progress thread reads key.progress<br/>[static native/collect/src/facts_lock.rs:48–59,78–87]
         end
-        alt Collector aborts
-            C-->>S: abnormal process exit, no verdict
-        else Handled collection error
-            W->>C: typed error
-            C-->>S: stdout refusal frame or stderr typed work refusal, core writes, shell decodes [static native/core/src/scan.rs:285–289,418–423, native/core/src/main.rs:248–273]
-        else Reply received
-            W->>C: typed reply through the thread join
-            C-->>Q: if present, read and verify the release unit files
-            C->>M: merge per-config evidence and ingest typed reply, then bind model [static native/collect/src/run.rs:62–89, native/core/src/dual_run.rs:225–264]
-            M->>C: bound model or reason [static native/core/src/engine.rs:162–171]
-            C->>P: model or reason and rule inputs [static native/core/src/engine.rs:168–184]
-            C->>E: evaluate rules, inventory and UML
-            E->>C: outcomes and premises, compiler failure can leave UNKNOWN
-            C->>P: render the evaluated result
-            C->>P: request frame and optional HTML [static native/core/src/dual_run.rs:367–372]
-            P->>C: serialized frame bytes [static native/core/src/dual_run.rs:367–372]
-            C-->>S: stdout JSON frame and core exit code, core writes, shell decodes and renders [static native/core/src/main.rs:255–269, src/archkeel/cli/core_only.py:332–405]
+        C-->>F: read and hash Cargo.lock<br/>[static native/collect/src/rustc_facts.rs:391–401]
+        C-->>T: argv pinned Cargo metadata<br/>[static native/collect/src/rustc_facts.rs:394–397,<br/>native/collect/src/rustc_facts_command.rs:29–49]
+        T-->>A: pinned offline Cargo metadata command<br/>[static native/collect/src/rustc_facts_command.rs:39–48,65–78]
+        A-->>C: stdout metadata JSON and exit status, core caches answer by manifest<br/>[static native/collect/src/rustc_facts_command.rs:29–61,<br/>native/collect/src/rustc_facts_members.rs:60–70]
+        Note over C,B: The holder's progress thread writes PID and step count as work advances.<br/>[static native/collect/src/facts_lock.rs:60–74]
+        loop Full legacy check pass if configured, then release pass, in configuration order
+            C-->>T: argv Cargo check or release build and paths, core reads stdout JSON and exit status<br/>[static native/collect/src/rustc_facts.rs:307–342,420–430,<br/>native/collect/src/rustc_facts_indirect.rs:53–104]
+            T-->>A: pinned offline Cargo command and wrapper settings<br/>[static native/collect/src/rustc_facts_command.rs:65–78,<br/>native/collect/src/rustc_facts.rs:307–332,<br/>native/collect/src/rustc_facts_indirect.rs:78–100]
+            A-->>D: Cargo passes rustc path and args for workspace unit, driver reads them<br/>[static native/collect/src/rustc_facts.rs:307–326,<br/>native/collect/src/rustc_facts_indirect.rs:78–100,<br/>tools/rustc-facts/src/main.rs:83–105,123–143]
+            D-->>Q: argv rustc -vV, also --print sysroot if needed, driver reads stdout text<br/>[static tools/rustc-facts/src/main.rs:98–105,<br/>tools/rustc-facts/src/out.rs:135–165]
+            D->>D: host rustc, record handovers and read optimized MIR in release<br/>[static tools/rustc-facts/src/main.rs:59–78,134–143]
+            alt Check
+                D-->>B: write unit JSONL under key/config/raw<br/>[static native/collect/src/rustc_facts.rs:321–325,346–350,<br/>tools/rustc-facts/src/out.rs:304–338]
+            else Release
+                D-->>J: write unit JSONL, include door rows only for the linked reader<br/>[static native/collect/src/rustc_facts.rs:426–430,<br/>native/collect/src/rustc_facts_indirect.rs:53–55,83–100,<br/>tools/rustc-facts/src/main.rs:65–73,<br/>tools/rustc-facts/src/out.rs:311–338]
+            end
+            A-->>C: stdout Cargo JSON and exit status for the build<br/>[static native/collect/src/rustc_facts.rs:335–342,<br/>native/collect/src/rustc_facts_indirect.rs:101–104]
+            opt Successful check
+                C-->>J: copy selected check receipts<br/>[static native/collect/src/rustc_facts.rs:346–362,<br/>native/collect/src/rustc_facts_cache.rs:153–165]
+            end
         end
+        C-->>B: release key lock after publishing receipts, or on error return<br/>[static native/collect/src/rustc_facts.rs:389–397,420–432,<br/>native/collect/src/facts_lock.rs:16–28]
+        deactivate C
     end
-    S-->>U: stdout text or JSON envelope and CLI exit code, shell renders, caller reads [static src/archkeel/cli/core_only.py:381–409, src/archkeel/cli/core_exit.py:74–98]
+    C->>C: derive workspace members, reuse manifest answer if present<br/>[static native/collect/src/rustc_facts_preparation.rs:65–84,<br/>native/collect/src/rustc_facts_members.rs:247–267]
+    opt Member metadata not yet cached
+        C-->>T: argv pinned Cargo metadata for the selected manifest<br/>[static native/collect/src/rustc_facts_members.rs:247–255,<br/>native/collect/src/rustc_facts_command.rs:29–49]
+        T-->>A: pinned offline Cargo metadata command<br/>[static native/collect/src/rustc_facts_command.rs:39–48,65–78]
+        A-->>C: stdout metadata JSON and exit status, core caches answer<br/>[static native/collect/src/rustc_facts_command.rs:29–61]
+    end
+    opt Outside-member evidence needs dependency resolution
+        C-->>A: argv resolved metadata and optional permitted checks, core reads stdout JSON<br/>[static native/collect/src/rustc_facts_members.rs:355–360,411–442]
+    end
+    C->>L: typed Rust request, member result and optional legacy receipts or refusal<br/>[static native/collect/src/run.rs:41–61,145–178]
+    L-->>F: read source layout, syntax and input hashes<br/>[static native/rust/src/collect.rs:34–74,94–106]
+    opt Written compiler receipts requested
+        L-->>J: verify check JSONL and read matching release door rows<br/>[static native/rust/src/type_reach.rs:247–264,299–329]
+        L->>L: missing or invalid release receipt leaves written coverage incomplete<br/>[static native/rust/src/builder/written.rs:40–54]
+    end
+    alt Core aborts
+        C-->>S: abnormal exit, shell rejects output, no verdict<br/>[static native/Cargo.toml:62–66,<br/>src/archkeel/cli/core_frame.py:290–307,<br/>src/archkeel/cli/core_only.py:76–84]
+    else Handled collection refusal
+        C-->>S: parse-work refusal on stderr or collection gap frame on stdout<br/>[static native/core/src/scan.rs:260–263,295–298,420–424,<br/>native/core/src/main.rs:243–267]
+    else Typed reply
+        L->>C: reply through thread join<br/>[static native/collect/src/run.rs:58–62,114–134,172–178,<br/>native/rust/src/lib.rs:79–88]
+        C-->>J: verify release JSONL, bind indirect witnesses and reconcile coverage<br/>[static native/collect/src/run.rs:63–74,<br/>native/collect/src/rustc_facts_indirect.rs:165–225,254–296,311–322,384–395]
+        C->>V: validate the typed reply<br/>[static native/collect/src/run.rs:63–91]
+        V->>C: validated facts or refusal<br/>[static native/store/src/lib.rs:71–90, native/collect/src/run.rs:79–91]
+        C->>M: bind facts and prepared contract, match operation witnesses<br/>[static native/core/src/dual_run.rs:219–235,<br/>native/core/src/engine.rs:159–192,249–263,<br/>native/model/src/window_patterns.rs:16–58]
+        C->>E: evaluate rules once, decide UML, windows and run with holds<br/>[static native/core/src/engine.rs:145–152,185–192,<br/>native/core/src/rules.rs:78–120]
+        E->>C: verdicts, coverage and premises, FAIL survives a hold<br/>[static native/eval/src/decide.rs:219–251,<br/>native/eval/src/run.rs:147–187]
+        C->>P: render eval results and assemble frame document<br/>[static native/core/src/rules.rs:109–121,<br/>native/core/src/dual_run.rs:366–375,<br/>native/report/src/engine_frame.rs:71–119]
+        P->>C: structured document with optional HTML<br/>[static native/report/src/engine_frame.rs:17–27,99–119]
+        opt System request, after all parts finish
+            C->>E: decide system from part results and scope<br/>[static native/core/src/scan.rs:167–178,<br/>native/core/src/system.rs:35–52]
+            E->>C: system result, core joins part documents<br/>[static native/eval/src/run.rs:202–232,<br/>native/core/src/system.rs:79–105,130–136]
+        end
+        C-->>S: encode one JSON response to stdout, shell decodes once<br/>[static native/core/src/main.rs:243–267,<br/>src/archkeel/cli/core_frame.py:245–257,299–310]
+    end
 ```
 
-Without build permission, the collector receives a typed compiler refusal when the scan asks for facts.
-Compiler launch, check or release failure leaves unavailable or incomplete evidence.
-Missing or invalid receipts do not prove an empty inventory.
-The core deletes the private receipt directory when collection returns, including on handled errors.
+The check and release passes use default, no defaults, all features, and each member feature
+alone without defaults. The limit is 16 member features. Check uses `--all-targets`.
+Release may clean the prior workspace build and records indirect calls from optimized MIR.
+A failed build leaves an unavailable check or incomplete release receipt. Missing receipts
+are not proof of an empty inventory. Each required check configuration needs a verified,
+matching release receipt for complete written coverage. A missing, incomplete, duplicate
+or invalid release receipt leaves rules that need that coverage UNKNOWN unless a violation
+is already proved. Verified check facts and other verified configurations still supply doors
+(`native/facts/src/type_reach.rs:15`,
+`native/collect/src/rustc_facts_members.rs:153–178`, `native/collect/src/rustc_facts.rs:307–319,420–445`,
+`native/collect/src/rustc_facts_indirect.rs:23–45,64–104`, `tools/rustc-facts/src/windows.rs:85`,
+`native/rust/src/type_reach.rs:241–264,299–329`, `native/rust/src/builder/written.rs:40–54`,
+`native/model/src/written_doors.rs:121–153`, `native/eval/src/decide.rs:219–234`).
 
-The separate workspace member survey runs before the linked collector, even without compiler receipts.
-It can call `cargo metadata` for each scan root and use Cargo checks to resolve outside members.
+The revision lock applies only to a cold driver of the same channel and source digest.
+The workspace lock key also includes the canonical scan root, manifest and test exclusion.
+The key lock ends before the linked thread starts. Pruning and target reuse try another key's
+lock without waiting. The core removes private receipts on normal return, including handled
+errors. An abort can leave them on disk (`native/collect/src/rustc_facts.rs:90–143,380–392,426–432`,
+`native/collect/src/rustc_facts_cache.rs:64–85,102–150`, `native/collect/src/rustc_facts_preparation.rs:39–49,95–106`).
 
-Cargo runs the default, no-default and all-features configurations. It also runs each member feature alone without defaults, up to 16 features. Above that limit, the collector reports missing evidence. The matrix does not cover every combination. Check uses `--all-targets` to record written evidence. Release uses optimized MIR for indirect calls. It cleans the workspace members between builds and keeps cached dependencies. Cargo also compiles units outside the wrapper, such as dependencies. The check and release passes run in order; Cargo controls its jobs within each build (`native/facts/src/type_reach.rs:22`, `native/collect/src/rustc_facts_members.rs:153–180`, `native/collect/src/rustc_facts.rs:338–364,464–475`, `native/collect/src/rustc_facts_indirect.rs:19–88`, `tools/rustc-facts/src/main.rs:121–140`).
-
-The global driver lock covers publication of a missing driver. The per-key lock covers shared Cargo targets and the copy of the check receipts. It ends before the linked collector starts. Different keys can overlap after a cold driver build. Cache pruning and donor reuse take a nonblocking lock on the donor key and skip a busy donor. The donor lock ends at function return (`native/collect/src/rustc_facts.rs`, `native/collect/src/rustc_facts_cache.rs`).
-
-**Observed, earlier comparison:** O reports two parallel scans at 13.23 s before and 6.99 s after the lock change (lead exchange, `2026-12-03T04:52Z`, references `b1b84af99`). The static test at `tests/test_cli_native_rust_facts_cache.py:66–93` distinguishes same-key waiting from distinct-key overlap. The exchange does not give a new phase timing for the frozen tree.
-
-| Boundary or transformation | Why it exists | Responsibility | Who needs the result | Necessary or historical | Avoidable complexity | Evidence: caller, callee, input, output, consumer |
+| Boundary or transformation | Why it exists | Responsibility | Consumer | Necessary or historical | Remaining limit | Evidence |
 |---|---|---|---|---|---|---|
-| Workspace and compiler launch | Bind actual member identities, selected operations and configuration coverage | Core starts Cargo and the external driver | Rust collector and model | Compiler facts are necessary for these rules | Compiler preparation and workspace membership can ask Cargo about the same manifest | `native/collect/src/rustc_facts.rs`, `native/collect/src/rustc_facts_members.rs` |
-| Check unit receipts | Bind written operations and owners with source and configuration evidence | Driver writes; linked Rust collector verifies and binds | Model door inventory | The model uses the records | The private receipt copy separates the reader from writable cache data | `tools/rustc-facts/src/out.rs` → `native/rust/src/type_reach.rs` → `native/rust/src/builder/written.rs` |
-| Release unit receipts | See indirect call forms from optimized MIR | Driver writes; core verifies, counts and reconciles | Window inventory, gap coverage and diagnostic report | Runtime facts necessary for this implementation | Driver emits door rows into this stream; the core skips them | `tools/rustc-facts/src/main.rs:65–71` → `native/collect/src/rustc_facts_indirect.rs:345–383` → `native/collect/src/run.rs:62–73` |
-| Source walk and typed reply | Read source layout and syntax | Linked Rust collector | Store, model and presentation | The model uses the source facts | The typed reply keeps fields without an encoding step | `native/rust/src/collect.rs` → `native/collect/src/run.rs` → `native/store/src/lib.rs` |
-| Doors, windows and gaps | Distinguish a written owner from an indirect call or an unmeasured site | Model binds the typed inventory; eval decides from it | Frame and HTML | Necessary | Per-config sites and folded site records coexist before reconciliation | `native/collect/src/rustc_facts_windowed.rs:13–56` → `native/model/src/graph.rs:110–116,415–440`, `native/model/src/model.rs:204–212,249–258` → `native/eval/src/builtin.rs:114–137` |
+| Cargo workspace inputs | Prove member identity and bound outside-member dependencies | Core asks Cargo | Compiler preparation and Rust thread | One member query per canonical manifest | Outside dependency resolution asks a separate graph question and can run checks with build permission | `native/collect/src/rustc_facts_command.rs:29–51`, `native/collect/src/rustc_facts_members.rs:247–267,331–360,411–442` |
+| Compiler files | Carry resolved written sites and optimized call evidence | Driver writes, core and Rust collector verify | Model and eval | The private check copy outlives the lock | The indirect reader skips release door rows. The written reader needs them for complete coverage | `native/collect/src/rustc_facts.rs:346–362,426–431`, `native/collect/src/rustc_facts_indirect.rs:384–395`, `native/rust/src/type_reach.rs:299–329`, `native/rust/src/builder/written.rs:40–54` |
+| Receipt and source facts | Retain typed site, binding and coverage evidence | Rust thread and core | Store, model and eval | Typed request, reply and receipt metadata | Compiler limits can leave UNKNOWN | `native/rust/src/collect.rs:34–74,94–106`, `native/collect/src/run.rs:51–91` |
+
+**Observed, earlier comparison.** The lead Exchange entry at `2026-12-03T04:52Z`
+records 13.23 s before and 6.99 s after `b1b84af99` for two parallel scans. This is
+an earlier lock measurement. Runtime cost at `6bbf20b13` remains unmeasured here.
 
 #### Python
 
 ```mermaid
 sequenceDiagram
-    actor U as CLI caller
-    box archkeel shell (Python)
-        participant S as CLI (in-process)
+    box Python CLI
+        participant S as validate (in-process)
     end
     box archkeel-core
-        participant C as scan (in-process)
-        participant L as linked Python collector thread and fact source (in-process)
-        participant M as store and model (in-process)
-        participant E as eval, verdict authority (in-process)
+        participant C as scan and orchestration (in-process)
+        participant L as linked Python thread and Ruff (in-process)
+        participant V as store (in-process)
+        participant M as model (in-process)
+        participant E as eval (in-process)
         participant P as report (in-process)
     end
-    participant F as files / archkeel.toml, contracts, pyproject.toml and Python source
+    participant F as project / config, contract tree, pyproject.toml and .py
 
-    U-->>S: argv archkeel validate, caller supplies, CLI parses [static src/archkeel/cli/core_only.py:50]
-    S-->>C: argv scan and stdin JSON, shell serializes, core decodes [static src/archkeel/cli/core_only.py:332–352, native/core/src/main.rs:117–137]
-    C-->>F: file config and contracts, core parses TOML and JSON [static native/collect/src/lib.rs:292–341, native/core/src/scan_contracts.rs:44–99]
-    alt Contract or capability refusal
-        C-->>S: stderr refusal JSON and exit code 2, core writes, shell decodes [static native/core/src/scan.rs:222–243, native/core/src/main.rs:136–141,250–273, src/archkeel/cli/core_frame.py:163–177]
-    else Collection path
-        C->>L: typed Python request on the collector thread
-        L-->>F: file source and configuration bytes, snapshot selects roots and collector parses source [static native/python/src/survey/mod.rs:101–135, native/python/src/parse.rs:111–145]
-        L-->>F: file outside-root listings and bytes, outside survey reads selected foreign sources [static native/python/src/survey/outside.rs:138–199,404–437]
-        L->>L: bind imports and aliases, write publication routes, classify operation evidence and gaps [static native/python/src/survey/mod.rs:138–158,199–243]
-        L->>C: typed reply or refusal through thread join, no response serialization [static native/python/src/lib.rs:79–108, native/collect/src/run.rs:53–61,125–132]
-        break Collector refuses
-            C-->>S: stdout JSON refusal frame or stderr typed parse-work refusal, core writes, shell decodes [static native/core/src/scan.rs:285–289,418–419, native/core/src/main.rs:248–273, src/archkeel/cli/native_scan.py:258–267]
-        end
-        C-->>F: file input bytes, core rechecks against reply binding [static native/collect/src/lib.rs:213–218, native/collect/src/python.rs:26–51]
-        C->>M: validate typed facts and bind model [static native/collect/src/run.rs:77–89, native/core/src/dual_run.rs:225–264]
-        M->>C: bound model or reason [static native/core/src/engine.rs:162–171]
-        C->>P: model or reason and rule inputs [static native/core/src/engine.rs:168–184]
-        C->>E: evaluate with site evidence and coverage
-        E->>C: result with approved premise when applicable
-        C->>P: render the evaluated result
-        C->>P: request frame and optional HTML [static native/core/src/dual_run.rs:367–372]
-        P->>C: serialized frame bytes [static native/core/src/dual_run.rs:367–372]
-        C-->>S: stdout JSON frame and core exit code, core writes, shell decodes and renders [static native/core/src/main.rs:255–269, src/archkeel/cli/core_only.py:332–405]
+    S-->>C: argv scan and stdin JSON, shell encodes, core decodes<br/>[static src/archkeel/cli/core_only.py:340–360,<br/>native/core/src/main.rs:117–148,<br/>native/core/src/scan.rs:88–96]
+    C-->>F: read config TOML and contract JSON, core validates tree once<br/>[static native/collect/src/lib.rs:299–356,<br/>native/core/src/scan_contracts.rs:25–50,82–117]
+    opt System request
+        C->>C: preflight every part before collection<br/>[static native/core/src/scan.rs:144–170]
     end
-    S-->>U: stdout text or JSON envelope and CLI exit code, shell renders, caller reads [static src/archkeel/cli/core_only.py:381–409, src/archkeel/cli/core_exit.py:74–98]
+    break Invalid contract tree or unsupported capability
+        C-->>S: stderr JSON refusal and exit 2, no frame<br/>[static native/core/src/scan_contracts.rs:25–50,<br/>native/core/src/refusal.rs:43–70,<br/>native/core/src/main.rs:243–267]
+    end
+    C->>L: start thread with typed Python request<br/>[static native/collect/src/run.rs:58–61,114–134,145–163]
+    L-->>F: read selected and outside sources, parse with Ruff<br/>[static native/python/src/survey/mod.rs:102–132,<br/>native/python/src/survey/outside.rs:186–218,<br/>native/python/src/parse.rs:111–145]
+    L->>L: bind parsed imports and inspect runtime evidence<br/>[static native/python/src/survey/mod.rs:138–180]
+    alt Core aborts
+        C-->>S: abnormal exit, shell rejects output, no verdict<br/>[static native/Cargo.toml:62–66,<br/>src/archkeel/cli/core_frame.py:290–307,<br/>src/archkeel/cli/core_only.py:76–84]
+    else Handled collection refusal
+        C-->>S: parse-work refusal on stderr or collection gap frame on stdout<br/>[static native/core/src/scan.rs:260–263,295–298,420–424,<br/>native/core/src/main.rs:243–267]
+    else Typed reply
+        L->>C: return typed facts and gaps through join<br/>[static native/python/src/lib.rs:79–108,<br/>native/collect/src/run.rs:58–62,114–134]
+        C->>V: validate the typed reply<br/>[static native/collect/src/run.rs:63–91]
+        V->>C: validated facts or refusal<br/>[static native/store/src/lib.rs:71–90, native/collect/src/run.rs:79–91]
+        C->>M: bind facts and prepared contract, match operation witnesses<br/>[static native/core/src/dual_run.rs:219–235,<br/>native/core/src/engine.rs:159–192,249–263,<br/>native/model/src/window_patterns.rs:16–58]
+        C->>E: evaluate rules once, decide UML, windows and run with holds<br/>[static native/core/src/engine.rs:145–152,185–192,<br/>native/core/src/rules.rs:78–120]
+        E->>C: verdicts, coverage and premises, FAIL survives a hold<br/>[static native/eval/src/decide.rs:219–251,<br/>native/eval/src/run.rs:147–187]
+        C->>P: render eval results and assemble frame document<br/>[static native/core/src/rules.rs:109–121,<br/>native/core/src/dual_run.rs:366–375,<br/>native/report/src/engine_frame.rs:71–119]
+        P->>C: structured document with optional HTML<br/>[static native/report/src/engine_frame.rs:17–27,99–119]
+        opt System request, after all parts finish
+            C->>E: decide system from part results and scope<br/>[static native/core/src/scan.rs:167–178,<br/>native/core/src/system.rs:35–52]
+            E->>C: system result, core joins part documents<br/>[static native/eval/src/run.rs:202–232,<br/>native/core/src/system.rs:79–105,130–136]
+        end
+        C-->>S: encode one JSON response to stdout, shell decodes once<br/>[static native/core/src/main.rs:243–267,<br/>src/archkeel/cli/core_frame.py:245–257,299–310]
+    end
 ```
 
-The linked library uses the Ruff parser and version-specific checks, not a CPython subprocess for collection. Written and literal relative imports use the same package ascent: `literal::resolve_relative` calls `package_body::resolve`. The outside pass calls the same `imports::collect_all`; it walks and binds again for a different source set. No second package-ascent implementation is on this path. The whole program has not been proved to have only one resolver (`native/python/src/parse.rs:111–145`, `native/python/src/survey/literal.rs:271–297`, `native/python/src/survey/package_body.rs:73–97`, `native/python/src/survey/outside.rs:295–337`).
-
-The survey selects sources from the configured roots and applies the test exclusion. It names
-modules from the namespace and roots. It distinguishes selected paths, foreign paths and links.
-If the test exclusion removes files, the survey checks whether imports depend on them
-(`native/python/src/discover.rs:65–120`, `native/python/src/survey/mod.rs:101–119,199–212`).
-
-The outside walk starts at repository root, not an application entry point. It skips selected files, tests and named directory classes. It checks possible influences on scanned modules. Its import-system fallback names every scanned module; that is not proof of actual application reach. The reply states assumptions about outside code, namespace roots and source rewrites. A cited `exec`, non-fixed loader, or import-system change can make a window. A parse error, ambiguous layout or unresolved binding can leave a coverage gap. The model uses the site and operation fields, not just the record name (`native/python/src/survey/outside.rs:138–199,404–437`, `native/python/src/survey/mod.rs:199–243`, `native/python/src/lib.rs:57–66,88–108`, `native/model/src/gap_class.rs:51–92`).
-
-| Boundary or transformation | Why it exists | Responsibility | Who needs the result | Necessary or historical | Avoidable complexity | Evidence: caller, callee, input, output, consumer |
+| Boundary or transformation | Why it exists | Responsibility | Consumer | Necessary or historical | Remaining limit | Evidence |
 |---|---|---|---|---|---|---|
-| Roots to modules | Select and name package, namespace and script inputs | Python survey | Import collection and coverage | Necessary | Tests can be excluded by config; Explorer has a separate default | `survey::survey` → `discover::scope` and `parse_unshadowed`: roots and source → modules and gaps (`native/python/src/survey/mod.rs:101–119`, `native/collect/src/lib.rs:292–297`) |
-| Imports to routes | Account for aliases, local package bindings and re-exports | Python survey | Model import and interface rules | Necessary | No duplicate relative-ascent implementation found | `native/python/src/survey/mod.rs:138–158` → `imports::collect_all` / `routes::written`: AST and binders → imports and publication routes; `native/python/src/survey/imports.rs:290–339,447–464` |
-| Outside scan and operation evidence | Retain effects that might change checked bindings | Python survey, then model | Window and coverage rules | Effect evidence needed; repository-wide walk is not an application boundary | Rebinds scanned modules with outside files and filters by text; reads do not prove execution | `native/python/src/survey/outside.rs:138–199,295–337,404–437` and `native/python/src/survey/mod.rs:205–243`: source and name inventory → sites and gaps |
-| Linked reply and input binding | Check types and ensure cited sources still match | Core collect and store | Model and eval | Typed validation and binding necessary | No request serialization | `native/collect/src/run.rs`, `native/collect/src/python.rs`, `native/store/src/lib.rs` |
+| Source to modules and imports | Name packages, namespace packages and literal imports | Python survey | Import and interface rules | Routes, targets and loader analysis reuse the selected import facts | A computed `import_module(name)` target remains open | `native/python/src/survey/mod.rs:138–180`, `native/python/src/survey/literal.rs:97–116,213–229` |
+| Outside source to effects | Keep possible writes and loader changes visible | Python survey | Model and window rules | Parsed imports inform outside evidence | A whole-scope import-system hold is not a set of observed targets. Unread files become gaps | `native/python/src/survey/mod.rs:152–169`, `native/python/src/survey/outside.rs:186–244` |
+| Reply and binding | Check types and input identity | Core and store | Model and eval | Typed ingest and reread | Stronger coverage needs evidence for the missing inputs | `native/collect/src/run.rs:79–109`, `native/collect/src/lib.rs:226–232`, `native/python/src/lib.rs:98–107` |
 
 #### TypeScript
 
 ```mermaid
 sequenceDiagram
-    actor U as CLI caller
-    box archkeel shell (Python)
-        participant S as CLI (in-process)
+    box Python CLI
+        participant S as validate (in-process)
     end
     box archkeel-core
-        participant C as scan and collect (in-process)
-        participant L as linked TypeScript collector thread (in-process)
-        participant M as store and model (in-process)
-        participant E as eval, verdict authority (in-process)
+        participant C as scan and orchestration (in-process)
+        participant L as linked TypeScript thread and Tree-sitter (in-process)
+        participant V as store (in-process)
+        participant M as model (in-process)
+        participant E as eval (in-process)
         participant P as report (in-process)
     end
-    participant F as files / config, contracts, tsconfig, package.json, TS, JS and HTML
+    participant F as project / config, contract tree, tsconfig, package.json, TS, JS and HTML
 
-    U-->>S: argv archkeel validate --config studio/archkeel.toml, caller supplies, CLI parses [static src/archkeel/cli/core_only.py:50]
-    S-->>C: argv scan and stdin JSON, shell serializes, core decodes [static src/archkeel/cli/core_only.py:332–352, native/core/src/main.rs:117–137]
-    C-->>F: file config and contract bytes, core decodes TOML and JSON [static native/collect/src/lib.rs:292–341, native/core/src/scan_contracts.rs:44–99]
-    alt Retired syntax or unsupported symbol rule or selector
-        C-->>S: stderr refusal JSON and exit code 2, core writes, shell decodes [static native/core/src/scan.rs:230–243, native/core/src/capability.rs:70–81, native/core/src/main.rs:250–273, src/archkeel/cli/core_frame.py:163–177]
-    else Collection path
-        C->>L: typed TypeScript request on the collector thread
-        L-->>F: file tsconfig, manifests, sources and HTML, snapshot reads bytes and the resolver interprets them
-        alt Collector aborts
-            C-->>S: abnormal process exit, no verdict
-        else Handled collection error
-            L->>C: typed error
-            C-->>S: stdout refusal frame or stderr typed work refusal, core writes, shell decodes [static native/core/src/scan.rs:285–289,418–423, native/core/src/main.rs:248–273]
-        else Reply received
-            L->>C: typed import, page-load, write and gap records through the thread join
-            C->>M: validate records, bind page loads under contract premise [static native/collect/src/run.rs:77–89, native/model/src/model.rs:133–141, native/model/src/page_boundary.rs:31–73]
-            M->>C: bound model with import edges, window sites and gaps, or reason [static native/core/src/engine.rs:162–171, native/model/src/page_boundary.rs:31–73]
-            C->>P: model or reason and rule inputs [static native/core/src/engine.rs:168–184]
-            C->>E: evaluate and fold rule results
-            E->>C: result with applicable premise
-            C->>P: render the evaluated result
-            C->>P: request frame and optional HTML [static native/core/src/dual_run.rs:367–372]
-            P->>C: serialized frame bytes [static native/core/src/dual_run.rs:367–372]
-            C-->>S: stdout JSON frame and core exit code, core writes, shell decodes and renders [static native/core/src/main.rs:255–269, src/archkeel/cli/core_only.py:332–405]
-        end
+    S-->>C: argv scan and stdin JSON, shell encodes, core decodes<br/>[static src/archkeel/cli/core_only.py:340–360,<br/>native/core/src/main.rs:117–148,<br/>native/core/src/scan.rs:88–96]
+    C-->>F: read config TOML and contract JSON, core validates tree once<br/>[static native/collect/src/lib.rs:299–356,<br/>native/core/src/scan_contracts.rs:25–50,82–117]
+    opt System request
+        C->>C: preflight every part before collection<br/>[static native/core/src/scan.rs:144–170]
     end
-    S-->>U: stdout text or JSON envelope and CLI exit code, shell renders, caller reads [static src/archkeel/cli/core_only.py:381–409, src/archkeel/cli/core_exit.py:74–98]
+    break Invalid contract tree or symbol-dependent capability
+        C-->>S: stderr JSON refusal and exit 2, no frame<br/>[static native/core/src/scan_contracts.rs:25–50,<br/>native/core/src/capability.rs:53–82,95–102,<br/>native/core/src/main.rs:243–267]
+    end
+    C->>L: start thread with typed TypeScript request<br/>[static native/collect/src/run.rs:58–61,114–134,179–183]
+    L-->>F: read TSConfig, manifests, sources and HTML scripts<br/>[static native/typescript/src/collect.rs:68–106,143–150,<br/>native/typescript/src/config.rs:67–90,231–242,329–338,<br/>native/typescript/src/page_loads.rs:142–179]
+    L->>L: share the external file parse, check page mode and measure each write<br/>[static native/typescript/src/syntax.rs:81–102,<br/>native/typescript/src/parse.rs:55–71,<br/>native/typescript/src/page_loads.rs:156–179,219–275]
+    alt Core aborts
+        C-->>S: abnormal exit, shell rejects output, no verdict<br/>[static native/Cargo.toml:62–66,<br/>src/archkeel/cli/core_frame.py:290–307,<br/>src/archkeel/cli/core_only.py:76–84]
+    else Handled collection refusal
+        C-->>S: parse-work refusal on stderr or collection gap frame on stdout<br/>[static native/core/src/scan.rs:260–263,295–298,420–424,<br/>native/core/src/main.rs:243–267]
+    else Typed reply
+        L->>C: return typed imports, page loads and gaps through join<br/>[static native/typescript/src/lib.rs:63–73,<br/>native/collect/src/run.rs:58–62,114–134]
+        C->>V: validate the typed reply<br/>[static native/collect/src/run.rs:63–91]
+        V->>C: validated facts or refusal<br/>[static native/store/src/lib.rs:71–90, native/collect/src/run.rs:79–91]
+        C->>M: bind facts and prepared contract, match operation witnesses<br/>[static native/core/src/dual_run.rs:219–235,<br/>native/core/src/engine.rs:159–192,249–263,<br/>native/model/src/window_patterns.rs:16–58]
+        C->>E: evaluate rules once, decide UML, windows and run with holds<br/>[static native/core/src/engine.rs:145–152,185–192,<br/>native/core/src/rules.rs:78–120]
+        E->>C: verdicts, coverage and premises, FAIL survives a hold<br/>[static native/eval/src/decide.rs:219–251,<br/>native/eval/src/run.rs:147–187]
+        C->>P: render eval results and assemble frame document<br/>[static native/core/src/rules.rs:109–121,<br/>native/core/src/dual_run.rs:366–375,<br/>native/report/src/engine_frame.rs:71–119]
+        P->>C: structured document with optional HTML<br/>[static native/report/src/engine_frame.rs:17–27,99–119]
+        opt System request, after all parts finish
+            C->>E: decide system from part results and scope<br/>[static native/core/src/scan.rs:167–178,<br/>native/core/src/system.rs:35–52]
+            E->>C: system result, core joins part documents<br/>[static native/eval/src/run.rs:202–232,<br/>native/core/src/system.rs:79–105,130–136]
+        end
+        C-->>S: encode one JSON response to stdout, shell decodes once<br/>[static native/core/src/main.rs:243–267,<br/>src/archkeel/cli/core_frame.py:245–257,299–310]
+    end
 ```
 
-The collector uses linked Tree-sitter grammars and its own file resolver. It reads supported `tsconfig` options, paths, package manifests and supported exports conditions. An unsupported option or target can leave a resolution gap. Syntax can give an import name without proving its whole symbol route. The core refuses contract items that need unavailable symbol facts; it does not claim `tsc` results (`native/typescript/src/syntax.rs:5–50`, `native/typescript/src/config.rs:66–112`, `native/typescript/src/resolve.rs:138–192,207–280`, `native/typescript/src/package.rs:133–217`, `native/core/src/capability.rs:70–81,107–164`).
-
-The page scan starts at HTML script elements and follows supported relative module imports.
-An uncertain base, an import map, or code outside the script elements can leave gaps.
-The model needs `static_pages_served_from_their_directory` to bind file loads. Inline
-scripts can produce a window without that premise. The scan records global writes from
-source, including through `window` and `globalThis`. The model can match a site approval
-only when it retains a global-name witness. It drops a conflicting witness when the same
-file loads as both a classic script and a module
-(`native/typescript/src/page_loads.rs:79–115,185–217,220–267`, `native/typescript/src/outside_forms.rs:95–115`,
-`native/model/src/page_boundary.rs:21,31–105`).
-
-| Boundary or transformation | Why it exists | Responsibility | Who needs the result | Necessary or historical | Avoidable complexity | Evidence: caller, callee, input, output, consumer |
+| Boundary or transformation | Why it exists | Responsibility | Consumer | Necessary or historical | Remaining limit | Evidence |
 |---|---|---|---|---|---|---|
-| Linked collector thread | Bound stack and parse work while retaining typed facts | `archkeel-collect` and TypeScript collector | Store | AD-406 | No request or reply serialization | `native/collect/src/run.rs` → `native/typescript/src/lib.rs` |
-| Project inputs to imports | Apply TypeScript and JavaScript path and package rules | Parser and resolver | Model import rules | Necessary | Do not merge resolver modes solely because they share paths | `native/typescript/src/collect.rs:68–105,140–151,175–283` → `resolve.rs:138–192,207–280`: settings and source → observed references and targets |
-| HTML to page-load facts | Name reachable scripts and unknown page effects without running the browser | `page_loads` and script parser | Model page boundary | Necessary for this scope | An in-root script can reach the source walk as well as a page inspection; cost and reusable work are UNKNOWN | `native/typescript/src/page_loads.rs:58–180,220–267`: page and script bytes → file, inline and unresolved records |
-| Page facts to gaps or windows | Bind static file serving to a contract premise and detect global writers at reached sites | Model; eval decides the result | Window inventory and report | Necessary; typed page facts and contract judgment differ | No file-serving proof without the premise. Unknown names can prevent a typed approval key | `native/model/src/page_boundary.rs:31–73,76–106` → `native/eval/src/builtin.rs:114–137`: `PageLoad` and patterns → window, gap or premise; unresolved loads remain gaps |
+| Project inputs to imports | Apply TypeScript and JavaScript settings and path rules | Linked collector | Model import rules | Cache parsed root and inherited TSConfig documents by path | An unsupported option or target can leave a gap | `native/typescript/src/config.rs:67–90,231–242,329–338` |
+| Source and page scripts | Reuse trees across source and page analysis | Linked collector | Import and page-load facts | Cache the tree by path and require matching bytes. Mode-specific page analysis uses the same tree | Inline scripts parse separately. Unmeasured writes leave gaps | `native/typescript/src/syntax.rs:81–102`, `native/typescript/src/parse.rs:55–71`, `native/typescript/src/page_loads.rs:156–179,219–275` |
+| Page facts to gaps or windows | Bind file serving to a contract premise | Model supplies evidence; eval decides | Report and run result | One observed global operation per site; approvals match that operation | Missing serving premise or unresolved load leaves a gap | `native/model/src/page_boundary.rs:31–110`, `native/eval/src/builtin.rs:87–126` |
 
 #### Dart
 
 ```mermaid
 sequenceDiagram
-    actor U as CLI caller
-    box archkeel shell (Python)
-        participant S as CLI (in-process)
+    box Python CLI
+        participant S as validate (in-process)
     end
     box archkeel-core
-        participant C as scan (in-process)
-        participant L as linked Dart survey thread, fact source (in-process)
+        participant C as scan and orchestration (in-process)
+        participant L as linked Dart thread (in-process)
         participant G as Tree-sitter and Dart C grammar (in-process)
-        participant M as store and model (in-process)
-        participant E as eval, verdict authority (in-process)
+        participant V as store (in-process)
+        participant M as model (in-process)
+        participant E as eval (in-process)
         participant P as report (in-process)
     end
-    participant F as files / archkeel.toml, contracts, Dart sources, pubspec.yaml and package metadata
+    participant F as project / config, contract tree, pubspec.yaml, package metadata and .dart
 
-    U-->>S: argv archkeel validate from Dart project root, caller supplies, CLI parses [static src/archkeel/cli/core_only.py:50,272–304]
-    S-->>C: argv scan and stdin JSON, shell serializes, core decodes [static src/archkeel/cli/core_only.py:332–352, native/core/src/main.rs:117–137]
-    C-->>F: file config and contract bytes, core decodes TOML and JSON [static native/collect/src/lib.rs:292–341, native/core/src/scan_contracts.rs:44–99]
-    alt Retired syntax or unsupported symbol rule or selector
-        C-->>S: stderr refusal JSON and exit code 2, core writes, shell decodes [static native/core/src/scan.rs:230–243, native/core/src/capability.rs:70–81, native/core/src/main.rs:250–273, src/archkeel/cli/core_frame.py:163–177]
-    else Collection path
-        C->>L: typed Dart request on the collector thread
-        L-->>F: file package metadata and selected source bytes, discovery and survey read [static native/dart/src/discover.rs:86–172,378–429, native/dart/src/import_survey.rs:86–153]
-        L->>G: set vendored language and parse bytes for directives [static native/dart/src/parse.rs:22–91]
-        G->>L: tree with syntax evidence, same process [static native/dart/src/parse.rs:64–91]
-        L->>L: attach part to library, bind each default and conditional URI, name gaps [static native/dart/src/import_survey/edges.rs:46–81,94–130,145–210]
-        L->>C: typed reply or refusal through thread join, no response serialization [static native/dart/src/import_survey/reply.rs:45–101, native/collect/src/run.rs:53–61,125–132]
-        break Collector refuses
-            C-->>S: stdout JSON refusal frame or stderr typed parse-work refusal, core writes, shell decodes [static native/core/src/scan.rs:285–289,418–419, native/core/src/main.rs:248–273, src/archkeel/cli/native_scan.py:258–267]
-        end
-        C-->>F: file input bytes, core rechecks against reply binding [static native/collect/src/lib.rs:213–218, native/collect/src/dart.rs:19–27]
-        C->>M: validate typed imports and evidence, bind model [static native/collect/src/run.rs:77–89, native/core/src/dual_run.rs:225–264]
-        M->>C: bound model or reason [static native/core/src/engine.rs:162–171]
-        C->>P: model or reason and rule inputs [static native/core/src/engine.rs:168–184]
-        C->>E: evaluate and fold outcomes
-        E->>C: result with evidence and any premise
-        C->>P: render the evaluated result
-        C->>P: request frame and optional HTML [static native/core/src/dual_run.rs:367–372]
-        P->>C: serialized frame bytes [static native/core/src/dual_run.rs:367–372]
-        C-->>S: stdout JSON frame and core exit code, core writes, shell decodes and renders [static native/core/src/main.rs:255–269, src/archkeel/cli/core_only.py:332–405]
+    S-->>C: argv scan and stdin JSON, shell encodes, core decodes<br/>[static src/archkeel/cli/core_only.py:340–360,<br/>native/core/src/main.rs:117–148,<br/>native/core/src/scan.rs:88–96]
+    C-->>F: read config TOML and contract JSON, core validates tree once<br/>[static native/collect/src/lib.rs:299–356,<br/>native/core/src/scan_contracts.rs:25–50,82–117]
+    opt System request
+        C->>C: preflight every part before collection<br/>[static native/core/src/scan.rs:144–170]
     end
-    S-->>U: stdout text or JSON envelope and CLI exit code, shell renders, caller reads [static src/archkeel/cli/core_only.py:381–409, src/archkeel/cli/core_exit.py:74–98]
+    break Invalid contract tree or symbol-dependent capability
+        C-->>S: stderr JSON refusal and exit 2, no frame<br/>[static native/core/src/scan_contracts.rs:25–50,<br/>native/core/src/capability.rs:53–82,95–102,<br/>native/core/src/main.rs:243–267]
+    end
+    C->>L: start thread with typed Dart request<br/>[static native/collect/src/run.rs:58–61,114–134,164–171]
+    L-->>F: read selected sources and package metadata<br/>[static native/dart/src/discover.rs:87–172,381–431,<br/>native/dart/src/import_survey.rs:87–118]
+    L->>G: parse bytes with linked language grammar<br/>[static native/dart/src/parse.rs:30–52,64–82]
+    G->>L: syntax tree for directives and observed operations<br/>[static native/dart/src/parse.rs:44–60,75–87]
+    L->>L: bind package and SDK URIs, library parts and conditional alternatives<br/>[static native/dart/src/import_survey.rs:108–126,<br/>native/dart/src/import_survey/edges.rs:94–143,145–210]
+    alt Core aborts
+        C-->>S: abnormal exit, shell rejects output, no verdict<br/>[static native/Cargo.toml:62–66,<br/>src/archkeel/cli/core_frame.py:290–307,<br/>src/archkeel/cli/core_only.py:76–84]
+    else Handled collection refusal
+        C-->>S: parse-work refusal on stderr or collection gap frame on stdout<br/>[static native/core/src/scan.rs:260–263,295–298,420–424,<br/>native/core/src/main.rs:243–267]
+    else Typed reply
+        L->>C: return typed imports, parts and gaps through join<br/>[static native/dart/src/import_survey/reply.rs:45–101,<br/>native/collect/src/run.rs:58–62,114–134]
+        C->>V: validate the typed reply<br/>[static native/collect/src/run.rs:63–91]
+        V->>C: validated facts or refusal<br/>[static native/store/src/lib.rs:71–90, native/collect/src/run.rs:79–91]
+        C->>M: bind facts and prepared contract, match operation witnesses<br/>[static native/core/src/dual_run.rs:219–235,<br/>native/core/src/engine.rs:159–192,249–263,<br/>native/model/src/window_patterns.rs:16–58]
+        C->>E: evaluate rules once, decide UML, windows and run with holds<br/>[static native/core/src/engine.rs:145–152,185–192,<br/>native/core/src/rules.rs:78–120]
+        E->>C: verdicts, coverage and premises, FAIL survives a hold<br/>[static native/eval/src/decide.rs:219–251,<br/>native/eval/src/run.rs:147–187]
+        C->>P: render eval results and assemble frame document<br/>[static native/core/src/rules.rs:109–121,<br/>native/core/src/dual_run.rs:366–375,<br/>native/report/src/engine_frame.rs:71–119]
+        P->>C: structured document with optional HTML<br/>[static native/report/src/engine_frame.rs:17–27,99–119]
+        opt System request, after all parts finish
+            C->>E: decide system from part results and scope<br/>[static native/core/src/scan.rs:167–178,<br/>native/core/src/system.rs:35–52]
+            E->>C: system result, core joins part documents<br/>[static native/eval/src/run.rs:202–232,<br/>native/core/src/system.rs:79–105,130–136]
+        end
+        C-->>S: encode one JSON response to stdout, shell decodes once<br/>[static native/core/src/main.rs:243–267,<br/>src/archkeel/cli/core_frame.py:245–257,299–310]
+    end
 ```
 
-The survey reads `pubspec.yaml` at the common nearest package directory when the roots agree.
-Otherwise it tries the snapshot root. It checks package identity and origin against package-map
-evidence. It binds a relative URI from the importing file. It classifies SDK URIs in the
-collector and checks the declared SDK constraint. It does not launch a Dart analyzer.
-It visits the default and every distinct conditional URI without selecting a runtime branch.
-A part needs an owning library. Missing package proof, unsupported SDK or language version,
-unread data and parse limits remain visible. `dart:mirrors` and `dart:isolate` keep their
-written edges and can add separate runtime-effect evidence (`native/dart/src/discover.rs:378–431`,
-`native/dart/src/import_survey.rs:86–153,167–239`, `native/dart/src/import_survey/edges.rs:46–81,132–210`,
-`native/dart/src/records.rs:157–199`, `native/dart/src/parse.rs:207–237`).
-
-| Boundary or transformation | Why it exists | Responsibility | Who needs the result | Necessary or historical | Avoidable complexity | Evidence: caller, callee, input, output, consumer |
+| Boundary or transformation | Why it exists | Responsibility | Consumer | Necessary or historical | Remaining limit | Evidence |
 |---|---|---|---|---|---|---|
-| Grammar to parser | Compile the pinned vendored C and isolate the unsafe language binding | `dart-grammar` supplies `LanguageFn`; Dart collector runs Tree-sitter | Dart directive survey | The separation has a code reason, not a runtime process | No separate parser process | `native/dart-grammar/build.rs:10–24`, `native/dart-grammar/Cargo.toml:13–34`, `native/dart-grammar/src/lib.rs:14–23` → `native/dart/src/parse.rs:29–36`: grammar → parser language |
-| Selected files to package model | Give `package:`, relative and `dart:` URIs different meanings; attach parts | Dart discovery and survey | Import rules and SDK scope | Necessary | The collector deliberately checks a limited package scope | `native/dart/src/import_survey.rs:86–153` → `edges.rs:46–81,145–210`: package map, SDK and directives → imports, targets and gaps |
-| Conditional alternatives to evidence | Preserve possible dependencies without executing Dart | Directive survey | Model and evaluator | Necessary | No active-branch claim | `native/dart/src/import_survey/edges.rs:94–130,132–143`: URI variants → records |
-| Linked reply and binding | Check citations and typed records before evaluation | Core collect and store | Model and evaluator | Necessary | No request serialization | `native/collect/src/run.rs`, `native/collect/src/dart.rs`, `native/store/src/lib.rs` |
+| Grammar to parser | Compile the vendored C grammar and isolate the unsafe binding | `dart-grammar` supplies the language; the collector runs Tree-sitter | Dart directive survey | The grammar crate is a build boundary | No Dart analyzer process | `native/dart-grammar/build.rs:10–24`, `native/dart-grammar/src/lib.rs:14–23`, `native/dart/src/parse.rs:30–39` |
+| Directives to package facts | Resolve relative, package and SDK URIs and assign parts | Dart discovery and survey | Model import rules | Default and distinct conditional URIs all supply possible edges | Collection does not choose the runtime branch | `native/dart/src/import_survey.rs:87–126`, `native/dart/src/import_survey/edges.rs:94–143,145–210` |
+| Reply and binding | Check facts and input identity | Core and store | Model and eval | Typed ingest; named gap index only for tests or dump | Missing input or package evidence stays visible | `native/dart/src/import_survey.rs:127–157`, `native/dart/src/import_survey/reply.rs:67–101`, `native/collect/src/lib.rs:226–232` |
 
-#### Compare the scan steps
+#### Removed since ec4c063e9
 
-“Same” means the shared interface or operation. “Different” names the language-specific part and its reason. Reasons are static only unless stated.
+| Previous process, serialization, lock or data flow | Removal in the candidate |
+|---|---|
+| Rust and TypeScript sibling workers, private compressed frame, field restoration, worker digests and wheel members; Python and Dart request JSON round trip | `931fd6f98` links all four collectors and passes typed requests and replies. See [AD-406](decisions/ad-406-the-core-runs-the-typescript-collector-in-its-own-process.md). |
+| Duplicate contract checks; collection before system contract checks | `1718111fb` reuses each tree. `f6a49e71c` preflights the system ([AD-2622](decisions/ad-2622-preflight-system-contracts-and-publish-capability-limits.md)). See [1] for deferred config refusals. |
+| Separate Rust indirect verdict, duplicate scope calculation, holds suppressing rules | `bfa7493f8` leaves decisions with eval ([AD-2610](decisions/ad-2610-eval-owns-rule-verdicts.md)). `261b2c8be` preserves proved failures and prevents incomplete system scope from supporting a pass. |
+| Rule evaluation for empty scan sections; encoding and decoding each part; decoding the shell frame again for output and Explorer | `6bbf20b13` skips empty sections, joins structured part documents, encodes the final response once and reuses the checked shell document. |
+| Global Rust driver lock, repeat member query and check-only written coverage | `449b28cdd` locks by driver revision. `33487e1ef` shares member metadata and gates release door emission. `3ba64615b` requires matching release receipts ([AD-2634](decisions/ad-2634-release-receipts-hold-written-coverage.md)). |
+| Repeated Python import walks and TypeScript parses; Dart test index in production | `cf7d72518` shares Python import evidence. `313efb249` gates the Dart index. `9333a7abc` caches TSConfig files and shares external source trees. |
+| Grouped global writes and weaker approval witnesses | `44922545f` records each TypeScript write and strengthens Rust, Python import-system and Dart isolate witnesses ([AD-2639](decisions/ad-2639-bind-window-approvals-to-the-observed-operation.md)). See [2] for the remaining witness limits. |
+| Name-based Explorer call binding, SQLite direction inference and historical exit used for verification | `313efb249` requires call IDs and adds MCP freshness. `9333a7abc` adds HTTP `verify` and labels Studio history. `05e00f481` removes the unused SQLite inference. |
 
-| Step | Rust | Python | TypeScript | Dart |
-|---|---|---|---|---|
-| Contract and capability | **Different:** configured compiler evidence for Rust doors; symbol-level UML refused (`native/core/src/capability.rs:50–68,83–101`) | **Different:** `supports_kind` returns true for Python here. No reason found for the lack of a Python pre-collection kind filter on this path (`capability.rs:21–28,44–102`) | **Different:** import-only profile refuses items needing unavailable symbol facts (`capability.rs:70–81`) | **Same** as TypeScript for symbol-based refusal (`capability.rs:70–81`) |
-| Collection start | **Same** linked thread; compiler preparation can run first (`native/collect/src/lib.rs`) | **Same** bounded thread with a typed request | **Same** bounded thread with a typed request | **Same** bounded thread with a typed request |
-| Parser or compiler | **Different:** Rust syntax plus compiler driver; resolved owners, selected calls and MIR need compiler evidence (`native/rust/src/collect.rs:44–102`, `tools/rustc-facts/src/main.rs:59–77`) | **Different:** Ruff tree with Python minor and parser checks for the Python grammar (`native/python/src/parse.rs:111–145`) | **Different:** Tree-sitter grammars for TS and JS syntax (`native/typescript/src/syntax.rs:5–50`) | **Different:** linked Dart grammar for Dart directives (`native/dart/src/parse.rs:22–91`) |
-| Module resolution | **Different:** Cargo member identity, Rust syntax layout and compiler binding (`native/rust/src/collect.rs:44–102,304–390`) | **Different:** package roots, namespace packages and package member bindings (`native/python/src/survey/mod.rs:101–158`, `imports.rs:290–339`) | **Different:** TSConfig paths and JS package resolution modes (`native/typescript/src/resolve.rs:138–280`) | **Different:** relative, package and SDK URIs plus library parts (`native/dart/src/import_survey/edges.rs:46–110,145–210`) |
-| Facts and store | **Same** typed ingest; Rust merges verified compiler receipts | **Same** typed ingest, with file binding | **Same** typed ingest, including page facts | **Same** typed ingest, with file binding |
-| Model, eval and report | **Same** rule/run and frame path; Rust supplies written and indirect inventories (`native/model/src/graph.rs:110–116`, `native/model/src/model.rs:249–258`) | **Same** path; imports, constructs and runtime sites give language evidence (`native/python/src/reply.rs:31–58`) | **Same** path; model binds page evidence because collector cannot decide the contract premise (`native/model/src/page_boundary.rs:31–73`) | **Same** path; SDK/package facts and directive gaps feed evaluation (`native/core/src/scan.rs:339–375`) |
+#### Limits still visible
 
-### Problems the diagrams show
+- **[1] Deferred configuration refusals.** An unsupported preparation result can be
+  stored as a part refusal instead of stopping preflight. An earlier prepared part can
+  then collect. A contract refusal takes the fatal path
+  (`native/core/src/scan_contracts.rs:25–50`, `native/core/src/scan.rs:150–178,250–270`).
+- **[2] Approval witness limits.** The Rust digest includes call kinds and the source file
+  digest. It does not include the compiler's function-pointer signature or virtual receiver
+  and method. A change to those facts elsewhere can keep an old match. Position or
+  source digest changes can also reopen an approval after an edit
+  that does not change the operation (`native/collect/src/rustc_facts_indirect.rs:254–296`,
+  `native/typescript/src/page_loads.rs:270–275`, `native/facts/src/data/gap_data.rs:117–131`).
+- **Rust test registry rows.** The fixture checks that `test_registry` is absent in its
+  excluded case. It does not read the record. The written reader skips test unit bodies
+  (`tests/test_collector_false_pass_rust_registration_scope.py:116–120`,
+  `native/rust/src/type_reach_facts.rs:28–41`, `tools/rustc-facts/src/out.rs:274–291`).
+- **Hold and evaluation scope.** Implicit test exclusion holds an otherwise passing
+  non-file-size rule. It prevents an unused-public check that needs the omitted users.
+  A non-empty harness sections request can still run its own evaluation. A live scan
+  does not take that path (`native/eval/src/lib.rs:124–159`, `native/core/src/engine.rs:145–152,185–192`,
+  `native/core/src/scan.rs:345–352`).
 
-- **Release door rows have a conditional consumer.** The indirect reader skips them. The linked Rust collector reads them when it verifies the matching release configuration (`native/rust/src/type_reach.rs`, `linked_written`). The producer omits the rows when it has no check runs. Both paths measure handovers and MIR windows ([AD-2618](decisions/ad-2618-emit-linked-rust-doors-only-for-a-reader.md)).
-- **Rust shares one workspace member query per manifest.** Compiler preparation and member selection use the same pinned `cargo metadata --no-deps` answer when they select the same manifest. A separate query supplies the resolved dependency graph for outside-code coverage ([AD-2619](decisions/ad-2619-share-the-rust-workspace-member-query.md)).
-- **The Python outside walk does not prove application reach.** It reuses the import resolver but repeats binding for an extended set. It uses text to select some outside files and a whole-module-set fallback for import-system effects (`native/python/src/survey/outside.rs:183–199,295–337,404–437`). Do not interpret that fallback as a measured target set.
-- **The shell decodes the JSON again for delivery.** The first read checks and binds the frame; a second read supplies a raw document for output. No reason found to require a second decode rather than a shared decoded document (`src/archkeel/cli/core_only.py:332–381`). Explorer also transforms the frame into a SQLite projection; that store has query and freshness consumers, so it is not shown as dead.
-- **Limits of this trace.** Exact Cargo scheduling is UNKNOWN.
-  So are cold build costs, the savings from removing unused release rows, and whether other Rust fact
-  rows lack a consumer. The cost and reusable work in the TypeScript page and source overlap are also
-  UNKNOWN. No new run was made.
+The diagrams do not measure scheduling or build cost.
 
 The component graph below shows imports. A process call is not a crate dependency.
 
