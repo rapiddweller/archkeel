@@ -13,10 +13,128 @@ use std::time::Duration;
 use crate::refusal::{refused, Refusal, RefusalKind};
 #[cfg(test)]
 use archkeel_facts::envelope::Profile;
-use archkeel_facts::envelope::Reply;
+use archkeel_facts::envelope::{EvidenceFacts, Facts, Reply, Source};
+use archkeel_facts::request::{Request, Scope};
 use archkeel_store::{Ingested, StoreFacts};
 
 pub use crate::producer::check;
+
+/// A typed request planned for the bounded collector and Store path.
+pub(crate) struct Prepared<R, S> {
+    pub(crate) request: Request<R, S>,
+}
+
+pub(crate) trait CollectRequest<S> {
+    fn check(&self) -> Result<(), String>;
+    fn roots(scope: &S) -> &[String];
+    fn scope_matches(requested: &S, scope: &[String]) -> bool;
+}
+
+impl CollectRequest<Scope> for Request {
+    fn check(&self) -> Result<(), String> {
+        self.validate()
+    }
+
+    fn roots(scope: &Scope) -> &[String] {
+        &scope.roots
+    }
+
+    fn scope_matches(requested: &Scope, scope: &[String]) -> bool {
+        scope.len() == requested.roots.len()
+            && requested.roots.iter().zip(scope).all(|(root, label)| {
+                !root.contains('*')
+                    && (label == root || label.strip_suffix("/**") == Some(root.as_str()))
+            })
+    }
+}
+
+impl CollectRequest<archkeel_facts::request::SourceScope>
+    for Request<archkeel_facts::request::SourceKind, archkeel_facts::request::SourceScope>
+{
+    fn check(&self) -> Result<(), String> {
+        self.validate()
+    }
+
+    fn roots(scope: &archkeel_facts::request::SourceScope) -> &[String] {
+        &scope.roots
+    }
+
+    fn scope_matches(requested: &archkeel_facts::request::SourceScope, scope: &[String]) -> bool {
+        scope == requested.roots
+    }
+}
+
+pub(crate) trait CollectedFacts: archkeel_store::StoreFacts {
+    fn source(&self) -> &Source;
+    fn selected_files(&self) -> &[String];
+}
+
+impl CollectedFacts for Facts {
+    fn source(&self) -> &Source {
+        &self.source
+    }
+
+    fn selected_files(&self) -> &[String] {
+        &self.coverage.selected_files
+    }
+}
+
+impl CollectedFacts for EvidenceFacts {
+    fn source(&self) -> &Source {
+        &self.source
+    }
+
+    fn selected_files(&self) -> &[String] {
+        &self.coverage.selected_files
+    }
+}
+
+impl<R: Send, S: Clone + Send> Prepared<R, S>
+where
+    Request<R, S>: CollectRequest<S>,
+{
+    pub(crate) fn new(request: Request<R, S>) -> Self {
+        Self { request }
+    }
+
+    pub(crate) fn collect<F: CollectedFacts + Send>(
+        self,
+        clock: Option<&impl Fn() -> Duration>,
+        produce: impl FnOnce(Request<R, S>) -> Result<Reply<F>, String> + Send,
+        check: impl FnOnce(&F) -> Result<(), String>,
+    ) -> Result<(archkeel_store::Ingested<F>, Duration, Duration), Refusal> {
+        collect_timed(
+            clock,
+            move || {
+                self.request.check()?;
+                let git_head = self.request.snapshot.git_head.clone();
+                let dirty = self.request.snapshot.dirty.clone();
+                let scope = self.request.scope.clone();
+                let reply = produce(self.request)?;
+                let source = reply.facts.source();
+                if source.git_head != git_head || source.dirty != dirty {
+                    return Err("the reply names another snapshot".to_owned());
+                }
+                if !Request::<R, S>::scope_matches(&scope, &source.scope) {
+                    return Err("the reply names another scope".to_owned());
+                }
+                if reply.facts.selected_files().iter().any(|file| {
+                    !archkeel_facts::identity::inside(file)
+                        || !Request::<R, S>::roots(&scope).iter().any(|root| {
+                            archkeel_snapshot::paths::within(
+                                &archkeel_snapshot::paths::normpath(root),
+                                &archkeel_snapshot::paths::normpath(file),
+                            )
+                        })
+                }) {
+                    return Err("a selected file is outside the requested scope".to_owned());
+                }
+                Ok(reply)
+            },
+            check,
+        )
+    }
+}
 
 /// The Rust syntax walk needs more stack than the default thread stack.
 const STACK_BYTES: usize = 256 << 20;
@@ -164,16 +282,23 @@ mod source_port_tests {
             .err()
             .expect("a reply for another scope must be refused");
         assert!(refusal.reason.contains("scope"));
-        let mut outside = reply.clone();
-        outside.facts.inputs[0].path = "other/deployment.yaml".to_owned();
-        outside.facts.coverage.selected_files[0] = "other/deployment.yaml".to_owned();
-        outside.facts.evidence[0].file = "other/deployment.yaml".to_owned();
-        outside.facts.sources[0].rel_path = "other/deployment.yaml".to_owned();
-        let refusal = crate::Prepared::new(request.clone())
-            .collect(None::<&fn() -> Duration>, move |_| Ok(outside), |_| Ok(()))
-            .err()
-            .expect("a selected file outside the requested scope must be refused");
-        assert!(refusal.reason.contains("scope"));
+        for path in [
+            "other/deployment.yaml",
+            "ops-other/deployment.yaml",
+            "ops/../else.yaml",
+            "/ops/deployment.yaml",
+        ] {
+            let mut outside = reply.clone();
+            outside.facts.inputs[0].path = path.to_owned();
+            outside.facts.coverage.selected_files[0] = path.to_owned();
+            outside.facts.evidence[0].file = path.to_owned();
+            outside.facts.sources[0].rel_path = path.to_owned();
+            let refusal = crate::Prepared::new(request.clone())
+                .collect(None::<&fn() -> Duration>, move |_| Ok(outside), |_| Ok(()))
+                .err()
+                .expect("a selected file outside the requested scope must be refused");
+            assert!(refusal.reason.contains("scope"), "{path}: {refusal}");
+        }
         let mut forged = reply.clone();
         forged.facts.entities[0].source_id = archkeel_facts::ids::FactId::new("FILE-absent");
         let refusal = crate::Prepared::new(request.clone())

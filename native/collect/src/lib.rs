@@ -56,10 +56,11 @@ pub use crate::repository::{ContractFiles, Over};
 pub use crate::run::check;
 #[cfg(test)]
 pub(crate) use crate::run::reply_of;
+pub(crate) use crate::run::Prepared;
 use crate::rustc_facts_preparation::facts_cache;
 #[cfg(test)]
 pub(crate) use crate::rustc_facts_preparation::ALLOW_BUILD;
-use archkeel_facts::envelope::{Dirty, EvidenceFacts, Facts, Profile, Reply, Source};
+use archkeel_facts::envelope::{Dirty, Profile};
 use archkeel_facts::protocol::Version;
 use archkeel_facts::request::{
     DartSettings, PythonPhase, PythonSettings, Request, Resolver, RustSettings, Scope, Snapshot,
@@ -179,128 +180,6 @@ pub fn prepare_rustc_facts() -> Result<String, Refusal> {
     rustc_facts::ensure(&tools.rustup, channel, &sha, &base)
         .map_err(|cause| refused("type reach", cause.describe()))?;
     Ok(sha)
-}
-
-/// A typed request planned for the bounded collector and Store path.
-pub(crate) struct Prepared<R, S> {
-    request: Request<R, S>,
-}
-
-trait CollectRequest {
-    fn check(&self) -> Result<(), String>;
-    fn roots(&self) -> &[String];
-    fn scope_matches(&self, scope: &[String]) -> bool;
-}
-
-impl CollectRequest for Request {
-    fn check(&self) -> Result<(), String> {
-        self.validate()
-    }
-
-    fn roots(&self) -> &[String] {
-        &self.scope.roots
-    }
-
-    fn scope_matches(&self, scope: &[String]) -> bool {
-        scope.len() == self.scope.roots.len()
-            && scope.iter().zip(&self.scope.roots).all(|(label, root)| {
-                label == root
-                    || label == &format!("{root}/**")
-                    || label == root.trim_end_matches('/')
-                    || label == &format!("{}/**", root.trim_end_matches('/'))
-            })
-    }
-}
-
-impl CollectRequest
-    for Request<archkeel_facts::request::SourceKind, archkeel_facts::request::SourceScope>
-{
-    fn check(&self) -> Result<(), String> {
-        self.validate()
-    }
-
-    fn roots(&self) -> &[String] {
-        &self.scope.roots
-    }
-
-    fn scope_matches(&self, scope: &[String]) -> bool {
-        scope == self.scope.roots
-    }
-}
-
-trait CollectedFacts: archkeel_store::StoreFacts {
-    fn source(&self) -> &Source;
-    fn selected_files(&self) -> &[String];
-}
-
-impl CollectedFacts for Facts {
-    fn source(&self) -> &Source {
-        &self.source
-    }
-
-    fn selected_files(&self) -> &[String] {
-        &self.coverage.selected_files
-    }
-}
-
-impl CollectedFacts for EvidenceFacts {
-    fn source(&self) -> &Source {
-        &self.source
-    }
-
-    fn selected_files(&self) -> &[String] {
-        &self.coverage.selected_files
-    }
-}
-
-impl<R: Clone + Send, S: Clone + Send> Prepared<R, S>
-where
-    Request<R, S>: CollectRequest,
-{
-    fn new(request: Request<R, S>) -> Self {
-        Self { request }
-    }
-
-    fn collect<F: CollectedFacts + Send>(
-        self,
-        clock: Option<&impl Fn() -> Duration>,
-        produce: impl FnOnce(Request<R, S>) -> Result<Reply<F>, String> + Send,
-        check: impl FnOnce(&F) -> Result<(), String>,
-    ) -> Result<(archkeel_store::Ingested<F>, Duration, Duration), Refusal> {
-        run::collect_timed(
-            clock,
-            move || {
-                self.request.check()?;
-                let snapshot = self.request.snapshot.clone();
-                let receipt = self.request.clone();
-                let reply = produce(self.request)?;
-                let source = reply.facts.source();
-                if source.git_head != snapshot.git_head || source.dirty != snapshot.dirty {
-                    return Err("the reply names another snapshot".to_owned());
-                }
-                if !receipt.scope_matches(&source.scope) {
-                    return Err("the reply names another scope".to_owned());
-                }
-                if reply.facts.selected_files().iter().any(|file| {
-                    let parts: Vec<_> = file
-                        .split('/')
-                        .filter(|part| !part.is_empty() && *part != ".")
-                        .collect();
-                    !receipt.roots().iter().any(|root| {
-                        let prefix: Vec<_> = root
-                            .split('/')
-                            .filter(|part| !part.is_empty() && *part != ".")
-                            .collect();
-                        parts.starts_with(&prefix)
-                    })
-                }) {
-                    return Err("a selected file is outside the requested scope".to_owned());
-                }
-                Ok(reply)
-            },
-            check,
-        )
-    }
 }
 
 impl LanguagePrepared {
