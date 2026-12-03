@@ -9,7 +9,7 @@ import subprocess
 import sys
 from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass, replace
 from http.client import HTTPConnection
 from pathlib import Path
@@ -443,6 +443,58 @@ def test_mutated_snapshot_never_verifies_and_explore_scans_again(
     with case_root(HONEST) as root:
         code, result = run("validate", "--root", str(root))
         assert code == 0 and result["status"] == "PASS"
+
+
+@pytest.mark.parametrize("pinned", [False, True])
+def test_snapshot_handoff_under_budget_pressure(
+    release_core: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, pinned: bool
+) -> None:
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path))
+    with materialized(Case("shop", SHOP, files=_plants())) as root, ExitStack() as lease:
+        project = ProjectRoot.of(root, None)
+        original = core_explorer._publish
+
+        def pressure(path, *args, **kwargs):
+            original(path, *args, **kwargs)
+            cache = path.parent.parent
+            limit = sum(file.stat().st_size for file in cache.rglob("*") if file.is_file())
+            identity = SnapshotIdentity("other", "other", "other")
+            other = cache_path(cache, tmp_path / "other", identity)
+
+            def populate(db):
+                db.execute("CREATE TABLE example(value TEXT)")
+
+            with ThreadPoolExecutor() as pool:
+                task = pool.submit(
+                    publish_snapshot, other, identity, populate, "complete", max_bytes=limit
+                )
+                if pinned:
+                    with pytest.raises((ValueError, sqlite3.OperationalError)):
+                        task.result(timeout=10)
+                else:
+                    task.result(timeout=10)
+
+        monkeypatch.setattr(core_explorer, "_publish", pressure)
+
+        def scan(target: ProjectRoot):
+            return core_only._exchange_scan(
+                Options(config=target.config, topology=True, explorer=True),
+                target,
+                release_core,
+                [],
+            )
+
+        path, identity = core_explorer._prepare_snapshot(
+            project, release_core, scan, observed=False, lease=lease if pinned else None
+        )
+        if pinned:
+            with open_snapshot(path, identity):
+                assert query(path, root, "verify", {}, current=identity)["exit_code"] != 0
+        else:
+            assert not path.exists()
+            with pytest.raises(sqlite3.OperationalError):
+                with open_snapshot(path, identity):
+                    pass
 
 
 def test_findings_list_each_violation_as_proven_in_rule_order(broken: Scan) -> None:  # item 2
