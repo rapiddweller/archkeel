@@ -60,7 +60,7 @@ def test_discovery_explorer_keeps_observations_without_a_contract(
         assert calls == [True]
 
 
-def test_published_windows_keep_approval_origin_and_evidence(
+def test_published_windows_keep_rejection_origin_and_evidence(
     release_core: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path))
@@ -93,7 +93,8 @@ def test_published_windows_keep_approval_origin_and_evidence(
                 running.result(timeout=3)
         (item,) = answer["items"]
         window = item["window"]
-        assert window["approval"]["premise_id"] == "P-USER"
+        assert window.get("approval") is None
+        assert window["rejected_approvals"][0]["reason"] == "human_authorization_missing"
         assert window["origin"]["id"] == window["id"]
         assert window["component"]["component_id"] == "COMP-SERVICE"
         assert window["evidence"][0] in answer["locations"]
