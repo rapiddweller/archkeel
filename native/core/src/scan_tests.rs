@@ -187,7 +187,7 @@ fn the_core_runs_the_collector_and_derives_the_request() {
     );
     assert!(frame["self_test"]["reply"]["files"].as_u64().unwrap() > 0);
     let rules = frame["rules"].as_object().unwrap();
-    assert!(!rules.is_empty());
+    assert!(rules.contains_key("ASSIGNMENT"), "{frame}");
     // The core trusts the reply that it made: no rule names the producer.
     let named = frame["unsupported"]["rules"].to_string();
     assert!(!named.contains(PRODUCER_NOT_VERIFIED), "{named}");
