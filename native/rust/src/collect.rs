@@ -9,12 +9,12 @@
 //! no record yet, so no rule about the modules of a crate can be decided from this collector.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::path::Path;
 
 use crate::type_reach::Announced;
 use archkeel_facts::envelope::Provenance;
 use archkeel_facts::request::RustRequest;
 use archkeel_snapshot::Snapshot;
-use serde_json::Value;
 
 use crate::builder::Builder;
 use crate::crates::{discover, unproven_members, Workspace};
@@ -27,23 +27,28 @@ use crate::test_scope::NO_PRODUCTION_SOURCE;
 use crate::toml;
 use crate::tree::{walk, Module, Walked};
 use archkeel_facts::identity::sha256_hex;
-use archkeel_facts::type_reach::{FactsRefusal, MEMBERS_ENV};
+use archkeel_facts::type_reach::FactsRefusal;
 use archkeel_facts::Record;
 use archkeel_snapshot::paths::{dirname, join, within};
 
-/// Collect the facts of one request, with the type-reach facts that the descriptor of the environment names.
-pub(crate) fn collect(request: &RustRequest, provenance: Provenance) -> Collected {
-    collect_with(request, provenance, |source, files| {
-        crate::type_reach::announced(request.excludes_test_sources(), || {
+/// Collect one request with the workspace and compiler evidence supplied by collect.
+pub(crate) fn collect(
+    request: &RustRequest,
+    provenance: Provenance,
+    descriptor: Option<&Path>,
+    members: Option<Result<WorkspaceMembers, String>>,
+) -> Collected {
+    collect_with(request, provenance, members, |source, files| {
+        crate::type_reach::announced(descriptor, request.excludes_test_sources(), || {
             rust_hashes(source, files)
         })
     })
 }
 
-/// Collect the facts of one request; `announce` gives the type-reach facts (AD-1047).
 pub(crate) fn collect_with(
     request: &RustRequest,
     provenance: Provenance,
+    members: Option<Result<WorkspaceMembers, String>>,
     announce: impl FnOnce(&mut Snapshot, &[String]) -> Announced,
 ) -> Collected {
     let mut source = Snapshot::new(&request.snapshot.root);
@@ -52,7 +57,7 @@ pub(crate) fn collect_with(
     let announced = announce(&mut source, &files);
     builder.facts_missing = missing_facts(&announced);
     let (unavailable, host_target) = load_facts(announced, &mut builder);
-    let (files, foreign) = workspace_files(files, &mut source, &mut builder);
+    let (files, foreign) = workspace_files(files, &mut source, &mut builder, members);
     let overrides = crate::registry_overrides::configs(&mut source);
     let mut workspace = discover(&mut source, &files, &request.scope.namespace);
     for krate in &mut workspace.crates {
@@ -205,45 +210,16 @@ fn list(
     (scope, files)
 }
 
-// The files of crates that are no workspace member (#1989, AD-1097). The core runs `cargo metadata` and gives the
-// answer in `ARCHKEEL_WORKSPACE_MEMBERS`; this worker starts no process (AD-316).
-/// The answer of the core.
-enum Answer {
-    /// The environment variable is not set: a test of the worker, or an older core.
-    Absent,
-    Unavailable(String),
-    Listed {
-        roots: Vec<String>,
-        members: BTreeSet<String>,
-        names: Vec<String>,
-        held: BTreeSet<String>,
-    },
-}
-
-fn answer() -> Answer {
-    let Some(text) = std::env::var_os(MEMBERS_ENV) else {
-        return Answer::Absent;
-    };
-    let value: Option<Value> = text.to_str().and_then(|t| serde_json::from_str(t).ok());
-    let Some(value) = value else {
-        return Answer::Unavailable("the answer of the core is not readable".to_owned());
-    };
-    if let Some(why) = value.get("unavailable").and_then(Value::as_str) {
-        return Answer::Unavailable(why.to_owned());
-    }
-    let list = |key: &str| -> Option<Vec<String>> {
-        let all = value.get(key)?.as_array()?;
-        all.iter().map(|v| v.as_str().map(str::to_owned)).collect()
-    };
-    match (list("roots"), list("members")) {
-        (Some(roots), Some(members)) => Answer::Listed {
-            roots,
-            members: members.into_iter().collect(),
-            names: list("names").unwrap_or_default(),
-            held: list("held").unwrap_or_default().into_iter().collect(),
-        },
-        _ => Answer::Unavailable("the answer of the core is not readable".to_owned()),
-    }
+/// Workspace membership from Cargo, relative to the repository (AD-1097).
+pub struct WorkspaceMembers {
+    /// Scan roots with a manifest at or above the root.
+    pub roots: Vec<String>,
+    /// Workspace member directories without trailing slashes.
+    pub dirs: BTreeSet<String>,
+    /// Package names of the workspace members.
+    pub names: BTreeSet<String>,
+    /// Member directories whose edges can pass through an outside crate.
+    pub held: BTreeSet<String>,
 }
 
 /// What the scan does not read: the package names of the crates that it dropped, and the member crates (by directory)
@@ -305,10 +281,16 @@ fn workspace_files(
     files: Vec<String>,
     source: &mut Snapshot,
     builder: &mut Builder,
+    members: Option<Result<WorkspaceMembers, String>>,
 ) -> (Vec<String>, Foreign) {
-    let (roots, members, listed_names, held) = match answer() {
-        Answer::Absent => return (files, Foreign::none()),
-        Answer::Unavailable(why) => {
+    let WorkspaceMembers {
+        roots,
+        dirs,
+        names,
+        held,
+    } = match members {
+        None => return (files, Foreign::none()),
+        Some(Err(why)) => {
             // Without `cargo metadata` the manifests prove a membership only for the plain layouts.
             let dirs = package_dirs(&files, source);
             let unproven =
@@ -319,16 +301,11 @@ fn workspace_files(
             }
             return (files, Foreign::none());
         }
-        Answer::Listed {
-            roots,
-            members,
-            names,
-            held,
-        } => (roots, members, names, held),
+        Some(Ok(listed)) => listed,
     };
     let mut foreign: BTreeMap<&str, String> = BTreeMap::new();
     // The member names come from Cargo: a path that the scan lists differently (a symlinked scan root) cannot hide one.
-    let mut member_names: BTreeSet<String> = listed_names.iter().map(|n| ident(n)).collect();
+    let mut member_names: BTreeSet<String> = names.iter().map(|n| ident(n)).collect();
     let mut kept: BTreeSet<&str> = BTreeSet::new();
     for file in files
         .iter()
@@ -347,7 +324,7 @@ fn workspace_files(
             let reason = format!("Whether the crate {file} is a workspace member is not decided: its scan root has no Cargo.toml");
             builder.gap(&reason, None, "");
             kept.insert(dir);
-        } else if members.contains(dir) {
+        } else if dirs.contains(dir) {
             member_names.insert(ident(&name));
             kept.insert(dir);
         } else {

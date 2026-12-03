@@ -31,7 +31,7 @@ fn a_typescript_corpus_project_below_both_bounds_keeps_byte_equal_reply() {
     let scanned = scan(&identity(root.to_str().unwrap()), 1 << 26).unwrap();
     let request = serde_json::to_vec(&scanned.request).unwrap();
     assert_eq!(
-        crate::tests::binary_bytes(&request),
+        crate::tests::public_typescript_bytes(&request),
         serde_json::to_vec(scanned.reply.reply()).unwrap()
     );
 }
@@ -49,7 +49,7 @@ fn a_file_just_below_the_byte_cap_keeps_every_fact() {
     std::fs::write(&path, &source).unwrap();
     let scanned = scan(&identity(root.to_str().unwrap()), 1 << 26).unwrap();
     let request = serde_json::to_vec(&scanned.request).unwrap();
-    let before = crate::tests::binary_bytes(&request);
+    let before = crate::tests::public_typescript_bytes(&request);
     assert_eq!(before, serde_json::to_vec(scanned.reply.reply()).unwrap());
     std::fs::write(path, above).unwrap();
     let refusal = scan(&identity(root.to_str().unwrap()), 1 << 26)

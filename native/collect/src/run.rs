@@ -2,23 +2,23 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! Run a worker or a linked collector and validate the reply (AD-406, AD-881).
+//! Run the linked collector and validate its typed reply (AD-406).
 //!
 //! A linked collector takes a validated request on a thread with a large stack. A panic ends that thread: in an
 //! unwind build the join gives a refusal with fixed text. In the
-//! release build `panic = "abort"` ends the worker or the core for a linked collector.
-//! Both failures give UNKNOWN (exit 2), never a PASS.
+//! release build `panic = "abort"` ends the core without a verdict.
 
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use crate::refusal::{refused, Refusal, RefusalKind};
-use crate::worker::{self, Worker};
 use archkeel_facts::envelope::{Facts, Profile, Reply};
+use archkeel_facts::protocol::reply_version;
 use archkeel_facts::request::Request;
+use archkeel_rust_collector::WorkspaceMembers;
 use archkeel_store::Ingested;
-use archkeel_wire::protocol::reply_version;
 
-/// The stack of the collector thread, as the Rust collector binary has it.
+/// The Rust syntax walk needs more stack than the default thread stack.
 const STACK_BYTES: usize = 256 << 20;
 
 /// The typed reply of the request bytes, validated by the store, or why there is none.
@@ -28,7 +28,9 @@ pub(crate) fn collect(profile: Profile, request: &[u8]) -> Result<Ingested, Refu
         profile,
         serde_json::from_slice(request).map_err(|why| refused("request", why.to_string()))?,
         None::<&fn() -> Duration>,
-        (false, None, None),
+        false,
+        None,
+        None,
         false,
     )
     .map(|(ingested, _, _)| ingested)
@@ -39,29 +41,20 @@ pub(crate) fn collect_timed(
     profile: Profile,
     request: Request,
     clock: Option<&impl Fn() -> Duration>,
-    (explorer, facts, members): (bool, Option<&std::path::Path>, Option<&str>),
+    explorer: bool,
+    facts: Option<PathBuf>,
+    members: Option<Result<WorkspaceMembers, String>>,
     legacy_reach: bool,
 ) -> Result<(Ingested, Duration, Duration), Refusal> {
     let started = clock.map(|now| now());
-    let mut reply = match profile {
-        Profile::Rust => {
-            let descriptor = if legacy_reach { facts } else { None };
-            let bytes = worker_request(&request)?;
-            worker::read(Worker::Rust, &bytes, descriptor, members)?
-        }
-        Profile::TypeScript => {
-            worker::read(Worker::TypeScript, &worker_request(&request)?, None, None)?
-        }
-        Profile::Python | Profile::Dart => {
-            crate::progress::step();
-            let reply = isolated(move || linked_reply(profile, request, explorer))?
-                .map_err(|why| refused("collector", why))?;
-            crate::progress::step();
-            reply
-        }
-    };
+    let descriptor = facts.clone().filter(|_| legacy_reach);
+    crate::progress::step();
+    let mut reply =
+        isolated(move || linked_reply(profile, request, explorer, descriptor.as_deref(), members))?
+            .map_err(|why| refused("collector", why))?;
+    crate::progress::step();
     if profile == Profile::Rust {
-        let (calls, configured) = crate::rustc_facts::read_indirect(facts, &reply.facts);
+        let (calls, configured) = crate::rustc_facts::read_indirect(facts.as_deref(), &reply.facts);
         if let Some(written) = reply.facts.written_sites.as_mut() {
             crate::rustc_facts_windowed::drop_windowed(
                 written,
@@ -95,10 +88,6 @@ pub(crate) fn collect_timed(
             .zip(validating)
             .map_or(Duration::ZERO, |(now, start)| now() - start),
     ))
-}
-
-fn worker_request(request: &Request) -> Result<Vec<u8>, Refusal> {
-    serde_json::to_vec(request).map_err(|why| refused("request", why.to_string()))
 }
 
 /// The checks that only the collector of the profile of a reply knows (AD-688). They run after
@@ -141,28 +130,19 @@ pub(crate) fn isolated<T: Send + 'static>(
 #[cfg(test)]
 pub(crate) fn reply_of(profile: Profile, request: &[u8]) -> Result<Reply, String> {
     let request = serde_json::from_slice(request).map_err(|why| why.to_string())?;
-    archkeel_snapshot::work::bounded(|| match profile {
-        Profile::Rust | Profile::TypeScript => {
-            let worker = if profile == Profile::Rust {
-                Worker::Rust
-            } else {
-                Worker::TypeScript
-            };
-            worker::read(
-                worker,
-                &worker_request(&request).map_err(|why| why.to_string())?,
-                None,
-                None,
-            )
-            .map_err(|why| why.to_string())
-        }
-        _ => linked_reply(profile, request, false),
-    })
-    .map_err(|why| why.to_string())?
+    isolated(move || linked_reply(profile, request, false, None, None))
+        .map_err(|why| why.to_string())?
 }
 
-fn linked_reply(profile: Profile, request: Request, explorer: bool) -> Result<Reply, String> {
+fn linked_reply(
+    profile: Profile,
+    request: Request,
+    explorer: bool,
+    descriptor: Option<&Path>,
+    members: Option<Result<WorkspaceMembers, String>>,
+) -> Result<Reply, String> {
     request.validate()?;
+    let version = reply_version(request.protocol_version);
     match profile {
         Profile::Python => {
             let request = request.python()?;
@@ -178,9 +158,20 @@ fn linked_reply(profile: Profile, request: Request, explorer: bool) -> Result<Re
             archkeel_dart_collector::typed_reply(
                 &request,
                 archkeel_dart_collector::provenance(),
-                reply_version(request.protocol_version),
+                version,
             )
         }
-        Profile::Rust | Profile::TypeScript => Err("the collector is not linked".to_owned()),
+        Profile::Rust => archkeel_rust_collector::typed_reply(
+            &request.rust()?,
+            archkeel_rust_collector::provenance(),
+            version,
+            descriptor,
+            members,
+        ),
+        Profile::TypeScript => archkeel_typescript_collector::typed_reply(
+            &request.typescript()?,
+            archkeel_typescript_collector::provenance(),
+            version,
+        ),
     }
 }

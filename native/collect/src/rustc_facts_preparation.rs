@@ -10,7 +10,7 @@ use archkeel_facts::type_reach::{FactsRefusal, RefusalCause};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 
-/// The descriptor of produced facts: what the Rust worker verifies (`ARCHKEEL_TYPE_REACH`).
+/// The descriptor of produced facts that the Rust collector verifies.
 pub(crate) fn descriptor_of(made: &rustc_facts::FactsProduced) -> Value {
     let configs: Vec<Value> = made
         .runs

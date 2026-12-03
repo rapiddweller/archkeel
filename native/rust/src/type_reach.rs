@@ -15,7 +15,7 @@
 //! not a mismatch. The written inventory records coverage separately.
 
 use crate::type_reach_facts::Facts;
-use archkeel_facts::type_reach::{Config, FactsRefusal, Field, RefusalCause, Unavailable, ENV};
+use archkeel_facts::type_reach::{Config, FactsRefusal, Field, RefusalCause, Unavailable};
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -207,19 +207,13 @@ fn verify(
 /// The verified written facts and their host target, or the cause that prevents their use.
 pub type Announced = Option<Result<(Vec<Facts>, String), FactsRefusal>>;
 
-/// The facts that the producer announced in the descriptor that `ARCHKEEL_TYPE_REACH` names, checked
-/// against the scan. `None` when the variable is unset: the scan asks for no facts.
-/// `scanned` is read only when the variable is set. An `Err` is the exact cause, and the scan keeps every gap.
-pub fn announced(
+/// Verify an explicitly supplied descriptor against the scan. Without a descriptor, read no hashes.
+pub(crate) fn announced(
+    descriptor: Option<&Path>,
     excludes_tests: bool,
     scanned: impl FnOnce() -> BTreeMap<String, String>,
 ) -> Announced {
-    let path = std::env::var_os(ENV)?;
-    Some(read_descriptor(
-        Path::new(&path),
-        &scanned(),
-        excludes_tests,
-    ))
+    Some(read_descriptor(descriptor?, &scanned(), excludes_tests))
 }
 
 fn descriptor(path: &Path) -> Result<Value, FactsRefusal> {

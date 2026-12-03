@@ -7,8 +7,8 @@
 //! It is the only crate that names a language. The core gives it the scan identity: the
 //! repository root, the location of the configuration, and the Git head and dirty state that the
 //! shell read. It reads the configuration itself, derives the profile, the scan roots, the
-//! namespace, the test scope and the resolver settings. It starts a sibling worker or
-//! runs the linked collector for another profile. It gives the store the typed reply and returns the validated
+//! namespace, the test scope and the resolver settings. It runs the collector for that profile.
+//! It gives the store the typed reply and returns the validated
 //! reply and the contract bytes, or a `Refusal` that names the part it cannot run. No plugin, no
 //! trait: one function selects the collector.
 //!
@@ -40,7 +40,6 @@ mod rustc_facts_preparation;
 mod rustc_facts_records;
 mod rustc_facts_windowed;
 mod system;
-mod worker;
 
 pub use system::{System, SystemPart};
 
@@ -163,6 +162,8 @@ pub(crate) fn test_features() -> &'static [&'static str] {
     [
         archkeel_python_collector::TEST_FEATURES,
         archkeel_dart_collector::TEST_FEATURES,
+        archkeel_rust_collector::TEST_FEATURES,
+        archkeel_typescript_collector::TEST_FEATURES,
     ]
     .into_iter()
     .find(|features| !features.is_empty())
@@ -203,14 +204,16 @@ impl Prepared {
         .transpose()?;
         let path = descriptor.as_ref().map(|receipts| receipts.descriptor());
         let members = matches!(config.profile, Profile::Rust)
-            .then(|| rustc_facts_members::for_worker(root.path(), &config.roots, build_allowed()));
+            .then(|| rustc_facts_members::for_scan(root.path(), &config.roots, build_allowed()));
         let receipt = serde_json::to_value(&request)
             .map_err(|error| refused("request", error.to_string()))?;
         let collected_reply = run::collect_timed(
             config.profile,
             request,
             clock,
-            (explorer, path.as_deref(), members.as_deref()),
+            explorer,
+            path,
+            members,
             config.rust_type_reach,
         );
         drop(descriptor);

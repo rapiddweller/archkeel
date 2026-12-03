@@ -159,11 +159,9 @@
         "native.archkeel_facts.standard:StandardFacts",
         "native.archkeel_facts.surveys:gaps_are_unknowns",
         "native.archkeel_facts.type_reach:Config",
-        "native.archkeel_facts.type_reach:ENV",
         "native.archkeel_facts.type_reach:FactsRefusal",
         "native.archkeel_facts.type_reach:Field",
         "native.archkeel_facts.type_reach:MAX_FEATURES",
-        "native.archkeel_facts.type_reach:MEMBERS_ENV",
         "native.archkeel_facts.type_reach:PREMISE",
         "native.archkeel_facts.type_reach:RefusalCause",
         "native.archkeel_facts.type_reach:Unavailable",
@@ -296,9 +294,6 @@
         "native.archkeel_wire.stream:Tail",
         "native.archkeel_wire.stream:encode_stream",
         "native.archkeel_wire.typed:assemble",
-        "native.archkeel_wire.worker:RUST_WORKER_V1",
-        "native.archkeel_wire.worker:read_rust_v1",
-        "native.archkeel_wire.worker:serve_v1",
         "native.archkeel_wire.typed:TypedSections"
       ],
       "decided_by": "architect"
@@ -2556,7 +2551,7 @@
         "native.archkeel_collect"
       ],
       "responsibilities": [
-        "Read the repository configuration and derive the collection request. Run the Rust and TypeScript workers or the linked Python and Dart collectors. Give the store the typed reply. Refuse a configured collector. Own the typed failures and enable the snapshot parse-work bound. Read the entry points that manifests declare for the Explorer (AD-1140).",
+        "Read the repository configuration and derive the collection request. Run the linked collector and give the store the typed reply. Refuse a configured collector. Own the typed failures and enable the snapshot parse-work bound. Read the entry points that manifests declare for the Explorer (AD-1140).",
         "Measure physical lines in the selected repository files (AD-1870).",
         "Publish Prepared so the core checks capabilities before collection."
       ],
@@ -2581,8 +2576,14 @@
           "rationale": "Bound every read on the collector thread before any linked collector parses bytes (AD-420)."
         },
         {
-          "component": "wire",
-          "rationale": "Decode linked requests and read the private reply of an installed worker (AD-406, AD-881)."
+          "component": "rs-entry",
+          "rationale": "Run the Rust collector with the workspace membership and compiler receipts (AD-406).",
+          "decided_by": "architect"
+        },
+        {
+          "component": "ts-entry",
+          "rationale": "Run the TypeScript collector through its typed library entry (AD-406).",
+          "decided_by": "architect"
         },
         {
           "component": "py-entry",
@@ -4083,7 +4084,8 @@
         }
       ],
       "public": [
-        "native.archkeel_rust_collector.collect:collect"
+        "native.archkeel_rust_collector.collect:collect",
+        "native.archkeel_rust_collector.collect:WorkspaceMembers"
       ],
       "decided_by": "architect"
     },
@@ -4136,6 +4138,7 @@
       ],
       "public": [
         "native.archkeel_rust_collector:TEST_FEATURES",
+        "native.archkeel_rust_collector:WorkspaceMembers",
         "native.archkeel_rust_collector:provenance",
         "native.archkeel_rust_collector:typed_reply"
       ],

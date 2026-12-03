@@ -28,7 +28,15 @@ pub(super) fn repository() -> crate::repository::tests::Scratch {
 }
 
 pub(super) fn public_reply(request: &[u8]) -> archkeel_store::Ingested {
-    let bytes = crate::tests::public_output(crate::worker::Worker::Rust, request);
+    let request: Request = serde_json::from_slice(request).unwrap();
+    request.validate().unwrap();
+    let request = request.rust().unwrap();
+    let bytes = archkeel_rust_collector::encoded_reply(
+        &request,
+        archkeel_rust_collector::provenance(),
+        archkeel_facts::protocol::reply_version(request.protocol_version),
+    )
+    .unwrap();
     archkeel_store::ingest_reply(&bytes, 1 << 30).unwrap()
 }
 
@@ -90,7 +98,7 @@ fn the_native_workspace_collects_without_a_shell_reply() {
     };
     let scanned = scan(&identity, 1 << 26).unwrap();
     assert_eq!(scanned.profile, Profile::Rust);
-    // The private worker must preserve the missing inventory as well as a verified one.
+    // Missing compiler facts leave a typed inventory gap.
     let facts = &scanned.reply.reply().facts;
     assert!(facts.scope_premise.is_some());
     let written = facts.written_sites.as_ref().unwrap();

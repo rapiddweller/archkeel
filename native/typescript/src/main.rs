@@ -14,7 +14,7 @@
 use std::io::Read;
 use std::process::ExitCode;
 
-use archkeel_typescript_collector::{provenance, reply, typed_reply, TEST_FEATURES};
+use archkeel_typescript_collector::{provenance, reply};
 use archkeel_wire::protocol::reply_version;
 use archkeel_wire::request::decode;
 
@@ -39,13 +39,6 @@ fn main() -> ExitCode {
     if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--build-tree")) {
         println!("{}", env!("ARCHKEEL_CODE_DIGEST"));
         return ExitCode::SUCCESS;
-    }
-    if let Some(exit) =
-        archkeel_wire::worker::serve_v1(decode, TEST_FEATURES, |request, version| {
-            archkeel_snapshot::work::bounded(|| typed_reply(request, provenance(), version))
-        })
-    {
-        return exit;
     }
     match run() {
         Ok(()) => ExitCode::SUCCESS,
