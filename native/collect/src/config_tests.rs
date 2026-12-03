@@ -7,7 +7,7 @@
 use super::*;
 
 fn parsed(text: &str) -> Result<Config, Refused> {
-    parse(text.as_bytes(), "archkeel.toml")
+    parse(text.as_bytes(), "archkeel.toml").map_err(|error| error.reason)
 }
 
 const BASE: &str = "[scan]\nroots = [\"src\"]\nnamespace = \"app\"\ncontract = \"c.json\"\n";

@@ -52,7 +52,7 @@ use serde_json::Value;
 pub use crate::progress::steps;
 use crate::refusal::refused;
 pub use crate::refusal::{Refusal, RefusalKind};
-pub use crate::repository::Over;
+pub use crate::repository::{ContractFiles, Over};
 pub use crate::run::check;
 #[cfg(test)]
 pub(crate) use crate::run::reply_of;
@@ -189,9 +189,12 @@ impl Prepared {
         explorer: bool,
     ) -> Result<Scanned, Refusal> {
         let Prepared {
-            root,
             config,
-            contract,
+            contract:
+                ContractFiles {
+                    root,
+                    file: contract,
+                },
             request,
             implicit,
             prepared,
@@ -258,10 +261,9 @@ fn language(profile: Profile) -> archkeel_facts::language::Language {
 
 /// The configuration and contract read before the collector runs.
 pub struct Prepared {
-    root: repository::Root,
     config: config::Config,
-    /// The repository path and bytes of the root contract.
-    pub contract: (String, Vec<u8>),
+    /// The root contract and the reader for its mounts.
+    pub contract: ContractFiles,
     /// The selected collector profile.
     pub language: archkeel_facts::language::Language,
     /// Whether the scan announces compiler facts to the Rust collector.
@@ -270,6 +272,26 @@ pub struct Prepared {
     request: Request,
     implicit: bool,
     prepared: Duration,
+}
+
+/// An input failure or a rejected configuration that can still name a contract.
+#[derive(Debug)]
+pub enum PrepareError {
+    /// Preparation has no usable inputs.
+    Input(Refusal),
+    /// The configuration cannot run, independently of collection evidence.
+    Configuration {
+        /// The reason that the configuration cannot run.
+        refusal: Refusal,
+        /// The safely named contract, if available for validation.
+        contract: Option<ContractFiles>,
+    },
+}
+
+impl From<Refusal> for PrepareError {
+    fn from(refusal: Refusal) -> Self {
+        Self::Input(refusal)
+    }
 }
 
 impl Prepared {
@@ -283,15 +305,6 @@ impl Prepared {
     pub fn language_of(reply: &Ingested) -> archkeel_facts::language::Language {
         language(reply.reply().facts.profile)
     }
-
-    /// Read a mounted contract through the same repository boundary as collection.
-    pub fn read_inside(
-        &self,
-        reference: &str,
-        budget: u64,
-    ) -> Result<Option<(String, Vec<u8>)>, Over> {
-        self.root.read(reference, budget)
-    }
 }
 
 impl Prepared {
@@ -301,15 +314,15 @@ impl Prepared {
         contract_budget: u64,
         clock: Option<&impl Fn() -> Duration>,
         explorer: bool,
-    ) -> Result<Prepared, Refusal> {
+    ) -> Result<Prepared, PrepareError> {
         let started = clock.map(|now| now());
         built(test_features())?;
         let root = root_of(identity)?;
+        let (root, mut config) = read_config(root, identity.config, contract_budget)?;
         let root_text = root
             .path()
             .to_str()
             .ok_or_else(|| refused("root", "the root is not UTF-8"))?;
-        let mut config = read_config(&root, identity.config)?;
         // AD-1119: the Explorer leaves test sources out unless the config states the scope. `validate` and `report` keep tests.
         let implicit = explorer
             && !config.test_scope_set
@@ -321,13 +334,14 @@ impl Prepared {
                 return Err(refused(
                     "git head",
                     format!("the shell names the commit {claimed}, and HEAD is {head}"),
-                ));
+                )
+                .into());
             }
         }
         repository::survey(&root).map_err(|why| refused("work budget", why))?;
         let dirty = git::dirty(root.path()).map_err(|why| refused("dirty", why))?;
         if identity.dirty.is_some_and(|claimed| claimed != dirty) {
-            return Err(refused("dirty", "the request differs from the repository"));
+            return Err(refused("dirty", "the request differs from the repository").into());
         }
         let snapshot = Snapshot {
             root: root_text.to_owned(),
@@ -338,26 +352,12 @@ impl Prepared {
         let prepared = clock
             .zip(started)
             .map_or(Duration::ZERO, |(now, start)| now() - start);
-        let contract = match root.read(&config.contract, contract_budget) {
-            Ok(Some((_, bytes))) => bytes,
-            Ok(None) => {
-                return Err(Refusal::contract(format!(
-                    "the core cannot read the contract {}",
-                    config.contract
-                )))
-            }
-            Err(Over(path)) => {
-                return Err(Refusal::contract(format!(
-                    "{path} holds more than {contract_budget} bytes"
-                )))
-            }
-        };
+        let contract = ContractFiles::read(root, config.contract.clone(), contract_budget)?;
         Ok(Prepared {
-            contract: (config.contract.clone(), contract),
+            contract,
             language: language(config.profile),
             rust_facts_configured: config.rust_type_reach || build_allowed(),
             rust_type_reach_premise: false,
-            root,
             config,
             request,
             implicit,
@@ -392,18 +392,39 @@ fn root_of(identity: &Identity<'_>) -> Result<repository::Root, Refusal> {
     repository::Root::of(text).map_err(|why| refused("root", why))
 }
 
-/// Read and parse the configuration at `path`.
-fn read_config(root: &repository::Root, path: &str) -> Result<config::Config, Refusal> {
-    repository::safe_config(path)?;
+/// Carry the named contract even if the configuration cannot run.
+fn read_config(
+    root: repository::Root,
+    path: &str,
+    contract_budget: u64,
+) -> Result<(repository::Root, config::Config), PrepareError> {
+    repository::safe_config(path).map_err(|refusal| PrepareError::Configuration {
+        refusal,
+        contract: None,
+    })?;
     let payload = match root.read(path, repository::MAX_CONFIG_BYTES) {
         Ok(Some((_, payload))) => payload,
-        Ok(None) => return Err(refused("config", format!("cannot read {path}"))),
-        Err(Over(_)) => return Err(refused("config", format!("{path} is too large"))),
+        Ok(None) => return Err(refused("config", format!("cannot read {path}")).into()),
+        Err(Over(_)) => {
+            return Err(PrepareError::Configuration {
+                refusal: refused("config", format!("{path} is too large")),
+                contract: None,
+            })
+        }
     };
-    config::parse(&payload, path).map_err(|refusal| match refusal {
-        config::Refused::Invalid(why) => refused("config", why),
-        config::Refused::Unsupported(part, why) => refused(part, why),
-    })
+    match config::parse(&payload, path) {
+        Ok(config) => Ok((root, config)),
+        Err(config::Rejected { reason, contract }) => {
+            let refusal = match reason {
+                config::Refused::Invalid(why) => refused("config", why),
+                config::Refused::Unsupported(part, why) => refused(part, why),
+            };
+            let contract = contract
+                .map(|path| ContractFiles::read(root, path, contract_budget))
+                .transpose()?;
+            Err(PrepareError::Configuration { refusal, contract })
+        }
+    }
 }
 
 /// Build the request and its scope from the verified snapshot and configuration.
