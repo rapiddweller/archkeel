@@ -222,7 +222,7 @@ fn parts(
     let request = &prepared.request;
     let mut snapshot = Snapshot::new(&request.snapshot.root);
     let selected = survey.coverage.selected_files.clone();
-    let (inputs, source_digest) = inputs::inputs(&mut snapshot, &selected);
+    let (inputs, source_digest) = inputs::inputs(&mut snapshot, &selected, &survey.parsed);
     same_inputs(&inputs, &survey.parsed)?;
     let provenance = provenance(prepared, &mut snapshot, build)?;
     let validation = validation(&provenance.runtime.version);

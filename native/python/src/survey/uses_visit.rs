@@ -10,7 +10,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use archkeel_facts::data::{GapEffect, RuntimeSite, RuntimeSiteKind, RuntimeWitness};
 use archkeel_facts::ids::ModuleName;
 use archkeel_facts::vocab::RouteWithheld;
-use archkeel_facts::{GapFact, ImportFact, Record};
+use archkeel_facts::{GapFact, Record};
 use ruff_python_ast::visitor::{self, Visitor};
 use ruff_python_ast::{Expr, ExprAttribute, ExprContext, Stmt};
 use ruff_text_size::{Ranged, TextRange};
@@ -33,6 +33,7 @@ pub(super) enum Binding<'a> {
 #[derive(Default)]
 pub(crate) struct Escapes {
     pub(in crate::survey) modules: HashSet<String>,
+    pub(in crate::survey) unmeasured: HashSet<String>,
     sites: BTreeMap<(String, String, RouteWithheld), Affected>,
     evidence: EvidenceMap,
 }
@@ -77,15 +78,11 @@ impl Escapes {
     pub(in crate::survey) fn gaps(
         self,
         covered: &HashMap<&str, Vec<std::ops::Range<usize>>>,
-        (imports, written): (&[Record<ImportFact>], &HashSet<String>),
+        (ambiguous, written): (&HashSet<&str>, &HashSet<String>),
         evidence: &mut EvidenceMap,
+        outside_caller: Option<&str>,
     ) -> Vec<Record<GapFact>> {
         let mut cited = self.evidence;
-        let ambiguous: HashSet<_> = imports
-            .iter()
-            .filter(|record| record.data.data().written_binding == Some(false))
-            .map(|record| record.id.as_str())
-            .collect();
         self.sites
             .into_iter()
             .filter_map(|((source, id, kind), affected)| {
@@ -128,21 +125,22 @@ impl Escapes {
                         .push_str("; the use hands on the module without locating a write");
                     data.reason = Some(gap.title.clone());
                 }
-                data.runtime_hazard = true;
                 if let (Some(operation), Some(location)) = (operation, evidence.get(&id)) {
                     data.file = Some(location.file.clone());
                     data.line = Some(location.line);
                     let (site_kind, site) = namespace_site(
-                        kind,
+                        kind == RouteWithheld::EscapedWrite && outside_caller.is_none(),
                         gap.id.as_str(),
                         &location.file,
-                        source,
+                        outside_caller.unwrap_or(&source),
                         operation.statement,
                         &targets,
                     );
                     data.runtime_site_kind = site.as_ref().map(|_| site_kind);
                     data.runtime_site = site;
                 }
+                data.runtime_hazard = data.runtime_site.is_some();
+                data.window_inventory_incomplete = data.runtime_site.is_none();
                 data.effect = Some(GapEffect::Symbols {
                     modules: targets.into_iter().map(ModuleName::new).collect(),
                 });
@@ -153,19 +151,19 @@ impl Escapes {
 }
 
 fn namespace_site(
-    kind: RouteWithheld,
+    writer: bool,
     id: &str,
     path: &str,
-    source: String,
+    caller: &str,
     statement: String,
     targets: &BTreeSet<String>,
 ) -> (RuntimeSiteKind, Option<RuntimeSite>) {
-    if kind == RouteWithheld::EscapedWrite {
+    if writer {
         return (
             RuntimeSiteKind::PythonWriter,
             Some(RuntimeSite {
                 path: path.to_owned(),
-                caller: source,
+                caller: caller.to_owned(),
                 witness: RuntimeWitness::PythonWriter {
                     site_id: id.to_owned(),
                     statement,
@@ -176,7 +174,7 @@ fn namespace_site(
     }
     (
         RuntimeSiteKind::PythonRuntime,
-        RuntimeSite::exact(path, &source, id, &statement),
+        RuntimeSite::exact(path, caller, id, &statement),
     )
 }
 
@@ -269,6 +267,15 @@ impl Uses<'_, '_> {
         self.found
             .modules
             .extend(possible.iter().flat_map(|name| self.scan.below(name)));
+        // A literal load already has its own receipt.
+        if !matches!(expr, Expr::Call(_)) {
+            self.found.unmeasured.extend(
+                possible
+                    .iter()
+                    .filter(|name| !exact.contains(name))
+                    .flat_map(|name| self.scan.below(name)),
+            );
+        }
         let affected: Vec<_> = exact
             .iter()
             .flat_map(|name| self.scan.below(name))
@@ -295,6 +302,26 @@ impl Uses<'_, '_> {
             kind,
             affected,
         );
+    }
+
+    fn cite_namespace_import(&mut self, stmt: &Stmt) {
+        if !matches!(stmt, Stmt::ImportFrom(_)) {
+            return;
+        }
+        let id = self.module.evidence_id(stmt);
+        let key = (
+            self.module.name.clone(),
+            id,
+            RouteWithheld::EscapedNamespace,
+        );
+        let Some(site) = self.found.sites.get_mut(&key) else {
+            return;
+        };
+        site.operation = self.module.source_of(stmt).map(|text| Operation {
+            statement: super::super::statement::normalize(text),
+            alias_import: None,
+        });
+        self.module.evidence(&mut self.found.evidence, stmt);
     }
 }
 
@@ -414,6 +441,7 @@ impl<'a> Visitor<'a> for Uses<'_, '_> {
     }
 
     fn visit_stmt(&mut self, stmt: &'a Stmt) {
+        self.cite_namespace_import(stmt);
         let outer = self.statement.replace(stmt.range());
         let in_class = self.in_class;
         // A method does not inherit the bindings of its class body.

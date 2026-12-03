@@ -20,7 +20,7 @@
 //! outside the scan roots and a C extension are not seen here: the first two are survey gaps
 //! (AD-450); the rest is listed in `docs/known-limits.md`.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use archkeel_facts::vocab::RouteWithheld;
 
@@ -83,6 +83,14 @@ pub(super) fn escaped(
 }
 
 type Sources<'a> = (&'a [Module], &'a [Binders], &'a [Record<ImportFact>]);
+
+pub(super) fn unproved_imports(imports: &[Record<ImportFact>]) -> HashSet<&str> {
+    imports
+        .iter()
+        .filter(|record| record.data.data().written_binding == Some(false))
+        .map(|record| record.id.as_str())
+        .collect()
+}
 
 fn origin<'a>(data: &'a ImportData, binding: &str) -> Origin<'a> {
     let (target, symbol) = (data.target_module.as_str(), data.symbol.as_deref());

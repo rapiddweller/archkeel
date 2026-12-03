@@ -50,15 +50,12 @@ def _add_pattern(contract: dict, kind: str, sites: list[dict]) -> None:
     contract.setdefault("declarations", {})["window_patterns"] = [pattern]
 
 
-def _sites(frame: dict, path: str) -> list[dict]:
+def _sites(frame: dict, path: str, kind: str) -> list[dict]:
     windows = frame["windows"][RULE]
-    sites = [
-        window["runtime_site"]
-        for window in windows
-        if window.get("runtime_site", {}).get("path") == path
-    ]
-    assert sites and all("exact_operation" in site["witness"] for site in sites), windows
-    return sites
+    sites = [window for window in windows if window.get("runtime_site", {}).get("path") == path]
+    assert sites and all(window["window_kind"] == kind for window in sites), windows
+    assert all("exact_operation" in window["runtime_site"]["witness"] for window in sites), windows
+    return [window["runtime_site"] for window in sites]
 
 
 @pytest.mark.parametrize(
@@ -80,7 +77,7 @@ def test_python_requires_the_reviewed_expression(
     subprocess.run([sys.executable, "-I", "-B", "-c", original + invoke], check=True)
     frame = verdict(release_core, root)["frame"]
     assert frame["rules"][RULE][1] == "FAIL"
-    _approve(root, kind, _sites(frame, path))
+    _approve(root, kind, _sites(frame, path, kind))
     assert verdict(release_core, root)["frame"]["rules"][RULE][1] == "CONDITIONAL_PASS"
 
     replacement = setup + changed + "\n"
@@ -99,10 +96,44 @@ def test_python_reflective_write_binds_the_value(release_core: Path, tmp_path: P
     root = python_project(tmp_path, {**PYTHON_BASE, path: code.format(1)}, contract_rules=[])
     frame = verdict(release_core, root)["frame"]
     assert frame["rules"][RULE][1] == "FAIL"
-    _approve(root, "python_runtime", _sites(frame, path))
+    _approve(root, "python_runtime", _sites(frame, path, "python_runtime"))
     assert verdict(release_core, root)["frame"]["rules"][RULE][1] == "CONDITIONAL_PASS"
 
     (root / path).write_text(code.format(2))
+    commit_tree(root)
+    assert verdict(release_core, root)["frame"]["rules"][RULE][1] == "FAIL"
+
+
+def test_python_outside_writes_keep_individual_sites(release_core: Path, tmp_path: Path) -> None:
+    path = "tools/patch.py"
+    code = "import app.service as service\nservice.VALUE = 2; service.OTHER = {}\n"
+    root = python_project(tmp_path, {**PYTHON_BASE, path: code.format(3)}, contract_rules=[])
+    frame = verdict(release_core, root)["frame"]
+    assert frame["rules"][RULE][1] == "FAIL"
+    sites = _sites(frame, path, "python_runtime")
+    assert len(sites) == 2
+    _approve(root, "python_runtime", sites)
+    assert verdict(release_core, root)["frame"]["rules"][RULE][1] == "CONDITIONAL_PASS"
+
+    (root / path).write_text(code.format(4))
+    commit_tree(root)
+    changed = verdict(release_core, root)["frame"]
+    assert changed["rules"][RULE][1] == "FAIL"
+    assert sum("approval" in row for row in changed["windows"][RULE]) == 1
+
+
+def test_python_outside_literal_load_binds_the_call(release_core: Path, tmp_path: Path) -> None:
+    path = "tools/load.py"
+    code = "__import__({!r})\n"
+    root = python_project(
+        tmp_path, {**PYTHON_BASE, path: code.format("app.service")}, contract_rules=[]
+    )
+    frame = verdict(release_core, root)["frame"]
+    assert frame["rules"][RULE][1] == "FAIL"
+    _approve(root, "dynamic_import", _sites(frame, path, "dynamic_import"))
+    assert verdict(release_core, root)["frame"]["rules"][RULE][1] == "CONDITIONAL_PASS"
+
+    (root / path).write_text(code.format("app.client"))
     commit_tree(root)
     assert verdict(release_core, root)["frame"]["rules"][RULE][1] == "FAIL"
 
@@ -122,7 +153,7 @@ def test_typescript_requires_the_reviewed_expression(
     frame = _validate(tmp_path / "open", release_core, {path: code.format(source)})["frame"]
     assert frame["rules"][RULE][1] == "FAIL"
     contract = {**TYPESCRIPT_CONTRACT}
-    _add_pattern(contract, kind, _sites(frame, path))
+    _add_pattern(contract, kind, _sites(frame, path, kind))
     files = {"architecture-contract.json": json.dumps(contract)}
     for label, sources, expected in [
         ("approved", {path: code.format(source)}, "CONDITIONAL_PASS"),
@@ -136,6 +167,9 @@ def test_typescript_requires_the_reviewed_expression(
     ]:
         result = _validate(tmp_path / label, release_core, {**files, **sources})
         assert result["frame"]["rules"][RULE][1] == expected, result
+        if label == "independent-gap":
+            [window] = result["frame"]["windows"][RULE]
+            assert window["approval"]["premise_id"] == "P-OPERATION"
 
 
 @pytest.mark.parametrize(
@@ -152,7 +186,7 @@ def test_dart_requires_the_reviewed_operation(
     root = dart_project(tmp_path, {**DART_BASE, path: source})
     frame = verdict(release_core, root)["frame"]
     assert frame["rules"][RULE][1] == "FAIL"
-    _approve(root, kind, _sites(frame, path))
+    _approve(root, kind, _sites(frame, path, kind))
     assert verdict(release_core, root)["frame"]["rules"][RULE][1] == "CONDITIONAL_PASS"
 
     (root / path).write_text(changed)
@@ -168,7 +202,7 @@ def test_dart_two_calls_on_one_line_need_two_approvals(release_core: Path, tmp_p
     code = "import 'dart:mirrors' as p;\nvoid f(Object a) {{ p.reflect(a); {} }}\n"
     root = dart_project(tmp_path, {**DART_BASE, path: code.format("")})
     frame = verdict(release_core, root)["frame"]
-    sites = _sites(frame, path)
+    sites = _sites(frame, path, "dart_mirror")
     assert len(sites) == 2  # The import and the first call.
     _approve(root, "dart_mirror", sites)
     assert verdict(release_core, root)["frame"]["rules"][RULE][1] == "CONDITIONAL_PASS"
@@ -177,7 +211,7 @@ def test_dart_two_calls_on_one_line_need_two_approvals(release_core: Path, tmp_p
     commit_tree(root)
     changed = verdict(release_core, root)["frame"]
     assert changed["rules"][RULE][1] == "FAIL"
-    assert len(_sites(changed, path)) == 3
+    assert len(_sites(changed, path, "dart_mirror")) == 3
     assert sum("approval" in row for row in changed["windows"][RULE]) == 2
 
 
@@ -194,8 +228,8 @@ def test_dart_part_uses_its_library_owner(release_core: Path, tmp_path: Path) ->
     )
     frame = verdict(release_core, root)["frame"]
     assert frame["rules"][RULE][1] == "FAIL"
-    [directive] = _sites(frame, library)
-    [operation] = _sites(frame, part)
+    [directive] = _sites(frame, library, "dart_mirror")
+    [operation] = _sites(frame, part, "dart_mirror")
     assert operation["caller"] == directive["caller"]
     _approve(root, "dart_mirror", [directive, operation])
     assert verdict(release_core, root)["frame"]["rules"][RULE][1] == "CONDITIONAL_PASS"
@@ -206,24 +240,36 @@ def test_dart_part_uses_its_library_owner(release_core: Path, tmp_path: Path) ->
 
 
 @needs_rustc_dev
-def test_rust_replacing_the_callee_at_the_same_span_reopens_the_window(
-    release_core: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize(
+    ("signature", "written", "edited"),
+    [
+        ("a: &dyn Fn() -> u32, b: &dyn Fn() -> u32", "a()", "b()"),
+        ("a: &dyn Fn(fn() -> u32) -> u32", "a(|| 1)", "a(|| 2)"),
+    ],
+)
+def test_rust_replacing_the_expression_at_the_same_span_reopens_the_window(
+    release_core: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    signature: str,
+    written: str,
+    edited: str,
 ) -> None:
     use_worker_facts_cache(tmp_path, monkeypatch)
     path = "crates/app/src/lib.rs"
-    original = "pub fn run(a: &dyn Fn() -> u32, b: &dyn Fn() -> u32) -> u32 { a() }\n"
+    original = f"pub fn run({signature}) -> u32 {{ {written} }}\n"
     root = repository(tmp_path / "repo", release_core, {path: original}, type_reach=True)
     frame = validate(root)["frame"]
     assert frame["rules"][RULE][1] == "FAIL"
-    [site] = _sites(frame, path)
+    [site] = _sites(frame, path, "rust_dispatch")
     _approve(root, "rust_dispatch", [site])
     assert validate(root)["frame"]["rules"][RULE][1] == "CONDITIONAL_PASS"
     assert validate(root, allow_build=False)["frame"]["rules"][RULE][1] == "UNKNOWN"
 
-    (root / path).write_text(original.replace("a() }", "b() }"))
+    (root / path).write_text(original.replace(written, edited))
     commit_tree(root)
     changed = validate(root)["frame"]
     assert changed["rules"][RULE][1] == "FAIL"
-    [replacement] = _sites(changed, path)
+    [replacement] = _sites(changed, path, "rust_dispatch")
     assert replacement["caller"] == site["caller"]
     assert replacement["witness"] != site["witness"]
