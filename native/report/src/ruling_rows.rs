@@ -32,6 +32,7 @@ pub(super) struct Rows {
     pub(super) causes: BTreeMap<String, Reason>,
     pub(super) beyond: BTreeMap<String, String>,
     pub(super) premises: BTreeMap<String, Vec<crate::assumed::Premise>>,
+    pub(super) fail_from_declared_reach: BTreeMap<String, Vec<String>>,
     pub(super) decisions: Vec<(String, Decision)>,
     pub(super) explain: explain::Collected,
     pub(super) windows: BTreeMap<String, Vec<PublishedWindow>>,
@@ -172,6 +173,10 @@ impl Rows {
             Some(component.id().as_text().to_owned())
         };
         if verdict == RuleVerdict::Fail {
+            if !outcome.declared_reach().is_empty() {
+                self.fail_from_declared_reach
+                    .insert(id.clone(), outcome.declared_reach().to_vec());
+            }
             self.violations.insert(id.clone(), count);
             self.details.insert(
                 id.clone(),

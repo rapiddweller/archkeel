@@ -4,8 +4,6 @@
 
 //! Displays the path of each cycle and the declarations behind its steps.
 
-use std::collections::BTreeSet;
-
 use archkeel_eval::{CycleStep, Cyclic};
 use archkeel_model::Applied;
 use serde::Serialize;
@@ -72,14 +70,6 @@ impl Cycles {
             truncated: total > MAX_CYCLES,
             items: items.into_iter().take(MAX_CYCLES).collect(),
         })
-    }
-
-    pub(super) fn declarations(&self) -> Vec<String> {
-        let steps = self.items.iter().flat_map(|item| &item.path);
-        let ids: BTreeSet<String> = steps
-            .flat_map(|step| step.declared.iter().map(|edge| edge.declaration.clone()))
-            .collect();
-        ids.into_iter().collect()
     }
 }
 

@@ -351,8 +351,12 @@ pub fn render_ruling(
         Some(reason) => RuleReasons::All(reason),
         None => RuleReasons::Each(reasons),
     };
-    let fails = rows.explain.declared(&rows.details);
-    let premises = crate::assumed::Premises::of(rows.premises, observed, &fails, named.notes);
+    let premises = crate::assumed::Premises::of(
+        rows.premises,
+        observed,
+        rows.fail_from_declared_reach,
+        named.notes,
+    );
     let rust_indirect_calls = observed
         .and_then(|tree| tree.root().rust_indirect_calls())
         .map(|inventory| IndirectReport::of(inventory, &rows.windows));

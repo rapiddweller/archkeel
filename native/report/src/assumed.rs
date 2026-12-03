@@ -44,10 +44,6 @@ impl Premise {
     }
 }
 
-/// For each rule and each violation row of it, the (importer, imported) pairs that rest on a
-/// declared possible import (`ViolationDetail::declared_pairs`).
-pub(crate) type DeclaredPairs = BTreeMap<String, Vec<Vec<(String, String)>>>;
-
 /// A note of the run: a fact that the reader must see and that changes no verdict (AD-1054).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, schemars::JsonSchema)]
 pub(crate) struct Note {
@@ -100,13 +96,12 @@ impl Premises {
     pub(crate) fn of(
         premises: BTreeMap<String, Vec<Premise>>,
         models: Option<&ModelTree>,
-        (details, cycles): &(DeclaredPairs, BTreeMap<String, Vec<String>>),
+        fail_from_declared_reach: BTreeMap<String, Vec<String>>,
         findings: BTreeMap<&'static str, String>,
     ) -> Self {
         let trojan_horse_reach = once(rows(models));
         let mut notes = notes_of(models);
         notes.extend(findings.into_iter().map(|(code, text)| Note { code, text }));
-        let fail_from_declared_reach = declared_fails(&trojan_horse_reach, (details, cycles));
         Premises {
             notes,
             trojan_horse_reach,
@@ -198,43 +193,4 @@ fn row(trojan_horse: &Applied) -> TrojanHorseRow {
         changes: trojan_horse.changes.clone(),
         user_code: trojan_horse.user_code,
     }
-}
-
-/// The FAIL rules whose every violation row rests on a declared possible import, with the ids of
-/// the declarations that supply the edges (AD-1052).
-fn declared_fails(
-    trojan_horses: &[TrojanHorseRow],
-    (details, cycles): (&DeclaredPairs, &BTreeMap<String, Vec<String>>),
-) -> BTreeMap<String, Vec<String>> {
-    let mut found: BTreeMap<String, Vec<String>> = BTreeMap::new();
-    for (rule, rows) in details {
-        let rows: &[Vec<(String, String)>] = rows;
-        let every = !rows.is_empty() && rows.iter().all(|pairs| !Vec::is_empty(pairs));
-        let mut ids: Vec<String> = Vec::new();
-        for pair in rows.iter().flatten() {
-            ids.extend(suppliers(trojan_horses, pair));
-        }
-        // A cycle names components: its declared steps name the declarations (AD-1057).
-        ids.extend(cycles.get(rule).into_iter().flatten().cloned());
-        ids.sort_unstable();
-        ids.dedup();
-        if every && !ids.is_empty() {
-            found.insert(rule.clone(), ids);
-        }
-    }
-    found
-}
-
-/// The ids of the declarations that allow the edge `pair` (importer, imported).
-fn suppliers(trojan_horses: &[TrojanHorseRow], pair: &(String, String)) -> Vec<String> {
-    let (source, target) = pair;
-    let supplies = |trojan_horse: &&TrojanHorseRow| {
-        let loads: &[String] = &trojan_horse.possible_loads;
-        trojan_horse.module == *source && loads.iter().any(|name| name == target)
-    };
-    trojan_horses
-        .iter()
-        .filter(supplies)
-        .map(|trojan_horse| String::clone(&trojan_horse.id))
-        .collect()
 }

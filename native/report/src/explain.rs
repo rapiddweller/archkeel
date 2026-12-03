@@ -139,21 +139,6 @@ impl Collected {
         );
     }
 
-    /// The declared (importer, imported) pairs of each row of each rule, and for each rule with a
-    /// cycle the ids of the declarations that supply a step of a cycle. The join of a cycle is by
-    /// the id of the declared import (AD-1057), not by module names.
-    pub(crate) fn declared(
-        &self,
-        details: &BTreeMap<String, Vec<crate::violation_detail::ViolationDetail>>,
-    ) -> (crate::assumed::DeclaredPairs, BTreeMap<String, Vec<String>>) {
-        let pairs = crate::violation_detail::ViolationDetail::declared_by_rule(details);
-        let mut found = BTreeMap::new();
-        for (rule, cycles) in &self.cycles {
-            found.insert(rule.clone(), cycles.declarations());
-        }
-        (pairs, found)
-    }
-
     /// The shape of the rule of an outcome, and the cycles of its violations.
     pub(crate) fn rule(&mut self, outcome: &Outcome, model: &Model) {
         let id = outcome.rule();
