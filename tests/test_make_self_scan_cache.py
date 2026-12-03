@@ -1,11 +1,7 @@
 # Archkeel
 # Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 # SPDX-License-Identifier: MIT
-"""AD-1450: `make self-check` reuses a saved result for the same inputs and judges it.
-
-A fake `uv` records each run of the scan. A hit runs no scan and the gate judges the saved result:
-a FAIL in it is red as a fresh FAIL is. A miss, and a damaged entry, run the scan as before.
-"""
+"""The self-check uses exact-input cache hits and rejects failed scans."""
 
 from __future__ import annotations
 
@@ -53,7 +49,7 @@ def repo(tmp_path: Path) -> Path:
         '#!/bin/sh\ncase "$*" in\n'
         '  *archkeel\\ report*) echo scan >> "$SCAN_LOG"; for a in "$@"; do '
         '[ "$prev" = --output ] && out=$a; prev=$a; done; '
-        f"printf '%s' '{scan}' > \"$out\"; exit 0;;\n"
+        f"printf '%s' '{scan}' > \"$out\"; exit \"${{SCAN_EXIT:-0}}\";;\n"
         "  *tools/self_check_summary.py*) exit 0;;\n"
         f'  *) shift 3; exec "{sys.executable}" "$@";;\n'
         "esac\n"
@@ -78,10 +74,10 @@ def repo(tmp_path: Path) -> Path:
     return root
 
 
-def make(repo: Path, cache: Path | None) -> subprocess.CompletedProcess[str]:
+def make(repo: Path, cache: Path | None, scan_exit: int = 0) -> subprocess.CompletedProcess[str]:
     log = repo.parent / "scans.log"
     log.touch()
-    env = {**environment(), "SCAN_LOG": str(log)}
+    env = {**environment(), "SCAN_LOG": str(log), "SCAN_EXIT": str(scan_exit)}
     if cache is not None:
         env["ARCHKEEL_SELFSCAN_CACHE"] = str(cache)
     return run_bounded(
@@ -134,6 +130,12 @@ def test_a_saved_fail_is_red_as_a_fresh_fail_is(repo: Path) -> None:
     done = make(repo, saved(repo, failing))
     assert done.returncode != 0 and "rule R is FAIL" in gate_log(repo)
     assert scans(repo) == 0
+
+
+def test_a_failed_delivery_cannot_pass_with_a_valid_saved_frame(repo: Path) -> None:
+    done = make(repo, None, scan_exit=2)
+    assert done.returncode != 0
+    assert scans(repo) == 1
 
 
 def test_a_changed_input_or_a_damaged_entry_runs_the_scan(repo: Path) -> None:

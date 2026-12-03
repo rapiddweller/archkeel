@@ -80,14 +80,8 @@ def _missing(gap: CollectionGap) -> str | None:
     )
 
 
-def group_lines(
-    frame: CoreFrame, show_all: bool, ignored: Mapping[str, str] | None = None
-) -> tuple[list[str], list[tuple[str, int]]]:
-    """The source gaps grouped by cause, the largest group first, and the ranking.
-
-    A module that is imported and has no file is its own group: the line says whether a Git ignore
-    rule covers the file (the usual case of a generated module) and what to do.
-    """
+def group_lines(frame: CoreFrame, show_all: bool) -> tuple[list[str], list[tuple[str, int]]]:
+    """The source gaps grouped by cause, the largest group first, and the ranking."""
     groups: dict[str, list[int]] = {}
     for index, gap in enumerate(frame.collection_gaps):
         lines_of = [place.line for e in gap.evidence if (place := frame.locations.get(e))]
@@ -109,7 +103,7 @@ def group_lines(
         first = frame.collection_gaps[members[0]]
         lead = "" if label == _NOT_FOUND_LABEL else f": {plain(first.reason)}"
         lines.append(f"  {len(members)} x {label}{lead}")
-        lines.extend(_member_lines(frame, members, show_all, ignored))
+        lines.extend(_member_lines(frame, members, show_all))
         if label == _NOT_FOUND_LABEL:
             lines.append(
                 "      Fix: generate or build the module before the scan, or leave out the files "
@@ -137,18 +131,15 @@ def _causes(frame: CoreFrame, members: Sequence[int]) -> dict[str, list[int]]:
     return dict(sorted(found.items(), key=lambda item: (-len(item[1]), item[0])))
 
 
-def _member_lines(
-    frame: CoreFrame, members: Sequence[int], show_all: bool, ignored: Mapping[str, str] | None
-) -> list[str]:
+def _member_lines(frame: CoreFrame, members: Sequence[int], show_all: bool) -> list[str]:
     """The places of the members of one group: three, or all with `--all`."""
     lines = []
     for index in members if show_all else members[:SHOWN]:
         gap = frame.collection_gaps[index]
         where = ", ".join(places(frame, gap.evidence, 1)) or ", ".join(gap.subjects[:1])
         name = _missing(gap)
-        note = _generated(name, ignored or {}) if name is not None else ""
         tail = f" ({plain(gap.detail)})" if gap.detail else ""
-        lines.append(f"      {where}{': ' + name if name else ''}{note}{tail}")
+        lines.append(f"      {where}{': ' + name if name else ''}{tail}")
     if more := rest(len(members), SHOWN, show_all):
         lines.append(f"      {more.strip()}")
     return lines
@@ -173,7 +164,7 @@ def _cause_lines(
         where = ", ".join(places(frame, gap.evidence, 1)) or ", ".join(gap.subjects[:1])
         lines.append(f"      {len(rows)} x {cause}")
         if show_all:
-            lines.extend(f"      {line}" for line in _member_lines(frame, rows, True, None))
+            lines.extend(f"      {line}" for line in _member_lines(frame, rows, True))
         else:
             example = plain(gap.reason)
             lines.append(f"          e.g. {example} ({where})")
@@ -182,11 +173,3 @@ def _cause_lines(
             f"      and {hidden} more {'cause' if hidden == 1 else 'causes'} (--all lists them)"
         )
     return lines
-
-
-def _generated(name: str, ignored: Mapping[str, str]) -> str:
-    """What a Git ignore rule says about the missing module, or what to check without one."""
-    rule = ignored.get(name)
-    if rule is None:
-        return " (no file; it may be generated, or the import is wrong)"
-    return f" (no file; the ignore rule {rule} covers it, so it is probably generated)"

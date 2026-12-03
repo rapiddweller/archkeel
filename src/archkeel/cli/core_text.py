@@ -363,13 +363,9 @@ def render(
     show_all: bool = False,
     system: Mapping[str, object] | None = None,
     contract_files: Sequence[str] = (),
-    ignored: Mapping[str, str] | None = None,
 ) -> list[str]:
-    """The text of one run, in reading order. `problems` are the errors of the command.
-
-    `ignored` maps a missing module to the Git ignore rule that covers its file.
-    """
-    gap_lines, ranking = group_lines(frame, show_all, ignored)
+    """The text of one run, in reading order. `problems` are the errors of the command."""
+    gap_lines, ranking = group_lines(frame, show_all)
     named_lines, named_ranking = _named_lines(frame, show_all)
     ranking = sorted([*ranking, *named_ranking], key=lambda item: -item[1])
     errors = _errors(frame, contract_files)
@@ -441,7 +437,6 @@ def summary(
     code: int,
     contract_files: Sequence[str] = (),
     problems: Sequence[str] = (),
-    ignored: Mapping[str, str] | None = None,
     *,
     outcome: Outcome,
     scanned: str = "",
@@ -450,7 +445,7 @@ def summary(
 
     It prints about fifteen lines at most, whatever the size of the run.
     """
-    _, ranking = group_lines(frame, False, ignored)
+    _, ranking = group_lines(frame, False)
     _, named = _named_lines(frame, False)
     errors = _errors(frame, contract_files)
     ranking = sorted([*ranking, *named], key=lambda item: -item[1])
