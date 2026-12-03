@@ -259,6 +259,7 @@ fn read_receipts(
             message: "the facts cannot be read".to_owned(),
         })?;
         facts.configuration = Some(name);
+        facts.release_matrix_complete = release.complete;
         facts.linked_written = linked_written(release, &want, scanned);
         all.push(facts);
     }
@@ -307,8 +308,7 @@ fn linked_written(
         .filter(|entry| &entry.run.config == checked.config);
     let entry = matching.next()?;
     let units = &entry.run.units;
-    if !release.complete
-        || !entry.complete
+    if !entry.complete
         || matching.next().is_some()
         || units.iter().any(|name| {
             name.is_empty()

@@ -40,7 +40,7 @@ impl Builder {
         for facts in &mut facts {
             let checked = std::mem::take(&mut facts.written);
             let linked = facts.linked_written.take();
-            result.complete &= linked.is_some();
+            result.complete &= facts.release_matrix_complete && linked.is_some();
             for written in std::iter::once(checked).chain(linked) {
                 let (mut configuration, complete) = written.resolve(
                     facts.configuration.as_deref().unwrap_or_default(),
