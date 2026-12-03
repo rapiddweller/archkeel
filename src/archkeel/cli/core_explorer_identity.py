@@ -12,7 +12,7 @@ from pathlib import Path
 
 from archkeel.explorer_store import SnapshotIdentity
 
-from .core_binary import collector_workers
+from .core_binary import collector_workers, locate_core
 from .core_binding import ProjectRoot
 from .core_frame import CoreError
 from .native_scan import identity, tracked_and_unignored
@@ -82,3 +82,19 @@ def _fingerprint(project: ProjectRoot, binary: Path) -> tuple[SnapshotIdentity, 
     ]
     contract = hashlib.sha256(json.dumps([project.config, executables]).encode()).hexdigest()
     return SnapshotIdentity(state[0], contract, source), digests
+
+
+def current_identity(project: ProjectRoot, binary: Path) -> SnapshotIdentity | None:
+    """Recompute the snapshot identity, or make no freshness claim."""
+    try:
+        return _fingerprint(project, binary)[0]
+    except (CoreError, OSError, ValueError):
+        return None
+
+
+def configured_identity(root: Path, config: str | None) -> SnapshotIdentity | None:
+    """Recompute the identity for an MCP session bound to a configuration."""
+    try:
+        return current_identity(ProjectRoot.of(root, config), locate_core())
+    except (CoreError, OSError, ValueError):
+        return None
