@@ -13,7 +13,7 @@ use archkeel_facts::identity::{package_of, stable_id, Part};
 use archkeel_facts::ids::{FactId, ModuleName, PackageName};
 use archkeel_facts::{ImportFact, Record};
 
-use crate::builder::{import_record, Builder, Origin};
+use crate::builder::{import_record, Builder, Form, Origin};
 use crate::crates::{Crate, Root, Workspace};
 use crate::derive_imports::Local;
 use crate::modules::{Index, Outcome};
@@ -223,7 +223,10 @@ impl Builder {
             ),
             Named::Registry(package) => {
                 // #946: a registry dependency can redirect to a same-named workspace crate.
-                if let Some(root) = workspace.primary_of(package) {
+                if let Some(root) = workspace
+                    .primary_of(package)
+                    .filter(|_| !matches!(from.form, Form::Declared))
+                {
                     let id = FactId::new(identity.as_str());
                     let local = local_target(index, root, reference, id)
                         .map_or_else(|_| root.module.clone(), |(_, module, _)| module);

@@ -102,7 +102,6 @@
         "native.archkeel_facts.envelope:State",
         "native.archkeel_facts.envelope:Target",
         "native.archkeel_facts.envelope:TargetSource",
-        "native.archkeel_facts.envelope:TypeReach",
         "native.archkeel_facts.envelope:Validation",
         "native.archkeel_facts.envelope:source_digest",
         "native.archkeel_facts.envelope:test_features",
@@ -3857,7 +3856,7 @@
         },
         {
           "component": "rs-type-reach",
-          "rationale": "Hold the verified compiler facts of each configuration (AD-1047)."
+          "rationale": "Join the verified compiler bindings to the modules of the scan."
         }
       ],
       "public": [
@@ -3919,10 +3918,6 @@
         {
           "component": "rs-builder",
           "rationale": "Add a record to the builder."
-        },
-        {
-          "component": "rs-type-reach",
-          "rationale": "Read the compiler fact filter for declared imports and impl globs (AD-1047)."
         }
       ],
       "public": [
@@ -3971,10 +3966,6 @@
         {
           "component": "rs-builder",
           "rationale": "Add a record to the builder."
-        },
-        {
-          "component": "rs-type-reach",
-          "rationale": "State the verified type-reach facts as the provenance fact of the reply (AD-1116)."
         }
       ],
       "public": [
@@ -3990,36 +3981,29 @@
       "packages": [
         "native.archkeel_rust_collector.type_reach",
         "native.archkeel_rust_collector.type_reach_facts",
-        "native.archkeel_rust_collector.type_reach_filter",
-        "native.archkeel_rust_collector.type_reach_fold",
         "native.archkeel_rust_collector.type_reach_written"
       ],
       "responsibilities": [
-        "Check that compiler type-reach facts belong to the scan: the schema, the toolchain, the driver, the configuration, `Cargo.lock` and the hash of each source file (AD-1047). Fold the facts of one configuration into the type reach of a module. The facts drop held gaps under the premise `rust_type_reach` (AD-1047)."
+        "Check compiler receipts against the schema, toolchain, driver, configuration, Cargo.lock and source hashes. Read the verified written sites and bindings."
       ],
       "forbidden_responsibilities": [
         "Producing facts, running the compiler and deciding a gap."
       ],
       "provenance": [
-        "docs/architecture/decisions/ad-1047-rust-dispatch-gaps-use-compiler-type-reach.md"
+        "docs/architecture/decisions/ad-2594-retire-the-rust-reach-projection.md"
       ],
       "requires": [
         {
           "component": "facts",
-          "rationale": "Name why compiler facts do not match the scan or cannot exclude a Rust pair (AD-1047, AD-1791).",
+          "rationale": "Read the written records and name compiler receipt failures.",
           "decided_by": "architect"
         }
       ],
       "decided_by": "architect",
       "public": [
-        "native.archkeel_rust_collector.type_reach_facts:Operand",
         "native.archkeel_rust_collector.type_reach:Announced",
-        "native.archkeel_rust_collector.type_reach:Reached",
         "native.archkeel_rust_collector.type_reach:announced",
-        "native.archkeel_rust_collector.type_reach:bind_artifact_source",
         "native.archkeel_rust_collector.type_reach_facts:Facts",
-        "native.archkeel_rust_collector.type_reach_filter:Filter",
-        "native.archkeel_rust_collector.type_reach_filter:SelectedCall",
         "native.archkeel_rust_collector.type_reach_written:Written"
       ]
     },
@@ -4074,7 +4058,7 @@
         },
         {
           "component": "rs-type-reach",
-          "rationale": "Read verified compiler facts and bind conditional source files to their compiled artifacts (AD-1047, AD-2040)."
+          "rationale": "Read the verified compiler receipts for the requested scan."
         }
       ],
       "public": [

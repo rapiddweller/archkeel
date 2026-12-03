@@ -16,7 +16,16 @@ import shutil
 from pathlib import Path
 
 import pytest
-from rust_repository import CRATE_RULES, commit_tree, repository, validate
+from rust_repository import (
+    APP,
+    CRATE_RULES,
+    WORKSPACE,
+    commit_tree,
+    component,
+    repository,
+    rule,
+    validate,
+)
 from rustc_dev_support import needs_rustc_dev
 
 pytestmark = pytest.mark.skipif(shutil.which("git") is None, reason="the scan needs git")
@@ -107,9 +116,72 @@ def test_a_pass_on_the_facts_names_the_premise_in_its_receipt(
         if use["kind"] == "rust_type_reach"
     }
     assert {"ASSIGNED", "REQUIRES", "NO-CYCLES"} >= used >= {"REQUIRES", "NO-CYCLES"}
-    assert "rust_type_reach: the compiler type reach of the pinned rustc holds" in frame["assuming"]
+    assert (
+        "rust_type_reach: the pinned compiler supplies the written Rust inventory"
+        in frame["assuming"]
+    )
     assert "whole program" in frame["assuming"]
     assert "this target" in frame["assuming"]
+
+
+@needs_rustc_dev
+@pytest.mark.parametrize("use_dependency", [False, True], ids=["manifest-only", "written-call"])
+@pytest.mark.parametrize("patch_registry", [False, True], ids=["path", "registry-patch"])
+def test_cargo_requirement_is_survey_data_until_a_written_site_uses_it(
+    tmp_path: Path, release_core: Path, use_dependency: bool, patch_registry: bool
+) -> None:
+    source = "pub fn run() { base_crate::make(); }\n" if use_dependency else "pub fn run() {}\n"
+    files = {"crates/app/src/lib.rs": source}
+    if patch_registry:
+        files.update(
+            {
+                "crates/app/Cargo.toml": APP.replace('{ path = "../base" }', '"0.0.0"'),
+                "crates/Cargo.toml": WORKSPACE
+                + '[patch.crates-io]\nbase-crate = { path = "base" }\n',
+            }
+        )
+    parts = (component("base", "base_crate"), component("app", "app"))
+    forbid = rule(
+        "FORBID",
+        "forbidden_dependency",
+        source="native.app",
+        target="native.base_crate",
+        include_type_checking=True,
+    )
+    root = repository(
+        tmp_path / "repo",
+        release_core,
+        files,
+        parts,
+        (*CRATE_RULES, forbid),
+        drawn="    app --> base" if use_dependency else "",
+        type_reach=True,
+    )
+
+    result = validate(root)
+    frame = result["frame"]
+    expected = "FAIL" if use_dependency else "PASS"
+    assert {"FORBID", "REQUIRES"} <= frame["rules"].keys(), result["gaps"]
+    assert frame["rules"]["REQUIRES"][1] == expected, frame["rules"]
+    if patch_registry and not use_dependency:
+        assert frame["rules"]["FORBID"][1] == "UNKNOWN", frame["rules"]
+        assert any(
+            gap["subjects"] == ["native.app"] and "not read" in gap["reason"]
+            for gap in frame["collection_gaps"]
+        )
+    else:
+        assert frame["rules"]["FORBID"][1] == expected, frame["rules"]
+    assert not any(
+        "native.app.cargo_toml" in gap["subjects"] and "registry or git" in gap["reason"]
+        for gap in frame["collection_gaps"]
+    )
+    if use_dependency:
+        paths = {
+            frame["locations"][site]["path"]
+            for finding in frame["details"]["FORBID"]
+            for site in finding["evidence"]
+        }
+        assert paths == {"crates/app/src/lib.rs"}
 
 
 _MARKER_BUILD = """fn main() {

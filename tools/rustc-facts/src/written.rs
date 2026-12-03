@@ -12,7 +12,6 @@ use rustc_span::{kw, FileName, Span, Symbol};
 use std::collections::{BTreeSet, HashMap, HashSet};
 
 use crate::items::absolute;
-use crate::selected::module_of;
 use crate::state::State;
 #[path = "written_bindings.rs"]
 mod bindings;
@@ -29,6 +28,13 @@ mod origin;
 #[path = "written_visit.rs"]
 mod visit;
 use cause::Cause;
+
+pub(crate) fn module_of(tcx: TyCtxt<'_>, mut definition: DefId) -> DefId {
+    while tcx.def_kind(definition) != DefKind::Mod {
+        definition = tcx.parent(definition);
+    }
+    definition
+}
 
 struct Written<'a, 'tcx> {
     tcx: TyCtxt<'tcx>,

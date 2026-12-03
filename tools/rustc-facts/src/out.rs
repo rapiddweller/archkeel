@@ -12,21 +12,9 @@
 //!   `[[path, sha256]]` for each source file that rustc read, with the hash that rustc made.
 //!   `artifact_sources` holds the root and `[[name, file]]` of its direct modules after expansion.
 //! - `str`: `v`, the string table. `end`: `lines`, the number of lines before it; always the last line.
-//! - `mod`: `m`: a compiler module with a body.
-//!   A binary definition ID starts with its Cargo target file and a NUL. `binary_body` marks the
-//!   reach of a binary body in a non-test unit (AD-1790).
-//! - `binary_module`: `m`, `file`: the source file of a binary module, even without a MIR body.
-//! - `fn`: `f`, `m`, `implements`: a generic function, with the bodies of its closures.
-//! - `sel`: `from`, `to`, `impl`, `file`, `impl_file`, `line`, `col`: a call of `PartialEq::eq` in module `from` that the
-//!   compiler resolved to the `eq` of the impl `impl` in module `to`, a workspace impl (AD-1136). `impl_file` is the file
-//!   that holds the `eq`. `line` and `col` are plain numbers.
-//! - `call`: `from`, `to`, `callee`, `file`, `callee_file`, `open`, `line`, `col`: a method call `x.m()` in module `from` that the
-//!   compiler resolved to `callee`. `to` and `callee_file` are `null` when the callee is not workspace code.
-//!   `line` and `col` are plain numbers: the place of `m(..)` (AD-1185).
-//!   In a `sel` or `call`, `operand` holds the nominal module, name and file, then the written type path (AD-2080).
+//! - `door_bindings`, `door_site`, `door_unlocated`, `cfg_gate`: the written inventory.
 //! - `test_registry`, `test_registration`: the bound registry and written tests excluded by AD-2010.
-//!   `unit` names the original Cargo unit after merge; the configuration comes from the build line.
-//! - `impl`: `m`, `run`: the module and whether an impl has executable methods.
+//! - Linked units also record indirect call sites (AD-2260).
 
 use crate::state::State;
 use crate::{items, json};
@@ -283,16 +271,15 @@ fn artifact_sources(tcx: TyCtxt<'_>, root: &str, target: &str) -> String {
 }
 
 /// Write the facts of the whole crate. A failure to write stops the build: no file means no facts.
-pub(crate) fn write(u: &Unit, tcx: TyCtxt<'_>, st: &mut State) {
+pub(crate) fn write(
+    u: &Unit,
+    tcx: TyCtxt<'_>,
+    st: &mut State,
+    registry: Option<&crate::test_registration::Registry>,
+) {
     let mut lines: Vec<String> = Vec::new();
-    items::items(tcx, st, &mut lines);
-    for (m, file) in &st.binary_modules {
-        lines.push(format!(
-            "{{\"k\":\"binary_module\",\"m\":{m},\"file\":{file}}}"
-        ));
-    }
-    let unit = st.names.text(&u.stem);
-    if let Some(registry) = crate::TEST_REGISTRY.get() {
+    if let Some(registry) = registry {
+        let unit = st.names.text(&u.stem);
         let main = st.names.def(tcx, registry.main.to_def_id());
         lines.push(format!(
             "{{\"k\":\"test_registry\",\"unit\":{unit},\"main\":{main}}}"
@@ -311,42 +298,6 @@ pub(crate) fn write(u: &Unit, tcx: TyCtxt<'_>, st: &mut State) {
                 "{{\"k\":\"test_registration\",\"unit\":{unit},\"descriptor\":{descriptor},\"wrapper\":{wrapper},\"item\":{test},\"file\":{file},\"line\":{line}}}"
             ));
         }
-    }
-    for m in &st.modules {
-        let binary_body = st.names.binary_root.is_some() && !u.test;
-        lines.push(format!(
-            "{{\"k\":\"mod\",\"m\":{m},\"binary_body\":{binary_body}}}"
-        ));
-    }
-    for (id, f) in &st.fns {
-        let implements = f.implements.map_or("null".to_string(), |n| n.to_string());
-        lines.push(format!(
-            "{{\"k\":\"fn\",\"f\":{id},\"m\":{},\"implements\":{implements}}}",
-            f.module
-        ));
-    }
-    let mut operands = crate::publication::Bodies::default();
-    for s in std::mem::take(&mut st.selected) {
-        let operand = (!u.test)
-            .then(|| operands.receipt(tcx, st, s.operand))
-            .flatten();
-        lines.push(format!(
-            "{{\"k\":\"sel\",\"from\":{},\"to\":{},\"impl\":{},\"file\":{},\"impl_file\":{},\"line\":{},\"col\":{},\"operand\":{}}}",
-            s.from, s.to, s.imp, s.file, s.impl_file, s.line, s.column, json::ids(operand.iter().flatten())
-        ));
-    }
-    for c in std::mem::take(&mut st.calls) {
-        let opt = |v: Option<u32>| v.map_or("null".to_string(), |n| n.to_string());
-        let operand = (!u.test)
-            .then(|| operands.receipt(tcx, st, c.operand))
-            .flatten();
-        let origin = c.macro_site.map_or_else(String::new, |(line, col)| {
-            format!(",\"macro_site\":[{line},{col}]")
-        });
-        lines.push(format!(
-            "{{\"k\":\"call\",\"from\":{},\"to\":{},\"callee\":{},\"file\":{},\"callee_file\":{},\"open\":{},\"line\":{},\"col\":{},\"operand\":{}{origin}}}",
-            c.from, opt(c.to), c.callee, c.file, opt(c.callee_file), opt(c.open), c.line, c.column, json::ids(operand.iter().flatten())
-        ));
     }
     crate::written::write(tcx, st, &mut lines, false);
     if !u.test {

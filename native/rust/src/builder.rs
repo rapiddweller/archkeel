@@ -122,10 +122,8 @@ pub(crate) struct Builder {
     pub(crate) ended_references: BTreeMap<String, usize>,
     pub(crate) ended_calls: BTreeMap<String, usize>,
     /// Modules with a path to code whose value transfers the scan does not read.
-    /// The compiler type-reach facts of each configuration, or none (AD-1047).
+    /// The compiler's written records for each configuration.
     pub(crate) type_reach: Vec<crate::type_reach_facts::Facts>,
-    /// The filter used the facts: they name a module of the scan (AD-1116).
-    pub(crate) reach_used: bool,
     /// Why the scan has no compiler facts, when it has none (AD-2260 rule 14).
     pub(crate) facts_missing: Option<archkeel_facts::door::Unavailability>,
 }

@@ -174,7 +174,7 @@ impl Written {
             ..Configuration::default()
         };
         let mut modules = BTreeMap::new();
-        let mut complete = self.has_modules();
+        let mut complete = true;
         for (key, inventory) in &self.modules {
             if !selected.contains(inventory.file.as_str()) {
                 continue;
@@ -241,7 +241,7 @@ impl Written {
         output.bindings.dedup();
         output.sites.sort_unstable();
         output.sites.dedup();
-        (output, complete)
+        (output, complete && !modules.is_empty())
     }
 }
 

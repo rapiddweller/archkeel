@@ -81,17 +81,6 @@ pub(crate) fn unconfirmed<'a>(
     held
 }
 
-/// The component edges that only compiler facts can confirm (AD-1212): a pair gap of an executed
-/// impl joins a module of each component, and the code shows no edge. A scan with facts has none.
-pub(crate) fn compiler_only<'a>(
-    contract: &Contract,
-    observed: &BTreeSet<Pair>,
-    execution: impl Iterator<Item = (&'a str, &'a str)>,
-) -> BTreeSet<Pair> {
-    let found = unobserved(contract, observed, execution);
-    found.into_iter().map(|(pair, _)| pair).collect()
-}
-
 /// The pair that a whole-package rule decides (`component_pair`).
 fn pair(components: &[Component], source: &str, target: &str) -> Option<Pair> {
     let labels = |name: &str| -> BTreeSet<&str> {

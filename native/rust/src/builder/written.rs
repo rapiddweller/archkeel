@@ -52,7 +52,6 @@ impl Builder {
                 parsed.push(written);
             }
         }
-        self.type_reach = facts;
         // An item that no configuration builds was not examined (AD-2406). Test code is outside the scope. A
         // platform condition is listed and holds no rule. Any other condition holds the rules over its module.
         let (platform, other) = Written::unbuilt(&parsed);

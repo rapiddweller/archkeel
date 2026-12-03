@@ -441,7 +441,6 @@ fn admitted<'a>(reply: &'a Ingested, settings: &Settings) -> Result<&'a Facts, R
     settings
         .bind_roots(&facts.source.scope)
         .map_err(Reason::Refused)?;
-    crate::settings::check_reach(facts).map_err(Reason::Refused)?;
     for file in &facts.files {
         settings
             .admits(file.module.as_str(), file.package.as_str())

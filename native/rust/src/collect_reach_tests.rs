@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-// AD-1116: the reply carries the provenance of the type-reach facts only when the scan used them.
+// The platform premise requires written bindings that join to selected files.
 
 use crate::collect::tests::{APP, BASE, WORKSPACE};
 use archkeel_facts::envelope::{Dirty, Profile, Provenance};
@@ -11,29 +11,17 @@ use archkeel_facts::type_reach::{FactsRefusal, RefusalCause};
 use archkeel_snapshot::test_tree::Tree;
 use archkeel_wire::protocol::Version;
 
-fn reached() -> crate::type_reach::Reached {
-    crate::type_reach::Reached {
-        rustc: "rustc 1.97.0\n".to_owned(),
-        target_triple: "aarch64-apple-darwin".to_owned(),
-        driver_sha256: "d".repeat(64),
-        cargo_lock_sha256: "c".repeat(64),
-        members: vec!["crates/app/".to_owned()],
-        configs: ["default", "no-default-features", "all-features"]
-            .map(str::to_owned)
-            .to_vec(),
-    }
-}
-
-/// One facts file that names one module as the driver does: `<crate>::<module>`, without the namespace.
-fn reach(module: &str) -> crate::type_reach::Announced {
-    let mut facts = crate::type_reach_facts::Facts::empty();
+fn reach(module: &str, file: &str, record: &str) -> crate::type_reach::Announced {
+    let mut facts = crate::type_reach_facts::Facts::default();
     let text = format!(
-        "{{\"k\":\"build\",\"test\":false}}\n{{\"k\":\"str\",\"v\":[\"{module}\",\"f\"]}}\n{}",
-        "{\"k\":\"mod\",\"m\":0,\"file\":1,\"mentions\":[],\"dyn\":[],\"opaque\":[],\"dyn_in\":[]}"
+        "{{\"k\":\"build\",\"test\":false}}\n{{\"k\":\"str\",\"v\":[\"{module}\",\"{file}\"]}}\n{record}"
     );
     facts.absorb(&text).unwrap();
-    Some(Ok((vec![facts], reached())))
+    Some(Ok((vec![facts], "aarch64-apple-darwin".to_owned())))
 }
+
+const BINDING: &str = r#"{"k":"door_bindings","m":0,"file":1,"key":0,"bindings":[]}"#;
+const APP_FILE: &str = "crates/app/src/lib.rs";
 
 fn typed(announce: crate::type_reach::Announced) -> archkeel_facts::envelope::Reply {
     let tree = Tree::new(&[
@@ -64,27 +52,46 @@ fn typed(announce: crate::type_reach::Announced) -> archkeel_facts::envelope::Re
 }
 
 #[test]
-fn a_reply_with_used_facts_carries_the_typed_fact() {
-    let reply = typed(reach("app"));
-    let fact = reply.facts.type_reach.expect("a fact");
-    assert_eq!(fact.configs, reached().configs);
-    assert_eq!(fact.members, reached().members);
-    assert_eq!(fact.driver_sha256, reached().driver_sha256);
+fn a_reply_with_bound_written_facts_names_the_host() {
+    let reply = typed(reach("app", APP_FILE, BINDING));
+    assert!(reply.facts.written_sites.unwrap().complete);
+    assert!(reply
+        .facts
+        .scope_premise
+        .unwrap()
+        .contains("host target aarch64-apple-darwin"));
 }
 
 #[test]
-fn a_reply_without_facts_carries_none() {
-    assert_eq!(typed(None).facts.type_reach, None);
+fn a_reply_without_facts_names_no_host() {
+    assert!(!typed(None)
+        .facts
+        .scope_premise
+        .unwrap()
+        .contains("host target"));
 }
 
 #[test]
-fn unavailable_facts_and_facts_of_another_scan_carry_none() {
+fn unavailable_facts_name_no_host() {
     let failed = typed(Some(Err(FactsRefusal::new(
         RefusalCause::CargoCheckFailed,
         "cargo check failed",
     ))));
-    assert_eq!(failed.facts.type_reach, None);
-    assert_eq!(typed(reach("other")).facts.type_reach, None);
+    assert!(!failed.facts.scope_premise.unwrap().contains("host target"));
+}
+
+#[test]
+fn legacy_names_and_unmatched_bindings_do_not_prove_coverage() {
+    let legacy = r#"{"k":"mod","m":0}"#;
+    for facts in [
+        reach("app", APP_FILE, legacy),
+        reach("other", APP_FILE, BINDING),
+        reach("app", "elsewhere/src/lib.rs", BINDING),
+    ] {
+        let reply = typed(facts);
+        assert!(!reply.facts.scope_premise.unwrap().contains("host target"));
+        assert!(!reply.facts.written_sites.unwrap().complete);
+    }
 }
 
 #[test]

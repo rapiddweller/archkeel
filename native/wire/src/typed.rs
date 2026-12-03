@@ -86,7 +86,6 @@ pub fn assemble(
             namespace_packages: Vec::new(),
             owned_files: Vec::new(),
             standard: None,
-            type_reach: None,
             written_sites: None,
             indirect_calls: None,
             adapter: provenance.adapter,

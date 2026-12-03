@@ -30,22 +30,3 @@ pub struct ProfileLimits {
     /// `interface_boundary` alone. A profile with `dependency_symbols` needs no such statement.
     pub publication_surface: LimitSupport,
 }
-
-/// The provenance of the compiler type-reach facts that a scan verified and used (AD-1116). The model
-/// checks it before a rule can name the premise `rust_type_reach`.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct TypeReach {
-    /// The text of `rustc -vV` of the pinned toolchain.
-    pub rustc: String,
-    /// The target triple of the build.
-    pub target_triple: String,
-    /// The SHA-256 of the driver source.
-    pub driver_sha256: String,
-    /// The SHA-256 of `Cargo.lock`.
-    pub cargo_lock_sha256: String,
-    /// The directory of each workspace member, relative to the scan root, with a closing slash.
-    pub members: Vec<String>,
-    /// The name of each configuration that the facts cover.
-    pub configs: Vec<String>,
-}

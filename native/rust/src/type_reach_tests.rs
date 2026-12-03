@@ -293,13 +293,50 @@ fn a_descriptor_whose_facts_do_not_match_the_scan_names_the_field() {
     )
     .unwrap();
     let text = format!(
-        "{{\"rustc\": {}, \"driver_sha256\": \"d1\", \"target_triple\": \"aarch64-apple-darwin\", \"cargo_lock_sha256\": \"c1\", \"configs\": [{{\"name\": \"default\", \"dir\": {}, \"units\": [\"a-1\"]}}]}}",
+        "{{\"rustc\": {}, \"driver_sha256\": \"d1\", \"target_triple\": \"aarch64-apple-darwin\", \"cargo_lock_sha256\": \"c1\", \"members\": [\"a/\"], \"configs\": [{{\"name\": \"default\", \"dir\": {}, \"units\": [\"a-1\"]}}]}}",
         json!(RUSTC),
         json!(dir.display().to_string())
     );
     let why = descriptor(&text).err().unwrap();
     std::fs::remove_dir_all(&dir).unwrap();
     assert!(why.message.contains("file a/src/lib.rs"), "{why:?}");
+}
+
+#[test]
+fn a_descriptor_needs_each_fixed_configuration_before_it_can_supply_written_facts() {
+    let dir =
+        std::env::temp_dir().join(format!("archkeel-descriptor-matrix-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let driver = "d".repeat(64);
+    let lock = "c".repeat(64);
+    let configs: Vec<_> = archkeel_facts::type_reach::matrix()
+        .iter()
+        .map(|config| {
+            let name = config.cfg_name();
+            let unit = format!("a-{name}");
+            let (_, text) = file(&unit, |build| {
+                build["cfg"] = json!(name);
+                build["driver_sha256"] = json!(driver);
+                build["cargo_lock_sha256"] = json!(lock);
+            });
+            std::fs::write(dir.join(format!("{unit}.jsonl")), text).unwrap();
+            json!({"name": name, "dir": dir, "units": [unit]})
+        })
+        .collect();
+    let mut input = json!({
+        "rustc": RUSTC,
+        "driver_sha256": driver,
+        "target_triple": "aarch64-apple-darwin",
+        "cargo_lock_sha256": lock,
+        "members": ["a/"],
+        "configs": configs,
+    });
+    assert_eq!(descriptor(&input.to_string()).unwrap().len(), 3);
+    input["configs"].as_array_mut().unwrap().pop();
+    let why = descriptor(&input.to_string()).err().unwrap();
+    std::fs::remove_dir_all(&dir).unwrap();
+    assert_eq!(why.cause, RefusalCause::BindingMismatch);
+    assert_eq!(why.site.as_deref(), Some("cfg"));
 }
 
 #[test]

@@ -10,7 +10,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::type_reach::{Announced, Reached};
+use crate::type_reach::Announced;
 use archkeel_facts::envelope::Provenance;
 use archkeel_facts::request::RustRequest;
 use archkeel_snapshot::Snapshot;
@@ -51,7 +51,7 @@ pub(crate) fn collect_with(
     let (scope, files) = list(&mut source, &request.scope.roots, &mut builder);
     let announced = announce(&mut source, &files);
     builder.facts_missing = missing_facts(&announced);
-    let (unavailable, reached) = load_facts(announced, &mut builder);
+    let (unavailable, host_target) = load_facts(announced, &mut builder);
     let (files, foreign) = workspace_files(files, &mut source, &mut builder);
     let overrides = crate::registry_overrides::configs(&mut source);
     let mut workspace = discover(&mut source, &files, &request.scope.namespace);
@@ -100,7 +100,6 @@ pub(crate) fn collect_with(
         builder_ref.module(&workspace, &modules_index, module, &walked.modules);
     }
     builder_ref.macro_calls(&workspace, &modules_index, &walked.modules, &written_sites);
-    builder_ref.compiler_edges(&modules_index, &walked.modules);
     builder_ref.check_extracted(&walked.modules);
     builder_ref.calls(&walked.modules);
     let taken: BTreeSet<&str> = modules.values().copied().collect();
@@ -126,9 +125,8 @@ pub(crate) fn collect_with(
         let gap = Record::compiler_facts_refusal(&why);
         builder.gaps.insert(gap.id.as_str().to_owned(), gap);
     }
-    let used = builder.reach_used;
     let mut collected = builder.finish(request, provenance, scope, selected, walked, source);
-    collected.reached = reached.filter(|_| used);
+    collected.host_target = host_target.filter(|_| written_sites.complete);
     collected.written_sites = Some(written_sites);
     collected
 }
@@ -147,12 +145,12 @@ fn missing_facts(announced: &Announced) -> Option<archkeel_facts::door::Unavaila
 fn load_facts(
     announced: Announced,
     builder: &mut Builder,
-) -> (Option<FactsRefusal>, Option<Reached>) {
+) -> (Option<FactsRefusal>, Option<String>) {
     match announced {
         None => (None, None),
-        Some(Ok((facts, reached))) => {
+        Some(Ok((facts, host_target))) => {
             builder.type_reach = facts;
-            (None, Some(reached))
+            (None, Some(host_target))
         }
         Some(Err(why)) => (Some(why), None),
     }

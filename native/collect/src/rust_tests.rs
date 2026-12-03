@@ -89,17 +89,12 @@ fn the_native_workspace_collects_without_a_shell_reply() {
     };
     let scanned = scan(&identity, 1 << 26).unwrap();
     assert_eq!(scanned.profile, Profile::Rust);
-    // The public encoding omits both; only the private worker frame carries them (AD-881).
+    // The private worker must preserve the missing inventory as well as a verified one.
     let facts = &scanned.reply.reply().facts;
     assert!(facts.scope_premise.is_some());
-    assert!(
-        facts
-            .coverage
-            .gaps
-            .iter()
-            .any(|gap| gap.data.data().dispatch),
-        "no dispatch flag crossed the worker boundary"
-    );
+    let written = facts.written_sites.as_ref().unwrap();
+    assert!(!written.complete);
+    assert!(written.unavailable.is_some());
     assert!(
         scanned.reply.reply().facts.files.len() > 200,
         "{} files",

@@ -331,15 +331,9 @@ fn root(
     let permitted: BTreeSet<Pair> = hygiene_pairs::permitted(contract);
     let dropped = models.root().dropped_pair_gaps();
     let unconfirmed = hygiene_pairs::unconfirmed(contract, &observed, dropped);
-    // AD-1212: a scan without compiler facts cannot see the edges that only the compiler proves.
-    let compiler_only = if models.root().used_compiler_facts() {
-        BTreeSet::new()
-    } else {
-        let resolvable = models.root().resolvable_pair_gaps();
-        hygiene_pairs::compiler_only(contract, &observed, resolvable)
-    };
-    let edges = (&observed, &unconfirmed, &compiler_only);
-    for (code, subject, claim) in hygiene_graph::findings(&texts, edges, &permitted) {
+    let edges = (&observed, &unconfirmed);
+    let incomplete = models.root().needs_written_coverage();
+    for (code, subject, claim) in hygiene_graph::findings(&texts, edges, &permitted, incomplete) {
         found.defect(path, (code, "/components".to_owned(), subject, claim));
     }
 }

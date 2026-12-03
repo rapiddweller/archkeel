@@ -80,7 +80,8 @@ fn classify(inner: &MetaItemInner) -> Class {
         }
         (Some(name), Some(list)) if name == sym::any => {
             // Test code is outside the scope, so an arm `test` adds nothing to the production build.
-            let known = |one: &MetaItemInner| matches!(classify(one), Class::Platform | Class::Test);
+            let known =
+                |one: &MetaItemInner| matches!(classify(one), Class::Platform | Class::Test);
             if list.is_empty() || !list.iter().all(known) {
                 Class::Other
             } else if all(list, Class::Test) {
@@ -120,8 +121,17 @@ struct Scan<'a> {
 
 impl Scan<'_> {
     fn position(&self, span: Span) -> Position {
-        let (start, end) = (self.sm.lookup_char_pos(span.lo()), self.sm.lookup_char_pos(span.hi()));
-        (self.file.to_owned(), start.line, start.col.0, end.line, end.col.0)
+        let (start, end) = (
+            self.sm.lookup_char_pos(span.lo()),
+            self.sm.lookup_char_pos(span.hi()),
+        );
+        (
+            self.file.to_owned(),
+            start.line,
+            start.col.0,
+            end.line,
+            end.col.0,
+        )
     }
 
     fn gate(&mut self, attrs: &[Attribute], span: Span) {
@@ -141,7 +151,12 @@ impl Scan<'_> {
                 _ => Class::Platform,
             });
             let snippet = self.sm.span_to_snippet(attr.span).unwrap_or_default();
-            text.push(snippet.trim_start_matches("#[").trim_end_matches(']').to_owned());
+            text.push(
+                snippet
+                    .trim_start_matches("#[")
+                    .trim_end_matches(']')
+                    .to_owned(),
+            );
         }
         if let Some(class) = class {
             self.found.push(Gate {
@@ -177,8 +192,10 @@ impl Built<'_> {
     fn add(&mut self, span: Span) {
         let sm = self.0.sess.source_map();
         let (start, end) = (sm.lookup_char_pos(span.lo()), sm.lookup_char_pos(span.hi()));
-        let file = crate::items::absolute(&start.file.name.prefer_local_unconditionally().to_string());
-        self.1.insert((file, start.line, start.col.0, end.line, end.col.0));
+        let file =
+            crate::items::absolute(&start.file.name.prefer_local_unconditionally().to_string());
+        self.1
+            .insert((file, start.line, start.col.0, end.line, end.col.0));
     }
 }
 
@@ -216,6 +233,10 @@ pub(crate) fn inspect(tcx: TyCtxt<'_>, root: &str, parsed: &ParsedFiles) {
     };
     let mut gates = Vec::new();
     for file in files {
+        #[expect(
+            clippy::arc_with_non_send_sync,
+            reason = "ParseSess requires Arc<SourceMap>"
+        )]
         let sm = Arc::new(SourceMap::new(FilePathMapping::empty()));
         let dcx = DiagCtxt::new(Box::new(SilentEmitter));
         let mut psess = ParseSess::with_dcx(dcx, Arc::clone(&sm));
@@ -229,7 +250,11 @@ pub(crate) fn inspect(tcx: TyCtxt<'_>, root: &str, parsed: &ParsedFiles) {
         match parser {
             Ok(mut parser) => match parser.parse_crate_mod() {
                 Ok(krate) if psess.dcx().has_errors().is_none() => {
-                    let mut scan = Scan { sm: &sm, file: &file, found: Vec::new() };
+                    let mut scan = Scan {
+                        sm: &sm,
+                        file: &file,
+                        found: Vec::new(),
+                    };
                     visit::walk_crate(&mut scan, &krate);
                     gates.extend(scan.found);
                 }

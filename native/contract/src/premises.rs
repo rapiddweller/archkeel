@@ -67,7 +67,9 @@ pub fn assumption_words(name: PremiseName) -> &'static str {
              no sys.modules entry, no import hook and no builtin"
         }
         PremiseName::RustTypeReach => {
-            "rust_type_reach: the compiler type reach of the pinned rustc holds: the facts are of these files, this Cargo.lock and this target, in the dev profile and the feature matrix (default, none, all, each alone), the workspace is the whole program (a library function that only a downstream crate calls is not seen, and state that a dependency holds for the workspace is not charged), and the scanned repository is trusted to build"
+            "rust_type_reach: the pinned compiler supplies the written Rust inventory for these \
+             files, this Cargo.lock and this target. The workspace is the whole program. The \
+             inventory covers the checked feature configurations. The operator permits the build."
         }
         PremiseName::StaticPagesServedFromTheirDirectory => {
             "the scanned HTML pages are served statically from their own directories"
