@@ -54,7 +54,7 @@ def test_parallel_area_jobs_replace_the_base_area_tests(
 
 
 def test_test_file_patterns_and_an_unshared_test() -> None:
-    assert areas_of_change(["tests/test_cli_help.py"]) == ["CLI and core"]
+    assert areas_of_change(["tests/test_cli_help.py"]) == list(AREAS)
     assert area_of("test_collector_native_catalog.py") == "native collector evidence"
     assert area_of("test_collector_native_scaling.py") == "native collectors"
     for name in ("rust_impl_oracle", "python_first_difference"):
@@ -80,6 +80,23 @@ def test_imports_of_importers_are_followed_and_parse_errors_fail_closed(tmp_path
     (tmp_path / "tests/test_cli_help.py").write_text("from tools.b import value\n")
     assert "CLI and core" in areas_of_change(["tools/a.py"], root=tmp_path)
     (tmp_path / "tools/b.py").write_text("invalid !\n")
+    assert areas_of_change(["tools/a.py"], root=tmp_path) == list(AREAS)
+
+
+@pytest.mark.parametrize(
+    "loader",
+    [
+        "import importlib as lib\nlib.import_module('tools.a')\n",
+        "from importlib import import_module as load\nload('tools.a')\n",
+        "__import__('tools.a')\n",
+        "from builtins import __import__ as load\nload('tools.a')\n",
+    ],
+)
+def test_dynamic_import_of_test_helper_selects_all_areas(tmp_path: Path, loader: str) -> None:
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "tools").mkdir()
+    (tmp_path / "tools/a.py").write_text("value = 1\n")
+    (tmp_path / "tests/test_cli_help.py").write_text(loader)
     assert areas_of_change(["tools/a.py"], root=tmp_path) == list(AREAS)
 
 
@@ -216,7 +233,7 @@ def test_a_manifest_change_cannot_hide_a_dependency_removed_from_the_graph() -> 
 
 def test_parallel_jobs_follow_the_changed_paths() -> None:
     assert parallel_areas(["docs/readme.md"]) == ["self-check and CI"]
-    assert parallel_areas(["tools/self_check_summary.py"]) == ["reports", "self-check and CI"]
+    assert parallel_areas(["tools/self_check_summary.py"]) == list(AREAS)
     assert parallel_areas([]) == ["self-check and CI"]
     assert not rust_checks(["docs/readme.md"])
     assert rust_checks(["native/report/assets/explorer/explorer.html"])

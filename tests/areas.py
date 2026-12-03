@@ -339,6 +339,26 @@ def _python_users(changed: list[str], root: Path) -> set[str]:
             relative = path.relative_to(root).as_posix()
             tree = ast.parse(path.read_bytes(), filename=relative)
             for node in ast.walk(tree):
+                if (
+                    (
+                        isinstance(node, ast.Import)
+                        and any(
+                            alias.name.split(".")[0] in {"importlib", "builtins"}
+                            for alias in node.names
+                        )
+                    )
+                    or (
+                        isinstance(node, ast.ImportFrom)
+                        and node.module is not None
+                        and node.module.split(".")[0] in {"importlib", "builtins"}
+                    )
+                    or (
+                        isinstance(node, ast.Call)
+                        and isinstance(node.func, ast.Name)
+                        and node.func.id == "__import__"
+                    )
+                ):
+                    return set(AREAS)
                 targets = []
                 if isinstance(node, ast.Assign):
                     targets = node.targets
