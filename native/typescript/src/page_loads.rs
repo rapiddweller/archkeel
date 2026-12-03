@@ -54,6 +54,12 @@ struct Page {
     inspected: BTreeMap<(String, bool), Option<PageWrite>>,
 }
 
+#[derive(Clone)]
+pub(crate) struct Script {
+    write: Option<PageWrite>,
+    imports: Vec<Reference>,
+}
+
 impl Collection<'_> {
     pub(crate) fn page_loads(&mut self, path: &str) {
         let Some(data) = self.snapshot.read(path) else {
@@ -158,27 +164,27 @@ impl Collection<'_> {
             return unresolved("cannot map the script URL to a static file");
         };
         let key = (path.clone(), module);
-        let outside_write = if let Some(write) = page.inspected.get(&key) {
-            write.clone()
-        } else {
-            if !self.page_scripts.contains_key(&key) {
-                let Some(data) = self.snapshot.read(&path) else {
-                    return unresolved("cannot read the script at its static URL");
-                };
-                let parsed = inspect(&mut self.parsers, &data, module, || {
-                    outside_script_id(&path)
-                });
-                self.page_scripts.insert(key.clone(), parsed);
-            }
-            let Some((write, imports)) = self.page_scripts[&key].clone() else {
-                return unresolved("cannot parse the script at its static URL");
+        if let Some(write) = page.inspected.get(&key) {
+            return PageLoadTarget::File {
+                path,
+                outside_write: write.clone(),
             };
-            page.imports(&path, 0, imports);
-            let outside = !self.roots.iter().any(|root| within(root, &path));
-            let write = write.filter(|_| outside);
-            page.inspected.insert(key, write.clone());
-            write
+        }
+        if !self.page_scripts.contains_key(&key) {
+            let Some(data) = self.snapshot.read(&path) else {
+                return unresolved("cannot read the script at its static URL");
+            };
+            let parsed = inspect(&mut self.parsers, &data, module, || outside_script_id(&path))
+                .map(|(write, imports)| Script { write, imports });
+            self.page_scripts.insert(key.clone(), parsed);
+        }
+        let Some(script) = self.page_scripts[&key].clone() else {
+            return unresolved("cannot parse the script at its static URL");
         };
+        page.imports(&path, 0, script.imports);
+        let outside = !self.roots.iter().any(|root| within(root, &path));
+        let outside_write = script.write.filter(|_| outside);
+        page.inspected.insert(key, outside_write.clone());
         PageLoadTarget::File {
             path,
             outside_write,
