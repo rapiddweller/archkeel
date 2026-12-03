@@ -144,7 +144,7 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
         .iter()
         .map(|module| Bound::of(&module.tree.body))
         .collect();
-    let lookup = package_body::Lookup::of(modules, &bounds);
+    let lookup = package_body::Lookup::of(modules, &bounds, (module_names, directories));
     let input = (modules.as_slice(), binders.as_slice(), bounds.as_slice());
     let mut evidence = EvidenceMap::new();
     let replaced = module_uses::replaced_loaders(modules, &binders, |name| writes.shadows(name));

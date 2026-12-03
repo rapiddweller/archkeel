@@ -47,7 +47,7 @@ pub(super) fn collect(
         .collect();
     let found = collect_all(
         (modules, binders, &bounds),
-        &Lookup::of(modules, &bounds),
+        &Lookup::of(modules, &bounds, super::module_uses::module_names(modules)),
         namespace,
         evidence,
     );
