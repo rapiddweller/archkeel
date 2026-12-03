@@ -435,3 +435,7 @@ pub(crate) mod tests;
 #[cfg(test)]
 #[path = "scan_work_tests.rs"]
 mod work_tests;
+
+#[cfg(test)]
+#[path = "scan_paired_tests.rs"]
+mod paired_tests;

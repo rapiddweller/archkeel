@@ -6,7 +6,9 @@ use serde_json::{json, Value};
 
 use super::{answer, hex};
 use crate::engine::import_level::{import_level_contract, import_level_rule_count};
-use crate::engine::tests::{golden_import_contract, golden_profile, golden_reply};
+use crate::engine::tests::{
+    golden_import_contract, golden_profile, golden_reply, unowned_contract,
+};
 
 fn request(reply: Option<&[u8]>, sections: &[&str]) -> Value {
     request_with(&import_level_contract(), reply, sections)
@@ -382,4 +384,38 @@ fn a_layer_row_cites_the_contract_file() {
     // document, so its hygiene is a named gap. A later caller of this path cannot open the hole.
     assert_eq!(got["status"], "UNKNOWN", "{got}");
     assert!(got["unsupported"]["rules"]["hygiene:request"].is_string());
+}
+
+#[test]
+fn paired_held_failure_empty_and_named_sections_once() {
+    let contract = String::from_utf8(unowned_contract()).unwrap();
+    let reply = golden_reply();
+    for sections in [&[][..], &["violations"][..]] {
+        let mut asked = request_with(&contract, Some(&reply), sections);
+        asked["collector_argv"] = json!(["external"]);
+        let before = archkeel_eval::rule_execution_count();
+        let got = frame(&asked);
+        let rules = got["self_test"]["contract"]["rules"].as_object().unwrap();
+        assert_eq!(archkeel_eval::rule_execution_count() - before, rules.len());
+        assert_eq!(
+            got["rules"]["ASSIGNMENT"],
+            json!(["complete_assignment", "FAIL"])
+        );
+        assert_eq!(got["status"], "FAIL");
+        assert!(got["rule_holds"]["ASSIGNMENT"]
+            .as_array()
+            .is_some_and(|rows| rows.iter().any(|row| row["reason"]
+                .as_str()
+                .is_some_and(|reason| reason.contains("bundled collector")))));
+        let details = got["details"]["ASSIGNMENT"].as_array().unwrap();
+        assert_eq!(got["violations"]["ASSIGNMENT"], details.len());
+        let cited = details
+            .iter()
+            .find(|row| row["fact_ids"] == json!(["FILE-18a1182dc796d79c"]))
+            .unwrap();
+        if !sections.is_empty() {
+            let rows = got["sections"]["violations"].as_array().unwrap();
+            assert!(rows.iter().any(|row| row["id"] == cited["id"]));
+        }
+    }
 }
