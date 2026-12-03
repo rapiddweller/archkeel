@@ -9,6 +9,7 @@ import json
 import os
 import sqlite3
 import sys
+import uuid
 import webbrowser
 from collections.abc import Callable, Iterable, Mapping
 from pathlib import Path
@@ -235,7 +236,8 @@ def _ensure_snapshot(
     *,
     observed: bool,
 ) -> Path:
-    path = _cache_location(project.path, snapshot)
+    base = _cache_location(project.path, snapshot)
+    path = base.with_name(f"{base.stem}-{uuid.uuid4().hex}.sqlite3")
     with repository_writer(path):
         _publish(
             path,

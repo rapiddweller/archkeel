@@ -151,11 +151,14 @@ def test_a_failed_report_write_without_a_baseline_still_exits_2(built: Path) -> 
         assert code == 0 and control["status"] == "PASS"
         flags = ("--output", "missing/r.json", "--format", "json")
         done = command(built / f"archkeel-core{SUFFIX}", root, "--json", *flags, verb="report")
+        text = command(built / f"archkeel-core{SUFFIX}", root, "--text", *flags, verb="report")
     result = json.loads(done.stdout)
     assert done.returncode == 2, result
     assert result["outcome"] == "delivery_failed"
     assert result["status"] is None
     assert "label" not in result and "rule_verdicts" not in result
+    assert text.returncode == 2 and "DELIVERY FAILED" in text.stdout
+    assert "recorded frame status is PASS" in text.stdout
     assert result["refusal"]["kind"] == "io_error"
 
 

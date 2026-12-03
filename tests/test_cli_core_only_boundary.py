@@ -173,6 +173,9 @@ def frame(status: Status = Status.PASS) -> bytes:
                     {
                         "source": "app.a",
                         "target": "app.b",
+                        "source_component": None,
+                        "target_component": None,
+                        "evidence_origin": "observed",
                         "evidence": ["E1"],
                         "cause": "forbidden dependency",
                     }
@@ -410,6 +413,17 @@ def test_a_failed_exchange_never_falls_back_or_passes(
     result = json.loads(capsys.readouterr().out)
     assert result["status"] is None
     assert "frame" not in result
+
+
+@pytest.mark.parametrize("status", [Status.PASS, Status.FAIL, Status.UNKNOWN])
+def test_failed_delivery_text_never_presents_a_current_success(status: Status) -> None:
+    value = _read(json.loads(frame(status)))
+    line = core_text.header(
+        "report", value, EXIT[status] if status is not Status.PASS else 2, Outcome.DELIVERY_FAILED
+    )
+    assert "DELIVERY FAILED" in line
+    assert f"recorded frame status is {status}" in line
+    assert "the run is" not in line
 
 
 @pytest.mark.skipif(os.name == "nt", reason="this executable test uses a POSIX shebang")
