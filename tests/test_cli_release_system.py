@@ -46,8 +46,24 @@ def evidence(tmp_path):
     }
     frame = {
         "engine": "archkeel-core 1",
+        "protocol": "archkeel-core-frame-2",
+        "mode": "verification",
+        "outcome": "completed",
         "status": "PASS",
+        "scope": "complete",
         "contract_digest": files["system.json"],
+        "coverage": [],
+        "collection_gaps": [],
+        "gaps": [],
+        "locations": {},
+        "sections": {},
+        "unsupported": {"sections": {}, "report": None, "rules": {}},
+        "measures": None,
+        "details": {},
+        "violations": {},
+        "explained": {},
+        "unknown_kinds": {},
+        "beyond": {},
         "rules": {
             "one": ["test", "PASS"],
             "two": ["test", "PASS"],
@@ -57,11 +73,19 @@ def evidence(tmp_path):
             "WINDOWS-ACCEPTED/two": ["windows_accepted", "PASS"],
         },
         "system": {
+            "title": "System",
             "document": "system.json",
+            "interfaces": [],
             "parts": [
                 {
                     "id": part["id"],
+                    "title": part["id"],
                     "config": part["config"],
+                    "responsibilities": [],
+                    "forbidden_responsibilities": [],
+                    "provides": [],
+                    "profile": "python",
+                    "status": "PASS",
                     "rules": [
                         part["id"],
                         f"FIXED-RUNTIME-LOAD/{part['id']}",
@@ -72,15 +96,19 @@ def evidence(tmp_path):
             ],
         },
         "self_test": {
+            "contract": {"rules": {"one": "test", "two": "test"}},
+            "reply": {"files": 2},
             "collect": {
                 "contract_files": files,
                 "request": {
-                    "snapshot": {"root": str(tmp_path), "git_head": "a" * 40, "dirty": False}
+                    "protocol_version": "10.0.0",
+                    "snapshot": {"root": str(tmp_path), "git_head": "a" * 40, "dirty": False},
+                    "scope": {"roots": ["."], "namespace": ""},
+                    "resolver": {"language": "python", "phase": "imports"},
                 },
-            }
+            },
         },
         "premises": {"one": [{"kind": "external", "subject": "client"}]},
-        "assuming": "external client",
     }
     return tmp_path, wheel, {"core": {"path": str(binary)}, "frame": frame}
 
@@ -129,14 +157,29 @@ def test_missing_or_refused_part_fails_both_gates(evidence, case):
     system_errors = self_check_gate.problems(result, document)
     release_errors = release_system.check(result, root, "system.json", wheel, "a" * 40)
     if case == "refused":
-        assert any("result has no rules" in error for error in system_errors)
-        assert any("missing, repeated or foreign rules" in error for error in release_errors)
+        assert system_errors == [
+            "part: the result has no rules, so it proves nothing",
+            "rule FIXED-RUNTIME-LOAD/two has no system part",
+            "rule WINDOWS-ACCEPTED/two has no system part",
+            "rule two has no system part",
+        ]
+        assert release_errors == ["part two has missing, repeated or foreign rules"]
     elif case == "absent":
-        assert "the system parts differ from the system document" in system_errors
-        assert any("shorter" in error for error in release_errors)
+        assert system_errors == ["the system parts differ from the system document"]
+        assert release_errors == ["zip() argument 2 is shorter than argument 1"]
     else:
-        assert any("no system parts" in error for error in system_errors)
-        assert release_errors
+        assert system_errors == ["the result has no system parts, so it proves nothing"]
+        assert release_errors == ["'system'"]
+
+
+@pytest.mark.parametrize("field", ["protocol", "mode", "outcome"])
+def test_malformed_verification_is_refused_before_part_checks(evidence, field):
+    root, _, result = evidence
+    del result["frame"][field]
+    document = json.loads((root / "system.json").read_text())
+    assert self_check_gate.problems(result, document) == [
+        "the result is not a completed verification"
+    ]
 
 
 def test_a_real_dirty_checkout_is_refused(evidence):
