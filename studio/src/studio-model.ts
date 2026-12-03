@@ -34,6 +34,7 @@ export interface StudioEdge {
   expression?: string;
   provenance?: "observed";
   evidence_class?: string;
+  source_file?: { kind: "observed"; id: string } | { kind: "not_observed" | "ambiguous" };
   binding_import_id?: string | null;
   candidate_count?: number | null;
   candidates_truncated?: boolean;

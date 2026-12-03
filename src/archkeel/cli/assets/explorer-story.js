@@ -226,6 +226,14 @@ export function createStory({ drawArrows, showEvidence, showSource }) {
                     calls.push(element("p", "Provenance: " + call.provenance, "meta"));
                 if (call.evidence_class)
                     calls.push(element("p", "Evidence class: " + call.evidence_class, "meta"));
+                if (call.source_file?.kind === "observed") {
+                    calls.push(breakPath(element("p", "", "meta"), "Source file ID: " + call.source_file.id));
+                }
+                else {
+                    const fileState = call.source_file?.kind === "not_observed" ? "not observed"
+                        : call.source_file?.kind === "ambiguous" ? "ambiguous" : "unavailable";
+                    calls.push(element("p", "Source file: " + fileState, "unknown"));
+                }
                 if (call.binding_import_id !== undefined) {
                     calls.push(breakPath(element("p", "", "meta"), "Binding import ID: " + (call.binding_import_id ?? "none recorded")));
                 }

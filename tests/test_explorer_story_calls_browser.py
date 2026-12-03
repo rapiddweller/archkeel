@@ -35,11 +35,25 @@ def test_saved_story_shows_original_call_facts_and_missing_evidence(
                         "expression": "complete()",
                         "provenance": "observed",
                         "evidence_class": "FACT",
+                        "source_file": {"kind": "observed", "id": "source-file-one"},
                         "binding_import_id": "import-one",
                         "candidate_count": 7,
                         "candidates_truncated": True,
                         "evidence": [{"path": "app.py", "line": 4, "reference": "call-site"}],
-                    }
+                    },
+                    {
+                        "id": "relation:call:two",
+                        "fact_id": "original-call-two",
+                        "source": "definition:start",
+                        "target": "definition:complete",
+                        "kind": "call",
+                        "resolution": "resolved",
+                        "expression": "complete()",
+                        "source_file": {"kind": "ambiguous"},
+                        "binding_import_id": "import-two",
+                        "candidate_count": 2,
+                        "candidates_truncated": False,
+                    },
                 ],
             },
             {
@@ -55,7 +69,16 @@ def test_saved_story_shows_original_call_facts_and_missing_evidence(
                         "resolution": "resolved",
                         "binding_import_id": None,
                         "candidates_truncated": False,
-                    }
+                    },
+                    {
+                        "id": "relation:call:not-observed",
+                        "fact_id": "original-call-not-observed",
+                        "source": "definition:complete",
+                        "target": "definition:partial",
+                        "kind": "call",
+                        "resolution": "resolved",
+                        "source_file": {"kind": "not_observed"},
+                    },
                 ],
             },
             {"node": "app.missing", "status": "unknown"},
@@ -85,15 +108,23 @@ def test_saved_story_shows_original_call_facts_and_missing_evidence(
                     text = page.evaluate("document.getElementById('details').innerText")
                     for fact in (
                         "original-call-one",
+                        "original-call-two",
                         "relation:call:one",
+                        "relation:call:two",
                         "observed",
                         "FACT",
                         "import-one",
+                        "import-two",
                         "7",
                         "Candidates truncated: yes",
                         "complete()",
+                        "Source file ID: source-file-one",
+                        "Source file: ambiguous",
                     ):
                         assert fact in text
+                    assert text.index("original-call-one") < text.index("original-call-two")
+                    assert "2 candidates" in text
+                    assert "Candidates truncated: no" in text
                     page.evaluate(
                         "document.querySelector('#details button[title=\"app.py:4\"]').click()"
                     )
@@ -117,6 +148,8 @@ def test_saved_story_shows_original_call_facts_and_missing_evidence(
                     assert "7 candidates" not in partial
                     assert "Binding import ID: none recorded" in partial
                     assert "Candidates truncated: no" in partial
+                    assert "Source file: unavailable" in partial
+                    assert "Source file: not observed" in partial
                     page.evaluate("document.getElementById('story-next').click()")
                     page.wait(
                         "document.getElementById('story-position').textContent.includes('4 / 4')"

@@ -107,7 +107,13 @@ def test_real_saved_story_keeps_published_call_across_adapters(
         assert checked["snapshot"] == scan.snapshot.stem and not checked["rebound"]
         [relation] = checked["steps"][1]["calls"]
         assert relation["fact_id"] == call["id"]
-        for field in ("provenance", "binding_import_id", "candidate_count", "candidates_truncated"):
+        for field in (
+            "provenance",
+            "source_file",
+            "binding_import_id",
+            "candidate_count",
+            "candidates_truncated",
+        ):
             assert relation[field] == call[field]
         assert read_story(scan.root, scan.snapshot, "call-proof") == checked
         registered = {}
