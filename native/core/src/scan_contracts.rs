@@ -9,7 +9,7 @@ use std::time::Duration;
 use archkeel_collect::{
     ContractFiles, Identity, LanguagePrepared, Over, PrepareError, Refusal, RefusalKind, Scanned,
 };
-use archkeel_contract::Rule;
+use archkeel_contract::{declared_premise_id, PremiseName, Rule};
 use archkeel_facts::data::file_sizes::FileSizeInventory;
 
 use crate::contract::{self, Usable, MAX_INSIDE_FILES};
@@ -57,7 +57,12 @@ pub(super) fn preflight(
     let intent = contracts.0.collection_intent();
     #[cfg(test)]
     CAPABILITY_DECISIONS.with(|count| count.set(count.get() + 1));
-    collector.bind_contract(&intent).map_err(Error::contract)?;
+    let requirements = crate::capability::Capability::requirements(collector.language, &intent)
+        .map_err(Error::contract)?;
+    let premise = declared_premise_id(&contracts.0.root, PremiseName::RustTypeReach).is_some();
+    collector
+        .bind_contract(premise, &requirements)
+        .map_err(Error::contract)?;
     Ok(Ok(PreparedScan {
         collector,
         contracts,

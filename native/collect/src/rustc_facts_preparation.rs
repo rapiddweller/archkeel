@@ -7,7 +7,6 @@
 use crate::refusal::{refused, Refusal};
 use crate::rustc_facts_command::WorkspaceMetadata;
 use crate::{repository, rustc_facts, rustc_facts_cache, rustc_facts_members};
-use archkeel_contract::{declared_premise_id, Contract, PremiseName};
 use archkeel_facts::data::{RuntimeSite, RuntimeSiteKind};
 use archkeel_facts::envelope::{CollectionState, Reply};
 use archkeel_facts::protocol::Version;
@@ -78,7 +77,7 @@ impl RustPlan {
 
     pub(crate) fn bind(
         &mut self,
-        contract: &Contract,
+        premise: bool,
         requirements: &[String],
     ) -> Result<(), String> {
         if !self.build && !self.legacy && !requirements.is_empty() {
@@ -89,8 +88,7 @@ impl RustPlan {
                 requirements.join(", ")
             ));
         }
-        self.premise =
-            self.legacy && declared_premise_id(contract, PremiseName::RustTypeReach).is_some();
+        self.premise = self.legacy && premise;
         Ok(())
     }
 

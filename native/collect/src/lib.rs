@@ -19,7 +19,6 @@
 #![forbid(unsafe_code)]
 #![deny(unreachable_pub)]
 
-mod capability;
 mod config;
 mod dart;
 mod entry_points;
@@ -44,7 +43,6 @@ mod rustc_facts_records;
 mod rustc_facts_windowed;
 mod system;
 
-pub use capability::{Capability, ContractLimit, RuleSupport};
 pub use system::{System, SystemPart};
 
 use std::time::Duration;
@@ -369,13 +367,13 @@ impl LanguagePrepared {
         Ok(())
     }
 
-    /// Bind the validated contract to the selected evidence producer before collection.
+    /// Bind validated compiler requirements to the selected producer before collection.
     pub fn bind_contract(
         &mut self,
-        contracts: &[&archkeel_contract::Contract],
+        premise: bool,
+        requirements: &[String],
     ) -> Result<(), String> {
-        let requirements = Capability::requirements(self.language, contracts)?;
-        self.producer.bind(contracts, &requirements)
+        self.producer.bind(premise, requirements)
     }
 
     /// Read the language of validated collector facts.

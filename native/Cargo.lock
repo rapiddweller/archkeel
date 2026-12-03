@@ -28,7 +28,6 @@ dependencies = [
 name = "archkeel-collect"
 version = "0.0.0"
 dependencies = [
- "archkeel-contract",
  "archkeel-dart-collector",
  "archkeel-facts",
  "archkeel-pytext",

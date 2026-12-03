@@ -7,7 +7,6 @@
 use crate::config::Config;
 use crate::repository::Root;
 use crate::rustc_facts_preparation::{RustInputs, RustPlan};
-use archkeel_contract::Contract;
 use archkeel_facts::data::{RuntimeSite, RuntimeSiteKind};
 use archkeel_facts::envelope::{CollectionState, Facts, Profile, Reply, ScopeStates};
 use archkeel_facts::page_load::PageLoadTarget;
@@ -29,14 +28,11 @@ impl Plan {
 
     pub(crate) fn bind(
         &mut self,
-        contracts: &[&Contract],
+        premise: bool,
         requirements: &[String],
     ) -> Result<(), String> {
         if let Some(plan) = &mut self.rust {
-            let root = contracts
-                .first()
-                .ok_or("verification requires a contract")?;
-            plan.bind(root, requirements)?;
+            plan.bind(premise, requirements)?;
         }
         Ok(())
     }

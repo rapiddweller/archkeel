@@ -7,7 +7,7 @@
 use std::collections::BTreeMap;
 use std::io::{self, Write};
 
-use archkeel_collect::{Capability, ContractLimit, RuleSupport};
+use crate::capability::{Capability, ContractLimit, RuleSupport};
 use archkeel_contract::fixed_runtime_load::FixedRuntimeLoadRule;
 use archkeel_contract::{
     declaration_forms, rule_field_versions, rule_forms, ContractVersion, DeclarationForm,
@@ -279,5 +279,28 @@ mod tests {
         ] {
             assert!(row.contains(condition), "{row}");
         }
+    }
+
+    #[test]
+    fn compiler_requirements_keep_contract_order() {
+        let contract = |id| {
+            let body = json!({
+                "schema_version": "3.26.0", "components": [],
+                "rules": [{
+                    "id": id, "kind": "forbidden_dependency", "source": "shop.a",
+                    "target": "shop.b", "include_type_checking": true,
+                    "rationale": "Keep the boundary.", "provenance": ["README.md"],
+                    "decided_by": "architect"
+                }]
+            });
+            crate::contract::load(&ContractInput::root(body.to_string().into_bytes())).unwrap()
+        };
+        let root = contract("ROOT");
+        let inside = contract("INSIDE");
+        let requirements =
+            Capability::requirements(Language::Rust, &[&root.root, &inside.root]).unwrap();
+        assert_eq!(requirements.len(), 2);
+        assert!(requirements[0].contains("ROOT"));
+        assert!(requirements[1].contains("INSIDE"));
     }
 }
