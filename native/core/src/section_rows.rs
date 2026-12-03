@@ -41,7 +41,6 @@ pub(crate) struct SectionRow {
     id: String,
     evidence_class: EvidenceClass,
     area: Area,
-    title: String,
     subjects: Vec<String>,
     evidence_ids: Vec<String>,
     rule_ids: Vec<String>,
@@ -181,6 +180,8 @@ struct CompleteRequires {
     target_module: String,
     source_component: String,
     target_component: String,
+    symbol: Option<String>,
+    has_grant: bool,
 }
 
 #[derive(Serialize, Deserialize, JsonSchema)]
@@ -188,6 +189,7 @@ struct CompleteRequires {
 struct ForbiddenDependency {
     symbol: Option<String>,
     under_type_checking: bool,
+    indirect: bool,
     source_module: String,
     target_module: String,
 }

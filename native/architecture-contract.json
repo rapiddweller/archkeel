@@ -1792,7 +1792,7 @@
       "responsibilities": [
         "Name ruling errors, rule kinds and UNKNOWN reasons, and write construct violation rows.",
         "Build bounded topology and Explorer projections from the model, ruling and validated source records.",
-        "Project the requested harness rows and write their display text."
+        "Project the evidence and typed data of the requested harness rows."
       ],
       "forbidden_responsibilities": [
         "Deciding a verdict and writing the bytes of an engine frame."

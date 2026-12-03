@@ -87,7 +87,6 @@ fn row(violation: &Violation) -> Value {
             &[],
             ["source", "file_size"],
             &[&found.path],
-            format!("{} has {} lines", found.path, found.lines),
             json!({"path": found.path, "line_count": found.lines}),
         ),
         Violation::Unassigned {
@@ -103,7 +102,6 @@ fn row(violation: &Violation) -> Value {
             std::slice::from_ref(evidence),
             ["components", "complete_assignment"],
             &[name],
-            format!("{name} is not owned by exactly one component"),
             json!({"source": source, "module": name}),
         ),
         Violation::NotAllowedChild {
@@ -120,7 +118,6 @@ fn row(violation: &Violation) -> Value {
             std::slice::from_ref(evidence),
             ["module_topology", "root_layout"],
             &[child],
-            format!("{child} is not an allowed child of {root}"),
             json!({"root": root, "child": child, "allowed_children": allowed}),
         ),
         Violation::OutsideScope {
@@ -132,10 +129,6 @@ fn row(violation: &Violation) -> Value {
             [id, rule],
             cited,
             "external_dependency_scope",
-            format!(
-                "{} imports {dependency} outside its allowed scope",
-                cited.source_module
-            ),
             json!({"dependency": dependency}),
         ),
         Violation::Undeclared {
@@ -148,7 +141,6 @@ fn row(violation: &Violation) -> Value {
             [id, rule],
             cited,
             "complete_external_scope",
-            format!("{} imports undeclared {dependency}", cited.source_module),
             json!({"source": source, "dependency": dependency}),
         ),
         Violation::PrivateImport { .. }
@@ -160,16 +152,13 @@ fn row(violation: &Violation) -> Value {
         Violation::Cycle(cyclic) => cycle_record(cyclic),
         Violation::Construct(row) => crate::construct::construct_row(row),
         Violation::UnusedPublic(found) => {
-            let item = format!("{}:{}", found.module, found.name);
             let data = json!({"module": found.module, "name": found.name, "item_kind": found.kind});
-            let title = format!("{item} is public and no other component uses it");
             let subjects = [&found.module, &found.name];
             record(
                 [&found.id, &found.rule, found.fact_id.as_str()],
                 &found.evidence,
                 ["source", "unused_public"],
                 &subjects,
-                title,
                 data,
             )
         }
@@ -187,18 +176,9 @@ fn cycle_record(cyclic: &Cyclic) -> Value {
         edges,
         path: _,
     } = cyclic;
-    let joined = members.join(" \u{2194} ");
-    let (kind, title, data) = match edges {
-        None => (
-            "no_component_cycles",
-            format!("Component cycle: {joined}"),
-            json!({"members": members}),
-        ),
-        Some(edges) => (
-            "module_cycle",
-            format!("Module cycle: {joined}"),
-            json!({"members": members, "edges": edges}),
-        ),
+    let (kind, data) = match edges {
+        None => ("no_component_cycles", json!({"members": members})),
+        Some(edges) => ("module_cycle", json!({"members": members, "edges": edges})),
     };
     let mut subjects: Vec<&str> = members
         .iter()
@@ -211,7 +191,6 @@ fn cycle_record(cyclic: &Cyclic) -> Value {
         "evidence_class": "VIOLATION",
         "area": "cycles",
         "kind": kind,
-        "title": title,
         "subjects": subjects,
         "evidence_ids": evidence,
         "rule_ids": [rule],
@@ -249,10 +228,6 @@ fn direction_record(violation: &Violation) -> Value {
                 cited,
                 ["api_surface", "interface_boundary"],
                 &target,
-                format!(
-                    "{} publishes {target} outside its declared interface",
-                    cited.source_module
-                ),
                 json!({"symbol": name, "source_component": component, "published": true}),
             )
         }
@@ -265,14 +240,13 @@ fn direction_record(violation: &Violation) -> Value {
             chain,
         } => {
             let target = target_name(cited, symbol.as_deref());
-            let verb = if chain.is_empty() { "imports" } else { "uses" };
             named_record(
                 [id, rule],
                 cited,
                 ["dependency_violations", "forbidden_dependency"],
                 &target,
-                format!("{} {verb} forbidden {target}", cited.source_module),
-                json!({"symbol": symbol, "under_type_checking": under_type_checking}),
+                json!({"symbol": symbol, "under_type_checking": under_type_checking,
+                       "indirect": !chain.is_empty()}),
             )
         }
         Violation::Peer {
@@ -284,10 +258,6 @@ fn direction_record(violation: &Violation) -> Value {
             [id, rule],
             cited,
             "sibling_isolation",
-            format!(
-                "{} imports its peer {}",
-                cited.source_module, cited.target_module
-            ),
             json!({"source": source}),
         ),
         Violation::Unrequired {
@@ -302,12 +272,8 @@ fn direction_record(violation: &Violation) -> Value {
             [id, rule],
             cited,
             "complete_requires",
-            format!(
-                "{source_component} uses {target_component}: {}",
-                Violation::requires_cause(*has_grant)
-            ),
             json!({"source_component": source_component, "target_component": target_component,
-                   "symbol": symbol}),
+                   "symbol": symbol, "has_grant": has_grant}),
         ),
         _ => row(violation),
     }
@@ -331,9 +297,6 @@ fn layer_record(layered: &Layered) -> Value {
         "evidence_class": "VIOLATION",
         "area": "components",
         "kind": "layer_order",
-        "title": format!(
-            "{source_component} ({source_layer}) requires outer {target_component} ({target_layer})"
-        ),
         "subjects": sorted_subjects(&[source_component, target_component]),
         "evidence_ids": [evidence],
         "rule_ids": [rule],
@@ -364,10 +327,6 @@ fn interface_record(
         cited,
         ["api_surface", "interface_boundary"],
         &target,
-        format!(
-            "{} reaches {target} outside its declared interface",
-            cited.source_module
-        ),
         json!({"symbol": symbol, "source_component": source_component, "target_component": target_component}),
     )
 }
@@ -376,7 +335,6 @@ fn named_record(
     cited: &Cited,
     names: [&str; 2],
     target: &String,
-    title: String,
     mut data: Value,
 ) -> Value {
     data["source_module"] = json!(cited.source_module);
@@ -387,17 +345,15 @@ fn named_record(
         &cited.evidence,
         names,
         &[&cited.source_module, target],
-        title,
         data,
     )
 }
-fn import_record(ids: [&str; 2], cited: &Cited, kind: &str, title: String, data: Value) -> Value {
+fn import_record(ids: [&str; 2], cited: &Cited, kind: &str, data: Value) -> Value {
     named_record(
         ids,
         cited,
         ["dependency_violations", kind],
         &cited.target_module,
-        title,
         data,
     )
 }
@@ -406,7 +362,6 @@ fn record(
     evidence: &[String],
     names: [&str; 2],
     subjects: &[&String],
-    title: String,
     data: Value,
 ) -> Value {
     let [id, rule, fact_id] = ids;
@@ -416,7 +371,6 @@ fn record(
         "evidence_class": "VIOLATION",
         "area": area,
         "kind": kind,
-        "title": title,
         "subjects": sorted_subjects(subjects),
         "evidence_ids": evidence,
         "rule_ids": [rule],

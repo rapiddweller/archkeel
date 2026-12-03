@@ -4274,9 +4274,6 @@
             "area": {
               "$ref": "#/$defs/Area"
             },
-            "title": {
-              "type": "string"
-            },
             "subjects": {
               "type": "array",
               "items": {
@@ -4319,7 +4316,6 @@
             "id",
             "evidence_class",
             "area",
-            "title",
             "subjects",
             "evidence_ids",
             "rule_ids",
@@ -4341,9 +4337,6 @@
             },
             "area": {
               "$ref": "#/$defs/Area"
-            },
-            "title": {
-              "type": "string"
             },
             "subjects": {
               "type": "array",
@@ -4387,7 +4380,6 @@
             "id",
             "evidence_class",
             "area",
-            "title",
             "subjects",
             "evidence_ids",
             "rule_ids",
@@ -4409,9 +4401,6 @@
             },
             "area": {
               "$ref": "#/$defs/Area"
-            },
-            "title": {
-              "type": "string"
             },
             "subjects": {
               "type": "array",
@@ -4455,7 +4444,6 @@
             "id",
             "evidence_class",
             "area",
-            "title",
             "subjects",
             "evidence_ids",
             "rule_ids",
@@ -4477,9 +4465,6 @@
             },
             "area": {
               "$ref": "#/$defs/Area"
-            },
-            "title": {
-              "type": "string"
             },
             "subjects": {
               "type": "array",
@@ -4523,7 +4508,6 @@
             "id",
             "evidence_class",
             "area",
-            "title",
             "subjects",
             "evidence_ids",
             "rule_ids",
@@ -4545,9 +4529,6 @@
             },
             "area": {
               "$ref": "#/$defs/Area"
-            },
-            "title": {
-              "type": "string"
             },
             "subjects": {
               "type": "array",
@@ -4591,7 +4572,6 @@
             "id",
             "evidence_class",
             "area",
-            "title",
             "subjects",
             "evidence_ids",
             "rule_ids",
@@ -4613,9 +4593,6 @@
             },
             "area": {
               "$ref": "#/$defs/Area"
-            },
-            "title": {
-              "type": "string"
             },
             "subjects": {
               "type": "array",
@@ -4659,7 +4636,6 @@
             "id",
             "evidence_class",
             "area",
-            "title",
             "subjects",
             "evidence_ids",
             "rule_ids",
@@ -4681,9 +4657,6 @@
             },
             "area": {
               "$ref": "#/$defs/Area"
-            },
-            "title": {
-              "type": "string"
             },
             "subjects": {
               "type": "array",
@@ -4727,7 +4700,6 @@
             "id",
             "evidence_class",
             "area",
-            "title",
             "subjects",
             "evidence_ids",
             "rule_ids",
@@ -4749,9 +4721,6 @@
             },
             "area": {
               "$ref": "#/$defs/Area"
-            },
-            "title": {
-              "type": "string"
             },
             "subjects": {
               "type": "array",
@@ -4795,7 +4764,6 @@
             "id",
             "evidence_class",
             "area",
-            "title",
             "subjects",
             "evidence_ids",
             "rule_ids",
@@ -4817,9 +4785,6 @@
             },
             "area": {
               "$ref": "#/$defs/Area"
-            },
-            "title": {
-              "type": "string"
             },
             "subjects": {
               "type": "array",
@@ -4863,7 +4828,6 @@
             "id",
             "evidence_class",
             "area",
-            "title",
             "subjects",
             "evidence_ids",
             "rule_ids",
@@ -4885,9 +4849,6 @@
             },
             "area": {
               "$ref": "#/$defs/Area"
-            },
-            "title": {
-              "type": "string"
             },
             "subjects": {
               "type": "array",
@@ -4931,7 +4892,6 @@
             "id",
             "evidence_class",
             "area",
-            "title",
             "subjects",
             "evidence_ids",
             "rule_ids",
@@ -4953,9 +4913,6 @@
             },
             "area": {
               "$ref": "#/$defs/Area"
-            },
-            "title": {
-              "type": "string"
             },
             "subjects": {
               "type": "array",
@@ -4999,7 +4956,6 @@
             "id",
             "evidence_class",
             "area",
-            "title",
             "subjects",
             "evidence_ids",
             "rule_ids",
@@ -5021,9 +4977,6 @@
             },
             "area": {
               "$ref": "#/$defs/Area"
-            },
-            "title": {
-              "type": "string"
             },
             "subjects": {
               "type": "array",
@@ -5067,7 +5020,6 @@
             "id",
             "evidence_class",
             "area",
-            "title",
             "subjects",
             "evidence_ids",
             "rule_ids",
@@ -5089,9 +5041,6 @@
             },
             "area": {
               "$ref": "#/$defs/Area"
-            },
-            "title": {
-              "type": "string"
             },
             "subjects": {
               "type": "array",
@@ -5135,7 +5084,6 @@
             "id",
             "evidence_class",
             "area",
-            "title",
             "subjects",
             "evidence_ids",
             "rule_ids",
@@ -5157,9 +5105,6 @@
             },
             "area": {
               "$ref": "#/$defs/Area"
-            },
-            "title": {
-              "type": "string"
             },
             "subjects": {
               "type": "array",
@@ -5203,7 +5148,6 @@
             "id",
             "evidence_class",
             "area",
-            "title",
             "subjects",
             "evidence_ids",
             "rule_ids",
@@ -5225,9 +5169,6 @@
             },
             "area": {
               "$ref": "#/$defs/Area"
-            },
-            "title": {
-              "type": "string"
             },
             "subjects": {
               "type": "array",
@@ -5271,7 +5212,6 @@
             "id",
             "evidence_class",
             "area",
-            "title",
             "subjects",
             "evidence_ids",
             "rule_ids",
@@ -5293,9 +5233,6 @@
             },
             "area": {
               "$ref": "#/$defs/Area"
-            },
-            "title": {
-              "type": "string"
             },
             "subjects": {
               "type": "array",
@@ -5339,7 +5276,6 @@
             "id",
             "evidence_class",
             "area",
-            "title",
             "subjects",
             "evidence_ids",
             "rule_ids",
@@ -5361,9 +5297,6 @@
             },
             "area": {
               "$ref": "#/$defs/Area"
-            },
-            "title": {
-              "type": "string"
             },
             "subjects": {
               "type": "array",
@@ -5407,7 +5340,6 @@
             "id",
             "evidence_class",
             "area",
-            "title",
             "subjects",
             "evidence_ids",
             "rule_ids",
@@ -5429,9 +5361,6 @@
             },
             "area": {
               "$ref": "#/$defs/Area"
-            },
-            "title": {
-              "type": "string"
             },
             "subjects": {
               "type": "array",
@@ -5475,7 +5404,6 @@
             "id",
             "evidence_class",
             "area",
-            "title",
             "subjects",
             "evidence_ids",
             "rule_ids",
@@ -5497,9 +5425,6 @@
             },
             "area": {
               "$ref": "#/$defs/Area"
-            },
-            "title": {
-              "type": "string"
             },
             "subjects": {
               "type": "array",
@@ -5543,7 +5468,6 @@
             "id",
             "evidence_class",
             "area",
-            "title",
             "subjects",
             "evidence_ids",
             "rule_ids",
@@ -5565,9 +5489,6 @@
             },
             "area": {
               "$ref": "#/$defs/Area"
-            },
-            "title": {
-              "type": "string"
             },
             "subjects": {
               "type": "array",
@@ -5611,7 +5532,6 @@
             "id",
             "evidence_class",
             "area",
-            "title",
             "subjects",
             "evidence_ids",
             "rule_ids",
@@ -5958,13 +5878,24 @@
         },
         "target_component": {
           "type": "string"
+        },
+        "symbol": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "has_grant": {
+          "type": "boolean"
         }
       },
       "required": [
         "source_module",
         "target_module",
         "source_component",
-        "target_component"
+        "target_component",
+        "symbol",
+        "has_grant"
       ]
     },
     "ForbiddenDependency": {
@@ -5980,6 +5911,9 @@
         "under_type_checking": {
           "type": "boolean"
         },
+        "indirect": {
+          "type": "boolean"
+        },
         "source_module": {
           "type": "string"
         },
@@ -5990,6 +5924,7 @@
       "required": [
         "symbol",
         "under_type_checking",
+        "indirect",
         "source_module",
         "target_module"
       ]

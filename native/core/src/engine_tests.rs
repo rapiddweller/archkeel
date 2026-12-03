@@ -255,9 +255,8 @@ fn the_engine_decides_the_s1_kinds_and_writes_their_violation_rows() {
     let expected = json!({
         "id": "VIO-671ede9c9771d825", "evidence_class": "VIOLATION", "area": "components",
         "kind": "complete_assignment",
-        "title": "shop.src.data.local_x2e_ts is not owned by exactly one component",
         "subjects": ["shop.src.data.local_x2e_ts"], "evidence_ids": [local.map(|r| r["evidence_ids"][0].clone())],
-        "rule_ids": ["ASSIGNMENT"], "fact_ids": ["MOD-18a1182dc796d79c"], "provenance": [],
+        "rule_ids": ["ASSIGNMENT"], "fact_ids": ["FILE-18a1182dc796d79c"], "provenance": [],
         "data": {"source": "shop", "module": "shop.src.data.local_x2e_ts"}
     });
     assert_eq!(local, Some(&expected));
