@@ -34,11 +34,11 @@ fn the_proof_of_one_model_never_passes_a_rule_of_another_model() {
     let foreign: Reason = Part::ForeignRule.into();
     for (model, other) in [(first, second), (second, first), (models.root(), first)] {
         let rule = &other.contract().rules()[0];
-        let got = model.prove_scope(rule).err();
+        let got = model.rule_causes(rule).into_iter().next();
         assert_eq!(got, Some(foreign.clone()));
     }
     let own = &first.contract().rules()[0];
-    assert!(first.prove_scope(own).is_ok());
+    assert!(first.rule_causes(own).is_empty());
     let found = evaluate_tree(&models);
     assert_eq!(verdict(&found, "domain:SAME").0, "PASS");
     assert_eq!(verdict(&found, "data:SAME").0, "PASS");
@@ -271,7 +271,7 @@ fn a_layer_order_rule_of_a_mount_is_named_by_its_rows_and_by_its_receipt() {
     };
     let mount = &models.mounts()[0];
     let rule = &mount.contract().rules()[0];
-    assert_eq!(mount.prove_scope(rule).err(), Some(part));
+    assert_eq!(mount.rule_causes(rule).into_iter().next(), Some(part));
 }
 
 /// The domain mount with `order` and `rest` (which mounts `rest.json`) and the nested file.

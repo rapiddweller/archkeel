@@ -38,15 +38,6 @@ pub fn matches<'a>(
         if !selected(model, rule, site) {
             continue;
         }
-        // Legacy receipts require stable `typing`; a decided written receipt does not.
-        if site.construct == "any_annotation"
-            && !model.graph().trojan_horses().change_nothing()
-            && !inventory.capabilities.iter().any(|(name, support)| {
-                name == &site.construct && *support == ConstructSupport::Decided
-            })
-        {
-            continue;
-        }
         if let Some(known) = matching(rule, site) {
             found.push(ConstructMatch { site, known });
         }
@@ -54,11 +45,7 @@ pub fn matches<'a>(
     (found, None)
 }
 
-pub(crate) fn receipt<'a>(
-    model: &Model,
-    rule: &'a ForbiddenConstruct,
-) -> Result<Option<&'a str>, Reason> {
-    let mut needs_premise = false;
+pub(crate) fn receipt(model: &Model, rule: &ForbiddenConstruct) -> Result<(), Reason> {
     let inventory = model.graph().constructs();
     let mut work = Work(4_000_000);
     let modules = model.graph().modules().len();
@@ -106,19 +93,7 @@ pub(crate) fn receipt<'a>(
             support,
             Some((_, ConstructSupport::Supported | ConstructSupport::Decided))
         ) {
-            let conditional = match name.as_str() {
-                "placeholder_body" => inventory.placeholder_under_premise,
-                // AD-1640: the survey takes each trojan horse site as bounded; the contract must do it.
-                "any_annotation" => {
-                    inventory.any_annotation_under_premise
-                        && model.graph().trojan_horses().change_nothing()
-                }
-                _ => false,
-            };
-            if !conditional {
-                return Err(Cause::Receipt("construct absence is not completely observed").into());
-            }
-            needs_premise = true;
+            return Err(Cause::Receipt("construct absence is not completely observed").into());
         }
         // A form in a module that the rule judges can hide a site, though the survey is `supported`.
         let mut hidden = inventory
@@ -135,7 +110,7 @@ pub(crate) fn receipt<'a>(
     if rule.selector().is_some() {
         selector_receipt(inventory, model, rule, &mut work)?;
     }
-    Ok(needs_premise.then(|| rule.source().as_text()))
+    Ok(())
 }
 
 /// Whether the site is one that the rule names, before its type-ignore allowances apply.

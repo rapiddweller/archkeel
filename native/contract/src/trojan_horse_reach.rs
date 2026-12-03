@@ -13,7 +13,7 @@
 use crate::error::{invalid, Parsed};
 use crate::json::{field, Json, Object};
 use crate::model::{is_false, ItemId, Package};
-use crate::names::{dotted_name, public_entry, qualified_identifier};
+use crate::names::{dotted_name, qualified_identifier};
 use crate::read::{
     declared_items, flag, listed_strings, nonempty_field, positive, present, record, text,
 };
@@ -54,9 +54,6 @@ record!(
         /// The module prefixes that the trojan horse may import.
         #[serde(skip_serializing_if = "Option::is_none")]
         loads: Option<Vec<Package>>,
-        /// A bound from a scanned literal tuple, instead of explicit prefixes.
-        #[serde(skip_serializing_if = "Option::is_none")]
-        loads_from: Option<ConstantLoad>,
         /// The module prefixes whose names the trojan horse may change.
         changes: Vec<Package>,
         /// The site runs user input, not a module of the product (contract 3.23.0, #2239). The
@@ -72,19 +69,6 @@ record!(
         covers: Vec<Package>,
         /// Where the item comes from.
         provenance: Vec<String>,
-    }
-);
-
-record!(
-    pub(crate),
-    /// The source binding, template and exact call of a loader bound.
-    ConstantLoad {
-        /// The binding as `module:name`.
-        constant: String,
-        /// An absolute module template with one `{}` segment.
-        template: String,
-        /// The source text of the call at the declared line.
-        call: String,
     }
 );
 
@@ -189,18 +173,10 @@ fn one(raw: &Json, label: &str, version: ContractVersion) -> Parsed<(TrojanHorse
     if user_code {
         user_code_shape(item, label, version, &trojan_horse, name_given(item))?;
     }
-    let loads_from = field(item, "loads_from")
-        .map(|raw| constant(raw, label, version))
-        .transpose()?;
-    if user_code {
-        // The shape is checked above: no `loads`, no `loads_from`.
-    } else if loads_from.is_some() {
-        if field(item, "loads").is_some() || line.is_none() {
-            return Err(invalid(format!(
-                "{label}.loads_from requires a line and cannot be used with loads"
-            )));
-        }
-    } else {
+    if field(item, "loads_from").is_some() {
+        return Err(invalid(format!("{label}.loads_from is retired")));
+    }
+    if !user_code {
         present(item, "loads", label)?;
     }
     let loads = field(item, "loads")
@@ -226,7 +202,6 @@ fn one(raw: &Json, label: &str, version: ContractVersion) -> Parsed<(TrojanHorse
         scope,
         statement,
         loads,
-        loads_from,
         covers,
         changes,
         user_code,
@@ -307,32 +282,6 @@ fn site_key(item: &Object, label: &str, version: ContractVersion) -> Parsed<Site
         )));
     }
     Ok((trojan_horse, name, count, alias))
-}
-
-fn constant(raw: &Json, label: &str, version: ContractVersion) -> Parsed<ConstantLoad> {
-    if !crate::version::supports(version, Feature::ConstantLoad) {
-        return Err(invalid(
-            "loads_from requires contract schema_version 3.18.0",
-        ));
-    }
-    let label = format!("{label}.loads_from");
-    let fields = crate::read::fields(raw, &["constant", "template", "call"], &[], &label)?;
-    let constant: String = nonempty_field(fields, "constant", &label)?;
-    let template: String = nonempty_field(fields, "template", &label)?;
-    let call = nonempty_field(fields, "call", &label)?;
-    if !public_entry(&constant)
-        || template.split('.').filter(|part| *part == "{}").count() != 1
-        || !dotted_name(&template.replacen("{}", "item", 1))
-    {
-        return Err(invalid(format!(
-            "{label} needs module:name and a dotted template with one {{}} segment"
-        )));
-    }
-    Ok(ConstantLoad {
-        constant,
-        template,
-        call,
-    })
 }
 
 /// The statement hash: 16 lowercase hex digits (AD-1480).

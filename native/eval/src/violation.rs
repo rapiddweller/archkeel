@@ -4,7 +4,22 @@
 
 //! Evaluated violations with stable identities and evidence.
 use archkeel_facts::identity::{stable_id, Part};
-use archkeel_model::{Import, Module, ModuleId, UnassignedModule};
+use archkeel_model::{Import, Module, ModuleId, Reason, UnassignedModule};
+
+#[derive(Default)]
+pub(crate) struct Check {
+    pub(crate) violations: Vec<Violation>,
+    pub(crate) holds: Vec<Reason>,
+}
+
+impl From<Vec<Violation>> for Check {
+    fn from(violations: Vec<Violation>) -> Self {
+        Self {
+            violations,
+            holds: Vec::new(),
+        }
+    }
+}
 
 /// One violation of a rule.
 #[derive(Clone, Debug, PartialEq, Eq)]

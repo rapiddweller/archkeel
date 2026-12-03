@@ -7,7 +7,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use archkeel_contract::{head_of, Contract, RuleKind};
-use archkeel_eval::RunRows;
 use archkeel_facts::reason::GapKind;
 use archkeel_model::{Cause, Graph, ModelTree, Reason, Section, Unsupported};
 use archkeel_report::{Named, Ruling};
@@ -76,48 +75,33 @@ pub(crate) fn ruling(
         named.rules.insert(id, reason.clone());
         reason
     });
-    let rules: Vec<_> = models
-        .ok()
-        .into_iter()
-        .flat_map(ModelTree::models)
-        .map(|model| {
-            let outcomes =
-                archkeel_eval::evaluate_scanned(model, named.hold.as_ref(), test_scope.as_ref());
-            (model, outcomes)
-        })
-        .collect();
+    let uml = named.uml.take();
+    let evaluated = archkeel_eval::evaluate_verification(
+        models,
+        named.hold.as_ref(),
+        test_scope.as_ref(),
+        uml.as_ref().map(|(id, target)| (id.clone(), target)),
+        named.fixed_runtime_load.as_ref(),
+    );
     let sections = sections::answer(
         (graph, models.map(ModelTree::root).map_err(Clone::clone)),
-        &rules,
+        &evaluated.rules,
         requested,
     );
-    let uml = named.uml.take().map(|(id, target)| {
-        let result = models
-            .map(|tree| archkeel_eval::decide_uml(tree, &target, test_scope.as_ref()))
-            .map_err(Clone::clone);
-        (id, result)
-    });
-    let builtins = named.fixed_runtime_load.as_ref().map(|rule| {
-        (
-            archkeel_eval::windows_accepted(models, rule, test_scope.as_ref()),
-            archkeel_eval::fixed_runtime_load(models, rule, test_scope.as_ref()),
-        )
-    });
     if models.is_ok()
         && named.contract.is_none()
-        && rules.iter().all(|(_, outcomes)| outcomes.is_empty())
-        && uml.is_none()
+        && evaluated
+            .rules
+            .iter()
+            .all(|(_, outcomes)| outcomes.is_empty())
+        && evaluated.uml.is_none()
         && named.rules.is_empty()
     {
         named.contract = Some(Reason::Unsupported(Unsupported::NoRules).to_string());
         named.contract_kind = Some(GapKind::NoDecidedRule);
     }
     let evaluated = archkeel_eval::decide_run(
-        RunRows {
-            rules,
-            uml,
-            builtins,
-        },
+        evaluated,
         models,
         named.contract.is_some(),
         &named.rules,

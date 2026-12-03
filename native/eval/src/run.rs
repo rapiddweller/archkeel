@@ -6,12 +6,13 @@
 
 use std::collections::BTreeMap;
 
-use archkeel_model::{Model, ModelTree, Reason};
+use archkeel_model::{Cause, Model, ModelTree, Reason};
 
 use crate::builtin::{Inventory, RuntimeLoad};
 use crate::decide::{Conformity, Outcome, RuleResult};
 use crate::run_proof::{pass_run, RunGap, RunPass};
 use crate::uml::UmlResult;
+use crate::WindowApprovals;
 
 /// Whether the model covers the run, with the first reason when it does not.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -49,6 +50,7 @@ impl serde::Serialize for RunScope {
 fn run_scope(
     models: Result<&ModelTree, &Reason>,
     test_scope: Option<&Reason>,
+    approvals: &BTreeMap<u64, WindowApprovals>,
 ) -> (RunScope, Vec<Reason>, bool) {
     let models = match models {
         Ok(models) => models,
@@ -58,7 +60,14 @@ fn run_scope(
     let mut accounted = true;
     for model in models.models() {
         let (reasons, all) = model.run_causes();
-        holds.extend(reasons);
+        let applicable = approvals.get(&model.serial());
+        holds.extend(reasons.into_iter().filter(|reason| {
+            let Reason::NotComplete(Cause::ScopedGaps(scoped)) = reason else {
+                return true;
+            };
+            applicable
+                .is_none_or(|approved| scoped.ids().iter().any(|id| approved.get(id).is_none()))
+        }));
         accounted &= all;
     }
     let scope = holds
@@ -127,6 +136,8 @@ pub struct RunRows<'m> {
     pub uml: Option<(String, Result<UmlResult, Reason>)>,
     /// The window inventory and fixed runtime load decisions.
     pub builtins: Option<(Inventory, RuntimeLoad<'m>)>,
+    /// The window approval judgments, keyed by their model serial within this run.
+    pub approvals: BTreeMap<u64, WindowApprovals>,
 }
 
 /// One run verdict bound to the exact rule results that eval aggregated.
@@ -151,7 +162,7 @@ pub fn decide_run<'m>(
     named_checks: &BTreeMap<String, Reason>,
     test_scope: Option<&Reason>,
 ) -> Result<Evaluated<'m>, Option<RunGap>> {
-    let (scope, holds, holds_complete) = run_scope(models, test_scope);
+    let (scope, holds, holds_complete) = run_scope(models, test_scope, &rows.approvals);
     let complete = matches!(scope, RunScope::Complete);
     let outcomes = || rows.rules.iter().flat_map(|(_, outcomes)| outcomes);
     let uml = rows.uml.iter().map(|(_, outcome)| {

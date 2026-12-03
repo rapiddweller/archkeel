@@ -41,8 +41,13 @@ pub enum RunGap {
     NotPass(usize),
 }
 
+#[cfg(test)]
 pub(crate) fn run_proof(model: &Model, decisions: &[&Decision]) -> Result<u64, RunGap> {
     model.run_coverage().map_err(RunGap::Scope)?;
+    rule_proof(model, decisions)
+}
+
+fn rule_proof(model: &Model, decisions: &[&Decision]) -> Result<u64, RunGap> {
     let ids = || {
         model
             .contract()
@@ -84,7 +89,7 @@ pub(crate) fn pass_run<'d>(
     let serials = models
         .into_iter()
         .zip(shares)
-        .map(|(model, share)| run_proof(model, &share))
+        .map(|(model, share)| rule_proof(model, &share))
         .collect::<Result<_, _>>()?;
     Ok(RunPass { serials })
 }

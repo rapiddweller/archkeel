@@ -13,9 +13,11 @@ use archkeel_facts::vocab::SiteNamespace;
 use crate::coverage::data_of;
 
 /// One trojan horse of the reply.
-pub(crate) struct TrojanHorse<'f> {
-    pub(crate) gap: &'f str,
-    pub(crate) module: &'f str,
+pub struct TrojanHorse<'f> {
+    /// The observed gap ID.
+    pub gap: &'f str,
+    /// The observed source module.
+    pub module: &'f str,
     pub(crate) form: Option<TrojanHorseForm>,
     pub(crate) name: Option<&'f str>,
     pub(crate) line: u32,
@@ -25,7 +27,8 @@ pub(crate) struct TrojanHorse<'f> {
     pub(crate) effect: &'f GapEffect,
     pub(crate) evidence: Vec<String>,
     pub(crate) binding: Option<&'f str>,
-    pub(crate) namespace: Option<SiteNamespace>,
+    /// The names made available to code at this site.
+    pub namespace: Option<SiteNamespace>,
 }
 
 /// The trojan horse of a gap, when the collector marks one and names its module and its effect.
@@ -86,7 +89,7 @@ fn anchor_is(horse: &TrojanHorse<'_>, declaration: &Declaration) -> bool {
 /// exactly `count` such sites they are the sites, wherever their lines are. When it holds more,
 /// the line picks among them. Without a `scope` the line must equal the line of the site, and a `statement` is an extra
 /// condition.
-pub(crate) fn sites_of<'a, 'f>(
+pub fn sites_of<'a, 'f>(
     horses: &'a [TrojanHorse<'f>],
     declaration: &Declaration,
     form: Option<TrojanHorseForm>,
@@ -118,7 +121,7 @@ pub(crate) fn sites_of<'a, 'f>(
 /// The sites of the module with the name or the form of the declaration, as `line L scope S
 /// statement H`, for
 /// the row of a declaration that matches nothing.
-pub(crate) fn near(
+pub fn near(
     horses: &[TrojanHorse<'_>],
     declaration: &Declaration,
     form: Option<TrojanHorseForm>,

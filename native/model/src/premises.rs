@@ -2,28 +2,11 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! The premises that a PASS rests on (AD-764): the one seam for every claim of the contract about
-//! what the scan cannot see.
-//!
-//! A premise is never a proof. A rule that passes only because of one reads "PASS under
-//! <premise>". Three kinds exist:
-//! - the declared reach of a trojan horse site (`declarations.trojan_horse_reach`, AD-664);
-//! - a stated external user of a public item (`external_users` of `unused_public`, AD-670);
-//! - a premise that the contract declares by name (`declarations.premises`, contract 3.17.0).
-//!
-//! `rule_premises` lists the premises of one rule; the report writes them in the frame and
-//! `premise_words` gives the words of the run. A new declared premise is a variant of
-//! `PremiseName` in the contract and one branch in `declared` below: the branch returns, for the
-//! rule, each subject whose gap the premise cancels, and the place that cancels the gap asks
-//! `declares_premise` first.
+//! Premise kinds and their stable names.
 
 use std::collections::BTreeSet;
 
-use archkeel_contract::{PremiseName, Rule};
-
-use crate::door_reach::Applied;
-use crate::model::Model;
-use crate::published_items::PublicItem;
+use archkeel_contract::PremiseName;
 
 /// What one premise is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -69,101 +52,6 @@ pub struct UsedPremise {
     pub kind: PremiseKind,
     /// The site, the item or the scope that the premise covers.
     pub subject: String,
-}
-
-/// The premises that a PASS of `rule` in `model` rests on, in a fixed order: the trojan horse sites, the
-/// stated external users, then the declared premises.
-pub fn rule_premises(model: &Model, rule: &Rule) -> Vec<UsedPremise> {
-    let trojan_horses: Vec<&Applied> = crate::gap_effects::assumed(model, rule);
-    // A user-code site rests on the premise `user_code_outside_product`, named by its id (#2239).
-    let legacy = trojan_horses.into_iter().filter(|horse| {
-        model
-            .graph()
-            .windows()
-            .get(&horse.gap)
-            .is_none_or(|window| window.approval.is_none())
-    });
-    let trojan_horses = legacy.map(|trojan_horse| {
-        if trojan_horse.user_code {
-            UsedPremise {
-                kind: PremiseKind::Declared(PremiseName::UserCodeOutsideProduct),
-                subject: trojan_horse.id.clone(),
-            }
-        } else {
-            UsedPremise {
-                kind: PremiseKind::TrojanHorseReach,
-                subject: Applied::site(trojan_horse),
-            }
-        }
-    });
-    let items: Vec<&PublicItem> = match rule {
-        Rule::UnusedPublic(unused) => crate::published::stated_users(model, unused),
-        _ => Vec::new(),
-    };
-    let users = items.into_iter().map(|item| UsedPremise {
-        kind: PremiseKind::ExternalUser,
-        subject: format!("{}:{}", item.module, item.name),
-    });
-    trojan_horses
-        .chain(users)
-        .chain(declared(model, rule))
-        .collect()
-}
-
-/// The declared premises that the rule uses.
-fn declared(model: &Model, rule: &Rule) -> Vec<UsedPremise> {
-    // Keep the contract's premise identifier for rules that use the verified Rust inventory.
-    let reads_pairs = matches!(
-        rule,
-        Rule::ForbiddenDependency(_)
-            | Rule::SiblingIsolation(_)
-            | Rule::LayerOrder(_)
-            | Rule::CompleteRequires(_)
-            | Rule::NoComponentCycles(_)
-            | Rule::InterfaceBoundary(_)
-    );
-    if !crate::gap_effects::reads_layout_only(model, rule) {
-        if let Some(premise) = model.page_load_premise() {
-            return vec![premise];
-        }
-    }
-    if reads_pairs
-        && Model::declares_premise(model, PremiseName::RustTypeReach)
-        && model.has_written_coverage()
-    {
-        return vec![UsedPremise {
-            kind: PremiseKind::Declared(PremiseName::RustTypeReach),
-            subject: "written Rust inventory".to_owned(),
-        }];
-    }
-    if let Rule::ForbiddenConstruct(rule) = rule {
-        let Ok(Some(subject)) = crate::construct_match::receipt(model, rule) else {
-            return Vec::new();
-        };
-        if Model::declares_premise(model, PremiseName::StandardLibraryUnchanged) {
-            return vec![UsedPremise {
-                kind: PremiseKind::Declared(PremiseName::StandardLibraryUnchanged),
-                subject: str::to_owned(subject),
-            }];
-        }
-        return Vec::new();
-    }
-    Vec::new()
-}
-
-impl Model {
-    /// The page premise needed by a PASS of the window inventory.
-    pub fn page_load_premise(&self) -> Option<UsedPremise> {
-        if !self.page_boundary.uses_static_serving {
-            return None;
-        }
-        let name = crate::page_boundary::STATIC_SERVING;
-        let id = archkeel_contract::declared_premise_id(self.contract(), name)?;
-        Some(UsedPremise {
-            kind: PremiseKind::Declared(name),
-            subject: id.to_owned(),
-        })
-    }
 }
 
 /// The premises of a run in words, or `None` without one: `N declared reaches`,

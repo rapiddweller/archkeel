@@ -751,14 +751,12 @@
         "native.archkeel_model.symbol_table",
         "native.archkeel_model.symbol_values",
         "native.archkeel_model.symbols",
-        "native.archkeel_model.topology",
-        "native.archkeel_model.window_approval",
-        "native.archkeel_model.window_patterns"
+        "native.archkeel_model.topology"
       ],
       "responsibilities": [
         "Derive what the reply and the settings give without a rule: the modules, owners, imports, edges, ranks, cycles, measures, constructs and symbols (slices S1 to S3).",
-        "Match the declared reach of each trojan horse site of the root contract to the trojan horses of the reply, add the declared imports as edges and name each declaration that does not apply (AD-664).",
-        "Match contract approvals to exact runtime sites and finite patterns (AD-1810, AD-1820)."
+        "Relate reach declarations to measured sites and project the declared imports that eval accepts.",
+        "Relate runtime windows to observed records. Leave approval applicability to eval."
       ],
       "forbidden_responsibilities": [
         "Reading a rule of the contract and proving a scope.",
@@ -772,7 +770,7 @@
       "requires": [
         {
           "component": "contract",
-          "rationale": "Read the typed components and window decisions of the parsed contract (AD-359, AD-1810)."
+          "rationale": "Read typed component and reach declarations from the contract."
         },
         {
           "component": "store",
@@ -807,16 +805,21 @@
         "native.archkeel_model.constructs:Constructs",
         "native.archkeel_model.constructs:Work",
         "native.archkeel_model.cycles:Cycle",
+        "native.archkeel_model.door_match:TrojanHorse",
+        "native.archkeel_model.door_match:near",
+        "native.archkeel_model.door_match:sites_of",
         "native.archkeel_model.door_reach:Applied",
+        "native.archkeel_model.door_reach:ReachEvidence",
         "native.archkeel_model.door_reach:TrojanHorseProblem",
         "native.archkeel_model.door_reach:TrojanHorses",
         "native.archkeel_model.edges:Edge",
         "native.archkeel_model.edges:Level",
         "native.archkeel_model.gaps:CoverageGap",
         "native.archkeel_model.gaps:Window",
+        "native.archkeel_model.gaps:WindowComponent",
         "native.archkeel_model.gaps:WindowDiagnosis",
-        "native.archkeel_model.window_patterns:indirect_anchor",
-        "native.archkeel_model.window_patterns:site_approval",
+        "native.archkeel_model.gaps:WindowOrigin",
+        "native.archkeel_model.gaps:indirect_anchor",
         "native.archkeel_model.graph:CallInventory",
         "native.archkeel_model.graph:DoorInventory",
         "native.archkeel_model.graph:ExactCall",
@@ -847,8 +850,6 @@
         "native.archkeel_model.symbols:Signature",
         "native.archkeel_model.symbols:Symbols",
         "native.archkeel_model.symbols:module_id",
-        "native.archkeel_model.window_approval:WindowDecision",
-        "native.archkeel_model.window_approval:file_decision",
         "native.archkeel_model.symbols:Edge",
         "native.archkeel_model.symbols:Param",
         "native.archkeel_model.symbols:Visibility"
@@ -1174,10 +1175,8 @@
         "native.archkeel_model.premises:kind_word",
         "native.archkeel_model.premises:of_kind_word",
         "native.archkeel_model.premises:premise_words",
-        "native.archkeel_model.premises:rule_premises",
         "native.archkeel_model.receipts:forbidden_argument_violations",
         "native.archkeel_model.scope:Model",
-        "native.archkeel_model.scope:ScopeComplete",
         "native.archkeel_model.scope:rule_window_kinds",
         "native.archkeel_model.scope:uml_coverage",
         "native.archkeel_model.scope:uml_run",
@@ -1327,20 +1326,23 @@
         "native.archkeel_eval:RunRows",
         "native.archkeel_eval:RunScope",
         "native.archkeel_eval:RuntimeLoad",
+        "native.archkeel_eval:ScopeComplete",
         "native.archkeel_eval:SystemOutcome",
         "native.archkeel_eval:UmlDiff",
         "native.archkeel_eval:UmlOutcome",
         "native.archkeel_eval:UmlResult",
         "native.archkeel_eval:Verdict",
         "native.archkeel_eval:Violation",
+        "native.archkeel_eval:ApprovalRejection",
+        "native.archkeel_eval:RejectedApproval",
+        "native.archkeel_eval:WindowApprovals",
+        "native.archkeel_eval:WindowDecision",
         "native.archkeel_eval:decide_run",
+        "native.archkeel_eval:decide_reach",
         "native.archkeel_eval:decide_system",
-        "native.archkeel_eval:decide_uml",
         "native.archkeel_eval:evaluate",
-        "native.archkeel_eval:evaluate_scanned",
         "native.archkeel_eval:evaluate_tree",
-        "native.archkeel_eval:fixed_runtime_load",
-        "native.archkeel_eval:windows_accepted"
+        "native.archkeel_eval:evaluate_verification"
       ],
       "decided_by": "architect"
     },
@@ -1384,6 +1386,7 @@
       "public": [
         "native.archkeel_eval.file_size:OversizedFile",
         "native.archkeel_eval.violation:Cited",
+        "native.archkeel_eval.violation:Check",
         "native.archkeel_eval.violation:ConstructViolation",
         "native.archkeel_eval.violation:CycleStep",
         "native.archkeel_eval.violation:Cyclic",
@@ -1481,6 +1484,7 @@
       "packages": [
         "native.archkeel_eval.builtin",
         "native.archkeel_eval.decide",
+        "native.archkeel_eval.premises",
         "native.archkeel_eval.run",
         "native.archkeel_eval.run_proof",
         "native.archkeel_eval.uml",
@@ -1490,10 +1494,11 @@
         "native.archkeel_eval.uml_scope",
         "native.archkeel_eval.uml_scope_symbols",
         "native.archkeel_eval.uml_symbols",
-        "native.archkeel_eval.verdict"
+        "native.archkeel_eval.verdict",
+        "native.archkeel_eval.window_approval"
       ],
       "responsibilities": [
-        "Fold the violations and the scope proof of one rule into its decision (AD-363).",
+        "Decide scope sufficiency and applicable premises and approvals. Keep proven findings and holds together.",
         "Decide built-in rows, UML targets, runs and systems (AD-2260, rule 13)."
       ],
       "forbidden_responsibilities": [
@@ -1514,7 +1519,7 @@
         },
         {
           "component": "model-proof",
-          "rationale": "Read the coverage receipt and check that it covers the model and rule."
+          "rationale": "Read coverage evidence for each decision."
         },
         {
           "component": "model-run",
@@ -1524,6 +1529,11 @@
         {
           "component": "model-graph",
           "rationale": "Read observed windows, fixed loads and checked UML entities and sites (AD-2610).",
+          "decided_by": "architect"
+        },
+        {
+          "component": "model-match",
+          "rationale": "Read public items with a declared user to decide which premises a rule needs.",
           "decided_by": "architect"
         },
         {
@@ -1546,6 +1556,7 @@
         "native.archkeel_eval.decide:RulePremise",
         "native.archkeel_eval.decide:RuleResult",
         "native.archkeel_eval.decide:decide",
+        "native.archkeel_eval.premises:decide_reach",
         "native.archkeel_eval.run:Evaluated",
         "native.archkeel_eval.run:RunOutcome",
         "native.archkeel_eval.run:RunRows",
@@ -1560,7 +1571,12 @@
         "native.archkeel_eval.uml:decide_uml",
         "native.archkeel_eval.uml_assessment:UmlDiff",
         "native.archkeel_eval.verdict:Decision",
-        "native.archkeel_eval.verdict:Verdict"
+        "native.archkeel_eval.verdict:ScopeComplete",
+        "native.archkeel_eval.verdict:Verdict",
+        "native.archkeel_eval.window_approval:ApprovalRejection",
+        "native.archkeel_eval.window_approval:RejectedApproval",
+        "native.archkeel_eval.window_approval:WindowApprovals",
+        "native.archkeel_eval.window_approval:WindowDecision"
       ],
       "decided_by": "architect"
     },

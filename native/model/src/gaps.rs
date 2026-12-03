@@ -10,6 +10,7 @@ use std::collections::BTreeMap;
 
 use archkeel_facts::data::{GapEffect, RuntimeSiteKind};
 use archkeel_facts::envelope::{Coverage, Facts};
+use archkeel_facts::identity::sha256_hex;
 use archkeel_facts::ids::ModuleName;
 use archkeel_facts::indirect_calls::{IndirectCalls, IndirectSite};
 use archkeel_facts::{GapFact, Record, Section};
@@ -17,7 +18,6 @@ use serde::Serialize;
 
 use crate::coverage::data_of;
 use crate::gap_class::{has_site, Class, EffectGap, Nature};
-use crate::window_patterns::SiteMatches;
 
 /// One coverage gap of the reply.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -88,33 +88,61 @@ pub struct Window {
     /// The exact runtime site available for review.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub runtime_site: Option<archkeel_facts::data::RuntimeSite>,
-    /// The decision that closed this window.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub approval: Option<crate::window_approval::WindowDecision>,
+    /// The measured observation from which the model derives this window.
+    pub origin: WindowOrigin,
+    #[serde(skip)]
+    pub(crate) source_module: Option<String>,
     /// The kind of evidence that keeps this window open.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) diagnosis: Option<WindowDiagnosis>,
 }
 
-impl Window {
-    /// The ID of the pattern that approved this window, if a pattern approved it.
-    pub fn approved_pattern_id(&self) -> Option<&str> {
-        self.approval
-            .as_ref()
-            .map(|approval| approval.pattern_id.as_str())
-    }
+/// The source observation cited by a runtime window.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum WindowOrigin {
+    /// A record in the coverage gap inventory.
+    Gap {
+        /// The observed record ID.
+        id: String,
+    },
+    /// A dynamic import recorded outside the coverage gap inventory.
+    DynamicImport {
+        /// The observed record ID.
+        id: String,
+    },
+    /// An indirect call measured by the compiler.
+    IndirectCall {
+        /// The compiler site within its receipt.
+        site: IndirectSite,
+    },
+    /// A write measured in a script reached from a page.
+    PageWrite {
+        /// The collector's write ID.
+        id: String,
+    },
+}
 
-    /// True when the window still needs a proof or approval.
-    pub fn is_open(&self) -> bool {
-        self.approval.is_none()
-    }
+/// The window's component assignment in one confirmed contract.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum WindowComponent<'a> {
+    /// A source module has exactly one owner in this model.
+    Assigned {
+        /// The component declaration ID.
+        component_id: &'a str,
+        /// The module fact that supports the assignment.
+        module_fact_id: &'a str,
+        /// The source reference of that module fact.
+        evidence: &'a str,
+    },
+    /// The model cannot assign a unique owner from the observed source.
+    Unresolved,
 }
 
 pub(crate) fn windows(
     facts: &Facts,
     classes: &[Class],
     observed: impl Fn(&str) -> bool,
-    needs: &crate::needs::Needs,
 ) -> BTreeMap<String, Window> {
     let coverage = facts
         .coverage
@@ -133,100 +161,75 @@ pub(crate) fn windows(
         })
         .flatten()
         .filter(|gap| matches!(gap.data, GapFact::DynamicImportLimit(_)) && has_site(gap));
-    let mut windows: BTreeMap<_, _> = coverage.clone().chain(dynamic).map(window).collect();
-    let mut decisions = BTreeMap::new();
-    let matches = SiteMatches::new(facts.coverage.gaps.iter().filter_map(|gap| {
-        let data = data_of(&gap.data);
-        data.runtime_site_kind.zip(data.runtime_site.as_ref())
-    }));
+    let mut windows: BTreeMap<_, _> = coverage
+        .map(|gap| {
+            window(
+                gap,
+                WindowOrigin::Gap {
+                    id: gap.id.as_str().to_owned(),
+                },
+            )
+        })
+        .chain(dynamic.map(|gap| {
+            window(
+                gap,
+                WindowOrigin::DynamicImport {
+                    id: gap.id.as_str().to_owned(),
+                },
+            )
+        }))
+        .collect();
     for gap in &facts.coverage.gaps {
-        let data = data_of(&gap.data);
-        let (Some(site), Some(kind)) = (data.runtime_site.as_ref(), data.runtime_site_kind) else {
-            continue;
-        };
-        let Some(window) = windows.get_mut(gap.id.as_str()) else {
-            continue;
-        };
-        let (site, approval) = matches.bind(site, kind, &needs.window_patterns);
-        window.runtime_site = Some(site);
-        let Some(approval) = approval else {
-            continue;
-        };
-        decisions
-            .entry(gap.id.as_str())
-            .and_modify(|prior| *prior = None)
-            .or_insert(Some(approval));
-    }
-    for (gap, decision) in decisions {
-        let Some(window) = windows.get_mut(gap) else {
-            continue;
-        };
-        window.action = match decision {
-            Some(approval) => {
-                window.approval = Some(approval);
-                window.diagnosis = None;
-                "Accepted under a contract decision."
+        if let Some(window) = windows.get_mut(gap.id.as_str()) {
+            let data = data_of(&gap.data);
+            window.origin = WindowOrigin::Gap {
+                id: window.id.clone(),
+            };
+            if let Some((kind, site)) = data.runtime_site_kind.zip(data.runtime_site.as_ref()) {
+                window.window_kind = Some(kind);
+                window.runtime_site = Some(site.clone());
             }
-            None => "Entry not approved: review the contract decision. Make it a door: replace the runtime effect with written structure. Or approve it in the contract with a reason.",
-        };
+        }
     }
     if let Some(inventory) = &facts.indirect_calls {
-        windows.extend(indirect_windows(inventory, &needs.window_patterns));
+        windows.extend(indirect_windows(inventory));
     }
     windows
 }
 
 /// One typed window for each workspace indirect call site of the build receipt. The key is the caller
 /// module and the full span for reporting.
-fn indirect_windows(
-    inventory: &IndirectCalls,
-    patterns: &[archkeel_contract::window_patterns::WindowPattern],
-) -> Vec<(String, Window)> {
+fn indirect_windows(inventory: &IndirectCalls) -> impl Iterator<Item = (String, Window)> + '_ {
     let kind = RuntimeSiteKind::RustDispatch;
-    let matches = SiteMatches::new(
-        inventory
-            .sites
-            .iter()
-            .filter_map(|call| call.runtime_site.as_ref().map(|site| (kind, site))),
-    );
-    inventory
-        .sites
-        .iter()
-        .filter_map(|call| {
-            let runtime_site = call.runtime_site.as_ref()?;
-            let site = &call.site;
-            let id = indirect_window_id(site)?;
-            let kinds: Vec<_> = call.kinds.iter().map(|kind| format!("{kind:?}")).collect();
-            let effect = if call
-                .kinds
-                .contains(&archkeel_facts::indirect_calls::IndirectKind::CallbackHandover)
-            {
-                "Rust hands over a callback whose target is unknown"
-            } else {
-                "A Rust call chooses its callee at run time"
-            };
-            let cause = format!("{effect} ({}) in {}", kinds.join(", "), site.caller);
-            let (runtime_site, approval) = matches.bind(runtime_site, kind, patterns);
-            let action = if approval.is_some() {
-                "Accepted under a contract decision."
-            } else {
-                "Replace the indirect call with written structure or approve the exact operation."
-            };
-            let window = Window {
-                id: id.clone(),
-                cause,
-                action,
-                evidence: Vec::new(),
-                file: Some(site.file.clone()),
-                line: i64::try_from(site.line).ok(),
-                window_kind: Some(kind),
-                runtime_site: Some(runtime_site),
-                approval,
-                diagnosis: None,
-            };
-            Some((id, window))
-        })
-        .collect()
+    inventory.sites.iter().filter_map(move |call| {
+        let site = &call.site;
+        let id = indirect_window_id(site)?;
+        let kinds: Vec<_> = call.kinds.iter().map(|kind| format!("{kind:?}")).collect();
+        let effect = if call
+            .kinds
+            .contains(&archkeel_facts::indirect_calls::IndirectKind::CallbackHandover)
+        {
+            "Rust hands over a callback whose target is unknown"
+        } else {
+            "A Rust call chooses its callee at run time"
+        };
+        let cause = format!("{effect} ({}) in {}", kinds.join(", "), site.caller);
+        let window = Window {
+            id: id.clone(),
+            cause,
+            action:
+                "Replace the indirect call with written structure or approve the exact operation.",
+            evidence: Vec::new(),
+            file: Some(site.file.clone()),
+            line: i64::try_from(site.line).ok(),
+            window_kind: Some(kind),
+            runtime_site: call.runtime_site.clone(),
+            origin: WindowOrigin::IndirectCall { site: site.clone() },
+            source_module: call.module.clone(),
+            diagnosis: None,
+        };
+        Some((id, window))
+    })
 }
 
 /// Include the outgoing edge effects of verified Rust calls in the runtime window read set.
@@ -234,7 +237,6 @@ pub(super) fn effects(facts: &Facts, classes: &[Class]) -> Vec<EffectGap> {
     let mut effects = crate::gap_class::effect_gaps(&facts.coverage, classes);
     if let Some(inventory) = &facts.indirect_calls {
         effects.extend(inventory.sites.iter().filter_map(|call| {
-            call.runtime_site.as_ref()?;
             Some(EffectGap {
                 id: indirect_window_id(&call.site)?,
                 effect: GapEffect::Edges {
@@ -247,10 +249,15 @@ pub(super) fn effects(facts: &Facts, classes: &[Class]) -> Vec<EffectGap> {
 }
 
 fn indirect_window_id(site: &IndirectSite) -> Option<String> {
-    crate::window_patterns::indirect_anchor(site).map(|anchor| format!("INDIRECT-{anchor}"))
+    indirect_anchor(site).map(|anchor| format!("INDIRECT-{anchor}"))
 }
 
-fn window(gap: &Record<GapFact>) -> (String, Window) {
+/// The source identity of an indirect call site in the compiler receipt.
+pub fn indirect_anchor(site: &IndirectSite) -> Option<String> {
+    Some(sha256_hex(&serde_json::to_vec(site).ok()?))
+}
+
+fn window(gap: &Record<GapFact>, origin: WindowOrigin) -> (String, Window) {
     let data = data_of(&gap.data);
     let id = gap.id.as_str().to_owned();
     let found = Window {
@@ -266,7 +273,16 @@ fn window(gap: &Record<GapFact>) -> (String, Window) {
         line: data.line,
         window_kind: data.runtime_site_kind,
         runtime_site: data.runtime_site.clone(),
-        approval: None,
+        origin,
+        source_module: data
+            .source_module
+            .as_ref()
+            .or_else(|| {
+                matches!(&gap.data, GapFact::SourceResolutionGap(_) | GapFact::ExceptionGap { .. })
+                    .then_some(data.module.as_ref())
+                    .flatten()
+            })
+            .map(|module| module.as_str().to_owned()),
         diagnosis: Some(WindowDiagnosis::of(&gap.data)),
     };
     (id, found)

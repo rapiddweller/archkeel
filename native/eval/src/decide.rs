@@ -4,17 +4,15 @@
 
 //! The status fold of one rule.
 //!
-//! Reference engine: `ir/decisions.py` `_rule_status` and `rule_assessments`. The order is its
-//! order: violations give FAIL (a violation is a fact also in an incomplete scope); else the
-//! evaluator reads the coverage receipt (`Model::prove_scope`, AD-378): an incomplete observation, a
-//! rule without a receipt and a rule with an undecided position give UNKNOWN with the reason;
-//! a complete scope gives PASS.
+//! Eval keeps violations and holds together. A violation gives FAIL. Without a violation, a hold
+//! gives UNKNOWN, an applicable approval gives CONDITIONAL PASS, and complete evidence gives PASS.
 
 use archkeel_contract::{head_of, kind_of, Rule, RuleKind};
-use archkeel_model::{Cause, Model, Part, Reason, UsedPremise, WindowDecision};
+use archkeel_model::{Cause, Model, Part, Reason, UsedPremise};
 
 use crate::verdict::{Decision, Verdict};
-use crate::violation::Violation;
+use crate::violation::{Check, Violation};
+use crate::{WindowApprovals, WindowDecision};
 
 /// The result of a rule, a part or a system, ordered by strength of finding.
 #[derive(
@@ -101,14 +99,13 @@ impl RuleResult {
         }
     }
 
-    pub(crate) fn linked(mut self, model: &Model, ids: Vec<String>) -> (Self, Option<Reason>) {
+    pub(crate) fn linked(
+        mut self,
+        approvals: &WindowApprovals,
+        ids: Vec<String>,
+    ) -> (Self, Option<Reason>) {
         for id in ids {
-            match model
-                .graph()
-                .windows()
-                .get(&id)
-                .and_then(|w| w.approval.as_ref())
-            {
+            match approvals.get(&id) {
                 Some(approval) => self.approve(approval),
                 None => self.windows.push(id),
             }
@@ -192,21 +189,6 @@ impl RuleResult {
     }
 }
 
-#[derive(Default)]
-pub(crate) struct Check {
-    pub(crate) violations: Vec<Violation>,
-    pub(crate) holds: Vec<Reason>,
-}
-
-impl From<Vec<Violation>> for Check {
-    fn from(violations: Vec<Violation>) -> Self {
-        Self {
-            violations,
-            holds: Vec::new(),
-        }
-    }
-}
-
 /// The result of one rule.
 pub struct Outcome {
     rule: String,
@@ -260,13 +242,17 @@ pub(crate) fn decide(
     found: Check,
     tree_hold: Option<&Reason>,
     test_scope: Option<&Reason>,
+    approvals: &WindowApprovals,
 ) -> Outcome {
     let id = head_of(rule).id().as_text();
-    let scope = model.prove_scope(rule);
-    let mut decision = match (found.violations.is_empty(), found.holds.first()) {
+    let scope = model.rule_causes(rule);
+    let mut decision = match (
+        found.violations.is_empty(),
+        found.holds.first().or(scope.first()),
+    ) {
         (false, _) => Decision::fail(),
         (true, Some(reason)) => Decision::unknown(reason.clone()),
-        (true, None) => Decision::from_scope(scope.clone()),
+        (true, None) => Decision::pass(model, id),
     };
     if matches!(decision.verdict(), Verdict::Pass(_)) && !decision.passes(model, id) {
         decision = Decision::unknown(Part::ForeignRule.into());
@@ -279,13 +265,13 @@ pub(crate) fn decide(
     let decision = hold_pass(decision, test_scope);
     let mut result = RuleResult::new(decision.verdict().into());
     result.add_holds(found.holds);
-    result.add_holds(scope.err());
+    result.add_holds(scope);
     result.add_holds(tree_hold.cloned());
     result.add_holds(test_scope.cloned());
     result.add_holds(decision.reason().cloned());
     let (result, window_hold) = result
-        .with_declared(|| archkeel_model::rule_premises(model, rule))
-        .linked(model, model.rule_windows(rule));
+        .with_declared(|| crate::premises::for_rule(model, rule))
+        .linked(approvals, model.rule_windows(rule));
     Outcome {
         rule: id.to_owned(),
         kind: kind_of(rule),

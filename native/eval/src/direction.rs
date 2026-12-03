@@ -117,7 +117,7 @@ pub(crate) fn requires(id: &str, rule: &CompleteRequires, model: &Model) -> Vec<
 /// The violations of a `layer_order` rule: each first `requires` entry of a selected source that
 /// points to a component of an outer layer. A row cites the contract file; without its source the
 /// reference engine drops the rows and gives UNKNOWN, so the rule has the named part.
-pub(crate) fn layers(id: &str, rule: &LayerOrder, model: &Model) -> crate::decide::Check {
+pub(crate) fn layers(id: &str, rule: &LayerOrder, model: &Model) -> crate::violation::Check {
     let contract = model.contract();
     // `{layer: index}`: a repeated layer keeps its last index.
     let order: HashMap<&str, usize> = rule
@@ -133,7 +133,7 @@ pub(crate) fn layers(id: &str, rule: &LayerOrder, model: &Model) -> crate::decid
         .collect();
     // AD-385: the receipt and each row of an inside rule cite the inside contract file.
     if model.is_mount() {
-        return crate::decide::Check {
+        return crate::violation::Check {
             holds: vec![Part::MountedLayerOrder.into()],
             ..Default::default()
         };
@@ -200,7 +200,7 @@ pub(crate) fn layers(id: &str, rule: &LayerOrder, model: &Model) -> crate::decid
             })));
         }
     }
-    crate::decide::Check {
+    crate::violation::Check {
         violations: sorted(found),
         holds,
     }

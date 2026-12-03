@@ -75,7 +75,6 @@ fn an_applied_declaration_names_its_site() {
         label: "loader".to_owned(),
         line: 12,
         loads: Vec::new(),
-        constant: None,
         edges: Vec::new(),
         changes: Vec::new(),
         user_code: false,

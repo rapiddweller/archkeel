@@ -2768,29 +2768,6 @@
         "provenance": {
           "$ref": "#/$defs/strings"
         },
-        "loads_from": {
-          "type": "object",
-          "description": "Load targets from a scanned constant instead of explicit prefixes (AD-906).",
-          "additionalProperties": false,
-          "required": [
-            "constant",
-            "template",
-            "call"
-          ],
-          "properties": {
-            "constant": {
-              "type": "string",
-              "pattern": "^[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)*:[A-Za-z_][A-Za-z0-9_]*$"
-            },
-            "template": {
-              "type": "string",
-              "pattern": "^([A-Za-z_][A-Za-z0-9_]*\\.)*\\{\\}(\\.[A-Za-z_][A-Za-z0-9_]*)*$"
-            },
-            "call": {
-              "$ref": "#/$defs/nonEmpty"
-            }
-          }
-        },
         "user_code": {
           "type": "boolean",
           "description": "The site runs user input, not a module of the product (#2239). The contract must declare the premise `user_code_outside_product`. The record gives no `loads` or `loads_from` and an empty `changes`: user code adds no product edge and changes no product module. Only the forms eval, exec and compile. A PASS that rests on it reads PASS under the user-code premise."
@@ -2864,27 +2841,6 @@
               "required": [
                 "loads"
               ],
-              "not": {
-                "required": [
-                  "loads_from"
-                ]
-              },
-              "properties": {
-                "user_code": {
-                  "const": false
-                }
-              }
-            },
-            {
-              "required": [
-                "line",
-                "loads_from"
-              ],
-              "not": {
-                "required": [
-                  "loads"
-                ]
-              },
               "properties": {
                 "user_code": {
                   "const": false
@@ -2901,18 +2857,7 @@
                 }
               },
               "not": {
-                "anyOf": [
-                  {
-                    "required": [
-                      "loads"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "loads_from"
-                    ]
-                  }
-                ]
+                "required": ["loads"]
               }
             }
           ]
@@ -2989,8 +2934,7 @@
         "id",
         "premise_id",
         "window_kind",
-        "bound",
-        "members",
+        "site",
         "decided_by",
         "authored_by",
         "approved_by",
@@ -3019,115 +2963,60 @@
             "typescript_outside_script"
           ]
         },
-        "bound": {
-          "oneOf": [
-            {
-              "type": "object",
-              "additionalProperties": false,
-              "required": ["paths"],
-              "properties": {
-                "paths": {
-                  "type": "array",
-                  "minItems": 1,
-                  "uniqueItems": true,
-                  "items": {"type": "string", "minLength": 1}
-                }
-              }
-            }
-          ]
+        "site": {
+          "$ref": "#/$defs/reviewedOperation"
         },
-        "members": {
-          "type": "array",
-          "minItems": 1,
-          "uniqueItems": true,
-          "items": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": [
-              "path",
-              "witness",
-              "caller",
-              "count"
-            ],
-            "properties": {
-              "path": {
-                "type": "string",
-                "minLength": 1
-              },
-              "witness": {
-                "oneOf": [
-                  {
-                    "type": "object",
-                    "additionalProperties": false,
-                    "oneOf": [
-                      {"required": ["python_writer"]},
-                      {"required": ["exact_operation"]}
-                    ],
-                    "properties": {
-                      "exact_operation": {
-                        "type": "object",
-                        "additionalProperties": false,
-                        "required": ["anchor", "digest"],
-                        "properties": {
-                          "anchor": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
-                          "digest": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
-                        }
-                      },
-                      "python_writer": {
-                        "type": "object",
-                        "additionalProperties": false,
-                        "required": ["anchor", "statement", "modules"],
-                        "properties": {
-                          "anchor": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
-                          "statement": {"type": "string", "minLength": 1},
-                          "modules": {"type": "array", "uniqueItems": true, "items": {"type": "string", "minLength": 1}}
-                        }
-                      }
-                    }
-                  }
-                ]
-              },
-              "caller": {
-                "type": "string"
-              },
-              "count": {
-                "const": 1
-              }
-            }
-          }
-        },
-        "decided_by": {
-          "enum": [
-            "agent",
-            "architect"
-          ]
-        },
-        "authored_by": {
-          "enum": [
-            "agent",
-            "architect"
-          ]
-        },
-        "approved_by": {
-          "type": "string",
-          "minLength": 1
-        },
-        "rationale": {
-          "type": "string",
-          "minLength": 1
-        },
-        "entry_digest": {
-          "type": "string",
-          "pattern": "^[0-9a-f]{64}$"
-        }
+        "decided_by": {"enum": ["agent", "architect"]},
+        "authored_by": {"enum": ["agent", "architect"]},
+        "approved_by": {"type": "string", "minLength": 1},
+        "rationale": {"type": "string", "minLength": 1},
+        "entry_digest": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
       },
       "allOf": [
         {
           "if": {"properties": {"window_kind": {"const": "python_writer"}}},
-          "then": {"properties": {"members": {"items": {"properties": {"witness": {"required": ["python_writer"]}, "caller": {"minLength": 1}}}}}},
-          "else": {"properties": {"members": {"items": {"properties": {"witness": {"required": ["exact_operation"]}}}}}}
+          "then": {"properties": {"site": {"properties": {"witness": {"required": ["python_writer"]}, "caller": {"minLength": 1}}}}},
+          "else": {"properties": {"site": {"properties": {"witness": {"required": ["exact_operation"]}}}}}
         }
       ]
+    },
+    "reviewedOperation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path", "caller", "witness"],
+      "properties": {
+        "path": {"type": "string", "minLength": 1},
+        "caller": {"type": "string"},
+        "witness": {
+          "type": "object",
+          "additionalProperties": false,
+          "oneOf": [
+            {"required": ["exact_operation"]},
+            {"required": ["python_writer"]}
+          ],
+          "properties": {
+            "exact_operation": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["anchor", "digest"],
+              "properties": {
+                "anchor": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+                "digest": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+              }
+            },
+            "python_writer": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["anchor", "statement", "modules"],
+              "properties": {
+                "anchor": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+                "statement": {"type": "string", "minLength": 1},
+                "modules": {"type": "array", "uniqueItems": true, "items": {"type": "string", "minLength": 1}}
+              }
+            }
+          }
+        }
+      }
     }
   }
 }

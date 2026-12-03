@@ -5,7 +5,7 @@
 //! The rule's scope receipt and the evidence it reads (AD-363, AD-378).
 //! `scope_order.rs` reads these in order; `scope.rs` keeps the brand and the proof.
 
-use archkeel_contract::{kind_of, CycleLevel, PremiseName, Rule, RuleKind};
+use archkeel_contract::{kind_of, CycleLevel, Rule, RuleKind};
 
 use crate::causes::{Cause, Held, Part};
 use crate::coverage::Incomplete;
@@ -156,14 +156,7 @@ pub(crate) fn receipt(model: &Model, rule: &Rule) -> Result<(), Reason> {
         }
         Rule::InterfaceBoundary(_) => observed().next().is_some(),
         Rule::ForbiddenConstruct(rule) => {
-            if Option::is_some(&crate::construct_match::receipt(model, rule)?)
-                && !archkeel_contract::declared_premises(model.contract())
-                    .contains(&PremiseName::StandardLibraryUnchanged)
-            {
-                return Err(Reason::NotComplete(Cause::Receipt(
-                    "Protocol declarations need standard_library_unchanged",
-                )));
-            }
+            crate::construct_match::receipt(model, rule)?;
             true
         }
         // Slice S5 (AD-380), `_rule_evaluation_facts_for_rule`.

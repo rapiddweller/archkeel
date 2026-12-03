@@ -10,8 +10,7 @@ use archkeel_contract::ForbiddenConstruct;
 use archkeel_facts::identity::{stable_id, Part};
 use archkeel_model::Model;
 
-use crate::decide::Check;
-use crate::violation::{ConstructViolation, Violation};
+use crate::violation::{Check, ConstructViolation, Violation};
 
 pub(crate) fn check(id: &str, rule: &ForbiddenConstruct, model: &Model) -> Check {
     let (matches, hold) = archkeel_model::construct_matches(model, rule);

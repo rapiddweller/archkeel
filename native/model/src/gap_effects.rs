@@ -193,13 +193,7 @@ impl Model {
 pub(crate) fn every(model: &Model, includes_window: impl Fn(&GapEffect) -> bool) -> Option<Scoped> {
     scoped(
         model,
-        |gap| {
-            model
-                .graph()
-                .windows()
-                .get(&gap.id)
-                .is_none_or(|window| window.approval.is_none() && includes_window(&gap.effect))
-        },
+        |gap| !model.graph().windows().contains_key(&gap.id) || includes_window(&gap.effect),
         |_| ReadSet::ALL,
     )
 }

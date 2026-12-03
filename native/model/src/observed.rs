@@ -24,8 +24,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use archkeel_facts::data::TrojanHorseForm;
 use archkeel_facts::envelope::{
-    ConstructSupport, Dirty, ExcludedSource, Facts, ProfileLimits, RequirementState, Role,
-    Runtime as RuntimeFact, TargetSource,
+    CollectionState, ConstructSupport, Dirty, ExcludedSource, Facts, ProfileLimits,
+    RequirementState, Role, Runtime as RuntimeFact, TargetSource,
 };
 use archkeel_facts::profile_traits::AnalysisCapabilities;
 use archkeel_facts::vocab::{Kind, ResolutionDimension};
@@ -85,6 +85,7 @@ pub(crate) struct Observed {
     /// The collector read and parsed each selected file, and the selected inputs are the
     /// selected files (`evaluate.py` `_source_inventory_complete`; slice S7).
     pub(crate) inventory_complete: bool,
+    pub(crate) window_collection: Option<CollectionState>,
     /// Fixed capabilities supplied with the checked facts.
     pub(crate) analysis: AnalysisCapabilities,
     /// The host can accept a dependency scope proof from the runtime of the reply (AD-418).
@@ -213,6 +214,11 @@ pub(crate) fn observed(
             .iter()
             .any(|feature| feature == SYMBOL_FEATURE),
         inventory_complete: inventory_complete(facts),
+        window_collection: facts
+            .coverage
+            .scope_states
+            .as_ref()
+            .map(|scope| scope.windows),
         analysis,
         scope_receipt: facts.runtime.carries_scope_proof(),
         owned_files: facts

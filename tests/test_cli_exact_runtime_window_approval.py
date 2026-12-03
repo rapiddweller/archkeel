@@ -36,20 +36,22 @@ def _approve(root: Path, kind: str, sites: list[dict]) -> None:
 def _add_pattern(contract: dict, kind: str, sites: list[dict]) -> None:
     if contract["schema_version"] != "3.26.0":
         contract["schema_version"] = "3.25.0"
-    pattern = {
-        "id": "REVIEW-OPERATION",
-        "premise_id": "P-OPERATION",
-        "window_kind": kind,
-        "bound": {"paths": sorted({site["path"] for site in sites})},
-        "members": [{**site, "count": 1} for site in sites],
-        "decided_by": "architect",
-        "authored_by": "agent",
-        "approved_by": "Fixture reviewer",
-        "rationale": "Accept the effect of this exact operation.",
-    }
-    encoded = json.dumps(pattern, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
-    pattern["entry_digest"] = hashlib.sha256(encoded.encode()).hexdigest()
-    contract.setdefault("declarations", {})["window_patterns"] = [pattern]
+    patterns = []
+    for index, site in enumerate(sites):
+        pattern = {
+            "id": "REVIEW-OPERATION" if index == 0 else f"REVIEW-OPERATION-{index}",
+            "premise_id": "P-OPERATION" if index == 0 else f"P-OPERATION-{index}",
+            "window_kind": kind,
+            "site": {key: site[key] for key in ("path", "caller", "witness")},
+            "decided_by": "architect",
+            "authored_by": "agent",
+            "approved_by": "Fixture reviewer",
+            "rationale": "Accept the effect of this exact operation.",
+        }
+        encoded = json.dumps(pattern, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+        pattern["entry_digest"] = hashlib.sha256(encoded.encode()).hexdigest()
+        patterns.append(pattern)
+    contract.setdefault("declarations", {})["window_patterns"] = patterns
 
 
 def _sites(frame: dict, path: str, kind: str) -> list[dict]:

@@ -12,8 +12,7 @@ use std::collections::{BTreeSet, HashMap};
 use archkeel_contract::RootLayout;
 use archkeel_model::{in_scope, Model, Reason};
 
-use crate::decide::Check;
-use crate::violation::Violation;
+use crate::violation::{Check, Violation};
 
 /// The violations of the rule and any child without a record to cite.
 pub(crate) fn check(id: &str, rule: &RootLayout, model: &Model) -> Check {

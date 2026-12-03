@@ -37,21 +37,20 @@ def test_window_pattern_schema_rejects_retired_forms(
         "id": "P",
         "premise_id": "P-1",
         "window_kind": kind,
-        "bound": {"paths": ["tools/run.py"]},
-        "members": [{"path": "tools/run.py", "caller": "", "witness": witness, "count": 1}],
+        "site": {"path": "tools/run.py", "caller": "", "witness": witness},
         "decided_by": "agent",
         "authored_by": "agent",
         "approved_by": "fixture reviewer",
-        "rationale": "Review this group.",
+        "rationale": "Review this operation.",
         "entry_digest": "0" * 64,
     }
     assert not validator.is_valid(pattern)
-    pattern["members"][0]["witness"] = {"exact_operation": {"anchor": "1" * 64, "digest": "2" * 64}}
+    pattern["site"]["witness"] = {"exact_operation": {"anchor": "1" * 64, "digest": "2" * 64}}
     assert validator.is_valid(pattern)
-    pattern["members"][0]["count"] = 2
+    pattern["site"]["count"] = 1
     assert not validator.is_valid(pattern)
-    pattern["members"][0]["count"] = 1
-    pattern["members"][0]["witness"] = "1" * 64
+    del pattern["site"]["count"]
+    pattern["site"]["witness"] = "1" * 64
     assert not validator.is_valid(pattern)
 
 
@@ -88,12 +87,12 @@ def test_legacy_partial_approval_is_refused(
 @pytest.mark.parametrize(
     ("kind", "message"),
     [
-        ("dynamic_import", "legacy window pattern witnesses are retired"),
-        ("python_runtime", "legacy window pattern witnesses are retired"),
-        ("typescript_runtime", "legacy window pattern witnesses are retired"),
-        ("dart_mirror", "legacy window pattern witnesses are retired"),
-        ("dart_isolate", "legacy window pattern witnesses are retired"),
-        ("rust_dispatch", "closed, unique facts"),
+        ("dynamic_import", "invalid type"),
+        ("python_runtime", "invalid type"),
+        ("typescript_runtime", "invalid type"),
+        ("dart_mirror", "invalid type"),
+        ("dart_isolate", "invalid type"),
+        ("rust_dispatch", "unknown variant `rust_dispatch`"),
     ],
 )
 def test_window_pattern_without_an_exact_witness_is_refused(
@@ -113,15 +112,7 @@ def test_window_pattern_without_an_exact_witness_is_refused(
                 "id": "P1",
                 "premise_id": "P1",
                 "window_kind": kind,
-                "bound": {"modules": ["app.a"]},
-                "members": [
-                    {
-                        "module": "app.a",
-                        "path": "src/app/a.py",
-                        "anchor": "1" * 64,
-                        "witness": "2" * 64,
-                    }
-                ],
+                "site": {"path": "src/app/a.py", "caller": "run", "witness": 2},
                 "decided_by": "agent",
                 "authored_by": "agent",
                 "approved_by": "fixture reviewer",
@@ -131,11 +122,9 @@ def test_window_pattern_without_an_exact_witness_is_refused(
         ]
     }
     if kind == "rust_dispatch":
-        member = contract["declarations"]["window_patterns"][0]["members"][0]
-        member.pop("anchor")
-        member["caller"] = "app::run"
-        member["count"] = 1
-        member["witness"] = {
+        site = contract["declarations"]["window_patterns"][0]["site"]
+        site["caller"] = "app::run"
+        site["witness"] = {
             "rust_dispatch": {"operations": [{"kind": "fn_pointer", "signature": "fn()"}]}
         }
     path.write_text(json.dumps(contract))
@@ -222,8 +211,7 @@ def test_python_import_system_approval_is_exact(
         "id": "OUTSIDE-REVIEW",
         "premise_id": "P-OUTSIDE",
         "window_kind": "python_import_system",
-        "bound": {"paths": [site["path"]]},
-        "members": [{**site, "count": 1}],
+        "site": {key: site[key] for key in ("path", "caller", "witness")},
         "decided_by": "agent",
         "authored_by": "agent",
         "approved_by": "fixture reviewer",

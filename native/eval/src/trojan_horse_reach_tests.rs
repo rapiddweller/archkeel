@@ -120,13 +120,8 @@ fn run_in(
     })
     .expect("the contract parses");
     let reply = reply(reply_change).expect("the reply");
-    let trojan_horses = contract
-        .declarations()
-        .as_ref()
-        .map(|d| d.trojan_horse_reach().clone())
-        .unwrap_or_default();
-    let needs = Needs::default().with_trojan_horses(trojan_horses);
-    let graph = Graph::derive_for(&reply, rooted(), &needs).expect("the graph");
+    let reach = crate::decide_reach(&contract, &reply.reply().facts, &rooted());
+    let graph = Graph::derive_for(&reply, rooted(), &Needs::default(), reach).expect("the graph");
     let model = Model::of(&contract, graph).expect("the model");
     let mut rules = BTreeMap::new();
     let mut assumed = BTreeMap::new();
@@ -144,7 +139,7 @@ fn run_in(
             .find(|rule| archkeel_contract::head_of(rule).id().as_text() == outcome.rule())
             .expect("the rule");
         // The trojan horse premises of the rule (AD-764), as the ids of their applied declarations.
-        let premised: Vec<String> = archkeel_model::rule_premises(&model, rule)
+        let premised: Vec<String> = crate::premises::for_rule(&model, rule)
             .into_iter()
             .filter(|p| p.kind == archkeel_model::PremiseKind::TrojanHorseReach)
             .map(|p| p.subject)

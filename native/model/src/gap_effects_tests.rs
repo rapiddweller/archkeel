@@ -221,7 +221,10 @@ fn unresolved_imports_release_a_file_rule_and_no_other_cause_does(
                 .iter()
                 .find(|rule| head_of(rule).id().as_text() == id)
                 .ok_or(id)?;
-            Ok(crate::scope_order::rule(&model, rule).map_err(|reason| reason.to_string()))
+            Ok(model
+                .rule_causes(rule)
+                .first()
+                .map_or(Ok(()), |reason| Err(reason.to_string())))
         };
     // The golden contract has a rule that selects no module of the reply: another cause of the
     // state. A file rule is released from the unresolved import only, so that cause stays.

@@ -139,27 +139,11 @@ impl Usable {
             .chain(self.inside.iter().map(|(_, kind)| *kind))
             .collect();
         let published = kinds.contains(&RuleKind::UnusedPublic);
-        // AD-664: the root contract declares the reach of its trojan horse sites.
-        let trojan_horses = self
-            .root
-            .declarations()
-            .as_ref()
-            .map_or_else(Vec::new, |declarations| {
-                declarations.trojan_horse_reach().clone()
-            });
         Needs::from_reasons(
             target
                 .then_some(Need::UmlTarget)
                 .into_iter()
                 .chain(published.then_some(Need::UnusedPublic)),
-        )
-        .with_trojan_horses(trojan_horses)
-        .with_window_patterns(
-            self.root
-                .declarations()
-                .iter()
-                .flat_map(|d| d.window_patterns().iter().cloned())
-                .collect(),
         )
     }
 }

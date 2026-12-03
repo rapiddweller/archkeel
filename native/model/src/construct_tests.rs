@@ -83,9 +83,9 @@ fn observe(model: &Model) -> Result<Evidence, String> {
     if let Some(reason) = hold {
         return Ok(Evidence::Held(reason));
     }
-    Ok(match model.prove_scope(rule) {
-        Ok(_) => Evidence::Covered,
-        Err(reason) => Evidence::Held(reason),
+    Ok(match model.rule_causes(rule).into_iter().next() {
+        None => Evidence::Covered,
+        Some(reason) => Evidence::Held(reason),
     })
 }
 

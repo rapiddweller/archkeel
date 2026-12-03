@@ -41,6 +41,7 @@ pub struct Graph {
     incomplete: Option<Incomplete>,
     gaps: Vec<crate::gaps::CoverageGap>,
     windows: std::collections::BTreeMap<String, crate::gaps::Window>,
+    linked: bool,
     settings: Settings,
     imports: Vec<Import>,
     fixed_runtime_loads: Vec<FixedRuntimeLoad>,
@@ -71,7 +72,7 @@ pub struct Graph {
 impl Graph {
     /// Derive the reply part of a model from a validated reply and the settings of the shell.
     pub fn derive(reply: &Ingested, settings: Settings) -> Result<Graph, Reason> {
-        Self::derive_for(reply, settings, &Needs::default())
+        Self::derive_for(reply, settings, &Needs::default(), TrojanHorses::default())
     }
 
     /// Derive the reply part for a run with `needs`: a need that reads the symbols adds the
@@ -81,9 +82,11 @@ impl Graph {
         reply: &Ingested,
         settings: Settings,
         needs: &Needs,
+        reach: TrojanHorses,
     ) -> Result<Graph, Reason> {
         let facts = admitted(reply, &settings)?;
-        let mut graph = Self::from_facts(facts, reply.analysis_capabilities(), settings, needs)?;
+        let mut graph = Self::from_facts(facts, reply.analysis_capabilities(), settings, reach)?;
+        graph.linked = reply.linked();
         if needs.symbols() && graph.observed.analysis.symbol_facts {
             graph.symbols = Some(crate::symbol_table::derive(
                 facts,
@@ -101,12 +104,11 @@ impl Graph {
         facts: &Facts,
         analysis: AnalysisCapabilities,
         settings: Settings,
-        needs: &Needs,
+        mut trojan_horses: TrojanHorses,
     ) -> Result<Graph, Reason> {
         let settings = settings.bound(&facts.adapter.name, facts.profile.as_str());
         let (modules, packages) = modules::tables(&facts.files)?;
         // AD-664: the declared reach of the trojan horses; a declared gap names no unresolved import.
-        let mut trojan_horses = door_reach::matched(needs.trojan_horses(), facts, &settings);
         let written_doors = if settings.producer() == Producer::Trusted {
             facts.written_sites.as_ref().map(DoorInventory::read)
         } else {
@@ -148,7 +150,7 @@ impl Graph {
         };
         let mut observed = observed::observed(facts, analysis, &classes, live_target);
         let windows = if settings.door_rules() {
-            crate::gaps::windows(facts, &classes, |name| names.contains(name), needs)
+            crate::gaps::windows(facts, &classes, |name| names.contains(name))
         } else {
             std::collections::BTreeMap::new()
         };
@@ -157,7 +159,7 @@ impl Graph {
         });
         let gaps = crate::gaps::coverage_gaps(&facts.coverage, &classes);
         drop(names);
-        let constructs = Constructs::derive(facts, settings.producer() == Producer::Trusted)?;
+        let constructs = Constructs::derive(facts)?;
         Ok(Graph {
             symbol_counts: modules::symbol_counts(facts, &modules),
             modules,
@@ -165,6 +167,7 @@ impl Graph {
             incomplete: coverage::incomplete(&facts.coverage, whole, split.unknown.len()),
             gaps,
             windows,
+            linked: false,
             settings,
             imports: split.imports,
             fixed_runtime_loads: split.fixed_runtime_loads,
@@ -395,6 +398,11 @@ impl Graph {
     /// (AD-494). The model compares no name and maps none.
     pub fn language(&self) -> &'static str {
         self.observed.analysis.language
+    }
+
+    /// True only when the store validated the output of a linked evidence producer.
+    pub fn linked(&self) -> bool {
+        self.linked
     }
 
     /// What the reply says about its own scope (slice S4).

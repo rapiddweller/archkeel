@@ -60,8 +60,13 @@ fn rust_cycles_require_doors_from_one_configuration() -> Result<(), Box<dyn std:
             configurations,
             ..WrittenSites::default()
         });
-        let graph = Graph::from_facts(&facts, analysis, settings.clone(), &crate::Needs::default())
-            .map_err(|reason| reason.to_string())?;
+        let graph = Graph::from_facts(
+            &facts,
+            analysis,
+            settings.clone(),
+            crate::TrojanHorses::default(),
+        )
+        .map_err(|reason| reason.to_string())?;
         assert_eq!(graph.imports().len(), 2);
         assert_eq!(
             graph

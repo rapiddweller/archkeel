@@ -135,11 +135,7 @@ impl Model {
         // Slice S7 (AD-384). In a tree each gap is already a cause of the shared state (AD-385).
         let pairs = pair_gaps::pairs(&contract, &components, &graph);
         let static_serving = declares_premise(&contract, STATIC_SERVING);
-        let patterns = contract
-            .declarations()
-            .as_ref()
-            .map_or(&[][..], |declared| declared.window_patterns().as_slice());
-        let page_boundary = PageBoundary::read(&graph, static_serving, patterns);
+        let page_boundary = PageBoundary::read(&graph, static_serving);
         Model {
             contract,
             components,
@@ -168,16 +164,6 @@ impl Model {
     /// Whether this contract declares the named premise.
     pub fn declares_premise(&self, name: PremiseName) -> bool {
         declares_premise(self.contract(), name)
-    }
-
-    /// The ID and expected member count of each declared window pattern.
-    pub fn window_pattern_inventory(&self) -> Vec<(&str, usize)> {
-        self.contract
-            .declarations()
-            .iter()
-            .flat_map(|declarations| declarations.window_patterns())
-            .map(|pattern| (pattern.id(), pattern.members.len()))
-            .collect()
     }
 
     /// The state of the scope of the model (`Scope::complete` reads it).
@@ -298,6 +284,33 @@ impl Model {
         self.owners.get(&module).copied()
     }
 
+    /// Assign a window from its observed source and the model's unique ownership relation.
+    pub fn window_component(&self, window: &crate::Window) -> crate::WindowComponent<'_> {
+        use crate::WindowComponent;
+        let owner_file = match &window.origin {
+            crate::WindowOrigin::IndirectCall { site } => Some(site.owner_file.as_str()),
+            _ => window.file.as_deref(),
+        };
+        let mut candidates = self.graph().module_rows().filter(|(id, module)| {
+            self.holds(*id)
+                && match &window.source_module {
+                    Some(source) => module.name() == source,
+                    None => owner_file == Some(module.file()),
+                }
+        });
+        let (Some((id, module)), None) = (candidates.next(), candidates.next()) else {
+            return WindowComponent::Unresolved;
+        };
+        let Some(component) = self.owner(id).and_then(|owner| self.component_by_id(owner)) else {
+            return WindowComponent::Unresolved;
+        };
+        WindowComponent::Assigned {
+            component_id: component.id().as_text(),
+            module_fact_id: module.fact_id(),
+            evidence: module.evidence(),
+        }
+    }
+
     /// The nonblank modules below `source` that this model holds without a unique owner.
     pub fn unassigned_modules(&self, source: &str) -> Vec<UnassignedModule<'_>> {
         self.graph
@@ -360,8 +373,8 @@ impl Model {
         self.graph().observed().scope_premise.as_deref()
     }
 
-    /// The files intentionally excluded from the source scope.
-    pub(crate) fn excluded_sources(&self) -> &[ExcludedSource] {
+    /// The observed files excluded from the source scope.
+    pub fn excluded_sources(&self) -> &[ExcludedSource] {
         &self.graph().observed().excluded_sources
     }
 

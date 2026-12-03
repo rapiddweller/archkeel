@@ -153,13 +153,10 @@ fn corpus_case(
     Ok(())
 }
 
-fn absence(model: &Model, rule: &Rule, id: &str) -> (&'static str, Option<String>) {
-    match model.prove_scope(rule) {
-        Ok(receipt) => {
-            assert!(receipt.covers(model, id));
-            ("PASS", None)
-        }
-        Err(reason) => ("UNKNOWN", Some(reason.to_string())),
+fn absence(model: &Model, rule: &Rule, _id: &str) -> (&'static str, Option<String>) {
+    match model.rule_causes(rule).first() {
+        None => ("PASS", None),
+        Some(reason) => ("UNKNOWN", Some(reason.to_string())),
     }
 }
 
