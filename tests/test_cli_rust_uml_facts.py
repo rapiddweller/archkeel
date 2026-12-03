@@ -25,11 +25,6 @@ def test_rust_uml_import_needs_compiler_facts(
     monkeypatch.delenv("ARCHKEEL_ALLOW_BUILD", raising=False)
     monkeypatch.setenv("ARCHKEEL_FACTS_CACHE", str(tmp_path / "facts"))
     with fixture_tree(FIXTURES / "P-rust-story", None, None) as root:
-        path = root / "uml-contract.json"
-        contract = json.loads(path.read_text())
-        for component in contract["components"]:
-            component.pop("role", None)
-        path.write_text(json.dumps(contract))
         if not has_import:
             path = root / "src/reservation.rs"
             path.write_text(

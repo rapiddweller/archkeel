@@ -1,7 +1,7 @@
 {
   "schema_version": "3.22.0",
   "components": [
-    {"id": "inventory", "label": "inventory", "role": "component", "packages": ["inventory"], "public": ["inventory"], "responsibilities": ["Own inventory."], "forbidden_responsibilities": [], "provenance": ["docs/architecture/inventory.md"], "decided_by": "architect"}
+    {"id": "inventory", "label": "inventory", "packages": ["inventory"], "public": ["inventory"], "responsibilities": ["Own inventory."], "forbidden_responsibilities": [], "provenance": ["docs/architecture/inventory.md"], "decided_by": "architect"}
   ],
   "rules": [],
   "declarations": {
