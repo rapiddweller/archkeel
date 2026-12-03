@@ -11,7 +11,7 @@ use rustc_middle::ty::{self, Ty, TyCtxt};
 use rustc_span::{FileName, Span};
 use std::collections::BTreeSet;
 
-use crate::{body, items, names::Names, selected::module_of, state::State};
+use crate::{body, items, names::Names, state::State, written::module_of};
 
 enum Call {
     Direct,

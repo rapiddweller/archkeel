@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! The producer of compiler type-reach facts (AD-1047).
+//! Build the compiler receipts for each Cargo configuration.
 //!
 //! It checks the pinned toolchain and `rustc-dev`, builds the rustc driver in a cache directory, and
 //! runs `cargo check --all-targets` of the scanned workspace with the driver as
@@ -11,8 +11,7 @@
 //! reader keeps every gap of the syntax scan. `archkeel_rust_collector::type_reach` verifies the facts.
 //!
 //! Cargo skips a fresh unit, and the driver does not run for it. So the target and raw directories of a
-//! configuration persist together. Each run writes the facts directory again from the raw files of the
-//! units that Cargo reported, so a stale file of a removed crate never reaches the reader.
+//! configuration persist together. The descriptor lists only the units that Cargo reported.
 
 use archkeel_facts::identity::sha256_hex;
 use archkeel_facts::type_reach::{Config, Unavailable};
@@ -25,7 +24,6 @@ use std::time::{Duration, Instant};
 use crate::rustc_facts_cache as cache;
 use crate::rustc_facts_command::{sealed, Job};
 use crate::rustc_facts_members::{configs, flags, members, set_driver_vars};
-use crate::rustc_facts_merge::compact;
 
 #[path = "rustc_facts_indirect.rs"]
 mod indirect;
@@ -49,13 +47,10 @@ pub(crate) const SOURCES: &[(&str, &str)] = &driver_files![
     "src/cfg_probe.rs",
     "src/items.rs",
     "src/json.rs",
-    "src/macro_calls.rs",
     "src/main.rs",
     "src/names.rs",
     "src/out.rs",
-    "src/publication.rs",
     "src/resolved.rs",
-    "src/selected.rs",
     "src/state.rs",
     "src/test_registration.rs",
     "src/windows.rs",
@@ -363,10 +358,10 @@ fn run_check(
         .flatten())
 }
 
-/// Run `cargo check` for one configuration, then write the facts directory.
+/// Run `cargo check` for one configuration.
 fn check(job: &Job<'_>, config: Config) -> Result<FactsRun, Unavailable> {
     let base = job.work.join(config.dir_name());
-    let (raw, facts) = (base.join("raw"), base.join("facts"));
+    let raw = base.join("raw");
     let started = Instant::now();
     let units = match run_check(job, &config, &raw) {
         Ok(Some(units)) => units,
@@ -378,11 +373,10 @@ fn check(job: &Job<'_>, config: Config) -> Result<FactsRun, Unavailable> {
             })
         }
     };
-    compact(&raw, &facts, &units)?;
     let units = units.into_iter().collect();
     Ok(FactsRun {
         config,
-        dir: facts,
+        dir: raw,
         units,
         elapsed: started.elapsed(),
     })

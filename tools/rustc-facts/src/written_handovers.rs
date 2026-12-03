@@ -12,8 +12,8 @@ use rustc_middle::ty::adjustment::{Adjust, PointerCoercion};
 use rustc_middle::ty::{self, Ty, TyCtxt, TypeVisitableExt};
 use rustc_span::{sym, Span};
 
+use super::module_of;
 use super::Written;
-use crate::selected::module_of;
 
 fn pointee<'tcx>(tcx: TyCtxt<'tcx>, ty: Ty<'tcx>) -> Option<Ty<'tcx>> {
     ty.builtin_deref(true).or_else(|| {

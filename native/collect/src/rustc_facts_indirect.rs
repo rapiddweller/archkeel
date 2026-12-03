@@ -6,7 +6,7 @@
 
 use crate::rustc_facts_command::{sealed, Job};
 use crate::rustc_facts_members::{configs, flags, set_driver_vars};
-use crate::rustc_facts_merge::load;
+use crate::rustc_facts_records::load;
 use archkeel_facts::envelope::Facts;
 use archkeel_facts::identity::sha256_hex;
 use archkeel_facts::indirect_calls::{IndirectCall, IndirectCalls, IndirectKind, IndirectSite};

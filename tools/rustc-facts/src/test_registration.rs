@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! Bind the generated libtest registry to written tests before their reach joins the unit (AD-2010).
+//! Bind the generated libtest registry to written tests (AD-2010).
 
 use rustc_hir::def::{CtorKind, CtorOf, DefKind, Res};
 use rustc_hir::def_id::{DefId, LocalDefId};
@@ -22,13 +22,6 @@ pub(crate) struct Registration {
 pub(crate) struct Registry {
     pub(crate) main: LocalDefId,
     pub(crate) tests: Vec<Registration>,
-    bodies: HashSet<LocalDefId>,
-}
-
-impl Registry {
-    pub(crate) fn owns(&self, body: LocalDefId) -> bool {
-        self.bodies.contains(&body)
-    }
 }
 
 fn path(expr: &Expr<'_>) -> Option<DefId> {
@@ -175,6 +168,5 @@ pub(crate) fn match_unit(tcx: TyCtxt<'_>) -> Option<Registry> {
     Some(Registry {
         main,
         tests: registrations,
-        bodies,
     })
 }

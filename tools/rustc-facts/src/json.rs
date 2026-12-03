@@ -27,12 +27,6 @@ pub(crate) fn text(s: &str) -> String {
     out
 }
 
-/// A JSON array of unsigned integers.
-pub(crate) fn ids<'a>(it: impl IntoIterator<Item = &'a u32>) -> String {
-    let parts: Vec<String> = it.into_iter().map(|n| n.to_string()).collect();
-    format!("[{}]", parts.join(","))
-}
-
 /// A JSON array of strings.
 pub(crate) fn texts<'a>(it: impl IntoIterator<Item = &'a String>) -> String {
     let parts: Vec<String> = it.into_iter().map(|s| text(s)).collect();

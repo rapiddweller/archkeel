@@ -89,11 +89,14 @@ def test_an_impl_with_only_inherited_methods_can_close_the_binary_cycle(
     [unit] = [rows for rows in units if rows[0]["crate_types"] == ["bin"]]
     names = unit[1]["v"]
     hidden = names.index("crates/app/src/main.rs\0app::worker::hidden")
-    records = [record for record in unit[2:] if record.get("m") == hidden]
-    assert any(record["k"] == "impl" and record["run"] for record in records)
-    assert not any(record["k"] == "mod" for record in records)
-    [binding] = [record for record in records if record["k"] == "binary_module"]
+    records = unit[2:]
+    [binding] = [
+        record for record in records if record["k"] == "door_bindings" and record["m"] == hidden
+    ]
     assert names[binding["file"]] == "crates/app/src/worker.rs"
+    assert not {"binary_module", "call", "fn", "impl", "mod", "sel"} & {
+        record["k"] for record in records
+    }
 
 
 @needs_rustc_dev
