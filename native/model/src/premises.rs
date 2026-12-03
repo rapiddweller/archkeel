@@ -134,7 +134,7 @@ fn declared(model: &Model, rule: &Rule) -> Vec<UsedPremise> {
     {
         return vec![UsedPremise {
             kind: PremiseKind::Declared(PremiseName::RustTypeReach),
-            subject: "type reach".to_owned(),
+            subject: "written Rust inventory".to_owned(),
         }];
     }
     if let Rule::ForbiddenConstruct(rule) = rule {
