@@ -13,6 +13,7 @@ from pathlib import Path
 import pytest
 from core_support import HONEST, case_root, run
 from corpus_support import Case, materialized
+from explorer_support import browser
 
 from archkeel import explorer_mcp
 from archkeel.cli import core_explorer, core_only
@@ -115,6 +116,28 @@ def test_real_local_asset_and_unowned_import_survive_shared_queries(
                 client.request("GET", f"/api/relations?element={args['element']}&direction=out")
                 response = client.getresponse()
                 assert response.status == 200 and json.loads(response.read()) == answer
+                with browser(tmp_path / "profile") as page:
+                    page.send("Page.navigate", url=f"http://127.0.0.1:{server.server_port}/")
+                    page.wait("document.querySelector('.map-plane') !== null")
+                    assert not page.evaluate(
+                        "document.querySelector('[data-element=\"component:unowned\"]') !== null"
+                    )
+                    page.evaluate(
+                        f"document.getElementById('search').value = {json.dumps(asset['source'])}"
+                    )
+                    page.evaluate("document.getElementById('search-form').requestSubmit()")
+                    selected = f'[data-element="module:{asset["source"]}"]'
+                    page.wait(f"document.querySelector({json.dumps(selected)}) !== null")
+                    page.evaluate(f"document.querySelector({json.dumps(selected)}).click()")
+                    page.wait(
+                        f"document.getElementById('details').textContent.includes({json.dumps(asset['target'])})"
+                    )
+                    text = page.evaluate("document.getElementById('details').innerText")
+                    assert "imports " + asset["target"] in text
+                    assert "imports " + owned["target"] in text
+                    assert not page.evaluate(
+                        "document.querySelector('[data-element=\"component:unowned\"]') !== null"
+                    )
             finally:
                 server.shutdown()
                 running.result(timeout=3)
