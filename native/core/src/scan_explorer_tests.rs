@@ -146,3 +146,18 @@ fn explorer_projects_the_same_scan_without_changing_its_ruling() {
     assert!(part["symbols"].as_array().is_none_or(Vec::is_empty));
     assert!(!part["files"].as_array().unwrap().is_empty());
 }
+
+#[test]
+#[ignore = "requires compiler facts; run with ARCHKEEL_ALLOW_BUILD=1"]
+fn an_observed_rust_failure_does_not_publish_a_pass_premise() {
+    let root = fixture_repository("compiler-premise", "P-rust-story");
+    let (frame, _) = frame(&request(&root));
+    let rule = "RESERVATION-NO-STOCK";
+    assert_eq!(frame["rules"][rule][1], "FAIL", "{frame}");
+    let finding = &frame["details"][rule][0];
+    assert_eq!(finding["id"], "VIO-ec309fc5dc2fed4b");
+    assert_eq!(finding["fact_ids"], json!(["SITE-12b092a0fa92d7ce"]));
+    assert_eq!(finding["evidence"], json!(["EVD-16509ae02c1b203b"]));
+    assert_eq!(finding["evidence_origin"], "observed");
+    assert!(frame["premises"].get(rule).is_none());
+}

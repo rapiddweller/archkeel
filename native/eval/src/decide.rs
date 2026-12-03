@@ -81,7 +81,7 @@ pub struct RuleResult {
     holds: Vec<Reason>,
 }
 
-/// A premise applicable to the check and its supporting evidence.
+/// A premise on which a passing rule rests.
 pub enum RulePremise {
     /// A declaration that eval applies to the check.
     Declared(UsedPremise),
@@ -130,6 +130,9 @@ impl RuleResult {
     }
 
     pub(crate) fn with_declared(mut self, collect: impl FnOnce() -> Vec<UsedPremise>) -> Self {
+        if !self.can_pass() {
+            return self;
+        }
         let declared = collect();
         if !declared.is_empty() {
             self.premises
@@ -140,10 +143,11 @@ impl RuleResult {
     }
 
     fn approve(&mut self, approval: &WindowDecision) {
-        if !self
-            .premises
-            .iter()
-            .any(|entry| matches!(entry, RulePremise::Approved(prior) if prior == approval))
+        if self.can_pass()
+            && !self
+                .premises
+                .iter()
+                .any(|entry| matches!(entry, RulePremise::Approved(prior) if prior == approval))
         {
             self.premises.push(RulePremise::Approved(approval.clone()));
             self.conformity = self.conformity.under_premise();
@@ -185,6 +189,7 @@ impl RuleResult {
         }
         if !self.holds.is_empty() && self.can_pass() {
             self.conformity = Conformity::Unknown;
+            self.premises.clear();
         }
     }
 }
@@ -292,5 +297,34 @@ pub(crate) fn hold_pass(decision: Decision, hold: Option<&Reason>) -> Decision {
     match (decision.verdict(), hold) {
         (Verdict::Pass(_), Some(reason)) => Decision::unknown(reason.clone()),
         _ => decision,
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn an_open_window_holds_a_premised_pass_and_does_not_erase_a_failure() {
+    use archkeel_model::PremiseKind;
+
+    let result = |conformity| {
+        RuleResult::new(conformity).with_declared(|| {
+            vec![UsedPremise {
+                kind: PremiseKind::TrojanHorseReach,
+                subject: "site".to_owned(),
+            }]
+        })
+    };
+    let passing = result(Conformity::Pass);
+    assert_eq!(passing.conformity(), Conformity::ConditionalPass);
+    assert_eq!(passing.premises().len(), 1);
+    for (before, expected) in [
+        (passing, Conformity::Unknown),
+        (result(Conformity::Fail), Conformity::Fail),
+    ] {
+        let ids = vec!["UNKNOWN-window".to_owned()];
+        let (after, hold) = before.linked(&WindowApprovals::default(), ids.clone());
+        assert_eq!(after.conformity(), expected);
+        assert!(after.premises().is_empty());
+        assert_eq!(after.windows(), ids);
+        assert_eq!(after.holds(), hold.as_slice());
     }
 }
