@@ -332,14 +332,15 @@ def _declaration(source: str) -> dict[str, object]:
 
 
 @pytest.mark.parametrize("name", sorted(CONTROLS))
-def test_a_clean_evaluation_is_unknown_and_pass_under_its_declaration(
+def test_a_declaration_does_not_close_a_clean_annotation_window(
     tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch, name: str
 ) -> None:
     source, files = CONTROLS[name]
     root = _root_with(tmp_path / "a", source, files)
     assert _counter(root) == 0, "CPython must leave app.lib unloaded: the control is clean"
     frame = _verdict(root, release_core, monkeypatch)["frame"]
-    assert runtime_status(frame, "NO-LIB") == "FAIL", frame
+    assert frame["rules"]["NO-LIB"][1] == "UNKNOWN", frame
+    assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL", frame
 
     root = _root_with(tmp_path / "b", source, files)
     path = root / "architecture-contract.json"
@@ -348,4 +349,5 @@ def test_a_clean_evaluation_is_unknown_and_pass_under_its_declaration(
     contract["declarations"] = {"trojan_horse_reach": [_declaration(source)]}
     path.write_text(json.dumps(contract))
     frame = _verdict(root, release_core, monkeypatch)["frame"]
-    assert frame["rules"]["NO-LIB"][1] == "PASS", frame
+    assert frame["rules"]["NO-LIB"][1] == "UNKNOWN", frame
+    assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL", frame

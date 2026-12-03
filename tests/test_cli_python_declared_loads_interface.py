@@ -16,7 +16,6 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
-from core_support import runtime_status
 from python_interface_plants import GRAPH
 from test_cli_native_python_imports import rows, verdict
 from test_cli_python_trojan_horse_reach import GIT
@@ -120,4 +119,5 @@ def test_a_declared_module_that_the_scan_does_not_hold_is_a_named_gap_and_never_
     result = scan(tmp_path, release_core, ["app.ghost"], ["app.tasks.a"])
     kinds = {gap["kind"] for gap in result["gaps"]}
     assert "trojan_horse_reach.invalid" in kinds, kinds
-    assert runtime_status(result["frame"], "BOUNDARY") == "FAIL"
+    assert rows(result)["BOUNDARY"] == "UNKNOWN"
+    assert rows(result)["WINDOWS-ACCEPTED"] == "FAIL"
