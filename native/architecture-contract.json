@@ -2383,6 +2383,7 @@
             "native.archkeel_report:IndirectReport",
             "native.archkeel_report:RuleReasons",
             "native.archkeel_report:Ruling",
+            "native.archkeel_report:RunScope",
             "native.archkeel_report:Explain",
             "native.archkeel_report:Named",
             "native.archkeel_report:Status"
@@ -2429,6 +2430,8 @@
         "native.archkeel_core.dual_run:RunMode",
         "native.archkeel_core.dual_run:RunOutcome",
         "native.archkeel_core.dual_run:RunStop",
+        "native.archkeel_core.dual_run:Verification",
+        "native.archkeel_core.dual_run:InterfaceProvenance",
         "native.archkeel_core.dual_run:InterfaceRow",
         "native.archkeel_core.dual_run:PartOf",
         "native.archkeel_core.dual_run:PartRow",

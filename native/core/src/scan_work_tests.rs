@@ -65,7 +65,12 @@ fn a_system_refuses_an_invalid_later_contract_before_any_collection() {
         "system.json",
         &json!({
             "schema_version": "archkeel-system-contract-1", "kind": "system", "title": "Fixture",
-            "parts": [part("one"), part("two")], "interfaces": [], "rules": []
+            "parts": [part("one"), part("two")],
+            "interfaces": [{
+                "id": "one-to-two", "source": "one", "target": "two",
+                "title": "Collector request", "schema": "tsconfig.json"
+            }],
+            "rules": []
         }),
     );
     let config = std::fs::read_to_string(root.join("archkeel.toml")).unwrap();
@@ -145,6 +150,13 @@ fn a_system_refuses_an_invalid_later_contract_before_any_collection() {
     assert_eq!(
         frame["frame"]["system"]["parts"].as_array().unwrap().len(),
         2
+    );
+    assert_eq!(
+        frame["frame"]["system"]["interfaces"][0]["provenance"],
+        json!({
+            "kind": "declared", "document": "system.json", "declaration_id": "one-to-two",
+            "contract_digest": frame["frame"]["contract_digest"]
+        })
     );
     assert_eq!(COLLECTION_STARTS.get(), before + 2);
     assert_eq!(archkeel_contract::parse_count(), parses + 2);

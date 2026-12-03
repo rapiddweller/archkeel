@@ -6066,6 +6066,10 @@
         "schema": {
           "type": "string",
           "description": "The repository path of the schema of what crosses."
+        },
+        "provenance": {
+          "$ref": "#/$defs/InterfaceProvenance",
+          "description": "The declaration in the confirmed system contract."
         }
       },
       "required": [
@@ -6073,10 +6077,41 @@
         "source",
         "target",
         "title",
-        "schema"
+        "schema",
+        "provenance"
       ],
       "description": "One interface between two parts of a system frame: a crossing that is no import.",
       "additionalProperties": false
+    },
+    "InterfaceProvenance": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "declared"
+            },
+            "document": {
+              "type": "string"
+            },
+            "contract_digest": {
+              "type": "string"
+            },
+            "declaration_id": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "document",
+            "contract_digest",
+            "declaration_id"
+          ],
+          "additionalProperties": false
+        }
+      ],
+      "description": "Evidence that the system contract declares an interface."
     },
     "RuleReasons": {
       "anyOf": [

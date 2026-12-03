@@ -14,7 +14,7 @@
 use schemars::generate::SchemaSettings;
 use serde_json::{json, Value};
 
-use crate::dual_run::{FrameParts as Parts, RunMode, RunOutcome, StoppedScan};
+use crate::dual_run::{FrameParts as Parts, RunMode, StoppedScan, COMPLETED};
 
 /// The path of the committed schema, relative to the crate.
 pub(crate) const PATH: &str = "../../schema/archkeel-core-frame-2.schema.json";
@@ -130,10 +130,7 @@ pub(crate) fn schema() -> Value {
     required.sort_by(|a, b| a.as_str().cmp(&b.as_str()));
     required.dedup();
     properties.insert("mode".to_owned(), json!({"const": RunMode::Verification}));
-    properties.insert(
-        "outcome".to_owned(),
-        json!({"const": RunOutcome::Completed}),
-    );
+    properties.insert("outcome".to_owned(), json!({"const": COMPLETED}));
     required.extend([json!("mode"), json!("outcome")]);
     let mut schema = json!({
         "$schema": "https://json-schema.org/draft/2020-12/schema",

@@ -106,7 +106,7 @@ pub(crate) fn answer(
             Answered::stopped_scan(stop, request.mode, request.html)?
         }
     };
-    if answered.outcome == dual_run::RunOutcome::Completed {
+    if matches!(answered.outcome, dual_run::RunOutcome::Completed(_)) {
         answered.bind_verification(request.mode);
     } else if request.html && answered.html.is_none() {
         answered.html = Some(archkeel_report::page(&answered.frame));
@@ -183,24 +183,31 @@ fn system_run(
         }
     }
     // A part that the core refused has no timings, so the system has none: never a partial sum.
-    let (mut frames, mut names_a_gap, mut timings) = (Vec::new(), false, Some(Phases::default()));
+    let (mut frames, mut verifications) = (Vec::new(), Vec::new());
+    let (mut names_a_gap, mut timings) = (false, Some(Phases::default()));
     for (id, part) in prepared {
         let answered = collect_scan(&part_request, Ok(part), None, Some(id), clock)?;
-        if answered.outcome != dual_run::RunOutcome::Completed {
+        let dual_run::RunOutcome::Completed(verification) = answered.outcome else {
             return Ok(answered);
-        }
+        };
         names_a_gap |= answered.names_a_gap;
         timings = timings
             .zip(answered.timings)
             .map(|(sum, part)| Phases::plus(sum, part));
         frames.push(answered.frame);
+        verifications.push(verification);
     }
     let joining = clock.map(|now| now());
-    let frame = crate::system::join(system, &frames, (request.html, request.topology))?;
+    let (frame, verification) = crate::system::join(
+        system,
+        &frames,
+        &verifications,
+        request.html || request.topology,
+    )?;
     let html = request.html.then(|| archkeel_report::page(&frame));
     Ok(Answered {
         frame,
-        outcome: dual_run::RunOutcome::Completed,
+        outcome: dual_run::RunOutcome::Completed(verification),
         html,
         names_a_gap,
         timings: timings.map(|sum| Phases {

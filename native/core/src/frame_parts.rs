@@ -245,12 +245,31 @@ pub(crate) struct Answered {
     pub(crate) timings_asked: bool,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Serialize, schemars::JsonSchema)]
-#[serde(rename_all = "snake_case")]
 pub(crate) enum RunOutcome {
-    Completed,
+    Completed(Verification),
     Refused,
     Failed,
+}
+
+pub(crate) const COMPLETED: &str = "completed";
+
+/// Eval's verdict and scope, also used to decide the system.
+pub(crate) struct Verification {
+    pub(crate) status: archkeel_report::Status,
+    pub(crate) scope: Result<(), String>,
+}
+
+impl Verification {
+    pub(super) fn of(ruling: &archkeel_report::Ruling) -> Self {
+        let scope = match ruling.scope() {
+            archkeel_report::RunScope::Complete => Ok(()),
+            archkeel_report::RunScope::Open(reason) => Err(reason.to_string()),
+        };
+        Self {
+            status: ruling.decided().status(),
+            scope,
+        }
+    }
 }
 
 #[derive(Clone, Copy, serde::Deserialize, Serialize, schemars::JsonSchema)]
@@ -281,10 +300,8 @@ impl Answered {
     pub(crate) fn bind_verification(&mut self, mode: RunMode) {
         self.frame
             .insert("mode".to_owned(), serde_json::json!(mode));
-        self.frame.insert(
-            "outcome".to_owned(),
-            serde_json::json!(RunOutcome::Completed),
-        );
+        self.frame
+            .insert("outcome".to_owned(), serde_json::json!(COMPLETED));
     }
 
     /// Publish why a request stopped. No ruling is made for this result.
@@ -427,6 +444,19 @@ pub(crate) struct InterfaceRow {
     pub(crate) title: String,
     /// The repository path of the schema of what crosses.
     pub(crate) schema: String,
+    /// The declaration in the confirmed system contract.
+    pub(crate) provenance: InterfaceProvenance,
+}
+
+/// Evidence that the system contract declares an interface.
+#[derive(Serialize, schemars::JsonSchema)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub(crate) enum InterfaceProvenance {
+    Declared {
+        document: String,
+        contract_digest: String,
+        declaration_id: String,
+    },
 }
 
 /// One part of a system frame.

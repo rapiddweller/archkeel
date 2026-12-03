@@ -6,9 +6,10 @@
 // shell accepts a system with a Python part.
 
 use archkeel_collect::{System, SystemPart};
+use archkeel_eval::Conformity;
 use serde_json::{json, Map, Value};
 
-use super::join;
+use super::{join, Verification, COMPLETE};
 
 fn system(ids: &[&str]) -> System {
     let parts = ids.iter().map(|id| SystemPart {
@@ -45,7 +46,38 @@ fn part(status: &str, premise: Option<&str>) -> Map<String, Value> {
 fn joined(parts: &[Map<String, Value>]) -> Value {
     let ids: Vec<String> = (0..parts.len()).map(|n| format!("p{n}")).collect();
     let ids: Vec<&str> = ids.iter().map(String::as_str).collect();
-    Value::Object(join(&system(&ids), parts, (false, false)).unwrap())
+    Value::Object(join_fixture(&system(&ids), parts, false).unwrap())
+}
+
+fn join_fixture(
+    system: &System,
+    parts: &[Map<String, Value>],
+    topology: bool,
+) -> Result<Map<String, Value>, String> {
+    let verifications: Vec<_> = parts
+        .iter()
+        .map(|part| Verification {
+            status: serde_json::from_value(part["status"].clone()).unwrap(),
+            scope: match part.get("scope").and_then(Value::as_str) {
+                Some(COMPLETE) => Ok(()),
+                Some(reason) => Err(reason.to_owned()),
+                None => Err("scope of a system part is unavailable".to_owned()),
+            },
+        })
+        .collect();
+    join(system, parts, &verifications, topology).map(|(frame, _)| frame)
+}
+
+#[test]
+fn the_join_uses_eval_status_instead_of_the_rendered_part_status() {
+    let part = part("PASS", None);
+    let evaluated = Verification {
+        status: Conformity::Fail,
+        scope: Ok(()),
+    };
+    let (frame, joined) = join(&system(&["p"]), &[part], &[evaluated], false).unwrap();
+    assert_eq!(frame["status"], "FAIL");
+    assert_eq!(joined.status, Conformity::Fail);
 }
 
 #[test]
@@ -151,9 +183,6 @@ fn the_scope_of_the_system_is_complete_or_the_reason_of_the_first_open_part() {
         json!("scope of a system part is unavailable")
     );
     assert_eq!(failed["system"]["scope_complete"], json!(false));
-    // A scope that is no text is open and kept as it is.
-    let odd = joined(&[part_with_scope("UNKNOWN", &json!(7))]);
-    assert_eq!(odd["scope"], json!(7));
 }
 
 /// A part that is UNKNOWN for a rule: the frame states the rule row that explains it.
@@ -186,14 +215,11 @@ fn a_part_that_is_unknown_without_an_explaining_row_refuses_the_system() {
         "engine": "e", "protocol": "p", "status": "UNKNOWN", "scope": "complete"
     }));
     let ids: Vec<&str> = vec!["p0"];
-    let refused = join(&system(&ids), &[bare], (false, false)).unwrap_err();
+    let refused = join_fixture(&system(&ids), &[bare], false).unwrap_err();
     assert!(
         refused.contains("UNKNOWN without an explaining row"),
         "{refused}"
     );
-    // An unreadable status is UNKNOWN too and needs the same row.
-    let odd = document(json!({"engine": "e", "protocol": "p", "status": "BOGUS"}));
-    assert!(join(&system(&ids), &[odd], (false, false)).is_err());
 }
 
 fn topology_part(why: &str) -> Map<String, Value> {
@@ -210,7 +236,7 @@ fn topology_part(why: &str) -> Map<String, Value> {
 fn an_unknown_rule_does_not_open_the_topology_of_a_complete_system() {
     let why = "incomplete scope: the profile cannot decide R1";
     let ids = ["p0"];
-    let frame = join(&system(&ids), &[topology_part(why)], (false, true)).unwrap();
+    let frame = join_fixture(&system(&ids), &[topology_part(why)], true).unwrap();
     assert_eq!(frame["scope"], json!("complete"));
     assert_eq!(frame["explained"]["R1"], json!(why));
     assert_eq!(frame["topology"]["gaps"], json!([]));

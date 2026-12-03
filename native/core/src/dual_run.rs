@@ -30,10 +30,10 @@ use archkeel_report::Named;
 #[path = "frame_parts.rs"]
 mod frame_parts;
 #[cfg(test)]
-pub(crate) use frame_parts::{typed_rows, Parts as FrameParts, StoppedScan};
+pub(crate) use frame_parts::{typed_rows, Parts as FrameParts, StoppedScan, COMPLETED};
 pub(crate) use frame_parts::{
-    Answered, Collect, InterfaceRow, PartOf, PartRow, Phases, RunMode, RunOutcome, RunStop,
-    SystemFrame, CODE_DIGEST,
+    Answered, Collect, InterfaceProvenance, InterfaceRow, PartOf, PartRow, Phases, RunMode,
+    RunOutcome, RunStop, SystemFrame, Verification, CODE_DIGEST,
 };
 use frame_parts::{ContractCheck, Parts, ReplyCheck, SelfTest, UnsupportedParts, ENGINE};
 
@@ -364,6 +364,7 @@ pub(crate) fn run(
         locations,
     };
     let rendering = clock.map(|now| now());
+    let verification = Verification::of(&ruling);
     let (frame, html) = ruling
         .with_html(run.html)
         .frame(&parts)
@@ -372,7 +373,7 @@ pub(crate) fn run(
     let timings = Phases::evaluation(evaluating, rendering, clock.map(|now| now()));
     Ok(Answered {
         frame,
-        outcome: RunOutcome::Completed,
+        outcome: RunOutcome::Completed(verification),
         html,
         names_a_gap,
         timings: Some(timings),
