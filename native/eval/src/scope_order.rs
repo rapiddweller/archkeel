@@ -250,6 +250,7 @@ fn interface_receipt(model: &Model, subject: Subject<'_>) -> Result<(), Reason> 
     use archkeel_model::{InterfaceGap, InterfaceHold};
     if !model
         .graph()
+        .observed()
         .profile_limits()
         .is_some_and(|p| p.interface_boundary == LimitSupport::Supported)
     {

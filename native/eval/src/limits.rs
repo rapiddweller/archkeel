@@ -127,11 +127,12 @@ pub(crate) fn rule_limit(contract: &Contract, rule: &Rule, graph: &Graph) -> Opt
 /// of the run: `stated_hold` holds each rule that reads the selector (AD-500).
 fn symbol_limit(graph: &Graph, subject: &str) -> Option<Limit> {
     match graph
+        .observed()
         .profile_limits()
         .map(|limits| limits.dependency_symbols)
     {
         Some(LimitSupport::Supported | LimitSupport::Unsupported) => None,
-        None if graph.symbol_feature() => Some(Limit::Unread(subject.to_owned())),
+        None if graph.observed().symbol_feature() => Some(Limit::Unread(subject.to_owned())),
         None => Some(Limit::Certain(subject.to_owned())),
     }
 }
@@ -182,6 +183,7 @@ fn own_limit(rule: &Rule, graph: &Graph) -> Option<Limit> {
     let id = archkeel_contract::head_of(rule).id().as_text().to_owned();
     match (reads(rule), rule) {
         (Reads::Interface, _) => match graph
+            .observed()
             .profile_limits()
             .map(|limits| limits.interface_boundary)
         {
@@ -191,8 +193,12 @@ fn own_limit(rule: &Rule, graph: &Graph) -> Option<Limit> {
         },
         // The subject names what the collector lacks, so the row says why it is held.
         (Reads::Constructs, Rule::ForbiddenConstruct(rule)) => {
-            let examined: HashSet<&str> =
-                graph.construct_kinds().iter().map(String::as_str).collect();
+            let examined: HashSet<&str> = graph
+                .observed()
+                .construct_kinds()
+                .iter()
+                .map(String::as_str)
+                .collect();
             let unexamined: Vec<String> = rule
                 .constructs()
                 .iter()
@@ -204,7 +210,7 @@ fn own_limit(rule: &Rule, graph: &Graph) -> Option<Limit> {
                 Some(Limit::Certain(format!(
                     "{id}: the collector examines no {words}"
                 )))
-            } else if rule.selector().is_some() && !graph.construct_selectors() {
+            } else if rule.selector().is_some() && !graph.observed().construct_selectors() {
                 let lack = "the collector does not report a complete construct selector inventory";
                 Some(Limit::Certain(format!("{id}: {lack}")))
             } else {
@@ -213,9 +219,11 @@ fn own_limit(rule: &Rule, graph: &Graph) -> Option<Limit> {
         }
         // AD-670: an absent symbol record may be an item that nobody uses, so a PASS needs every
         // public symbol; a violation that the model sees stays FAIL (AD-718).
-        (Reads::Published, _) if !graph.analysis().public_symbols => Some(Limit::Certain(format!(
-            "{id}: the collector does not state every public symbol"
-        ))),
+        (Reads::Published, _) if !graph.observed().analysis().public_symbols => {
+            Some(Limit::Certain(format!(
+                "{id}: the collector does not state every public symbol"
+            )))
+        }
         // No store-accepted profile limits these kinds (`profile_failures`); `rule_limit` gives
         // the limit of the own symbol of a `target_symbol` rule.
         (
@@ -230,6 +238,7 @@ fn own_limit(rule: &Rule, graph: &Graph) -> Option<Limit> {
 /// one reader only, and `interface::receipt` reads it on the evaluation path of that rule.
 pub(crate) fn stated_hold(contract: &Contract, rule: &Rule, graph: &Graph) -> Option<String> {
     graph
+        .observed()
         .profile_limits()
         .and_then(|stated| stated_reader(contract, rule, stated))
 }

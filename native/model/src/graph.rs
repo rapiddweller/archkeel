@@ -417,7 +417,7 @@ impl Graph {
     }
 
     /// What the reply says about its own scope (slice S4).
-    pub(crate) fn observed(&self) -> &Observed {
+    pub fn observed(&self) -> &Observed {
         &self.observed
     }
 

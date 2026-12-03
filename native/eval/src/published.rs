@@ -113,7 +113,7 @@ fn selects(model: &Model, rule: &UnusedPublic, item: &PublicItem) -> bool {
 /// Rust and TypeScript keep the language's own visibility until their collectors state
 /// declarations from the compiler.
 fn interface_by_contract(model: &Model) -> bool {
-    let analysis = model.graph().analysis();
+    let analysis = model.graph().observed().analysis();
     analysis.public_symbols && !analysis.signatures_need_public_types
 }
 
@@ -136,7 +136,7 @@ pub(crate) fn window_targets_without_door_users<'a>(
     rule: &UnusedPublic,
 ) -> Option<HashSet<&'a str>> {
     let graph = Model::graph(model);
-    if !graph.analysis().public_symbols {
+    if !graph.observed().analysis().public_symbols {
         return None;
     }
     let items = graph.published()?;
@@ -275,10 +275,16 @@ impl<'a> Users<'a> {
             let from = owner(source);
             from.is_none() || from != owner(target)
         };
-        let mut users = Users::default_sets(model.graph().analysis().signatures_need_public_types);
+        let mut users = Users::default_sets(
+            model
+                .graph()
+                .observed()
+                .analysis()
+                .signatures_need_public_types,
+        );
         // AD-604: a profile that writes each use through a whole-module import as a record of
         // its own binds no name with that import.
-        let namespace_uses = model.graph().analysis().namespace_uses;
+        let namespace_uses = model.graph().observed().analysis().namespace_uses;
         let imports = model.graph().imports();
         for import in imports {
             let target = import.target_module();

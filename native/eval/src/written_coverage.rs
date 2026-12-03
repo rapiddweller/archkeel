@@ -24,7 +24,7 @@ pub(crate) fn holds(model: &Model, rule: &Rule) -> Vec<Reason> {
         return Vec::new();
     }
     let Some(doors) = graph.written_doors() else {
-        return (graph.analysis().written_sites_required
+        return (graph.observed().analysis().written_sites_required
             && graph.settings().producer() == Producer::Trusted)
             .then(missing)
             .into_iter()

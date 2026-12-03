@@ -30,7 +30,7 @@ pub(crate) fn cycle(
     };
     // AD-500: without a proof that the reply sees each local package, a cycle can close through
     // a package that it does not see.
-    if !model.graph().analysis().cycle_scope {
+    if !model.graph().observed().analysis().cycle_scope {
         return Err(
             Cause::Receipt("the collector does not prove that it sees each local package").into(),
         );
@@ -109,7 +109,7 @@ pub(crate) fn requires(model: &Model, scan: Result<Roots<'_>, Reason>) -> Result
     if contract.rules().iter().any(selector_source) {
         return Err(Part::ReceiptSources.into());
     }
-    if !model.graph().inventory_complete() {
+    if !model.graph().observed().inventory_complete() {
         return Err(
             Cause::Receipt("the collector did not read and parse each selected file").into(),
         );

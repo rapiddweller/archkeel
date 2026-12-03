@@ -33,93 +33,89 @@ use archkeel_facts::{GapFact, Section};
 
 use crate::coverage::data_of;
 use crate::gap_class::{Class, EffectGap};
-use crate::graph::Graph;
-
-impl Graph {
+impl Observed {
     /// The analysis capabilities of the collector for these facts.
     pub fn analysis(&self) -> &AnalysisCapabilities {
-        &self.observed().analysis
+        &self.analysis
     }
 
     /// The features that the linked collector supports, when stated.
     pub fn profile_limits(&self) -> Option<ProfileLimits> {
-        self.observed().profile_limits
+        self.profile_limits
     }
 
     /// Whether the producer reports a symbol resolution feature.
     pub fn symbol_feature(&self) -> bool {
-        self.observed().symbol_feature
+        self.symbol_feature
     }
 
     /// The construct kinds that the collector examines.
     pub fn construct_kinds(&self) -> &[String] {
-        &self.observed().constructs
+        &self.constructs
     }
 
     /// Whether the collector reports support for the construct selector inventory.
     pub fn construct_selectors(&self) -> bool {
-        self.observed().construct_selectors
+        self.construct_selectors
     }
 
     /// Whether the collector could read the repository state.
     pub fn git_unknown(&self) -> bool {
-        self.observed().git_unknown
+        self.git_unknown
     }
 
     /// The producer runtime compared with its stated requirement.
     pub fn runtime_requirement(&self) -> Runtime {
-        self.observed().runtime
+        self.runtime
     }
 
     /// The path, its module name and the owning module of each file without its own module.
     pub fn owned_files(&self) -> &[(String, String, String)] {
-        &self.observed().owned_files
+        &self.owned_files
     }
 
     /// The namespace packages the scan records.
     pub fn namespace_packages(&self) -> &[String] {
-        &self.observed().namespace_packages
+        &self.namespace_packages
     }
 
     /// Whether the producer read each selected file.
     pub fn inventory_complete(&self) -> bool {
-        self.observed().inventory_complete
+        self.inventory_complete
     }
 
     /// The observed unresolved dynamic imports.
     pub fn dynamic_imports(&self) -> &[Dynamic] {
-        &self.observed().dynamic_imports
+        &self.dynamic_imports
     }
 
     /// The observed source, target and gap ID of each unresolved pair.
     pub fn observed_pairs(&self) -> impl Iterator<Item = (&str, &str, &str)> {
-        self.observed()
-            .pair_gaps
+        self.pair_gaps
             .iter()
             .map(|gap| (gap.source.as_str(), gap.target.as_str(), gap.id.as_str()))
     }
 
     /// Whether each observed site of a pair has no open written route.
     pub fn named_sites(&self) -> &BTreeMap<(String, String), bool> {
-        &self.observed().named_sites
+        &self.named_sites
     }
 
     /// Whether the producer states a dependency scope receipt.
     pub fn scope_receipt(&self) -> bool {
-        self.observed().scope_receipt
+        self.scope_receipt
     }
 
     /// An explicitly incomplete compiler inventory of indirect calls.
     pub fn indirect_inventory_incomplete(&self) -> bool {
-        self.observed()
-            .rust_indirect_calls
+        self.rust_indirect_calls
             .as_ref()
             .is_some_and(|inventory| !inventory.complete)
     }
 
     /// The gap IDs of unresolved loader sites.
     pub fn runtime_load_gaps(&self) -> &[String] {
-        &self.observed().runtime_load_gaps
+        &self.runtime_load_gaps
     }
 }
 
@@ -141,7 +137,7 @@ pub enum Runtime {
 
 /// The scope facts of one reply.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Observed {
+pub struct Observed {
     /// The linked collector's typed profile statements, absent for a wire reply.
     pub(crate) profile_limits: Option<ProfileLimits>,
     /// The linked collector's stated assumption (AD-540), absent for a wire reply.

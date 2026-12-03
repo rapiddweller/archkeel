@@ -86,6 +86,7 @@ fn open_sites<'m>(
     let components = model.components();
     model
         .graph()
+        .observed()
         .named_sites()
         .iter()
         .filter_map(|((source, target), name_free)| {
@@ -117,7 +118,7 @@ fn open_sites<'m>(
 pub(crate) fn scan_roots(model: &Model) -> Result<Roots<'_>, Reason> {
     let graph = model.graph();
     let roots = graph.settings().roots().ok_or(Part::ScanRoots)?;
-    if graph.analysis().layout != Layout::ProjectFiles {
+    if graph.observed().analysis().layout != Layout::ProjectFiles {
         return Err(Part::ScanLayout.into());
     }
     let files = graph
@@ -125,7 +126,11 @@ pub(crate) fn scan_roots(model: &Model) -> Result<Roots<'_>, Reason> {
         .iter()
         .map(|(_, module)| (module.name(), module.file()))
         .collect();
-    Ok(Roots::new(roots, files, graph.namespace_packages()))
+    Ok(Roots::new(
+        roots,
+        files,
+        graph.observed().namespace_packages(),
+    ))
 }
 
 /// Find evidence that covers the selected subjects of a decided rule (AD-378).
@@ -284,6 +289,7 @@ pub(crate) fn dynamic_imports<'m, 'r>(
     };
     model
         .graph()
+        .observed()
         .dynamic_imports()
         .iter()
         .filter(move |limit| {
@@ -312,7 +318,7 @@ struct Source<'a> {
 pub(crate) fn rescued(model: &Model, rule: &Rule, reason: &Reason) -> Reason {
     if matches!(reason, Reason::Incomplete(Incomplete::CoverageGaps { .. }))
         && matches!(rule, Rule::CompleteRequires(_))
-        && model.graph().scope_receipt()
+        && model.graph().observed().scope_receipt()
     {
         return Cause::DependencyScopeUnproven.into();
     }
@@ -320,7 +326,7 @@ pub(crate) fn rescued(model: &Model, rule: &Rule, reason: &Reason) -> Reason {
         reason,
         Reason::Incomplete(Incomplete::UnknownImports(_)) | Reason::NotComplete(Cause::PairGaps(_))
     );
-    let carried = model.graph().scope_receipt();
+    let carried = model.graph().observed().scope_receipt();
     if accepted && carried && matches!(rule, Rule::CompleteRequires(_)) {
         Part::ScopedRequires.into()
     } else {

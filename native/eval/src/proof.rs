@@ -85,16 +85,17 @@ fn state_with(model: &Model, tree: Option<&ModelTree>, graph: &Graph, layout: bo
     // every model: no rule reading of one mount can release a rule of any model.
     if tree.is_some_and(|tree| !tree.mounts().is_empty()) {
         let gaps = graph
+            .observed()
             .observed_pairs()
             .filter(|(_, _, id)| !graph.windows().contains_key(*id));
         if let Some(held) = Held::with_ids(gaps) {
             return cause(Cause::PairGaps(held));
         }
     }
-    if graph.git_unknown() {
+    if graph.observed().git_unknown() {
         return cause(Cause::WorkTree);
     }
-    match graph.runtime_requirement() {
+    match graph.observed().runtime_requirement() {
         RuntimeObservation::Mismatch => return cause(Cause::Runtime),
         RuntimeObservation::Unread => note(&mut unread, Part::RuntimeRequirement),
         RuntimeObservation::Satisfied => {}
@@ -146,6 +147,7 @@ fn split_owner(components: &[Component], graph: &Graph) -> Option<String> {
             .collect()
     };
     graph
+        .observed()
         .owned_files()
         .iter()
         .find(|(_, module, owner)| claimants(module) != claimants(owner))

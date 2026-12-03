@@ -121,7 +121,7 @@ mod page_boundary;
 pub use construct_match::receipt as construct_receipt;
 pub use construct_match::word as contract_word;
 pub use interface::unresolved_publications;
-pub use observed::{Dynamic, Runtime as RuntimeObservation};
+pub use observed::{Dynamic, Observed, Runtime as RuntimeObservation};
 pub use pair_gaps::{PairGap, Pairs};
 pub use roots::Roots;
 pub use selection::{dependency_sides, layer_components, Selection};

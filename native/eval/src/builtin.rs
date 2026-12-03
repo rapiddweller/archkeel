@@ -47,6 +47,7 @@ pub(crate) fn fixed_runtime_load<'m>(
     let loads = model.graph().fixed_runtime_loads();
     let graph = model.graph();
     let (windows, unresolved): (Vec<_>, Vec<_>) = graph
+        .observed()
         .runtime_load_gaps()
         .iter()
         .cloned()
@@ -189,10 +190,10 @@ fn inventory_holds(model: &Model, scope: &Scope) -> Vec<Reason> {
         .into_iter()
         .chain(scoped)
         .chain(layout_hold(scope))
-        .chain((!graph.inventory_complete()).then(|| {
+        .chain((!graph.observed().inventory_complete()).then(|| {
             Cause::Receipt("the collector did not read and parse each selected file").into()
         }))
-        .chain(graph.indirect_inventory_incomplete().then(|| {
+        .chain(graph.observed().indirect_inventory_incomplete().then(|| {
             Cause::Receipt("the Rust production build did not enumerate every indirect call site")
                 .into()
         }))
