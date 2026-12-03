@@ -13,6 +13,28 @@ from corpus_support import commit_tree
 from test_cli_native_python_imports import BASE, project, rows, verdict
 
 
+def test_write_through_a_local_module_alias_has_its_own_window(
+    release_core: Path, tmp_path: Path
+) -> None:
+    source = (
+        "from app import service as pub\n"
+        "def secret(): return 42\n"
+        "p = pub\n"
+        "p.f = secret\n"
+        "assert pub.f() == 42\n"
+    )
+    root = project(tmp_path, {**BASE, "src/app/client.py": source})
+    subprocess.run([sys.executable, "-c", source], cwd=root / "src", check=True)
+    result = verdict(release_core, root)
+    assert rows(result)["WINDOWS-ACCEPTED"] == "FAIL", result
+    windows = result["frame"]["windows"]["WINDOWS-ACCEPTED"]
+    writers = [window for window in windows if window.get("runtime_site")]
+    assert len(writers) == 1, windows
+    writer = writers[0]
+    assert (writer["file"], writer["line"]) == ("src/app/client.py", 4)
+    assert writer["runtime_site"]["witness"]["python_writer"]["modules"] == ["app.service"]
+
+
 def _writer_evidence(source: str) -> list[str]:
     line = source.splitlines()[1]
     columns = [line.index("service"), line.index("service", 1)]

@@ -9,7 +9,7 @@ import sys
 from pathlib import Path
 
 import pytest
-from areas import AREAS, areas_of_change, parallel_areas, rust_checks
+from areas import AREAS, area_of, areas_of_change, parallel_areas, rust_checks
 
 ROOT = Path(__file__).parents[1]
 
@@ -53,21 +53,38 @@ def test_parallel_area_jobs_replace_the_base_area_tests(
     assert "python -m pytest" in calls.read_text()
 
 
-def test_a_changed_test_file_selects_its_own_area_and_nothing_else() -> None:
+def test_test_file_patterns_and_an_unshared_test() -> None:
     assert areas_of_change(["tests/test_cli_help.py"]) == ["CLI and core"]
-    assert areas_of_change(["tests/test_collector_native_catalog.py"]) == [
-        "native collector evidence"
-    ]
-    assert areas_of_change(["tests/test_collector_native_scaling.py"]) == ["native collectors"]
+    assert area_of("test_collector_native_catalog.py") == "native collector evidence"
+    assert area_of("test_collector_native_scaling.py") == "native collectors"
     for name in ("rust_impl_oracle", "python_first_difference"):
-        path = f"tests/test_collector_native_{name}.py"
-        assert areas_of_change([path]) == ["native impl oracle"], path
-    assert areas_of_change(["tests/test_collector_native_scaling_sites.py"]) == [
-        "native collector evidence"
-    ]
-    assert areas_of_change(["tests/test_native_self_core_rows.py"]) == ["core scans"]
-    assert areas_of_change(["tests/test_cli_native_core_scan_large.py"]) == ["core scans"]
-    assert areas_of_change(["tests/test_report_gallery.py"]) == ["reports"]
+        assert area_of(f"test_collector_native_{name}.py") == "native impl oracle"
+    assert area_of("test_collector_native_scaling_sites.py") == "native collector evidence"
+    assert area_of("test_native_self_core_rows.py") == "core scans"
+    assert area_of("test_cli_native_core_scan_large.py") == "core scans"
+    assert area_of("test_report_gallery.py") == "reports"
+
+
+def test_shared_test_and_tool_select_their_consumers() -> None:
+    assert {"collectors", "CLI and core"} <= set(
+        areas_of_change(["tests/test_collector_false_pass_sources.py"])
+    )
+    assert "CLI and core" in areas_of_change(["tools/fixture_tree.py"])
+
+
+def test_imports_of_importers_are_followed_and_parse_errors_fail_closed(tmp_path: Path) -> None:
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "tools").mkdir()
+    (tmp_path / "tools/a.py").write_text("value = 1\n")
+    (tmp_path / "tools/b.py").write_text("from tools.a import value\n")
+    (tmp_path / "tests/test_cli_help.py").write_text("from tools.b import value\n")
+    assert "CLI and core" in areas_of_change(["tools/a.py"], root=tmp_path)
+    (tmp_path / "tools/b.py").write_text("invalid !\n")
+    assert areas_of_change(["tools/a.py"], root=tmp_path) == list(AREAS)
+
+
+def test_a_deleted_test_has_unknown_consumers() -> None:
+    assert areas_of_change(["tests/test_collector_native_catalog.py"]) == list(AREAS)
 
 
 def test_a_path_that_no_rule_names_selects_every_area() -> None:

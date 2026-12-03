@@ -91,8 +91,6 @@ def _calls(
             "module", _text(data, "source_module")
         )
         target = _endpoint("definition", data.get("target_definition_id"))
-        if target is None and len(candidates) == 1 and len(targets) == 1:
-            target = candidates[0]
         exact = (
             target is not None
             and data["status"] == "resolved"

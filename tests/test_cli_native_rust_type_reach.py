@@ -22,6 +22,7 @@ from rust_repository import (
     WORKSPACE,
     commit_tree,
     component,
+    outcome,
     repository,
     rule,
     validate,
@@ -88,16 +89,15 @@ def test_a_scan_that_asks_for_facts_without_the_premise_does_not_pass(
 def test_a_declared_premise_without_facts_is_not_named_in_the_receipt(
     tmp_path: Path, release_core: Path
 ) -> None:
-    """AD-1116: a declaration alone is a wish. No facts exist, so no PASS names the premise."""
+    """AD-1116: a premise declaration does not configure compiler facts."""
     root = repository(
         tmp_path / "repo", release_core, rules=CRATE_RULES, type_reach=False, declared=True
     )
-    frame = validate(root)["frame"]
-    assert frame["status"] == "UNKNOWN", frame
-    assert any(gap["kind"] == "contract_refused" for gap in frame["gaps"]), frame["gaps"]
-    kinds = {use["kind"] for uses in frame.get("premises", {}).values() for use in uses}
-    assert "rust_type_reach" not in kinds
-    assert "rust_type_reach" not in (frame.get("assuming") or "")
+    code, result = outcome(root, allow_build=False)
+    assert code == 2, result
+    assert result["outcome"] == "command_refused"
+    assert "Rust door rules need compiler facts" in result["refusal"]["message"]
+    assert "frame" not in result
 
 
 @needs_rustc_dev

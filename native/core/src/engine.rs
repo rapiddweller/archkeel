@@ -12,7 +12,9 @@ use archkeel_model::{Graph, Input, Model, ModelTree, Needs, Reason, Settings};
 use archkeel_store::Ingested;
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::contract::{ContractInput, ContractState, Usable};
+#[cfg(any(test, feature = "harness"))]
+use crate::contract::ContractInput;
+use crate::contract::{ContractState, Usable};
 use crate::ingest::ReplyState;
 use crate::request::Request;
 use crate::sections::SectionAnswer;
@@ -21,6 +23,7 @@ use archkeel_report::{Named, Ruling};
 /// The answer to one request.
 #[derive(Debug)]
 pub(crate) enum Answer {
+    #[cfg(test)]
     Contract(ContractState),
     Reply(ReplyState),
     Sections(Vec<SectionAnswer>),
@@ -107,7 +110,8 @@ impl Engine {
 
     pub(crate) fn answer(&mut self, request: Request) -> Answer {
         match request {
-            Request::Contract(input) => self.take_contract(input),
+            #[cfg(test)]
+            Request::Contract(input) => Answer::Contract(self.take_contract(&input)),
             #[cfg(any(test, feature = "harness"))]
             Request::Ingest {
                 reply,
@@ -179,19 +183,29 @@ impl Engine {
         crate::rules::ruling(models.as_ref().map(|models| *models), named, keep_links)
     }
 
-    fn take_contract(&mut self, input: ContractInput) -> Answer {
-        let (state, contract) = crate::contract::answer(input);
-        let why = contract
-            .as_ref()
-            .and_then(|usable| crate::capability::Capability::refusal(self.reply.as_ref(), usable));
-        if let Some(why) = why {
-            self.contract = None;
-            self.derived = None;
-            return Answer::Contract(ContractState::Refused(why));
-        }
-        self.contract = contract;
+    /// Install the contract tree that preparation validated for this scan.
+    pub(crate) fn install_contract(&mut self, contract: Usable) -> ContractState {
+        let state = contract.state();
+        self.contract = Some(contract);
         self.derived = None;
-        Answer::Contract(state)
+        state
+    }
+
+    /// Load supplied bytes for a harness request, which does not start a collector.
+    #[cfg(any(test, feature = "harness"))]
+    pub(crate) fn take_contract(&mut self, input: &ContractInput) -> ContractState {
+        let contract = crate::contract::load(input).and_then(|contract| {
+            let refusal = crate::capability::Capability::harness_refusal(self.reply(), &contract);
+            refusal.map_or(Ok(contract), |reason| Err(ContractState::Refused(reason)))
+        });
+        match contract {
+            Ok(contract) => self.install_contract(contract),
+            Err(state) => {
+                self.contract = None;
+                self.derived = None;
+                state
+            }
+        }
     }
 
     /// The validated reply of the run, when the store accepted one.
@@ -266,7 +280,7 @@ impl Engine {
             settings: Some(settings),
             ..Self::default()
         };
-        engine.take_contract(input);
+        engine.take_contract(&input);
         let (_, derived) = engine.derived();
         derived.models().map(|_| ())
     }
