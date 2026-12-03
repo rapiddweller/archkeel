@@ -4,11 +4,8 @@
 
 //! The engine command of the dual run (AD-360): one JSON request in, one engine frame out.
 //!
-//! The request carries the contract bytes and the collector reply (hex). The core sends them as
-//! typed requests to the engine. The frame has the status of each decided rule (`rules`) and the
-//! rows of each ported section (`sections`). Each other rule and section is in `unsupported` with
-//! its reason, and `self_test` shows what the core read (the rule ids and kinds of the contract,
-//! the file count of the reply), so the harness can prove the round trip.
+//! A scan supplies its validated tree and reply. The harness supplies bytes. The engine frame
+//! records the result and the contract rules and reply count that the harness can check.
 
 use std::collections::BTreeMap;
 use std::time::Duration;
@@ -22,7 +19,7 @@ use archkeel_store::Ingested;
 use serde::Deserialize;
 
 use crate::baseline_frame;
-use crate::contract::{ContractInput, ContractState, Usable};
+use crate::contract::{ContractInput, ContractState, RunTree};
 #[cfg(any(test, feature = "harness"))]
 use crate::decode::{decode, hex, insides, InsideJson, ReplyBytes, INFLATE_LIMIT};
 use crate::engine::{Answer, Engine};
@@ -152,13 +149,6 @@ impl ReplyInput {
     }
 }
 
-/// The contract of a linked scan, or the inside files of a harness request.
-pub(crate) enum RunTree {
-    Prepared(Box<Usable>),
-    #[cfg(any(test, feature = "harness"))]
-    Supplied(Vec<crate::contract::InsideFile>),
-}
-
 /// What a request kind gives to the one engine path (`run`): the dual run of the harness
 /// (`answer`) or the check request of the shell (`check.rs`). The two kinds differ only here.
 pub(crate) struct Run<B, T> {
@@ -216,8 +206,7 @@ pub(crate) struct Trust {
     pub(crate) gap: Option<String>,
 }
 
-/// The one engine path of each request kind: the reply, the settings, the contract, the rows and
-/// the ruling, in this order, and the frame.
+/// Install the inputs and build the ruling and frame.
 #[expect(
     clippy::too_many_lines,
     reason = "the engine path of one request is one ordered sequence (AD-1090 adds two lines)"
@@ -235,6 +224,7 @@ pub(crate) fn run(
     let input = ContractInput {
         path: run.path,
         bytes: run.contract,
+        #[cfg(any(test, feature = "harness"))]
         insides: Vec::new(),
     };
     let (contract, input) = match run.tree {
@@ -269,7 +259,7 @@ pub(crate) fn run(
     let (collection_gaps, measures) = frame_parts::collection_metadata(engine.reply());
     let contract_digest = archkeel_facts::identity::sha256_hex(&input.bytes);
     engine.answer(Request::Settings(settings.clone()));
-    let path = input.path.clone();
+    let path = input.path;
     // A budget that the baseline compares within its ceiling is decided by the comparison, so the
     // profile does not hold the run for it. The values come from a first derivation (#2162).
     let _ = engine.inputs();

@@ -25,10 +25,8 @@ use archkeel_model::{Producer, Settings};
 use archkeel_store::Ingested;
 
 use crate::baseline_frame;
-use crate::contract::{InsideFile, Usable};
-use crate::dual_run::{
-    self, Answered, Phases, ReplyInput, Run, RunTree, Shared, Trust, CODE_DIGEST,
-};
+use crate::contract::{RunTree, Usable};
+use crate::dual_run::{self, Answered, Phases, ReplyInput, Run, Shared, Trust, CODE_DIGEST};
 use crate::scan_contracts;
 
 /// The first words of the reason of a reply that the core cannot verify. The shell counts it.
@@ -37,6 +35,11 @@ pub(crate) const PRODUCER_NOT_VERIFIED: &str = "producer not verified";
 const PROTOCOL: &str = "archkeel-core-scan-1";
 /// The byte bound for scan inputs.
 const MAX_BYTES: u64 = 64 << 20;
+
+#[cfg(test)]
+thread_local! {
+    static COLLECTION_STARTS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
 #[derive(Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct ScanRequest {
@@ -233,10 +236,12 @@ fn one(
     if let Some(reason) = crate::capability::Capability::refusal_for(
         prepared.language,
         !prepared.rust_facts_configured,
-        &contracts.1,
+        &contracts.0,
     ) {
         return Err(crate::refusal::Error::contract(reason));
     }
+    #[cfg(test)]
+    COLLECTION_STARTS.with(|count| count.set(count.get() + 1));
     let scanned = prepared.collect(clock, request.explorer);
     match scanned {
         Ok(scanned) => {
@@ -272,7 +277,7 @@ fn one(
 /// The run of a scan that `archkeel-collect` completed.
 fn decide(
     scanned: Scanned,
-    contracts: (Vec<InsideFile>, Usable),
+    contracts: (Usable, u64),
     options: &ScanRequest,
     accept: Option<baseline_frame::Input>,
     part_of: Option<dual_run::PartOf>,
@@ -280,22 +285,22 @@ fn decide(
     clock: Option<&impl Fn() -> Duration>,
 ) -> Result<Answered, String> {
     let reading = clock.map(|now| now());
-    let (insides, tree) = contracts;
+    let (tree, inside_bytes) = contracts;
     // AD-466: the core reads and binds each provenance document of the tree.
-    let documents = crate::provenance::read(&scanned, &tree, &insides, MAX_BYTES)?;
+    let documents = crate::provenance::read(&scanned, &tree, inside_bytes, MAX_BYTES)?;
     let read = clock
         .zip(reading)
         .map_or(Duration::ZERO, |(now, start)| now() - start);
     let contract_files: std::collections::BTreeMap<_, _> = std::iter::once((
         scanned.contract.0.clone(),
-        archkeel_facts::identity::sha256_hex(&scanned.contract.1),
+        tree.root.digest().as_text().to_owned(),
     ))
-    .chain(insides.iter().map(|file| {
-        (
-            file.reference.clone(),
-            archkeel_facts::identity::sha256_hex(&file.bytes),
-        )
-    }))
+    .chain(
+        tree.tree
+            .iter()
+            .flat_map(|tree| tree.mounts())
+            .map(|mount| (mount.path().clone(), mount.digest().as_text().to_owned())),
+    )
     .chain(documents.bound())
     .collect();
     let collector = scanned.collector();

@@ -8,11 +8,8 @@ use archkeel_collect::{Over, Scanned};
 use archkeel_contract::Rule;
 use archkeel_facts::data::file_sizes::FileSizeInventory;
 
-use crate::contract::{self, ContractInput, ContractState, InsideFile, Usable, MAX_INSIDE_FILES};
+use crate::contract::{self, Usable, MAX_INSIDE_FILES};
 use crate::refusal::Error;
-
-/// The bounds of the shell on the inside contracts (AD-379).
-const MAX_ROUNDS: usize = 901;
 
 pub(crate) fn file_sizes(
     scanned: &Scanned,
@@ -47,77 +44,36 @@ pub(crate) fn prepared_tree(
     prepared: &archkeel_collect::Prepared,
     max_bytes: u64,
     root_only: bool,
-) -> Result<(Vec<InsideFile>, Usable), Error> {
-    read_tree(&prepared.contract, max_bytes, root_only, |path, budget| {
-        prepared.read_inside(path, budget)
-    })
-}
-
-fn read_tree(
-    contract: &(String, Vec<u8>),
-    max_bytes: u64,
-    root_only: bool,
-    read: impl Fn(&str, u64) -> Result<Option<(String, Vec<u8>)>, Over>,
-) -> Result<(Vec<InsideFile>, Usable), Error> {
-    let (path, bytes) = contract;
-    let mut sent: Vec<InsideFile> = Vec::new();
-    let mut total: u64 = 0;
-    for _ in 0..MAX_ROUNDS {
-        let input = ContractInput {
-            path: path.clone(),
-            bytes: bytes.clone(),
-            insides: sent.clone(),
-        };
-        let paths = match contract::load(&input) {
-            Ok(usable) => return Ok((sent, usable)),
-            Err(state) => match state {
-                ContractState::Missing(paths) => paths,
-                ContractState::Refused(reason) | ContractState::Retired(reason) => {
-                    return Err(Error::contract(reason));
-                }
-                ContractState::Parsed(_) => {
-                    return Err(Error::contract(
-                        "the contract has no validated tree".to_owned(),
-                    ));
-                }
-            },
-        };
-        if root_only {
-            return Err(Error::contract(contract::missing_reason(&paths)));
+) -> Result<(Usable, u64), Error> {
+    let (path, bytes) = &prepared.contract;
+    let (mut count, mut total, mut exceeded) = (0, 0u64, None);
+    let tree = contract::scan_tree(path, bytes, |reference| {
+        if root_only || exceeded.is_some() {
+            return None;
         }
-        let mut added = false;
-        for reference in &paths {
-            if sent.iter().any(|file| &file.reference == reference) {
-                continue;
+        if count == MAX_INSIDE_FILES {
+            exceeded = Some(format!(
+                "the tree needs more than {MAX_INSIDE_FILES} inside contracts"
+            ));
+            return None;
+        }
+        match prepared.read_inside(reference, max_bytes - total) {
+            Ok(Some((identity, bytes))) => {
+                total += bytes.len() as u64;
+                count += 1;
+                Some((identity, bytes))
             }
-            if sent.len() >= MAX_INSIDE_FILES {
-                return Err(Error::contract(format!(
-                    "the tree needs more than {MAX_INSIDE_FILES} inside contracts"
-                )));
-            }
-            match read(reference, max_bytes.saturating_sub(total)) {
-                Ok(Some((identity, bytes))) => {
-                    total = total.saturating_add(bytes.len() as u64);
-                    sent.push(InsideFile {
-                        reference: reference.clone(),
-                        identity,
-                        bytes,
-                    });
-                    added = true;
-                }
-                Ok(None) => {}
-                Err(Over(_)) => {
-                    return Err(Error::contract(format!(
-                        "the inside contracts hold more than {max_bytes} bytes"
-                    )));
-                }
+            Ok(None) => None,
+            Err(Over(_)) => {
+                exceeded = Some(format!(
+                    "the inside contracts hold more than {max_bytes} bytes"
+                ));
+                None
             }
         }
-        if !added {
-            return Err(Error::contract(contract::missing_reason(&paths)));
-        }
+    });
+    match exceeded {
+        Some(reason) => Err(Error::contract(reason)),
+        None => tree.map(|tree| (tree, total)).map_err(Error::contract),
     }
-    Err(Error::contract(format!(
-        "the tree needs more than {MAX_ROUNDS} rounds"
-    )))
 }

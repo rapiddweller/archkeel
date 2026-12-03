@@ -16,7 +16,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use archkeel_collect::{Over, Scanned};
 use archkeel_contract::policy::provenance_paths;
 
-use crate::contract::{InsideFile, Usable, MAX_INSIDE_FILES};
+use crate::contract::{Usable, MAX_INSIDE_FILES};
 
 /// The provenance documents of a run.
 #[derive(Default)]
@@ -103,19 +103,17 @@ pub(crate) fn normal(reference: &str) -> bool {
 pub(crate) fn read(
     scanned: &Scanned,
     usable: &Usable,
-    insides: &[InsideFile],
+    mut total: u64,
     max_bytes: u64,
 ) -> Result<Documents, String> {
     let mut documents = Documents::default();
-    let mut total = insides.iter().fold(0u64, |sum, file| {
-        sum.saturating_add(file.bytes.len() as u64)
-    });
+    let mounts = usable.tree.as_ref().map_or(0, |tree| tree.mounts().len());
     for reference in cited(usable) {
         if !normal(&reference) {
             documents.unread.insert(reference);
             continue;
         }
-        if insides.len().saturating_add(documents.read.len()) >= MAX_INSIDE_FILES {
+        if mounts + documents.read.len() >= MAX_INSIDE_FILES {
             return Err(format!(
                 "the contract tree cites more than {MAX_INSIDE_FILES} nested files"
             ));

@@ -5,6 +5,7 @@
 //! A parse-work refusal writes no frame, even after another file gave facts.
 
 use super::tests::{repository, request};
+use super::COLLECTION_STARTS;
 
 #[test]
 fn invalid_contracts_do_not_start_a_collector() {
@@ -36,7 +37,7 @@ fn invalid_contracts_do_not_start_a_collector() {
             contract.to_string(),
         )
         .unwrap();
-        let before = archkeel_collect::steps();
+        let before = COLLECTION_STARTS.get();
         let mut out = Vec::new();
         let (code, reason) = crate::respond_with(
             crate::scan_answer,
@@ -52,13 +53,21 @@ fn invalid_contracts_do_not_start_a_collector() {
             "{reason}"
         );
         assert!(out.is_empty());
-        assert_eq!(archkeel_collect::steps(), before);
+        assert_eq!(COLLECTION_STARTS.get(), before);
     }
 }
 
 #[test]
 fn a_parse_work_refusal_is_exit_two_without_frame_bytes() {
     let root = repository("parse-work");
+    let contract = serde_json::json!({
+        "schema_version": "3.26.0", "components": [], "rules": []
+    });
+    std::fs::write(
+        root.join("architecture-contract.json"),
+        contract.to_string(),
+    )
+    .unwrap();
     let text = format!("{}0{};", "(".repeat(50_000), ")".repeat(50_000));
     std::fs::write(root.join("src/deep.ts"), text).unwrap();
     let mut out = Vec::new();
@@ -102,7 +111,7 @@ fn refused_rules_do_not_start_any_collector() {
             ),
         )
         .unwrap();
-        let before = archkeel_collect::steps();
+        let before = COLLECTION_STARTS.get();
         let mut out = Vec::new();
         let (code, reason) = crate::respond_with(
             crate::scan_answer,
@@ -121,14 +130,14 @@ fn refused_rules_do_not_start_any_collector() {
             "{language}: {reason}"
         );
         assert!(out.is_empty(), "{language}");
-        assert_eq!(archkeel_collect::steps(), before, "{language}");
+        assert_eq!(COLLECTION_STARTS.get(), before, "{language}");
     }
 }
 
 #[test]
 fn retired_context_roots_do_not_start_a_collector() {
     let root = repository("retired-context-roots");
-    let before = archkeel_collect::steps();
+    let before = COLLECTION_STARTS.get();
     for field in ["context_roots", "context_roots_provenance"] {
         let contract = serde_json::json!({
             "schema_version": "2.2.0",
@@ -150,7 +159,7 @@ fn retired_context_roots_do_not_start_a_collector() {
         assert_eq!(code, 2, "{reason:?}");
         assert!(reason.unwrap().to_string().contains(field));
         assert!(out.is_empty());
-        assert_eq!(archkeel_collect::steps(), before);
+        assert_eq!(COLLECTION_STARTS.get(), before);
     }
 }
 
@@ -171,7 +180,7 @@ fn retired_items_in_a_mount_do_not_start_a_collector() {
         contract.to_string(),
     )
     .unwrap();
-    let before = archkeel_collect::steps();
+    let before = COLLECTION_STARTS.get();
     for (name, inside) in [
         (
             "context_roots",
@@ -200,6 +209,6 @@ fn retired_items_in_a_mount_do_not_start_a_collector() {
         assert!(reason.contains(name), "{reason}");
         assert!(reason.contains("inside.json"), "{reason}");
         assert!(out.is_empty());
-        assert_eq!(archkeel_collect::steps(), before);
+        assert_eq!(COLLECTION_STARTS.get(), before);
     }
 }

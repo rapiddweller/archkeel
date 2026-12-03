@@ -61,9 +61,9 @@ record!(
     }
 );
 
-/// The state of one walk. `sources` holds the root too, so that a mount of the root is a cycle.
-struct Walk<'a> {
-    sources: BTreeMap<String, (String, &'a [u8])>,
+/// The state of one walk.
+struct Walk<R> {
+    source: R,
     root_labels: BTreeSet<String>,
     seen: BTreeSet<String>,
     parent_ids: BTreeMap<String, String>,
@@ -123,14 +123,43 @@ pub fn assemble_tree(
     root: ParsedContract,
     insides: &[(&str, &str, &[u8])],
 ) -> Result<ContractTree, TreeError> {
+    let root_identity = identity(root_path).ok_or(TreeError::UnsafeRootPath)?;
+    let sources = sources(&root_identity, insides)?;
+    let tree = walk_tree(root, &root_identity, |path| sources.get(path).cloned())?;
+    let mut unmounted: BTreeSet<&String> = sources.keys().collect();
+    unmounted.remove(&root_identity);
+    for mount in &tree.mounts {
+        unmounted.remove(&mount.identity);
+    }
+    if !unmounted.is_empty() {
+        let paths = unmounted.into_iter().cloned().collect();
+        return Err(TreeError::Source(SourceProblem::Unmounted, paths));
+    }
+    Ok(tree)
+}
+
+/// Assemble a tree by asking for each inside contract during the walk.
+/// The reader gives its resolved repository identity and bytes, or `None` if it cannot read it.
+pub fn assemble_tree_from(
+    root_path: &str,
+    root: ParsedContract,
+    source: impl FnMut(&str) -> Option<(String, Vec<u8>)>,
+) -> Result<ContractTree, TreeError> {
+    let root_identity = identity(root_path).ok_or(TreeError::UnsafeRootPath)?;
+    walk_tree(root, &root_identity, source)
+}
+
+fn walk_tree<B: AsRef<[u8]>>(
+    root: ParsedContract,
+    root_identity: &str,
+    source: impl FnMut(&str) -> Option<(String, B)>,
+) -> Result<ContractTree, TreeError> {
     let root = match root {
         ParsedContract::Complete(contract) => contract,
         ParsedContract::NeedsTree(tree) => tree.contract,
     };
-    let root_identity = identity(root_path).ok_or(TreeError::UnsafeRootPath)?;
-    let sources = sources(&root_identity, insides)?;
     let mut walk = Walk {
-        sources,
+        source,
         root_labels: root.components.iter().map(|c| c.label.0.clone()).collect(),
         // Python also puts the root in `seen`; `active` always holds it, so a mount of the root is a
         // cycle first.
@@ -141,19 +170,10 @@ pub fn assemble_tree(
         mounts: Vec::new(),
         issues: Vec::new(),
     };
-    walk.paths.insert(root_identity.clone());
-    walk.children(&root, &root_identity);
+    walk.paths.insert(root_identity.to_owned());
+    walk.children(&root, root_identity);
     if !walk.issues.is_empty() {
         return Err(TreeError::Issues(walk.issues));
-    }
-    let mut unmounted: BTreeSet<&String> = walk.sources.keys().collect();
-    unmounted.remove(&root_identity);
-    for mount in &walk.mounts {
-        unmounted.remove(&mount.identity);
-    }
-    if !unmounted.is_empty() {
-        let paths = unmounted.into_iter().cloned().collect();
-        return Err(TreeError::Source(SourceProblem::Unmounted, paths));
     }
     Ok(finish(root, walk.mounts, walk.paths))
 }
@@ -231,7 +251,7 @@ fn finish(root: Contract, mounts: Vec<InsideMount>, paths: BTreeSet<String>) -> 
     }
 }
 
-impl Walk<'_> {
+impl<B: AsRef<[u8]>, R: FnMut(&str) -> Option<(String, B)>> Walk<R> {
     /// Load inside children with an explicit stack: depth
     /// first in the order of the components, a mount before its own mounts.
     fn children(&mut self, root: &Contract, root_identity: &str) {
@@ -325,7 +345,16 @@ impl Walk<'_> {
         active: &BTreeSet<String>,
     ) -> Option<InsideMount> {
         let key = identity(&place.path)?;
-        let Some((resolved, bytes)) = self.sources.get(&key).cloned() else {
+        if active.contains(&key) || self.seen.contains(&key) {
+            let (kind, reason) = if active.contains(&key) {
+                (IssueKind::Cycle, "reference cycle")
+            } else {
+                (IssueKind::DuplicateMount, "duplicate mount")
+            };
+            self.issues.push(TreeIssue::new(kind, &place, reason));
+            return None;
+        }
+        let Some((resolved, bytes)) = (self.source)(&key) else {
             let reason = format!("no bytes for {key}");
             self.issues
                 .push(TreeIssue::new(IssueKind::Missing, &place, reason));
@@ -337,15 +366,7 @@ impl Walk<'_> {
                 .push(TreeIssue::new(IssueKind::Linked, &place, reason));
             return None;
         }
-        if active.contains(&key) || self.seen.contains(&key) {
-            let (kind, reason) = if active.contains(&key) {
-                (IssueKind::Cycle, "reference cycle")
-            } else {
-                (IssueKind::DuplicateMount, "duplicate mount")
-            };
-            self.issues.push(TreeIssue::new(kind, &place, reason));
-            return None;
-        }
+        let bytes = bytes.as_ref();
         let contract = match parse_file(bytes) {
             Ok(contract) => contract,
             Err(error) => {
@@ -377,7 +398,7 @@ impl Walk<'_> {
             path: place.path,
             identity: key,
             contract: scoped,
-            digest: ContractDigest::of_bytes(bytes),
+            digest: contract.digest.clone(),
             canonical_digest: canonical_digest(&contract),
         })
     }

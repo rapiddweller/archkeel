@@ -32,6 +32,7 @@ use archkeel_model::{Producer, Settings};
 use archkeel_store::Ingested;
 
 use crate::base::Base;
+use crate::contract::RunTree;
 use crate::decode::{self, InsideJson, ReplyBytes};
 use crate::dual_run::CODE_DIGEST;
 use crate::dual_run::{self, Answered, Run, Trust};
@@ -96,7 +97,7 @@ pub(crate) fn answer(input: &[u8]) -> Result<Answered, String> {
             case: "check".to_owned(),
             path: request.contract.path,
             contract: decode::hex(&request.contract.hex)?,
-            tree: dual_run::RunTree::Supplied(decode::insides(request.insides)?),
+            tree: RunTree::Supplied(decode::insides(request.insides)?),
             reply,
             sections: Vec::new(),
             namespace: request.namespace,

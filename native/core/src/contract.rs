@@ -13,18 +13,22 @@
 
 use std::collections::BTreeMap;
 
-use archkeel_contract::policy::{assemble_tree, ContractTree, TreeError};
+#[cfg(any(test, feature = "harness"))]
+use archkeel_contract::policy::assemble_tree;
+use archkeel_contract::policy::{assemble_tree_from, ContractTree, TreeError};
 use archkeel_contract::{head_of, kind_of, uml_target_id, Contract, ParsedContract, RuleKind};
 use archkeel_model::{Need, Needs, Reason, UmlDeclared, UmlGap, UmlPart, UmlTarget, Unsupported};
 
 /// The most inside contracts of one request. The reference engine has no bound (AD-379).
 pub(crate) const MAX_INSIDE_FILES: usize = 1024;
 /// The most bytes of all inside contracts of one request. The reference engine has no bound.
+#[cfg(any(test, feature = "harness"))]
 pub(crate) const MAX_INSIDE_BYTES: usize = 64 << 20;
 
 /// One inside contract that the shell read: the reference as the mount writes it, the
 /// repository-relative path that the shell resolved it to, and the bytes.
 #[derive(Clone, Debug)]
+#[cfg(any(test, feature = "harness"))]
 pub(crate) struct InsideFile {
     pub(crate) reference: String,
     pub(crate) identity: String,
@@ -36,7 +40,15 @@ pub(crate) struct InsideFile {
 pub(crate) struct ContractInput {
     pub(crate) path: String,
     pub(crate) bytes: Vec<u8>,
+    #[cfg(any(test, feature = "harness"))]
     pub(crate) insides: Vec<InsideFile>,
+}
+
+/// The contract of a linked scan, or the inside files of a harness request.
+pub(crate) enum RunTree {
+    Prepared(Box<Usable>),
+    #[cfg(any(test, feature = "harness"))]
+    Supplied(Vec<InsideFile>),
 }
 
 #[cfg(test)]
@@ -75,6 +87,11 @@ impl From<TreeError> for ContractState {
             _ => Self::Refused(format!("inside-contract tree: {error}")),
         }
     }
+}
+
+#[cfg(test)]
+thread_local! {
+    pub(crate) static ROOT_PARSES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
 /// A contract that the core can use: the root, the rules of its inside contracts and the
@@ -167,10 +184,13 @@ pub(crate) fn answer(input: ContractInput) -> (ContractState, Option<Usable>) {
 }
 
 /// Load the root and the inside files supplied with the request.
+#[cfg(any(test, feature = "harness"))]
 pub(crate) fn load(input: &ContractInput) -> Result<Usable, ContractState> {
     if let Err(message) = bounded(&input.insides) {
         return Err(ContractState::Refused(message));
     }
+    #[cfg(test)]
+    ROOT_PARSES.with(|count| count.set(count.get() + 1));
     let parsed = match archkeel_contract::parse(&input.bytes) {
         Ok(parsed) => parsed,
         Err(error) => {
@@ -183,21 +203,43 @@ pub(crate) fn load(input: &ContractInput) -> Result<Usable, ContractState> {
         }
     };
     match parsed {
-        ParsedContract::Complete(contract) if input.insides.is_empty() => {
-            let uml = uml_target(&contract, std::iter::empty());
-            Ok(Usable {
-                root: contract,
-                tree: None,
-                inside: Vec::new(),
-                uml,
-            })
-        }
+        ParsedContract::Complete(contract) if input.insides.is_empty() => Ok(standalone(contract)),
         // A root with mounts, or a complete root with files that it does not mount (`Unmounted`).
         parsed => tree(input, parsed),
     }
 }
 
+/// Load each contract of a scan once. The caller supplies the bounded repository reader.
+pub(crate) fn scan_tree(
+    path: &str,
+    bytes: &[u8],
+    read: impl FnMut(&str) -> Option<(String, Vec<u8>)>,
+) -> Result<Usable, String> {
+    #[cfg(test)]
+    ROOT_PARSES.with(|count| count.set(count.get() + 1));
+    match archkeel_contract::parse(bytes).map_err(|error| error.message)? {
+        ParsedContract::Complete(contract) => Ok(standalone(contract)),
+        parsed => assemble_tree_from(path, parsed, read)
+            .map(usable)
+            .map_err(|error| match error.missing_paths() {
+                Some(paths) if !paths.is_empty() => missing_reason(&paths),
+                _ => format!("inside-contract tree: {error}"),
+            }),
+    }
+}
+
+fn standalone(root: Contract) -> Usable {
+    let uml = uml_target(&root, std::iter::empty());
+    Usable {
+        root,
+        tree: None,
+        inside: Vec::new(),
+        uml,
+    }
+}
+
 /// The count and size bounds of the inside contracts, checked before any parse.
+#[cfg(any(test, feature = "harness"))]
 fn bounded(insides: &[InsideFile]) -> Result<(), String> {
     if insides.len() > MAX_INSIDE_FILES {
         return Err(format!(
@@ -217,6 +259,7 @@ fn bounded(insides: &[InsideFile]) -> Result<(), String> {
 }
 
 /// Assemble the tree, or the state that names why no tree exists.
+#[cfg(any(test, feature = "harness"))]
 fn tree(input: &ContractInput, parsed: ParsedContract) -> Result<Usable, ContractState> {
     let files: Vec<(&str, &str, &[u8])> = input
         .insides
