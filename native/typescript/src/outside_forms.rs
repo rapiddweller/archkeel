@@ -5,7 +5,7 @@
 //! The writes that replace a global in one program outside the scan roots (#1546). The reader is syntactic and local to the program: it needs no scope facts of
 //! the scan, because the file is no module of the scan.
 
-use std::collections::HashSet;
+use std::collections::HashMap;
 
 use archkeel_facts::data::{OperationAnchor, RuntimeSite};
 use tree_sitter::Node;
@@ -40,10 +40,10 @@ const REFLECTIVE: [(&str, &str); 7] = [
     ("Reflect", "setPrototypeOf"),
 ];
 
-struct Reader<'s> {
+struct Reader<'s, 'tree> {
     source: Source<'s>,
     bytes: &'s [u8],
-    declared: HashSet<String>,
+    declared: HashMap<String, Vec<Node<'tree>>>,
 }
 
 /// Each write of the program that replaces a global. `module` says that the element of a page
@@ -52,7 +52,7 @@ pub(crate) fn writes_of(root: Node, bytes: &[u8], module: bool) -> Vec<Found> {
     let mut reader = Reader {
         source: Source::new(bytes),
         bytes,
-        declared: HashSet::new(),
+        declared: HashMap::new(),
     };
     let nodes = all_nodes(root);
     for node in &nodes {
@@ -61,7 +61,8 @@ pub(crate) fn writes_of(root: Node, bytes: &[u8], module: bool) -> Vec<Found> {
             "identifier" | "shorthand_property_identifier_pattern"
         ) && declares(*node)
         {
-            reader.declared.insert(Reader::text(&reader, *node));
+            let name = reader.text(*node);
+            reader.declared.entry(name).or_default().push(*node);
         }
     }
     let mut found = Vec::new();
@@ -179,16 +180,36 @@ fn all_nodes(root: Node) -> Vec<Node> {
     found
 }
 
-impl Reader<'_> {
+impl Reader<'_, '_> {
     fn text(&self, node: Node) -> String {
         node.utf8_text(self.bytes).unwrap_or_default().to_owned()
+    }
+
+    fn declared_at(&self, node: Node) -> bool {
+        self.declared
+            .get(&self.text(node))
+            .is_some_and(|declarations| {
+                declarations.iter().any(|declaration| {
+                    let block = declaration
+                        .parent()
+                        .filter(|parent| parent.kind() == "variable_declarator")
+                        .and_then(|parent| parent.parent())
+                        .filter(|parent| parent.kind() == "lexical_declaration")
+                        .and_then(|parent| parent.parent())
+                        .filter(|parent| parent.kind() == "statement_block");
+                    block.is_none_or(|block| {
+                        block.start_byte() <= node.start_byte()
+                            && node.end_byte() <= block.end_byte()
+                    })
+                })
+            })
     }
 
     /// A free name of the global object (`window`, `globalThis`, …).
     fn window(&self, node: Node) -> bool {
         let node = unwrapped(node);
         let name = Reader::text(self, node);
-        Node::kind(&node) == "identifier" && is_window_name(&name) && !self.declared.contains(&name)
+        Node::kind(&node) == "identifier" && is_window_name(&name) && !self.declared_at(node)
     }
 
     /// The name of a member: its property or a literal key; `None` for a run-time key.
@@ -218,8 +239,7 @@ impl Reader<'_> {
     fn target(&self, target: Node) -> bool {
         let target = unwrapped(target);
         if Node::kind(&target) == "identifier" {
-            let name = Reader::text(self, target);
-            return !self.declared.contains(&name);
+            return !self.declared_at(target);
         }
         // The chain from the target down to its root object.
         let mut chain = vec![target];
@@ -246,7 +266,7 @@ impl Reader<'_> {
     }
 
     fn free(&self, node: Node) -> bool {
-        Node::kind(&node) == "identifier" && !self.declared.contains(&Reader::text(self, node))
+        Node::kind(&node) == "identifier" && !self.declared_at(node)
     }
 
     /// A reflective write on a window name: `Object.defineProperty(window, 'x', …)` and the other
@@ -275,9 +295,7 @@ impl Reader<'_> {
         }
         let owner = if self.window(object) {
             None
-        } else if Node::kind(&object) == "identifier"
-            && !self.declared.contains(&Reader::text(self, object))
-        {
+        } else if Node::kind(&object) == "identifier" && !self.declared_at(object) {
             Some(Reader::text(self, object))
         } else {
             object

@@ -152,3 +152,35 @@ fn a_module_without_global_references_has_no_global_gap() {
         gap.title == "Global write in a scanned module" || gap.title == "global access not decided"
     }));
 }
+
+#[test]
+fn a_nested_lexical_binding_does_not_hide_an_outside_global_write() {
+    let mut parsers = crate::syntax::Parsers::new();
+    for source in [
+        "export {}; function unrelated() { let window; } window.changed = 1;",
+        "export {}; { let window; } window.changed = 1;",
+        "export {}; function outer() { { const window = {}; } window.changed = 1; }",
+        "export {}; window.changed = 1;",
+    ] {
+        let parsed = crate::parse::parse(&mut parsers, "src/a.ts", source.as_bytes());
+        assert!(parsed.first_error.is_none(), "{source}");
+        assert_eq!(parsed.global_writes.len(), 1, "{source}");
+        parsers = crate::syntax::Parsers::new();
+    }
+}
+
+#[test]
+fn an_enclosing_or_uncertain_binding_does_not_claim_a_global_write() {
+    let mut parsers = crate::syntax::Parsers::new();
+    for source in [
+        "export {}; { let window; window.changed = 1; }",
+        "export {}; function f() { let window; function g() { window.changed = 1; } }",
+        "export {}; function f(window) { window.changed = 1; }",
+    ] {
+        let parsed = crate::parse::parse(&mut parsers, "src/a.ts", source.as_bytes());
+        assert!(parsed.first_error.is_none(), "{source}");
+        assert!(parsed.global_writes.is_empty(), "{source}");
+        assert!(!parsed.global_accesses.is_empty(), "{source}");
+        parsers = crate::syntax::Parsers::new();
+    }
+}

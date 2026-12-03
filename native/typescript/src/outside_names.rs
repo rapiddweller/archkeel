@@ -2,9 +2,7 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! The names that a program outside the scan roots declares (#1546): an assignment to any other
-//! name replaces a global. The reader is syntactic: a name that the program declares anywhere
-//! counts as declared everywhere in it.
+//! The declaration names that the global-write reader uses (#1546).
 
 use tree_sitter::Node;
 
