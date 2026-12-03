@@ -9,7 +9,7 @@
 use archkeel_contract::policy::ContractTree;
 use archkeel_contract::Contract;
 use archkeel_facts::reason::GapKind;
-use archkeel_model::{Cause, Graph, Input, ModelTree, Needs, Reason, Section, Settings};
+use archkeel_model::{Cause, Graph, Input, ModelTree, Needs, Reason, Settings};
 use archkeel_store::Ingested;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -18,6 +18,7 @@ use crate::contract::ContractInput;
 use crate::contract::{ContractState, Usable};
 use crate::ingest::ReplyState;
 use crate::request::Request;
+use crate::requested_sections::Section;
 use archkeel_report::{Named, Ruling};
 
 /// The answer to one request.

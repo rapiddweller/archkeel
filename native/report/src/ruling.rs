@@ -16,7 +16,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use archkeel_contract::fixed_runtime_load::FixedRuntimeLoadRule;
 use archkeel_eval::{Evaluated, Outcome};
-use archkeel_facts::indirect_calls::{IndirectCall, IndirectCalls};
+use archkeel_facts::indirect_calls::{CompilerProvenance, IndirectCall, IndirectCalls};
 use archkeel_facts::reason::GapKind;
 use archkeel_model::{Model, ModelTree, Reason, UmlTarget};
 use serde::Serialize;
@@ -24,7 +24,8 @@ use serde::Serialize;
 #[path = "ruling_rows.rs"]
 mod rows;
 pub use explain::Explain;
-use rows::{explain, InventoryCoverage, PatternCoverage, Rows, RuleWindows};
+pub(crate) use rows::PublishedWindow;
+use rows::{explain, Rows};
 
 use crate::{
     build_error::BuildError,
@@ -32,9 +33,11 @@ use crate::{
     head::{RuleVerdict, Status},
     report::Decided,
     run_scope::{link_door, RunScope, ScopeHolds},
-    violation_detail::ViolationDetail,
-    why::WhyUnknown,
 };
+
+#[path = "rule_publication.rs"]
+mod publication;
+pub use publication::RulePublication;
 
 /// The gaps that the core names next to the model. No field holds a verdict: each gap only
 /// holds back a PASS.
@@ -81,23 +84,15 @@ impl RuleReasons {
 /// The decided head of the engine frame. The fields are private: only `rule` makes one.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, schemars::JsonSchema)]
 pub struct Ruling {
-    #[schemars(extend("const" = "archkeel-core-frame-1"))]
+    #[schemars(extend("const" = "archkeel-core-frame-2"))]
     protocol: &'static str,
     #[serde(skip)]
     html: bool,
     #[serde(skip)]
     decided: Decided,
     status: Status,
-    /// The kind word and the verdict of each decided rule.
-    rules: BTreeMap<String, (String, RuleVerdict)>,
-    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
-    windows: BTreeMap<String, Vec<archkeel_model::Window>>,
-    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
-    window_inventory: BTreeMap<String, InventoryCoverage>,
-    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
-    rule_windows: BTreeMap<String, RuleWindows>,
-    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
-    window_patterns: BTreeMap<String, BTreeMap<String, PatternCoverage>>,
+    #[serde(flatten)]
+    publication: RulePublication,
     #[serde(skip_serializing_if = "Option::is_none")]
     rust_indirect_calls: Option<IndirectReport>,
     /// Items that only another platform builds: listed, holding no rule (AD-2406).
@@ -105,23 +100,8 @@ pub struct Ruling {
     platform_coverage: Vec<archkeel_facts::door::PlatformGap>,
     #[serde(skip)]
     fixed_runtime_load: Option<RuleVerdict>,
-    /// The reason of each UNKNOWN rule.
-    explained: BTreeMap<String, String>,
-    /// The number of violations of each FAIL rule.
-    violations: BTreeMap<String, usize>,
-    details: BTreeMap<String, Vec<ViolationDetail>>,
-    unknown_kinds: BTreeMap<String, WhyUnknown>,
-    /// Each PASS rule of a run with kept pair gaps: the reference engine gives it UNKNOWN, and
-    /// the model proves that no kept gap can change it (AD-384 point 4).
-    beyond: BTreeMap<String, String>,
-    /// The premises of the PASS rules (AD-664, #1549).
-    #[serde(flatten)]
-    premises: crate::assumed::Premises,
     /// Why the scope of the run is not complete, or `complete`.
     scope: RunScope,
-    /// The complete scope reasons, with the exact gap ID when one exists.
-    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
-    scope_holds: BTreeMap<String, ScopeHolds>,
     /// The one assumption that the collector states for its proofs (AD-540). The word of `scope`
     /// stays `complete`: the shell reads it.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -145,6 +125,8 @@ pub struct Ruling {
 /// The compiler inventory shown in a scan frame or a system part.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, schemars::JsonSchema)]
 pub struct IndirectReport {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    provenance: Option<CompilerProvenance>,
     complete: bool,
     milliseconds: Option<u64>,
     external_sites: u64,
@@ -156,12 +138,25 @@ struct IndirectWindow {
     #[serde(flatten)]
     call: IndirectCall,
     anchor: String,
-    approval: Option<archkeel_model::WindowDecision>,
+    approval: Option<archkeel_eval::WindowDecision>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    window_id: Option<String>,
 }
 
 impl IndirectReport {
-    fn of(inventory: &IndirectCalls) -> Self {
+    fn of(inventory: &IndirectCalls, windows: &BTreeMap<String, Vec<PublishedWindow>>) -> Self {
+        let by_site: BTreeMap<_, _> = windows
+            .values()
+            .flatten()
+            .filter_map(|window| match &window.observed.origin {
+                archkeel_model::WindowOrigin::IndirectCall { site } => Some((site, window)),
+                archkeel_model::WindowOrigin::Gap { .. }
+                | archkeel_model::WindowOrigin::DynamicImport { .. }
+                | archkeel_model::WindowOrigin::PageWrite { .. } => None,
+            })
+            .collect();
         Self {
+            provenance: inventory.provenance.clone(),
             complete: inventory.complete,
             milliseconds: inventory.milliseconds,
             external_sites: inventory.external_sites,
@@ -171,7 +166,12 @@ impl IndirectReport {
                 .map(|call| IndirectWindow {
                     anchor: archkeel_model::indirect_anchor(&call.site).unwrap_or_default(),
                     call: call.clone(),
-                    approval: None,
+                    approval: by_site
+                        .get(&call.site)
+                        .and_then(|window| window.approval.clone()),
+                    window_id: by_site
+                        .get(&call.site)
+                        .map(|window| window.observed.id.clone()),
                 })
                 .collect(),
         }
@@ -179,6 +179,11 @@ impl IndirectReport {
 }
 
 impl Ruling {
+    /// Hand the typed rule rows to the system publisher before serialization.
+    pub fn take_rule_publication(&mut self) -> RulePublication {
+        std::mem::take(&mut self.publication)
+    }
+
     /// Request a static presentation of this same ruling, without changing its decision.
     pub fn with_html(mut self, html: bool) -> Self {
         self.html = html;
@@ -196,8 +201,9 @@ impl Ruling {
             gaps,
             unresolved_imports,
             &self.causes,
-            &self.windows,
-            self.rule_windows
+            &self.publication.windows,
+            self.publication
+                .rule_windows
                 .iter()
                 .map(|(rule, row)| (rule, row.ids.as_slice())),
         )
@@ -221,7 +227,8 @@ impl Ruling {
     /// Each violation as the rule, the source and the target that it names. The baseline reads
     /// these rows (AD-546).
     pub fn violation_rows(&self) -> Vec<(&str, &str, Option<&str>)> {
-        self.details
+        self.publication
+            .details
             .iter()
             .flat_map(|(rule, rows)| {
                 rows.iter()
@@ -283,7 +290,13 @@ pub fn render_ruling(
     }
     let mut fixed_runtime_load = None;
     if let Some((rule, (inventory, load))) = named.fixed_runtime_load.zip(evaluated.builtins) {
-        rows.windows_accepted(&rule, observed, inventory)?;
+        let model = observed.map(ModelTree::root).and_then(|model| {
+            evaluated
+                .approvals
+                .get(&model.serial())
+                .map(|approvals| (model, approvals))
+        });
+        rows.windows_accepted(&rule, model, inventory)?;
         fixed_runtime_load = Some(rows.fixed_runtime_load(&rule, &load)?);
     }
     let reasons = record_gaps(&mut rows, gaps);
@@ -303,30 +316,34 @@ pub fn render_ruling(
     };
     let fails = rows.explain.declared(&rows.details);
     let premises = crate::assumed::Premises::of(rows.premises, observed, &fails, named.notes);
+    let rust_indirect_calls = observed
+        .and_then(|tree| tree.root().rust_indirect_calls())
+        .map(|inventory| IndirectReport::of(inventory, &rows.windows));
     let ruling = Ruling {
-        protocol: "archkeel-core-frame-1",
+        protocol: "archkeel-core-frame-2",
         html: false,
         status: decided.status(),
         decided,
-        rules: rows.rules,
-        windows: rows.windows,
-        window_inventory: rows.window_inventory,
-        rule_windows: rows.rule_windows,
-        window_patterns: rows.window_patterns,
-        rust_indirect_calls: observed
-            .and_then(|tree| tree.root().rust_indirect_calls())
-            .map(IndirectReport::of),
+        publication: RulePublication {
+            rules: rows.rules,
+            windows: rows.windows,
+            window_inventory: rows.window_inventory,
+            rule_windows: rows.rule_windows,
+            rule_holds: rows.rule_holds,
+            window_patterns: rows.window_patterns,
+            explained: rows.explained,
+            violations: rows.violations,
+            details: rows.details,
+            unknown_kinds: rows.unknown_kinds,
+            beyond: rows.beyond,
+            premises,
+            scope_holds,
+        },
+        rust_indirect_calls,
         platform_coverage: observed
             .map(|tree| tree.root().platform_coverage().to_vec())
             .unwrap_or_default(),
         fixed_runtime_load,
-        explained: rows.explained,
-        violations: rows.violations,
-        details: rows.details,
-        unknown_kinds: rows.unknown_kinds,
-        beyond: rows.beyond,
-        premises,
-        scope_holds,
         scope,
         excluded_sources: observed.map_or_else(Vec::new, ModelTree::excluded_sources),
         premise: premise.map(str::to_owned),

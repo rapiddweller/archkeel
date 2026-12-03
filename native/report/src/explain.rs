@@ -238,7 +238,7 @@ impl Collected {
         gaps: &[CoverageGap],
         unresolved_imports: &[archkeel_model::UnresolvedImport],
         causes: &BTreeMap<String, Reason>,
-        windows: &BTreeMap<String, Vec<archkeel_model::Window>>,
+        windows: &BTreeMap<String, Vec<super::PublishedWindow>>,
         links: impl Iterator<Item = (&'a String, &'a [String])>,
     ) -> Explain {
         let audit = audit(
@@ -317,10 +317,14 @@ fn audit<'a>(
     unresolved_imports: &[archkeel_model::UnresolvedImport],
     causes: &BTreeMap<String, Reason>,
     (secondary, written): (&BTreeMap<String, Vec<Reason>>, &BTreeMap<String, Reason>),
-    windows: &BTreeMap<String, Vec<archkeel_model::Window>>,
+    windows: &BTreeMap<String, Vec<super::PublishedWindow>>,
     links: impl Iterator<Item = (&'a String, &'a [String])>,
 ) -> Option<Audit> {
-    let window_by_id: BTreeMap<_, _> = windows.values().flatten().map(|w| (&w.id, w)).collect();
+    let window_by_id: BTreeMap<_, _> = windows
+        .values()
+        .flatten()
+        .map(|w| (&w.observed.id, w))
+        .collect();
     let gap_by_id: BTreeMap<_, _> = gaps.iter().map(|gap| (&gap.id, gap)).collect();
     let links: BTreeMap<_, _> = links.collect();
     let rules: BTreeSet<_> = causes
@@ -336,6 +340,7 @@ fn audit<'a>(
         let read = linked.filter_map(|id| window_by_id.get(id).copied());
         let mut visited = BTreeSet::new();
         for window in inventory.chain(read) {
+            let window = &window.observed;
             if !visited.insert(window.id.clone()) {
                 continue;
             }

@@ -6,9 +6,8 @@
 //!
 //! A premise is a claim of the contract, not a proof. A rule that passes and rests on an approved
 //! window is a CONDITIONAL PASS (AD-2260 rule 9): the frame names each premise of the rule once, in
-//! `premises`. `trojan_horse_reach` holds the applied declarations as evidence of those premises, and
-//! `assuming` holds the premises of the run in words. The text and the page print
-//! "CONDITIONAL PASS under <assuming>". Eval supplies the premises of each rule.
+//! `premises`. `trojan_horse_reach` holds the applied declarations as evidence of those premises.
+//! Eval supplies the premises of each rule.
 
 use std::collections::BTreeMap;
 
@@ -25,7 +24,7 @@ pub(crate) struct Premise {
     pub(super) subject: String,
     /// The roles and premise ID of an approved window.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub(super) approval: Option<archkeel_model::WindowDecision>,
+    pub(super) approval: Option<archkeel_eval::WindowDecision>,
 }
 
 impl Premise {
@@ -86,13 +85,17 @@ pub(crate) struct Premises {
     /// a plain PASS.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     premises: BTreeMap<String, Vec<Premise>>,
-    /// The premises of the run in words: a PASS that rests on them reads "PASS under" and
-    /// these words (AD-764).
-    #[serde(skip_serializing_if = "Option::is_none")]
-    assuming: Option<String>,
 }
 
 impl Premises {
+    pub(crate) fn add_part(&mut self, other: Self) {
+        self.notes.extend(other.notes);
+        self.trojan_horse_reach.extend(other.trojan_horse_reach);
+        self.fail_from_declared_reach
+            .extend(other.fail_from_declared_reach);
+        self.premises.extend(other.premises);
+    }
+
     /// The premises of the PASS rules and the applied trojan horse declarations of the run.
     pub(crate) fn of(
         premises: BTreeMap<String, Vec<Premise>>,
@@ -104,45 +107,13 @@ impl Premises {
         let mut notes = notes_of(models);
         notes.extend(findings.into_iter().map(|(code, text)| Note { code, text }));
         let fail_from_declared_reach = declared_fails(&trojan_horse_reach, (details, cycles));
-        let mut pairs: Vec<(&str, &str)> = Vec::new();
-        for found in premises.values() {
-            pairs.extend(found.iter().map(|p| {
-                let kind: &str = &p.kind;
-                let subject: &str = &p.subject;
-                (kind, subject)
-            }));
-        }
-        // Each kind word comes from `PremiseKind::kind_word` in `of`, so it reads back.
-        // A user-code site is no declared reach: its premise has its own words.
-        let reaches = trojan_horse_reach
-            .iter()
-            .filter(|row| !row.user_code)
-            .count();
-        let assuming = words(reaches, pairs.into_iter()).unwrap_or_default();
         Premises {
             notes,
             trojan_horse_reach,
             fail_from_declared_reach,
             premises,
-            assuming,
         }
     }
-}
-
-/// The premises of a run in words (`archkeel_model::premise_words`) from the kind words and the
-/// subjects of a frame, or an error for a kind word that names no premise.
-pub fn words<'a>(
-    trojan_horses: usize,
-    pairs: impl Iterator<Item = (&'a str, &'a str)>,
-) -> Result<Option<String>, String> {
-    let used: Vec<(PremiseKind, &str)> = pairs
-        .map(|(word, subject)| {
-            archkeel_model::of_kind_word(word)
-                .map(|kind| (kind, subject))
-                .ok_or_else(|| format!("the frame names a premise of the kind {word}"))
-        })
-        .collect::<Result<_, _>>()?;
-    Ok(archkeel_model::premise_words(trojan_horses, &used))
 }
 
 /// One applied declaration as the frame writes it.
@@ -160,9 +131,6 @@ pub(crate) struct TrojanHorseRow {
     trojan_horse: String,
     /// The declared module prefixes that the trojan horse may import.
     loads: Vec<String>,
-    /// The scanned binding and template for a constant-bound premise.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    constant: Option<String>,
     /// The scanned targets of the possible dependency edges, not observed imports.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     possible_loads: Vec<String>,
@@ -220,7 +188,6 @@ fn row(trojan_horse: &Applied) -> TrojanHorseRow {
         line: trojan_horse.line,
         trojan_horse: trojan_horse.trojan_horse().to_owned(),
         loads: trojan_horse.loads.clone(),
-        constant: trojan_horse.constant.clone(),
         possible_loads: trojan_horse
             .edges
             .iter()

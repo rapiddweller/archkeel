@@ -138,6 +138,7 @@ pub struct OwnedFile {
 // Keep declaration order for serde to write the same sorted keys as the Python reply.
 object! {
     /// The adapter that wrote the reply.
+    #[derive(schemars::JsonSchema)]
     pub struct Adapter {
         /// The digest of the code of the adapter.
         pub code_digest: String,
@@ -243,6 +244,7 @@ object! {
 
 object! {
     /// One input that the scan digests.
+    #[derive(schemars::JsonSchema)]
     pub struct Input {
         /// The digest of the content.
         pub digest: String,

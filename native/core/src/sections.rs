@@ -8,14 +8,16 @@
 use std::collections::BTreeMap;
 
 use archkeel_eval::{Cited, Cyclic, Layered, Outcome, Violation};
-use archkeel_model::{Graph, Model, Reason, Section};
+use archkeel_model::{Graph, Model, Reason};
 use serde_json::{json, Value};
+
+use crate::requested_sections::Section;
 
 #[cfg(test)]
 #[path = "interface_row_tests.rs"]
 mod interface_row_tests;
 /// One requested section and its rows or the reason that it has none.
-pub(crate) type SectionAnswer = (Section, Result<Vec<Value>, Reason>);
+pub(crate) type SectionAnswer = (Section, Result<Vec<Value>, String>);
 /// The derivation of a run: its reply part and its model, or the reason of each missing part.
 pub(crate) type Derivation<'a> = (Result<&'a Graph, Reason>, Result<&'a Model, Reason>);
 
@@ -39,10 +41,10 @@ pub(crate) fn answer(
                 .map(|graph| crate::topology::rows(graph, section));
             let rows = match (graph_rows, model.clone()) {
                 (Ok(Some(rows)), _) => Ok(rows),
-                (Err(reason), _) if crate::topology::owns(section) => Err(reason),
+                (Err(reason), _) if crate::topology::owns(section) => Err(reason.to_string()),
                 (_, Ok(_)) if section == Section::Violations => Ok(violation_rows(outcomes)),
-                (_, Ok(model)) => model.rows(section).map(|rows| match rows {}),
-                (_, Err(reason)) => Err(reason),
+                (_, Ok(_)) => Err(section.unavailable()),
+                (_, Err(reason)) => Err(reason.to_string()),
             };
             (section, rows)
         })
@@ -62,7 +64,7 @@ pub(crate) fn split(
                 rows.insert(section.name(), found);
             }
             Err(reason) => {
-                reasons.insert(section.name(), reason.to_string());
+                reasons.insert(section.name(), reason);
             }
         }
     }

@@ -578,7 +578,6 @@
         "native.archkeel_model:Doubt",
         "native.archkeel_model:ReachEvidence",
         "native.archkeel_model:Scoped",
-        "native.archkeel_model:Section",
         "native.archkeel_model:Settings",
         "native.archkeel_model:Shape",
         "native.archkeel_model:TrojanHorseProblem",
@@ -657,11 +656,10 @@
         "native.archkeel_model.ids",
         "native.archkeel_model.needs",
         "native.archkeel_model.reason",
-        "native.archkeel_model.reason_key",
-        "native.archkeel_model.section"
+        "native.archkeel_model.reason_key"
       ],
       "responsibilities": [
-        "Name the ids, the sections, the coverage facts of the reply and the reasons why a part of a run has no result."
+        "Name IDs, coverage facts and the reasons why a part of a run has no result."
       ],
       "forbidden_responsibilities": [
         "Deriving a graph, selecting the side of a rule and deciding a verdict."
@@ -721,8 +719,7 @@
         "native.archkeel_model.reason:UmlGap",
         "native.archkeel_model.reason:Unsupported",
         "native.archkeel_model.reason_key:gap_kind",
-        "native.archkeel_model.reason_key:stable",
-        "native.archkeel_model.section:Section"
+        "native.archkeel_model.reason_key:stable"
       ],
       "decided_by": "architect"
     },
@@ -1646,15 +1643,16 @@
       "public": [
         "native.archkeel_report:EngineFrame",
         "native.archkeel_report:Explain",
+        "native.archkeel_report:HtmlPage",
         "native.archkeel_report:IndirectReport",
         "native.archkeel_report:Named",
+        "native.archkeel_report:RulePublication",
         "native.archkeel_report:RuleReasons",
         "native.archkeel_report:Ruling",
         "native.archkeel_report:RunScope",
         "native.archkeel_report:Status",
         "native.archkeel_report:construct_row",
         "native.archkeel_report:page",
-        "native.archkeel_report:premise_words",
         "native.archkeel_report:render_ruling"
       ],
       "decided_by": "architect"
@@ -1819,12 +1817,22 @@
         "docs/architecture/decisions/ad-371-the-report-crate-owns-the-payload-and-builds-only-an-explained-frame.md"
       ],
       "public": [
+        "native.archkeel_report.html:HtmlPage",
         "native.archkeel_report.html:render"
       ],
       "requires": [
         {
           "component": "report-payload",
           "rationale": "Read the status of the run and the verdict of each rule row as the typed wire form of the frame, not as words (AD-730)."
+        },
+        {
+          "component": "model",
+          "through": [
+            "native.archkeel_model:of_kind_word",
+            "native.archkeel_model:premise_words"
+          ],
+          "rationale": "Format the published premises for the page (Round 4 D5).",
+          "decided_by": "agent"
         },
         {
           "component": "facts",
@@ -1964,6 +1972,7 @@
         "native.archkeel_report.ruling:Explain",
         "native.archkeel_report.ruling:IndirectReport",
         "native.archkeel_report.ruling:Named",
+        "native.archkeel_report.ruling:RulePublication",
         "native.archkeel_report.ruling:RuleReasons",
         "native.archkeel_report.ruling:Ruling",
         "native.archkeel_report.ruling:render_ruling",
@@ -2101,6 +2110,7 @@
         "native.archkeel_core.ingest",
         "native.archkeel_core.report",
         "native.archkeel_core.request",
+        "native.archkeel_core.requested_sections",
         "native.archkeel_core.rules",
         "native.archkeel_core.sections",
         "native.archkeel_core.topology",
@@ -2191,6 +2201,7 @@
         "native.archkeel_core.request:Collected",
         "native.archkeel_core.request:Request",
         "native.archkeel_core.request:sections",
+        "native.archkeel_core.requested_sections:Section",
         "native.archkeel_core.rules:ruling",
         "native.archkeel_core.rules:Holds",
         "native.archkeel_core.rules:Ruled",
@@ -2376,6 +2387,11 @@
       ],
       "requires": [
         {
+          "component": "collect",
+          "rationale": "Publish the typed scope and observations of a completed collection.",
+          "decided_by": "agent"
+        },
+        {
           "component": "core-decode",
           "rationale": "Decode the shared request protocol and byte fields."
         },
@@ -2388,9 +2404,13 @@
           "rationale": "Take the finished frame bytes for the one write of the core (AD-388). Check if the ruling has unsupported reasons when naming a gap in the frame. Ask the ruling to write the frame without changing its verdict (AD-388). Write the status of the run and each rule verdict only through the ruling of the report (AD-388).",
           "through": [
             "native.archkeel_report:EngineFrame",
+            "native.archkeel_report:HtmlPage",
+            "native.archkeel_report:page",
             "native.archkeel_report:IndirectReport",
+            "native.archkeel_report:RulePublication",
             "native.archkeel_report:RuleReasons",
             "native.archkeel_report:Ruling",
+            "native.archkeel_report:RunScope",
             "native.archkeel_report:Explain",
             "native.archkeel_report:Named",
             "native.archkeel_report:Status"
@@ -2434,6 +2454,12 @@
         "native.archkeel_core.dual_run:Answered",
         "native.archkeel_core.dual_run:CODE_DIGEST",
         "native.archkeel_core.dual_run:Collect",
+        "native.archkeel_core.dual_run:RunMode",
+        "native.archkeel_core.dual_run:RunOutcome",
+        "native.archkeel_core.dual_run:RunStop",
+        "native.archkeel_core.dual_run:Verification",
+        "native.archkeel_core.dual_run:discovered",
+        "native.archkeel_core.dual_run:InterfaceProvenance",
         "native.archkeel_core.dual_run:InterfaceRow",
         "native.archkeel_core.dual_run:PartOf",
         "native.archkeel_core.dual_run:PartRow",
@@ -2444,7 +2470,6 @@
         "native.archkeel_core.dual_run:SystemFrame",
         "native.archkeel_core.dual_run:Trust",
         "native.archkeel_core.dual_run:answer",
-        "native.archkeel_core.dual_run:refused_scan",
         "native.archkeel_core.dual_run:run",
         "native.archkeel_core.dual_run:settings_of"
       ],

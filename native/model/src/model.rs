@@ -20,14 +20,7 @@ use crate::page_boundary::PageBoundary;
 use crate::pair_gaps::{self, Pairs};
 use crate::proof::{self, State};
 use crate::reason::{Reason, Unsupported};
-use crate::section::Section;
 use crate::settings::{Producer, Settings};
-
-/// The rows of one derived section that the model holds. The rows of the sections of slice S3
-/// come from the `Graph`; each other section has no rows yet, and a section that is not ported
-/// has no empty form.
-#[derive(Debug)]
-pub enum Rows {}
 
 /// The module and evidence that EVAL needs to report a missing unique owner.
 pub struct UnassignedModule<'a> {
@@ -381,12 +374,6 @@ impl Model {
     /// True for the model of an inside contract.
     pub fn is_mount(&self) -> bool {
         self.domain.is_some()
-    }
-
-    /// The rows of one section that the model holds. None is ported here: the rows of slice S3
-    /// come from the `Graph`, and each other section answers its slice by name.
-    pub fn rows(&self, section: Section) -> Result<Rows, Reason> {
-        Err(Reason::Unsupported(Unsupported::Section(section)))
     }
 }
 

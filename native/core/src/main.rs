@@ -37,6 +37,7 @@ mod provenance;
 mod refusal;
 mod report;
 mod request;
+mod requested_sections;
 mod rule_catalog;
 mod rules;
 mod scan;
@@ -245,7 +246,10 @@ fn write_response<E: From<String>>(
         Err(message) => return (2, Some(message)),
     };
     let encoding = answered.timings_asked.then(std::time::Instant::now);
-    let bytes = match serde_json::to_vec(&answered.frame) {
+    let bytes = match serde_json::to_vec(&Response {
+        frame: &answered.frame,
+        html: answered.html.as_ref(),
+    }) {
         Ok(bytes) => bytes,
         Err(error) => return (2, Some(error.to_string().into())),
     };
@@ -265,6 +269,13 @@ fn write_response<E: From<String>>(
         eprintln!("{line}");
     }
     (if answered.names_a_gap { NAMES_A_GAP } else { 0 }, None)
+}
+
+#[derive(serde::Serialize)]
+struct Response<'a> {
+    frame: &'a serde_json::Map<String, serde_json::Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    html: Option<&'a archkeel_report::HtmlPage>,
 }
 
 #[cfg(test)]

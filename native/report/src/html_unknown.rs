@@ -400,10 +400,7 @@ mod tests {
     use serde_json::{json, Value};
 
     fn page(frame: &Value) -> String {
-        super::super::render(frame.as_object().unwrap()).unwrap()["document"]
-            .as_str()
-            .unwrap()
-            .to_owned()
+        super::super::render(frame.as_object().unwrap()).document
     }
 
     #[test]

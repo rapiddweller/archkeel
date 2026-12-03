@@ -2,37 +2,15 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! The sections of `architecture.json` that the model owns or compares, and the slice of WP6 that
-//! ports each one (design WP6-0, section C). The list was compared with the schema of the deleted
-//! dual-run harness; no file keeps that second list (AD-1264).
-
-/// A WP6 slice that ports a derived section.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Slice {
-    /// Cycles.
-    S3,
-    /// Metrics.
-    S10,
-    /// Guarded effects with state replay.
-    S15,
-}
-
-/// Who ports a section to the core.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Porting {
-    /// A slice of the model.
-    Slice(Slice),
-    /// The rows of the collector that the store holds and writes.
-    Store,
-    /// The rule families: each family slice brings the rows of its rules.
-    RuleFamilies,
-    /// No slice owns the section yet: what its rows need (AD-378).
-    Unowned(&'static str),
-}
+//! Names and refusal text for sections requested by the test harness.
 
 /// One compared section of `architecture.json`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub enum Section {
+#[cfg_attr(
+    not(any(test, feature = "harness")),
+    expect(dead_code, reason = "only the harness requests named sections")
+)]
+pub(crate) enum Section {
     /// `metrics`
     Metrics,
     /// `declarations`
@@ -77,7 +55,8 @@ pub enum Section {
 
 impl Section {
     /// Every section, in the order of the schema.
-    pub const ALL: &'static [Section] = &[
+    #[cfg(any(test, feature = "harness"))]
+    pub(crate) const ALL: &'static [Section] = &[
         Section::Metrics,
         Section::Declarations,
         Section::ScopeObservations,
@@ -101,7 +80,7 @@ impl Section {
     ];
 
     /// The name of the section in `architecture.json`.
-    pub fn name(self) -> &'static str {
+    pub(crate) fn name(self) -> &'static str {
         match self {
             Section::Metrics => "metrics",
             Section::Declarations => "declarations",
@@ -126,45 +105,46 @@ impl Section {
         }
     }
 
-    /// Who ports the section.
-    pub(crate) fn porting(self) -> Porting {
-        match self {
-            Section::Metrics => Porting::Slice(Slice::S10),
-            // Slice S4 makes the scope proof but none of these rows (AD-378).
-            Section::Declarations => Porting::Unowned(
-                "its module targets need the language of the shell and its public API types the \
-                 symbols",
-            ),
-            Section::ScopeObservations => Porting::Unowned(
-                "it holds the component scopes and the receipt of each rule of every family",
-            ),
-            Section::PathObservations => Porting::Unowned(
-                "it holds the declared paths of the contract over the package edges",
-            ),
-            // The rows hold fan-in, fan-out (S2) and the condensation rank (S3); the modules,
-            // packages and owners of slice S1 are in the model.
-            Section::Packages | Section::Modules => Porting::Slice(Slice::S3),
+    pub(crate) fn unavailable(self) -> String {
+        let why = match self {
+            Section::Metrics => "slice S10 ports it",
+            Section::Declarations => "no slice owns it yet; its module targets need the language of the shell and its public API types the symbols",
+            Section::ScopeObservations => "no slice owns it yet; it holds the component scopes and the receipt of each rule of every family",
+            Section::PathObservations => "no slice owns it yet; it holds the declared paths of the contract over the package edges",
             Section::Symbols
             | Section::Calls
             | Section::References
             | Section::Bindings
             | Section::TypingSignals
             | Section::Constructs
-            | Section::Evidence => Porting::Store,
-            // The rows of `dependency_edges` hold the condensation ranks of S3. The rows of
-            // `imports` are the records of the store with the marks of the typed targets.
-            Section::DependencyEdges | Section::Cycles => Porting::Slice(Slice::S3),
-            Section::Imports => Porting::Store,
-            Section::Contexts | Section::ContextEvidence => Porting::Slice(Slice::S15),
-            Section::Violations | Section::Unknowns => Porting::RuleFamilies,
-        }
+            | Section::Evidence
+            | Section::Imports => "the store writes it; the core does not yet",
+            Section::Packages | Section::Modules | Section::DependencyEdges | Section::Cycles => "slice S3 ports it",
+            Section::Contexts | Section::ContextEvidence => "slice S15 ports it",
+            Section::Violations | Section::Unknowns => "the slice of each rule family ports it",
+        };
+        format!("unsupported: section {}: {why}", self.name())
     }
 
     /// The section of a name, or `None` for a name outside the schema.
-    pub fn of_name(name: &str) -> Option<Section> {
+    #[cfg(any(test, feature = "harness"))]
+    pub(crate) fn of_name(name: &str) -> Option<Section> {
         Section::ALL
             .iter()
             .copied()
             .find(|section| section.name() == name)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Section;
+
+    #[test]
+    fn each_section_name_selects_only_that_section() {
+        for &section in Section::ALL {
+            assert_eq!(Section::of_name(section.name()), Some(section));
+        }
+        assert_eq!(Section::of_name("transitive_paths"), None);
     }
 }

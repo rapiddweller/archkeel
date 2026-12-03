@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use crate::data::RuntimeSite;
 
 /// One script entry or import reached from a page.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct PageLoad {
     /// The page that starts the load graph.
@@ -25,7 +25,7 @@ pub struct PageLoad {
 }
 
 /// What a site can load. A file mapping holds under static serving.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub enum PageLoadTarget {
     /// A snapshot file at the written relative URL.
@@ -45,7 +45,7 @@ pub enum PageLoadTarget {
 }
 
 /// One global operation of a loaded script (AD-2460).
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct PageWrite {
     /// The identity of the operation in the external file or inline script.

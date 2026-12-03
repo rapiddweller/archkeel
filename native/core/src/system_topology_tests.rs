@@ -98,6 +98,13 @@ fn a_label_edge_of_two_parts_is_one_row_with_the_sum_of_both() {
     let joined = topology(&[(&a, &first), (&b, &second)], None)
         .unwrap()
         .unwrap();
+    assert_eq!(
+        joined["components"],
+        json!([
+            {"id": "COMP-a", "name": "a", "parent": null, "part": "a"},
+            {"id": "COMP-b", "name": "b", "parent": null, "part": "b"}
+        ])
+    );
     let rows = joined["component_edges"].as_array().unwrap();
     assert_eq!(rows.len(), 1);
     assert_eq!(rows[0]["count"], 7);

@@ -97,7 +97,12 @@ pub(crate) fn model_of(
     } else {
         settings
     };
-    ModelTree::of(contract, Graph::derive(reply, settings).unwrap()).unwrap()
+    ModelTree::of(
+        contract,
+        Graph::derive(reply, settings).unwrap(),
+        archkeel_eval::static_serving(contract),
+    )
+    .unwrap()
 }
 
 /// Point the first import of `shop.src.domain` at the undeclared package `transport.client`
@@ -132,35 +137,15 @@ pub(crate) fn rule(
     models: Result<&ModelTree, &Reason>,
     named: Named,
 ) -> Result<Ruling, BuildError> {
-    let rules: Vec<_> = models
-        .ok()
-        .into_iter()
-        .flat_map(ModelTree::models)
-        .map(|model| (model, archkeel_eval::evaluate(model, named.hold.as_ref())))
-        .collect();
-    let uml = named.uml.as_ref().map(|(id, target)| {
-        let result = models
-            .map(|tree| archkeel_eval::decide_uml(tree, target, None))
-            .map_err(Clone::clone);
-        (id.clone(), result)
-    });
-    let builtins = named.fixed_runtime_load.as_ref().map(|rule| {
-        (
-            archkeel_eval::windows_accepted(models, rule, None),
-            archkeel_eval::fixed_runtime_load(models, rule, None),
-        )
-    });
-    let evaluated = archkeel_eval::decide_run(
-        archkeel_eval::RunRows {
-            rules,
-            uml,
-            builtins,
-        },
+    let rows = archkeel_eval::evaluate_verification(
         models,
-        named.contract.is_some(),
-        &named.rules,
+        named.hold.as_ref(),
         None,
-    )
-    .expect("passing fixtures have a run proof");
+        named.uml.as_ref().map(|(id, target)| (id.clone(), target)),
+        named.fixed_runtime_load.as_ref(),
+    );
+    let evaluated =
+        archkeel_eval::decide_run(rows, models, named.contract.is_some(), &named.rules, None)
+            .expect("passing fixtures have a run proof");
     render_ruling(models.ok(), named, evaluated, false).map(|(ruling, _)| ruling)
 }

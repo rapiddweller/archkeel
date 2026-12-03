@@ -11,33 +11,20 @@ use std::collections::BTreeMap;
 
 use archkeel_collect::{System, SystemPart};
 use archkeel_eval::Conformity;
-use serde::Deserialize;
 use serde_json::{json, Map, Value};
 
-use crate::dual_run::{InterfaceRow, PartRow, SystemFrame};
-
-/// The keys whose maps of all parts the system frame holds; a key that two parts use refuses it.
-const RULE_MAPS: [&str; 12] = [
-    "rules",
-    "rule_rationales",
-    "explained",
-    "violations",
-    "details",
-    "unknown_kinds",
-    "beyond",
-    "windows",
-    "window_inventory",
-    "rule_windows",
-    "window_patterns",
-    "scope_holds",
-];
+use crate::dual_run::{InterfaceProvenance, InterfaceRow, PartRow, SystemFrame, Verification};
 
 /// Join the documents of the parts before the request writes a frame.
 pub(crate) fn join(
     system: &System,
     frames: &[Map<String, Value>],
-    (html, topology): (bool, bool),
-) -> Result<Map<String, Value>, String> {
+    verifications: &mut [Verification],
+    topology: bool,
+) -> Result<(Map<String, Value>, Verification), String> {
+    if frames.len() != system.parts.len() || verifications.len() != frames.len() {
+        return Err("system: each part must have exactly one verification".to_owned());
+    }
     let first = frames.first().ok_or("system: no part")?;
     let mut frame = Map::new();
     for key in ["engine", "protocol"] {
@@ -47,11 +34,17 @@ pub(crate) fn join(
         );
     }
     join_explorer(system, frames, &mut frame);
-    let outcome = archkeel_eval::decide_system(frames.iter().map(part_result));
+    let outcome = archkeel_eval::decide_system(verifications.iter().map(|verification| {
+        (
+            Some(verification.status),
+            Some(verification.scope.as_ref().copied()),
+        )
+    }));
     let status = outcome.status;
     frame.insert("status".to_owned(), json!(status));
-    for key in RULE_MAPS {
-        frame.insert(key.to_owned(), Value::Object(disjoint(frames, key)?));
+    let rationales = disjoint(frames, "rule_rationales")?;
+    if !rationales.is_empty() {
+        frame.insert("rule_rationales".to_owned(), Value::Object(rationales));
     }
     let file_sizes = disjoint(frames, "file_sizes")?;
     if !file_sizes.is_empty() {
@@ -76,16 +69,15 @@ pub(crate) fn join(
     if !excluded.is_empty() {
         frame.insert("excluded_sources".to_owned(), Value::Array(excluded));
     }
-    join_premises(frames, &mut frame)?;
-    let scope = match outcome.scope {
-        Some(Ok(())) => json!(COMPLETE),
-        Some(Err(reason)) => reason.clone(),
-        None => json!("scope of a system part is unavailable"),
-    };
+    let scope = outcome
+        .scope
+        .ok_or("system: the verification scope is missing")?
+        .map_err(String::clone);
     if !matches!(outcome.scope, Some(Err(_))) {
-        check_explanations(system, frames)?;
+        check_explanations(system, frames, verifications)?;
     }
-    frame.insert("scope".to_owned(), scope.clone());
+    let open = scope.as_ref().err().map(String::as_str);
+    frame.insert("scope".to_owned(), json!(open.unwrap_or(COMPLETE)));
     if let Some(premise) = premise(frames) {
         frame.insert("premise".to_owned(), json!(premise));
     }
@@ -94,14 +86,53 @@ pub(crate) fn join(
     frame.insert("contract_digest".to_owned(), json!(digest));
     frame.insert("self_test".to_owned(), self_test(system, frames, &digest));
     frame.insert("unsupported".to_owned(), unsupported(frames));
-    let rows = system.parts.iter().zip(frames).zip(outcome.parts);
+    let rows = system
+        .parts
+        .iter()
+        .zip(frames)
+        .zip(outcome.parts)
+        .zip(verifications.iter());
     let parts = rows
-        .map(|((part, found), status)| row(part, found, status))
+        .map(|(((part, found), status), verification)| row(part, found, status, verification))
         .collect();
-    let described = SystemFrame {
+    let described = describe(system, &digest, scope.is_ok(), parts);
+    if topology {
+        let sources: Vec<_> = system.parts.iter().zip(frames).collect();
+        if let Some(found) = crate::system_topology::topology(&sources, open)? {
+            frame.insert("topology".to_owned(), found);
+        }
+        if let Some(found) = crate::system_topology::explain(frames) {
+            frame.insert("explain".to_owned(), found);
+        }
+    }
+    let described = serde_json::to_value(described).map_err(|error| error.to_string())?;
+    frame.insert("system".to_owned(), described);
+    let coverage = verifications
+        .iter()
+        .flat_map(|part| part.coverage.iter().cloned())
+        .collect();
+    frame.extend(join_rules(verifications)?);
+    Ok((
+        frame,
+        Verification {
+            status,
+            scope,
+            coverage,
+            rule_rows: Default::default(),
+        },
+    ))
+}
+
+fn describe(
+    system: &System,
+    digest: &str,
+    scope_complete: bool,
+    parts: Vec<PartRow<Conformity>>,
+) -> SystemFrame<Conformity> {
+    SystemFrame {
         title: system.title.clone(),
         document: system.document.0.clone(),
-        scope_complete: Some(matches!(outcome.scope, Some(Ok(())))),
+        scope_complete: Some(scope_complete),
         parts,
         interfaces: system
             .interfaces
@@ -112,28 +143,25 @@ pub(crate) fn join(
                 target: i.target.clone(),
                 title: i.title.clone(),
                 schema: i.schema.clone(),
+                provenance: InterfaceProvenance::Declared {
+                    document: system.document.0.clone(),
+                    contract_digest: digest.to_owned(),
+                    declaration_id: i.id.clone(),
+                },
             })
             .collect(),
-    };
-    if topology || html {
-        let sources: Vec<_> = system.parts.iter().zip(frames).collect();
-        if let Some(found) = crate::system_topology::topology(
-            &sources,
-            scope.as_str().filter(|word| *word != COMPLETE),
-        )? {
-            frame.insert("topology".to_owned(), found);
-        }
-        if let Some(found) = crate::system_topology::explain(frames) {
-            frame.insert("explain".to_owned(), found);
-        }
     }
-    let described = serde_json::to_value(described).map_err(|error| error.to_string())?;
-    frame.insert("system".to_owned(), described);
-    if html {
-        let page = archkeel_report::page(&frame).map_err(|error| error.to_string())?;
-        frame.insert("html".to_owned(), page);
+}
+
+fn join_rules(verifications: &mut [Verification]) -> Result<Map<String, Value>, String> {
+    let mut rule_rows = archkeel_report::RulePublication::default();
+    for verification in verifications {
+        rule_rows.add_part(std::mem::take(&mut verification.rule_rows))?;
     }
-    Ok(frame)
+    match serde_json::to_value(rule_rows).map_err(|error| error.to_string())? {
+        Value::Object(published) => Ok(published),
+        _ => Err("system: published rule rows are not an object".to_owned()),
+    }
 }
 
 fn join_explorer(system: &System, frames: &[Map<String, Value>], frame: &mut Map<String, Value>) {
@@ -169,49 +197,6 @@ fn list<'a>(part: &'a Map<String, Value>, key: &str) -> impl Iterator<Item = Val
         .into_iter()
         .flatten()
         .cloned()
-}
-
-/// The premises of the parts (AD-664, #1549): a PASS under a declared trojan horse reach or a stated
-/// external user stays qualified in the system frame, and the run names its premises in words.
-fn join_premises(
-    frames: &[Map<String, Value>],
-    frame: &mut Map<String, Value>,
-) -> Result<(), String> {
-    let notes: Vec<Value> = frames.iter().flat_map(|part| list(part, "notes")).collect();
-    if !notes.is_empty() {
-        frame.insert("notes".to_owned(), Value::Array(notes));
-    }
-    let trojan_horses: Vec<Value> = frames
-        .iter()
-        .flat_map(|part| list(part, "trojan_horse_reach"))
-        .collect();
-    // A user-code row is no declared reach: its premise has its own words (#2239).
-    let trojan_horse_count = trojan_horses
-        .iter()
-        .filter(|row| row["user_code"] != Value::Bool(true))
-        .count();
-    if !trojan_horses.is_empty() {
-        frame.insert("trojan_horse_reach".to_owned(), Value::Array(trojan_horses));
-    }
-    // #1549: each premise of a part stays with its rule, and the run names them in words.
-    let premises = disjoint(frames, "premises")?;
-    let mut pairs: Vec<(&str, &str)> = Vec::new();
-    for rows in premises.values() {
-        for row in Value::as_array(rows).into_iter().flatten() {
-            let row: &Value = row;
-            let kind = Value::as_str(&row["kind"]).unwrap_or("");
-            pairs.push((kind, Value::as_str(&row["subject"]).unwrap_or("")));
-        }
-    }
-    let words = archkeel_report::premise_words(trojan_horse_count, pairs.into_iter())
-        .map_err(|why| format!("system: {why}"))?;
-    if !premises.is_empty() {
-        frame.insert("premises".to_owned(), Value::Object(premises));
-    }
-    if let Some(words) = words {
-        frame.insert("assuming".to_owned(), json!(words));
-    }
-    Ok(())
 }
 
 /// The map `key` of all parts: a rule id names one rule of one part.
@@ -273,20 +258,6 @@ fn premise(frames: &[Map<String, Value>]) -> Option<String> {
 
 const COMPLETE: &str = "complete";
 
-fn part_result(part: &Map<String, Value>) -> (Option<Conformity>, Option<Result<(), &Value>>) {
-    let status = part
-        .get("status")
-        .and_then(|status| Conformity::deserialize(status).ok());
-    let scope = part.get("scope").map(|scope| {
-        if scope.as_str() == Some(COMPLETE) {
-            Ok(())
-        } else {
-            Err(scope)
-        }
-    });
-    (status, scope)
-}
-
 /// The first explaining row of a part frame: an UNKNOWN rule (by rule id), a rule without a
 /// decision, or a gap. A part that is UNKNOWN has one, or the frame is unsound.
 fn has_explanation(part: &Map<String, Value>) -> bool {
@@ -304,10 +275,15 @@ fn has_explanation(part: &Map<String, Value>) -> bool {
             .any(|gap| gap.get("reason").is_some_and(Value::is_string))
 }
 
-fn check_explanations(system: &System, frames: &[Map<String, Value>]) -> Result<(), String> {
-    for (part, frame) in system.parts.iter().zip(frames) {
-        let (reported, _) = part_result(frame);
-        if reported.unwrap_or(Conformity::Unknown) == Conformity::Unknown && !has_explanation(frame)
+fn check_explanations(
+    system: &System,
+    frames: &[Map<String, Value>],
+    verifications: &[Verification],
+) -> Result<(), String> {
+    for ((part, frame), verification) in system.parts.iter().zip(frames).zip(verifications) {
+        if verification.status == Conformity::Unknown
+            && !verification.rule_rows.has_explanation()
+            && !has_explanation(frame)
         {
             return Err(format!(
                 "system: the part {} is UNKNOWN without an explaining row",
@@ -404,7 +380,12 @@ fn unsupported(frames: &[Map<String, Value>]) -> Value {
     Value::Object(joined)
 }
 
-fn row(part: &SystemPart, frame: &Map<String, Value>, status: Conformity) -> PartRow<Conformity> {
+fn row(
+    part: &SystemPart,
+    frame: &Map<String, Value>,
+    status: Conformity,
+    verification: &Verification,
+) -> PartRow<Conformity> {
     let request = frame
         .get("self_test")
         .and_then(|test| test.get("collect"))
@@ -418,9 +399,12 @@ fn row(part: &SystemPart, frame: &Map<String, Value>, status: Conformity) -> Par
         id: part.id.clone(),
         title: part.title.clone(),
         config: part.config.clone(),
+        responsibilities: part.responsibilities.clone(),
+        forbidden_responsibilities: part.forbidden_responsibilities.clone(),
+        provides: part.provides.clone(),
         profile,
         status,
-        rules: map(frame, "rules").map(|(id, _)| id.clone()).collect(),
+        rules: verification.rule_rows.rule_ids().cloned().collect(),
         rust_indirect_calls: frame.get("rust_indirect_calls").cloned(),
         platform_coverage: frame.get("platform_coverage").cloned(),
     }

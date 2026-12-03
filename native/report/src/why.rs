@@ -71,7 +71,6 @@ fn unsupported(part: &Unsupported) -> WhyUnknown {
         Unsupported::NoRules => WhyUnknown::NoDecidedRule,
         Unsupported::Rule(_) | Unsupported::InsideRule => WhyUnknown::NoReceipt,
         Unsupported::ScopeProof(_)
-        | Unsupported::Section(_)
         | Unsupported::Report
         | Unsupported::InsideTree
         | Unsupported::Baseline

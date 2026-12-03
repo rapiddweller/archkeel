@@ -57,6 +57,8 @@ struct Component {
     id: String,
     name: String,
     parent: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    part: Option<String>,
     packages: Vec<String>,
     exact_modules: Vec<String>,
     planned: bool,
@@ -228,6 +230,7 @@ fn component_rows(models: &ModelTree) -> Vec<Component> {
                 id,
                 name,
                 parent: parent.clone(),
+                part: None,
                 packages: component
                     .packages()
                     .iter()

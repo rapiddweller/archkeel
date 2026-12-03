@@ -2,10 +2,8 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! The topology and the explanation of a system run (AD-618): the rows of each part stay as they
-//! are, and each part is one top component that holds the top components of its own contract. The
-//! language of each module is the collector value of its part. No id may name two things: a
-//! component, a module or a rule that two parts use refuses the run.
+//! The topology and the explanation of a system run (AD-618). Each component names its part,
+//! without creating a component for the part itself.
 
 use std::collections::{BTreeSet, HashMap};
 
@@ -33,6 +31,42 @@ fn part_component(part: &SystemPart, sample: &Map<String, Value>) -> Value {
         json!(part.forbidden_responsibilities),
     );
     Value::Object(row)
+}
+
+/// Draw system-part groups for the HTML page only.
+pub(crate) fn page(
+    system: &archkeel_collect::System,
+    frame: &Map<String, Value>,
+) -> archkeel_report::HtmlPage {
+    let mut display = frame.clone();
+    let Some(topology) = display.get_mut("topology") else {
+        return archkeel_report::page(frame);
+    };
+    if let Some(components) = topology["components"].as_array_mut() {
+        add_part_boxes(components, &system.parts);
+    }
+    for layer in topology["layers"].as_array_mut().into_iter().flatten() {
+        if let Some(part) = layer["part"].as_str() {
+            layer["part"] = json!(format!("PART:{part}"));
+        }
+    }
+    archkeel_report::page(&display)
+}
+
+fn add_part_boxes(components: &mut Vec<Value>, parts: &[SystemPart]) {
+    let Some(sample) = components.first().and_then(Value::as_object) else {
+        return;
+    };
+    let boxes: Vec<_> = parts
+        .iter()
+        .map(|part| part_component(part, sample))
+        .collect();
+    for component in components.iter_mut().filter(|row| row["parent"].is_null()) {
+        if let Some(part) = component["part"].as_str() {
+            component["parent"] = json!(format!("PART:{part}"));
+        }
+    }
+    components.extend(boxes);
 }
 
 fn rows<'a>(topology: &'a Map<String, Value>, key: &str) -> &'a [Value] {
@@ -115,19 +149,10 @@ pub(crate) fn topology(
         found = true;
         complete &= topology.get("complete").and_then(Value::as_bool) == Some(true);
         truncated |= topology.get("truncated").and_then(Value::as_bool) == Some(true);
-        let own = rows(topology, "components");
-        let Some(sample) = own.first().and_then(Value::as_object) else {
-            continue;
-        };
-        let part_id = format!("PART:{}", part.id);
-        unique(&mut ids, "component", Some(&part_id))?;
-        components.push(part_component(part, sample));
-        for component in own {
+        for component in rows(topology, "components") {
             let mut component = component.clone();
             unique(&mut ids, "component", component["id"].as_str())?;
-            if component["parent"].is_null() {
-                component["parent"] = json!(part_id);
-            }
+            component["part"] = json!(part.id);
             components.push(component);
         }
         for module in rows(topology, "modules") {
@@ -143,7 +168,7 @@ pub(crate) fn topology(
             lists[slot].extend(rows(topology, key).iter().cloned());
         }
         for mut layer in rows(topology, "layers").iter().cloned() {
-            layer["part"] = json!(part_id);
+            layer["part"] = json!(part.id);
             lists[3].push(layer);
         }
         for (key, value) in topology

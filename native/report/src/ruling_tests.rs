@@ -47,12 +47,13 @@ fn static_html_keeps_each_status_of_its_typed_ruling() {
     let failed = model_of(&contract(&["EXTERNAL-COMPLETE"]), &reply, true);
     for (tree, status) in [(&passed, "PASS"), (&failed, "FAIL"), (&unknown, "UNKNOWN")] {
         let ruling = rule(Ok(tree), Named::default()).unwrap().with_html(true);
-        let frame = ruling.frame(&json!({})).unwrap().into_document();
-        assert_eq!(frame["html"]["status"], frame["status"]);
+        let (frame, html) = ruling.frame(&json!({})).unwrap().into_parts();
+        let html = html.unwrap();
+        assert!(frame.get("html").is_none());
+        assert_eq!(json!(html.status), frame["status"]);
         assert_eq!(frame["status"], status);
-        assert!(frame["html"]["document"]
-            .as_str()
-            .unwrap()
+        assert!(html
+            .document
             .contains(&format!("<h1>Verdict: {status}</h1>")));
         assert_eq!(
             ruling.frame(&json!({"html": "forged"})),
@@ -73,15 +74,16 @@ fn the_refused_fixture_has_one_golden_static_page() {
     )
     .unwrap()
     .with_html(true);
-    let frame = ruling.frame(&json!({
+    let (_, html) = ruling.frame(&json!({
         "engine": "archkeel-core CODE-DIGEST", "locations": {}, "collection_gaps": [],
         "contract_digest": null, "sections": {}, "unsupported": {"sections": {}, "report": null},
         "self_test": {"contract": {"not_read": "fixture refused"},
             "reply": {"absent": "fixture refused"}, "collect": {"refused": "fixture refused"}}
-    })).unwrap().into_document();
+    })).unwrap().into_parts();
     // AD-496: the style (fonts, tokens, components) and the theme script are files of the design
     // system; their bytes are checked by their own tests. The golden keeps the rest of the page.
-    let page = frame["html"]["document"].as_str().unwrap();
+    let html = html.unwrap();
+    let page = &html.document;
     let cut = |text: &str, open: &str, close: &str| {
         let (head, rest) = text.split_once(open).unwrap();
         let (_, tail) = rest.split_once(close).unwrap();
@@ -126,7 +128,7 @@ fn a_complete_run_whose_rules_pass_writes_pass_with_the_run_proof() {
         .is_some_and(|pass| pass.of(model.root())));
     assert_eq!(
         frame(&ruling),
-        json!({"protocol": "archkeel-core-frame-1", "status": "PASS", "scope": "complete", "explained": {}, "violations": {},
+        json!({"protocol": "archkeel-core-frame-2", "status": "PASS", "scope": "complete", "explained": {}, "violations": {},
                "details": {}, "unknown_kinds": {},
                "beyond": {},
                "rules": {"ASSIGNMENT": ["complete_assignment", "PASS"],
@@ -302,7 +304,7 @@ fn the_frame_writes_the_keys_of_the_ruling_one_time() {
     let model = model(&contract(&BOTH), true);
     let ruling = rule(Ok(&model), Named::default()).unwrap();
     let parts = json!({"engine": "e", "sections": {}, "unsupported": {"report": "r"}});
-    let value = ruling.frame(&parts).unwrap().into_document();
+    let (value, _) = ruling.frame(&parts).unwrap().into_parts();
     assert_eq!(value["status"], "PASS");
     assert_eq!(value["engine"], "e");
     assert_eq!(value["unsupported"], json!({"rules": {}, "report": "r"}));

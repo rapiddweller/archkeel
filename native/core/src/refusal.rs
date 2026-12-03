@@ -42,7 +42,7 @@ impl From<String> for Error {
 
 impl Error {
     /// The scan cannot use its contract.
-    pub(crate) fn contract(reason: String) -> Self {
+    pub(crate) fn contract(reason: impl Into<String>) -> Self {
         Self::Refused(archkeel_collect::Refusal::contract(reason))
     }
 }

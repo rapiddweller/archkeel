@@ -134,9 +134,9 @@ fn the_page_of_a_part_names_its_system_and_links_up() {
         json!({"part_of": {"system": "ArchKeel", "part": "Python shell", "href": "index.html"}});
     let ruling = json!({"status": "PASS", "topology": components(3, &[])});
     let written = crate::engine_frame::write(Ok(ruling), Ok(json!({})), &part_of, true);
-    let frame = written.unwrap().into_document();
+    let (frame, html) = written.unwrap().into_parts();
     assert!(frame.get("part_of").is_none());
-    let data = payload(frame["html"]["document"].as_str().unwrap());
+    let data = payload(&html.unwrap().document);
     assert_eq!(data["atlas"]["repository"], "Python shell of ArchKeel");
     assert_eq!(
         data["navigation"],
@@ -221,8 +221,7 @@ fn a_frame_without_gap_records_names_no_file() {
 fn the_explorer_names_the_result_of_the_run_and_no_observation() {
     let premised = json!({"status": "PASS", "topology": components(2, &[]),
         "rules": {"R": ["unused_public", "PASS"]},
-        "premises": {"R": [{"kind": "external_user", "subject": "m.f"}]},
-        "assuming": "1 stated external user"});
+        "premises": {"R": [{"kind": "external_user", "subject": "m.f"}]}});
     let plain = json!({"status": "PASS", "topology": components(2, &[])});
     let open = json!({"status": "UNKNOWN", "topology": components(2, &[])});
     for (frame, result) in [

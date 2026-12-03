@@ -35,7 +35,6 @@ fn each_frame_status_is_shown_once_and_conditional_pass_names_its_premise() {
         });
         if wire == "CONDITIONAL_PASS" {
             frame["premises"] = json!({"R": [{"kind": "approved_window", "subject": "P-WINDOW"}]});
-            frame["assuming"] = json!("1 approved window");
         }
         let page = document(&frame);
         assert_eq!(page.matches("<h1>Verdict:").count(), 1);
@@ -45,7 +44,7 @@ fn each_frame_status_is_shown_once_and_conditional_pass_names_its_premise() {
         );
         if wire == "CONDITIONAL_PASS" {
             assert!(page.contains("P-WINDOW"), "{page}");
-            assert!(page.contains("1 approved window"), "{page}");
+            assert!(page.contains("assumption P-WINDOW"), "{page}");
         }
     }
 }
@@ -62,8 +61,7 @@ fn a_failed_run_keeps_the_recorded_results_of_its_premised_rules() {
         "premises": {
             "CP": [{"kind": "approved_window", "subject": "P-WINDOW"}],
             "PASS": [{"kind": "external_user", "subject": "app.api:serve"}]
-        },
-        "assuming": "assumption P-WINDOW and 1 stated external user"
+        }
     });
     let page = document(&frame);
     assert!(page.contains("<h1>Verdict: FAIL</h1>"));
@@ -81,8 +79,7 @@ fn a_failed_run_keeps_the_recorded_results_of_its_premised_rules() {
 fn a_page_names_each_pass_under_a_stated_external_user() {
     let frame = json!({"status": "PASS", "scope": "complete",
         "rules": {"U": ["unused_public", "PASS"], "L": ["root_layout", "PASS"]},
-        "premises": {"U": [{"kind": "external_user", "subject": "app.api:serve"}]},
-        "assuming": "1 stated external user"});
+        "premises": {"U": [{"kind": "external_user", "subject": "app.api:serve"}]}});
     let page = document(&frame);
     assert!(
         page.contains("PASS under 1 stated external user</span>"),
