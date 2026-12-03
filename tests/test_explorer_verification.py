@@ -4,13 +4,18 @@
 """Current verification keeps the historical verdict when snapshot inputs change."""
 
 import hashlib
+import json
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
+from http.client import HTTPConnection
 from pathlib import Path
 
 import pytest
+from explorer_support import browser
 from test_explorer_verdict import Scan, _rows, _synthetic
 
 from archkeel import explorer_mcp
+from archkeel.cli.core_explorer_http import _ExplorerServer
 from archkeel.explorer_queries import query
 from archkeel.explorer_store import SnapshotIdentity
 
@@ -76,3 +81,44 @@ def test_changed_contract_identity_makes_the_verdict_stale(tmp_path: Path) -> No
     assert answer["historical"] is True
     assert Scan(tmp_path, scan.snapshot).ask("verify")["exit_code"] != 0
     assert scan.ask("verify")["exit_code"] == 0
+    with _ExplorerServer(scan.snapshot, tmp_path, None, 0, fingerprint=scan.fingerprint) as server:
+        with ThreadPoolExecutor() as pool:
+            running = pool.submit(server.serve_forever)
+            try:
+                client = HTTPConnection("127.0.0.1", server.server_port, timeout=3)
+                client.request("GET", "/api/verify")
+                fresh = json.loads(client.getresponse().read())
+                assert fresh["exit_code"] == 0
+                (tmp_path / "scanned.txt").write_text("changed")
+                client.request("GET", "/api/verify")
+                stale = json.loads(client.getresponse().read())
+                assert stale["exit_code"] != 0
+                assert stale["verdict"]["status"] == "PASS"
+            finally:
+                server.shutdown()
+                running.result(timeout=3)
+
+
+def test_studio_rules_mark_a_changed_snapshot_as_history(tmp_path: Path) -> None:
+    rows = replace(
+        _rows(tmp_path),
+        status="PASS",
+        exit_code=0,
+        sources={"scanned.txt": hashlib.sha256(b"scanned").hexdigest()},
+        presentation={"status": "PASS", "label": "PASS", "premise_ids": []},
+    )
+    scan = _synthetic(tmp_path, rows)
+    with _ExplorerServer(scan.snapshot, tmp_path, None, 0, fingerprint=scan.fingerprint) as server:
+        with ThreadPoolExecutor() as pool:
+            running = pool.submit(server.serve_forever)
+            try:
+                with browser(tmp_path / "chrome") as page:
+                    page.send("Page.navigate", url=f"http://127.0.0.1:{server.server_port}/")
+                    (tmp_path / "scanned.txt").write_text("changed")
+                    page.evaluate("import('/explorer.js').then(m => m.showRules())")
+                    assert page.evaluate("document.getElementById('rule-summary').textContent") == (
+                        "Historical: PASS · stale"
+                    )
+            finally:
+                server.shutdown()
+                running.result(timeout=3)

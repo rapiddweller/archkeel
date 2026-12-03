@@ -378,7 +378,7 @@ export async function showRules(cursor = "") {
     try {
         const result = await api("rules", { cursor });
         const summary = get("rule-summary");
-        summary.textContent = result.verdict.label;
+        summary.textContent = `Historical: ${result.verdict.label} · ${result.freshness}`;
         if (result.verdict.reason)
             summary.append(" · " + result.verdict.reason);
         const list = get("rule-rows");
