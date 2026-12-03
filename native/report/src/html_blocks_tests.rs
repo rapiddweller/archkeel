@@ -126,7 +126,7 @@ fn a_page_names_each_pass_under_a_declared_trojan_horse_reach() {
     let page = document(&frame);
     assert!(page.contains("1 hold under 1 declared reach"), "{page}");
     assert!(page.contains("PASS under 1 declared reach: 1 rule holds only"));
-    assert!(page.contains("PASS UNDER 1 DECLARED REACH"));
+    assert!(page.contains("PASS UNDER PREMISES"));
     assert!(page.contains(&escape(site)));
     let plain = page.split("PASS UNDER").next().unwrap_or_default();
     assert!(

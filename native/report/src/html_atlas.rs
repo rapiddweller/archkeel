@@ -412,13 +412,9 @@ pub(super) fn payload(frame: &Frame, places: &Places, names: &Names<'_>) -> Opti
 /// "observation": `topology.complete` only says that a list of the topology was cut by its budget,
 /// which tells a visitor nothing about the result.
 fn result(frame: &Frame) -> String {
-    let premised = super::rules::qualifier(frame).filter(|_| !frame.premises.is_empty());
-    match (frame.status, premised) {
-        (Some(crate::head::Status::Pass | crate::head::Status::ConditionalPass), Some(words)) => {
-            words
-        }
-        (status, _) => run_word(status).to_string(),
-    }
+    super::rules::qualifier(frame)
+        .filter(|_| !frame.premises.is_empty())
+        .unwrap_or_else(|| run_word(frame.status).to_string())
 }
 
 /// The root of the Explorer (E4, #1451): the page of a part names "<part> of <system>" and the

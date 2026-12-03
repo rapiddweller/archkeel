@@ -259,6 +259,11 @@ def _compare_wheel_and_core(
         code,
     ), (core.stderr, result, done.stderr)
     assert result["frame"] == frame
+    if status == "CONDITIONAL_PASS":
+        rule = "WINDOWS-ACCEPTED"
+        assert frame["rules"][rule][1] == "CONDITIONAL_PASS"
+        [premise] = frame["premises"][rule]
+        assert premise["approval"]["premise_id"] == premise["subject"] == "P-USER"
     target = tmp_path / "report.json"
     report = installed.run(
         "report", "--root", str(root), "--output", str(target), "--format", "json", "--json"
