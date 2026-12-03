@@ -86,7 +86,6 @@ fn declaration_provenance<'a>(declarations: &'a Declarations, lists: &mut Vec<&'
         lists.extend(target.scopes.iter().map(|item| &item.provenance));
     }
     lists.push(&d.public_api_provenance);
-    lists.push(&d.context_roots_provenance);
 }
 
 /// The declarations that only a root holds.
@@ -98,11 +97,6 @@ pub(crate) fn unsupported_fields(contract: &Contract) -> Vec<&'static str> {
     let fields = [
         ("public_api", Some(d.public_api.len())),
         ("public_api_provenance", Some(d.public_api_provenance.len())),
-        ("context_roots", Some(d.context_roots.len())),
-        (
-            "context_roots_provenance",
-            Some(d.context_roots_provenance.len()),
-        ),
         ("compat", Some(d.compat.len())),
         ("measurement_budgets", Some(d.measurement_budgets.len())),
         ("facade_budgets", d.facade_budgets.as_ref().map(Vec::len)),

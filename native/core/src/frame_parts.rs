@@ -250,7 +250,8 @@ pub(super) fn refusals(
         crate::contract::ContractState::Missing(paths) => {
             found.push(format!("inside contracts: {}", paths.join(", ")));
         }
-        crate::contract::ContractState::Refused(why) => found.push(format!("contract: {why}")),
+        crate::contract::ContractState::Refused(why)
+        | crate::contract::ContractState::Retired(why) => found.push(format!("contract: {why}")),
     }
     found.extend(
         sections

@@ -68,3 +68,67 @@ fn refused_rules_do_not_start_any_collector() {
         assert_eq!(archkeel_collect::steps(), before, "{language}");
     }
 }
+
+#[test]
+fn retired_context_roots_do_not_start_a_collector() {
+    let root = repository("retired-context-roots");
+    let before = archkeel_collect::steps();
+    for field in ["context_roots", "context_roots_provenance"] {
+        let contract = serde_json::json!({
+            "schema_version": "2.2.0",
+            "components": [],
+            "rules": [],
+            "declarations": {(field): []}
+        });
+        std::fs::write(
+            root.join("architecture-contract.json"),
+            contract.to_string(),
+        )
+        .unwrap();
+        let mut out = Vec::new();
+        let (code, reason) = crate::respond_with(
+            crate::scan_answer,
+            request(&root).to_string().as_bytes(),
+            &mut out,
+        );
+        assert_eq!(code, 2, "{reason:?}");
+        assert!(reason.unwrap().to_string().contains(field));
+        assert!(out.is_empty());
+        assert_eq!(archkeel_collect::steps(), before);
+    }
+}
+
+#[test]
+fn retired_context_roots_in_a_mount_do_not_start_a_collector() {
+    let root = repository("retired-context-roots-in-mount");
+    let contract = serde_json::json!({
+        "schema_version": "2.2.0",
+        "components": [{
+            "id": "C-A", "label": "a", "packages": ["app.a"],
+            "responsibilities": ["Own a."], "forbidden_responsibilities": [],
+            "provenance": ["README.md"], "inside": "inside.json"
+        }],
+        "rules": []
+    });
+    let inside = serde_json::json!({
+        "schema_version": "2.2.0", "components": [], "rules": [],
+        "declarations": {"context_roots": ["app"]}
+    });
+    std::fs::write(
+        root.join("architecture-contract.json"),
+        contract.to_string(),
+    )
+    .unwrap();
+    std::fs::write(root.join("inside.json"), inside.to_string()).unwrap();
+    let before = archkeel_collect::steps();
+    let mut out = Vec::new();
+    let (code, reason) = crate::respond_with(
+        crate::scan_answer,
+        request(&root).to_string().as_bytes(),
+        &mut out,
+    );
+    assert_eq!(code, 2, "{reason:?}");
+    assert!(reason.unwrap().to_string().contains("context_roots"));
+    assert!(out.is_empty());
+    assert_eq!(archkeel_collect::steps(), before);
+}
