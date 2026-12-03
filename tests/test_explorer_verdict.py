@@ -395,6 +395,18 @@ def test_mutated_snapshot_never_verifies_and_explore_scans_again(
         with sqlite3.connect(path) as db:
             db.execute("UPDATE verdict SET status='PASS',exit_code=0")
 
+        tampered = query(path, root, "verify", {}, current=current)
+        assert tampered["exit_code"] != 0
+        assert tampered["verdict"]["status"] == "PASS"
+        assert tampered["verdict"]["freshness"] == "fresh"
+        source = root / ENTITIES
+        original = source.read_text()
+        source.write_text(original + "\n# change the source\n")
+        changed = current_identity(project, release_core)
+        stale = query(path, root, "verify", {}, current=changed)
+        assert stale["exit_code"] != 0 and stale["verdict"]["freshness"] == "stale"
+        source.write_text(original)
+
         registered = {}
 
         class Server:
@@ -464,6 +476,41 @@ def test_unknowns_name_the_dynamic_import_with_its_place(dynamic: Scan) -> None:
     assert row["reason"] == {"text": "dynamic_import: eval", "untrusted": True}
     assert row["accepted_by_baseline"] is False
     assert dynamic.ask("verdict")["gaps"] == dynamic.ask("unknowns", limit=100)["total"]
+
+
+def test_real_parse_gap_keeps_subjects_and_detail_in_mcp_and_http(
+    release_core: Path, tmp_path: Path
+) -> None:
+    with _scan(release_core, tmp_path / "cache", {ENTITIES: "def broken(:\n"}) as scan:
+        with sqlite3.connect(scan.snapshot) as db:
+            frame = json.loads(db.execute("SELECT document FROM frame").fetchone()[0])
+        gap = next(row for row in frame["collection_gaps"] if row.get("detail"))
+        answer = query(scan.snapshot, scan.root, "unknowns", {"kind": gap["kind"]})
+        item = next(row for row in answer["items"] if row["fact_id"] == gap["id"])
+        assert item["subjects"] == gap["subjects"]
+        assert item["detail"] == gap["detail"]
+        assert item["evidence_ids"] == gap["evidence"]
+        registered = {}
+
+        class Server:
+            def tool(self, operation):
+                registered[operation.__name__] = operation
+
+        explorer_mcp._verdict_tools(Server(), scan.snapshot, scan.root)
+        assert registered["unknowns"](gap["kind"]) == answer
+        with (
+            _ExplorerServer(scan.snapshot, scan.root, None, 0) as server,
+            ThreadPoolExecutor() as pool,
+        ):
+            running = pool.submit(server.serve_forever)
+            try:
+                client = HTTPConnection("127.0.0.1", server.server_port, timeout=3)
+                client.request("GET", f"/api/unknowns?kind={gap['kind']}")
+                response = client.getresponse()
+                assert response.status == 200 and json.loads(response.read()) == answer
+            finally:
+                server.shutdown()
+                running.result(timeout=3)
 
 
 def test_rules_and_windows_use_the_core_frame(dynamic: Scan) -> None:
@@ -656,6 +703,8 @@ def test_finding_evidence_and_gap_parts_survive_the_snapshot(tmp_path: Path) -> 
         fact_id="GAP-original",
         evidence=("EVD-original",),
         part="part-one",
+        subjects=("a,b", "c"),
+        detail="original detail",
     )
     scan = _synthetic(tmp_path, _rows(tmp_path, findings=(finding,), unknowns=(gap,)))
     assert scan.ask("findings", component="COMP-source")["items"][0]["detail"] == detail
@@ -665,6 +714,8 @@ def test_finding_evidence_and_gap_parts_survive_the_snapshot(tmp_path: Path) -> 
         ["EVD-original"],
         "part-one",
     )
+    assert item["subjects"] == ["a,b", "c"]
+    assert item["detail"] == "original detail"
 
 
 def _validate(core: Path, root: Path) -> tuple[int, dict[str, object]]:

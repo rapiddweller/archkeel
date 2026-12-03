@@ -98,6 +98,8 @@ def _verdict_rows(
                 fact_id=gap.id,
                 evidence=gap.evidence,
                 part=gap.part,
+                subjects=gap.subjects,
+                detail=gap.detail,
             )
             for gap in frame.collection_gaps
         ),
