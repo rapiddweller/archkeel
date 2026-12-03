@@ -4,6 +4,7 @@
 
 use super::*;
 use crate::tests::{identity, repository, scan};
+use serde_json::json;
 
 // The two limits of AD-420 as the tests state them. A drift of the real limit fails the tests that
 // run a scan to the exact byte below and above the cap.
@@ -76,7 +77,9 @@ fn measure_scan_input_from_public_corpus_roots() {
             config: &config_path,
             ..identity(&path)
         };
-        let request = serde_json::to_vec(&request(&identity, &config)).unwrap();
+        let prepared =
+            Prepared::prepare(&identity, 1 << 26, None::<&fn() -> Duration>, false).unwrap();
+        let request = serde_json::to_vec(&prepared.request).unwrap();
         let profile = config.profile;
         let reply = run::isolated(move || reply_of(profile, &request).unwrap()).unwrap();
         let distinct = input_bytes(&path, &reply);

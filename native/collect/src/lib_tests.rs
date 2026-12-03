@@ -25,12 +25,10 @@ fn each_collector_profile_names_its_language() {
 
 #[test]
 fn request_version_and_test_scope_match_the_profile() {
-    let identity = Identity {
-        root: "/repo",
-        config: "archkeel.toml",
-        discover_root: false,
-        git_head: None,
-        dirty: None,
+    let snapshot = Snapshot {
+        root: "/repo".to_owned(),
+        git_head: "fixture".to_owned(),
+        dirty: Dirty::Known(false),
     };
     for profile in [
         Profile::Python,
@@ -52,7 +50,13 @@ fn request_version_and_test_scope_match_the_profile() {
                 import_roots_ambiguous: false,
                 rust_type_reach: false,
             };
-            let request = request(&identity, &config);
+            let request = serde_json::to_value(request(snapshot.clone(), &config)).unwrap();
+            if profile == Profile::Python {
+                assert_eq!(
+                    request["resolver"],
+                    serde_json::json!({"language": "python", "phase": "imports"})
+                );
+            }
             let expected = match (profile, excluded) {
                 (Profile::Python, _) => "10.0.0",
                 (_, true) => "9.0.0",

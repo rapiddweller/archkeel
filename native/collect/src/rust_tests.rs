@@ -10,6 +10,7 @@ use std::path::Path;
 use super::*;
 use crate::tests::{commit, copy, identity, scan};
 use archkeel_facts::envelope::LimitSupport;
+use serde_json::json;
 
 pub(super) fn repository() -> crate::repository::tests::Scratch {
     let root = crate::repository::tests::scratch("rust");
@@ -120,9 +121,14 @@ fn the_rust_corpus_uses_byte_equal_facts_through_both_store_doors() {
 
 fn hostile_gap(text: &str, reason: &str) {
     let root = repository();
-    let config = fs::read(root.join("archkeel.toml")).unwrap();
-    let config = config::parse(&config, "archkeel.toml").unwrap();
-    let request = request(&identity(root.to_str().unwrap()), &config);
+    let prepared = Prepared::prepare(
+        &identity(root.to_str().unwrap()),
+        1 << 26,
+        None::<&fn() -> Duration>,
+        false,
+    )
+    .unwrap();
+    let request = prepared.request;
     let payload = serde_json::to_vec(&request).unwrap();
     let source = root.join("src/lib.rs");
     fs::write(&source, text).unwrap();

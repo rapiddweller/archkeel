@@ -47,7 +47,7 @@ pub use system::{System, SystemPart};
 use std::time::Duration;
 
 use archkeel_store::Ingested;
-use serde_json::{json, Value};
+use serde_json::Value;
 
 pub use crate::progress::steps;
 use crate::refusal::refused;
@@ -61,8 +61,12 @@ use crate::rustc_facts_preparation::descriptor_of;
 #[cfg(test)]
 pub(crate) use crate::rustc_facts_preparation::ALLOW_BUILD;
 use crate::rustc_facts_preparation::{build_allowed, facts_cache, rust_facts_descriptor};
-use archkeel_facts::envelope::Profile;
+use archkeel_facts::envelope::{Dirty, Profile};
 use archkeel_facts::protocol::Version;
+use archkeel_facts::request::{
+    DartSettings, PythonPhase, PythonSettings, Request, Resolver, RustSettings, Scope, Snapshot,
+    TypeScriptSettings,
+};
 
 /// What the caller gives: the scan identity, never facts.
 pub struct Identity<'a> {
@@ -189,7 +193,6 @@ impl Prepared {
             config,
             contract,
             request,
-            bytes,
             implicit,
             prepared,
             ..
@@ -201,9 +204,11 @@ impl Prepared {
         let path = descriptor.as_ref().map(|receipts| receipts.descriptor());
         let members = matches!(config.profile, Profile::Rust)
             .then(|| rustc_facts_members::for_worker(root.path(), &config.roots, build_allowed()));
+        let receipt = serde_json::to_value(&request)
+            .map_err(|error| refused("request", error.to_string()))?;
         let collected_reply = run::collect_timed(
             config.profile,
-            &bytes,
+            request,
             clock,
             (explorer, path.as_deref(), members.as_deref()),
             config.rust_type_reach,
@@ -221,7 +226,7 @@ impl Prepared {
             roots: config.roots,
             namespace: config.namespace,
             contract,
-            request,
+            request: receipt,
             reply,
             prepared,
             collected,
@@ -252,8 +257,7 @@ pub struct Prepared {
     pub language: archkeel_facts::language::Language,
     /// Whether the scan announces compiler facts to the Rust collector.
     pub rust_facts_configured: bool,
-    request: serde_json::Value,
-    bytes: Vec<u8>,
+    request: Request,
     implicit: bool,
     prepared: Duration,
 }
@@ -309,19 +313,12 @@ impl Prepared {
         if identity.dirty.is_some_and(|claimed| claimed != dirty) {
             return Err(refused("dirty", "the request differs from the repository"));
         }
-        let derived = Identity {
-            root: root_text,
-            config: identity.config,
-            discover_root: false,
-            git_head: Some(&head),
-            dirty: Some(dirty),
+        let snapshot = Snapshot {
+            root: root_text.to_owned(),
+            git_head: head,
+            dirty: Dirty::Known(dirty),
         };
-        let mut request = request(&derived, &config);
-        if let Some(target) = &config.python {
-            request["resolver"]["python"] = json!(target);
-        }
-        let bytes =
-            serde_json::to_vec(&request).map_err(|error| refused("request", error.to_string()))?;
+        let request = request(snapshot, &config);
         let prepared = clock
             .zip(started)
             .map_or(Duration::ZERO, |(now, start)| now() - start);
@@ -342,7 +339,6 @@ impl Prepared {
             root,
             config,
             request,
-            bytes,
             implicit,
             prepared,
         })
@@ -406,38 +402,39 @@ fn read_config(root: &repository::Root, path: &str) -> Result<config::Config, Re
     Ok(config)
 }
 
-/// The request that the shell sends to a bundled collector (`observer_for`,
-/// `collection_request`, `ProcessCollector`): 8.0.0, or 9.0.0 with the test scope. A Python
-/// request is 10.0.0 and always states its test scope (AD-450).
-fn request(identity: &Identity<'_>, config: &config::Config) -> Value {
-    let mut scope = json!({"roots": config.roots, "namespace": config.namespace});
-    let version = if config.profile == Profile::Python {
-        scope["exclude_test_sources"] = Value::Bool(config.exclude_test_sources);
-        Version::V10
-    } else if config.exclude_test_sources {
-        scope["exclude_test_sources"] = Value::Bool(true);
-        Version::V9
-    } else {
-        Version::V8
+/// Build the request and its scope from the verified snapshot and configuration.
+fn request(snapshot: Snapshot, config: &config::Config) -> Request {
+    let version = match (config.profile, config.exclude_test_sources) {
+        (Profile::Python, _) => Version::V10,
+        (_, true) => Version::V9,
+        (_, false) => Version::V8,
     };
-    let mut resolver = match config.profile {
-        Profile::Rust => json!({"language": "rust"}),
-        Profile::Python => python::resolver(),
-        Profile::Dart => dart::resolver(),
-        _ => json!({"language": "typescript", "tsconfig": config.tsconfig}),
+    let resolver = match config.profile {
+        Profile::Rust => Resolver::Rust(RustSettings {}),
+        Profile::Python => Resolver::Python(PythonSettings {
+            phase: PythonPhase::Imports,
+            import_roots_ambiguous: config.import_roots_ambiguous,
+            python: config.python.clone(),
+            interpreter: None,
+        }),
+        Profile::Dart => Resolver::Dart(DartSettings {}),
+        Profile::TypeScript => Resolver::TypeScript(TypeScriptSettings {
+            tsconfig: config.tsconfig.clone(),
+            bundler: config.bundler,
+        }),
     };
-    if config.bundler {
-        resolver["bundler"] = Value::Bool(true);
+    Request {
+        protocol_version: version,
+        snapshot,
+        scope: Scope {
+            roots: config.roots.clone(),
+            namespace: config.namespace.clone(),
+            exclude_test_sources: version
+                .has_test_scope()
+                .then_some(config.exclude_test_sources),
+        },
+        resolver,
     }
-    if config.import_roots_ambiguous {
-        resolver["import_roots_ambiguous"] = Value::Bool(true);
-    }
-    json!({
-        "protocol_version": version,
-        "snapshot": {"root": identity.root, "git_head": identity.git_head, "dirty": identity.dirty},
-        "scope": scope,
-        "resolver": resolver,
-    })
 }
 
 #[cfg(test)]
