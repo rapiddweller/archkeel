@@ -98,6 +98,7 @@ mod tests {
             },
             module: Some("app".to_owned()),
             kinds: BTreeSet::from([IndirectKind::FnPointer]),
+            operations: BTreeSet::new(),
             witness: Some("verified".to_owned()),
             runtime_site: RuntimeSite::exact(file, "app", anchor, "callback()"),
         }
@@ -135,6 +136,7 @@ mod tests {
             evidence("other_cause", "a.rs", 3, 4),
         ];
         let calls = IndirectCalls {
+            provenance: None,
             complete: true,
             milliseconds: None,
             sites: vec![window("a.rs", 3, 4)],
@@ -179,6 +181,7 @@ mod tests {
                 .collect(),
         };
         let calls = IndirectCalls {
+            provenance: None,
             complete: true,
             milliseconds: None,
             sites: vec![window("a.rs", 3, 4)],
@@ -226,6 +229,7 @@ mod tests {
             let configured =
                 BTreeMap::from([("default".to_owned(), BTreeSet::from([call.site.clone()]))]);
             let calls = IndirectCalls {
+                provenance: None,
                 complete: true,
                 milliseconds: None,
                 sites: vec![call],

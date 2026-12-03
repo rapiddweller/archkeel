@@ -31,20 +31,20 @@ pub(in crate::survey) struct Site {
 }
 
 pub(in crate::survey) enum Scope {
-    Named((String, usize)),
-    LineOnly((String, usize)),
+    Named(String),
+    LineOnly(String),
 }
 
 impl Scope {
-    pub(in crate::survey) fn item(&self) -> (&str, usize) {
+    pub(in crate::survey) fn item(&self) -> &str {
         match self {
-            Self::Named((item, instance)) | Self::LineOnly((item, instance)) => (item, *instance),
+            Self::Named(item) | Self::LineOnly(item) => item,
         }
     }
 
     pub(in crate::survey) fn named(&self) -> Option<&str> {
         match self {
-            Self::Named((item, _)) => Some(item),
+            Self::Named(item) => Some(item),
             Self::LineOnly(_) => None,
         }
     }
@@ -57,7 +57,7 @@ impl Site {
         detail: &str,
         range: TextRange,
         statement: TextRange,
-        item: (String, usize),
+        item: String,
     ) -> Self {
         Self {
             kind,

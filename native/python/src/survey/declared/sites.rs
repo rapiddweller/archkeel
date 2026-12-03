@@ -36,7 +36,6 @@ use crate::survey::bound::Bound;
 pub(crate) struct Sym {
     pub class: bool,
     pub function: bool,
-    pub constructible: bool,
     direct_function: Option<FactId>,
 }
 
@@ -76,11 +75,9 @@ impl Context {
                     SymbolFact::Function(_) => (false, true),
                     _ => (false, false),
                 };
-                let constructible = module.constructible.contains(name);
                 let sym = Sym {
                     class,
                     function,
-                    constructible,
                     direct_function: function.then(|| record.id.clone()),
                 };
                 symbols.insert(name.to_owned(), sym);
@@ -305,11 +302,11 @@ fn call_record(
         None if local_function => "callee is the sole direct local function binding".to_owned(),
         None => "callee is not a plain name of one symbol with a record".to_owned(),
     });
-    if let Some((name, sym)) = callee.filter(|(_, sym)| sym.class) {
+    if let Some((name, _)) = callee.filter(|(_, sym)| sym.class) {
         data.construction = Nullable::Value(Construction {
             candidates_truncated: false,
-            reason: "call of a class with a stable direct binding".to_owned(),
-            status: Status::of_candidates(1, sym.constructible),
+            reason: "written class name; the result of the call is not known".to_owned(),
+            status: Status::PartiallyResolved,
             targets: vec![name],
         });
         data.result_bindings = stored

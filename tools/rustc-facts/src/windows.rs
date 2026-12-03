@@ -80,13 +80,17 @@ pub(crate) fn read(tcx: TyCtxt<'_>, st: &mut State, handovers: Vec<Handover>) ->
         }
     }
     for (owner, span, callbacks) in handovers {
-        let callbacks = st.names.text(&format!("{callbacks:?}"));
+        let callbacks = callbacks
+            .iter()
+            .map(|(index, ty)| format!("[{index},{}]", st.names.text(ty)))
+            .collect::<Vec<_>>()
+            .join(",");
         complete &= add_site(
             tcx,
             st,
             owner,
             span,
-            ("callback_handover", format!(",\"callbacks\":{callbacks}")),
+            ("callback_handover", format!(",\"callbacks\":[{callbacks}]")),
             &mut sites,
         );
     }
@@ -173,17 +177,14 @@ fn add_site(
         return false;
     };
     let module = st.names.def(tcx, module_of(tcx, origin));
-    let item = st.names.text(&names::path(tcx, origin));
-    let item_span = tcx.def_span(origin).source_callsite();
-    if item_span.is_dummy() {
-        return false;
+    let mut enclosing = origin;
+    while tcx.def_kind(enclosing) == DefKind::Closure {
+        let Some(parent) = tcx.opt_parent(enclosing) else {
+            return false;
+        };
+        enclosing = parent;
     }
-    let instance = tcx
-        .sess
-        .source_map()
-        .lookup_byte_offset(item_span.lo())
-        .pos
-        .0;
+    let item = st.names.text(&tcx.def_path_str(enclosing));
     let owner_file = match origin.as_local() {
         Some(local) => {
             let (hir, _, _) = tcx.hir_get_module(tcx.parent_module_from_def_id(local));
@@ -195,7 +196,7 @@ fn add_site(
     let expression =
         expression.map_or_else(|| "null".to_owned(), |text| st.names.text(text).to_string());
     sites.insert(format!(
-        "{{\"k\":\"indirect_call\",\"module\":{module},\"item\":{item},\"instance\":{instance},\"owner_file\":{owner_file},{span},\"kind\":{kind},\"expression\":{expression}{operation}}}"
+        "{{\"k\":\"indirect_call\",\"module\":{module},\"item\":{item},\"owner_file\":{owner_file},{span},\"kind\":{kind},\"expression\":{expression}{operation}}}"
     ));
     true
 }

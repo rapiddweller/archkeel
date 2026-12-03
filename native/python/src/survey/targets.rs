@@ -79,7 +79,7 @@ pub(super) fn hazard_gap(
             .and_then(|range| module.source_of(&range))
             .and_then(|text| {
                 let operation = super::statement::normalize(text);
-                let anchor = OperationAnchor::of(site.scope.item().0, &operation)?;
+                let anchor = OperationAnchor::of(site.scope.item(), &operation)?;
                 let caller = site.scope.named().unwrap_or(&module.name);
                 RuntimeSite::exact(&module.rel, caller, anchor, &operation)
             });

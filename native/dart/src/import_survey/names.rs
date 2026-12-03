@@ -268,16 +268,16 @@ pub(crate) enum Place<'a> {
 impl Place<'_> {
     fn runtime_site(self) -> Option<RuntimeSite> {
         let (source, range, item) = match self {
-            Self::Span(source, span) => (source, span.start_byte..span.end_byte, ("", 0)),
+            Self::Span(source, span) => (source, span.start_byte..span.end_byte, ""),
             Self::Operation(source, operation) => (
                 source,
                 operation.expression.clone(),
-                (operation.item.0.as_str(), operation.item.1),
+                operation.item.as_str(),
             ),
             Self::File(_) => return None,
         };
         let expression = std::str::from_utf8(source.content.get(range)?).ok()?.trim();
-        let anchor = archkeel_facts::data::OperationAnchor::of(item.0, expression)?;
+        let anchor = archkeel_facts::data::OperationAnchor::of(item, expression)?;
         RuntimeSite::exact(&source.rel_path, &source.module, anchor, expression)
     }
 }

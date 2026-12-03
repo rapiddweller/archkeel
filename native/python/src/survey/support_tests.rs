@@ -244,6 +244,24 @@ fn each_form_that_can_hide_a_construct_is_a_record_of_its_module() {
 }
 
 #[test]
+fn a_comparison_does_not_read_an_assigned_value_as_its_written_operand() {
+    let read = survey("expected = 'ready'\nmatch_name = name == expected\n");
+    assert!(
+        hidden("expected = 'ready'\nmatch_name = name == expected\n")
+            .contains(Construct::StringLiteralCompare.word())
+    );
+    assert!(!read
+        .constructs
+        .iter()
+        .any(|row| matches!(row.data, ConstructFact::StringLiteralCompare(_))));
+    let written = survey("match_name = name == 'ready'\n");
+    assert!(written
+        .constructs
+        .iter()
+        .any(|row| matches!(row.data, ConstructFact::StringLiteralCompare(_))));
+}
+
+#[test]
 fn a_site_that_a_record_states_is_no_hidden_form_and_a_clean_module_has_no_gap() {
     for source in [
         "value = 1\n",

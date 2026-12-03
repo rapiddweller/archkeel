@@ -11,7 +11,9 @@ use crate::rustc_facts_records::load;
 use archkeel_facts::data::{OperationAnchor, RuntimeSite};
 use archkeel_facts::envelope::Facts;
 use archkeel_facts::identity::sha256_hex;
-use archkeel_facts::indirect_calls::{IndirectCall, IndirectCalls, IndirectKind, IndirectSite};
+use archkeel_facts::indirect_calls::{
+    CompilerOperation, CompilerProvenance, IndirectCall, IndirectCalls, IndirectKind, IndirectSite,
+};
 use archkeel_facts::type_reach::{
     CompilerReceipts, CompilerRun, Config, ReleaseReceipts, ReleaseRun,
 };
@@ -226,7 +228,7 @@ fn verified(
             complete &= finished;
         }
     }
-    complete &= !names.is_empty();
+    complete &= !names.is_empty() && !digests.is_empty();
     let mut rows = Vec::new();
     let mut external_sites = 0;
     for (site, seen) in sites {
@@ -243,6 +245,12 @@ fn verified(
     }
     (
         IndirectCalls {
+            provenance: (!digests.is_empty()).then(|| CompilerProvenance {
+                rustc: receipts.rustc.clone(),
+                target_triple: receipts.target_triple.clone(),
+                driver_sha256: receipts.driver_sha256.clone(),
+                cargo_lock_sha256: receipts.cargo_lock_sha256.clone(),
+            }),
             complete,
             sites: rows,
             external_sites,
@@ -271,22 +279,16 @@ fn call_row(site: IndirectSite, seen: ObservedSite, own: bool, facts: &Facts) ->
         .filter(|_| source.len() == 1)
         .and_then(Option::as_ref);
     let witness = (|| {
-        let (item, _, expression) = text?;
+        let (item, expression) = text?;
         if operations.contains(&None) {
             return None;
         }
-        let material = serde_json::to_vec(&(
-            item,
-            expression,
-            &operations,
-            &site.owner_file,
-            module.as_deref()?,
-        ))
-        .ok()?;
+        let material =
+            serde_json::to_vec(&(item, expression, &operations, &site.owner_file)).ok()?;
         Some(sha256_hex(&material))
     })();
     let runtime_site = (|| {
-        let (item, _, expression) = text?;
+        let (item, expression) = text?;
         let anchor = OperationAnchor::of(item, expression)?;
         let compiler = witness.as_ref()?;
         RuntimeSite::exact(&site.file, &site.caller, anchor, compiler)
@@ -294,6 +296,7 @@ fn call_row(site: IndirectSite, seen: ObservedSite, own: bool, facts: &Facts) ->
     IndirectCall {
         site,
         kinds,
+        operations: operations.into_iter().flatten().collect(),
         module,
         witness,
         runtime_site,
@@ -303,8 +306,8 @@ fn call_row(site: IndirectSite, seen: ObservedSite, own: bool, facts: &Facts) ->
 #[derive(Default)]
 struct ObservedSite {
     kinds: BTreeSet<IndirectKind>,
-    source: BTreeSet<Option<(String, usize, String)>>,
-    operations: BTreeSet<Option<(IndirectKind, Vec<String>)>>,
+    source: BTreeSet<Option<(String, String)>>,
+    operations: BTreeSet<Option<CompilerOperation>>,
 }
 
 type UnitObservation = (
@@ -320,11 +323,11 @@ fn read_unit(
     inputs: &BTreeMap<&str, &str>,
 ) -> Option<UnitObservation> {
     let text = std::fs::read_to_string(dir.join(format!("{}.jsonl", identity.0))).ok()?;
-    let (header, rows) = load(&text)?;
+    let (header, rows, decoded) = load(&text)?;
     let files = check_header(&header, identity, receipts, inputs)?;
     let mut observed = BTreeMap::new();
-    let finished = observe(&rows, &mut observed)?;
-    Some((files, observed, finished))
+    let finished = observe(&rows, &mut observed);
+    Some((files, observed, decoded && finished))
 }
 
 fn record_configured(
@@ -346,12 +349,11 @@ fn unit_byte(byte: u8) -> bool {
 }
 
 fn check_header(
-    header: &str,
+    build: &Value,
     (unit, config): (&str, &str),
     receipts: &CompilerReceipts,
     inputs: &BTreeMap<&str, &str>,
 ) -> Option<Vec<(String, String)>> {
-    let build: Value = serde_json::from_str(header).ok()?;
     if build.get("k")?.as_str()? != "build"
         || build.get("schema")?.as_u64()? != 1
         || build.get("unit")?.as_str()? != unit
@@ -386,60 +388,70 @@ fn check_header(
         .collect()
 }
 
-fn observe(rows: &[String], sites: &mut BTreeMap<IndirectSite, ObservedSite>) -> Option<bool> {
-    let (inventory, calls) = rows.split_first()?;
-    let inventory: Value = serde_json::from_str(inventory).ok()?;
-    if inventory.get("k")?.as_str()? != "indirect_inventory" {
+fn observe(rows: &[Value], sites: &mut BTreeMap<IndirectSite, ObservedSite>) -> bool {
+    let (complete, calls) = match rows.split_first() {
+        Some((inventory, calls)) if inventory["k"] == "indirect_inventory" => (
+            inventory.get("complete").and_then(Value::as_bool) == Some(true),
+            calls,
+        ),
+        _ => (false, rows),
+    };
+    let mut complete = complete;
+    for call in calls {
+        match call.get("k").and_then(Value::as_str).unwrap_or_default() {
+            "door_bindings" | "door_site" | "door_unlocated" => continue,
+            "indirect_call" => complete &= observe_call(call, sites).is_some(),
+            _ => complete = false,
+        }
+    }
+    complete
+}
+
+fn observe_call(row: &Value, sites: &mut BTreeMap<IndirectSite, ObservedSite>) -> Option<()> {
+    let name = |field| {
+        row.get(field)?
+            .as_str()
+            .filter(|name| !name.is_empty())
+            .map(str::to_owned)
+    };
+    let number = |field| row.get(field)?.as_u64();
+    let site = IndirectSite {
+        caller: name("module")?,
+        owner_file: name("owner_file")?,
+        file: name("file")?,
+        line: number("line")?,
+        col: number("col")?,
+        end_line: number("end_line")?,
+        end_col: number("end_col")?,
+    };
+    if site.line == 0 || (site.line, site.col) > (site.end_line, site.end_col) {
         return None;
     }
-    for call in calls {
-        let row: Value = serde_json::from_str(call).ok()?;
-        match row.get("k")?.as_str()? {
-            "door_bindings" | "door_site" | "door_unlocated" => continue,
-            "indirect_call" => {}
-            _ => return None,
-        }
-        let name = |field| {
-            row.get(field)?
-                .as_str()
-                .filter(|name| !name.is_empty())
-                .map(str::to_owned)
-        };
-        let number = |field| row.get(field)?.as_u64();
-        let site = IndirectSite {
-            caller: name("module")?,
-            owner_file: name("owner_file")?,
-            file: name("file")?,
-            line: number("line")?,
-            col: number("col")?,
-            end_line: number("end_line")?,
-            end_col: number("end_col")?,
-        };
-        if site.line == 0 || (site.line, site.col) > (site.end_line, site.end_col) {
-            return None;
-        }
-        let kind = serde_json::from_value(row.get("kind")?.clone()).ok()?;
-        let operation = (|| {
-            let facts = match kind {
-                IndirectKind::Virtual => {
-                    vec![name("receiver")?, name("method")?, name("signature")?]
+    let kind = serde_json::from_value(row.get("kind")?.clone()).ok()?;
+    let operation = (|| {
+        Some(match kind {
+            IndirectKind::Virtual => CompilerOperation::Virtual {
+                receiver: name("receiver")?,
+                method: name("method")?,
+                signature: name("signature")?,
+            },
+            IndirectKind::FnPointer => CompilerOperation::FnPointer {
+                signature: name("signature")?,
+            },
+            IndirectKind::CallbackHandover => {
+                let arguments: Vec<(usize, String)> =
+                    serde_json::from_value(row.get("callbacks")?.clone()).ok()?;
+                if arguments.is_empty() || arguments.iter().any(|(_, ty)| ty.is_empty()) {
+                    return None;
                 }
-                IndirectKind::FnPointer => vec![name("signature")?],
-                IndirectKind::CallbackHandover => vec![name("callbacks")?],
-            };
-            Some((kind, facts))
-        })();
-        let source = (|| {
-            Some((
-                name("item")?,
-                usize::try_from(number("instance")?).ok()?,
-                name("expression")?,
-            ))
-        })();
-        let site = sites.entry(site).or_default();
-        site.kinds.insert(kind);
-        site.source.insert(source);
-        site.operations.insert(operation);
-    }
-    inventory.get("complete")?.as_bool()
+                CompilerOperation::CallbackHandover { arguments }
+            }
+        })
+    })();
+    let source = (|| Some((name("item")?, name("expression")?)))();
+    let site = sites.entry(site).or_default();
+    site.kinds.insert(kind);
+    site.source.insert(source);
+    site.operations.insert(operation);
+    Some(())
 }

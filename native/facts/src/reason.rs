@@ -4,9 +4,8 @@
 
 //! The reason codes of an UNKNOWN gap.
 //!
-//! In protocol 9 the reason of a gap is prose (`data.reason`, the title). The wire cannot carry a
-//! code, so `GapData::code` is not on the wire; the read-set writes it. A collector sets the code
-//! where it makes the gap. The prose stays as the message of the gap.
+//! A collector sets the code where it makes the gap. Older replies can state its reason as prose
+//! without a code.
 
 closed! {
     /// Why a fact is UNKNOWN. One code covers one cause; the message names the file or the value.

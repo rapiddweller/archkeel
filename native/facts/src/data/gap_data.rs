@@ -118,6 +118,30 @@ pub struct RuntimeSite {
 }
 
 impl RuntimeSite {
+    /// Mark operations with the same anchor at different source sites.
+    pub fn mark_copies<'a, Id: Copy + PartialEq>(
+        sites: impl Iterator<Item = (Id, RuntimeSiteKind, &'a mut Self)>,
+    ) {
+        let mut anchors = std::collections::BTreeMap::new();
+        let mut observed = Vec::new();
+        for (id, kind, site) in sites {
+            let key = (
+                kind,
+                site.path.clone(),
+                site.caller.clone(),
+                site.witness.anchor().to_owned(),
+            );
+            let first = anchors.entry(key.clone()).or_insert(Some(id));
+            if first.is_some_and(|first| first != id) {
+                *first = None;
+            }
+            observed.push((key, site));
+        }
+        for (key, site) in observed {
+            site.ambiguous = anchors.get(&key).is_some_and(Option::is_none);
+        }
+    }
+
     /// Bind an anchored operation to the evidence that describes its effect.
     pub fn exact(
         path: &str,

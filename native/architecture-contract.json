@@ -121,6 +121,8 @@
         "native.archkeel_facts.ids:ModuleName",
         "native.archkeel_facts.ids:PackageName",
         "native.archkeel_facts.indirect_calls:IndirectCall",
+        "native.archkeel_facts.indirect_calls:CompilerOperation",
+        "native.archkeel_facts.indirect_calls:CompilerProvenance",
         "native.archkeel_facts.indirect_calls:IndirectCalls",
         "native.archkeel_facts.indirect_calls:IndirectKind",
         "native.archkeel_facts.indirect_calls:IndirectSite",

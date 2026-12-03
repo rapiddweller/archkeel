@@ -10,7 +10,7 @@ use std::path::Path;
 use super::*;
 use crate::tests::{commit, copy, identity, scan};
 use archkeel_facts::envelope::LimitSupport;
-use serde_json::json;
+use serde_json::Value;
 
 pub(super) fn repository() -> crate::repository::tests::Scratch {
     let root = crate::repository::tests::scratch("rust");
@@ -72,7 +72,7 @@ fn the_rust_fixtures_use_the_same_validated_facts_and_request() {
         }
         let scanned = scan(&identity(root.to_str().unwrap()), 1 << 26).unwrap();
         assert_eq!(scanned.profile, Profile::Rust);
-        assert_eq!(scanned.request["resolver"], json!({"language": "rust"}));
+        assert!(matches!(scanned.request.resolver, Resolver::Rust(_)));
         equal(&serde_json::to_vec(&scanned.request).unwrap());
     }
 }

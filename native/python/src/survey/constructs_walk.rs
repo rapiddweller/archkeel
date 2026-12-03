@@ -4,7 +4,7 @@
 
 //! The state of one walk over the nodes of a module. A leaf: the walk and its call reader both use it.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 
 use super::aliases::{Aliases, NamedCalls};
 use super::ignores;
@@ -20,8 +20,6 @@ pub(super) struct Walk<'a> {
     /// The callee of each recorded site has no hidden use (#1537).
     pub(super) consumed: HashSet<(usize, usize)>,
     pub(super) comments: ignores::Comments,
-    pub(super) module_comparison_bindings: HashMap<String, ComparisonOperand>,
-    pub(super) local_comparison_bindings: HashMap<String, ComparisonOperand>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]

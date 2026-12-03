@@ -10,6 +10,7 @@ use std::io::Read;
 use std::path::Path;
 
 use flate2::read::ZlibDecoder;
+use serde_json::Value;
 
 use super::*;
 use crate::repository::tests::scratch;
@@ -161,8 +162,11 @@ fn refusal(root: &Path) -> Refusal {
         .expect("the scan is refused")
 }
 
-/// The public TypeScript reply as JSON bytes for comparison with the live facts.
-pub(super) fn public_typescript_bytes(request: &[u8]) -> Vec<u8> {
+/// The byte entry scans the source. It does not ask for the linked page inventory.
+pub(super) fn check_typescript_source_facts(
+    request: &[u8],
+    reply: &archkeel_facts::envelope::Reply,
+) {
     let request: Request = serde_json::from_slice(request).unwrap();
     request.validate().unwrap();
     let request = request.typescript().unwrap();
@@ -178,8 +182,16 @@ pub(super) fn public_typescript_bytes(request: &[u8]) -> Vec<u8> {
     ZlibDecoder::new(wire.as_slice())
         .read_to_end(&mut plain)
         .unwrap();
-    let reply: archkeel_facts::envelope::Reply = serde_json::from_slice(&plain).unwrap();
-    serde_json::to_vec(&reply).unwrap()
+    let archived: archkeel_facts::envelope::Reply = serde_json::from_slice(&plain).unwrap();
+    assert!(archived.facts.page_loads.is_none());
+    assert!(archived.facts.coverage.scope_states.is_none());
+    let mut source = reply.clone();
+    assert!(source.facts.page_loads.take().is_some());
+    assert!(source.facts.coverage.scope_states.take().is_some());
+    assert_eq!(
+        serde_json::to_vec(&archived).unwrap(),
+        serde_json::to_vec(&source).unwrap(),
+    );
 }
 
 #[test]
@@ -191,18 +203,12 @@ fn each_fixture_scans_in_the_core_and_keeps_the_typed_reply() {
             .map_err(|refusal| format!("{fixture}: {refusal}"))
             .unwrap();
         assert_eq!(scanned.profile, Profile::TypeScript);
-        assert_eq!(scanned.request["snapshot"]["root"], text);
-        assert_eq!(scanned.request["resolver"]["language"], "typescript");
+        assert_eq!(scanned.request.snapshot.root, text);
+        assert!(matches!(scanned.request.resolver, Resolver::TypeScript(_)));
         let bytes = serde_json::to_vec(&scanned.request).unwrap();
-        let typed = serde_json::to_vec(&reply_of(scanned.profile, &bytes).unwrap()).unwrap();
-        assert_eq!(typed, public_typescript_bytes(&bytes), "{fixture}");
+        check_typescript_source_facts(&bytes, scanned.reply.reply());
         assert!(scanned.reply.reply().facts.profile_limits.is_some());
         assert!(scanned.reply.reply().facts.scope_premise.is_some());
-        assert_eq!(
-            serde_json::to_vec(scanned.reply.reply()).unwrap(),
-            typed,
-            "{fixture}: the store keeps the typed reply as it is"
-        );
         assert!(!scanned.contract.as_ref().unwrap().1.is_empty());
     }
 }
@@ -371,7 +377,7 @@ fn a_reply_that_names_the_python_or_the_dart_profile_meets_the_check_of_that_col
 
 // AD-1119: the Explorer leaves test sources out of a Python or TypeScript scan unless the config
 // states the scope. `validate` and `report` keep the tests.
-fn test_scope(root: &Path, explorer: bool) -> serde_json::Value {
+fn test_scope(root: &Path, explorer: bool) -> Option<bool> {
     let text = root.to_str().unwrap();
     let scanned = scan_with_options(
         &identity(text),
@@ -380,22 +386,22 @@ fn test_scope(root: &Path, explorer: bool) -> serde_json::Value {
         explorer,
     )
     .unwrap();
-    scanned.request["scope"]["exclude_test_sources"].clone()
+    scanned.request.scope.exclude_test_sources
 }
 
 #[test]
 fn the_explorer_excludes_test_sources_by_default_and_the_config_decides_otherwise() {
     let root = repository("H-typescript");
-    assert_eq!(test_scope(&root, false), serde_json::Value::Null);
-    assert_eq!(test_scope(&root, true), serde_json::Value::Bool(true));
+    assert_eq!(test_scope(&root, false), None);
+    assert_eq!(test_scope(&root, true), Some(true));
     let config = root.join("archkeel.toml");
     let text = fs::read_to_string(&config).unwrap();
     fs::write(&config, format!("{text}exclude_test_sources = false\n")).unwrap();
     commit(&root);
-    assert_eq!(test_scope(&root, true), serde_json::Value::Null);
+    assert_eq!(test_scope(&root, true), None);
     fs::write(&config, format!("{text}exclude_test_sources = true\n")).unwrap();
     commit(&root);
-    assert_eq!(test_scope(&root, false), serde_json::Value::Bool(true));
+    assert_eq!(test_scope(&root, false), Some(true));
     // A removed file with an implicit scope holds the verdict; a stated scope does not (AD-1119).
     fs::write(&config, &text).unwrap();
     fs::write(root.join("src/x.test.ts"), "export const x = 1;\n").unwrap();

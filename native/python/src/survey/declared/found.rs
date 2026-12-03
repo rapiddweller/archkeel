@@ -21,13 +21,11 @@ pub(crate) struct Source<'m> {
     pub slots: Option<HashSet<String>>,
 }
 
-/// What one module declares: its records, the sources of its sites and the top-level classes
-/// that `A()` constructs.
+/// What one module declares: its records and the sources of its sites.
 #[derive(Default)]
 pub(crate) struct Found<'m> {
     /// The index of the module in the survey.
     pub index: usize,
     pub records: Vec<Record<SymbolFact>>,
     pub sources: Vec<Source<'m>>,
-    pub constructible: HashSet<String>,
 }

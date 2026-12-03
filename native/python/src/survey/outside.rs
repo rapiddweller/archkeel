@@ -165,7 +165,7 @@ impl Outside {
             self.withheld.extend(site_of(
                 module,
                 "import call",
-                (&load.range, Some(load.scope.0.as_str())),
+                (&load.range, Some(load.scope.as_str())),
                 &hit,
                 false,
             ));

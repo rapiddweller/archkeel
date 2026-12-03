@@ -24,6 +24,8 @@ use ruff_python_ast::visitor::{self, Visitor};
 use ruff_python_ast::{Comprehension, Expr, ExprCall, ExprContext, Stmt};
 use ruff_text_size::{Ranged, TextRange};
 
+use super::literal::Loader;
+
 use super::binders::Binders;
 use super::guard::Guard;
 use super::module_scopes::{definition, may_read_import, resolve, Kind, Resolved, Scope};
@@ -284,56 +286,53 @@ pub(super) fn replaced_loaders(
     modules: &[Module],
     binders: &[Binders],
     shadowed: impl Fn(&str) -> bool,
-) -> Vec<super::literal::Loader> {
-    super::literal::Loader::ALL
+) -> Vec<Loader> {
+    let mut replaced: Vec<_> = Loader::ALL
         .into_iter()
-        .filter(|loader| {
-            shadowed(loader.module()) || replaces_literal_loader(modules, binders, *loader)
-        })
-        .collect()
-}
-
-fn replaces_literal_loader(
-    modules: &[Module],
-    binders: &[Binders],
-    loader: super::literal::Loader,
-) -> bool {
-    modules.iter().zip(binders).any(|(module, binders)| {
-        if loader == super::literal::Loader::ImportModule && !binders.imports_importlib {
-            return false;
+        .filter(|loader| shadowed(loader.module()))
+        .collect();
+    for (module, binders) in modules.iter().zip(binders) {
+        let pending: Vec<_> = Loader::ALL
+            .into_iter()
+            .filter(|loader| {
+                (*loader != Loader::ImportModule || binders.imports_importlib)
+                    && !replaced.contains(loader)
+            })
+            .collect();
+        if pending.is_empty() {
+            continue;
         }
         let tree = &module.tree;
         let mut walk = LoaderWrites {
             binders,
             scopes: vec![Scope::of(Kind::Module, &tree.body, None)],
-            found: false,
-            loader,
+            pending,
+            found: &mut replaced,
         };
         walk.visit_body(&tree.body);
-        walk.found
-    })
+    }
+    replaced
 }
 
 struct LoaderWrites<'a> {
     binders: &'a Binders,
     scopes: Vec<Scope>,
-    found: bool,
-    loader: super::literal::Loader,
+    pending: Vec<Loader>,
+    found: &'a mut Vec<Loader>,
 }
 
 impl LoaderWrites<'_> {
-    fn key(&self, expr: &Expr) -> bool {
-        matches!(expr, Expr::StringLiteral(node) if node.value.to_str() == self.loader.member())
+    fn key(expr: &Expr, loader: Loader) -> bool {
+        matches!(expr, Expr::StringLiteral(node) if node.value.to_str() == loader.member())
     }
 
     fn imported(&self, expr: &Expr, origin: &str) -> bool {
         matches!(expr, Expr::Name(name) if may_read_import(&self.scopes, name.id.as_str(), origin))
     }
 
-    fn receiver(&self, expr: &Expr) -> bool {
-        self.imported(expr, self.loader.module())
-            || (self.loader == super::literal::Loader::DunderImport
-                && self.builtin(expr, "__builtins__"))
+    fn receiver(&self, expr: &Expr, loader: Loader) -> bool {
+        self.imported(expr, loader.module())
+            || (loader == Loader::DunderImport && self.builtin(expr, "__builtins__"))
     }
 
     fn builtin(&self, expr: &Expr, name: &str) -> bool {
@@ -342,7 +341,7 @@ impl LoaderWrites<'_> {
             && resolve(&self.scopes, name) == Resolved::Unbound)
     }
 
-    fn call(&self, call: &ExprCall) -> bool {
+    fn call(&self, call: &ExprCall, loader: Loader) -> bool {
         let arguments = &call.arguments;
         let [first, rest @ ..] = &*arguments.args else {
             return false;
@@ -351,8 +350,8 @@ impl LoaderWrites<'_> {
             Expr::Attribute(attr)
                 if matches!(attr.attr.as_str(), "__setattr__" | "__delattr__") =>
             {
-                if self.receiver(&attr.value) {
-                    return self.key(first);
+                if self.receiver(&attr.value, loader) {
+                    return Self::key(first, loader);
                 }
                 self.builtin(&attr.value, "object")
             }
@@ -367,19 +366,38 @@ impl LoaderWrites<'_> {
                     || self.imported(func, "builtins.delattr")
             }
         };
-        bound_writer && self.receiver(first) && rest.first().is_some_and(|key| self.key(key))
+        bound_writer
+            && self.receiver(first, loader)
+            && rest.first().is_some_and(|key| Self::key(key, loader))
     }
 
-    fn dictionary(&self, expr: &Expr) -> bool {
+    fn dictionary(&self, expr: &Expr, loader: Loader) -> bool {
         match expr {
-            Expr::Attribute(attr) => attr.attr.as_str() == "__dict__" && self.receiver(&attr.value),
+            Expr::Attribute(attr) => {
+                attr.attr.as_str() == "__dict__" && self.receiver(&attr.value, loader)
+            }
             Expr::Call(call) => {
                 self.builtin(&call.func, "vars")
-                    && matches!(&*call.arguments.args, [module] if self.receiver(module))
+                    && matches!(&*call.arguments.args, [module] if self.receiver(module, loader))
             }
-            Expr::Name(_) if self.loader == super::literal::Loader::DunderImport => {
-                self.builtin(expr, "__builtins__")
+            Expr::Name(_) if loader == Loader::DunderImport => self.builtin(expr, "__builtins__"),
+            _ => false,
+        }
+    }
+
+    fn writes(&self, expr: &Expr, loader: Loader) -> bool {
+        match expr {
+            Expr::Attribute(node) => {
+                node.ctx != ExprContext::Load
+                    && node.attr.as_str() == loader.member()
+                    && self.receiver(&node.value, loader)
             }
+            Expr::Subscript(node) => {
+                node.ctx != ExprContext::Load
+                    && Self::key(&node.slice, loader)
+                    && self.dictionary(&node.value, loader)
+            }
+            Expr::Call(node) => self.call(node, loader),
             _ => false,
         }
     }
@@ -416,7 +434,7 @@ impl LoaderWrites<'_> {
 
 impl<'a> Visitor<'a> for LoaderWrites<'_> {
     fn visit_stmt(&mut self, stmt: &'a Stmt) {
-        if self.found {
+        if self.pending.is_empty() {
             return;
         }
         if let Some((scope, body)) = definition(self, stmt) {
@@ -427,24 +445,13 @@ impl<'a> Visitor<'a> for LoaderWrites<'_> {
     }
 
     fn visit_expr(&mut self, expr: &'a Expr) {
-        if self.found {
-            return;
+        for loader in Loader::ALL {
+            if self.pending.contains(&loader) && self.writes(expr, loader) {
+                self.pending.retain(|pending| *pending != loader);
+                self.found.push(loader);
+            }
         }
-        self.found |= match expr {
-            Expr::Attribute(node) => {
-                node.ctx != ExprContext::Load
-                    && node.attr.as_str() == self.loader.member()
-                    && self.receiver(&node.value)
-            }
-            Expr::Subscript(node) => {
-                node.ctx != ExprContext::Load
-                    && self.key(&node.slice)
-                    && self.dictionary(&node.value)
-            }
-            Expr::Call(node) => self.call(node),
-            _ => false,
-        };
-        if self.found {
+        if self.pending.is_empty() {
             return;
         }
         match expr {

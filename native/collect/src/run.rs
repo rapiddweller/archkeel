@@ -8,7 +8,7 @@
 //! unwind build the join gives a refusal with fixed text. In the
 //! release build `panic = "abort"` ends the core without a verdict.
 
-use std::{collections::BTreeMap, time::Duration};
+use std::time::Duration;
 
 use crate::refusal::{refused, Refusal, RefusalKind};
 use crate::rustc_facts_preparation::RustInputs;
@@ -46,8 +46,9 @@ pub(crate) fn collect_timed(
 ) -> Result<(Ingested, Duration, Duration), Refusal> {
     let started = clock.map(|now| now());
     crate::progress::step();
-    let mut reply = isolated(move || linked_reply(profile, request, explorer, rust))?
-        .map_err(|why| refused("collector", why))?;
+    let (mut reply, producer_windows) =
+        isolated(move || linked_reply(profile, request, explorer, rust))?
+            .map_err(|why| refused("collector", why))?;
     crate::progress::step();
     let incomplete_windows = mark_ambiguity(&mut reply.facts);
     let facts = &mut reply.facts;
@@ -59,10 +60,13 @@ pub(crate) fn collect_timed(
     let files_parsed = usize::try_from(facts.coverage.files_parsed).ok();
     let unread_source = files_parsed != Some(facts.coverage.selected_files.len())
         || facts.coverage.files_read != facts.coverage.files_parsed;
-    let windows = match &facts.indirect_calls {
-        None if profile == Profile::Rust => CollectionState::NotRequested,
+    let windows = match producer_windows {
+        Some(
+            state @ (CollectionState::NotRequested
+            | CollectionState::Unsupported
+            | CollectionState::Partial),
+        ) => state,
         _ if incomplete_windows || unread_source => CollectionState::Partial,
-        Some(inventory) if !inventory.complete => CollectionState::Partial,
         _ => CollectionState::Complete,
     };
     let source_calls = match (explorer, profile) {
@@ -110,7 +114,7 @@ fn mark_ambiguity(facts: &mut Facts) -> bool {
             _ => &mut [],
         }));
     let mut incomplete = false;
-    mark_copies(gaps.filter_map(|gap| {
+    RuntimeSite::mark_copies(gaps.filter_map(|gap| {
         let data = match &mut gap.data {
             GapFact::CollectionGap(data)
             | GapFact::SourceResolutionGap(data)
@@ -120,7 +124,9 @@ fn mark_ambiguity(facts: &mut Facts) -> bool {
         };
         incomplete |= data.window_inventory_incomplete;
         Some((
-            gap.id.as_str(),
+            gap.evidence_ids
+                .first()
+                .map_or_else(|| gap.id.as_str(), |id| id.as_str()),
             data.runtime_site_kind?,
             data.runtime_site.as_mut()?,
         ))
@@ -137,46 +143,14 @@ fn mark_ambiguity(facts: &mut Facts) -> bool {
         incomplete |= writes.iter().any(|write| write.site.is_none());
         writes
     });
-    mark_copies(page_writes.filter_map(|write| {
+    RuntimeSite::mark_copies(page_writes.filter_map(|write| {
         Some((
             write.id.as_str(),
             RuntimeSiteKind::TypescriptOutsideScript,
             write.site.as_mut()?,
         ))
     }));
-    if let Some(inventory) = &mut facts.indirect_calls {
-        mark_copies(inventory.sites.iter_mut().filter_map(|row| {
-            Some((
-                &row.site,
-                RuntimeSiteKind::RustDispatch,
-                row.runtime_site.as_mut()?,
-            ))
-        }));
-    }
     incomplete
-}
-
-fn mark_copies<'a, Id: Copy + PartialEq>(
-    sites: impl Iterator<Item = (Id, RuntimeSiteKind, &'a mut RuntimeSite)>,
-) {
-    let mut anchors = BTreeMap::new();
-    let mut observed = Vec::new();
-    for (id, kind, site) in sites {
-        let key = (
-            kind,
-            site.path.clone(),
-            site.caller.clone(),
-            site.witness.anchor().to_owned(),
-        );
-        let first = anchors.entry(key.clone()).or_insert(Some(id));
-        if first.is_some_and(|first| first != id) {
-            *first = None;
-        }
-        observed.push((key, site));
-    }
-    for (key, site) in observed {
-        site.ambiguous = anchors.get(&key).is_some_and(Option::is_none);
-    }
 }
 
 /// The checks that only the collector of the profile of a reply knows (AD-688). They run after
@@ -219,7 +193,9 @@ pub(crate) fn isolated<T: Send>(work: impl FnOnce() -> T + Send) -> Result<T, Re
 #[cfg(test)]
 pub(crate) fn reply_of(profile: Profile, request: &[u8]) -> Result<Reply, String> {
     let request = serde_json::from_slice(request).map_err(|why| why.to_string())?;
-    isolated(move || linked_reply(profile, request, false, None)).map_err(|why| why.to_string())?
+    isolated(move || linked_reply(profile, request, false, None))
+        .map_err(|why| why.to_string())?
+        .map(|(reply, _)| reply)
 }
 
 fn linked_reply(
@@ -227,7 +203,7 @@ fn linked_reply(
     request: Request,
     explorer: bool,
     rust: Option<RustInputs>,
-) -> Result<Reply, String> {
+) -> Result<(Reply, Option<CollectionState>), String> {
     request.validate()?;
     let version = reply_version(request.protocol_version);
     match profile {
@@ -248,11 +224,17 @@ fn linked_reply(
                 version,
             )
         }
-        Profile::Rust => rust.unwrap_or_default().collect(&request.rust()?, version),
+        Profile::Rust => {
+            return rust
+                .unwrap_or_default()
+                .collect(&request.rust()?, version)
+                .map(|(reply, state)| (reply, Some(state)));
+        }
         Profile::TypeScript => archkeel_typescript_collector::typed_reply(
             &request.typescript()?,
             archkeel_typescript_collector::provenance(),
             version,
         ),
     }
+    .map(|reply| (reply, None))
 }

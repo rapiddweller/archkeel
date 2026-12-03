@@ -150,9 +150,9 @@ fn incomplete_collection_keeps_ambiguous_sites_in_a_saved_reply() {
                 .map(|site| (&row.id, site))
         })
         .collect();
-    let [(first_id, first), (second_id, second)] = sites.as_slice() else {
-        panic!("expected both observed sites: {sites:?}");
-    };
+    assert_eq!(sites.len(), 2, "{sites:?}");
+    let (first_id, first) = sites.first().unwrap();
+    let (second_id, second) = sites.last().unwrap();
     assert_ne!(first_id, second_id);
     assert_eq!(first.witness, second.witness);
     assert!(first.ambiguous && second.ambiguous);

@@ -100,7 +100,7 @@ impl DartParser {
 pub(crate) struct Operation {
     pub(crate) site: Span,
     pub(crate) expression: Range<usize>,
-    pub(crate) item: (String, usize),
+    pub(crate) item: String,
 }
 
 fn token_spans(root: Node<'_>, source: &Source<'_>) -> (Vec<Operation>, Vec<Operation>) {
@@ -130,9 +130,8 @@ fn token_spans(root: Node<'_>, source: &Source<'_>) -> (Vec<Operation>, Vec<Oper
     (loader, mirrors)
 }
 
-fn enclosing_item(mut node: Node<'_>, data: &[u8]) -> (String, usize) {
+fn enclosing_item(mut node: Node<'_>, data: &[u8]) -> String {
     let mut items = Vec::new();
-    let mut instance = None;
     while let Some(parent) = node.parent() {
         node = parent;
         let Some(item) = containing_declaration(node) else {
@@ -142,15 +141,11 @@ fn enclosing_item(mut node: Node<'_>, data: &[u8]) -> (String, usize) {
             .child_by_field_name("name")
             .and_then(|name| name.utf8_text(data).ok())
         {
-            instance.get_or_insert(item.start_byte() + 1);
             items.push((item.kind(), name));
         }
     }
     items.reverse();
-    (
-        serde_json::to_string(&items).unwrap_or_default(),
-        instance.unwrap_or_default(),
-    )
+    serde_json::to_string(&items).unwrap_or_default()
 }
 
 fn containing_declaration(node: Node<'_>) -> Option<Node<'_>> {

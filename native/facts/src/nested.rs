@@ -443,7 +443,8 @@ pub struct EffectiveReturn {
 pub type DirectCall = (FactId, FactId, Option<FactId>);
 
 /// A written callee and its matching declaration. These locations provide source navigation only.
-#[derive(Clone, Debug, PartialEq, Serialize, JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct SourceCallCandidate {
     /// Module containing the call.
     pub source_module: String,

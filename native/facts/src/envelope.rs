@@ -59,7 +59,7 @@ object! {
         #[serde(skip)]
         pub direct_calls: Option<Vec<DirectCall>>,
         /// Written calls linked to declarations for Explorer, independent of runtime resolution.
-        #[serde(skip)]
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
         pub source_call_candidates: Vec<SourceCallCandidate>,
         /// The premise of the linked proof, shown with the verdict (AD-540).
         #[serde(skip)]

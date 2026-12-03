@@ -8,7 +8,8 @@ use crate::refusal::{refused, Refusal};
 use crate::rustc_facts_command::WorkspaceMetadata;
 use crate::{repository, rustc_facts, rustc_facts_cache, rustc_facts_members};
 use archkeel_contract::{declared_premise_id, Contract, PremiseName};
-use archkeel_facts::envelope::Reply;
+use archkeel_facts::data::{RuntimeSite, RuntimeSiteKind};
+use archkeel_facts::envelope::{CollectionState, Reply};
 use archkeel_facts::protocol::Version;
 use archkeel_facts::request::RustRequest;
 use archkeel_facts::type_reach::{CompilerReceipts, FactsRefusal, RefusalCause, PREMISE};
@@ -122,13 +123,17 @@ impl RustPlan {
 }
 
 impl RustInputs {
-    pub(crate) fn collect(self, request: &RustRequest, version: Version) -> Result<Reply, String> {
+    pub(crate) fn collect(
+        self,
+        request: &RustRequest,
+        version: Version,
+    ) -> Result<(Reply, CollectionState), String> {
         let facts = self.receipts.as_ref();
-        let check_receipts = facts.filter(|_| self.legacy).and_then(|facts| {
+        let check_receipts = facts.and_then(|facts| {
             if let Some(refusal) = &facts.check_refusal {
                 Some(Err(refusal))
             } else {
-                facts.receipts.as_ref().map(Ok)
+                facts.receipts.as_ref().filter(|_| self.legacy).map(Ok)
             }
         });
         let mut reply = archkeel_rust_collector::typed_reply(
@@ -138,20 +143,33 @@ impl RustInputs {
             check_receipts,
             self.members,
         )?;
-        if let Some(facts) = facts {
-            let (calls, configured) =
-                rustc_facts::read_indirect(facts.receipts.as_ref(), &reply.facts);
-            if let Some(written) = reply.facts.written_sites.as_mut() {
-                crate::rustc_facts_windowed::drop_windowed(
-                    written,
-                    &reply.facts.evidence,
-                    &calls,
-                    &configured,
-                );
-            }
-            reply.facts.indirect_calls = Some(calls);
+        let Some(facts) = facts else {
+            return Ok((reply, CollectionState::NotRequested));
+        };
+        let (mut calls, configured) =
+            rustc_facts::read_indirect(facts.receipts.as_ref(), &reply.facts);
+        if let Some(written) = reply.facts.written_sites.as_mut() {
+            crate::rustc_facts_windowed::drop_windowed(
+                written,
+                &reply.facts.evidence,
+                &calls,
+                &configured,
+            );
         }
-        Ok(reply)
+        RuntimeSite::mark_copies(calls.sites.iter_mut().filter_map(|row| {
+            Some((
+                &row.site,
+                RuntimeSiteKind::RustDispatch,
+                row.runtime_site.as_mut()?,
+            ))
+        }));
+        let windows = if calls.complete {
+            CollectionState::Complete
+        } else {
+            CollectionState::Partial
+        };
+        reply.facts.indirect_calls = Some(calls);
+        Ok((reply, windows))
     }
 }
 
