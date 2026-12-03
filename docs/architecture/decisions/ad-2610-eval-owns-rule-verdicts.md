@@ -27,3 +27,9 @@ The core calls eval for the ordinary rules, UML target, built-in rules and
 run. It supplies named gaps, including the reason for an empty contract.
 The report receives the finished results. It no longer needs to build rows
 before eval can decide the run.
+
+The model assigns import sites to components and relates them to grants
+and public entries. It also supplies the bound UML target, observed symbols
+and edges, and coverage. Eval uses those facts for each dependency site
+and UML comparison. An absent edge can fail the UML comparison only when
+coverage proves that the written inventory is complete.

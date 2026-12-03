@@ -13,11 +13,12 @@ use archkeel_contract::{
     Entity, EntityKind, ModifierKind, ParameterKind, Signature, VisibilityBasis, VisibilityKind,
 };
 
-use crate::symbols;
-use crate::uml_facts::{Assessed, UmlDiff};
+use archkeel_model::{SymbolEntity, SymbolSignature};
+
+use crate::uml::{Assessed, UmlDiff};
 
 /// The assessments of the details that the target entity states.
-pub(crate) fn details(wanted: &Entity, actual: &symbols::Entity) -> Vec<Assessed> {
+pub(crate) fn details(wanted: &Entity, actual: &SymbolEntity) -> Vec<Assessed> {
     let fail = |cause: &'static str, fact: String| {
         Assessed::Fail(UmlDiff {
             subject: wanted.id().as_text().to_owned(),
@@ -100,7 +101,7 @@ pub(crate) fn details(wanted: &Entity, actual: &symbols::Entity) -> Vec<Assessed
 /// Compare the written annotation first. Without one, use linked evidence of the type.
 fn annotation(
     expected: &str,
-    actual: &symbols::Entity,
+    actual: &SymbolEntity,
     fail: impl Fn(&'static str, String) -> Assessed,
 ) -> Assessed {
     if let Some(recorded) = actual.annotation.as_ref() {
@@ -133,10 +134,7 @@ fn annotation(
 
 /// `_signature`: `Ok(true)` when it matches, `Ok(false)` when it is not decided, else the cause
 /// of the difference.
-fn signature(
-    expected: &Signature,
-    actual: Option<&symbols::Signature>,
-) -> Result<bool, &'static str> {
+fn signature(expected: &Signature, actual: Option<&SymbolSignature>) -> Result<bool, &'static str> {
     let Some(actual) = actual else {
         return Ok(false);
     };

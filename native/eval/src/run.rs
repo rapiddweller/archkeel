@@ -147,20 +147,21 @@ pub fn decide_run<'m>(
     let (scope, holds, holds_complete) = run_scope(models);
     let complete = matches!(scope, RunScope::Complete);
     let outcomes = || rows.rules.iter().flat_map(|(_, outcomes)| outcomes);
-    let supplemental = rows
-        .uml
+    let uml = rows.uml.iter().map(|(_, outcome)| {
+        outcome
+            .as_ref()
+            .map_or(Conformity::Unknown, |outcome| outcome.result.conformity())
+    });
+    let builtins = rows
+        .builtins
         .iter()
-        .filter_map(|(_, outcome)| outcome.as_ref().ok())
-        .map(|outcome| &outcome.result)
-        .chain(
-            rows.builtins
-                .iter()
-                .flat_map(|(inventory, load)| [&inventory.result, &load.result]),
-        );
+        .flat_map(|(inventory, load)| [&inventory.result, &load.result])
+        .map(RuleResult::conformity);
     let rules = outcomes()
         .map(Outcome::result)
-        .chain(supplemental)
-        .map(RuleResult::conformity);
+        .map(RuleResult::conformity)
+        .chain(uml)
+        .chain(builtins);
     let status = run_verdict(rules, complete, unsupported);
     let pass = match status {
         Conformity::Pass | Conformity::ConditionalPass => {

@@ -19,11 +19,11 @@ archkeel-facts.workspace = true
 archkeel-model = { path = "../model" }
 schemars.workspace = true
 serde.workspace = true
+serde_json.workspace = true
 
 [dev-dependencies]
 archkeel-store = { path = "../store" }
 flate2.workspace = true
-serde_json.workspace = true
 
 [lints]
 workspace = true

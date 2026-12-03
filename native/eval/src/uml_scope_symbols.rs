@@ -11,9 +11,9 @@
 
 use archkeel_contract::{Entity, EntityKind, RelationshipKind, ResolutionKind, Target};
 
-use crate::symbols::{self, Symbols};
-use crate::uml_facts::{Facts, UmlDiff};
-use crate::uml_symbols::matches as symbol_matches;
+use archkeel_model::{SymbolEntity, Symbols, UmlFacts};
+
+use crate::uml::{entity, word, UmlDiff};
 
 /// The observed scope of a closed scope.
 pub(crate) enum Observed {
@@ -24,7 +24,7 @@ pub(crate) enum Observed {
 }
 
 impl Observed {
-    fn holds(&self, table: &Symbols, item: &symbols::Entity) -> bool {
+    fn holds(&self, table: &Symbols, item: &SymbolEntity) -> bool {
         match self {
             Observed::Prefix(name) => item
                 .name
@@ -53,7 +53,7 @@ fn declared(target: &Target, scope: &Entity, item: &Entity) -> bool {
         if seen.contains(&id) {
             return false;
         }
-        next = crate::uml_facts::entity(target, &id)
+        next = entity(target, &id)
             .and_then(|found| found.parent_id().as_ref())
             .map(|parent| parent.as_text().to_owned());
         seen.push(id);
@@ -63,7 +63,7 @@ fn declared(target: &Target, scope: &Entity, item: &Entity) -> bool {
 
 /// The unlisted symbols of the symbol kinds `kinds` in the scope.
 pub(crate) fn extra_symbols(
-    facts: &Facts<'_>,
+    facts: &UmlFacts<'_>,
     target: &Target,
     (scope, observed): (&Entity, &Observed),
     kinds: &[EntityKind],
@@ -75,7 +75,7 @@ pub(crate) fn extra_symbols(
         .filter(|item| declared(target, scope, item))
         .collect();
     Ok(table
-        .entities
+        .entities()
         .iter()
         .filter(|item| item.defined && kinds.contains(&item.kind))
         .filter(|item| observed.holds(table, item))
@@ -96,7 +96,7 @@ pub(crate) fn extra_symbols(
 /// The resolved sites of the kinds `kinds` from the scope that no relationship of the target
 /// lists.
 pub(crate) fn extra_sites(
-    facts: &Facts<'_>,
+    facts: &UmlFacts<'_>,
     target: &Target,
     (scope, observed): (&Entity, &Observed),
     kinds: &[RelationshipKind],
@@ -104,8 +104,8 @@ pub(crate) fn extra_sites(
     let table = facts.symbols()?;
     facts.sites()?;
     let ids = |id: &str| -> Vec<String> {
-        crate::uml_facts::entity(target, id)
-            .and_then(|item| symbol_matches(facts, item).ok())
+        entity(target, id)
+            .and_then(|item| facts.matching(item).ok())
             .map(|found| found.iter().map(|item| item.id.clone()).collect())
             .unwrap_or_default()
     };
@@ -113,7 +113,7 @@ pub(crate) fn extra_sites(
         .relationships()
         .iter()
         .filter(|edge| {
-            crate::uml_facts::entity(target, edge.source_id().as_text())
+            entity(target, edge.source_id().as_text())
                 .is_some_and(|source| declared(target, scope, source))
         })
         .filter_map(|edge| {
@@ -126,7 +126,7 @@ pub(crate) fn extra_sites(
         })
         .collect();
     let mut result = Vec::new();
-    for site in &table.edges {
+    for site in table.edges() {
         let Some(end) = site.target.as_deref() else {
             continue;
         };
@@ -144,7 +144,7 @@ pub(crate) fn extra_sites(
         if !listed {
             result.push(UmlDiff {
                 subject: scope.id().as_text().to_owned(),
-                fact: format!("{} {} -> {end}", word_of(site.kind), site.source),
+                fact: format!("{} {} -> {end}", word(&site.kind), site.source),
                 cause: "closed scope holds an unlisted relationship",
                 evidence: site.evidence.clone(),
             });
@@ -155,11 +155,7 @@ pub(crate) fn extra_sites(
 
 impl Observed {
     /// True when `item` is the entity of the scope itself (`_ancestors` holds the entity).
-    fn is_self(&self, item: &symbols::Entity) -> bool {
+    fn is_self(&self, item: &SymbolEntity) -> bool {
         matches!(self, Observed::Parent(id) if *id == item.id)
     }
-}
-
-fn word_of(kind: RelationshipKind) -> String {
-    crate::uml_facts::word(&kind)
 }

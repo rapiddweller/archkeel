@@ -532,7 +532,7 @@
         },
         {
           "component": "model-uml",
-          "rationale": "Publish the comparison of a UML target (AD-494)."
+          "rationale": "Publish the bound UML target and its observation and coverage facts (AD-494, AD-2610)."
         }
       ],
       "public": [
@@ -579,12 +579,13 @@
         "native.archkeel_model:Shape",
         "native.archkeel_model:TrojanHorseProblem",
         "native.archkeel_model:TrojanHorses",
-        "native.archkeel_model:UmlAssessment",
+        "native.archkeel_model:SymbolEntity",
+        "native.archkeel_model:SymbolSignature",
+        "native.archkeel_model:Symbols",
         "native.archkeel_model:UmlDeclared",
-        "native.archkeel_model:UmlDiff",
+        "native.archkeel_model:UmlFacts",
         "native.archkeel_model:UmlGap",
         "native.archkeel_model:UmlPart",
-        "native.archkeel_model:UmlReading",
         "native.archkeel_model:UmlTarget",
         "native.archkeel_model:read_uml_tree",
         "native.archkeel_model:UnassignedModule",
@@ -625,6 +626,7 @@
         "native.archkeel_model:rule_window_kinds",
         "native.archkeel_model:shape",
         "native.archkeel_model:stable",
+        "native.archkeel_model:symbol_module_id",
         "native.archkeel_model:undecided_kind",
         "native.archkeel_model:unused_allowances",
         "native.archkeel_model:unused_public",
@@ -1152,7 +1154,7 @@
         },
         {
           "component": "model-match",
-          "rationale": "Ask a matcher what the facts say for one rule. Read the verdicts of compiled written sites separately from execution windows (AD-2190)."
+          "rationale": "Ask a matcher what the facts say for one rule. Read the coverage of compiled written sites separately from execution windows (AD-2190)."
         }
       ],
       "public": [
@@ -1183,19 +1185,15 @@
       "packages": [
         "native.archkeel_model.uml",
         "native.archkeel_model.uml_declared",
-        "native.archkeel_model.uml_details",
         "native.archkeel_model.uml_facts",
-        "native.archkeel_model.uml_inventory",
-        "native.archkeel_model.uml_scope",
-        "native.archkeel_model.uml_scope_symbols",
         "native.archkeel_model.uml_symbols",
         "native.archkeel_model.uml_tree"
       ],
       "responsibilities": [
-        "Compare a UML target with the facts of the model (AD-494, AD-512, AD-526)."
+        "Bind the declared UML target and supply the observed entities, sites and coverage (AD-494, AD-512, AD-526)."
       ],
       "forbidden_responsibilities": [
-        "Deciding a rule of the contract.",
+        "Deciding a UML comparison or a rule of the contract.",
         "Using a raw candidate or a collector completeness flag in place of the admission that a use needs (AD-1720)."
       ],
       "provenance": [
@@ -1206,7 +1204,7 @@
       "requires": [
         {
           "component": "contract",
-          "rationale": "Read entity and relationship IDs when matching UML endpoints or naming a mismatch (AD-2200). Read the typed components and rules of the parsed contract (AD-359)."
+          "rationale": "Read declared entities and relationship IDs when binding a UML target and its endpoints (AD-2200)."
         },
         {
           "component": "model-terms",
@@ -1222,7 +1220,7 @@
         },
         {
           "component": "model-proof",
-          "rationale": "Take the scope proof, a receipt or the verdict that only the proof gives (AD-363)."
+          "rationale": "Read the coverage of the written inventory and the target's module scope (AD-494)."
         },
         {
           "component": "model-match",
@@ -1235,12 +1233,10 @@
         }
       ],
       "public": [
-        "native.archkeel_model.uml:UmlDiff",
-        "native.archkeel_model.uml:UmlReading",
         "native.archkeel_model.uml:UmlTarget",
         "native.archkeel_model.uml_declared:UmlDeclared",
         "native.archkeel_model.uml_declared:UmlPart",
-        "native.archkeel_model.uml_facts:Assessed",
+        "native.archkeel_model.uml_facts:UmlFacts",
         "native.archkeel_model.uml_tree:read_tree"
       ],
       "decided_by": "architect"
@@ -1324,6 +1320,7 @@
         "native.archkeel_eval:RunScope",
         "native.archkeel_eval:RuntimeLoad",
         "native.archkeel_eval:SystemOutcome",
+        "native.archkeel_eval:UmlDiff",
         "native.archkeel_eval:UmlOutcome",
         "native.archkeel_eval:UmlResult",
         "native.archkeel_eval:Verdict",
@@ -1478,6 +1475,11 @@
         "native.archkeel_eval.run",
         "native.archkeel_eval.run_proof",
         "native.archkeel_eval.uml",
+        "native.archkeel_eval.uml_details",
+        "native.archkeel_eval.uml_inventory",
+        "native.archkeel_eval.uml_scope",
+        "native.archkeel_eval.uml_scope_symbols",
+        "native.archkeel_eval.uml_symbols",
         "native.archkeel_eval.verdict"
       ],
       "responsibilities": [
@@ -1485,7 +1487,7 @@
         "Decide built-in rows, UML targets, runs and systems (AD-2260, rule 13)."
       ],
       "forbidden_responsibilities": [
-        "Finding a violation."
+        "Finding violations of ordinary contract rules, which the rule families supply."
       ],
       "provenance": [
         "docs/architecture/decisions/ad-588-the-self-contract-states-layers-parts-and-crossings.md",
@@ -1511,7 +1513,7 @@
         },
         {
           "component": "model-graph",
-          "rationale": "Read the observed windows and fixed loads before qualifying a rule result (AD-2610).",
+          "rationale": "Read observed windows, fixed loads and checked UML entities and sites (AD-2610).",
           "decided_by": "architect"
         },
         {
@@ -1543,6 +1545,7 @@
         "native.archkeel_eval.run:decide_system",
         "native.archkeel_eval.run_proof:RunGap",
         "native.archkeel_eval.run_proof:RunPass",
+        "native.archkeel_eval.uml:UmlDiff",
         "native.archkeel_eval.uml:UmlOutcome",
         "native.archkeel_eval.uml:UmlResult",
         "native.archkeel_eval.uml:decide_uml",
@@ -1604,7 +1607,7 @@
         },
         {
           "component": "report-ruling",
-          "rationale": "Publish the ruling and the system status it computes for the report root (AD-388)."
+          "rationale": "Publish the ruling that presents eval's results (AD-388, AD-2610)."
         },
         {
           "component": "facts",
@@ -2326,7 +2329,7 @@
         "Turn one request into one engine frame: send the typed requests to the engine and add the frame metadata and the source locations (AD-360)."
       ],
       "forbidden_responsibilities": [
-        "Writing a verdict; only the ruling of the report writes one."
+        "Deciding a verdict."
       ],
       "provenance": [
         "docs/architecture/decisions/ad-588-the-self-contract-states-layers-parts-and-crossings.md",
