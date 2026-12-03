@@ -2602,6 +2602,23 @@
         "declaration_evidence": {
           "$ref": "#/$defs/EvidenceId",
           "description": "Location of the name in the class or function definition."
+        },
+        "call_id": {
+          "$ref": "#/$defs/FactId",
+          "description": "The observed call record at the written site."
+        },
+        "declaration_id": {
+          "$ref": "#/$defs/FactId",
+          "description": "The declaration record chosen by the producer."
+        },
+        "binding": {
+          "$ref": "#/$defs/NavigationBinding",
+          "description": "The producer's binding witness. This does not claim a runtime callee."
+        },
+        "trust": {
+          "$ref": "#/$defs/NavigationTrust",
+          "description": "An archive cannot carry the linked producer's authority.",
+          "default": "unverified"
         }
       },
       "required": [
@@ -2610,9 +2627,85 @@
         "target",
         "expression",
         "call_evidence",
-        "declaration_evidence"
+        "declaration_evidence",
+        "call_id",
+        "declaration_id",
+        "binding",
+        "trust"
       ],
       "description": "A written callee and its matching declaration. These locations provide source navigation only."
+    },
+    "NavigationBinding": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "module"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "additionalProperties": false,
+          "description": "A declaration in the caller's module scope."
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "import"
+            },
+            "import_id": {
+              "$ref": "#/$defs/FactId",
+              "description": "The observed import record."
+            }
+          },
+          "required": [
+            "kind",
+            "import_id"
+          ],
+          "description": "A resolved import binds the written name or attribute."
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "receiver"
+            },
+            "class_id": {
+              "$ref": "#/$defs/FactId",
+              "description": "The class declaration of the caller and target method."
+            }
+          },
+          "required": [
+            "kind",
+            "class_id"
+          ],
+          "description": "The call reads a method of its containing class."
+        }
+      ],
+      "description": "The Python producer's measured binding, not a runtime-callee claim."
+    },
+    "NavigationTrust": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "unverified",
+          "description": "An archive has no linked producer."
+        },
+        {
+          "type": "string",
+          "const": "linked",
+          "description": "The in-process producer checked the binding."
+        }
+      ],
+      "description": "Whether the producer accompanies this source navigation observation."
     },
     "Measures": {
       "type": "object",
