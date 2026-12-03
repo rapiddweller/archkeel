@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! The cause when the compiler type-reach facts are not available, and the configs of the matrix (AD-1047).
+//! Compiler receipt configuration and refusal types.
 //!
 //! The compiler inputs are plain Rust values. The private worker descriptor carries refusals.
 
@@ -148,8 +148,6 @@ closed! {
         DescriptorUnreadable = "descriptor_unreadable",
         /// The descriptor does not have the expected structure.
         DescriptorInvalid = "descriptor_invalid",
-        /// An older descriptor names only a message.
-        LegacyDescriptor = "legacy_descriptor",
         /// The descriptor does not name a configuration.
         NoConfiguration = "no_configuration",
         /// The descriptor names an unrecognized configuration.
@@ -197,7 +195,7 @@ impl FactsRefusal {
     }
 }
 
-/// Why no type-reach facts exist for a scan. Each cause keeps every gap of the syntax scan.
+/// Why compiler facts are not available for a scan.
 pub enum Unavailable {
     /// The pinned toolchain is not installed.
     ToolchainMissing,
@@ -205,6 +203,8 @@ pub enum Unavailable {
     RustcDevMissing,
     /// The driver did not build.
     DriverBuildFailed,
+    /// The cache could not supply a private receipt directory.
+    Cache(std::io::Error),
     /// `cargo check` failed in this configuration.
     CargoCheckFailed(Config),
     /// A facts file does not match the scan.
@@ -229,6 +229,7 @@ impl Unavailable {
             Self::ToolchainMissing => (RefusalCause::ToolchainMissing, None),
             Self::RustcDevMissing => (RefusalCause::RustcDevMissing, None),
             Self::DriverBuildFailed => (RefusalCause::DriverBuildFailed, None),
+            Self::Cache(_) => (RefusalCause::FactsUnreadable, None),
             Self::CargoCheckFailed(config) => {
                 (RefusalCause::CargoCheckFailed, Some(config.cfg_name()))
             }
@@ -258,6 +259,7 @@ impl Unavailable {
                 "the pinned Rust toolchain has no rustc-dev component".to_string()
             }
             Unavailable::DriverBuildFailed => "the rustc driver did not build".to_string(),
+            Unavailable::Cache(error) => format!("the compiler facts cache failed: {error}"),
             Unavailable::CargoCheckFailed(config) => {
                 format!(
                     "cargo check failed in the {} configuration",

@@ -82,9 +82,14 @@ def test_an_impl_with_only_inherited_methods_can_close_the_binary_cycle(
     )
     frame = validate(root)["frame"]
     assert frame["rules"]["CYCLE"][1] == "FAIL", frame["explained"]
+    [cycle] = frame["details"]["CYCLE"]
+    assert {frame["locations"][site]["path"] for site in cycle["evidence"]} == {
+        "crates/app/src/caller.rs",
+        "crates/app/src/worker.rs",
+    }
     units = (
         [json.loads(line) for line in path.read_text().splitlines()]
-        for path in cache.glob("work/*/default/raw/app-*.jsonl")
+        for path in cache.glob("work-v2/*/default/raw/app-*.jsonl")
     )
     [unit] = [rows for rows in units if rows[0]["crate_types"] == ["bin"]]
     names = unit[1]["v"]
@@ -224,7 +229,7 @@ def test_a_test_only_binary_module_cannot_hold_a_product_pair(
 
 
 @needs_rustc_dev
-def test_a_conditional_binary_source_needs_a_verdict_in_each_active_build(
+def test_drop_does_not_add_a_door_in_any_active_binary_build(
     release_core: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("ARCHKEEL_FACTS_CACHE", str(tmp_path / "facts"))
@@ -245,14 +250,13 @@ def test_a_conditional_binary_source_needs_a_verdict_in_each_active_build(
                 "shared::run();\n}\n"
             ),
             "crates/app/src/control.rs": "pub fn run() { crate::types::other(); }\n",
-            "crates/app/src/feature.rs": "pub fn run() { crate::types::make().touch(); }\n",
-            "crates/app/src/shared.rs": "pub fn run() { crate::types::make().touch(); }\n",
+            "crates/app/src/feature.rs": "pub fn run() { drop(crate::types::make()); }\n",
+            "crates/app/src/shared.rs": "pub fn run() { drop(crate::types::make()); }\n",
             "crates/app/src/types.rs": (
                 "use crate::worker::Value;\npub fn make() -> Value { Value }\npub fn other() {}\n"
             ),
             "crates/app/src/worker.rs": (
                 "pub struct Value;\n"
-                "impl Value { pub fn touch(self) {} }\n"
                 'impl Drop for Value { fn drop(&mut self) { println!("reached worker"); } }\n'
             ),
         },
@@ -292,14 +296,8 @@ def test_a_conditional_binary_source_needs_a_verdict_in_each_active_build(
 
     assert runtime_status(validate(root, allow_build=False)["frame"], "CONTROL") == "UNKNOWN"
     frame = validate(root)["frame"]
-    for name in ("feature", "shared"):
-        source = f"native.app.bin_app.{name}"
-        assert frame["rules"][name.upper()][1] == "FAIL", frame["explained"]
-        assert any(
-            row["source"] == source and row["target"] == target
-            for row in frame["details"][name.upper()]
-        )
-    assert runtime_status(frame, "CONTROL") == "PASS", frame["explained"]
+    for name in ("CONTROL", "FEATURE", "SHARED"):
+        assert frame["rules"][name][1] == "PASS", frame["explained"]
 
 
 @needs_rustc_dev

@@ -4,7 +4,7 @@
 
 //! The exclusive compiler-facts cache lock and its progress during contention.
 
-use std::fs::{File, OpenOptions};
+use std::fs::{File, OpenOptions, TryLockError};
 use std::io;
 use std::path::Path;
 use std::sync::mpsc::{self, RecvTimeoutError, Sender};
@@ -28,13 +28,26 @@ impl Drop for Guard {
     }
 }
 
-pub(crate) fn acquire(base: &Path) -> io::Result<Guard> {
-    let lock = OpenOptions::new()
+fn open(path: &Path) -> io::Result<File> {
+    OpenOptions::new()
         .create(true)
         .truncate(false)
         .write(true)
-        .open(base.join("work.lock"))?;
-    let progress = base.join("work.progress");
+        .open(path)
+}
+
+pub(crate) fn try_acquire(path: &Path) -> io::Result<Option<File>> {
+    let lock = open(path)?;
+    match lock.try_lock() {
+        Ok(()) => Ok(Some(lock)),
+        Err(TryLockError::WouldBlock) => Ok(None),
+        Err(TryLockError::Error(error)) => Err(error),
+    }
+}
+
+pub(crate) fn acquire(path: &Path) -> io::Result<Guard> {
+    let lock = open(path)?;
+    let progress = path.with_extension("progress");
     let (stop_waiter, wait) = mpsc::channel::<()>();
     let result = std::thread::scope(|scope| {
         let path = &progress;
@@ -87,7 +100,7 @@ mod tests {
     #[ignore = "child process for the lock test"]
     fn lock_owner() {
         let base = std::env::var_os("ARCHKEEL_TEST_LOCK").unwrap();
-        let guard = acquire(std::path::Path::new(&base)).unwrap();
+        let guard = acquire(&std::path::Path::new(&base).join("test.lock")).unwrap();
         std::fs::write(std::path::Path::new(&base).join("held"), b"").unwrap();
         let busy = std::env::var_os("ARCHKEEL_TEST_LOCK_BUSY").is_some();
         for _ in 0..if busy { 15 } else { 8 } {
@@ -113,7 +126,7 @@ mod tests {
             sleep(Duration::from_millis(50));
         }
         let before = steps();
-        let guard = acquire(&dir).unwrap();
+        let guard = acquire(&dir.join("test.lock")).unwrap();
         let after = steps();
         drop(guard);
         assert!(owner.wait().unwrap().success());

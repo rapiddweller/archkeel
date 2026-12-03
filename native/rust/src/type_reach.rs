@@ -12,8 +12,7 @@
 //!
 //! Cargo names the units, and each needs one file. A missing file, a cut-off file, a `--cfg` that is no
 //! feature or a hash that differs is a refusal that names the field. A scanned file that no unit read is
-//! not a mismatch: it is listed as not built, and its modules keep their gaps. A file that only a test
-//! unit read is listed too, because its `cfg(not(test))` code is not seen.
+//! not a mismatch. The written inventory records coverage separately.
 
 use crate::type_reach_facts::Facts;
 use archkeel_facts::type_reach::{Config, FactsRefusal, Field, RefusalCause, Unavailable, ENV};
@@ -42,24 +41,6 @@ pub struct Expected<'a> {
     pub excludes_tests: bool,
 }
 
-/// What a successful check found.
-pub struct Verified {
-    /// The number of units.
-    pub units: usize,
-    /// Scanned files that no unit read, in path order.
-    pub not_built: Vec<String>,
-    /// Scanned files that only a test unit read: their `cfg(not(test))` code is not seen.
-    pub test_only: Vec<String>,
-    /// Files that rustc read and the scan did not list, for example generated into `OUT_DIR`.
-    pub outside_scan: usize,
-}
-
-/// The files that the units read: all units, and the units that are no test build.
-struct Built {
-    any: BTreeSet<String>,
-    plain: BTreeSet<String>,
-}
-
 /// The schema numbers of the ordinary and test-excluding facts files.
 const SCHEMA: u64 = 1;
 const TEST_SCOPE_SCHEMA: u64 = 2;
@@ -68,20 +49,21 @@ impl Expected<'_> {
     /// Check the facts of each expected unit against the scan. `files` pairs a unit with the text of
     /// its file; a file of another unit is ignored. `scanned` maps the path of each scanned `.rs`
     /// file to its SHA-256.
-    pub fn verify(
+    #[cfg(test)]
+    fn verify(
         &self,
         files: &[(String, String)],
         scanned: &BTreeMap<String, String>,
-    ) -> Result<Verified, Unavailable> {
+    ) -> Result<(), Unavailable> {
         verify(files, self, scanned)
     }
 
     /// Read the file `<unit>.jsonl` of each expected unit from `dir`, then check them.
-    pub fn verify_dir(
+    fn verify_dir(
         &self,
         dir: &Path,
         scanned: &BTreeMap<String, String>,
-    ) -> Result<Verified, Unavailable> {
+    ) -> Result<(), Unavailable> {
         let mut files = Vec::new();
         for unit in self.units {
             let text = std::fs::read_to_string(dir.join(format!("{unit}.jsonl")))
@@ -144,7 +126,6 @@ fn check_unit(
     (unit, text): (&str, &str),
     want: &Expected<'_>,
     scanned: &BTreeMap<String, String>,
-    built: &mut Built,
 ) -> Result<(), Unavailable> {
     complete(unit, text)?;
     let line = text.lines().next().unwrap_or_default();
@@ -203,10 +184,6 @@ fn check_unit(
         if scanned.get(path).is_some_and(|scan| scan != sha) {
             return Err(mismatch(Field::SourceFile(path.to_string())));
         }
-        built.any.insert(path.to_string());
-        if !test {
-            built.plain.insert(path.to_string());
-        }
     }
     Ok(())
 }
@@ -215,40 +192,16 @@ fn verify(
     files: &[(String, String)],
     want: &Expected<'_>,
     scanned: &BTreeMap<String, String>,
-) -> Result<Verified, Unavailable> {
+) -> Result<(), Unavailable> {
     if want.units.is_empty() {
         return Err(mismatch(Field::Build));
     }
-    let mut built = Built {
-        any: BTreeSet::new(),
-        plain: BTreeSet::new(),
-    };
     for unit in want.units {
         let found = files.iter().find(|(name, _)| name == unit);
         let (name, text) = found.ok_or_else(|| mismatch(Field::Unit(unit.clone())))?;
-        check_unit((name, text), want, scanned, &mut built)?;
+        check_unit((name, text), want, scanned)?;
     }
-    let not_built = scanned
-        .keys()
-        .filter(|path| !built.any.contains(*path))
-        .cloned()
-        .collect();
-    let test_only = scanned
-        .keys()
-        .filter(|path| built.any.contains(*path) && !built.plain.contains(*path))
-        .cloned()
-        .collect();
-    let outside_scan = built
-        .any
-        .iter()
-        .filter(|path| !scanned.contains_key(*path))
-        .count();
-    Ok(Verified {
-        units: want.units.len(),
-        not_built,
-        test_only,
-        outside_scan,
-    })
+    Ok(())
 }
 
 /// The verified written facts and their host target, or the cause that prevents their use.
@@ -283,15 +236,12 @@ fn descriptor(path: &Path) -> Result<Value, FactsRefusal> {
         )
     })?;
     if let Some(why) = descriptor.get("unavailable") {
-        let refusal = match why {
-            Value::String(message) => FactsRefusal::new(RefusalCause::LegacyDescriptor, message),
-            typed => serde_json::from_value(typed.clone()).map_err(|error| {
-                FactsRefusal::new(
-                    RefusalCause::DescriptorInvalid,
-                    format!("the descriptor has an invalid refusal: {error}"),
-                )
-            })?,
-        };
+        let refusal = serde_json::from_value(why.clone()).map_err(|error| {
+            FactsRefusal::new(
+                RefusalCause::DescriptorInvalid,
+                format!("the descriptor has an invalid refusal: {error}"),
+            )
+        })?;
         return Err(refusal);
     }
     Ok(descriptor)

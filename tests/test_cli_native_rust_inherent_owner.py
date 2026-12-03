@@ -22,7 +22,7 @@ def _call_owners(cache: Path, root: Path) -> set[tuple[str, str | None, str]]:
         for name in ("a.rs", "b.rs", "d.rs")
     }
     owners = set()
-    for path in cache.glob("work/*/default/raw/app-*.jsonl"):
+    for path in cache.glob("work-v2/*/default/raw/app-*.jsonl"):
         rows = [json.loads(line) for line in path.read_text().splitlines()]
         header = rows[0]
         if header["test"] or not sources.items() <= dict(header["files"]).items():

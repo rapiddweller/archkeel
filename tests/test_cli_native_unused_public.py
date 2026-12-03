@@ -184,7 +184,7 @@ def test_a_build_script_counts_but_a_test_target_does_not(
     result = validate(root)
     assert statuses(result)["UNUSED"] == "FAIL"
     assert _targets(result) == ["native.base_crate:test_only"]
-    [receipt] = cache.glob("work/*/default/raw/consumer-*-test.jsonl")
+    [receipt] = cache.glob("work-v2/*/default/raw/consumer-*-test.jsonl")
     build, table, *records = map(json.loads, receipt.read_text().splitlines())
     assert build["target_kind"] == "test"
     assert any(

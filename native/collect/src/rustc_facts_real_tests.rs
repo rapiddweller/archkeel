@@ -5,10 +5,10 @@
 // Consumer: `rustc_facts.rs`. These tests run the real toolchain, so they are ignored: `make
 // rustc-facts-e2e` runs them.
 
-use crate::rustc_facts::tests::scratch;
+use crate::rustc_facts::tests::{scratch, work_dirs};
 use crate::rustc_facts::{channel, toolchain, FactsTools};
 use archkeel_facts::type_reach::Unavailable;
-use std::collections::BTreeMap;
+use serde_json::Value;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -37,10 +37,14 @@ fn out_dir() -> PathBuf {
 
 fn write(name: &str, text: &str) {
     let mut value: serde_json::Value = serde_json::from_str(text).unwrap();
-    if let Some(configs) = value.get_mut("configs").and_then(|v| v.as_array_mut()) {
+    for (label, key) in [("check", "/configs"), ("linked", "/indirect/configs")] {
+        let configs = value.pointer_mut(key).unwrap().as_array_mut().unwrap();
         for (index, config) in configs.iter_mut().enumerate() {
             let source = PathBuf::from(config["dir"].as_str().unwrap());
-            let target = out_dir().join(format!("{name}-facts-{index}"));
+            if !source.is_dir() {
+                continue;
+            }
+            let target = out_dir().join(format!("{name}-{label}-{index}"));
             std::fs::create_dir_all(&target).unwrap();
             for entry in std::fs::read_dir(source).unwrap() {
                 let entry = entry.unwrap();
@@ -111,106 +115,19 @@ fn a_cargo_config_file_cannot_change_the_cfg_of_the_facts() {
         .produce(&dir, &dir.join("Cargo.toml"), &cache)
         .map_err(|e| e.describe())
         .unwrap();
+    let work = work_dirs(&cache).remove(0);
     for run in &made.runs {
         assert!(!run.units.is_empty());
-        let log = std::fs::read_to_string(run.dir.parent().unwrap().join("cargo.log")).unwrap();
+        let log =
+            std::fs::read_to_string(work.join(run.config.dir_name()).join("cargo.log")).unwrap();
         assert!(log.contains("archkeel-rustc-facts: completed unit t"));
         for unit in &run.units {
             let text = std::fs::read_to_string(run.dir.join(format!("{unit}.jsonl"))).unwrap();
             assert!(text.lines().next().unwrap().contains("\"cfg_args\":[]"));
         }
     }
-    let indirect = Path::new(made.indirect["dir"].as_str().unwrap());
-    let log = std::fs::read_to_string(indirect.parent().unwrap().join("cargo.log")).unwrap();
+    let log = std::fs::read_to_string(work.join("indirect-release/default.log")).unwrap();
     assert!(log.contains("archkeel-rustc-facts: completed unit t"));
-}
-
-/// The count of real dispatches of each case. A case under a `cfg` that only some builds enable runs in the
-/// build with that cfg: the counts of the builds add up.
-fn dispatch_counts(channel: &str, cache: &Path) -> BTreeMap<String, usize> {
-    let builds: [&[&str]; 2] = [&[], &["--no-default-features", "--features", "fb"]];
-    let mut total = BTreeMap::new();
-    for build in builds {
-        let ws = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../tests/rust_reach_fixtures/ws/Cargo.toml");
-        for (case, count) in dispatch_counts_of(channel, &ws, build, cache) {
-            *total.entry(case).or_insert(0) += count;
-        }
-    }
-    total
-}
-
-fn dispatch_counts_of(
-    channel: &str,
-    ws: &Path,
-    build: &[&str],
-    cache: &Path,
-) -> BTreeMap<String, usize> {
-    let target = cache.join(format!("fixture-run-{}", ws.display().to_string().len()));
-    let run = Command::new("rustup")
-        .args([
-            "run",
-            channel,
-            "cargo",
-            "run",
-            "--offline",
-            "--locked",
-            "--quiet",
-            "--manifest-path",
-        ])
-        .arg(ws)
-        .args(build)
-        .env("CARGO_TARGET_DIR", target)
-        .output()
-        .unwrap();
-    let text = String::from_utf8_lossy(&run.stdout).to_string();
-    text.lines()
-        .filter_map(|l| l.split_once('='))
-        .map(|(n, c)| (n.to_string(), c.parse().unwrap()))
-        .collect()
-}
-
-/// Produce the facts of the fixture workspace, and write them with the count of real dispatches of
-/// each case, for the reader test.
-#[test]
-#[ignore = "needs the pinned toolchain with rustc-dev; run `make rustc-facts-e2e`"]
-fn the_producer_gives_facts_for_the_fixture_workspace_and_runs_its_dispatches() {
-    let _one = REAL.lock().unwrap_or_else(|e| e.into_inner());
-    let cache = scratch("real-cache");
-    let tools = real_tools();
-    let root = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../tests/rust_reach_fixtures/ws")
-        .canonicalize()
-        .unwrap();
-    let made = tools
-        .produce(&root, &root.join("Cargo.toml"), &cache)
-        .map_err(|e| e.describe())
-        .unwrap();
-    write("fixtures.json", &crate::descriptor_of(&made).to_string());
-    let truth = dispatch_counts(channel().unwrap(), &cache);
-    write("truth.json", &serde_json::to_string(&truth).unwrap());
-}
-
-/// The collision workspace: path dependencies of the repository that are no members, with the package name of
-/// a member, and members whose directory name differs from their package name.
-#[test]
-#[ignore = "needs the pinned toolchain with rustc-dev; run `make rustc-facts-e2e`"]
-fn the_producer_gives_facts_for_the_collision_workspace_and_runs_its_dispatches() {
-    let _one = REAL.lock().unwrap_or_else(|e| e.into_inner());
-    let cache = scratch("real-cache");
-    let tools = real_tools();
-    let root = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../tests/rust_reach_fixtures/coll")
-        .canonicalize()
-        .unwrap();
-    let manifest = root.join("crates/Cargo.toml");
-    let made = tools
-        .produce(&root, &manifest, &cache)
-        .map_err(|e| e.describe())
-        .unwrap();
-    write("coll.json", &crate::descriptor_of(&made).to_string());
-    let truth = dispatch_counts_of(channel().unwrap(), &manifest, &[], &cache);
-    write("coll-truth.json", &serde_json::to_string(&truth).unwrap());
 }
 
 /// A `[env]` table of the repository that forces the variables of the driver. The producer sets them with
@@ -263,10 +180,29 @@ fn facts_of(run: &crate::rustc_facts::FactsRun, krate: &str) -> String {
     mine.map(|f| std::fs::read_to_string(f).unwrap()).collect()
 }
 
+fn has_renamed_door(text: &str) -> bool {
+    let mut records = text
+        .lines()
+        .skip(1)
+        .map(|row| serde_json::from_str::<Value>(row).unwrap());
+    let table = records.next().unwrap();
+    let name = |index: &Value| {
+        let index = usize::try_from(index.as_u64()?).ok()?;
+        table["v"].get(index)?.as_str()
+    };
+    records.any(|record| {
+        let site = &record["site"];
+        record["k"] == "door_site"
+            && name(&record["file"]) == Some("crates/fx/src/mrenamed_c.rs")
+            && site[0] == 0
+            && name(&site[1]) == Some("rn_pkg")
+            && name(&site[3]) == Some("erase_any")
+    })
+}
+
 /// A scan with a warm cache after an edit of a dependent crate gives the facts of a cold scan. Cargo keeps
 /// the unchanged members fresh, so the driver does not run for them: the crate ids of the members must
-/// survive in the registry, or the types of a fresh member look foreign in the dependent (a Codex review
-/// finding of #1964). `rn_pkg::erase_any` is a function of a member: the call from `fx` seeds it.
+/// survive in the registry, or the written call to `rn_pkg::erase_any` loses its workspace owner.
 #[test]
 #[ignore = "needs the pinned toolchain with rustc-dev; run `make rustc-facts-e2e`"]
 fn a_warm_scan_after_an_edit_gives_the_facts_of_a_cold_scan() {
@@ -291,7 +227,8 @@ fn a_warm_scan_after_an_edit_gives_the_facts_of_a_cold_scan() {
         .produce(&ws, &manifest, &warm_cache)
         .map_err(|e| e.describe())
         .unwrap();
-    assert!(facts_of(&first.runs[0], "fx").contains("rn_pkg::erase_any"));
+    let first_fx = facts_of(&first.runs[0], "fx");
+    assert!(has_renamed_door(&first_fx), "{first_fx}");
     let main = ws.join("crates/fx/src/main.rs");
     let text = std::fs::read_to_string(&main).unwrap();
     std::fs::write(&main, format!("{text}\n// edited\n")).unwrap();
@@ -303,12 +240,13 @@ fn a_warm_scan_after_an_edit_gives_the_facts_of_a_cold_scan() {
         .produce(&ws, &manifest, &cold_cache)
         .map_err(|e| e.describe())
         .unwrap();
+    assert_eq!(facts_of(&first.runs[0], "fx"), first_fx);
+    assert_ne!(facts_of(&warm.runs[0], "fx"), first_fx);
     for (w, c) in warm.runs.iter().zip(&cold.runs) {
         let (warm_fx, cold_fx) = (facts_of(w, "fx"), facts_of(c, "fx"));
-        assert_eq!(
-            warm_fx.matches("rn_pkg::erase_any").count() > 0,
-            cold_fx.matches("rn_pkg::erase_any").count() > 0,
-            "the warm facts of fx in {} differ from the cold facts",
+        assert!(
+            has_renamed_door(&warm_fx) && has_renamed_door(&cold_fx),
+            "the warm and cold receipts must bind the written call in {}",
             w.config.cfg_name()
         );
         assert_eq!(warm_fx.lines().count(), cold_fx.lines().count());

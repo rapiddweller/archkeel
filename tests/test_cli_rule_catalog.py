@@ -25,4 +25,4 @@ def test_rules_prints_short_text_without_a_project(
     assert "catalog_use" not in output
     assert "forbidden_dependency (" in output
     assert "WINDOWS-ACCEPTED:" in output
-    assert "Window diagnoses:" in output and "build_effect" in output
+    assert "Window diagnoses:" in output and "runtime_selection" in output

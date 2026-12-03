@@ -134,7 +134,6 @@ fn load_gap(load: &PageLoad, reason: &str) -> CoverageGap {
         module: None,
         whole: false,
         window_inventory_incomplete: true,
-        rust_dispatch: None,
         evidence: Vec::new(),
     }
 }

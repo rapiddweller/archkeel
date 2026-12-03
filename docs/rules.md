@@ -41,9 +41,7 @@ from the open snapshot.
 
 Open window rows carry one `diagnosis` in JSON and text. The rule catalog lists these values:
 
-- `missing_call_evidence`: a caller site lacks evidence of the selected implementation.
 - `runtime_selection`: the evidence permits selection at run time and does not prove the target.
-- `build_effect`: the compiler input for this configuration does not settle the pair.
 - `unchecked_first_hop`: the record does not classify the first possible hop.
 
 A diagnosis explains an open window. It does not change a rule verdict or a window ID.

@@ -245,7 +245,6 @@ impl Builder {
             dispatch: dispatch.is_some(),
             runtime_effects: dispatch == Some(ResolutionDimension::RuntimeEffects),
             no_name_route,
-            rust_dispatch: None,
         });
         self.pair_gap_index
             .insert((reason_id, evidence_id, source_id), slot);

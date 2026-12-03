@@ -39,7 +39,7 @@ pub(super) fn build(job: &Job<'_>) -> Value {
 
 fn build_receipt(job: &Job<'_>, config: &Config) -> Option<Value> {
     let base = job.work.join("indirect-release");
-    let raw = base.join(config.dir_name()).join("raw");
+    let raw = job.published.join("indirect").join(config.dir_name());
     let target = base.join("target");
     let run = |subcommand| {
         let mut cmd = sealed(job.rustup, job.channel, subcommand);
@@ -60,15 +60,14 @@ fn build_receipt(job: &Job<'_>, config: &Config) -> Option<Value> {
     {
         return None;
     }
-    if raw.is_dir() {
-        std::fs::remove_dir_all(&raw).ok()?;
-    }
+    std::fs::create_dir_all(&base).ok()?;
     std::fs::create_dir_all(&raw).ok()?;
+    let log = base.join(format!("{}.log", config.dir_name()));
     let mut cmd = run("build");
     cmd.args(["--release", "--message-format=json"])
         .args(flags(config))
         .env("RUSTC_WORKSPACE_WRAPPER", job.driver)
-        .stderr(std::fs::File::create(base.join(format!("{}.log", config.dir_name()))).ok()?);
+        .stderr(std::fs::File::create(&log).ok()?);
     set_driver_vars(
         &mut cmd,
         &base,
@@ -83,7 +82,7 @@ fn build_receipt(job: &Job<'_>, config: &Config) -> Option<Value> {
             ("AK_FACTS_INDIRECT_CALLS", "1".to_owned()),
         ],
     )?;
-    let output = crate::progress::output(&mut cmd, Some(&base.join("cargo.log"))).ok()?;
+    let output = crate::progress::output(&mut cmd, Some(&log)).ok()?;
     let (units, matched) = units(&raw, job, std::str::from_utf8(&output.stdout).ok()?)?;
     let complete = output.status.success() && matched;
     Some(json!({"name": config.cfg_name(), "dir": raw, "units": units, "complete": complete}))

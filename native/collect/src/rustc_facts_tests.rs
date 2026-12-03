@@ -37,85 +37,17 @@ fn project(dir: &Path) -> (PathBuf, PathBuf) {
     (dir.join("Cargo.toml"), dir.join("cache"))
 }
 
-#[cfg(unix)]
-#[test]
-fn work_cache_keeps_only_three_recent_paths() {
-    let _guard = FAKE_TOOL_LOCK.lock().unwrap();
-    let dir = scratch("cache-bound");
-    let cache = dir.join("cache");
-    let tools = fake(&dir, &WORKS);
-    for n in 0..4 {
-        let root = dir.join(format!("project-{n}"));
-        std::fs::create_dir(&root).unwrap();
-        let (manifest, _) = project(&root);
-        tools
-            .produce(&root, &manifest, &cache)
-            .map_err(|e| diagnostic(&e))
-            .unwrap();
-    }
-    assert!(std::fs::read_dir(cache.join("work")).unwrap().count() <= 3);
-}
-
-#[test]
-fn work_cache_evicts_the_oldest_unused_path() {
-    let dir = scratch("cache-lru");
-    let paths: Vec<_> = (0..4).map(|n| dir.join(format!("{n}"))).collect();
-    for (index, path) in paths.iter().take(3).enumerate() {
-        std::fs::create_dir(path).unwrap();
-        let file = std::fs::File::create(path.join("last-used")).unwrap();
-        let time = std::time::SystemTime::UNIX_EPOCH
-            + std::time::Duration::from_secs(u64::try_from(index).unwrap() + 1);
-        file.set_times(std::fs::FileTimes::new().set_modified(time))
-            .unwrap();
-    }
-    super::cache::prune_work(&paths[0]);
-    super::cache::prune_work(&paths[3]);
-    assert!(paths[0].exists());
-    assert!(!paths[1].exists());
-    assert!(paths[2].exists());
-    assert!(paths[3].exists());
-}
-
-#[cfg(unix)]
-#[test]
-fn another_driver_reuses_dependencies_after_cleaning_the_workspace() {
-    let _guard = FAKE_TOOL_LOCK.lock().unwrap();
-    let dir = scratch("new-driver");
-    let (manifest, cache) = project(&dir);
-    let tools = fake(&dir, &WORKS);
-    let before = tools
-        .produce(&dir, &manifest, &cache)
-        .map_err(|error| error.describe())
-        .unwrap();
-    let work = before.runs[0].dir.parent().unwrap().parent().unwrap();
-    let scope = work
-        .file_name()
+pub(super) fn work_dirs(cache: &Path) -> Vec<PathBuf> {
+    std::fs::read_dir(cache.join(super::cache::WORK_DIR))
         .unwrap()
-        .to_str()
-        .unwrap()
-        .rsplit('-')
-        .next()
-        .unwrap();
-    let donor = work.with_file_name(format!("{}-0000000000000000-{scope}", channel().unwrap()));
-    let target = work.join("default/target");
-    std::fs::create_dir_all(&target).unwrap();
-    std::fs::write(target.join("workspace-unit"), b"old Cargo output").unwrap();
-    std::fs::write(target.join("dependency"), b"cached dependency").unwrap();
-    std::fs::write(work.join("default/raw/old.jsonl"), b"old receipt").unwrap();
-    std::fs::rename(work, &donor).unwrap();
-
-    let after = tools
-        .produce(&dir, &manifest, &cache)
-        .map_err(|error| error.describe())
-        .unwrap();
-    assert_eq!(
-        std::fs::read(target.join("dependency")).unwrap(),
-        b"cached dependency"
-    );
-    assert!(!target.join("workspace-unit").exists());
-    assert!(!work.join("default/raw/old.jsonl").exists());
-    assert!(after.runs[0].dir.join("t-abc.jsonl").is_file());
+        .map(Result::unwrap)
+        .filter(|entry| entry.file_type().unwrap().is_dir())
+        .map(|entry| entry.path())
+        .collect()
 }
+
+#[path = "rustc_facts_cache_tests.rs"]
+mod cache_tests;
 
 /// The behaviour of the fake `rustup`: each field is the exit status of one command.
 struct Fake {

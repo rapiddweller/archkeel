@@ -36,7 +36,7 @@ fn build(unit: &str, edit: impl FnOnce(&mut Value)) -> String {
 /// A whole file: the build line, the string table, one record and the end record.
 fn file(unit: &str, edit: impl FnOnce(&mut Value)) -> (String, String) {
     let text = format!(
-        "{}\n{{\"k\":\"str\",\"v\":[]}}\n{{\"k\":\"fn\"}}\n{{\"k\":\"end\",\"lines\":3}}\n",
+        "{}\n{{\"k\":\"str\",\"v\":[]}}\n{{\"k\":\"end\",\"lines\":2}}\n",
         build(unit, edit)
     );
     (unit.to_string(), text)
@@ -53,7 +53,7 @@ fn scan() -> BTreeMap<String, String> {
         .collect()
 }
 
-fn field(result: Result<Verified, Unavailable>) -> String {
+fn field(result: Result<(), Unavailable>) -> String {
     match result {
         Err(Unavailable::BindingMismatch(field)) => field.describe(),
         Err(other) => other.describe(),
@@ -67,31 +67,8 @@ fn check(names: &[&str], files: &[(String, String)]) -> String {
 }
 
 #[test]
-fn a_matching_binding_lists_the_files_that_no_unit_read_and_counts_the_unscanned_ones() {
-    let (config, wanted) = (Config::Default, units(&["a-1"]));
-    let done = expected(&config, &wanted)
-        .verify(&[file("a-1", |_| ())], &scan())
-        .ok()
-        .unwrap();
-    assert_eq!(done.units, 1);
-    assert_eq!(done.not_built, ["a/src/other.rs"]);
-    assert!(done.test_only.is_empty());
-    assert_eq!(done.outside_scan, 1);
-}
-
-#[test]
-fn a_file_that_only_a_test_unit_read_is_listed_as_test_only() {
-    let (config, wanted) = (Config::Default, units(&["a-1", "a-1-test"]));
-    let lib = file("a-1", |v| v["files"] = json!([["a/src/lib.rs", "h1"]]));
-    let test = file("a-1-test", |v| {
-        v["files"] = json!([["a/src/lib.rs", "h1"], ["a/src/other.rs", "h2"]])
-    });
-    let done = expected(&config, &wanted)
-        .verify(&[lib, test], &scan())
-        .ok()
-        .unwrap();
-    assert!(done.not_built.is_empty());
-    assert_eq!(done.test_only, ["a/src/other.rs"]);
+fn a_matching_receipt_can_name_a_generated_file_and_omit_a_scanned_file() {
+    assert_eq!(check(&["a-1"], &[file("a-1", |_| ())]), "matched");
 }
 
 #[test]
@@ -186,7 +163,7 @@ fn a_cut_off_file_and_a_file_without_an_end_record_are_refused() {
         check(&["a-1"], &[(unit.clone(), no_end)]),
         "end of unit a-1"
     );
-    let wrong = text.replace("\"lines\":3", "\"lines\":4");
+    let wrong = text.replace("\"lines\":2", "\"lines\":3");
     assert_eq!(check(&["a-1"], &[(unit, wrong)]), "end of unit a-1");
 }
 
@@ -235,11 +212,7 @@ fn a_directory_is_read_for_the_expected_units_only() {
         "unit b-2"
     );
     std::fs::write(dir.join("b-2.jsonl"), file("b-2", |_| ()).1).unwrap();
-    let done = expected(&config, &wanted)
-        .verify_dir(&dir, &scan())
-        .ok()
-        .unwrap();
-    assert_eq!(done.units, 2);
+    assert!(expected(&config, &wanted).verify_dir(&dir, &scan()).is_ok());
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
@@ -259,7 +232,8 @@ fn descriptor(text: &str) -> Result<Vec<Facts>, FactsRefusal> {
 
 #[test]
 fn a_descriptor_that_names_no_facts_says_why_and_never_gives_empty_facts() {
-    let why = descriptor("{\"unavailable\": \"the pinned Rust toolchain is not installed\"}");
+    let why =
+        descriptor(&json!({"unavailable": Unavailable::ToolchainMissing.refusal()}).to_string());
     assert_eq!(
         why.err().unwrap().message,
         "the pinned Rust toolchain is not installed"
