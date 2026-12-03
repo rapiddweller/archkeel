@@ -60,7 +60,7 @@ pub(crate) use crate::run::reply_of;
 use crate::rustc_facts_preparation::descriptor_of;
 #[cfg(test)]
 pub(crate) use crate::rustc_facts_preparation::ALLOW_BUILD;
-use crate::rustc_facts_preparation::{build_allowed, facts_cache, rust_facts_descriptor};
+use crate::rustc_facts_preparation::{build_allowed, facts_cache, prepare_rust_inputs};
 use archkeel_facts::envelope::Profile;
 use archkeel_facts::protocol::Version;
 
@@ -194,13 +194,8 @@ impl Prepared {
             prepared,
             ..
         } = self;
-        let descriptor = (config.rust_type_reach
-            || (config.profile == Profile::Rust && build_allowed()))
-        .then(|| rust_facts_descriptor(&root, &config))
-        .transpose()?;
+        let (descriptor, members) = prepare_rust_inputs(&root, &config)?;
         let path = descriptor.as_ref().map(|receipts| receipts.descriptor());
-        let members = matches!(config.profile, Profile::Rust)
-            .then(|| rustc_facts_members::for_worker(root.path(), &config.roots, build_allowed()));
         let collected_reply = run::collect_timed(
             config.profile,
             &bytes,

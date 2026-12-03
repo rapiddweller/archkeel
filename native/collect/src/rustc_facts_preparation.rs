@@ -5,7 +5,9 @@
 //! Prepare compiler facts for a Rust scan.
 
 use crate::refusal::{refused, Refusal};
-use crate::{config, repository, rustc_facts, rustc_facts_cache};
+use crate::rustc_facts_command::WorkspaceMetadata;
+use crate::{config, repository, rustc_facts, rustc_facts_cache, rustc_facts_members};
+use archkeel_facts::envelope::Profile;
 use archkeel_facts::type_reach::{FactsRefusal, RefusalCause};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
@@ -70,9 +72,29 @@ impl Drop for ScanReceipts {
     }
 }
 
-pub(crate) fn rust_facts_descriptor(
+pub(crate) fn prepare_rust_inputs(
     root: &repository::Root,
     config: &config::Config,
+) -> Result<(Option<ScanReceipts>, Option<String>), Refusal> {
+    if config.profile != Profile::Rust {
+        return Ok((None, None));
+    }
+    let tools = rustc_facts::FactsTools::system();
+    let mut metadata = WorkspaceMetadata::new(&tools.rustup, rustc_facts::channel());
+    let build = build_allowed();
+    let descriptor = (config.rust_type_reach || build)
+        .then(|| rust_facts_descriptor(root, config, &tools, build, &mut metadata))
+        .transpose()?;
+    let members = rustc_facts_members::for_worker(root.path(), &config.roots, build, &mut metadata);
+    Ok((descriptor, Some(members)))
+}
+
+fn rust_facts_descriptor(
+    root: &repository::Root,
+    config: &config::Config,
+    tools: &rustc_facts::FactsTools,
+    build: bool,
+    metadata: &mut WorkspaceMetadata<'_>,
 ) -> Result<ScanReceipts, Refusal> {
     let base = facts_cache()?;
     let receipts = ScanReceipts(
@@ -91,9 +113,16 @@ pub(crate) fn rust_facts_descriptor(
         .flatten();
     let legacy =
         (config.rust_type_reach && missing.is_none()).then_some(config.exclude_test_sources);
-    let text = if build_allowed() {
-        let tools = rustc_facts::FactsTools::system();
-        let produced = tools.produce_for_scan(root.path(), &manifest, &base, &receipts.0, legacy);
+    let text = if build {
+        let produced = rustc_facts::produce_for_scan(
+            tools,
+            root.path(),
+            &manifest,
+            &base,
+            &receipts.0,
+            legacy,
+            metadata,
+        );
         let (mut text, failure) = match produced {
             Ok(made) => (descriptor_of(&made), made.legacy_failure),
             Err(cause) => (json!({}), Some(cause)),

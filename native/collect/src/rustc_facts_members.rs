@@ -5,15 +5,12 @@
 //! The workspace members and the configurations of the matrix (AD-1047).
 
 use crate::outside_reach::{dependents, Runs};
+use crate::rustc_facts_command::{WorkspaceMetadata, KEPT_ENV};
 use archkeel_facts::type_reach::{matrix, Config, Unavailable, MAX_FEATURES};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::process::Command;
-
-/// The only variables that a Cargo run may inherit. `RUSTC`, `RUSTFLAGS`, `CARGO_BUILD_*` and the like
-/// would change the build that the facts claim.
-pub(crate) const KEPT_ENV: [&str; 4] = ["PATH", "HOME", "RUSTUP_HOME", "CARGO_HOME"];
 
 /// The workspace members that `cargo metadata` names: only these crates are workspace code. A path
 /// dependency is no member, wherever its directory is.
@@ -231,13 +228,23 @@ pub(crate) fn set_driver_vars(
 // The members of the scan for the Rust worker (#1989, AD-1097): the answer of `cargo metadata` as JSON text.
 /// The members of the workspace of each scan root that has a `Cargo.toml` at or above it. `roots` lists those scan roots and
 /// `members` the directory of each member, relative to the repository root, without a closing slash.
-pub(crate) fn for_worker(repository: &Path, scan_roots: &[String], build: bool) -> String {
-    read(repository, scan_roots, build)
+pub(crate) fn for_worker(
+    repository: &Path,
+    scan_roots: &[String],
+    build: bool,
+    metadata: &mut WorkspaceMetadata<'_>,
+) -> String {
+    read(repository, scan_roots, build, metadata)
         .unwrap_or_else(|why| json!({ "unavailable": why }))
         .to_string()
 }
 
-fn read(repository: &Path, scan_roots: &[String], build: bool) -> Result<Value, String> {
+fn read(
+    repository: &Path,
+    scan_roots: &[String],
+    build: bool,
+    metadata: &mut WorkspaceMetadata<'_>,
+) -> Result<Value, String> {
     let real = repository
         .canonicalize()
         .map_err(|why| format!("cannot read the repository root: {why}"))?;
@@ -255,8 +262,8 @@ fn read(repository: &Path, scan_roots: &[String], build: bool) -> Result<Value, 
         let manifest = manifest
             .canonicalize()
             .map_err(|why| format!("cannot read {}: {why}", manifest.display()))?;
-        let metadata = metadata(&manifest)?;
-        let all = members(&metadata, &real).map_err(|_| {
+        let answer = metadata.read(&manifest)?;
+        let all = members(answer, &real).map_err(|_| {
             format!(
                 "cargo metadata of {} names no workspace member",
                 manifest.display()
@@ -268,7 +275,7 @@ fn read(repository: &Path, scan_roots: &[String], build: bool) -> Result<Value, 
         // The walk lists a file under the path of its scan root. A scan root that is a symlink has another real path
         // than the member directory has, so each member below the real root is also listed under the root path.
         found.extend(listed_under_root(&real, root, all.roots.keys()));
-        let outside = outside_of(&metadata, &all, (&scanned, build));
+        let outside = outside_of(answer, &all, (&scanned, build));
         held.extend(listed_under_root(&real, root, outside.iter()));
         held.extend(outside.iter().filter_map(|dir| {
             let relative = Path::new(dir).strip_prefix(&real).ok()?;
@@ -441,38 +448,4 @@ fn check_json(root: &Path, ids: &[String], target: &Path, release: bool) -> Opti
     out.status
         .success()
         .then(|| String::from_utf8_lossy(&out.stdout).into_owned())
-}
-
-/// `cargo metadata --no-deps` from a neutral directory, so that neither a `rust-toolchain.toml` nor a
-/// `.cargo/config.toml` of the repository changes the run. It reads manifests only: no build script, no network.
-fn metadata(manifest: &Path) -> Result<Vec<u8>, String> {
-    let mut cmd = Command::new("cargo");
-    cmd.args([
-        "metadata",
-        "--format-version",
-        "1",
-        "--no-deps",
-        "--offline",
-    ])
-    .arg("--manifest-path")
-    .arg(manifest)
-    .current_dir(std::env::temp_dir())
-    .env_clear();
-    for name in KEPT_ENV {
-        if let Some(value) = std::env::var_os(name) {
-            cmd.env(name, value);
-        }
-    }
-    let out = cmd
-        .output()
-        .map_err(|why| format!("cargo metadata did not start: {why}"))?;
-    if out.status.success() {
-        return Ok(out.stdout);
-    }
-    let stderr = String::from_utf8_lossy(&out.stderr);
-    let first = stderr.lines().find(|l| !l.trim().is_empty()).unwrap_or("");
-    Err(format!(
-        "cargo metadata of {} failed: {first}",
-        manifest.display()
-    ))
 }

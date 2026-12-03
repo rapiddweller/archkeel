@@ -4,7 +4,8 @@
 
 //! Collect a separate production receipt for Rust indirect call sites (AD-2260).
 
-use crate::rustc_facts_command::{sealed, Job};
+use super::Job;
+use crate::rustc_facts_command::sealed;
 use crate::rustc_facts_members::{configs, flags, set_driver_vars};
 use crate::rustc_facts_records::load;
 use archkeel_facts::envelope::Facts;

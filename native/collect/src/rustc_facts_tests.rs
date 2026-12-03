@@ -414,7 +414,7 @@ mod real;
 
 #[test]
 fn the_sealed_cargo_run_cannot_inherit_the_operator_permission() {
-    assert!(!crate::rustc_facts_members::KEPT_ENV.contains(&crate::ALLOW_BUILD));
+    assert!(!crate::rustc_facts_command::KEPT_ENV.contains(&crate::ALLOW_BUILD));
 }
 
 #[test]
