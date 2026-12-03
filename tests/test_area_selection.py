@@ -100,11 +100,26 @@ def test_dynamic_import_of_test_helper_selects_all_areas(tmp_path: Path, loader:
     assert areas_of_change(["tools/a.py"], root=tmp_path) == list(AREAS)
 
 
+@pytest.mark.parametrize(
+    "source",
+    [
+        "import sys\nsys.modules['importlib'].import_module('tools.a')\n",
+        "from tools.a import value\n",
+    ],
+)
+def test_python_changes_select_all_without_visible_loader(tmp_path: Path, source: str) -> None:
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "tools").mkdir()
+    (tmp_path / "tools/a.py").write_text("value = 1\n")
+    (tmp_path / "tests/test_collector_native_catalog.py").write_text(source)
+    assert areas_of_change(["tools/a.py"], root=tmp_path) == list(AREAS)
+
+
 def test_a_deleted_test_has_unknown_consumers() -> None:
     assert areas_of_change(["tests/test_collector_native_catalog.py"]) == list(AREAS)
 
 
-def test_nested_conftest_selects_the_areas_below_it(tmp_path: Path) -> None:
+def test_nested_conftest_selects_all_areas(tmp_path: Path) -> None:
     nested = tmp_path / "tests" / "nested"
     nested.mkdir(parents=True)
     (nested / "conftest.py").write_text("import shared\n")
@@ -112,9 +127,8 @@ def test_nested_conftest_selects_the_areas_below_it(tmp_path: Path) -> None:
     (nested / "test_cli_help.py").write_text("")
     (nested / "test_report_gallery.py").write_text("")
     (tmp_path / "tests" / "test_collector_native_rust_oracle.py").write_text("")
-    expected = {"CLI and core", "reports", "self-check and CI"}
-    assert set(areas_of_change(["tests/nested/conftest.py"], root=tmp_path)) == expected
-    assert expected <= set(areas_of_change(["tests/shared.py"], root=tmp_path))
+    assert areas_of_change(["tests/nested/conftest.py"], root=tmp_path) == list(AREAS)
+    assert areas_of_change(["tests/shared.py"], root=tmp_path) == list(AREAS)
 
 
 @pytest.mark.parametrize(

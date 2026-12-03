@@ -65,7 +65,7 @@ source change runs the main-tier tests of its selected areas in parallel. A nati
 selects the CLI and report areas. Other native and CLI changes select every area. A native change
 also runs `native-check`. Changes to the gate run all areas and the native check. Other changes
 keep the PR-tier selection. A path that no rule names selects every area.
-For Python changes, a scanned `importlib` or `builtins` import or `__import__` call selects every area
+Every Python file change selects every area
 ([AD-3000](docs/architecture/decisions/ad-3000-run-all-areas-when-python-imports-are-dynamic.md)).
 The slow files of `SLOW_FILES` in
 `tests/areas.py` (memory, large scans) carry the marker `slow` and run only in the nightly Full run.
