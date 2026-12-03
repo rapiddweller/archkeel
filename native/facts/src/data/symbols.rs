@@ -59,6 +59,7 @@ facts_data! {
         /// The instance members that the class writes.
         [read skip] instance_member_writes: Option<Vec<String>>,
         /// The id of the symbol that holds it in the source text.
+        #[schemars(with = "crate::nullable::Nullable<FactId>")]
         [read required] lexical_parent_id: Option<FactId>,
         /// The inventories of the members, by kind.
         [read] member_inventories: Vec<MemberInventory>,
@@ -77,6 +78,7 @@ facts_data! {
         /// The package that holds the module.
         [read] package: PackageName,
         /// The qualified name of the parent symbol.
+        #[schemars(with = "crate::nullable::Nullable<String>")]
         [read required] parent: Option<String>,
         /// The names of the properties.
         [read skip] property_members: Option<Vec<String>>,
@@ -127,6 +129,7 @@ facts_data! {
         /// The places where the definition is made.
         [read skip] definition_contexts: Option<Vec<DefinitionContext>>,
         /// The id of the symbol that holds it in the source text.
+        #[schemars(with = "crate::nullable::Nullable<FactId>")]
         [read required] lexical_parent_id: Option<FactId>,
         /// The kind of the method.
         [read skip] method_kind: Option<MethodKind>,
@@ -149,6 +152,7 @@ facts_data! {
         /// True when the collector reads each parameter.
         [read skip] parameters_contained: Option<bool>,
         /// The qualified name of the parent symbol.
+        #[schemars(with = "crate::nullable::Nullable<String>")]
         [read required] parent: Option<String>,
         /// The binding that a property method makes.
         [read skip] property_binding: Option<PropertyBinding>,
@@ -157,6 +161,7 @@ facts_data! {
         /// The parameter that holds the receiver.
         [read skip_nullable] receiver_parameter: Nullable<String>,
         /// The return annotation as written.
+        #[schemars(with = "crate::nullable::Nullable<String>")]
         [read required] returns: Option<String>,
         /// The shape of the written return type.
         [read skip] returns_shape: Option<TypeShape>,
@@ -223,6 +228,7 @@ facts_data! {
         /// The parameters, when the value is a callable type.
         [read skip] parameters: Option<Vec<Parameter>>,
         /// The qualified name of the parent symbol.
+        #[schemars(with = "crate::nullable::Nullable<String>")]
         [read required] parent: Option<String>,
         /// The name with the names of its parents.
         [read] qualified_name: String,

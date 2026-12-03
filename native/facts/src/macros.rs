@@ -46,7 +46,8 @@ macro_rules! closed {
 /// 1. `read` or `wire`: a rule or a view reads the field for some kind of this type (WP1), or no
 ///    reader reads it. The mark is a record of that survey; no code uses it.
 /// 2. `skip` (`Option`) or `skip_nullable` (`Nullable`): omit the field when it is absent.
-///    `required`: the wire holds the field as a key that may be null.
+///    `required`: the wire holds the field as a key that may be null. Use the `Nullable` schema
+///    for these fields because Schemars treats a required `Option` as non-null.
 ///    `never`: the wire does not hold the field.
 /// 3. `"key"`: the JSON name of the field, for a name that is a Rust keyword.
 ///

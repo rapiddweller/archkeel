@@ -21,8 +21,10 @@ facts_data! {
         /// The package that the import reaches.
         [read] target_package: PackageName,
         /// The imported name.
+        #[schemars(with = "Nullable<String>")]
         [read required] symbol: Option<String>,
         /// The name that the import binds.
+        #[schemars(with = "Nullable<String>")]
         [read required] binding: Option<String>,
         /// True when the collector reads the imported names.
         [read] symbols_known: bool,
