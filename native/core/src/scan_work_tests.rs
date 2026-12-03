@@ -39,7 +39,7 @@ fn invalid_contracts_do_not_start_a_collector() {
         .unwrap();
         let before = COLLECTION_STARTS.get();
         let mut out = Vec::new();
-        let (code, reason) = crate::respond_with(
+        let (code, reason) = crate::write_response(
             crate::scan_answer,
             request(&root).to_string().as_bytes(),
             &mut out,
@@ -71,7 +71,7 @@ fn a_parse_work_refusal_is_exit_two_without_frame_bytes() {
     let text = format!("{}0{};", "(".repeat(50_000), ")".repeat(50_000));
     std::fs::write(root.join("src/deep.ts"), text).unwrap();
     let mut out = Vec::new();
-    let (code, reason) = crate::respond_with(
+    let (code, reason) = crate::write_response(
         crate::scan_answer,
         request(&root).to_string().as_bytes(),
         &mut out,
@@ -113,7 +113,7 @@ fn refused_rules_do_not_start_any_collector() {
         .unwrap();
         let before = COLLECTION_STARTS.get();
         let mut out = Vec::new();
-        let (code, reason) = crate::respond_with(
+        let (code, reason) = crate::write_response(
             crate::scan_answer,
             request(&root).to_string().as_bytes(),
             &mut out,
@@ -151,7 +151,7 @@ fn retired_context_roots_do_not_start_a_collector() {
         )
         .unwrap();
         let mut out = Vec::new();
-        let (code, reason) = crate::respond_with(
+        let (code, reason) = crate::write_response(
             crate::scan_answer,
             request(&root).to_string().as_bytes(),
             &mut out,
@@ -199,7 +199,7 @@ fn retired_items_in_a_mount_do_not_start_a_collector() {
     ] {
         std::fs::write(root.join("inside.json"), inside.to_string()).unwrap();
         let mut out = Vec::new();
-        let (code, reason) = crate::respond_with(
+        let (code, reason) = crate::write_response(
             crate::scan_answer,
             request(&root).to_string().as_bytes(),
             &mut out,

@@ -103,25 +103,31 @@ fn main() -> ExitCode {
     // The `dual-run` and `check` kinds carry a collector
     // reply and trust it, so they exist in test builds and with the feature `harness` only
     // (#1095): no caller of a release binary can make a producer trusted.
-    let (answer, limit): (Answer, u64) = match arguments.as_slice() {
+    match arguments.as_slice() {
         #[cfg(any(test, feature = "harness"))]
-        [kind] if kind == "dual-run" => (
+        [kind] if kind == "dual-run" => respond_with(
             |input| dual_run::answer(input).map_err(Into::into),
             REPLY_REQUEST_LIMIT,
         ),
         #[cfg(any(test, feature = "harness"))]
-        [kind] if kind == "check" => (
+        [kind] if kind == "check" => respond_with(
             |input| check::answer(input).map_err(Into::into),
             REPLY_REQUEST_LIMIT,
         ),
-        [kind] if kind == "scan" => (scan_answer, SCAN_REQUEST_LIMIT),
+        [kind] if kind == "scan" => respond_with(scan_answer, SCAN_REQUEST_LIMIT),
         _ => {
             eprintln!(
                 "usage: archkeel-core scan (JSON on stdin) | rules [--text] | prepare-rustc-facts"
             );
-            return ExitCode::from(2);
+            ExitCode::from(2)
         }
-    };
+    }
+}
+
+fn respond_with(
+    answer: impl FnOnce(&[u8]) -> Result<dual_run::Answered, refusal::Error>,
+    limit: u64,
+) -> ExitCode {
     let input = match read_request(io::stdin().lock(), limit) {
         Ok(input) => input,
         Err(Unread::Over) => {
@@ -134,7 +140,7 @@ fn main() -> ExitCode {
         }
     };
     let beating = heartbeat::start();
-    let (code, message) = respond_with(answer, &input, &mut io::stdout().lock());
+    let (code, message) = write_response(answer, &input, &mut io::stdout().lock());
     beating.stop();
     if let Some(message) = message {
         eprintln!("{message}");
@@ -180,10 +186,6 @@ fn read_request(input: impl Read, limit: u64) -> Result<Vec<u8>, Unread> {
     Ok(bytes)
 }
 
-/// The answer of one request kind: the frame and whether it names a gap, or why the core cannot
-/// read the request.
-type Answer = fn(&[u8]) -> Result<dual_run::Answered, refusal::Error>;
-
 /// The proof of progress on standard error while a request runs (AD-2380): the shell stops the core
 /// after a silence, not after a fixed total time. The core writes the line only when the run made
 /// progress since the last line: a collector or a phase started or ended, or the compiler-facts
@@ -228,12 +230,12 @@ mod heartbeat {
 /// Answer one dual-run request (the tests of the frame bytes call this).
 #[cfg(test)]
 fn respond(input: &[u8], out: &mut impl Write) -> (u8, Option<String>) {
-    respond_with(dual_run::answer, input, out)
+    write_response(dual_run::answer, input, out)
 }
 
 /// Answer one request: the frame is written one time to `out`, or no frame and a message. The
 /// first value is the exit code.
-fn respond_with<E: From<String>>(
+fn write_response<E: From<String>>(
     answer: impl FnOnce(&[u8]) -> Result<dual_run::Answered, E>,
     input: &[u8],
     out: &mut impl Write,
