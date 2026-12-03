@@ -88,7 +88,7 @@ use archkeel_model::{Model, ModelTree, Reason, UmlTarget};
 pub use builtin::{Inventory, RuntimeLoad};
 pub use decide::{Conformity, Outcome, RulePremise, RuleResult};
 pub use file_size::OversizedFile;
-pub use premises::decide_reach;
+pub use premises::{decide_reach, static_serving};
 pub use run::{decide_run, decide_system, Evaluated, RunOutcome, RunRows, RunScope, SystemOutcome};
 pub use run_proof::{RunGap, RunPass};
 pub use uml::{UmlOutcome, UmlResult};

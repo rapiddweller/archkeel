@@ -103,7 +103,7 @@ pub(crate) fn model_of(
     let settings = Settings::new("shop".to_owned(), facts.profile.as_str().to_owned(), vec![])
         .with_producer(Producer::Trusted);
     let graph = Graph::recorded(facts, settings).map_err(|reason| reason.to_string())?;
-    Model::of(contract, graph).map_err(|refused| refused.1.to_string().into())
+    Model::of(contract, graph, None).map_err(|refused| refused.1.to_string().into())
 }
 
 /// A module of the component `app`, a module of `store`, and a module that no component claims.

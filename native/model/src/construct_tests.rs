@@ -61,7 +61,7 @@ fn of(contract: &Contract, facts: &Facts) -> Result<Model, Box<dyn std::error::E
     let settings = Settings::new("shop".to_owned(), facts.profile.as_str().to_owned(), vec![])
         .with_producer(Producer::Trusted);
     let graph = Graph::recorded(facts, settings).map_err(|r| r.to_string())?;
-    Model::of(contract, graph).map_err(|r| r.1.to_string().into())
+    Model::of(contract, graph, None).map_err(|r| r.1.to_string().into())
 }
 
 #[derive(Debug)]

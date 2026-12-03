@@ -205,8 +205,9 @@ fn read<'id>(
         Source::ProfileLimit => profile_limit(model, subject, carry),
         Source::ScopedGaps => scoped_gaps(model, subject),
         Source::PageLoads => match subject {
-            Subject::Rule(rule) if crate::gap_effects::reads_layout_only(model, rule) => Ok(()),
-            _ => model.page_boundary.hold().map_or(Ok(()), Err),
+            Subject::Rule(rule) if !model.reads_page_loads(rule) => Ok(()),
+            Subject::Run(RunCoverage::Written) => Ok(()),
+            _ => model.page_load_hold().map_or(Ok(()), Err),
         },
         Source::PairGaps => pair_gaps(model, subject, carry),
         Source::DroppedGaps => dropped(model, subject),
@@ -279,9 +280,8 @@ fn profile_limit<'id>(
 fn scoped_gaps(model: &Model, subject: Subject<'_>) -> Result<(), Reason> {
     let found = match subject {
         Subject::Rule(rule) => crate::gap_effects::held(model, rule),
-        Subject::Run(coverage) => crate::gap_effects::every(model, |effect| {
-            coverage == RunCoverage::All || !crate::gap_effects::outgoing_edges(effect)
-        }),
+        Subject::Run(RunCoverage::All) => crate::gap_effects::every(model),
+        Subject::Run(RunCoverage::Written) => None,
     };
     found.map_or(Ok(()), |scoped| {
         Err(Reason::NotComplete(Cause::ScopedGaps(scoped)))

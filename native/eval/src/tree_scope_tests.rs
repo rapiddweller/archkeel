@@ -421,12 +421,14 @@ fn an_inside_contract_has_a_model_only_through_its_tree() {
             assert_eq!("the reply does not load", "loaded");
             return;
         };
-        let found = Model::of(contract, graph).err().map(|refusal| refusal.1);
+        let found = Model::of(contract, graph, None)
+            .err()
+            .map(|refusal| refusal.1);
         assert_eq!(found, Some(refused.clone()));
         let graph = crate::tests::reply(|_| {})
             .and_then(|reply| Graph::derive(&reply, crate::tests::shop_settings()).ok());
         if let Some(graph) = graph {
-            let found = ModelTree::of(contract, graph)
+            let found = ModelTree::of(contract, graph, None)
                 .err()
                 .map(|refusal| refusal.1);
             assert_eq!(found, Some(refused.clone()));
@@ -435,5 +437,5 @@ fn an_inside_contract_has_a_model_only_through_its_tree() {
     // The root contract of the tree still has its model.
     let graph = crate::tests::reply(|_| {})
         .and_then(|reply| Graph::derive(&reply, crate::tests::shop_settings()).ok());
-    assert!(graph.is_some_and(|graph| Model::of(built.root(), graph).is_ok()));
+    assert!(graph.is_some_and(|graph| Model::of(built.root(), graph, None).is_ok()));
 }

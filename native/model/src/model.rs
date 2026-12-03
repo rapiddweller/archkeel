@@ -7,7 +7,7 @@
 use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, OnceLock};
 
-use archkeel_contract::{Component, Contract, PremiseName};
+use archkeel_contract::{Component, Contract};
 use archkeel_facts::envelope::ExcludedSource;
 use archkeel_store::Ingested;
 
@@ -16,7 +16,7 @@ use crate::gaps::{CoverageGap, Window};
 use crate::graph::Graph;
 use crate::ids::{ComponentId, ModuleId, Table};
 use crate::ownership;
-use crate::page_boundary::{PageBoundary, STATIC_SERVING};
+use crate::page_boundary::PageBoundary;
 use crate::pair_gaps::{self, Pairs};
 use crate::proof::{self, State};
 use crate::reason::{Reason, Unsupported};
@@ -83,7 +83,7 @@ impl Model {
         settings: Settings,
     ) -> Result<Model, Reason> {
         let graph = Graph::derive(reply, settings)?;
-        Model::of(contract, graph).map_err(|refused| refused.1)
+        Model::of(contract, graph, None).map_err(|refused| refused.1)
     }
 
     /// The components of a contract, in contract order: the first input of `Model::of`.
@@ -93,7 +93,11 @@ impl Model {
 
     /// The model of a contract and the reply part of the run. The reply part moves into the
     /// model, so a run derives it one time; a contract with too many components gives it back.
-    pub fn of(contract: &Contract, graph: Graph) -> Result<Model, Box<(Graph, Reason)>> {
+    pub fn of(
+        contract: &Contract,
+        graph: Graph,
+        static_serving: Option<&str>,
+    ) -> Result<Model, Box<(Graph, Reason)>> {
         // AD-385: the model of an inside contract needs the domain of its mount and the scope
         // state of its tree; only `ModelTree::tree` makes it.
         if contract.mount().is_some() {
@@ -112,6 +116,7 @@ impl Model {
             Arc::new(graph),
             (scope, layout),
             None,
+            static_serving,
         ))
     }
 
@@ -122,6 +127,7 @@ impl Model {
         graph: Arc<Graph>,
         (scope, layout_scope): (State, State),
         domain: Option<Domain>,
+        static_serving: Option<&str>,
     ) -> Model {
         let modules = graph.modules();
         let owners = match &domain {
@@ -134,7 +140,6 @@ impl Model {
         };
         // Slice S7 (AD-384). In a tree each gap is already a cause of the shared state (AD-385).
         let pairs = pair_gaps::pairs(&contract, &components, &graph);
-        let static_serving = declares_premise(&contract, STATIC_SERVING);
         let page_boundary = PageBoundary::read(&graph, static_serving);
         Model {
             contract,
@@ -159,11 +164,6 @@ impl Model {
     /// The contract of the model.
     pub fn contract(&self) -> &Contract {
         &self.contract
-    }
-
-    /// Whether this contract declares the named premise.
-    pub fn declares_premise(&self, name: PremiseName) -> bool {
-        declares_premise(self.contract(), name)
     }
 
     /// The state of the scope of the model (`Scope::complete` reads it).
@@ -388,10 +388,6 @@ impl Model {
     pub fn rows(&self, section: Section) -> Result<Rows, Reason> {
         Err(Reason::Unsupported(Unsupported::Section(section)))
     }
-}
-
-fn declares_premise(contract: &Contract, name: PremiseName) -> bool {
-    archkeel_contract::declared_premises(contract).contains(&name)
 }
 
 #[cfg(test)]

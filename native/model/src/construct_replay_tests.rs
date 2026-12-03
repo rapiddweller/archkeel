@@ -32,7 +32,7 @@ fn replay_frozen_construct_matching() -> Result<(), Box<dyn std::error::Error>> 
         )
         .with_producer(Producer::Trusted);
         let graph = Graph::recorded(&facts, settings).map_err(|r| r.to_string())?;
-        let model = Model::of(&contract, graph).map_err(|r| r.1.to_string())?;
+        let model = Model::of(&contract, graph, None).map_err(|r| r.1.to_string())?;
         let rule = contract.rules().first().ok_or("no replay rule")?;
         let Rule::ForbiddenConstruct(rule) = rule else {
             return Err("wrong rule".into());
@@ -184,5 +184,5 @@ fn corpus_model(case: &Value) -> Result<ModelTree, String> {
     )
     .with_producer(Producer::Trusted);
     let graph = Graph::recorded(&facts, settings).map_err(|e| e.to_string())?;
-    ModelTree::tree(&tree, graph).map_err(|e| e.1.to_string())
+    ModelTree::tree(&tree, graph, |_| None).map_err(|e| e.1.to_string())
 }

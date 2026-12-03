@@ -60,7 +60,7 @@ impl Conformity {
         }
     }
 
-    pub(crate) fn under_approval(self) -> Self {
+    pub(crate) fn under_premise(self) -> Self {
         match self {
             Self::Pass => Self::ConditionalPass,
             Self::ConditionalPass | Self::Unknown | Self::Fail => self,
@@ -81,9 +81,9 @@ pub struct RuleResult {
     holds: Vec<Reason>,
 }
 
-/// Evidence for the premises of a passing rule.
+/// A premise applicable to the check and its supporting evidence.
 pub enum RulePremise {
-    /// A declaration that the model applied.
+    /// A declaration that eval applies to the check.
     Declared(UsedPremise),
     /// A window approved in the contract.
     Approved(WindowDecision),
@@ -130,22 +130,23 @@ impl RuleResult {
     }
 
     pub(crate) fn with_declared(mut self, collect: impl FnOnce() -> Vec<UsedPremise>) -> Self {
-        if self.can_pass() {
+        let declared = collect();
+        if !declared.is_empty() {
             self.premises
-                .extend(collect().into_iter().map(RulePremise::Declared));
+                .extend(declared.into_iter().map(RulePremise::Declared));
+            self.conformity = self.conformity.under_premise();
         }
         self
     }
 
     fn approve(&mut self, approval: &WindowDecision) {
-        if self.can_pass()
-            && !self
-                .premises
-                .iter()
-                .any(|entry| matches!(entry, RulePremise::Approved(prior) if prior == approval))
+        if !self
+            .premises
+            .iter()
+            .any(|entry| matches!(entry, RulePremise::Approved(prior) if prior == approval))
         {
             self.premises.push(RulePremise::Approved(approval.clone()));
-            self.conformity = self.conformity.under_approval();
+            self.conformity = self.conformity.under_premise();
         }
     }
 
@@ -184,7 +185,6 @@ impl RuleResult {
         }
         if !self.holds.is_empty() && self.can_pass() {
             self.conformity = Conformity::Unknown;
-            self.premises.clear();
         }
     }
 }

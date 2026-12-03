@@ -10,7 +10,10 @@ use archkeel_contract::{
     CompletenessMode, Entity, EntityKind, PresenceKind, Relationship, RelationshipKind, Target,
     VisibilityKind,
 };
-use archkeel_model::{read_uml_tree, Model, ModelTree, Reason, UmlFacts, UmlGap, UmlTarget};
+use archkeel_facts::data::GapEffect;
+use archkeel_model::{
+    read_uml_tree, Cause, Doubt, Model, ModelTree, Reason, Scoped, UmlFacts, UmlGap, UmlTarget,
+};
 
 use crate::decide::{Conformity, RuleResult};
 use crate::uml_assessment::{Assessed, UmlDiff};
@@ -46,9 +49,7 @@ pub(crate) fn decide_uml(
         UmlTarget::Compare(declared) => match read_uml_tree(tree, declared) {
             Ok(target) => {
                 let relevant = test_scope.filter(|_| reads_excluded(model, &target));
-                let (comparison, holds) = compare(model, &target, relevant);
-                let windows = model.edge_windows(|module| reads_imports(&target, module));
-                (comparison, holds, windows)
+                compare(model, &target, relevant)
             }
             Err(gap) => missing(gap),
         },
@@ -148,11 +149,105 @@ fn reads_imports(target: &Target, module: &str) -> bool {
     })
 }
 
+fn reads_symbols(target: &Target, module: &str) -> bool {
+    let reads_entity = |entity: &Entity| {
+        crate::uml_scope::definition_module(target, entity).is_none_or(|name| name == module)
+    };
+    let symbol = |kind: &EntityKind| {
+        !matches!(
+            kind,
+            EntityKind::Module | EntityKind::Package | EntityKind::Component
+        )
+    };
+    target.entities().iter().any(|entity| {
+        symbol(entity.kind())
+            && (*entity.presence() != PresenceKind::Referenced || !plain(entity))
+            && reads_entity(entity)
+    }) || target.relationships().iter().any(|edge| {
+        !matches!(
+            edge.kind(),
+            RelationshipKind::Imports | RelationshipKind::Requires
+        ) && [
+            target.entity(edge.source_id()),
+            edge.target_id().as_ref().and_then(|id| target.entity(id)),
+        ]
+        .into_iter()
+        .any(|entity| entity.is_none_or(reads_entity))
+    }) || target.scopes().iter().any(|scope| {
+        target.entity(scope.scope_id()).is_none_or(|owner| {
+            if symbol(owner.kind()) {
+                return reads_entity(owner);
+            }
+            *scope.mode() == CompletenessMode::Closed
+                && (scope.entity_kinds().iter().any(symbol)
+                    || scope
+                        .relationship_kinds()
+                        .iter()
+                        .any(|kind| *kind != RelationshipKind::Imports))
+                && crate::uml_scope::within(
+                    owner.qualified_name(),
+                    *owner.kind() == EntityKind::Module,
+                    module,
+                )
+        })
+    })
+}
+
+fn reads_effect(target: &Target, effect: &GapEffect) -> Option<Doubt> {
+    match effect {
+        GapEffect::Edges { sources } => sources
+            .iter()
+            .find(|module| reads_imports(target, module.as_str()))
+            .map(|module| Doubt::Edges(module.as_str().to_owned())),
+        GapEffect::Modules { modules } => modules
+            .iter()
+            .find(|module| {
+                reads_imports(target, module.as_str()) || reads_definitions(target, module.as_str())
+            })
+            .map(|module| Doubt::Code(module.as_str().to_owned())),
+        GapEffect::Symbols { modules } => modules
+            .iter()
+            .find(|module| reads_symbols(target, module.as_str()))
+            .map(|module| Doubt::Symbols(module.as_str().to_owned())),
+        GapEffect::Layout { modules } => modules
+            .iter()
+            .find(|module| reads_definitions(target, module.as_str()))
+            .map(|module| Doubt::Layout(module.as_str().to_owned())),
+        GapEffect::EveryModule => Some(Doubt::EveryModule),
+    }
+}
+
+fn scope_evidence(
+    model: &Model,
+    target: &Target,
+    facts: &UmlFacts<'_>,
+) -> (Vec<Reason>, Vec<String>) {
+    let mut windows = Vec::new();
+    let mut ids = Vec::new();
+    let mut doubts = BTreeSet::new();
+    for (id, effect) in model.effects() {
+        let Some(doubt) = reads_effect(target, effect) else {
+            continue;
+        };
+        if model.window(id).is_some() {
+            windows.push(id.to_owned());
+        } else {
+            ids.push(id.to_owned());
+            doubts.insert(doubt);
+        }
+    }
+    let mut holds: Vec<_> = facts.coverage().err().into_iter().collect();
+    holds.extend(
+        Scoped::of(ids, doubts.into_iter().collect()).map(|scope| Cause::ScopedGaps(scope).into()),
+    );
+    (holds, windows)
+}
+
 fn compare(
     model: &Model,
     target: &Target,
     test_scope: Option<&Reason>,
-) -> (UmlOutcome, Vec<Reason>) {
+) -> (UmlOutcome, Vec<Reason>, Vec<String>) {
     let modules: Vec<&str> = target
         .entities()
         .iter()
@@ -160,7 +255,9 @@ fn compare(
         .map(|item| item.qualified_name().as_str())
         .collect();
     let facts = UmlFacts::of(model, &modules);
-    let written_complete = test_scope.is_none() && facts.written_complete();
+    let (mut holds, windows) = scope_evidence(model, target, &facts);
+    holds.extend(test_scope.cloned());
+    let written_complete = holds.is_empty();
     let mut found = Vec::new();
     for entity in target.entities() {
         found.extend(entity_assessment(&facts, target, entity));
@@ -182,19 +279,14 @@ fn compare(
         }
         found.extend(crate::uml_scope::scope(&facts, target, scope));
     }
-    decide(&facts, found, test_scope)
+    let (comparison, holds) = decide(found, holds);
+    (comparison, holds, windows)
 }
 
-fn decide(
-    facts: &UmlFacts<'_>,
-    assessments: Vec<Assessed>,
-    test_scope: Option<&Reason>,
-) -> (UmlOutcome, Vec<Reason>) {
+fn decide(assessments: Vec<Assessed>, mut holds: Vec<Reason>) -> (UmlOutcome, Vec<Reason>) {
     if assessments.is_empty() {
-        return (
-            UmlOutcome::Unknown(UmlGap::NothingCompared),
-            vec![Reason::Uml(UmlGap::NothingCompared)],
-        );
+        holds.push(Reason::Uml(UmlGap::NothingCompared));
+        return (UmlOutcome::Unknown(UmlGap::NothingCompared), holds);
     }
     let mut diffs = Vec::new();
     let mut kinds = BTreeSet::new();
@@ -220,19 +312,12 @@ fn decide(
         kinds: kinds.into_iter().collect(),
         absent: absent.into_iter().collect(),
     });
-    let coverage = facts.coverage().err();
-    let holds = undecided
-        .iter()
-        .cloned()
-        .map(Reason::Uml)
-        .chain(test_scope.cloned())
-        .chain(coverage.iter().cloned())
-        .collect();
+    holds.extend(undecided.iter().cloned().map(Reason::Uml));
     let outcome = if !diffs.is_empty() {
         UmlOutcome::Fail(diffs)
     } else if let Some(gap) = undecided {
         UmlOutcome::Unknown(gap)
-    } else if let Some(reason) = test_scope.or(coverage.as_ref()) {
+    } else if let Some(reason) = holds.first() {
         UmlOutcome::Unknown(UmlGap::Incomplete(reason.to_string()))
     } else {
         UmlOutcome::Pass
@@ -353,6 +438,26 @@ mod tests {
             .as_ref()
             .and_then(|d| d.uml().as_ref())
             .ok_or("UML target missing")?;
+        let changed_code = |module| GapEffect::Modules {
+            modules: vec![archkeel_facts::ids::ModuleName::new(module)],
+        };
+        assert_eq!(
+            reads_effect(target, &changed_code(subject)),
+            Some(Doubt::Code(subject.to_owned()))
+        );
+        assert_eq!(
+            reads_effect(target, &changed_code("shop.src.other_x2e_ts")),
+            None
+        );
+        assert_eq!(
+            reads_effect(
+                target,
+                &GapEffect::Symbols {
+                    modules: vec![archkeel_facts::ids::ModuleName::new(subject)],
+                }
+            ),
+            None
+        );
         let hold = Reason::from(archkeel_model::Cause::Receipt("a test source was excluded"));
         for (excluded, affected) in [
             (Some("shop.src.other_test_x2e_ts"), false),
@@ -373,8 +478,9 @@ mod tests {
                 .map_err(|why| why.to_string())?;
             assert_eq!(reads_excluded(&model, target), affected);
             assert!(!reads_imports(target, subject));
-            let (outcome, holds) = compare(&model, target, affected.then_some(&hold));
+            let (outcome, holds, windows) = compare(&model, target, affected.then_some(&hold));
             assert_eq!(holds.contains(&hold), affected);
+            assert!(windows.is_empty());
             assert_eq!(matches!(outcome, UmlOutcome::Pass), !affected);
         }
         Ok(())

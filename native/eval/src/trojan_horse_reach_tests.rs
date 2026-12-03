@@ -122,7 +122,7 @@ fn run_in(
     let reply = reply(reply_change).expect("the reply");
     let reach = crate::decide_reach(&contract, &reply.reply().facts, &rooted());
     let graph = Graph::derive_for(&reply, rooted(), &Needs::default(), reach).expect("the graph");
-    let model = Model::of(&contract, graph).expect("the model");
+    let model = Model::of(&contract, graph, crate::static_serving(&contract)).expect("the model");
     let mut rules = BTreeMap::new();
     let mut assumed = BTreeMap::new();
     for outcome in evaluate(&model, None) {

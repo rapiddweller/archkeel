@@ -63,8 +63,12 @@ impl ModelTree {
     }
 
     /// The models of a contract without mounts: the root model alone.
-    pub fn of(contract: &Contract, graph: Graph) -> Result<ModelTree, Box<(Graph, Reason)>> {
-        Model::of(contract, graph).map(|root| ModelTree {
+    pub fn of(
+        contract: &Contract,
+        graph: Graph,
+        static_serving: Option<&str>,
+    ) -> Result<ModelTree, Box<(Graph, Reason)>> {
+        Model::of(contract, graph, static_serving).map(|root| ModelTree {
             root,
             mounts: Vec::new(),
         })
@@ -72,7 +76,11 @@ impl ModelTree {
 
     /// The models of an assembled tree over the reply part of the run. A contract with too many
     /// components gives the reply part back.
-    pub fn tree(tree: &ContractTree, graph: Graph) -> Result<ModelTree, Box<(Graph, Reason)>> {
+    pub fn tree(
+        tree: &ContractTree,
+        graph: Graph,
+        static_serving: impl for<'a> Fn(&'a Contract) -> Option<&'a str>,
+    ) -> Result<ModelTree, Box<(Graph, Reason)>> {
         let root = tree.root();
         let (clips, missing) = clips(root, tree.mounts(), &graph);
         let mut tables = Vec::with_capacity(clips.len() + 1);
@@ -109,7 +117,8 @@ impl ModelTree {
         let mounts = clips
             .into_iter()
             .zip(tables)
-            .map(|(clip, table)| {
+            .zip(tree.mounts())
+            .map(|((clip, table), mount)| {
                 let shared = Arc::clone(&graph);
                 Model::made(
                     clip.contract,
@@ -117,10 +126,18 @@ impl ModelTree {
                     shared,
                     state.clone(),
                     Some(clip.domain),
+                    static_serving(mount.contract()),
                 )
             })
             .collect();
-        let root = Model::made(root.clone(), root_table, graph, state, None);
+        let root = Model::made(
+            root.clone(),
+            root_table,
+            graph,
+            state,
+            None,
+            static_serving(root),
+        );
         Ok(ModelTree { root, mounts })
     }
 

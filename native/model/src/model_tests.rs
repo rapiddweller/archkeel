@@ -27,7 +27,6 @@ fn each_contract_reads_the_same_load_with_its_own_premise() -> Result<(), &'stat
 
     use crate::graph::Graph;
     use crate::model::Model;
-    use crate::page_boundary::STATIC_SERVING;
     use crate::proof::State;
     use crate::settings::{Producer, Settings};
 
@@ -62,7 +61,7 @@ fn each_contract_reads_the_same_load_with_its_own_premise() -> Result<(), &'stat
     let mut contract = serde_json::json!({
         "schema_version": "3.26.0", "components": [], "rules": []
     });
-    let read = |value: &serde_json::Value| {
+    let read = |value: &serde_json::Value, static_serving| {
         let text = serde_json::to_vec(value).unwrap();
         let ParsedContract::Complete(parsed) = archkeel_contract::parse(&text).unwrap() else {
             return Err("expected a complete contract");
@@ -74,18 +73,19 @@ fn each_contract_reads_the_same_load_with_its_own_premise() -> Result<(), &'stat
             Arc::clone(&graph),
             (State::Complete, State::Complete),
             None,
+            static_serving,
         ))
     };
-    let without = read(&contract)?;
+    let without = read(&contract, None)?;
     assert!(without.window_findings().is_empty());
     assert_eq!(without.page_load_gaps().len(), 1);
     contract["declarations"] = serde_json::json!({
         "premises": [{
-            "id": "P-PAGES", "name": archkeel_contract::premise_word(STATIC_SERVING),
+            "id": "P-PAGES", "name": "static_pages_served_from_their_directory",
             "rationale": "Serve the page from its directory.", "provenance": ["README.md"]
         }]
     });
-    let with = read(&contract)?;
+    let with = read(&contract, Some("P-PAGES"))?;
     assert!(with.page_load_gaps().is_empty());
     let window = with.window(&id).unwrap();
     assert_eq!(window.line, Some(2));

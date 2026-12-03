@@ -319,8 +319,8 @@ fn derive_model(
         };
     };
     let models = |graph| match tree {
-        Some(tree) => ModelTree::tree(tree, graph),
-        None => ModelTree::of(contract, graph),
+        Some(tree) => ModelTree::tree(tree, graph, archkeel_eval::static_serving),
+        None => ModelTree::of(contract, graph, archkeel_eval::static_serving(contract)),
     };
     match graph.map(models) {
         Ok(Ok(models)) => Derived::Model(Box::new(models)),

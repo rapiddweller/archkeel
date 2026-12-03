@@ -44,9 +44,9 @@ impl Model {
         crate::gap_effects::assumed(self, rule)
     }
 
-    /// Whether this rule's read set contains only files and their layout.
-    pub fn reads_layout_only(&self, rule: &Rule) -> bool {
-        crate::gap_effects::reads_layout_only(self, rule)
+    /// Whether this rule reads code or edges that a page load can affect.
+    pub fn reads_page_loads(&self, rule: &Rule) -> bool {
+        crate::gap_effects::reads_page_loads(self, rule)
     }
 
     /// Whether the scan has a complete, available written-site receipt.
@@ -54,9 +54,9 @@ impl Model {
         self.has_written_coverage()
     }
 
-    /// Whether the model assigned any page load using the static serving declaration.
-    pub fn has_static_page_loads(&self) -> bool {
-        self.page_boundary.uses_static_serving
+    /// The applicable premise actually used to assign a page load.
+    pub fn static_serving_used(&self) -> Option<&str> {
+        self.page_boundary.used_static_serving.as_deref()
     }
 
     /// The ordered causes that hold a rule.
@@ -137,7 +137,10 @@ impl Model {
 
     /// What the producer reports about collection of the requested window inventory.
     pub fn window_collection(&self) -> Option<archkeel_facts::envelope::CollectionState> {
-        self.graph().observed().window_collection
+        self.graph()
+            .observed()
+            .scope_states
+            .map(|scope| scope.windows)
     }
 
     /// Every window of the run, approved or open.
@@ -224,19 +227,18 @@ impl Model {
             .collect()
     }
 
-    /// Runtime edge windows whose observed source the caller reads.
-    pub fn edge_windows(&self, reads: impl Fn(&str) -> bool) -> Vec<String> {
+    /// The observed effects and their source IDs, including effects of runtime windows.
+    pub fn effects(&self) -> impl Iterator<Item = (&str, &archkeel_facts::data::GapEffect)> {
         self.graph()
             .observed()
             .effect_gaps
             .iter()
-            .filter(|gap| {
-                matches!(&gap.effect, archkeel_facts::data::GapEffect::Edges { sources }
-                    if sources.iter().any(|source| reads(source.as_str())))
-                    && self.graph().windows().contains_key(&gap.id)
-            })
-            .map(|gap| gap.id.clone())
-            .collect()
+            .map(|gap| (gap.id.as_str(), &gap.effect))
+    }
+
+    /// Unresolved page loads and their coverage references, if any.
+    pub fn page_load_hold(&self) -> Option<Reason> {
+        self.page_boundary.hold()
     }
 }
 
@@ -289,14 +291,7 @@ impl<'id, 'm> Scope<'id, 'm> {
     }
 }
 
-/// A UML target can name each component, so it needs coverage of the whole run (AD-494).
+/// The inventory holds without an effect-specific read set.
 pub(crate) fn uml_coverage(model: &Model, modules: &[&str]) -> Result<(), Reason> {
     model.scope(|scope| scope.uml_run(modules, RunCoverage::Written))
-}
-
-/// True when UML can decide an absence in its written inventory.
-pub(crate) fn uml_run(model: &Model, modules: &[&str]) -> bool {
-    model
-        .scope(|scope| scope.uml_run(modules, RunCoverage::Written))
-        .is_ok()
 }

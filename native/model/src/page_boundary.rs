@@ -6,7 +6,6 @@
 
 use std::collections::BTreeMap;
 
-use archkeel_contract::PremiseName;
 use archkeel_facts::data::RuntimeSiteKind;
 use archkeel_facts::identity::sha256_hex;
 use archkeel_facts::page_load::{PageLoad, PageLoadTarget, PageWrite};
@@ -17,17 +16,15 @@ use crate::gaps::{CoverageGap, Window, WindowOrigin};
 use crate::graph::Graph;
 use crate::reason::Reason;
 
-pub(crate) const STATIC_SERVING: PremiseName = PremiseName::StaticPagesServedFromTheirDirectory;
-
 #[derive(Debug, Default)]
 pub(crate) struct PageBoundary {
     pub(crate) windows: BTreeMap<String, Window>,
     pub(crate) gaps: Vec<CoverageGap>,
-    pub(crate) uses_static_serving: bool,
+    pub(crate) used_static_serving: Option<String>,
 }
 
 impl PageBoundary {
-    pub(crate) fn read(graph: &Graph, static_serving: bool) -> Self {
+    pub(crate) fn read(graph: &Graph, static_serving: Option<&str>) -> Self {
         let mut boundary = Self::default();
         if !graph.settings().door_rules() {
             return boundary;
@@ -37,14 +34,16 @@ impl PageBoundary {
                 PageLoadTarget::File {
                     path,
                     outside_writes,
-                } if static_serving => {
-                    boundary.uses_static_serving = true;
-                    boundary.add_windows(load, path, outside_writes);
-                }
-                PageLoadTarget::File { .. } => boundary.gaps.push(load_gap(
-                    load,
-                    "the contract does not state static serving for the page",
-                )),
+                } => match static_serving {
+                    Some(premise) => {
+                        boundary.used_static_serving = Some(premise.to_owned());
+                        boundary.add_windows(load, path, outside_writes);
+                    }
+                    None => boundary.gaps.push(load_gap(
+                        load,
+                        "the contract does not state static serving for the page",
+                    )),
+                },
                 PageLoadTarget::Inline { writes } => {
                     boundary.add_windows(load, &load.page, writes);
                 }

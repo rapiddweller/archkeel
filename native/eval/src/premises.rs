@@ -153,7 +153,7 @@ pub(crate) fn for_rule(model: &Model, rule: &Rule) -> Vec<UsedPremise> {
 }
 
 fn declared(model: &Model, rule: &Rule) -> Option<UsedPremise> {
-    if !model.reads_layout_only(rule) {
+    if model.reads_page_loads(rule) {
         if let Some(premise) = page_load(model) {
             return Some(premise);
         }
@@ -169,7 +169,7 @@ fn declared(model: &Model, rule: &Rule) -> Option<UsedPremise> {
     );
     if reads_pairs
         && model.written_sites_observed()
-        && model.declares_premise(PremiseName::RustTypeReach)
+        && declared_premise_id(model.contract(), PremiseName::RustTypeReach).is_some()
     {
         return Some(UsedPremise {
             kind: PremiseKind::Declared(PremiseName::RustTypeReach),
@@ -180,13 +180,15 @@ fn declared(model: &Model, rule: &Rule) -> Option<UsedPremise> {
 }
 
 pub(crate) fn page_load(model: &Model) -> Option<UsedPremise> {
-    if !model.has_static_page_loads() {
-        return None;
-    }
     let name = PremiseName::StaticPagesServedFromTheirDirectory;
-    let id = declared_premise_id(model.contract(), name)?;
+    let id = model.static_serving_used()?;
     Some(UsedPremise {
         kind: PremiseKind::Declared(name),
         subject: id.to_owned(),
     })
+}
+
+/// Decide whether this contract supplies a static page mapping premise.
+pub fn static_serving(contract: &Contract) -> Option<&str> {
+    declared_premise_id(contract, PremiseName::StaticPagesServedFromTheirDirectory)
 }

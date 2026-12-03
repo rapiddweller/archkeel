@@ -121,7 +121,10 @@ pub(crate) fn windows_accepted(
         .collect();
     let coverage_hold = model.window_inventory_hold().or_else(|| {
         let detail = match model.window_collection() {
-            Some(CollectionState::Complete) => return None,
+            Some(CollectionState::Complete) if model.graph().linked() => return None,
+            Some(CollectionState::Complete) => {
+                "the saved inventory does not establish linked coverage"
+            }
             Some(CollectionState::Partial) => "the producer reports partial window collection",
             Some(CollectionState::Unsupported) => "the producer does not support window collection",
             Some(CollectionState::NotRequested) => "window collection was not requested",

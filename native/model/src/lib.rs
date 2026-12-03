@@ -142,7 +142,7 @@ pub use scope::rule_window_kinds;
 pub use causes::{Cause, Held, Part};
 pub use causes_interface::{InterfaceGap, InterfaceHold};
 pub use coverage::PairOrigin;
-pub use gap_class::Scoped;
+pub use gap_class::{Doubt, Scoped};
 
 // Slice S5: the import matchers of the direction kinds and the sides they share (AD-380).
 mod direction;
