@@ -28,10 +28,25 @@ def snapshot(
         db.execute("CREATE TABLE location(id TEXT,path TEXT,line INTEGER,digest TEXT)")
         db.execute(
             "INSERT INTO element VALUES (?,?,?,?,?)",
-            ("component", "Service", "component", "system", "{}"),
+            (
+                "component",
+                "Service",
+                "component",
+                "system",
+                json.dumps(
+                    {"id": "component", "name": "Service", "kind": "component", "parent": "system"}
+                ),
+            ),
         )
         db.execute(
-            "INSERT INTO element VALUES (?,?,?,?,?)", ("app", "app", "module", "component", "{}")
+            "INSERT INTO element VALUES (?,?,?,?,?)",
+            (
+                "app",
+                "app",
+                "module",
+                "component",
+                json.dumps({"id": "app", "name": "app", "kind": "module", "parent": "component"}),
+            ),
         )
         for key, line in [("a", 1), ("b", 3), ("call", 2)]:
             db.execute("INSERT INTO location VALUES (?,?,?,?)", (key, "app.py", line, digest))
@@ -43,10 +58,26 @@ def snapshot(
                     "app." + key,
                     "function",
                     "app",
-                    json.dumps({"source": key, "module": "app"}),
+                    json.dumps(
+                        {
+                            "id": key,
+                            "name": "app." + key,
+                            "kind": "function",
+                            "parent": "app",
+                            "source": key,
+                            "module": "app",
+                        }
+                    ),
                 ),
             )
-        body = {"resolution": "resolved", "evidence": [{"reference": "call"}]}
+        body = {
+            "id": "call",
+            "source": "a",
+            "target": "b",
+            "kind": "call",
+            "resolution": "resolved",
+            "evidence": [{"reference": "call"}],
+        }
         db.execute(
             "INSERT INTO relation VALUES (?,?,?,?,?)", ("call", "a", "b", "call", json.dumps(body))
         )

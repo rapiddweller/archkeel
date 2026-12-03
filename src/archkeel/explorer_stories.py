@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import NotRequired, TypedDict
 
 from .cli.core_output import write_new_at
+from .explorer_queries import query
 from .explorer_store import open_snapshot
 from .explorer_story_evidence import _Location, _relation
 from .explorer_story_external import _external, _ExternalRow
@@ -156,27 +157,43 @@ def _module(db: sqlite3.Connection, parent: str) -> tuple[str, str] | None:
     return None
 
 
-def _call_evidence(db: sqlite3.Connection, root: Path, source: str, target: str) -> list[_Location]:
+def _call_evidence(
+    db: sqlite3.Connection, root: Path, snapshot: Path, source: str, target: str
+) -> list[_Location]:
     evidence: list[_Location] = []
-    for relation in db.execute(
-        "SELECT body FROM relation WHERE source=? AND target=? AND kind='call'", (source, target)
-    ):
-        data = _relation(relation[0])
-        if data.get("resolution") != "resolved":
-            continue
-        sites = [
-            _location(db, root, site.get("reference"))
-            for site in data.get("evidence", [])
-            if site.get("role") != "declaration"
-        ]
-        if sites and all(sites):
-            evidence.extend(site for site in sites if site is not None)
+    cursor = ""
+    while True:
+        page = query(
+            snapshot,
+            root,
+            "relations",
+            {"element": source, "direction": "out", "kind": "call", "cursor": cursor, "limit": 200},
+        )
+        items = page["items"]
+        if not isinstance(items, list):
+            raise ValueError("invalid shared relation page")
+        for relation in items:
+            data = _relation(json.dumps(relation))
+            if data.get("target") != target or data.get("resolution") != "resolved":
+                continue
+            sites = [
+                _location(db, root, site.get("reference"))
+                for site in data.get("evidence", [])
+                if site.get("role") != "declaration"
+            ]
+            if sites and all(sites):
+                evidence.extend(site for site in sites if site is not None)
+        next_cursor = page["next_cursor"]
+        if not isinstance(next_cursor, str):
+            break
+        cursor = next_cursor
     return evidence
 
 
 def _step_evidence(
     db: sqlite3.Connection,
     root: Path,
+    snapshot: Path,
     step: _Step,
     node: str | None,
     location: _Location | None,
@@ -191,7 +208,7 @@ def _step_evidence(
     elif step.get("claim"):
         status, reason = "claim", "The author claims this step."
     elif transition == "return" and node and location and previous:
-        evidence = _call_evidence(db, root, node, previous)
+        evidence = _call_evidence(db, root, snapshot, node, previous)
         reason = (
             "The caller-to-callee call is recorded; the runtime return is not observed."
             if evidence
@@ -202,7 +219,7 @@ def _step_evidence(
     elif step.get("kind") not in (None, "calls"):
         reason = "This relationship kind is not checked by the Explorer."
     elif node and location and previous and step.get("kind") in (None, "calls"):
-        evidence = _call_evidence(db, root, previous, node)
+        evidence = _call_evidence(db, root, snapshot, previous, node)
         if evidence:
             status, reason = "resolved", "The snapshot records a resolved call."
     return status, reason, evidence
@@ -213,21 +230,36 @@ def _check(db: sqlite3.Connection, root: Path, snapshot: Path, spec: _StorySpec)
     checked: list[_CheckedStep] = []
     previous = None
     for step in spec.get("steps", []):
-        rows = db.execute(
-            "SELECT id,parent,body FROM element "
-            "WHERE name=? AND kind IN ('function','method') LIMIT 2",
-            (step["node"],),
-        ).fetchall()
-        row = rows[0] if len(rows) == 1 else None
-        node: str | None = row[0] if row else None
-        body: object = json.loads(row[2]) if row else {}
-        if not isinstance(body, dict):
+        cursor = ""
+        matches: list[dict[str, object]] = []
+        while len(matches) < 2:
+            page = query(
+                snapshot, root, "search", {"text": step["node"], "cursor": cursor, "limit": 200}
+            )
+            items = page["items"]
+            if not isinstance(items, list):
+                raise ValueError("invalid shared search page")
+            matches.extend(
+                item
+                for item in items
+                if isinstance(item, dict)
+                and item.get("name") == step["node"]
+                and item.get("kind") in ("function", "method")
+            )
+            next_cursor = page["next_cursor"]
+            if not isinstance(next_cursor, str):
+                break
+            cursor = next_cursor
+        row = matches[0] if len(matches) == 1 else None
+        node = row.get("id") if row else None
+        parent = row.get("parent") if row else None
+        if node is not None and not isinstance(node, str):
             raise ValueError("invalid story definition in snapshot")
-        location = _location(db, root, body.get("source"))
-        module = _module(db, row[1]) if row else None
+        location = _location(db, root, row.get("source") if row else None)
+        module = _module(db, parent) if isinstance(parent, str) else None
         transition = step.get("transition", "call")
         status, reason, evidence = _step_evidence(
-            db, root, step, node, location, previous, not checked
+            db, root, snapshot, step, node, location, previous, not checked
         )
         checked.append(
             {

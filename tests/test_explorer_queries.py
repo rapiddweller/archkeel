@@ -106,7 +106,12 @@ def test_call_step_uses_the_collectors_evidence(tmp_path: Path) -> None:
         "source_module": "m",
         "targets": ["m.f"],
         "status": "resolved",
-        "candidates_truncated": False,
+        "provenance": "observed",
+        "evidence_class": "FACT",
+        "source_file": {"kind": "ambiguous"},
+        "binding_import_id": None,
+        "candidate_count": 7,
+        "candidates_truncated": True,
         "evidence_ids": ["here"],
     }
     topology = {
@@ -145,9 +150,16 @@ def test_call_step_uses_the_collectors_evidence(tmp_path: Path) -> None:
     assert result["status"] == "resolved"
     assert result["items"][0]["target"] is None
     assert result["items"][0]["candidates"] == ["m.f"]
+    assert result["items"][0]["candidate_count"] == 7
+    assert result["items"][0]["candidates_truncated"] is True
+    assert result["items"][0]["source_file"] == {"kind": "ambiguous"}
+    assert (
+        "binding_import_id" in result["items"][0]
+        and result["items"][0]["binding_import_id"] is None
+    )
     assert result["items"][0]["evidence"][0]["line"] == 1
     with sqlite3.connect(path) as db:
-        assert _call_evidence(db, tmp_path, "definition:sym", "definition:sym") == []
+        assert _call_evidence(db, tmp_path, path, "definition:sym", "definition:sym") == []
 
 
 def test_overview_lists_only_proved_external_import_packages(tmp_path: Path) -> None:
@@ -239,18 +251,16 @@ def test_class_members_use_definition_ids_and_keep_inventory_coverage(tmp_path: 
         "partial",
     )
     classes = query(path, tmp_path, "children", {"parent": "module:m"})["items"]
-    assert [(row["id"], row["member_coverage"]) for row in classes] == [
-        ("definition:a", {"method": "partial", "property": "complete"}),
-        ("definition:b", {"method": "unknown", "property": "unknown"}),
-    ]
-    method, prop = query(path, tmp_path, "children", {"parent": "definition:a"})["items"]
+    assert [row["id"] for row in classes] == ["definition:a", "definition:b"]
+    assert classes[0]["member_inventories"] == a["member_inventories"]
+    assert "member_coverage" not in classes[0]
+    [method] = query(path, tmp_path, "children", {"parent": "definition:a"})["items"]
     assert (method["id"], method["kind"], method["method_kind"]) == (
         "definition:aw",
-        "method",
+        "function",
         "instance",
     )
-    assert (prop["id"], prop["kind"], prop["annotation"]) == ("definition:ax", "property", "int")
-    assert query(path, tmp_path, "source", {"reference": prop["source"]})["line"] == 2
+    assert classes[0]["attributes"] == a["attributes"]
 
 
 def test_import_evidence_pages_indexed_locations_beyond_the_report_sample(tmp_path: Path) -> None:

@@ -89,7 +89,9 @@ def _calls(
         target = _endpoint("definition", data.get("target_definition_id"))
         evidence = _fact_locations(data, locations)
         yield {
+            **data,
             "id": data["id"],
+            "fact_id": data["id"],
             "source": origin,
             "target": target,
             "kind": "call",
