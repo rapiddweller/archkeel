@@ -16,7 +16,10 @@ use archkeel_model::{Decision, Model, Verdict};
 use crate::violation::Violation;
 
 /// The result of a rule, a part or a system, ordered by strength of finding.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(
+    Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize,
+)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub enum Conformity {
     /// Conformity is proven in the checked scope.
     Pass,

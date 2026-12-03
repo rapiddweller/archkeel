@@ -42,6 +42,14 @@ fn joined(parts: &[Vec<u8>]) -> Value {
 }
 
 #[test]
+fn the_system_and_its_parts_keep_the_conditional_verdict_word() {
+    let frame = joined(&[part("PASS", None), part("CONDITIONAL_PASS", None)]);
+    assert_eq!(frame["status"], "CONDITIONAL_PASS");
+    assert_eq!(frame["system"]["parts"][0]["status"], "PASS");
+    assert_eq!(frame["system"]["parts"][1]["status"], "CONDITIONAL_PASS");
+}
+
+#[test]
 fn system_keeps_each_parts_rule_rationale() {
     let part = |id: &str, text: &str| {
         serde_json::to_vec(&json!({
