@@ -253,6 +253,14 @@ impl Model {
         self.owners.get(&module).copied()
     }
 
+    /// The unique assignments in this model, indexed by observed module name.
+    pub fn module_owners(&self) -> HashMap<&str, ComponentId> {
+        self.owners
+            .iter()
+            .filter_map(|(&module, &owner)| Some((self.graph.module(module)?.name(), owner)))
+            .collect()
+    }
+
     /// The unique observed module at the window's source, if the evidence names one.
     pub fn window_source(&self, window: &crate::Window) -> Option<ModuleId> {
         let owner_file = match &window.origin {

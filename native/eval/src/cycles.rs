@@ -13,7 +13,7 @@ use std::collections::BTreeSet;
 
 use archkeel_contract::{CycleLevel, NoComponentCycles};
 use archkeel_facts::identity::{stable_id, Part};
-use archkeel_model::{cycle_path, Import, Level, Link, Model};
+use archkeel_model::{cycle_path, ComponentId, Import, Level, Link, Model};
 
 use crate::violation::{CycleStep, Cyclic, Violation};
 
@@ -29,7 +29,7 @@ pub(crate) fn check(id: &str, rule: &NoComponentCycles, model: &Model) -> Vec<Vi
             .iter()
             .filter(|cycle| cycle.members().iter().any(|label| in_scope(label)))
             .map(|cycle| {
-                let path = steps(model, &cycle.links(model), true);
+                let path = steps(model, cycle.links(), |label| model.component(label));
                 cyclic(id, cycle.members(), &cycle.imports(model), None, path)
             })
             .collect(),
@@ -41,6 +41,7 @@ pub(crate) fn check(id: &str, rule: &NoComponentCycles, model: &Model) -> Vec<Vi
                 .filter(|component| in_scope(component.label().as_text()))
                 .collect();
             let imports = model.graph().imports();
+            let owners = model.module_owners();
             model
                 .graph()
                 .cycles()
@@ -92,7 +93,7 @@ pub(crate) fn check(id: &str, rule: &NoComponentCycles, model: &Model) -> Vec<Vi
                         cycle.members(),
                         &closing,
                         Some(edges.into_iter().collect()),
-                        steps(model, &links, false),
+                        steps(model, &links, |module| owners.get(module).copied()),
                     )
                 })
                 .collect()
@@ -141,9 +142,12 @@ fn cited<'a>(imports: impl Iterator<Item = &'a Import>) -> (Vec<String>, Vec<Str
 }
 
 /// The ordered path through a cycle, from the links between its members (AD-484). The model finds
-/// the path; this function names the imports and the owners of each step. A component step names
-/// the member by its label, so `by_label` reads the component id of the label.
-fn steps(model: &Model, links: &[Link], by_label: bool) -> Vec<CycleStep> {
+/// the path; this function attaches the original import and component IDs.
+fn steps(
+    model: &Model,
+    links: &[Link],
+    assigned: impl Fn(&str) -> Option<ComponentId>,
+) -> Vec<CycleStep> {
     let mut members: Vec<String> = links
         .iter()
         .flat_map(|(_, from, to)| [from.clone(), to.clone()])
@@ -151,22 +155,14 @@ fn steps(model: &Model, links: &[Link], by_label: bool) -> Vec<CycleStep> {
     members.sort();
     members.dedup();
     let imports = model.graph().imports();
-    let components = model.contract().components();
     let component_of = |name: &str| -> Option<String> {
-        if by_label {
-            return components
-                .iter()
-                .find(|component| component.label().as_text() == name)
-                .map(|component| component.id().as_text().to_owned());
-        }
-        let mut owners = components
-            .iter()
-            .filter(|component| archkeel_model::claims(component, name));
-        let first = owners.next()?;
-        owners
-            .next()
-            .is_none()
-            .then(|| first.id().as_text().to_owned())
+        Some(
+            model
+                .component_by_id(assigned(name)?)?
+                .id()
+                .as_text()
+                .to_owned(),
+        )
     };
     cycle_path(&members, links)
         .into_iter()
