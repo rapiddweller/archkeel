@@ -4,7 +4,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use super::{finish, Bucket, Key, Resolution};
+use super::{edge_rows, finish, module_rows, Bucket, Key, Resolution};
 
 fn bucket() -> Bucket {
     Bucket {
@@ -49,4 +49,36 @@ fn a_level_and_a_pair_order_change_the_identity() {
     let id = |level, s, t| finish(key(s, t), level).remove(0).id;
     assert_ne!(id("module", "a", "b"), id("component", "a", "b"));
     assert_ne!(id("module", "a", "b"), id("module", "b", "a"));
+}
+
+#[test]
+fn component_edges_project_model_relationships_and_original_links() {
+    let reply = crate::run_tests::reply();
+    let facts = &reply.reply().facts;
+    let model = crate::run_tests::model_of(&crate::run_tests::contract(&[]), &reply, true);
+    let relationships = model.observed_component_relationships(facts);
+    let relationship = relationships.first().expect("an observed relationship");
+    let import = relationship.imports.first().expect("an observed import");
+    let links = BTreeMap::from([(import.id().to_owned(), BTreeSet::from(["RULE".to_owned()]))]);
+    let modules = module_rows(&model, model.root().graph().language());
+    let (_, edges) = edge_rows(&model, facts, &links, &modules);
+    let edge = edges
+        .iter()
+        .find(|edge| edge.source == relationship.source && edge.target == relationship.target)
+        .expect("the published relationship");
+    assert_eq!(edge.count, relationship.imports.len());
+    assert!(edge.rules.contains("RULE"));
+    assert!(edge.facts.iter().any(|fact| fact.id == import.id()) || edge.facts_truncated);
+    assert!(import.evidence().iter().all(|id| {
+        !facts
+            .evidence
+            .iter()
+            .any(|evidence| evidence.id.as_str() == id)
+            || edge
+                .evidence
+                .iter()
+                .any(|location| location.evidence_id == *id)
+            || edge.evidence_total > edge.evidence.len()
+    }));
+    assert_eq!(edges.len(), relationships.len());
 }

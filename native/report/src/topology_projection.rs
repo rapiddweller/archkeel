@@ -282,27 +282,22 @@ fn edge_rows(
             }
         }
     }
-    let owners: BTreeMap<_, _> = modules
-        .iter()
-        .filter_map(|m| Some((m.name.as_str(), m.component.as_deref()?)))
-        .collect();
     let mut aggregated: BTreeMap<Key, Bucket> = BTreeMap::new();
-    for ((source, target, resolution, _), bucket) in &buckets {
-        if *resolution != Resolution::Resolved {
-            continue;
+    for relationship in models.observed_component_relationships(facts) {
+        for import in relationship.imports {
+            add(
+                &mut aggregated,
+                (
+                    relationship.source,
+                    relationship.target,
+                    Resolution::Resolved,
+                    None,
+                ),
+                import.id(),
+                import.evidence().iter().map(String::as_str),
+                (&locations, links),
+            );
         }
-        let (Some(&source), Some(&target)) =
-            (owners.get(source.as_str()), owners.get(target.as_str()))
-        else {
-            continue;
-        };
-        let row = aggregated
-            .entry((source.to_owned(), target.to_owned(), *resolution, None))
-            .or_default();
-        row.count += bucket.count;
-        row.evidence.extend(bucket.evidence.iter().cloned());
-        row.facts.extend(bucket.facts.iter().cloned());
-        row.rules.extend(bucket.rules.iter().cloned());
     }
     (finish(buckets, "module"), finish(aggregated, "component"))
 }
