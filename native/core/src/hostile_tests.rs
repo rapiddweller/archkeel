@@ -30,8 +30,8 @@ fn request(reply: &[u8]) -> Value {
 }
 
 fn frame(value: &Value) -> Value {
-    let bytes = answer(value.to_string().as_bytes()).map_or(Vec::new(), |answered| answered.frame);
-    serde_json::from_slice(&bytes).unwrap_or(Value::Null)
+    answer(value.to_string().as_bytes())
+        .map_or(Value::Null, |answered| Value::Object(answered.frame))
 }
 
 /// Item 4: the request has no field for a status or a verdict; the status comes from the report.

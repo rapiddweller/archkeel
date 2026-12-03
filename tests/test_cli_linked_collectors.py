@@ -81,11 +81,22 @@ def test_a_release_collector_panic_fails_the_whole_run(
     body = "    let (facts, pending) = collect::gather(request, provenance, true);"
     assert source.count(body) == 1
     plant = (
-        '    if std::env::var_os("ARCHKEEL_TEST_COLLECTOR_PANIC").is_some() {\n'
+        '    if request.resolver.tsconfig == "second.tsconfig.json"\n'
+        '        && std::env::var_os("ARCHKEEL_TEST_COLLECTOR_PANIC").is_some() {\n'
         '        panic!("planted linked collector panic");\n'
         "    }\n"
     )
     library.write_text(source.replace(body, plant + body), encoding="utf-8")
+    scan = native / "core/src/scan.rs"
+    source = scan.read_text(encoding="utf-8")
+    join_part = "        frames.push(answered.frame);"
+    assert source.count(join_part) == 1
+    witness = (
+        '        if frames.is_empty() && answered.frame["status"] == "PASS" {\n'
+        '            eprintln!("first part completed with PASS");\n'
+        "        }\n"
+    )
+    scan.write_text(source.replace(join_part, witness + join_part), encoding="utf-8")
     subprocess.run(
         [cargo, "build", "--release", "--locked", "-p", "archkeel-core"],
         cwd=native,
@@ -97,10 +108,55 @@ def test_a_release_collector_panic_fails_the_whole_run(
     monkeypatch.setattr(core_only, "locate_core", lambda: binary)
     monkeypatch.delenv("ARCHKEEL_TEST_COLLECTOR_PANIC", raising=False)
     with case_root(HONEST) as root:
+        contract = json.loads((root / "architecture-contract.json").read_text())
+        for rule_row in contract["rules"]:
+            rule_row["id"] = f"SECOND-{rule_row['id']}"
+        (root / "second-contract.json").write_text(json.dumps(contract))
+        shutil.copyfile(root / "tsconfig.json", root / "second.tsconfig.json")
+        config = (root / "archkeel.toml").read_text()
+        (root / "second.toml").write_text(
+            config.replace("architecture-contract.json", "second-contract.json").replace(
+                "tsconfig.json", "second.tsconfig.json"
+            )
+        )
+        system = {
+            "schema_version": "archkeel-system-contract-1",
+            "kind": "system",
+            "title": "Collector crash probe",
+            "parts": [
+                {
+                    "id": name,
+                    "title": name,
+                    "config": config,
+                    "responsibilities": ["Scan its configured sources."],
+                    "forbidden_responsibilities": ["Scan another part."],
+                    "provides": ["Architecture evidence."],
+                }
+                for name, config in [("first", "archkeel.toml"), ("second", "second.toml")]
+            ],
+            "interfaces": [],
+            "rules": [],
+        }
+        (root / "system.json").write_text(json.dumps(system))
         target = tmp_path / "previous.json"
-        args = ("report", "--root", str(root), "--output", str(target), "--format", "json")
+        args = (
+            "report",
+            "--root",
+            str(root),
+            "--config",
+            "system.json",
+            "--output",
+            str(target),
+            "--format",
+            "json",
+        )
         code, before = run(*args)
-        assert code == 0 and before["status"] == "PASS"
+        assert code == 0 and before["status"] == "PASS", before
+        parts = before["frame"]["system"]["parts"]
+        assert [(part["id"], part["status"]) for part in parts] == [
+            ("first", "PASS"),
+            ("second", "PASS"),
+        ]
         previous = target.read_bytes()
         exchanges: list[tuple[bytes, int, bytes]] = []
 
@@ -115,7 +171,8 @@ def test_a_release_collector_panic_fails_the_whole_run(
         code, result = run(*args)
         [(stdout, core_code, stderr)] = exchanges
         assert core_code != 0 and not stdout
-        assert b"planted linked collector panic" in stderr
+        first = stderr.index(b"first part completed with PASS")
+        assert first < stderr.index(b"planted linked collector panic")
         assert code != 0 and result["outcome"] == "command_refused"
         assert result["status"] is None
         assert "frame" not in result and "rule_verdicts" not in result

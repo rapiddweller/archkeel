@@ -20,6 +20,12 @@ use crate::request::Request;
 use crate::sections::SectionAnswer;
 use archkeel_report::{Named, Ruling};
 
+#[cfg(test)]
+thread_local! {
+    /// The number of evaluation dispatches in one scan.
+    pub(crate) static EVALUATIONS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 /// The answer to one request.
 #[derive(Debug)]
 pub(crate) enum Answer {
@@ -134,8 +140,11 @@ impl Engine {
                 self.derived = None;
                 Answer::Settings
             }
+            Request::Sections(sections) if sections.is_empty() => Answer::Sections(Vec::new()),
             Request::Sections(sections) => {
                 let (_, derived) = self.derived();
+                #[cfg(test)]
+                EVALUATIONS.with(|count| count.set(count.get() + 1));
                 let outcomes = crate::rules::outcomes(derived.models());
                 let derivation = (derived.graph(), derived.model());
                 Answer::Sections(crate::sections::answer(derivation, &outcomes, &sections))
@@ -154,6 +163,8 @@ impl Engine {
         named: Named,
         topology: bool,
     ) -> Result<(Ruling, BTreeMap<String, BTreeSet<String>>), String> {
+        #[cfg(test)]
+        EVALUATIONS.with(|count| count.set(count.get() + 1));
         if topology {
             return self.rule(named, true);
         }

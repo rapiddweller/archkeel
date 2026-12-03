@@ -240,25 +240,31 @@ fn write_response<E: From<String>>(
     input: &[u8],
     out: &mut impl Write,
 ) -> (u8, Option<E>) {
-    match answer(input) {
-        Ok(answered) => match out.write_all(&answered.frame) {
-            Ok(()) => {
-                // The seconds of the phases go to standard error, only when the request asked
-                // for them (#659). The frame on standard output is the same.
-                if answered.timings_asked {
-                    let line = answered
-                        .timings
-                        .map_or_else(dual_run::Phases::refused_line, |phases| {
-                            dual_run::Phases::line(&phases)
-                        });
-                    eprintln!("{line}");
-                }
-                (if answered.names_a_gap { NAMES_A_GAP } else { 0 }, None)
-            }
-            Err(error) => (1, Some(error.to_string().into())),
-        },
-        Err(message) => (2, Some(message)),
+    let answered = match answer(input) {
+        Ok(answered) => answered,
+        Err(message) => return (2, Some(message)),
+    };
+    let encoding = answered.timings_asked.then(std::time::Instant::now);
+    let bytes = match serde_json::to_vec(&answered.frame) {
+        Ok(bytes) => bytes,
+        Err(error) => return (2, Some(error.to_string().into())),
+    };
+    let encoded = encoding.map(|started| started.elapsed());
+    if let Err(error) = out.write_all(&bytes) {
+        return (1, Some(error.to_string().into()));
     }
+    // The seconds of the phases go to standard error (#659).
+    if let Some(encoded) = encoded {
+        let line = answered
+            .timings
+            .map_or_else(dual_run::Phases::refused_line, |mut phases| {
+                phases.render += encoded;
+                phases.wall += encoded;
+                phases.line()
+            });
+        eprintln!("{line}");
+    }
+    (if answered.names_a_gap { NAMES_A_GAP } else { 0 }, None)
 }
 
 #[cfg(test)]

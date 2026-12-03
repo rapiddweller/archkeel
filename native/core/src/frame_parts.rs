@@ -12,6 +12,7 @@ use archkeel_model::{Input, Reason, Settings};
 use archkeel_report::Named;
 use archkeel_store::Ingested;
 use serde::Serialize;
+use serde_json::{Map, Value};
 
 use crate::section_rows::SectionRow;
 
@@ -259,9 +260,9 @@ pub(super) fn refusals(
     found
 }
 
-/// Frame bytes and whether the frame names an unsupported or refused part.
+/// The frame document and whether it names an unsupported or refused part.
 pub(crate) struct Answered {
-    pub(crate) frame: Vec<u8>,
+    pub(crate) frame: Map<String, Value>,
     pub(crate) names_a_gap: bool,
     /// The seconds of the phases (#659). `None` when a scan was refused, in whole or in a part of a
     /// system run. Not part of the frame.
@@ -355,7 +356,7 @@ pub(crate) fn refused_scan(reason: &str, html: bool) -> Result<Answered, String>
         .with_html(html)
         .frame(&parts)
         .map_err(|error| error.to_string())?
-        .into_bytes();
+        .into_document();
     Ok(Answered {
         frame,
         names_a_gap: true,

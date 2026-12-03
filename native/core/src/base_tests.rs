@@ -44,7 +44,7 @@ fn request(base: Option<&[u8]>) -> Value {
 fn frame(value: &Value) -> (Value, bool, String) {
     match answer(value.to_string().as_bytes()) {
         Ok(answered) => {
-            let frame: Value = serde_json::from_slice(&answered.frame).unwrap_or(Value::Null);
+            let frame = Value::Object(answered.frame);
             let whole = frame["unsupported"]["rules"].as_str().unwrap_or_default();
             let whole = whole.to_owned();
             (frame, answered.names_a_gap, whole)

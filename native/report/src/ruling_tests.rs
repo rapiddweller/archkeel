@@ -47,8 +47,7 @@ fn static_html_keeps_each_status_of_its_typed_ruling() {
     let failed = model_of(&contract(&["EXTERNAL-COMPLETE"]), &reply, true);
     for (tree, status) in [(&passed, "PASS"), (&failed, "FAIL"), (&unknown, "UNKNOWN")] {
         let ruling = rule(Ok(tree), Named::default()).unwrap().with_html(true);
-        let frame = ruling.frame(&json!({})).unwrap().into_bytes();
-        let frame: Value = serde_json::from_slice(&frame).unwrap();
+        let frame = ruling.frame(&json!({})).unwrap().into_document();
         assert_eq!(frame["html"]["status"], frame["status"]);
         assert_eq!(frame["status"], status);
         assert!(frame["html"]["document"]
@@ -74,13 +73,12 @@ fn the_refused_fixture_has_one_golden_static_page() {
     )
     .unwrap()
     .with_html(true);
-    let bytes = ruling.frame(&json!({
+    let frame = ruling.frame(&json!({
         "engine": "archkeel-core CODE-DIGEST", "locations": {}, "collection_gaps": [],
         "contract_digest": null, "sections": {}, "unsupported": {"sections": {}, "report": null},
         "self_test": {"contract": {"not_read": "fixture refused"},
             "reply": {"absent": "fixture refused"}, "collect": {"refused": "fixture refused"}}
-    })).unwrap().into_bytes();
-    let frame: Value = serde_json::from_slice(&bytes).unwrap();
+    })).unwrap().into_document();
     // AD-496: the style (fonts, tokens, components) and the theme script are files of the design
     // system; their bytes are checked by their own tests. The golden keeps the rest of the page.
     let page = frame["html"]["document"].as_str().unwrap();
@@ -304,8 +302,7 @@ fn the_frame_writes_the_keys_of_the_ruling_one_time() {
     let model = model(&contract(&BOTH), true);
     let ruling = rule(Ok(&model), Named::default()).unwrap();
     let parts = json!({"engine": "e", "sections": {}, "unsupported": {"report": "r"}});
-    let bytes = ruling.frame(&parts).unwrap().into_bytes();
-    let value: Value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
+    let value = ruling.frame(&parts).unwrap().into_document();
     assert_eq!(value["status"], "PASS");
     assert_eq!(value["engine"], "e");
     assert_eq!(value["unsupported"], json!({"rules": {}, "report": "r"}));

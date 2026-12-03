@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! `EngineFrame`: the bytes of one engine frame of the core (AD-388, review N1 of #1090).
+//! `EngineFrame`: one structured frame of the core (AD-388, review N1 of #1090).
 //!
 //! Only `Ruling::frame` makes one, through `write`. It writes the keys of the ruling (`status`, `rules`,
 //! `explained`, `violations`, `beyond`, `scope` and `unsupported.rules`) and adds the parts of the
@@ -14,16 +14,16 @@ use serde_json::{Map, Value};
 
 use crate::html;
 
-/// The canonical bytes of one engine frame. The field is private: only `Ruling::frame` makes one.
+/// The object of one engine frame. Only `Ruling::frame` makes one.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct EngineFrame {
-    bytes: Vec<u8>,
+    document: Map<String, Value>,
 }
 
 impl EngineFrame {
-    /// The bytes, to be written one time.
-    pub fn into_bytes(self) -> Vec<u8> {
-        self.bytes
+    /// The object to join with other parts or write to the shell.
+    pub fn into_document(self) -> Map<String, Value> {
+        self.document
     }
 }
 
@@ -34,7 +34,7 @@ pub enum FrameError {
     NotAnObject,
     /// A part has a key that only the ruling writes.
     RulingKey(String),
-    /// The bytes cannot be written.
+    /// A frame value cannot be built.
     Encode(String),
 }
 
@@ -116,7 +116,5 @@ pub(crate) fn write<P: Serialize>(
         .map_err(|error| FrameError::Encode(error.to_string()))?;
         frame.insert("html".to_owned(), rendered);
     }
-    let bytes = serde_json::to_vec(&Value::Object(frame))
-        .map_err(|error| FrameError::Encode(error.to_string()))?;
-    Ok(EngineFrame { bytes })
+    Ok(EngineFrame { document: frame })
 }

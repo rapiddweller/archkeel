@@ -8,7 +8,7 @@
 use std::fs;
 use std::time::{Duration, Instant};
 
-use serde_json::{json, Value};
+use serde_json::json;
 
 use super::{repository, request};
 
@@ -18,10 +18,7 @@ fn outcome(input: &[u8]) -> Result<String, String> {
     let result = crate::scan_answer(input);
     assert!(started.elapsed() < Duration::from_secs(20), "a hang");
     match result {
-        Ok(answered) => {
-            let frame: Value = serde_json::from_slice(&answered.frame).expect("a frame is JSON");
-            Ok(frame["status"].as_str().unwrap_or("").to_owned())
-        }
+        Ok(answered) => Ok(answered.frame["status"].as_str().unwrap_or("").to_owned()),
         Err(error) => Err(error.to_string()),
     }
 }

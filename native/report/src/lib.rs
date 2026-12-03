@@ -62,12 +62,12 @@
 //! fn pass(ruling: Ruling) -> Ruling { ruling.with_status(Status::Pass) }
 //! ```
 //!
-//! R11. Frame bytes with a hand-made status: only `Ruling::frame` makes an `EngineFrame`, and
+//! R11. A frame with a hand-made status: only `Ruling::frame` makes an `EngineFrame`, and
 //! a part with a key of the ruling is refused when it runs (E0451).
 //!
 //! ```compile_fail,E0451
 //! fn frame() -> archkeel_report::EngineFrame {
-//!     archkeel_report::EngineFrame { bytes: br#"{"status": "PASS"}"#.to_vec() }
+//!     archkeel_report::EngineFrame { document: serde_json::Map::new() }
 //! }
 //! ```
 

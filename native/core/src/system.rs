@@ -32,17 +32,12 @@ const RULE_MAPS: [&str; 12] = [
     "scope_holds",
 ];
 
-/// The frame bytes of the system from the frame bytes of its parts.
+/// Join the documents of the parts before the request writes a frame.
 pub(crate) fn join(
     system: &System,
-    parts: &[Vec<u8>],
+    frames: &[Map<String, Value>],
     (html, topology): (bool, bool),
-) -> Result<Vec<u8>, String> {
-    let frames = parts
-        .iter()
-        .map(|part| serde_json::from_slice::<Map<String, Value>>(part))
-        .collect::<Result<Vec<_>, _>>()
-        .map_err(|error| format!("system: a part frame: {error}"))?;
+) -> Result<Map<String, Value>, String> {
     let first = frames.first().ok_or("system: no part")?;
     let mut frame = Map::new();
     for key in ["engine", "protocol"] {
@@ -51,19 +46,19 @@ pub(crate) fn join(
             first.get(key).cloned().unwrap_or(Value::Null),
         );
     }
-    join_explorer(system, &frames, &mut frame);
+    join_explorer(system, frames, &mut frame);
     let outcome = archkeel_eval::decide_system(frames.iter().map(part_result));
     let status = outcome.status;
     frame.insert("status".to_owned(), json!(status));
     for key in RULE_MAPS {
-        frame.insert(key.to_owned(), Value::Object(disjoint(&frames, key)?));
+        frame.insert(key.to_owned(), Value::Object(disjoint(frames, key)?));
     }
-    let file_sizes = disjoint(&frames, "file_sizes")?;
+    let file_sizes = disjoint(frames, "file_sizes")?;
     if !file_sizes.is_empty() {
         frame.insert("file_sizes".to_owned(), Value::Object(file_sizes));
     }
-    frame.insert("locations".to_owned(), Value::Object(locations(&frames)?));
-    frame.insert("sections".to_owned(), Value::Object(sections(&frames)));
+    frame.insert("locations".to_owned(), Value::Object(locations(frames)?));
+    frame.insert("sections".to_owned(), Value::Object(sections(frames)));
     // A part that names its whole contract in one text makes it the text of the system (the
     // first such part, as for the refused collect): its gap row is then the only one (AD-546).
     let whole = frames.iter().find(|part| whole_contract(part).is_some());
@@ -81,25 +76,25 @@ pub(crate) fn join(
     if !excluded.is_empty() {
         frame.insert("excluded_sources".to_owned(), Value::Array(excluded));
     }
-    join_premises(&frames, &mut frame)?;
+    join_premises(frames, &mut frame)?;
     let scope = match outcome.scope {
         Some(Ok(())) => json!(COMPLETE),
         Some(Err(reason)) => reason.clone(),
         None => json!("scope of a system part is unavailable"),
     };
     if !matches!(outcome.scope, Some(Err(_))) {
-        check_explanations(system, &frames, &outcome.parts)?;
+        check_explanations(system, frames, &outcome.parts)?;
     }
     frame.insert("scope".to_owned(), scope.clone());
-    if let Some(premise) = premise(&frames) {
+    if let Some(premise) = premise(frames) {
         frame.insert("premise".to_owned(), json!(premise));
     }
     frame.insert("measures".to_owned(), Value::Null);
     let digest = archkeel_facts::identity::sha256_hex(&system.document.1);
     frame.insert("contract_digest".to_owned(), json!(digest));
-    frame.insert("self_test".to_owned(), self_test(system, &frames, &digest));
-    frame.insert("unsupported".to_owned(), unsupported(&frames));
-    let rows = system.parts.iter().zip(&frames).zip(outcome.parts);
+    frame.insert("self_test".to_owned(), self_test(system, frames, &digest));
+    frame.insert("unsupported".to_owned(), unsupported(frames));
+    let rows = system.parts.iter().zip(frames).zip(outcome.parts);
     let parts = rows
         .map(|((part, found), status)| row(part, found, status))
         .collect();
@@ -121,14 +116,14 @@ pub(crate) fn join(
             .collect(),
     };
     if topology || html {
-        let sources: Vec<_> = system.parts.iter().zip(&frames).collect();
+        let sources: Vec<_> = system.parts.iter().zip(frames).collect();
         if let Some(found) = crate::system_topology::topology(
             &sources,
             scope.as_str().filter(|word| *word != COMPLETE),
         )? {
             frame.insert("topology".to_owned(), found);
         }
-        if let Some(found) = crate::system_topology::explain(&frames) {
+        if let Some(found) = crate::system_topology::explain(frames) {
             frame.insert("explain".to_owned(), found);
         }
     }
@@ -138,7 +133,7 @@ pub(crate) fn join(
         let page = archkeel_report::page(&frame).map_err(|error| error.to_string())?;
         frame.insert("html".to_owned(), page);
     }
-    serde_json::to_vec(&frame).map_err(|error| error.to_string())
+    Ok(frame)
 }
 
 fn join_explorer(system: &System, frames: &[Map<String, Value>], frame: &mut Map<String, Value>) {

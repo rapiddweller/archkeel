@@ -369,7 +369,7 @@ pub(crate) fn run(
         .with_html(run.html)
         .frame(&parts)
         .map_err(|error| format!("{}: an inconsistent frame: {error}", run.case))?
-        .into_bytes();
+        .into_document();
     let timings = Phases::evaluation(evaluating, rendering, clock.map(|now| now()));
     Ok(Answered {
         frame,
