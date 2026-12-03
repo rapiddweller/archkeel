@@ -187,6 +187,9 @@ impl Index<'_> {
         }
         let module_and_function = here_count == Some(2)
             && (here.1 || !here_bound.is_empty())
+            && here_bound
+                .iter()
+                .all(|leaf| matches!(leaf.via, crate::scan::Via::Use { block: false, .. }))
             && scan.definitions.iter().any(|definition| {
                 definition.scope == scope
                     && definition.name == *first

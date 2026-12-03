@@ -173,6 +173,20 @@ fn competing_module_bindings_and_unread_macros_stay_unknown() {
 }
 
 #[test]
+fn a_block_local_use_does_not_bind_an_outside_path() {
+    let files = [
+        ("src/lib.rs", "mod a; mod b;"),
+        ("src/a.rs", "pub mod c { pub fn g() {} }"),
+        (
+            "src/b.rs",
+            "use crate::a::*; fn c() {} fn other() { use crate::b as c; } fn outside() { c::g(); }",
+        ),
+    ];
+    let found = outcome(&files, "ns.app.b", "c::g");
+    assert!(matches!(found, Outcome::Unknown(_)), "{found:?}");
+}
+
+#[test]
 fn a_glob_of_a_local_module_brings_in_its_child_modules_and_its_bindings() {
     // `use super::*` in `c` brings the child `c`'s sibling names of `a`: `a` has `mod c`, and a
     // use binding of `a` too.
