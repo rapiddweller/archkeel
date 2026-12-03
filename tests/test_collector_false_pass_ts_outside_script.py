@@ -65,6 +65,36 @@ def test_an_unrelated_global_writer_does_not_create_a_window(
     assert not frame.get("windows", {}).get("WINDOWS-ACCEPTED"), frame
 
 
+@pytest.mark.parametrize(
+    ("script", "writes"),
+    [
+        ("void EventTarget.prototype.dispatchEvent;", False),
+        (
+            "Object.defineProperty(EventTarget.prototype, 'dispatchEvent', {value: () => true});",
+            True,
+        ),
+    ],
+)
+def test_a_loaded_prototype_use_needs_a_write_to_create_a_window(
+    tmp_path: Path, release_core: Path, script: str, writes: bool
+) -> None:
+    files = {
+        "architecture-contract.json": json.dumps(_page_contract(premise=True)),
+        "src/a/a.ts": "export const a = 1;\n",
+        "src/index.html": '<script src="../boot.js"></script>',
+        "boot.js": script,
+    }
+    frame = _validate(tmp_path, release_core, files)["frame"]
+    assert frame["rules"]["REQUIRES"][1] == "PASS", frame
+    windows = frame["windows"]["WINDOWS-ACCEPTED"]
+    if writes:
+        assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL", frame
+        assert [(window["file"], window["line"]) for window in windows] == [("boot.js", 1)]
+    else:
+        assert frame["rules"]["WINDOWS-ACCEPTED"][1] in {"PASS", "CONDITIONAL_PASS"}, frame
+        assert not windows
+
+
 def _writer_pattern() -> dict:
     pattern = {
         "id": "WINDOW-BOOT",

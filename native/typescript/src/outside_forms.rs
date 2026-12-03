@@ -276,21 +276,16 @@ impl Reader<'_> {
             .is_some_and(|owner| REFLECTIVE.contains(&(owner, String::as_str(&method))));
         let on_window = arguments.first().is_some_and(|first| self.window(*first));
         if reflective && !on_window {
-            // A reflective patch of another global: `Object.assign(Math, { max: f })` (#1674).
-            let patched = arguments
-                .first()
-                .map(|first| unwrapped(*first))
-                .filter(|first| {
-                    Node::kind(first) == "identifier"
-                        && !self.declared.contains(&Reader::text(self, *first))
-                });
-            let Some(global) = patched.map(|first| Reader::text(self, first)) else {
+            let Some(target) = arguments.first().copied() else {
+                return Vec::new();
+            };
+            let Some((global, _)) = self.target(target) else {
                 return Vec::new();
             };
             return self
                 .written_keys(&method, &arguments)
                 .into_iter()
-                .map(|_| Found::global(Some(global.clone()), span(), arguments[0]))
+                .map(|_| Found::global(global.clone(), span(), target))
                 .collect();
         }
         if !reflective {

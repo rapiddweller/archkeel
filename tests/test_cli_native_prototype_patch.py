@@ -1,14 +1,11 @@
 # Archkeel
 # Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 # SPDX-License-Identifier: MIT
-"""A patch of a platform prototype gives no PASS (#1527, AD-460).
+"""Written prototype writes are windows; prototype reads are no writes (AD-2260).
 
-Consumer: `archkeel validate` on a TypeScript project, through the release core. A module file of
-`b` changes a prototype that the global object inherits from, and `a` calls
-`window.dispatchEvent(...)`. The call then runs the code of `b`, so the rule must not PASS. Node
-26 runs each patched plant in a VM with a synthetic `EventTarget` and reaches the function of `b`.
-The group `PRECISION` must keep its PASS: a read of a prototype member, an element of it and a
-comparison are no patch of the global object.
+The import-level collector does not resolve `window.dispatchEvent` through prototype mutations.
+The undecided global access stays a gap. A direct, reflective write must have its own window,
+even when no scanned module reads it.
 """
 
 from __future__ import annotations
@@ -64,7 +61,7 @@ PATCHES = {
     ),
 }
 
-# A read of a prototype member, a comparison and a patch of a class of the file keep the PASS.
+# A read of a prototype member or a comparison keeps the PASS.
 PRECISION = {
     "has-own": "export const has = (o: object) => Object.prototype.hasOwnProperty.call(o, 'a');",
     "slice": "export const list = (a: any) => Array.prototype.slice.call(a);",
@@ -84,6 +81,22 @@ def test_a_prototype_patch_holds_the_rule(tmp_path: Path, release_core: Path, na
 
 @pytest.mark.parametrize("name", sorted(PRECISION))
 def test_a_prototype_read_keeps_the_pass(tmp_path: Path, release_core: Path, name: str) -> None:
-    root = _project(tmp_path, MODULE + PRECISION[name], USE)
+    root = _project(tmp_path, MODULE + PRECISION[name], MODULE)
     code, document = _verdict(root, release_core)
     assert (code, document["status"]) == (0, "PASS"), (name, document.get("frame"))
+    assert not document["frame"]["collection_gaps"]
+    assert not document["frame"]["windows"]["WINDOWS-ACCEPTED"]
+
+
+def test_a_reflective_prototype_write_keeps_its_own_window(
+    tmp_path: Path, release_core: Path
+) -> None:
+    root = _project(tmp_path, MODULE + PATCHES["define-property"], MODULE)
+    code, document = _verdict(root, release_core)
+    frame = document["frame"]
+    assert (code, document["status"]) == (1, "FAIL"), frame
+    [write] = frame["windows"]["WINDOWS-ACCEPTED"]
+    assert write["cause"] == "Global write in a scanned module"
+    assert [frame["locations"][site] for site in write["evidence"]] == [
+        {"path": "src/b/b.ts", "line": 2}
+    ]

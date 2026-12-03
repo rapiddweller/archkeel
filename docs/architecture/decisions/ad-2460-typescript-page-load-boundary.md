@@ -24,6 +24,8 @@ the scan roots to look for scripts. It reads a file outside the scan roots only 
 load from a scanned page, or when the TypeScript resolver reaches that file independently.
 
 A writer fact names the script window and lists the distinct global names that the script writes.
+The same write reader recognizes a reflective mutation of a written prototype, such as
+`Object.defineProperty(EventTarget.prototype, ...)`. A prototype read gives no writer fact.
 An opaque name leaves the window open without a witness. Each contract sends the witnessed site
 to the shared approval matcher. A passing window inventory names the static serving premise ID
 and the approval premise ID. An approval for one path does not accept a writer at another path,
