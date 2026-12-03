@@ -13,6 +13,8 @@ use archkeel_facts::{Record, Section, SymbolFact};
 /// One public module-level item of the reply.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PublicItem {
+    /// The original symbol fact.
+    pub fact_id: String,
     /// The module that defines it.
     pub module: String,
     /// Its name.
@@ -105,6 +107,7 @@ fn item(record: &Record<SymbolFact>) -> Option<PublicItem> {
     let (module, name, top, visibility, basis) = fields(&record.data);
     let named = basis != "macro_call";
     (top && visibility == "public").then(|| PublicItem {
+        fact_id: record.id.as_str().to_owned(),
         named,
         module: module.to_owned(),
         name: name.to_owned(),

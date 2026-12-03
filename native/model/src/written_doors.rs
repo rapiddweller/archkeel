@@ -6,7 +6,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use archkeel_contract::{Component, Rule};
+use archkeel_contract::Component;
 use archkeel_facts::door::{Binding, UnresolvedCause, Use};
 
 use crate::causes::Cause;
@@ -26,7 +26,8 @@ pub(crate) enum Policy {
 }
 
 impl DoorInventory {
-    pub(crate) fn unresolved(&self) -> impl Iterator<Item = (UnresolvedCause, &Import)> {
+    /// Written sites with an unresolved import.
+    pub fn unresolved(&self) -> impl Iterator<Item = (UnresolvedCause, &Import)> {
         self.sites()
             .filter_map(|(used, imports)| match used {
                 Use::Unresolved(cause) => Some((*cause, imports)),
@@ -67,7 +68,8 @@ impl DoorInventory {
         found
     }
 
-    pub(crate) fn missing_owner(&self, model: &Model) -> bool {
+    /// At least one local written site lacks a unique component at one end.
+    pub fn missing_owner(&self, model: &Model) -> bool {
         let components = model.components();
         let imports = self
             .sites()
@@ -118,92 +120,8 @@ pub(crate) fn publishes_nothing(component: &Component) -> bool {
     component.public().iter().flatten().next().is_none()
 }
 
-/// Check the written site receipt of a compiled Rust door rule.
-pub(crate) fn written_receipt(model: &Model, rule: &Rule) -> Result<(), Reason> {
-    let policy = match rule {
-        Rule::CompleteRequires(_) => Some(Policy::Requires),
-        Rule::InterfaceBoundary(_) => Some(Policy::Interface),
-        Rule::ForbiddenDependency(_)
-        | Rule::LayerOrder(_)
-        | Rule::SiblingIsolation(_)
-        | Rule::ExternalDependencyScope(_)
-        | Rule::CompleteExternalScope(_)
-        | Rule::UnusedPublic(_)
-        | Rule::NoComponentCycles(_) => None,
-        _ => return Ok(()),
-    };
-    if model.graph().written_doors().is_none()
-        && (!model.graph().observed().analysis.written_sites_required
-            || model.graph().settings().producer() != crate::settings::Producer::Trusted)
-    {
-        return Ok(());
-    }
-    let Some(doors) = model.graph().written_doors() else {
-        return Err(Reason::NotComplete(Cause::Receipt(
-            "Missing Rust written site coverage",
-        )));
-    };
-    if let Some(archkeel_facts::door::Unavailability::Failed { cause }) = doors.unavailable() {
-        return Err(Reason::NotComplete(Cause::FactsFailed(cause)));
-    }
-    if !doors.complete() {
-        return Err(Reason::NotComplete(Cause::Receipt(
-            "Missing Rust written site coverage",
-        )));
-    }
-    let Some(policy) = policy else {
-        return dependency_receipt(doors, model, rule);
-    };
-    if doors.missing_owner(model) {
-        return Err(Reason::NotComplete(Cause::Receipt(
-            "A written Rust site names a module that no component owns",
-        )));
-    }
-    let interface = matches!(policy, Policy::Interface);
-    let unresolved: Vec<_> = doors
-        .crossings(model, policy)
-        .into_iter()
-        .filter(|site| site.permission.is_none())
-        .map(|site| HeldImport {
-            gap: InterfaceGap::UnreadBinding,
-            source: site.import.source_module().to_owned(),
-            target: site.import.target_module().to_owned(),
-            name: site.import.symbol().map(str::to_owned),
-            cause: None,
-            written_cause: site.written_cause,
-            site_id: (site.written_cause == Some(UnresolvedCause::UnlocatedSpan))
-                .then(|| site.import.id().to_owned()),
-            evidence: site.import.evidence().to_vec(),
-        })
-        .collect();
-    if !unresolved.is_empty() {
-        return Err(Reason::NotComplete(Cause::WrittenSites(unresolved)));
-    }
-    if interface && !model.graph().module_rows().any(|(id, _)| model.holds(id)) {
-        return Err(Reason::NoSubjects);
-    }
-    Ok(())
-}
-
-fn dependency_receipt(doors: &DoorInventory, model: &Model, rule: &Rule) -> Result<(), Reason> {
-    unresolved_receipt(doors, |source| {
-        model.selects(source)
-            && match rule {
-                Rule::ForbiddenDependency(rule) if !*rule.indirect() => {
-                    crate::selection::dependency_sides(rule, model.contract().components())[0]
-                        .matches(source)
-                }
-                Rule::SiblingIsolation(rule) => rule
-                    .members()
-                    .iter()
-                    .any(|member| in_scope(source, member.as_text())),
-                Rule::CompleteExternalScope(rule) => in_scope(source, rule.source().as_text()),
-                _ => true,
-            }
-    })
-}
-
-pub(crate) fn unresolved_receipt(
+/// The unresolved import observations that match the supplied source filter.
+pub fn unresolved_receipt(
     doors: &DoorInventory,
     reads: impl Fn(&str) -> bool,
 ) -> Result<(), Reason> {

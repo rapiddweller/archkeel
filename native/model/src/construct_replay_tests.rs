@@ -128,7 +128,7 @@ fn corpus_case(
             let (verdict, reason) = if !actual.is_empty() {
                 ("FAIL", None)
             } else {
-                absence(model, rule, id)
+                absence(model, construct)
             };
             assert!(
                 verdict == expected || (verdict == "UNKNOWN" && expected == "PASS"),
@@ -153,10 +153,13 @@ fn corpus_case(
     Ok(())
 }
 
-fn absence(model: &Model, rule: &Rule, _id: &str) -> (&'static str, Option<String>) {
-    match model.rule_causes(rule).first() {
-        None => ("PASS", None),
-        Some(reason) => ("UNKNOWN", Some(reason.to_string())),
+fn absence(
+    model: &Model,
+    rule: &archkeel_contract::ForbiddenConstruct,
+) -> (&'static str, Option<String>) {
+    match crate::construct_match::receipt(model, rule) {
+        Ok(()) => ("PASS", None),
+        Err(reason) => ("UNKNOWN", Some(reason.to_string())),
     }
 }
 

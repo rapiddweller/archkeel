@@ -83,9 +83,9 @@ fn observe(model: &Model) -> Result<Evidence, String> {
     if let Some(reason) = hold {
         return Ok(Evidence::Held(reason));
     }
-    Ok(match model.rule_causes(rule).into_iter().next() {
-        None => Evidence::Covered,
-        Some(reason) => Evidence::Held(reason),
+    Ok(match crate::construct_match::receipt(model, construct) {
+        Ok(()) => Evidence::Covered,
+        Err(reason) => Evidence::Held(reason),
     })
 }
 
@@ -195,7 +195,8 @@ fn exact_and_prefix_exemptions_have_pass_fail_and_unknown_cases(
             v["facts"]["coverage"]["full_scope"] = json!(false);
             v["facts"]["coverage"]["gaps"] = json!([{"id": "UNKNOWN-gap", "evidence_class": "UNKNOWN", "area": "source", "kind": "collection_gap", "title": "gap", "subjects": [], "evidence_ids": [], "fact_ids": [], "rule_ids": [], "provenance": [], "data": {"reason": "gap"}}]);
         })?;
-        assert!(matches!(observe(&incomplete)?, Evidence::Held(_)));
+        assert!(incomplete.graph().incomplete().is_some());
+        assert!(!matches!(observe(&incomplete)?, Evidence::Match));
     }
     Ok(())
 }
@@ -289,6 +290,14 @@ fn a_selector_receipt_needs_complete_capability_and_producer_evidence(
             );
         })?;
         let evidence = observe(&model)?;
+        if adapter != producer {
+            assert_eq!(
+                model.graph().settings().producer(),
+                crate::Producer::External
+            );
+            assert!(!matches!(evidence, Evidence::Match));
+            continue;
+        }
         assert!(
             matches!(
                 (&evidence, matched),
@@ -296,12 +305,6 @@ fn a_selector_receipt_needs_complete_capability_and_producer_evidence(
             ),
             "{status:?} {adapter} {literal}: {evidence:?}"
         );
-        if adapter != producer {
-            assert!(matches!(
-                evidence,
-                Evidence::Held(Reason::NotComplete(crate::Cause::Producer))
-            ));
-        }
     }
     Ok(())
 }
@@ -360,7 +363,8 @@ fn type_ignore_allowances_bind_each_field_and_cannot_hide_an_unread_file(
                 "evidence_ids": [], "fact_ids": [], "rule_ids": [], "provenance": [], "data": {"reason": "unread file", "module": OWNER}}]);
         },
     )?;
-    assert!(matches!(observe(&unknown)?, Evidence::Held(_)));
+    assert!(unknown.graph().incomplete().is_some());
+    assert!(!matches!(observe(&unknown)?, Evidence::Match));
     Ok(())
 }
 

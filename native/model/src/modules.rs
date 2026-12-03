@@ -58,7 +58,7 @@ impl Module {
         self.blank
     }
 
-    /// The id of the module record: `stable_id("MOD", name)`.
+    /// The collector's file fact ID.
     pub fn fact_id(&self) -> &str {
         &self.fact_id
     }
@@ -173,7 +173,7 @@ pub(crate) fn tables(files: &[FileFact]) -> Result<Tables, Reason> {
                 file: file.rel_path.clone(),
                 evidence: file.evidence_id.as_str().to_owned(),
                 blank: file.blank,
-                fact_id: stable_id("MOD", &[Part::Text(file.module.as_str())]),
+                fact_id: file.id.as_str().to_owned(),
                 exports: sorted(&file.all_exports),
                 exports_literal: file.all_literal,
                 compatibility_logic_free: file.compatibility_logic_free,

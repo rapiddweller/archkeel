@@ -9,27 +9,24 @@ use archkeel_contract::Entity;
 use crate::graph::Graph;
 use crate::imports::Import;
 use crate::model::Model;
-use crate::reason::{AbsentSymbol, Reason};
+use crate::reason::AbsentSymbol;
 use crate::symbols::{Entity as SymbolEntity, Symbols};
 
 /// The facts that the comparison reads: the modules, the imports and the symbol table.
 pub struct UmlFacts<'m> {
     model: &'m Model,
     language: &'static str,
-    /// The qualified names of the module entities of the target: the modules that it reads.
-    read: &'m [&'m str],
     /// The profile keeps a type namespace apart from a value namespace (AD-512).
     namespaces: bool,
 }
 
 impl<'m> UmlFacts<'m> {
-    /// Bind the evidence to the model and the module names that the target reads.
-    pub fn of(model: &'m Model, read: &'m [&'m str]) -> Self {
+    /// Bind the evidence to the observed model.
+    pub fn of(model: &'m Model) -> Self {
         let observed = model.graph().observed();
         Self {
             model,
             language: observed.analysis.language,
-            read,
             namespaces: observed.analysis.namespaces,
         }
     }
@@ -122,11 +119,6 @@ impl<'m> UmlFacts<'m> {
     /// The graph that holds the modules, packages and edges of the run.
     pub fn graph(&self) -> &'m Graph {
         self.model.graph()
-    }
-
-    /// The run coverage required by the target.
-    pub fn coverage(&self) -> Result<(), Reason> {
-        crate::scope::uml_coverage(self.model, self.read)
     }
 
     /// True when the reply has the resolved local import edge `source -> target` that release

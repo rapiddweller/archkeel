@@ -13,14 +13,10 @@
 
 use std::collections::BTreeSet;
 
-use archkeel_contract::{kind_of, CycleLevel, Rule, RuleKind};
+use archkeel_contract::{kind_of, ConstructKind, CycleLevel, Rule, RuleKind};
 use archkeel_facts::data::GapEffect;
 
-use crate::door_reach::Applied;
-use crate::gap_class::{Doubt, EffectGap, Scoped};
-use crate::model::Model;
-use crate::ownership::{claims, in_scope, owner_of};
-use crate::selection;
+use archkeel_model::{claims, dependency_sides, in_scope, owner_of, Applied, Doubt, Model, Scoped};
 
 /// The facts of one module that a rule reads.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -120,7 +116,7 @@ pub(crate) fn effect_window_kinds(kind: RuleKind) -> impl Iterator<Item = Window
 pub(crate) fn held(model: &Model, rule: &Rule) -> Option<Scoped> {
     scoped(
         model,
-        |gap| !model.graph().windows().contains_key(&gap.id),
+        |id| !model.graph().windows().contains_key(id),
         |module| reads(model, rule, module),
     )
 }
@@ -131,29 +127,29 @@ pub(crate) fn window_ids<'m, 'r>(
 ) -> impl Iterator<Item = &'m str> + use<'m, 'r> {
     let reads = move |module: Option<&str>| reads(model, rule, module);
     model
-        .graph()
-        .observed()
-        .effect_gaps
-        .iter()
-        .filter(move |gap| {
-            model.graph().windows().contains_key(&gap.id) && !met(&gap.effect, &reads).is_empty()
+        .effects()
+        .filter(move |(id, effect)| {
+            model.graph().windows().contains_key(*id) && !met(effect, &reads).is_empty()
         })
-        .map(|gap| gap.id.as_str())
+        .map(|(id, _)| id)
 }
 
 /// The applied trojan horse declarations whose stated effect meets what `rule` reads (AD-664): a PASS of
 /// the rule holds only under their premise.
 pub(crate) fn assumed<'m>(model: &'m Model, rule: &Rule) -> Vec<&'m Applied> {
+    if model.is_mount() {
+        return Vec::new();
+    }
     let reads = |module: Option<&str>| reads(model, rule, module);
     let applied = model.graph().trojan_horses().applied().iter();
     // The identity of `typing.Any` rests on every declared site, wherever it is (AD-1640).
     if matches!(rule, Rule::ForbiddenConstruct(rule)
-        if rule.constructs().iter().any(|c| crate::limits::word(c) == "any_annotation"))
+        if rule.constructs().contains(&ConstructKind::AnyAnnotation))
     {
         return applied.collect();
     }
     applied
-        .filter(|trojan_horse| !met(&trojan_horse.stated, &reads).is_empty())
+        .filter(|trojan_horse| !met(trojan_horse.stated_effect(), &reads).is_empty())
         .collect()
 }
 
@@ -169,28 +165,32 @@ pub(crate) fn reads_page_loads(model: &Model, rule: &Rule) -> bool {
     reads(model, rule, None).any()
 }
 
-impl Model {
-    /// An excluded file can hold a rule only if it can change facts in its read set.
-    pub fn reads_excluded_sources(&self, rule: &Rule) -> bool {
-        let (roots, exact) = self.parent_scopes();
-        let selects = |name: &str| {
-            !self.is_mount()
-                || roots.iter().any(|root| in_scope(name, root))
-                || exact.iter().any(|module| module == name)
-        };
-        // The observed domain cannot decide membership for a file the collector did not read.
-        let affected = |module| {
-            let read = read_set(self, rule, module, selects);
-            read.layout || read.any()
-        };
-        let excluded = self.excluded_sources();
-        if excluded.is_empty() {
-            return affected(None);
-        }
-        excluded
-            .iter()
-            .any(|source| affected(source.module.as_ref().map(|name| name.as_str())))
+pub(crate) fn mounted_reach_hold(model: &Model) -> Option<archkeel_model::Reason> {
+    (model.is_mount() && !model.graph().trojan_horses().applied().is_empty()).then(|| {
+        archkeel_model::Cause::Receipt("a mounted rule has no isolated reach evidence").into()
+    })
+}
+
+/// An excluded file can hold a rule only if it can change facts in its read set.
+pub(crate) fn reads_excluded_sources(model: &Model, rule: &Rule) -> bool {
+    let (roots, exact) = model.parent_scopes();
+    let selects = |name: &str| {
+        !model.is_mount()
+            || roots.iter().any(|root| in_scope(name, root))
+            || exact.iter().any(|module| module == name)
+    };
+    // The observed domain cannot decide membership for a file the collector did not read.
+    let affected = |module| {
+        let read = read_set(model, rule, module, selects);
+        read.layout || read.any()
+    };
+    let excluded = model.excluded_sources();
+    if excluded.is_empty() {
+        return affected(None);
     }
+    excluded
+        .iter()
+        .any(|source| affected(source.module.as_ref().map(|name| name.as_str())))
 }
 
 /// Each gap with an effect: with one, the scope of the whole run is not complete.
@@ -200,21 +200,15 @@ pub(crate) fn every(model: &Model) -> Option<Scoped> {
 
 fn scoped(
     model: &Model,
-    include: impl Fn(&EffectGap) -> bool,
+    include: impl Fn(&str) -> bool,
     reads: impl Fn(Option<&str>) -> ReadSet,
 ) -> Option<Scoped> {
     let mut ids = Vec::new();
     let mut doubts = BTreeSet::new();
-    for gap in model
-        .graph()
-        .observed()
-        .effect_gaps
-        .iter()
-        .filter(|gap| include(gap))
-    {
-        let met = met(&gap.effect, &reads);
+    for (id, effect) in model.effects().filter(|(id, _)| include(id)) {
+        let met = met(effect, &reads);
         if !met.is_empty() {
-            ids.push(gap.id.clone());
+            ids.push(id.to_owned());
             doubts.extend(met);
         }
     }
@@ -310,7 +304,7 @@ fn read_set(
             ..read.in_scope(module.is_none_or(selects))
         },
         Rule::ForbiddenDependency(rule) => {
-            let [sources, _] = selection::dependency_sides(rule, model.contract().components());
+            let [sources, _] = dependency_sides(rule, model.contract().components());
             let unowned = |name: &str| owner_of(model.components(), name).is_none();
             let exempt = |name: &str| rule.allowed_sources().iter().any(|a| a.as_text() == name);
             ReadSet {

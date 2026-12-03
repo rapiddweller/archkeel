@@ -14,8 +14,7 @@ use archkeel_facts::envelope::Reply;
 use flate2::read::GzDecoder;
 use serde_json::{json, Value};
 
-use crate::reason::Reason;
-use crate::{Graph, ModelTree, Producer, Settings};
+use archkeel_model::{Graph, ModelTree, Producer, Reason, Settings};
 
 const ROOT: &str = include_str!("../../../fixtures/H-typescript/architecture-contract.json");
 
@@ -98,7 +97,8 @@ fn graph(reply: Reply) -> Option<Graph> {
     )
     .with_roots(vec!["src".to_owned()])
     .with_producer(Producer::Trusted);
-    Graph::recorded(&reply.facts, settings).ok()
+    let ingested = archkeel_store::ingest_typed(reply).ok()?;
+    Graph::derive(&ingested, settings).ok()
 }
 
 fn inside(components: Vec<Value>, version: &str) -> Value {
@@ -151,12 +151,29 @@ fn a_mount_without_a_complete_inventory_has_no_requires_receipt() {
         None,
         &inside(domain_components(), "2.3.0"),
         |value| {
-            value["facts"]["coverage"]["files_parsed"] = json!(6);
+            value["facts"]["coverage"]["selected_files"]
+                .as_array_mut()
+                .expect("selected files")
+                .push(json!("src/missing.ts"));
+            value["facts"]["coverage"]["full_scope"] = json!(false);
+            value["facts"]["coverage"]["gaps"] = json!([archkeel_facts::Record::unknown(
+                archkeel_facts::ids::FactId::new("UNKNOWN-parse"),
+                "a selected file did not parse",
+                None,
+                "shop",
+                archkeel_facts::GapFact::collection("a selected file did not parse", "shop"),
+            )]);
+            let gaps = value["facts"]["coverage"]["gaps"].clone();
+            for section in value["facts"]["sections"].as_array_mut().expect("sections") {
+                if section["name"] == "unknowns" {
+                    section["records"] = gaps.clone();
+                }
+            }
         },
     );
     assert_eq!(found.as_ref().map(|tree| tree.mounts().len()), Some(1));
     for model in found.iter().flat_map(ModelTree::mounts) {
-        let why = model.scope(|scope| super::requires(model, scope.scan()));
+        let why = super::requires(model, crate::scope_receipt::scan_roots(model));
         let text = why
             .err()
             .map(|reason| reason.to_string())

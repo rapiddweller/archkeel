@@ -66,6 +66,11 @@ pub struct Applied {
 }
 
 impl Applied {
+    /// What the declaration says the operation can change.
+    pub fn stated_effect(&self) -> &GapEffect {
+        &self.stated
+    }
+
     /// `D-1 (pkg.mod:12 eval)`: the declaration and its site, for a reader.
     pub fn site(&self) -> String {
         format!("{} ({}:{} {})", self.id, self.module, self.line, self.label)

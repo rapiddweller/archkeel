@@ -7,9 +7,10 @@
 
 use archkeel_contract::fixed_runtime_load::FixedRuntimeLoadRule;
 use archkeel_facts::envelope::CollectionState;
-use archkeel_model::{Cause, FixedRuntimeLoad, ModelTree, Reason, Window};
+use archkeel_model::{Cause, Doubt, FixedRuntimeLoad, Model, ModelTree, Reason, Scoped, Window};
 
 use crate::decide::{hold_pass, Conformity, RuleResult};
+use crate::proof::{Scope, State};
 use crate::verdict::Decision;
 use crate::WindowApprovals;
 
@@ -25,12 +26,12 @@ pub struct RuntimeLoad<'m> {
 
 /// Decide the fixed runtime load rule.
 pub(crate) fn fixed_runtime_load<'m>(
-    models: Result<&'m ModelTree, &Reason>,
+    models: Result<&(&'m ModelTree, Scope), &Reason>,
     rule: &FixedRuntimeLoadRule,
     test_scope: Option<&Reason>,
     approvals: &WindowApprovals,
 ) -> RuntimeLoad<'m> {
-    let tree = match models {
+    let (tree, scope) = match models {
         Ok(tree) => tree,
         Err(reason) => {
             let mut result = RuleResult::new(Conformity::Unknown);
@@ -44,8 +45,15 @@ pub(crate) fn fixed_runtime_load<'m>(
     };
     let model = tree.root();
     let loads = model.graph().fixed_runtime_loads();
-    let load_hold = model.runtime_load_hold();
-    let layout_hold = model.layout_hold();
+    let graph = model.graph();
+    let (windows, unresolved): (Vec<_>, Vec<_>) = graph
+        .runtime_load_gaps()
+        .iter()
+        .cloned()
+        .partition(|id| graph.windows().contains_key(id));
+    let load_hold = Scoped::of(unresolved, vec![Doubt::RuntimeLoad])
+        .map(|scoped| Reason::from(Cause::ScopedGaps(scoped)));
+    let layout_hold = layout_hold(scope);
     let decision = if !loads.is_empty() {
         Decision::fail()
     } else if let Some(reason) = load_hold.as_ref().or(layout_hold.as_ref()).or(test_scope) {
@@ -60,7 +68,7 @@ pub(crate) fn fixed_runtime_load<'m>(
             .chain(layout_hold)
             .chain(test_scope.cloned()),
     );
-    let (result, window_hold) = result.linked(approvals, model.runtime_load_windows());
+    let (result, window_hold) = result.linked(approvals, windows);
     RuntimeLoad {
         decision: hold_pass(decision, window_hold.as_ref()),
         result,
@@ -93,12 +101,12 @@ impl Inventory {
 
 /// Decide the window inventory of the root model.
 pub(crate) fn windows_accepted(
-    models: Result<&ModelTree, &Reason>,
+    models: Result<&(&ModelTree, Scope), &Reason>,
     rule: &FixedRuntimeLoadRule,
     test_scope: Option<&Reason>,
     approvals: &WindowApprovals,
 ) -> Inventory {
-    let tree = match models {
+    let (tree, scope) = match models {
         Ok(tree) => tree,
         Err(reason) => {
             let mut result = RuleResult::new(Conformity::Unknown);
@@ -113,30 +121,18 @@ pub(crate) fn windows_accepted(
         }
     };
     let model = tree.root();
-    let findings = model.window_findings();
+    let findings: Vec<_> = model.windows().cloned().collect();
     let open_ids: std::collections::BTreeSet<_> = findings
         .iter()
         .filter(|window| approvals.get(&window.id).is_none())
         .map(|window| window.id.clone())
         .collect();
-    let coverage_hold = model.window_inventory_hold().or_else(|| {
-        let detail = match model.window_collection() {
-            Some(CollectionState::Complete) if model.graph().linked() => return None,
-            Some(CollectionState::Complete) => {
-                "the saved inventory does not establish linked coverage"
-            }
-            Some(CollectionState::Partial) => "the producer reports partial window collection",
-            Some(CollectionState::Unsupported) => "the producer does not support window collection",
-            Some(CollectionState::NotRequested) => "window collection was not requested",
-            None => "the producer did not state window collection coverage",
-        };
-        Some(Cause::Receipt(detail).into())
-    });
-    let complete = coverage_hold.is_none() && test_scope.is_none();
+    let holds = inventory_holds(model, scope);
+    let complete = holds.is_empty() && test_scope.is_none();
     // An open window is a FAIL, whatever the inventory says.
     let decision = if !open_ids.is_empty() {
         Decision::fail()
-    } else if let Some(reason) = coverage_hold.as_ref().or(test_scope) {
+    } else if let Some(reason) = holds.first().or(test_scope) {
         Decision::unknown(reason.clone())
     } else {
         Decision::pass(model, &rule.windows_id())
@@ -148,7 +144,7 @@ pub(crate) fn windows_accepted(
                 .filter_map(|window| approvals.get(&window.id)),
         )
         .with_declared(|| crate::premises::page_load(model).into_iter().collect());
-    result.add_holds(coverage_hold.into_iter().chain(test_scope.cloned()));
+    result.add_holds(holds.into_iter().chain(test_scope.cloned()));
     Inventory {
         decision,
         result,
@@ -156,4 +152,50 @@ pub(crate) fn windows_accepted(
         complete,
         open_ids,
     }
+}
+
+fn layout_hold(scope: &Scope) -> Option<Reason> {
+    match &scope.layout {
+        State::Complete => None,
+        State::Incomplete(reason) => Some(reason.clone()),
+        State::Unread(part) => Some(part.clone().into()),
+    }
+}
+
+fn inventory_holds(model: &Model, scope: &Scope) -> Vec<Reason> {
+    let graph = model.graph();
+    let gaps = graph
+        .coverage_gaps()
+        .iter()
+        .filter(|gap| gap.window_inventory_incomplete)
+        .map(|gap| gap.id.clone())
+        .collect();
+    let scoped = Scoped::of(gaps, vec![Doubt::WindowInventory])
+        .map(|scoped| Cause::ScopedGaps(scoped).into());
+    let collection = match model.window_collection() {
+        Some(CollectionState::Complete) if graph.linked() => None,
+        Some(CollectionState::Complete) => {
+            Some("the saved inventory does not establish linked coverage")
+        }
+        Some(CollectionState::Partial) => Some("the producer reports partial window collection"),
+        Some(CollectionState::Unsupported) => {
+            Some("the producer does not support window collection")
+        }
+        Some(CollectionState::NotRequested) => Some("window collection was not requested"),
+        None => Some("the producer did not state window collection coverage"),
+    };
+    model
+        .page_load_hold()
+        .into_iter()
+        .chain(scoped)
+        .chain(layout_hold(scope))
+        .chain((!graph.inventory_complete()).then(|| {
+            Cause::Receipt("the collector did not read and parse each selected file").into()
+        }))
+        .chain(graph.indirect_inventory_incomplete().then(|| {
+            Cause::Receipt("the Rust production build did not enumerate every indirect call site")
+                .into()
+        }))
+        .chain(collection.map(|detail| Cause::Receipt(detail).into()))
+        .collect()
 }

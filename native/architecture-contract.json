@@ -394,6 +394,7 @@
         "native.archkeel_contract:Component",
         "native.archkeel_contract:ComponentLabel",
         "native.archkeel_contract:ConstructSelector",
+        "native.archkeel_contract:ConstructKind",
         "native.archkeel_contract:Contract",
         "native.archkeel_contract:ContractVersion",
         "native.archkeel_contract:CycleLevel",
@@ -595,49 +596,65 @@
         "native.archkeel_model:UnassignedModule",
         "native.archkeel_model:UnresolvedImport",
         "native.archkeel_model:Unsupported",
-        "native.archkeel_model:Unused",
         "native.archkeel_model:UsedPremise",
         "native.archkeel_model:Window",
         "native.archkeel_model:WindowComponent",
         "native.archkeel_model:WindowDiagnosis",
         "native.archkeel_model:WindowOrigin",
-        "native.archkeel_model:WindowKind",
+        "native.archkeel_model:DoorInventory",
+        "native.archkeel_model:Dynamic",
+        "native.archkeel_model:PairGap",
+        "native.archkeel_model:Pairs",
+        "native.archkeel_model:Roots",
+        "native.archkeel_model:RuntimeObservation",
+        "native.archkeel_model:Selection",
         "native.archkeel_model:boundary_hygiene",
         "native.archkeel_model:boundary_reading",
         "native.archkeel_model:call_owner_violations",
         "native.archkeel_model:claims",
+        "native.archkeel_model:chains_readable",
         "native.archkeel_model:construct_matches",
+        "native.archkeel_model:construct_receipt",
+        "native.archkeel_model:contract_word",
         "native.archkeel_model:crossings",
         "native.archkeel_model:cycle_path",
         "native.archkeel_model:cycles_of_components",
+        "native.archkeel_model:dependency_named",
+        "native.archkeel_model:dependency_sides",
         "native.archkeel_model:facade_types",
         "native.archkeel_model:forbidden",
         "native.archkeel_model:forbidden_argument_violations",
         "native.archkeel_model:forbidden_chains",
         "native.archkeel_model:gap_kind",
+        "native.archkeel_model:grant_covers",
         "native.archkeel_model:in_scope",
         "native.archkeel_model:indirect_anchor",
         "native.archkeel_model:interface_crossings",
         "native.archkeel_model:interface_publications",
+        "native.archkeel_model:unresolved_publications",
         "native.archkeel_model:item_route_hold",
         "native.archkeel_model:kind_word",
+        "native.archkeel_model:layer_components",
         "native.archkeel_model:measure_facts",
         "native.archkeel_model:nearby_reach_sites",
         "native.archkeel_model:of_kind_word",
+        "native.archkeel_model:owner_of",
         "native.archkeel_model:peers",
         "native.archkeel_model:placement_violations",
         "native.archkeel_model:premise_words",
+        "native.archkeel_model:port_matches",
         "native.archkeel_model:protocol_violations",
         "native.archkeel_model:publishes",
+        "native.archkeel_model:published_impl",
         "native.archkeel_model:reach_sites",
-        "native.archkeel_model:rule_window_kinds",
         "native.archkeel_model:shape",
         "native.archkeel_model:stable",
-        "native.archkeel_model:stated_users",
         "native.archkeel_model:symbol_module_id",
+        "native.archkeel_model:symbol_named",
         "native.archkeel_model:undecided_kind",
         "native.archkeel_model:unused_allowances",
-        "native.archkeel_model:unused_public",
+        "native.archkeel_model:unresolved_written_sites",
+        "native.archkeel_model:HeldImport",
         "native.archkeel_model:withheld_cause",
         "native.archkeel_model:withheld_hops"
       ],
@@ -648,7 +665,6 @@
       "label": "model-terms",
       "layer": "model",
       "packages": [
-        "native.archkeel_model.brand",
         "native.archkeel_model.causes",
         "native.archkeel_model.causes_interface",
         "native.archkeel_model.coverage",
@@ -861,16 +877,13 @@
       "layer": "model",
       "packages": [
         "native.archkeel_model.domain",
-        "native.archkeel_model.dropped_gaps",
-        "native.archkeel_model.limits",
         "native.archkeel_model.pair_gaps",
         "native.archkeel_model.roots",
         "native.archkeel_model.selection",
-        "native.archkeel_model.sides",
-        "native.archkeel_model.subjects"
+        "native.archkeel_model.sides"
       ],
       "responsibilities": [
-        "Say what each rule reads: its sides, subjects, profile limits, scan roots, domain and pair gaps (slices S4, S5 and S7)."
+        "Bind selector sides, scan roots, source domains and unresolved import pairs to observed modules."
       ],
       "forbidden_responsibilities": [
         "Matching an import with a rule and deciding a verdict."
@@ -900,23 +913,9 @@
       ],
       "public": [
         "native.archkeel_model.domain:Domain",
-        "native.archkeel_model.dropped_gaps:holds",
-        "native.archkeel_model.limits:Limit",
-        "native.archkeel_model.limits:layer_gaps",
-        "native.archkeel_model.limits:rule_limit",
-        "native.archkeel_model.limits:run_limits",
-        "native.archkeel_model.limits:stated_hold",
-        "native.archkeel_model.limits:undecided_kind",
-        "native.archkeel_model.limits:word",
         "native.archkeel_model.pair_gaps:PairGap",
         "native.archkeel_model.pair_gaps:Pairs",
-        "native.archkeel_model.pair_gaps:Reads",
-        "native.archkeel_model.pair_gaps:hold",
-        "native.archkeel_model.pair_gaps:identity",
         "native.archkeel_model.pair_gaps:pairs",
-        "native.archkeel_model.pair_gaps:reads",
-        "native.archkeel_model.pair_gaps:reads_dispatch_windows",
-        "native.archkeel_model.pair_gaps:sides_match",
         "native.archkeel_model.roots:Roots",
         "native.archkeel_model.selection:Selection",
         "native.archkeel_model.selection:UnusedAllowance",
@@ -927,7 +926,6 @@
         "native.archkeel_model.sides:Direction",
         "native.archkeel_model.sides:Shape",
         "native.archkeel_model.sides:shape",
-        "native.archkeel_model.subjects:Names",
         "native.archkeel_model.subjects:Subjects",
         "native.archkeel_model.subjects:check",
         "native.archkeel_model.subjects:planned"
@@ -941,7 +939,6 @@
       "packages": [
         "native.archkeel_model.model",
         "native.archkeel_model.page_boundary",
-        "native.archkeel_model.proof",
         "native.archkeel_model.tree"
       ],
       "responsibilities": [
@@ -985,12 +982,8 @@
       ],
       "public": [
         "native.archkeel_model.model:Model",
-        "native.archkeel_model.model:PairWindowEffect",
         "native.archkeel_model.model:UnassignedModule",
         "native.archkeel_model.page_boundary:PageBoundary",
-        "native.archkeel_model.proof:State",
-        "native.archkeel_model.proof:hold_rule",
-        "native.archkeel_model.proof:hold_run",
         "native.archkeel_model.tree:ModelTree"
       ],
       "decided_by": "architect"
@@ -1011,7 +1004,6 @@
         "native.archkeel_model.direction_types",
         "native.archkeel_model.interface",
         "native.archkeel_model.placement",
-        "native.archkeel_model.published",
         "native.archkeel_model.written_doors"
       ],
       "responsibilities": [
@@ -1070,6 +1062,7 @@
         "native.archkeel_model.construct_match:matches",
         "native.archkeel_model.construct_match:receipt",
         "native.archkeel_model.construct_match:unused_allowances",
+        "native.archkeel_model.construct_match:word",
         "native.archkeel_model.direction:grant_covers",
         "native.archkeel_model.direction:chains_readable",
         "native.archkeel_model.direction:crossings",
@@ -1082,25 +1075,19 @@
         "native.archkeel_model.direction:published_impl",
         "native.archkeel_model.direction:symbol_named",
         "native.archkeel_model.direction:undecided",
+        "native.archkeel_model.direction:unused_allowances",
         "native.archkeel_model.direction:unused_dependency_allowances",
         "native.archkeel_model.direction:unused_scope_allowances",
         "native.archkeel_model.interface:interface_crossings",
         "native.archkeel_model.interface:interface_publications",
         "native.archkeel_model.interface:opaque_surface",
         "native.archkeel_model.interface:publishes",
-        "native.archkeel_model.interface:receipt",
+        "native.archkeel_model.interface:unresolved_publications",
         "native.archkeel_model.interface:withheld_cause",
         "native.archkeel_model.interface:withheld_hops",
         "native.archkeel_model.placement:unused_allowances",
         "native.archkeel_model.placement:violations",
-        "native.archkeel_model.published:Unused",
-        "native.archkeel_model.published:reads_pair",
-        "native.archkeel_model.published:receipt",
-        "native.archkeel_model.published:stated_users",
-        "native.archkeel_model.published:unused",
-        "native.archkeel_model.published:window_targets_without_door_users",
         "native.archkeel_model.written_doors:unresolved_receipt",
-        "native.archkeel_model.written_doors:written_receipt",
         "native.archkeel_model.direction_types:Crossing",
         "native.archkeel_model.direction_types:Publication"
       ],
@@ -1111,16 +1098,11 @@
       "label": "model-proof",
       "layer": "model",
       "packages": [
-        "native.archkeel_model.gap_effects",
         "native.archkeel_model.premises",
-        "native.archkeel_model.receipts",
-        "native.archkeel_model.scope",
-        "native.archkeel_model.scope_order",
-        "native.archkeel_model.scope_receipt",
-        "native.archkeel_model.window_effects"
+        "native.archkeel_model.scope"
       ],
       "responsibilities": [
-        "Assess the scope and receipts of a rule and a run; eval decides each verdict (AD-2260)."
+        "Expose bound window observations and the vocabulary for premise references (AD-2260)."
       ],
       "forbidden_responsibilities": [
         "Writing a violation and reading a record of the reply that the model did not derive.",
@@ -1165,21 +1147,12 @@
         }
       ],
       "public": [
-        "native.archkeel_model.gap_effects:Model",
-        "native.archkeel_model.gap_effects:ProtocolMemberViolation",
-        "native.archkeel_model.gap_effects:WindowKind",
-        "native.archkeel_model.gap_effects:protocol_violations",
         "native.archkeel_model.premises:PremiseKind",
         "native.archkeel_model.premises:UsedPremise",
         "native.archkeel_model.premises:kind_word",
         "native.archkeel_model.premises:of_kind_word",
         "native.archkeel_model.premises:premise_words",
-        "native.archkeel_model.receipts:forbidden_argument_violations",
-        "native.archkeel_model.scope:Model",
-        "native.archkeel_model.scope:rule_window_kinds",
-        "native.archkeel_model.scope:uml_coverage",
-        "native.archkeel_model.scope_receipt:call_owner_violations",
-        "native.archkeel_model.scope_receipt:unused_allowances"
+        "native.archkeel_model.scope:Model"
       ],
       "decided_by": "architect"
     },
@@ -1335,12 +1308,14 @@
         "native.archkeel_eval:RejectedApproval",
         "native.archkeel_eval:WindowApprovals",
         "native.archkeel_eval:WindowDecision",
+        "native.archkeel_eval:WindowKind",
         "native.archkeel_eval:decide_run",
         "native.archkeel_eval:decide_reach",
         "native.archkeel_eval:decide_system",
         "native.archkeel_eval:evaluate",
         "native.archkeel_eval:evaluate_tree",
         "native.archkeel_eval:evaluate_verification",
+        "native.archkeel_eval:rule_window_kinds",
         "native.archkeel_eval:static_serving"
       ],
       "decided_by": "architect"
@@ -1409,6 +1384,7 @@
         "native.archkeel_eval.interface",
         "native.archkeel_eval.layout",
         "native.archkeel_eval.placement",
+        "native.archkeel_eval.published",
         "native.archkeel_eval.unused_public"
       ],
       "responsibilities": [
@@ -1457,6 +1433,11 @@
           "component": "model-proof",
           "rationale": "Read protocol assessment results to build violations.",
           "decided_by": "agent"
+        },
+        {
+          "component": "model-selection",
+          "rationale": "Relate public users to the measured scope of their components.",
+          "decided_by": "architect"
         }
       ],
       "public": [
@@ -1472,6 +1453,12 @@
         "native.archkeel_eval.interface:check",
         "native.archkeel_eval.layout:check",
         "native.archkeel_eval.placement:check",
+        "native.archkeel_eval.published:PublicUse",
+        "native.archkeel_eval.published:Unused",
+        "native.archkeel_eval.published:judge",
+        "native.archkeel_eval.published:reads_pair",
+        "native.archkeel_eval.published:receipt",
+        "native.archkeel_eval.published:window_targets_without_door_users",
         "native.archkeel_eval.unused_public:check"
       ],
       "decided_by": "architect"
@@ -1483,9 +1470,18 @@
       "packages": [
         "native.archkeel_eval.builtin",
         "native.archkeel_eval.decide",
+        "native.archkeel_eval.dropped_gaps",
+        "native.archkeel_eval.gap_effects",
+        "native.archkeel_eval.limits",
+        "native.archkeel_eval.pair_reads",
         "native.archkeel_eval.premises",
+        "native.archkeel_eval.proof",
+        "native.archkeel_eval.receipts",
         "native.archkeel_eval.run",
         "native.archkeel_eval.run_proof",
+        "native.archkeel_eval.scope_order",
+        "native.archkeel_eval.scope_receipt",
+        "native.archkeel_eval.subjects",
         "native.archkeel_eval.uml",
         "native.archkeel_eval.uml_assessment",
         "native.archkeel_eval.uml_details",
@@ -1494,7 +1490,9 @@
         "native.archkeel_eval.uml_scope_symbols",
         "native.archkeel_eval.uml_symbols",
         "native.archkeel_eval.verdict",
-        "native.archkeel_eval.window_approval"
+        "native.archkeel_eval.window_approval",
+        "native.archkeel_eval.window_effects",
+        "native.archkeel_eval.written_coverage"
       ],
       "responsibilities": [
         "Decide scope sufficiency and applicable premises and approvals. Keep proven findings and holds together.",
@@ -1532,7 +1530,22 @@
         },
         {
           "component": "model-match",
-          "rationale": "Read public items with a declared user to decide which premises a rule needs.",
+          "rationale": "Read the observed sites and rule candidates to decide if the evidence suffices.",
+          "decided_by": "architect"
+        },
+        {
+          "component": "model-selection",
+          "rationale": "Read selectors, pairs and roots to decide which evidence a rule needs.",
+          "decided_by": "architect"
+        },
+        {
+          "component": "model-terms",
+          "rationale": "Cite the typed coverage reasons and their original gap IDs.",
+          "decided_by": "architect"
+        },
+        {
+          "component": "eval-rules",
+          "rationale": "Use the same public use decision for findings, premises and coverage.",
           "decided_by": "architect"
         },
         {
@@ -1554,7 +1567,19 @@
         "native.archkeel_eval.decide:Outcome",
         "native.archkeel_eval.decide:RulePremise",
         "native.archkeel_eval.decide:RuleResult",
+        "native.archkeel_eval.decide:RuleEvidence",
         "native.archkeel_eval.decide:decide",
+        "native.archkeel_eval.gap_effects:WindowKind",
+        "native.archkeel_eval.gap_effects:reads_excluded_sources",
+        "native.archkeel_eval.premises:for_rule",
+        "native.archkeel_eval.proof:Scope",
+        "native.archkeel_eval.scope_order:RunCoverage",
+        "native.archkeel_eval.scope_order:read_rule",
+        "native.archkeel_eval.scope_order:run_causes",
+        "native.archkeel_eval.window_effects:PairEffects",
+        "native.archkeel_eval.window_effects:analyze",
+        "native.archkeel_eval.window_effects:rule_window_kinds",
+        "native.archkeel_eval.window_effects:rule_windows",
         "native.archkeel_eval.premises:decide_reach",
         "native.archkeel_eval.premises:static_serving",
         "native.archkeel_eval.run:Evaluated",

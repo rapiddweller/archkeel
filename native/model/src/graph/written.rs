@@ -21,8 +21,9 @@ impl super::Graph {
     }
 }
 
+/// Compiler configurations and their written sites.
 #[derive(Debug, Default)]
-pub(crate) struct DoorInventory {
+pub struct DoorInventory {
     complete: bool,
     unavailable: Option<archkeel_facts::door::Unavailability>,
     configurations: Vec<Configuration>,
@@ -44,7 +45,8 @@ impl Configuration {
 }
 
 impl DoorInventory {
-    pub(crate) fn complete(&self) -> bool {
+    /// The compiler reported a complete inventory.
+    pub fn complete(&self) -> bool {
         self.complete
     }
 
@@ -52,7 +54,8 @@ impl DoorInventory {
         &self.platform_coverage
     }
 
-    pub(crate) fn unavailable(&self) -> Option<archkeel_facts::door::Unavailability> {
+    /// The producer's reason for an unavailable inventory, when stated.
+    pub fn unavailable(&self) -> Option<archkeel_facts::door::Unavailability> {
         self.unavailable
     }
 
@@ -111,7 +114,8 @@ impl DoorInventory {
             .collect()
     }
 
-    pub(crate) fn selected_pairs(&self) -> impl Iterator<Item = (&str, &str)> {
+    /// The source and target of each observed written site.
+    pub fn selected_pairs(&self) -> impl Iterator<Item = (&str, &str)> {
         self.sites().filter_map(|(used, imports)| match used {
             Use::Operation {
                 implementation: Some(module),
@@ -121,7 +125,8 @@ impl DoorInventory {
         })
     }
 
-    pub(crate) fn reexport_users(&self) -> impl Iterator<Item = (&Import, &str, &str)> {
+    /// The imports that use a re-export, with the original module and name.
+    pub fn reexport_users(&self) -> impl Iterator<Item = (&Import, &str, &str)> {
         self.sites().filter_map(|(used, imports)| match used {
             Use::Entry {
                 origin: Some((module, name)),
@@ -414,7 +419,6 @@ mod tests {
         use archkeel_contract::{Contract, ParsedContract, Rule};
         use archkeel_facts::door::UnresolvedCause;
         use serde_json::{json, Value};
-        use std::io::Read;
 
         use crate::{Graph, Model, Producer, Settings};
 
@@ -438,24 +442,7 @@ mod tests {
             return Err("a partial contract".into());
         };
         let contract: Contract = contract;
-        let mut text = String::new();
-        flate2::read::GzDecoder::new(std::fs::File::open(format!(
-            "{root}/tests/golden/typescript/h-typescript.json.gz"
-        ))?)
-        .read_to_string(&mut text)?;
-        let mut reply: Value = serde_json::from_str(&text)?;
-        reply["facts"]["adapter"]["version"] = json!("0");
-        reply["facts"]["adapter"]["code_digest"] = json!("0".repeat(64));
-        reply["facts"]["runtime"] = json!({"name": "rust", "version": "1.97.0",
-            "required": ">=1.97", "requirement_state": "declared"});
-        reply["facts"]["source"]["git_head"] = json!("a");
-        reply["facts"]["source"]["dirty"] = json!(false);
-        reply["facts"]["provider_bindings"] = json!([]);
-        reply["facts"]["validation"] = serde_json::from_str(include_str!(
-            "../../../../tests/golden/typescript/validation.json"
-        ))?;
-        let facts: archkeel_facts::envelope::Facts =
-            serde_json::from_value(reply["facts"].clone())?;
+        let facts = crate::edges::tests::golden().ok_or("golden reply")?.facts;
         let receipt = |sites: Vec<Site>| -> Result<bool, Box<dyn std::error::Error>> {
             let settings =
                 Settings::new("shop".to_owned(), facts.profile.as_str().to_owned(), vec![])
@@ -475,9 +462,14 @@ mod tests {
             let rule = contract
                 .rules()
                 .iter()
-                .find(|rule| matches!(rule, Rule::CompleteRequires(_)))
+                .find_map(|rule| match rule {
+                    Rule::CompleteRequires(rule) => Some(rule),
+                    _ => None,
+                })
                 .ok_or("the requires rule")?;
-            Ok(crate::written_doors::written_receipt(&model, rule).is_ok())
+            Ok(crate::crossings(&model, rule)
+                .iter()
+                .all(|site| site.permission.is_some()))
         };
         let site = |used| Site {
             source: "shop.app.orders".to_owned(),

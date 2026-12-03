@@ -170,7 +170,8 @@ impl Import {
         (self.published.withheld.as_ref(), &self.published.hops)
     }
 
-    pub(crate) fn incomplete_item_route(&self) -> bool {
+    /// The import names an item through an unresolved route.
+    pub fn incomplete_item_route(&self) -> bool {
         self.published.needs_item_route_end && !self.route_complete()
     }
 
@@ -184,6 +185,11 @@ impl Import {
     /// name, as a binary target names its library (AD-622).
     pub fn other_crate(&self) -> bool {
         self.published.other_crate
+    }
+
+    /// The import declares a re-export of its target.
+    pub fn is_reexport(&self) -> bool {
+        self.reexport
     }
 
     /// True for a relative import, which names its target by position and not by name.
@@ -243,6 +249,8 @@ pub(crate) struct Split {
 /// One fixed runtime load, whether or not its target resolves to a graph edge.
 #[derive(Debug)]
 pub struct FixedRuntimeLoad {
+    /// The import fact that records the fixed target.
+    pub import_fact_id: String,
     /// The module with the call.
     pub source: String,
     /// The resolved module name or the literal specifier when no module resolves.
@@ -322,6 +330,7 @@ pub(crate) fn split(facts: &Facts, marks: TargetMarks, declared: impl Fn(&str) -
         let data = record.data.data();
         if data.fixed_runtime_load {
             found.fixed_runtime_loads.push(FixedRuntimeLoad {
+                import_fact_id: record.id.as_str().to_owned(),
                 source: data.source_module.as_str().to_owned(),
                 target: data.target_module.as_str().to_owned(),
                 evidence: sorted(evidence(record)),

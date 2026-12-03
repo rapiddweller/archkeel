@@ -6,17 +6,17 @@
 //!
 //! Evaluate observed users and unresolved routes. Keep a finding and an independent hold together.
 
-use archkeel_contract::UnusedPublic;
 use archkeel_facts::identity::{stable_id, Part};
 use archkeel_facts::reason::GapKind;
-use archkeel_model::{item_route_hold, unused_public, Hygiene, Model, PublicItem, Reason, Unused};
+use archkeel_model::{item_route_hold, Hygiene, PublicItem, Reason};
 
+use crate::published::Unused;
 use crate::violation::{Check, UnusedItem, Violation};
 
-pub(crate) fn check(id: &str, rule: &UnusedPublic, model: &Model) -> Check {
+pub(crate) fn check(id: &str, unused: &[(&PublicItem, Unused<'_>)]) -> Check {
     let mut found = Check::default();
     let mut undecided = Vec::new();
-    for (item, observed) in unused_public(model, rule) {
+    for &(item, observed) in unused {
         match observed {
             Unused::NoObservedUser => found.violations.push(violation(id, item)),
             Unused::UnprovenRoute(import) => found.holds.push(item_route_hold(import)),
@@ -48,6 +48,7 @@ fn violation(rule: &str, item: &PublicItem) -> Violation {
         module: item.module.clone(),
         name: item.name.clone(),
         kind: item.kind.word(),
+        fact_id: item.fact_id.clone(),
         evidence: item.evidence.clone(),
     }))
 }

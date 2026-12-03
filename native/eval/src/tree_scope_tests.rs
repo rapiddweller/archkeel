@@ -34,11 +34,13 @@ fn the_proof_of_one_model_never_passes_a_rule_of_another_model() {
     let foreign: Reason = Part::ForeignRule.into();
     for (model, other) in [(first, second), (second, first), (models.root(), first)] {
         let rule = &other.contract().rules()[0];
-        let got = model.rule_causes(rule).into_iter().next();
+        let got = crate::scope_order::rule_causes(model, rule, false)
+            .into_iter()
+            .next();
         assert_eq!(got, Some(foreign.clone()));
     }
     let own = &first.contract().rules()[0];
-    assert!(first.rule_causes(own).is_empty());
+    assert!(crate::scope_order::rule_causes(first, own, false).is_empty());
     let found = evaluate_tree(&models);
     assert_eq!(verdict(&found, "domain:SAME").0, "PASS");
     assert_eq!(verdict(&found, "data:SAME").0, "PASS");
@@ -271,7 +273,13 @@ fn a_layer_order_rule_of_a_mount_is_named_by_its_rows_and_by_its_receipt() {
     };
     let mount = &models.mounts()[0];
     let rule = &mount.contract().rules()[0];
-    assert_eq!(mount.rule_causes(rule).into_iter().next(), Some(part));
+    let scope = crate::proof::Scope::of(models.root(), Some(&models));
+    assert_eq!(
+        crate::scope_order::read_rule(mount, rule, false, &scope)
+            .into_iter()
+            .next(),
+        Some(part)
+    );
 }
 
 /// The domain mount with `order` and `rest` (which mounts `rest.json`) and the nested file.

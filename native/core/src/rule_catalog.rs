@@ -13,8 +13,9 @@ use archkeel_contract::{
     declaration_forms, rule_field_versions, rule_forms, ContractVersion, DeclarationForm,
     FieldVersion, RuleForm, RuleKind,
 };
+use archkeel_eval::{rule_window_kinds, WindowKind};
 use archkeel_facts::language::Language;
-use archkeel_model::{rule_window_kinds, WindowDiagnosis, WindowKind};
+use archkeel_model::WindowDiagnosis;
 use serde::Serialize;
 
 #[derive(Serialize)]

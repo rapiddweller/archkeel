@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! The receipt scopes of `complete_requires` (review S1 (b) of #1084). Through the evaluator the
+//! The receipt scopes of `complete_requires` (review S1 (b) of #1084). Through Eval the
 //! check is not reachable today: each selector kind is a certain profile limit of every
 //! store-accepted profile (`limits.rs`), so the scope state stops first. The check stays, so a
 //! profile that lifts a limit cannot pass `complete_requires` without the receipt scope.

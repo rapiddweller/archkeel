@@ -398,7 +398,11 @@ fn a_dynamic_import_holds_back_each_kind_that_no_slice_decides() {
     let cycles = own.rules().iter().find(|rule| {
         archkeel_contract::kind_of(rule) == archkeel_contract::RuleKind::NoComponentCycles
     });
-    let reason = cycles.and_then(|rule| model.rule_causes(rule).into_iter().next());
+    let reason = cycles.and_then(|rule| {
+        crate::scope_order::rule_causes(&model, rule, false)
+            .into_iter()
+            .next()
+    });
     assert_eq!(reason, Some(not_complete(Cause::DynamicImport)));
 }
 

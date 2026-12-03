@@ -2,64 +2,11 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! The receipts of slice S7 and the two proofs that they read (AD-384).
-//!
-//! - `GapScope`: no kept pair gap can change what one rule reads (`pair_gaps.rs`). Only
-//!   `Scope::gaps` (`scope.rs`) makes one, with the brand of its model.
-//! - `ScanProof`: the scan roots of the settings, bound to the scope of the reply, and a profile
-//!   whose module files the core maps (`Layout::ProjectFiles`). Only `Scope::scan` makes one.
-//!
-//! The cycle receipts are `rules.py` `_component_cycle_violations` and `_module_cycle_violations`
-//! with `_cycle_scan_coverage`; the receipt of `complete_requires` is `scope_receipts_complete`
-//! with `_inside_rule_scope_is_complete`. The reference engine gives the cycle receipt only when
-//! the coverage has no gap and no failure (`evaluate.py:1229`): that is the scope state and the
-//! gap scope, which `Scope::complete` checks first.
+//! Decide when the observed scan roots and ownership cover a rule (AD-384).
 
 use archkeel_contract::{CycleLevel, Lifecycle, NoComponentCycles, Rule, RuleKind};
 
-use crate::brand::Brand;
-use crate::causes::{Cause, Part};
-use crate::model::Model;
-use crate::ownership::{claims, in_scope};
-use crate::reason::Reason;
-use crate::roots::Roots;
-
-/// The proof that no kept pair gap can change what one rule of the model of `'id` reads.
-#[derive(Debug)]
-pub struct GapScope<'id> {
-    brand: Brand<'id>,
-}
-
-/// The proof that the scan roots of the model of `'id` are the roots of its reply.
-#[derive(Debug)]
-pub struct ScanProof<'id, 'm> {
-    brand: Brand<'id>,
-    roots: Roots<'m>,
-}
-
-impl GapScope<'_> {
-    /// The proof of a rule that no kept gap holds (`Scope::gaps` checks it).
-    pub(crate) fn of() -> Self {
-        GapScope {
-            brand: std::marker::PhantomData,
-        }
-    }
-
-    /// Use the proof up: one gap scope stands for one rule.
-    pub(crate) fn spent(self) {
-        let GapScope { brand: _ } = self;
-    }
-}
-
-impl<'id, 'm> ScanProof<'id, 'm> {
-    /// The proof of bound roots over the module files of the reply (`Scope::scan` checks it).
-    pub(crate) fn of(roots: Roots<'m>) -> Self {
-        ScanProof {
-            brand: std::marker::PhantomData,
-            roots,
-        }
-    }
-}
+use archkeel_model::{claims, in_scope, Cause, Model, Part, Reason, Roots};
 
 /// True when the contract has a planned component.
 fn planned(model: &Model) -> bool {
@@ -74,7 +21,7 @@ fn planned(model: &Model) -> bool {
 pub(crate) fn cycle(
     model: &Model,
     rule: &NoComponentCycles,
-    scan: Result<ScanProof<'_, '_>, Reason>,
+    scan: Result<Roots<'_>, Reason>,
 ) -> Result<(), Reason> {
     let selected = |label: &str| {
         rule.components()
@@ -83,7 +30,7 @@ pub(crate) fn cycle(
     };
     // AD-500: without a proof that the reply sees each local package, a cycle can close through
     // a package that it does not see.
-    if !model.graph().observed().analysis.cycle_scope {
+    if !model.graph().analysis().cycle_scope {
         return Err(
             Cause::Receipt("the collector does not prove that it sees each local package").into(),
         );
@@ -100,7 +47,7 @@ pub(crate) fn cycle(
             if !any {
                 return Err(Reason::NoSubjects);
             }
-            let ScanProof { brand: _, roots } = scan?;
+            let roots = scan?;
             // `cycle_graph_components` holds every component, and the contract has one.
             let components = model.contract().components();
             let covered = components.iter().all(|component| {
@@ -134,7 +81,7 @@ pub(crate) fn cycle(
             if !any {
                 return Err(Reason::NoSubjects);
             }
-            let ScanProof { brand: _, roots } = scan?;
+            let roots = scan?;
             let namespace = model.graph().settings().namespace();
             let inside = !roots.files().is_empty()
                 && roots.files().iter().all(|(name, file)| {
@@ -156,16 +103,13 @@ pub(crate) fn cycle(
 
 /// The receipt of a `complete_requires` rule: the scan roots hold each component domain, the
 /// collector read each selected file, and one component owns each module of the reply.
-pub(crate) fn requires(
-    model: &Model,
-    scan: Result<ScanProof<'_, '_>, Reason>,
-) -> Result<(), Reason> {
-    let ScanProof { brand: _, roots } = scan?;
+pub(crate) fn requires(model: &Model, scan: Result<Roots<'_>, Reason>) -> Result<(), Reason> {
+    let roots = scan?;
     let contract = model.contract();
     if contract.rules().iter().any(selector_source) {
         return Err(Part::ReceiptSources.into());
     }
-    if !model.graph().observed().inventory_complete {
+    if !model.graph().inventory_complete() {
         return Err(
             Cause::Receipt("the collector did not read and parse each selected file").into(),
         );
@@ -177,11 +121,8 @@ pub(crate) fn requires(
 /// The receipt of an `interface_boundary` rule: the scan roots hold each component domain and
 /// one component owns each module of the domain (`receipt_scope_complete` and
 /// `_inside_rule_scope_is_complete` of 4.0.1, which `complete_requires` shares, AD-480).
-pub(crate) fn interface(
-    model: &Model,
-    scan: Result<ScanProof<'_, '_>, Reason>,
-) -> Result<(), Reason> {
-    let ScanProof { brand: _, roots } = scan?;
+pub(crate) fn interface(model: &Model, scan: Result<Roots<'_>, Reason>) -> Result<(), Reason> {
+    let roots = scan?;
     covered(model, &roots)?;
     ownership(model)?;
     Ok(())

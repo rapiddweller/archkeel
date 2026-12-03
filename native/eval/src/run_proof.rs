@@ -43,7 +43,7 @@ pub enum RunGap {
 
 #[cfg(test)]
 pub(crate) fn run_proof(model: &Model, decisions: &[&Decision]) -> Result<u64, RunGap> {
-    model.run_coverage().map_err(RunGap::Scope)?;
+    crate::scope_order::run(model).map_err(RunGap::Scope)?;
     rule_proof(model, decisions)
 }
 

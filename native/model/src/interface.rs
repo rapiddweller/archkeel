@@ -10,12 +10,11 @@ use std::collections::HashSet;
 use archkeel_contract::{Component, InterfaceBoundary, Rule};
 use archkeel_facts::envelope::LimitSupport;
 
-use crate::causes_interface::{InterfaceGap, InterfaceHold};
+use crate::causes_interface::InterfaceGap;
 use crate::direction_types::{Crossing, Publication};
 use crate::imports::Import;
 use crate::model::Model;
 use crate::ownership::owner_of;
-use crate::reason::Reason;
 use archkeel_facts::vocab::RouteWithheld;
 
 /// Crossings and their relation to the target component's published names.
@@ -122,18 +121,8 @@ pub fn interface_publications<'m>(
         .collect()
 }
 
-/// A receipt never creates a PASS. `Scope::complete` consumes it with all other proofs.
-pub(crate) fn receipt(model: &Model, rule: &InterfaceBoundary) -> Result<(), Reason> {
-    let supported = model
-        .graph()
-        .observed()
-        .profile_limits
-        .is_some_and(|p| p.interface_boundary == LimitSupport::Supported);
-    if !supported {
-        return Err(Reason::Interface(InterfaceHold::bare(
-            InterfaceGap::PublicationSurface,
-        )));
-    }
+/// Imports and publications whose binding evidence does not establish a public relation.
+pub fn unresolved_publications(model: &Model, rule: &InterfaceBoundary) -> Vec<crate::HeldImport> {
     let mut undecided: Vec<(InterfaceGap, &Import, Option<&str>)> = Vec::new();
     for crossing in interface_crossings(model, rule) {
         if let Err(gap) = public_relation(model, rule, crossing.target, crossing.import) {
@@ -150,22 +139,10 @@ pub(crate) fn receipt(model: &Model, rule: &InterfaceBoundary) -> Result<(), Rea
             undecided.push((gap, publication.import, Some(publication.name)));
         }
     }
-    let listed = undecided
-        .iter()
-        .map(|(gap, import, name)| crate::direction::held_import(import, *gap, *name));
-    if let Some(hold) = InterfaceHold::of(listed) {
-        return Err(Reason::Interface(hold));
-    }
-    if model
-        .graph()
-        .modules()
-        .iter()
-        .any(|(id, _)| model.holds(id))
-    {
-        Ok(())
-    } else {
-        Err(Reason::NoSubjects)
-    }
+    undecided
+        .into_iter()
+        .map(|(gap, import, name)| crate::direction::held_import(import, gap, name))
+        .collect()
 }
 
 fn public_relation(

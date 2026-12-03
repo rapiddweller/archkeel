@@ -7,7 +7,8 @@
 use archkeel_contract::{Contract, ParsedContract};
 
 use super::holds;
-use crate::pair_gaps::{reads, PairGap};
+use crate::pair_reads::reads;
+use archkeel_model::PairGap;
 
 const HEAD: &str = r#""rationale": "r", "provenance": ["p"], "decided_by": "architect""#;
 

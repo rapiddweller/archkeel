@@ -124,27 +124,29 @@ fn decide_bound(
     Ok(covered)
 }
 
-pub(crate) fn for_rule(model: &Model, rule: &Rule) -> Vec<UsedPremise> {
-    let reach = model.reaches_read_by(rule).into_iter().filter_map(|reach| {
-        if model.graph().windows().contains_key(&reach.gap) {
-            return None;
-        }
-        Some(if reach.user_code {
-            UsedPremise {
-                kind: PremiseKind::Declared(PremiseName::UserCodeOutsideProduct),
-                subject: reach.id.clone(),
+pub(crate) fn for_rule(
+    model: &Model,
+    rule: &Rule,
+    users: Vec<&archkeel_model::PublicItem>,
+) -> Vec<UsedPremise> {
+    let reach = crate::gap_effects::assumed(model, rule)
+        .into_iter()
+        .filter_map(|reach| {
+            if model.graph().windows().contains_key(&reach.gap) {
+                return None;
             }
-        } else {
-            UsedPremise {
-                kind: PremiseKind::TrojanHorseReach,
-                subject: reach.site(),
-            }
-        })
-    });
-    let users = match rule {
-        Rule::UnusedPublic(rule) => archkeel_model::stated_users(model, rule),
-        _ => Vec::new(),
-    };
+            Some(if reach.user_code {
+                UsedPremise {
+                    kind: PremiseKind::Declared(PremiseName::UserCodeOutsideProduct),
+                    subject: reach.id.clone(),
+                }
+            } else {
+                UsedPremise {
+                    kind: PremiseKind::TrojanHorseReach,
+                    subject: reach.site(),
+                }
+            })
+        });
     let users = users.into_iter().map(|item| UsedPremise {
         kind: PremiseKind::ExternalUser,
         subject: format!("{}:{}", item.module, item.name),
@@ -153,7 +155,7 @@ pub(crate) fn for_rule(model: &Model, rule: &Rule) -> Vec<UsedPremise> {
 }
 
 fn declared(model: &Model, rule: &Rule) -> Option<UsedPremise> {
-    if model.reads_page_loads(rule) {
+    if crate::gap_effects::reads_page_loads(model, rule) {
         if let Some(premise) = page_load(model) {
             return Some(premise);
         }
@@ -168,7 +170,7 @@ fn declared(model: &Model, rule: &Rule) -> Option<UsedPremise> {
             | Rule::InterfaceBoundary(_)
     );
     if reads_pairs
-        && model.written_sites_observed()
+        && model.has_written_coverage()
         && declared_premise_id(model.contract(), PremiseName::RustTypeReach).is_some()
     {
         return Some(UsedPremise {

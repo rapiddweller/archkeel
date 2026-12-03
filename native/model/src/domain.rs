@@ -49,11 +49,6 @@ impl Domain {
         &self.held
     }
 
-    /// The names of the held modules.
-    pub(crate) fn names(&self) -> impl Iterator<Item = &String> {
-        self.names.iter()
-    }
-
     pub(crate) fn holds(&self, module: ModuleId) -> bool {
         self.held.binary_search(&module).is_ok()
     }

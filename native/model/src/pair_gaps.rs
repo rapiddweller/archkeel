@@ -14,151 +14,57 @@ use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 use archkeel_facts::profile_traits::PairGapDrop;
 
 use archkeel_contract::{
-    kind_of, Component, ComponentLabel, Contract, CycleLevel, NoComponentCycles, Rule, RuleKind,
+    Component, ComponentLabel, Contract, CycleLevel, NoComponentCycles, Rule, RuleKind,
 };
 
-use crate::causes::Held;
 use crate::coverage::PairOrigin;
 use crate::graph::Graph;
 use crate::ids::{ComponentId, Table};
 use crate::imports::Resolved;
 use crate::observed::ObservedPairGap;
 use crate::ownership::{claims, in_scope, owner_of};
-use crate::selection::{dependency_sides, Selection};
 
 /// One pair gap and the facts of its two ends that a reading needs.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct PairGap {
-    pub(crate) id: String,
-    pub(crate) source: String,
-    pub(crate) target: String,
+pub struct PairGap {
+    /// The gap fact ID.
+    pub id: String,
+    /// The source module.
+    pub source: String,
+    /// The target module.
+    pub target: String,
     /// Both ends are modules of the reply.
-    pub(crate) observed: bool,
+    pub observed: bool,
     /// The one owner of each end, or `None` for zero or many.
-    pub(crate) owned: [bool; 2],
+    pub owned: [bool; 2],
     /// The target module imports an external package: it can re-export it.
-    pub(crate) target_external: bool,
+    pub target_external: bool,
     /// The gap is about internal dispatch only.
-    pub(crate) dispatch: bool,
+    pub dispatch: bool,
     /// The gap leaves only the effects of executing an impl unknown.
-    pub(crate) execution: bool,
+    pub execution: bool,
     /// The gap does not hide a written source name.
-    pub(crate) no_name_route: bool,
+    pub no_name_route: bool,
     /// Contract rule positions whose scope intersects a possible cycle through this pair.
-    pub(crate) cycle_rules: Vec<usize>,
+    pub cycle_rules: Vec<usize>,
 }
 
 /// The pair gaps of a run, classified one time per model.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub(crate) struct Pairs {
-    pub(crate) kept: Vec<PairGap>,
+pub struct Pairs {
+    /// Pairs for which the drop policy found no declared grant.
+    pub kept: Vec<PairGap>,
     /// The gaps that the drop rule drops for a profile whose host drops them. The drop rule reads
     /// the selector texts, not the sides of a rule (AD-384 point 4), so a dropped gap still holds
     /// each rule whose reading it can change (`dropped_gaps.rs`, AD-418).
-    pub(crate) dropped: Vec<PairGap>,
-}
-
-/// What a rule reads of the import edges between two modules. A rule kind states its reading;
-/// a kept gap holds the rule only when it can change that reading.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) enum Reads<'r> {
-    /// No edge between two modules: the layout, the layers, the symbols and a permission.
-    NoEdge,
-    /// The set of modules only (`complete_assignment`): an edge adds no module.
-    Modules,
-    /// The direct external imports of each module. An internal edge adds none, but the target
-    /// module can re-export an external package, so a gap into such a module holds the rule.
-    ExternalImports(Option<&'r str>),
-    /// The edges from the source side to the target side (`forbidden_dependency`). An end that
-    /// no one component owns can be on either side.
-    Sides([Selection<'r>; 2]),
-    /// The written symbol routes between the two sides, not inferred types or execution.
-    SourceNames([Selection<'r>; 2]),
-    /// The edges that touch a member scope (`sibling_isolation`).
-    Members(Vec<&'r str>),
-    /// Named uses and publication routes, not execution of an impl.
-    Interface,
-    /// The possible cycles at this rule's level and in its scope.
-    Cycles(usize),
-    /// Every edge.
-    Every,
-}
-
-/// The reading of a rule. Each kind has an arm; a kind without a proof of a narrower reading
-/// reads every edge.
-pub(crate) fn reads<'r>(rule: &'r Rule, components: &'r [Component], rules: &[Rule]) -> Reads<'r> {
-    match rule {
-        Rule::ForbiddenDependency(rule) if *rule.indirect() => Reads::Every,
-        Rule::ForbiddenDependency(rule) if *rule.source_symbol_only() => {
-            Reads::SourceNames(dependency_sides(rule, components))
-        }
-        Rule::ForbiddenDependency(rule) => Reads::Sides(dependency_sides(rule, components)),
-        Rule::SiblingIsolation(rule) => {
-            Reads::Members(rule.members().iter().map(|m| m.as_text()).collect())
-        }
-        Rule::ExternalDependencyScope(rule) => {
-            Reads::ExternalImports(Some(rule.dependency().as_text()))
-        }
-        Rule::NoComponentCycles(_) => rules
-            .iter()
-            .position(|candidate| candidate == rule)
-            .map_or(Reads::Every, Reads::Cycles),
-        other => by_kind(kind_of(other)),
-    }
-}
-
-/// The reading of a kind that needs no field of its rule.
-fn by_kind(kind: RuleKind) -> Reads<'static> {
-    use RuleKind as K;
-    match kind {
-        K::RootLayout | K::LayerOrder | K::FileSize => Reads::NoEdge,
-        K::CompleteAssignment => Reads::Modules,
-        K::ExternalDependencyScope | K::CompleteExternalScope => Reads::ExternalImports(None),
-        K::InterfaceBoundary => Reads::Interface,
-        // `reads` narrows these kinds; otherwise they read every edge.
-        K::ForbiddenDependency | K::SiblingIsolation | K::NoComponentCycles => Reads::Every,
-        K::CompleteRequires | K::ForbiddenConstruct | K::UnusedPublic => Reads::Every,
-    }
-}
-
-pub(crate) fn reads_dispatch_windows(kind: RuleKind) -> bool {
-    kind == RuleKind::ExternalDependencyScope
-        || matches!(by_kind(kind), Reads::Interface | Reads::Every)
+    pub dropped: Vec<PairGap>,
 }
 
 impl PairGap {
-    /// True when the gap can change what the rule reads.
-    pub(crate) fn holds(&self, reads: &Reads<'_>) -> bool {
-        if !self.observed {
-            return true;
-        }
-        let (a, b) = (self.source.as_str(), self.target.as_str());
-        match reads {
-            Reads::NoEdge | Reads::Modules => false,
-            Reads::ExternalImports(dependency) => {
-                if self.dispatch {
-                    dependency.is_some_and(|name| in_scope(b, name))
-                } else {
-                    self.target_external
-                }
-            }
-            Reads::Sides(sides) => sides_match(sides, [a, b], self.owned),
-            Reads::SourceNames(sides) => {
-                (!self.no_name_route || self.owned != [true; 2])
-                    && sides_match(sides, [a, b], self.owned)
-            }
-            Reads::Members(members) => members
-                .iter()
-                .any(|member| in_scope(a, member) || in_scope(b, member)),
-            Reads::Interface => !self.execution || self.owned != [true; 2],
-            Reads::Cycles(rule) => self.cycle_rules.contains(rule),
-            Reads::Every => true,
-        }
+    /// The observed kind of this unresolved pair.
+    pub fn origin(&self) -> PairOrigin {
+        origin(self.observed, self.execution, self.dispatch)
     }
-}
-
-pub(crate) fn sides_match(sides: &[Selection<'_>; 2], ends: [&str; 2], owned: [bool; 2]) -> bool {
-    (sides[0].matches(ends[0]) || !owned[0]) && (sides[1].matches(ends[1]) || !owned[1])
 }
 
 /// The pair gaps of a run: the drop rule of the host decides which it keeps.
@@ -439,8 +345,17 @@ const EDGE_FREE: &[RuleKind] = &[
 ];
 
 #[cfg(test)]
-#[path = "pair_gaps_tests.rs"]
-mod tests;
+#[test]
+fn cycle_candidates_follow_a_deep_chain_without_recursion() {
+    let names: Vec<String> = (0..100_000).map(|n| format!("m{n}")).collect();
+    let chain = names
+        .windows(2)
+        .map(|pair| (pair[0].as_str(), pair[1].as_str()))
+        .collect();
+    let last = names[names.len() - 1].as_str();
+    assert!(reach(&chain, &["m0"].into()).contains(&(last, "m0")));
+    assert!(!reach(&chain, &[last].into()).contains(&("m0", last)));
+}
 
 /// Why a gap holds an interface rule (`Reads::Interface`), from its flags.
 pub(crate) fn origin(observed: bool, execution: bool, dispatch: bool) -> PairOrigin {
@@ -450,37 +365,4 @@ pub(crate) fn origin(observed: bool, execution: bool, dispatch: bool) -> PairOri
         (true, false, false) => PairOrigin::NotExecutionOnly,
         (true, true, _) => PairOrigin::UnownedEnd,
     }
-}
-
-/// The kept gaps and the named sites that hold a rule, as one reason. An interface rule keeps the
-/// origin of each record (#2086); a source-name rule counts each pair once.
-pub(crate) fn hold<'a>(
-    reading: &Reads<'_>,
-    gaps: impl Iterator<Item = &'a PairGap>,
-    named: impl Iterator<Item = (&'a str, &'a str)>,
-) -> Option<Held> {
-    let interface = matches!(reading, Reads::Interface);
-    let gaps = gaps.map(|gap| {
-        let origin = interface.then(|| origin(gap.observed, gap.execution, gap.dispatch));
-        (
-            gap.source.as_str(),
-            gap.target.as_str(),
-            Some(gap.id.as_str()),
-            origin,
-        )
-    });
-    let named = named.map(|(source, target)| {
-        (
-            source,
-            target,
-            None,
-            interface.then_some(PairOrigin::NamedSite),
-        )
-    });
-    let mut seen = std::collections::HashSet::new();
-    let source_names = matches!(reading, Reads::SourceNames(_));
-    Held::collect(
-        gaps.chain(named)
-            .filter(|(source, target, _, _)| !source_names || seen.insert((*source, *target))),
-    )
 }

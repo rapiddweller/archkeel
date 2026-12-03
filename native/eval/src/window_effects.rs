@@ -4,20 +4,24 @@
 
 //! Prove which rule readings a bounded execution window cannot change (AD-1860).
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 
-use archkeel_contract::{head_of, Rule};
+use archkeel_contract::{head_of, Rule, RuleKind};
+use archkeel_model::{owner_of, port_matches, Model, PairGap};
 
-use crate::direction::port_matches;
-use crate::model::{Model, PairWindowEffect};
-use crate::ownership::owner_of;
-use crate::pair_gaps::{reads, PairGap, Reads};
+use crate::gap_effects::{self, effect_window_kinds, WindowKind};
+use crate::pair_reads::{intersects, reads, reads_dispatch_windows, Reads};
+use crate::scope_receipt::{dynamic_imports, reads_dynamic_imports};
 
-pub(crate) fn effects(model: &Model) -> &BTreeMap<String, PairWindowEffect> {
-    model.pair_window_effects.get_or_init(|| analyze(model))
+pub(crate) type PairEffects = BTreeMap<String, PairWindowEffect>;
+
+#[derive(Debug, Default)]
+pub(crate) struct PairWindowEffect {
+    unproven: bool,
+    rules: BTreeMap<String, Option<&'static str>>,
 }
 
-fn analyze(model: &Model) -> BTreeMap<String, PairWindowEffect> {
+pub(crate) fn analyze(model: &Model) -> PairEffects {
     let pairs = Model::pairs(model);
     let graph = Model::graph(model);
     let candidates: Vec<_> = pairs
@@ -63,14 +67,14 @@ fn record_reading(
                 .any(|id| graph.windows().contains_key(id)));
     for gap in candidates {
         let outside = !model.selects(&gap.source);
-        if outside && !(cycle_rule && (unbounded_cycle || gap.holds(&reading))) {
+        if outside && !(cycle_rule && (unbounded_cycle || intersects(gap, &reading))) {
             continue;
         }
         let effect = effects.entry(gap.id.clone()).or_default();
         let reading_effect = if outside {
             Some(None)
         } else if effect.unproven {
-            gap.holds(&reading).then_some(None)
+            intersects(gap, &reading).then_some(None)
         } else {
             read_effect(
                 model,
@@ -108,13 +112,13 @@ fn read_effect(
                 .then_some("Every public item this window can use has a written user."),
         ),
         Rule::InterfaceBoundary(_) => {
-            Some((!gap.holds(reading)).then_some("Execution alone adds no written name."))
+            Some((!intersects(gap, reading)).then_some("Execution alone adds no written name."))
         }
         Rule::NoComponentCycles(_) => Some(
-            (!unbounded_cycle && !gap.holds(reading))
+            (!unbounded_cycle && !intersects(gap, reading))
                 .then_some("No return path can close a cycle in this rule's scope."),
         ),
-        _ => gap.holds(reading).then_some(None),
+        _ => intersects(gap, reading).then_some(None),
     }
 }
 
@@ -138,9 +142,15 @@ fn permission(model: &Model, gap: &PairGap) -> Option<&'static str> {
     permitted.then_some("The implementation module is inside the declared through port.")
 }
 
-pub(crate) fn reads_window(model: &Model, gap: &PairGap, reading: &Reads<'_>, rule: &Rule) -> bool {
-    effects(model).get(&gap.id).map_or_else(
-        || model.selects(&gap.source) && gap.holds(reading),
+fn reads_window(
+    model: &Model,
+    gap: &PairGap,
+    reading: &Reads<'_>,
+    rule: &Rule,
+    effects: &PairEffects,
+) -> bool {
+    effects.get(&gap.id).map_or_else(
+        || model.selects(&gap.source) && intersects(gap, reading),
         |effect| {
             effect
                 .rules
@@ -150,13 +160,14 @@ pub(crate) fn reads_window(model: &Model, gap: &PairGap, reading: &Reads<'_>, ru
     )
 }
 
-pub(crate) fn keeps_pair(model: &Model, gap: &PairGap) -> bool {
+pub(crate) fn keeps_pair(model: &Model, gap: &PairGap, effects: &PairEffects) -> bool {
     if has_uml(model) || !Model::graph(model).windows().contains_key(&gap.id) {
         return true;
     }
-    effects(model)
-        .get(&gap.id)
-        .map_or_else(|| model.selects(&gap.source), PairWindowEffect::open)
+    effects.get(&gap.id).map_or_else(
+        || model.selects(&gap.source),
+        |effect| effect.unproven || effect.rules.values().any(Option::is_none),
+    )
 }
 
 pub(crate) fn has_uml(model: &Model) -> bool {
@@ -165,6 +176,46 @@ pub(crate) fn has_uml(model: &Model) -> bool {
         .declarations()
         .as_ref()
         .is_some_and(|declarations| declarations.uml().is_some())
+}
+
+/// Possible window links of a rule kind, before a concrete rule and scan narrow them.
+pub fn rule_window_kinds(kind: RuleKind) -> Vec<WindowKind> {
+    let pairs = reads_dispatch_windows(kind).then_some(WindowKind::PairDispatch);
+    let dynamic = reads_dynamic_imports(kind).then_some(WindowKind::DynamicImport);
+    pairs
+        .into_iter()
+        .chain(dynamic)
+        .chain(effect_window_kinds(kind))
+        .collect()
+}
+
+/// Each window that intersects a rule's read set.
+pub(crate) fn rule_windows(model: &Model, rule: &Rule, effects: &PairEffects) -> Vec<String> {
+    let graph = model.graph();
+    if graph.windows().is_empty() || matches!(rule, Rule::FileSize(_)) {
+        return Vec::new();
+    }
+    let contract = model.contract();
+    let reading = reads(rule, contract.components(), contract.rules());
+    let pairs = model.pairs();
+    let pair_ids = pairs
+        .kept
+        .iter()
+        .chain(&pairs.dropped)
+        .filter(|gap| reads_window(model, gap, &reading, rule, effects))
+        .map(|gap| gap.id.as_str());
+    let declared = gap_effects::assumed(model, rule)
+        .into_iter()
+        .map(|reach| reach.gap.as_str());
+    gap_effects::window_ids(model, rule)
+        .chain(declared)
+        .chain(pair_ids)
+        .chain(dynamic_imports(model, rule))
+        .filter(|id| graph.windows().contains_key(*id))
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .map(str::to_owned)
+        .collect()
 }
 
 #[cfg(test)]
