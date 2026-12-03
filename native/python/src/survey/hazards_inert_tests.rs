@@ -284,7 +284,7 @@ fn clear_details(source: &str) -> Vec<String> {
     let binders = vec![Binders::of(&tree)];
     let name = ("app/x.py".to_owned(), "app.x".to_owned());
     let module = Module::new(name.0, name.1, source.to_owned(), tree);
-    let (_, found) = split(&[module], &binders, (&[], &[]), false);
+    let (_, found) = split(&[module], &binders, (&[], &[]));
     found.into_iter().map(|(_, site)| site.detail).collect()
 }
 

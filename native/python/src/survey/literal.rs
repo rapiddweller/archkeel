@@ -12,7 +12,7 @@ use std::collections::{BTreeMap, HashMap};
 
 use archkeel_facts::identity::{evidence_id, is_identifier};
 use ruff_python_ast::visitor::{self, Visitor};
-use ruff_python_ast::{Expr, ExprCall, ModModule, Stmt, StmtFunctionDef};
+use ruff_python_ast::{Expr, ExprCall, ModModule, Stmt};
 use ruff_text_size::TextRange;
 
 use super::binders::Binders;
@@ -61,7 +61,6 @@ enum Binding {
 pub(super) struct Proof {
     bindings: HashMap<String, Binding>,
     dunder: bool,
-    local: HashMap<*const ExprCall, String>,
 }
 
 impl Proof {
@@ -111,7 +110,6 @@ impl Proof {
                 })
                 .collect(),
             dunder: binders.count(Loader::DunderImport.member()) == Some(0),
-            local: HashMap::new(),
         }
     }
 
@@ -123,7 +121,6 @@ impl Proof {
             call.arguments.keywords.as_ref(),
         ) {
             ([arg @ Expr::StringLiteral(_)], []) => member(arg),
-            ([Expr::Name(_)], []) => HashMap::get(&self.local, &std::ptr::from_ref(call)).cloned(),
             ([name, package], []) if loader == Loader::ImportModule => relative(name, package),
             ([name], [keyword])
                 if loader == Loader::ImportModule
@@ -137,48 +134,6 @@ impl Proof {
             _ => None,
         }
     }
-
-    pub(super) fn prove_local(&mut self, tree: &ModModule, loader_unchanged: bool) {
-        if !loader_unchanged {
-            return;
-        }
-        let after_import = tree.body.iter().skip_while(
-            |stmt| !matches!(stmt, Stmt::Import(node) if node.names.iter().any(plain_alias)),
-        );
-        self.local = after_import
-            .filter_map(|stmt| match stmt {
-                Stmt::FunctionDef(def) if !def.is_async => self.local_target(def),
-                _ => None,
-            })
-            .collect();
-    }
-
-    fn local_target(&self, def: &StmtFunctionDef) -> Option<(*const ExprCall, String)> {
-        // No statement can run between the local store and the load of the argument.
-        let [Stmt::Assign(assign), Stmt::Return(ret)] = def.body.as_slice() else {
-            return None;
-        };
-        let [Expr::Name(binding)] = assign.targets.as_slice() else {
-            return None;
-        };
-        let Expr::Call(call) = ret.value.as_deref()? else {
-            return None;
-        };
-        let [Expr::Name(arg)] = &*call.arguments.args else {
-            return None;
-        };
-        if binding.id != arg.id
-            || self.loader(&call.func) != Some(Loader::ImportModule)
-            || !call.arguments.keywords.is_empty()
-        {
-            return None;
-        }
-        Some((std::ptr::from_ref(call), member(&assign.value)?))
-    }
-}
-
-fn plain_alias(alias: &ruff_python_ast::Alias) -> bool {
-    alias.asname.is_none() && alias.name.as_str() == "importlib"
 }
 
 /// The plain `import importlib` statements and the calls that read or write a namespace.

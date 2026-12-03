@@ -25,7 +25,6 @@ pub(super) fn split(
     modules: &[Module],
     binders: &[Binders],
     (lazy, replaced): (&[Vec<Load>], &[Loader]),
-    local_literals: bool,
 ) -> Split {
     let (mut literals, mut found) = (Vec::new(), Vec::new());
     let bindings: Vec<_> = modules
@@ -45,8 +44,7 @@ pub(super) fn split(
     let reexports = table(bindings.iter());
     for (index, (module, binders)) in modules.iter().zip(binders).enumerate() {
         let facts = binders.proof_facts(&BUILTINS);
-        let mut proof = Proof::of(&module.tree, binders).without_replacements(replaced);
-        proof.prove_local(&module.tree, local_literals);
+        let proof = Proof::of(&module.tree, binders).without_replacements(replaced);
         let start = literals.len();
         let bound = &bindings[index];
         let named = comprehension_trojans((&module.tree, &module.name), &facts, &reexports, bound);

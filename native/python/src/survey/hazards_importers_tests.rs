@@ -57,7 +57,7 @@ fn a_reexported_file_config_call_is_a_window_at_the_call() {
         .iter()
         .map(|module| Binders::of(&module.tree))
         .collect();
-    let (_, found) = split(&modules, &binders, (&[], &[]), false);
+    let (_, found) = split(&modules, &binders, (&[], &[]));
     let locations: Vec<_> = found
         .iter()
         .map(|(index, site)| {

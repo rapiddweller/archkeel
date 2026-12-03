@@ -216,7 +216,7 @@ pub(super) fn inspect(
         .iter()
         .map(|module| Binders::of(&module.tree))
         .collect();
-    let (literals, hazards) = super::hazards_split::split(&outside, &binders, (&[], &[]), false);
+    let (literals, hazards) = super::hazards_split::split(&outside, &binders, (&[], &[]));
     for (index, load) in &literals {
         let hit = reached(&load.target, &names);
         let module = &outside[*index];

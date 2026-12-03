@@ -18,7 +18,7 @@ fn sites(sources: &[&str]) -> Vec<(usize, String)> {
         })
         .collect();
     let binders: Vec<Binders> = modules.iter().map(|m| Binders::of(&m.tree)).collect();
-    let (_, found) = split(&modules, &binders, (&[], &[]), false);
+    let (_, found) = split(&modules, &binders, (&[], &[]));
     found
         .into_iter()
         .map(|(at, site)| (at, site.detail))
