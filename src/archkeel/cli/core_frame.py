@@ -36,6 +36,7 @@ from .core_json import CoreError as CoreError
 from .core_json import (
     CoreExecutionError,
     CoreExit,
+    CoreStopped,
     as_count,
     as_object,
     as_text,
@@ -132,7 +133,7 @@ class _UnknownKind(StrEnum):
 class _FrameProtocol(StrEnum):
     """The one protocol word of a core frame that this shell reads."""
 
-    FRAME = "archkeel-core-frame-1"
+    FRAME = "archkeel-core-frame-2"
 
 
 FRAME_PROTOCOL: Final = _FrameProtocol.FRAME
@@ -242,7 +243,7 @@ def _unique(pairs: list[tuple[str, object]]) -> dict[str, object]:
     return found
 
 
-def _document(stdout: bytes) -> dict[str, object]:
+def _document(stdout: bytes, scan: bool) -> tuple[dict[str, object], Mapping[str, object]]:
     """The one JSON object of the output. A second document, trailing text and a repeated key are
     refused."""
     try:
@@ -252,9 +253,15 @@ def _document(stdout: bytes) -> dict[str, object]:
         raise CoreError(f"the core frame is not JSON: {error}") from error
     if text[end:].strip():
         raise CoreError("the core wrote more than one frame")
-    found = as_object(value, "frame")
+    response = as_object(value, "response")
+    if scan:
+        if response.keys() - {"frame", "html"} or "frame" not in response:
+            raise CoreError("the core response has invalid fields")
+        found = as_object(response["frame"], "frame")
+    else:
+        found = response
     check_frame(found)
-    return found
+    return found, response
 
 
 def _rules(frame: Mapping[str, object]) -> dict[str, _RuleVerdict]:
@@ -303,7 +310,13 @@ def read_frame(
     ):
         signal = f" (signal {-exit_code})" if exit_code < 0 else ""
         raise CoreExecutionError(f"the core exits with {exit_code}{signal}")
-    frame = _document(stdout)
+    frame, response = _document(stdout, scan)
+    if scan and request is not None and frame.get("mode") != request.get("mode"):
+        raise CoreError("the core frame mode differs from the request")
+    if frame.get("outcome") != "completed":
+        raise CoreStopped(f"the core did not complete the run: {frame.get('reason')}")
+    if frame.get("mode") != "verification":
+        raise CoreError("the core did not complete verification")
     require_topology(frame, request)
     default_protocol = None if require_protocol else FRAME_PROTOCOL
     _word(_FrameProtocol, frame.get("protocol", default_protocol), "protocol")
@@ -375,7 +388,7 @@ def read_frame(
         collection_gaps=read_collection_gaps(frame.get("collection_gaps", [])),
         topology=frame_topology(frame, rules),
         explain=read_explain(frame["explain"], violations) if "explain" in frame else None,
-        html=read_html(frame, request),
+        html=read_html(response, request) if scan else None,
         baseline=read_baseline(frame["baseline"], status) if "baseline" in frame else None,
         measures=measures,
         premise=_premise(frame, scan, passes),

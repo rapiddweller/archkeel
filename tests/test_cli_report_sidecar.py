@@ -41,7 +41,7 @@ def test_html_sidecar_keeps_every_gap_and_binds_its_bytes(tmp_path: Path) -> Non
     frame = SimpleNamespace(
         html='<section id="gap-records-file">Gap records file unavailable.</section>'
     )
-    core_delivery._write_report(options, frame, b"", document)
+    core_delivery._write_report(options, frame, document)
     page = target.read_text()
     assert "420 gap records" in page
     assert "If the file is missing, the link cannot open it" in page
@@ -54,11 +54,11 @@ def test_html_sidecar_keeps_every_gap_and_binds_its_bytes(tmp_path: Path) -> Non
     assert result["collection_gaps"] == gaps
     assert len({subject for gap in result["collection_gaps"] for subject in gap["subjects"]}) == 420
     assert result["locations"] == document["locations"]
-    core_delivery._write_report(options, frame, b"", document)
+    core_delivery._write_report(options, frame, document)
     assert len(list(tmp_path.glob("archkeel-gaps-*.json"))) == 1
     files[0].write_bytes(b"changed")
     with pytest.raises(OSError, match="different digest"):
-        core_delivery._write_report(options, frame, b"", document)
+        core_delivery._write_report(options, frame, document)
     assert files[0].read_bytes() == b"changed"
 
 
@@ -70,7 +70,7 @@ def test_html_sidecar_is_not_written_for_an_unsafe_target(tmp_path: Path) -> Non
         html='<section id="gap-records-file">Gap records file unavailable.</section>'
     )
     with pytest.raises(OSError):
-        core_delivery._write_report(options, frame, b"", {"collection_gaps": []})
+        core_delivery._write_report(options, frame, {"collection_gaps": []})
     assert not list(tmp_path.glob("archkeel-gaps-*.json"))
 
 
@@ -111,8 +111,8 @@ def test_json_output_and_stdout_do_not_create_a_sidecar(tmp_path: Path) -> None:
     options = core_arguments.parse(
         ["report", "--output", str(tmp_path / "report.json"), "--format", "json"]
     )
-    core_delivery._write_report(options, frame, b'{"saved":true}', document)
-    assert (tmp_path / "report.json").read_bytes() == b'{"saved":true}'
+    core_delivery._write_report(options, frame, document)
+    assert json.loads((tmp_path / "report.json").read_bytes()) == document
     options = core_arguments.parse(["report"])
-    core_delivery._write_report(options, frame, b"", document)
+    core_delivery._write_report(options, frame, document)
     assert not list(tmp_path.glob("archkeel-gaps-*.json"))

@@ -17,6 +17,10 @@ from timeout_support import run_bounded
 
 ROOT = Path(__file__).parents[1]
 GOOD: dict[str, Any] = {
+    "protocol": "archkeel-core-frame-2",
+    "mode": "verification",
+    "outcome": "completed",
+    "contract_digest": "0" * 64,
     "status": "PASS",
     "rules": {"R": ["forbidden_dependency", "PASS"]},
     "details": {},
@@ -115,27 +119,49 @@ def test_without_a_cache_the_scan_runs(repo: Path) -> None:
     assert scans(repo) == 1
 
 
-def test_the_saved_result_of_the_same_inputs_runs_no_scan_and_is_judged(repo: Path) -> None:
+def test_an_unbound_cache_entry_triggers_a_scan(repo: Path) -> None:
     done = make(repo, saved(repo, GOOD))
     assert done.returncode == 0, done.stdout + done.stderr
     log = gate_log(repo)
-    assert "self-scan: reused the result of" in log and "GREEN" in log
-    assert scans(repo) == 0
+    assert "self-scan: reused the result of" not in log and "GREEN" in log
+    assert scans(repo) == 1
 
 
-def test_a_saved_fail_is_red_as_a_fresh_fail_is(repo: Path) -> None:
+def test_an_unbound_cached_failure_also_triggers_a_scan(repo: Path) -> None:
     failing = json.loads(json.dumps(GOOD))
     failing["status"] = "FAIL"
     failing["rules"]["R"][1] = "FAIL"
     done = make(repo, saved(repo, failing))
-    assert done.returncode != 0 and "rule R is FAIL" in gate_log(repo)
-    assert scans(repo) == 0
+    assert done.returncode == 0 and "GREEN" in gate_log(repo)
+    assert scans(repo) == 1
 
 
 def test_a_failed_delivery_cannot_pass_with_a_valid_saved_frame(repo: Path) -> None:
     done = make(repo, None, scan_exit=2)
     assert done.returncode != 0
     assert scans(repo) == 1
+
+
+@pytest.mark.parametrize(
+    ("mode", "outcome"),
+    [("discovery", "completed"), ("verification", "refused"), ("verification", "failed")],
+)
+def test_a_nonverification_outcome_cannot_pass(repo: Path, mode: str, outcome: str) -> None:
+    result = dict(GOOD, mode=mode, outcome=outcome)
+    path = repo.parent / "result.json"
+    path.write_text(json.dumps(result))
+    done = subprocess.run(
+        [
+            sys.executable,
+            "tools/self_check_gate.py",
+            str(path),
+            "docs/architecture/architecture-system.json",
+        ],
+        cwd=repo,
+        capture_output=True,
+        text=True,
+    )
+    assert done.returncode != 0
 
 
 def test_a_changed_input_or_a_damaged_entry_runs_the_scan(repo: Path) -> None:

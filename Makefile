@@ -210,8 +210,6 @@ self-check-run report-gallery: export ARCHKEEL_ALLOW_BUILD = 1
 # each part. The gate (AD-1260) then checks each part on its own rules: it fails when the core gave no
 # usable answer, or says FAIL, UNKNOWN or a violation for any part. A FAIL or UNKNOWN exit
 # (1 or 2) of the run does not stop the gate from reporting its result, but never passes the target.
-# AD-1450: when `ARCHKEEL_SELFSCAN_CACHE` names a directory that holds the saved result of main for these exact
-# inputs (`tools/self_scan_cache.py`), the scan is not run and the gate judges that result; else the scan runs.
 SYSTEM_DOCUMENT := docs/architecture/architecture-system.json
 SYSTEM_RESULT := test-artifacts/validation-system/result.json
 SYSTEM_LOG := test-artifacts/selfcheck/self-validate.log
@@ -220,8 +218,7 @@ self-check-run:
 	@mkdir -p $(dir $(SYSTEM_RESULT)) $(dir $(SYSTEM_LOG))
 	@rm -f $(SYSTEM_RESULT)
 	@status=0; { \
-		if [ -n "$(ARCHKEEL_SELFSCAN_CACHE)" ] && $(UV) run --locked python tools/self_scan_cache.py hit --dir "$(ARCHKEEL_SELFSCAN_CACHE)" --out $(SYSTEM_RESULT); then :; \
-		else $(UV) run --locked archkeel report --text --topology --config $(SYSTEM_DOCUMENT) --output $(SYSTEM_RESULT) --format json $(if $(NATIVE_SELFCHECK_TIMINGS),--timings "$(NATIVE_SELFCHECK_TIMINGS)") || status=1; fi; \
+		$(UV) run --locked archkeel report --text --topology --config $(SYSTEM_DOCUMENT) --output $(SYSTEM_RESULT) --format json $(if $(NATIVE_SELFCHECK_TIMINGS),--timings "$(NATIVE_SELFCHECK_TIMINGS)") || status=1; \
 		$(UV) run --locked python tools/self_check_gate.py $(SYSTEM_RESULT) $(SYSTEM_DOCUMENT) || status=1; \
 	} > $(SYSTEM_LOG) 2>&1; \
 	$(UV) run --locked python tools/self_check_summary.py --status $$status --log $(SYSTEM_LOG); \

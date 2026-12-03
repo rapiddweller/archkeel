@@ -25,7 +25,7 @@ def red(done, *shown: str) -> None:  # type: ignore[no-untyped-def]
 def test_a_real_result_with_an_unknown_rule_and_a_gap_is_red() -> None:
     result = real("base.json")
     assert result["frame"]["status"] == "UNKNOWN" and result["exit_code"] == 2
-    done = gate(str(FIXTURES / "base.json"))
+    done = gate(str(FIXTURES / "frame2.json"))
     red(done, "UNKNOWN")
 
 
@@ -39,7 +39,7 @@ def test_an_all_pass_result_without_a_gap_is_green(tmp_path: Path) -> None:
     result["exit_code"] = 0
     done = gate(save(tmp_path, "r.json", result))
     assert done.returncode == 0, done.stdout
-    assert "1 rules PASS, 0 CONDITIONAL PASS, 0 FAIL, 0 UNKNOWN" in done.stdout
+    assert "4 rules PASS, 0 CONDITIONAL PASS, 0 FAIL, 0 UNKNOWN" in done.stdout
 
 
 def test_more_gaps_and_a_changed_rule_set_keep_unknown_red(tmp_path: Path) -> None:
@@ -129,7 +129,11 @@ def system_frame(tmp_path: Path, **changes: object) -> dict[str, object]:
     frame["rules"]["SHELL-RULE"] = ["forbidden_dependency", "PASS"]
     frame["system"] = {
         "parts": [
-            {"id": "core", "status": "UNKNOWN", "rules": [RULE]},
+            {
+                "id": "core",
+                "status": "UNKNOWN",
+                "rules": [r for r in frame["rules"] if r != "SHELL-RULE"],
+            },
             {"id": "shell", "status": "PASS", "rules": ["SHELL-RULE"]},
         ]
     }
@@ -165,6 +169,10 @@ def test_a_part_without_rows_in_the_frame_proves_nothing(tmp_path: Path) -> None
 def test_a_missing_part_and_its_rules_are_red(tmp_path: Path) -> None:
     (tmp_path / "system.json").write_text(json.dumps({"parts": [{"id": "core"}, {"id": "shell"}]}))
     frame = {
+        "protocol": "archkeel-core-frame-2",
+        "mode": "verification",
+        "outcome": "completed",
+        "contract_digest": "0" * 64,
         "status": "PASS",
         "rules": {"CORE": ["kind", "PASS"]},
         "system": {"parts": [{"id": "core", "rules": ["CORE"]}]},
@@ -182,7 +190,7 @@ def test_a_conditional_pass_result_is_green_with_exit_code_zero(tmp_path: Path) 
     result["exit_code"] = 0
     done = gate(save(tmp_path, "r.json", result))
     assert done.returncode == 0, done.stdout
-    assert "0 rules PASS, 1 CONDITIONAL PASS" in done.stdout
+    assert "3 rules PASS, 1 CONDITIONAL PASS" in done.stdout
 
 
 @pytest.mark.parametrize(

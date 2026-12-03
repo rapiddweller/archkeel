@@ -39,7 +39,7 @@ from .core_frame import (
 )
 from .core_help import help_for
 from .core_init import Created, InitOutcome, _prepare, _run_init
-from .core_json import CoreExecutionError, Gap, RequestMismatch
+from .core_json import CoreExecutionError, CoreStopped, Gap, RequestMismatch
 from .core_output import read_timings
 from .core_text import header, refusal, render, summary
 from .core_words import fix_for, plain
@@ -78,7 +78,7 @@ def run(argv: Sequence[str]) -> int:
         message = _message(error, output=output)
         kind = _refusal_kind(error)
         fix = error.fix if isinstance(error, NotOnThisLine) else None
-        status = None if isinstance(error, CoreExecutionError) else Status.UNKNOWN
+        status = None if isinstance(error, CoreExecutionError | CoreStopped) else Status.UNKNOWN
         return _refused(
             _command_or_none(argv), kind, message, mode, baseline=baseline, fix=fix, status=status
         )
@@ -143,6 +143,7 @@ def _request(options: Options, project: ProjectRoot) -> dict[str, object]:
     """The scan identity that the core answers, with the parts of the page and the baseline."""
     request: dict[str, object] = {
         "protocol": SCAN_PROTOCOL,
+        "mode": "verification",
         "root": str(project.path),
         "config": options.config,
         "discover_root": project.discover,
@@ -265,7 +266,7 @@ def _decide(options: Options, mode: OutputMode) -> int:
             raise
         message = _message(error, output=options.output is not None)
         kind = _refusal_kind(error)
-        status = None if isinstance(error, CoreExecutionError) else Status.UNKNOWN
+        status = None if isinstance(error, CoreExecutionError | CoreStopped) else Status.UNKNOWN
         return _refused(
             options.command,
             kind,
@@ -336,7 +337,7 @@ def _scan(
     root = project.path
     _refuse_timings_target(options, root)
     sink: list[bytes] = []
-    stdout, frame = _exchange_scan(options, project, binary, sink)
+    _, frame = _exchange_scan(options, project, binary, sink)
     document = dict(frame.document)
     document.pop("html", None)
     if isinstance(fields := document.get("baseline"), dict):
@@ -353,7 +354,7 @@ def _scan(
     if options.timings is not None:
         refused = any(gap.kind is GapKind.COLLECT for gap in frame.gaps)
         timings = read_timings(sink[0], refused=refused)
-    failures = _deliver(options, frame, stdout, root, document, timings)
+    failures = _deliver(options, frame, root, document, timings)
     outcome = outcome_of(frame, delivered=not failures)
     code = exit_for(outcome, frame, baseline=baseline)
     result = (

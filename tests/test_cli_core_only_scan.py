@@ -46,6 +46,36 @@ def command(
     )
 
 
+def test_discovery_without_contract_and_verification_refusal(release_core: Path) -> None:
+    with case_root(HONEST) as root:
+        (root / "architecture-contract.json").rename(root / "unused-contract.json")
+        request = {
+            "protocol": "archkeel-core-scan-2",
+            "mode": "discovery",
+            "root": str(root),
+            "config": "archkeel.toml",
+            "explorer": True,
+        }
+        discovery = subprocess.run(
+            [str(release_core), "scan"],
+            input=json.dumps(request),
+            capture_output=True,
+            text=True,
+            timeout=60,
+            check=False,
+        )
+        frame = json.loads(discovery.stdout)["frame"]
+        assert discovery.returncode == 0
+        assert frame["mode"] == "discovery" and frame["outcome"] == "completed"
+        assert frame["explorer"][0]["files"]
+        assert "status" not in frame and "rules" not in frame
+        verification = command(release_core, root, "--no-init", "--json")
+        result = json.loads(verification.stdout)
+        assert verification.returncode != 0
+        assert result["outcome"] == "command_refused"
+        assert result["status"] is None
+
+
 @pytest.mark.parametrize(
     "verb,form",
     [

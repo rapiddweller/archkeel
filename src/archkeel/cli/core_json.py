@@ -55,6 +55,10 @@ class CoreExecutionError(CoreError):
     """The core exited abnormally. No frame from that execution is valid."""
 
 
+class CoreStopped(CoreError):
+    """The core reports a stopped run without an architecture verdict."""
+
+
 class RequestMismatch(CoreError):
     """The frame does not bind to the request or its current contract bytes."""
 

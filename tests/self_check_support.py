@@ -14,10 +14,12 @@ from typing import Any
 ROOT = Path(__file__).parents[1]
 FIXTURES = Path(__file__).parent / "selfcheck_fixtures"
 TOOL = ROOT / "tools/self_check_gate.py"
-RULE = "TINY-INTERFACE-BOUNDARY"
+RULE = "CONSTRUCT-NO-ANY"
 
 
 def real(name: str) -> dict[str, Any]:
+    if name == "base.json":
+        name = "frame2.json"
     return json.loads((FIXTURES / name).read_text(encoding="utf-8"))
 
 

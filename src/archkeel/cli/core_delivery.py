@@ -43,7 +43,6 @@ def _refuse_timings_target(options: Options, root: Path) -> None:
 def _deliver(
     options: Options,
     frame: CoreFrame,
-    stdout: bytes,
     root: Path,
     document: Mapping[str, object],
     timings: bytes | None = None,
@@ -51,7 +50,7 @@ def _deliver(
     """Write each requested file. Each file that was not written, in the order of the request."""
     failures: list[_Refusal] = []
     try:
-        _write_report(options, frame, stdout, document)
+        _write_report(options, frame, document)
     except OSError as error:
         message = f"cannot write report file {options.output}: {error}; no report file was written"
         failures.append((RefusalKind.IO_ERROR, message))
@@ -113,9 +112,7 @@ def _gap_file(
     return markup, path, content
 
 
-def _write_report(
-    options: Options, frame: CoreFrame, stdout: bytes, document: Mapping[str, object]
-) -> None:
+def _write_report(options: Options, frame: CoreFrame, document: Mapping[str, object]) -> None:
     if options.output is None:
         return
     companion = None
@@ -134,7 +131,7 @@ def _write_report(
             raise _missing_report_part(frame, "topology")
         payload = render(frame.topology).encode("utf-8")
     else:
-        payload = stdout
+        payload = json.dumps(document).encode("utf-8")
     write_output(options.output, payload, companion=companion)
 
 

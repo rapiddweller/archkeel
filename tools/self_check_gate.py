@@ -99,6 +99,16 @@ def problems(result: dict[str, Any], document: dict[str, Any] | None = None) -> 
         message = refusal.get("message") if isinstance(refusal, dict) else ""
         return [f"the result is a refusal: {kind}: {message}"]
     frame = result.get("frame", result)
+    if not isinstance(frame, dict):
+        return ["the result has no frame"]
+    if (
+        frame.get("protocol") != "archkeel-core-frame-2"
+        or frame.get("mode") != "verification"
+        or frame.get("outcome") != "completed"
+        or not isinstance(frame.get("contract_digest"), str)
+        or not frame["contract_digest"]
+    ):
+        return ["the result is not a completed verification"]
     rows = frame.get("rules") if isinstance(frame, dict) else None
     if not isinstance(frame, dict) or not isinstance(rows, dict) or not rows:
         return ["the result has no rules, so it proves nothing"]

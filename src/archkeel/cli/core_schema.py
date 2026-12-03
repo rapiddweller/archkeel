@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: MIT
 """Check a core frame against the one JSON schema of the frame (AD-596).
 
-The core generates `schema/archkeel-core-frame-1.schema.json` from the Rust types that write the
+The core generates `schema/archkeel-core-frame-2.schema.json` from the Rust types that write the
 frame; the shell keeps no list of keys of its own. This reader needs the standard library only: it
 supports the keywords that the generated schema uses and refuses a keyword that it does not know,
 so a schema change that the shell cannot check fails closed.
@@ -19,7 +19,7 @@ from typing import Final
 
 from .core_json import CoreError
 
-_SCHEMA_NAME: Final = "archkeel-core-frame-1.schema.json"
+_SCHEMA_NAME: Final = "archkeel-core-frame-2.schema.json"
 _REFUSAL_NAME: Final = "archkeel-core-refusal-1.schema.json"
 # Keywords that describe and never constrain.
 _NOTES: Final = frozenset({"$schema", "title", "description", "format", "$defs"})

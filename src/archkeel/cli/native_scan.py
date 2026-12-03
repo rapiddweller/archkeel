@@ -29,7 +29,7 @@ from typing import BinaryIO, Final, TextIO
 from .core_frame import read_refusal
 from .core_json import CoreError, CoreExit
 
-SCAN_PROTOCOL: Final = "archkeel-core-scan-1"
+SCAN_PROTOCOL: Final = "archkeel-core-scan-2"
 # The core writes `HEARTBEAT` on standard error when the run made progress (AD-2380). The shell
 # stops it after `_TIMEOUT_SECONDS` of silence, so a long cold compiler-facts build is no timeout
 # and a hung collector is. The ceiling bounds a core that moves and never answers.

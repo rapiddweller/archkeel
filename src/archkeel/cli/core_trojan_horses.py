@@ -98,10 +98,6 @@ def read_premises(
             approvals[rule] = tuple(decisions)
     if set(approvals) != conditional or not set(rules) <= passing | conditional:
         raise CoreError("the core frame premises and its passing rules differ")
-    words = frame.get("assuming")
-    assuming = None if words is None else as_text(words, "assuming")
-    if rules and assuming is None:
-        raise CoreError("the core frame names premises without their words")
     fails = {
         rule: _texts(ids, f"fail_from_declared_reach.{rule}")
         for rule, ids in as_object(
@@ -115,7 +111,7 @@ def read_premises(
         )
         for note in _list(frame.get("notes", []), "notes")
     )
-    return Premises(rules, assuming, fails, notes, approvals)
+    return Premises(rules, None, fails, notes, approvals)
 
 
 def _list(value: object, where: str) -> list[object]:
@@ -191,13 +187,11 @@ def trojan_horse_lines(
     """The applied trojan horse declarations, the stated external users and the rules that rest on
     them."""
     lines = [f"Note ({code}): {text}" for code, text in premises.notes]
-    if premises.assuming is not None and premises.rules:
+    if premises.rules:
         count = len(premises.rules)
         noun = "rule" if count == 1 else "rules"
         label = "CONDITIONAL PASS" if premises.approvals else "PASS"
-        lines.append(
-            f"{label} under {premises.assuming} ({count} {noun}); a premise is not a proof:"
-        )
+        lines.append(f"{label} under premises ({count} {noun}); a premise is not a proof:")
     elif trojan_horses or premises.fails:
         lines.append("Declared reach (a premise, not a proof):")
     if trojan_horses:
