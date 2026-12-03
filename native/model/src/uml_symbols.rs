@@ -10,7 +10,6 @@ use crate::graph::Graph;
 use crate::interface::opaque_surface;
 use crate::reason::AbsentSymbol;
 use crate::symbols;
-use crate::uml_facts::UmlFacts;
 
 const TYPE_ONLY: &[EntityKind] = &[EntityKind::Interface, EntityKind::TypeAlias];
 const VALUE_ONLY: &[EntityKind] = &[
@@ -21,20 +20,20 @@ const VALUE_ONLY: &[EntityKind] = &[
     EntityKind::Binding,
     EntityKind::EnumLiteral,
 ];
-/// `_matches`: the observed entities that a target entity names, or the cause that the symbol
-/// table cannot decide it.
+/// The observed entities that a target entity names in the admitted symbol table.
 pub(crate) fn matches<'s>(
-    facts: &UmlFacts<'s>,
+    table: &'s symbols::Symbols,
+    language: &str,
+    namespaces: bool,
     wanted: &Entity,
-) -> Result<Vec<&'s symbols::Entity>, String> {
-    let table = facts.symbols()?;
-    if wanted.language() != facts.language {
-        return Ok(Vec::new());
+) -> Vec<&'s symbols::Entity> {
+    if wanted.language() != language {
+        return Vec::new();
     }
     let kind = *wanted.kind();
     let namespace = matches!(kind, EntityKind::Module | EntityKind::Package);
     // A profile with a type and a value namespace keeps them apart.
-    let excluded = match (facts.namespaces, TYPE_ONLY.contains(&kind)) {
+    let excluded = match (namespaces, TYPE_ONLY.contains(&kind)) {
         (true, true) => VALUE_ONLY,
         (true, false) if VALUE_ONLY.contains(&kind) => TYPE_ONLY,
         _ => &[],
@@ -61,7 +60,7 @@ pub(crate) fn matches<'s>(
     } else if member(kind) && found.iter().any(|item| item.kind == kind) {
         found.retain(|item| item.kind == kind || !member(item.kind));
     }
-    Ok(found)
+    found
 }
 
 /// The name of a symbol that the inventory lacks, and why its module may have no symbol record:

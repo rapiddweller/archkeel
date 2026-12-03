@@ -9,29 +9,10 @@ use std::collections::BTreeSet;
 use archkeel_contract::{
     Entity, EntityKind, PresenceKind, Relationship, RelationshipKind, Target, VisibilityKind,
 };
-use archkeel_model::{read_uml_tree, AbsentSymbol, Model, ModelTree, UmlFacts, UmlGap, UmlTarget};
+use archkeel_model::{read_uml_tree, Model, ModelTree, UmlFacts, UmlGap, UmlTarget};
 
 use crate::decide::{Conformity, RuleResult};
-
-/// One difference between the UML target and the observed facts.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct UmlDiff {
-    /// The id of the target entity or relationship.
-    pub subject: String,
-    /// The observed entity or edge that differs.
-    pub fact: String,
-    /// The reason that the observation differs.
-    pub cause: &'static str,
-    /// The evidence locations of the difference.
-    pub evidence: Vec<String>,
-}
-
-pub(super) enum Assessed {
-    Pass,
-    Fail(UmlDiff),
-    Unknown(String),
-    Absent(AbsentSymbol),
-}
+use crate::uml_assessment::{Assessed, UmlDiff};
 
 /// The verdict of a UML target.
 pub enum UmlOutcome {
@@ -169,10 +150,7 @@ fn entity_assessment(facts: &UmlFacts<'_>, target: &Target, item: &Entity) -> Ve
         )];
     }
     let mut result = vec![Assessed::Pass];
-    let parent = item
-        .parent_id()
-        .as_ref()
-        .and_then(|id| entity(target, id.as_text()));
+    let parent = item.parent_id().as_ref().and_then(|id| target.entity(id));
     if parent.is_some_and(|parent| *parent.kind() != EntityKind::Component) {
         result.push(Assessed::Unknown("module containment".to_owned()));
     }
@@ -190,10 +168,8 @@ fn relationship(facts: &UmlFacts<'_>, target: &Target, edge: &Relationship) -> A
         return Assessed::Unknown(gap);
     }
     let ends = (
-        entity(target, edge.source_id().as_text()),
-        edge.target_id()
-            .as_ref()
-            .and_then(|id| entity(target, id.as_text())),
+        target.entity(edge.source_id()),
+        edge.target_id().as_ref().and_then(|id| target.entity(id)),
     );
     let (Some(source), Some(end)) = ends else {
         return Assessed::Unknown("imports relationship endpoint".to_owned());
@@ -228,13 +204,6 @@ fn relationship(facts: &UmlFacts<'_>, target: &Target, edge: &Relationship) -> A
         },
         evidence: vec![from.evidence().to_owned()],
     })
-}
-
-pub(super) fn entity<'t>(target: &'t Target, id: &str) -> Option<&'t Entity> {
-    target
-        .entities()
-        .iter()
-        .find(|item| item.id().as_text() == id)
 }
 
 fn plain(entity: &Entity) -> bool {

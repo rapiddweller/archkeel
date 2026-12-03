@@ -61,6 +61,7 @@ mod layout;
 mod run;
 mod run_proof;
 mod uml;
+mod uml_assessment;
 mod uml_details;
 mod uml_inventory;
 mod uml_scope;
@@ -85,7 +86,8 @@ pub use decide::{Conformity, Outcome, RulePremise, RuleResult};
 pub use file_size::OversizedFile;
 pub use run::{decide_run, decide_system, Evaluated, RunOutcome, RunRows, RunScope, SystemOutcome};
 pub use run_proof::{RunGap, RunPass};
-pub use uml::{decide_uml, UmlDiff, UmlOutcome, UmlResult};
+pub use uml::{decide_uml, UmlOutcome, UmlResult};
+pub use uml_assessment::UmlDiff;
 pub use verdict::{Decision, Verdict};
 pub use violation::{Cited, ConstructViolation, CycleStep, Cyclic, Layered, Published, Violation};
 
