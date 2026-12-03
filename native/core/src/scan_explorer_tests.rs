@@ -9,6 +9,7 @@ use super::*;
 #[test]
 fn explorer_projects_the_same_scan_without_changing_its_ruling() {
     let root = repository("explorer-facts");
+    import_only(&root);
     // The config states the test scope: the Explorer default (AD-1119) then leaves the scan as it is.
     let config = root.join("archkeel.toml");
     let text = fs::read_to_string(&config).unwrap();

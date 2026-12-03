@@ -2379,6 +2379,7 @@
           "through": [
             "native.archkeel_report:EngineFrame",
             "native.archkeel_report:HtmlPage",
+            "native.archkeel_report:page",
             "native.archkeel_report:IndirectReport",
             "native.archkeel_report:RuleReasons",
             "native.archkeel_report:Ruling",
@@ -2425,6 +2426,9 @@
         "native.archkeel_core.dual_run:Answered",
         "native.archkeel_core.dual_run:CODE_DIGEST",
         "native.archkeel_core.dual_run:Collect",
+        "native.archkeel_core.dual_run:RunMode",
+        "native.archkeel_core.dual_run:RunOutcome",
+        "native.archkeel_core.dual_run:RunStop",
         "native.archkeel_core.dual_run:InterfaceRow",
         "native.archkeel_core.dual_run:PartOf",
         "native.archkeel_core.dual_run:PartRow",

@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! A parse-work refusal writes no frame, even after another file gave facts.
+//! A refused verification carries a reason without a verdict.
 
 use std::path::Path;
 
@@ -16,17 +16,21 @@ fn assert_refusal(request: &Value, subject: &str, expected: &str) -> String {
     let mut out = Vec::new();
     let (code, reason) =
         crate::write_response(crate::scan_answer, request.to_string().as_bytes(), &mut out);
-    assert_eq!(code, 2, "{expected}: {reason:?}");
-    let reason: Value = serde_json::from_str(&reason.unwrap().to_string()).unwrap();
-    assert_eq!(reason["kind"], "unsupported", "{reason}");
-    assert_eq!(reason["subject"], subject, "{reason}");
+    assert_eq!(code, 3, "{expected}: {reason:?}");
+    assert!(reason.is_none(), "{reason:?}");
+    let response: Value = serde_json::from_slice(&out).unwrap();
+    let frame = &response["frame"];
+    assert_eq!(frame["mode"], "verification");
+    assert_eq!(frame["outcome"], "refused");
+    assert!(frame.get("status").is_none());
+    assert!(frame.get("rules").is_none());
+    let reason = frame["reason"].as_str().unwrap();
     assert!(
-        reason["reason"].as_str().unwrap().contains(expected),
+        reason.contains(subject) && reason.contains(expected),
         "{reason}"
     );
-    assert!(out.is_empty());
     assert_eq!(COLLECTION_STARTS.get(), before, "{reason}");
-    reason["reason"].as_str().unwrap().to_owned()
+    reason.to_owned()
 }
 
 fn write_contract(root: &Path, path: &str, body: &Value) {
@@ -138,7 +142,10 @@ fn a_system_refuses_an_invalid_later_contract_before_any_collection() {
         crate::write_response(crate::scan_answer, request.to_string().as_bytes(), &mut out);
     assert!(reason.is_none(), "{reason:?}");
     let frame: Value = serde_json::from_slice(&out).unwrap();
-    assert_eq!(frame["system"]["parts"].as_array().unwrap().len(), 2);
+    assert_eq!(
+        frame["frame"]["system"]["parts"].as_array().unwrap().len(),
+        2
+    );
     assert_eq!(COLLECTION_STARTS.get(), before + 2);
     assert_eq!(archkeel_contract::parse_count(), parses + 2);
     assert_eq!(
@@ -150,8 +157,9 @@ fn a_system_refuses_an_invalid_later_contract_before_any_collection() {
     let frame = crate::scan_answer(request.to_string().as_bytes())
         .unwrap()
         .frame;
-    assert_eq!(frame["system"]["parts"][1]["status"], "UNKNOWN");
-    assert_eq!(COLLECTION_STARTS.get(), before + 3);
+    assert_eq!(frame["outcome"], "refused");
+    assert!(frame.get("status").is_none());
+    assert_eq!(COLLECTION_STARTS.get(), before + 2);
 }
 
 #[test]
@@ -173,7 +181,7 @@ fn invalid_contracts_do_not_start_a_collector() {
 }
 
 #[test]
-fn a_parse_work_refusal_is_exit_two_without_frame_bytes() {
+fn a_parse_work_refusal_has_no_verdict_or_partial_evidence() {
     let root = repository("parse-work");
     let contract = serde_json::json!({
         "schema_version": "3.26.0", "components": [], "rules": []
@@ -191,10 +199,14 @@ fn a_parse_work_refusal_is_exit_two_without_frame_bytes() {
         request(&root).to_string().as_bytes(),
         &mut out,
     );
-    assert_eq!(code, 2, "{reason:?}");
-    let reason: serde_json::Value = serde_json::from_str(&reason.unwrap().to_string()).unwrap();
-    assert_eq!(reason["kind"], "parse_work_limit");
-    assert!(out.is_empty());
+    assert_eq!(code, 3, "{reason:?}");
+    assert!(reason.is_none());
+    let response: Value = serde_json::from_slice(&out).unwrap();
+    let frame = &response["frame"];
+    assert_eq!(frame["outcome"], "refused");
+    assert!(frame["reason"].as_str().unwrap().contains("deep.ts"));
+    assert!(frame.get("status").is_none());
+    assert!(frame.get("collection_gaps").is_none());
 }
 
 #[test]

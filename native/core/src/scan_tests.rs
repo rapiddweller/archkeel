@@ -52,12 +52,11 @@ fn missing_provenance_is_derived_and_a_false_clean_claim_is_refused() {
     request["dirty"] = json!(false);
     let (refused, names) = frame(&request);
     assert!(names);
-    assert_eq!(refused["status"], "UNKNOWN");
-    assert!(refused["self_test"]["collect"]["refused"]
-        .as_str()
-        .unwrap()
-        .contains("dirty"));
-    assert!(refused["self_test"]["contract"].get("refused").is_none());
+    assert_eq!(refused["mode"], "verification");
+    assert_eq!(refused["outcome"], "refused");
+    assert!(refused.get("status").is_none());
+    assert!(refused["reason"].as_str().unwrap().contains("dirty"));
+    assert!(refused.get("contract_digest").is_none());
 }
 
 /// Keep the TypeScript fixture within the import-level profile.
@@ -156,7 +155,8 @@ pub(crate) fn repository(name: &str) -> Scratch {
 
 pub(crate) fn request(root: &Path) -> serde_json::Value {
     json!({
-        "protocol": "archkeel-core-scan-1",
+        "protocol": "archkeel-core-scan-2",
+        "mode": "verification",
         "root": root.to_str().unwrap(),
         "config": "archkeel.toml",
     })
@@ -173,6 +173,10 @@ fn the_core_runs_the_collector_and_derives_the_request() {
     import_only(&root);
     let before = archkeel_eval::rule_execution_count();
     let (frame, _) = frame(&request(&root));
+    assert_eq!(frame["mode"], "verification");
+    assert_eq!(frame["outcome"], "completed");
+    assert!(frame["contract_digest"].is_string());
+    assert!(frame["status"].is_string());
     let rules = frame["self_test"]["contract"]["rules"].as_object().unwrap();
     assert_eq!(archkeel_eval::rule_execution_count() - before, rules.len());
     let derived = derived(&frame).unwrap();
@@ -389,16 +393,16 @@ fn a_configuration_refusal_stops_but_a_git_claim_still_gives_a_gap() {
     let config = root.join("archkeel.toml");
     let text = fs::read_to_string(&config).unwrap();
     fs::write(&config, format!("{text}collector_argv = [\"/x\"]\n")).unwrap();
-    let refused = answer(request(&root).to_string().as_bytes()).err().unwrap();
-    let refusal: Value = serde_json::from_str(&refused.to_string()).unwrap();
-    assert_eq!(refusal["subject"], "collector");
-    assert!(refusal["reason"].as_str().unwrap().contains("/x"));
+    let (refusal, _) = frame(&request(&root));
+    assert_eq!(refusal["outcome"], "refused");
+    let reason = refusal["reason"].as_str().unwrap();
+    assert!(reason.contains("collector") && reason.contains("/x"));
     let mut other = request(&root);
     other["git_head"] = json!("f".repeat(40));
     fs::write(&config, text).unwrap();
     let (frame, names_a_gap) = self::frame(&other);
     assert!(names_a_gap);
-    let refused = frame["self_test"]["collect"]["refused"].as_str().unwrap();
+    let refused = frame["reason"].as_str().unwrap();
     assert!(
         refused.starts_with("collect: unsupported: git head: "),
         "{refused}"
@@ -439,8 +443,9 @@ fn the_core_loads_a_nested_contract_tree_once_before_collection() {
     }
     fs::write(&path, contract.to_string()).unwrap();
     let starts = super::COLLECTION_STARTS.get();
-    let missing = answer(request(&root).to_string().as_bytes()).err().unwrap();
-    assert!(missing.to_string().contains("inside.json"), "{missing}");
+    let (missing, _) = frame(&request(&root));
+    assert_eq!(missing["outcome"], "refused");
+    assert!(missing["reason"].as_str().unwrap().contains("inside.json"));
     assert_eq!(super::COLLECTION_STARTS.get(), starts);
     let component = json!({"id": "C-0", "label": "c0",
         "packages": ["shop.src.domain"], "responsibilities": ["Own it."],
@@ -455,8 +460,9 @@ fn the_core_loads_a_nested_contract_tree_once_before_collection() {
 
     let mut root_only = request(&root);
     root_only["root_only"] = json!(true);
-    let refused = answer(root_only.to_string().as_bytes()).err().unwrap();
-    assert!(refused.to_string().contains("inside.json"), "{refused}");
+    let (refused, _) = frame(&root_only);
+    assert_eq!(refused["outcome"], "refused");
+    assert!(refused["reason"].as_str().unwrap().contains("inside.json"));
     assert_eq!(super::COLLECTION_STARTS.get(), starts);
 
     let parses = archkeel_contract::parse_count();

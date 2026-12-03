@@ -134,7 +134,8 @@ impl Frame {
             .take(9)
             .collect();
         let text = |value: &Value| value.as_str().map(str::to_owned);
-        let cause = text(&frame["self_test"]["collect"]["refused"])
+        let cause = text(&frame["reason"])
+            .or_else(|| text(&frame["self_test"]["collect"]["refused"]))
             .or_else(|| text(&frame["unsupported"]["rules"]))
             .or_else(|| text(&frame["scope"]))
             .unwrap_or_default();

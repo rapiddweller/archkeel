@@ -56,20 +56,32 @@ fn the_committed_frame_schema_equals_the_generated_schema() {
 #[test]
 fn the_frame_schema_is_closed_and_names_the_ruling_and_the_parts() {
     let value = schema();
-    assert_eq!(value["additionalProperties"], false);
+    let verification = &value["oneOf"][0];
+    assert_eq!(verification["additionalProperties"], false);
     for key in [
         "protocol",
+        "mode",
+        "outcome",
         "status",
         "rules",
         "engine",
         "self_test",
         "unsupported",
     ] {
-        assert!(value["properties"].get(key).is_some(), "{key}");
+        assert!(verification["properties"].get(key).is_some(), "{key}");
     }
-    assert!(value["properties"]["unsupported"].get("$ref").is_some());
-    assert!(value["properties"].get("html").is_none());
-    assert!(value["properties"].get("assuming").is_none());
+    assert!(verification["properties"]["unsupported"]
+        .get("$ref")
+        .is_some());
+    assert!(verification["properties"].get("html").is_none());
+    assert!(verification["properties"].get("assuming").is_none());
+    let stopped = value["$defs"]["StoppedScan"]["oneOf"].as_array().unwrap();
+    assert_eq!(stopped.len(), 2);
+    for branch in stopped {
+        assert_eq!(branch["additionalProperties"], false);
+        assert!(branch["properties"].get("status").is_none());
+        assert!(branch["properties"].get("contract_digest").is_none());
+    }
     assert!(value["$defs"]["UnsupportedParts"]["properties"]
         .get("rules")
         .is_some());

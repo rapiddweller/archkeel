@@ -14,7 +14,7 @@
 use schemars::generate::SchemaSettings;
 use serde_json::{json, Value};
 
-use crate::dual_run::FrameParts as Parts;
+use crate::dual_run::{FrameParts as Parts, RunMode, RunOutcome, StoppedScan};
 
 /// The path of the committed schema, relative to the crate.
 pub(crate) const PATH: &str = "../../schema/archkeel-core-frame-2.schema.json";
@@ -97,6 +97,7 @@ pub(crate) fn schema() -> Value {
     generator.subschema_for::<archkeel_report::Ruling>();
     generator.subschema_for::<Parts>();
     let reasons = generator.subschema_for::<archkeel_report::RuleReasons>();
+    let stopped = generator.subschema_for::<StoppedScan>();
     let mut definitions = generator.take_definitions(true);
     definitions.insert(
         "GapKind".to_owned(),
@@ -128,13 +129,20 @@ pub(crate) fn schema() -> Value {
     }
     required.sort_by(|a, b| a.as_str().cmp(&b.as_str()));
     required.dedup();
+    properties.insert("mode".to_owned(), json!({"const": RunMode::Verification}));
+    properties.insert(
+        "outcome".to_owned(),
+        json!({"const": RunOutcome::Completed}),
+    );
+    required.extend([json!("mode"), json!("outcome")]);
     let mut schema = json!({
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "title": "archkeel core frame, protocol archkeel-core-frame-2",
         "description": "The one frame that the core writes and the shell reads. Generated from the types that write it.",
-        "type": "object",
-        "properties": properties,
-        "required": required,
+        "oneOf": [
+            {"type": "object", "properties": properties, "required": required},
+            stopped,
+        ],
         "$defs": definitions,
     });
     merge_flattened(&mut schema);

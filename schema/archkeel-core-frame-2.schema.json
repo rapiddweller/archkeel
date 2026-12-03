@@ -2,324 +2,327 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "archkeel core frame, protocol archkeel-core-frame-2",
   "description": "The one frame that the core writes and the shell reads. Generated from the types that write it.",
-  "type": "object",
-  "properties": {
-    "protocol": {
-      "type": "string",
-      "const": "archkeel-core-frame-2"
-    },
-    "status": {
-      "$ref": "#/$defs/Conformity"
-    },
-    "rules": {
+  "oneOf": [
+    {
       "type": "object",
-      "additionalProperties": {
-        "type": "array",
-        "prefixItems": [
-          {
-            "type": "string"
+      "properties": {
+        "protocol": {
+          "type": "string",
+          "const": "archkeel-core-frame-2"
+        },
+        "status": {
+          "$ref": "#/$defs/Conformity"
+        },
+        "rules": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "array",
+            "prefixItems": [
+              {
+                "type": "string"
+              },
+              {
+                "$ref": "#/$defs/Conformity"
+              }
+            ],
+            "minItems": 2,
+            "maxItems": 2
           },
-          {
-            "$ref": "#/$defs/Conformity"
+          "description": "The kind word and the verdict of each decided rule."
+        },
+        "windows": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/Window"
+            }
           }
-        ],
-        "minItems": 2,
-        "maxItems": 2
-      },
-      "description": "The kind word and the verdict of each decided rule."
-    },
-    "windows": {
-      "type": "object",
-      "additionalProperties": {
-        "type": "array",
-        "items": {
-          "$ref": "#/$defs/Window"
-        }
-      }
-    },
-    "window_inventory": {
-      "type": "object",
-      "additionalProperties": {
-        "$ref": "#/$defs/InventoryCoverage"
-      }
-    },
-    "rule_windows": {
-      "type": "object",
-      "additionalProperties": {
-        "$ref": "#/$defs/RuleWindows"
-      }
-    },
-    "window_patterns": {
-      "type": "object",
-      "additionalProperties": {
-        "type": "object",
-        "additionalProperties": {
-          "$ref": "#/$defs/PatternCoverage"
-        }
-      }
-    },
-    "rust_indirect_calls": {
-      "anyOf": [
-        {
-          "$ref": "#/$defs/IndirectReport"
         },
-        {
-          "type": "null"
-        }
-      ]
-    },
-    "platform_coverage": {
-      "type": "array",
-      "items": {
-        "$ref": "#/$defs/PlatformGap"
-      },
-      "description": "Items that only another platform builds: listed, holding no rule (AD-2406)."
-    },
-    "explained": {
-      "type": "object",
-      "additionalProperties": {
-        "type": "string"
-      },
-      "description": "The reason of each UNKNOWN rule."
-    },
-    "violations": {
-      "type": "object",
-      "additionalProperties": {
-        "type": "integer",
-        "format": "uint",
-        "minimum": 0
-      },
-      "description": "The number of violations of each FAIL rule."
-    },
-    "details": {
-      "type": "object",
-      "additionalProperties": {
-        "type": "array",
-        "items": {
-          "$ref": "#/$defs/ViolationDetail"
-        }
-      }
-    },
-    "unknown_kinds": {
-      "type": "object",
-      "additionalProperties": {
-        "$ref": "#/$defs/WhyUnknown"
-      }
-    },
-    "beyond": {
-      "type": "object",
-      "additionalProperties": {
-        "type": "string"
-      },
-      "description": "Each PASS rule of a run with kept pair gaps: the reference engine gives it UNKNOWN, and\nthe model proves that no kept gap can change it (AD-384 point 4)."
-    },
-    "notes": {
-      "type": "array",
-      "items": {
-        "$ref": "#/$defs/Note"
-      },
-      "description": "The notes of the run: facts that change no verdict (AD-1054)."
-    },
-    "trojan_horse_reach": {
-      "type": "array",
-      "items": {
-        "$ref": "#/$defs/TrojanHorseRow"
-      },
-      "description": "Each applied declaration of a trojan horse reach of the run (AD-664)."
-    },
-    "fail_from_declared_reach": {
-      "type": "object",
-      "additionalProperties": {
-        "type": "array",
-        "items": {
-          "type": "string"
-        }
-      },
-      "description": "Each FAIL rule whose every violation rests on an edge that a declaration only allows, with\nthe ids of the declarations (AD-1052): the rule says \"FAIL from a declared reach\"."
-    },
-    "premises": {
-      "type": "object",
-      "additionalProperties": {
-        "type": "array",
-        "items": {
-          "$ref": "#/$defs/Premise"
-        }
-      },
-      "description": "Each PASS rule that rests on a premise of the contract, with each premise (AD-764): never\na plain PASS."
-    },
-    "scope": {
-      "type": "string",
-      "description": "Why the scope of the run is not complete, or `complete`."
-    },
-    "scope_holds": {
-      "type": "object",
-      "additionalProperties": {
-        "$ref": "#/$defs/ScopeHolds"
-      },
-      "description": "The complete scope reasons, with the exact gap ID when one exists."
-    },
-    "premise": {
-      "type": [
-        "string",
-        "null"
-      ],
-      "description": "The one assumption that the collector states for its proofs (AD-540). The word of `scope`\nstays `complete`: the shell reads it."
-    },
-    "excluded_sources": {
-      "type": "array",
-      "items": {
-        "type": "string"
-      }
-    },
-    "explorer": {
-      "type": "array",
-      "items": {
-        "$ref": "#/$defs/ExplorerPart"
-      }
-    },
-    "measures": {
-      "anyOf": [
-        {
-          "$ref": "#/$defs/Measures"
+        "window_inventory": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/InventoryCoverage"
+          }
         },
-        {
-          "type": "null"
-        }
-      ]
-    },
-    "file_sizes": {
-      "type": "object",
-      "additionalProperties": {
-        "$ref": "#/$defs/FileSizes"
-      }
-    },
-    "topology": {
-      "anyOf": [
-        {
-          "$ref": "#/$defs/Topology"
+        "rule_windows": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/RuleWindows"
+          }
         },
-        {
-          "type": "null"
-        }
-      ]
-    },
-    "explain": {
-      "anyOf": [
-        {
-          "$ref": "#/$defs/Explain"
+        "window_patterns": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/$defs/PatternCoverage"
+            }
+          }
         },
-        {
-          "type": "null"
-        }
-      ]
-    },
-    "rule_rationales": {
-      "type": "object",
-      "additionalProperties": {
-        "type": "string"
-      }
-    },
-    "engine": {
-      "type": "string"
-    },
-    "sections": {
-      "type": "object",
-      "additionalProperties": {
-        "type": "array",
-        "items": {
-          "$ref": "#/$defs/SectionRow"
-        }
-      }
-    },
-    "unsupported": {
-      "$ref": "#/$defs/UnsupportedParts"
-    },
-    "self_test": {
-      "$ref": "#/$defs/SelfTest"
-    },
-    "locations": {
-      "type": "object",
-      "additionalProperties": {
-        "$ref": "#/$defs/Location2"
-      }
-    },
-    "collection_gaps": {
-      "type": "array",
-      "items": {
-        "$ref": "#/$defs/CollectionGap"
-      }
-    },
-    "contract_digest": {
-      "type": [
-        "string",
-        "null"
-      ]
-    },
-    "gaps": {
-      "type": "array",
-      "items": {
-        "$ref": "#/$defs/GapRow"
-      },
-      "description": "The gaps of the rules without a decision, each with its kind (AD-546)."
-    },
-    "baseline": {
-      "anyOf": [
-        {
-          "$ref": "#/$defs/Part"
+        "rust_indirect_calls": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/IndirectReport"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
-        {
-          "type": "null"
-        }
-      ]
-    },
-    "system": {
-      "anyOf": [
-        {
-          "$ref": "#/$defs/SystemFrame"
+        "platform_coverage": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PlatformGap"
+          },
+          "description": "Items that only another platform builds: listed, holding no rule (AD-2406)."
         },
-        {
-          "type": "null"
-        }
-      ],
-      "description": "The parts of a system run (AD-616); `crate::system::join` writes it."
-    }
-  },
-  "required": [
-    "beyond",
-    "collection_gaps",
-    "contract_digest",
-    "details",
-    "engine",
-    "explained",
-    "gaps",
-    "locations",
-    "measures",
-    "protocol",
-    "rules",
-    "scope",
-    "sections",
-    "self_test",
-    "status",
-    "unknown_kinds",
-    "unsupported",
-    "violations"
-  ],
-  "$defs": {
-    "RuleReasons": {
-      "anyOf": [
-        {
+        "explained": {
           "type": "object",
           "additionalProperties": {
             "type": "string"
           },
-          "description": "One reason for each rule, by rule id."
+          "description": "The reason of each UNKNOWN rule."
         },
-        {
+        "violations": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "integer",
+            "format": "uint",
+            "minimum": 0
+          },
+          "description": "The number of violations of each FAIL rule."
+        },
+        "details": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/ViolationDetail"
+            }
+          }
+        },
+        "unknown_kinds": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/WhyUnknown"
+          }
+        },
+        "beyond": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "Each PASS rule of a run with kept pair gaps: the reference engine gives it UNKNOWN, and\nthe model proves that no kept gap can change it (AD-384 point 4)."
+        },
+        "notes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Note"
+          },
+          "description": "The notes of the run: facts that change no verdict (AD-1054)."
+        },
+        "trojan_horse_reach": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TrojanHorseRow"
+          },
+          "description": "Each applied declaration of a trojan horse reach of the run (AD-664)."
+        },
+        "fail_from_declared_reach": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "description": "Each FAIL rule whose every violation rests on an edge that a declaration only allows, with\nthe ids of the declarations (AD-1052): the rule says \"FAIL from a declared reach\"."
+        },
+        "premises": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/Premise"
+            }
+          },
+          "description": "Each PASS rule that rests on a premise of the contract, with each premise (AD-764): never\na plain PASS."
+        },
+        "scope": {
           "type": "string",
-          "description": "One reason for all rules."
+          "description": "Why the scope of the run is not complete, or `complete`."
+        },
+        "scope_holds": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/ScopeHolds"
+          },
+          "description": "The complete scope reasons, with the exact gap ID when one exists."
+        },
+        "premise": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The one assumption that the collector states for its proofs (AD-540). The word of `scope`\nstays `complete`: the shell reads it."
+        },
+        "excluded_sources": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "explorer": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ExplorerPart"
+          }
+        },
+        "measures": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Measures"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "file_sizes": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/FileSizes"
+          }
+        },
+        "topology": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Topology"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "explain": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Explain"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "rule_rationales": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "engine": {
+          "type": "string"
+        },
+        "sections": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/SectionRow"
+            }
+          }
+        },
+        "unsupported": {
+          "$ref": "#/$defs/UnsupportedParts"
+        },
+        "self_test": {
+          "$ref": "#/$defs/SelfTest"
+        },
+        "locations": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/Location2"
+          }
+        },
+        "collection_gaps": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/CollectionGap"
+          }
+        },
+        "contract_digest": {
+          "type": "string"
+        },
+        "gaps": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/GapRow"
+          },
+          "description": "The gaps of the rules without a decision, each with its kind (AD-546)."
+        },
+        "baseline": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Part"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "system": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SystemFrame"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The parts of a system run (AD-616); `crate::system::join` writes it."
+        },
+        "mode": {
+          "const": "verification"
+        },
+        "outcome": {
+          "const": "completed"
         }
+      },
+      "required": [
+        "beyond",
+        "collection_gaps",
+        "contract_digest",
+        "details",
+        "engine",
+        "explained",
+        "gaps",
+        "locations",
+        "measures",
+        "protocol",
+        "rules",
+        "scope",
+        "sections",
+        "self_test",
+        "status",
+        "unknown_kinds",
+        "unsupported",
+        "violations",
+        "mode",
+        "outcome"
       ],
-      "description": "The reasons of the rules without a decision: one for each rule, or one for the contract."
+      "additionalProperties": false
+    },
+    {
+      "$ref": "#/$defs/StoppedScan"
+    }
+  ],
+  "$defs": {
+    "RunMode": {
+      "type": "string",
+      "enum": [
+        "verification"
+      ]
     },
     "Conformity": {
       "oneOf": [
@@ -1288,38 +1291,70 @@
         }
       ]
     },
-    "InterfaceRow": {
+    "StoppedScan": {
       "type": "object",
-      "properties": {
-        "id": {
-          "type": "string"
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "protocol": {
+              "type": "string",
+              "const": "archkeel-core-frame-2"
+            },
+            "engine": {
+              "type": "string"
+            },
+            "mode": {
+              "$ref": "#/$defs/RunMode"
+            },
+            "outcome": {
+              "type": "string",
+              "const": "refused"
+            },
+            "reason": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "protocol",
+            "engine",
+            "mode",
+            "outcome",
+            "reason"
+          ],
+          "additionalProperties": false
         },
-        "source": {
-          "type": "string",
-          "description": "The id of the part that uses the interface."
-        },
-        "target": {
-          "type": "string",
-          "description": "The id of the part that provides it."
-        },
-        "title": {
-          "type": "string",
-          "description": "What crosses, in one line."
-        },
-        "schema": {
-          "type": "string",
-          "description": "The repository path of the schema of what crosses."
+        {
+          "type": "object",
+          "properties": {
+            "protocol": {
+              "type": "string",
+              "const": "archkeel-core-frame-2"
+            },
+            "engine": {
+              "type": "string"
+            },
+            "mode": {
+              "$ref": "#/$defs/RunMode"
+            },
+            "outcome": {
+              "type": "string",
+              "const": "failed"
+            },
+            "reason": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "protocol",
+            "engine",
+            "mode",
+            "outcome",
+            "reason"
+          ],
+          "additionalProperties": false
         }
-      },
-      "required": [
-        "id",
-        "source",
-        "target",
-        "title",
-        "schema"
-      ],
-      "description": "One interface between two parts of a system frame: a crossing that is no import.",
-      "additionalProperties": false
+      ]
     },
     "ExplorerPart": {
       "type": "object",
@@ -5294,18 +5329,6 @@
             "refused"
           ],
           "additionalProperties": false
-        },
-        {
-          "type": "object",
-          "properties": {
-            "not_read": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "not_read"
-          ],
-          "additionalProperties": false
         }
       ]
     },
@@ -5375,18 +5398,6 @@
           "required": [
             "request",
             "contract_files"
-          ],
-          "additionalProperties": false
-        },
-        {
-          "type": "object",
-          "properties": {
-            "refused": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "refused"
           ],
           "additionalProperties": false
         }
@@ -5677,6 +5688,9 @@
     "CollectionGap": {
       "type": "object",
       "properties": {
+        "id": {
+          "$ref": "#/$defs/FactId"
+        },
         "kind": {
           "type": "string"
         },
@@ -5704,6 +5718,7 @@
         }
       },
       "required": [
+        "id",
         "kind",
         "subjects",
         "reason",
@@ -6029,7 +6044,55 @@
       ],
       "description": "One part of a system frame.",
       "additionalProperties": false
+    },
+    "InterfaceRow": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "source": {
+          "type": "string",
+          "description": "The id of the part that uses the interface."
+        },
+        "target": {
+          "type": "string",
+          "description": "The id of the part that provides it."
+        },
+        "title": {
+          "type": "string",
+          "description": "What crosses, in one line."
+        },
+        "schema": {
+          "type": "string",
+          "description": "The repository path of the schema of what crosses."
+        }
+      },
+      "required": [
+        "id",
+        "source",
+        "target",
+        "title",
+        "schema"
+      ],
+      "description": "One interface between two parts of a system frame: a crossing that is no import.",
+      "additionalProperties": false
+    },
+    "RuleReasons": {
+      "anyOf": [
+        {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "One reason for each rule, by rule id."
+        },
+        {
+          "type": "string",
+          "description": "One reason for all rules."
+        }
+      ],
+      "description": "The reasons of the rules without a decision: one for each rule, or one for the contract."
     }
-  },
-  "additionalProperties": false
+  }
 }
