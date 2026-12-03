@@ -290,12 +290,23 @@ def test_missing_input_records_do_not_claim_freshness(tmp_path: Path) -> None:
 
 
 def test_changed_contract_identity_makes_the_verdict_stale(tmp_path: Path) -> None:
-    rows = replace(_rows(tmp_path), status="PASS", exit_code=0)
+    rows = replace(
+        _rows(tmp_path),
+        status="PASS",
+        exit_code=0,
+        sources={"scanned.txt": hashlib.sha256(b"scanned").hexdigest()},
+    )
     scan = _synthetic(tmp_path, rows)
     current = SnapshotIdentity("revision", "changed", "source")
     answer = query(scan.snapshot, tmp_path, "verdict", {}, current=current)
     assert (answer["status"], answer["exit_code"], answer["freshness"]) == ("PASS", 0, "stale")
     assert "run a new scan" in answer["action"]
+    verification = query(scan.snapshot, tmp_path, "verify", {}, current=current)
+    assert verification["exit_code"] != 0
+    assert verification["verdict"] == answer
+    assert answer["historical"] is True
+    assert Scan(tmp_path, scan.snapshot).ask("verify")["exit_code"] != 0
+    assert scan.ask("verify")["exit_code"] == 0
 
 
 def test_answers_are_bounded_and_say_what_was_cut(tmp_path: Path) -> None:  # item 6
