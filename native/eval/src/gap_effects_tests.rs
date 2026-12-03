@@ -272,12 +272,14 @@ fn only_a_window_that_can_change_the_selected_edges_links_the_rule() -> Result<(
     })
     .ok_or("dependency contract")?;
     let linked = crate::tests::reply_or_refusal(|_| {})?;
-    for (effect, linked) in [
-        (GapEffect::EveryModule, true),
+    for (effect, runtime_hazard, is_linked) in [
+        (GapEffect::EveryModule, true, true),
+        (GapEffect::EveryModule, false, false),
         (
             GapEffect::Edges {
                 sources: vec![ModuleName::new(unrelated)],
             },
+            true,
             false,
         ),
     ] {
@@ -293,7 +295,7 @@ fn only_a_window_that_can_change_the_selected_edges_links_the_rule() -> Result<(
             return Err("resolution gap".to_owned());
         };
         data.resolution_dimension = Some(ResolutionDimension::Imports);
-        data.runtime_hazard = true;
+        data.runtime_hazard = runtime_hazard;
         data.effect = Some(effect);
         let mut record = Record::unknown(
             FactId::new("WINDOW-effect"),
@@ -321,15 +323,30 @@ fn only_a_window_that_can_change_the_selected_edges_links_the_rule() -> Result<(
             .into_iter()
             .next()
             .ok_or("dependency outcome")?;
-        let expected_windows = if linked { &["WINDOW-effect"][..] } else { &[] };
+        let expected_windows = if is_linked {
+            &["WINDOW-effect"][..]
+        } else {
+            &[]
+        };
         assert_eq!(
             outcome.result().conformity(),
-            crate::Conformity::Pass,
+            if runtime_hazard {
+                crate::Conformity::Pass
+            } else {
+                crate::Conformity::Unknown
+            },
             "{:?}",
             outcome.result().holds()
         );
         assert_eq!(outcome.result().windows(), expected_windows);
-        assert!(model.window("WINDOW-effect").is_some());
+        assert_eq!(model.window("WINDOW-effect").is_some(), runtime_hazard);
+        if !runtime_hazard {
+            assert!(outcome.result().holds().iter().any(|reason| matches!(
+                reason,
+                archkeel_model::Reason::NotComplete(archkeel_model::Cause::ScopedGaps(scoped))
+                    if scoped.ids() == ["WINDOW-effect"]
+            )));
+        }
     }
     Ok(())
 }
