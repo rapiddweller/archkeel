@@ -202,6 +202,7 @@ pub struct Outcome {
     result: RuleResult,
     gap: bool,
     violations: Vec<Violation>,
+    declared_reach: Vec<String>,
 }
 
 impl Outcome {
@@ -233,6 +234,11 @@ impl Outcome {
     /// The violations of the rule, in the order of their ids.
     pub fn violations(&self) -> &[Violation] {
         &self.violations
+    }
+
+    /// Applied declarations needed by every cited violation, in ID order.
+    pub fn declared_reach(&self) -> &[String] {
+        &self.declared_reach
     }
 
     /// What remains unproved, even when a violation decides the rule.
@@ -283,6 +289,8 @@ pub(crate) fn decide(
     let (result, window_hold) = result
         .with_declared(|| evidence.premises)
         .linked(approvals, evidence.windows);
+    let declared_reach =
+        crate::premises::declared_reach(&found.violations, model.graph().trojan_horses().applied());
     Outcome {
         rule: id.to_owned(),
         kind: kind_of(rule),
@@ -290,6 +298,7 @@ pub(crate) fn decide(
         result,
         gap,
         violations: found.violations,
+        declared_reach,
     }
 }
 

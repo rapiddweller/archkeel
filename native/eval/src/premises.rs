@@ -4,16 +4,71 @@
 
 //! Decide which contract premises support an evaluated check.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use archkeel_contract::{declared_premise_id, Contract, PremiseName, Rule, TrojanHorseReach};
 use archkeel_facts::data::TrojanHorseForm;
 use archkeel_facts::envelope::Facts;
 use archkeel_facts::vocab::SiteNamespace;
 use archkeel_model::{
-    in_scope, nearby_reach_sites, reach_sites, Model, PremiseKind, ReachEvidence, Settings,
-    TrojanHorse, TrojanHorseProblem, TrojanHorses, UsedPremise,
+    in_scope, nearby_reach_sites, reach_sites, Applied, Model, PremiseKind, ReachEvidence,
+    Settings, TrojanHorse, TrojanHorseProblem, TrojanHorses, UsedPremise,
 };
+
+use crate::violation::{EvidenceOrigin, Violation};
+
+/// Attribute the cited FAIL proof, before Report truncates any of its paths.
+pub(crate) fn declared_reach(violations: &[Violation], applied: &[Applied]) -> Vec<String> {
+    if violations.is_empty() || applied.is_empty() {
+        return Vec::new();
+    }
+    let suppliers: BTreeMap<_, _> = applied
+        .iter()
+        .flat_map(|site| {
+            site.edges
+                .iter()
+                .map(|(_, import)| (import.as_str(), site.id.as_str()))
+        })
+        .collect();
+    let mut ids = BTreeSet::new();
+    for violation in violations {
+        let imports = declared_imports(violation);
+        if imports.is_empty() {
+            return Vec::new();
+        }
+        for import in imports {
+            let Some(&supplier) = suppliers.get(import.as_str()) else {
+                return Vec::new();
+            };
+            ids.insert(supplier);
+        }
+    }
+    ids.into_iter().map(str::to_owned).collect()
+}
+
+fn declared_imports(violation: &Violation) -> Vec<&String> {
+    let path = match violation {
+        Violation::Cycle(cycle) if cycle.evidence_origin() == EvidenceOrigin::Declared => {
+            &cycle.path
+        }
+        Violation::Forbidden { chain, .. } if !chain.is_empty() => chain,
+        Violation::Forbidden { cited, .. }
+        | Violation::OutsideScope { cited, .. }
+        | Violation::Undeclared { cited, .. }
+        | Violation::Peer { cited, .. }
+        | Violation::Unrequired { cited, .. }
+        | Violation::PrivateImport { cited, .. }
+            if cited.possible && !cited.evidence.is_empty() =>
+        {
+            return vec![&cited.import];
+        }
+        _ => return Vec::new(),
+    };
+    path.iter()
+        .filter(|step| step.possible)
+        .flat_map(|step| &step.imports)
+        .collect()
+}
 
 /// Decide which declared reaches apply to this collected scope.
 pub fn decide_reach(contract: &Contract, facts: &Facts, settings: &Settings) -> TrojanHorses {

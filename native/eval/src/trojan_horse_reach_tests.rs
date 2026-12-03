@@ -54,10 +54,17 @@ fn trojan_horses(reply: &mut Value, gaps: Vec<Value>) {
 
 /// A trojan horse gap of `domain.index` at line 7 with the form `eval`.
 fn trojan_horse(reply: &mut Value) {
-    trojan_horses(
-        reply,
-        vec![trojan_horse_gap(ID, json!({"form": "eval", "line": 7}))],
-    );
+    let evidence = "EVD-00000000000000dd";
+    reply["facts"]["evidence"]
+        .as_array_mut()
+        .expect("evidence table")
+        .push(json!({
+            "id": evidence, "file": "src/domain/index.ts",
+            "line": 7, "end_line": 7, "column": 1, "excerpt": "eval(text)"
+        }));
+    let mut gap = trojan_horse_gap(ID, json!({"form": "eval", "line": 7}));
+    gap["evidence_ids"] = json!([evidence]);
+    trojan_horses(reply, vec![gap]);
 }
 
 /// The problems with the list of the sites of an unmatched declaration left out.
@@ -94,6 +101,7 @@ struct Found {
     applied: Vec<String>,
     problems: Vec<(String, TrojanHorseProblem)>,
     assumed: BTreeMap<String, Vec<String>>,
+    attributed: BTreeMap<String, Vec<String>>,
 }
 
 fn run(declarations: Vec<Value>) -> Found {
@@ -125,6 +133,7 @@ fn run_in(
     let model = Model::of(&contract, graph, crate::static_serving(&contract)).expect("the model");
     let mut rules = BTreeMap::new();
     let mut assumed = BTreeMap::new();
+    let mut attributed = BTreeMap::new();
     for outcome in evaluate(&model, None) {
         let decision = outcome.decision();
         let word = match decision.verdict() {
@@ -152,6 +161,16 @@ fn run_in(
         if word == "PASS" && !sites.is_empty() {
             assumed.insert(outcome.rule().to_owned(), sites);
         }
+        if !outcome.declared_reach().is_empty() {
+            attributed.insert(outcome.rule().to_owned(), outcome.declared_reach().to_vec());
+            let mut without_edges = model.graph().trojan_horses().applied().to_vec();
+            for site in &mut without_edges {
+                site.edges.clear();
+            }
+            assert!(
+                crate::premises::declared_reach(outcome.violations(), &without_edges).is_empty()
+            );
+        }
         rules.insert(
             outcome.rule().to_owned(),
             (word, decision.reason().cloned()),
@@ -172,6 +191,7 @@ fn run_in(
             .map(|(_, id, problem)| (id.clone(), problem.clone()))
             .collect(),
         assumed,
+        attributed,
     }
 }
 
@@ -230,6 +250,21 @@ fn a_declared_load_is_a_real_edge_and_breaks_a_rule_that_forbids_it() {
     )]);
     assert_eq!(found.applied, ["D-EVAL"]);
     assert_eq!(word(&found, "DOMAIN-NO-DATA"), "FAIL");
+    assert_eq!(found.attributed["DOMAIN-NO-DATA"], ["D-EVAL"]);
+}
+
+#[test]
+fn a_cycle_needs_the_supplier_of_its_declared_hop() {
+    let found = run(vec![declared("D-EVAL", json!({"line": 7}), &[PAGE])]);
+    assert_eq!(word(&found, "MODULE-CYCLES"), "FAIL");
+    assert_eq!(found.attributed["MODULE-CYCLES"], ["D-EVAL"]);
+    let missing = run(vec![declared(
+        "D-EVAL",
+        json!({"line": 7}),
+        &["shop.src.nothing"],
+    )]);
+    assert_eq!(word(&missing, "MODULE-CYCLES"), "UNKNOWN");
+    assert!(!missing.attributed.contains_key("MODULE-CYCLES"));
 }
 
 #[test]
