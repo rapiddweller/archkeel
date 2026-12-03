@@ -147,11 +147,11 @@ fn typed_profile_statements_must_match_the_symbol_capability() {
 }
 
 #[test]
-fn a_wire_reply_cannot_supply_live_call_witnesses() {
+fn a_wire_reply_cannot_supply_invalid_call_witnesses() {
     let error = error_after(|reply| {
         reply["facts"]["direct_calls"] = json!([["SITE-archived", "SYM-archived", null]]);
     });
-    assert!(error.contains("unknown field `direct_calls`"), "{error}");
+    assert_eq!(error, "invalid direct-call witness");
 }
 
 #[test]

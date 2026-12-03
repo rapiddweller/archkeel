@@ -264,6 +264,12 @@ fn evidence_checks(facts: &Facts, inputs: &HashSet<&str>) -> Result<(), String> 
             Some(_) => {}
         }
     }
+    if facts.source_call_candidates.iter().any(|candidate| {
+        !by_id.contains_key(candidate.call_evidence.as_str())
+            || !by_id.contains_key(candidate.declaration_evidence.as_str())
+    }) {
+        return Err("dangling source navigation evidence".to_owned());
+    }
     Ok(())
 }
 

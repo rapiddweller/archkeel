@@ -65,7 +65,7 @@ pub(crate) fn direct_calls(facts: &Facts) -> Result<(), String> {
     }) {
         Ok(())
     } else {
-        Err("invalid live direct-call witness".to_owned())
+        Err("invalid direct-call witness".to_owned())
     }
 }
 
