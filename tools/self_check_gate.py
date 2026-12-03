@@ -3,9 +3,9 @@
 # SPDX-License-Identifier: MIT
 """The integrity gate of the self-check run (AD-1260).
 
-Run: `python tools/self_check_gate.py <result.json>`. `make self-check` calls it on the
-frame of the one system run; the gate checks each part on its own. It reads the JSON of
-`archkeel report --json` too.
+Run: `python tools/self_check_gate.py <result.json>` to inspect historical evidence.
+`make self-check` uses `--run` to check a live system run and its delivered frame.
+The gate checks each part on its own.
 
 The gate fails when the run did not give a usable answer, or a rule is FAIL or UNKNOWN:
 the file is missing, empty or not a result; the result is a refusal; it has no rule rows; a
@@ -18,14 +18,23 @@ There is no comparison with another commit, no baseline and no label.
 
 from __future__ import annotations
 
+import io
 import json
 import sys
 from collections import Counter
+from contextlib import redirect_stdout
 from pathlib import Path
 from typing import Any
 
+from self_scan_cache import Uncovered, static_hash
+
+from archkeel.cli.core_binary import locate_core
+from archkeel.cli.core_binding import ProjectRoot
 from archkeel.cli.core_exit import ACCEPTED_STATUSES, STATUS_EXIT
-from archkeel.cli.core_frame import Status
+from archkeel.cli.core_explorer_identity import _fingerprint
+from archkeel.cli.core_frame import CoreError, Status
+from archkeel.cli.core_only import run
+from archkeel.explorer_verdict import _same_input
 
 SHOWN = 10
 STATUSES = tuple(status.value for status in Status)
@@ -166,29 +175,108 @@ def counts(result: dict[str, Any]) -> str:
     )
 
 
+def current_inputs(frame: dict[str, Any], root: Path) -> bool:
+    """Check each published collection input against the current tree."""
+    coverage = frame.get("coverage")
+    if not isinstance(coverage, list) or not coverage:
+        return False
+    for row in coverage:
+        if not isinstance(row, dict) or row.get("linked") is not True:
+            return False
+        snapshot = row.get("snapshot")
+        if not isinstance(snapshot, dict) or not isinstance(snapshot.get("root"), str):
+            return False
+        source_root = Path(snapshot["root"]).resolve()
+        if not source_root.is_relative_to(root):
+            return False
+        inputs = row.get("inputs")
+        if not isinstance(inputs, list) or not inputs:
+            return False
+        for item in inputs:
+            if not isinstance(item, dict):
+                return False
+            name, digest = item.get("path"), item.get("digest")
+            if not isinstance(name, str) or not isinstance(digest, str):
+                return False
+            if not _same_input(source_root, name, digest):
+                return False
+    return True
+
+
 def main(argv: list[str]) -> int:
-    if len(argv) not in (1, 2):
-        print("usage: self_check_gate.py <result.json> [system.json]")
-        return 2
-    try:
-        result = read(argv[0])
-        frame = result.get("frame", result)
-        document = (
-            read(argv[1] if len(argv) == 2 else "docs/architecture/architecture-system.json")
-            if isinstance(frame, dict)
-            and frame.get("rules")
-            and (len(argv) == 2 or isinstance(frame.get("system"), dict))
-            else None
+    if not argv:
+        print(
+            "usage: self_check_gate.py <result.json> [system.json] | "
+            "--run <result.json> <system.json> [--timings path]"
         )
+        return 2
+    live = argv[0] == "--run"
+    document: dict[str, Any] | None
+    try:
+        if live:
+            if len(argv) not in (3, 5) or (len(argv) == 5 and argv[3] != "--timings"):
+                raise ValueError("the live gate needs an output and system document")
+            output, system = argv[1:3]
+            project = ProjectRoot.of(None, system)
+            binary = locate_core()
+            before = (_fingerprint(project, binary)[0], static_hash(project.path))
+            command = [
+                "report",
+                "--json",
+                "--topology",
+                "--config",
+                system,
+                "--output",
+                output,
+                "--format",
+                "json",
+            ]
+            if len(argv) == 5:
+                command.extend(argv[3:5])
+            stream = io.StringIO()
+            with redirect_stdout(stream):
+                code = run(command)
+            after = (_fingerprint(project, binary)[0], static_hash(project.path))
+            if code != 0:
+                raise ValueError(f"the verification command failed with exit {code}")
+            if before != after:
+                raise ValueError("the verification inputs changed during the run")
+            result = json.loads(stream.getvalue())
+            if not isinstance(result, dict) or result.get("outcome") != "verdict":
+                raise ValueError("the command did not complete verification and delivery")
+            saved = read(output)
+            if result.get("frame") != saved:
+                raise ValueError("the delivered frame differs from the verification response")
+            if not current_inputs(saved, project.path):
+                raise ValueError("the verification inputs do not match the published evidence")
+            document = read(system)
+        else:
+            if len(argv) not in (1, 2):
+                raise ValueError("invalid historical inspection arguments")
+            result = read(argv[0])
+            frame = result.get("frame", result)
+            document = (
+                read(argv[1] if len(argv) == 2 else "docs/architecture/architecture-system.json")
+                if isinstance(frame, dict)
+                and frame.get("rules")
+                and (len(argv) == 2 or isinstance(frame.get("system"), dict))
+                else None
+            )
         found = problems(result, document)
         if not found:
             print(counts(result))
-    except (ValueError, TypeError, AttributeError) as error:
+    except (ValueError, TypeError, AttributeError, OSError, Uncovered, CoreError) as error:
         found = [f"the self-check result is unusable: {one(error)}"]
     for line in found:
         print(f"FAIL {one(line)}")
-    print("self-check gate: GREEN" if not found else "self-check gate: RED (exit 1)")
-    return 1 if found else 0
+    if found:
+        print("self-check gate: RED (exit 1)")
+        return 1
+    if not live:
+        print("self-check gate: HISTORICAL (not a current verification)")
+        return 2
+    print("self-check gate: GREEN")
+    return 0
 
 
 if __name__ == "__main__":

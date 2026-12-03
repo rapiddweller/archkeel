@@ -29,7 +29,7 @@ def test_a_real_result_with_an_unknown_rule_and_a_gap_is_red() -> None:
     red(done, "UNKNOWN")
 
 
-def test_an_all_pass_result_without_a_gap_is_green(tmp_path: Path) -> None:
+def test_an_all_pass_result_without_a_gap_is_historical(tmp_path: Path) -> None:
     result = real("base.json")
     worse("PASS", result)
     result["gaps"] = []
@@ -38,7 +38,7 @@ def test_an_all_pass_result_without_a_gap_is_green(tmp_path: Path) -> None:
     result["status"] = "PASS"
     result["exit_code"] = 0
     done = gate(save(tmp_path, "r.json", result))
-    assert done.returncode == 0, done.stdout
+    assert done.returncode == 2 and "HISTORICAL" in done.stdout
     assert "4 rules PASS, 0 CONDITIONAL PASS, 0 FAIL, 0 UNKNOWN" in done.stdout
 
 
@@ -180,7 +180,7 @@ def test_a_missing_part_and_its_rules_are_red(tmp_path: Path) -> None:
     red(gate(save(tmp_path, "missing-part.json", frame)), "system parts differ")
 
 
-def test_a_conditional_pass_result_is_green_with_exit_code_zero(tmp_path: Path) -> None:
+def test_a_conditional_pass_result_is_historical(tmp_path: Path) -> None:
     result = real("base.json")
     worse("CONDITIONAL_PASS", result)
     result["gaps"] = []
@@ -189,7 +189,7 @@ def test_a_conditional_pass_result_is_green_with_exit_code_zero(tmp_path: Path) 
     result["status"] = "CONDITIONAL_PASS"
     result["exit_code"] = 0
     done = gate(save(tmp_path, "r.json", result))
-    assert done.returncode == 0, done.stdout
+    assert done.returncode == 2 and "HISTORICAL" in done.stdout
     assert "3 rules PASS, 1 CONDITIONAL PASS" in done.stdout
 
 
@@ -204,7 +204,7 @@ def test_rule_status_policy(tmp_path: Path, status: str, code: int, accepted: bo
     result["status"] = status
     result["exit_code"] = code
     done = gate(save(tmp_path, "policy.json", result))
-    assert (done.returncode == 0) is accepted, done.stdout
+    assert (done.returncode == 2 and "HISTORICAL" in done.stdout) is accepted, done.stdout
 
 
 @pytest.mark.parametrize("system", [False, True])

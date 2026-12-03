@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import subprocess
@@ -13,6 +14,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from self_check_support import fake_live_gate
 from timeout_support import run_bounded
 
 ROOT = Path(__file__).parents[1]
@@ -48,18 +50,43 @@ def environment() -> dict[str, str]:
 @pytest.fixture
 def repo(tmp_path: Path) -> Path:
     uv = tmp_path / "uv"
-    scan = json.dumps(GOOD)
+    runner = tmp_path / "fake_gate.py"
+    fake_live_gate(runner)
+    root = tmp_path / "repo"
+    scan = json.dumps(
+        GOOD
+        | {
+            "coverage": [
+                {
+                    "linked": True,
+                    "snapshot": {"root": str(root)},
+                    "inputs": [
+                        {
+                            "path": "native/lib.rs",
+                            "digest": "SCAN_DIGEST_VALUE",
+                        }
+                    ],
+                }
+            ]
+        }
+    ).replace("SCAN_DIGEST_VALUE", "'\"$CURRENT_DIGEST\"'")
     uv.write_text(
         '#!/bin/sh\ncase "$*" in\n'
+        '  *tools/self_check_gate.py*) shift 4; '
+        f'FAKE_UV="$0" exec "{sys.executable}" "{runner}" "$@";;\n'
         '  *archkeel\\ report*) echo scan >> "$SCAN_LOG"; for a in "$@"; do '
         '[ "$prev" = --output ] && out=$a; prev=$a; done; '
-        f"printf '%s' '{scan}' > \"$out\"; exit \"${{SCAN_EXIT:-0}}\";;\n"
+        '[ -z "$MUTATE_INPUT" ] || printf changed > native/lib.rs; '
+        f"printf '%s' '{scan}' > \"$out\"; "
+        '[ -z "$MISMATCH_FRAME" ] || printf "{}" > "$out"; '
+        'printf \'%s\' \'{"outcome":"\'"${RUN_OUTCOME:-verdict}"\'",'
+        f'"exit_code":0,"status":"PASS","frame":{scan}}}\'; '
+        'exit "${SCAN_EXIT:-0}";;\n'
         "  *tools/self_check_summary.py*) exit 0;;\n"
         f'  *) shift 3; exec "{sys.executable}" "$@";;\n'
         "esac\n"
     )
     uv.chmod(0o755)
-    root = tmp_path / "repo"
     for name in ("tools/self_check_gate.py", "tools/self_scan_cache.py"):
         (root / name).parent.mkdir(parents=True, exist_ok=True)
         (root / name).write_bytes((ROOT / name).read_bytes())
@@ -78,10 +105,18 @@ def repo(tmp_path: Path) -> Path:
     return root
 
 
-def make(repo: Path, cache: Path | None, scan_exit: int = 0) -> subprocess.CompletedProcess[str]:
+def make(
+    repo: Path, cache: Path | None, scan_exit: int = 0, **extra: str
+) -> subprocess.CompletedProcess[str]:
     log = repo.parent / "scans.log"
     log.touch()
-    env = {**environment(), "SCAN_LOG": str(log), "SCAN_EXIT": str(scan_exit)}
+    env = {
+        **environment(),
+        "SCAN_LOG": str(log),
+        "SCAN_EXIT": str(scan_exit),
+        "CURRENT_DIGEST": hashlib.sha256((repo / "native/lib.rs").read_bytes()).hexdigest(),
+        **extra,
+    }
     if cache is not None:
         env["ARCHKEEL_SELFSCAN_CACHE"] = str(cache)
     return run_bounded(
@@ -140,6 +175,51 @@ def test_a_failed_delivery_cannot_pass_with_a_valid_saved_frame(repo: Path) -> N
     done = make(repo, None, scan_exit=2)
     assert done.returncode != 0
     assert scans(repo) == 1
+
+
+def test_a_passing_frame_alone_does_not_prove_a_current_run(repo: Path) -> None:
+    path = repo.parent / "historical.json"
+    path.write_text(json.dumps(GOOD))
+    done = subprocess.run(
+        [
+            sys.executable,
+            "tools/self_check_gate.py",
+            str(path),
+            "docs/architecture/architecture-system.json",
+        ],
+        cwd=repo,
+        capture_output=True,
+        text=True,
+    )
+    assert done.returncode != 0
+    assert "GREEN" not in done.stdout
+
+
+@pytest.mark.parametrize(
+    ("flag", "message"),
+    [
+        ("MUTATE_INPUT", "inputs changed during the run"),
+        ("MISMATCH_FRAME", "delivered frame differs"),
+    ],
+)
+def test_a_live_run_requires_matching_evidence(repo: Path, flag: str, message: str) -> None:
+    done = make(repo, None, **{flag: "1"})
+    assert done.returncode != 0
+    assert message in gate_log(repo)
+    assert "GREEN" not in gate_log(repo)
+
+
+def test_a_live_run_rejects_an_input_digest_from_another_scan(repo: Path) -> None:
+    done = make(repo, None, CURRENT_DIGEST="0" * 64)
+    assert done.returncode != 0
+    assert "inputs do not match the published evidence" in gate_log(repo)
+    assert "GREEN" not in gate_log(repo)
+
+
+def test_a_live_run_rejects_failed_delivery_even_with_zero_exit(repo: Path) -> None:
+    done = make(repo, None, RUN_OUTCOME="delivery_failed")
+    assert done.returncode != 0
+    assert "did not complete verification and delivery" in gate_log(repo)
 
 
 @pytest.mark.parametrize(

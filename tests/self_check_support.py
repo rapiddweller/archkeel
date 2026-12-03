@@ -39,6 +39,24 @@ def gate(path: str) -> subprocess.CompletedProcess[str]:
     )
 
 
+def fake_live_gate(path: Path) -> None:
+    """Run the real gate with the test command in place of the CLI."""
+    path.write_text(
+        "import importlib.util, os, subprocess, sys\n"
+        "sys.path.insert(0, 'tools')\n"
+        "spec = importlib.util.spec_from_file_location('test_gate', 'tools/self_check_gate.py')\n"
+        "gate = importlib.util.module_from_spec(spec)\n"
+        "spec.loader.exec_module(gate)\n"
+        "def run(args):\n"
+        "    done = subprocess.run([os.environ['FAKE_UV'], 'run', '--locked', 'archkeel', *args],"
+        " capture_output=True, text=True)\n"
+        "    print(done.stdout, end='')\n"
+        "    return done.returncode\n"
+        "gate.run = run\n"
+        "sys.exit(gate.main(sys.argv[1:]))\n"
+    )
+
+
 def worse(status: str, result: dict[str, Any]) -> None:
     result["frame"]["rules"][RULE][1] = status
 

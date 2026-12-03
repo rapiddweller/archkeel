@@ -217,10 +217,9 @@ SYSTEM_LOG := test-artifacts/selfcheck/self-validate.log
 self-check-run:
 	@mkdir -p $(dir $(SYSTEM_RESULT)) $(dir $(SYSTEM_LOG))
 	@rm -f $(SYSTEM_RESULT)
-	@status=0; { \
-		$(UV) run --locked archkeel report --text --topology --config $(SYSTEM_DOCUMENT) --output $(SYSTEM_RESULT) --format json $(if $(NATIVE_SELFCHECK_TIMINGS),--timings "$(NATIVE_SELFCHECK_TIMINGS)") || status=1; \
-		$(UV) run --locked python tools/self_check_gate.py $(SYSTEM_RESULT) $(SYSTEM_DOCUMENT) || status=1; \
-	} > $(SYSTEM_LOG) 2>&1; \
+	@status=0; \
+	$(UV) run --locked python tools/self_check_gate.py --run $(SYSTEM_RESULT) $(SYSTEM_DOCUMENT) $(if $(NATIVE_SELFCHECK_TIMINGS),--timings "$(NATIVE_SELFCHECK_TIMINGS)") \
+		> $(SYSTEM_LOG) 2>&1 || status=$$?; \
 	$(UV) run --locked python tools/self_check_summary.py --status $$status --log $(SYSTEM_LOG); \
 	exit $$status
 
