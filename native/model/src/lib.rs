@@ -154,7 +154,7 @@ pub use gap_class::Scoped;
 mod direction;
 mod selection;
 
-pub use direction::{crossings, forbidden, forbidden_chains, peers, Judged};
+pub use direction::{crossings, forbidden, forbidden_chains, peers};
 
 // Slice S7: the scan roots, the cycle receipts, the component cycles and the rules that each
 // pair gap can change (AD-384).

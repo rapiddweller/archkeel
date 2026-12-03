@@ -4,10 +4,8 @@
 
 //! The import matchers of the direction rule kinds (slice S5, AD-380).
 //!
-//! Each matcher judges the resolved imports of the reply for one rule. The evaluator writes a
-//! violation for each `Judged::Fail`; the scope proof counts each `Judged::Undecided` as an
-//! undecided position. One matcher serves both, as `_forbidden_dependency_verdicts` and
-//! `_requires_import_verdicts` serve the violations and `symbol_limits` in the reference engine.
+//! Each matcher relates observed imports to contract entries. Eval uses the relations to
+//! decide violations. The scope proof names the sites that lack evidence for a relation.
 //!
 //! Reference engine: `check/evaluation/rule_support.py:98` `_forbidden_dependency_verdicts`,
 //! `ir/dependency.py:111` `DependencySelector.select`, `check/evaluation/rules.py:1387`
@@ -30,9 +28,8 @@ use chains::{chain_from, chain_starts, fewest_imports, hop_table};
 
 #[path = "direction_publication.rs"]
 mod publication;
-pub use crate::direction_types::Judged;
 pub use publication::crossings;
-pub(crate) use publication::{assessment, port_judged, published_impl};
+pub(crate) use publication::{grant_covers, port_matches, published_impl};
 
 /// The imports that a `forbidden_dependency` rule names before its `allowed_sources` apply. A mount
 /// judges only the imports whose source lies in its domain (AD-385).
@@ -52,28 +49,29 @@ fn named_imports<'m>(
         })
 }
 
-/// The judgement of each import that a `forbidden_dependency` rule names, in reply order.
-pub fn forbidden<'m>(model: &'m Model, rule: &'m ForbiddenDependency) -> Vec<(&'m Import, Judged)> {
+/// The selected imports and whether each names the specified target. An unrestricted target
+/// matches every selected import. `None` means the binding evidence cannot identify the name.
+pub fn forbidden<'m>(
+    model: &'m Model,
+    rule: &'m ForbiddenDependency,
+) -> Vec<(&'m Import, Option<bool>)> {
     let allowed = |module: &str| rule.allowed_sources().iter().any(|a| a.as_text() == module);
+    let target = rule
+        .target_symbol()
+        .as_deref()
+        .map(|symbol| (symbol, model.graph().renamed(symbol)));
     named_imports(model, rule)
         .filter(|import| !allowed(import.source_module()))
         .map(|import| {
             // AD-434: named type publication does not lift dependency symbol limits.
-            let judged = match rule.target_symbol() {
-                None => Judged::Fail,
-                Some(symbol) => match names_symbol(import, symbol, model.graph().renamed(symbol)) {
-                    Some(true) => Judged::Fail,
-                    None => Judged::Undecided,
-                    Some(false)
-                        if import.symbols_known()
-                            && (!import.under_type_checking() || import.symbol().is_none()) =>
-                    {
-                        Judged::Pass
-                    }
-                    Some(false) => Judged::Undecided,
-                },
-            };
-            (import, judged)
+            let named = target.map_or(Some(true), |(symbol, renamed)| {
+                names_symbol(import, symbol, renamed).filter(|&matches| {
+                    matches
+                        || import.symbols_known()
+                            && (!import.under_type_checking() || import.symbol().is_none())
+                })
+            });
+            (import, named)
         })
         .collect()
 }
@@ -195,11 +193,11 @@ pub(crate) fn symbol_named(model: &Model, rule: &ForbiddenDependency) -> Result<
     let pairs = forbidden(model, rule);
     if let Some((import, _)) = pairs
         .iter()
-        .find(|(import, judged)| *judged == Judged::Undecided && import.incomplete_item_route())
+        .find(|(import, named)| named.is_none() && import.incomplete_item_route())
     {
         return Err(item_route_hold(import));
     }
-    let waiting = undecided(pairs.into_iter().map(|(_, judged)| judged));
+    let waiting = pairs.iter().filter(|(_, named)| named.is_none()).count();
     if waiting != 0 {
         return Err(Cause::Undecided(waiting).into());
     }
@@ -282,9 +280,4 @@ pub fn peers<'m>(model: &'m Model, rule: &'m SiblingIsolation) -> Vec<(&'m Impor
             (source != target && !hidden).then_some((import, source))
         })
         .collect()
-}
-
-/// The number of undecided positions in judgements (`symbol_limits`).
-pub(crate) fn undecided(judged: impl Iterator<Item = Judged>) -> usize {
-    judged.filter(|judged| *judged == Judged::Undecided).count()
 }

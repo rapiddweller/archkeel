@@ -6,7 +6,7 @@
 //! `complete_requires` and `layer_order`.
 //!
 //! The import matchers live in the model (`archkeel_model::forbidden`, `peers`, `crossings`), so
-//! the violations here and the undecided positions of the scope proof read one judgement.
+//! the violations here and the scope proof use the same observed relations.
 //!
 //! Reference engine: `check/evaluation/rules.py:99` `_dependency_violations`, `:1387`
 //! `_sibling_violations`, `:1877` `requires_violations` and `:2008` `_layer_order_violations`,
@@ -17,7 +17,7 @@ use std::collections::{HashMap, HashSet};
 
 use archkeel_contract::{CompleteRequires, ForbiddenDependency, LayerOrder, SiblingIsolation};
 use archkeel_facts::identity::{stable_id, Part as IdPart};
-use archkeel_model::{Import, Input, Judged, Model, Part, Reason};
+use archkeel_model::{Import, Input, Model, Part, Reason};
 
 use crate::violation::{Cited, CycleStep, Layered, Violation};
 
@@ -26,7 +26,7 @@ use crate::violation::{Cited, CycleStep, Layered, Violation};
 pub(crate) fn forbidden(id: &str, rule: &ForbiddenDependency, model: &Model) -> Vec<Violation> {
     let direct = archkeel_model::forbidden(model, rule)
         .into_iter()
-        .filter(|(_, judged)| *judged == Judged::Fail)
+        .filter(|(_, named)| *named == Some(true))
         .map(|(import, _)| Violation::forbidden(id, import));
     let mut direct = sorted(direct.collect());
     direct.dedup_by(|a, b| a.id() == b.id());
@@ -90,7 +90,7 @@ pub(crate) fn requires(id: &str, rule: &CompleteRequires, model: &Model) -> Vec<
     sorted(
         archkeel_model::crossings(model, rule)
             .into_iter()
-            .filter(|crossing| crossing.judged == Judged::Fail)
+            .filter(|crossing| crossing.permission == Some(false))
             .map(|crossing| {
                 let target = crossing.target.label();
                 let has_grant = crossing

@@ -9,7 +9,7 @@
 //! doubt turns PASS into UNKNOWN.
 
 use crate::Verdict;
-use archkeel_model::{Cause, Judged, Model, Part, Reason, Settings, Unsupported};
+use archkeel_model::{Cause, Model, Part, Reason, Settings, Unsupported};
 use serde_json::{json, Value};
 
 use crate::tests::{contract, reply, shop_settings};
@@ -314,7 +314,7 @@ fn the_matcher_judges_a_named_symbol_as_fail_and_another_known_name_as_pass() {
         }
     };
     // `main` imports `data.local` by the known name `local`.
-    for (target, expected) in [("local", Judged::Fail), ("other", Judged::Pass)] {
+    for (target, violations) in [("local", 1), ("other", 0)] {
         let (Some(own), Some(reply)) = (contract(symbol(target)), reply(unchanged)) else {
             return assert_eq!("the inputs load", "");
         };
@@ -324,11 +324,8 @@ fn the_matcher_judges_a_named_symbol_as_fail_and_another_known_name_as_pass() {
         let Some(archkeel_contract::Rule::ForbiddenDependency(rule)) = own.rules().last() else {
             return assert_eq!("the rule loads", "");
         };
-        let judged: Vec<Judged> = archkeel_model::forbidden(&model, rule)
-            .into_iter()
-            .map(|(_, j)| j)
-            .collect();
-        assert_eq!(judged, vec![expected], "{target}");
+        let found = crate::direction::forbidden("SYMBOL", rule, &model);
+        assert_eq!(found.len(), violations, "{target}");
     }
 }
 

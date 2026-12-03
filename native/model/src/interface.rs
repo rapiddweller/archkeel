@@ -11,14 +11,14 @@ use archkeel_contract::{Component, InterfaceBoundary, Rule};
 use archkeel_facts::envelope::LimitSupport;
 
 use crate::causes_interface::{InterfaceGap, InterfaceHold};
-use crate::direction_types::{Crossing, Judged, Publication};
+use crate::direction_types::{Crossing, Publication};
 use crate::imports::Import;
 use crate::model::Model;
 use crate::ownership::owner_of;
 use crate::reason::Reason;
 use archkeel_facts::vocab::RouteWithheld;
 
-/// One judgement serves both violations and the existing scope proof.
+/// Crossings and their relation to the target component's published names.
 pub fn interface_crossings<'m>(model: &'m Model, rule: &InterfaceBoundary) -> Vec<Crossing<'m>> {
     if let Some(doors) = model.graph().written_doors() {
         return doors.crossings(model, crate::written_doors::Policy::Interface);
@@ -35,7 +35,7 @@ pub fn interface_crossings<'m>(model: &'m Model, rule: &InterfaceBoundary) -> Ve
             _ => None,
         })
         .flatten()
-        .filter(|(_, j)| *j == Judged::Fail)
+        .filter(|(_, named)| *named == Some(true))
         .map(|(i, _)| i.id())
         .collect();
     model
@@ -59,16 +59,11 @@ pub fn interface_crossings<'m>(model: &'m Model, rule: &InterfaceBoundary) -> Ve
             if from == to {
                 return None;
             }
-            let judged = match assess(model, rule, target, import) {
-                Ok(true) => Judged::Pass,
-                Ok(false) => Judged::Fail,
-                Err(_) => Judged::Undecided,
-            };
             Some(Crossing {
                 import,
                 source,
                 target,
-                judged,
+                permission: public_relation(model, rule, target, import).ok(),
                 written_cause: None,
             })
         })
@@ -116,16 +111,12 @@ pub fn interface_publications<'m>(
                 let entry = entry.as_text();
                 entry == module || entry == format!("{module}:{name}")
             });
-            let judged = match (name, listed) {
-                (_, true) => Judged::Pass,
-                ("*", false) => Judged::Undecided,
-                (_, false) => Judged::Fail,
-            };
             Some(Publication {
                 import,
                 component,
                 name,
-                judged,
+                listed,
+                name_known: name != "*",
             })
         })
         .collect()
@@ -145,7 +136,7 @@ pub(crate) fn receipt(model: &Model, rule: &InterfaceBoundary) -> Result<(), Rea
     }
     let mut undecided: Vec<(InterfaceGap, &Import, Option<&str>)> = Vec::new();
     for crossing in interface_crossings(model, rule) {
-        if let Err(gap) = assess(model, rule, crossing.target, crossing.import) {
+        if let Err(gap) = public_relation(model, rule, crossing.target, crossing.import) {
             undecided.push((gap, crossing.import, crossing.import.symbol()));
         }
     }
@@ -154,7 +145,7 @@ pub(crate) fn receipt(model: &Model, rule: &InterfaceBoundary) -> Result<(), Rea
         let counted = undecided
             .iter()
             .any(|(_, seen, _)| seen.id() == publication.import.id());
-        if publication.judged == Judged::Undecided && !counted {
+        if !publication.listed && !publication.name_known && !counted {
             let gap = InterfaceGap::UnreadBinding;
             undecided.push((gap, publication.import, Some(publication.name)));
         }
@@ -177,7 +168,7 @@ pub(crate) fn receipt(model: &Model, rule: &InterfaceBoundary) -> Result<(), Rea
     }
 }
 
-fn assess(
+fn public_relation(
     model: &Model,
     rule: &InterfaceBoundary,
     target: &Component,

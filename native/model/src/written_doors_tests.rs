@@ -9,7 +9,6 @@ use archkeel_facts::door::{Binding, Configuration, Site, UnresolvedCause, Use, W
 use archkeel_facts::ids::{ModuleName, PackageName};
 
 use super::Policy;
-use crate::direction_types::Judged;
 use crate::gap_effects::tests::{contract, facts, APP, STORE};
 use crate::{Cause, Graph, Model, Producer, Reason, Settings};
 
@@ -134,15 +133,18 @@ fn a_rule_with_a_violation_still_lists_its_unresolved_written_site(
         .find(|rule| head_of(rule).id().as_text() == "REQUIRES")
         .ok_or("REQUIRES")?;
     let doors = model.graph().written_doors().ok_or("written doors")?;
-    let judged: Vec<_> = doors
+    let permissions: Vec<_> = doors
         .crossings(&model, Policy::Requires)
         .iter()
-        .map(|crossing| crossing.judged)
+        .map(|crossing| crossing.permission)
         .collect();
     assert_eq!(
-        judged.iter().filter(|j| **j == Judged::Fail).count(),
+        permissions
+            .iter()
+            .filter(|&&permission| permission == Some(false))
+            .count(),
         1,
-        "the rule has one violation"
+        "one crossing has evidence that it is outside the grant"
     );
     let Some(Reason::NotComplete(Cause::WrittenSites(sites))) = model.written_site_holds(rule)
     else {
