@@ -29,10 +29,15 @@ def _observe_cargo(
         shim.write_text(
             "#!/bin/sh\n"
             'case " $* " in\n'
-            "  *' metadata '*' --no-deps '*)\n"
+            "  *' metadata '*)\n"
             f"    printf 'metadata {program} %s\\n' \"$*\" >> {log} ;;\n"
             "esac\n"
-            f'{shlex.quote(real)} "$@" || exit $?\n'
+            "status=0\n"
+            f'{shlex.quote(real)} "$@" || status=$?\n'
+            'case " $* " in\n'
+            f"  *' metadata '*) printf 'metadata-status %s\\n' \"$status\" >> {log} ;;\n"
+            "esac\n"
+            '[ "$status" = 0 ] || exit "$status"\n'
             'if [ -n "${AK_FACTS_DIR:-}" ]; then\n'
             '  stage=check; [ "${AK_FACTS_INDIRECT_CALLS:-}" != 1 ] || stage=release\n'
             '  for receipt in "$AK_FACTS_DIR"/*.jsonl; do\n'
