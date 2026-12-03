@@ -1,11 +1,10 @@
 # Archkeel
 # Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 # SPDX-License-Identifier: MIT
-"""Put the core and its workers into a wheel, and refuse a wheel without them (AD-896).
+"""Put the core into a platform wheel, and refuse a wheel without it (AD-436).
 
-`ARCHKEEL_BUNDLE_NATIVE` selects the binary. `1` builds `archkeel-core` and
-its workers with `cargo auditable` from `native/` and adds a CycloneDX SBOM for each executable.
-An absolute path bundles that prebuilt core and the workers beside it. Without the
+`ARCHKEEL_BUNDLE_NATIVE` selects the binary. `1` builds `archkeel-core` with `cargo auditable`
+from `native/` and adds its CycloneDX SBOM. An absolute path bundles that prebuilt core. Without the
 variable the hook refuses the build: a package without the core refuses each run. An editable
 install bundles nothing, because the shell finds the build output of the checkout.
 """
@@ -28,8 +27,6 @@ Checksums = dict[tuple[str, str], str]
 
 REQUEST = "ARCHKEEL_BUNDLE_NATIVE"
 BINARY = "archkeel-core"
-# The core runs the Rust collector as a sibling executable, never as a linked crate (AD-881).
-WORKERS = ("archkeel-rust-collector", "archkeel-typescript-collector")
 PACKAGE_DATA = "archkeel/_native"
 # The minimum macOS of a binary is the default deployment target of Rust for its architecture.
 MACOS = {"x86_64": "10.12", "arm64": "11.0"}
@@ -98,19 +95,14 @@ def bundle(
         binary = _cargo_build(root, version, tag) / name
     else:
         binary = _prebuilt(request)
-    workers = [binary.with_name(worker + Path(name).suffix) for worker in WORKERS]
-    for worker in workers:
-        if not worker.is_file() or not os.access(worker, os.X_OK):
-            raise ValueError(f"The core {binary} needs the worker {worker} beside it.")
     build_data["pure_python"] = False
     build_data["tag"] = tag
-    for executable, installed in [(binary, name), *((worker, worker.name) for worker in workers)]:
-        if request == "1":
-            build_data["sbom_files"].append(str(_write_sbom(root / "native", executable, version)))
-        build_data["force_include"][str(executable)] = f"{PACKAGE_DATA}/{installed}"
-        # The shell starts the binary only when its file has this digest (AD-432).
-        digest = _write_digest(root, executable)
-        build_data["force_include"][str(digest)] = f"{PACKAGE_DATA}/{installed}.sha256"
+    if request == "1":
+        build_data["sbom_files"].append(str(_write_sbom(root / "native", binary, version)))
+    build_data["force_include"][str(binary)] = f"{PACKAGE_DATA}/{name}"
+    # The shell starts the core only when its file has this digest (AD-432).
+    digest = _write_digest(root, binary)
+    build_data["force_include"][str(digest)] = f"{PACKAGE_DATA}/{name}.sha256"
 
 
 def _write_digest(root: Path, binary: Path) -> Path:
@@ -165,8 +157,17 @@ def _cargo_build(root: Path, version: str, tag: str) -> Path:
     # The working directory selects the toolchain that native/rust-toolchain.toml pins.
     # cargo auditable records the crates in the `.dep-v0` section for `cargo audit bin`.
     subprocess.run(
-        [cargo, "auditable", "build", "--release", "--locked", "--target-dir", str(target)]
-        + [arg for package in (BINARY, *WORKERS) for arg in ("-p", package)],
+        [
+            cargo,
+            "auditable",
+            "build",
+            "--release",
+            "--locked",
+            "-p",
+            BINARY,
+            "--target-dir",
+            str(target),
+        ],
         cwd=native,
         env=environment,
         stdout=sys.stderr,

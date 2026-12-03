@@ -420,7 +420,6 @@
       "public": [
         "archkeel.cli.core_binary:CoreBinaryNotFound",
         "archkeel.cli.core_binary:confirm",
-        "archkeel.cli.core_binary:collector_workers",
         "archkeel.cli.core_binary:installed_version",
         "archkeel.cli.core_binary:locate_core"
       ]

@@ -68,9 +68,9 @@ pub fn emit() {
     println!("cargo:rustc-env=ARCHKEEL_VERSION={version}");
 }
 
-/// Check the core and its workers before a build tool uses them on this checkout.
+/// Check the core before a build tool uses it on this checkout.
 /// `built` is the digest embedded in the core or its Rust test executable.
-pub fn check_tree(native: &Path, workers: &[PathBuf], built: &str) -> Result<(), String> {
+pub fn check_tree(native: &Path, built: &str) -> Result<(), String> {
     let expected = Tree::read(native)
         .and_then(|tree| tree.digest(&[]))
         .map_err(|error| format!("cannot read native tree at {}: {error}", native.display()))?;
@@ -78,21 +78,6 @@ pub fn check_tree(native: &Path, workers: &[PathBuf], built: &str) -> Result<(),
         return Err(format!(
             "core is from a different native tree: built {built}, expected {expected}"
         ));
-    }
-    for path in workers {
-        let reply = Command::new(path)
-            .arg("--build-tree")
-            .output()
-            .map_err(|error| format!("cannot check worker {}: {error}", path.display()))?;
-        if !reply.status.success() {
-            return Err(format!("worker {} has no build identity", path.display()));
-        }
-        if reply.stdout.strip_suffix(b"\n") != Some(expected.as_bytes()) {
-            return Err(format!(
-                "worker {} does not match the native tree (expected {expected})",
-                path.display()
-            ));
-        }
     }
     Ok(())
 }

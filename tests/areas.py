@@ -187,20 +187,18 @@ TOUCHES: tuple[tuple[str, tuple[str, ...] | str], ...] = (
     ("uv.lock", ALL),
 )
 
-# The fast gate excludes slow and native_wheel tests. Workers are process dependencies,
-# so Cargo does not link them to the core. None marks a direct read of the whole workspace.
-CORE_AND_WORKERS = frozenset(
-    {"archkeel-core", "archkeel-rust-collector", "archkeel-typescript-collector"}
-)
+# The fast gate excludes slow and native_wheel tests. Cargo tracks the linked collectors.
+# None marks a direct read of the whole workspace.
+CORE = frozenset({"archkeel-core"})
 NATIVE_OBSERVERS: dict[str, frozenset[str] | None] = {
-    "core scans": CORE_AND_WORKERS,
-    "CLI and core": CORE_AND_WORKERS,
+    "core scans": CORE,
+    "CLI and core": CORE,
     "native impl oracle": frozenset(),  # The fast area runs only the text-difference tests.
     "native collector evidence": None,  # The Rust oracle scans native/ itself.
     "native collectors": None,  # The build-digest tests read the whole native tree.
-    "collectors": CORE_AND_WORKERS,
-    "reports": CORE_AND_WORKERS | {"archkeel-report"},  # Also reads the report assets.
-    "self-check and CI": CORE_AND_WORKERS
+    "collectors": CORE,
+    "reports": CORE | {"archkeel-report"},  # Also reads the report assets.
+    "self-check and CI": CORE
     | {
         "archkeel-build-support",
         "archkeel-facts",

@@ -2,10 +2,7 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! `archkeel-rust-collector`: read one collection request on stdin, write one reply.
-//!
-//! The host spawns this binary as the collector of `Language.RUST` (AD-335). It bounds time and
-//! output, and it validates the reply. A failure exits nonzero with its reason on stderr.
+//! Feed raw Rust facts to the external test oracles (AD-335).
 
 #![forbid(unsafe_code)]
 
@@ -43,10 +40,6 @@ fn run() -> Result<Vec<u8>, String> {
 }
 
 fn main() -> ExitCode {
-    if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--build-tree")) {
-        println!("{}", env!("ARCHKEEL_CODE_DIGEST"));
-        return ExitCode::SUCCESS;
-    }
     finish(run())
 }
 
@@ -58,7 +51,7 @@ fn finish(result: Result<Vec<u8>, String>) -> ExitCode {
     }) {
         Ok(()) => ExitCode::SUCCESS,
         Err(reason) => {
-            eprintln!("archkeel-rust-collector: {reason}");
+            eprintln!("Rust oracle input: {reason}");
             ExitCode::FAILURE
         }
     }

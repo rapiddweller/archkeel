@@ -2,12 +2,7 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! `archkeel-typescript-collector`: read one collection request on stdin, write one reply.
-//!
-//! The host spawns this binary like any collector from `[scan].collector_argv`. It bounds time
-//! and output, and it validates the reply. A failure exits nonzero with its reason on stderr.
-//! The collection is the library of this package (`lib.rs`, AD-406); this file is its thin
-//! process wrapper.
+//! Feed raw TypeScript facts to the external test oracles (AD-340).
 
 #![forbid(unsafe_code)]
 
@@ -36,14 +31,10 @@ fn run() -> Result<(), String> {
 }
 
 fn main() -> ExitCode {
-    if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--build-tree")) {
-        println!("{}", env!("ARCHKEEL_CODE_DIGEST"));
-        return ExitCode::SUCCESS;
-    }
     match run() {
         Ok(()) => ExitCode::SUCCESS,
         Err(reason) => {
-            eprintln!("archkeel-typescript-collector: {reason}");
+            eprintln!("TypeScript oracle input: {reason}");
             ExitCode::FAILURE
         }
     }

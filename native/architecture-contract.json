@@ -3581,7 +3581,6 @@
       "label": "ts-entry",
       "layer": "collector-entry",
       "packages": [
-        "native.archkeel_typescript_collector.bin_archkeel_typescript_collector",
         "native.archkeel_typescript_collector.build_script",
         "native.archkeel_typescript_collector.cargo_toml"
       ],
@@ -3589,7 +3588,7 @@
         "native.archkeel_typescript_collector"
       ],
       "responsibilities": [
-        "The library root, build script and manifest of the TypeScript collector. Its binary writes the public reply or the typed reply on the private channel."
+        "The library root, build script and manifest of the TypeScript collector. The library produces the typed reply."
       ],
       "forbidden_responsibilities": [
         "Reading TypeScript source.",
@@ -4096,12 +4095,11 @@
       "packages": [],
       "exact_modules": [
         "native.archkeel_rust_collector",
-        "native.archkeel_rust_collector.bin_archkeel_rust_collector",
         "native.archkeel_rust_collector.build_script",
         "native.archkeel_rust_collector.cargo_toml"
       ],
       "responsibilities": [
-        "The library and binary of the Rust collector: run one collection with the typed sink or the byte sink; the build script and manifest."
+        "The library root, build script and manifest of the Rust collector. The library produces the typed reply."
       ],
       "forbidden_responsibilities": [
         "Reading TypeScript source.",
