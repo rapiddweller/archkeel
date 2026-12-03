@@ -8,14 +8,15 @@
 
 use std::collections::BTreeMap;
 
-use archkeel_facts::data::RuntimeSiteKind;
+use archkeel_facts::data::{GapEffect, RuntimeSiteKind};
 use archkeel_facts::envelope::{Coverage, Facts};
-use archkeel_facts::indirect_calls::IndirectCalls;
+use archkeel_facts::ids::ModuleName;
+use archkeel_facts::indirect_calls::{IndirectCalls, IndirectSite};
 use archkeel_facts::{GapFact, Record, Section};
 use serde::Serialize;
 
 use crate::coverage::data_of;
-use crate::gap_class::{has_site, Class, Nature};
+use crate::gap_class::{has_site, Class, EffectGap, Nature};
 use crate::window_approval::Decision;
 
 /// One coverage gap of the reply.
@@ -193,8 +194,7 @@ fn indirect_windows(
         .filter_map(|call| {
             let runtime_site = call.runtime_site.as_ref()?;
             let site = &call.site;
-            let anchor = crate::window_patterns::indirect_anchor(site).unwrap_or_default();
-            let id = format!("INDIRECT-{anchor}");
+            let id = indirect_window_id(site)?;
             let kinds: Vec<_> = call.kinds.iter().map(|kind| format!("{kind:?}")).collect();
             let effect = if call
                 .kinds
@@ -231,6 +231,27 @@ fn indirect_windows(
             Some((id, window))
         })
         .collect()
+}
+
+/// Include the outgoing edge effects of verified Rust calls in the runtime window read set.
+pub(super) fn effects(facts: &Facts, classes: &[Class]) -> Vec<EffectGap> {
+    let mut effects = crate::gap_class::effect_gaps(&facts.coverage, classes);
+    if let Some(inventory) = &facts.indirect_calls {
+        effects.extend(inventory.sites.iter().filter_map(|call| {
+            call.runtime_site.as_ref()?;
+            Some(EffectGap {
+                id: indirect_window_id(&call.site)?,
+                effect: GapEffect::Edges {
+                    sources: vec![ModuleName::new(call.module.as_deref()?)],
+                },
+            })
+        }));
+    }
+    effects
+}
+
+fn indirect_window_id(site: &IndirectSite) -> Option<String> {
+    crate::window_patterns::indirect_anchor(site).map(|anchor| format!("INDIRECT-{anchor}"))
 }
 
 fn window(gap: &Record<GapFact>) -> (String, Window) {
