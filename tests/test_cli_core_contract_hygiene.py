@@ -322,6 +322,15 @@ def test_each_hygiene_defect_keeps_the_run_from_pass(
                 assert code == 2, result
                 assert "shop.src.data.local_x2e_ts:_x" in json.dumps(result), result
                 continue
+            if name in {"conflict", "inside-allows-forbidden"}:
+                assert code == 2 and result["outcome"] == "command_refused", result
+                assert "AllowedDependency" in result["refusal"]["message"]
+                assert "frame" not in result
+                continue
+            if name == "open":
+                assert (code, result["status"]) == (0, "PASS"), result
+                assert any(note["code"] == "decision.open" for note in result["frame"]["notes"])
+                continue
             assert code != 0 and result["status"] != "PASS", result
             kinds = {gap["kind"] for gap in result["gaps"]}
             if name in REFUSED:

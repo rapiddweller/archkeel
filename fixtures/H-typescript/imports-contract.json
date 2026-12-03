@@ -1,10 +1,10 @@
 {
   "schema_version": "2.1.0",
   "components": [
-    {"id": "domain", "label": "domain", "role": "component", "packages": ["shop.src.domain"], "responsibilities": ["Own domain types."], "forbidden_responsibilities": [], "provenance": ["docs/architecture/shop.md"], "decided_by": "architect"},
-    {"id": "data", "label": "data", "role": "component", "packages": ["shop.src.data"], "responsibilities": ["Own data adapters."], "forbidden_responsibilities": [], "provenance": ["docs/architecture/shop.md"], "decided_by": "architect"}
+    {"id": "domain", "label": "domain", "packages": ["shop.src.domain"], "responsibilities": ["Own domain types."], "forbidden_responsibilities": [], "provenance": ["docs/architecture/imports.md"], "decided_by": "architect"},
+    {"id": "data", "label": "data", "packages": ["shop.src.data"], "responsibilities": ["Own data adapters."], "forbidden_responsibilities": [], "provenance": ["docs/architecture/imports.md"], "decided_by": "architect"}
   ],
   "rules": [
-    {"id": "DOMAIN-NO-DATA", "kind": "forbidden_dependency", "source": "shop.src.domain", "target": "shop.src.data", "include_type_checking": true, "rationale": "Domain must not depend on data.", "provenance": ["docs/architecture/shop.md"], "decided_by": "architect"}
+    {"id": "DOMAIN-NO-DATA", "kind": "forbidden_dependency", "source": "shop.src.domain", "target": "shop.src.data", "include_type_checking": true, "rationale": "Domain must not depend on data.", "provenance": ["docs/architecture/imports.md"], "decided_by": "architect"}
   ]
 }
