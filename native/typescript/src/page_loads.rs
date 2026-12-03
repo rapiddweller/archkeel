@@ -54,6 +54,12 @@ struct Page {
     inspected: BTreeMap<(String, bool), Option<PageWrite>>,
 }
 
+#[derive(Clone)]
+pub(crate) struct Script {
+    write: Option<PageWrite>,
+    imports: Vec<Reference>,
+}
+
 impl Collection<'_> {
     pub(crate) fn page_loads(&mut self, path: &str) {
         let Some(data) = self.snapshot.read(path) else {
@@ -158,23 +164,29 @@ impl Collection<'_> {
             return unresolved("cannot map the script URL to a static file");
         };
         let key = (path.clone(), module);
-        let outside_write = if let Some(write) = page.inspected.get(&key) {
-            write.clone()
-        } else {
+        if let Some(write) = page.inspected.get(&key) {
+            return PageLoadTarget::File {
+                path,
+                outside_write: write.clone(),
+            };
+        }
+        if !self.page_scripts.contains_key(&key) {
             let Some(data) = self.snapshot.read(&path) else {
                 return unresolved("cannot read the script at its static URL");
             };
-            let Some((write, imports)) = inspect(&mut self.parsers, &data, module, || {
+            let parsed = inspect(&mut self.parsers, &data, module, || {
                 outside_script_id(&path)
-            }) else {
-                return unresolved("cannot parse the script at its static URL");
-            };
-            page.imports(&path, 0, imports);
-            let outside = !self.roots.iter().any(|root| within(root, &path));
-            let write = write.filter(|_| outside);
-            page.inspected.insert(key, write.clone());
-            write
+            })
+            .map(|(write, imports)| Script { write, imports });
+            self.page_scripts.insert(key.clone(), parsed);
+        }
+        let Some(script) = self.page_scripts[&key].clone() else {
+            return unresolved("cannot parse the script at its static URL");
         };
+        page.imports(&path, 0, script.imports);
+        let outside = !self.roots.iter().any(|root| within(root, &path));
+        let outside_write = script.write.filter(|_| outside);
+        page.inspected.insert(key, outside_write.clone());
         PageLoadTarget::File {
             path,
             outside_write,
@@ -333,6 +345,37 @@ mod tests {
                 .count(),
             2
         );
+    }
+
+    #[test]
+    fn shared_scripts_keep_loads_for_each_page() {
+        let tree = Tree::new(&[
+            ("tsconfig.json", "{}"),
+            ("src/app.ts", "export {};"),
+            (
+                "src/a.html",
+                "<script type='module' src='../boot.js'></script>",
+            ),
+            (
+                "src/b.html",
+                "<script type='module' src='../boot.js'></script>",
+            ),
+            ("boot.js", "import './dep.js';"),
+            ("dep.js", "window.value = 1;"),
+        ]);
+        let reply = crate::typed_reply(
+            &request(&tree, true),
+            provenance(),
+            archkeel_wire::protocol::Version::V9,
+        )
+        .unwrap();
+        let loads = reply.facts.page_loads.unwrap();
+        for page in ["src/a.html", "src/b.html"] {
+            assert_eq!(loads.iter().filter(|load| load.page == page).count(), 2);
+            assert!(loads.iter().any(|load| load.page == page
+                && load.source == "boot.js"
+                && matches!(&load.target, PageLoadTarget::File { path, outside_write: Some(_) } if path == "dep.js")));
+        }
     }
 
     #[test]

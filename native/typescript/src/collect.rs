@@ -103,6 +103,7 @@ pub(crate) fn gather(
         excluded: Default::default(),
         gaps: BTreeMap::new(),
         page_loads: Vec::new(),
+        page_scripts: BTreeMap::new(),
         reach: reach.into_iter().collect(),
         evidence: BTreeMap::new(),
         files: Vec::new(),

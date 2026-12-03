@@ -16,11 +16,8 @@
 //!   module of the scan escapes it and the packages above it.
 //! - An import-system site in an outside file has unknown process reach.
 //!   A hazard inferred only from a string is covered by the scope premise.
-//! - A Python file that Python cannot run (it does not decode or parse at Python 3.14) writes
-//!   nothing.
-//! - The text of an extension source or of a file that this walk cannot read is not searched for
-//!   dotted words: that guess is removed (AD-2260 rules 6 and 10). Such code is outside the scan and
-//!   is covered by the stated premise of the run.
+//! - An outside Python file that the collector cannot read, decode or parse leaves a gap.
+//! - The walk does not search extension sources for dotted words (AD-2260 rules 6 and 10).
 //!
 //! An escape leaves a runtime window (AD-2210). A write that the repository does not show
 //! (a name built at run time, code outside the repository) is the stated premise of the run.
@@ -32,16 +29,17 @@ use archkeel_facts::identity::{stable_id, Part};
 use archkeel_facts::ids::{FactId, ModuleName};
 use archkeel_facts::pyminor::PyMinor;
 use archkeel_facts::vocab::ResolutionDimension;
-use archkeel_facts::{GapFact, ImportFact, Record};
+use archkeel_facts::{GapFact, Record};
 use archkeel_snapshot::paths::{is_cache_tag, join, CACHE_TAG};
 use archkeel_snapshot::{Entry, Snapshot};
 
 use super::binders::Binders;
+use super::bound::Bound;
 use super::class_writes::ClassWrites;
 use super::hazards::IMPORT_SYSTEM;
-use super::imports;
+use super::uses::Escapes;
 use crate::discover::is_test_source;
-use crate::module::{first_part, EvidenceMap, Module};
+use crate::module::Module;
 use crate::parse::parse;
 use crate::source::{declared_encoding, decode, newlines};
 
@@ -100,7 +98,7 @@ pub(super) fn gaps(withheld: &[Withheld]) -> Vec<Record<GapFact>> {
             let at = line.map_or_else(|| file.to_owned(), |line| format!("{file}:{line}"));
             let prefix = format!("{WITHHELD}: {at} {site} names {count} {unit} of the scan");
             let reason = if import_system {
-                format!("{prefix}; whether this site runs in the scanned process is unknown")
+                format!("{WITHHELD}: {at} {site}; whole-scope hold for import edges and the window inventory because process reach is unknown")
             } else {
                 format!("{prefix}; their namespaces can change at runtime")
             };
@@ -134,13 +132,40 @@ struct Files {
     native: Vec<String>,
 }
 
-/// The modules of `scan` that code of the repository outside the scan can write.
-pub(super) fn written(
+/// The sources and the witnesses of writes outside the scan.
+pub(super) struct Outside {
+    pub(super) modules: Vec<Module>,
+    pub(super) binders: Vec<Binders>,
+    pub(super) bounds: Vec<Bound>,
+    pub(super) written: HashSet<String>,
+    pub(super) withheld: Vec<Withheld>,
+    pub(super) unread: Vec<Record<GapFact>>,
+}
+
+impl Outside {
+    pub(super) fn add_escapes(&mut self, escapes: Vec<Escapes>) {
+        for (module, escape) in self.modules.iter().zip(escapes) {
+            if escape.modules.is_empty() {
+                continue;
+            }
+            self.written.extend(escape.modules.iter().cloned());
+            self.withheld.push(Withheld {
+                file: module.rel.clone(),
+                line: None,
+                site: "use of a module".to_owned(),
+                modules: escape.modules.into_iter().collect(),
+                import_system: false,
+            });
+        }
+    }
+}
+
+/// Read files outside the scan once and record their import-system sites.
+pub(super) fn inspect(
     snapshot: &mut Snapshot,
-    (scan, selected): (&mut Vec<Module>, &[String]),
-    namespace: &str,
+    (scan, selected): (&[Module], &[String]),
     writes: &mut ClassWrites,
-) -> (HashSet<String>, Vec<Withheld>) {
+) -> Outside {
     let names: HashSet<String> = scan.iter().map(|module| module.name.clone()).collect();
     let selected: HashSet<&str> = selected.iter().map(String::as_str).collect();
     let files = walk(snapshot, &selected);
@@ -151,10 +176,11 @@ pub(super) fn written(
         .chain(files.python.iter().chain(&files.native).map(String::as_str));
     paths.for_each(|rel| writes.add_path(&roots, rel));
     let mut outside = Vec::new();
+    let mut unread = Vec::new();
     for rel in &files.python {
         match read(snapshot, rel, Vec::len(&outside)) {
-            Read::Module(module) => outside.push(*module),
-            Read::Silent => {}
+            Ok(module) => outside.push(module),
+            Err(reason) => unread.push(super::failures::file_gap(rel, &reason, reason.clone())),
         }
     }
     let mut found = HashSet::new();
@@ -180,24 +206,33 @@ pub(super) fn written(
         ));
         found.extend(hit);
     }
+    // The full set bounds the missing import evidence. It is not a set of observed targets.
+    let scope: Vec<String> = names.into_iter().collect();
     for (index, site) in hazards
         .iter()
         .filter(|(_, site)| site.kind == IMPORT_SYSTEM)
     {
         let module = &outside[*index];
-        let hit: Vec<String> = names.iter().cloned().collect();
         withheld.extend(site_of(
             module,
             &site.detail,
             module.location(&site.range).line,
-            &hit,
+            &scope,
             true,
         ));
     }
-    let (names_used, uses) = escaped(scan, outside, namespace);
-    found.extend(names_used);
-    withheld.extend(uses);
-    (found, withheld)
+    let bounds = outside
+        .iter()
+        .map(|module| Bound::of(&module.tree.body))
+        .collect();
+    Outside {
+        modules: outside,
+        binders,
+        bounds,
+        written: found,
+        withheld,
+        unread,
+    }
 }
 
 fn reached(text: &str, names: &HashSet<String>) -> Vec<String> {
@@ -233,7 +268,7 @@ fn site_of(
         .collect::<BTreeSet<_>>()
         .into_iter()
         .collect();
-    (!modules.is_empty()).then(|| Withheld {
+    (import_system || !modules.is_empty()).then(|| Withheld {
         file: module.rel.clone(),
         line: Some(line),
         site: site.to_owned(),
@@ -262,133 +297,26 @@ fn import_roots(modules: &[Module]) -> HashSet<String> {
     roots
 }
 
-/// What the read of one Python file gives.
-enum Read {
-    /// A module to read.
-    Module(Box<Module>),
-    /// A file that Python cannot run.
-    Silent,
-}
-
-fn read(snapshot: &mut Snapshot, rel: &str, index: usize) -> Read {
-    let Some(raw) = snapshot.read(rel) else {
-        return Read::Silent;
-    };
-    if declared_encoding(&raw).is_err() {
-        return Read::Silent;
-    }
-    let Some(text) = decode(&raw) else {
-        return Read::Silent;
-    };
-    let text = newlines(text).into_owned();
-    match parse(&text, PyMinor::Py314) {
-        Ok(tree) => {
-            let name = format!("{OUTSIDE}.f{index}");
-            Read::Module(Box::new(Module::new(rel.to_owned(), name, text, tree)))
-        }
-        Err(_) => Read::Silent,
-    }
-}
-
-/// The modules of the scan that the escape rule of AD-504 finds in `outside`. Only a file that
-/// spells the first part of a module of the scan can bind one by an import.
-fn escaped(
-    scan: &mut Vec<Module>,
-    files: Vec<Module>,
-    namespace: &str,
-) -> (HashSet<String>, Vec<Withheld>) {
-    let parts: HashSet<String> = scan
-        .iter()
-        .map(|module| first_part(&module.name).to_owned())
-        .collect();
-    let count = Vec::len(scan);
-    scan.extend(files.into_iter().filter(|module| {
-        parts
-            .iter()
-            .any(|part| Module::text(module).contains(String::as_str(part)))
-    }));
-    if Vec::len(scan) == count {
-        return (HashSet::new(), Vec::new());
-    }
-    let binders: Vec<Binders> = scan
-        .iter()
-        .map(|module| Binders::of(&module.tree))
-        .collect();
-    let mut evidence = EvidenceMap::new();
-    let records = imports::collect_all(
-        scan,
-        &binders,
-        namespace,
-        &mut evidence,
-        &HashSet::new(),
-        &[],
-    );
-    // The uses of an outside file follow its names through the records of the scan, so both
-    // walks read all records; the escapes that the scan alone gives are not its own.
-    let all = super::uses::escaped(scan, &records.records).modules;
-    let from = |record: &Record<ImportFact>| {
-        ModuleName::as_str(&ImportFact::data(&record.data).source_module).to_owned()
-    };
-    let own: Vec<_> = (records.records.iter())
-        .filter(|record| !outside(&from(record)))
-        .cloned()
-        .collect();
-    let outsiders = scan.split_off(count);
-    let inside = super::uses::escaped(scan, &own).modules;
-    let names: HashSet<&str> = scan
-        .iter()
-        .map(|module| String::as_str(&module.name))
-        .collect();
-    let result: HashSet<String> = all
-        .into_iter()
-        .filter(|name| names.contains(String::as_str(name)) && !inside.contains(name))
-        .collect();
-    // #1963: the file of each use. One file names every module that escapes. With more files the
-    // scan runs once more for each file, with that file alone added, until each module has a file.
-    let mut uses = Vec::new();
-    let mut open: BTreeSet<&String> = result.iter().collect();
-    let single = Vec::len(&outsiders) == 1;
-    for module in outsiders {
-        if open.is_empty() {
-            break;
-        }
-        let (hit, module): (Vec<String>, Module) = if single {
-            (result.iter().cloned().collect(), module)
-        } else {
-            let mine = (records.records.iter())
-                .filter(|record| from(record) == module.name)
-                .cloned();
-            let both: Vec<_> = own.iter().cloned().chain(mine).collect();
-            let name = module.name.clone();
-            scan.push(module);
-            let hit = super::uses::escaped(scan, &both);
-            let Some(module) = scan.pop() else { break };
-            debug_assert_eq!(module.name, name);
-            (hit.modules.into_iter().collect(), module)
-        };
-        let modules: Vec<String> = (hit.into_iter())
-            .filter(|name| result.contains(name))
-            .collect::<BTreeSet<_>>()
-            .into_iter()
-            .collect();
-        open.retain(|name| !modules.contains(*name));
-        if !modules.is_empty() {
-            let file = module.rel.clone();
-            uses.push(Withheld {
-                file,
-                line: None,
-                site: "use of a module".to_owned(),
-                modules,
-                import_system: false,
-            });
-        }
-    }
-    (result, uses)
-}
-
-/// True for the name of a module of the repository outside the scan.
-fn outside(name: &str) -> bool {
-    name.starts_with(OUTSIDE)
+fn read(snapshot: &mut Snapshot, rel: &str, index: usize) -> Result<Module, String> {
+    let raw = snapshot.read(rel).ok_or_else(|| {
+        snapshot
+            .size_gap(rel)
+            .unwrap_or_else(|| format!("Cannot read outside Python source: {rel}"))
+    })?;
+    declared_encoding(&raw).map_err(|name| {
+        format!("Cannot decode outside Python source: {rel} declares encoding {name}")
+    })?;
+    let text = decode(&raw)
+        .map(newlines)
+        .ok_or_else(|| format!("Cannot decode outside Python source as UTF-8: {rel}"))?;
+    let tree = parse(&text, PyMinor::Py314).map_err(|failure| {
+        format!(
+            "Cannot parse outside Python source: {rel}:{}: {}",
+            failure.line, failure.message
+        )
+    })?;
+    let name = format!("{OUTSIDE}.f{index}");
+    Ok(Module::new(rel.to_owned(), name, text.into_owned(), tree))
 }
 
 /// True when the directory holds a regular `CACHEDIR.TAG` with the valid signature: the rule of the

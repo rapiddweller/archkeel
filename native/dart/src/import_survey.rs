@@ -26,7 +26,9 @@ pub(crate) mod uri;
 mod workspace;
 
 use archkeel_facts::envelope::{Coverage, Evidence, FileFact, Input, Target};
-use archkeel_facts::ids::{FactId, ModuleName};
+#[cfg(any(test, feature = "dump"))]
+use archkeel_facts::ids::FactId;
+use archkeel_facts::ids::ModuleName;
 use archkeel_facts::request::DartRequest;
 use archkeel_facts::{GapFact, ImportFact, Record};
 use archkeel_snapshot::Snapshot;
@@ -37,7 +39,9 @@ use crate::pytext::is_blank;
 use crate::records::{discovery_gaps, file_evidence, inputs, parse_gaps};
 use crate::syntax::DirectiveKind;
 use index::{Index, Kind};
-use names::{GapName, Gaps, NamedGap, Place};
+#[cfg(any(test, feature = "dump"))]
+use names::NamedGap;
+use names::{GapName, Gaps, Place};
 
 #[cfg(test)]
 use budget::PARSE_BUDGET_BYTES;
@@ -71,10 +75,7 @@ pub(crate) struct Survey {
     /// Sorted by id.
     pub unknowns: Vec<Record<GapFact>>,
     /// The survey gaps of `unknowns` with their names, sorted by id.
-    #[cfg_attr(
-        not(any(test, feature = "dump")),
-        expect(dead_code, reason = "the survey tests read the gap names")
-    )]
+    #[cfg(any(test, feature = "dump"))]
     pub named: Vec<NamedGap>,
     /// The coverage of the survey, with its gaps.
     pub coverage: Coverage,
@@ -124,6 +125,7 @@ pub(crate) fn survey(request: &DartRequest) -> Result<Survey, String> {
         })
         .collect();
     let unknowns: Vec<Record<GapFact>> = gaps.records.into_values().collect();
+    #[cfg(any(test, feature = "dump"))]
     let named = gaps
         .named
         .into_iter()
@@ -150,6 +152,7 @@ pub(crate) fn survey(request: &DartRequest) -> Result<Survey, String> {
         imports: built.imports,
         targets: built.targets,
         unknowns,
+        #[cfg(any(test, feature = "dump"))]
         named,
         evidence: gaps.evidence.into_values().collect(),
     })

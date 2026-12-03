@@ -1518,9 +1518,6 @@
         "kind": {
           "type": "string"
         },
-        "evidence_class": {
-          "type": "string"
-        },
         "evidence_ids": {
           "type": "array",
           "items": {
@@ -1598,7 +1595,6 @@
       "required": [
         "id",
         "kind",
-        "evidence_class",
         "evidence_ids",
         "module",
         "qualified_name",
@@ -1695,15 +1691,6 @@
         "kind": {
           "$ref": "#/$defs/MemberKind"
         },
-        "reason": {
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "schema_version": {
-          "type": "string"
-        },
         "status": {
           "$ref": "#/$defs/InventoryStatus"
         }
@@ -1711,8 +1698,6 @@
       "required": [
         "definition_ids",
         "kind",
-        "reason",
-        "schema_version",
         "status"
       ],
       "additionalProperties": false
@@ -1753,16 +1738,10 @@
         "id": {
           "$ref": "#/$defs/FactId"
         },
-        "kind": {
-          "type": "string"
-        },
         "evidence_class": {
           "type": "string"
         },
         "source_module": {
-          "type": "string"
-        },
-        "source_scope": {
           "type": "string"
         },
         "source_definition_id": {
@@ -1819,10 +1798,8 @@
       },
       "required": [
         "id",
-        "kind",
         "evidence_class",
         "source_module",
-        "source_scope",
         "source_definition_id",
         "target_definition_id",
         "expression",

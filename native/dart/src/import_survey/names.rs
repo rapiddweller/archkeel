@@ -141,6 +141,7 @@ fn module_effect(module: &str) -> GapEffect {
 
 /// One named gap: its name and the id of its record in `unknowns`.
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[cfg(any(test, feature = "dump"))]
 pub(crate) struct NamedGap {
     /// The name of the gap.
     pub name: GapName,
@@ -153,6 +154,7 @@ pub(crate) struct NamedGap {
 #[derive(Default)]
 pub(crate) struct Gaps {
     pub(crate) records: BTreeMap<String, Record<GapFact>>,
+    #[cfg(any(test, feature = "dump"))]
     pub(crate) named: BTreeMap<String, GapName>,
     pub(crate) evidence: BTreeMap<String, Evidence>,
 }
@@ -246,6 +248,7 @@ impl Gaps {
         record.evidence_ids.extend(
             related.map(|(source, span)| EvidenceId::new(cite(&mut self.evidence, source, span))),
         );
+        #[cfg(any(test, feature = "dump"))]
         self.named.entry(id.clone()).or_insert(name);
         self.records.entry(id).or_insert(record);
     }

@@ -79,7 +79,7 @@ fn a_covered_write_does_not_hide_another_write_to_the_same_module() {
             Site {
                 id: id.to_owned(),
                 span: Some(span),
-                statement: None,
+                operation: None,
             },
             RouteWithheld::EscapedWrite,
             vec!["app.lib".to_owned()],
@@ -87,7 +87,11 @@ fn a_covered_write_does_not_hide_another_write_to_the_same_module() {
     }
     let mut evidence = Default::default();
     let covered = std::iter::once(0..4).collect();
-    let gaps = found.gaps(&HashMap::from([("app.writer", covered)]), &mut evidence);
+    let gaps = found.gaps(
+        &HashMap::from([("app.writer", covered)]),
+        (&[], &Default::default()),
+        &mut evidence,
+    );
     assert_eq!(gaps.len(), 1);
     assert_eq!(gaps[0].evidence_ids[0].as_str(), "second");
 }
@@ -164,6 +168,85 @@ fn a_binding_that_escapes_withholds_the_module() {
     ] {
         assert_eq!(named(&format!("{prefix}{use_}")), LIB, "{use_}");
     }
+}
+
+#[test]
+fn each_simple_alias_write_is_a_writer_site() {
+    for (writer, line) in [
+        ("from app import lib\np = lib\np.f = 1\n", 3),
+        (
+            "def patch():\n    from app import lib\n    p = lib\n    p.f = 1\n",
+            4,
+        ),
+    ] {
+        let found = surveyed(&[("src/app/lib.py", ""), ("src/app/writer.py", writer)]);
+        assert!(
+            found.unknowns.iter().any(|gap| {
+                let data = gap.data.data();
+                data.runtime_site_kind == Some(archkeel_facts::data::RuntimeSiteKind::PythonWriter)
+                    && data.line == Some(line)
+            }),
+            "{writer}"
+        );
+    }
+}
+
+#[test]
+fn an_unproved_alias_keeps_the_escape_without_a_writer_claim() {
+    for writer in [
+        "from app import lib\np = lib\np = other\np.f = 1\n",
+        "from app import lib\nif flag:\n    p = lib\np.f = 1\n",
+        "from app import lib\nclass Scope:\n    p = lib\n    def patch(self):\n        p.f = 1\n",
+        "from app import lib\np = lib\nclass Scope:\n    p: Thing\n    def patch(self):\n        p.f = 1\n",
+    ] {
+        let found = surveyed(&[("src/app/lib.py", ""), ("src/app/writer.py", writer)]);
+        assert!(found.unknowns.iter().any(|gap| gap.title.contains("without locating a write")), "{writer}");
+        assert!(!found.unknowns.iter().any(|gap| gap.data.data().runtime_site.is_some()), "{writer}");
+    }
+}
+
+#[test]
+fn an_alias_of_a_submodule_with_an_open_parent_keeps_the_escape() {
+    let found = surveyed(&[
+        ("src/app/__init__.py", ""),
+        ("src/app/lib.py", ""),
+        (
+            "src/app/writer.py",
+            "from app import lib\np = lib\np.f = 1\n",
+        ),
+        ("src/app/patch.py", "import app\napp.lib = other\n"),
+    ]);
+    assert!(found
+        .unknowns
+        .iter()
+        .any(|gap| gap.title.contains("without locating a write")));
+    assert!(!found.unknowns.iter().any(|gap| {
+        gap.data.data().file.as_deref() == Some("src/app/writer.py")
+            && gap.data.data().runtime_site.is_some()
+    }));
+}
+
+#[test]
+fn an_alias_of_a_replaced_import_keeps_the_escape() {
+    let found = surveyed(&[
+        ("src/app/lib.py", ""),
+        (
+            "src/app/writer.py",
+            "from app import lib\ndef patch():\n    p = lib\n    p.f = 1\n",
+        ),
+        (
+            "src/app/rebind.py",
+            "import app.writer as writer\nwriter.lib = other\nwriter.patch()\n",
+        ),
+    ]);
+    assert!(found
+        .unknowns
+        .iter()
+        .any(|gap| gap.title.contains("without locating a write")));
+    assert!(!found.unknowns.iter().any(|gap| {
+        gap.data.data().file.as_deref() == Some("src/app/writer.py")
+            && gap.data.data().runtime_site.is_some()
+    }));
 }
 
 #[test]

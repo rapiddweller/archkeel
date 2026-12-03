@@ -18,7 +18,7 @@ use super::binders::{first_part, Binders};
 use super::bound::Bound;
 use super::guard::Guard;
 use super::literal::Load;
-use super::package_body::{anchor, open_body, own_submodules, package_bindings};
+use super::package_body::{anchor, Lookup};
 use crate::module::{EvidenceMap, Location, Module};
 use crate::names::package_for;
 
@@ -41,11 +41,21 @@ pub(super) fn collect(
     namespace: &str,
     evidence: &mut EvidenceMap,
 ) -> (Vec<Record<ImportFact>>, Vec<Aliases>) {
-    let found = collect_all(modules, binders, namespace, evidence, &HashSet::new(), &[]);
+    let bounds: Vec<_> = modules
+        .iter()
+        .map(|module| Bound::of(&module.tree.body))
+        .collect();
+    let found = collect_all(
+        (modules, binders, &bounds),
+        &Lookup::of(modules, &bounds),
+        namespace,
+        evidence,
+    );
     (found.records, found.aliases)
 }
 
 /// What the import walk finds: the records, the aliases and the ambiguous records.
+#[derive(Default)]
 pub(super) struct Collected {
     pub records: Vec<Record<ImportFact>>,
     pub aliases: Vec<Aliases>,
@@ -55,61 +65,78 @@ pub(super) struct Collected {
     /// The ids of each import that is the one plain statement binding its name in its module
     /// (`bound.rs`): the only kind of import that can re-export a name (AD-504).
     pub sole: HashSet<String>,
+    submodule_parents: Vec<(usize, String)>,
 }
 
-/// `collect`, with the ambiguous written bindings.
+/// Collect the written import statements of these files once.
 pub(super) fn collect_all(
-    modules: &[Module],
-    binders: &[Binders],
+    input: (&[Module], &[Binders], &[Bound]),
+    lookup: &Lookup<'_>,
     namespace: &str,
     evidence: &mut EvidenceMap,
-    written: &HashSet<String>,
-    uses: &[Vec<super::module_uses::Use>],
 ) -> Collected {
-    let (names, directories) = super::module_uses::module_names(modules);
-    let bindings = package_bindings(modules);
-    let open: HashMap<&str, HashSet<String>> = modules
-        .iter()
-        .filter(|module| module.is_init() && open_body(module))
-        .map(|module| (module.name.as_str(), own_submodules(module)))
-        .collect();
-    let mut records = Vec::new();
-    let mut aliases = Vec::with_capacity(modules.len());
-    let mut ambiguous = HashSet::new();
-    let mut sole = HashSet::new();
-    for (module, binders) in modules.iter().zip(binders) {
-        let mut found = Aliases::new();
-        let bound = Bound::of(&module.tree.body);
-        let mut collector = Collector {
-            module,
-            binders,
-            bound: &bound,
-            sole: &mut sole,
-            written,
-            unique: binders.unique(),
-            names: &names,
-            directories: &directories,
-            guard: Guard::of(&module.tree, binders),
-            bindings: &bindings,
-            open: &open,
-            namespace,
-            evidence: &mut *evidence,
-            records: &mut records,
-            aliases: &mut found,
-            ambiguous: &mut ambiguous,
-        };
-        collector.body(&module.tree.body, true, false);
-        for found in uses.get(aliases.len()).into_iter().flatten() {
-            attribute(&mut collector, found);
+    let mut found = Collected::default();
+    found.collect(input, lookup, namespace, evidence, None);
+    found
+}
+
+impl Collected {
+    /// Attach written attribute reads without walking the import statements again.
+    pub(super) fn add_uses(
+        &mut self,
+        input: (&[Module], &[Binders], &[Bound]),
+        lookup: &Lookup<'_>,
+        namespace: &str,
+        evidence: &mut EvidenceMap,
+        written: &HashSet<String>,
+        uses: &[Vec<super::module_uses::Use>],
+    ) {
+        for (index, parent) in std::mem::take(&mut self.submodule_parents) {
+            if written.contains(&parent) {
+                let record = &mut self.records[index];
+                self.ambiguous.insert(record.id.as_str().to_owned());
+                record.data.data_mut().written_binding = Some(false);
+            }
         }
-        aliases.push(found);
+        self.collect(input, lookup, namespace, evidence, Some((written, uses)));
     }
-    records.sort_by(|a, b| a.id.as_str().cmp(b.id.as_str()));
-    Collected {
-        records,
-        aliases,
-        ambiguous,
-        sole,
+
+    fn collect(
+        &mut self,
+        (modules, binders, bounds): (&[Module], &[Binders], &[Bound]),
+        lookup: &Lookup<'_>,
+        namespace: &str,
+        evidence: &mut EvidenceMap,
+        attributes: Option<(&HashSet<String>, &[Vec<super::module_uses::Use>])>,
+    ) {
+        for (index, ((module, binders), bound)) in
+            modules.iter().zip(binders).zip(bounds).enumerate()
+        {
+            let mut found = Aliases::new();
+            let mut collector = Collector {
+                module,
+                binders,
+                bound,
+                sole: &mut self.sole,
+                unique: binders.unique(),
+                guard: Guard::of(&module.tree, binders),
+                lookup,
+                namespace,
+                evidence: &mut *evidence,
+                records: &mut self.records,
+                aliases: &mut found,
+                ambiguous: &mut self.ambiguous,
+                submodule_parents: &mut self.submodule_parents,
+            };
+            let Some((written, uses)) = attributes else {
+                collector.body(&module.tree.body, true, false);
+                self.aliases.push(found);
+                continue;
+            };
+            for found in &uses[index] {
+                attribute(&mut collector, found, written);
+            }
+        }
     }
 }
 
@@ -121,14 +148,10 @@ pub(super) fn literal_records(
     evidence: &mut EvidenceMap,
     sites: &[(usize, Load)],
 ) -> Vec<Record<ImportFact>> {
-    let (names, directories, bindings, open) = (
-        HashSet::new(),
-        HashSet::new(),
-        HashMap::new(),
-        HashMap::new(),
-    );
+    let lookup = Lookup::default();
+    let mut submodule_parents = Vec::new();
     let (mut records, mut aliases, mut ambiguous) = (Vec::new(), Aliases::new(), HashSet::new());
-    let (bound, mut sole, written) = (Bound::default(), HashSet::new(), HashSet::new());
+    let (bound, mut sole) = (Bound::default(), HashSet::new());
     for (index, load) in sites {
         let (module, binders) = (&modules[*index], &binders[*index]);
         let mut collector = Collector {
@@ -136,18 +159,15 @@ pub(super) fn literal_records(
             binders,
             bound: &bound,
             sole: &mut sole,
-            written: &written,
             unique: HashSet::new(),
-            names: &names,
-            directories: &directories,
             guard: Guard::default(),
-            bindings: &bindings,
-            open: &open,
+            lookup: &lookup,
             namespace,
             evidence: &mut *evidence,
             records: &mut records,
             aliases: &mut aliases,
             ambiguous: &mut ambiguous,
+            submodule_parents: &mut submodule_parents,
         };
         let found = Binding {
             target: &load.target,
@@ -187,18 +207,15 @@ struct Collector<'m, 'e> {
     binders: &'m Binders,
     bound: &'m Bound,
     sole: &'e mut HashSet<String>,
-    written: &'m HashSet<String>,
     unique: HashSet<String>,
-    names: &'m HashSet<&'m str>,
-    directories: &'m HashSet<&'m str>,
     guard: Guard,
-    bindings: &'m HashMap<&'m str, HashSet<String>>,
-    open: &'m HashMap<&'m str, HashSet<String>>,
+    lookup: &'m Lookup<'m>,
     namespace: &'m str,
     evidence: &'e mut EvidenceMap,
     records: &'e mut Vec<Record<ImportFact>>,
     aliases: &'e mut Aliases,
     ambiguous: &'e mut HashSet<String>,
+    submodule_parents: &'e mut Vec<(usize, String)>,
 }
 
 /// What one import binding is: the target, the symbol, the binding and the relative level.
@@ -308,7 +325,7 @@ impl Collector<'_, '_> {
                 self.record(place, &found, false);
                 continue;
             }
-            let (submodule, local, ambiguous) = resolve(self, &anchor, name);
+            let (submodule, local, ambiguous) = self.lookup.resolve(&anchor, name);
             let binding = alias.asname.as_ref().map_or(name, |a| a.as_str());
             let target = if local {
                 submodule.clone()
@@ -323,8 +340,15 @@ impl Collector<'_, '_> {
                 level: node.level,
                 attribute: false,
             };
+            let index = self.records.len();
             self.record(place, &found, false);
+            if self.records.len() == index {
+                continue;
+            }
             self.note_ambiguity(ambiguous);
+            if local && !ambiguous {
+                self.submodule_parents.push((index, anchor.clone()));
+            }
         }
     }
 
@@ -352,7 +376,7 @@ impl Collector<'_, '_> {
         let module = self.module;
         let evidence_id = module.evidence(self.evidence, node);
         let Location { line, column, .. } = module.location(node);
-        let in_scope = self.names.contains(b.target)
+        let in_scope = self.lookup.names.contains(b.target)
             || b.target == self.namespace
             || b.target
                 .strip_prefix(self.namespace)
@@ -442,28 +466,14 @@ impl Collector<'_, '_> {
     }
 }
 
-/// `from anchor import name`: the submodule `anchor.name`, whether the import gives that
-/// submodule, and whether it can give an attribute of the package as well (AD-450).
-fn resolve(c: &Collector<'_, '_>, anchor: &str, name: &str) -> (String, bool, bool) {
-    let submodule = if anchor.is_empty() {
-        name.to_owned()
-    } else {
-        format!("{anchor}.{name}")
-    };
-    let shadowed = (c.bindings.get(anchor)).is_some_and(|names| names.contains(name));
-    // A submodule or a package directory: `from app import service` imports it as
-    // `import app.service` does, and a directory without a module file is a gap.
-    let exists = c.names.contains(submodule.as_str()) || c.directories.contains(submodule.as_str());
-    let local = !shadowed && exists;
-    let open = (c.open.get(anchor)).is_some_and(|own| !own.contains(&submodule));
-    let ambiguous = exists && (shadowed || open || c.written.contains(anchor));
-    (submodule, local, ambiguous)
-}
-
 /// A use of `name` through a module binding: the record of `from module import name`, with
 /// no binding (#1415, AD-708).
-fn attribute(c: &mut Collector<'_, '_>, found: &crate::survey::module_uses::Use) {
-    let (submodule, local, ambiguous) = resolve(c, &found.module, &found.name);
+fn attribute(
+    c: &mut Collector<'_, '_>,
+    found: &crate::survey::module_uses::Use,
+    written: &HashSet<String>,
+) {
+    let (submodule, local, ambiguous) = c.lookup.resolve(&found.module, &found.name);
     let binding = Binding {
         target: if local { &submodule } else { &found.module },
         symbol: if local { None } else { Some(&found.name) },
@@ -472,7 +482,7 @@ fn attribute(c: &mut Collector<'_, '_>, found: &crate::survey::module_uses::Use)
         attribute: true,
     };
     c.record((&found.range, false, found.guarded), &binding, false);
-    c.note_ambiguity(ambiguous);
+    c.note_ambiguity(ambiguous || (local && written.contains(&found.module)));
 }
 
 #[cfg(test)]
