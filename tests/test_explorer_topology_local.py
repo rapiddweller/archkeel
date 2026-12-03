@@ -143,8 +143,9 @@ def test_real_local_asset_and_unowned_import_survive_shared_queries(
                 running.result(timeout=3)
 
 
+@pytest.mark.parametrize("mounted", [False, True])
 def test_real_rust_compiler_site_survives_shared_relations(
-    release_core: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    release_core: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mounted: bool
 ) -> None:
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path))
     monkeypatch.setenv("ARCHKEEL_ALLOW_BUILD", "1")
@@ -159,8 +160,23 @@ def test_real_rust_compiler_site_survives_shared_relations(
         stock["label"] = "stock"
         stock["exact_modules"] = ["inventory.inventory.stock"]
         stock["public"] = []
-        contract["components"].append(stock)
+        if mounted:
+            inside = copy.deepcopy(contract)
+            inside["components"] = [copy.deepcopy(component), stock]
+            inside["rules"] = []
+            (root / "inside.json").write_text(json.dumps(inside))
+            component["packages"] = ["inventory"]
+            component["exact_modules"] = []
+            component["inside"] = "inside.json"
+        else:
+            contract["components"].append(stock)
         (root / "architecture-contract.json").write_text(json.dumps(contract))
+        reservation = root / "src/reservation.rs"
+        source = reservation.read_text()
+        calls = "".join("    crate::stock::available(available);\n" for _ in range(7))
+        reservation.write_text(
+            source.replace("    check_stock(available)\n", calls + "    check_stock(available)\n")
+        )
         code, result = run("report", "--root", str(root), "--topology")
         assert result["outcome"] == "verdict", result
         assert code != 0 and result["frame"]["rules"]["RESERVATION-NO-STOCK"][1] == "FAIL"
@@ -185,20 +201,44 @@ def test_real_rust_compiler_site_survives_shared_relations(
             for row in frame["topology"]["edges"]
             if row["source"] == finding["source"] and row["target"] == finding["target"]
         )
-        assert {"id": site} in edge["facts"]
-        assert any(row["evidence_id"] == evidence for row in edge["evidence"])
+        components = {row["name"]: row["component"] for row in frame["topology"]["modules"]}
         component_edge = next(
             row
             for row in frame["topology"]["component_edges"]
-            if row["source"] == finding["source_component"]
-            and row["target"] == finding["target_component"]
+            if row["source"] == components[edge["source"]]
+            and row["target"] == components[edge["target"]]
         )
-        assert {"id": site} in component_edge["facts"]
+        raw_ids = {row["id"] for part in frame["explorer"] for row in part.get("imports") or []}
+        for section, row in (("module_import", edge), ("component_import", component_edge)):
+            original = next(
+                item
+                for item in result["frame"]["topology"][
+                    "edges" if section == "module_import" else "component_edges"
+                ]
+                if item["source"] == row["source"] and item["target"] == row["target"]
+            )
+            assert row["id"] == original["id"]
+            assert row["count"] > 5 and row["evidence_total"] > 5
+            assert row["facts_truncated"] and len(row["evidence"]) == 5
+            assert "RESERVATION-NO-STOCK" in row["rules"]
+            origins = row["origin_facts"]
+            assert row["origin_facts_complete"]
+            assert any(item["id"] == site and evidence in item["evidence_ids"] for item in origins)
+            assert all(
+                item["id"].startswith("SITE-") and item["id"] not in raw_ids for item in origins
+            )
+            expected_evidence = {eid for item in origins for eid in item["evidence_ids"]}
+            proof = query(
+                snapshot, root, "evidence", {"relation": f"relation:{section}:{row['id']}"}
+            )
+            assert {item["evidence_id"] for item in proof["items"]} == expected_evidence
+            assert proof["evidence_total"] == row["evidence_total"]
+            assert not proof["evidence_truncated"]
         args = {"element": "module:" + edge["source"], "direction": "out"}
         answer = query(snapshot, root, "relations", args)
         shared = next(row for row in answer["items"] if row["id"].endswith(edge["id"]))
         assert shared["facts"] == edge["facts"]
-        assert any(row["evidence_id"] == evidence for row in shared["evidence"])
+        assert any(row["evidence_id"] == evidence for row in proof["items"])
         registered = {}
 
         class Server:
