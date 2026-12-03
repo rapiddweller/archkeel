@@ -19,7 +19,6 @@
 
 mod baseline;
 mod baseline_frame;
-mod capability;
 mod contract;
 mod decode;
 mod dual_run;

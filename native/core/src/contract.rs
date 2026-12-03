@@ -98,6 +98,16 @@ pub(crate) struct Usable {
 }
 
 impl Usable {
+    pub(crate) fn collection_intent(&self) -> Vec<&Contract> {
+        std::iter::once(&self.root)
+            .chain(
+                self.tree
+                    .iter()
+                    .flat_map(|tree| tree.mounts().iter().map(|mount| mount.contract())),
+            )
+            .collect()
+    }
+
     /// The scoped rules of the validated contract tree.
     pub(crate) fn state(&self) -> ContractState {
         let rules = self

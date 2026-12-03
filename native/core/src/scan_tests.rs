@@ -505,11 +505,11 @@ fn the_core_loads_a_nested_contract_tree_once_before_collection() {
     assert_eq!(super::COLLECTION_STARTS.get(), starts);
 
     let parses = archkeel_contract::parse_count();
-    let capability_decisions = crate::capability::CAPABILITY_DECISIONS.get();
+    let capability_decisions = crate::scan_contracts::CAPABILITY_DECISIONS.get();
     let (read, _) = frame(&request(&root));
     assert_eq!(archkeel_contract::parse_count(), parses + 3);
     assert_eq!(
-        crate::capability::CAPABILITY_DECISIONS.get(),
+        crate::scan_contracts::CAPABILITY_DECISIONS.get(),
         capability_decisions + 1
     );
     assert_eq!(super::COLLECTION_STARTS.get(), starts + 1);

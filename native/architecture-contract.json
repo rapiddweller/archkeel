@@ -2107,7 +2107,6 @@
       "label": "core-engine",
       "layer": "core",
       "packages": [
-        "native.archkeel_core.capability",
         "native.archkeel_core.engine",
         "native.archkeel_core.ingest",
         "native.archkeel_core.report",
@@ -2180,7 +2179,7 @@
         },
         {
           "component": "collect",
-          "rationale": "Run the checks of the collector of a reply after the store, also for the byte trojan horse of the harness (AD-688)."
+          "rationale": "Check collector capabilities for a saved reply in the harness (D8)."
         },
         {
           "component": "model-graph",
@@ -2194,9 +2193,6 @@
         }
       ],
       "public": [
-        "native.archkeel_core.capability:Capability",
-        "native.archkeel_core.capability:ContractLimit",
-        "native.archkeel_core.capability:RuleSupport",
         "native.archkeel_core.engine:Answer",
         "native.archkeel_core.engine:Engine",
         "native.archkeel_core.ingest:ReplyState",
@@ -2571,7 +2567,7 @@
         },
         {
           "component": "collect",
-          "rationale": "Run the linked collector of the scan request in the process of the core and take its typed reply or its refusal (AD-406, AD-420). Read the typed collection refusal to answer the scan request (AD-1840).",
+          "rationale": "Check producer capabilities for the rule catalog (D8). Run the linked collector and read its typed reply or refusal (AD-406, AD-420, AD-1840).",
           "decided_by": "agent"
         },
         {
@@ -2621,11 +2617,11 @@
       "responsibilities": [
         "Read the repository configuration and derive the collection request. Run the linked collector and give the store the typed reply. Refuse a configured collector. Own the typed failures and enable the snapshot parse-work bound. Read the entry points that manifests declare for the Explorer (AD-1140).",
         "Measure physical lines in the selected repository files (AD-1870).",
-        "Publish Prepared so the core checks capabilities before collection."
+        "Check producer capabilities against the validated contract before collection."
       ],
       "forbidden_responsibilities": [
         "Deciding a rule, writing a frame, and trusting a reply or a digest that a caller gives.",
-        "Using the contract, model, evaluator, report or core (AD-406)."
+        "Parsing a contract or using the model, evaluator, report or core (AD-406)."
       ],
       "provenance": [
         "docs/architecture/decisions/ad-406-the-core-runs-the-typescript-collector-in-its-own-process.md"
@@ -2637,7 +2633,7 @@
         },
         {
           "component": "contract",
-          "rationale": "Read the validated premise for Rust compiler collection in its producer path (D8).",
+          "rationale": "Read the validated declarations and premise that select the required collection evidence (D8).",
           "decided_by": "architect"
         },
         {
@@ -2674,13 +2670,16 @@
       ],
       "public": [
         "native.archkeel_collect.system:SystemInterface",
+        "native.archkeel_collect:Capability",
         "native.archkeel_collect:ContractFiles",
+        "native.archkeel_collect:ContractLimit",
         "native.archkeel_collect:Identity",
         "native.archkeel_collect:Over",
         "native.archkeel_collect:PrepareError",
         "native.archkeel_collect:Prepared",
         "native.archkeel_collect:Refusal",
         "native.archkeel_collect:RefusalKind",
+        "native.archkeel_collect:RuleSupport",
         "native.archkeel_collect:Scanned",
         "native.archkeel_collect:System",
         "native.archkeel_collect:SystemPart",

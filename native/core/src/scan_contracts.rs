@@ -12,7 +12,6 @@ use archkeel_collect::{
 use archkeel_contract::Rule;
 use archkeel_facts::data::file_sizes::FileSizeInventory;
 
-use crate::capability::Capability;
 use crate::contract::{self, Usable, MAX_INSIDE_FILES};
 use crate::refusal::Error;
 
@@ -23,6 +22,11 @@ pub(super) struct PreparedScan {
 
 /// A part with unavailable preparation inputs can still have an UNKNOWN frame.
 pub(super) type Preflight = Result<PreparedScan, Refusal>;
+
+#[cfg(test)]
+thread_local! {
+    pub(crate) static CAPABILITY_DECISIONS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
 
 pub(super) fn preflight(
     identity: &Identity<'_>,
@@ -49,13 +53,10 @@ pub(super) fn preflight(
         .as_ref()
         .ok_or_else(|| Error::contract("verification requires a contract"))?;
     let contracts = prepared_tree(contract, max_bytes, root_only)?;
-    if let Some(reason) = Capability::refusal_for(collector.language, &contracts.0) {
-        return Err(Error::contract(reason));
-    }
-    let requirements = Capability::evidence_requirements(collector.language, &contracts.0);
-    collector
-        .bind_contract(&contracts.0.root, &requirements)
-        .map_err(Error::contract)?;
+    let intent = contracts.0.collection_intent();
+    #[cfg(test)]
+    CAPABILITY_DECISIONS.with(|count| count.set(count.get() + 1));
+    collector.bind_contract(&intent).map_err(Error::contract)?;
     Ok(Ok(PreparedScan {
         collector,
         contracts,

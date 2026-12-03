@@ -38,6 +38,7 @@ dependencies = [
  "archkeel-store",
  "archkeel-typescript-collector",
  "flate2",
+ "serde",
  "serde_json",
  "toml",
 ]
