@@ -326,7 +326,7 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
             &binders,
             &imports,
             (&resolved.targets, &ambiguous),
-            &symbols.sites.calls,
+            (&symbols.sites.calls, &symbols.sites.direct),
             &mut evidence,
         )
     } else {

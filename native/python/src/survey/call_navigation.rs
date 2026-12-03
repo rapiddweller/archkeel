@@ -6,7 +6,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use archkeel_facts::envelope::{SourceCallCandidate, Target};
+use archkeel_facts::envelope::{DirectCall, SourceCallCandidate, Target};
 use archkeel_facts::ids::{EvidenceId, FactId, ModuleName};
 use archkeel_facts::{vocab::Status, CallFact, ImportFact, Record};
 use ruff_python_ast::helpers::any_over_body;
@@ -44,7 +44,7 @@ pub(super) fn collect(
     binders: &[Binders],
     imports: &[Record<ImportFact>],
     (targets, ambiguous): (&[Target], &HashSet<String>),
-    calls: &[Record<CallFact>],
+    calls: (&[Record<CallFact>], &[DirectCall]),
     evidence: &mut EvidenceMap,
 ) -> Vec<SourceCallCandidate> {
     let mut definitions = Declarations::new();
@@ -122,9 +122,14 @@ pub(super) fn collect(
             }
         }
     }
+    let direct: HashSet<_> = calls.1.iter().map(|(site, _, _)| site).collect();
     let proven: HashSet<_> = calls
+        .0
         .iter()
         .filter_map(|record| {
+            if !direct.contains(&record.id) {
+                return None;
+            }
             let CallFact::Calls(data) = &record.data else {
                 return None;
             };
@@ -283,6 +288,23 @@ impl Calls<'_, '_> {
 mod tests {
     use crate::survey::targets::tests::survey_of;
     use archkeel_snapshot::test_tree::Tree;
+
+    #[test]
+    fn a_class_call_keeps_its_written_declaration_without_a_direct_function_witness() {
+        let tree = Tree::new(&[(
+            "src/pkg/api.py",
+            "class Output: pass\ndef run(): return Output()\n",
+        )]);
+        let found = survey_of(&tree, &["src"], "pkg", true);
+        assert!(found.direct_calls.is_empty());
+        let candidate = found
+            .source_call_candidates
+            .iter()
+            .find(|candidate| candidate.expression == "Output")
+            .expect("written class call");
+        assert_eq!(candidate.target, "pkg.api.Output");
+        assert_ne!(candidate.call_evidence, candidate.declaration_evidence);
+    }
 
     #[test]
     fn written_bindings_cite_both_locations_without_deciding_the_verdict() {

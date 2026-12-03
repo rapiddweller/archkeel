@@ -71,7 +71,7 @@ fn direct_calls_need_the_live_links_to_the_caller_and_provider() {
     forged.facts.direct_calls.as_mut().unwrap()[0].2 = None;
     assert_eq!(
         archkeel_store::ingest_typed(forged).err().as_deref(),
-        Some("invalid live direct-call witness")
+        Some("invalid direct-call witness")
     );
 
     let mut unresolved = original.clone();
@@ -89,12 +89,72 @@ fn direct_calls_need_the_live_links_to_the_caller_and_provider() {
     };
     assert_eq!(
         archkeel_store::ingest_typed(unresolved).err().as_deref(),
-        Some("invalid live direct-call witness")
+        Some("invalid direct-call witness")
     );
 
-    let archived = serde_json::to_vec(&original).unwrap();
-    let decoded: Reply = serde_json::from_slice(&archived).unwrap();
-    assert!(decoded.facts.direct_calls.is_none());
+    let mut encoder = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::fast());
+    serde_json::to_writer(&mut encoder, &original).unwrap();
+    let saved = archkeel_store::ingest_reply(&encoder.finish().unwrap(), 1 << 20).unwrap();
+    assert!(!saved.linked());
+    assert_eq!(saved.reply().facts.direct_calls.as_ref(), Some(witnesses));
+
+    let mut archived = serde_json::to_value(&original).unwrap();
+    archived["facts"]["direct_calls"][0][1] = json!("SYM-forged");
+    let mut encoder = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::fast());
+    serde_json::to_writer(&mut encoder, &archived).unwrap();
+    assert_eq!(
+        archkeel_store::ingest_reply(&encoder.finish().unwrap(), 1 << 20)
+            .err()
+            .as_deref(),
+        Some("invalid direct-call witness")
+    );
+}
+
+#[test]
+fn navigation_candidates_must_cite_existing_locations() {
+    let tree = Tree::new(&[(
+        "src/app/service.py",
+        "class Output: pass\ndef run(): return Output()\n",
+    )]);
+    let request: archkeel_facts::request::Request = serde_json::from_str(&request(&tree)).unwrap();
+    let (original, _) = archkeel_python_collector::typed_reply_with_navigation(
+        &request.python().unwrap(),
+        &archkeel_python_collector::BUILD,
+        true,
+    )
+    .unwrap();
+    assert!(!original.facts.source_call_candidates.is_empty());
+    assert!(archkeel_store::ingest_typed(original.clone()).is_ok());
+    let mut encoder = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::fast());
+    serde_json::to_writer(&mut encoder, &original).unwrap();
+    let saved = archkeel_store::ingest_reply(&encoder.finish().unwrap(), 1 << 20).unwrap();
+    assert_eq!(
+        saved.reply().facts.source_call_candidates,
+        original.facts.source_call_candidates
+    );
+    for call in [true, false] {
+        let mut forged = original.clone();
+        let candidate = &mut forged.facts.source_call_candidates[0];
+        if call {
+            candidate.call_evidence = archkeel_facts::ids::EvidenceId::new("EVD-missing");
+        } else {
+            candidate.declaration_evidence = archkeel_facts::ids::EvidenceId::new("EVD-missing");
+        }
+        assert_eq!(
+            archkeel_store::ingest_typed(forged.clone())
+                .err()
+                .as_deref(),
+            Some("dangling source navigation evidence")
+        );
+        let mut encoder = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::fast());
+        serde_json::to_writer(&mut encoder, &forged).unwrap();
+        assert_eq!(
+            archkeel_store::ingest_reply(&encoder.finish().unwrap(), 1 << 20)
+                .err()
+                .as_deref(),
+            Some("dangling source navigation evidence")
+        );
+    }
 }
 
 #[test]
@@ -127,8 +187,8 @@ fn a_shop_direct_call_needs_its_binding_and_not_whole_scan_coverage() {
     let entities = root.join("shop/model/entities.py");
     let text = fs::read_to_string(&entities).unwrap();
     fs::write(&entities, format!("{text}value = eval(\"1\")\n")).unwrap();
-    let partial = scan();
-    let partial = &partial.reply.reply().facts;
+    let partial_reply = scan();
+    let partial = &partial_reply.reply.reply().facts;
     assert!(!partial.coverage.full_scope);
     let states = partial.coverage.scope_states.unwrap();
     assert_eq!(states.source, CollectionState::Partial);
@@ -141,6 +201,17 @@ fn a_shop_direct_call_needs_its_binding_and_not_whole_scan_coverage() {
             .is_some_and(|site| site.path == "shop/model/entities.py")
     }));
     assert!(partial.direct_calls.as_ref().unwrap().contains(baseline));
+    let mut encoder = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::fast());
+    serde_json::to_writer(&mut encoder, partial_reply.reply.reply()).unwrap();
+    let saved = archkeel_store::ingest_reply(&encoder.finish().unwrap(), 1 << 22).unwrap();
+    assert!(!saved.reply().facts.coverage.full_scope);
+    assert!(saved
+        .reply()
+        .facts
+        .direct_calls
+        .as_ref()
+        .unwrap()
+        .contains(baseline));
     assert!(partial.sections.iter().any(|section| {
         matches!(section, Section::Calls(rows) if rows.iter().any(|row| {
             row.id.as_str() == site && matches!(&row.data, CallFact::Calls(call) if call.expression == "read_option"

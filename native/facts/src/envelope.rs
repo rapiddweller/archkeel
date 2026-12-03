@@ -55,8 +55,8 @@ object! {
         /// The linked collector's scope statements. Wire replies carry no live authority.
         #[serde(skip)]
         pub profile_limits: Option<ProfileLimits>,
-        /// Exact calls from the linked producer, never from a saved reply.
-        #[serde(skip)]
+        /// Exact call witnesses, checked against the records on both linked and saved replies.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
         pub direct_calls: Option<Vec<DirectCall>>,
         /// Written calls linked to declarations for Explorer, independent of runtime resolution.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
