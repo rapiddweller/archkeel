@@ -238,7 +238,10 @@ part that is not ported answers with the slice that ports it, never with an empt
 
 **Notation.** A box identifies one OS process per invocation. Repeated Cargo and compiler launches use the same diagram participants. Each participant inside a box names an in-process responsibility. A solid arrow calls an in-process responsibility. A dashed arrow crosses a process or file boundary. File participants name storage, not processes. `[static path:line]` refers to this commit. All arrows are **static only** unless an observation is named. The diagrams group repository inputs under one file participant per scan. Git identity, shell pipes and Explorer storage are expanded on the [shell page](shell.md#validate-and-explorer-at-runtime).
 
-**Shared branches.** Each `prepare` reads the config and root contract and follows the mounted contracts before collection. Retired contract syntax and known capability refusals stop collection. An ordinary `ContractState::Refused`, such as a parse error classified as non-retired, can still reach collection: `prepared_tree` returns no usable contract and the capability check has nothing to check. The engine parses the contract again and records its refusal. A collector parse-work refusal is another path. A syntax error in a source file can instead be a gap in an otherwise valid reply (`native/core/src/contract.rs:149–162`, `native/core/src/scan_contracts.rs:62–79`, `native/core/src/scan.rs:222–244,285–289`, `native/core/src/dual_run.rs:250–261,308–325`).
+**Shared branches.** The core reads the configuration and validates the contract tree before collection.
+An invalid contract or unsupported capability gives a refusal without a frame (AD-2621).
+The engine and provenance reader reuse the validated tree. The legacy Rust premise also comes from
+that tree. A collector work limit gives a typed refusal. A source syntax error can give a gap.
 
 **Shared verdicts.** Eval folds FAIL > UNKNOWN > CONDITIONAL PASS > PASS. A proved violation or an open window gives FAIL. Missing evidence can give UNKNOWN. A complete, conforming run needs a proof. An applicable approved window qualifies a passing result and carries its premise. An approval does not override a proved violation or unrelated missing evidence. The report writes the result in the frame and can embed HTML when requested. A launch or protocol refusal is separate from a rule verdict (`native/eval/src/builtin.rs:93–137`, `native/eval/src/run.rs:88–132`, `native/report/src/ruling.rs:249–307`, `native/core/src/dual_run.rs:367–372`, `native/core/src/main.rs:248–273`).
 
@@ -248,7 +251,8 @@ part that is not ported answers with the slice that ports it, never with an empt
 Boxes with process names group in-process steps. A repeated process name in a lane denotes the
 same process. Solid arrows stay in process. Dashed arrows cross a process or file boundary.
 The shell sends its scan request as JSON on stdin. Collectors receive typed requests in the core.
-Arrows show the flow of data; report calls eval. The Rust compiler group runs before collection.
+Arrows show the flow of data. The core calls eval before report (AD-2610).
+The Rust compiler group runs before collection.
 It writes JSONL receipts, which the core uses during collection. The numbered tags mark review findings.
 
 ```mermaid
@@ -262,7 +266,7 @@ flowchart LR
         end
         subgraph rcore_in["archkeel-core"]
             direction TB
-            r2["Contract and capability<br/>Late refusal [2]"]
+            r2["Validate contract and capability [2]"]
             r3["Collection: prepare facts<br/>Cargo metadata ×2 [4]<br/>Receipt copy needed? [4]"]
             r2 --> r3
         end
@@ -274,9 +278,9 @@ flowchart LR
         end
         subgraph rcore_out["archkeel-core"]
             direction TB
-            r6["Model and store: merged facts<br/>2nd parse and capability check [3]"]
+            r6["Model and store: merged facts<br/>Use validated contract [3]"]
             r7["Eval"]
-            r8["Report<br/>Drives eval [11]<br/>2nd verdict field [12]"]
+            r8["Report<br/>Renders eval results [11]<br/>Indirect-call evidence [12]"]
             r6 --> r7 --> r8
         end
         r1 -.-> r2
@@ -294,7 +298,7 @@ flowchart LR
         end
         subgraph pcore_in["archkeel-core"]
             direction TB
-            p2["Contract and capability<br/>Late refusal [2]"]
+            p2["Validate contract and capability [2]"]
             p3["Collection: in-process thread<br/>Typed request<br/>#160;"]
             p2 --> p3
         end
@@ -306,9 +310,9 @@ flowchart LR
         end
         subgraph pcore_out["archkeel-core"]
             direction TB
-            p6["Model and store<br/>2nd parse and capability check [3]"]
+            p6["Model and store<br/>Use validated contract [3]"]
             p7["Eval"]
-            p8["Report<br/>Drives eval [11]<br/>#160;"]
+            p8["Report<br/>Renders eval results [11]"]
             p6 --> p7 --> p8
         end
         p1 -.-> p2
@@ -322,7 +326,7 @@ flowchart LR
         end
         subgraph tcore_in["archkeel-core"]
             direction TB
-            t2["Contract and capability<br/>Late refusal [2]"]
+            t2["Validate contract and capability [2]"]
             t3["Collection: in-process thread<br/>Typed request<br/>#160;"]
             t2 --> t3
         end
@@ -334,9 +338,9 @@ flowchart LR
         end
         subgraph tcore_out["archkeel-core"]
             direction TB
-            t6["Model and store<br/>2nd parse and capability check [3]"]
+            t6["Model and store<br/>Use validated contract [3]"]
             t7["Eval"]
-            t8["Report<br/>Drives eval [11]<br/>#160;"]
+            t8["Report<br/>Renders eval results [11]"]
             t6 --> t7 --> t8
         end
         t1 -.-> t2
@@ -352,7 +356,7 @@ flowchart LR
         end
         subgraph dcore_in["archkeel-core"]
             direction TB
-            d2["Contract and capability<br/>Late refusal [2]"]
+            d2["Validate contract and capability [2]"]
             d3["Collection: in-process thread<br/>Typed request<br/>#160;"]
             d2 --> d3
         end
@@ -364,9 +368,9 @@ flowchart LR
         end
         subgraph dcore_out["archkeel-core"]
             direction TB
-            d6["Model and store<br/>2nd parse and capability check [3]"]
+            d6["Model and store<br/>Use validated contract [3]"]
             d7["Eval"]
-            d8["Report<br/>Drives eval [11]<br/>#160;"]
+            d8["Report<br/>Renders eval results [11]"]
             d6 --> d7 --> d8
         end
         d1 -.-> d2
@@ -389,13 +393,13 @@ that changes.
 | Facts | Typed reply with verified compiler evidence when available | Typed reply via thread join | Typed reply with page facts | Typed reply via thread join |
 | Model | Reads merged written and indirect call evidence | Binds imports, constructs and runtime sites | Binds page loads under a contract premise | Binds directive, package and SDK evidence |
 | Eval | Same | Same | Same | Same |
-| Report | Also emits the Rust indirect-call comparison verdict | Same frame and optional HTML | Same frame and optional HTML | Same frame and optional HTML |
+| Report | Also lists the indirect-call evidence and coverage | Same frame and optional HTML | Same frame and optional HTML | Same frame and optional HTML |
 
 **Static references for the tags**
 
 1. **Second decode.** The CLI decodes the frame again for delivery. Eval, report and CLI also represent status at separate stages; the delivery decode does not decide a new status (`native/eval/src/run.rs:88–132`, `native/report/src/ruling.rs:249–307`, `src/archkeel/cli/core_only.py:332–381`).
-2. **Late refusal.** A non-retired parse refusal can reach collection (`native/core/src/scan_contracts.rs:62–79`, `native/core/src/scan.rs:230–244`).
-3. **Second parse and capability check.** The engine reloads the contract and checks capability against the reply (`native/core/src/dual_run.rs:225–264`, `native/core/src/engine.rs:187–199`).
+2. **Early refusal.** Contract and capability refusals stop collection (`native/core/src/scan.rs`, `one`).
+3. **One contract tree.** The core passes the validated tree to provenance and the engine (AD-2621).
 4. **Cargo metadata twice; receipt copy needed?** The two member paths can query the same manifest. The need to copy receipts remains open; the copy separates the reader from the writable cache (`native/collect/src/rustc_facts.rs:424–446`, `native/collect/src/rustc_facts_members.rs:240–292`, `native/collect/src/rustc_facts_cache.rs:153–162`).
 5. **Worker boundary removed.** AD-406 records the accepted loss of partial system results on a release collector panic.
 6. **Release door rows.** The indirect reader skips these rows. The Rust collector reads them when it verifies the matching release receipts (`native/rust/src/type_reach.rs`, `linked_written`).
@@ -403,8 +407,8 @@ that changes.
 8. **Repeated Python binding.** The outside pass repeats binding for an extended set. It does not prove that the application reaches that code (`native/python/src/survey/outside.rs:183–199,295–337,404–437`).
 9. **TypeScript parses again.** The config loader reads `tsconfig` for options and again for references. The page scan caches script inspection per page, so another page can parse the same script again (`native/typescript/src/config.rs:66–112`, `native/typescript/src/page_loads.rs:58–180`).
 10. **Dart gap index.** The production survey builds a named-gap index for tests and dumps. The typed reply takes the gap records without that index (`native/dart/src/import_survey.rs:86–153`, `native/dart/src/import_survey/reply.rs:45–101`).
-11. **Report drives eval.** Report prepares the inputs and calls eval. Eval owns the verdict (`native/report/src/ruling.rs:232–307`).
-12. **Second verdict field.** The Rust indirect-call field records a comparison. It does not decide the run or apply approvals (`native/eval/src/builtin.rs:140–177`, `native/report/src/ruling.rs:304–320`).
+11. **Eval owns the verdict.** The core calls eval and passes its result to report (AD-2610).
+12. **Rust indirect-call evidence.** The report lists the observed sites and coverage (`native/report/src/ruling.rs`, `IndirectReport`).
 
 **Observed evidence.** See the [earlier Rust lock comparison](#rust) below. It does not measure
 the costs or scheduling in this overview.
@@ -449,9 +453,10 @@ sequenceDiagram
     U-->>S: argv archkeel validate --config native/archkeel.toml, caller supplies, CLI parses [static src/archkeel/cli/core_only.py:50]
     S-->>C: argv scan and stdin JSON, shell serializes, core decodes [static src/archkeel/cli/core_only.py:332–352, native/core/src/main.rs:117–137]
     C-->>F: file TOML and JSON, project supplies bytes, prepare and contract decode [static native/collect/src/lib.rs:292–341, native/core/src/scan_contracts.rs:44–99]
-    alt Retired contract syntax or known unsupported capability
+    alt Contract or capability refusal
         C-->>S: stderr refusal JSON and exit code 2, core writes, shell decodes [static native/core/src/main.rs:136–141,250–273, src/archkeel/cli/core_frame.py:163–177]
     else Collection path
+        Note over C: The validated root supplies legacy Rust premise presence.
         opt Compiler facts requested and operator allows builds
             opt Driver binary not in cache
                 C-->>K: file lock, core acquires by handle [static native/collect/src/rustc_facts.rs:96–105]
@@ -524,8 +529,9 @@ sequenceDiagram
             C->>M: merge per-config evidence and ingest typed reply, then bind model [static native/collect/src/run.rs:62–89, native/core/src/dual_run.rs:225–264]
             M->>C: bound model or reason [static native/core/src/engine.rs:162–171]
             C->>P: model or reason and rule inputs [static native/core/src/engine.rs:168–184]
-            P->>E: evaluate rules, inventory and UML, fold run [static native/report/src/ruling.rs:249–281]
-            E->>P: outcomes and premises, compiler failure can leave typed UNKNOWN [static native/eval/src/run.rs:100–132, native/eval/src/builtin.rs:114–137]
+            C->>E: evaluate rules, inventory and UML
+            E->>C: outcomes and premises, compiler failure can leave UNKNOWN
+            C->>P: render the evaluated result
             C->>P: request frame and optional HTML [static native/core/src/dual_run.rs:367–372]
             P->>C: serialized frame bytes [static native/core/src/dual_run.rs:367–372]
             C-->>S: stdout JSON frame and core exit code, core writes, shell decodes and renders [static native/core/src/main.rs:255–269, src/archkeel/cli/core_only.py:332–405]
@@ -576,7 +582,7 @@ sequenceDiagram
     U-->>S: argv archkeel validate, caller supplies, CLI parses [static src/archkeel/cli/core_only.py:50]
     S-->>C: argv scan and stdin JSON, shell serializes, core decodes [static src/archkeel/cli/core_only.py:332–352, native/core/src/main.rs:117–137]
     C-->>F: file config and contracts, core parses TOML and JSON [static native/collect/src/lib.rs:292–341, native/core/src/scan_contracts.rs:44–99]
-    alt Retired contract syntax or known unsupported capability
+    alt Contract or capability refusal
         C-->>S: stderr refusal JSON and exit code 2, core writes, shell decodes [static native/core/src/scan.rs:222–243, native/core/src/main.rs:136–141,250–273, src/archkeel/cli/core_frame.py:163–177]
     else Collection path
         C->>L: typed Python request on the collector thread
@@ -591,8 +597,9 @@ sequenceDiagram
         C->>M: validate typed facts and bind model [static native/collect/src/run.rs:77–89, native/core/src/dual_run.rs:225–264]
         M->>C: bound model or reason [static native/core/src/engine.rs:162–171]
         C->>P: model or reason and rule inputs [static native/core/src/engine.rs:168–184]
-        P->>E: evaluate with site evidence and coverage, fold run [static native/report/src/ruling.rs:249–281]
-        E->>P: result with approved premise when applicable [static native/eval/src/builtin.rs:114–137, native/eval/src/run.rs:100–132]
+        C->>E: evaluate with site evidence and coverage
+        E->>C: result with approved premise when applicable
+        C->>P: render the evaluated result
         C->>P: request frame and optional HTML [static native/core/src/dual_run.rs:367–372]
         P->>C: serialized frame bytes [static native/core/src/dual_run.rs:367–372]
         C-->>S: stdout JSON frame and core exit code, core writes, shell decodes and renders [static native/core/src/main.rs:255–269, src/archkeel/cli/core_only.py:332–405]
@@ -651,8 +658,9 @@ sequenceDiagram
             C->>M: validate records, bind page loads under contract premise [static native/collect/src/run.rs:77–89, native/model/src/model.rs:133–141, native/model/src/page_boundary.rs:31–73]
             M->>C: bound model with import edges, window sites and gaps, or reason [static native/core/src/engine.rs:162–171, native/model/src/page_boundary.rs:31–73]
             C->>P: model or reason and rule inputs [static native/core/src/engine.rs:168–184]
-            P->>E: evaluate and fold rule results [static native/report/src/ruling.rs:249–281]
-            E->>P: result with applicable premise [static native/eval/src/builtin.rs:114–137, native/eval/src/run.rs:100–132]
+            C->>E: evaluate and fold rule results
+            E->>C: result with applicable premise
+            C->>P: render the evaluated result
             C->>P: request frame and optional HTML [static native/core/src/dual_run.rs:367–372]
             P->>C: serialized frame bytes [static native/core/src/dual_run.rs:367–372]
             C-->>S: stdout JSON frame and core exit code, core writes, shell decodes and renders [static native/core/src/main.rs:255–269, src/archkeel/cli/core_only.py:332–405]
@@ -717,8 +725,9 @@ sequenceDiagram
         C->>M: validate typed imports and evidence, bind model [static native/collect/src/run.rs:77–89, native/core/src/dual_run.rs:225–264]
         M->>C: bound model or reason [static native/core/src/engine.rs:162–171]
         C->>P: model or reason and rule inputs [static native/core/src/engine.rs:168–184]
-        P->>E: evaluate and fold outcomes [static native/report/src/ruling.rs:249–281]
-        E->>P: result with evidence and any premise [static native/eval/src/builtin.rs:114–137, native/eval/src/run.rs:100–132]
+        C->>E: evaluate and fold outcomes
+        E->>C: result with evidence and any premise
+        C->>P: render the evaluated result
         C->>P: request frame and optional HTML [static native/core/src/dual_run.rs:367–372]
         P->>C: serialized frame bytes [static native/core/src/dual_run.rs:367–372]
         C-->>S: stdout JSON frame and core exit code, core writes, shell decodes and renders [static native/core/src/main.rs:255–269, src/archkeel/cli/core_only.py:332–405]
@@ -759,12 +768,9 @@ written edges and can add separate runtime-effect evidence (`native/dart/src/dis
 
 ### Problems the diagrams show
 
-- **A refusal does not always stop collection.** Known capabilities and retired syntax have an early exit. Other parse refusals can go through collection and a second contract parse. The second parse also runs on the normal non-baseline path. The code does not reuse the prepared `Usable` as the engine input (`native/core/src/scan_contracts.rs:62–79`, `native/core/src/scan.rs:230–244,341–375`, `native/core/src/dual_run.rs:225–264`).
 - **Release door rows have a conditional consumer.** The indirect reader skips them. The linked Rust collector reads them when it verifies the matching release configuration (`native/rust/src/type_reach.rs`, `linked_written`).
 - **Rust derives workspace inputs twice.** Compiler preparation and workspace membership both start from Cargo metadata. Their root choice and output differ. No phase measurement establishes the cost of a repeated query for the same manifest.
 - **The Python outside walk does not prove application reach.** It reuses the import resolver but repeats binding for an extended set. It uses text to select some outside files and a whole-module-set fallback for import-system effects (`native/python/src/survey/outside.rs:183–199,295–337,404–437`). Do not interpret that fallback as a measured target set.
-- **Two views of Rust inventory reach the report.** Eval decides `WINDOWS-ACCEPTED` and separately produces `rust_indirect_calls.verdict`. The second view has only PASS, FAIL and UNKNOWN. Do not treat it as the architecture run verdict or as an approval decision (`native/eval/src/builtin.rs:114–137,140–177`, `native/report/src/ruling.rs:304–320`). The need for a second verdict-shaped field is UNKNOWN.
-- **Report drives evaluation.** It calls eval and assembles the supplemental inputs and reasons, including the unsupported flag. Eval owns the folds, but the report-to-eval call is present. The component name alone does not establish a passive renderer (`native/report/src/ruling.rs:232–307`).
 - **The shell decodes the JSON again for delivery.** The first read checks and binds the frame; a second read supplies a raw document for output. No reason found to require a second decode rather than a shared decoded document (`src/archkeel/cli/core_only.py:332–381`). Explorer also transforms the frame into a SQLite projection; that store has query and freshness consumers, so it is not shown as dead.
 - **Limits of this trace.** Exact Cargo scheduling is UNKNOWN.
   So are cold build costs, the savings from removing unused release rows, and whether other Rust fact
@@ -856,7 +862,8 @@ flowchart LR
     n_2 --> n_53
     n_53 --> n_4
     n_53 --> n_15
-    n_53 --> n_30
+    n_53 --> n_8
+    n_53 --> n_19
     n_53 --> n_40
     n_53 --> n_36
     n_53 --> n_14

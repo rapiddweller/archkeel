@@ -194,11 +194,12 @@ impl Prepared {
             request,
             implicit,
             prepared,
+            rust_type_reach_premise,
             ..
         } = self;
         let receipts = (config.rust_type_reach
             || (config.profile == Profile::Rust && build_allowed()))
-        .then(|| prepare_compiler_receipts(&root, &config))
+        .then(|| prepare_compiler_receipts(&root, &config, rust_type_reach_premise))
         .transpose()?;
         let members = matches!(config.profile, Profile::Rust)
             .then(|| rustc_facts_members::for_scan(root.path(), &config.roots, build_allowed()));
@@ -256,12 +257,19 @@ pub struct Prepared {
     pub language: archkeel_facts::language::Language,
     /// Whether the scan announces compiler facts to the Rust collector.
     pub rust_facts_configured: bool,
+    rust_type_reach_premise: bool,
     request: Request,
     implicit: bool,
     prepared: Duration,
 }
 
 impl Prepared {
+    /// Record the validated root's premise. Only the operator can allow compiler execution.
+    pub fn with_rust_type_reach_premise(mut self, declared: bool) -> Self {
+        self.rust_type_reach_premise = declared;
+        self
+    }
+
     /// Read the language of validated collector facts.
     pub fn language_of(reply: &Ingested) -> archkeel_facts::language::Language {
         language(reply.reply().facts.profile)
@@ -335,6 +343,7 @@ impl Prepared {
             contract: (config.contract.clone(), contract),
             language: language(config.profile),
             rust_facts_configured: config.rust_type_reach || build_allowed(),
+            rust_type_reach_premise: false,
             root,
             config,
             request,

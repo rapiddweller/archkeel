@@ -7,6 +7,7 @@ AD-399. It closes the entry conditions (a) and (b) of #1099 for the in-process T
 Link all four collectors. `collect` passes a typed request and receives a typed reply on a bounded thread with a 256 MiB stack.
 The store validates that reply directly. Cargo and the rustc-facts driver remain outside the core process.
 The core passes their receipt metadata as typed data and continues to verify the receipt files.
+The legacy Rust premise comes from the root that the core validated (AD-2621).
 The wheel contains only the core executable and retains its integrity checks. Live producer trust still needs the core's own verified collector run.
 
 A system scan runs parts in order inside one core process (`native/core/src/scan.rs`, `system_run`).
@@ -20,7 +21,7 @@ An abort can leave private compiler receipt files. A later scan uses a different
 It also plants a release collector panic and checks that the shell rejects incomplete or old output after an abnormal exit.
 `tests/test_collector_native_wheel.py` checks the wheel's native members and its linked collector inventory.
 
-**Decision.**
+**Original decision, with earlier amendments.**
 1. New crate `archkeel-collect` between `archkeel-core` and the collectors. It is the only crate
    that names a language. One function, `scan`, takes the scan identity and gives the validated
    reply and the contract bytes, or a `Refusal` that names a part. No plugin and no trait.

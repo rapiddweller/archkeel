@@ -19,6 +19,7 @@ use serde_json::Value;
 
 use archkeel_collect::{Identity, Over, Refusal, RefusalKind, Scanned};
 use archkeel_contract::fixed_runtime_load::FixedRuntimeLoadRule;
+use archkeel_contract::{declared_premise_id, PremiseName};
 use archkeel_facts::data::file_sizes::FileSizeInventory;
 use archkeel_facts::envelope::validation::library_family;
 use archkeel_model::{Producer, Settings};
@@ -242,7 +243,11 @@ fn one(
     }
     #[cfg(test)]
     COLLECTION_STARTS.with(|count| count.set(count.get() + 1));
-    let scanned = prepared.collect(clock, request.explorer);
+    let rust_type_reach_premise =
+        declared_premise_id(&contracts.0.root, PremiseName::RustTypeReach).is_some();
+    let scanned = prepared
+        .with_rust_type_reach_premise(rust_type_reach_premise)
+        .collect(clock, request.explorer);
     match scanned {
         Ok(scanned) => {
             let accept = baseline_input(&scanned, request.baseline.clone(), request.write_baseline);
