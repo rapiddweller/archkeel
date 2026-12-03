@@ -365,6 +365,19 @@ def _story_step(db: sqlite3.Connection, args: Row) -> Row:
     return {"status": hop["resolution"], "items": [hop]}
 
 
+def _containing_module(db: sqlite3.Connection, parent: str) -> str | None:
+    seen: set[str] = set()
+    while parent and parent != "system" and parent not in seen:
+        seen.add(parent)
+        row = db.execute("SELECT name,kind,parent FROM element WHERE id=?", (parent,)).fetchone()
+        if row is None:
+            break
+        if row[1] == "module":
+            return str(row[0])
+        parent = row[2]
+    return None
+
+
 def query(
     path: Path,
     root: Path,
@@ -381,6 +394,8 @@ def query(
         if operation in _ANSWERS:
             return _ANSWERS[operation](db, root, args, path.stem, current)
         result = {"snapshot": path.stem, "coverage": json.loads(coverage)}
+        if operation == "containing_module":
+            return result | {"module": _containing_module(db, _text(args, "parent"))}
         if operation == "windows":
             document = _object(json.loads(db.execute("SELECT document FROM frame").fetchone()[0]))
             component = _text(args, "component", "")

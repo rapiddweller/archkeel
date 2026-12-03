@@ -15,6 +15,33 @@ from archkeel.explorer_store import SnapshotIdentity, cache_path, publish_snapsh
 from archkeel.explorer_stories import _call_evidence
 
 
+def test_containing_module_follows_recorded_parents_without_truncation(tmp_path: Path) -> None:
+    def write(db: sqlite3.Connection) -> None:
+        db.execute("CREATE TABLE analysis(root TEXT,coverage TEXT)")
+        db.execute("INSERT INTO analysis VALUES (?,?)", (str(tmp_path), '{"complete":false}'))
+        db.execute("CREATE TABLE element(id TEXT,name TEXT,kind TEXT,parent TEXT,body TEXT)")
+        db.execute("INSERT INTO element VALUES ('mod','real.module','module','system','{}')")
+        for index in range(40):
+            parent = "mod" if index == 39 else str(index + 1)
+            db.execute(
+                "INSERT INTO element VALUES (?,?, 'class',?, '{}')", (str(index), "", parent)
+            )
+        db.execute("INSERT INTO element VALUES ('cycle','cycle','class','cycle','{}')")
+
+    path = tmp_path / "snapshot.sqlite"
+    publish_snapshot(path, SnapshotIdentity("rev", "contract", "tree"), write, "UNKNOWN")
+    answer = query(path, tmp_path, "containing_module", {"parent": "0"})
+    assert answer == {
+        "snapshot": path.stem,
+        "coverage": {"complete": False},
+        "module": "real.module",
+    }
+    assert query(path, tmp_path, "containing_module", {"parent": "cycle"})["module"] is None
+    assert query(path, tmp_path, "containing_module", {"parent": "missing"})["module"] is None
+    with pytest.raises(ValueError, match="another repository"):
+        query(path, tmp_path.parent, "containing_module", {"parent": "0"})
+
+
 def test_bounded_navigation_and_stale_evidence(tmp_path: Path) -> None:
     """A second page is stable and editing the source invalidates its proof."""
     source = tmp_path / "a.py"

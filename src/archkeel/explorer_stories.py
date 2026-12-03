@@ -145,19 +145,6 @@ def _location(db: sqlite3.Connection, root: Path, reference: object) -> _Locatio
     return {"path": row[0], "line": row[1], "reference": reference}
 
 
-def _module(db: sqlite3.Connection, parent: str) -> tuple[str, str] | None:
-    seen: set[str] = set()
-    while parent and parent != "system" and parent not in seen and len(seen) < 32:
-        seen.add(parent)
-        row = db.execute("SELECT name,kind,parent FROM element WHERE id=?", (parent,)).fetchone()
-        if row is None:
-            break
-        if row[1] == "module":
-            return parent, str(row[0])
-        parent = row[2]
-    return None
-
-
 def _call_evidence(
     db: sqlite3.Connection, root: Path, snapshot: Path, source: str, target: str
 ) -> tuple[list[_Location], list[dict[str, object]]]:
@@ -262,7 +249,13 @@ def _check(db: sqlite3.Connection, root: Path, snapshot: Path, spec: _StorySpec)
         if node is not None and not isinstance(node, str):
             raise ValueError("invalid story definition in snapshot")
         location = _location(db, root, row.get("source") if row else None)
-        module = _module(db, parent) if isinstance(parent, str) else None
+        module = (
+            query(snapshot, root, "containing_module", {"parent": parent})["module"]
+            if isinstance(parent, str)
+            else None
+        )
+        if module is not None and not isinstance(module, str):
+            raise ValueError("invalid story module in snapshot")
         transition = step.get("transition", "call")
         status, reason, evidence, calls = _step_evidence(
             db, root, snapshot, step, node, location, previous, not checked
@@ -277,7 +270,7 @@ def _check(db: sqlite3.Connection, root: Path, snapshot: Path, spec: _StorySpec)
                 "transition": transition,
                 "chapter": step.get("chapter"),
                 "external": _external(step.get("external", [])),
-                "lane": module[1] if module else None,
+                "lane": module,
                 "function": step["node"].rsplit(".", 1)[-1],
                 "defined_at": location,
                 "status": status,
