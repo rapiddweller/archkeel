@@ -356,7 +356,17 @@ def test_dart_part_uses_its_library_owner(release_core: Path, tmp_path: Path) ->
 
     (root / library).write_text("import 'dart:mirrors' as p;\n")
     commit_tree(root)
-    assert verdict(release_core, root)["frame"]["rules"][RULE][1] == "UNKNOWN"
+    unowned = verdict(release_core, root)["frame"]
+    assert unowned["rules"][RULE][1] == "FAIL"
+    [window] = unowned["windows"][RULE]
+    assert window["runtime_site"] == directive
+    assert window["rejected_approvals"][0]["reason"] == "human_authorization_missing"
+    assert unowned["window_inventory"][RULE]["complete"] is False
+    gaps = unowned["collection_gaps"]
+    [owner_gap] = [gap for gap in gaps if gap["detail"].startswith("DartPartUnowned:")]
+    assert owner_gap["subjects"] == [f"{part}:1"]
+    [operation_gap] = [gap for gap in gaps if gap["subjects"] == [f"{part}:2"]]
+    assert any(operation_gap["id"] in hold["gap_ids"] for hold in unowned["rule_holds"][RULE])
 
 
 RUST_CALLBACK = (
