@@ -36,7 +36,7 @@ fn each_contract_reads_the_same_load_with_its_own_premise() -> Result<(), &'stat
     let id = outside_script_id("boot.js", "1:15");
     let write = "window.Math = f";
     let anchor = OperationAnchors::default()
-        .next("boot.js", "", write)
+        .next("boot.js", ("", 0), write)
         .unwrap();
     facts.page_loads = Some(vec![PageLoad {
         page: "src/index.html".to_owned(),

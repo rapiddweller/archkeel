@@ -17,6 +17,7 @@ use crate::gap_class::{Doubt, Scoped};
 use crate::gaps::{CoverageGap, Window};
 use crate::graph::Graph;
 use crate::reason::Reason;
+use crate::window_patterns::SiteMatches;
 
 pub(crate) const STATIC_SERVING: PremiseName = PremiseName::StaticPagesServedFromTheirDirectory;
 
@@ -52,16 +53,21 @@ impl PageBoundary {
                 PageLoadTarget::Unresolved(reason) => boundary.gaps.push(load_gap(load, reason)),
             }
         }
-        for window in boundary.windows.values_mut() {
-            let Some(site) = &window.runtime_site else {
+        let kind = RuntimeSiteKind::TypescriptOutsideScript;
+        let sites = boundary
+            .windows
+            .values()
+            .map(|window| window.runtime_site.as_ref());
+        let matches = SiteMatches::new(sites.clone().flatten().map(|site| (kind, site)));
+        let bound: Vec<_> = sites
+            .map(|site| site.map(|site| matches.bind(site, kind, patterns)))
+            .collect();
+        for (window, observation) in boundary.windows.values_mut().zip(bound) {
+            let Some((site, approval)) = observation else {
                 continue;
             };
-            window.approval = crate::window_patterns::site_approval(
-                site,
-                RuntimeSiteKind::TypescriptOutsideScript,
-                1,
-                patterns,
-            );
+            window.runtime_site = Some(site);
+            window.approval = approval;
             if window.approval.is_some() {
                 window.action = "Accepted under a contract decision.";
             }

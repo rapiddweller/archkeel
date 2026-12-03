@@ -200,7 +200,8 @@ fn runtime_sites<'a>(
     spans
         .into_iter()
         .filter_map(|span| {
-            let site = crate::outside_forms::runtime_site(root, span, data, rel, &mut anchors)?;
+            let site =
+                crate::outside_forms::runtime_site(root, span, data, (rel, 0), &mut anchors)?;
             Some(((span.bytes.start, span.bytes.end), site))
         })
         .collect()

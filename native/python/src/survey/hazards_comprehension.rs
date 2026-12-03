@@ -90,7 +90,7 @@ struct Trojans<'n> {
     imports: &'n HashMap<String, Vec<String>>,
     binders: &'n Binders,
     statement: Option<TextRange>,
-    item: Vec<String>,
+    item: super::super::statement::ItemPath,
     found: Vec<Site>,
 }
 
@@ -112,7 +112,7 @@ pub(in crate::survey) fn trojans(
         imports,
         binders,
         statement: None,
-        item: Vec::new(),
+        item: Default::default(),
         found: Vec::new(),
     };
     walk.visit_body(&tree.body);
@@ -196,7 +196,7 @@ impl Trojans<'_> {
             kind,
             range,
             statement,
-            self.item.join("."),
+            self.item.snapshot(),
         ));
     }
 
@@ -296,10 +296,7 @@ impl<'a> Trojans<'_> {
 impl<'a> Visitor<'a> for Trojans<'_> {
     fn visit_stmt(&mut self, stmt: &'a Stmt) {
         let enclosing = self.statement.replace(stmt.range());
-        let name = super::super::statement::item_name(stmt);
-        if let Some(name) = name {
-            self.item.push(name.to_string());
-        }
+        let entered = self.item.enter(stmt);
         if let Stmt::ImportFrom(node) = stmt {
             // `from inspect import getmembers as gm`: the alias hides each later use.
             let named = node
@@ -311,8 +308,8 @@ impl<'a> Visitor<'a> for Trojans<'_> {
             }
         }
         visitor::walk_stmt(self, stmt);
-        if name.is_some() {
-            self.item.pop();
+        if entered {
+            self.item.leave();
         }
         self.statement = enclosing;
     }

@@ -17,7 +17,7 @@ use serde::Serialize;
 
 use crate::coverage::data_of;
 use crate::gap_class::{has_site, Class, EffectGap, Nature};
-use crate::window_approval::Decision;
+use crate::window_patterns::SiteMatches;
 
 /// One coverage gap of the reply.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -135,45 +135,39 @@ pub(crate) fn windows(
         .filter(|gap| matches!(gap.data, GapFact::DynamicImportLimit(_)) && has_site(gap));
     let mut windows: BTreeMap<_, _> = coverage.clone().chain(dynamic).map(window).collect();
     let mut decisions = BTreeMap::new();
-    let mut site_counts = BTreeMap::<_, u64>::new();
-    for gap in &facts.coverage.gaps {
+    let matches = SiteMatches::new(facts.coverage.gaps.iter().filter_map(|gap| {
         let data = data_of(&gap.data);
-        if let (Some(site), Some(kind)) = (data.runtime_site.as_ref(), data.runtime_site_kind) {
-            *site_counts.entry((kind, site)).or_default() += 1;
-        }
-    }
+        data.runtime_site_kind.zip(data.runtime_site.as_ref())
+    }));
     for gap in &facts.coverage.gaps {
         let data = data_of(&gap.data);
         let (Some(site), Some(kind)) = (data.runtime_site.as_ref(), data.runtime_site_kind) else {
             continue;
         };
-        let Some(count) = site_counts
-            .get(&(kind, site))
-            .and_then(|count| u32::try_from(*count).ok())
-        else {
+        let Some(window) = windows.get_mut(gap.id.as_str()) else {
             continue;
         };
-        let Some(approval) =
-            crate::window_patterns::site_approval(site, kind, count, &needs.window_patterns)
-        else {
+        let (site, approval) = matches.bind(site, kind, &needs.window_patterns);
+        window.runtime_site = Some(site);
+        let Some(approval) = approval else {
             continue;
         };
         decisions
             .entry(gap.id.as_str())
-            .and_modify(|prior| *prior = Decision::Open)
-            .or_insert(Decision::Approved(approval));
+            .and_modify(|prior| *prior = None)
+            .or_insert(Some(approval));
     }
     for (gap, decision) in decisions {
         let Some(window) = windows.get_mut(gap) else {
             continue;
         };
         window.action = match decision {
-            Decision::Approved(approval) => {
+            Some(approval) => {
                 window.approval = Some(approval);
                 window.diagnosis = None;
                 "Accepted under a contract decision."
             }
-            Decision::Open => "Entry not approved: review the contract decision. Make it a door: replace the runtime effect with written structure. Or approve it in the contract with a reason.",
+            None => "Entry not approved: review the contract decision. Make it a door: replace the runtime effect with written structure. Or approve it in the contract with a reason.",
         };
     }
     if let Some(inventory) = &facts.indirect_calls {
@@ -188,6 +182,13 @@ fn indirect_windows(
     inventory: &IndirectCalls,
     patterns: &[archkeel_contract::window_patterns::WindowPattern],
 ) -> Vec<(String, Window)> {
+    let kind = RuntimeSiteKind::RustDispatch;
+    let matches = SiteMatches::new(
+        inventory
+            .sites
+            .iter()
+            .filter_map(|call| call.runtime_site.as_ref().map(|site| (kind, site))),
+    );
     inventory
         .sites
         .iter()
@@ -205,12 +206,7 @@ fn indirect_windows(
                 "A Rust call chooses its callee at run time"
             };
             let cause = format!("{effect} ({}) in {}", kinds.join(", "), site.caller);
-            let approval = crate::window_patterns::site_approval(
-                runtime_site,
-                RuntimeSiteKind::RustDispatch,
-                1,
-                patterns,
-            );
+            let (runtime_site, approval) = matches.bind(runtime_site, kind, patterns);
             let action = if approval.is_some() {
                 "Accepted under a contract decision."
             } else {
@@ -223,8 +219,8 @@ fn indirect_windows(
                 evidence: Vec::new(),
                 file: Some(site.file.clone()),
                 line: i64::try_from(site.line).ok(),
-                window_kind: Some(RuntimeSiteKind::RustDispatch),
-                runtime_site: Some(runtime_site.clone()),
+                window_kind: Some(kind),
+                runtime_site: Some(runtime_site),
                 approval,
                 diagnosis: None,
             };

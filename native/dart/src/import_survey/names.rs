@@ -272,11 +272,11 @@ impl Place<'_> {
         anchors: &mut archkeel_facts::data::OperationAnchors,
     ) -> Option<RuntimeSite> {
         let (source, range, item) = match self {
-            Self::Span(source, span) => (source, span.start_byte..span.end_byte, ""),
+            Self::Span(source, span) => (source, span.start_byte..span.end_byte, ("", 0)),
             Self::Operation(source, operation) => (
                 source,
                 operation.expression.clone(),
-                operation.item.as_str(),
+                (operation.item.0.as_str(), operation.item.1),
             ),
             Self::File(_) => return None,
         };

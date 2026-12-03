@@ -86,7 +86,7 @@ mod tests {
 
     fn window(file: &str, line: u64, col: u64) -> IndirectCall {
         let anchor = OperationAnchors::default()
-            .next(file, "run", "callback()")
+            .next(file, ("run", 0), "callback()")
             .unwrap();
         IndirectCall {
             site: IndirectSite {

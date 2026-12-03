@@ -39,7 +39,7 @@ pub(super) struct Walk<'r> {
     getattr_bound: bool,
     rebound_loaders: [(Loader, Option<TextSize>); Loader::ALL.len()],
     /// The names of the classes and functions that hold the walk, outermost first.
-    scope: Vec<String>,
+    scope: super::super::statement::ItemPath,
     /// The ranges of the calls that hold the walk, outermost first (AD-1480).
     calls: Vec<TextRange>,
     /// The ranges of the statements that hold the walk, outermost first (AD-1480).
@@ -85,7 +85,7 @@ impl Walk<'_> {
             range: node.range(),
             statement: Some(enclosing.unwrap_or_else(|| node.range())),
             trojan_horse,
-            scope: trojan_horse::Scope::Named(self.scope.join(".")),
+            scope: trojan_horse::Scope::Named(self.scope.snapshot()),
             binding: None,
             namespace: None,
         });
@@ -356,7 +356,7 @@ impl<'r> Walk<'r> {
                     module_bindings.local_callable_end(&tree.body, loader.member()),
                 )
             }),
-            scope: Vec::new(),
+            scope: Default::default(),
             calls: Vec::new(),
             stmts: Vec::new(),
             code_aliases: reflect::code_aliases(tree),
@@ -395,9 +395,9 @@ impl<'r> Walk<'r> {
             self.class_body = false;
             let (locals, globals) = super::super::globals_locals::local_scope(node);
             self.locals.push((locals, globals, false));
-            self.scope.push(node.name.to_string());
+            self.scope.enter(stmt);
             self.visit_body(&node.body);
-            self.scope.pop();
+            self.scope.leave();
             self.locals.pop();
             self.class_body = previous;
             return;
@@ -418,9 +418,9 @@ impl<'r> Walk<'r> {
                 super::super::globals_locals::class_blockers(&node.body),
                 true,
             ));
-            self.scope.push(node.name.to_string());
+            self.scope.enter(stmt);
             self.visit_body(&node.body);
-            self.scope.pop();
+            self.scope.leave();
             self.locals.pop();
             self.class_body = previous;
             return;

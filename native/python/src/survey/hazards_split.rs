@@ -49,10 +49,11 @@ pub(super) fn split(
             .chain(named)
         {
             if site.kind == LITERAL {
+                let (item, instance) = site.scope.item();
                 literals.push((
                     index,
                     Load {
-                        scope: site.scope.item().to_owned(),
+                        scope: (item.to_owned(), instance),
                         range: site.range,
                         target: site.detail,
                         fixed: true,

@@ -848,7 +848,6 @@
         "native.archkeel_model.symbols:Symbols",
         "native.archkeel_model.symbols:module_id",
         "native.archkeel_model.window_approval:WindowDecision",
-        "native.archkeel_model.window_approval:Decision",
         "native.archkeel_model.window_approval:file_decision",
         "native.archkeel_model.symbols:Edge",
         "native.archkeel_model.symbols:Param",

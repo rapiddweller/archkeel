@@ -170,7 +170,7 @@ fn read(
         binders,
         found,
         statement: None,
-        item: Vec::new(),
+        item: Default::default(),
         anchors: Default::default(),
         local: HashMap::new(),
         in_class: false,

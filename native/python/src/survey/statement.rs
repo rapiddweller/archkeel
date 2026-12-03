@@ -8,42 +8,66 @@
 
 use std::collections::HashMap;
 
-use archkeel_facts::data::{
-    OperationAnchor, OperationAnchors, RuntimeSite, RuntimeSiteKind, RuntimeWitness,
-};
+use archkeel_facts::data::{OperationAnchor, OperationAnchors, RuntimeSite, RuntimeSiteKind};
 use archkeel_facts::identity::sha256_hex;
-use ruff_python_ast::{Identifier, Stmt};
+use ruff_python_ast::Stmt;
+use ruff_text_size::Ranged;
 
 use super::hazards::Site;
 use crate::module::Module;
 
-pub(super) fn item_name(stmt: &Stmt) -> Option<&Identifier> {
-    match stmt {
-        Stmt::ClassDef(node) => Some(&node.name),
-        Stmt::FunctionDef(node) => Some(&node.name),
-        _ => None,
+#[derive(Default)]
+pub(super) struct ItemPath(Vec<(String, usize)>);
+
+impl ItemPath {
+    pub(super) fn enter(&mut self, stmt: &Stmt) -> bool {
+        let name = match stmt {
+            Stmt::ClassDef(node) => &node.name,
+            Stmt::FunctionDef(node) => &node.name,
+            _ => return false,
+        };
+        self.0.push((name.to_string(), stmt.start().to_usize() + 1));
+        true
     }
+
+    pub(super) fn leave(&mut self) {
+        self.0.pop();
+    }
+
+    pub(super) fn snapshot(&self) -> (String, usize) {
+        let item = self
+            .0
+            .iter()
+            .map(|(name, _)| name.as_str())
+            .collect::<Vec<_>>()
+            .join(".");
+        let instance = self.0.last().map_or(0, |(_, instance)| *instance);
+        (item, instance)
+    }
+}
+
+pub(super) struct AnchoredStatement {
+    anchor: OperationAnchor,
+    statement: String,
 }
 
 pub(super) fn namespace_site(
     writer: bool,
     path: &str,
     caller: &str,
-    (anchor, statement): (OperationAnchor, String),
+    AnchoredStatement { anchor, statement }: AnchoredStatement,
     targets: &std::collections::BTreeSet<String>,
 ) -> (RuntimeSiteKind, Option<RuntimeSite>) {
     if writer {
         return (
             RuntimeSiteKind::PythonWriter,
-            Some(RuntimeSite {
-                path: path.to_owned(),
-                caller: caller.to_owned(),
-                witness: RuntimeWitness::PythonWriter {
-                    anchor: anchor.into_digest(),
-                    statement,
-                    modules: targets.iter().cloned().collect(),
-                },
-            }),
+            Some(RuntimeSite::writer(
+                path,
+                caller,
+                anchor,
+                statement,
+                targets.iter().cloned().collect(),
+            )),
         );
     }
     let effect = serde_json::to_string(&(statement, targets)).ok();
@@ -56,12 +80,13 @@ pub(super) fn namespace_site(
 pub(super) fn anchored(
     anchors: &mut OperationAnchors,
     module: &Module,
-    item: &[String],
-    statement: &impl ruff_text_size::Ranged,
-) -> Option<(OperationAnchor, String)> {
+    item: &ItemPath,
+    statement: &impl Ranged,
+) -> Option<AnchoredStatement> {
     let statement = normalize(module.source_of(statement)?);
-    let anchor = anchors.next(&module.rel, &item.join("."), &statement)?;
-    Some((anchor, statement))
+    let (item, instance) = item.snapshot();
+    let anchor = anchors.next(&module.rel, (&item, instance), &statement)?;
+    Some(AnchoredStatement { anchor, statement })
 }
 
 /// The hashes of the statements of a scan, one for each module and range: a statement with many

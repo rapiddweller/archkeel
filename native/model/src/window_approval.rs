@@ -29,8 +29,3 @@ pub struct WindowDecision {
     /// The number of current sites with the reviewed key.
     pub(crate) match_count: u32,
 }
-
-pub(crate) enum Decision {
-    Approved(WindowDecision),
-    Open,
-}

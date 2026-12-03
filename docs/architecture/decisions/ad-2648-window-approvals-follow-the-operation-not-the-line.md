@@ -4,7 +4,12 @@ Status: accepted. Implements the owner's round 3 decision for #9 and #39.
 
 A window approval binds one operation in one file. It uses the enclosing item path, normalized
 operation text and the ordinal among identical operations in that item. The file or script body is
-the item for top-level code. Use source coordinates for evidence and reporting only.
+the item for top-level code. Source coordinates do not enter the approval.
+
+The collector counts ordinals within each physical declaration. The declaration's position can
+separate counters during one scan. It does not enter the anchor. The matcher also binds the
+number of identical operations in the item. Adding an identical operation to the item reopens
+that group. If two declarations produce the same anchor, neither operation can match an approval.
 
 - TypeScript and Dart retain the operation text with the outer whitespace removed. This preserves
   syntax in the operation, including significant line breaks. TypeScript counts inline writes

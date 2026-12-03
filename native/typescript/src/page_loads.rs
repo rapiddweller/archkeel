@@ -270,7 +270,8 @@ fn inspect(
     });
     let start = inline_start.unwrap_or_default();
     let observed = writes.into_iter().map(|write| {
-        let site = crate::outside_forms::runtime_site(root, &write.span, data, path, anchors);
+        let site =
+            crate::outside_forms::runtime_site(root, &write.span, data, (path, start), anchors);
         measured_write(path, start, write.span, site)
     });
     let missing = opaque

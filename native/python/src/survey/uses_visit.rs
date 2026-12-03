@@ -7,7 +7,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
-use archkeel_facts::data::{GapEffect, OperationAnchor, OperationAnchors};
+use archkeel_facts::data::{GapEffect, OperationAnchors};
 use archkeel_facts::ids::ModuleName;
 use archkeel_facts::vocab::RouteWithheld;
 use archkeel_facts::{GapFact, Record};
@@ -41,13 +41,13 @@ pub(crate) struct Escapes {
 pub(super) struct Site {
     pub(super) id: String,
     pub(super) span: Option<std::ops::Range<usize>>,
-    pub(super) operation: Option<(OperationAnchor, String)>,
+    pub(super) operation: Option<statement::AnchoredStatement>,
 }
 
 struct Affected {
     span: Option<std::ops::Range<usize>>,
     targets: BTreeSet<String>,
-    operation: Option<(OperationAnchor, String)>,
+    operation: Option<statement::AnchoredStatement>,
 }
 
 impl Escapes {
@@ -152,7 +152,7 @@ pub(super) struct Uses<'s, 'm> {
     pub(super) binders: &'s Binders,
     pub(super) found: &'s mut Escapes,
     pub(super) statement: Option<TextRange>,
-    pub(super) item: Vec<String>,
+    pub(super) item: statement::ItemPath,
     pub(super) anchors: OperationAnchors,
     pub(super) local: HashMap<String, Local>,
     pub(super) in_class: bool,
@@ -359,15 +359,12 @@ impl<'a> Visitor<'a> for Uses<'_, '_> {
         self.cite_namespace_import(stmt);
         let outer = self.statement.replace(stmt.range());
         let in_class = self.in_class;
-        let name = statement::item_name(stmt);
-        if let Some(name) = name {
-            self.item.push(name.to_string());
-        }
+        let entered = self.item.enter(stmt);
         // A method does not inherit the bindings of its class body.
         self.in_class |= matches!(stmt, Stmt::ClassDef(_));
         visitor::walk_stmt(self, stmt);
-        if name.is_some() {
-            self.item.pop();
+        if entered {
+            self.item.leave();
         }
         self.in_class = in_class;
         self.statement = outer;

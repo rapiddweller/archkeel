@@ -278,7 +278,7 @@ fn call_row(
         .filter(|_| source.len() == 1)
         .and_then(Option::as_ref);
     let witness = (|| {
-        let (item, expression) = text?;
+        let (item, _, expression) = text?;
         if operations.contains(&None) {
             return None;
         }
@@ -293,8 +293,8 @@ fn call_row(
         Some(sha256_hex(&material))
     })();
     let runtime_site = (|| {
-        let (item, expression) = text?;
-        let anchor = anchors.next(&site.file, item, expression)?;
+        let (item, instance, expression) = text?;
+        let anchor = anchors.next(&site.file, (item, *instance), expression)?;
         let compiler = witness.as_ref()?;
         RuntimeSite::exact(&site.file, &site.caller, anchor, compiler)
     })();
@@ -310,7 +310,7 @@ fn call_row(
 #[derive(Default)]
 struct ObservedSite {
     kinds: BTreeSet<IndirectKind>,
-    source: BTreeSet<Option<(String, String)>>,
+    source: BTreeSet<Option<(String, usize, String)>>,
     operations: BTreeSet<Option<(IndirectKind, Vec<String>)>>,
 }
 
@@ -436,7 +436,13 @@ fn observe(rows: &[String], sites: &mut BTreeMap<IndirectSite, ObservedSite>) ->
             };
             Some((kind, facts))
         })();
-        let source = name("item").zip(name("expression"));
+        let source = (|| {
+            Some((
+                name("item")?,
+                usize::try_from(number("instance")?).ok()?,
+                name("expression")?,
+            ))
+        })();
         let site = sites.entry(site).or_default();
         site.kinds.insert(kind);
         site.source.insert(source);

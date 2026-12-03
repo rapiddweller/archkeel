@@ -530,6 +530,13 @@
         "witness": {
           "$ref": "#/$defs/RuntimeWitness",
           "description": "The measured effect of the site."
+        },
+        "operation_family": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The observed item and operation text, shared by copies. Only observations carry it."
         }
       },
       "required": [

@@ -166,7 +166,7 @@ impl Outside {
             self.withheld.extend(site_of(
                 module,
                 "import call",
-                (&load.range, Some(&load.scope)),
+                (&load.range, Some((load.scope.0.as_str(), load.scope.1))),
                 &hit,
                 false,
                 &mut anchors,
@@ -286,7 +286,7 @@ fn reached(text: &str, names: &HashSet<String>) -> Vec<String> {
 fn site_of(
     module: &Module,
     site: &str,
-    (range, item): (&TextRange, Option<&str>),
+    (range, item): (&TextRange, Option<(&str, usize)>),
     hit: &[String],
     import_system: bool,
     anchors: &mut OperationAnchors,

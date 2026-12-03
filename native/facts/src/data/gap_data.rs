@@ -112,6 +112,9 @@ pub struct RuntimeSite {
     pub caller: String,
     /// The measured effect of the site.
     pub witness: RuntimeWitness,
+    /// The observed item and operation text, shared by copies. Only observations carry it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub operation_family: Option<String>,
 }
 
 impl RuntimeSite {
@@ -131,40 +134,66 @@ impl RuntimeSite {
             path: path.to_owned(),
             caller: caller.to_owned(),
             witness: RuntimeWitness::ExactOperation {
-                anchor: anchor.into_digest(),
                 digest: sha256_hex(evidence.as_bytes()),
+                anchor: anchor.digest,
             },
+            operation_family: Some(anchor.family),
         })
+    }
+
+    /// Bind one observed Python writer and its measured module set.
+    pub fn writer(
+        path: &str,
+        caller: &str,
+        anchor: OperationAnchor,
+        statement: String,
+        modules: Vec<String>,
+    ) -> Self {
+        Self {
+            path: path.to_owned(),
+            caller: caller.to_owned(),
+            witness: RuntimeWitness::PythonWriter {
+                anchor: anchor.digest,
+                statement,
+                modules,
+            },
+            operation_family: Some(anchor.family),
+        }
     }
 }
 
 /// The content identity of an operation within its enclosing item.
-pub struct OperationAnchor(String);
-
-impl OperationAnchor {
-    /// Take the digest for an approval witness.
-    pub fn into_digest(self) -> String {
-        self.0
-    }
+pub struct OperationAnchor {
+    digest: String,
+    family: String,
 }
 
 /// Assign an ordinal to each occurrence of the same operation in an item, in source order.
 #[derive(Default)]
-pub struct OperationAnchors(std::collections::BTreeMap<(String, String, String), usize>);
+pub struct OperationAnchors(std::collections::BTreeMap<(String, usize, String), usize>);
 
 impl OperationAnchors {
     /// Bind the item path, normalized operation and its ordinal without using source coordinates.
-    pub fn next(&mut self, path: &str, item: &str, expression: &str) -> Option<OperationAnchor> {
+    /// Keep separate ordinal counters for distinct declarations that share an item name.
+    /// The instance locates an item in this scan and is never part of the approval.
+    pub fn next(
+        &mut self,
+        path: &str,
+        (item, instance): (&str, usize),
+        expression: &str,
+    ) -> Option<OperationAnchor> {
         if expression.is_empty() {
             return None;
         }
+        use crate::identity::sha256_hex;
+        let family = sha256_hex(&serde_json::to_vec(&(item, expression)).ok()?);
         let ordinal = self
             .0
-            .entry((path.to_owned(), item.to_owned(), expression.to_owned()))
+            .entry((path.to_owned(), instance, family.clone()))
             .or_default();
         *ordinal += 1;
-        let material = serde_json::to_vec(&(item, expression, *ordinal)).ok()?;
-        Some(OperationAnchor(crate::identity::sha256_hex(&material)))
+        let digest = sha256_hex(&serde_json::to_vec(&(&family, *ordinal)).ok()?);
+        Some(OperationAnchor { digest, family })
     }
 }
 

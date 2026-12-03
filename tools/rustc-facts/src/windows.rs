@@ -174,6 +174,16 @@ fn add_site(
     };
     let module = st.names.def(tcx, module_of(tcx, origin));
     let item = st.names.text(&names::path(tcx, origin));
+    let item_span = tcx.def_span(origin).source_callsite();
+    if item_span.is_dummy() {
+        return false;
+    }
+    let instance = tcx
+        .sess
+        .source_map()
+        .lookup_byte_offset(item_span.lo())
+        .pos
+        .0;
     let owner_file = match origin.as_local() {
         Some(local) => {
             let (hir, _, _) = tcx.hir_get_module(tcx.parent_module_from_def_id(local));
@@ -185,7 +195,7 @@ fn add_site(
     let expression =
         expression.map_or_else(|| "null".to_owned(), |text| st.names.text(text).to_string());
     sites.insert(format!(
-        "{{\"k\":\"indirect_call\",\"module\":{module},\"item\":{item},\"owner_file\":{owner_file},{span},\"kind\":{kind},\"expression\":{expression}{operation}}}"
+        "{{\"k\":\"indirect_call\",\"module\":{module},\"item\":{item},\"instance\":{instance},\"owner_file\":{owner_file},{span},\"kind\":{kind},\"expression\":{expression}{operation}}}"
     ));
     true
 }

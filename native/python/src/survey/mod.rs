@@ -276,7 +276,7 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
 
             data.runtime_site = module.source_of(&range).and_then(|text| {
                 let operation = statement::normalize(text);
-                let anchor = anchors.next(&module.rel, &item, &operation)?;
+                let anchor = anchors.next(&module.rel, (&item.0, item.1), &operation)?;
                 let effect = serde_json::to_string(&(operation, target)).ok()?;
                 RuntimeSite::exact(&module.rel, &module.name, anchor, &effect)
             });
