@@ -146,6 +146,7 @@ impl<'tcx> Written<'_, 'tcx> {
                     ty::Param(_) | ty::Alias(..) => {
                         if let Some(def) = types.type_dependent_def_id(at) {
                             self.bound_operation(source, span, at, def, types.node_args(at), true);
+                            self.unresolved(source, span, super::Cause::GenericOrVirtual);
                         } else {
                             self.unresolved(source, span, super::Cause::UnresolvedOperation);
                         }

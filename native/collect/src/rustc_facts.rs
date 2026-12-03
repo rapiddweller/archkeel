@@ -55,7 +55,6 @@ pub(crate) const SOURCES: &[(&str, &str)] = &driver_files![
     "src/windows.rs",
     "src/written.rs",
     "src/written_bindings.rs",
-    "src/written_callbacks.rs",
     "src/written_cause.rs",
     "src/written_handovers.rs",
     "src/written_ops.rs",

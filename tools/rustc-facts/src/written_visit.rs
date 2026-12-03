@@ -186,9 +186,6 @@ impl<'tcx> Visitor<'tcx> for Written<'_, 'tcx> {
     fn visit_expr(&mut self, expr: &'tcx Expr<'tcx>) {
         self.expression(expr);
         self.handover(expr);
-        if self.linked {
-            self.linked_callback(expr);
-        }
         intravisit::walk_expr(self, expr);
     }
 }

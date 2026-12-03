@@ -15,8 +15,6 @@ use crate::items::absolute;
 use crate::state::State;
 #[path = "written_bindings.rs"]
 mod bindings;
-#[path = "written_callbacks.rs"]
-mod callbacks;
 #[path = "written_cause.rs"]
 mod cause;
 #[path = "written_handovers.rs"]
@@ -47,7 +45,6 @@ struct Written<'a, 'tcx> {
     enum_routes: HashMap<(DefId, Symbol, DefId), Option<(DefId, Symbol)>>,
     unlocated: HashMap<DefId, u32>,
     linked: bool,
-    callback_instances: Option<callbacks::Instances<'tcx>>,
     handovers: Vec<(DefId, Span)>,
 }
 
@@ -68,7 +65,6 @@ pub(crate) fn write(
         enum_routes: HashMap::new(),
         unlocated: HashMap::new(),
         linked,
-        callback_instances: None,
         handovers: Vec::new(),
     };
     tcx.hir_visit_all_item_likes_in_crate(&mut walk);
