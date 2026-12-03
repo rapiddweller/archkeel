@@ -134,22 +134,29 @@ pub fn decide_run<'a>(
 
 /// The verdict and coverage of a system, with each part's verdict in input order.
 #[derive(Debug, PartialEq, Eq)]
-pub struct SystemOutcome {
+pub struct SystemOutcome<T> {
     /// The strongest finding among the parts.
     pub status: Conformity,
     /// The verdict of each part. An unread verdict is UNKNOWN.
     pub parts: Vec<Conformity>,
-    /// Whether every part reports complete scope, independent of rule verdicts.
-    pub scope_complete: bool,
+    /// The first open scope, or complete if every part has complete scope.
+    /// `None` means no part reports an open scope and at least one scope is unavailable.
+    pub scope: Option<Result<(), T>>,
 }
 
-/// Decide a system from each part's verdict and whether that part reports complete scope.
-pub fn decide_system(parts: impl IntoIterator<Item = (Option<Conformity>, bool)>) -> SystemOutcome {
+/// Decide a system from each part's verdict and scope, independently.
+pub fn decide_system<T>(
+    parts: impl IntoIterator<Item = (Option<Conformity>, Option<Result<(), T>>)>,
+) -> SystemOutcome<T> {
     let mut verdicts = Vec::new();
     let mut scope_complete = true;
-    for (status, complete) in parts {
+    let mut open = None;
+    for (status, scope) in parts {
         verdicts.push(status.unwrap_or(Conformity::Unknown));
-        scope_complete &= complete;
+        scope_complete &= matches!(scope, Some(Ok(())));
+        if let Some(Err(reason)) = scope {
+            open = open.or(Some(reason));
+        }
     }
     SystemOutcome {
         status: verdicts
@@ -157,7 +164,9 @@ pub fn decide_system(parts: impl IntoIterator<Item = (Option<Conformity>, bool)>
             .copied()
             .max()
             .unwrap_or(Conformity::Unknown),
-        scope_complete: scope_complete && !verdicts.is_empty(),
+        scope: open
+            .map(Err)
+            .or_else(|| (scope_complete && !verdicts.is_empty()).then_some(Ok(()))),
         parts: verdicts,
     }
 }
@@ -181,22 +190,25 @@ mod tests {
 
     #[test]
     fn a_system_takes_the_strongest_finding_and_keeps_each_part() {
-        assert_eq!(decide_system([]).status, Unknown);
-        assert!(!decide_system([]).scope_complete);
+        assert_eq!(decide_system::<&str>([]).status, Unknown);
+        assert_eq!(decide_system::<&str>([]).scope, None);
         assert_eq!(
-            decide_system([(Some(Pass), true), (Some(ConditionalPass), true)]),
+            decide_system::<&str>([
+                (Some(Pass), Some(Ok(()))),
+                (Some(ConditionalPass), Some(Ok(())))
+            ]),
             SystemOutcome {
                 status: ConditionalPass,
                 parts: vec![Pass, ConditionalPass],
-                scope_complete: true,
+                scope: Some(Ok(())),
             }
         );
-        let unknown = decide_system([(Some(Pass), true), (None, false)]);
+        let unknown = decide_system::<&str>([(Some(Pass), Some(Ok(()))), (None, None)]);
         assert_eq!(unknown.status, Unknown);
-        assert!(!unknown.scope_complete);
-        let fail = decide_system([(None, false), (Some(Fail), true)]);
+        assert_eq!(unknown.scope, None);
+        let fail = decide_system([(None, Some(Err("open"))), (Some(Fail), Some(Ok(())))]);
         assert_eq!(fail.status, Fail);
         assert_eq!(fail.parts, vec![Unknown, Fail]);
-        assert!(!fail.scope_complete);
+        assert_eq!(fail.scope, Some(Err("open")));
     }
 }

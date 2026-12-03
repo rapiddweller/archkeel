@@ -10,3 +10,9 @@ Eval applies tree holds and qualifies a passing rule when it uses an approved
 window. It supplies the verdict and premise evidence for each rule. The run
 uses the same results. The report writes them to the existing status, rule,
 premise and gap fields. The HTML uses the status of the run and of each row.
+
+Eval also supplies one scope result for the system. The frame projects its
+`scope` text and `system.scope_complete` flag from that result. An UNKNOWN rule
+can have complete scope. The rule keeps its reason in its own row. Putting that
+reason in `scope` too made the two scope fields disagree. The system tests
+check an UNKNOWN rule in complete scope and the first reason in open scope.
