@@ -5,8 +5,8 @@
 //!
 //! The module index maps each module of the walk, and each inline `mod`, to the file that holds
 //! it. A path starts at `crate`, `self` or `super`, or at a bare name. A bare name is local only
-//! when the file declares it once, as a child `mod` or as a `use` leaf. A name that the file
-//! declares more than once may name a module, so the path is UNKNOWN (the rule of 5b-1). A name
+//! when its scope declares it once, as a child `mod` or as a `use` leaf. A function of the same
+//! name does not bind a module path. Other competing declarations leave the path UNKNOWN. A name
 //! that the file does not declare may come from a glob `use`; the glob is followed into the
 //! module that it names, and one that the scan cannot follow is UNKNOWN. Anything that is no
 //! module (a type, a function, a crate) gives no edge.

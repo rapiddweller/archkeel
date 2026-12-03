@@ -135,9 +135,41 @@ fn a_name_that_the_file_declares_twice_is_unknown_never_an_edge() {
     let twice = "mod c;\nstruct c;\nfn t() { c::g(); }";
     let found = run("src/a.rs", twice, "ns.app.a", "c::g");
     assert!(matches!(found, Outcome::Unknown(_)), "{found:?}");
-    let bound = "use crate::b;\nfn b() {}\nfn t() { b::x(); }";
-    let found = run("src/a.rs", bound, "ns.app.a", "b::x");
-    assert!(matches!(found, Outcome::Unknown(_)), "{found:?}");
+}
+
+#[test]
+fn a_function_does_not_hide_a_module_in_a_use_path() {
+    let text = "mod c;\nfn c() {}\nuse c::{g, h};";
+    let files = [
+        ("src/lib.rs", "mod a;"),
+        ("src/a.rs", text),
+        ("src/a/c.rs", "pub fn g() {} pub fn h() {}"),
+    ];
+    assert_eq!(
+        outcome(&files, "ns.app.a", "c::g"),
+        edge("ns.app.a.c", Some("g"), 1)
+    );
+    assert_eq!(
+        outcome(&files, "ns.app.a", "c::h"),
+        edge("ns.app.a.c", Some("h"), 1)
+    );
+    let bound = "use crate::b;\nfn b() {}\nuse b::x;";
+    assert_eq!(
+        run("src/a.rs", bound, "ns.app.a", "b::x"),
+        edge("ns.app.b", Some("x"), 0)
+    );
+}
+
+#[test]
+fn competing_module_bindings_and_unread_macros_stay_unknown() {
+    for text in [
+        "mod c;\nfn c() {}\n#[cfg(feature = \"choice\")] use crate::b as c;\nuse c::g;",
+        "mod c;\nfn c() {}\nunknown!();\nuse c::g;",
+        "mod c;\n#[unknown] fn c() {}\nuse c::g;",
+    ] {
+        let found = run("src/a.rs", text, "ns.app.a", "c::g");
+        assert!(matches!(found, Outcome::Unknown(_)), "{found:?}");
+    }
 }
 
 #[test]

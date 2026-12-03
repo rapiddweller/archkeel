@@ -13,6 +13,7 @@ use super::climb::{ascend, inside};
 use super::filled;
 use super::outcome::{Edge, Outcome};
 use super::state::{lexical, Frame, Index, MAX_HOPS};
+use crate::definitions::{Form, Owner};
 use crate::resolve::{classify, Found, Named};
 use crate::scan::Reference;
 use std::collections::BTreeSet;
@@ -171,7 +172,10 @@ impl Index<'_> {
         }
         let scope = frame.scope_of(place.0);
         let scan = &frame.module.scan;
-        let here_count = scan.scoped_counts.get(&(scope, first.clone())).copied();
+        let here_count = scan
+            .scoped_counts
+            .get(&(scope.clone(), first.clone()))
+            .copied();
         let here_bound: Vec<&Reference> = (bound.into_iter().flatten())
             .copied()
             .filter(|leaf| lexical(frame, &leaf.scope) == place.0)
@@ -181,7 +185,25 @@ impl Index<'_> {
                 .unbound(frame, names, (place.0, hops, place.2), globs)
                 .unwrap_or(Outcome::None);
         }
-        if here_count != Some(1) {
+        let module_and_function = here_count == Some(2)
+            && (here.1 || !here_bound.is_empty())
+            && scan.definitions.iter().any(|definition| {
+                definition.scope == scope
+                    && definition.name == *first
+                    && definition.form == Form::Function
+                    && definition.owner == Owner::Module
+            })
+            && !scan
+                .macro_calls
+                .iter()
+                .any(|call| call.fills && call.scope == scope)
+            && !scan.concerns.iter().any(|concern| {
+                concern
+                    .source
+                    .as_ref()
+                    .is_none_or(|source| source == &scope)
+            });
+        if here_count != Some(1) && !module_and_function {
             let reason =
                 format!("A name that the file declares more than once may name a module: {first}");
             return Outcome::Unknown(reason);
