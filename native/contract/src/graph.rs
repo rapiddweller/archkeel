@@ -132,24 +132,6 @@ fn owner(component: &Component) -> Entity {
     entity
 }
 
-#[cfg(test)]
-mod component_name_tests {
-    use super::owner;
-    use crate::contract::parse_file;
-
-    #[test]
-    fn a_single_package_names_the_component_and_multiple_packages_keep_the_label() {
-        let text = r#"{"schema_version":"2.2.0","components":[{"id":"C","label":"owner",
-          "packages":["p.a"],"responsibilities":["Own it."],"forbidden_responsibilities":[],
-          "provenance":["d.md"]}],"rules":[]}"#;
-        let single = parse_file(text.as_bytes()).expect("single package");
-        assert_eq!(owner(&single.components[0]).qualified_name, "p.a");
-        let multiple = text.replace(r#"["p.a"]"#, r#"["p.a","p.b"]"#);
-        let multiple = parse_file(multiple.as_bytes()).expect("multiple packages");
-        assert_eq!(owner(&multiple.components[0]).qualified_name, "owner");
-    }
-}
-
 /// `component_permissions`: one `requires` relationship for each entry of each component.
 fn requirements(components: &[Component]) -> Vec<Relationship> {
     let mut edges = Vec::new();
@@ -309,4 +291,22 @@ pub(crate) fn check_declared_graph(
     edges.append(&mut graph.relationships);
     graph.relationships = edges;
     validate(&graph)
+}
+
+#[cfg(test)]
+mod component_name_tests {
+    use super::owner;
+    use crate::contract::parse_file;
+
+    #[test]
+    fn a_single_package_names_the_component_and_multiple_packages_keep_the_label() {
+        let text = r#"{"schema_version":"2.2.0","components":[{"id":"C","label":"owner",
+          "packages":["p.a"],"responsibilities":["Own it."],"forbidden_responsibilities":[],
+          "provenance":["d.md"]}],"rules":[]}"#;
+        let single = parse_file(text.as_bytes()).expect("single package");
+        assert_eq!(owner(&single.components[0]).qualified_name, "p.a");
+        let multiple = text.replace(r#"["p.a"]"#, r#"["p.a","p.b"]"#);
+        let multiple = parse_file(multiple.as_bytes()).expect("multiple packages");
+        assert_eq!(owner(&multiple.components[0]).qualified_name, "owner");
+    }
 }
