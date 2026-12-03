@@ -16,26 +16,13 @@ use archkeel_facts::language::Language;
 use archkeel_model::{rule_window_kinds, WindowDiagnosis, WindowKind};
 use serde::Serialize;
 
-use crate::capability::Capability;
-
-#[derive(Clone, Copy, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "snake_case")]
-enum Status {
-    Decided,
-    Refused,
-}
-
-impl Status {
-    const ALL: [Self; 2] = [Self::Decided, Self::Refused];
-}
-
-type Profiles = BTreeMap<&'static str, Status>;
+use crate::capability::{Capability, ContractLimit, RuleSupport};
 
 #[derive(Serialize)]
 struct RuleEntry {
     #[serde(flatten)]
     form: RuleForm,
-    status: Profiles,
+    status: BTreeMap<&'static str, RuleSupport>,
     decides_doors: bool,
     window_kinds: Vec<WindowKind>,
 }
@@ -45,7 +32,7 @@ struct BuiltIn {
     id: String,
     kind: &'static str,
     need: &'static str,
-    status: Profiles,
+    status: BTreeMap<&'static str, RuleSupport>,
     decides_doors: bool,
     window_kinds: [WindowKind; 1],
 }
@@ -54,7 +41,8 @@ struct BuiltIn {
 struct Catalog {
     version: u8,
     languages: Vec<&'static str>,
-    statuses: [Status; 2],
+    statuses: [RuleSupport; 4],
+    contract_limits: BTreeMap<&'static str, &'static [ContractLimit]>,
     contract_versions: &'static [ContractVersion],
     rule_field_versions: Vec<FieldVersion>,
     rules: Vec<RuleEntry>,
@@ -63,7 +51,7 @@ struct Catalog {
     window_diagnoses: &'static [WindowDiagnosis],
 }
 
-fn profiles(support: impl Fn(Language) -> Status) -> Profiles {
+fn profiles<T>(support: impl Fn(Language) -> T) -> BTreeMap<&'static str, T> {
     Language::ALL
         .iter()
         .copied()
@@ -75,23 +63,18 @@ impl Catalog {
     fn new() -> Self {
         let builtin = FixedRuntimeLoadRule::Standalone;
         Self {
-            version: 1,
+            version: 2,
             languages: Language::ALL
                 .iter()
                 .map(|profile| profile.as_str())
                 .collect(),
-            statuses: Status::ALL,
+            statuses: RuleSupport::ALL,
+            contract_limits: profiles(Capability::contract_limits),
             contract_versions: ContractVersion::ALL,
             rule_field_versions: rule_field_versions().collect(),
             rules: rule_forms()
                 .map(|form| RuleEntry {
-                    status: profiles(|profile| {
-                        if Capability::supports_kind(profile, form.kind) {
-                            Status::Decided
-                        } else {
-                            Status::Refused
-                        }
-                    }),
+                    status: profiles(|profile| Capability::rule_support(profile, form.kind)),
                     decides_doors: true,
                     window_kinds: rule_window_kinds(form.kind),
                     form,
@@ -102,7 +85,7 @@ impl Catalog {
                     id: builtin.id(),
                     kind: FixedRuntimeLoadRule::KIND,
                     need: "Reject a runtime loader with a proved fixed target.",
-                    status: profiles(|_| Status::Decided),
+                    status: profiles(|_| RuleSupport::Decided),
                     decides_doors: true,
                     window_kinds: [WindowKind::RuntimeLoad],
                 },
@@ -110,7 +93,7 @@ impl Catalog {
                     id: builtin.windows_id(),
                     kind: FixedRuntimeLoadRule::WINDOWS_KIND,
                     need: "Require a complete inventory with no unapproved runtime window.",
-                    status: profiles(|_| Status::Decided),
+                    status: profiles(|_| RuleSupport::Decided),
                     decides_doors: false,
                     window_kinds: [WindowKind::All],
                 },
@@ -130,7 +113,16 @@ impl Catalog {
                 .languages
                 .iter()
                 .copied()
-                .filter(|name| rule.status.get(name) == Some(&Status::Decided))
+                .filter_map(|name| match rule.status.get(name)? {
+                    RuleSupport::Decided => Some(name.to_owned()),
+                    RuleSupport::Refused => None,
+                    RuleSupport::WithoutTargetSymbol => {
+                        Some(format!("{name} without target_symbol"))
+                    }
+                    RuleSupport::CompilerFactsRequired => {
+                        Some(format!("{name} with compiler facts configured"))
+                    }
+                })
                 .collect::<Vec<_>>();
             let availability = if languages.is_empty() {
                 "refused".to_owned()
@@ -144,7 +136,9 @@ impl Catalog {
                 rule.form.need
             )?;
         }
-        writeln!(out, "Built-in rules:")?;
+        write!(out, "Contract limits: ")?;
+        serde_json::to_writer(&mut out, &self.contract_limits)?;
+        writeln!(out, "\nBuilt-in rules:")?;
         for rule in &self.built_in {
             writeln!(out, "  {}: {}", rule.id, rule.need)?;
         }
@@ -175,6 +169,8 @@ pub(crate) fn write(text: bool, mut out: impl Write) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::contract::ContractInput;
+    use serde_json::{json, Value};
 
     #[test]
     fn a_kind_word_outside_the_grammar_has_no_retirement_or_catalog_entry() {
@@ -204,20 +200,80 @@ mod tests {
                 .find(|entry| entry.form.kind == kind)
                 .expect("the rule form exists")
         };
-        for language in ["python", "rust", "typescript", "dart"] {
-            assert!(rule(RuleKind::ForbiddenDependency).status[language] == Status::Decided);
-        }
+        assert!(rule(RuleKind::ForbiddenDependency).status["python"] == RuleSupport::Decided);
         for language in ["typescript", "dart"] {
-            assert!(rule(RuleKind::ForbiddenConstruct).status[language] == Status::Refused);
+            assert!(rule(RuleKind::ForbiddenConstruct).status[language] == RuleSupport::Refused);
         }
-        assert!(rule(RuleKind::ForbiddenConstruct).status["python"] == Status::Decided);
+        assert!(rule(RuleKind::ForbiddenConstruct).status["python"] == RuleSupport::Decided);
         for language in ["python", "rust"] {
-            assert!(rule(RuleKind::UnusedPublic).status[language] == Status::Decided);
+            assert!(rule(RuleKind::UnusedPublic).status[language] == RuleSupport::Decided);
         }
-        assert!(rule(RuleKind::ForbiddenConstruct).status["rust"] == Status::Refused);
+        assert!(rule(RuleKind::ForbiddenConstruct).status["rust"] == RuleSupport::Refused);
         assert!(catalog.rules.iter().all(|entry| entry
             .status
             .values()
-            .any(|status| *status == Status::Decided)));
+            .any(|status| *status != RuleSupport::Refused)));
+    }
+
+    #[test]
+    fn catalog_conditions_match_contract_admission() {
+        let mut output = Vec::new();
+        write(false, &mut output).unwrap();
+        let catalog: Value = serde_json::from_slice(&output).unwrap();
+        let statuses = &catalog["rules"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|entry| entry["kind"] == "forbidden_dependency")
+            .unwrap()["status"];
+        let mut contract = json!({
+            "schema_version": "3.26.0", "components": [],
+            "rules": [{
+                "id": "BOUNDARY", "kind": "forbidden_dependency", "source": "shop.a",
+                "target": "shop.b", "include_type_checking": true,
+                "rationale": "Keep the boundary.", "provenance": ["README.md"],
+                "decided_by": "architect"
+            }]
+        });
+        let load = |body: &Value| {
+            crate::contract::load(&ContractInput::root(body.to_string().into_bytes())).unwrap()
+        };
+        let import = load(&contract);
+        contract["rules"][0]["target_symbol"] = json!("item");
+        let symbol = load(&contract);
+
+        for language in [Language::TypeScript, Language::Dart] {
+            assert_eq!(statuses[language.as_str()], "without_target_symbol");
+            assert_eq!(
+                catalog["contract_limits"][language.as_str()],
+                json!(["symbol_ports_refused", "symbol_uml_refused"])
+            );
+            let refused = Capability::refusal_for(language, false, &symbol).unwrap();
+            assert!(refused.contains("BOUNDARY"), "{refused}");
+            assert!(Capability::refusal_for(language, false, &import).is_none());
+        }
+        assert_eq!(statuses["rust"], "compiler_facts_required");
+        assert_eq!(
+            catalog["contract_limits"]["rust"],
+            json!(["symbol_uml_refused", "uml_imports_require_compiler_facts"])
+        );
+        let refused = Capability::refusal_for(Language::Rust, true, &import).unwrap();
+        assert!(refused.contains("BOUNDARY"), "{refused}");
+        assert!(Capability::refusal_for(Language::Rust, false, &import).is_none());
+
+        let mut text = Vec::new();
+        write(true, &mut text).unwrap();
+        let text = String::from_utf8(text).unwrap();
+        let row = text
+            .lines()
+            .find(|line| line.contains("forbidden_dependency"))
+            .unwrap();
+        for condition in [
+            "typescript without target_symbol",
+            "dart without target_symbol",
+            "rust with compiler facts configured",
+        ] {
+            assert!(row.contains(condition), "{row}");
+        }
     }
 }

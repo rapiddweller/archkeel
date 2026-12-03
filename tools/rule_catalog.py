@@ -50,6 +50,7 @@ class FieldVersion(TypedDict):
 
 class Catalog(TypedDict):
     languages: list[str]
+    contract_limits: dict[str, list[str]]
     contract_versions: list[str]
     rule_field_versions: list[FieldVersion]
     rules: list[Form]
@@ -87,12 +88,21 @@ def _words(values: list[str]) -> str:
 def _table(catalog: Catalog) -> str:
     languages = catalog["languages"]
     common = set.intersection(*(set(rule["required"]) for rule in catalog["rules"]))
+    limits = [
+        f"- **{language}**: {', '.join(limit.replace('_', ' ') for limit in restrictions)}."
+        for language, restrictions in catalog["contract_limits"].items()
+        if restrictions
+    ]
     lines = [
         BEGIN,
         "",
         "Regenerate this section with `uv run --locked python tools/rule_catalog.py --write`.",
         "",
         f"Every contract rule requires {_words(sorted(common))}.",
+        "",
+        "Limits on contract declarations:",
+        "",
+        *limits,
         "",
         "| Rule kind | Need | Since | "
         + " | ".join(languages)
