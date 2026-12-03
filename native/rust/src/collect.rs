@@ -96,11 +96,10 @@ pub(crate) fn collect_with(
         .collect();
     let mut written_sites = builder_ref.written_sites(&modules_index, &walked.modules, &orphans);
     written_sites.complete &= !workspace.unlisted_root;
-    let written_sites = Some(written_sites);
     for module in &walked.modules {
         builder_ref.module(&workspace, &modules_index, module, &walked.modules);
     }
-    builder_ref.macro_calls(&workspace, &modules_index, &walked.modules);
+    builder_ref.macro_calls(&workspace, &modules_index, &walked.modules, &written_sites);
     builder_ref.compiler_edges(&modules_index, &walked.modules);
     builder_ref.check_extracted(&walked.modules);
     builder_ref.calls(&walked.modules);
@@ -130,7 +129,7 @@ pub(crate) fn collect_with(
     let used = builder.reach_used;
     let mut collected = builder.finish(request, provenance, scope, selected, walked, source);
     collected.reached = reached.filter(|_| used);
-    collected.written_sites = written_sites;
+    collected.written_sites = Some(written_sites);
     collected
 }
 

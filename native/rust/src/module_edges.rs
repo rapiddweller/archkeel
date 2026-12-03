@@ -9,6 +9,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use archkeel_facts::data::ImportData;
+use archkeel_facts::door::{Use, WrittenSites};
 use archkeel_facts::envelope::Target;
 use archkeel_facts::identity::{stable_id, Part};
 use archkeel_facts::ids::{ModuleName, PackageName};
@@ -17,6 +18,7 @@ use archkeel_facts::{ImportFact, Record};
 use crate::builder::{import_record, Builder};
 use crate::crates::Workspace;
 use crate::derive_imports::Local;
+use crate::macro_identity::CompiledMacros;
 use crate::modules::{Edge, Index, Outcome};
 use crate::names::{self, published, with_name};
 use crate::resolve::{classify, Found, Named};
@@ -162,7 +164,20 @@ impl Builder {
         workspace: &Workspace,
         index: &Index<'_>,
         modules: &[Module],
+        written: &WrittenSites,
     ) {
+        let compiled: CompiledMacros<'_> = written
+            .configurations
+            .iter()
+            .flat_map(|config| &config.sites)
+            .filter_map(|site| match &site.used {
+                Use::External {
+                    macro_path: Some(path),
+                    ..
+                } => Some((site.source.as_str(), site.evidence.as_str(), path.as_str())),
+                _ => None,
+            })
+            .collect();
         let mut defs = Defs::new();
         for module in modules {
             for def in &module.scan.macro_defs {
@@ -173,7 +188,7 @@ impl Builder {
         for module in modules {
             let local = Local::of(module);
             for call in &module.scan.macro_calls {
-                self.expand((workspace, index, modules), &defs, &local, call);
+                self.expand((workspace, index, modules), &defs, &local, call, &compiled);
                 *self.ended_calls.entry(module.rel.clone()).or_default() += 1;
             }
         }
@@ -185,6 +200,7 @@ impl Builder {
         defs: &Defs<'_>,
         local: &Local<'_>,
         call: &MacroCall,
+        compiled: &CompiledMacros<'_>,
     ) {
         let (module, name) = (local.module, call.name.as_str());
         if call.path.len() == 1
@@ -209,7 +225,7 @@ impl Builder {
             if let Some(owner_def) = exported(index, defs, module, call) {
                 self.expand_uses(index, module, call, owner_def);
             } else {
-                self.unread_call((workspace, index, modules), local, call);
+                self.unread_call((workspace, index, modules), local, call, compiled);
             }
             return;
         }
@@ -245,7 +261,7 @@ impl Builder {
                 let inner = crate::macro_identity::inner(call, &next);
                 match exported(index, defs, module, &inner) {
                     Some(owner_def) => self.expand_uses(index, module, &inner, owner_def),
-                    None => self.unread_call((workspace, index, modules), local, &inner),
+                    None => self.unread_call((workspace, index, modules), local, &inner, compiled),
                 }
             }
         }

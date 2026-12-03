@@ -4,6 +4,7 @@ The Rust door inventory retains the compiler's nominal owner of an operation.
 A Cargo direct dependency check cannot establish whether the compiler bound an operation.
 A named path still uses the provider it names. The collector does not assign a hidden
 trait implementation to the caller. A bound generic call uses its trait door.
+External scope rules read the written crate under AD-2550.
 An unresolved operation and an unlocated site still hold the rules that read them.
 
 Cargo reports build scripts as workspace targets. The check and release receipts

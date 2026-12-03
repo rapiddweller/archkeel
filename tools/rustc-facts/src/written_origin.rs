@@ -5,7 +5,9 @@
 //! Attribute expanded sites to their authored source.
 
 use rustc_hir::def_id::DefId;
-use rustc_span::Span;
+use rustc_session::cstore::ExternCrateSource;
+use rustc_span::hygiene::{ExpnData, ExpnKind};
+use rustc_span::{kw, BytePos, Span, Symbol};
 
 use super::{Cause, Written};
 
@@ -40,6 +42,7 @@ impl Written<'_, '_> {
                     None,
                     true,
                 );
+                self.external_macro(author, &data);
             }
         }
         if !crate::body::inside(self.state, self.tcx, definition) {
@@ -51,5 +54,48 @@ impl Written<'_, '_> {
         }
         // The resolver binds a template path for each expansion in its caller (AD-349).
         Some(caller)
+    }
+
+    fn external_macro(&mut self, source: DefId, data: &ExpnData) {
+        let ExpnKind::Macro(_, invocation) = data.kind else {
+            return;
+        };
+        let site = data.call_site;
+        let path = invocation.as_str();
+        let absolute = path.starts_with("::");
+        let head = site.lo() + BytePos(if absolute { 2 } else { 0 });
+        let Some((name, _)) = path.trim_start_matches("::").split_once("::") else {
+            return;
+        };
+        let name = Symbol::intern(name);
+        if matches!(
+            name,
+            kw::Crate | kw::DollarCrate | kw::SelfLower | kw::Super
+        ) {
+            return;
+        }
+        let krate = self.extern_binding(name).filter(|&krate| {
+            // A relative head can be shadowed. The compiler must locate the extern lookup at this site.
+            (absolute && site.edition().at_least_rust_2018())
+                || self.tcx.extern_crate(krate).is_some_and(|external| {
+                    external.is_direct()
+                        && matches!(external.src, ExternCrateSource::Path)
+                        && external.span.lo() == head
+                        && external.span.ctxt() == site.ctxt()
+                })
+        });
+        if let Some(krate) = krate {
+            self.external(
+                source,
+                site.with_lo(head).shrink_to_lo(),
+                krate,
+                Some(invocation),
+            );
+        } else if data
+            .macro_def_id
+            .is_some_and(|def| !crate::body::inside(self.state, self.tcx, def))
+        {
+            self.unresolved(source, site, Cause::UnresolvedBinding);
+        }
     }
 }

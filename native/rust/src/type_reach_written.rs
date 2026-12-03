@@ -304,9 +304,14 @@ fn read_use(
         }
         [tag, fields @ ..] if tag.as_u64() == Some(1) => read_operation(fields, &text),
         [tag, name] if tag.as_u64() == Some(2) => Some(Use::Publication { name: text(name)? }),
-        [tag, krate, identity] if tag.as_u64() == Some(3) => Some(Use::External {
+        [tag, krate, identity, path @ ..] if tag.as_u64() == Some(3) => Some(Use::External {
             krate: text(krate)?,
             identity: text(identity)?,
+            macro_path: match path {
+                [] => None,
+                [path] => Some(text(path)?),
+                _ => return None,
+            },
         }),
         _ => None,
     }

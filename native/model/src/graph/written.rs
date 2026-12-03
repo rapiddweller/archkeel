@@ -264,7 +264,9 @@ fn imports(site: &Site) -> Vec<Import> {
             parts.push(Part::Text(identity));
         }
         let resolved = match &site.used {
-            Use::External { krate, identity } => {
+            Use::External {
+                krate, identity, ..
+            } => {
                 parts.push(Part::Text(identity));
                 Resolved::External(krate.clone())
             }
