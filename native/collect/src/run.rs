@@ -28,7 +28,7 @@ pub(crate) fn collect(profile: Profile, request: &[u8]) -> Result<Ingested, Refu
         serde_json::from_slice(request).map_err(|why| refused("request", why.to_string()))?;
     collect_timed(
         None::<&fn() -> Duration>,
-        move || crate::producer::language(profile, request, false, None),
+        move || crate::producer::Ready::default().language(profile, request, false),
         check,
     )
     .map(|(ingested, _, _)| ingested)
@@ -98,7 +98,7 @@ pub(crate) fn isolated<T: Send>(work: impl FnOnce() -> T + Send) -> Result<T, Re
 #[cfg(test)]
 pub(crate) fn reply_of(profile: Profile, request: &[u8]) -> Result<Reply, String> {
     let request = serde_json::from_slice(request).map_err(|why| why.to_string())?;
-    isolated(move || crate::producer::raw(profile, request, false, None))
+    isolated(move || crate::producer::Ready::default().raw(profile, request, false))
         .map_err(|why| why.to_string())?
         .map(|(reply, _, _)| reply)
 }

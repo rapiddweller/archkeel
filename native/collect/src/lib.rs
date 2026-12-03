@@ -58,9 +58,9 @@ pub use crate::repository::{ContractFiles, Over};
 pub use crate::run::check;
 #[cfg(test)]
 pub(crate) use crate::run::reply_of;
+use crate::rustc_facts_preparation::facts_cache;
 #[cfg(test)]
 pub(crate) use crate::rustc_facts_preparation::ALLOW_BUILD;
-use crate::rustc_facts_preparation::{facts_cache, RustPlan};
 use archkeel_facts::envelope::{Dirty, Profile};
 use archkeel_facts::protocol::Version;
 use archkeel_facts::request::{
@@ -198,15 +198,15 @@ impl Prepared {
             request,
             implicit,
             prepared,
-            rust,
+            producer,
             ..
         } = self;
-        let rust = rust.map(|plan| plan.prepare(&root, &config.roots, config.exclude_test_sources));
+        let producer = producer.prepare(&root, &config);
         let receipt = request.clone();
         let profile = config.profile;
         let collected_reply = run::collect_timed(
             clock,
-            move || producer::language(profile, request, explorer, rust),
+            move || producer.language(profile, request, explorer),
             check,
         );
         let (reply, collected, validated) = collected_reply?;
@@ -249,8 +249,7 @@ pub struct Prepared {
     pub contract: Option<ContractFiles>,
     /// The selected collector profile.
     pub language: archkeel_facts::language::Language,
-    /// Whether the scan announces compiler facts to the Rust collector.
-    rust: Option<RustPlan>,
+    producer: producer::Plan,
     root: repository::Root,
     request: Request,
     implicit: bool,
@@ -306,13 +305,7 @@ impl Prepared {
         contracts: &[&archkeel_contract::Contract],
     ) -> Result<(), String> {
         let requirements = Capability::requirements(self.language, contracts)?;
-        if let Some(plan) = &mut self.rust {
-            let root = contracts
-                .first()
-                .ok_or("verification requires a contract")?;
-            plan.bind(root, &requirements)?;
-        }
-        Ok(())
+        self.producer.bind(contracts, &requirements)
     }
 
     /// Read the language of validated collector facts.
@@ -372,7 +365,7 @@ impl Prepared {
         Ok(Prepared {
             contract,
             language: language(config.profile),
-            rust: (config.profile == Profile::Rust).then(|| RustPlan::new(config.rust_type_reach)),
+            producer: producer::Plan::new(&config),
             root,
             config,
             request,
