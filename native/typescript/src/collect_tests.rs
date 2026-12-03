@@ -238,6 +238,7 @@ fn unsupported_binding_scope_keeps_the_write_unresolved() {
     for source in [
         "import { value as x } from './dep.js'; x.changed = 1;",
         "(function () { function unrelated() {} unrelated = 1; })();",
+        "(function () { function unrelated() { function Object() {} } Object.assign(x, {changed: 1}); })();",
     ] {
         let mut parsers = crate::syntax::Parsers::new();
         let parsed = crate::parse::parse(&mut parsers, "src/a.js", source.as_bytes());

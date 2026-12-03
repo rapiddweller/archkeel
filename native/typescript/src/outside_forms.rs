@@ -92,8 +92,12 @@ pub(crate) fn writes_of(root: Node, bytes: &[u8], module: bool) -> Vec<Found> {
             }
             "update_expression" => node.child_by_field_name("argument"),
             "call_expression" => {
-                if let Some(mut write) = reader.reflective(node) {
-                    write.opaque = opaque_scope(node, &eval_scopes);
+                let uncertain = reader.uncertain_reflective(node);
+                let write = reader.reflective(node).or_else(|| {
+                    uncertain.then(|| Found::global(reader.source.span(node, None), node))
+                });
+                if let Some(mut write) = write {
+                    write.opaque = uncertain || opaque_scope(node, &eval_scopes);
                     found.push(write);
                 }
                 None
@@ -260,6 +264,28 @@ impl Reader<'_, '_> {
             root = unwrapped(object);
         }
         root.kind() == "identifier" && self.binding(root).is_none()
+    }
+
+    fn uncertain_reflective(&self, call: Node) -> bool {
+        let Some(callee) = call.child_by_field_name("function").map(unwrapped) else {
+            return false;
+        };
+        let Some(owner) = callee.child_by_field_name("object").map(unwrapped) else {
+            return false;
+        };
+        let Some(method) = self.member(callee) else {
+            return false;
+        };
+        if !REFLECTIVE.contains(&(self.text(owner).as_str(), method.as_str())) {
+            return false;
+        }
+        let argument = call.child_by_field_name("arguments").and_then(|arguments| {
+            named_children(arguments)
+                .into_iter()
+                .find(|argument| argument.kind() != "comment")
+        });
+        self.uncertain_target(owner)
+            || argument.is_some_and(|argument| self.uncertain_target(argument))
     }
 
     /// A free name of the global object (`window`, `globalThis`, …).
