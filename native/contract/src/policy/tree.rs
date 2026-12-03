@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! Assemble the tree of a root contract and its inside contracts from Git blobs: the identity
+//! Assemble the tree of a root contract and its inside contracts: the identity
 //! of a mount is its normalized reference. The walk is depth first in the order of the components.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -95,7 +95,7 @@ struct Frame {
 /// leaves out the identity; this crate reads no file. An identity that differs from the
 /// normalized reference is a symbolic link: the issue `Linked`. `NeedsTree::mounts` names the
 /// first paths to send; `TreeError::missing_paths` names deeper paths that the shell must add.
-/// This is the only way from `NeedsTree` to a contract that can be used:
+/// Both entry points use the same walk to turn `NeedsTree` into a usable contract:
 ///
 /// ```compile_fail
 /// use archkeel_contract::{Contract, ParsedContract};
@@ -345,7 +345,7 @@ impl<B: AsRef<[u8]>, R: FnMut(&str) -> Option<(String, B)>> Walk<R> {
         active: &BTreeSet<String>,
     ) -> Option<InsideMount> {
         let key = identity(&place.path)?;
-        if active.contains(&key) || self.seen.contains(&key) {
+        if active.contains(&key) || !self.seen.insert(key.clone()) {
             let (kind, reason) = if active.contains(&key) {
                 (IssueKind::Cycle, "reference cycle")
             } else {
@@ -376,7 +376,6 @@ impl<B: AsRef<[u8]>, R: FnMut(&str) -> Option<(String, B)>> Walk<R> {
                 return None;
             }
         };
-        self.seen.insert(key.clone());
         self.record_policy(&place, &contract);
         let scoped = scoped_contract(&place.parent_id, &contract);
         let ids = record_ids(&scoped);

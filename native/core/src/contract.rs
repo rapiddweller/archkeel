@@ -2,14 +2,9 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! The `Contract` request: parse the root contract and assemble its inside-contract tree from
-//! the bytes that the shell sends (AD-366, AD-379).
-//!
-//! The core reads no file. A root that mounts inside contracts gives the paths that the shell must
-//! still send (`ContractState::Missing`). The shell reads them and sends the request again with
-//! each file, in rounds, until the tree assembles or a named error stays. Each round assembles
-//! the tree again from the whole input, so a changed file between two rounds gives the tree of
-//! the last bytes or a named error, never a mix. A refused or partial tree is never used.
+//! Make a usable contract from the bounded scan reader or from supplied harness bytes
+//! (AD-366, AD-379, AD-2621). The scan checks one tree before collection. The harness
+//! can ask for missing paths. Neither path uses a partial tree.
 
 use std::collections::BTreeMap;
 

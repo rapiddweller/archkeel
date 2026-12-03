@@ -235,8 +235,7 @@ pub(crate) fn run(
             (engine.take_contract(&input), input)
         }
     };
-    // The base shares the contract of the request: `check` reads both commits under the contract
-    // at the baseline commit (AD-399).
+    // Both commits in a harness check use the baseline contract (AD-399).
     let base = run.base.and_then(|base| {
         let shared = Shared {
             namespace: run.namespace.clone(),

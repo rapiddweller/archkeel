@@ -37,6 +37,7 @@ mod trust_tests;
 #[test]
 fn missing_provenance_is_derived_and_a_false_clean_claim_is_refused() {
     let root = repository("provenance");
+    import_only(&root);
     let mut request = request(&root);
     request.as_object_mut().unwrap().remove("git_head");
     request.as_object_mut().unwrap().remove("dirty");
@@ -60,6 +61,38 @@ fn missing_provenance_is_derived_and_a_false_clean_claim_is_refused() {
         .unwrap()
         .contains("dirty"));
     assert!(refused["self_test"]["contract"].get("refused").is_none());
+}
+
+/// Keep the TypeScript fixture within the import-level profile.
+fn import_only(root: &Path) {
+    let path = root.join("architecture-contract.json");
+    let mut contract: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    contract.as_object_mut().unwrap().remove("declarations");
+    fs::write(path, contract.to_string()).unwrap();
+    assert!(git_at(root)
+        .args([
+            "-c",
+            "user.name=Test",
+            "-c",
+            "user.email=test@example.invalid",
+            "commit",
+            "-qam",
+            "Import-level contract"
+        ])
+        .status()
+        .unwrap()
+        .success());
+}
+
+fn git_at(root: &Path) -> std::process::Command {
+    let git = if cfg!(windows) {
+        "C:/Program Files/Git/cmd/git.exe"
+    } else {
+        "/usr/bin/git"
+    };
+    let mut command = std::process::Command::new(git);
+    command.current_dir(root);
+    command
 }
 
 fn copy(from: &Path, to: &Path) {
@@ -120,17 +153,7 @@ pub(crate) fn repository(name: &str) -> Scratch {
             "fixture",
         ],
     ] {
-        let git = if cfg!(windows) {
-            "C:/Program Files/Git/cmd/git.exe"
-        } else {
-            "/usr/bin/git"
-        };
-        assert!(std::process::Command::new(git)
-            .args(args)
-            .current_dir(&root)
-            .status()
-            .unwrap()
-            .success());
+        assert!(git_at(&root).args(args).status().unwrap().success());
     }
     root
 }
