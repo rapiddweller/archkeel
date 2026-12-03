@@ -15,6 +15,8 @@ fn an_interface_failure_keeps_its_import_evidence_and_components() {
             import: "IMP".into(),
             source_module: "app.client".into(),
             target_module: "app.api".into(),
+            source_component: Some("COMP-CLIENT".into()),
+            target_component: Some("COMP-SERVICE".into()),
             evidence: vec!["EVIDENCE".into()],
         },
         symbol: Some("_hidden".into()),

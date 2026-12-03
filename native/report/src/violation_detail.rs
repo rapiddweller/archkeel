@@ -4,7 +4,7 @@
 
 //! The evidence of a failed rule, copied from its evaluated violation without a second verdict.
 
-use archkeel_eval::{Cited, CycleStep, Violation};
+use archkeel_eval::{Cited, CycleStep, EvidenceOrigin, Violation};
 use std::collections::BTreeMap;
 
 use serde::Serialize;
@@ -191,6 +191,8 @@ impl ViolationDetail {
             FindingOrigin::Observed
         };
         row.fact_ids.push(cited.import.clone());
+        row.source_component = cited.source_component.clone();
+        row.target_component = cited.target_component.clone();
         row
     }
 
@@ -223,6 +225,11 @@ impl ViolationDetail {
             cause: "dependency cycle",
             evidence: cycle.evidence.clone(),
             fact_ids: cycle.facts.clone(),
+            evidence_origin: match cycle.evidence_origin() {
+                EvidenceOrigin::Observed => FindingOrigin::Observed,
+                EvidenceOrigin::Declared => FindingOrigin::Declared,
+                EvidenceOrigin::Unspecified => FindingOrigin::Unspecified,
+            },
             possible: IntoIterator::into_iter(&cycle.path).any(|step| step.possible),
             members: Some(cycle.members.clone()),
             path: Some(
@@ -393,6 +400,8 @@ mod tests {
                 import: "IMP-1".to_owned(),
                 source_module: "app.client".to_owned(),
                 target_module: "app.impl".to_owned(),
+                source_component: Some("COMP-CLIENT".to_owned()),
+                target_component: Some("COMP-SERVICE".to_owned()),
                 evidence: vec!["EVD-1".to_owned()],
             },
             symbol: symbol.map(str::to_owned),
@@ -423,7 +432,9 @@ mod tests {
             id: "VIO-C".to_owned(),
             rule: "NO-CYCLES".to_owned(),
             members: members.to_vec(),
-            facts: Vec::new(),
+            facts: ["IMP-E1", "IMP-E2", "IMP-E3", "IMP-E4"]
+                .map(str::to_owned)
+                .to_vec(),
             evidence: ["E1", "E2", "E3", "E4"].map(str::to_owned).to_vec(),
             edges: None,
             path: vec![
@@ -438,6 +449,7 @@ mod tests {
             "argument_markers -> build_tools -> root -> tools"
         );
         assert_eq!(detail.target.as_deref(), Some("argument_markers"));
+        assert_eq!(detail.evidence_origin, FindingOrigin::Observed);
         assert_eq!(detail.members.as_deref(), Some(&members[..]));
         let path: Vec<(&str, &str, Option<&str>, usize)> = detail
             .path
