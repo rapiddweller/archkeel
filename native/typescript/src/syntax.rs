@@ -7,7 +7,9 @@
 //! This is the only module that touches the parser. The parser runs inside the collector
 //! process, which the host bounds, because it reads untrusted source.
 
-use tree_sitter::{Language, Parser};
+use std::collections::BTreeMap;
+
+use tree_sitter::{Language, Parser, Tree};
 use tree_sitter_typescript::{LANGUAGE_TSX, LANGUAGE_TYPESCRIPT};
 
 use crate::kinds::KindMap;
@@ -40,6 +42,9 @@ pub(crate) struct Parsers {
     parser: Parser,
     typescript: Grammar,
     tsx: Grammar,
+    files: BTreeMap<String, (Vec<u8>, Option<Tree>)>,
+    #[cfg(test)]
+    pub(crate) parse_calls: usize,
 }
 
 impl Parsers {
@@ -48,6 +53,9 @@ impl Parsers {
             parser: Parser::new(),
             typescript: Grammar::new(LANGUAGE_TYPESCRIPT.into()),
             tsx: Grammar::new(LANGUAGE_TSX.into()),
+            files: BTreeMap::new(),
+            #[cfg(test)]
+            parse_calls: 0,
         }
     }
 
@@ -62,7 +70,34 @@ impl Parsers {
         } else {
             &self.tsx
         };
+        #[cfg(test)]
+        {
+            self.parse_calls += 1;
+        }
         self.parser.set_language(&grammar.language).ok()?;
         Some((self.parser.parse(data, None)?, grammar))
+    }
+
+    pub(crate) fn parse_file(
+        &mut self,
+        path: &str,
+        typescript: bool,
+        data: &[u8],
+    ) -> Option<(Tree, &Grammar)> {
+        if !self.files.contains_key(path) {
+            let tree = self.parse(typescript, data).map(|(tree, _)| tree);
+            self.files.insert(path.to_owned(), (data.to_vec(), tree));
+        }
+        let (original, tree) = self.files.get(path)?;
+        if original != data {
+            return None;
+        }
+        let tree = tree.clone()?;
+        let grammar = if typescript {
+            &self.typescript
+        } else {
+            &self.tsx
+        };
+        Some((tree, grammar))
     }
 }
