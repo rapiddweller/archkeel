@@ -106,11 +106,32 @@ pub enum Use {
     Unresolved(UnresolvedCause),
 }
 
+/// The role of the Cargo target that supplied a written site.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SourceTarget {
+    /// A library or another target with no executable consumer role.
+    #[default]
+    Other,
+    /// A production binary.
+    Bin,
+    /// A Cargo build script.
+    BuildScript,
+    /// A test target or a target compiled as a test harness.
+    Test,
+}
+
 /// One authored site; the compiler's configuration is the containing `Configuration`.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub struct Site {
     /// Scan module where the author wrote the site.
     pub source: String,
+    /// Cargo target that compiled the source, when the receipt states its role.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target_kind: Option<SourceTarget>,
+    /// A written entry from an executable target to a different Cargo target.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub other_crate: bool,
     /// Evidence ID for the written span.
     pub evidence: String,
     /// Disambiguates sites that have no usable source span.

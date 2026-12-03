@@ -4,6 +4,7 @@
 
 //! The facts of one configuration, with the ids of each file resolved to text (AD-1047).
 
+use archkeel_facts::door::SourceTarget;
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -84,6 +85,11 @@ impl Facts {
     pub(crate) fn absorb(&mut self, text: &str) -> Option<()> {
         let lines: Vec<&str> = text.lines().collect();
         let build: Value = serde_json::from_str(lines.first()?).ok()?;
+        let target_kind = build
+            .get("target_kind")
+            .map(|kind| serde_json::from_value(kind.clone()))
+            .transpose()
+            .ok()?;
         let test_unit = build.get("test")?.as_bool()?;
         let table: Value = serde_json::from_str(lines.get(1)?).ok()?;
         // A test unit that was merged into its library file has `merged` here and no records.
@@ -107,7 +113,7 @@ impl Facts {
                 self.call(&v, &names, test)?;
                 continue;
             }
-            self.record(&v, &names, test)?;
+            self.record(&v, &names, test, target_kind)?;
         }
         Some(())
     }
@@ -157,12 +163,20 @@ impl Facts {
     }
 
     /// The facts of the code and of the generic flow: modules, functions, calls, casts, hidden types.
-    fn record(&mut self, v: &Value, names: &[String], test_unit: bool) -> Option<()> {
+    fn record(
+        &mut self,
+        v: &Value,
+        names: &[String],
+        test_unit: bool,
+        target_kind: Option<SourceTarget>,
+    ) -> Option<()> {
         let kind = v.get("k")?.as_str()?;
         let one = |k: &str| one(v, k, names);
         match kind {
-            "door_site" | "door_bindings" | "door_unlocated" | "cfg_gate" if !test_unit => {
-                self.written.read(kind, v, names)?;
+            "door_site" | "door_bindings" | "door_unlocated" | "cfg_gate"
+                if !test_unit && target_kind != Some(SourceTarget::Test) =>
+            {
+                self.written.read(kind, v, names, target_kind)?;
             }
             "door_site" | "door_bindings" | "door_unlocated" | "cfg_gate" => {}
             "mod" => {

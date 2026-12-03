@@ -91,6 +91,14 @@ pub(crate) fn index<'a>(workspace: &'a Workspace, modules: &'a [Module]) -> Inde
 }
 
 impl Index<'_> {
+    /// The compiler-bound modules belong to different Cargo targets.
+    pub(crate) fn different_targets(&self, source: &str, target: &str) -> bool {
+        let target_of = |module| self.frames.get(module).map(|frame| &frame.module.target);
+        target_of(source)
+            .zip(target_of(target))
+            .is_some_and(|(source, target)| source != target)
+    }
+
     /// Join the compiler module to its scan file, including inline modules.
     pub(crate) fn compiler_owner(&self, name: &str, file: &str) -> Option<String> {
         if let Some((root, path)) = name.split_once('\0') {

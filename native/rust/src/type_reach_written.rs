@@ -6,7 +6,9 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use archkeel_facts::door::{Binding, Configuration, PlatformGap, UnresolvedCause, Use};
+use archkeel_facts::door::{
+    Binding, Configuration, PlatformGap, SourceTarget, UnresolvedCause, Use,
+};
 use serde_json::Value;
 
 #[derive(Default)]
@@ -49,6 +51,7 @@ struct WrittenSite {
     line: i64,
     column: i64,
     end_line: i64,
+    target_kind: Option<SourceTarget>,
     used: Use,
 }
 
@@ -57,7 +60,13 @@ impl Written {
         !self.modules.is_empty()
     }
 
-    pub(crate) fn read(&mut self, kind: &str, record: &Value, names: &[String]) -> Option<()> {
+    pub(crate) fn read(
+        &mut self,
+        kind: &str,
+        record: &Value,
+        names: &[String],
+        target_kind: Option<SourceTarget>,
+    ) -> Option<()> {
         let text = |value: &Value| names.get(usize::try_from(value.as_u64()?).ok()?).cloned();
         let field = |key| text(record.get(key)?);
         match kind {
@@ -85,6 +94,7 @@ impl Written {
                     line: read("line")?,
                     column: read("col")?,
                     end_line: read("end_line")?,
+                    target_kind,
                     used: read_use(record.get("site")?, record.get("cause"), text)?,
                 });
             }
@@ -199,6 +209,8 @@ impl Written {
             };
             output.sites.push(archkeel_facts::door::Site {
                 source: source.clone(),
+                target_kind: None,
+                other_crate: false,
                 evidence: cite(&inventory.file, 1, 0, 1),
                 identity: Some(format!("{owner}:{ordinal}")),
                 used: Use::Unresolved(UnresolvedCause::UnlocatedSpan),
@@ -218,6 +230,8 @@ impl Written {
             let evidence = cite(&site.file, site.line, site.column, site.end_line);
             output.sites.push(archkeel_facts::door::Site {
                 source: source.clone(),
+                target_kind: site.target_kind,
+                other_crate: false,
                 evidence,
                 identity: None,
                 used,
@@ -384,115 +398,5 @@ fn bind(used: &Use, modules: &BTreeMap<&str, String>) -> Option<Use> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use serde_json::json;
-
-    #[test]
-    fn unresolved_site_keeps_its_typed_cause() {
-        let names = vec!["module-key".into(), "module".into(), "file.rs".into()];
-        let mut written = Written::default();
-        written
-            .read(
-                "door_bindings",
-                &json!({"key": 0, "m": 1, "file": 2, "bindings": []}),
-                &names,
-            )
-            .unwrap();
-        written
-            .read(
-                "door_site",
-                &json!({"from": 0, "file": 2, "line": 2, "col": 4,
-                    "end_line": 2, "site": null, "cause": "generic_or_virtual"}),
-                &names,
-            )
-            .unwrap();
-        let (configuration, complete) = written.resolve(
-            "default",
-            &BTreeSet::from(["file.rs"]),
-            |_, _| Some("app.module".into()),
-            |_, _, _, _| "evidence".into(),
-        );
-        assert!(complete);
-        assert_eq!(
-            configuration.sites[0].used,
-            Use::Unresolved(UnresolvedCause::GenericOrVirtual)
-        );
-        assert_eq!(
-            serde_json::from_str::<Use>(
-                &serde_json::to_string(&configuration.sites[0].used).unwrap()
-            )
-            .unwrap(),
-            configuration.sites[0].used
-        );
-    }
-
-    #[test]
-    fn unlocated_sites_are_separate_rows_and_not_a_whole_hold() {
-        let names = vec![
-            "key-a".into(),
-            "app.a".into(),
-            "a.rs".into(),
-            "key-b".into(),
-            "app.b".into(),
-            "b.rs".into(),
-        ];
-        let mut written = Written::default();
-        for (key, module, file) in [(0, 1, 2), (3, 4, 5)] {
-            let record = json!({"key": key, "m": module, "file": file, "bindings": []});
-            written.read("door_bindings", &record, &names).unwrap();
-        }
-        written
-            .read(
-                "door_unlocated",
-                &json!({"from": 0, "owner": 0, "ordinal": 1}),
-                &names,
-            )
-            .unwrap();
-        written
-            .read(
-                "door_unlocated",
-                &json!({"from": 0, "owner": 0, "ordinal": 2}),
-                &names,
-            )
-            .unwrap();
-        let (configuration, complete) = written.resolve(
-            "default",
-            &BTreeSet::from(["a.rs", "b.rs"]),
-            |module, _| Some(module.to_owned()),
-            |file, _, _, _| file.to_owned(),
-        );
-        assert!(
-            complete,
-            "one unlocated site must not hold the whole inventory"
-        );
-        assert_eq!(
-            configuration.sites.len(),
-            2,
-            "two rows for the unlocated sites"
-        );
-        let (row, other) = (&configuration.sites[0], &configuration.sites[1]);
-        assert_eq!(row.source, "app.a");
-        assert_eq!(row.used, Use::Unresolved(UnresolvedCause::UnlocatedSpan));
-        assert_eq!(other.used, Use::Unresolved(UnresolvedCause::UnlocatedSpan));
-        assert_ne!(row.identity, other.identity);
-    }
-
-    #[test]
-    fn old_or_unknown_causes_do_not_become_a_proved_site() {
-        assert_eq!(
-            read_use(&Value::Null, None, |_| None),
-            Some(Use::Unresolved(UnresolvedCause::Unavailable))
-        );
-        assert_eq!(
-            read_use(&Value::Null, Some(&json!("not_a_cause")), |_| None),
-            None
-        );
-        assert_eq!(
-            read_use(&Value::Null, Some(&json!(0)), |_| Some(
-                "generic_or_virtual".into()
-            )),
-            Some(Use::Unresolved(UnresolvedCause::GenericOrVirtual))
-        );
-    }
-}
+#[path = "type_reach_written_tests.rs"]
+mod tests;

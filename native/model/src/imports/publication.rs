@@ -51,9 +51,10 @@ impl Published {
     }
 
     /// A complete route with no name: the import of a declared reach.
-    pub(crate) fn complete() -> Self {
+    pub(crate) fn complete(other_crate: bool) -> Self {
         Self {
             complete: true,
+            other_crate,
             ..Self::default()
         }
     }

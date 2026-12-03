@@ -28,7 +28,9 @@ from typing import Any
 import pytest
 from core_support import run
 from corpus_support import commit_tree
+from rust_repository import APP as APP_MANIFEST
 from rust_repository import component, repository, rule, statuses, validate
+from rustc_dev_support import needs_rustc_dev
 from test_cli_native_rust_interface import _rustc_accepts
 
 from archkeel.cli import core_only
@@ -78,12 +80,7 @@ def _rust(root: Path, binary: Path, files: dict[str, str], **fields: Any) -> dic
     }
     unused = rule("UNUSED", "unused_public", source="native.base_crate", **fields)
     parts = (component("base", "base_crate"), component("app", "app", ("base",)))
-    repository(root, binary, sources, parts, (unused,))
-    path = root / "architecture-contract.json"
-    contract = json.loads(path.read_text())
-    contract["schema_version"] = "3.16.0"
-    path.write_text(json.dumps(contract, indent=2))
-    commit_tree(root)
+    repository(root, binary, sources, parts, (unused,), type_reach=True)
     _rustc_accepts(root)
     return validate(root)
 
@@ -95,6 +92,7 @@ def _targets(result: dict[str, Any]) -> list[str]:
 pytestmark = pytest.mark.skipif(shutil.which("cargo") is None, reason="rustc is the oracle")
 
 
+@needs_rustc_dev
 def test_each_unused_function_and_constant_fails_and_each_proven_use_passes(
     core_binary: Path, tmp_path: Path
 ) -> None:
@@ -107,6 +105,7 @@ def test_each_unused_function_and_constant_fails_and_each_proven_use_passes(
     ]
 
 
+@needs_rustc_dev
 def test_item_kinds_limit_the_rule_and_an_unlisted_external_user_fails(
     core_binary: Path, tmp_path: Path
 ) -> None:
@@ -118,6 +117,7 @@ def test_item_kinds_limit_the_rule_and_an_unlisted_external_user_fails(
     ]
 
 
+@needs_rustc_dev
 def test_a_rust_run_without_a_violation_is_unknown_and_never_passes(
     core_binary: Path, tmp_path: Path
 ) -> None:
@@ -132,10 +132,69 @@ def test_a_rust_run_without_a_violation_is_unknown_and_never_passes(
     assert _targets(result) == []
 
 
+@needs_rustc_dev
 def test_a_malformed_external_user_refuses_the_contract(core_binary: Path, tmp_path: Path) -> None:
     bad = {**USER, "symbol": "native.base_crate.external"}
     result = _rust(tmp_path, core_binary, {}, external_users=[bad])
     assert "module:Name" in json.dumps(result), result
+
+
+@needs_rustc_dev
+def test_a_build_script_counts_but_a_test_target_does_not(
+    release_core: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    cache = tmp_path / "compiler-cache"
+    monkeypatch.setenv("ARCHKEEL_FACTS_CACHE", str(cache))
+    base = {**component("base", "base_crate"), "packages": ["native.base_crate", "native.app"]}
+    unused = rule("UNUSED", "unused_public", source="native.base_crate")
+    root = repository(
+        tmp_path / "repo",
+        release_core,
+        {
+            "crates/base/src/lib.rs": (
+                "mod inner;\npub use inner::build_only;\npub fn test_only() {}\n"
+            ),
+            "crates/base/src/inner.rs": "pub fn build_only() {}\n",
+            "crates/base/tests/consumer.rs": (
+                "#[test] fn uses_item() { base_crate::test_only(); }\n"
+            ),
+            "crates/app/Cargo.toml": APP_MANIFEST
+            + '[build-dependencies]\nbase-crate = { path = "../base" }\n',
+            "crates/app/build.rs": "fn main() { base_crate::build_only(); }\n",
+            "crates/app/src/lib.rs": "",
+        },
+        (base,),
+        (unused,),
+        type_reach=True,
+    )
+    subprocess.run(
+        [
+            "cargo",
+            "check",
+            "--all-targets",
+            "--locked",
+            "--offline",
+            "--target-dir",
+            str(tmp_path / "target"),
+        ],
+        cwd=root / "crates",
+        check=True,
+        capture_output=True,
+    )
+    result = validate(root)
+    assert statuses(result)["UNUSED"] == "FAIL"
+    assert _targets(result) == ["native.base_crate:test_only"]
+    [receipt] = cache.glob("work/*/default/raw/consumer-*-test.jsonl")
+    build, table, *records = map(json.loads, receipt.read_text().splitlines())
+    assert build["target_kind"] == "test"
+    assert any(
+        row["k"] == "door_site"
+        and (site := row["site"])
+        and site[0] == 0
+        and site[3] is not None
+        and table["v"][site[3]] == "test_only"
+        for row in records
+    )
 
 
 PY_BASE = (

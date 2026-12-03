@@ -7,7 +7,7 @@
 //! The file is JSON lines. Every id is an index in the string table of the same file.
 //! Schema 1:
 //!
-//! - `build`: `schema`, `crate`, `unit`, `test`, `crate_types`, `rustc` (the text of `rustc -vV`),
+//! - `build`: `schema`, `crate`, `unit`, `test`, `target_kind`, `crate_types`, `rustc` (the text of `rustc -vV`),
 //!   `driver_sha256`, `target_triple`, `cfg`, `cfg_args`, `cargo_lock_sha256`, and `files`:
 //!   `[[path, sha256]]` for each source file that rustc read, with the hash that rustc made.
 //!   `artifact_sources` holds the root and `[[name, file]]` of its direct modules after expansion.
@@ -43,6 +43,7 @@ pub(crate) struct Unit {
     pub(crate) indirect_calls: bool,
     pub(crate) root: String,
     target_source: Option<String>,
+    target_role: TargetRole,
     file: String,
     stem: String,
     pub(crate) krate: String,
@@ -83,9 +84,23 @@ fn canonical_root(root: &str) -> String {
     format!("{}/", real.replace('\\', "/").trim_end_matches('/'))
 }
 
+#[derive(Clone, Copy)]
 enum TargetRole {
     Binary,
+    BuildScript,
+    Test,
     Other,
+}
+
+impl TargetRole {
+    fn word(self) -> &'static str {
+        match self {
+            Self::Binary => "bin",
+            Self::BuildScript => "build_script",
+            Self::Test => "test",
+            Self::Other => "other",
+        }
+    }
 }
 
 fn member_targets(text: &str) -> BTreeMap<String, BTreeMap<String, TargetRole>> {
@@ -94,6 +109,8 @@ fn member_targets(text: &str) -> BTreeMap<String, BTreeMap<String, TargetRole>> 
         let fields: Vec<&str> = line.split('\t').collect();
         let (dir, file, role) = match fields.as_slice() {
             [dir, file, "bin"] => (dir, file, TargetRole::Binary),
+            [dir, file, "build_script"] => (dir, file, TargetRole::BuildScript),
+            [dir, file, "test"] => (dir, file, TargetRole::Test),
             [dir, file, "other"] => (dir, file, TargetRole::Other),
             _ => continue,
         };
@@ -116,9 +133,10 @@ impl Unit {
         };
         let dir = env("CARGO_MANIFEST_DIR").and_then(|d| real(&d))?;
         let file = real(&items::absolute(root_file))?;
-        let role = self.members.get(&dir)?.get(&file)?;
+        let role = *self.members.get(&dir)?.get(&file)?;
+        self.target_role = if self.test { TargetRole::Test } else { role };
         self.target_source = file.strip_prefix(&self.root).map(str::to_owned);
-        if matches!(role, TargetRole::Binary) {
+        if matches!(role, TargetRole::Binary | TargetRole::BuildScript) {
             st.names.binary_root = Some(self.target_source.clone()?);
         }
         Some(())
@@ -167,6 +185,7 @@ impl Unit {
                 }),
             root: canonical_root(&env("AK_FACTS_ROOT")?),
             target_source: None,
+            target_role: TargetRole::Other,
             file: format!("{dir}/{stem}.jsonl"),
             stem,
             krate,
@@ -199,10 +218,11 @@ fn build_line(u: &Unit, files: &[(String, String)], artifact_sources: &str) -> S
         SCHEMA
     };
     format!(
-        "{{\"k\":\"build\",\"schema\":{schema},\"crate\":{},\"unit\":{},\"test\":{},\"exclude_test_registrations\":{},\"crate_types\":{},\"rustc\":{},\"driver_sha256\":{},\"target_triple\":{},\"cfg\":{},\"cfg_args\":{},\"cargo_lock_sha256\":{},\"files\":[{}],\"artifact_sources\":{artifact_sources}}}",
+        "{{\"k\":\"build\",\"schema\":{schema},\"crate\":{},\"unit\":{},\"test\":{},\"target_kind\":{},\"exclude_test_registrations\":{},\"crate_types\":{},\"rustc\":{},\"driver_sha256\":{},\"target_triple\":{},\"cfg\":{},\"cfg_args\":{},\"cargo_lock_sha256\":{},\"files\":[{}],\"artifact_sources\":{artifact_sources}}}",
         json::text(&u.krate),
         json::text(&u.stem),
         u.test,
+        json::text(u.target_role.word()),
         u.exclude_test_registrations,
         json::texts(&u.crate_types),
         json::text(&u.rustc_vv),
@@ -328,8 +348,8 @@ pub(crate) fn write(u: &Unit, tcx: TyCtxt<'_>, st: &mut State) {
             c.from, opt(c.to), c.callee, c.file, opt(c.callee_file), opt(c.open), c.line, c.column, json::ids(operand.iter().flatten())
         ));
     }
+    crate::written::write(tcx, st, &mut lines, false);
     if !u.test {
-        crate::written::write(tcx, st, &mut lines, false);
         lines.extend(crate::cfg_probe::rows(&u.root, &mut st.names));
     }
     write_rows(u, tcx, st, &lines);

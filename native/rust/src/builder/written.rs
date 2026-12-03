@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-use archkeel_facts::door::{UnresolvedCause, Use, WrittenSites};
+use archkeel_facts::door::{SourceTarget, UnresolvedCause, Use, WrittenSites};
 
 use crate::builder::Builder;
 use crate::modules::Index;
@@ -40,12 +40,13 @@ impl Builder {
         for facts in &mut facts {
             let checked = std::mem::take(&mut facts.written);
             for written in std::iter::once(checked).chain(facts.linked_written.take()) {
-                let (configuration, complete) = written.resolve(
+                let (mut configuration, complete) = written.resolve(
                     facts.configuration.as_deref().unwrap_or_default(),
                     &selected,
                     |name, file| index.compiler_owner(name, file),
                     &mut cite,
                 );
+                mark_target_uses(index, &mut configuration.sites);
                 result.complete &= complete;
                 result.configurations.push(configuration);
                 parsed.push(written);
@@ -76,6 +77,8 @@ impl Builder {
             if let Some(first) = result.configurations.first_mut() {
                 first.sites.push(archkeel_facts::door::Site {
                     source: owner.module.clone(),
+                    target_kind: None,
+                    other_crate: false,
                     evidence,
                     identity: None,
                     used: Use::Unresolved(UnresolvedCause::OutsideConfiguration),
@@ -105,6 +108,8 @@ impl Builder {
             );
             first.sites.push(archkeel_facts::door::Site {
                 source: owner.module.clone(),
+                target_kind: None,
+                other_crate: false,
                 evidence,
                 identity: None,
                 used: Use::Unresolved(UnresolvedCause::OutsideModuleTree),
@@ -112,6 +117,16 @@ impl Builder {
             first.sites.sort_unstable();
         }
         result
+    }
+}
+
+fn mark_target_uses(index: &Index<'_>, sites: &mut [archkeel_facts::door::Site]) {
+    for site in sites {
+        if let (Some(SourceTarget::Bin | SourceTarget::BuildScript), Use::Entry { module, .. }) =
+            (site.target_kind, &site.used)
+        {
+            site.other_crate = index.different_targets(&site.source, module);
+        }
     }
 }
 

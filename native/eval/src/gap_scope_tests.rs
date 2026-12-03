@@ -321,6 +321,8 @@ fn fixture_doors(facts: &archkeel_facts::envelope::Facts) -> archkeel_facts::doo
             };
             Some(Site {
                 source: data.source_module.as_str().to_owned(),
+                target_kind: None,
+                other_crate: false,
                 evidence: record.evidence_ids.first()?.as_str().to_owned(),
                 identity: None,
                 used,

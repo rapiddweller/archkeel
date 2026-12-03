@@ -357,11 +357,11 @@ impl<'a> Users<'a> {
                 users.named.insert(key);
             }
         }
-        for (source, module, name) in doors
+        for (import, module, name) in doors
             .into_iter()
             .flat_map(crate::graph::DoorInventory::reexport_users)
         {
-            if owner(source) != owner(module) {
+            if owner(import.source_module()) != owner(module) || import.other_crate() {
                 let key = format!("{module}.{name}");
                 users.written.insert(key.clone());
                 users.named.insert(key);

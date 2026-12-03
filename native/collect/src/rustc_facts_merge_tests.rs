@@ -90,6 +90,16 @@ fn a_resolved_call_of_a_test_unit_stays_in_the_merge_marked_as_test() {
     );
 }
 
+#[test]
+fn a_written_test_use_keeps_its_test_role_in_the_merge() {
+    let lib = raw(2, &[]);
+    let site = r#"{"k":"door_site","from":0,"file":1,"line":7,"col":0,"end_line":7,"site":[2,0]}"#;
+    let test = raw(2, &[site]);
+    let (_, records) = load(&merge(&lib, &[&test]).unwrap()).unwrap();
+    assert_eq!(records.len(), 1);
+    assert!(records[0].contains("\"test\":true"));
+}
+
 /// A facts file as the driver writes it: build line, string table, records, end record.
 fn raw_unit(crate_types: &str, strings: &[&str], records: &[&str]) -> String {
     let names: Vec<String> = strings.iter().map(|s| format!("\"{s}\"")).collect();

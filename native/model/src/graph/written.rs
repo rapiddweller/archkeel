@@ -121,16 +121,12 @@ impl DoorInventory {
         })
     }
 
-    pub(crate) fn reexport_users(&self) -> impl Iterator<Item = (&str, &str, &str)> {
+    pub(crate) fn reexport_users(&self) -> impl Iterator<Item = (&Import, &str, &str)> {
         self.sites().filter_map(|(used, imports)| match used {
             Use::Entry {
                 origin: Some((module, name)),
                 ..
-            } => Some((
-                imports.first()?.source_module(),
-                module.as_str(),
-                name.as_str(),
-            )),
+            } => Some((imports.first()?, module.as_str(), name.as_str())),
             _ => None,
         })
     }
@@ -285,7 +281,7 @@ fn imports(site: &Site) -> Vec<Import> {
             symbols_known: !matches!(site.used, Use::Unresolved(_)),
             inferred_receiver: matches!(site.used, Use::Operation { .. }),
             call_form: false,
-            published: Published::complete(),
+            published: Published::complete(site.other_crate),
             relative: false,
             resolved,
             evidence: vec![site.evidence.clone()],
@@ -328,6 +324,8 @@ mod tests {
     fn unlocated_sites_with_the_same_evidence_keep_distinct_ids() {
         let site = |identity: &str| Site {
             source: "app.caller".to_owned(),
+            target_kind: None,
+            other_crate: false,
             evidence: "EVD-module".to_owned(),
             identity: Some(identity.to_owned()),
             used: Use::Unresolved(archkeel_facts::door::UnresolvedCause::UnlocatedSpan),
@@ -354,6 +352,8 @@ mod tests {
                 bindings: vec![binding("function")],
                 sites: vec![Site {
                     source: "app.caller".to_owned(),
+                    target_kind: None,
+                    other_crate: false,
                     evidence: "EVD-call".to_owned(),
                     identity: None,
                     used: Use::Entry {
@@ -387,6 +387,8 @@ mod tests {
                 }],
                 sites: vec![Site {
                     source: "app.caller".to_owned(),
+                    target_kind: None,
+                    other_crate: false,
                     evidence: "EVD-field".to_owned(),
                     identity: None,
                     used: Use::Operation {
@@ -478,6 +480,8 @@ mod tests {
         };
         let site = |used| Site {
             source: "shop.app.orders".to_owned(),
+            target_kind: None,
+            other_crate: false,
             evidence: "EVD-body".to_owned(),
             identity: None,
             used,
