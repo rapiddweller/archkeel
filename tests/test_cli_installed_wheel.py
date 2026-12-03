@@ -57,8 +57,6 @@ def reference(request: pytest.FixtureRequest, tmp_path_factory: pytest.TempPathF
     # A copy under the build lock: a build of another test session can replace the file.
     with FileLock(str(NATIVE / "target" / ".pytest-native-build.lock")):
         directory = tmp_path_factory.mktemp("core")
-        for language in ("rust", "typescript"):
-            shutil.copy2(built.with_name(f"archkeel-{language}-collector{SUFFIX}"), directory)
         return Path(shutil.copy2(built, directory / NAME))
 
 
