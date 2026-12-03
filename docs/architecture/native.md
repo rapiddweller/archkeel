@@ -232,7 +232,7 @@ part that is not ported answers with the slice that ports it, never with an empt
 
 ### Execution architecture
 
-This section describes `6bbf20b13`. The generated component graph shows imports. The
+This section describes `324580dcd`. The generated component graph shows imports. The
 execution diagrams show how [`validate`](shell.md#validate-and-explorer-at-runtime) produces
 one frame. The four lanes use the same process steps and decision owners.
 
@@ -246,20 +246,20 @@ one frame. The four lanes use the same process steps and decision owners.
 - **Preflight before collection.** The core completes the preflight loop before it starts
   any system collector. The contract loader parses each reachable tree once. The core
   checks scan capability for each prepared tree.
-  An invalid or unreadable contract or an unsupported contract capability refuses the request
-  on stderr with exit 2 and no frame. Other unavailable preparation inputs can give a
-  collection-refusal frame for that part without starting its collector. Provenance and the
-  engine use the already validated tree
-  (`native/core/src/scan.rs:144–178,240–270,312–351`, `native/core/src/scan_contracts.rs:22–50,81–117`,
-  `native/collect/src/lib.rs:341–356`, `native/core/src/dual_run.rs:219–235`).
-- **One rule evaluation per live part.** The core sends an empty sections request, which
-  returns without evaluating. The rule pass then evaluates the available model once. Eval
+  An invalid config, an invalid or unreadable contract, or an unsupported contract
+  capability refuses the request on stderr with exit 2 and no frame. For an invalid config,
+  preflight checks the contract if it can identify it safely. Unavailable inputs can still
+  give a collection-refusal frame. Provenance and the engine use the validated tree
+  (`native/core/src/scan.rs:144–178,240–270,312–351`, `native/core/src/scan_contracts.rs:24–58,89–125`,
+  `native/collect/src/lib.rs:355–357,396–425`, `native/core/src/dual_run.rs:219–235`).
+- **One rule evaluation per live part.** The rule pass evaluates the available models once.
+  Section rows and the ruling use the same outcomes. Eval
   folds FAIL > UNKNOWN > CONDITIONAL PASS > PASS. Holds preserve proven violations and can
   turn an otherwise passing result into UNKNOWN. An unverified reply cannot supply the
   model. At system level, incomplete or missing part scope cannot support a pass. It does
   not erase a FAIL
-  (`native/core/src/scan.rs:345–352`, `native/core/src/engine.rs:137–152,159–192,225–260`,
-  `native/core/src/rules.rs:57–121`, `native/eval/src/decide.rs:219–251`,
+  (`native/core/src/scan.rs:345–352`, `native/core/src/engine.rs:136–170,217–241`,
+  `native/core/src/rules.rs:56–133`, `native/eval/src/decide.rs:226–258`,
   `native/eval/src/run.rs:110–119,147–187,202–232`).
 - **Failure before publication.** A handled compiler failure can leave incomplete evidence.
   A collector work limit gives a typed refusal. A release panic aborts the core. Even if
@@ -272,31 +272,95 @@ one frame. The four lanes use the same process steps and decision owners.
 
 | Step | Owner | Input | Output and authority |
 |---|---|---|---|
-| Preflight | Core | Scan identity, config and contract files | Prepared tree and typed collector request, or refusal. Core controls when collection starts (`native/core/src/scan_contracts.rs:25–50`). |
+| Preflight | Core | Scan identity, config and contract files | Prepared tree and typed collector request, or refusal. Core controls when collection starts (`native/core/src/scan_contracts.rs:27–58`). |
 | Prepare Rust evidence | Core | Workspace, toolchain and scan settings | Member metadata and optional compiler receipts or a reason for missing evidence. The compiler driver writes receipt rows (`native/collect/src/rustc_facts_preparation.rs:26–84`, `native/collect/src/rustc_facts.rs:378–445`). |
 | Collect | Selected collector | Typed request, source and language evidence | Typed facts, witnesses and gaps. Rust reads verified check and matching release receipts for written sites (`native/collect/src/run.rs:41–62,145–185`, `native/rust/src/type_reach.rs:241–264,299–329`). |
 | Reconcile Rust facts | Core collect | Linked Rust reply and release receipts | Checked indirect call inventory and reconciled written sites (`native/collect/src/run.rs:63–75`). |
 | Validate facts | Store | Typed reply | Validated reply or reason for refusal. This check does not decide a rule (`native/collect/src/run.rs:79–91`, `native/store/src/lib.rs:71–90`). |
-| Bind | Model | Prepared contract and verified facts | Assignments, scope evidence and approval matches for eval. The contract records the human approval. The model checks applicability (`native/core/src/engine.rs:159–192`, `native/model/src/window_patterns.rs:16–58`). |
-| Decide | Eval | Model facts, holds and matched approvals | Rule, UML, window, run and system results. Eval alone decides architecture conformity (`native/core/src/rules.rs:78–121`, `native/eval/src/run.rs:147–232`). |
+| Bind | Model | Prepared contract and verified facts | Assignments, scope evidence and approval matches for eval. The contract records the human approval. The model checks applicability (`native/core/src/engine.rs:217–241`, `native/model/src/window_patterns.rs:45–70,85–130`). |
+| Decide | Eval | Model facts, holds and matched approvals | Rule, UML, window, run and system results. Eval alone decides architecture conformity (`native/core/src/rules.rs:79–128`, `native/eval/src/run.rs:147–232`). |
 | Render | Report | Evaluated results and core metadata | Structured frame document and optional HTML. The report presents the decisions (`native/report/src/ruling.rs:249–290,305–331`, `native/report/src/engine_frame.rs:71–119`). |
 | Join and write | Core | Structured part documents for a system, or one standalone document | Join system parts using eval's system result. Write one JSON response after the run finishes (`native/core/src/system.rs:35–55,80–105,130–136`, `native/core/src/main.rs:238–267`). |
 | Check the frame | Shell frame reader | Process exit, response bytes and scan request | Checked frame bound to the request, or an error (`src/archkeel/cli/core_frame.py:290–327,359–379`). |
 | Present the frame | CLI | Checked frame and output options | Text, JSON or requested files. The CLI exit maps the frame and delivery result (`src/archkeel/cli/core_only.py:364–417`, `src/archkeel/cli/core_exit.py:74–98`). |
 | Publish the Explorer view | Explorer publisher | Checked frame and snapshot identity | A pinned, read-only snapshot for MCP and HTTP. Publish only if the fingerprint still matches (`src/archkeel/cli/core_explorer.py:175–244`). |
 
-**One versioned information contract.** `archkeel-core-frame-1` carries identity, scope,
-rule verdicts, findings, gaps, premises and requested views. The core owns its schema.
-The report uses the frame document for HTML. The shell checks the wire document once
-and reuses it for CLI and saved output. MCP, HTTP and Studio read Explorer projections
-of a checked frame. A presentation can change without changes to the core if the
-frame already supplies its data. Freshness describes the projection against current
-inputs
-(`native/core/src/frame_schema.rs:5–12,93–99`, `native/report/src/ruling.rs:305–331`,
-`native/report/src/engine_frame.rs:99–119`, `src/archkeel/cli/core_frame.py:245–257,290–327,359–379`,
-`src/archkeel/cli/core_explorer.py:185–192,217–244`).
-See [the Explorer limits](shell.md#explorer-publish-read-history-and-verify-current-inputs)
-for the paths that still need other inputs.
+#### Information contract
+
+**Static trace at `324580dcd`.** The owner defines
+[`archkeel-core-frame-1`](../../schema/archkeel-core-frame-1.schema.json) as the authoritative
+information contract. The core generates its schema from the report ruling and core parts
+(`native/core/src/frame_schema.rs:5–12,93–99`). The collector measures. The model assigns.
+Eval decides. Report and core publish the results. Clients can filter, group, index, link
+and display them. Clients must not reconstruct facts or classify evidence. A new view of
+published information must not need a core change. Approvals apply to individual operations.
+Ambiguous operations stay unapproved. Ordinals and operation families cannot identify an approval.
+
+**1–2. Published information and owners**
+
+| Domain | Frame fields | Origin and publication |
+|---|---|---|
+| Verdicts | `status`, `rules`, `violations`, `details`, `unknown_kinds`, `scope`, `scope_holds`, `gaps`, `unsupported.rules`, `system` | Eval decides rule, UML, run and system results. Report encodes the ruling. Core adds gap and system rows (`native/core/src/rules.rs:79–128`, `native/report/src/ruling.rs:306–334`, `native/core/src/dual_run.rs:347–357`, `native/core/src/system.rs:35–55,79–105`, `native/report/src/engine_frame.rs:88–105`). |
+| Windows, approvals and premises | `windows`, `window_inventory`, `rule_windows`, `window_patterns`, `premises`, `assuming`, `premise`, `trojan_horse_reach` | Collector supplies the operation witness. The model makes windows and matches approval entries from the contract. Eval applies them to verdicts. Report writes the inventory, rule links and premise rows (`native/model/src/gaps.rs:137–174,181–227,253–271`, `native/eval/src/decide.rs:102–150`, `native/report/src/ruling_rows.rs:58–76,156–216`, `native/report/src/assumed.rs:21–44,74–92`, `native/report/src/ruling.rs:265–266,328–332`). |
+| Facts and evidence | `explorer` files, symbols, calls, imports, entry points and call candidates; `locations`, `collection_gaps`, `rust_indirect_calls`, `platform_coverage`, `file_sizes`, `measures` | Collectors supply observations and coverage. Core projects the checked facts, builds the location index and requests measures from the model. Report publishes the Rust inventory and platform coverage (`native/core/src/explorer.rs:19–30,216–265`, `native/core/src/frame_parts.rs:105–139,249–282`, `native/core/src/dual_run.rs:246–257`, `native/report/src/ruling.rs:316–321`). |
+| Topology | `topology`: components, modules, edges, component edges, requires, layers and coverage | The contract declares structure. The model assigns modules. Core assembles bounded topology rows from the model and checked imports (`native/core/src/topology_projection.rs:28–41,113–194,220–292,299–390`). |
+| Explanations | `explained`, `explain`, `rule_rationales`, `sections`, `unsupported.sections`, `unsupported.report`; optional `html` | Eval supplies outcomes and reasons. Report renders rule explanations and audit rows. Core supplies rationales and section rows. Report renders HTML from the frame (`native/report/src/ruling.rs:190–204,323–336`, `native/report/src/explain.rs:207–217,233–258`, `native/core/src/dual_run.rs:310–313,330–358`, `native/report/src/engine_frame.rs:99–119`). |
+| Self-test and identity | `self_test.contract`, `.reply`, `.collect`, `contract_digest`, `engine`, `protocol` | Core records the checked contract and reply state, the derived request or refusal, and the digest. Report sets the protocol (`native/core/src/frame_parts.rs:88–103,154–178`, `native/core/src/dual_run.rs:254–257,347–364,381–396`, `native/report/src/ruling.rs:306–309`). |
+
+**3. Published references**
+
+| From | To |
+|---|---|
+| `explorer[].{calls,imports,symbols}[].evidence_ids[]`, `windows[rule][].evidence[]`, `collection_gaps[].evidence[]` | Keys in `locations`, which give path and line. A window can have its own `file` and `line` instead (`native/core/src/explorer.rs:39–46,123–173,188–201`, `native/model/src/gaps.rs:72–90,215–224,253–268`, `native/core/src/frame_parts.rs:117–131,249–267`). |
+| `explorer[].calls[].source_definition_id` and `.target_definition_id` | `explorer[].symbols[].id` for published definitions. The target ID comes from the checked direct-call binding (`native/core/src/explorer.rs:39–46,152–174,236–252`, `native/store/src/lib.rs:85–90`). |
+| `rule_windows[rule].ids[]`; `window_patterns[inventory_rule][pattern_id].accepted.ids[]` | `windows[inventory_rule][].id`. Rule links record the open linked windows. Pattern coverage records the accepted windows (`native/eval/src/decide.rs:102–117`, `native/report/src/ruling_rows.rs:46–76,195–216`). |
+| `Window.approval.pattern_id`; `Window.approval.premise_id` | The pattern key in `window_patterns[inventory_rule]`; the ID copied to `premises[rule][].subject` and `.approval.premise_id` when the rule uses that approval (`native/model/src/window_approval.rs:12–30`, `native/report/src/ruling_rows.rs:195–215`, `native/report/src/assumed.rs:31–44`). |
+| `topology.modules[].component`; `topology.components[].parent` | `topology.components[].id` for the assigned owner and parent, if present in the bounded topology (`native/core/src/topology_projection.rs:55–84,163–171,220–230,265–292`). |
+
+**4. Links missing in the frame**
+
+| Missing reference | Static limit |
+|---|---|
+| Window → component | `Window` has no owner ID. A path or caller is not an assignment. The module owner is in a separate topology row (`native/model/src/gaps.rs:72–97`, `native/core/src/topology_projection.rs:265–292`). |
+| Window → original collector gap | A gap-backed window inherits `gap.id`, but `collection_gaps` drops that ID. `explain` retains some IDs for holds and audit. It does not expose a keyed collector gap inventory. Rust indirect windows have their own site-derived ID (`native/model/src/gaps.rs:195–224,249–272`, `native/core/src/frame_parts.rs:105–131`, `native/report/src/explain_audit.rs:99–114,276–303`). |
+| Window → measured fact | The window has location references and an optional witness. It has no fact ID to join to a call or other operation record (`native/model/src/gaps.rs:72–97`, `native/core/src/explorer.rs:123–135`). |
+| Approval → premise record by ID | The approval carries `premise_id`. A premise row has `kind`, `subject` and optional approval, with no `id` of its own (`native/model/src/window_approval.rs:12–30`, `native/report/src/assumed.rs:19–44`). |
+
+**5. Additional loss in the SQLite projection**
+
+| Frame information | Snapshot result |
+|---|---|
+| Approved and open window objects | Approved window objects are omitted. Open windows become gap rows with snapshot-local row numbers, reason, action and optional location text. They lose the window ID and witness (`src/archkeel/cli/core_explorer.py:122–137`, `src/archkeel/explorer_verdict.py:73–80,149–165`). |
+| `rule_windows`, `window_patterns`, `explained` | The snapshot stores no copies of these maps. Rule views keep premise IDs, window counts and selected reason text (`src/archkeel/cli/core_explorer.py:138–155`, `src/archkeel/cli/core_exit.py:149–180`, `src/archkeel/explorer_verdict.py:107–165`). |
+| Location IDs and call status | The projection dereferences evidence IDs and assigns new hashes of path and line. The call row gets a recomputed resolution (`src/archkeel/explorer_queries.py:72–115,280–291,339–352`). |
+
+**6. Decisions and classifications in more than one place**
+
+| Site | Current behavior |
+|---|---|
+| Model and eval | The model binds a recorded approval to a window. Eval consumes that match and decides its effect on a rule. The ordinary path does not match the witness again. UML first checks linked windows, then also applies every graph approval to a passing result (`native/model/src/gaps.rs:137–171`, `native/eval/src/decide.rs:102–150,240–247`, `native/eval/src/uml.rs:44–61`). |
+| Operation identity | B2 hashes an ordinal into the anchor and folds in the copy count. A duplicate anchor cannot match. Distinct ordinals with the same copy count can still match. If an identical occurrence takes a reviewed ordinal, its anchor can stay the same. This conflicts with the owner decision. A family is counted; it is not an approval entry (`native/facts/src/data/gap_data.rs:171–196`, `native/model/src/window_patterns.rs:28–70,85–129`). |
+| Explorer call and symbol rows | Explorer recalculates call resolution from status, target ID, candidate count and evidence class. It fills class ownership from inventories, creates property rows and classifies methods and accessors (`src/archkeel/explorer_queries.py:87–115`, `src/archkeel/explorer_symbols.py:19–81`). |
+| Explorer findings and verdict views | The publisher assigns finding basis and derives component lineage from names. The view builds labels, premise lists and open-window summaries from the checked verdict. It keeps the verdict status (`src/archkeel/cli/core_explorer.py:81–134`, `src/archkeel/cli/core_exit.py:118–180`). |
+| Stories and map | The shell classifies snapshot story steps as proven, claim or unknown. Studio classifies hops from `resolution` and labels non-resolved calls UNKNOWN. The map query classifies aggregate edges as candidate or resolved by kind (`src/archkeel/explorer_stories.py:159–208`, `studio/src/explorer-story.ts:20–26`, `studio/src/explorer-map-view.ts:41–47`, `src/archkeel/explorer_map.py:130–147`). |
+
+**7. Presentation still in the core**
+
+| Site | Current responsibility |
+|---|---|
+| Model `Section` registry | Owns the list of named views, schema order, names and porting categories (`native/model/src/section.rs:33–169`). |
+| Core section dispatch and formatting | Dispatches each section, builds JSON rows and reason text, and sorts and formats violation and topology rows. It converts the resulting values back to typed frame rows (`native/core/src/sections.rs:22–105`, `native/core/src/topology.rs:30–165`, `native/core/src/frame_parts.rs:71–85`). |
+
+**Acceptance: MCP lists all windows of a component, with approvals, premises, witnesses
+and source references.** The frame supplies component IDs and module assignments.
+It supplies window IDs, approval metadata, rule premise references, optional witnesses
+and locations where observed. MCP `map` and `children` expose the component hierarchy.
+`rules` exposes premise IDs and counts. `unknowns(kind="window")` exposes open-window
+summaries. `evidence` and `source` serve relationship locations. None lists the complete
+window records for a component (`src/archkeel/explorer_mcp.py:21–43,76–87,120–141`,
+`src/archkeel/explorer_verdict.py:386–415`). The missing source link is
+**`Window` → owning `Component.id`**. The snapshot also needs to retain the window rows
+and links that the frame already publishes.
 
 **Notation.** Every arrow below is static evidence. The detail diagrams name its source.
 Named process boxes group in-process calls. A solid arrow stays in process. A dashed arrow
@@ -322,7 +386,7 @@ flowchart LR
         end
         subgraph rpre["archkeel-core"]
             direction TB
-            r2["Read and validate contract<br/>Check capability [1]"]
+            r2["Read config and contract<br/>Check capability"]
             r3["Prepare Rust inputs"]
             r2 --> r3
         end
@@ -330,7 +394,7 @@ flowchart LR
             r4["Cargo toolchain<br/>rustc-facts driver"]
         end
         subgraph rfacts["archkeel-core"]
-            r5["Linked thread: Rust syntax<br/>Typed facts + receipts [2]"]
+            r5["Linked thread: Rust syntax<br/>Typed facts + receipts"]
         end
         subgraph rpost["archkeel-core"]
             direction TB
@@ -352,7 +416,7 @@ flowchart LR
         end
         subgraph ppre["archkeel-core"]
             direction TB
-            p2["Read and validate contract<br/>Check capability [1]"]
+            p2["Read config and contract<br/>Check capability"]
             p3["Start linked thread"]
             p2 --> p3
         end
@@ -379,7 +443,7 @@ flowchart LR
         end
         subgraph tpre["archkeel-core"]
             direction TB
-            t2["Read and validate contract<br/>Check capability [1]"]
+            t2["Read config and contract<br/>Check capability"]
             t3["Start linked thread"]
             t2 --> t3
         end
@@ -406,7 +470,7 @@ flowchart LR
         end
         subgraph dpre["archkeel-core"]
             direction TB
-            d2["Read and validate contract<br/>Check capability [1]"]
+            d2["Read config and contract<br/>Check capability"]
             d3["Start linked thread"]
             d2 --> d3
         end
@@ -442,19 +506,15 @@ flowchart LR
 
 Capability limits come from `native/core/src/capability.rs:53–82,95–158`.
 
-**Approval input.** Each approval member names one observed operation. A matching kind, covered
-path, caller, content anchor, operation witness and count are required. The model attaches
-the recorded approval; eval qualifies a pass and preserves the premise. A changed operation
-or changed witness no longer matches. Missing coverage remains a gap. For Rust, the witness
-includes the compiler-observed call kinds, file digest at the span, owner and expression.
-The toolchain and lockfile identify the receipt, not the approval
-([AD-2639](decisions/ad-2639-bind-window-approvals-to-the-observed-operation.md);
-`native/model/src/window_patterns.rs:16–87`, `native/facts/src/data/gap_data.rs:108–130`,
-`native/eval/src/builtin.rs:87–126`, `native/collect/src/rustc_facts_indirect.rs:254–296,343–381`).
-Python keeps a writer-specific statement and module witness. Python import-system sites,
-TypeScript writes and Dart operations use exact operation witnesses
-(`native/python/src/survey/uses_visit.rs:171–194`, `native/python/src/survey/mod.rs:259–278`,
-`native/typescript/src/page_loads.rs:250–275`, `native/dart/src/import_survey/names.rs:256–275`).
+**Approval input.** The matcher checks kind, path, caller and witness for each member.
+The model attaches the matching approval. Eval can qualify a pass with that premise.
+Rust now binds compiler call facts, including pointer signatures and virtual receivers
+and methods, into the witness digest. Python writers keep their normalized statement
+and measured modules. See [Information contract](#information-contract) for the
+remaining ordinal issue (`native/model/src/window_patterns.rs:45–70,85–160`,
+`native/eval/src/decide.rs:102–150`, `native/collect/src/rustc_facts_indirect.rs:280–305,429–445`,
+`native/python/src/survey/statement.rs:54–91`, `native/typescript/src/page_loads.rs:265–291`,
+`native/dart/src/import_survey/names.rs:270–285`).
 
 #### Rust
 
@@ -615,7 +675,7 @@ errors. An abort can leave them on disk (`native/collect/src/rustc_facts.rs:90�
 
 **Observed, earlier comparison.** The lead Exchange entry at `2026-12-03T04:52Z`
 records 13.23 s before and 6.99 s after `b1b84af99` for two parallel scans. This is
-an earlier lock measurement. Runtime cost at `6bbf20b13` remains unmeasured here.
+an earlier lock measurement. Runtime cost at `324580dcd` remains unmeasured here.
 
 #### Python
 
@@ -790,35 +850,21 @@ sequenceDiagram
 | Previous process, serialization, lock or data flow | Removal in the candidate |
 |---|---|
 | Rust and TypeScript sibling workers, private compressed frame, field restoration, worker digests and wheel members; Python and Dart request JSON round trip | `931fd6f98` links all four collectors and passes typed requests and replies. See [AD-406](decisions/ad-406-the-core-runs-the-typescript-collector-in-its-own-process.md). |
-| Duplicate contract checks; collection before system contract checks | `1718111fb` reuses each tree. `f6a49e71c` preflights the system ([AD-2622](decisions/ad-2622-preflight-system-contracts-and-publish-capability-limits.md)). See [1] for deferred config refusals. |
-| Separate Rust indirect verdict, duplicate scope calculation, holds suppressing rules | `bfa7493f8` leaves decisions with eval ([AD-2610](decisions/ad-2610-eval-owns-rule-verdicts.md)). `261b2c8be` preserves proved failures and prevents incomplete system scope from supporting a pass. |
-| Rule evaluation for empty scan sections; encoding and decoding each part; decoding the shell frame again for output and Explorer | `6bbf20b13` skips empty sections, joins structured part documents, encodes the final response once and reuses the checked shell document. |
-| Global Rust driver lock, repeat member query and check-only written coverage | `449b28cdd` locks by driver revision. `33487e1ef` shares member metadata and gates release door emission. `3ba64615b` requires matching release receipts ([AD-2634](decisions/ad-2634-release-receipts-hold-written-coverage.md)). |
+| Duplicate contract checks and late config refusals | `f6a49e71c` preflights the system. `9c1dff598` refuses invalid config before any collection. |
+| Separate Rust indirect verdict and holds that hid failures | `bfa7493f8` leaves verdicts with eval. `261b2c8be` preserves failures. `f4a028d00` limits the test-source hold for declared rules. `1fad2d4b7` holds a passing door rule when a linked window is open. |
+| Repeat rule evaluation and unnecessary frame codecs | `6bbf20b13` joins structured part documents, encodes the response once and reuses the checked shell document. `b525e5ff1` shares rule outcomes with sections. |
+| Global Rust driver lock, repeat member query, check-only coverage and unused registry rows | `449b28cdd` locks by driver revision. `33487e1ef` shares the member query. `3ba64615b` requires matching release receipts. `1fad2d4b7` removes `test_registry`. |
 | Repeated Python import walks and TypeScript parses; Dart test index in production | `cf7d72518` shares Python import evidence. `313efb249` gates the Dart index. `9333a7abc` caches TSConfig files and shares external source trees. |
-| Grouped global writes and weaker approval witnesses | `44922545f` records each TypeScript write and strengthens Rust, Python import-system and Dart isolate witnesses ([AD-2639](decisions/ad-2639-bind-window-approvals-to-the-observed-operation.md)). See [2] for the remaining witness limits. |
-| Name-based Explorer call binding, SQLite direction inference and historical exit used for verification | `313efb249` requires call IDs and adds MCP freshness. `9333a7abc` adds HTTP `verify` and labels Studio history. `05e00f481` removes the unused SQLite inference. |
+| Grouped global writes and weaker approval witnesses | `44922545f` records each TypeScript write. `324580dcd` binds compiler call facts in Rust witnesses and rejects duplicate anchors. |
+| Explorer name-based call binding, source-parsed story transitions and history used for verification | `313efb249` requires call IDs and adds MCP freshness. `9333a7abc` adds HTTP `verify` and labels Studio history. `27ec7ed71` removes story syntax parsing and the external-system catalogue. |
 
 #### Limits still visible
 
-- **[1] Deferred configuration refusals.** An unsupported preparation result can be
-  stored as a part refusal instead of stopping preflight. An earlier prepared part can
-  then collect. A contract refusal takes the fatal path
-  (`native/core/src/scan_contracts.rs:25–50`, `native/core/src/scan.rs:150–178,250–270`).
-- **[2] Approval witness limits.** The Rust digest includes call kinds and the source file
-  digest. It does not include the compiler's function-pointer signature or virtual receiver
-  and method. A change to those facts elsewhere can keep an old match. Position or
-  source digest changes can also reopen an approval after an edit
-  that does not change the operation (`native/collect/src/rustc_facts_indirect.rs:254–296`,
-  `native/typescript/src/page_loads.rs:270–275`, `native/facts/src/data/gap_data.rs:117–131`).
-- **Rust test registry rows.** The fixture checks that `test_registry` is absent in its
-  excluded case. It does not read the record. The written reader skips test unit bodies
-  (`tests/test_collector_false_pass_rust_registration_scope.py:116–120`,
-  `native/rust/src/type_reach_facts.rs:28–41`, `tools/rustc-facts/src/out.rs:274–291`).
-- **Hold and evaluation scope.** Implicit test exclusion holds an otherwise passing
-  non-file-size rule. It prevents an unused-public check that needs the omitted users.
-  A non-empty harness sections request can still run its own evaluation. A live scan
-  does not take that path (`native/eval/src/lib.rs:124–159`, `native/core/src/engine.rs:145–152,185–192`,
-  `native/core/src/scan.rs:345–352`).
+Implicit test exclusion holds only declared rules whose inputs can change. UML still uses
+the global test hold for written completeness
+(`native/eval/src/lib.rs:134–171`, `native/model/src/gap_effects.rs:170–200`,
+`native/eval/src/uml.rs:64–73`). The [information contract](#information-contract)
+lists the remaining approval, UML and client issues.
 
 The diagrams do not measure scheduling or build cost.
 
