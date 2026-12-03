@@ -44,8 +44,9 @@ def test_the_shell_refusal_names_the_typed_gap_not_the_opaque_message(
     monkeypatch.setattr(core_only, "locate_core", lambda: Path("core"))
     monkeypatch.setattr(core_only, "exchange", refused)
     code, result = run("validate", "--root", str(tmp_path))
-    assert code == 2 and result["status"] == "UNKNOWN"
+    assert code == 2 and result["status"] is None
     assert "frame" not in result
+    assert result["outcome"] == "command_refused"
     assert result["refusal"]["kind"] == "parse_work_limit"  # AD-735
     assert "parse_work_limit" in result["refusal"]["message"]
     assert "source: too deep" in result["refusal"]["message"]
@@ -231,8 +232,11 @@ def test_nested_grammar_constructs_stay_under_300_mib(
     (root / f"src/nested.{suffix}").write_text(text)
     (root / "tsconfig.json").write_text(json.dumps({"include": ["src/**/*.ts", "src/**/*.tsx"]}))
     done, peak = measured_scan(release_core, request)
-    assert done.returncode == 2 and done.stdout == b"", done.stderr
-    assert b"parse_work_limit" in done.stderr
+    assert done.returncode == 3, done.stderr
+    frame = json.loads(done.stdout)["frame"]
+    assert frame["mode"] == "verification" and frame["outcome"] == "refused"
+    assert frame["refusal_kind"] == "parse_work_limit"
+    assert "status" not in frame and "rules" not in frame
     assert peak is None or peak < 300 << 20
 
 
