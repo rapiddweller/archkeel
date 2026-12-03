@@ -51,7 +51,7 @@ pub(crate) struct Parts {
     pub(super) baseline: Option<crate::baseline_frame::Part>,
     /// The parts of a system run (AD-616); `crate::system::join` writes it.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub(super) system: Option<SystemFrame>,
+    pub(super) system: Option<SystemFrame<archkeel_report::Status>>,
     /// The system of the page of a part (E4): `engine_frame::write` takes it out for the page, so
     /// the frame does not carry it.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -391,7 +391,8 @@ mod tests {
 
 /// The part `system` of a frame (AD-616): `crate::system::join` writes it.
 #[derive(Serialize, schemars::JsonSchema)]
-pub(crate) struct SystemFrame {
+#[schemars(rename = "SystemFrame")]
+pub(crate) struct SystemFrame<Status> {
     /// The title of the system.
     pub(crate) title: String,
     /// The repository path of the system document.
@@ -400,7 +401,7 @@ pub(crate) struct SystemFrame {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) scope_complete: Option<bool>,
     /// Each part, in the order of the document.
-    pub(crate) parts: Vec<PartRow>,
+    pub(crate) parts: Vec<PartRow<Status>>,
     /// What crosses between the parts, in the order of the document.
     pub(crate) interfaces: Vec<InterfaceRow>,
 }
@@ -421,14 +422,15 @@ pub(crate) struct InterfaceRow {
 
 /// One part of a system frame.
 #[derive(Serialize, schemars::JsonSchema)]
-pub(crate) struct PartRow {
+#[schemars(rename = "PartRow")]
+pub(crate) struct PartRow<Status> {
     pub(crate) id: String,
     pub(crate) title: String,
     /// The repository path of the configuration of the part.
     pub(crate) config: String,
     /// The profile of the collector that read the part, from its collection request.
     pub(crate) profile: Option<String>,
-    pub(crate) status: archkeel_report::Status,
+    pub(crate) status: Status,
     /// The ids of the rules of the part.
     pub(crate) rules: Vec<String>,
     /// The comparison inventory, when the part requests a Rust production build.

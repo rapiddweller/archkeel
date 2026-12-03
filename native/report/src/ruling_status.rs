@@ -18,17 +18,6 @@ impl From<Conformity> for Status {
     }
 }
 
-impl From<Status> for Conformity {
-    fn from(status: Status) -> Conformity {
-        match status {
-            Status::Pass => Conformity::Pass,
-            Status::ConditionalPass => Conformity::ConditionalPass,
-            Status::Unknown => Conformity::Unknown,
-            Status::Fail => Conformity::Fail,
-        }
-    }
-}
-
 pub(super) fn qualify(approved_windows: usize) -> RuleVerdict {
     if Conformity::passing(approved_windows) == Conformity::ConditionalPass {
         RuleVerdict::ConditionalPass

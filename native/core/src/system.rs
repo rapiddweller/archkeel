@@ -10,7 +10,7 @@
 use std::collections::BTreeMap;
 
 use archkeel_collect::{System, SystemPart};
-use archkeel_report::Status;
+use archkeel_eval::Conformity;
 use serde_json::{json, Map, Value};
 
 use crate::dual_run::{InterfaceRow, PartRow, SystemFrame};
@@ -52,13 +52,12 @@ pub(crate) fn join(
     }
     join_explorer(system, &frames, &mut frame);
     let typed: Vec<PartFrame> = frames.iter().map(PartFrame::of).collect();
-    let outcome = archkeel_eval::decide_system(typed.iter().map(|part| {
-        (
-            part.status.map(Into::into),
-            part.scope == PartScope::Complete,
-        )
-    }));
-    let status = Status::from(outcome.status);
+    let outcome = archkeel_eval::decide_system(
+        typed
+            .iter()
+            .map(|part| (part.status, part.scope == PartScope::Complete)),
+    );
+    let status = outcome.status;
     frame.insert("status".to_owned(), json!(status));
     for key in RULE_MAPS {
         frame.insert(key.to_owned(), Value::Object(disjoint(&frames, key)?));
@@ -100,7 +99,7 @@ pub(crate) fn join(
     frame.insert("unsupported".to_owned(), unsupported(&frames));
     let rows = system.parts.iter().zip(&frames).zip(outcome.parts);
     let parts = rows
-        .map(|((part, found), status)| row(part, found, status.into()))
+        .map(|((part, found), status)| row(part, found, status))
         .collect();
     let described = SystemFrame {
         title: system.title.clone(),
@@ -286,7 +285,7 @@ enum PartScope {
 /// What the join reads of the frame of one part, typed once: its status (none when unreadable)
 /// and its scope. A missing scope adds no display reason and gives no proof.
 struct PartFrame {
-    status: Option<Status>,
+    status: Option<Conformity>,
     scope: PartScope,
     /// The first row that explains why the part is not PASS: the text of a rule row that is
     /// UNKNOWN, of a rule without a decision, or of a gap.
@@ -334,7 +333,7 @@ fn explanation(part: &Map<String, Value>) -> Option<String> {
 fn scope(
     ids: &[&str],
     parts: &[PartFrame],
-    status: Status,
+    status: Conformity,
     scope_complete: bool,
 ) -> Result<Value, String> {
     let open = parts.iter().find_map(|part| match &part.scope {
@@ -347,7 +346,7 @@ fn scope(
     for (id, part) in ids.iter().zip(parts) {
         if !matches!(
             part.status,
-            Some(Status::Pass | Status::ConditionalPass | Status::Fail)
+            Some(Conformity::Pass | Conformity::ConditionalPass | Conformity::Fail)
         ) && part.explanation.is_none()
         {
             return Err(format!(
@@ -358,12 +357,17 @@ fn scope(
     if !scope_complete {
         return Ok(json!("scope of a system part is unavailable"));
     }
-    if status != Status::Unknown {
+    if status != Conformity::Unknown {
         return Ok(json!("complete"));
     }
     let why = parts
         .iter()
-        .filter(|part| !matches!(part.status, Some(Status::Pass | Status::ConditionalPass)))
+        .filter(|part| {
+            !matches!(
+                part.status,
+                Some(Conformity::Pass | Conformity::ConditionalPass)
+            )
+        })
         .find_map(|part| part.explanation.clone());
     Ok(why.map_or_else(|| json!("complete"), Value::from))
 }
@@ -454,7 +458,7 @@ fn unsupported(frames: &[Map<String, Value>]) -> Value {
     Value::Object(joined)
 }
 
-fn row(part: &SystemPart, frame: &Map<String, Value>, status: Status) -> PartRow {
+fn row(part: &SystemPart, frame: &Map<String, Value>, status: Conformity) -> PartRow<Conformity> {
     let request = frame
         .get("self_test")
         .and_then(|test| test.get("collect"))
