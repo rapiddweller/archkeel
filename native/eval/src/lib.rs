@@ -107,7 +107,9 @@ pub use run_proof::{RunGap, RunPass};
 pub use uml::{UmlOutcome, UmlResult};
 pub use uml_assessment::UmlDiff;
 pub use verdict::{Decision, ScopeComplete, Verdict};
-pub use violation::{Cited, ConstructViolation, CycleStep, Cyclic, Layered, Published, Violation};
+pub use violation::{
+    Cited, ConstructViolation, CycleStep, Cyclic, EvidenceOrigin, Layered, Published, Violation,
+};
 pub use window_approval::{ApprovalRejection, RejectedApproval, WindowApprovals, WindowDecision};
 pub use window_effects::rule_window_kinds;
 
