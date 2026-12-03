@@ -1,28 +1,34 @@
 # Archkeel
 # Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 # SPDX-License-Identifier: MIT
-"""SQL directions need both a syntactic connection and an indexed source site."""
+"""Explorer does not infer a SQL direction from a call expression."""
 
-from pathlib import Path
+import json
+import sqlite3
 
-from archkeel.explorer_story_sql import _sqlite_direction
+from archkeel.explorer_story_external import _external
 
 
-def test_sql_direction_requires_same_connection_and_recorded_site(tmp_path: Path) -> None:
-    source = tmp_path / "store.py"
-    source.write_text(
-        "def build():\n    with closing(sqlite3.connect(path)) as connection:\n"
-        '        connection.execute("CREATE TABLE a (x)")\n'
-    )
-    definition = {"path": "store.py", "line": 1, "reference": "definition"}
-    sites = {
-        "definition": definition,
-        "write": {"path": "store.py", "line": 3, "reference": "write"},
-    }
-    call = {"expression": "connection.execute", "evidence": [{"reference": "write"}]}
-    result = _sqlite_direction(tmp_path, definition, [call], sites.get)
-    assert result["direction"] == "writes"
-    assert result["direction_evidence"] == [sites["write"]]
-    assert _sqlite_direction(tmp_path, definition, [], sites.get) == {}
-    source.write_text(source.read_text().replace("connection.execute", "other.execute"))
-    assert _sqlite_direction(tmp_path, definition, [call], sites.get) == {}
+def test_unresolved_sqlite_call_has_no_direction(tmp_path) -> None:
+    site = {"path": "store.py", "line": 2, "reference": "site"}
+    with sqlite3.connect(":memory:") as db:
+        db.execute("CREATE TABLE relation(id TEXT, source TEXT, target TEXT, kind TEXT, body TEXT)")
+        db.execute("CREATE TABLE element(id TEXT)")
+        for id, source, kind, body in (
+            ("i", "module", "import", {"target": "sqlite3", "resolution": "external"}),
+            (
+                "c",
+                "function",
+                "call",
+                {"expression": "sqlite3.connect", "resolution": "unresolved"},
+            ),
+        ):
+            body["evidence"] = [{"reference": "site"}]
+            db.execute(
+                "INSERT INTO relation VALUES (?,?,?,?,?)",
+                (id, source, None, kind, json.dumps(body)),
+            )
+        rows = _external(db, tmp_path, "module", "function", [], None, lambda _: site)
+    assert len(rows) == 1
+    assert rows[0]["binding"] == "unknown"
+    assert "direction" not in rows[0]
