@@ -329,6 +329,11 @@ def _relations(
                 else:
                     target = _endpoint(domain, target)
             identity = row.get("id") or json.dumps([source, target])
+            part = row.get("part")
+            if section in {"module_import", "component_import", "import_site"} and part is not None:
+                if not isinstance(part, str):
+                    raise ValueError("invalid relation part")
+                identity = json.dumps([part, identity], separators=(",", ":"))
             key = _key("relation:" + section, str(identity))
             refs = [
                 dict(
@@ -337,20 +342,37 @@ def _relations(
                 for loc in _records(row.get("evidence"))
             ]
             incomplete = False
-            if "origin_facts" in row:
+            if "origin_facts" in row or "origin_facts_complete" in row:
                 complete = row.get("origin_facts_complete") is True
+                origin_rows = row.get("origin_facts")
+                if not isinstance(origin_rows, list):
+                    incomplete = True
+                    origin_rows = []
+                if not isinstance(row.get("origin_facts_complete"), bool):
+                    incomplete = True
                 origins: dict[tuple[str | None, str], Row] = {}
-                for origin in _records(row["origin_facts"]):
+                for origin in origin_rows:
+                    if not isinstance(origin, dict):
+                        incomplete = True
+                        continue
                     part = origin.get("part")
                     if (parts is None and part is not None) or (
                         parts is not None and (not isinstance(parts, list) or part not in parts)
                     ):
                         incomplete = True
                         continue
+                    if part != row.get("part"):
+                        incomplete = True
+                        continue
                     if part is not None and not isinstance(part, str):
                         incomplete = True
                         continue
-                    evidence_ids = _strings(origin, "evidence_ids")
+                    evidence_ids = origin.get("evidence_ids")
+                    if not isinstance(evidence_ids, list) or not all(
+                        isinstance(value, str) for value in evidence_ids
+                    ):
+                        incomplete = True
+                        continue
                     if not evidence_ids:
                         incomplete = True
                     for evidence_id in evidence_ids:
@@ -385,6 +407,8 @@ def _relations(
             )
             if incomplete:
                 body["origin_evidence_incomplete"] = True
+            if section in {"module_import", "component_import"}:
+                body["edge_id"] = row["id"]
             if domain is not None:
                 body.update(source_name=source_name, target_name=target_name)
             if kind == "call":

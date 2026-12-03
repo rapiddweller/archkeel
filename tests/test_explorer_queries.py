@@ -372,7 +372,7 @@ def test_origin_evidence_uses_frame_ids_and_part(
     origins = [
         {
             "id": "SITE-same" if line <= 2 else f"SITE-{line}",
-            "part": "two" if line == 2 else "one",
+            "part": "one",
             "provenance": "compiler",
             "evidence_ids": [f"EVD-{line}"],
         }
@@ -385,6 +385,7 @@ def test_origin_evidence_uses_frame_ids_and_part(
         "edges": [
             {
                 "id": "edge",
+                "part": "one",
                 "source": "a",
                 "target": "b",
                 "resolution": "resolved",
@@ -407,11 +408,14 @@ def test_origin_evidence_uses_frame_ids_and_part(
         "partial",
     )
     first = query(
-        path, tmp_path, "evidence", {"relation": "relation:module_import:edge", "limit": 2}
+        path,
+        tmp_path,
+        "evidence",
+        {"relation": 'relation:module_import:["one","edge"]', "limit": 2},
     )
     assert [(row["evidence_id"], row["part"]) for row in first["items"]] == [
         ("EVD-1", "one"),
-        ("EVD-2", "two"),
+        ("EVD-2", "one"),
     ]
     assert first["evidence_total"] == 7
     assert first["evidence_truncated"] is (not complete or missing)
@@ -419,12 +423,116 @@ def test_origin_evidence_uses_frame_ids_and_part(
         path,
         tmp_path,
         "evidence",
-        {"relation": "relation:module_import:edge", "cursor": first["next_cursor"]},
+        {"relation": 'relation:module_import:["one","edge"]', "cursor": first["next_cursor"]},
     )
     assert [(row["evidence_id"], row["part"]) for row in second["items"]] == [
         (f"EVD-{line}", "one") for line in range(3, 7 if missing else 8)
     ]
     assert second["next_cursor"] is None
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [
+        {"origin_facts_complete": True},
+        {"origin_facts": None, "origin_facts_complete": True},
+        {"origin_facts": []},
+        {"origin_facts": [], "origin_facts_complete": None},
+        {"origin_facts": "invalid", "origin_facts_complete": True},
+        {"origin_facts": [], "origin_facts_complete": "true"},
+    ],
+)
+def test_invalid_origin_fields_never_fall_back(tmp_path: Path, fields: dict) -> None:
+    (tmp_path / "a.py").write_text("a\nb\n")
+    locations = {"a": {"path": "a.py", "line": 1}, "b": {"path": "a.py", "line": 2}}
+    edge = {
+        "id": "edge",
+        "source": "a",
+        "target": "b",
+        "resolution": "resolved",
+        "evidence": [locations["a"]],
+        "evidence_total": 1,
+        "facts": [{"id": "site"}],
+        **fields,
+    }
+    topology = {
+        "version": 1,
+        "components": [],
+        "modules": [],
+        "edges": [edge],
+        "locations": locations,
+        "explorer": [
+            {
+                "imports": [
+                    {
+                        "id": "site",
+                        "source_module": "a",
+                        "target_module": "b",
+                        "resolution": "local",
+                        "evidence_class": "FACT",
+                        "evidence_ids": ["b"],
+                    }
+                ]
+            }
+        ],
+    }
+    path = tmp_path / "snapshot.sqlite"
+    publish_snapshot(
+        path,
+        SnapshotIdentity("rev", "contract", "tree"),
+        lambda db: populate(db, topology, tmp_path),
+        "partial",
+    )
+    result = query(path, tmp_path, "evidence", {"relation": "relation:module_import:edge"})
+    assert [item["line"] for item in result["items"]] == [1]
+    assert result["total"] == result["evidence_total"] == 1
+    assert result["evidence_truncated"] is True
+
+
+def test_joined_edges_keep_duplicate_original_ids_separate(tmp_path: Path) -> None:
+    (tmp_path / "a.rs").write_text("a\nb\n")
+    edges = [
+        {
+            "id": "EDGE-same",
+            "part": part,
+            "source": "a",
+            "target": "b",
+            "resolution": "resolved",
+            "evidence": [],
+            "evidence_total": 1,
+            "origin_facts": [
+                {
+                    "id": "SITE-same",
+                    "part": part,
+                    "provenance": "compiler",
+                    "evidence_ids": [f"EVD-{line}"],
+                }
+            ],
+            "origin_facts_complete": True,
+        }
+        for line, part in enumerate(("one", "two"), 1)
+    ]
+    topology = {
+        "version": 1,
+        "components": [],
+        "modules": [],
+        "edges": edges,
+        "system_part_ids": ["one", "two"],
+        "locations": {f"EVD-{line}": {"path": "a.rs", "line": line} for line in (1, 2)},
+    }
+    path = tmp_path / "snapshot.sqlite"
+    publish_snapshot(
+        path,
+        SnapshotIdentity("rev", "contract", "tree"),
+        lambda db: populate(db, topology, tmp_path),
+        "partial",
+    )
+    for line, part in enumerate(("one", "two"), 1):
+        relation = f'relation:module_import:["{part}","EDGE-same"]'
+        result = query(path, tmp_path, "evidence", {"relation": relation})
+        assert result["relation"]["edge_id"] == "EDGE-same"
+        assert [(item["line"], item["part"]) for item in result["items"]] == [(line, part)]
+        assert result["evidence_truncated"] is False
 
 
 @pytest.mark.parametrize(

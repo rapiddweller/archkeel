@@ -75,7 +75,11 @@ def _relation_evidence(db: sqlite3.Connection, args: Row) -> Row:
         raise ValueError("unknown relation")
     body = json.loads(row[0])
     items = body["evidence"]
-    if "origin_facts" not in body and body["kind"] == "import":
+    if (
+        "origin_facts" not in body
+        and "origin_facts_complete" not in body
+        and body["kind"] == "import"
+    ):
         rows = db.execute(
             "SELECT relation.body FROM relation JOIN json_each(?) fact "
             "ON json_extract(relation.body,'$.fact_id')=json_extract(fact.value,'$.id') "
