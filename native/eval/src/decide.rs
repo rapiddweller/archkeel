@@ -12,7 +12,7 @@ use archkeel_model::{Cause, Model, Part, PremiseKind, Reason, UsedPremise};
 
 use crate::verdict::{Decision, Verdict};
 use crate::violation::{Check, Violation};
-use crate::{WindowApprovals, WindowDecision};
+use crate::window_approval::{WindowApprovals, WindowDecision};
 
 /// The result of a rule, a part or a system, ordered by strength of finding.
 #[derive(

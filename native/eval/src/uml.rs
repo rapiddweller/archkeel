@@ -17,7 +17,7 @@ use archkeel_model::{
 
 use crate::decide::{Conformity, RuleResult};
 use crate::uml_assessment::{Assessed, UmlDiff};
-use crate::WindowApprovals;
+use crate::window_approval::WindowApprovals;
 
 /// The verdict of a UML target.
 pub enum UmlOutcome {

@@ -12,7 +12,7 @@ use crate::builtin::{Inventory, RuntimeLoad};
 use crate::decide::{Conformity, Outcome, RuleResult};
 use crate::run_proof::{pass_run, RunGap, RunPass};
 use crate::uml::UmlResult;
-use crate::WindowApprovals;
+use crate::window_approval::WindowApprovals;
 
 /// Whether the model covers the run, with the first reason when it does not.
 #[derive(Clone, Debug, PartialEq, Eq)]

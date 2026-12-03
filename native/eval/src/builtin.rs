@@ -12,7 +12,7 @@ use archkeel_model::{Cause, Doubt, FixedRuntimeLoad, Model, ModelTree, Reason, S
 use crate::decide::{hold_pass, Conformity, RuleResult};
 use crate::proof::{Scope, State};
 use crate::verdict::Decision;
-use crate::WindowApprovals;
+use crate::window_approval::WindowApprovals;
 
 /// The fixed runtime load rule and its observed loads.
 pub struct RuntimeLoad<'m> {
