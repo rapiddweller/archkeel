@@ -78,6 +78,8 @@ class Unknown:
     reason: str
     at: str | None
     action: str | None = None
+    fact_id: str | None = None
+    evidence: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -160,6 +162,9 @@ def _store(connection: sqlite3.Connection, rows: VerdictRows | None) -> None:
         }
         if unknown.action is not None:
             body["action"] = unknown.action
+        if unknown.fact_id is not None:
+            body["fact_id"] = unknown.fact_id
+            body["evidence_ids"] = unknown.evidence
         connection.execute(
             "INSERT INTO gap VALUES (?,?,?)", (f"{number:08d}", unknown.kind, json.dumps(body))
         )

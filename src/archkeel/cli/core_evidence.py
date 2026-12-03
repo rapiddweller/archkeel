@@ -53,6 +53,7 @@ class CollectionGap:
     subjects: tuple[str, ...]
     reason: str
     evidence: tuple[str, ...]
+    id: str
     # The collector's free text beside the reason; no part of the gap key (AD-540).
     detail: str | None = None
 
@@ -313,6 +314,7 @@ def read_collection_gaps(value: object) -> tuple[CollectionGap, ...]:
                 _strings(item["subjects"], "collection gap.subjects"),
                 as_text(item["reason"], "collection gap.reason"),
                 _strings(item["evidence"], "collection gap.evidence"),
+                as_text(item["id"], "collection gap.id"),
                 as_text(item["detail"], "collection gap.detail") if "detail" in item else None,
             )
         )

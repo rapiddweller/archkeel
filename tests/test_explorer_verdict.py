@@ -225,6 +225,8 @@ def test_unknowns_name_the_dynamic_import_with_its_place(dynamic: Scan) -> None:
     [row] = answer["items"]
     assert row["basis"] == "unknown"
     assert row["at"] == f"{ENTITIES}:{line}"
+    assert row["fact_id"]
+    assert row["evidence_ids"]
     assert row["reason"] == {"text": "dynamic_import: eval", "untrusted": True}
     assert row["accepted_by_baseline"] is False
     assert dynamic.ask("verdict")["gaps"] == dynamic.ask("unknowns", limit=100)["total"]
@@ -236,10 +238,13 @@ def test_rules_and_windows_use_the_core_frame(dynamic: Scan) -> None:
     assert acceptance["status"] == "FAIL"
     assert rows["DEP-MODEL-NO-STORE"]["status"] == "PASS"
     assert rows["DEP-MODEL-NO-STORE"]["windows"] == acceptance["windows"] == 1
-    [window] = dynamic.ask("unknowns", kind="window")["items"]
-    assert window["subject"] == "WINDOWS-ACCEPTED"
-    assert window["at"].startswith(f"{ENTITIES}:")
+    [item] = dynamic.ask("windows", component="COMP-MODEL")["items"]
+    window = item["window"]
+    assert item["rule"] == "WINDOWS-ACCEPTED"
+    assert window["origin"]["id"] == window["id"]
+    assert window["file"] == ENTITIES
     assert "Make it a door" in window["action"]
+    assert not dynamic.ask("unknowns", kind="window")["items"]
 
 
 def test_a_changed_scanned_file_makes_the_verdict_stale(broken: Scan) -> None:  # item 4

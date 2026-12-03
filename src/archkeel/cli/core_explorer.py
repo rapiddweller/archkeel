@@ -88,14 +88,15 @@ def _verdict_rows(
     unknowns = (
         *(Unknown(gap.kind, gap.subject, gap.reason, None) for gap in frame.gaps),
         *(
-            Unknown(gap.kind, ", ".join(gap.subjects), gap.reason, place(gap.evidence))
+            Unknown(
+                gap.kind,
+                ", ".join(gap.subjects),
+                gap.reason,
+                place(gap.evidence),
+                fact_id=gap.id,
+                evidence=gap.evidence,
+            )
             for gap in frame.collection_gaps
-        ),
-        *(
-            Unknown("window", rule, window.cause, window.at(frame.locations), window.action)
-            for rule, windows in frame.windows.items()
-            for window in windows
-            if window.approval is None
         ),
     )
     digest = document.get("contract_digest")

@@ -18,7 +18,8 @@ from core_support import HONEST, ROOT, case_root, ensure_target_dir, run
 from filelock import FileLock
 
 from archkeel.cli import core_only, native_scan
-from archkeel.cli.core_frame import CoreError, GapKind
+from archkeel.cli.core_frame import CoreError, GapKind, read_frame
+from archkeel.cli.core_json import CoreStopped
 
 PEAK_BOUND = 128 * 1024 * 1024
 
@@ -236,7 +237,7 @@ def test_nested_grammar_constructs_stay_under_300_mib(
 
 
 @pytest.mark.parametrize("command", ["validate", "report"])
-def test_a_real_scan_work_refusal_is_a_typed_refusal_of_the_default_path(
+def test_a_real_scan_work_refusal_has_no_verdict_on_the_default_path(
     core_binary: Path, monkeypatch: pytest.MonkeyPatch, command: str
 ) -> None:
     monkeypatch.setattr(core_only, "locate_core", lambda: core_binary)
@@ -245,22 +246,26 @@ def test_a_real_scan_work_refusal_is_a_typed_refusal_of_the_default_path(
         assert (code, honest["status"]) == (0, "PASS")
         (root / "src/deep.ts").write_text("(" * 50_000 + "0" + ")" * 50_000 + ";\n")
         code, result = run(command, "--root", str(root))
-    assert code == 2 and result["status"] == "UNKNOWN"
+    assert code == 2 and result["status"] is None
     assert "frame" not in result
-    assert result["refusal"]["kind"] == "parse_work_limit"  # AD-735
+    assert result["outcome"] == "command_refused"
+    assert result["refusal"]["kind"] == "core_error"
     assert "parse_work_limit" in result["refusal"]["message"]
 
 
 @pytest.mark.parametrize("language", ["typescript", "rust"])
-def test_the_shell_keeps_the_typed_refusal_of_a_real_core(
+def test_the_shell_refuses_a_stopped_frame_without_a_verdict(
     release_core: Path, tmp_path: Path, language: str
 ) -> None:
     request = project(tmp_path / "project", 1, 1_500_000, language)
-    with pytest.raises(CoreError) as error:
-        native_scan.exchange(str(release_core), "scan", json.dumps(request).encode())
-    assert error.value.gap is not None
-    assert error.value.gap.kind is GapKind.PARSE_WORK_LIMIT
-    assert "parse_work_limit" in str(error.value)
+    stdout, code = native_scan.exchange(str(release_core), "scan", json.dumps(request).encode())
+    frame = json.loads(stdout)["frame"]
+    assert code == 3
+    assert frame["mode"] == "verification" and frame["outcome"] == "refused"
+    assert "status" not in frame and "rules" not in frame
+    assert "parse_work_limit" in frame["reason"]
+    with pytest.raises(CoreStopped):
+        read_frame(stdout, code, scan=True, require_protocol=True, request=request)
 
 
 @pytest.mark.parametrize(
