@@ -130,9 +130,6 @@ impl RuleResult {
     }
 
     pub(crate) fn with_declared(mut self, collect: impl FnOnce() -> Vec<UsedPremise>) -> Self {
-        if !self.can_pass() {
-            return self;
-        }
         let declared = collect();
         if let Some(first) = declared.first() {
             self.add_holds([Cause::Receipt(unapproved_premise(first.kind)).into()]);
@@ -403,4 +400,14 @@ fn only_an_approved_window_can_make_a_conditional_pass() {
         .with_declared(declared);
     assert_eq!(failed.conformity(), Conformity::Fail);
     assert!(failed.premises().is_empty());
+    assert_eq!(failed.holds().len(), 1);
+    assert!(format!("{:?}", failed.holds()[0]).contains("rust_type_reach"));
+
+    let existing = Cause::Receipt("a separate missing fact").into();
+    let mut unknown = RuleResult::new(Conformity::Unknown);
+    unknown.add_holds([existing]);
+    let unknown = unknown.with_declared(declared);
+    assert_eq!(unknown.conformity(), Conformity::Unknown);
+    assert_eq!(unknown.holds().len(), 2);
+    assert!(format!("{:?}", unknown.holds()[1]).contains("rust_type_reach"));
 }

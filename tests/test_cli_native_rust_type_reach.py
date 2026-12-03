@@ -16,6 +16,7 @@ import shutil
 from pathlib import Path
 
 import pytest
+from core_support import run
 from rust_repository import (
     APP,
     CRATE_RULES,
@@ -28,6 +29,8 @@ from rust_repository import (
     validate,
 )
 from rustc_dev_support import needs_rustc_dev
+
+from archkeel.cli import core_only
 
 pytestmark = pytest.mark.skipif(shutil.which("git") is None, reason="the scan needs git")
 
@@ -98,6 +101,55 @@ def test_a_declared_premise_without_facts_is_not_named_in_the_receipt(
     assert result["outcome"] == "command_refused"
     assert "Rust door rules need compiler facts" in result["refusal"]["message"]
     assert "frame" not in result
+
+
+@needs_rustc_dev
+def test_a_proven_rust_failure_keeps_its_site_and_unapproved_premise_hold(
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = tmp_path / "repo"
+    shutil.copytree(Path(__file__).resolve().parents[1] / "fixtures" / "P-rust-story", root)
+    commit_tree(root)
+    monkeypatch.setenv("ARCHKEEL_ALLOW_BUILD", "1")
+    monkeypatch.setattr(core_only, "locate_core", lambda: release_core)
+
+    code, result = run("validate", "--root", str(root))
+    frame = result["frame"]
+    rule = "RESERVATION-NO-STOCK"
+    assert code == 1 and result["status"] == "FAIL", result
+    assert frame["rules"][rule][1] == "FAIL"
+    assert frame["details"][rule][0]["fact_ids"][0].startswith("SITE-")
+    assert "rust_type_reach is declared but has no approved decision" in frame["rule_holds"][
+        rule
+    ][0]["reason"]
+    assert rule not in frame.get("premises", {})
+
+
+@needs_rustc_dev
+def test_an_existing_unknown_keeps_its_hold_and_the_unapproved_premise_hold(
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = tmp_path / "repo"
+    shutil.copytree(Path(__file__).resolve().parents[1] / "fixtures" / "P-rust-story", root)
+    contract_path = root / "architecture-contract.json"
+    contract = json.loads(contract_path.read_text())
+    contract["rules"][0]["source"] = "inventory.inventory.not_present"
+    contract_path.write_text(json.dumps(contract))
+    commit_tree(root)
+    monkeypatch.setenv("ARCHKEEL_ALLOW_BUILD", "1")
+    monkeypatch.setattr(core_only, "locate_core", lambda: release_core)
+
+    code, result = run("validate", "--root", str(root))
+    frame = result["frame"]
+    rule = "RESERVATION-NO-STOCK"
+    assert code == 2 and result["status"] == "UNKNOWN", result
+    assert frame["rules"][rule][1] == "UNKNOWN"
+    reasons = [hold["reason"] for hold in frame["rule_holds"][rule]]
+    assert any("selects no module" in reason for reason in reasons), reasons
+    assert any(
+        "rust_type_reach is declared but has no approved decision" in reason for reason in reasons
+    )
+    assert rule not in frame.get("premises", {})
 
 
 @needs_rustc_dev
