@@ -206,18 +206,22 @@ fn with_scope_keeps_the_write_unresolved() {
 
 #[test]
 fn direct_eval_keeps_the_enclosing_scope_unresolved() {
-    let source = b"function f() { eval('var window = {}'); { let window; } window.changed = 1; }";
-    let mut parsers = crate::syntax::Parsers::new();
-    let parsed = crate::parse::parse(&mut parsers, "src/a.js", source);
-    assert!(parsed.first_error.is_none());
-    assert!(!parsed
-        .global_writes
-        .iter()
-        .any(|span| span.excerpt.contains("window.changed")));
-    assert!(parsed
-        .global_accesses
-        .iter()
-        .any(|span| span.excerpt.contains("window.changed")));
+    for source in [
+        "function f() { eval('var window = {}'); { let window; } window.changed = 1; }",
+        "function f() { (eval)('var window = {}'); { let window; } window.changed = 1; }",
+    ] {
+        let mut parsers = crate::syntax::Parsers::new();
+        let parsed = crate::parse::parse(&mut parsers, "src/a.js", source.as_bytes());
+        assert!(parsed.first_error.is_none());
+        assert!(!parsed
+            .global_writes
+            .iter()
+            .any(|span| span.excerpt.contains("window.changed")));
+        assert!(parsed
+            .global_accesses
+            .iter()
+            .any(|span| span.excerpt.contains("window.changed")));
+    }
 }
 
 #[test]

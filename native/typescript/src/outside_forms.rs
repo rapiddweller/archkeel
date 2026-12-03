@@ -61,9 +61,12 @@ pub(crate) fn writes_of(root: Node, bytes: &[u8], module: bool) -> Vec<Found> {
         .iter()
         .filter(|node| {
             node.kind() == "call_expression"
-                && node.child_by_field_name("function").is_some_and(|callee| {
-                    callee.kind() == "identifier" && callee.utf8_text(bytes) == Ok("eval")
-                })
+                && node
+                    .child_by_field_name("function")
+                    .map(unwrapped)
+                    .is_some_and(|callee| {
+                        callee.kind() == "identifier" && callee.utf8_text(bytes) == Ok("eval")
+                    })
         })
         .filter_map(|node| execution_scope(*node))
         .collect();
