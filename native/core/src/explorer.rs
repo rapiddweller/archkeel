@@ -150,63 +150,13 @@ struct Import {
     evidence_ids: Vec<EvidenceId>,
 }
 
-type MethodDeclarations<'a> = HashMap<(&'a EvidenceId, &'a str), Option<&'a FactId>>;
-
-fn method_declarations(sections: &[Section]) -> MethodDeclarations<'_> {
-    let mut methods = HashMap::new();
-    for section in sections {
-        let Section::Symbols(rows) = section else {
-            continue;
-        };
-        for row in rows {
-            let SymbolFact::Method(method) = &row.data else {
-                continue;
-            };
-            let [declaration] = row.evidence_ids.as_slice() else {
-                continue;
-            };
-            methods
-                .entry((declaration, String::as_str(&method.qualified_name)))
-                .and_modify(|target| *target = None)
-                .or_insert(Some(&row.id));
-        }
-    }
-    methods
-}
-
-fn cited_method_target<'a>(
-    row: &Record<CallFact>,
-    methods: &MethodDeclarations<'a>,
-) -> Option<&'a FactId> {
-    let CallFact::Calls(call) = &row.data else {
-        return None;
-    };
-    let [name] = call.targets.as_slice() else {
-        return None;
-    };
-    let [declaration] = call.target_evidence_ids.as_deref()? else {
-        return None;
-    };
-    if call.status != Status::Resolved || call.candidates_truncated || call.candidate_count != 1 {
-        return None;
-    }
-    methods
-        .get(&(declaration, String::as_str(name)))
-        .copied()
-        .flatten()
-}
-
-fn call(
-    row: &Record<CallFact>,
-    target: Option<&FactId>,
-    owner: Option<(&archkeel_store::OwnedCall, &FactId)>,
-) -> Call {
+fn call(row: &Record<CallFact>, target: Option<&FactId>) -> Call {
     let (CallFact::Calls(d)
     | CallFact::Call(d)
     | CallFact::ResolvedCall(d)
     | CallFact::PartiallyResolvedCall(d)
     | CallFact::UnresolvedCall(d)) = &row.data;
-    let mut projected = Call {
+    Call {
         id: row.id.clone(),
         evidence_class: EvidenceClass::as_str(row.evidence_class),
         source_module: ModuleName::as_str(&d.source_module).to_owned(),
@@ -222,16 +172,7 @@ fn call(
         candidates_truncated: d.candidates_truncated,
         candidate_count: d.candidate_count,
         evidence_ids: row.evidence_ids.clone(),
-    };
-    if let Some((owner, method)) = owner {
-        projected.target_definition_id = Some(method.clone());
-        projected.targets = vec![owner.target.clone()];
-        projected.status = Status::as_str(Status::Resolved);
-        projected.reason =
-            Some("method of a fresh instance with a validated construction".to_owned());
-        projected.candidate_count = 1;
     }
-    projected
 }
 
 fn import(row: &Record<ImportFact>, target: Option<&Target>) -> Import {
@@ -301,18 +242,6 @@ fn project(reply: &archkeel_store::Ingested, entry_points: Option<EntryPoints>) 
         .flatten()
         .map(|(site, declaration, _)| (site, declaration))
         .collect();
-    let owners: &[archkeel_store::OwnedCall] = match reply.call_owners() {
-        Some(owners) => {
-            let owners: &archkeel_store::CallOwners = owners;
-            owners.calls()
-        }
-        None => &[],
-    };
-    let constructed: HashMap<_, _> = owners
-        .iter()
-        .filter_map(|owner| Some((&owner.site, (owner, owner.declaration.as_ref()?))))
-        .collect();
-    let methods = method_declarations(&facts.sections);
     for section in &facts.sections {
         match section {
             Section::Symbols(rows) => {
@@ -321,16 +250,7 @@ fn project(reply: &archkeel_store::Ingested, entry_points: Option<EntryPoints>) 
             Section::Calls(rows) => {
                 part.calls = Some(
                     rows.iter()
-                        .map(|row| {
-                            call(
-                                row,
-                                direct
-                                    .get(&row.id)
-                                    .copied()
-                                    .or_else(|| cited_method_target(row, &methods)),
-                                constructed.get(&row.id).copied(),
-                            )
-                        })
+                        .map(|row| call(row, direct.get(&row.id).copied()))
                         .collect(),
                 )
             }

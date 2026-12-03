@@ -104,7 +104,7 @@ def test_call_step_uses_the_collectors_evidence(tmp_path: Path) -> None:
         "expression": "f",
         "source_module": "m",
         "targets": ["m.f"],
-        "status": "partial",
+        "status": "resolved",
         "candidates_truncated": False,
         "evidence_ids": ["here"],
     }
@@ -143,6 +143,7 @@ def test_call_step_uses_the_collectors_evidence(tmp_path: Path) -> None:
     }
     assert result["status"] == "unresolved"
     assert result["items"][0]["target"] is None
+    assert result["items"][0]["candidates"] == ["definition:sym"]
     assert result["items"][0]["evidence"][0]["line"] == 1
 
 
