@@ -18,12 +18,20 @@ import pytest
 from self_check_support import FIXTURES, ROOT, RULE, gate, real, save, violation, worse
 
 
-def test_package_import_without_pythonpath() -> None:
+@pytest.mark.parametrize(
+    ("directory", "statement"),
+    [(ROOT, "from tools import self_check_gate"), (ROOT / "tools", "import self_check_gate")],
+)
+def test_import_without_pythonpath_preserves_sys_path(directory: Path, statement: str) -> None:
     env = os.environ.copy()
     env.pop("PYTHONPATH", None)
     subprocess.run(
-        [sys.executable, "-c", "from tools import self_check_gate"],
-        cwd=ROOT,
+        [
+            sys.executable,
+            "-c",
+            f"import sys; before = sys.path[:]; {statement}; assert sys.path == before",
+        ],
+        cwd=directory,
         env=env,
         check=True,
         timeout=30,

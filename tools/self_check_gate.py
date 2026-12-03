@@ -24,10 +24,7 @@ import sys
 from collections import Counter
 from contextlib import redirect_stdout
 from pathlib import Path
-from typing import Any
-
-if not __package__:
-    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from typing import TYPE_CHECKING, Any
 
 from archkeel.cli.core_binary import locate_core
 from archkeel.cli.core_binding import ProjectRoot
@@ -36,7 +33,11 @@ from archkeel.cli.core_explorer_identity import _fingerprint
 from archkeel.cli.core_frame import CoreError, Status
 from archkeel.cli.core_only import run
 from archkeel.explorer_verdict import _same_input
-from tools.self_scan_cache import Uncovered, static_hash
+
+if TYPE_CHECKING or __package__:
+    from tools.self_scan_cache import Uncovered, static_hash
+else:
+    from self_scan_cache import Uncovered, static_hash
 
 SHOWN = 10
 STATUSES = tuple(status.value for status in Status)
