@@ -17,7 +17,12 @@ from archkeel.cli import core_only
 
 
 def _validate(
-    tmp_path: Path, release_core: Path, extra: dict[str, str], *, caller: str = "src/a/a.ts"
+    tmp_path: Path,
+    release_core: Path,
+    extra: dict[str, str],
+    *,
+    caller: str = "src/a/a.ts",
+    expected_exit: int | None = None,
 ) -> dict[str, Any]:
     root = tmp_path / "repo"
     files = {
@@ -33,4 +38,7 @@ def _validate(
     commit_tree(root)
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(core_only, "locate_core", lambda: release_core)
-        return run("validate", "--root", str(root))[1]
+        code, result = run("validate", "--root", str(root))
+        if expected_exit is not None:
+            assert code == expected_exit
+        return result

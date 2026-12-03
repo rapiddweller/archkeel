@@ -258,6 +258,16 @@ def test_a_data_src_attribute_cannot_hide_an_inline_writer(
     assert any(w["file"] == "src/index.html" for w in frame["windows"]["WINDOWS-ACCEPTED"])
 
 
+def test_validate_checks_the_process_exit_code(
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import ts_validate
+
+    monkeypatch.setattr(ts_validate, "run", lambda *args: (0, {"exit_code": 2}))
+    with pytest.raises(AssertionError):
+        _validate(tmp_path, release_core, {}, expected_exit=2)
+
+
 def test_the_core_refuses_retired_boundary_types(tmp_path: Path, release_core: Path) -> None:
     symbols = {
         **CONTRACT["rules"][0],
@@ -266,7 +276,12 @@ def test_the_core_refuses_retired_boundary_types(tmp_path: Path, release_core: P
         "source": "app.src.a",
     }
     contract = {**CONTRACT, "rules": [*CONTRACT["rules"], symbols]}
-    result = _validate(tmp_path, release_core, {"architecture-contract.json": json.dumps(contract)})
+    result = _validate(
+        tmp_path,
+        release_core,
+        {"architecture-contract.json": json.dumps(contract)},
+        expected_exit=2,
+    )
     assert result["outcome"] == "command_refused"
     assert result["exit_code"] == 2
     assert result["status"] is None
