@@ -109,16 +109,23 @@ pub(crate) fn writes_of(root: Node, bytes: &[u8], module: bool) -> Vec<Found> {
         };
         if let Some(target) = target.filter(|target| {
             opaque_scope(node, &eval_scopes)
+                || opaque_target(*target)
                 || reader.uncertain_target(*target)
                 || reader.target(*target)
         }) {
             let span = reader.source.span(node, None);
             let mut write = Found::global(span, target);
-            write.opaque = opaque_scope(node, &eval_scopes) || reader.uncertain_target(target);
+            write.opaque = opaque_scope(node, &eval_scopes)
+                || opaque_target(target)
+                || reader.uncertain_target(target);
             Vec::push(&mut found, write);
         }
     }
     found
+}
+
+fn opaque_target(target: Node) -> bool {
+    matches!(unwrapped(target).kind(), "object_pattern" | "array_pattern")
 }
 
 /// Global-object references whose effect the collector does not resolve.

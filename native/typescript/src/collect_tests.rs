@@ -251,3 +251,16 @@ fn unsupported_binding_scope_keeps_the_write_unresolved() {
         assert!(!parsed.global_accesses.is_empty());
     }
 }
+
+#[test]
+fn destructuring_assignment_is_unresolved() {
+    let mut parsers = crate::syntax::Parsers::new();
+    let parsed = crate::parse::parse(
+        &mut parsers,
+        "src/a.js",
+        b"(function () { ({x} = source); })();",
+    );
+    assert!(parsed.first_error.is_none());
+    assert!(parsed.global_writes.is_empty());
+    assert!(!parsed.global_accesses.is_empty());
+}
