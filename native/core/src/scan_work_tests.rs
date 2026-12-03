@@ -205,7 +205,6 @@ fn system_publication_preserves_window_evidence_and_contract_provenance() {
     assert!(!bare.frame.contains_key("topology"));
     assert_eq!(bare.frame.get("explain"), system.get("explain"));
 }
-
 fn mount(path: &str) -> Value {
     json!({
         "id": "C-A", "label": "a", "packages": ["shop.a"],
@@ -254,7 +253,13 @@ fn a_system_refuses_an_invalid_later_contract_before_any_collection() {
     invalid["rules"] = json!([{"kind": "unknown_rule"}]);
     write_contract(&root, "two.json", &invalid);
     assert_refusal(&request, "contract", "rules[0].kind");
-    let second_config = config.replace("architecture-contract.json", "two.json");
+    std::fs::create_dir(root.join("src-two")).unwrap();
+    std::fs::write(root.join("src-two/second.ts"), "export const second = 2;").unwrap();
+    std::fs::write(root.join("tsconfig-two.json"), r#"{"include":["src-two"]}"#).unwrap();
+    let second_config = config
+        .replace("architecture-contract.json", "two.json")
+        .replace("\"src\"", "\"src-two\"")
+        .replace("tsconfig.json", "tsconfig-two.json");
     let external = format!("{second_config}\ncollector_argv = [\"/unused\"]\n");
     std::fs::write(root.join("two.toml"), &external).unwrap();
     assert_refusal(&request, "contract", "rules[0].kind");
@@ -272,12 +277,21 @@ fn a_system_refuses_an_invalid_later_contract_before_any_collection() {
     assert_refusal(&request, "config", "[scan] requires");
     write_contract(&root, "two.json", &invalid);
     assert_refusal(&request, "contract", "rules[0].kind");
-    for unavailable in [
-        second_config.replace("\"tsconfig.json\"", "\"missing-tsconfig.json\""),
-        second_config.replace("roots = [\"src\"]", "roots = [\"missing-src\"]"),
+    for (unavailable, expected) in [
+        (
+            second_config.replace("roots = [\"src-two\"]", "roots = [\"missing-src\"]"),
+            "collect: unsupported: config: scan root is not a directory or file: missing-src",
+        ),
+        (
+            second_config.replace("\"tsconfig-two.json\"", "\"missing-tsconfig.json\""),
+            "collect: unsupported: config: scan TypeScript config is not a file: missing-tsconfig.json",
+        ),
     ] {
         std::fs::write(root.join("two.toml"), unavailable).unwrap();
         assert_refusal(&request, "contract", "rules[0].kind");
+        write_contract(&root, "two.json", &empty_contract());
+        assert_eq!(assert_refusal(&request, "config", expected), expected);
+        write_contract(&root, "two.json", &invalid);
     }
     std::fs::write(root.join("two.toml"), &second_config).unwrap();
 

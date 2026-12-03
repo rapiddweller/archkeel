@@ -189,6 +189,7 @@ impl Prepared {
         clock: Option<&impl Fn() -> Duration>,
         explorer: bool,
     ) -> Result<Scanned, Refusal> {
+        self.check_inputs()?;
         let Prepared {
             config,
             root,
@@ -199,19 +200,6 @@ impl Prepared {
             rust,
             ..
         } = self;
-        // A missing collector input must not hide a contract that preflight can check.
-        for relative in &config.roots {
-            if !root.is_dir_or_file(relative, true) {
-                return Err(refused(
-                    "config",
-                    format!("scan root is not a directory or file: {relative}"),
-                ));
-            }
-        }
-        if config.profile == Profile::TypeScript && !root.is_file(&config.tsconfig) {
-            let reason = format!("scan TypeScript config is not a file: {}", config.tsconfig);
-            return Err(refused("config", reason));
-        }
         let rust = rust.map(|plan| plan.prepare(&root, &config.roots, config.exclude_test_sources));
         let receipt = request.clone();
         let collected_reply = run::collect_timed(config.profile, request, clock, explorer, rust);
@@ -284,6 +272,28 @@ impl From<Refusal> for PrepareError {
 }
 
 impl Prepared {
+    /// Check the collector inputs after the contract has been validated.
+    pub fn check_inputs(&self) -> Result<(), Refusal> {
+        for relative in &self.config.roots {
+            if !self.root.is_dir_or_file(relative, true) {
+                return Err(refused(
+                    "config",
+                    format!("scan root is not a directory or file: {relative}"),
+                ));
+            }
+        }
+        if self.config.profile == Profile::TypeScript && !self.root.is_file(&self.config.tsconfig) {
+            return Err(refused(
+                "config",
+                format!(
+                    "scan TypeScript config is not a file: {}",
+                    self.config.tsconfig
+                ),
+            ));
+        }
+        Ok(())
+    }
+
     /// Bind the validated contract to the selected evidence producer before collection.
     pub fn bind_contract(
         &mut self,
