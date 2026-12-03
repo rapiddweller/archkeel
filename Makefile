@@ -12,7 +12,7 @@ export CARGO_TERM_PROGRESS_WHEN := never
 export CARGO_TERM_QUIET := true
 endif
 
-.PHONY: type-reach-setup gate full-test ci ci-check ci-core-check ci-pr-check ci-pr-static decision-index fast-test pr-native-lint pr-gate pr-gate-report pr-precheck pr-selected-test ci-artifacts-clean check test typescript-compiler-check lint typecheck flutter-demo-check compass-pinned-build plugin plugin-release build sdist smoke release-check browser-runtime-install browser-runtime-generate studio-ui-generate studio-ui-check typescript-libs-check core core-run native-check native-test native-fmt native-driver-fmt native-clippy native-clippy-min native-clippy-features native-deny self-validate self-validate-system self-check self-check-run native-report rustc-facts-e2e rustc-facts-clippy native-tools cargo-deny-install native-wheel report-gallery
+.PHONY: type-reach-setup gate full-test ci ci-check ci-core-check ci-pr-check ci-pr-static decision-index fast-test pr-native-lint pr-gate pr-gate-report pr-precheck pr-selected-test ci-artifacts-clean check test typescript-compiler-check lint typecheck flutter-demo-check compass-pinned-build plugin plugin-release build sdist smoke release-check browser-runtime-install browser-runtime-generate studio-ui-generate studio-ui-check typescript-libs-check core core-run native-check native-test native-fmt native-driver-fmt native-clippy native-clippy-min native-clippy-features native-deny self-check self-check-run native-report rustc-facts-e2e rustc-facts-clippy native-tools cargo-deny-install native-wheel report-gallery
 
 # These stages consume the previous stage's success, even with make -j.
 .NOTPARALLEL: gate full-test release-check ci ci-check ci-core-check ci-pr-check ci-pr-static pr-gate
@@ -188,8 +188,6 @@ self-check: core
 
 core self-check:
 	@ARCHKEEL_HEAVY_LOCK= $(if $(findstring n,$(firstword -$(MAKEFLAGS))),,$(ARCHKEEL_HEAVY_LOCK)) $(MAKE) --no-print-directory -f $(firstword $(MAKEFILE_LIST)) $@-run
-
-self-validate self-validate-system: self-check
 
 core-run:
 	@core=native/target/release/archkeel-core$(if $(filter Windows_NT,$(OS)),.exe); \

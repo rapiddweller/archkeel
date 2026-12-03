@@ -3,7 +3,7 @@
 The Python shell in `src/archkeel` starts the core binary and prints its frame. It decides nothing
 ([AD-432](decisions/ad-432-the-rust-core-is-the-only-decision-path.md)).
 Archkeel checks the shell with its own core and the contract in
-`docs/architecture/target/shell-contract.json` (AD-478). Run `make self-validate` to check it.
+`docs/architecture/target/shell-contract.json` (AD-478). Run `make self-check` to check it.
 The target checks the shell, `native/` and the Studio UI in one run. The gate fails only on a missing, malformed or
 refused result, a FAIL or a violation; UNKNOWN and gaps never fail it (AD-1260).
 
