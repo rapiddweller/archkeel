@@ -11,7 +11,11 @@ impl Scanned {
     /// that the naming rule took for a test can hold the only violation, so the run cannot read PASS.
     pub fn test_scope_hold(&self) -> Option<String> {
         let excluded = &self.reply.reply().facts.excluded_sources;
-        let first: Vec<&str> = excluded.iter().take(3).map(String::as_str).collect();
+        let first: Vec<&str> = excluded
+            .iter()
+            .take(3)
+            .map(|file| file.path.as_str())
+            .collect();
         (self.implicit_test_exclusion && !excluded.is_empty()).then(|| {
             format!(
                 "implicit test exclusion hides {} files ({}): the config states no exclude_test_sources, \

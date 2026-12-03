@@ -13,8 +13,9 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io::Write;
 
-use archkeel_facts::envelope::{FileFact, Input, Provenance, Role};
+use archkeel_facts::envelope::{ExcludedSource, FileFact, Input, Provenance, Role};
 use archkeel_facts::identity::module_identity;
+use archkeel_facts::ids::ModuleName;
 use archkeel_facts::request::TypeScriptRequest;
 use archkeel_facts::{GapFact, Record, Section};
 
@@ -195,7 +196,16 @@ pub(crate) fn gather(
         files,
         imports: collection.targets,
         selected_files,
-        excluded_sources: collection.excluded.into_iter().collect(),
+        excluded_sources: collection
+            .excluded
+            .into_iter()
+            .map(|path| ExcludedSource {
+                module: module_identity(collection.namespace, &path)
+                    .ok()
+                    .map(ModuleName::new),
+                path,
+            })
+            .collect(),
         files_read: collection.read,
         gaps,
         page_loads: collection.page_loads,

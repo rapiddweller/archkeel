@@ -99,8 +99,7 @@ pub fn evaluate(model: &Model, hold: Option<&Reason>) -> Vec<Outcome> {
     evaluate_scanned(model, hold, None)
 }
 
-/// Evaluate after a scan. An implicit exclusion can leave source facts missing, but file
-/// sizes are measured independently of language collection.
+/// Evaluate after a scan. An implicit exclusion holds only the rules that read the missing facts.
 pub fn evaluate_scanned(
     model: &Model,
     tree_hold: Option<&Reason>,
@@ -129,7 +128,7 @@ fn outcome(
     test_scope: Option<&Reason>,
 ) -> Outcome {
     let id = head_of(rule).id().as_text();
-    let test_scope = test_scope.filter(|_| !matches!(rule, Rule::FileSize(_)));
+    let test_scope = test_scope.filter(|_| model.reads_excluded_sources(rule));
     let found = match rule {
         Rule::FileSize(rule) => Ok(file_size_violations(id, rule, model)),
         Rule::CompleteAssignment(rule) => {

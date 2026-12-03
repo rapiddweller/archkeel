@@ -6,7 +6,7 @@
 //! sections that come after the imports (`records::plan`), and the lists of records that the
 //! tests and the dump read.
 
-use archkeel_facts::envelope::{Evidence, FileFact, Input, Provenance, Target};
+use archkeel_facts::envelope::{Evidence, ExcludedSource, FileFact, Input, Provenance, Target};
 use archkeel_facts::{GapFact, ImportFact, IntoSection, Record, Section};
 use serde_json::Value;
 
@@ -26,7 +26,7 @@ pub(crate) struct Facts {
     /// The resolved target of each import record, in the order of the walk.
     pub imports: Vec<Target>,
     pub selected_files: Vec<String>,
-    pub excluded_sources: Vec<String>,
+    pub excluded_sources: Vec<ExcludedSource>,
     pub files_read: usize,
     /// Coverage gaps. The collection is complete only when there is none.
     pub gaps: Vec<Record<GapFact>>,

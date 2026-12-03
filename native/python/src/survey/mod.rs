@@ -8,8 +8,9 @@ use crate::module::{EvidenceMap, Module};
 use crate::parse::comments;
 use crate::requirement::Prepared;
 use archkeel_facts::envelope::{
-    ConstructedCalls, Coverage, Evidence, FileFact, Input, Role, Target,
+    ConstructedCalls, Coverage, Evidence, ExcludedSource, FileFact, Input, Role, Target,
 };
+use archkeel_facts::ids::ModuleName;
 use archkeel_facts::pyminor::PyMinor;
 use archkeel_facts::request::PythonRequest;
 use archkeel_facts::sections::SignalFact;
@@ -64,7 +65,7 @@ mod uses_scan;
 mod value;
 mod walks;
 pub(crate) struct Survey {
-    pub excluded_sources: Vec<String>,
+    pub excluded_sources: Vec<ExcludedSource>,
     pub namespace_packages: Vec<String>,
     pub files: Vec<FileFact>,
     pub imports: Vec<Record<ImportFact>>,
@@ -366,7 +367,14 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
     let construct_capabilities = constructs.support.reply();
     Ok(Survey {
         source_call_candidates,
-        excluded_sources: scope.excluded,
+        excluded_sources: scope
+            .excluded
+            .into_iter()
+            .map(|path| ExcludedSource {
+                module: crate::names::scoped(&path, namespace, roots, minor).map(ModuleName::new),
+                path,
+            })
+            .collect(),
         namespace_packages,
         targets: resolved.targets,
         files,
