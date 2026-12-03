@@ -118,35 +118,6 @@ impl Capability {
         }
         if matches!(profile, Language::Dart | Language::TypeScript) {
             let mut symbols = symbol_rules(contract);
-            for item in std::iter::once(&contract.root).chain(
-                contract
-                    .tree
-                    .iter()
-                    .flat_map(|tree| tree.mounts().iter().map(|mount| mount.contract())),
-            ) {
-                let before = symbols.len();
-                for component in item.components() {
-                    for entry in component.public().iter().flatten() {
-                        if entry.as_text().contains(':') {
-                            symbols.push(format!(
-                                "component {} public entry {}",
-                                component.id().as_text(),
-                                entry.as_text()
-                            ));
-                        }
-                    }
-                }
-                if symbols.len() != before {
-                    symbols.extend(
-                        item.rules()
-                            .iter()
-                            .filter(|rule| matches!(rule, Rule::InterfaceBoundary(_)))
-                            .map(|rule| {
-                                format!("{} ({:?})", head_of(rule).id().as_text(), kind_of(rule))
-                            }),
-                    );
-                }
-            }
             if uml_has_symbols(contract) {
                 symbols.push("symbol-level UML target".to_owned());
             }
@@ -209,6 +180,33 @@ fn symbol_rules(contract: &Usable) -> Vec<String> {
                 .any(|port| port.as_text().contains(':'))
         }) {
             found.push("symbol-level through port".to_owned());
+        }
+    }
+    for contract in contracts() {
+        let entries = contract.components().iter().flat_map(|component| {
+            component
+                .public()
+                .iter()
+                .flatten()
+                .filter(|entry| entry.as_text().contains(':'))
+                .map(|entry| {
+                    format!(
+                        "component {} public entry {}",
+                        component.id().as_text(),
+                        entry.as_text()
+                    )
+                })
+        });
+        let entries: Vec<_> = entries.collect();
+        if !entries.is_empty() {
+            found.extend(entries);
+            found.extend(
+                contract
+                    .rules()
+                    .iter()
+                    .filter(|rule| matches!(rule, Rule::InterfaceBoundary(_)))
+                    .map(|rule| format!("{} ({:?})", head_of(rule).id().as_text(), kind_of(rule))),
+            );
         }
     }
     found

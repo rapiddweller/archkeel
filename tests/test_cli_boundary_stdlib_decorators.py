@@ -21,8 +21,8 @@ from pathlib import Path
 import pytest
 from boundary_types_plants import Plant, facade
 from boundary_types_sources import RULE, project
-from test_cli_boundary_types import use_standard_library_premise
 from test_cli_core_only_scan import command
+from test_cli_native_python_imports import use_standard_library_premise
 
 SECRET = {"model.py": "class Secret:\n    pass\n"}
 
