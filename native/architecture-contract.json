@@ -149,23 +149,29 @@
         "native.archkeel_facts.pyrepr:string",
         "native.archkeel_facts.pyrepr:string_with",
         "native.archkeel_facts.request:DartRequest",
+        "native.archkeel_facts.request:DartSettings",
         "native.archkeel_facts.request:Interpreter",
+        "native.archkeel_facts.request:PythonPhase",
         "native.archkeel_facts.request:PythonRequest",
         "native.archkeel_facts.request:PythonSettings",
         "native.archkeel_facts.request:Request",
+        "native.archkeel_facts.request:Resolver",
         "native.archkeel_facts.request:RustRequest",
+        "native.archkeel_facts.request:RustSettings",
         "native.archkeel_facts.request:TypeScriptRequest",
         "native.archkeel_facts.sections:SignalFact",
         "native.archkeel_facts.standard:StandardFacts",
         "native.archkeel_facts.surveys:gaps_are_unknowns",
+        "native.archkeel_facts.type_reach:CompilerReceipts",
+        "native.archkeel_facts.type_reach:CompilerRun",
         "native.archkeel_facts.type_reach:Config",
-        "native.archkeel_facts.type_reach:ENV",
         "native.archkeel_facts.type_reach:FactsRefusal",
         "native.archkeel_facts.type_reach:Field",
         "native.archkeel_facts.type_reach:MAX_FEATURES",
-        "native.archkeel_facts.type_reach:MEMBERS_ENV",
         "native.archkeel_facts.type_reach:PREMISE",
         "native.archkeel_facts.type_reach:RefusalCause",
+        "native.archkeel_facts.type_reach:ReleaseReceipts",
+        "native.archkeel_facts.type_reach:ReleaseRun",
         "native.archkeel_facts.type_reach:Unavailable",
         "native.archkeel_facts.type_reach:matrix",
         "native.archkeel_facts.type_shape:Binding",
@@ -296,9 +302,6 @@
         "native.archkeel_wire.stream:Tail",
         "native.archkeel_wire.stream:encode_stream",
         "native.archkeel_wire.typed:assemble",
-        "native.archkeel_wire.worker:RUST_WORKER_V1",
-        "native.archkeel_wire.worker:read_rust_v1",
-        "native.archkeel_wire.worker:serve_v1",
         "native.archkeel_wire.typed:TypedSections"
       ],
       "decided_by": "architect"
@@ -2559,7 +2562,7 @@
         "native.archkeel_collect"
       ],
       "responsibilities": [
-        "Read the repository configuration and derive the collection request. Run the Rust and TypeScript workers or the linked Python and Dart collectors. Give the store the typed reply. Refuse a configured collector. Own the typed failures and enable the snapshot parse-work bound. Read the entry points that manifests declare for the Explorer (AD-1140).",
+        "Read the repository configuration and derive the collection request. Run the linked collector and give the store the typed reply. Refuse a configured collector. Own the typed failures and enable the snapshot parse-work bound. Read the entry points that manifests declare for the Explorer (AD-1140).",
         "Measure physical lines in the selected repository files (AD-1870).",
         "Publish Prepared so the core checks capabilities before collection."
       ],
@@ -2584,8 +2587,14 @@
           "rationale": "Bound every read on the collector thread before any linked collector parses bytes (AD-420)."
         },
         {
-          "component": "wire",
-          "rationale": "Decode linked requests and read the private reply of an installed worker (AD-406, AD-881)."
+          "component": "rs-entry",
+          "rationale": "Run the Rust collector with the workspace membership and compiler receipts (AD-406).",
+          "decided_by": "architect"
+        },
+        {
+          "component": "ts-entry",
+          "rationale": "Run the TypeScript collector through its typed library entry (AD-406).",
+          "decided_by": "architect"
         },
         {
           "component": "py-entry",
@@ -3583,7 +3592,6 @@
       "label": "ts-entry",
       "layer": "collector-entry",
       "packages": [
-        "native.archkeel_typescript_collector.bin_archkeel_typescript_collector",
         "native.archkeel_typescript_collector.build_script",
         "native.archkeel_typescript_collector.cargo_toml"
       ],
@@ -3591,7 +3599,7 @@
         "native.archkeel_typescript_collector"
       ],
       "responsibilities": [
-        "The library root, build script and manifest of the TypeScript collector. Its binary writes the public reply or the typed reply on the private channel."
+        "The library root, build script and manifest of the TypeScript collector. The library produces the typed reply."
       ],
       "forbidden_responsibilities": [
         "Reading TypeScript source.",
@@ -4086,7 +4094,8 @@
         }
       ],
       "public": [
-        "native.archkeel_rust_collector.collect:collect"
+        "native.archkeel_rust_collector.collect:collect",
+        "native.archkeel_rust_collector.collect:WorkspaceMembers"
       ],
       "decided_by": "architect"
     },
@@ -4097,12 +4106,11 @@
       "packages": [],
       "exact_modules": [
         "native.archkeel_rust_collector",
-        "native.archkeel_rust_collector.bin_archkeel_rust_collector",
         "native.archkeel_rust_collector.build_script",
         "native.archkeel_rust_collector.cargo_toml"
       ],
       "responsibilities": [
-        "The library and binary of the Rust collector: run one collection with the typed sink or the byte sink; the build script and manifest."
+        "The library root, build script and manifest of the Rust collector. The library produces the typed reply."
       ],
       "forbidden_responsibilities": [
         "Reading TypeScript source.",
@@ -4139,6 +4147,7 @@
       ],
       "public": [
         "native.archkeel_rust_collector:TEST_FEATURES",
+        "native.archkeel_rust_collector:WorkspaceMembers",
         "native.archkeel_rust_collector:provenance",
         "native.archkeel_rust_collector:typed_reply"
       ],

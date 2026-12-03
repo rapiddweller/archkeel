@@ -1,7 +1,11 @@
 # AD-896 The core uses one private channel for Rust and TypeScript workers
 
-**Status.** Integration draft. It extends AD-881 and amends AD-406 for TypeScript.
-No rule or gap pin is approved by this record.
+**Status.** Superseded by the 5.0 amendment to [AD-406](ad-406-the-core-runs-the-typescript-collector-in-its-own-process.md).
+The worker channel existed because the Rust and TypeScript collectors ran in separate processes.
+Both now link into the core, so no worker frame, worker executable, or worker integrity check remains.
+The owner accepted the loss of partial system results on a crash.
+
+The original decision follows for historical reference.
 
 **Reason.** The installed core links the TypeScript collector through `collect`.
 AD-806 retains 1,152 pairs because the linked collector can run in the core process.

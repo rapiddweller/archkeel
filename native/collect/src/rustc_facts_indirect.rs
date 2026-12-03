@@ -10,34 +10,39 @@ use crate::rustc_facts_records::load;
 use archkeel_facts::envelope::Facts;
 use archkeel_facts::identity::sha256_hex;
 use archkeel_facts::indirect_calls::{IndirectCall, IndirectCalls, IndirectKind, IndirectSite};
-use archkeel_facts::type_reach::Config;
-use serde_json::{json, Value};
+use archkeel_facts::type_reach::{
+    CompilerReceipts, CompilerRun, Config, ReleaseReceipts, ReleaseRun,
+};
+use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::Instant;
 
-pub(super) fn build(job: &Job<'_>) -> Value {
+pub(super) fn build(job: &Job<'_>) -> ReleaseReceipts {
     let start = Instant::now();
     // The window inventory reads the same configurations as the written facts (AD-2260, rule 12).
     // More features than the cap give no configurations, and the receipt is then incomplete.
     let matrix = configs(job.members);
-    let runs: Vec<Value> = matrix
-        .iter()
+    let complete = matrix.is_ok();
+    let runs = matrix
+        .into_iter()
         .flatten()
         .map(|config| {
-            build_receipt(job, config).unwrap_or_else(
-                || json!({"name": config.cfg_name(), "dir": "", "units": [], "complete": false}),
-            )
+            let (dir, units, complete) = build_receipt(job, &config).unwrap_or_default();
+            ReleaseRun {
+                run: CompilerRun { config, dir, units },
+                complete,
+            }
         })
         .collect();
-    json!({
-        "configs": runs,
-        "complete": matrix.is_ok(),
-        "milliseconds": start.elapsed().as_millis(),
-    })
+    ReleaseReceipts {
+        runs,
+        complete,
+        milliseconds: u64::try_from(start.elapsed().as_millis()).ok(),
+    }
 }
 
-fn build_receipt(job: &Job<'_>, config: &Config) -> Option<Value> {
+fn build_receipt(job: &Job<'_>, config: &Config) -> Option<(PathBuf, Vec<String>, bool)> {
     let base = job.work.join("indirect-release");
     let raw = job.published.join("indirect").join(config.dir_name());
     let target = base.join("target");
@@ -85,7 +90,7 @@ fn build_receipt(job: &Job<'_>, config: &Config) -> Option<Value> {
     let output = crate::progress::output(&mut cmd, Some(&log)).ok()?;
     let (units, matched) = units(&raw, job, std::str::from_utf8(&output.stdout).ok()?)?;
     let complete = output.status.success() && matched;
-    Some(json!({"name": config.cfg_name(), "dir": raw, "units": units, "complete": complete}))
+    Some((raw, units, complete))
 }
 
 /// Cargo reports target roots even when the final artifact name has no metadata suffix.
@@ -145,26 +150,22 @@ fn unit_target(path: &Path) -> Option<(String, String)> {
     Some((name, root))
 }
 
-/// Bind the separate production files to the inputs that the Rust worker actually read.
+/// Bind the separate production files to the inputs that the Rust collector actually read.
 pub(crate) fn read(
-    descriptor: Option<&Path>,
+    receipts: Option<&CompilerReceipts>,
     facts: &Facts,
 ) -> (IndirectCalls, BTreeMap<String, BTreeSet<IndirectSite>>) {
-    let read = || {
-        let text = std::fs::read_to_string(descriptor?).ok()?;
-        let descriptor = serde_json::from_str(&text).ok()?;
-        verified(&descriptor, facts)
-    };
-    read().unwrap_or_default()
+    receipts
+        .map(|receipts| verified(receipts, facts))
+        .unwrap_or_default()
 }
 
 fn verified(
-    descriptor: &Value,
+    receipts: &CompilerReceipts,
     facts: &Facts,
-) -> Option<(IndirectCalls, BTreeMap<String, BTreeSet<IndirectSite>>)> {
-    let inventory = descriptor.get("indirect")?;
-    let runs = inventory.get("configs")?.as_array()?;
-    let mut complete = inventory.get("complete")?.as_bool()? && !runs.is_empty();
+) -> (IndirectCalls, BTreeMap<String, BTreeSet<IndirectSite>>) {
+    let inventory = &receipts.release;
+    let mut complete = inventory.complete && !inventory.runs.is_empty();
     let mut sites = BTreeMap::<_, BTreeSet<_>>::new();
     let mut configured = BTreeMap::<String, BTreeSet<IndirectSite>>::new();
     let mut digests = BTreeMap::new();
@@ -175,24 +176,25 @@ fn verified(
         .collect();
     let mut names = BTreeSet::new();
     let mut configurations = BTreeSet::new();
-    for run in runs {
-        let name = run.get("name")?.as_str()?;
-        let config_valid = Config::named(name).is_some() && configurations.insert(name);
+    for ReleaseRun {
+        run,
+        complete: run_complete,
+    } in &inventory.runs
+    {
+        let name = run.config.cfg_name();
+        let config_valid = configurations.insert(name.clone());
         complete &= config_valid;
-        let run_complete = run.get("complete")?.as_bool()?;
-        complete &= run_complete;
-        let dir = Path::new(run.get("dir")?.as_str()?);
-        let units = run.get("units")?.as_array()?;
-        complete &= !units.is_empty();
-        for unit in units {
-            let Some(unit) = unit.as_str().filter(|unit| {
-                !unit.is_empty() && unit.bytes().all(unit_byte) && names.insert((name, *unit))
-            }) else {
+        complete &= *run_complete && !run.units.is_empty();
+        for unit in &run.units {
+            if unit.is_empty()
+                || !unit.bytes().all(unit_byte)
+                || !names.insert((name.clone(), unit))
+            {
                 complete = false;
                 continue;
-            };
+            }
             let Some((files, observed, finished)) =
-                read_unit(dir, (unit, name), descriptor, &inputs)
+                read_unit(&run.dir, (unit, &name), receipts, &inputs)
             else {
                 complete = false;
                 continue;
@@ -200,9 +202,9 @@ fn verified(
             digests.extend(files);
             record_configured(
                 &mut configured,
-                name,
+                &name,
                 &observed,
-                config_valid && run_complete && finished,
+                config_valid && *run_complete && finished,
             );
             for (site, kinds) in observed {
                 sites.entry(site).or_default().extend(kinds);
@@ -238,8 +240,8 @@ fn verified(
                 &kinds,
                 digests.get(&site.owner_file)?,
                 digests.get(&site.file)?,
-                descriptor.get("rustc")?,
-                descriptor.get("cargo_lock_sha256")?,
+                &receipts.rustc,
+                &receipts.cargo_lock_sha256,
             ))
             .ok()?;
             Some(sha256_hex(&material))
@@ -252,15 +254,15 @@ fn verified(
             witness,
         });
     }
-    Some((
+    (
         IndirectCalls {
             complete,
             sites: rows,
             external_sites,
-            milliseconds: Some(inventory.get("milliseconds")?.as_u64()?),
+            milliseconds: inventory.milliseconds,
         },
         configured,
-    ))
+    )
 }
 
 type UnitObservation = (
@@ -272,12 +274,12 @@ type UnitObservation = (
 fn read_unit(
     dir: &Path,
     identity: (&str, &str),
-    descriptor: &Value,
+    receipts: &CompilerReceipts,
     inputs: &BTreeMap<&str, &str>,
 ) -> Option<UnitObservation> {
     let text = std::fs::read_to_string(dir.join(format!("{}.jsonl", identity.0))).ok()?;
     let (header, rows) = load(&text)?;
-    let files = check_header(&header, identity, descriptor, inputs)?;
+    let files = check_header(&header, identity, receipts, inputs)?;
     let mut observed = BTreeMap::new();
     let finished = observe(&rows, &mut observed)?;
     Some((files, observed, finished))
@@ -304,7 +306,7 @@ fn unit_byte(byte: u8) -> bool {
 fn check_header(
     header: &str,
     (unit, config): (&str, &str),
-    descriptor: &Value,
+    receipts: &CompilerReceipts,
     inputs: &BTreeMap<&str, &str>,
 ) -> Option<Vec<(String, String)>> {
     let build: Value = serde_json::from_str(header).ok()?;
@@ -316,13 +318,13 @@ fn check_header(
     {
         return None;
     }
-    for key in [
-        "rustc",
-        "target_triple",
-        "driver_sha256",
-        "cargo_lock_sha256",
+    for (key, expected) in [
+        ("rustc", &receipts.rustc),
+        ("target_triple", &receipts.target_triple),
+        ("driver_sha256", &receipts.driver_sha256),
+        ("cargo_lock_sha256", &receipts.cargo_lock_sha256),
     ] {
-        if build.get(key)?.as_str()?.trim() != descriptor.get(key)?.as_str()?.trim() {
+        if build.get(key)?.as_str()?.trim() != expected.trim() {
             return None;
         }
     }

@@ -86,8 +86,6 @@ fn a_long_string_or_a_long_list_gives_a_refusal_or_a_bounded_decode() {
             started.elapsed() < Duration::from_secs(10),
             "{field}: a hang"
         );
-        // The worker reads at most 1 MiB of request, so a long string never gets this far
-        // there (`serve_v1`); the decoder itself only needs to answer in bounded time.
         let _ = result;
     }
     let mut value = valid();

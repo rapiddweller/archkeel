@@ -1,5 +1,8 @@
 # AD-2030: Local build tools check worker tree identity
 
+**5.0 amendment.** AD-406 removes the workers and their checks. Local build tools still
+check the core's tree digest before using a cached build.
+
 **Decision.** The core and the collector workers use the same native tree digest. The build
 script embeds the digest in each executable. A local check reads the checkout with the same
 hashing code and asks each worker for the digest it carries. A missing or different digest

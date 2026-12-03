@@ -7,7 +7,7 @@
 
 use crate::rustc_facts::tests::{scratch, work_dirs};
 use crate::rustc_facts::{channel, toolchain, FactsTools};
-use archkeel_facts::type_reach::Unavailable;
+use archkeel_facts::type_reach::{CompilerReceipts, CompilerRun, Unavailable};
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -27,33 +27,35 @@ fn real_tools() -> FactsTools {
     );
     tools
 }
-/// The directory where the descriptors go for the reader tests of `archkeel-rust-collector`
-/// (`type_reach_real_tests.rs`): a test of the collect crate may not depend on that crate.
+/// The receipt directory shared by the two compiler end-to-end test invocations.
 fn out_dir() -> PathBuf {
     let dir = PathBuf::from(std::env::var("ARCHKEEL_E2E_OUT").expect("set ARCHKEEL_E2E_OUT"));
     std::fs::create_dir_all(&dir).unwrap();
     dir
 }
 
-fn write(name: &str, text: &str) {
-    let mut value: serde_json::Value = serde_json::from_str(text).unwrap();
-    for (label, key) in [("check", "/configs"), ("linked", "/indirect/configs")] {
-        let configs = value.pointer_mut(key).unwrap().as_array_mut().unwrap();
-        for (index, config) in configs.iter_mut().enumerate() {
-            let source = PathBuf::from(config["dir"].as_str().unwrap());
-            if !source.is_dir() {
-                continue;
-            }
-            let target = out_dir().join(format!("{name}-{label}-{index}"));
-            std::fs::create_dir_all(&target).unwrap();
-            for entry in std::fs::read_dir(source).unwrap() {
-                let entry = entry.unwrap();
-                std::fs::copy(entry.path(), target.join(entry.file_name())).unwrap();
-            }
-            config["dir"] = serde_json::json!(target);
+fn write(name: &str, mut receipts: CompilerReceipts) {
+    let runs = receipts.runs.iter_mut().map(|run| ("check", run)).chain(
+        receipts
+            .release
+            .runs
+            .iter_mut()
+            .map(|release| ("linked", &mut release.run)),
+    );
+    let out = out_dir();
+    for (index, (label, run)) in runs.enumerate() {
+        if !run.dir.is_dir() {
+            continue;
         }
+        let target = out.join(format!("{name}-{label}-{index}"));
+        std::fs::create_dir_all(&target).unwrap();
+        for entry in std::fs::read_dir(&run.dir).unwrap() {
+            let entry = entry.unwrap();
+            std::fs::copy(entry.path(), target.join(entry.file_name())).unwrap();
+        }
+        run.dir = target;
     }
-    std::fs::write(out_dir().join(name), value.to_string()).unwrap();
+    std::fs::write(out.join(name), serde_json::to_vec(&receipts).unwrap()).unwrap();
 }
 
 #[test]
@@ -78,7 +80,7 @@ fn the_producer_gives_facts_for_the_native_workspace() {
     );
     assert_eq!(names.len(), 9, "{names:?}");
     assert!(names[3..].iter().all(|n| n.starts_with("feature:")));
-    write("native.json", &crate::descriptor_of(&made).to_string());
+    write("native.json", made);
 }
 
 /// A workspace whose `.cargo/config.toml` adds `--cfg foo` for the build and for the host target.
@@ -168,7 +170,7 @@ fn a_cargo_config_env_table_cannot_override_the_variables_of_the_driver() {
 }
 
 /// The text of each facts file of one configuration whose name starts with `krate-`.
-fn facts_of(run: &crate::rustc_facts::FactsRun, krate: &str) -> String {
+fn facts_of(run: &CompilerRun, krate: &str) -> String {
     let prefix = format!("{krate}-");
     let files = std::fs::read_dir(&run.dir)
         .unwrap()

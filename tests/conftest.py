@@ -54,7 +54,9 @@ def build_native_copy(
     factory: pytest.TempPathFactory,
     label: str,
     features: tuple[str, ...] = (),
-    binary: str = "archkeel-typescript-collector",
+    *,
+    binary: str,
+    example: str | None = None,
 ) -> Path:
     """Build the debug collector and copy it for this worker (AD-316).
 
@@ -72,10 +74,15 @@ def build_native_copy(
     native = ROOT / "native"
     target = native / "target"
     command = [cargo, "build", "--manifest-path", str(native / "Cargo.toml"), "--locked"]
+    if example is not None:
+        command += ["-p", binary, "--example", example]
     if features:
         target = target / "dump"
         command += ["--features", ",".join(features), "--target-dir", str(target)]
-    name = binary + (".exe" if os.name == "nt" else "")
+    name = (example or binary) + (".exe" if os.name == "nt" else "")
+    output = target / "debug"
+    if example is not None:
+        output /= "examples"
     copy = factory.mktemp(label) / name
     ensure_target_dir(native)
     with FileLock(str(native / "target" / ".pytest-native-build.lock")):
@@ -90,7 +97,7 @@ def build_native_copy(
             )
             assert built.returncode == 0, built.stderr
             try:
-                shutil.copy2(target / "debug" / name, copy)
+                shutil.copy2(output / name, copy)
             except FileNotFoundError:
                 if attempt == 2:
                     raise
@@ -101,8 +108,13 @@ def build_native_copy(
 
 @pytest.fixture(scope="session")
 def native_binary(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    """The debug build of the native TypeScript collector (AD-316), copied for its own tests."""
-    return build_native_copy(tmp_path_factory, "native")
+    """The raw facts adapter for the TypeScript oracles."""
+    return build_native_copy(
+        tmp_path_factory,
+        "native",
+        binary="archkeel-typescript-collector",
+        example="typescript-facts-oracle",
+    )
 
 
 @pytest.fixture(scope="session")
@@ -124,8 +136,13 @@ def harness_core(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 @pytest.fixture(scope="session")
 def rust_binary(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    """The debug build of the native Rust collector (AD-335), copied for its own tests."""
-    return build_native_copy(tmp_path_factory, "native-rust", binary="archkeel-rust-collector")
+    """The raw facts adapter for the Rust oracles."""
+    return build_native_copy(
+        tmp_path_factory,
+        "native-rust",
+        binary="archkeel-rust-collector",
+        example="rust-facts-oracle",
+    )
 
 
 @pytest.hookimpl(optionalhook=True)

@@ -14,7 +14,7 @@
 //! configuration persist together. The descriptor lists only the units that Cargo reported.
 
 use archkeel_facts::identity::sha256_hex;
-use archkeel_facts::type_reach::{Config, Unavailable};
+use archkeel_facts::type_reach::{CompilerReceipts, CompilerRun, Config, Unavailable};
 use serde_json::Value;
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -165,13 +165,13 @@ impl FactsTools {
         scan_root: &Path,
         manifest: &Path,
         cache: &Path,
-    ) -> Result<FactsProduced, Unavailable> {
+    ) -> Result<CompilerReceipts, Unavailable> {
         let published = cache::receipt_dir(cache).map_err(Unavailable::Cache)?;
-        let mut made =
+        let (receipts, failure) =
             self.produce_for_scan(scan_root, manifest, cache, &published, Some(false))?;
-        match made.legacy_failure.take() {
+        match failure {
             Some(cause) => Err(cause),
-            None => Ok(made),
+            None => Ok(receipts),
         }
     }
 
@@ -182,7 +182,7 @@ impl FactsTools {
         cache: &Path,
         published: &Path,
         legacy_excludes_tests: Option<bool>,
-    ) -> Result<FactsProduced, Unavailable> {
+    ) -> Result<(CompilerReceipts, Option<Unavailable>), Unavailable> {
         produce(
             self,
             scan_root,
@@ -192,26 +192,6 @@ impl FactsTools {
             legacy_excludes_tests,
         )
     }
-}
-
-/// The facts of one configuration.
-pub(crate) struct FactsRun {
-    pub(crate) config: Config,
-    pub(crate) dir: PathBuf,
-    pub(crate) units: Vec<String>,
-}
-
-/// What the producer made, with the binding values that the reader expects.
-pub(crate) struct FactsProduced {
-    pub(crate) rustc: String,
-    pub(crate) target_triple: String,
-    pub(crate) driver_sha256: String,
-    pub(crate) cargo_lock_sha256: String,
-    /// The directory of each workspace member, relative to the scan root, with a closing slash.
-    pub(crate) members: Vec<String>,
-    pub(crate) runs: Vec<FactsRun>,
-    pub(crate) legacy_failure: Option<Unavailable>,
-    pub(crate) indirect: Value,
 }
 
 fn output_of(tools: &FactsTools, args: &[&str]) -> Result<Option<String>, std::io::Error> {
@@ -373,7 +353,7 @@ fn run_check(
 }
 
 /// Run `cargo check` for one configuration.
-fn check(job: &Job<'_>, config: Config) -> Result<FactsRun, Unavailable> {
+fn check(job: &Job<'_>, config: Config) -> Result<CompilerRun, Unavailable> {
     let base = job.work.join(config.dir_name());
     let raw = base.join("raw");
     let units = match run_check(job, &config, &raw) {
@@ -389,7 +369,7 @@ fn check(job: &Job<'_>, config: Config) -> Result<FactsRun, Unavailable> {
     let units: Vec<_> = units.into_iter().collect();
     let dir = job.published.join(config.dir_name());
     cache::copy_units(&raw, &dir, &units)?;
-    Ok(FactsRun { config, dir, units })
+    Ok(CompilerRun { config, dir, units })
 }
 
 fn produce(
@@ -399,7 +379,7 @@ fn produce(
     cache: &Path,
     published: &Path,
     legacy_excludes_tests: Option<bool>,
-) -> Result<FactsProduced, Unavailable> {
+) -> Result<(CompilerReceipts, Option<Unavailable>), Unavailable> {
     let excludes_tests = legacy_excludes_tests.unwrap_or_default();
     // Both sides are real paths: macOS `/var` is `/private/var`, and the driver compares text.
     let real = |path: &Path| {
@@ -470,7 +450,7 @@ fn produce(
         Ok(runs) => (runs.unwrap_or_default(), None),
         Err(cause) => (Vec::new(), Some(cause)),
     };
-    let indirect = indirect::build(&job);
+    let release = indirect::build(&job);
     drop(work_guard);
     cache::prune_work(&work);
     let target_triple = rustc
@@ -478,16 +458,16 @@ fn produce(
         .find_map(|l| l.strip_prefix("host: "))
         .unwrap_or_default()
         .to_string();
-    Ok(FactsProduced {
+    let receipts = CompilerReceipts {
         rustc,
         target_triple,
         driver_sha256: sha,
         cargo_lock_sha256: lock_sha256,
         members: members.dirs,
         runs,
-        legacy_failure,
-        indirect,
-    })
+        release,
+    };
+    Ok((receipts, legacy_failure))
 }
 
 #[cfg(test)]

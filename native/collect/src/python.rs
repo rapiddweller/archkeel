@@ -2,24 +2,15 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! The Python request and the binding of reply digests to the files of the snapshot.
+//! Bind Python reply digests to the files of the snapshot.
 
 use archkeel_facts::envelope::{Input, Reply};
 use archkeel_facts::identity::sha256_hex;
-use serde_json::{json, Value};
 
 use crate::repository::{Over, Root};
 
 /// The largest input that the snapshot reads (AD-319); a larger file is no input.
 const MAX_INPUT_BYTES: u64 = 4 << 20;
-
-/// The resolver of a Python request; the collector selects its target.
-pub(crate) fn resolver() -> Value {
-    json!({
-        "language": "python",
-        "phase": "imports",
-    })
-}
 
 /// Read each input of the reply again from the snapshot. Each digest and the source digest must
 /// be the digest of the bytes there; else the reply describes other bytes and gives no verdict.
