@@ -23,21 +23,6 @@ pub(super) use comprehension::trojans as comprehension_trojans;
 pub(super) use reexport::{table, Reexports};
 pub(super) use trojan_horse::Site;
 
-pub(super) const BUILTINS: [&str; 12] = [
-    "isinstance",
-    "globals",
-    "getattr",
-    "setattr",
-    "delattr",
-    "vars",
-    "set",
-    "sorted",
-    "list",
-    "tuple",
-    "frozenset",
-    "len",
-];
-
 #[path = "hazards_annotation.rs"]
 mod annotation;
 #[path = "hazards_bind.rs"]

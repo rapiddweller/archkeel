@@ -21,7 +21,7 @@ pub(crate) type Derivation<'a> = (Result<&'a Graph, Reason>, Result<&'a Model, R
 
 pub(crate) fn answer(
     (graph, model): Derivation<'_>,
-    outcomes: &[Outcome],
+    outcomes: &[(&Model, Vec<Outcome>)],
     sections: &[Section],
 ) -> Vec<SectionAnswer> {
     // Each section has its rows built one time, also when a caller names it again.
@@ -68,9 +68,10 @@ pub(crate) fn split(
     }
     (rows, reasons)
 }
-fn violation_rows(outcomes: &[Outcome]) -> Vec<Value> {
+fn violation_rows(outcomes: &[(&Model, Vec<Outcome>)]) -> Vec<Value> {
     let mut violations: Vec<&Violation> = outcomes
         .iter()
+        .flat_map(|(_, outcomes)| outcomes)
         .flat_map(|outcome| outcome.violations())
         .collect();
     violations.sort_by(|a, b| a.id().cmp(b.id()));

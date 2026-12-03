@@ -7,8 +7,7 @@
 //!
 //! Each check of the Python parser that decides a field of the collection request is here, with
 //! the same result. A configuration that the Python parser refuses is refused here too, by name.
-//! A configuration that the in-process path cannot run yet (another profile, a configured
-//! collector) is an `Unsupported` part, so the shell keeps its stage 1 path for it.
+//! A rejection keeps the contract path when it can be read from the configuration.
 
 use archkeel_facts::envelope::Profile;
 use toml::{Table, Value};
@@ -38,12 +37,27 @@ const TIMEOUT_MAX: i64 = 9_223_372_036;
 const MAX_RESPONSE_LIMIT_BYTES: i64 = 1 << 32;
 
 /// Why the configuration gives no collection request.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Refused {
     /// The Python parser refuses it too.
     Invalid(String),
     /// Valid, but the in-process path does not run it yet: the part and why.
     Unsupported(&'static str, String),
+}
+
+#[derive(Debug)]
+pub(crate) struct Rejected {
+    pub(crate) reason: Refused,
+    pub(crate) contract: Option<String>,
+}
+
+impl From<Refused> for Rejected {
+    fn from(reason: Refused) -> Self {
+        Self {
+            reason,
+            contract: None,
+        }
+    }
 }
 
 /// The settings of a linked scan, as `ScanConfig` holds them.
@@ -68,16 +82,35 @@ fn invalid(text: &str) -> Refused {
 }
 
 /// Parse and check the configuration bytes. `name` is the file in the messages.
-pub(crate) fn parse(payload: &[u8], name: &str) -> Result<Config, Refused> {
+pub(crate) fn parse(payload: &[u8], name: &str) -> Result<Config, Rejected> {
     let text = std::str::from_utf8(payload)
         .map_err(|error| Refused::Invalid(format!("invalid {name}: {error}")))?;
     let raw = text
         .parse::<Table>()
         .map_err(|error| Refused::Invalid(format!("invalid {name}: {error}")))?;
-    let scan = match (raw.len(), raw.get("scan")) {
-        (1, Some(Value::Table(scan))) => scan,
-        _ => return Err(invalid("configuration must contain only [scan]")),
+    let Some(Value::Table(scan)) = raw.get("scan") else {
+        return Err(invalid("configuration must contain only [scan]").into());
     };
+    let contract = safe_path(
+        scan.get("contract").unwrap_or(&Value::Boolean(false)),
+        "scan.contract",
+        false,
+    )
+    .map(|path| posix(&path));
+    settings(scan, raw.len() == 1, &contract).map_err(|reason| Rejected {
+        reason,
+        contract: contract.ok(),
+    })
+}
+
+fn settings(
+    scan: &Table,
+    only_scan: bool,
+    contract: &Result<String, Refused>,
+) -> Result<Config, Refused> {
+    if !only_scan {
+        return Err(invalid("configuration must contain only [scan]"));
+    }
     let known = |key: &String| REQUIRED.contains(&key.as_str()) || OPTIONAL.contains(&key.as_str());
     if !REQUIRED.iter().all(|key| scan.contains_key(*key)) || !scan.keys().all(known) {
         return Err(invalid(
@@ -116,11 +149,7 @@ pub(crate) fn parse(payload: &[u8], name: &str) -> Result<Config, Refused> {
     let roots = roots(scan)?;
     let namespace = namespace(scan, language == "python")?;
     let import_roots_ambiguous = ambiguous_roots(scan, language, &namespace)?;
-    let contract = posix(&safe_path(
-        scan.get("contract").unwrap_or(&Value::Boolean(false)),
-        "scan.contract",
-        false,
-    )?);
+    let contract = contract.clone()?;
     let rust_type_reach = type_reach_flag(scan, language)?;
     let exclude_test_sources = flag(
         scan,

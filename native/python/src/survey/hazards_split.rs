@@ -7,9 +7,7 @@
 
 use super::binders::Binders;
 use super::bound::Bound;
-use super::hazards::{
-    comprehension_trojans, reflect, sites_with_bindings, table, Site, BUILTINS, LITERAL,
-};
+use super::hazards::{comprehension_trojans, reflect, sites_with_bindings, table, Site, LITERAL};
 use super::imports::Written;
 use super::literal::{Load, Loader};
 use crate::module::Module;
@@ -43,10 +41,9 @@ pub(super) fn split(
     let reexports = table(imports.iter().map(|import| &import.origins));
     let each = modules.iter().zip(binders).zip(bounds).zip(imports);
     for (index, (((module, binders), body), import)) in each.enumerate() {
-        let facts = binders.proof_facts(&BUILTINS);
         let proof = import.proof.clone().without_replacements(replaced);
         let bound = &import.origins;
-        let named = comprehension_trojans((&module.tree, &module.name), &facts, &reexports, bound);
+        let named = comprehension_trojans((&module.tree, &module.name), binders, &reexports, bound);
         for site in sites_with_bindings(&module.tree, proof, &reexports, (bound, body))
             .into_iter()
             .chain(named)

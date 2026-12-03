@@ -3,7 +3,6 @@
 # SPDX-License-Identifier: MIT
 """Store view-spec stories and check each step against the selected snapshot."""
 
-import ast
 import hashlib
 import json
 import os
@@ -175,54 +174,6 @@ def _call_evidence(db: sqlite3.Connection, root: Path, source: str, target: str)
     return evidence
 
 
-def _pipe_site(root: Path, site: _Location, transition: str) -> bool:
-    try:
-        source = root / site["path"]
-        if source.stat().st_size > 2_000_000:
-            return False
-        tree = ast.parse(source.read_text(encoding="utf-8"))
-    except (OSError, UnicodeError, SyntaxError):
-        return False
-    for node in ast.walk(tree):
-        if not isinstance(node, ast.Call) or node.lineno != site["line"]:
-            continue
-        if not isinstance(node.func, ast.Attribute) or node.func.attr != "run":
-            continue
-        if not isinstance(node.func.value, ast.Name) or node.func.value.id != "subprocess":
-            continue
-        if transition == "process_request":
-            return any(
-                arg.arg == "input"
-                and not (isinstance(arg.value, ast.Constant) and arg.value.value is None)
-                for arg in node.keywords
-            )
-        return any(
-            arg.arg == "capture_output"
-            and isinstance(arg.value, ast.Constant)
-            and arg.value.value is True
-            for arg in node.keywords
-        )
-    return False
-
-
-def _process_evidence(
-    db: sqlite3.Connection, root: Path, function: str, transition: str
-) -> list[_Location]:
-    evidence: list[_Location] = []
-    for relation in db.execute(
-        "SELECT body FROM relation WHERE source=? AND kind='call'", (function,)
-    ):
-        data = _relation(relation[0])
-        if data.get("expression") != "subprocess.run":
-            continue
-        for item in data.get("evidence", []):
-            reference = item.get("reference")
-            if (site := _location(db, root, reference)) and _pipe_site(root, site, transition):
-                if _location(db, root, reference) is not None:
-                    evidence.append(site)
-    return evidence
-
-
 def _step_evidence(
     db: sqlite3.Connection,
     root: Path,
@@ -247,15 +198,7 @@ def _step_evidence(
             else "The caller-to-callee call and runtime return are not verified."
         )
     elif transition in ("process_request", "process_response") and node and location and previous:
-        function = previous if transition == "process_request" else node
-        evidence = _process_evidence(db, root, function, transition)
-        reason = (
-            "The source passes subprocess input; the process target and runtime are unverified."
-            if evidence and transition == "process_request"
-            else "The source captures subprocess output; its target and runtime are unverified."
-            if evidence
-            else "The subprocess boundary and runtime are not fully resolved."
-        )
+        reason = "The snapshot does not record this subprocess boundary."
     elif step.get("kind") not in (None, "calls"):
         reason = "This relationship kind is not checked by the Explorer."
     elif node and location and previous and step.get("kind") in (None, "calls"):
@@ -295,15 +238,7 @@ def _check(db: sqlite3.Connection, root: Path, snapshot: Path, spec: _StorySpec)
                 "text_status": "claim",
                 "transition": transition,
                 "chapter": step.get("chapter"),
-                "external": _external(
-                    db,
-                    root,
-                    module[0] if module else None,
-                    node,
-                    step.get("external", []),
-                    location,
-                    lambda ref: _location(db, root, ref),
-                ),
+                "external": _external(step.get("external", [])),
                 "lane": module[1] if module else None,
                 "function": step["node"].rsplit(".", 1)[-1],
                 "defined_at": location,

@@ -171,9 +171,10 @@ fn frame(request: &serde_json::Value) -> (Value, bool) {
 fn the_core_runs_the_collector_and_derives_the_request() {
     let root = repository("decide");
     import_only(&root);
-    crate::engine::EVALUATIONS.with(|count| count.set(0));
+    let before = archkeel_eval::rule_execution_count();
     let (frame, _) = frame(&request(&root));
-    crate::engine::EVALUATIONS.with(|count| assert_eq!(count.get(), 1));
+    let rules = frame["self_test"]["contract"]["rules"].as_object().unwrap();
+    assert_eq!(archkeel_eval::rule_execution_count() - before, rules.len());
     let derived = derived(&frame).unwrap();
     assert_eq!(derived["protocol_version"], "8.0.0");
     assert_eq!(derived["snapshot"]["root"], root.to_str().unwrap());
@@ -383,19 +384,15 @@ fn unreachable_frame(field: &str) {
 }
 
 #[test]
-fn a_refused_scan_names_the_collect_part_and_decides_nothing() {
+fn a_configuration_refusal_stops_but_a_git_claim_still_gives_a_gap() {
     let root = repository("refused");
     let config = root.join("archkeel.toml");
     let text = fs::read_to_string(&config).unwrap();
     fs::write(&config, format!("{text}collector_argv = [\"/x\"]\n")).unwrap();
-    let (frame, names_a_gap) = frame(&request(&root));
-    assert!(names_a_gap);
-    assert_eq!(frame["status"], "UNKNOWN");
-    let refused = frame["self_test"]["collect"]["refused"].as_str().unwrap();
-    assert!(
-        refused.starts_with("collect: unsupported: collector: "),
-        "{refused}"
-    );
+    let refused = answer(request(&root).to_string().as_bytes()).err().unwrap();
+    let refusal: Value = serde_json::from_str(&refused.to_string()).unwrap();
+    assert_eq!(refusal["subject"], "collector");
+    assert!(refusal["reason"].as_str().unwrap().contains("/x"));
     let mut other = request(&root);
     other["git_head"] = json!("f".repeat(40));
     fs::write(&config, text).unwrap();

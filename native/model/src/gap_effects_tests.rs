@@ -9,7 +9,8 @@
 use std::io::Read;
 
 use archkeel_contract::{head_of, Contract, ParsedContract, Rule};
-use archkeel_facts::envelope::Facts;
+use archkeel_facts::envelope::{ExcludedSource, Facts};
+use archkeel_facts::ids::ModuleName;
 use serde_json::{json, Value};
 
 use super::{reads, ReadSet};
@@ -186,6 +187,16 @@ fn each_rule_kind_reads_the_facts_that_its_row_states() -> Result<(), Box<dyn st
     let sqlite = rule("DEP-APP-NO-STORE-SQLITE").ok_or("DEP-APP-NO-STORE-SQLITE")?;
     assert_eq!(reads(&model, sqlite, Some("shop.app.maintenance")), NONE);
     assert_eq!(reads(&model, sqlite, Some(APP)), EDGES);
+
+    let isolation = rule("STORE-PEERS-ISOLATED").ok_or("STORE-PEERS-ISOLATED")?;
+    let mut reply = facts()?;
+    reply.excluded_sources.push(ExcludedSource {
+        path: "shop/app/test_orders.py".to_owned(),
+        module: Some(ModuleName::new("shop.app.test_orders")),
+    });
+    assert!(!model_of(&contract, &reply)?.reads_excluded_sources(isolation));
+    reply.excluded_sources[0].module = None;
+    assert!(model_of(&contract, &reply)?.reads_excluded_sources(isolation));
     Ok(())
 }
 

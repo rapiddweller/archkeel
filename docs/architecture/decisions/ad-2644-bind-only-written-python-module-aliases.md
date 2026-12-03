@@ -1,5 +1,7 @@
 # AD-2644: Bind only written Python module aliases
 
+Superseded by [AD-2662](ad-2662-keep-python-assignment-values-open.md).
+
 This decision narrows [AD-2614](ad-2614-keep-python-writes-through-local-aliases.md).
 `p = pub` can name a module when `pub` is an unambiguous written import. The assignment
 names that import binding directly. It does not evaluate the value of an expression or follow

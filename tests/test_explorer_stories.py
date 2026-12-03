@@ -210,7 +210,7 @@ def test_list_does_not_recheck_source_content(
     assert list_stories(tmp_path, db) == [{"id": "example", "title": "Story", "steps": 2}]
 
 
-def test_external_systems_need_current_external_import_evidence(tmp_path: Path) -> None:
+def test_external_import_and_call_do_not_classify_a_system(tmp_path: Path) -> None:
     import sqlite3
 
     db = tmp_path / "snapshot.sqlite3"
@@ -233,9 +233,7 @@ def test_external_systems_need_current_external_import_evidence(tmp_path: Path) 
         )
     result = save_story(tmp_path, db, spec())
     external = result["steps"][0]["external"]
-    assert len(external) == 1
-    assert external[0]["label"] == "SQLite" and external[0]["status"] == "observed_call"
-    assert external[0]["evidence"][0]["line"] == 2
+    assert external == []
     (tmp_path / "app.py").write_text("changed\n")
     assert read_story(tmp_path, db, "example")["steps"][0]["external"] == []
 
@@ -291,10 +289,7 @@ def test_external_call_with_unresolved_binding_stays_unknown(tmp_path: Path) -> 
                 "INSERT INTO relation VALUES (?,?,?,?,?)", (id, src, target, kind, json.dumps(body))
             )
     rows = save_story(tmp_path, db, spec())["steps"][0]["external"]
-    assert len(rows) == 1 and rows[0]["status"] == "observed_call"
-    assert rows[0]["binding"] == "unknown"
-    assert "binding is unresolved" in rows[0]["reason"]
-    assert "direction" not in rows[0]
+    assert rows == []
 
 
 def test_external_hint_excludes_known_local_shadow(tmp_path: Path) -> None:
@@ -375,17 +370,15 @@ def test_process_request_and_response_remain_unknown_with_stdio_source(tmp_path:
     steps = save_story(tmp_path, db, body)["steps"]
     assert [step["status"] for step in steps] == ["proven", "unknown", "unknown"]
     assert [step["transition"] for step in steps] == ["call", "process_request", "process_response"]
-    assert steps[1]["evidence"][0]["line"] == steps[2]["evidence"][0]["line"] == 2
+    assert steps[1]["evidence"] == steps[2]["evidence"] == []
 
 
-def test_pipe_direction_does_not_guess_from_a_plain_subprocess_call(tmp_path: Path) -> None:
-    from archkeel.explorer_stories import _pipe_site
-
-    path = tmp_path / "script.py"
-    path.write_text("subprocess.run(command)\n")
-    site = {"path": "script.py", "line": 1}
-    assert not _pipe_site(tmp_path, site, "process_request")
-    assert not _pipe_site(tmp_path, site, "process_response")
-    path.write_text("subprocess.run(command, input=None, capture_output=False)\n")
-    assert not _pipe_site(tmp_path, site, "process_request")
-    assert not _pipe_site(tmp_path, site, "process_response")
+def test_external_author_claim_remains_a_claim(tmp_path: Path) -> None:
+    db = tmp_path / "snapshot.sqlite3"
+    snapshot(tmp_path, db)
+    body = spec()
+    body["steps"][0]["external"] = [{"system": "relational_database", "direction": "reads"}]
+    [item] = save_story(tmp_path, db, body)["steps"][0]["external"]
+    assert item["status"] == "claim"
+    assert item["direction"] == "reads"
+    assert item["evidence"] == []

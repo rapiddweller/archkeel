@@ -81,6 +81,7 @@
         "native.archkeel_facts.envelope:DirectCall",
         "native.archkeel_facts.envelope:Dirty",
         "native.archkeel_facts.envelope:Evidence",
+        "native.archkeel_facts.envelope:ExcludedSource",
         "native.archkeel_facts.envelope:Facts",
         "native.archkeel_facts.envelope:FileFact",
         "native.archkeel_facts.envelope:Input",
@@ -1165,6 +1166,7 @@
         }
       ],
       "public": [
+        "native.archkeel_model.gap_effects:Model",
         "native.archkeel_model.gap_effects:ProtocolMemberViolation",
         "native.archkeel_model.gap_effects:WindowKind",
         "native.archkeel_model.gap_effects:protocol_violations",
@@ -2088,7 +2090,7 @@
         "native.archkeel_core.topology_projection"
       ],
       "responsibilities": [
-        "Keep the contract and the reply of one run and answer each typed request: ingest, rules, sections, report and the topology projection (design WP6-0, AD-359). Refuse at the contract load a rule that the configured collector cannot check (AD-2260 rule 14).",
+        "Keep the contract and reply of one run. Evaluate its rules once and use the same outcomes for section rows and the ruling (AD-360). Refuse at the contract load a rule that the configured collector cannot check (AD-2260 rule 14).",
         "Publish Capability so scan and catalogue requests use the same capability decision."
       ],
       "forbidden_responsibilities": [
@@ -2173,6 +2175,7 @@
         "native.archkeel_core.request:sections",
         "native.archkeel_core.rules:ruling",
         "native.archkeel_core.rules:Holds",
+        "native.archkeel_core.rules:Ruled",
         "native.archkeel_core.sections:split",
         "native.archkeel_core.topology_projection:Topology"
       ],
@@ -2620,8 +2623,10 @@
       ],
       "public": [
         "native.archkeel_collect.system:SystemInterface",
+        "native.archkeel_collect:ContractFiles",
         "native.archkeel_collect:Identity",
         "native.archkeel_collect:Over",
+        "native.archkeel_collect:PrepareError",
         "native.archkeel_collect:Prepared",
         "native.archkeel_collect:Refusal",
         "native.archkeel_collect:RefusalKind",

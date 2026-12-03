@@ -285,8 +285,9 @@ pub(super) fn locations(
 /// A refused collection has no contract input. Never parse empty bytes as a contract.
 pub(crate) fn refused_scan(reason: &str, html: bool) -> Result<Answered, String> {
     let missing = Reason::MissingInput(Input::Reply);
-    let (ruling, _) = crate::rules::ruling(
+    let ruling = crate::rules::ruling(
         Err(&missing),
+        Err(missing.clone()),
         Named {
             contract: Some(reason.to_owned()),
             contract_kind: Some(archkeel_facts::reason::GapKind::Other),
@@ -294,7 +295,9 @@ pub(crate) fn refused_scan(reason: &str, html: bool) -> Result<Answered, String>
         },
         Default::default(),
         false,
-    )?;
+        &[],
+    )?
+    .ruling;
     let parts = Parts {
         measures: None,
         file_sizes: BTreeMap::new(),

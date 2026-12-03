@@ -86,7 +86,8 @@ Guidance for coding agents that change Archkeel. People and agents follow the sa
   Split a file only at a responsibility seam
   ([AD-4](docs/architecture/decisions/ad-04-module-length-alone-does-not-justify-a-split.md)).
   An interface shows what a caller depends on. It does not prove which implementation runs.
-- Run ArchKeel on the change before you open the PR (`make self-check`, once on the commit of the PR). For a new feature, also run it on
+- Run ArchKeel on the change before you open the PR (`make self-check`, once on the commit of the PR). A change
+  that integrates through a candidate branch opens no PR of its own; the candidate's run covers it. For a new feature, also run it on
   a real repository and write the command and its result in the PR text. A unit test alone is not enough.
 - A change that can enable a PASS lists the counter-examples that it tried, and the review adds its own.
   A false PASS destroys trust, so this duty is hard. The full rule is in

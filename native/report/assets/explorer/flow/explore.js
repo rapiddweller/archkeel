@@ -13,9 +13,7 @@
     return level ? atlasFindings(level).length : 0;
   }
   function atlasGlobalSymbolsComplete() {
-    if (typeof ATLAS.symbols_complete === "boolean") return ATLAS.symbols_complete;
-    return ATLAS.modules.length > 0 && ATLAS.modules.every((module) =>
-      module.symbol_coverage.length > 0 && module.symbol_coverage.every((item) => item.status === "complete"));
+    return ATLAS.symbols_complete === true;
   }
   function openAtlasFindingHash(requestedId = null) {
     let id = requestedId;

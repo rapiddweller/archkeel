@@ -41,7 +41,7 @@ struct Driver {
     unit: out::Unit,
     parsed_files: cfg_probe::ParsedFiles,
     state: state::State,
-    test_registry: Option<test_registration::Registry>,
+    test_registrations: Vec<test_registration::Registration>,
 }
 
 impl rustc_driver::Callbacks for Driver {
@@ -51,7 +51,7 @@ impl rustc_driver::Callbacks for Driver {
 
     fn after_expansion<'tcx>(&mut self, _c: &Compiler, tcx: TyCtxt<'tcx>) -> Compilation {
         if self.unit.test && self.unit.exclude_test_registrations {
-            self.test_registry = test_registration::match_unit(tcx);
+            self.test_registrations = test_registration::match_unit(tcx).unwrap_or_default();
         }
         Compilation::Continue
     }
@@ -75,7 +75,7 @@ impl rustc_driver::Callbacks for Driver {
         if !self.unit.test {
             cfg_probe::inspect(tcx, &self.unit.root, &self.parsed_files);
         }
-        out::write(&self.unit, tcx, state, self.test_registry.as_ref());
+        out::write(&self.unit, tcx, state, &self.test_registrations);
         Compilation::Continue
     }
 }
@@ -138,7 +138,7 @@ fn main() {
             unit,
             parsed_files: Default::default(),
             state,
-            test_registry: None,
+            test_registrations: Vec::new(),
         },
     );
     eprintln!("archkeel-rustc-facts: completed unit {name}");

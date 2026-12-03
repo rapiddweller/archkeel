@@ -11,6 +11,9 @@ rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
 
+[features]
+test-rule-count = []
+
 # AD-359: eval uses the model and the contract; it reads the record identity of the typed facts.
 # It names no language.
 [dependencies]

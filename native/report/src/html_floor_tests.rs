@@ -8,6 +8,7 @@ use super::*;
 
 fn no_local_verdicts(data: &Value) {
     let atlas = &data["atlas"];
+    assert_eq!(atlas["symbols_complete"], false);
     assert!(atlas["components"]
         .as_array()
         .unwrap()

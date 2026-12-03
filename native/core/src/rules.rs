@@ -2,17 +2,18 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! The `Rules` request: call eval for the rule and run decisions, then present the results.
+//! Evaluate the rules once and give their outcomes to sections and the ruling.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use archkeel_contract::{head_of, Contract, RuleKind};
-use archkeel_eval::{Outcome, RunRows};
+use archkeel_eval::RunRows;
 use archkeel_facts::reason::GapKind;
-use archkeel_model::{Cause, ModelTree, Reason, Unsupported};
+use archkeel_model::{Cause, Graph, ModelTree, Reason, Section, Unsupported};
 use archkeel_report::{Named, Ruling};
 
 use crate::contract::Usable;
+use crate::sections::{self, SectionAnswer};
 
 /// What an inside-contract tree adds to the root rules: the scoped id and kind of each rule of
 /// its mounts, and the number of mounts. Each contract of the tree has its own model (AD-385);
@@ -38,13 +39,11 @@ impl Tree {
     }
 }
 
-/// The outcome of each rule of each contract of the tree, or none when the run has no model
-/// (the sections read them).
-pub(crate) fn outcomes(models: Result<&ModelTree, Reason>) -> Vec<Outcome> {
-    match models {
-        Ok(models) => archkeel_eval::evaluate_tree(models),
-        Err(_) => Vec::new(),
-    }
+/// The report and section rows from one evaluation.
+pub(crate) struct Ruled {
+    pub(crate) ruling: Ruling,
+    pub(crate) links: BTreeMap<String, BTreeSet<String>>,
+    pub(crate) sections: Vec<SectionAnswer>,
 }
 
 /// Missing inputs for the base comparison and source coverage.
@@ -56,10 +55,12 @@ pub(crate) struct Holds {
 
 pub(crate) fn ruling(
     models: Result<&ModelTree, &Reason>,
+    graph: Result<&Graph, Reason>,
     mut named: Named,
     holds: Holds,
     keep_links: bool,
-) -> Result<(Ruling, BTreeMap<String, BTreeSet<String>>), String> {
+    requested: &[Section],
+) -> Result<Ruled, String> {
     if let Some(why) = holds.base {
         named.rules.insert(
             "base".to_owned(),
@@ -85,6 +86,11 @@ pub(crate) fn ruling(
             (model, outcomes)
         })
         .collect();
+    let sections = sections::answer(
+        (graph, models.map(ModelTree::root).map_err(Clone::clone)),
+        &rules,
+        requested,
+    );
     let uml = named.uml.take().map(|(id, target)| {
         let result = models
             .map(|tree| archkeel_eval::decide_uml(tree, &target, test_scope.as_ref()))
@@ -118,8 +124,13 @@ pub(crate) fn ruling(
         test_scope.as_ref(),
     )
     .map_err(|gap| format!("eval could not prove the passing run: {gap:?}"))?;
-    archkeel_report::render_ruling(models.ok(), named, evaluated, keep_links)
-        .map_err(|error| error.to_string())
+    let (ruling, links) = archkeel_report::render_ruling(models.ok(), named, evaluated, keep_links)
+        .map_err(|error| error.to_string())?;
+    Ok(Ruled {
+        ruling,
+        links,
+        sections,
+    })
 }
 
 /// The gaps of the run: each inside rule of a tree, the hold of a mounted root, and without a

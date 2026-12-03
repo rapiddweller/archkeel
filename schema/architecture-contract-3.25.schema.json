@@ -3080,7 +3080,7 @@
                         "properties": {
                           "anchor": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
                           "statement": {"type": "string", "minLength": 1},
-                          "modules": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "string", "minLength": 1}}
+                          "modules": {"type": "array", "uniqueItems": true, "items": {"type": "string", "minLength": 1}}
                         }
                       }
                     }

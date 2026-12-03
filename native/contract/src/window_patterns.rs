@@ -94,7 +94,7 @@ pub enum OperationWitness {
         /// The digest of the normalized operation.
         digest: String,
     },
-    /// One observed Python module writer and its measured effect.
+    /// One observed Python writer and the modules it names, if known.
     PythonWriter {
         /// The observed writer's content anchor.
         anchor: String,
@@ -276,7 +276,6 @@ fn valid_member(member: &PatternMember, kind: WindowKind) -> bool {
             member.caller.as_deref().is_some_and(exact_module)
                 && sha(anchor)
                 && !statement.is_empty()
-                && !modules.is_empty()
                 && modules.iter().all(|module| exact_module(module))
                 && modules.windows(2).all(|pair| pair[0] < pair[1])
         }

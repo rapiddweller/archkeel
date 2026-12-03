@@ -297,7 +297,7 @@ def _python_users(changed: list[str], root: Path) -> set[str]:
     modules: dict[str, set[str]] = {}
     files = [
         path
-        for folder in ("tests", "tools")
+        for folder in ("tests", "tools", "src")
         for path in (root / folder).rglob("*.py")
         if "__pycache__" not in path.parts
     ]
@@ -307,6 +307,10 @@ def _python_users(changed: list[str], root: Path) -> set[str]:
         relative = path.relative_to(root).as_posix()
         module = relative.removesuffix(".py").replace("/", ".")
         modules.setdefault(module, set()).add(relative)
+        if path.is_relative_to(root / "src"):
+            source_module = path.relative_to(root / "src").as_posix().removesuffix(".py")
+            source_module = source_module.replace("/", ".").removesuffix(".__init__")
+            modules.setdefault(source_module, set()).add(relative)
         if path.parent.name in ("tests", "tools"):
             modules.setdefault(path.stem, set()).add(relative)
     if any(not (root / path).is_file() for path in changed):
@@ -360,13 +364,23 @@ def _python_users(changed: list[str], root: Path) -> set[str]:
                     names.extend(alias.name for alias in node.names)
                 elif isinstance(node, ast.ImportFrom):
                     if node.level:
-                        return set(AREAS)
-                    if node.module:
-                        names.append(node.module)
-                        names.extend(f"{node.module}.{alias.name}" for alias in node.names)
+                        if not path.is_relative_to(root / "src"):
+                            return set(AREAS)
+                        package = path.relative_to(root / "src").parent.parts
+                        if node.level > len(package):
+                            return set(AREAS)
+                        base = ".".join(package[: len(package) - node.level + 1])
+                        module = ".".join(part for part in (base, node.module) if part)
+                    else:
+                        module = node.module or ""
+                    if module:
+                        names.append(module)
+                        names.extend(f"{module}.{alias.name}" for alias in node.names)
                 for name in names:
-                    for target in modules.get(name, ()):
-                        users.setdefault(target, set()).add(relative)
+                    parts = name.split(".")
+                    for end in range(1, len(parts) + 1):
+                        for target in modules.get(".".join(parts[:end]), ()):
+                            users.setdefault(target, set()).add(relative)
         for plugin in plugins:
             providers = modules.get(plugin, set())
             if len(providers) != 1:

@@ -81,8 +81,21 @@ fn linked_reply_names_excluded_tests_and_keeps_production_names() {
     ]);
     let reply = crate::typed_reply(&request(&tree, true), provenance(), Version::V9).unwrap();
     assert_eq!(
-        reply.facts.excluded_sources,
-        ["src/a.test.ts", "src/tests/helper.ts"]
+        reply
+            .facts
+            .excluded_sources
+            .iter()
+            .map(|file| {
+                (
+                    file.path.as_str(),
+                    file.module.as_ref().map(|name| name.as_str()),
+                )
+            })
+            .collect::<Vec<_>>(),
+        [
+            ("src/a.test.ts", Some("shop.src.a_x2e_test_x2e_ts")),
+            ("src/tests/helper.ts", Some("shop.src.tests.helper_x2e_ts")),
+        ]
     );
     assert_eq!(reply.facts.coverage.selected_files, ["src/latest.ts"]);
 }

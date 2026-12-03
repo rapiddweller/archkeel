@@ -189,7 +189,7 @@ pub enum RuntimeWitness {
         /// The digest of the normalized operation.
         digest: String,
     },
-    /// One observed Python module writer and its measured effect.
+    /// One observed Python writer and the modules it names, if known.
     PythonWriter {
         /// The content anchor of the writer.
         anchor: String,

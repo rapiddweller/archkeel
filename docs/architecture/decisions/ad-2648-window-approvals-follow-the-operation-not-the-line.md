@@ -10,8 +10,8 @@ the item for top-level code. Use source coordinates for evidence and reporting o
   syntax in the operation, including significant line breaks. TypeScript counts inline writes
   across a page. Dart binds a part's operation to the library that owns the part.
 - Python uses token-normalized source. A Python writer binds its operation anchor, the full
-  normalized statement, and the sorted affected modules. `anchor` replaces the former `site_id`
-  field in the Python writer witness.
+  normalized statement, and the sorted affected modules. An unbound alias write has an empty
+  list and keeps its whole-scope effect. `anchor` replaces `site_id` in the writer witness.
 - Rust binds the enclosing item, operation text, ordinal, verified owner and the set of observed
   operations. The receipt gives the signature of a function pointer. For a virtual call it gives
   the receiver type, canonical method path and normalized signature. For a callback handover it

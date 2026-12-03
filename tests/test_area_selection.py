@@ -119,6 +119,35 @@ def test_pytest_plugin_selects_its_users(tmp_path: Path, declaration: str) -> No
     )
 
 
+def test_source_imported_by_a_plugin_selects_its_consumers(tmp_path: Path) -> None:
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "tools").mkdir()
+    package = tmp_path / "src" / "example"
+    package.mkdir(parents=True)
+    (package / "__init__.py").write_text("")
+    (package / "helper.py").write_text("value = 1\n")
+    (package / "fixture.py").write_text("from .helper import value\n")
+    (tmp_path / "tests" / "conftest.py").write_text("pytest_plugins = ['tools.plugin']\n")
+    (tmp_path / "tools" / "plugin.py").write_text("from example.fixture import value\n")
+    (tmp_path / "tests" / "test_collector_native_rust_oracle.py").write_text("")
+    assert "native collector evidence" in areas_of_change(["src/example/helper.py"], root=tmp_path)
+    (package / "fixture.py").write_text("invalid !\n")
+    assert areas_of_change(["src/example/helper.py"], root=tmp_path) == list(AREAS)
+
+
+def test_source_imported_by_conftest_selects_the_tests_below_it(tmp_path: Path) -> None:
+    nested = tmp_path / "tests" / "nested"
+    nested.mkdir(parents=True)
+    package = tmp_path / "src" / "example"
+    package.mkdir(parents=True)
+    (package / "__init__.py").write_text("")
+    (package / "helper.py").write_text("value = 1\n")
+    (nested / "conftest.py").write_text("from example import helper\n")
+    (nested / "test_report_gallery.py").write_text("")
+    assert "reports" in areas_of_change(["src/example/helper.py"], root=tmp_path)
+    assert "reports" in areas_of_change(["src/example/__init__.py"], root=tmp_path)
+
+
 @pytest.mark.parametrize(
     "declaration",
     [

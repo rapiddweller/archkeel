@@ -84,7 +84,7 @@ def test_a_dyn_argument_uses_the_type_at_the_handover(
         }
         assert not windows, windows
     else:
-        assert frame["rules"]["NO-A-TO-D"][1] == "PASS", frame["rules"]
+        assert frame["rules"]["NO-A-TO-D"][1] == "UNKNOWN", frame["rules"]
         assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL", frame["rules"]
         assert any(
             row["site"]["file"] == "crates/app/src/a.rs"
@@ -123,7 +123,7 @@ def test_an_erased_pointer_argument_has_a_window(
     )
     subprocess.run(["cargo", "check", "--locked", "--offline"], cwd=root / "crates", check=True)
     frame = validate(root)["frame"]
-    assert frame["rules"]["NO-A-TO-B"][1] == "PASS", frame["rules"]
+    assert frame["rules"]["NO-A-TO-B"][1] == "UNKNOWN", frame["rules"]
     assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL", frame["rules"]
     windows = frame["rust_indirect_calls"]["windows"]
     assert any(

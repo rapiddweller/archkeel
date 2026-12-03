@@ -9,7 +9,7 @@
 use archkeel_contract::policy::ContractTree;
 use archkeel_contract::Contract;
 use archkeel_facts::reason::GapKind;
-use archkeel_model::{Cause, Graph, Input, Model, ModelTree, Needs, Reason, Settings};
+use archkeel_model::{Cause, Graph, Input, ModelTree, Needs, Reason, Section, Settings};
 use archkeel_store::Ingested;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -18,14 +18,7 @@ use crate::contract::ContractInput;
 use crate::contract::{ContractState, Usable};
 use crate::ingest::ReplyState;
 use crate::request::Request;
-use crate::sections::SectionAnswer;
 use archkeel_report::{Named, Ruling};
-
-#[cfg(test)]
-thread_local! {
-    /// The number of evaluation dispatches in one scan.
-    pub(crate) static EVALUATIONS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
-}
 
 /// The answer to one request.
 #[derive(Debug)]
@@ -33,7 +26,6 @@ pub(crate) enum Answer {
     #[cfg(test)]
     Contract(ContractState),
     Reply(ReplyState),
-    Sections(Vec<SectionAnswer>),
     /// The ruling of the report, or why the frame breaks a rule of the report (no frame).
     Report(Reason),
     Settings,
@@ -71,12 +63,6 @@ impl Derived {
             Derived::Graph(graph, _) => Ok(graph.as_ref()),
             Derived::Neither { graph, .. } => Err(graph.clone()),
         }
-    }
-
-    /// The model of the root contract, or the reason that the run has none: a missing contract,
-    /// reply or settings.
-    fn model(&self) -> Result<&Model, Reason> {
-        self.models().map(ModelTree::root)
     }
 
     /// The model of each contract of the tree (AD-385), or the reason that the run has none.
@@ -142,26 +128,18 @@ impl Engine {
                 self.derived = None;
                 Answer::Settings
             }
-            Request::Sections(sections) if sections.is_empty() => Answer::Sections(Vec::new()),
-            Request::Sections(sections) => {
-                let (_, derived) = self.derived();
-                #[cfg(test)]
-                EVALUATIONS.with(|count| count.set(count.get() + 1));
-                let outcomes = crate::rules::outcomes(derived.models());
-                let derivation = (derived.graph(), derived.model());
-                Answer::Sections(crate::sections::answer(derivation, &outcomes, &sections))
-            }
             Request::Report => Answer::Report(crate::report::answer()),
         }
     }
 
-    /// The ruling of the report over the model and the gaps of the request and of the core.
+    /// The ruling and section rows from one evaluation of the model.
     pub(crate) fn rule(
         &mut self,
         mut named: Named,
         holds: crate::rules::Holds,
         keep_links: bool,
-    ) -> Result<(Ruling, BTreeMap<String, BTreeSet<String>>), String> {
+        sections: &[Section],
+    ) -> Result<crate::rules::Ruled, String> {
         let tree = self.contract.as_ref().map(crate::rules::Tree::of);
         let (contract, derived) = self.derived();
         let models = derived.models();
@@ -182,13 +160,13 @@ impl Engine {
             named.contract = core.contract;
             named.contract_kind = core.contract_kind;
         }
-        #[cfg(test)]
-        EVALUATIONS.with(|count| count.set(count.get() + 1));
         crate::rules::ruling(
             models.as_ref().map(|models| *models),
+            derived.graph(),
             named,
             holds,
             keep_links,
+            sections,
         )
     }
 

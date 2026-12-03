@@ -20,7 +20,7 @@
 //! outside the scan roots and a C extension are not seen here: the first two are survey gaps
 //! (AD-450); the rest is listed in `docs/known-limits.md`.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 use archkeel_facts::vocab::RouteWithheld;
 
@@ -30,7 +30,7 @@ use ruff_python_ast::visitor::Visitor;
 use super::binders::Binders;
 use super::bound::Bound;
 use super::imports::Collected;
-use super::uses_scan::{Origin, Scan, WrittenImport};
+use super::uses_scan::{Origin, Scan};
 pub(crate) use visit::Escapes;
 use visit::{Binding, Site, Uses, NAMESPACE};
 
@@ -86,14 +86,6 @@ pub(super) fn escaped(
 
 type Sources<'a> = (&'a [Module], &'a [Binders], &'a Collected);
 
-pub(super) fn unproved_imports(imports: &[Record<ImportFact>]) -> HashSet<&str> {
-    imports
-        .iter()
-        .filter(|record| record.data.data().written_binding == Some(false))
-        .map(|record| record.id.as_str())
-        .collect()
-}
-
 fn origins_of<'a>(
     imports: &'a Collected,
     record: &'a Record<ImportFact>,
@@ -104,7 +96,7 @@ fn origins_of<'a>(
         .map(|target| (target, data.symbol.as_deref()))
 }
 
-fn origins(imports: &Collected) -> HashMap<(&str, &str), Vec<WrittenImport<'_>>> {
+fn origins(imports: &Collected) -> HashMap<(&str, &str), Vec<Origin<'_>>> {
     let mut origins: HashMap<_, Vec<_>> = HashMap::new();
     for record in &imports.records {
         let data = record.data.data();
@@ -112,7 +104,7 @@ fn origins(imports: &Collected) -> HashMap<(&str, &str), Vec<WrittenImport<'_>>>
             origins
                 .entry((data.source_module.as_str(), binding))
                 .or_default()
-                .extend(origins_of(imports, record).map(|origin| (origin, written_site(record))));
+                .extend(origins_of(imports, record));
         }
     }
     origins
@@ -161,14 +153,13 @@ fn read(
                 scan.below(target),
             );
         }
-        let site = written_site(record);
         bindings
             .entry(binding)
             .or_default()
             .extend(
                 origins_of(imports, record).map(|(target, symbol)| match symbol {
-                    None => Binding::Module(target, site),
-                    Some(name) => Binding::Attribute(target, name, site),
+                    None => Binding::Module(target),
+                    Some(name) => Binding::Attribute(target, name),
                 }),
             );
     }
@@ -185,10 +176,6 @@ fn read(
         in_class: false,
     }
     .visit_body(&module.tree.body);
-}
-
-fn written_site(record: &Record<ImportFact>) -> Option<&str> {
-    (record.data.data().written_binding != Some(false)).then(|| record.id.as_str())
 }
 
 #[cfg(test)]

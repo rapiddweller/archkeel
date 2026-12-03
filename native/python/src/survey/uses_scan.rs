@@ -12,18 +12,17 @@ use super::bound_kind::Kind;
 
 /// The module and the symbol that an import names.
 pub(super) type Origin<'m> = (&'m str, Option<&'m str>);
-pub(super) type WrittenImport<'m> = (Origin<'m>, Option<&'m str>);
 
 /// The facts that the visitor reads about the scan.
 pub(super) struct Scan<'m> {
     pub(super) modules: HashSet<&'m str>,
     pub(super) bounds: HashMap<&'m str, &'m Bound>,
     /// The imports of each module by bound name: (target module, symbol).
-    pub(super) imports: HashMap<(&'m str, &'m str), Vec<WrittenImport<'m>>>,
+    pub(super) imports: HashMap<(&'m str, &'m str), Vec<Origin<'m>>>,
 }
 
 impl Scan<'_> {
-    pub(super) fn written_import(&self, module: &str, name: &str) -> Option<WrittenImport<'_>> {
+    fn written_import(&self, module: &str, name: &str) -> Option<Origin<'_>> {
         let bound = self.bounds.get(module).filter(|bound| !bound.getattr)?;
         if bound.kind(name) != Some(Kind::Import) {
             return None;
@@ -45,7 +44,7 @@ impl Scan<'_> {
         if depth >= 8 {
             return None;
         }
-        let ((target, symbol), _) = self.written_import(module, name)?;
+        let (target, symbol) = self.written_import(module, name)?;
         match symbol {
             Some(symbol) => self.module_value(target, symbol, depth + 1),
             None if self.modules.contains(target) => Some(target.to_owned()),
