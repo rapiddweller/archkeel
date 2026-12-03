@@ -257,7 +257,7 @@ impl Collected {
         gaps: &[CoverageGap],
         unresolved_imports: &[archkeel_model::UnresolvedImport],
         causes: &BTreeMap<String, Reason>,
-        windows: &BTreeMap<String, Vec<super::PublishedWindow>>,
+        windows: &BTreeMap<String, Vec<crate::rule_publication::PublishedWindow>>,
         links: impl Iterator<Item = (&'a String, &'a [String])>,
     ) -> Explain {
         let audit = audit(
@@ -336,7 +336,7 @@ fn audit<'a>(
     unresolved_imports: &[archkeel_model::UnresolvedImport],
     causes: &BTreeMap<String, Reason>,
     (secondary, written): (&BTreeMap<String, Vec<Reason>>, &BTreeMap<String, Reason>),
-    windows: &BTreeMap<String, Vec<super::PublishedWindow>>,
+    windows: &BTreeMap<String, Vec<crate::rule_publication::PublishedWindow>>,
     links: impl Iterator<Item = (&'a String, &'a [String])>,
 ) -> Option<Audit> {
     let window_by_id: BTreeMap<_, _> = windows

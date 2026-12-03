@@ -15,6 +15,27 @@ use crate::{BuildError, FrameError, RuleVerdict, Status, Unexplained};
 const BOTH: [&str; 2] = ["ASSIGNMENT", "LAYOUT"];
 
 #[test]
+fn a_system_keeps_the_notes_of_each_part() {
+    let reason = Reason::NoSubjects;
+    let mut system = super::RulePublication::default();
+    for text in ["first", "second"] {
+        let named = Named {
+            notes: [("decision.open", text.to_owned())].into(),
+            ..Default::default()
+        };
+        let ruling = rule(Err(&reason), named).unwrap();
+        system.add_part(ruling.into_system_part().rules).unwrap();
+    }
+    assert_eq!(
+        json!(system)["notes"],
+        json!([
+            {"code": "decision.open", "text": "first"},
+            {"code": "decision.open", "text": "second"}
+        ])
+    );
+}
+
+#[test]
 fn a_foreign_pass_cannot_change_the_live_ruling() {
     let reply = reply_with(undeclared_import);
     let own = contract(&["EXTERNAL-COMPLETE"]);

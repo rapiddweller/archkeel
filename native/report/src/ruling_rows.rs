@@ -8,14 +8,19 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use archkeel_contract::fixed_runtime_load::FixedRuntimeLoadRule;
 use archkeel_eval::{
-    Decision, Inventory, Outcome, RejectedApproval, RuleResult, RuntimeLoad, UmlOutcome, UmlResult,
-    WindowApprovals, WindowDecision,
+    Decision, Inventory, Outcome, RuleResult, RuntimeLoad, UmlOutcome, UmlResult, WindowApprovals,
 };
-use archkeel_model::{Model, Reason, Window, WindowComponent};
+use archkeel_model::{Model, Reason, Window};
 
 use crate::{
-    build_error::BuildError, head::RuleVerdict, status::Unexplained,
-    violation_detail::ViolationDetail, why::WhyUnknown,
+    build_error::BuildError,
+    head::RuleVerdict,
+    rule_publication::{
+        ComponentAssignment, InventoryCoverage, PatternCoverage, PublishedWindow, RuleWindows,
+    },
+    status::Unexplained,
+    violation_detail::ViolationDetail,
+    why::WhyUnknown,
 };
 
 #[path = "explain.rs"]
@@ -40,73 +45,6 @@ pub(super) struct Rows {
     pub(super) rule_windows: BTreeMap<String, RuleWindows>,
     pub(super) rule_holds: BTreeMap<String, Vec<crate::run_scope::RuleHold>>,
     pub(super) window_patterns: BTreeMap<String, BTreeMap<String, PatternCoverage>>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, schemars::JsonSchema)]
-pub(crate) struct PublishedWindow {
-    #[serde(flatten)]
-    pub(crate) observed: Window,
-    component: ComponentAssignment,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub(super) approval: Option<WindowDecision>,
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    rejected_approvals: Vec<RejectedApproval>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, schemars::JsonSchema)]
-#[serde(tag = "kind", rename_all = "snake_case")]
-enum ComponentAssignment {
-    Assigned {
-        component_id: String,
-        contract_digest: String,
-        module_fact_id: String,
-        evidence: String,
-    },
-    Unresolved,
-}
-
-impl PublishedWindow {
-    fn of(observed: Window, model: &Model, approvals: &WindowApprovals) -> Self {
-        let component = match model.window_component(&observed) {
-            WindowComponent::Assigned {
-                component_id,
-                module_fact_id,
-                evidence,
-            } => ComponentAssignment::Assigned {
-                component_id: component_id.to_owned(),
-                contract_digest: model.contract().digest().as_text().to_owned(),
-                module_fact_id: module_fact_id.to_owned(),
-                evidence: evidence.to_owned(),
-            },
-            WindowComponent::Unresolved => ComponentAssignment::Unresolved,
-        };
-        let approval = approvals.get(&observed.id).cloned();
-        let rejected_approvals = approvals.rejected(&observed.id).to_vec();
-        Self {
-            observed,
-            component,
-            approval,
-            rejected_approvals,
-        }
-    }
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, schemars::JsonSchema)]
-pub(super) struct InventoryCoverage {
-    count: usize,
-    complete: bool,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, schemars::JsonSchema)]
-pub(super) struct RuleWindows {
-    count: usize,
-    pub(super) ids: Vec<String>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, schemars::JsonSchema)]
-pub(super) struct PatternCoverage {
-    expected: usize,
-    accepted: RuleWindows,
 }
 
 impl Rows {

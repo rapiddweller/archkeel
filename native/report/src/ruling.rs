@@ -24,7 +24,6 @@ use serde::Serialize;
 #[path = "ruling_rows.rs"]
 mod rows;
 pub use explain::Explain;
-pub(crate) use rows::PublishedWindow;
 use rows::{explain, Rows};
 
 use crate::{
@@ -32,12 +31,11 @@ use crate::{
     engine_frame::{EngineFrame, FrameError},
     head::{RuleVerdict, Status},
     report::Decided,
+    rule_publication::PublishedWindow,
     run_scope::{link_door, RunScope, ScopeHolds},
 };
 
-#[path = "rule_publication.rs"]
-mod publication;
-pub use publication::RulePublication;
+pub use crate::rule_publication::RulePublication;
 
 /// The gaps that the core names next to the model. No field holds a verdict: each gap only
 /// holds back a PASS.
@@ -424,7 +422,17 @@ fn scope_holds(
     });
     BTreeMap::from([(
         id,
-        ScopeHolds::of(reasons, gaps, &rows.windows, doors, complete),
+        ScopeHolds::of(
+            reasons,
+            gaps,
+            rows.windows.iter().flat_map(|(rule, windows)| {
+                windows
+                    .iter()
+                    .map(move |window| (&window.observed.id, rule))
+            }),
+            doors,
+            complete,
+        ),
     )])
 }
 

@@ -10,7 +10,6 @@ pub use archkeel_eval::RunScope;
 use archkeel_model::{Cause, CoverageGap, Reason};
 use serde::Serialize;
 
-use crate::ruling::PublishedWindow;
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, schemars::JsonSchema)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 enum ScopeLink {
@@ -108,15 +107,12 @@ impl ScopeHolds {
     pub(crate) fn of<'a>(
         reasons: &[Reason],
         gaps: impl IntoIterator<Item = &'a CoverageGap>,
-        windows: &BTreeMap<String, Vec<PublishedWindow>>,
+        windows: impl IntoIterator<Item = (&'a String, &'a String)>,
         doors: &BTreeMap<String, String>,
         complete: bool,
     ) -> Self {
         let gaps: BTreeMap<_, _> = gaps.into_iter().map(|gap| (gap.id.as_str(), gap)).collect();
-        let inventory: BTreeMap<_, _> = windows
-            .iter()
-            .flat_map(|(rule, rows)| rows.iter().map(move |window| (&window.observed.id, rule)))
-            .collect();
+        let inventory: BTreeMap<_, _> = windows.into_iter().collect();
         let mut holds = BTreeSet::new();
         for reason in reasons {
             let kind = match reason {

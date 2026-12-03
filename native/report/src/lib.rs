@@ -92,6 +92,7 @@ mod html;
 mod kind;
 mod report;
 mod requested_sections;
+mod rule_publication;
 mod ruling;
 mod run_scope;
 mod sections;

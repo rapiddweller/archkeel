@@ -8,35 +8,103 @@ use std::collections::BTreeMap;
 
 use serde::Serialize;
 
-use super::rows::{InventoryCoverage, PatternCoverage, PublishedWindow, RuleWindows};
 use crate::head::RuleVerdict;
 use crate::run_scope::{RuleHold, ScopeHolds};
 use crate::violation_detail::ViolationDetail;
 use crate::why::WhyUnknown;
+use archkeel_eval::{RejectedApproval, WindowApprovals, WindowDecision};
+use archkeel_model::{Model, Window, WindowComponent};
+
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, schemars::JsonSchema)]
+pub(crate) struct PublishedWindow {
+    #[serde(flatten)]
+    pub(crate) observed: Window,
+    pub(crate) component: ComponentAssignment,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) approval: Option<WindowDecision>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    rejected_approvals: Vec<RejectedApproval>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, schemars::JsonSchema)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub(crate) enum ComponentAssignment {
+    Assigned {
+        component_id: String,
+        contract_digest: String,
+        module_fact_id: String,
+        evidence: String,
+    },
+    Unresolved,
+}
+
+impl PublishedWindow {
+    pub(crate) fn of(observed: Window, model: &Model, approvals: &WindowApprovals) -> Self {
+        let component = match model.window_component(&observed) {
+            WindowComponent::Assigned {
+                component_id,
+                module_fact_id,
+                evidence,
+            } => ComponentAssignment::Assigned {
+                component_id: component_id.to_owned(),
+                contract_digest: model.contract().digest().as_text().to_owned(),
+                module_fact_id: module_fact_id.to_owned(),
+                evidence: evidence.to_owned(),
+            },
+            WindowComponent::Unresolved => ComponentAssignment::Unresolved,
+        };
+        let approval = approvals.get(&observed.id).cloned();
+        let rejected_approvals = approvals.rejected(&observed.id).to_vec();
+        Self {
+            observed,
+            component,
+            approval,
+            rejected_approvals,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, schemars::JsonSchema)]
+pub(crate) struct InventoryCoverage {
+    pub(crate) count: usize,
+    pub(crate) complete: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, schemars::JsonSchema)]
+pub(crate) struct RuleWindows {
+    pub(crate) count: usize,
+    pub(crate) ids: Vec<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, schemars::JsonSchema)]
+pub(crate) struct PatternCoverage {
+    pub(crate) expected: usize,
+    pub(crate) accepted: RuleWindows,
+}
 
 /// The published verdict and evidence rows indexed by rule ID.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, schemars::JsonSchema)]
 pub struct RulePublication {
-    pub(super) rules: BTreeMap<String, (String, RuleVerdict)>,
+    pub(crate) rules: BTreeMap<String, (String, RuleVerdict)>,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
-    pub(super) windows: BTreeMap<String, Vec<PublishedWindow>>,
+    pub(crate) windows: BTreeMap<String, Vec<PublishedWindow>>,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
-    pub(super) window_inventory: BTreeMap<String, InventoryCoverage>,
+    pub(crate) window_inventory: BTreeMap<String, InventoryCoverage>,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
-    pub(super) rule_windows: BTreeMap<String, RuleWindows>,
+    pub(crate) rule_windows: BTreeMap<String, RuleWindows>,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
-    pub(super) rule_holds: BTreeMap<String, Vec<RuleHold>>,
+    pub(crate) rule_holds: BTreeMap<String, Vec<RuleHold>>,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
-    pub(super) window_patterns: BTreeMap<String, BTreeMap<String, PatternCoverage>>,
-    pub(super) explained: BTreeMap<String, String>,
-    pub(super) violations: BTreeMap<String, usize>,
-    pub(super) details: BTreeMap<String, Vec<ViolationDetail>>,
-    pub(super) unknown_kinds: BTreeMap<String, WhyUnknown>,
-    pub(super) beyond: BTreeMap<String, String>,
+    pub(crate) window_patterns: BTreeMap<String, BTreeMap<String, PatternCoverage>>,
+    pub(crate) explained: BTreeMap<String, String>,
+    pub(crate) violations: BTreeMap<String, usize>,
+    pub(crate) details: BTreeMap<String, Vec<ViolationDetail>>,
+    pub(crate) unknown_kinds: BTreeMap<String, WhyUnknown>,
+    pub(crate) beyond: BTreeMap<String, String>,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
-    pub(super) scope_holds: BTreeMap<String, ScopeHolds>,
+    pub(crate) scope_holds: BTreeMap<String, ScopeHolds>,
     #[serde(flatten)]
-    pub(super) premises: crate::assumed::Premises,
+    pub(crate) premises: crate::assumed::Premises,
 }
 
 fn extend<T>(target: &mut BTreeMap<String, T>, source: BTreeMap<String, T>) -> Result<(), String> {
@@ -111,26 +179,5 @@ mod tests {
             .unwrap()
             .contains("construct work"));
         assert!(system.add_part(part).is_err());
-    }
-
-    #[test]
-    fn a_system_keeps_the_notes_of_each_part() {
-        let reason = Reason::NoSubjects;
-        let mut system = RulePublication::default();
-        for text in ["first", "second"] {
-            let named = crate::ruling::Named {
-                notes: [("decision.open", text.to_owned())].into(),
-                ..Default::default()
-            };
-            let ruling = crate::run_tests::rule(Err(&reason), named).unwrap();
-            system.add_part(ruling.into_system_part().rules).unwrap();
-        }
-        assert_eq!(
-            json!(system)["notes"],
-            json!([
-                {"code": "decision.open", "text": "first"},
-                {"code": "decision.open", "text": "second"}
-            ])
-        );
     }
 }
