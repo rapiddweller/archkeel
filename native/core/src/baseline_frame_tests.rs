@@ -30,7 +30,7 @@ fn frame(root: &Path, extra: Value) -> Value {
         request[key] = value.clone();
     }
     let answered = answer(request.to_string().as_bytes()).expect("a frame");
-    serde_json::from_slice(&answered.frame).expect("JSON")
+    Value::Object(answered.frame)
 }
 
 fn written(root: &Path) -> String {

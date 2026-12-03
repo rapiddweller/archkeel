@@ -53,10 +53,7 @@ const HYGIENE: fn() -> Value = || {
 
 fn frame(value: &Value) -> (Value, bool) {
     match answer(value.to_string().as_bytes()) {
-        Ok(answered) => (
-            serde_json::from_slice(&answered.frame).unwrap_or(Value::Null),
-            answered.names_a_gap,
-        ),
+        Ok(answered) => (Value::Object(answered.frame), answered.names_a_gap),
         Err(message) => (json!({ "error": message }), true),
     }
 }

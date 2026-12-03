@@ -164,16 +164,16 @@ pub(crate) fn request(root: &Path) -> serde_json::Value {
 
 fn frame(request: &serde_json::Value) -> (Value, bool) {
     let answered = answer(request.to_string().as_bytes()).unwrap();
-    (
-        serde_json::from_slice(&answered.frame).unwrap(),
-        answered.names_a_gap,
-    )
+    (Value::Object(answered.frame), answered.names_a_gap)
 }
 
 #[test]
 fn the_core_runs_the_collector_and_derives_the_request() {
     let root = repository("decide");
+    import_only(&root);
+    crate::engine::EVALUATIONS.with(|count| count.set(0));
     let (frame, _) = frame(&request(&root));
+    crate::engine::EVALUATIONS.with(|count| assert_eq!(count.get(), 1));
     let derived = derived(&frame).unwrap();
     assert_eq!(derived["protocol_version"], "8.0.0");
     assert_eq!(derived["snapshot"]["root"], root.to_str().unwrap());
@@ -187,7 +187,7 @@ fn the_core_runs_the_collector_and_derives_the_request() {
     );
     assert!(frame["self_test"]["reply"]["files"].as_u64().unwrap() > 0);
     let rules = frame["rules"].as_object().unwrap();
-    assert!(!rules.is_empty());
+    assert!(rules.contains_key("ASSIGNMENT"), "{frame}");
     // The core trusts the reply that it made: no rule names the producer.
     let named = frame["unsupported"]["rules"].to_string();
     assert!(!named.contains(PRODUCER_NOT_VERIFIED), "{named}");

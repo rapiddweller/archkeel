@@ -187,8 +187,9 @@ def _premise(frame: Mapping[str, object], scan: bool, passes: bool) -> str | Non
 
 @dataclass(frozen=True, slots=True)
 class CoreFrame:
-    """One core frame as typed values: the status, the rule rows and the evidence."""
+    """The validated document and its typed verdict and evidence."""
 
+    document: Mapping[str, object] = field(repr=False, compare=False)
     engine: str
     status: Status
     scope: str
@@ -357,6 +358,7 @@ def read_frame(
     }
     findings, windows = read_windows(frame.get("windows", {}), allow_open)
     return CoreFrame(
+        document=frame,
         engine=engine,
         status=status,
         scope=as_text(frame["scope"], "scope"),

@@ -333,7 +333,7 @@ def _explore(options: Options, mode: OutputMode) -> int:
         )
         return _exchange_scan(report, target, binary, [])
 
-    render_report = (lambda: _explorer_report(*scan(project, html=True))) if configured else None
+    render_report = (lambda: _explorer_report(scan(project, html=True)[1])) if configured else None
     return launch(options, mode, project, binary, scan, render_report)
 
 
@@ -370,10 +370,10 @@ def _scan(
     _refuse_timings_target(options, root)
     sink: list[bytes] = []
     stdout, frame = _exchange_scan(options, project, binary, sink)
-    document = json.loads(stdout)
+    document = dict(frame.document)
     document.pop("html", None)
-    if isinstance(document.get("baseline"), dict):
-        document["baseline"].pop("file", None)  # the bytes are written, not printed
+    if isinstance(fields := document.get("baseline"), dict):
+        document["baseline"] = {key: value for key, value in fields.items() if key != "file"}
     if not options.topology:
         document.pop("topology", None)
         frame = replace(frame, topology=None)

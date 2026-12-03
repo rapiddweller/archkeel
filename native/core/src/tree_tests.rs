@@ -75,8 +75,8 @@ fn request(leaf: Option<&[u8]>) -> Value {
 }
 
 fn frame(value: &Value) -> Value {
-    let bytes = answer(value.to_string().as_bytes()).map_or(Vec::new(), |answered| answered.frame);
-    serde_json::from_slice(&bytes).unwrap_or(Value::Null)
+    answer(value.to_string().as_bytes())
+        .map_or(Value::Null, |answered| Value::Object(answered.frame))
 }
 
 fn statuses(got: &Value) -> BTreeMap<String, String> {

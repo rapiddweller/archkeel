@@ -6,7 +6,7 @@
 // shell accepts a system with a Python part.
 
 use archkeel_collect::{System, SystemPart};
-use serde_json::{json, Value};
+use serde_json::{json, Map, Value};
 
 use super::join;
 
@@ -27,18 +27,25 @@ fn system(ids: &[&str]) -> System {
     }
 }
 
-fn part(status: &str, premise: Option<&str>) -> Vec<u8> {
+fn document(value: Value) -> Map<String, Value> {
+    value
+        .as_object()
+        .expect("a fixture frame must be an object")
+        .clone()
+}
+
+fn part(status: &str, premise: Option<&str>) -> Map<String, Value> {
     let mut frame = json!({"engine": "e", "protocol": "p", "status": status, "scope": "complete"});
     if let Some(text) = premise {
         frame["premise"] = json!(text);
     }
-    serde_json::to_vec(&frame).unwrap()
+    document(frame)
 }
 
-fn joined(parts: &[Vec<u8>]) -> Value {
+fn joined(parts: &[Map<String, Value>]) -> Value {
     let ids: Vec<String> = (0..parts.len()).map(|n| format!("p{n}")).collect();
     let ids: Vec<&str> = ids.iter().map(String::as_str).collect();
-    serde_json::from_slice(&join(&system(&ids), parts, (false, false)).unwrap()).unwrap()
+    Value::Object(join(&system(&ids), parts, (false, false)).unwrap())
 }
 
 #[test]
@@ -52,12 +59,11 @@ fn the_system_and_its_parts_keep_the_conditional_verdict_word() {
 #[test]
 fn system_keeps_each_parts_rule_rationale() {
     let part = |id: &str, text: &str| {
-        serde_json::to_vec(&json!({
+        document(json!({
             "engine": "e", "protocol": "p", "status": "PASS", "scope": "complete",
             "rules": {id: ["complete_requires", "PASS"]},
             "rule_rationales": {id: text}
         }))
-        .unwrap()
     };
     let frame = joined(&[part("A", "First reason."), part("B", "Second reason.")]);
     assert_eq!(
@@ -84,11 +90,10 @@ fn the_system_frame_keeps_the_premise_of_each_part_once() {
 #[test]
 fn the_system_keeps_notes_from_each_part_without_changing_the_verdict() {
     let make = |text| {
-        serde_json::to_vec(&json!({
+        document(json!({
             "engine": "e", "protocol": "p", "status": "PASS", "scope": "complete",
             "notes": [{"code": "decision.open", "text": text}]
         }))
-        .unwrap()
     };
     let frame = joined(&[make("first"), make("second")]);
     assert_eq!(frame["status"], "PASS");
@@ -104,11 +109,10 @@ fn the_system_keeps_notes_from_each_part_without_changing_the_verdict() {
 #[test]
 fn the_system_keeps_exclusions_from_each_part() {
     let make = |path: &str| {
-        serde_json::to_vec(&json!({
+        document(json!({
             "engine": "e", "protocol": "p", "status": "PASS", "scope": "complete",
             "excluded_sources": [path],
         }))
-        .unwrap()
     };
     let frame = joined(&[make("one/test/a.dart"), make("two/test/b.dart")]);
     assert_eq!(
@@ -118,9 +122,8 @@ fn the_system_keeps_exclusions_from_each_part() {
     assert_eq!(frame["status"], "PASS");
 }
 
-fn part_with_scope(status: &str, scope: &Value) -> Vec<u8> {
-    let frame = json!({"engine": "e", "protocol": "p", "status": status, "scope": scope});
-    serde_json::to_vec(&frame).unwrap()
+fn part_with_scope(status: &str, scope: &Value) -> Map<String, Value> {
+    document(json!({"engine": "e", "protocol": "p", "status": status, "scope": scope}))
 }
 
 #[test]
@@ -131,8 +134,8 @@ fn the_scope_of_the_system_is_complete_or_the_reason_of_the_first_open_part() {
     let first = joined(&[part("PASS", None), open("one"), open("two")]);
     assert_eq!(first["scope"], json!("one"));
     // An absent scope does not prove completeness.
-    let bare = serde_json::to_vec(&json!({"engine": "e", "protocol": "p", "status": "PASS"}));
-    let bare = joined(&[bare.unwrap()]);
+    let bare = document(json!({"engine": "e", "protocol": "p", "status": "PASS"}));
+    let bare = joined(&[bare]);
     assert_eq!(bare["status"], json!("UNKNOWN"));
     assert_eq!(bare["system"]["parts"][0]["status"], json!("UNKNOWN"));
     assert_eq!(
@@ -140,8 +143,8 @@ fn the_scope_of_the_system_is_complete_or_the_reason_of_the_first_open_part() {
         json!("scope of a system part is unavailable")
     );
     assert_eq!(bare["system"]["scope_complete"], json!(false));
-    let failed = serde_json::to_vec(&json!({"engine": "e", "protocol": "p", "status": "FAIL"}));
-    let failed = joined(&[failed.unwrap()]);
+    let failed = document(json!({"engine": "e", "protocol": "p", "status": "FAIL"}));
+    let failed = joined(&[failed]);
     assert_eq!(failed["status"], json!("FAIL"));
     assert_eq!(
         failed["scope"],
@@ -154,12 +157,11 @@ fn the_scope_of_the_system_is_complete_or_the_reason_of_the_first_open_part() {
 }
 
 /// A part that is UNKNOWN for a rule: the frame states the rule row that explains it.
-fn unknown_part(rule: &str, why: &str) -> Vec<u8> {
-    let frame = json!({
+fn unknown_part(rule: &str, why: &str) -> Map<String, Value> {
+    document(json!({
         "engine": "e", "protocol": "p", "status": "UNKNOWN", "scope": "complete",
         "explained": {rule: why},
-    });
-    serde_json::to_vec(&frame).unwrap()
+    }))
 }
 
 #[test]
@@ -180,10 +182,9 @@ fn an_unknown_rule_does_not_change_the_scope_of_the_system() {
 
 #[test]
 fn a_part_that_is_unknown_without_an_explaining_row_refuses_the_system() {
-    let bare = serde_json::to_vec(&json!({
+    let bare = document(json!({
         "engine": "e", "protocol": "p", "status": "UNKNOWN", "scope": "complete"
-    }))
-    .unwrap();
+    }));
     let ids: Vec<&str> = vec!["p0"];
     let refused = join(&system(&ids), &[bare], (false, false)).unwrap_err();
     assert!(
@@ -191,19 +192,18 @@ fn a_part_that_is_unknown_without_an_explaining_row_refuses_the_system() {
         "{refused}"
     );
     // An unreadable status is UNKNOWN too and needs the same row.
-    let odd = serde_json::to_vec(&json!({"engine": "e", "protocol": "p", "status": "BOGUS"}));
-    assert!(join(&system(&ids), &[odd.unwrap()], (false, false)).is_err());
+    let odd = document(json!({"engine": "e", "protocol": "p", "status": "BOGUS"}));
+    assert!(join(&system(&ids), &[odd], (false, false)).is_err());
 }
 
-fn topology_part(why: &str) -> Vec<u8> {
-    let frame = json!({
+fn topology_part(why: &str) -> Map<String, Value> {
+    document(json!({
         "engine": "e", "protocol": "p", "status": "UNKNOWN", "scope": "complete",
         "explained": {"R1": why},
         "topology": {"version": 1, "complete": true, "truncated": false, "gaps": [],
             "total": {}, "components": [{"id": "C", "parent": null}], "modules": [],
             "edges": [], "component_edges": [], "requires": [], "layers": []},
-    });
-    serde_json::to_vec(&frame).unwrap()
+    }))
 }
 
 #[test]
@@ -211,7 +211,6 @@ fn an_unknown_rule_does_not_open_the_topology_of_a_complete_system() {
     let why = "incomplete scope: the profile cannot decide R1";
     let ids = ["p0"];
     let frame = join(&system(&ids), &[topology_part(why)], (false, true)).unwrap();
-    let frame: Value = serde_json::from_slice(&frame).unwrap();
     assert_eq!(frame["scope"], json!("complete"));
     assert_eq!(frame["explained"]["R1"], json!(why));
     assert_eq!(frame["topology"]["gaps"], json!([]));
@@ -219,24 +218,22 @@ fn an_unknown_rule_does_not_open_the_topology_of_a_complete_system() {
 }
 
 /// A part that names one gap row for a rule, and the frame of a part whose collect is refused.
-fn rule_gap_part() -> Vec<u8> {
-    let frame = json!({
+fn rule_gap_part() -> Map<String, Value> {
+    document(json!({
         "engine": "e", "protocol": "p", "status": "FAIL", "scope": "complete",
         "gaps": [{"kind": "decision.open", "subject": "R1", "reason": "open"}],
         "unsupported": {"rules": {"R1": "open"}, "sections": {}, "report": null},
-    });
-    serde_json::to_vec(&frame).unwrap()
+    }))
 }
 
-fn refused_part(why: &str) -> Vec<u8> {
-    let frame = json!({
+fn refused_part(why: &str) -> Map<String, Value> {
+    document(json!({
         "engine": "e", "protocol": "p", "status": "UNKNOWN", "scope": why,
         "gaps": [{"kind": "other", "subject": "the whole contract", "reason": why}],
         "self_test": {"contract": {"not_read": why}, "reply": {"absent": why},
             "collect": {"refused": why}},
         "unsupported": {"rules": why, "sections": {}, "report": null},
-    });
-    serde_json::to_vec(&frame).unwrap()
+    }))
 }
 
 /// The pairs (subject, reason) that the shell compares with `unsupported.rules` (AD-546).
@@ -272,10 +269,9 @@ fn a_system_that_names_its_whole_contract_lists_only_that_gap_row() {
 
 #[test]
 fn explorer_preserves_part_identity() {
-    let mut row: Value = serde_json::from_slice(&part("PASS", None)).unwrap();
-    row["explorer"] = json!([{"part":null,"calls":null}]);
-    let bytes = serde_json::to_vec(&row).unwrap();
-    let frame = joined(&[bytes.clone(), bytes]);
+    let mut row = part("PASS", None);
+    row.insert("explorer".to_owned(), json!([{"part":null,"calls":null}]));
+    let frame = joined(&[row.clone(), row]);
     assert_eq!(
         frame["explorer"],
         json!([{"part":"p0","calls":null},{"part":"p1","calls":null}])
@@ -285,9 +281,9 @@ fn explorer_preserves_part_identity() {
 #[test]
 fn the_system_frame_carries_the_platform_rows_of_a_part() {
     let rows = json!([{"file": "a.rs", "line": 4, "cfg": "cfg(windows)"}]);
-    let mut frame: Value = serde_json::from_slice(&part("PASS", None)).unwrap();
-    frame["platform_coverage"] = rows.clone();
-    let joined = joined(&[serde_json::to_vec(&frame).unwrap()]);
+    let mut frame = part("PASS", None);
+    frame.insert("platform_coverage".to_owned(), rows.clone());
+    let joined = joined(&[frame]);
     assert_eq!(joined["system"]["parts"][0]["platform_coverage"], rows);
     assert_eq!(
         joined["system"]["parts"][0].get("platform_coverage"),

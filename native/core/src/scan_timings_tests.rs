@@ -13,6 +13,7 @@ use super::*;
 #[test]
 fn a_scan_gives_its_phases_only_when_asked_and_the_frame_does_not_change() {
     let root = repository("timings");
+    import_only(&root);
     let mut asked = request(&root);
     let plain = answer(asked.to_string().as_bytes()).unwrap();
     assert!(!plain.timings_asked);
@@ -36,6 +37,7 @@ fn a_scan_gives_its_phases_only_when_asked_and_the_frame_does_not_change() {
 #[test]
 fn a_scan_without_timings_does_not_read_the_clock() {
     let root = repository("no-clock");
+    import_only(&root);
     let input = request(&root).to_string();
     let calls = Cell::new(0);
     let now = || {

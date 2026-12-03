@@ -301,16 +301,30 @@ def test_a_frame_of_another_commit_or_work_tree_state_is_refused(
 @pytest.mark.parametrize(
     "status,expected", [(Status.PASS, 0), (Status.FAIL, 1), (Status.UNKNOWN, 2)]
 )
-def test_frame_status_not_core_exit_selects_command_exit(
+def test_one_decoded_frame_selects_command_exit_and_supplies_the_report(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
+    tmp_path: Path,
     status: Status,
     expected: int,
 ) -> None:
+    reply = frame(status)
+    decoded: list[str] = []
+    raw_decode = json.JSONDecoder.raw_decode
+
+    def count(decoder: json.JSONDecoder, text: str, idx: int = 0) -> tuple[object, int]:
+        decoded.append(text)
+        return raw_decode(decoder, text, idx)
+
+    monkeypatch.setattr(json.JSONDecoder, "raw_decode", count)
     monkeypatch.setattr(core_only, "locate_core", lambda: Path("core"))
-    monkeypatch.setattr(core_only, "exchange", lambda *_: (frame(status), 0))
-    assert core_only.run(["validate", "--json"]) == expected
+    monkeypatch.setattr(core_only, "exchange", lambda *_: (reply, 0))
+    target = tmp_path / "report.json"
+    args = ["report", "--json", "--output", str(target), "--format", "json"]
+    assert core_only.run(args) == expected
     assert json.loads(capsys.readouterr().out)["status"] == status
+    assert decoded.count(reply.decode("utf-8").strip()) == 1
+    assert target.read_bytes() == reply
 
 
 def test_text_names_each_failure_cause_edge_location_and_action(
@@ -379,7 +393,9 @@ def test_a_failed_exchange_never_falls_back_or_passes(
 
     monkeypatch.setattr(core_only, "exchange", exchange)
     assert core_only.run(["validate", "--json"]) == 2
-    assert json.loads(capsys.readouterr().out)["status"] == Status.UNKNOWN
+    result = json.loads(capsys.readouterr().out)
+    assert result["status"] == (None if fault in {"signal", "nonzero"} else Status.UNKNOWN)
+    assert "frame" not in result
 
 
 @pytest.mark.skipif(os.name == "nt", reason="this executable test uses a POSIX shebang")
@@ -408,7 +424,9 @@ def test_real_process_faults_are_typed_refusals(
     if action == "timeout":
         monkeypatch.setattr(native_scan, "_TIMEOUT_SECONDS", 0.05)
     assert core_only.run(["validate", "--json"]) == 2
-    assert json.loads(capsys.readouterr().out)["status"] == Status.UNKNOWN
+    result = json.loads(capsys.readouterr().out)
+    assert result["status"] == (None if action in {"signal", "nonzero"} else Status.UNKNOWN)
+    assert "frame" not in result
 
 
 def test_lookup_uses_checkout_or_verified_installed_layout(tmp_path: Path) -> None:

@@ -134,7 +134,7 @@ fn the_page_of_a_part_names_its_system_and_links_up() {
         json!({"part_of": {"system": "ArchKeel", "part": "Python shell", "href": "index.html"}});
     let ruling = json!({"status": "PASS", "topology": components(3, &[])});
     let written = crate::engine_frame::write(Ok(ruling), Ok(json!({})), &part_of, true);
-    let frame: Value = serde_json::from_slice(&written.unwrap().into_bytes()).unwrap();
+    let frame = written.unwrap().into_document();
     assert!(frame.get("part_of").is_none());
     let data = payload(frame["html"]["document"].as_str().unwrap());
     assert_eq!(data["atlas"]["repository"], "Python shell of ArchKeel");
