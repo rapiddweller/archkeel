@@ -81,6 +81,9 @@ pub struct Window {
     pub file: Option<String>,
     /// The line of that site, if available.
     pub line: Option<i64>,
+    /// The contract window kind stated by the collector.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub window_kind: Option<RuntimeSiteKind>,
     /// The exact runtime site available for review.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub runtime_site: Option<archkeel_facts::data::RuntimeSite>,
@@ -167,7 +170,7 @@ pub(crate) fn windows(
             Decision::Approved(approval) => {
                 window.approval = Some(approval);
                 window.diagnosis = None;
-                "Group approval: the premise accepts the stated number of sites with this key."
+                "Accepted under a contract decision."
             }
             Decision::Open => "Entry not approved: review the contract decision. Make it a door: replace the runtime effect with written structure. Or approve it in the contract with a reason.",
         };
@@ -220,6 +223,7 @@ fn indirect_windows(
                 evidence: Vec::new(),
                 file: Some(site.file.clone()),
                 line: i64::try_from(site.line).ok(),
+                window_kind: Some(RuntimeSiteKind::RustDispatch),
                 runtime_site: Some(runtime_site.clone()),
                 approval,
                 diagnosis: None,
@@ -243,6 +247,7 @@ fn window(gap: &Record<GapFact>) -> (String, Window) {
             .collect(),
         file: data.file.clone(),
         line: data.line,
+        window_kind: data.runtime_site_kind,
         runtime_site: data.runtime_site.clone(),
         approval: None,
         diagnosis: Some(WindowDiagnosis::of(&gap.data)),

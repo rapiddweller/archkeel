@@ -130,6 +130,9 @@ fn token_spans(root: Node<'_>, source: &Source<'_>) -> (Vec<Operation>, Vec<Oper
 
 fn expression_of(mut node: Node<'_>) -> Node<'_> {
     while let Some(parent) = node.parent() {
+        if parent.parent().is_none() {
+            break;
+        }
         node = parent;
         if matches!(
             node.kind(),

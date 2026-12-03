@@ -99,6 +99,7 @@ impl PageBoundary {
                 evidence: Vec::new(),
                 file: Some(path.to_owned()),
                 line: Some(write.line),
+                window_kind: None,
                 runtime_site,
                 approval: None,
                 diagnosis: None,
