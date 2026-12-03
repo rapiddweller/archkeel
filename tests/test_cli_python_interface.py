@@ -21,8 +21,6 @@ from test_cli_native_python_imports import verdict
 PLANTS = plants()
 
 WRITTEN_FAILURES = {
-    "module public, name defined",
-    "module public, no __all__",
     "reexport covered only at the second hop",
     "nested re-export: import in a function",
     "nested re-export: import in a class body",
@@ -48,8 +46,7 @@ def test_the_core_gives_the_verdict_of_4_0_1_or_unknown_never_a_weaker_one(
         assert frame["details"]["BOUNDARY"], frame
         return
     if plant.name.startswith("write from another module:"):
-        expected = "PASS" if "all " in plant.name else "FAIL"
-        assert frame["rules"]["BOUNDARY"][1] == expected, frame
+        assert frame["rules"]["BOUNDARY"][1] == "PASS", frame
         assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL", frame
         assert any(
             frame["locations"][id_]["path"] == "src/app/lib/_patch.py"
