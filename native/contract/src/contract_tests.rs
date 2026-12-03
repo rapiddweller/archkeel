@@ -117,18 +117,13 @@ fn an_earlier_invalid_component_wins_over_a_later_input_error() {
 }
 
 #[test]
-fn declarations_and_a_python_only_rule_parse() {
+fn empty_and_null_declarations_parse() {
     let declared =
         r#"{"schema_version": "2.1.0", "components": [], "rules": [], "declarations": {}}"#;
     assert_eq!(kind_of(declared), None);
     let null =
         r#"{"schema_version": "2.1.0", "components": [], "rules": [], "declarations": null}"#;
     assert_eq!(kind_of(null), None);
-    let call_owner = contract(
-        "3.7.0",
-        &rule("call_owner", r#", "source": "a", "target": "b""#),
-    );
-    assert_eq!(kind_of(&call_owner), None);
 }
 
 #[test]
@@ -157,6 +152,7 @@ fn retired_kinds_are_refused_before_rule_fields_and_version_gates() {
         assert!(error.is_retired(), "{kind}: {error}");
         assert!(error.message.contains(kind), "{error}");
         assert!(error.message.contains(hint), "{error}");
+        assert!(crate::rule_forms().all(|form| crate::words::spelling(&form.kind) != kind));
     }
 }
 
@@ -176,10 +172,10 @@ fn context_roots_are_refused_even_when_empty() {
 }
 
 #[test]
-fn a_version_gate_refuses_a_python_only_rule_of_an_older_contract() {
+fn a_version_gate_refuses_a_later_kind_or_field() {
     let early = contract(
-        "3.6.0",
-        &rule("call_owner", r#", "source": "a", "target": "b""#),
+        "3.25.0",
+        &rule("file_size", r#", "source": "p.a", "max_lines": 500"#),
     );
     assert_eq!(kind_of(&early), Some(ErrorKind::Invalid));
     let selector = contract(

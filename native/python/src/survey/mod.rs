@@ -51,7 +51,6 @@ mod package_body;
 mod parse_files;
 pub(crate) mod routes;
 mod stable;
-mod standard;
 mod statement;
 pub(crate) mod support;
 #[cfg(test)]
@@ -88,7 +87,6 @@ pub(crate) struct Survey {
     pub references: Vec<Record<archkeel_facts::ReferenceFact>>,
     pub direct_calls: Vec<archkeel_facts::envelope::DirectCall>,
     pub constructed: ConstructedCalls,
-    pub function_call_counts: Vec<(String, u64)>,
     pub source_call_candidates: Vec<archkeel_facts::envelope::SourceCallCandidate>,
     pub constructs: Vec<Record<ConstructFact>>,
     pub signals: Vec<Record<SignalFact>>,
@@ -164,20 +162,15 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
         .map(String::as_str)
         .collect();
     let read = parsed.gaps.is_empty() && found.is_empty();
-    let initialization_closed = |coverage| {
-        hazards.is_empty()
-            && read
-            && scope.selected.len() == modules.len()
-            && modules
-                .iter()
-                .zip(&binders)
-                .all(|(module, binders)| initialization::closed(module, binders, &writes, coverage))
-    };
-    let closed_initialization = initialization_closed(&initialization::Scope::Written);
+    let closed_initialization = hazards.is_empty()
+        && read
+        && scope.selected.len() == modules.len()
+        && modules
+            .iter()
+            .zip(&binders)
+            .all(|(module, binders)| initialization::closed(module, binders, &writes));
     let protocol_if_declared =
         read && declared::placeholder::standard_protocol(modules, &imports, &stdlib, &writes);
-    let protocol_unchanged = protocol_if_declared
-        && (closed_initialization || initialization_closed(&initialization::Scope::Executed));
     let unread_all = binders::unread_all(modules, &binders);
     let escapes = uses::escaped(modules, &imports);
     written.extend(escapes.modules.iter().cloned());
@@ -194,22 +187,13 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
         ),
         &mut evidence,
     );
-    let class_namespace_safe = modules
-        .iter()
-        .all(|module| stable::class_inventory::namespace_safe(&module.tree))
-        && closed_initialization
-        && opaque_surface.is_empty();
     let files: Vec<FileFact> = modules
         .iter()
         .zip(&binders)
         .zip(&aliases)
         .map(|((module, binders), aliases)| {
             let stable = stable::bindings(module, binders, aliases, minor);
-            let mut file = stable::file_fact(module, binders, stable, &mut evidence);
-            if !class_namespace_safe {
-                file.class_inventory_empty = None;
-            }
-            file
+            stable::file_fact(module, binders, stable, &mut evidence)
         })
         .collect();
     let mut unknowns = parsed.gaps;
@@ -274,19 +258,13 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
     );
     coverage.full_scope =
         Coverage::is_full(unknowns.len(), scope.selected.len().abs_diff(modules.len()));
-    let mut function_call_counts = Vec::new();
     coverage.measures = Some(
         modules
             .iter()
             .zip(&binders)
             .map(|(module, binders)| {
-                let mut row = call_count::count(
-                    module,
-                    binders,
-                    &symbols.sites.calls,
-                    &count_context,
-                    &mut function_call_counts,
-                );
+                let mut row =
+                    call_count::count(module, binders, &symbols.sites.calls, &count_context);
                 (row.typing_positions, row.untyped_private_accesses) =
                     typing_count::count(module, binders);
                 row
@@ -331,7 +309,6 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
     let construct_capabilities = constructs.support.reply();
     Ok(Survey {
         source_call_candidates,
-        function_call_counts,
         excluded_sources: scope.excluded,
         namespace_packages,
         targets: resolved.targets,
@@ -356,14 +333,7 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
             .collect(),
         standard: archkeel_facts::standard::StandardFacts {
             any_annotation_under_premise,
-            protocol_unchanged,
-            protocol_initialization_closed: closed_initialization,
-            protocol_members: symbols.protocol_members,
-            ..standard::facts(
-                &writes,
-                (&declared::collection_names(), &declared::FORMS),
-                (symbols.wrapped, symbols.positions),
-            )
+            placeholder_under_premise: false,
         },
         symbols: symbols.records,
         calls: symbols.sites.calls,
@@ -379,12 +349,8 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
 
 struct Symbols {
     records: Vec<Record<SymbolFact>>,
-    wrapped: std::collections::BTreeMap<String, archkeel_facts::standard::Wrapped>,
-    positions: standard::Positions,
     sites: declared::Sites,
     constructed: ConstructedCalls,
-    protocol_members:
-        std::collections::BTreeMap<String, archkeel_facts::standard::ProtocolInventory>,
 }
 
 /// Build declarations and sites only for admitted modules (AD-518, AD-520).
@@ -398,23 +364,18 @@ fn declarations(
     let kinds = declared::project(modules, binders, |_, _| true);
     let mut found = Vec::new();
     let escapes = declared::scan_escapes(modules, imports);
-    for (index, ((module, binders), own)) in modules.iter().zip(binders).zip(&escapes).enumerate() {
+    for (index, (module, binders)) in modules.iter().zip(binders).enumerate() {
         // #1714: a class annotation reads the class namespace on 3.14, and `get_type_hints`
         // reads it for a string annotation on every version (AD-802).
         let late = lazy_314 || class_writes::future_annotations(&module.tree);
         let lazy = late.then_some(writes);
-        let mut item = declared::records(module, binders, own, lazy, (evidence, &kinds));
+        let mut item = declared::records(module, binders, lazy, (evidence, &kinds));
         item.index = index;
         found.push(item);
     }
     let context = declared::Context::collect(&found, imports, sets);
     let lazy = lazy_314.then_some(writes);
     declared::attach_shapes(&mut found, (modules, binders), imports, sets, lazy);
-    let forms = (lazy, writes);
-    let mut positions =
-        declared::shape_standard::positions(&found, (modules, binders), imports, sets);
-    let read = (modules, binders);
-    let wrapped = declared::wrapped::forms(&found, read, imports, sets, (forms, &mut positions));
     let methods = declared::DirectMethods::for_survey(
         &found,
         (modules, &escapes),
@@ -442,13 +403,6 @@ fn declarations(
         sites.direct.extend(more.direct);
         sites.constructed.extend(more.constructed);
     }
-    let protocol_members = declared::shape_standard::protocol_positions(
-        &found,
-        read,
-        imports,
-        sets,
-        (evidence, writes, lazy_314),
-    );
     let records = found.into_iter().flat_map(|item| item.records).collect();
     let constructed = ConstructedCalls {
         targets: declared::DirectMethods::targets(&methods),
@@ -457,10 +411,7 @@ fn declarations(
     Symbols {
         constructed,
         records,
-        wrapped,
-        positions,
         sites,
-        protocol_members,
     }
 }
 

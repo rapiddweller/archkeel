@@ -439,10 +439,8 @@ pub struct EffectiveReturn {
     pub wrapper: String,
 }
 
-/// One explicit actual: an optional keyword and whether the source writes a string literal.
-pub type WrittenActual = (Option<String>, bool);
-/// A live call site, its exact declaration, optional import and actuals when bindable.
-pub type DirectCall = (FactId, FactId, Option<FactId>, Option<Vec<WrittenActual>>);
+/// A live call site, its exact declaration and the import that binds it, if any.
+pub type DirectCall = (FactId, FactId, Option<FactId>);
 
 /// A written callee and its matching declaration. These locations provide source navigation only.
 #[derive(Clone, Debug, PartialEq, Serialize, JsonSchema)]

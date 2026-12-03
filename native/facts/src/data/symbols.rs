@@ -32,7 +32,6 @@ facts_data! {
         /// The kind of the class.
         [read skip] class_kind: Option<ClassKind>,
         /// The names of the members of the class.
-        [read skip] class_members: Option<Vec<String>>,
         /// True when `__all__` lists the name.
         [read skip] declared_in_all: Option<bool>,
         /// The evidence of the decorators.
@@ -281,7 +280,6 @@ impl ClassData {
             class_body_control_flow: None,
             class_header_static: true,
             class_kind: Some(class_kind),
-            class_members: None,
             declared_in_all: None,
             decorator_evidence_ids: None,
             decorators: Vec::new(),

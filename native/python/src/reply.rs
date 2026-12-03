@@ -157,11 +157,6 @@ pub(crate) fn typed(
         .coverage
         .full_scope
         .then(|| std::mem::take(&mut survey.constructed));
-    let function_call_counts = if survey.coverage.full_scope {
-        std::mem::take(&mut survey.function_call_counts)
-    } else {
-        Vec::new()
-    };
     let (head, records) = parts(prepared, survey, build)?;
     let mut reply = assemble(reply_version(request.protocol_version), head, |writer| {
         records.produce(writer)
@@ -172,7 +167,6 @@ pub(crate) fn typed(
     reply.facts.direct_calls = Some(direct_calls);
     reply.facts.constructed_calls = constructed_calls;
     reply.facts.source_call_candidates = candidates;
-    reply.facts.function_call_counts = Some(function_call_counts);
     let features = &mut reply.facts.capabilities.resolution_features;
     features.push(ROUTES_FEATURE.to_owned());
     Ok(reply)

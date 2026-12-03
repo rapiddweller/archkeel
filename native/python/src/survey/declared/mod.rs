@@ -28,14 +28,11 @@ use super::class_writes::ClassWrites;
 use crate::declare::{definition_id, signature};
 use crate::module::definition::Def;
 use crate::module::{EvidenceMap, Module};
-use found::AliasSource;
 use kind::{keep, nested, BaseSite, Frame, Kind, Local, Reading};
 pub(crate) use kind::{project, Project};
 use members::inventory;
 use reader::{header, Reader, Unwritable};
 
-mod dataclass;
-mod decorated;
 mod direct_calls;
 pub(crate) use direct_calls::DirectMethods;
 mod escapes;
@@ -46,25 +43,20 @@ pub(in crate::survey) mod placeholder;
 mod reader;
 pub(in crate::survey) mod scope;
 mod shape_names;
-pub(crate) mod shape_standard;
 mod shape_text;
 mod shapes;
 mod sites;
 mod values;
-pub(crate) mod wrapped;
-mod wrapped_read;
-
-pub(crate) use found::{Decorated, Found, Source};
-pub(crate) use shapes::{attach as attach_shapes, collection_names, FORMS};
+pub(crate) use found::{Found, Source};
+pub(crate) use shapes::attach as attach_shapes;
 pub(crate) use sites::{site_records, Context, Sites};
 
-pub(in crate::survey) use escapes::{all as scan_escapes, Escapes};
+pub(in crate::survey) use escapes::all as scan_escapes;
 
 /// The declarations of one module. A module that native cannot read completely has none.
 pub(crate) fn records<'m>(
     module: &'m Module,
     binders: &Binders,
-    escapes: &Escapes,
     writes: Option<&'m ClassWrites>,
     (evidence, project): (&mut EvidenceMap, &Project),
 ) -> Found<'m> {
@@ -78,22 +70,15 @@ pub(crate) fn records<'m>(
         },
         binders,
         project,
-        escapes,
         out: Vec::new(),
         sources: Vec::new(),
         constructible: HashSet::new(),
-        escaped_classes: HashSet::new(),
-        decorated: Vec::new(),
-        aliases: Vec::new(),
     };
     let done = writer.run();
     let Writer {
         mut out,
         sources,
         constructible,
-        escaped_classes,
-        decorated,
-        aliases,
         ..
     } = writer;
     if done.is_err() {
@@ -106,9 +91,6 @@ pub(crate) fn records<'m>(
         records: out,
         sources,
         constructible,
-        escaped_classes,
-        decorated,
-        aliases,
     }
 }
 
@@ -116,13 +98,9 @@ struct Writer<'m, 'b> {
     scan: Reader<'m, 'b>,
     binders: &'b Binders,
     project: &'b Project,
-    escapes: &'b Escapes,
     out: Vec<Record<SymbolFact>>,
     sources: Vec<Source<'m>>,
     constructible: HashSet<String>,
-    escaped_classes: HashSet<&'m str>,
-    decorated: Vec<Decorated<'m>>,
-    aliases: Vec<AliasSource<'m>>,
 }
 
 impl<'m> Writer<'m, '_> {
@@ -158,12 +136,6 @@ impl<'m> Writer<'m, '_> {
                     );
                     let found = values::records(&mut self.scan, statement, &bound, &reading);
                     self.out.extend(found);
-                    self.aliases.extend(values::aliases(
-                        &self.scan.module.name,
-                        statement,
-                        &bound,
-                        &reading,
-                    ));
                 }
                 _ => {}
             }
@@ -195,8 +167,6 @@ impl<'m> Writer<'m, '_> {
     /// A function of the module body that no decorator can replace.
     fn function(&mut self, node: &'m StmtFunctionDef) -> Result<(), Unwritable> {
         if !node.decorator_list.is_empty() {
-            let holder = self.scan.module.name.clone();
-            self.note_decorated(Def::Function(node), &holder, None);
             return Ok(());
         }
         let holder = &self.scan.module.name;
@@ -304,12 +274,6 @@ impl<'m> Writer<'m, '_> {
             data.class_kind = None;
         }
         data.enum_members = attributes.literals;
-        // Each name that the class body binds, with a record or not: a method with a decorator
-        // that this reader does not admit has no record, and `boundary_types` must not pass it
-        // by (AD-550).
-        let mut names: Vec<String> = bound.names().into_iter().collect();
-        names.sort();
-        data.class_members = Some(names);
         data.member_inventories = vec![
             inventory(
                 MemberKind::Attribute,
@@ -417,7 +381,6 @@ impl<'m> Writer<'m, '_> {
                 continue;
             }
             let Some(method) = members::method_kind(function, self.binders) else {
-                self.note_decorated(Def::Function(function), qualname, Some((bound, &node.body)));
                 continue;
             };
             // The constructor is its own kind: its signature has no return position (AD-550).
@@ -443,16 +406,6 @@ impl<'m> Writer<'m, '_> {
             found.push((record, own));
         }
         Ok(found)
-    }
-
-    /// Note a definition that a decorator may replace (AD-782).
-    fn note_decorated(&mut self, def: Def<'m>, holder: &str, class: Option<(&Bound, &'m [Stmt])>) {
-        decorated::note(
-            &mut self.scan,
-            self.escapes,
-            (def, holder, class),
-            &mut self.decorated,
-        );
     }
 
     fn push(

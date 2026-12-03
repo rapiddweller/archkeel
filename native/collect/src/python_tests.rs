@@ -110,7 +110,6 @@ fn a_live_call_witness_is_bound_and_an_archive_has_no_call_authority() {
     let call = &calls[0];
     assert_eq!(call.scope, "app.client.run");
     assert_eq!(call.target, "app.service.Store.page");
-    assert!(CallOwners::targets(owners).contains("app.service.Store.page"));
 
     let bytes = serde_json::to_vec(&original).unwrap();
     let archived = ingest_typed(serde_json::from_slice(&bytes).unwrap()).unwrap();

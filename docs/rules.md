@@ -60,7 +60,6 @@ Every contract rule requires `decided_by`, `id`, `kind`, `provenance`, `rational
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | `file_size` | Limit the physical line count of each selected file. | 3.26.0 | decided | decided | decided | decided | yes | — | `source`, `max_lines` | — |
 | `forbidden_dependency` | Reject an import or an import chain across a selected boundary. | 2.1.0 | decided | decided | decided | decided | yes | `pair_dispatch`, `dynamic_import`, `edges`, `symbols`, `modules`, `every_module` | `source`, `target`, `include_type_checking` | `target_symbol`, `source_symbol_only`, `allowed_sources`, `source_match`, `target_match`, `target_kind`, `indirect` |
-| `allowed_dependency` | Record a permitted direction without a verdict. | 2.1.0 | refused | refused | refused | refused | no | — | `source`, `target` | — |
 | `forbidden_construct` | Reject selected source constructs. | 2.1.0 | decided | refused | refused | refused | yes | `pair_dispatch`, `edges`, `symbols`, `modules`, `every_module` | `source`, `constructs` | `allowed_sources`, `exact_sources`, `allowed_type_ignores`, `selector` |
 | `external_dependency_scope` | Restrict where an external dependency can be imported. | 2.1.0 | decided | decided | decided | decided | yes | `pair_dispatch`, `dynamic_import`, `edges`, `modules`, `every_module` | `dependency` | `allowed_sources`, `exact_sources` |
 | `complete_assignment` | Require one owner for each module. | 2.1.0 | decided | decided | decided | decided | yes | — | `source` | — |
@@ -71,16 +70,6 @@ Every contract rule requires `decided_by`, `id`, `kind`, `provenance`, `rational
 | `no_component_cycles` | Reject component or module import cycles. | 2.1.0 | decided | decided | decided | decided | yes | `pair_dispatch`, `dynamic_import`, `edges`, `modules`, `every_module` | — | `level`, `components` |
 | `interface_boundary` | Require imports to use the declared public interface. | 2.1.0 | decided | decided | decided | decided | yes | `pair_dispatch`, `dynamic_import`, `edges`, `symbols`, `modules`, `every_module` | — | `include_type_checking`, `module_object_grants` |
 | `sibling_isolation` | Prevent peers from importing each other. | 2.1.0 | decided | decided | decided | decided | yes | `pair_dispatch`, `dynamic_import`, `edges`, `modules`, `every_module` | `members` | `include_type_checking` |
-| `symbol_placement` | Restrict where selected class kinds can be defined. | 2.1.0 | refused | refused | refused | refused | yes | `dynamic_import`, `edges`, `symbols`, `modules`, `every_module` | `source`, `class_kinds` | `allowed_sources`, `exact_sources` |
-| `source_ownership` | Retire a source name or restrict its use to a canonical owner. | 3.12.0 | refused | refused | refused | refused | no | `pair_dispatch`, `dynamic_import`, `edges`, `symbols`, `modules`, `every_module` | `source`, `mode`, `roles` | `symbols`, `parameters`, `owner`, `value_owner` |
-| `boundary_types` | Reject broad containers and unpublished types at a public boundary. | 2.1.0 | refused | refused | refused | refused | yes | `pair_dispatch`, `dynamic_import`, `edges`, `symbols`, `modules`, `every_module` | `source` | `allowed_sources`, `exact_sources`, `allowed_positions` |
-| `protocol_declarations` | Require selected declarations to name a canonical protocol. | 3.9.0 | refused | refused | refused | refused | yes | `pair_dispatch`, `dynamic_import`, `edges`, `symbols`, `modules`, `every_module` | `source`, `protocol`, `selectors` | — |
-| `call_owner` | Restrict who may call a bound target. | 3.7.0 | refused | refused | refused | refused | yes | `pair_dispatch`, `dynamic_import`, `edges`, `symbols`, `modules`, `every_module` | `source`, `target` | `allowed_sources`, `exact_sources` |
-| `bounded_numeric_operand` | Require a minimum value for selected modulo operands. | 3.8.0 | refused | refused | refused | refused | no | `pair_dispatch`, `dynamic_import`, `edges`, `symbols`, `modules`, `every_module` | `source`, `form`, `terminal_suffix`, `minimum_value` | — |
-| `forbidden_call_argument` | Reject a written string at a bound call parameter. | 3.10.0 | refused | refused | refused | refused | yes | `pair_dispatch`, `dynamic_import`, `edges`, `symbols`, `modules`, `every_module` | `source`, `target`, `parameter` | — |
-| `catalog_argument` | Restrict an argument to canonical enum catalog entries. | 3.14.0 | refused | refused | refused | refused | no | `pair_dispatch`, `dynamic_import`, `edges`, `symbols`, `modules`, `every_module` | `source`, `target`, `parameter`, `catalog` | `overlays`, `source_match` |
-| `catalog_use` | Require a source read of each selected catalog member. | 3.14.0 | refused | refused | refused | refused | no | `pair_dispatch`, `dynamic_import`, `edges`, `symbols`, `modules`, `every_module` | `source`, `catalog` | `overlays`, `member`, `source_match`, `target`, `parameter` |
-| `forbidden_effect_under_condition` | Reject an effect while a declared condition is true. | 3.13.0 | refused | refused | refused | refused | no | `pair_dispatch`, `dynamic_import`, `edges`, `symbols`, `modules`, `every_module` | `source`, `target`, `condition` | — |
 | `unused_public` | Require each selected public name to have a user outside its component. | 3.16.0 | decided | refused | refused | decided | yes | `pair_dispatch`, `dynamic_import`, `edges`, `symbols`, `modules`, `every_module` | `source` | `item_kinds`, `external_users` |
 | `FIXED-RUNTIME-LOAD` | Reject a runtime loader with a proved fixed target. | built-in | decided | decided | decided | decided | yes | `runtime_load` | — | — |
 | `WINDOWS-ACCEPTED` | Require a complete inventory with no unapproved runtime window. | built-in | decided | decided | decided | decided | no | `all` | — | — |
@@ -138,6 +127,9 @@ only applicable dependency receipts; known violations remain FAIL. Nonempty or
 unproved builtin `fromlist` retains the known base edge and adds uncertainty about
 children. This proves dependency intent, not runtime loading or a public value API.
 See [supported forms and limits](architecture/python-dynamic-dependencies.md).
+
+The following rule descriptions apply to earlier releases. ArchKeel 5.0 refuses these
+rule kinds when it loads a contract and gives a migration hint.
 
 `call_owner` names `source`, a canonical `target`, and optional `allowed_sources`
 (scope prefixes) or `exact_sources` (module or function). Native Python checks
@@ -203,7 +195,8 @@ module remains forbidden. Module-prefix and empty permissions are unchanged.
 Targets must exist in the same contract.
 Without this rule, pairs remain explicitly allowed/forbidden decisions; missing
 pairs are open. Narrow symbol/submodule rules do not decide a whole pair.
-`allowed_dependency` records permission even without an observed import.
+Earlier releases used `allowed_dependency` to record permission without an observed import.
+ArchKeel 5.0 uses `requires` and `public` for written dependencies.
 
 Contract **3.4.0** adds optional `source_match` and `target_match` on
 `forbidden_dependency`, each `"prefix"` (the unchanged default) or `"exact"`.
@@ -347,7 +340,10 @@ signature can establish use. Unbuilt interfaces belong in `planned`; built but
 unreached entries remain target work. Reached entries need promotion to public.
 Publication does not establish cohesion or runtime access control.
 
-On the native core an allowance selects one broad leaf by `container_depth` (absent: 0), also
+The following type rule descriptions apply to earlier releases. ArchKeel 5.0 refuses
+`boundary_types` and `protocol_declarations` when it loads a contract.
+
+In earlier releases an allowance selects one broad leaf by `container_depth` (absent: 0), also
 inside a statically proven type alias; see [AD-1670](architecture/decisions/ad-1670-an-exact-boundary-allowance-reads-a-container-depth-and-a-proven-alias.md).
 `boundary_types` inspects declared facade signatures and supported model fields,
 not every helper. Types published by their actual owner, builtins, enums and

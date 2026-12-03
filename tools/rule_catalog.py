@@ -1,7 +1,7 @@
 # Archkeel
 # Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 # SPDX-License-Identifier: MIT
-"""Project the core's rule catalog into the contract schemas and docs/rules.md."""
+"""Project the core's rule catalog into the current contract schema and docs/rules.md."""
 
 import argparse
 import json
@@ -163,10 +163,13 @@ def schema_with_catalog(source: str, catalog: Catalog) -> str:
         rule["kind"]: rule for rule in catalog["rules"] if versions.index(rule["since"]) <= last
     }
     references = {}
-    for name, definition in schema["$defs"].items():
+    for name, definition in list(schema["$defs"].items()):
         properties = definition.get("properties", {})
         kind = _kind(properties.get("kind", {}))
+        if kind is None:
+            continue
         if kind not in forms:
+            del schema["$defs"][name]
             continue
         rule = forms.pop(kind)
         fields = set(rule["required"]) | {
@@ -194,12 +197,12 @@ def schema_with_catalog(source: str, catalog: Catalog) -> str:
 
 
 def artifacts(catalog: Catalog) -> Iterator[tuple[Path, str]]:
-    """Yield each schema and the docs with the core's rule surface applied."""
-    for path in sorted((ROOT / "schema").glob("architecture-contract*.schema.json")):
-        try:
-            yield path, schema_with_catalog(path.read_text(encoding="utf-8"), catalog)
-        except ValueError as error:
-            raise ValueError(f"{path.name}: {error}") from error
+    """Yield the current schema and docs with the core's rule surface applied."""
+    path = ROOT / "schema" / "architecture-contract.schema.json"
+    try:
+        yield path, schema_with_catalog(path.read_text(encoding="utf-8"), catalog)
+    except ValueError as error:
+        raise ValueError(f"{path.name}: {error}") from error
     path = ROOT / "docs/rules.md"
     before, found, rest = path.read_text(encoding="utf-8").partition(BEGIN)
     _, end, after = rest.partition(END)
