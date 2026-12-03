@@ -37,6 +37,10 @@ pub(super) fn publication(system: &Value, standalone: &Value, rule: &str, qualif
         standalone["contract_digest"]
     );
     assert_eq!(files["system.json"], system["contract_digest"]);
+    component_rows_keep_identity(system, standalone);
+}
+
+fn component_rows_keep_identity(system: &Value, standalone: &Value) {
     let components = system["topology"]["components"].as_array().unwrap();
     let original = standalone["topology"]["components"].as_array().unwrap();
     assert!(!original.is_empty());
