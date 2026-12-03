@@ -226,20 +226,45 @@ def test_external_scope_reads_the_written_facade(
 
 
 @needs_rustc_dev
+@pytest.mark.parametrize(
+    ("caller", "expected"),
+    [
+        ("pub fn run() { invoke(base_crate::make); }\n", "PASS"),
+        ("pub fn run() { invoke(|| base_crate::make()); }\n", "PASS"),
+        ("", "UNKNOWN"),
+        ("pub fn run(call: fn()) { invoke(call); }\n", "UNKNOWN"),
+        ("pub fn run(call: fn()) { invoke(base_crate::make); invoke(call); }\n", "UNKNOWN"),
+    ],
+    ids=["function-item", "closure", "no-instance", "function-pointer", "mixed-instances"],
+)
 def test_a_compiler_bound_generic_callback_has_no_written_site_gap(
-    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path,
+    release_core: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    caller: str,
+    expected: str,
 ) -> None:
     use_worker_facts_cache(tmp_path, monkeypatch)
     complete = rule("EXTERNALS-DECLARED", "complete_external_scope", source="native.app")
     root = repository(
         tmp_path / "repo",
         release_core,
-        {"crates/app/src/lib.rs": "pub fn invoke<F: Fn()>(call: F) { call(); }\n"},
+        {"crates/app/src/lib.rs": "pub fn invoke<F: Fn()>(call: F) { call(); }\n" + caller},
         rules=(complete,),
         type_reach=True,
     )
     frame = validate(root)["frame"]
-    assert frame["rules"]["EXTERNALS-DECLARED"][1] == "PASS", frame["explained"]
+    assert frame["rules"]["EXTERNALS-DECLARED"][1] == expected, frame["explained"]
+    if expected == "UNKNOWN":
+        locations = {
+            (frame["locations"][key]["path"], frame["locations"][key]["line"])
+            for page in frame["explain"]["audit"]["pages"]
+            for row in page
+            if row["rule"] == "EXTERNALS-DECLARED"
+            and row.get("written_cause") == "generic_or_virtual"
+            for key in row["evidence"]
+        }
+        assert locations == {("crates/app/src/lib.rs", 1)}
 
 
 @needs_rustc_dev
