@@ -65,7 +65,8 @@ printf complete > "$CARGO_TARGET_DIR/release/archkeel-rustc-facts"
     );
     assert_eq!(std::fs::read_to_string(first).unwrap(), "build\n");
     for result in received.try_iter() {
-        assert_eq!(std::fs::read(result.unwrap()).unwrap(), b"complete");
+        let binary = result.map_err(|error| diagnostic(&error)).unwrap();
+        assert_eq!(std::fs::read(binary).unwrap(), b"complete");
     }
 }
 
