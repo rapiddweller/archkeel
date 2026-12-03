@@ -94,6 +94,19 @@ fn the_frame_schema_is_closed_and_names_the_ruling_and_the_parts() {
 }
 
 #[test]
+fn cited_record_branches_close_where_the_envelope_fields_are_declared() {
+    let value = schema();
+    let imports = &value["$defs"]["Record_ImportFact"];
+    assert!(imports.get("additionalProperties").is_none());
+    for branch in imports["oneOf"].as_array().unwrap() {
+        assert_eq!(branch["additionalProperties"], false);
+        assert!(branch["properties"].get("id").is_some());
+        let required = branch["required"].as_array().unwrap();
+        assert_eq!(required.iter().filter(|name| **name == "kind").count(), 1);
+    }
+}
+
+#[test]
 #[ignore = "writes the frame schema file; run it after a change of the frame types"]
 fn write_the_frame_schema() {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(PATH);

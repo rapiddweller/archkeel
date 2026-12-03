@@ -12,8 +12,8 @@
 
 use std::collections::{HashMap, HashSet};
 
-use archkeel_facts::envelope::{ConstructSupport, DirectCall, Facts};
-use archkeel_facts::ids::{EvidenceId, FactId};
+use archkeel_facts::envelope::{ConstructSupport, DirectCall, Facts, Target};
+use archkeel_facts::ids::{EvidenceId, FactId, ModuleName};
 use archkeel_facts::nullable::Nullable;
 use archkeel_facts::vocab::{
     EvidenceClass, InventoryStatus, MemberKind, ResolutionDimension, Status,
@@ -50,11 +50,19 @@ pub(crate) fn direct_calls(facts: &Facts) -> Result<(), String> {
         }
     }
     let mut seen = HashSet::new();
-    if facts.coverage.full_scope
-        && witnesses.iter().all(|link| {
-            seen.insert(&link.0) && call_link(link, (&calls, &functions, &imports)).is_some()
+    let local: HashMap<_, _> = facts
+        .imports
+        .iter()
+        .filter_map(|target| match target {
+            Target::Local {
+                import_id, module, ..
+            } => Some((import_id, module)),
+            _ => None,
         })
-    {
+        .collect();
+    if witnesses.iter().all(|link| {
+        seen.insert(&link.0) && call_link(link, (&calls, &functions, &imports, &local)).is_some()
+    }) {
         Ok(())
     } else {
         Err("invalid live direct-call witness".to_owned())
@@ -63,7 +71,12 @@ pub(crate) fn direct_calls(facts: &Facts) -> Result<(), String> {
 
 fn call_link(
     (site, function, import): &DirectCall,
-    (calls, symbols, imports): (&Index<CallFact>, &Index<SymbolFact>, &Index<ImportFact>),
+    (calls, symbols, imports, local): (
+        &Index<CallFact>,
+        &Index<SymbolFact>,
+        &Index<ImportFact>,
+        &Index<ModuleName>,
+    ),
 ) -> Option<()> {
     let CallFact::Calls(call) = calls.get(site)? else {
         return None;
@@ -97,6 +110,7 @@ fn call_link(
             };
             origin.source_module == source.module
                 && origin.target_module == target.module
+                && local.get(id) == Some(&&target.module)
                 && origin.symbol.as_deref() == Some(target.name.as_str())
                 && origin.binding.as_deref() == Some(call.expression.as_str())
                 && origin.module_level_import

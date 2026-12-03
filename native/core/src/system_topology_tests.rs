@@ -17,9 +17,12 @@ fn edge(path: &str, count: usize, lines: usize) -> Edge {
             .map(|line| Location {
                 path: path.to_owned(),
                 line,
+                evidence_id: format!("{path}:{line}"),
             })
             .collect(),
         rules: Default::default(),
+        facts: Vec::new(),
+        facts_truncated: false,
     }
 }
 
@@ -42,6 +45,7 @@ fn topology(id: &str, edge: Edge) -> Topology {
         total: counts(),
         components: vec![Component {
             id: id.to_owned(),
+            contract_digest: "digest".to_owned(),
             name: id.to_owned(),
             parent: None,
             part: None,
@@ -56,6 +60,9 @@ fn topology(id: &str, edge: Edge) -> Topology {
             provenance: Vec::new(),
         }],
         modules: vec![Module {
+            fact_id: format!("FILE-{id}"),
+            evidence_id: format!("EVD-{id}"),
+            part: None,
             name: id.to_owned(),
             path: format!("{id}.py"),
             component: Some(id.to_owned()),

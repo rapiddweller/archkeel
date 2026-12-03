@@ -18,7 +18,7 @@ use archkeel_contract::fixed_runtime_load::FixedRuntimeLoadRule;
 use archkeel_eval::{Evaluated, Outcome};
 use archkeel_facts::indirect_calls::{CompilerProvenance, IndirectCall, IndirectCalls};
 use archkeel_facts::reason::GapKind;
-use archkeel_model::{Model, ModelTree, Reason, UmlTarget};
+use archkeel_model::{Cause, Model, ModelTree, Reason, UmlTarget};
 use serde::Serialize;
 
 #[path = "ruling_rows.rs"]
@@ -244,6 +244,15 @@ impl Ruling {
             .collect()
     }
 
+    /// The original facts cited by violation rows and their paths.
+    pub fn cited_facts(&self) -> impl Iterator<Item = &str> {
+        self.publication
+            .details
+            .values()
+            .flatten()
+            .flat_map(|detail| detail.cited_facts())
+    }
+
     /// A baseline cannot accept this rule's FAIL.
     pub fn fixed_runtime_load_failed(&self) -> bool {
         self.fixed_runtime_load == Some(RuleVerdict::Fail)
@@ -252,6 +261,11 @@ impl Ruling {
     /// The typed reason of each rule without a decision (AD-546).
     pub fn causes(&self) -> &BTreeMap<String, Reason> {
         &self.causes
+    }
+
+    /// Additional eval holds for a rule with a primary reason.
+    pub fn secondary_holds(&self, rule: &str) -> &[Reason] {
+        self.explain.secondary_holds(rule)
     }
 
     /// The `GapKind` word of the reason of the whole contract, if one reason names it.
@@ -419,13 +433,10 @@ fn collect_rules(
 ) -> Result<crate::edge_links::Links, BuildError> {
     let mut edge_links = crate::edge_links::Links::new();
     for (model, outcomes) in evaluated {
-        for (rule, outcome) in model.contract().rules().iter().zip(outcomes) {
+        for outcome in outcomes {
             rows.explain.rule(outcome, model);
             rows.add(outcome, model, gaps)?;
-            collect_secondary(rows, model, rule, outcome.rule(), doors);
-            if let Some(held) = model.written_site_holds(rule) {
-                rows.explain.written(outcome.rule(), held);
-            }
+            collect_holds(rows, outcome, doors);
             if keep_links {
                 crate::edge_links::add(&mut edge_links, outcome);
             }
@@ -434,22 +445,21 @@ fn collect_rules(
     Ok(edge_links)
 }
 
-fn collect_secondary(
-    rows: &mut Rows,
-    model: &Model,
-    rule: &archkeel_contract::Rule,
-    id: &str,
-    doors: &mut BTreeMap<String, String>,
-) {
+fn collect_holds(rows: &mut Rows, outcome: &Outcome, doors: &mut BTreeMap<String, String>) {
+    let id = outcome.rule();
+    let holds = outcome.holds();
     if let Some(primary) = rows.causes.get(id) {
         link_door(doors, id, primary);
-        let reasons = model.audit_rule_causes(rule);
-        if reasons.first() == Some(primary) {
-            for reason in reasons.iter().skip(1) {
-                link_door(doors, id, reason);
-            }
-        }
-        rows.explain.secondary(id, primary, reasons);
+        rows.explain.secondary(id, primary, holds.to_vec());
+    }
+    for reason in holds {
+        link_door(doors, id, reason);
+    }
+    if let Some(held) = holds
+        .iter()
+        .find(|hold| matches!(hold, Reason::NotComplete(Cause::WrittenSites(_))))
+    {
+        rows.explain.written(id, held.clone());
     }
 }
 

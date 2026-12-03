@@ -65,6 +65,10 @@ fn discovery_without_a_contract_retains_observations_and_cannot_satisfy_verifica
         .as_array()
         .is_some_and(|files| !files.is_empty()));
     let coverage = &frame["coverage"][0];
+    assert_eq!(
+        coverage["source_observations"]["files"],
+        frame["explorer"][0]["files"]
+    );
     assert_eq!(coverage["states"]["source_calls"], "unsupported");
     assert_eq!(coverage["linked"], true);
     assert!(coverage["source_digest"].is_string());
@@ -112,14 +116,30 @@ fn system_publication_preserves_window_evidence_and_contract_provenance() {
     assert_eq!(system["system"]["parts"][0]["status"], system["status"]);
     assert_eq!(system["system"]["parts"][0]["profile"], "python");
     assert_eq!(system["coverage"][0]["part"], "service");
+    let assignment = &system["windows"]["WINDOWS-ACCEPTED/service"][0]["component"];
+    let files = system["coverage"][0]["source_observations"]["files"]
+        .as_array()
+        .unwrap();
+    assert!(files
+        .iter()
+        .any(|file| file["id"] == assignment["module_fact_id"]
+            && file["evidence_id"] == assignment["evidence"]));
     assert_eq!(system["explorer"][0]["part"], "service");
     let rule = "WINDOWS-ACCEPTED";
     let qualified = "WINDOWS-ACCEPTED/service";
     for key in ["rules", "rule_holds", "windows"] {
         assert_eq!(system[key][qualified], standalone[key][rule], "{key}");
     }
-    for key in ["locations", "collection_gaps"] {
-        assert_eq!(system[key], standalone[key], "{key}");
+    assert_eq!(system["locations"], standalone["locations"]);
+    for (gap, mut original) in system["collection_gaps"].as_array().unwrap().iter().zip(
+        standalone["collection_gaps"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .cloned(),
+    ) {
+        original["part"] = json!("service");
+        assert_eq!(gap, &original);
     }
     assert_eq!(
         system["explain"]["budgets"],
@@ -144,6 +164,11 @@ fn system_publication_preserves_window_evidence_and_contract_provenance() {
         assert_eq!(component["part"], "service");
         assert_eq!(component["parent"], original["parent"]);
     }
+    request["topology"] = json!(false);
+    request["html"] = json!(false);
+    let bare = crate::scan_answer(request.to_string().as_bytes()).unwrap();
+    assert!(!bare.frame.contains_key("topology"));
+    assert_eq!(bare.frame.get("explain"), system.get("explain"));
 }
 
 fn mount(path: &str) -> Value {
@@ -246,7 +271,7 @@ fn a_system_refuses_an_invalid_later_contract_before_any_collection() {
     write_contract(&root, "two.json", &empty_contract());
     let before = COLLECTION_STARTS.get();
     let parses = archkeel_contract::parse_count();
-    let capabilities = crate::capability::CAPABILITY_DECISIONS.get();
+    let capabilities = crate::scan_contracts::CAPABILITY_DECISIONS.get();
     let mut out = Vec::new();
     let (_, reason) =
         crate::write_response(crate::scan_answer, request.to_string().as_bytes(), &mut out);
@@ -268,7 +293,7 @@ fn a_system_refuses_an_invalid_later_contract_before_any_collection() {
     assert_eq!(COLLECTION_STARTS.get(), before + 2);
     assert_eq!(archkeel_contract::parse_count(), parses + 2);
     assert_eq!(
-        crate::capability::CAPABILITY_DECISIONS.get(),
+        crate::scan_contracts::CAPABILITY_DECISIONS.get(),
         capabilities + 2
     );
 
@@ -323,6 +348,7 @@ fn a_parse_work_refusal_has_no_verdict_or_partial_evidence() {
     let response: Value = serde_json::from_slice(&out).unwrap();
     let frame = &response["frame"];
     assert_eq!(frame["outcome"], "refused");
+    assert_eq!(frame["refusal_kind"], "parse_work_limit");
     assert!(frame["reason"].as_str().unwrap().contains("deep.ts"));
     assert!(frame.get("status").is_none());
     assert!(frame.get("collection_gaps").is_none());

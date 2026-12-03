@@ -77,18 +77,19 @@ pub fn compressed_reply(request: &PythonRequest, build: &Build<'_>) -> Result<Ve
 /// states that the survey reads the symbol of each named import and writes its publication route
 /// (AD-426, AD-450, AD-504).
 pub fn typed_reply(request: &PythonRequest, build: &Build<'_>) -> Result<Reply, String> {
-    typed_reply_with_navigation(request, build, false)
+    typed_reply_with_navigation(request, build, false).map(|(reply, _)| reply)
 }
 
-/// Collect the same rule evidence and optionally link written calls to source declarations.
+/// Collect the reply and the coverage of optional written call links.
 pub fn typed_reply_with_navigation(
     request: &PythonRequest,
     build: &Build<'_>,
     navigation: bool,
-) -> Result<Reply, String> {
+) -> Result<(Reply, archkeel_facts::envelope::CollectionState), String> {
     let mut prepared = Prepared::of(request)?;
     prepared.navigation = navigation;
     let survey = survey::survey(&prepared)?;
+    let navigation_coverage = survey.source_call_coverage;
     let any = survey
         .signals
         .iter()
@@ -104,7 +105,7 @@ pub fn typed_reply_with_navigation(
     reply.facts.scope_premise = Some(format!(
         "{premise} A namespace package receives no portion from outside the configured import roots. No code outside the scan roots rewrites a scanned source file."
     ));
-    Ok(reply)
+    Ok((reply, navigation_coverage))
 }
 
 /// Refuse a scan when its selected target changes while the collector reads the snapshot.

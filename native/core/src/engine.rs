@@ -183,8 +183,13 @@ impl Engine {
     #[cfg(any(test, feature = "harness"))]
     pub(crate) fn take_contract(&mut self, input: &ContractInput) -> ContractState {
         let contract = crate::contract::load(input).and_then(|contract| {
-            let refusal = crate::capability::Capability::harness_refusal(self.reply(), &contract);
-            refusal.map_or(Ok(contract), |reason| Err(ContractState::Refused(reason)))
+            if let Some(reply) = self.reply() {
+                let intent = contract.collection_intent();
+                let producer = archkeel_collect::Prepared::language_of(reply);
+                archkeel_collect::Capability::requirements(producer, &intent)
+                    .map_err(ContractState::Refused)?;
+            }
+            Ok(contract)
         });
         match contract {
             Ok(contract) => self.install_contract(contract),
@@ -255,11 +260,6 @@ impl Engine {
     pub(crate) fn graph(&self) -> Option<&archkeel_model::Graph> {
         let derived = self.derived.as_ref()?;
         derived.models().ok().map(|models| models.root().graph())
-    }
-
-    /// The model of each contract of the tree, when the run derived models (AD-1330: the baseline keys read them).
-    pub(crate) fn tree(&self) -> Option<&ModelTree> {
-        self.derived.as_ref()?.models().ok()
     }
 
     /// Validate the collector facts at the harness byte boundary too (AD-688).

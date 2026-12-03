@@ -25,6 +25,7 @@ archkeel-python-collector = { path = "../python" }
 archkeel-dart-collector = { path = "../dart" }
 archkeel-rust-collector = { path = "../rust" }
 archkeel-typescript-collector = { path = "../typescript" }
+serde.workspace = true
 serde_json.workspace = true
 toml.workspace = true
 

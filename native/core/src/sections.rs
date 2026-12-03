@@ -165,7 +165,7 @@ fn row(violation: &Violation) -> Value {
             let title = format!("{item} is public and no other component uses it");
             let subjects = [&found.module, &found.name];
             record(
-                [&found.id, &found.rule, &found.id],
+                [&found.id, &found.rule, found.fact_id.as_str()],
                 &found.evidence,
                 ["source", "unused_public"],
                 &subjects,

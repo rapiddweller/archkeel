@@ -19,6 +19,7 @@
 #![forbid(unsafe_code)]
 #![deny(unreachable_pub)]
 
+mod capability;
 mod config;
 mod dart;
 mod entry_points;
@@ -42,6 +43,7 @@ mod rustc_facts_records;
 mod rustc_facts_windowed;
 mod system;
 
+pub use capability::{Capability, ContractLimit, RuleSupport};
 pub use system::{System, SystemPart};
 
 use std::time::Duration;
@@ -285,11 +287,14 @@ impl Prepared {
     /// Bind the validated contract to the selected evidence producer before collection.
     pub fn bind_contract(
         &mut self,
-        contract: &archkeel_contract::Contract,
-        requirements: &[String],
+        contracts: &[&archkeel_contract::Contract],
     ) -> Result<(), String> {
+        let requirements = Capability::requirements(self.language, contracts)?;
         if let Some(plan) = &mut self.rust {
-            plan.bind(contract, requirements)?;
+            let root = contracts
+                .first()
+                .ok_or("verification requires a contract")?;
+            plan.bind(root, &requirements)?;
         }
         Ok(())
     }

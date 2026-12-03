@@ -239,8 +239,13 @@ fn sites_of(text: &str) -> (Vec<archkeel_facts::Record<archkeel_facts::CallFact>
         (&mut evidence, &Project::empty()),
     );
     let none = std::collections::HashSet::new();
-    let context = Context::collect(std::slice::from_ref(&found), &[], (&none, &none));
-    let sites = site_records((&module, &binders), &found, &context, &mut evidence);
+    let context = Context::collect(
+        std::slice::from_ref(&found),
+        &[],
+        (&none, &none),
+        (&[], &none),
+    );
+    let sites = site_records((&module, &binders), &found, &context, true, &mut evidence);
     (sites.calls, sites.references.len())
 }
 

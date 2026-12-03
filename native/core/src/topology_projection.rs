@@ -58,6 +58,7 @@ struct Counts {
 #[derive(Serialize, schemars::JsonSchema)]
 struct Component {
     id: String,
+    contract_digest: String,
     name: String,
     parent: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -80,6 +81,10 @@ struct Component {
 
 #[derive(Serialize, schemars::JsonSchema)]
 struct Module {
+    fact_id: String,
+    evidence_id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    part: Option<String>,
     name: String,
     path: String,
     component: Option<String>,
@@ -92,6 +97,14 @@ struct Module {
 struct Location {
     path: String,
     line: i64,
+    evidence_id: String,
+}
+
+#[derive(PartialEq, Eq, PartialOrd, Ord, Serialize, schemars::JsonSchema)]
+struct EdgeFact {
+    id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    part: Option<String>,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
@@ -103,6 +116,8 @@ struct Edge {
     count: usize,
     evidence: Vec<Location>,
     evidence_total: usize,
+    facts: Vec<EdgeFact>,
+    facts_truncated: bool,
     rules: BTreeSet<String>,
 }
 
@@ -110,6 +125,7 @@ struct Edge {
 struct Bucket {
     count: usize,
     evidence: BTreeSet<Location>,
+    facts: BTreeSet<String>,
     rules: BTreeSet<String>,
 }
 
@@ -231,6 +247,7 @@ fn component_rows(models: &ModelTree) -> Vec<Component> {
             keys.insert(key, id.clone());
             rows.push(Component {
                 id,
+                contract_digest: model.contract().digest().as_text().to_owned(),
                 name,
                 parent: parent.clone(),
                 part: None,
@@ -290,6 +307,9 @@ fn module_rows(models: &ModelTree, language: &'static str) -> Vec<Module> {
                 "unowned"
             };
             Module {
+                fact_id: module.fact_id().to_owned(),
+                evidence_id: module.evidence().to_owned(),
+                part: None,
                 name: module.name().to_owned(),
                 path: module.file().to_owned(),
                 component,
@@ -318,6 +338,7 @@ fn edge_rows(
                 Location {
                     path: e.file.clone(),
                     line: e.line.max(0),
+                    evidence_id: e.id.as_str().to_owned(),
                 },
             )
         })
@@ -405,6 +426,7 @@ fn edge_rows(
             .or_default();
         row.count += bucket.count;
         row.evidence.extend(bucket.evidence.iter().cloned());
+        row.facts.extend(bucket.facts.iter().cloned());
         row.rules.extend(bucket.rules.iter().cloned());
     }
     (finish(buckets, "module"), finish(aggregated, "component"))
@@ -424,6 +446,7 @@ fn add<'a>(
         .entry((source.to_owned(), target.to_owned(), resolution))
         .or_default();
     bucket.count += 1;
+    bucket.facts.insert(import.to_owned());
     bucket
         .evidence
         .extend(evidence.filter_map(|id| locations.get(id).cloned()));
@@ -451,6 +474,13 @@ fn finish(buckets: BTreeMap<Key, Bucket>, level: &str) -> Vec<Edge> {
             count: bucket.count,
             evidence_total: bucket.evidence.len(),
             evidence: bucket.evidence.into_iter().take(MAX_EVIDENCE).collect(),
+            facts_truncated: bucket.facts.len() > MAX_EVIDENCE,
+            facts: bucket
+                .facts
+                .into_iter()
+                .take(MAX_EVIDENCE)
+                .map(|id| EdgeFact { id, part: None })
+                .collect(),
             rules: bucket.rules,
         })
         .collect()

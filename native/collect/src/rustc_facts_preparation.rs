@@ -83,9 +83,9 @@ impl RustPlan {
     ) -> Result<(), String> {
         if !self.build && !self.legacy && !requirements.is_empty() {
             return Err(format!(
-                "Rust door rules need compiler facts, and this run has none: builds are not allowed \
-                 or the contract does not declare the premise rust_type_reach. Allow builds \
-                 (ARCHKEEL_ALLOW_BUILD=1) and declare the premise, or remove these rules: {}",
+                "Rust door rules need compiler facts. This scan does not configure compiler facts \
+                 and the operator has not allowed builds. Configure compiler facts, allow builds \
+                 (ARCHKEEL_ALLOW_BUILD=1), or remove these rules: {}",
                 requirements.join(", ")
             ));
         }

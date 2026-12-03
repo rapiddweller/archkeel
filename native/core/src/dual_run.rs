@@ -37,7 +37,7 @@ pub(crate) use collection_frame::{Discovered, ScopedCoverage};
 pub(crate) use frame_parts::{typed_rows, Parts as FrameParts, StoppedScan, COMPLETED};
 pub(crate) use frame_parts::{
     Answered, Collect, InterfaceProvenance, InterfaceRow, PartOf, PartRow, Phases, RunMode,
-    RunStop, SystemFrame, CODE_DIGEST,
+    RunStop, StopKind, SystemFrame, CODE_DIGEST,
 };
 use frame_parts::{ContractCheck, Parts, ReplyCheck, SelfTest, UnsupportedParts, ENGINE};
 
@@ -329,13 +329,8 @@ pub(crate) fn evaluate(
     let refused = frame_parts::refusals(&reply, &contract, &sections, report.as_ref().err());
     let baseline = run.accept.map(|input| {
         let counts = (hygiene.budgets.as_slice(), measures.as_ref());
-        let seen = baseline_frame::observed(
-            &ruling,
-            engine.reply(),
-            (engine.graph(), engine.tree()),
-            refused,
-            counts,
-        );
+        let seen =
+            baseline_frame::observed(&ruling, engine.reply(), engine.graph(), refused, counts);
         baseline_frame::build(input, &seen)
     });
     let names_a_gap = report.is_err()
@@ -370,6 +365,7 @@ pub(crate) fn evaluate(
         sections: frame_parts::typed_rows(rows)?,
         unsupported: UnsupportedParts {
             rules: None,
+            parts: BTreeMap::new(),
             sections,
             report: report.err(),
         },
@@ -383,6 +379,7 @@ pub(crate) fn evaluate(
     let verification = frame_parts::Verification::of(
         &ruling,
         engine.reply(),
+        parts.topology.as_ref(),
         &parts.self_test.collect,
         system_part.as_deref(),
     );

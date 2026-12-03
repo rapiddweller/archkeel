@@ -46,7 +46,7 @@ pub(crate) fn collect_timed(
 ) -> Result<(Ingested, Duration, Duration), Refusal> {
     let started = clock.map(|now| now());
     crate::progress::step();
-    let (mut reply, producer_windows) =
+    let (mut reply, producer_windows, source_calls) =
         isolated(move || linked_reply(profile, request, explorer, rust))?
             .map_err(|why| refused("collector", why))?;
     crate::progress::step();
@@ -68,11 +68,6 @@ pub(crate) fn collect_timed(
         ) => state,
         _ if incomplete_windows || unread_source => CollectionState::Partial,
         _ => CollectionState::Complete,
-    };
-    let source_calls = match (explorer, profile) {
-        (false, _) => CollectionState::NotRequested,
-        (true, Profile::Python) => source,
-        (true, _) => CollectionState::Unsupported,
     };
     facts.coverage.scope_states = Some(ScopeStates {
         source,
@@ -195,7 +190,7 @@ pub(crate) fn reply_of(profile: Profile, request: &[u8]) -> Result<Reply, String
     let request = serde_json::from_slice(request).map_err(|why| why.to_string())?;
     isolated(move || linked_reply(profile, request, false, None))
         .map_err(|why| why.to_string())?
-        .map(|(reply, _)| reply)
+        .map(|(reply, _, _)| reply)
 }
 
 fn linked_reply(
@@ -203,18 +198,22 @@ fn linked_reply(
     request: Request,
     explorer: bool,
     rust: Option<RustInputs>,
-) -> Result<(Reply, Option<CollectionState>), String> {
+) -> Result<(Reply, Option<CollectionState>, CollectionState), String> {
     request.validate()?;
     let version = reply_version(request.protocol_version);
+    let no_navigation = if explorer {
+        CollectionState::Unsupported
+    } else {
+        CollectionState::NotRequested
+    };
     match profile {
         Profile::Python => {
             let request = request.python()?;
             let build = &archkeel_python_collector::BUILD;
-            if explorer {
-                archkeel_python_collector::typed_reply_with_navigation(&request, build, true)
-            } else {
-                archkeel_python_collector::typed_reply(&request, build)
-            }
+            return archkeel_python_collector::typed_reply_with_navigation(
+                &request, build, explorer,
+            )
+            .map(|(reply, navigation)| (reply, None, navigation));
         }
         Profile::Dart => {
             let request = request.dart()?;
@@ -228,7 +227,7 @@ fn linked_reply(
             return rust
                 .unwrap_or_default()
                 .collect(&request.rust()?, version)
-                .map(|(reply, state)| (reply, Some(state)));
+                .map(|(reply, state)| (reply, Some(state), no_navigation));
         }
         Profile::TypeScript => archkeel_typescript_collector::typed_reply(
             &request.typescript()?,
@@ -236,5 +235,5 @@ fn linked_reply(
             version,
         ),
     }
-    .map(|reply| (reply, None))
+    .map(|reply| (reply, None, no_navigation))
 }
