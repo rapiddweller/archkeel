@@ -263,7 +263,13 @@ def test_class_members_use_definition_ids_and_keep_inventory_coverage(tmp_path: 
     assert classes[0]["attributes"] == a["attributes"]
 
 
-def test_import_evidence_pages_indexed_locations_beyond_the_report_sample(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    ("published", "expected"),
+    [([], [1]), (["site-1"], [1]), (["site-1", "site-2"], [1, 2])],
+)
+def test_import_evidence_uses_only_published_fact_ids(
+    tmp_path: Path, published: list[str], expected: list[int]
+) -> None:
     (tmp_path / "a.py").write_text("import b\nimport b\nimport b\n")
     imports = [
         {
@@ -293,6 +299,8 @@ def test_import_evidence_pages_indexed_locations_beyond_the_report_sample(tmp_pa
                 "resolution": "resolved",
                 "evidence_total": 4,
                 "evidence": [locations["1"]],
+                "facts": [{"id": fact} for fact in published],
+                "facts_truncated": True,
             }
         ],
         "locations": locations,
@@ -306,19 +314,24 @@ def test_import_evidence_pages_indexed_locations_beyond_the_report_sample(tmp_pa
         "partial",
     )
     first = query(
-        path, tmp_path, "evidence", {"relation": "relation:component_import:edge", "limit": 2}
+        path, tmp_path, "evidence", {"relation": "relation:component_import:edge", "limit": 1}
     )
-    assert [row["line"] for row in first["items"]] == [1, 2]
+    assert [row["line"] for row in first["items"]] == [1]
     assert first["evidence_truncated"]
-    assert (first["total"], first["evidence_total"]) == (3, 4)
-    page = query(
-        path,
-        tmp_path,
-        "evidence",
-        {"relation": "relation:component_import:edge", "cursor": first["next_cursor"]},
-    )
-    assert [row["line"] for row in page["items"]] == [3]
-    assert page["next_cursor"] is None
+    assert first["relation"]["facts_truncated"]
+    assert first["relation"]["evidence"] == first["items"]
+    assert (first["total"], first["evidence_total"]) == (len(expected), 4)
+    if len(expected) > 1:
+        page = query(
+            path,
+            tmp_path,
+            "evidence",
+            {"relation": "relation:component_import:edge", "cursor": first["next_cursor"]},
+        )
+        assert [row["line"] for row in page["items"]] == expected[1:]
+        assert page["next_cursor"] is None
+    else:
+        assert first["next_cursor"] is None
 
 
 @pytest.mark.parametrize(

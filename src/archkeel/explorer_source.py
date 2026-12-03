@@ -80,10 +80,19 @@ def _import_evidence(db: sqlite3.Connection, relation: Row) -> Iterator[Row]:
         "SELECT location.value FROM relation JOIN json_each(relation.body, '$.evidence') location "
         "WHERE relation.source IN (SELECT id FROM inputs) "
         "AND relation.target IN (SELECT id FROM outputs) "
+        "AND relation.id IN ("
+        "SELECT 'relation:import_site:' || json_extract(value,'$.id') FROM json_each(?)"
+        ") "
         "AND relation.kind='import_site' AND json_extract(relation.body,'$.resolution')='local' "
         "AND json_extract(relation.body,'$.evidence_class')='FACT' "
         "ORDER BY json_extract(location.value,'$.path'),json_extract(location.value,'$.line')",
-        (relation["source"], relation["source"], relation["target"], relation["target"]),
+        (
+            relation["source"],
+            relation["source"],
+            relation["target"],
+            relation["target"],
+            json.dumps(relation.get("facts", [])),
+        ),
     ):
         yield json.loads(row[0])
 
