@@ -384,7 +384,9 @@ fn contract_check(state: ContractState) -> ContractCheck {
     match state {
         ContractState::Parsed(rules) => ContractCheck::Rules(rules),
         ContractState::Missing(paths) => ContractCheck::Missing(paths),
-        ContractState::Refused(message) => ContractCheck::Refused(message),
+        ContractState::Refused(message) | ContractState::Retired(message) => {
+            ContractCheck::Refused(message)
+        }
     }
 }
 
@@ -451,7 +453,7 @@ fn named(contract: &ContractState, baseline: bool, engine: &Engine, path: &str) 
             archkeel_facts::reason::GapKind::InsideContractMissing,
             crate::contract::missing_reason(paths),
         )),
-        ContractState::Refused(message) => Some((
+        ContractState::Refused(message) | ContractState::Retired(message) => Some((
             archkeel_facts::reason::GapKind::ContractRefused,
             format!("refused: {message}"),
         )),

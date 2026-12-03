@@ -143,12 +143,6 @@
     "public_api_provenance": [
       "docs/architecture/shop.md"
     ],
-    "context_roots": [
-      "shop"
-    ],
-    "context_roots_provenance": [
-      "docs/architecture/shop.md"
-    ],
     "compat": []
   },
   "rules": [

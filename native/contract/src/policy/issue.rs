@@ -44,6 +44,7 @@ impl IssueKind {
             IssueKind::Cycle => "cycle",
             IssueKind::DuplicateMount => "duplicate_mount",
             IssueKind::Contract(ErrorKind::Invalid) => "contract_invalid",
+            IssueKind::Contract(ErrorKind::Retired) => "contract_retired",
             IssueKind::Contract(ErrorKind::Version) => "contract_version",
             IssueKind::Contract(ErrorKind::Input) => "contract_input",
             IssueKind::Contract(ErrorKind::DuplicateKey) => "contract_duplicate_key",

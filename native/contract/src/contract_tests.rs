@@ -132,6 +132,21 @@ fn declarations_and_a_python_only_rule_parse() {
 }
 
 #[test]
+fn context_roots_are_refused_even_when_empty() {
+    for field in ["context_roots", "context_roots_provenance"] {
+        for value in ["[]", "null", r#"["src"]"#] {
+            let text = format!(
+                r#"{{"schema_version":"2.2.0","components":[],"rules":[],"declarations":{{"{field}":{value}}}}}"#
+            );
+            let error = read_contract(&text).expect_err("retired field must be refused");
+            assert!(error.contains(field), "{error}");
+            assert!(error.contains("removed in 5.0"), "{error}");
+            assert!(error.contains("scan roots"), "{error}");
+        }
+    }
+}
+
+#[test]
 fn a_version_gate_refuses_a_python_only_rule_of_an_older_contract() {
     let early = contract(
         "3.6.0",

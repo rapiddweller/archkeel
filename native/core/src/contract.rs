@@ -61,10 +61,17 @@ pub(crate) enum ContractState {
     Missing(Vec<String>),
     /// The bytes are not a valid contract, or the tree has a named error.
     Refused(String),
+    /// The contract names a retired field.
+    Retired(String),
 }
 
 impl From<TreeError> for ContractState {
     fn from(error: TreeError) -> Self {
+        if matches!(&error, TreeError::Issues(issues) if issues.iter().any(|issue|
+            *issue.kind() == archkeel_contract::policy::IssueKind::Contract(archkeel_contract::ErrorKind::Retired)))
+        {
+            return Self::Retired(format!("inside-contract tree: {error}"));
+        }
         match error.missing_paths() {
             Some(paths) if !paths.is_empty() => Self::Missing(paths),
             _ => Self::Refused(format!("inside-contract tree: {error}")),
@@ -147,7 +154,14 @@ pub(crate) fn answer(input: ContractInput) -> (ContractState, Option<Usable>) {
     }
     let parsed = match archkeel_contract::parse(&input.bytes) {
         Ok(parsed) => parsed,
-        Err(error) => return (ContractState::Refused(error.message), None),
+        Err(error) => {
+            let state = if error.kind == archkeel_contract::ErrorKind::Retired {
+                ContractState::Retired(error.message)
+            } else {
+                ContractState::Refused(error.message)
+            };
+            return (state, None);
+        }
     };
     let usable = match parsed {
         ParsedContract::Complete(contract) if input.insides.is_empty() => {

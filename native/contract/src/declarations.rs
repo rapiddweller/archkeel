@@ -21,11 +21,9 @@ use crate::uml::target;
 use crate::version::{ContractVersion, Feature};
 use crate::words::value_of;
 
-const KEYS: [&str; 14] = [
+const KEYS: [&str; 12] = [
     "public_api",
     "public_api_provenance",
-    "context_roots",
-    "context_roots_provenance",
     "compat",
     "measurement_budgets",
     "facade_budgets",
@@ -205,8 +203,6 @@ pub(crate) fn finish(object: &Object, records: Records) -> Parsed<Declarations> 
     Ok(Declarations {
         public_api: listed_strings(object, "public_api", label)?,
         public_api_provenance: listed_strings(object, "public_api_provenance", label)?,
-        context_roots: listed_strings(object, "context_roots", label)?,
-        context_roots_provenance: listed_strings(object, "context_roots_provenance", label)?,
         compat: records.compat,
         measurement_budgets: records.measurement_budgets,
         facade_budgets: records.facade_budgets,

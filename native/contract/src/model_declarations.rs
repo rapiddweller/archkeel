@@ -110,10 +110,6 @@ record!(
         public_api: Vec<Selector>,
         /// Where the public API comes from.
         public_api_provenance: Vec<String>,
-        /// The roots that give the context of a run.
-        context_roots: Vec<String>,
-        /// Where the context roots come from.
-        context_roots_provenance: Vec<String>,
         /// The entries that stay for compatibility.
         compat: Vec<Compat>,
         /// The budgets of the measures.

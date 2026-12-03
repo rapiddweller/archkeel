@@ -81,7 +81,6 @@ pub(crate) fn run_limits(
     }
     if let Some(declarations) = contract.declarations() {
         let declared = [
-            ("context_roots", !declarations.context_roots().is_empty()),
             (
                 "facade_budgets",
                 declarations

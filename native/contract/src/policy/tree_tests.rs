@@ -174,11 +174,10 @@ fn an_invalid_inside_contract_is_an_issue_with_its_parse_kind() {
 #[test]
 fn root_only_declarations_in_an_inside_are_an_issue() {
     let mut inside = leaf("x");
-    inside["declarations"] =
-        json!({"context_roots": ["src"], "context_roots_provenance": ["d.md"]});
+    inside["declarations"] = json!({"public_api": ["src.x"], "public_api_provenance": ["d.md"]});
     let issues = issues(run(&one_mount("a.json"), &[("a.json", inside)]));
     assert_eq!(*issues[0].kind(), IssueKind::UnsupportedDeclarations);
-    let reason = "unsupported non-empty declarations: context_roots, context_roots_provenance";
+    let reason = "unsupported non-empty declarations: public_api, public_api_provenance";
     assert_eq!(issues[0].reason(), reason);
 }
 

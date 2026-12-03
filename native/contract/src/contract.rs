@@ -120,6 +120,16 @@ fn reject_retired(root: &crate::json::Object) -> Parsed<()> {
             "capabilities",
             "document capabilities outside the contract",
         ),
+        (
+            false,
+            "context_roots",
+            "use scan roots to set the checked scope",
+        ),
+        (
+            false,
+            "context_roots_provenance",
+            "document scan roots outside the contract",
+        ),
     ];
     let components = match field(root, "components") {
         Some(Json::Array(items)) => items.as_slice(),
@@ -138,7 +148,10 @@ fn reject_retired(root: &crate::json::Object) -> Parsed<()> {
             declarations.is_some_and(|item| field(item, name).is_some())
         };
         if found {
-            return Err(invalid(format!("{name}: removed in 5.0; {hint}")));
+            return Err(crate::error::ParseError {
+                kind: crate::error::ErrorKind::Retired,
+                message: format!("{name}: removed in 5.0; {hint}"),
+            });
         }
     }
     Ok(())

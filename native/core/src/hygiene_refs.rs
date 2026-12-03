@@ -127,13 +127,11 @@ fn rule_references(found: &mut Held, index: usize, rule: &Value, sdk: &[String])
 
 /// The held fields of the declarations.
 fn declaration_references(found: &mut Held, declarations: &Value) {
-    for field in ["public_api", "context_roots"] {
-        found.add(
-            format!("/declarations/{field}"),
-            &declarations[field],
-            false,
-        );
-    }
+    found.add(
+        "/declarations/public_api".to_owned(),
+        &declarations["public_api"],
+        false,
+    );
     for (index, entity) in list(&declarations["uml"]["entities"]).iter().enumerate() {
         if entity["presence"] != "referenced" {
             let pointer = format!("/declarations/uml/entities/{index}/qualified_name");

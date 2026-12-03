@@ -4,9 +4,6 @@
   "components": [],
   "rules": [],
   "declarations": {
-    "context_roots_provenance": [
-      "docs/architecture/architecture-contract.json"
-    ],
     "public_api_provenance": [
       "docs/architecture/architecture-contract.json"
     ]

@@ -165,7 +165,10 @@ fn an_interface_boundary_without_the_feature_holds_only_itself() {
 
 #[test]
 fn a_declaration_that_no_rule_reads_holds_the_run_and_no_rule() {
-    let roots = |c: &mut Value| c["declarations"]["context_roots"] = json!(["shop.src"]);
+    let roots = |c: &mut Value| {
+        c["declarations"]["measurement_budgets"] =
+            json!([{"name": "private_crossings", "provenance": ["d.md"]}]);
+    };
     let Some(result) = found(roots, unchanged) else {
         assert_eq!("the contract and the reply load", "not loaded");
         return;
@@ -174,7 +177,7 @@ fn a_declaration_that_no_rule_reads_holds_the_run_and_no_rule() {
         let row = result.rules.get(rule);
         assert_eq!(row, Some(&("PASS".to_owned(), None)), "{rule}");
     }
-    let subject = "declarations.context_roots".to_owned();
+    let subject = "declarations.measurement_budgets.private_crossings".to_owned();
     let held = not_complete(Cause::ProfileLimit(subject));
     assert_eq!(result.run, Err(held.clone()));
     assert_eq!(result.proof, Some(RunGap::Scope(held)));

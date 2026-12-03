@@ -45,7 +45,7 @@ pub(crate) fn file_sizes(
 pub(crate) fn prepared_tree(
     prepared: &archkeel_collect::Prepared,
     max_bytes: u64,
-) -> Result<(Vec<InsideFile>, Option<Usable>), String> {
+) -> Result<(Vec<InsideFile>, Option<Usable>), crate::refusal::Error> {
     read_tree(&prepared.contract, max_bytes, |path, budget| {
         prepared.read_inside(path, budget)
     })
@@ -55,7 +55,7 @@ fn read_tree(
     contract: &(String, Vec<u8>),
     max_bytes: u64,
     read: impl Fn(&str, u64) -> Result<Option<(String, Vec<u8>)>, Over>,
-) -> Result<(Vec<InsideFile>, Option<Usable>), String> {
+) -> Result<(Vec<InsideFile>, Option<Usable>), crate::refusal::Error> {
     let (path, bytes) = contract;
     let mut sent: Vec<InsideFile> = Vec::new();
     let mut total: u64 = 0;
@@ -66,8 +66,17 @@ fn read_tree(
             insides: sent.clone(),
         };
         let (state, usable) = crate::contract::answer(input);
-        let ContractState::Missing(paths) = state else {
-            return Ok((sent, usable));
+        let paths = match state {
+            ContractState::Missing(paths) => paths,
+            ContractState::Parsed(_) => return Ok((sent, usable)),
+            ContractState::Refused(_) => return Ok((sent, usable)),
+            ContractState::Retired(reason) => {
+                return Err(crate::refusal::Error::Refused(archkeel_collect::Refusal {
+                    part: "contract",
+                    reason,
+                    kind: archkeel_collect::RefusalKind::Unsupported,
+                }));
+            }
         };
         let mut added = false;
         for reference in paths {
@@ -77,7 +86,8 @@ fn read_tree(
             if sent.len() >= MAX_INSIDE_FILES {
                 return Err(format!(
                     "the tree needs more than {MAX_INSIDE_FILES} inside contracts"
-                ));
+                )
+                .into());
             }
             match read(&reference, max_bytes.saturating_sub(total)) {
                 Ok(Some((identity, bytes))) => {
@@ -91,9 +101,9 @@ fn read_tree(
                 }
                 Ok(None) => {}
                 Err(Over(_)) => {
-                    return Err(format!(
-                        "the inside contracts hold more than {max_bytes} bytes"
-                    ))
+                    return Err(
+                        format!("the inside contracts hold more than {max_bytes} bytes").into(),
+                    )
                 }
             }
         }
@@ -101,5 +111,5 @@ fn read_tree(
             return Ok((sent, None));
         }
     }
-    Err(format!("the tree needs more than {MAX_ROUNDS} rounds"))
+    Err(format!("the tree needs more than {MAX_ROUNDS} rounds").into())
 }
