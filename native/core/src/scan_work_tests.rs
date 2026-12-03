@@ -11,7 +11,7 @@ use serde_json::{json, Value};
 use super::tests::{fixture_repository, repository, request};
 use super::COLLECTION_STARTS;
 
-pub(super) fn assert_refusal(request: &Value, subject: &str, expected: &str) -> String {
+fn assert_refusal(request: &Value, subject: &str, expected: &str) -> String {
     let before = COLLECTION_STARTS.get();
     let mut out = Vec::new();
     let (code, reason) =
