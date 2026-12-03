@@ -18,7 +18,7 @@ use serde::Serialize;
 use serde_json::Value;
 
 use super::frame_parts::{collection_gaps, CollectionGap, Location, ENGINE};
-use super::{Answered, Phases, RunMode, RunOutcome};
+use super::{Answered, Phases, RunMode};
 
 pub(super) fn recorded_locations(reply: Option<&Ingested>) -> BTreeMap<String, Location> {
     reply
@@ -131,7 +131,6 @@ pub(crate) fn discovered(scanned: &Scanned, html: bool) -> Result<Answered, Stri
     let html = html.then(|| archkeel_report::page(&frame));
     Ok(Answered {
         frame,
-        outcome: RunOutcome::Discovered,
         html,
         names_a_gap: false,
         timings: Some(Phases {

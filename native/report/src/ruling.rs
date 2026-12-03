@@ -179,9 +179,16 @@ impl IndirectReport {
 }
 
 impl Ruling {
-    /// Hand the typed rule rows to the system publisher before serialization.
-    pub fn take_rule_publication(&mut self) -> RulePublication {
-        std::mem::take(&mut self.publication)
+    /// Hand the typed ruling and its evidence to the system publisher.
+    pub fn into_system_part(self) -> PartRuling {
+        PartRuling {
+            rules: self.publication,
+            unsupported: self.unsupported,
+            premise: self.premise,
+            excluded_sources: self.excluded_sources,
+            rust_indirect_calls: self.rust_indirect_calls,
+            platform_coverage: self.platform_coverage,
+        }
     }
 
     /// Request a static presentation of this same ruling, without changing its decision.
@@ -259,6 +266,22 @@ impl Ruling {
         let reasons = serde_json::to_value(&self.unsupported);
         crate::engine_frame::write(ruling, reasons, parts, self.html)
     }
+}
+
+/// Ruling data used by the system publisher in addition to the typed eval result.
+pub struct PartRuling {
+    /// Rule verdicts and evidence.
+    pub rules: RulePublication,
+    /// Reasons for rules the run could not evaluate.
+    pub unsupported: RuleReasons,
+    /// The collector's stated premise.
+    pub premise: Option<String>,
+    /// Source paths excluded by the collector.
+    pub excluded_sources: Vec<String>,
+    /// The bound compiler inventory, if present.
+    pub rust_indirect_calls: Option<IndirectReport>,
+    /// Observations limited to a different build platform.
+    pub platform_coverage: Vec<archkeel_facts::door::PlatformGap>,
 }
 
 /// Encode the verdicts and gaps. Include the rules whose FAIL rows cite each import identity

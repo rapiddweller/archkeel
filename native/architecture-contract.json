@@ -1646,6 +1646,7 @@
         "native.archkeel_report:HtmlPage",
         "native.archkeel_report:IndirectReport",
         "native.archkeel_report:Named",
+        "native.archkeel_report:PartRuling",
         "native.archkeel_report:RulePublication",
         "native.archkeel_report:RuleReasons",
         "native.archkeel_report:Ruling",
@@ -1972,6 +1973,7 @@
         "native.archkeel_report.ruling:Explain",
         "native.archkeel_report.ruling:IndirectReport",
         "native.archkeel_report.ruling:Named",
+        "native.archkeel_report.ruling:PartRuling",
         "native.archkeel_report.ruling:RulePublication",
         "native.archkeel_report.ruling:RuleReasons",
         "native.archkeel_report.ruling:Ruling",
@@ -2407,6 +2409,7 @@
             "native.archkeel_report:HtmlPage",
             "native.archkeel_report:page",
             "native.archkeel_report:IndirectReport",
+            "native.archkeel_report:PartRuling",
             "native.archkeel_report:RulePublication",
             "native.archkeel_report:RuleReasons",
             "native.archkeel_report:Ruling",
@@ -2438,6 +2441,11 @@
           "rationale": "Send a typed request to the engine of the run."
         },
         {
+          "component": "eval",
+          "rationale": "Read the verdicts of a system and its parts (AD-2260 rule 13).",
+          "decided_by": "architect"
+        },
+        {
           "component": "core-baseline",
           "rationale": "Write the baseline part of the frame (AD-546)."
         },
@@ -2454,10 +2462,9 @@
         "native.archkeel_core.dual_run:Answered",
         "native.archkeel_core.dual_run:CODE_DIGEST",
         "native.archkeel_core.dual_run:Collect",
+        "native.archkeel_core.dual_run:EvaluatedScan",
         "native.archkeel_core.dual_run:RunMode",
-        "native.archkeel_core.dual_run:RunOutcome",
         "native.archkeel_core.dual_run:RunStop",
-        "native.archkeel_core.dual_run:Verification",
         "native.archkeel_core.dual_run:discovered",
         "native.archkeel_core.dual_run:InterfaceProvenance",
         "native.archkeel_core.dual_run:InterfaceRow",
@@ -2470,6 +2477,8 @@
         "native.archkeel_core.dual_run:SystemFrame",
         "native.archkeel_core.dual_run:Trust",
         "native.archkeel_core.dual_run:answer",
+        "native.archkeel_core.dual_run:evaluate",
+        "native.archkeel_core.dual_run:join_system",
         "native.archkeel_core.dual_run:run",
         "native.archkeel_core.dual_run:settings_of"
       ],
@@ -2523,7 +2532,6 @@
         "native.archkeel_core.rule_catalog",
         "native.archkeel_core.scan",
         "native.archkeel_core.scan_contracts",
-        "native.archkeel_core.system",
         "native.archkeel_core.system_topology"
       ],
       "responsibilities": [
@@ -2589,11 +2597,6 @@
         {
           "component": "report",
           "rationale": "Draw the one page of the joined frame (AD-616, AD-618)."
-        },
-        {
-          "component": "eval",
-          "rationale": "Read the verdicts of a system and its parts (AD-2260 rule 13).",
-          "decided_by": "architect"
         },
         {
           "component": "model-graph",

@@ -40,7 +40,7 @@ pub(crate) struct LayerOrder {
     layers: Vec<String>,
     /// The component id of the owning system part, absent for a single project.
     #[serde(skip_serializing_if = "Option::is_none")]
-    part: Option<String>,
+    pub(crate) part: Option<String>,
 }
 
 /// Each declared pair of the tree, by component id, with its rationale and its ports. A label is

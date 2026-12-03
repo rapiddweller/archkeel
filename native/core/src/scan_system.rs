@@ -43,40 +43,28 @@ pub(super) fn system_run(
             Err(error) => return refused(request, &error.to_string()).map_err(Into::into),
         }
     }
-    let (mut frames, mut verifications) = (Vec::new(), Vec::new());
-    let (mut names_a_gap, mut timings) = (false, Some(Phases::default()));
+    let mut scans = Vec::with_capacity(prepared.len());
+    let (mut names_a_gap, mut timings) = (false, Phases::default());
     for (id, part) in prepared {
-        let answered = collect_scan(&part_request, Ok(part), None, Some(id), clock)?;
-        let dual_run::RunOutcome::Completed(verification) = answered.outcome else {
-            return Ok(answered);
-        };
-        names_a_gap |= answered.names_a_gap;
-        timings = timings
-            .zip(answered.timings)
-            .map(|(sum, part)| Phases::plus(sum, part));
-        frames.push(answered.frame);
-        verifications.push(*verification);
+        let scan = collect_scan(&part_request, Ok(part), None, Some(id), clock)?;
+        names_a_gap |= scan.names_a_gap;
+        timings = Phases::plus(timings, scan.timings);
+        scans.push(scan);
     }
     let joining = clock.map(|now| now());
-    let (frame, verification) = crate::system::join(
-        system,
-        &frames,
-        &mut verifications,
-        request.html || request.topology,
-    )?;
+    let frame = dual_run::join_system(system, scans, request.html || request.topology)?;
     let html = request
         .html
         .then(|| crate::system_topology::page(system, &frame));
     Ok(Answered {
         frame,
-        outcome: dual_run::RunOutcome::Completed(Box::new(verification)),
         html,
         names_a_gap,
-        timings: timings.map(|sum| Phases {
+        timings: Some(Phases {
             join: clock
                 .zip(joining)
                 .map_or(Duration::ZERO, |(now, start)| now() - start),
-            ..sum
+            ..timings
         }),
         timings_asked: false,
     })

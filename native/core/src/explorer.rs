@@ -30,6 +30,12 @@ pub(crate) struct ExplorerPart {
     source_call_candidates: Vec<SourceCallCandidate>,
 }
 
+impl ExplorerPart {
+    pub(crate) fn set_part(&mut self, part: String) {
+        self.part = Some(part);
+    }
+}
+
 #[derive(Serialize, JsonSchema)]
 struct File {
     module: String,

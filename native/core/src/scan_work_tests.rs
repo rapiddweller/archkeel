@@ -8,7 +8,7 @@ use std::path::Path;
 
 use serde_json::{json, Value};
 
-use super::tests::{repository, request};
+use super::tests::{fixture_repository, repository, request};
 use super::COLLECTION_STARTS;
 
 fn assert_refusal(request: &Value, subject: &str, expected: &str) -> String {
@@ -78,6 +78,72 @@ fn discovery_without_a_contract_retains_observations_and_cannot_satisfy_verifica
 
 fn empty_contract() -> Value {
     json!({"schema_version": "3.26.0", "components": [], "rules": []})
+}
+
+#[test]
+fn system_publication_preserves_window_evidence_and_contract_provenance() {
+    let root = fixture_repository("system-publication", "Q-approved-window");
+    let document = json!({
+        "schema_version": "archkeel-system-contract-1", "kind": "system", "title": "Fixture",
+        "parts": [{
+            "id": "service", "title": "Service", "config": "archkeel.toml",
+            "responsibilities": ["Check the service."],
+            "forbidden_responsibilities": ["Check another part."],
+            "provides": ["The service."],
+        }],
+        "interfaces": [], "rules": [],
+    });
+    write_contract(&root, "system.json", &document);
+    let mut request = request(&root);
+    request["topology"] = json!(true);
+    request["explorer"] = json!(true);
+    let standalone = Value::Object(
+        crate::scan_answer(request.to_string().as_bytes())
+            .unwrap()
+            .frame,
+    );
+    request["config"] = json!("system.json");
+    request["html"] = json!(true);
+    let answer = crate::scan_answer(request.to_string().as_bytes()).unwrap();
+    assert!(answer.html.is_some());
+    let system = Value::Object(answer.frame);
+    assert_eq!(system["outcome"], "completed", "{}", system["reason"]);
+    assert_eq!(system["status"], "CONDITIONAL_PASS");
+    assert_eq!(system["system"]["parts"][0]["status"], system["status"]);
+    assert_eq!(system["system"]["parts"][0]["profile"], "python");
+    assert_eq!(system["coverage"][0]["part"], "service");
+    assert_eq!(system["explorer"][0]["part"], "service");
+    let rule = "WINDOWS-ACCEPTED";
+    let qualified = "WINDOWS-ACCEPTED/service";
+    for key in ["rules", "rule_holds", "windows"] {
+        assert_eq!(system[key][qualified], standalone[key][rule], "{key}");
+    }
+    for key in ["locations", "collection_gaps"] {
+        assert_eq!(system[key], standalone[key], "{key}");
+    }
+    assert_eq!(
+        system["explain"]["budgets"],
+        standalone["explain"]["budgets"]
+    );
+    assert_eq!(
+        system["explain"]["rules"][qualified],
+        standalone["explain"]["rules"][rule]
+    );
+    let files = &system["self_test"]["collect"]["contract_files"];
+    assert_eq!(
+        files["architecture-contract.json"],
+        standalone["contract_digest"]
+    );
+    assert_eq!(files["system.json"], system["contract_digest"]);
+    let components = system["topology"]["components"].as_array().unwrap();
+    let original = standalone["topology"]["components"].as_array().unwrap();
+    assert!(!original.is_empty());
+    assert_eq!(components.len(), original.len());
+    for (component, original) in components.iter().zip(original) {
+        assert_eq!(component["id"], original["id"]);
+        assert_eq!(component["part"], "service");
+        assert_eq!(component["parent"], original["parent"]);
+    }
 }
 
 fn mount(path: &str) -> Value {

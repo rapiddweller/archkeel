@@ -138,7 +138,7 @@ pub(super) fn collection_metadata(
     (collection_gaps(reply), measures)
 }
 
-#[derive(Serialize, schemars::JsonSchema)]
+#[derive(PartialEq, Eq, Serialize, schemars::JsonSchema)]
 pub(super) struct Location {
     pub(super) path: String,
     pub(super) line: i64,
@@ -146,6 +146,9 @@ pub(super) struct Location {
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub(super) struct UnsupportedParts {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schemars(skip)]
+    pub(super) rules: Option<archkeel_report::RuleReasons>,
     pub(super) sections: BTreeMap<&'static str, String>,
     pub(super) report: Option<String>,
 }
@@ -259,7 +262,6 @@ pub(super) fn report_check(
 /// The frame document and whether it names an unsupported or refused part.
 pub(crate) struct Answered {
     pub(crate) frame: Map<String, Value>,
-    pub(crate) outcome: RunOutcome,
     /// HTML belongs to the scan response only.
     pub(crate) html: Option<archkeel_report::HtmlPage>,
     pub(crate) names_a_gap: bool,
@@ -270,13 +272,6 @@ pub(crate) struct Answered {
     pub(crate) timings_asked: bool,
 }
 
-pub(crate) enum RunOutcome {
-    Completed(Box<Verification>),
-    Discovered,
-    Refused,
-    Failed,
-}
-
 pub(crate) const COMPLETED: &str = "completed";
 
 /// Eval's verdict and scope, also used to decide the system.
@@ -284,10 +279,24 @@ pub(crate) struct Verification {
     pub(crate) status: archkeel_report::Status,
     pub(crate) scope: Result<(), String>,
     pub(crate) coverage: Vec<ScopedCoverage>,
-    pub(crate) rule_rows: archkeel_report::RulePublication,
+}
+
+#[derive(Serialize)]
+pub(super) struct VerificationBinding<'a> {
+    mode: RunMode,
+    outcome: &'static str,
+    coverage: &'a [ScopedCoverage],
 }
 
 impl Verification {
+    pub(super) fn binding(&self) -> VerificationBinding<'_> {
+        VerificationBinding {
+            mode: RunMode::Verification,
+            outcome: COMPLETED,
+            coverage: &self.coverage,
+        }
+    }
+
     pub(super) fn of(
         ruling: &archkeel_report::Ruling,
         reply: Option<&Ingested>,
@@ -308,7 +317,6 @@ impl Verification {
             status: ruling.decided().status(),
             scope,
             coverage,
-            rule_rows: archkeel_report::RulePublication::default(),
         }
     }
 }
@@ -338,28 +346,8 @@ pub(crate) struct StoppedScan {
 }
 
 impl Answered {
-    /// Bind an evaluated scan to Verification without changing eval's verdict.
-    pub(crate) fn bind_verification(&mut self) -> Result<(), String> {
-        let RunOutcome::Completed(verification) = &self.outcome else {
-            return Ok(());
-        };
-        self.frame
-            .insert("mode".to_owned(), serde_json::json!(RunMode::Verification));
-        self.frame
-            .insert("outcome".to_owned(), serde_json::json!(COMPLETED));
-        self.frame.insert(
-            "coverage".to_owned(),
-            serde_json::to_value(&verification.coverage).map_err(|error| error.to_string())?,
-        );
-        Ok(())
-    }
-
     /// Publish why a request stopped. No ruling is made for this result.
     pub(crate) fn stopped_scan(stop: RunStop, mode: RunMode, html: bool) -> Result<Self, String> {
-        let outcome = match stop {
-            RunStop::Refused(_) => RunOutcome::Refused,
-            RunStop::Failed(_) => RunOutcome::Failed,
-        };
         let frame = serde_json::to_value(StoppedScan {
             protocol: "archkeel-core-frame-2",
             engine: ENGINE,
@@ -373,7 +361,6 @@ impl Answered {
         let html = html.then(|| archkeel_report::page(&frame));
         Ok(Self {
             frame,
-            outcome,
             html,
             names_a_gap: true,
             timings: None,
@@ -484,10 +471,8 @@ pub(crate) struct PartRow<Status> {
     pub(crate) rules: Vec<String>,
     /// The comparison inventory, when the part requests a Rust production build.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(with = "Option<archkeel_report::IndirectReport>")]
-    pub(crate) rust_indirect_calls: Option<serde_json::Value>,
+    pub(crate) rust_indirect_calls: Option<archkeel_report::IndirectReport>,
     /// The items that only another platform builds, listed and holding no rule (AD-2406).
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(with = "Option<Vec<archkeel_facts::door::PlatformGap>>")]
-    pub(crate) platform_coverage: Option<serde_json::Value>,
+    pub(crate) platform_coverage: Option<Vec<archkeel_facts::door::PlatformGap>>,
 }

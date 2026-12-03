@@ -216,6 +216,31 @@ pub struct Explain {
     audit: Option<Audit>,
 }
 
+impl Explain {
+    /// Combine the part views without rereading their serialized rows.
+    pub fn join(parts: impl IntoIterator<Item = Self>) -> Option<Self> {
+        let mut parts = parts.into_iter();
+        let mut first = parts.next()?;
+        for part in parts {
+            first.rules.extend(part.rules);
+            first.cycles.extend(part.cycles);
+            first.holds.rules.extend(part.holds.rules);
+            first.holds.gaps.extend(part.holds.gaps);
+            first.holds.gaps.truncate(MAX_GAPS);
+            first.holds.gaps_total += part.holds.gaps_total;
+            first.holds.gaps_holding += part.holds.gaps_holding;
+            if let Some(audit) = part.audit {
+                match &mut first.audit {
+                    Some(joined) => joined.append(audit),
+                    None => first.audit = Some(audit),
+                }
+            }
+        }
+        first.holds.gaps_truncated = first.holds.gaps_holding > MAX_GAPS;
+        Some(first)
+    }
+}
+
 /// The gap IDs that the rule reason holds.
 fn ids_of(held: &Held, gaps: &[CoverageGap]) -> Vec<String> {
     match held.kind {

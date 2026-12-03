@@ -6,7 +6,7 @@
 //!
 //! The shell sends the repository and config paths with the Git state. The request cannot
 //! supply collector facts or trust. The core validates the contract tree before collection
-//! and sends the typed reply to `dual_run::run`.
+//! and sends the typed reply to `dual_run::evaluate`.
 //!
 //! `Producer::Trusted` requires a collector run with verified provenance. If the core cannot
 //! run a collector, the frame gives the reason and carries no verdict.
@@ -17,7 +17,7 @@ use serde::Deserialize;
 #[cfg(test)]
 use serde_json::Value;
 
-use archkeel_collect::{Identity, Over, RefusalKind, Scanned};
+use archkeel_collect::{Identity, Over, Scanned};
 use archkeel_contract::fixed_runtime_load::FixedRuntimeLoadRule;
 use archkeel_facts::data::file_sizes::FileSizeInventory;
 use archkeel_facts::envelope::validation::library_family;
@@ -109,7 +109,6 @@ pub(crate) fn answer(
             Answered::stopped_scan(stop, request.mode, request.html)?
         }
     };
-    answered.bind_verification()?;
     if request.html && answered.html.is_none() {
         answered.html = Some(archkeel_report::page(&answered.frame));
     }
@@ -197,7 +196,9 @@ fn one(
         request.explorer,
         clock,
     )?;
-    collect_scan(request, part, part_of, None, clock)
+    collect_scan(request, part, part_of, None, clock)?
+        .publish(clock, true)
+        .map_err(Into::into)
 }
 
 fn collect_scan(
@@ -206,13 +207,13 @@ fn collect_scan(
     part_of: Option<dual_run::PartOf>,
     system_part: Option<&str>,
     clock: Option<&impl Fn() -> Duration>,
-) -> Result<Answered, crate::refusal::Error> {
+) -> Result<dual_run::EvaluatedScan, crate::refusal::Error> {
     let PreparedScan {
         collector,
         contracts,
     } = match preflight {
         Ok(ready) => ready,
-        Err(error) => return refused(request, &error.to_string()).map_err(Into::into),
+        Err(error) => return Err(crate::refusal::Error::Refused(error)),
     };
     #[cfg(test)]
     COLLECTION_STARTS.with(|count| count.set(count.get() + 1));
@@ -222,7 +223,7 @@ fn collect_scan(
             let accept = baseline_input(&scanned, request.baseline.clone(), request.write_baseline);
             let (prepared, collected, validated) =
                 (scanned.prepared, scanned.collected, scanned.validated);
-            let answered = decide(
+            let mut evaluated = decide(
                 scanned,
                 contracts,
                 request,
@@ -231,20 +232,12 @@ fn collect_scan(
                 system_part,
                 clock,
             )?;
-            Ok(Answered {
-                timings: answered.timings.map(|phases| Phases {
-                    prepare: phases.prepare + prepared,
-                    collect: collected,
-                    validate: validated,
-                    ..phases
-                }),
-                ..answered
-            })
+            evaluated.timings.prepare += prepared;
+            evaluated.timings.collect = collected;
+            evaluated.timings.validate = validated;
+            Ok(evaluated)
         }
-        Err(refusal) if refusal.kind == RefusalKind::ParseWork => {
-            Err(crate::refusal::Error::Refused(refusal))
-        }
-        Err(error) => refused(request, &error.to_string()).map_err(Into::into),
+        Err(refusal) => Err(crate::refusal::Error::Refused(refusal)),
     }
 }
 
@@ -257,7 +250,7 @@ fn decide(
     part_of: Option<dual_run::PartOf>,
     system_part: Option<&str>,
     clock: Option<&impl Fn() -> Duration>,
-) -> Result<Answered, crate::refusal::Error> {
+) -> Result<dual_run::EvaluatedScan, crate::refusal::Error> {
     let reading = clock.map(|now| now());
     let (tree, inside_bytes) = contracts;
     // AD-466: the core reads and binds each provenance document of the tree.
@@ -295,7 +288,7 @@ fn decide(
         .ok_or_else(|| crate::refusal::Error::contract("verification requires a contract"))?;
     let target = reply.reply().facts.runtime.target_description.clone();
     let library_key = reply.reply().facts.validation.standard_library.clone();
-    let answered = dual_run::run(
+    let mut evaluated = dual_run::evaluate(
         Run {
             case: "scan".to_owned(),
             path,
@@ -333,13 +326,8 @@ fn decide(
         },
         clock,
     )?;
-    Ok(Answered {
-        timings: answered.timings.map(|phases| Phases {
-            prepare: read,
-            ..phases
-        }),
-        ..answered
-    })
+    evaluated.timings.prepare = read;
+    Ok(evaluated)
 }
 
 /// The baseline of the request: the file read through the safe reader of the inside contracts
