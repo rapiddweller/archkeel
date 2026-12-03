@@ -12,6 +12,7 @@ import sys
 import uuid
 import webbrowser
 from collections.abc import Callable, Iterable, Mapping
+from contextlib import ExitStack
 from pathlib import Path
 
 from archkeel.explorer_queries import populate
@@ -21,6 +22,7 @@ from archkeel.explorer_store import (
     open_snapshot,
     publish_snapshot,
     repository_writer,
+    snapshot_lease,
 )
 from archkeel.explorer_verdict import Basis, Finding, Unknown, VerdictRows
 
@@ -235,9 +237,13 @@ def _ensure_snapshot(
     scan: Callable[[ProjectRoot], tuple[bytes, CoreFrame | Mapping[str, object]]],
     *,
     observed: bool,
+    lease: ExitStack | None = None,
 ) -> Path:
     base = _cache_location(project.path, snapshot)
     path = base.with_name(f"{base.stem}-{uuid.uuid4().hex}.sqlite3")
+    path.parent.parent.mkdir(parents=True, mode=0o700, exist_ok=True)
+    if lease is not None:
+        lease.enter_context(snapshot_lease(path))
     with repository_writer(path):
         _publish(
             path,
@@ -257,9 +263,12 @@ def _prepare_snapshot(
     scan: Callable[[ProjectRoot], tuple[bytes, CoreFrame | Mapping[str, object]]],
     *,
     observed: bool,
+    lease: ExitStack | None = None,
 ) -> tuple[Path, SnapshotIdentity]:
     snapshot, digests = _fingerprint(project, binary, discovery=observed)
-    path = _ensure_snapshot(project, binary, snapshot, digests, scan, observed=observed)
+    path = _ensure_snapshot(
+        project, binary, snapshot, digests, scan, observed=observed, lease=lease
+    )
     return path, snapshot
 
 
@@ -272,7 +281,22 @@ def launch(
     render_report: Callable[[], tuple[str, tuple[str, bytes]]] | None,
 ) -> int:
     """Scan and publish a new snapshot, then start the local Explorer."""
-    path, snapshot = _prepare_snapshot(project, binary, scan, observed=render_report is None)
+    with ExitStack() as lease:
+        path, snapshot = _prepare_snapshot(
+            project, binary, scan, observed=render_report is None, lease=lease
+        )
+        return _launch_snapshot(options, mode, project, binary, snapshot, path, render_report)
+
+
+def _launch_snapshot(
+    options: Options,
+    mode: OutputMode,
+    project: ProjectRoot,
+    binary: Path,
+    snapshot: SnapshotIdentity,
+    path: Path,
+    render_report: Callable[[], tuple[str, tuple[str, bytes]]] | None,
+) -> int:
 
     def confirm_snapshot() -> None:
         if _fingerprint(project, binary, discovery=render_report is None)[0] != snapshot:

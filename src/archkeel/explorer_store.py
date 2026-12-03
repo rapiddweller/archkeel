@@ -70,11 +70,18 @@ def repository_writer(path: Path) -> Iterator[None]:
 
 
 @contextmanager
+def snapshot_lease(path: Path) -> Iterator[None]:
+    """Keep one snapshot generation from eviction."""
+    with _lock(_lease(path), exclusive=False, timeout=5):
+        yield
+
+
+@contextmanager
 def open_snapshot(
     path: Path, identity: SnapshotIdentity | None = None
 ) -> Iterator[sqlite3.Connection]:
     """Pin a published snapshot and verify its format and optional expected identity."""
-    with _lock(_lease(path), exclusive=False, timeout=5):
+    with snapshot_lease(path):
         uri = path.resolve().as_uri() + "?mode=ro&immutable=1"
         with closing(sqlite3.connect(uri, uri=True)) as connection:
             connection.row_factory = sqlite3.Row
