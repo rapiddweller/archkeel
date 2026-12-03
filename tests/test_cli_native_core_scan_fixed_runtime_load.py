@@ -307,25 +307,31 @@ def test_two_parts_qualify_the_fixed_load_before_explaining_it(
         "rules": [],
     }
     (root / "system.json").write_text(json.dumps(system))
+    if collision:
+        done = command(
+            release_core, root, "--json", "--topology", "--config", "system.json", verb="report"
+        )
+        result = json.loads(done.stdout)
+        assert done.returncode == result["exit_code"] == 2
+        assert result["refusal"]["kind"] == "core_error"
+        assert f"id is reserved: {collision}" in result["refusal"]["message"]
+        assert "frame" not in result
+        return
     result = verdict(release_core, root, "report", "--topology", "--config", "system.json")
     frame = result["frame"]
-    if collision:
-        assert f"id is reserved: {collision}" in json.dumps(frame["unsupported"])
-        assert f"{FIXED}/right" not in frame["rules"]
-    else:
-        for part in frame["system"]["parts"]:
-            key = f"{FIXED}/{part['id']}"
-            assert key in part["rules"]
-            assert key in frame["explain"]["rules"]
-            assert key in frame["rule_rationales"]
-            if broken and part["id"] == "right":
-                assert frame["rules"][key] == ["fixed_runtime_load", "UNKNOWN"]
-                holds = frame["explain"]["holds"]
-                assert key in holds["rules"]
-                assert any(key in gap["rules"] for gap in holds["gaps"])
-            else:
-                assert frame["rules"][key] == ["fixed_runtime_load", "FAIL"]
-                assert frame["details"][key][0]["target"] == (
-                    "app" if part["id"] == "left" else "other"
-                )
-        assert FIXED not in json.dumps(frame["explain"]).split('"')
+    for part in frame["system"]["parts"]:
+        key = f"{FIXED}/{part['id']}"
+        assert key in part["rules"]
+        assert key in frame["explain"]["rules"]
+        assert key in frame["rule_rationales"]
+        if broken and part["id"] == "right":
+            assert frame["rules"][key] == ["fixed_runtime_load", "UNKNOWN"]
+            holds = frame["explain"]["holds"]
+            assert key in holds["rules"]
+            assert any(key in gap["rules"] for gap in holds["gaps"])
+        else:
+            assert frame["rules"][key] == ["fixed_runtime_load", "FAIL"]
+            assert frame["details"][key][0]["target"] == (
+                "app" if part["id"] == "left" else "other"
+            )
+    assert FIXED not in json.dumps(frame["explain"]).split('"')
