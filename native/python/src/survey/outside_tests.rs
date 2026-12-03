@@ -6,7 +6,10 @@
 // proven (#1522, AD-770). The survey names such a module as an escaped one, as it names a module
 // that a module of the scan writes (AD-504).
 
-use crate::survey::targets::tests::surveyed;
+use archkeel_facts::GapFact;
+use archkeel_snapshot::{test_tree::Tree, MAX_FILE_BYTES};
+
+use crate::survey::targets::tests::{surveyed, surveyed_at};
 
 /// The escaped modules, with the files outside the scan roots `outside`.
 fn escaped(outside: &[(&str, &str)]) -> Vec<String> {
@@ -148,6 +151,9 @@ fn import_state_in_an_outside_file_is_a_reach_gap() {
                 let data = gap.data.data();
                 data.file.as_deref() == Some("tools/run.py")
                     && !data.runtime_hazard
+                    && data.window_inventory_incomplete
+                    && gap.title.contains("whole-scope hold")
+                    && !gap.title.contains("names ")
                     && matches!(
                         data.effect,
                         Some(archkeel_facts::data::GapEffect::Edges { .. })
@@ -156,4 +162,47 @@ fn import_state_in_an_outside_file_is_a_reach_gap() {
             "{text}"
         );
     }
+}
+
+#[test]
+fn each_unread_outside_python_file_has_a_coverage_gap() {
+    let tree = Tree::new(&[
+        ("src/app/lib.py", ""),
+        ("tools/large.py", ""),
+        ("tools/bytes.py", ""),
+        ("tools/encoding.py", "# coding: latin-1\n"),
+        ("tools/syntax.py", "def broken(\n"),
+    ]);
+    let outside = std::path::Path::new(&tree.path()).join("tools");
+    std::fs::OpenOptions::new()
+        .write(true)
+        .open(outside.join("large.py"))
+        .unwrap()
+        .set_len(MAX_FILE_BYTES + 1)
+        .unwrap();
+    std::fs::write(outside.join("bytes.py"), b"\xff").unwrap();
+
+    let found = surveyed_at(&tree);
+    for (file, message) in [
+        ("tools/large.py", "size limit"),
+        ("tools/bytes.py", "decode"),
+        ("tools/encoding.py", "latin-1"),
+        ("tools/syntax.py", "parse"),
+    ] {
+        assert!(
+            found.unknowns.iter().any(|gap| {
+                let data = gap.data.data();
+                matches!(gap.data, GapFact::CollectionGap(_))
+                    && data.file.as_deref() == Some(file)
+                    && data
+                        .reason
+                        .as_ref()
+                        .is_some_and(|text| text.contains(message))
+                    && !data.runtime_hazard
+            }),
+            "{file}: {:?}",
+            crate::survey::targets::tests::reasons(&found)
+        );
+    }
+    assert!(!found.coverage.full_scope);
 }

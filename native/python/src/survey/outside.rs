@@ -16,11 +16,8 @@
 //!   module of the scan escapes it and the packages above it.
 //! - An import-system site in an outside file has unknown process reach.
 //!   A hazard inferred only from a string is covered by the scope premise.
-//! - A Python file that Python cannot run (it does not decode or parse at Python 3.14) writes
-//!   nothing.
-//! - The text of an extension source or of a file that this walk cannot read is not searched for
-//!   dotted words: that guess is removed (AD-2260 rules 6 and 10). Such code is outside the scan and
-//!   is covered by the stated premise of the run.
+//! - An outside Python file that the collector cannot read, decode or parse leaves a gap.
+//! - The walk does not search extension sources for dotted words (AD-2260 rules 6 and 10).
 //!
 //! An escape leaves a runtime window (AD-2210). A write that the repository does not show
 //! (a name built at run time, code outside the repository) is the stated premise of the run.
@@ -101,7 +98,7 @@ pub(super) fn gaps(withheld: &[Withheld]) -> Vec<Record<GapFact>> {
             let at = line.map_or_else(|| file.to_owned(), |line| format!("{file}:{line}"));
             let prefix = format!("{WITHHELD}: {at} {site} names {count} {unit} of the scan");
             let reason = if import_system {
-                format!("{prefix}; whether this site runs in the scanned process is unknown")
+                format!("{WITHHELD}: {at} {site}; whole-scope hold for import edges and the window inventory because process reach is unknown")
             } else {
                 format!("{prefix}; their namespaces can change at runtime")
             };
@@ -142,6 +139,7 @@ pub(super) struct Outside {
     pub(super) bounds: Vec<Bound>,
     pub(super) written: HashSet<String>,
     pub(super) withheld: Vec<Withheld>,
+    pub(super) unread: Vec<Record<GapFact>>,
 }
 
 impl Outside {
@@ -178,10 +176,11 @@ pub(super) fn inspect(
         .chain(files.python.iter().chain(&files.native).map(String::as_str));
     paths.for_each(|rel| writes.add_path(&roots, rel));
     let mut outside = Vec::new();
+    let mut unread = Vec::new();
     for rel in &files.python {
         match read(snapshot, rel, Vec::len(&outside)) {
-            Read::Module(module) => outside.push(*module),
-            Read::Silent => {}
+            Ok(module) => outside.push(module),
+            Err(reason) => unread.push(super::failures::file_gap(rel, &reason, reason.clone())),
         }
     }
     let mut found = HashSet::new();
@@ -207,17 +206,18 @@ pub(super) fn inspect(
         ));
         found.extend(hit);
     }
+    // The full set bounds the missing import evidence. It is not a set of observed targets.
+    let scope: Vec<String> = names.into_iter().collect();
     for (index, site) in hazards
         .iter()
         .filter(|(_, site)| site.kind == IMPORT_SYSTEM)
     {
         let module = &outside[*index];
-        let hit: Vec<String> = names.iter().cloned().collect();
         withheld.extend(site_of(
             module,
             &site.detail,
             module.location(&site.range).line,
-            &hit,
+            &scope,
             true,
         ));
     }
@@ -231,6 +231,7 @@ pub(super) fn inspect(
         bounds,
         written: found,
         withheld,
+        unread,
     }
 }
 
@@ -267,7 +268,7 @@ fn site_of(
         .collect::<BTreeSet<_>>()
         .into_iter()
         .collect();
-    (!modules.is_empty()).then(|| Withheld {
+    (import_system || !modules.is_empty()).then(|| Withheld {
         file: module.rel.clone(),
         line: Some(line),
         site: site.to_owned(),
@@ -296,32 +297,26 @@ fn import_roots(modules: &[Module]) -> HashSet<String> {
     roots
 }
 
-/// What the read of one Python file gives.
-enum Read {
-    /// A module to read.
-    Module(Box<Module>),
-    /// A file that Python cannot run.
-    Silent,
-}
-
-fn read(snapshot: &mut Snapshot, rel: &str, index: usize) -> Read {
-    let Some(raw) = snapshot.read(rel) else {
-        return Read::Silent;
-    };
-    if declared_encoding(&raw).is_err() {
-        return Read::Silent;
-    }
-    let Some(text) = decode(&raw) else {
-        return Read::Silent;
-    };
-    let text = newlines(text).into_owned();
-    match parse(&text, PyMinor::Py314) {
-        Ok(tree) => {
-            let name = format!("{OUTSIDE}.f{index}");
-            Read::Module(Box::new(Module::new(rel.to_owned(), name, text, tree)))
-        }
-        Err(_) => Read::Silent,
-    }
+fn read(snapshot: &mut Snapshot, rel: &str, index: usize) -> Result<Module, String> {
+    let raw = snapshot.read(rel).ok_or_else(|| {
+        snapshot
+            .size_gap(rel)
+            .unwrap_or_else(|| format!("Cannot read outside Python source: {rel}"))
+    })?;
+    declared_encoding(&raw).map_err(|name| {
+        format!("Cannot decode outside Python source: {rel} declares encoding {name}")
+    })?;
+    let text = decode(&raw)
+        .map(newlines)
+        .ok_or_else(|| format!("Cannot decode outside Python source as UTF-8: {rel}"))?;
+    let tree = parse(&text, PyMinor::Py314).map_err(|failure| {
+        format!(
+            "Cannot parse outside Python source: {rel}:{}: {}",
+            failure.line, failure.message
+        )
+    })?;
+    let name = format!("{OUTSIDE}.f{index}");
+    Ok(Module::new(rel.to_owned(), name, text.into_owned(), tree))
 }
 
 /// True when the directory holds a regular `CACHEDIR.TAG` with the valid signature: the rule of the

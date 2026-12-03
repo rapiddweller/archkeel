@@ -148,7 +148,8 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
     let input = (modules.as_slice(), binders.as_slice(), bounds.as_slice());
     let mut evidence = EvidenceMap::new();
     let replaced = module_uses::replaced_loaders(modules, &binders, |name| writes.shadows(name));
-    let local_literals = parsed.gaps.is_empty() && found.is_empty() && writes.importlib_unchanged();
+    let read = parsed.gaps.is_empty() && found.is_empty() && outside.unread.is_empty();
+    let local_literals = read && writes.importlib_unchanged();
     let (literals, hazards) =
         hazards_split::split(modules, &binders, (&[], &replaced), local_literals);
     let mut collected = imports::collect_all(input, &lookup, namespace, &mut evidence);
@@ -191,7 +192,6 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
         .iter()
         .map(String::as_str)
         .collect();
-    let read = parsed.gaps.is_empty() && found.is_empty();
     let closed_initialization = hazards.is_empty()
         && read
         && scope.selected.len() == modules.len()
@@ -267,6 +267,7 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
     }
     let unambiguous_layout = found.is_empty();
     unknowns.extend(found.into_iter().chain(outside::gaps(&outside.withheld)));
+    unknowns.extend(outside.unread);
     unknowns.extend(escapes.gaps(&covered, &mut evidence));
     unknowns.extend(sites.into_values());
     unknowns.extend(layout::problems(&snapshot.problems));
