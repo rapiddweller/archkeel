@@ -336,9 +336,20 @@ def test_real_findings_match_shared_mcp_and_http_queries(broken: Scan) -> None:
     assert item["detail"]["evidence"]
 
 
-def test_real_cycle_component_filter_matches_mcp_and_http(broken: Scan) -> None:
-    args = {"rule": "COMPONENT-NO-CYCLES", "component": "COMP-MODEL"}
-    answer = query(broken.snapshot, broken.root, "findings", args)
+@pytest.mark.parametrize("endpoint", ["source_component", "target_component", "unrelated"])
+def test_real_cycle_component_filter_matches_mcp_and_http(broken: Scan, endpoint: str) -> None:
+    rule = "COMPONENT-NO-CYCLES"
+    with sqlite3.connect(broken.snapshot) as db:
+        frame = json.loads(db.execute("SELECT document FROM frame").fetchone()[0])
+    detail = frame["details"][rule][0]
+    all_owners = {
+        step[key] for step in detail["path"] for key in ("source_component", "target_component")
+    }
+    assert None not in all_owners and all_owners
+    owners = (
+        {"COMP-RENDER"} if endpoint == "unrelated" else {step[endpoint] for step in detail["path"]}
+    )
+    assert owners and (endpoint != "unrelated" or owners.isdisjoint(all_owners))
     registered = {}
 
     class Server:
@@ -346,7 +357,6 @@ def test_real_cycle_component_filter_matches_mcp_and_http(broken: Scan) -> None:
             registered[operation.__name__] = operation
 
     explorer_mcp._verdict_tools(Server(), broken.snapshot, broken.root)
-    assert registered["findings"]("COMPONENT-NO-CYCLES", "COMP-MODEL") == answer
     with (
         _ExplorerServer(broken.snapshot, broken.root, None, 0) as server,
         ThreadPoolExecutor() as pool,
@@ -354,19 +364,23 @@ def test_real_cycle_component_filter_matches_mcp_and_http(broken: Scan) -> None:
         running = pool.submit(server.serve_forever)
         try:
             client = HTTPConnection("127.0.0.1", server.server_port, timeout=3)
-            client.request("GET", "/api/findings?rule=COMPONENT-NO-CYCLES&component=COMP-MODEL")
-            response = client.getresponse()
-            assert response.status == 200
-            assert json.loads(response.read()) == answer
+            for owner in sorted(owners):
+                answer = query(
+                    broken.snapshot, broken.root, "findings", {"rule": rule, "component": owner}
+                )
+                assert registered["findings"](rule, owner) == answer
+                client.request("GET", f"/api/findings?rule={rule}&component={owner}")
+                response = client.getresponse()
+                assert response.status == 200
+                assert json.loads(response.read()) == answer
+                if endpoint == "unrelated":
+                    assert not answer["items"]
+                else:
+                    [item] = answer["items"]
+                    assert item["detail"] == detail and item["basis"] == "proven"
         finally:
             server.shutdown()
             running.result(timeout=3)
-    [item] = answer["items"]
-    with sqlite3.connect(broken.snapshot) as db:
-        frame = json.loads(db.execute("SELECT document FROM frame").fetchone()[0])
-    assert item["detail"] == frame["details"]["COMPONENT-NO-CYCLES"][0]
-    assert item["basis"] == "proven"
-    assert any(step["source_component"] == "COMP-MODEL" for step in item["detail"]["path"])
 
 
 def test_mutated_snapshot_never_verifies_and_explore_scans_again(
