@@ -91,9 +91,6 @@ pub struct GapData {
     /// (AD-664). A stored facts 11 file spells the key `door`; it reads as an alias (AD-1054).
     #[serde(default, alias = "door", skip_serializing_if = "Option::is_none")]
     pub trojan_horse: Option<TrojanHorseSite>,
-    /// Compiler evidence that explains a retained Rust pair. It does not affect the decision.
-    #[serde(skip)]
-    pub rust_dispatch: Option<Box<DispatchHold>>,
 }
 
 /// Identity and source witness for a runtime site.
@@ -172,66 +169,4 @@ pub enum RuntimeSiteKind {
     PythonWriter,
     /// A TypeScript outside-script global write.
     TypeScriptOutsideScript,
-}
-
-/// The first compiler result that keeps a Rust module pair.
-#[derive(
-    Clone,
-    Copy,
-    Debug,
-    PartialEq,
-    Eq,
-    PartialOrd,
-    Ord,
-    serde::Serialize,
-    serde::Deserialize,
-    schemars::JsonSchema,
-)]
-pub enum DispatchCause {
-    /// The configuration has no facts for the caller.
-    NoFacts,
-    /// The configuration does not prove a pool of runnable impls.
-    NoImpl,
-    /// A runnable impl has no named data type in its self type.
-    NonAdtSelf,
-    /// The caller can hold a type from an impl's self type.
-    Reached,
-    /// A compiler module has no written owner.
-    Incomplete,
-}
-
-/// A source file and its line when the evidence locates a specific place.
-#[derive(
-    Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize, schemars::JsonSchema,
-)]
-pub struct DispatchSite {
-    /// The file that contains the site.
-    pub file: String,
-    /// The source line, counted from 1.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub line: Option<i64>,
-}
-
-/// The compiler configuration and available sites of a retained pair.
-#[derive(
-    Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize, schemars::JsonSchema,
-)]
-pub struct DispatchHold {
-    /// The caller module.
-    pub source: String,
-    /// The implementation module.
-    pub target: String,
-    /// The first cause that prevents exclusion.
-    pub cause: DispatchCause,
-    /// The verified configuration that keeps the pair.
-    pub configuration: String,
-    /// The unbound module or the first open Debug hop, when the compiler names one.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub detail: Option<String>,
-    /// The written caller site, or its module file when no call is known.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub caller: Option<DispatchSite>,
-    /// The compiler impl site, or the syntax candidate when there is no compiler witness.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub implementation: Option<DispatchSite>,
 }

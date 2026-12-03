@@ -106,22 +106,7 @@ fn only_a_complete_single_frame_can_return_a_work_refusal() {
 
 #[test]
 fn round_trip_preserves_flags_across_multiple_unknowns_sections() {
-    let mut gap_a = pair_gap("UNKNOWN-1", "first section gap", true, false);
-    let hold = DispatchHold {
-        source: "src".into(),
-        target: "dst".into(),
-        cause: archkeel_facts::data::DispatchCause::NoFacts,
-        configuration: "default".into(),
-        detail: None,
-        caller: None,
-        implementation: None,
-    };
-    if let GapFact::CollectionGap(data) = &mut gap_a.data {
-        data.rust_dispatch = Some(Box::new(hold.clone()));
-    }
-    assert!(serde_json::to_value(&gap_a).unwrap()["data"]
-        .get("rust_dispatch")
-        .is_none());
+    let gap_a = pair_gap("UNKNOWN-1", "first section gap", true, false);
     let gap_b = pair_gap("UNKNOWN-2", "second section gap", true, true);
     let reply = minimal_reply(vec![gap_a], vec![gap_b]);
     let mut frame = Vec::new();
@@ -130,14 +115,6 @@ fn round_trip_preserves_flags_across_multiple_unknowns_sections() {
     assert_eq!(restored.facts.coverage.gaps.len(), 1);
     assert!(restored.facts.coverage.gaps[0].data.data().dispatch);
     assert!(!restored.facts.coverage.gaps[0].data.data().no_name_route);
-    assert_eq!(
-        restored.facts.coverage.gaps[0]
-            .data
-            .data()
-            .rust_dispatch
-            .as_deref(),
-        Some(&hold)
-    );
     let sections: Vec<&[Record<GapFact>]> = restored
         .facts
         .sections
@@ -150,10 +127,6 @@ fn round_trip_preserves_flags_across_multiple_unknowns_sections() {
     assert_eq!(sections.len(), 2);
     assert!(sections[0][0].data.data().dispatch);
     assert!(!sections[0][0].data.data().no_name_route);
-    assert_eq!(
-        sections[0][0].data.data().rust_dispatch.as_deref(),
-        Some(&hold)
-    );
     assert!(sections[1][0].data.data().dispatch);
     assert!(sections[1][0].data.data().no_name_route);
 }

@@ -44,7 +44,6 @@ impl GapData {
             under_type_checking: None,
             effect: None,
             trojan_horse: None,
-            rust_dispatch: None,
         }
     }
 }

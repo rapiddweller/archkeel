@@ -83,14 +83,6 @@ fn gap_route(gap: &CoverageGap) -> Option<AuditRoute> {
     })
 }
 
-fn referring_site(gap: &CoverageGap) -> Option<AuditSite> {
-    let site = gap.rust_dispatch.as_ref()?.caller.as_ref()?;
-    Some(AuditSite {
-        file: site.file.clone(),
-        line: site.line,
-    })
-}
-
 impl Audit {
     pub(super) fn of(rows: Vec<AuditRow>) -> Option<Self> {
         let total = Vec::len(&rows);
@@ -111,11 +103,9 @@ impl AuditRow {
             blocker: window.cause.clone(),
             id: Some(window.id.clone()),
             evidence: window.evidence.clone(),
-            site: gap.and_then(referring_site).or_else(|| {
-                window.file.as_ref().map(|file| AuditSite {
-                    file: file.clone(),
-                    line: window.line,
-                })
+            site: window.file.as_ref().map(|file| AuditSite {
+                file: file.clone(),
+                line: window.line,
             }),
             route: gap.and_then(gap_route),
             uml: None,
@@ -215,7 +205,7 @@ impl AuditRow {
             rule: rule.to_owned(),
             blocker,
             evidence: gap.map_or_else(Vec::new, |gap| gap.evidence.clone()),
-            site: gap.and_then(referring_site),
+            site: None,
             route: gap.and_then(gap_route),
             uml: None,
             written_cause: None,
@@ -292,8 +282,6 @@ pub(super) struct GapHolds {
     rules: Vec<String>,
     rules_total: usize,
     truncated: bool,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    rust_dispatch: Option<Box<archkeel_facts::data::DispatchHold>>,
 }
 
 pub(super) fn gap_holds(
@@ -310,7 +298,6 @@ pub(super) fn gap_holds(
                 rules_total: rules.len(),
                 truncated: rules.len() > MAX_RULES,
                 rules: rules.iter().take(MAX_RULES).cloned().collect(),
-                rust_dispatch: gap.rust_dispatch.clone(),
             })
         })
         .collect()

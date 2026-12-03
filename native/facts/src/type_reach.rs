@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! The cause when the compiler type-reach facts are not available, and the configs of the matrix (AD-1047).
+//! Compiler receipt configuration and refusal types.
 //!
 //! The compiler inputs are plain Rust values. The private worker descriptor carries refusals.
 
@@ -148,8 +148,6 @@ closed! {
         DescriptorUnreadable = "descriptor_unreadable",
         /// The descriptor does not have the expected structure.
         DescriptorInvalid = "descriptor_invalid",
-        /// An older descriptor names only a message.
-        LegacyDescriptor = "legacy_descriptor",
         /// The descriptor does not name a configuration.
         NoConfiguration = "no_configuration",
         /// The descriptor names an unrecognized configuration.
@@ -197,7 +195,7 @@ impl FactsRefusal {
     }
 }
 
-/// Why no type-reach facts exist for a scan. Each cause keeps every gap of the syntax scan.
+/// Why compiler facts are not available for a scan.
 pub enum Unavailable {
     /// The pinned toolchain is not installed.
     ToolchainMissing,

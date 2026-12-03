@@ -664,18 +664,8 @@
       "oneOf": [
         {
           "type": "string",
-          "const": "missing_call_evidence",
-          "description": "A caller site lacks the evidence to select an implementation."
-        },
-        {
-          "type": "string",
           "const": "runtime_selection",
           "description": "The evidence permits selection at run time without proving the target."
-        },
-        {
-          "type": "string",
-          "const": "build_effect",
-          "description": "The build does not provide facts that settle the pair."
         },
         {
           "type": "string",
@@ -2849,15 +2839,6 @@
           },
           "description": "The first module pairs that hold the rule (a pair is two modules with a gap between them)."
         },
-        "rust_dispatch_counts": {
-          "type": "object",
-          "additionalProperties": {
-            "type": "integer",
-            "format": "uint",
-            "minimum": 0
-          },
-          "description": "Held pairs or scoped gaps with compiler evidence, including those outside the sample."
-        },
         "total": {
           "type": "integer",
           "format": "uint",
@@ -2948,16 +2929,6 @@
             "null"
           ],
           "description": "Why the pair holds an interface rule; absent for the other rules."
-        },
-        "rust_dispatch": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/DispatchHold"
-            },
-            {
-              "type": "null"
-            }
-          ]
         }
       },
       "required": [
@@ -2965,116 +2936,6 @@
         "target"
       ],
       "description": "The pair of a gap between two modules.",
-      "additionalProperties": false
-    },
-    "DispatchHold": {
-      "type": "object",
-      "properties": {
-        "source": {
-          "type": "string",
-          "description": "The caller module."
-        },
-        "target": {
-          "type": "string",
-          "description": "The implementation module."
-        },
-        "cause": {
-          "$ref": "#/$defs/DispatchCause",
-          "description": "The first cause that prevents exclusion."
-        },
-        "configuration": {
-          "type": "string",
-          "description": "The verified configuration that keeps the pair."
-        },
-        "detail": {
-          "type": [
-            "string",
-            "null"
-          ],
-          "description": "The unbound module or the first open Debug hop, when the compiler names one."
-        },
-        "caller": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/DispatchSite"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "description": "The written caller site, or its module file when no call is known."
-        },
-        "implementation": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/DispatchSite"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "description": "The compiler impl site, or the syntax candidate when there is no compiler witness."
-        }
-      },
-      "required": [
-        "source",
-        "target",
-        "cause",
-        "configuration"
-      ],
-      "description": "The compiler configuration and available sites of a retained pair.",
-      "additionalProperties": false
-    },
-    "DispatchCause": {
-      "oneOf": [
-        {
-          "type": "string",
-          "const": "NoFacts",
-          "description": "The configuration has no facts for the caller."
-        },
-        {
-          "type": "string",
-          "const": "NoImpl",
-          "description": "The configuration does not prove a pool of runnable impls."
-        },
-        {
-          "type": "string",
-          "const": "NonAdtSelf",
-          "description": "A runnable impl has no named data type in its self type."
-        },
-        {
-          "type": "string",
-          "const": "Reached",
-          "description": "The caller can hold a type from an impl's self type."
-        },
-        {
-          "type": "string",
-          "const": "Incomplete",
-          "description": "A compiler module has no written owner."
-        }
-      ],
-      "description": "The first compiler result that keeps a Rust module pair."
-    },
-    "DispatchSite": {
-      "type": "object",
-      "properties": {
-        "file": {
-          "type": "string",
-          "description": "The file that contains the site."
-        },
-        "line": {
-          "type": [
-            "integer",
-            "null"
-          ],
-          "format": "int64",
-          "description": "The source line, counted from 1."
-        }
-      },
-      "required": [
-        "file"
-      ],
-      "description": "A source file and its line when the evidence locates a specific place.",
       "additionalProperties": false
     },
     "GapHolds": {
@@ -3102,16 +2963,6 @@
         },
         "truncated": {
           "type": "boolean"
-        },
-        "rust_dispatch": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/DispatchHold"
-            },
-            {
-              "type": "null"
-            }
-          ]
         }
       },
       "required": [
@@ -5906,16 +5757,6 @@
             "null"
           ],
           "description": "The collector's free text beside the reason, not part of the gap key (AD-540)."
-        },
-        "rust_dispatch": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/DispatchHold"
-            },
-            {
-              "type": "null"
-            }
-          ]
         }
       },
       "required": [

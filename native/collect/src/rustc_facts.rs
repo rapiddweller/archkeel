@@ -19,7 +19,6 @@ use serde_json::Value;
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::time::{Duration, Instant};
 
 use crate::rustc_facts_cache as cache;
 use crate::rustc_facts_command::{sealed, Job};
@@ -184,7 +183,6 @@ pub(crate) struct FactsRun {
     pub(crate) config: Config,
     pub(crate) dir: PathBuf,
     pub(crate) units: Vec<String>,
-    pub(crate) elapsed: Duration,
 }
 
 /// What the producer made, with the binding values that the reader expects.
@@ -362,7 +360,6 @@ fn run_check(
 fn check(job: &Job<'_>, config: Config) -> Result<FactsRun, Unavailable> {
     let base = job.work.join(config.dir_name());
     let raw = base.join("raw");
-    let started = Instant::now();
     let units = match run_check(job, &config, &raw) {
         Ok(Some(units)) => units,
         Ok(None) => return Err(Unavailable::CargoCheckFailed(config)),
@@ -378,7 +375,6 @@ fn check(job: &Job<'_>, config: Config) -> Result<FactsRun, Unavailable> {
         config,
         dir: raw,
         units,
-        elapsed: started.elapsed(),
     })
 }
 

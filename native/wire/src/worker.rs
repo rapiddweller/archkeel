@@ -4,9 +4,8 @@
 
 //! Private same-build worker protocol. Public wire replies carry no live authority.
 
-use archkeel_facts::data::DispatchHold;
 use archkeel_facts::envelope::{ProfileLimits, Reply};
-use archkeel_facts::ids::{FactId, ModuleName};
+use archkeel_facts::ids::FactId;
 use archkeel_facts::request::Request;
 use archkeel_facts::vocab::RouteWithheld;
 use archkeel_facts::{GapFact, Record, Section};
@@ -96,8 +95,6 @@ struct Packet {
     unknown_name_free: Vec<u32>,
     coverage_dispatch: Vec<u32>,
     coverage_name_free: Vec<u32>,
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    rust_dispatch: BTreeMap<FactId, Box<DispatchHold>>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     unknown_runtime_hazards: Vec<u32>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -167,10 +164,6 @@ impl Packet {
                 .get(..gaps.len())
                 .is_some_and(|prefix| prefix == gaps.as_slice()))
         .then_some(gaps.len());
-        let rust_dispatch = gaps
-            .iter()
-            .filter_map(|gap| Some((gap.id.clone(), gap.data.data().rust_dispatch.clone()?)))
-            .collect();
         let unknowns = || all_unknowns(&reply.facts.sections);
         let unknown_dispatch = flag_slots(unknowns(), |g| g.data.data().dispatch)?;
         let unknown_name_free = flag_slots(unknowns(), |g| g.data.data().no_name_route)?;
@@ -237,7 +230,6 @@ impl Packet {
             unknown_name_free,
             coverage_dispatch,
             coverage_name_free,
-            rust_dispatch,
             unknown_runtime_hazards,
             coverage_runtime_hazards,
             unknown_window_inventory,
@@ -261,7 +253,6 @@ impl Packet {
             unknown_name_free,
             coverage_dispatch,
             coverage_name_free,
-            mut rust_dispatch,
             unknown_runtime_hazards,
             coverage_runtime_hazards,
             unknown_window_inventory,
@@ -293,11 +284,6 @@ impl Packet {
         restore_name_refs(&mut unknowns, &unknown_name_free)?;
         restore_runtime_hazards(&mut unknowns, &unknown_runtime_hazards)?;
         restore_window_inventory(&mut unknowns, &unknown_window_inventory)?;
-        for gap in unknowns {
-            if let Some(hold) = rust_dispatch.get(&gap.id) {
-                put_compiler_hold(gap, hold.clone())?;
-            }
-        }
         if let Some(count) = coverage_prefix {
             let first = first_unknowns(&reply.facts.sections)
                 .and_then(|gaps| gaps.get(..count))
@@ -309,14 +295,6 @@ impl Packet {
             restore_name_refs(&mut cov, &coverage_name_free)?;
             restore_runtime_hazards(&mut cov, &coverage_runtime_hazards)?;
             restore_window_inventory(&mut cov, &coverage_window_inventory)?;
-        }
-        for gap in &mut reply.facts.coverage.gaps {
-            if let Some(hold) = rust_dispatch.remove(&gap.id) {
-                put_compiler_hold(gap, hold)?;
-            }
-        }
-        if !rust_dispatch.is_empty() {
-            return Err("unbound worker window fact".into());
         }
         if !inferred_receivers.is_empty() {
             return Err("unbound worker receiver".into());
@@ -335,20 +313,6 @@ impl Packet {
         reply.facts.written_sites = written_sites;
         Ok(reply)
     }
-}
-
-fn put_compiler_hold(gap: &mut Record<GapFact>, hold: Box<DispatchHold>) -> Result<(), String> {
-    let GapFact::CollectionGap(data) = &mut gap.data else {
-        return Err("invalid compiler hold kind".into());
-    };
-    if !data.dispatch
-        || data.source_module.as_ref().map(ModuleName::as_str) != Some(hold.source.as_str())
-        || data.module.as_ref().map(ModuleName::as_str) != Some(hold.target.as_str())
-    {
-        return Err("compiler hold needs its dispatch pair".into());
-    }
-    data.rust_dispatch = Some(hold);
-    Ok(())
 }
 
 fn restore_slots(

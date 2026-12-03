@@ -15,12 +15,12 @@ pub(crate) fn descriptor_of(made: &rustc_facts::FactsProduced) -> Value {
     let configs: Vec<Value> = made
         .runs
         .iter()
-        .map(|run| json!({"name": run.config.cfg_name(), "dir": run.dir, "units": run.units, "seconds": run.elapsed.as_secs_f64()}))
+        .map(|run| json!({"name": run.config.cfg_name(), "dir": run.dir, "units": run.units}))
         .collect();
     json!({"rustc": made.rustc, "target_triple": made.target_triple, "driver_sha256": made.driver_sha256, "cargo_lock_sha256": made.cargo_lock_sha256, "members": made.members, "configs": configs, "indirect": made.indirect})
 }
 
-/// The legacy type-reach checks need the premise (AD-1047). The production build does not (AD-2260).
+/// The written inventory requested by `scan.rust_type_reach` needs the premise.
 fn premise_missing(root: &Path, contract: &str) -> Option<String> {
     let word = archkeel_facts::type_reach::PREMISE;
     let read = std::fs::read(root.join(contract)).ok();

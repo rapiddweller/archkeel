@@ -249,7 +249,6 @@ impl Collected {
             windows,
             links,
         );
-        let compiler = gap_index::Compiler::of(gaps);
         let mut held_by_rule: BTreeMap<String, RuleHolds> = BTreeMap::new();
         let mut rules_of: BTreeMap<String, Vec<String>> = BTreeMap::new();
         for (rule, reason) in causes {
@@ -268,12 +267,6 @@ impl Collected {
                 | HoldKind::NoSourceFiles
                 | HoldKind::Other => ids.len(),
             };
-            let scoped = if held.kind == HoldKind::ScopedGaps {
-                &ids[..]
-            } else {
-                &[]
-            };
-            let rust_dispatch_counts = compiler.counts(&held.pairs, scoped);
             held_by_rule.insert(
                 rule.clone(),
                 RuleHolds {
@@ -289,10 +282,8 @@ impl Collected {
                             source: source.clone(),
                             target: target.clone(),
                             origin: origin.map(PairOrigin::word),
-                            rust_dispatch: compiler.pair(source, target),
                         })
                         .collect(),
-                    rust_dispatch_counts,
                     total,
                     truncated: total > MAX_HELD,
                     unnamed_imports: held.unnamed_imports,

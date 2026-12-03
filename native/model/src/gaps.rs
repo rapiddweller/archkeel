@@ -35,8 +35,6 @@ pub struct CoverageGap {
     pub whole: bool,
     /// The gap can hide a runtime window.
     pub window_inventory_incomplete: bool,
-    /// The compiler evidence for a retained Rust dispatch pair, if the collector checked it.
-    pub rust_dispatch: Option<Box<archkeel_facts::data::DispatchHold>>,
     /// Evidence IDs of the recorded sites, in collector order.
     pub evidence: Vec<String>,
 }
@@ -57,7 +55,6 @@ pub(crate) fn coverage_gaps(coverage: &Coverage, classes: &[Class]) -> Vec<Cover
                 module: data.module.as_ref().map(|m| m.as_str().to_owned()),
                 whole: *class == Class::Whole,
                 window_inventory_incomplete: data.window_inventory_incomplete,
-                rust_dispatch: data.rust_dispatch.clone(),
                 evidence: gap
                     .evidence_ids
                     .iter()
@@ -262,88 +259,22 @@ fn window(gap: &Record<GapFact>) -> (String, Window) {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum WindowDiagnosis {
-    /// A caller site lacks the evidence to select an implementation.
-    MissingCallEvidence,
     /// The evidence permits selection at run time without proving the target.
     RuntimeSelection,
-    /// The build does not provide facts that settle the pair.
-    BuildEffect,
     /// The record has no evidence that classifies the first hop.
     UncheckedFirstHop,
 }
 
 impl WindowDiagnosis {
     /// All diagnoses that the rule catalog publishes.
-    pub const ALL: &'static [Self] = &[
-        Self::MissingCallEvidence,
-        Self::RuntimeSelection,
-        Self::BuildEffect,
-        Self::UncheckedFirstHop,
-    ];
+    pub const ALL: &'static [Self] = &[Self::RuntimeSelection, Self::UncheckedFirstHop];
 
     fn of(gap: &GapFact) -> Self {
-        use archkeel_facts::data::DispatchCause;
-
-        let Some(hold) = data_of(gap).rust_dispatch.as_deref() else {
-            return match gap {
-                GapFact::SourceResolutionGap(_)
-                | GapFact::DynamicImportLimit(_)
-                | GapFact::ExceptionGap { .. } => Self::RuntimeSelection,
-                _ => Self::UncheckedFirstHop,
-            };
-        };
-        match hold.cause {
-            DispatchCause::NoFacts | DispatchCause::NoImpl | DispatchCause::Incomplete => {
-                Self::BuildEffect
-            }
-            DispatchCause::Reached | DispatchCause::NonAdtSelf
-                if hold.caller.as_ref().is_some_and(|site| site.line.is_some()) =>
-            {
-                Self::MissingCallEvidence
-            }
-            DispatchCause::Reached | DispatchCause::NonAdtSelf => Self::RuntimeSelection,
-        }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use archkeel_facts::data::{DispatchCause, DispatchHold, DispatchSite, GapData};
-
-    use super::{GapFact, WindowDiagnosis};
-
-    #[test]
-    fn diagnosis_distinguishes_a_caller_site_build_facts_and_unchecked_pairs() {
-        use DispatchCause::{Incomplete, NoFacts, NoImpl, NonAdtSelf, Reached};
-        use WindowDiagnosis::{
-            BuildEffect, MissingCallEvidence, RuntimeSelection, UncheckedFirstHop,
-        };
-
-        for (cause, line, expected) in [
-            (Some(Reached), Some(1), MissingCallEvidence),
-            (Some(Reached), None, RuntimeSelection),
-            (Some(NonAdtSelf), None, RuntimeSelection),
-            (Some(NoFacts), Some(1), BuildEffect),
-            (Some(NoImpl), None, BuildEffect),
-            (Some(Incomplete), None, BuildEffect),
-            (None, None, UncheckedFirstHop),
-        ] {
-            let mut gap = GapData::at("a possible dispatch", "app.target");
-            gap.rust_dispatch = cause.map(|cause| {
-                Box::new(DispatchHold {
-                    source: "app.source".to_owned(),
-                    target: "app.target".to_owned(),
-                    cause,
-                    configuration: "default".to_owned(),
-                    detail: None,
-                    caller: Some(DispatchSite {
-                        file: "src/lib.rs".to_owned(),
-                        line,
-                    }),
-                    implementation: None,
-                })
-            });
-            assert_eq!(WindowDiagnosis::of(&GapFact::CollectionGap(gap)), expected);
+        match gap {
+            GapFact::SourceResolutionGap(_)
+            | GapFact::DynamicImportLimit(_)
+            | GapFact::ExceptionGap { .. } => Self::RuntimeSelection,
+            _ => Self::UncheckedFirstHop,
         }
     }
 }

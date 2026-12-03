@@ -8,7 +8,6 @@
 use crate::rustc_facts::tests::scratch;
 use crate::rustc_facts::{channel, toolchain, FactsTools};
 use archkeel_facts::type_reach::Unavailable;
-use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -123,94 +122,6 @@ fn a_cargo_config_file_cannot_change_the_cfg_of_the_facts() {
     let indirect = Path::new(made.indirect["dir"].as_str().unwrap());
     let log = std::fs::read_to_string(indirect.parent().unwrap().join("cargo.log")).unwrap();
     assert!(log.contains("archkeel-rustc-facts: completed unit t"));
-}
-
-/// The count of real dispatches of each case. A case under a `cfg` that only some builds enable runs in the
-/// build with that cfg: the counts of the builds add up.
-fn dispatch_counts(channel: &str, cache: &Path) -> BTreeMap<String, usize> {
-    let builds: [&[&str]; 2] = [&[], &["--no-default-features", "--features", "fb"]];
-    let mut total = BTreeMap::new();
-    for build in builds {
-        let ws = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../tests/rust_reach_fixtures/ws/Cargo.toml");
-        for (case, count) in dispatch_counts_of(channel, &ws, build, cache) {
-            *total.entry(case).or_insert(0) += count;
-        }
-    }
-    total
-}
-
-fn dispatch_counts_of(
-    channel: &str,
-    ws: &Path,
-    build: &[&str],
-    cache: &Path,
-) -> BTreeMap<String, usize> {
-    let target = cache.join(format!("fixture-run-{}", ws.display().to_string().len()));
-    let run = Command::new("rustup")
-        .args([
-            "run",
-            channel,
-            "cargo",
-            "run",
-            "--offline",
-            "--locked",
-            "--quiet",
-            "--manifest-path",
-        ])
-        .arg(ws)
-        .args(build)
-        .env("CARGO_TARGET_DIR", target)
-        .output()
-        .unwrap();
-    let text = String::from_utf8_lossy(&run.stdout).to_string();
-    text.lines()
-        .filter_map(|l| l.split_once('='))
-        .map(|(n, c)| (n.to_string(), c.parse().unwrap()))
-        .collect()
-}
-
-/// Produce the facts of the fixture workspace, and write them with the count of real dispatches of
-/// each case, for the reader test.
-#[test]
-#[ignore = "needs the pinned toolchain with rustc-dev; run `make rustc-facts-e2e`"]
-fn the_producer_gives_facts_for_the_fixture_workspace_and_runs_its_dispatches() {
-    let _one = REAL.lock().unwrap_or_else(|e| e.into_inner());
-    let cache = scratch("real-cache");
-    let tools = real_tools();
-    let root = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../tests/rust_reach_fixtures/ws")
-        .canonicalize()
-        .unwrap();
-    let made = tools
-        .produce(&root, &root.join("Cargo.toml"), &cache)
-        .map_err(|e| e.describe())
-        .unwrap();
-    write("fixtures.json", &crate::descriptor_of(&made).to_string());
-    let truth = dispatch_counts(channel().unwrap(), &cache);
-    write("truth.json", &serde_json::to_string(&truth).unwrap());
-}
-
-/// The collision workspace: path dependencies of the repository that are no members, with the package name of
-/// a member, and members whose directory name differs from their package name.
-#[test]
-#[ignore = "needs the pinned toolchain with rustc-dev; run `make rustc-facts-e2e`"]
-fn the_producer_gives_facts_for_the_collision_workspace_and_runs_its_dispatches() {
-    let _one = REAL.lock().unwrap_or_else(|e| e.into_inner());
-    let cache = scratch("real-cache");
-    let tools = real_tools();
-    let root = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../tests/rust_reach_fixtures/coll")
-        .canonicalize()
-        .unwrap();
-    let manifest = root.join("crates/Cargo.toml");
-    let made = tools
-        .produce(&root, &manifest, &cache)
-        .map_err(|e| e.describe())
-        .unwrap();
-    write("coll.json", &crate::descriptor_of(&made).to_string());
-    let truth = dispatch_counts_of(channel().unwrap(), &manifest, &[], &cache);
-    write("coll-truth.json", &serde_json::to_string(&truth).unwrap());
 }
 
 /// A `[env]` table of the repository that forces the variables of the driver. The producer sets them with

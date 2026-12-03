@@ -39,8 +39,6 @@ pub(super) struct Pair {
     /// Why the pair holds an interface rule; absent for the other rules.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) origin: Option<&'static str>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub(super) rust_dispatch: Option<archkeel_facts::data::DispatchHold>,
 }
 
 /// The gaps that hold one rule.
@@ -52,9 +50,6 @@ pub(super) struct RuleHolds {
     pub(super) gaps: Vec<String>,
     /// The first module pairs that hold the rule (a pair is two modules with a gap between them).
     pub(super) pairs: Vec<Pair>,
-    /// Held pairs or scoped gaps with compiler evidence, including those outside the sample.
-    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
-    pub(super) rust_dispatch_counts: BTreeMap<archkeel_facts::data::DispatchCause, usize>,
     /// The number of module pairs that hold the rule. A pair can have several gap records. A
     /// rule that no pair holds counts gap ids. `pairs` and `gaps` keep at most `held_per_rule`.
     pub(super) total: usize,
