@@ -254,6 +254,71 @@ def test_real_rust_compiler_site_survives_shared_relations(
                 client.request("GET", f"/api/relations?element={args['element']}&direction=out")
                 response = client.getresponse()
                 assert response.status == 200 and json.loads(response.read()) == answer
+                preview = {item["evidence_id"] for item in edge["evidence"]}
+                beyond = next(
+                    item
+                    for item in query(
+                        snapshot,
+                        root,
+                        "evidence",
+                        {"relation": f"relation:module_import:{edge['id']}"},
+                    )["items"]
+                    if item["evidence_id"] not in preview
+                )
+                with browser(tmp_path / "rust-profile") as page:
+                    page.send("Page.navigate", url=f"http://127.0.0.1:{server.server_port}/")
+                    page.wait("document.querySelector('.map-plane') !== null")
+                    page.evaluate(
+                        f"document.getElementById('search').value = {json.dumps(edge['source'])}"
+                    )
+                    page.evaluate("document.getElementById('search-form').requestSubmit()")
+                    selected = f'[data-element="module:{edge["source"]}"]'
+                    page.wait(f"document.querySelector({json.dumps(selected)}) !== null")
+                    page.evaluate(f"document.querySelector({json.dumps(selected)}).click()")
+                    relation = edge["target"] + " · Import"
+                    connections = query(
+                        snapshot, root, "relations", {"element": args["element"], "limit": 30}
+                    )["items"]
+                    matches = [
+                        row
+                        for row in connections
+                        if row["source"] == shared["source"]
+                        and row["target"] == shared["target"]
+                        and row["kind"] in {"import", "import_site"}
+                    ]
+                    position = next(i for i, row in enumerate(matches) if row["id"] == shared["id"])
+                    button = (
+                        "[...document.querySelectorAll('#details button')]"
+                        f".filter(b => b.textContent.includes({json.dumps(relation)}))"
+                        f"[{position}]"
+                    )
+                    page.wait(f"{button} !== undefined")
+                    page.evaluate(f"{button}.click()")
+                    page.wait(
+                        "document.getElementById('details').textContent"
+                        ".includes('Dependency evidence')"
+                    )
+                    location = f"{beyond['path']}:{beyond['line']}"
+                    evidence_button = (
+                        "[...document.querySelectorAll('#details button')]"
+                        f".find(b => b.textContent === {json.dumps(location)})"
+                    )
+                    assert page.evaluate(f"{evidence_button} !== undefined"), page.evaluate(
+                        "document.getElementById('details').textContent"
+                    )
+                    assert (
+                        page.evaluate(
+                            "[...document.querySelectorAll('#details button')]"
+                            ".filter(b => /^src\\/reservation\\.rs:\\d+$/.test(b.textContent))"
+                            ".length"
+                        )
+                        > 5
+                    )
+                    page.evaluate(f"{evidence_button}.click()")
+                    page.wait("document.querySelector('.source .marked') !== null")
+                    marked = page.evaluate("document.querySelector('.source .marked').textContent")
+                    assert int(marked.split()[0]) == beyond["line"]
+                    assert "stock" in marked
             finally:
                 server.shutdown()
                 running.result(timeout=3)
