@@ -6,7 +6,6 @@
 import hashlib
 import json
 import sqlite3
-from collections import defaultdict
 from collections.abc import Callable, Iterable, Iterator
 from pathlib import Path
 
@@ -21,7 +20,7 @@ from .explorer_source import (
 )
 from .explorer_store import SnapshotIdentity, open_snapshot
 from .explorer_symbols import _symbol_rows
-from .explorer_verdict import _ANSWERS, VerdictRows, _store
+from .explorer_verdict import _ANSWERS, VerdictRows, _freshness, _store
 
 _SCHEMA = (
     "CREATE TABLE element(id TEXT PRIMARY KEY,name TEXT,kind TEXT,parent TEXT,body TEXT)",
@@ -81,36 +80,23 @@ def _rows(topology: Row, section: str) -> Iterator[Row]:
 def _calls(
     part: Row,
     locations: Row,
-    symbols: dict[str, list[str]],
-    declarations: dict[str, list[Row]],
 ) -> Iterator[Row]:
     for data in _records(part.get("calls")):
         targets = _strings(data, "targets")
-        candidates = [symbol for name in targets for symbol in symbols.get(name, [])]
         origin = _endpoint("definition", data.get("source_definition_id")) or _key(
             "module", _text(data, "source_module")
         )
         target = _endpoint("definition", data.get("target_definition_id"))
-        exact = (
-            target is not None
-            and data["status"] == "resolved"
-            and data.get("candidate_count", len(targets)) == 1
-            and not data["candidates_truncated"]
-            and data.get("evidence_class", "FACT") == "FACT"
-        )
         evidence = _fact_locations(data, locations)
-        if exact and isinstance(target, str):
-            evidence = [dict(loc, role="call_site") for loc in evidence]
-            evidence.extend(dict(loc, role="declaration") for loc in declarations.get(target, []))
         yield {
             "id": data["id"],
             "source": origin,
-            "target": target if exact else None,
+            "target": target,
             "kind": "call",
             "expression": data["expression"],
             "reason": data.get("reason"),
-            "candidates": candidates,
-            "resolution": "resolved" if exact else "unresolved",
+            "candidates": targets,
+            "resolution": data["status"],
             "evidence": evidence,
         }
 
@@ -188,8 +174,11 @@ def _coverage(connection: sqlite3.Connection, topology: Row, root: Path) -> None
 
 
 def _elements(topology: Row, element: _AddElement, reference: _Reference) -> None:
+    system_parts = topology.get("system_part_ids")
+    if system_parts is not None and not isinstance(system_parts, list):
+        raise ValueError("invalid system part IDs")
     languages = {
-        "PART:" + _text(part, "part"): part.get("language")
+        _text(part, "part"): part.get("language")
         for part in _records(topology.get("explorer"))
         if part.get("part")
     }
@@ -203,7 +192,7 @@ def _elements(topology: Row, element: _AddElement, reference: _Reference) -> Non
             dict(
                 row,
                 language=languages.get(key, row.get("language")),
-                system_part=key.startswith("PART:"),
+                system_part=system_parts is not None and key in system_parts,
             ),
         )
     for row in _records(topology["modules"]):
@@ -239,16 +228,12 @@ def _symbols(topology: Row, element: _AddElement, reference: _Reference) -> list
     calls: list[Iterator[Row]] = []
     locations = _object(topology.get("locations", {}))
     for part in _records(topology.get("explorer")):
-        symbols: dict[str, list[str]] = defaultdict(list)
-        declarations: dict[str, list[Row]] = {}
         for row in _symbol_rows(list(_records(part.get("symbols")))):
             name = row.get("qualified_name")
             if not isinstance(name, str) or not row.get("module"):
                 continue
             key = _key("definition", _text(row, "id"))
-            symbols[name].append(key)
             refs = _fact_locations(row, locations)
-            declarations[key] = refs
             anchor = (
                 reference(_text(refs[0], "path"), _number(refs[0], "line", 1, 2**31 - 1))
                 if refs
@@ -261,7 +246,7 @@ def _symbols(topology: Row, element: _AddElement, reference: _Reference) -> list
                 _key(_text(row, "parent_domain"), _text(row, "parent")),
                 _object(row["body"]) | {"source": anchor, "language": part.get("language")},
             )
-        calls.append(_calls(part, locations, symbols, declarations))
+        calls.append(_calls(part, locations))
     return calls
 
 
@@ -306,10 +291,7 @@ def _relations(
     calls: list[Iterator[Row]],
     reference: _Reference,
 ) -> None:
-    interfaces = (
-        dict(row, source="PART:" + _text(row, "source"), target="PART:" + _text(row, "target"))
-        for row in _records(topology.get("interfaces"))
-    )
+    interfaces = _records(topology.get("interfaces"))
     sections: tuple[tuple[str, str, str | None, Iterable[Row]], ...] = (
         ("call", "call", None, (row for group in calls for row in group)),
         ("source_call", "source_call", "module", _source_calls(topology)),
@@ -394,6 +376,33 @@ def query(
         if operation in _ANSWERS:
             return _ANSWERS[operation](db, root, args, path.stem, current)
         result = {"snapshot": path.stem, "coverage": json.loads(coverage)}
+        if operation == "windows":
+            document = _object(json.loads(db.execute("SELECT document FROM frame").fetchone()[0]))
+            component = _text(args, "component", "")
+            cursor = _text(args, "cursor", "")
+            limit = _number(args, "limit", 50, 200)
+            matches = []
+            for rule, windows in _object(document.get("windows", {})).items():
+                for window in _records(windows):
+                    assignment = _object(window["component"])
+                    if not component or (
+                        assignment.get("kind") == "assigned"
+                        and assignment.get("component_id") == component
+                    ):
+                        key = json.dumps([rule, _text(window, "id")], separators=(",", ":"))
+                        if key > cursor:
+                            matches.append((key, {"rule": rule, "window": window}))
+            matches.sort(key=lambda item: item[0])
+            locations = _object(document["locations"])
+            return result | {
+                "items": [item for _, item in matches[:limit]],
+                "locations": locations,
+                "scoped_coverage": document["coverage"],
+                "collection_gaps": document["collection_gaps"],
+                "premises": document.get("premises"),
+                "rust_indirect_calls": document.get("rust_indirect_calls"),
+                "next_cursor": matches[limit - 1][0] if len(matches) > limit else None,
+            } | _freshness(db, root, current)
         if operation == "map":
             return result | _map_view(
                 db,

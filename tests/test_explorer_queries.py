@@ -142,9 +142,9 @@ def test_call_step_uses_the_collectors_evidence(tmp_path: Path) -> None:
         "files_with_symbols": 1,
         "files_with_calls": 1,
     }
-    assert result["status"] == "unresolved"
+    assert result["status"] == "resolved"
     assert result["items"][0]["target"] is None
-    assert result["items"][0]["candidates"] == ["definition:sym"]
+    assert result["items"][0]["candidates"] == ["m.f"]
     assert result["items"][0]["evidence"][0]["line"] == 1
     with sqlite3.connect(path) as db:
         assert _call_evidence(db, tmp_path, "definition:sym", "definition:sym") == []
@@ -432,7 +432,7 @@ def test_snapshot_ids_separate_elements_and_relations_with_the_same_names(tmp_pa
     assert external["target"] != system_module["id"]
     (call,) = read("relations", element=definition["id"], direction="out")["items"]
     assert call["target"] == definition["id"]
-    assert call["candidates"] == [definition["id"]]
+    assert call["candidates"] == ["app.work"]
     assert call["source_owner"] == module["id"]
     assert read("story", id=call["id"])["items"] == [call]
     assert read("story", id=module_edge["id"])["status"] == "UNKNOWN"
@@ -441,7 +441,7 @@ def test_snapshot_ids_separate_elements_and_relations_with_the_same_names(tmp_pa
     assert read("relations", element="app")["element_status"] == "unknown"
 
 
-def test_query_preserves_ids_in_a_legacy_snapshot(tmp_path: Path) -> None:
+def test_query_refuses_a_legacy_snapshot(tmp_path: Path) -> None:
     identity = SnapshotIdentity("rev", "contract", "tree")
     current = cache_path(tmp_path / "cache", tmp_path, identity)
     legacy = current.with_name(identity.key(4) + ".sqlite3")
@@ -454,5 +454,5 @@ def test_query_preserves_ids_in_a_legacy_snapshot(tmp_path: Path) -> None:
             "INSERT INTO element VALUES ('app','app','module','system',?)", (json.dumps(item),)
         )
     current.rename(legacy)
-    assert query(legacy, tmp_path, "overview", {})["items"] == [item]
-    assert query(legacy, tmp_path, "relations", {"element": "app"})["element_status"] == "known"
+    with pytest.raises(ValueError, match="unsupported Explorer snapshot format"):
+        query(legacy, tmp_path, "overview", {})

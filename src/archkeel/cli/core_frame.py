@@ -264,6 +264,29 @@ def _document(stdout: bytes, scan: bool) -> tuple[dict[str, object], Mapping[str
     return found, response
 
 
+def read_discovery(
+    stdout: bytes, exit_code: int, request: Mapping[str, object]
+) -> Mapping[str, object]:
+    """Read a Discovery response without creating an architecture verdict."""
+    if exit_code not in (CoreExit.DECIDED, CoreExit.NAMES_A_GAP) or not stdout:
+        raise CoreExecutionError(f"the core exits with {exit_code}")
+    frame, _ = _document(stdout, True)
+    if frame.get("mode") != "discovery":
+        raise CoreError("the core frame mode differs from the request")
+    if frame.get("outcome") != "completed":
+        raise CoreStopped(f"the core did not complete the run: {frame.get('reason')}")
+    coverage_rows = frame["coverage"]
+    if not isinstance(coverage_rows, list):
+        raise CoreError("the Discovery frame has invalid coverage")
+    for row in coverage_rows:
+        coverage = as_object(row, "coverage")
+        snapshot = as_object(coverage["snapshot"], "coverage.snapshot")
+        for key in ("root", "git_head", "dirty"):
+            if snapshot.get(key) != request.get(key):
+                raise CoreError(f"the Discovery snapshot has another {key}")
+    return frame
+
+
 def _rules(frame: Mapping[str, object]) -> dict[str, _RuleVerdict]:
     rules: dict[str, _RuleVerdict] = {}
     for rule, pair in as_object(frame["rules"], "rules").items():

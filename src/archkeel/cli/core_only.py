@@ -35,6 +35,7 @@ from .core_frame import (
     GapKind,
     RefusalKind,
     Status,
+    read_discovery,
     read_frame,
 )
 from .core_help import help_for
@@ -289,9 +290,13 @@ def _explore(options: Options, mode: OutputMode) -> int:
         project = replace(project, config=SYSTEM)
     if not configured and options.config_given:
         raise ValueError("choose an existing Explorer configuration with --config")
+    if not configured:
+        raise ValueError("Discovery needs a scan configuration; use --config")
     binary = locate_core()
 
-    def scan(target: ProjectRoot, *, html: bool = False) -> tuple[bytes, CoreFrame]:
+    def scan(
+        target: ProjectRoot, *, html: bool = False
+    ) -> tuple[bytes, CoreFrame | Mapping[str, object]]:
         report = Options(
             command=Command.REPORT,
             config=target.config,
@@ -299,10 +304,26 @@ def _explore(options: Options, mode: OutputMode) -> int:
             explorer=not html,
             output=Path("report.html") if html else None,
         )
+        if options.discovery and not html:
+            request = _request(report, target)
+            request["mode"] = "discovery"
+            confirm(binary)
+            with scan_progress(target.path):
+                stdout, status_code = exchange(str(binary), "scan", json.dumps(request).encode())
+            return stdout, read_discovery(stdout, status_code, request)
         return _exchange_scan(report, target, binary, [])
 
-    render_report = (lambda: _explorer_report(scan(project, html=True)[1])) if configured else None
-    return launch(options, mode, project, binary, scan, render_report)
+    def render_report() -> tuple[str, tuple[str, bytes]]:
+        _, frame = _exchange_scan(
+            Options(command=Command.REPORT, config=project.config, output=Path("report.html")),
+            project,
+            binary,
+            [],
+        )
+        return _explorer_report(frame)
+
+    report = None if options.discovery else render_report
+    return launch(options, mode, project, binary, scan, report)
 
 
 def _exchange_scan(

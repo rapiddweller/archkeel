@@ -71,7 +71,7 @@ def test_checked_story_revalidates_sources_and_never_overwrites(tmp_path: Path) 
     db = tmp_path / "snapshot.sqlite3"
     snapshot(tmp_path, db)
     result = save_story(tmp_path, db, spec())
-    assert [item["status"] for item in result["steps"]] == ["proven", "proven"]
+    assert [item["status"] for item in result["steps"]] == ["recorded", "resolved"]
     assert result["steps"][1]["evidence"][0]["line"] == 2
     assert result["steps"][0]["lane"] == "app"
     assert result["steps"][0]["function"] == "a"
@@ -110,7 +110,7 @@ def test_rejects_forged_fields_and_does_not_prove_unresolved_calls(tmp_path: Pat
     body["steps"][1]["node"] = "app.missing"
     body["nodes"].append("app.missing")
     result = save_story(tmp_path, db, body)
-    assert [step["status"] for step in result["steps"]] == ["proven", "unknown"]
+    assert [step["status"] for step in result["steps"]] == ["recorded", "unknown"]
     assert result["steps"][0]["text_status"] == "claim"
 
 
@@ -127,7 +127,7 @@ def test_snapshot_rebind_checks_again_without_rewriting_spec(tmp_path: Path) -> 
     before = path.read_bytes()
     result = read_story(tmp_path, db, "example")
     assert result["rebound"] is True
-    assert [step["status"] for step in result["steps"]] == ["proven", "proven"]
+    assert [step["status"] for step in result["steps"]] == ["recorded", "resolved"]
     assert path.read_bytes() == before
 
 
@@ -368,7 +368,7 @@ def test_process_request_and_response_remain_unknown_with_stdio_source(tmp_path:
         {"node": "app.a", "transition": "process_response"},
     ]
     steps = save_story(tmp_path, db, body)["steps"]
-    assert [step["status"] for step in steps] == ["proven", "unknown", "unknown"]
+    assert [step["status"] for step in steps] == ["recorded", "unknown", "unknown"]
     assert [step["transition"] for step in steps] == ["call", "process_request", "process_response"]
     assert steps[1]["evidence"] == steps[2]["evidence"] == []
 

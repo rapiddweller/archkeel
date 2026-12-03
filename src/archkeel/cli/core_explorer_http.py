@@ -57,6 +57,7 @@ _OPERATIONS = frozenset(
         "rules",
         "verify",
         "unknowns",
+        "windows",
     }
 )
 _CSP = (
@@ -272,7 +273,7 @@ class _Browse(BaseHTTPRequestHandler):
         if len(arguments) != len(pairs):
             raise ValueError("repeated argument")
         try:
-            if operation in {"verdict", "verify", "findings", "unknowns", "rules"}:
+            if operation in {"verdict", "verify", "findings", "unknowns", "rules", "windows"}:
                 current = self.server.fingerprint() if self.server.fingerprint else None
                 result = query(
                     self.server.snapshot, self.server.root, operation, arguments, current=current

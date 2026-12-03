@@ -5,6 +5,7 @@ import type { StoryDisplayStep, StoryExternal } from "./explorer-story-types.js"
 type ProofMark = readonly [string, string];
 export const proofMarks: { unknown: ProofMark; [status: string]: ProofMark | undefined } = {
   proven: ["✓", "Proven"], claim: ["✎", "Claim"], declared: ["◇", "Declared"],
+  recorded: ["◇", "Recorded"], resolved: ["◇", "Resolved"],
   unknown: ["?", "Unknown"], missing: ["×", "Missing"],
 };
 export const reducedStoryMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;

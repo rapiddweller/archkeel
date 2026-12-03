@@ -41,10 +41,8 @@ def test_identity_reuse_and_format(tmp_path: Path) -> None:
         pass
 
 
-@pytest.mark.parametrize("version", [3, 4, 5, 6, 7, 8, 9])
-def test_previous_snapshot_stays_readable_after_projection_upgrade(
-    tmp_path: Path, version: int
-) -> None:
+@pytest.mark.parametrize("version", [3, 4, 5, 6, 7, 8, 9, 10])
+def test_previous_snapshot_is_refused_after_frame_upgrade(tmp_path: Path, version: int) -> None:
     identity = SnapshotIdentity("rev", "policy", "source")
     path = cache_path(tmp_path, tmp_path, identity)
     publish_snapshot(path, identity, _populate, "UNKNOWN")
@@ -53,14 +51,12 @@ def test_previous_snapshot_stays_readable_after_projection_upgrade(
         db.execute(f"PRAGMA user_version={version}")
     path.rename(previous)
     assert previous != path
-    with open_snapshot(previous, identity) as db:
-        assert tuple(db.execute("SELECT source,contract FROM snapshot").fetchone()) == (
-            "source",
-            "policy",
-        )
+    with pytest.raises(ValueError, match="unsupported Explorer snapshot format"):
+        with open_snapshot(previous, identity):
+            pass
     publish_snapshot(path, identity, _populate, "UNKNOWN")
     with open_snapshot(path, identity) as db:
-        assert db.execute("PRAGMA user_version").fetchone()[0] == 10
+        assert db.execute("PRAGMA user_version").fetchone()[0] == 11
 
 
 def test_a_previous_snapshot_with_boundary_hints_is_not_served(tmp_path: Path) -> None:
@@ -76,7 +72,10 @@ def test_a_previous_snapshot_with_boundary_hints_is_not_served(tmp_path: Path) -
     with closing(sqlite3.connect(path)) as db:
         db.execute("PRAGMA user_version=9")
     path.rename(previous)
-    with pytest.raises(ValueError, match="retired boundary hints"), open_snapshot(previous):
+    with (
+        pytest.raises(ValueError, match="unsupported Explorer snapshot format"),
+        open_snapshot(previous),
+    ):
         pass
 
 

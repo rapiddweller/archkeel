@@ -8,8 +8,10 @@ import sqlite3
 import subprocess
 import sys
 from collections.abc import Callable, Iterator
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
+from http.client import HTTPConnection
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -19,7 +21,9 @@ from corpus_support import REPOSITORY, Case, materialized
 
 from archkeel import explorer_mcp
 from archkeel.cli import core_explorer, core_only
-from archkeel.cli.core_arguments import OutputMode, parse
+from archkeel.cli.core_arguments import Options, OutputMode, parse
+from archkeel.cli.core_binding import ProjectRoot
+from archkeel.cli.core_explorer_http import _ExplorerServer
 from archkeel.cli.core_explorer_identity import current_identity
 from archkeel.explorer_queries import populate, query
 from archkeel.explorer_store import SnapshotIdentity, cache_path, publish_snapshot
@@ -29,6 +33,88 @@ SHOP = "fixtures/F-architecture"
 ENTITIES = "shop/model/entities.py"
 ORDERS = "shop/app/orders.py"
 EVAL_LINE = 'value = eval("1")\n'
+
+
+def test_discovery_explorer_keeps_observations_without_a_contract(
+    release_core: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    launched: list[tuple[object, ...]] = []
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path))
+    monkeypatch.setattr(core_only, "locate_core", lambda: release_core)
+    monkeypatch.setattr(core_explorer, "launch", lambda *args: launched.append(args) or 0)
+    with case_root(HONEST) as root:
+        (root / "architecture-contract.json").rename(root / "unused-contract.json")
+        options = parse(["explore", "--root", str(root), "--discovery", "--no-open"])
+        core_only._explore(options, OutputMode.TEXT)
+        _, _, project, binary, scan, report = launched[0]
+        assert report is None
+        path, _ = core_explorer._prepare_snapshot(project, binary, scan, observed=True)
+        overview = query(path, root, "overview", {})
+        assert overview["items"]
+        assert all(item["kind"] == "module" for item in overview["items"])
+        windows = query(path, root, "windows", {})
+        assert windows["items"] == []
+        assert windows["scoped_coverage"]
+        assert query(path, root, "verify", {})["exit_code"] != 0
+        with sqlite3.connect(path) as db:
+            frame = json.loads(db.execute("SELECT document FROM frame").fetchone()[0])
+        assert frame["mode"] == "discovery" and frame["outcome"] == "completed"
+        assert "status" not in frame and "rules" not in frame
+        assert not (root / "architecture-contract.json").exists()
+
+
+def test_published_windows_keep_approval_origin_and_evidence(
+    release_core: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path))
+    with materialized(Case("approved-window", "fixtures/Q-approved-window")) as root:
+        project = ProjectRoot.of(root, None)
+
+        def scan(target: ProjectRoot):
+            return core_only._exchange_scan(
+                Options(topology=True, explorer=True), target, release_core, []
+            )
+
+        path, _ = core_explorer._prepare_snapshot(project, release_core, scan, observed=False)
+        answer = query(path, root, "windows", {"component": "COMP-SERVICE"})
+        registered = {}
+
+        class Server:
+            def tool(self, operation):
+                registered[operation.__name__] = operation
+
+        explorer_mcp._verdict_tools(Server(), path, root)
+        assert registered["windows"]("COMP-SERVICE", limit=50) == answer
+        with _ExplorerServer(path, root, None, 0) as server, ThreadPoolExecutor() as pool:
+            running = pool.submit(server.serve_forever)
+            try:
+                client = HTTPConnection("127.0.0.1", server.server_port, timeout=3)
+                client.request("GET", "/api/windows?component=COMP-SERVICE")
+                assert json.loads(client.getresponse().read()) == answer
+            finally:
+                server.shutdown()
+                running.result(timeout=3)
+        (item,) = answer["items"]
+        window = item["window"]
+        assert window["approval"]["premise_id"] == "P-USER"
+        assert window["origin"]["id"] == window["id"]
+        assert window["component"]["component_id"] == "COMP-SERVICE"
+        assert window["evidence"][0] in answer["locations"]
+        assert answer["scoped_coverage"][0]["gap_ids"] == [window["id"]]
+        current = current_identity(project, release_core)
+        assert query(path, root, "windows", {}, current=current)["freshness"] == "fresh"
+
+        contract = root / "architecture-contract.json"
+        data = json.loads(contract.read_text())
+        data["declarations"]["window_patterns"][0]["entry_digest"] = "0" * 64
+        contract.write_text(json.dumps(data))
+        current = current_identity(project, release_core)
+        assert query(path, root, "windows", {}, current=current)["freshness"] == "stale"
+        path, _ = core_explorer._prepare_snapshot(project, release_core, scan, observed=False)
+        answer = query(path, root, "windows", {"component": "COMP-SERVICE"})
+        (item,) = answer["items"]
+        assert item["window"].get("approval") is None
+        assert item["window"]["rejected_approvals"][0]["reason"] == "digest_changed"
 
 
 def _text(path: str) -> str:

@@ -187,7 +187,7 @@ def _step_evidence(
     transition = step.get("transition", "call")
     status, reason = "unknown", "Definition or call evidence is unavailable."
     if node and location and previous is None and first:
-        status, reason = "proven", "The definition is present in the snapshot."
+        status, reason = "recorded", "The definition is present in the snapshot."
     elif step.get("claim"):
         status, reason = "claim", "The author claims this step."
     elif transition == "return" and node and location and previous:
@@ -204,7 +204,7 @@ def _step_evidence(
     elif node and location and previous and step.get("kind") in (None, "calls"):
         evidence = _call_evidence(db, root, previous, node)
         if evidence:
-            status, reason = "proven", "The snapshot records a resolved call."
+            status, reason = "resolved", "The snapshot records a resolved call."
     return status, reason, evidence
 
 

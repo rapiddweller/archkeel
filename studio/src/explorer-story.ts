@@ -22,7 +22,7 @@ function storyStep(step: StoryHop): StoryDisplayStep {
   const target = endpoint(step, "target");
   return {
     ...step, ...target, title: step.expression,
-    status: step.resolution === "resolved" ? "proven" : "unknown",
+    status: step.resolution,
   };
 }
 function proof(step: StoryDisplayStep) {

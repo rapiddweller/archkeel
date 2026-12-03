@@ -128,6 +128,16 @@ def _verdict_tools(
             current=fingerprint() if fingerprint else None,
         )
 
+    def windows(component: str = "", cursor: str = "", limit: int = 25) -> Row:
+        """List published windows, optionally filtered by component."""
+        return query(
+            path,
+            root,
+            "windows",
+            {"component": component, "cursor": cursor, "limit": limit},
+            current=fingerprint() if fingerprint else None,
+        )
+
     def rules(cursor: str = "", limit: int = 25) -> Row:
         """List rule verdicts, their premise IDs and their open window counts."""
         return query(
@@ -138,7 +148,7 @@ def _verdict_tools(
             current=fingerprint() if fingerprint else None,
         )
 
-    for operation in (verdict, verify, findings, unknowns, rules):
+    for operation in (verdict, verify, findings, unknowns, windows, rules):
         server.tool(operation)
     server.tool(rule_catalog)
 

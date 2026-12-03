@@ -40,7 +40,9 @@ def _file_digest(file: Path, info: os.stat_result | None = None) -> str:
         return digest
 
 
-def _fingerprint(project: ProjectRoot, binary: Path) -> tuple[SnapshotIdentity, dict[str, str]]:
+def _fingerprint(
+    project: ProjectRoot, binary: Path, *, discovery: bool = False
+) -> tuple[SnapshotIdentity, dict[str, str]]:
     # Saving a checked story does not change the architecture it describes.
     inputs = (
         "--",
@@ -77,15 +79,17 @@ def _fingerprint(project: ProjectRoot, binary: Path) -> tuple[SnapshotIdentity, 
             raise CoreError("the Explorer snapshot contains an unsupported file")
     source = hashlib.sha256(json.dumps([state[1], digests], sort_keys=True).encode()).hexdigest()
     contract = hashlib.sha256(
-        json.dumps([project.config, _file_digest(binary)]).encode()
+        json.dumps([project.config, _file_digest(binary), discovery]).encode()
     ).hexdigest()
     return SnapshotIdentity(state[0], contract, source), digests
 
 
-def current_identity(project: ProjectRoot, binary: Path) -> SnapshotIdentity | None:
+def current_identity(
+    project: ProjectRoot, binary: Path, *, discovery: bool = False
+) -> SnapshotIdentity | None:
     """Recompute the snapshot identity, or make no freshness claim."""
     try:
-        return _fingerprint(project, binary)[0]
+        return _fingerprint(project, binary, discovery=discovery)[0]
     except (CoreError, OSError, ValueError):
         return None
 
