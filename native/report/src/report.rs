@@ -12,7 +12,7 @@ use archkeel_model::{Decision, RunPass};
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Decided {
     pub(crate) run: RunOutcome,
-    pub(crate) rules: Vec<(String, Option<Decision>)>,
+    pub(crate) rules: Vec<(String, Decision)>,
 }
 
 impl Decided {
@@ -31,11 +31,11 @@ impl Decided {
         self.run.observation().into()
     }
 
-    /// The Decision of one rule by id; `None` inside for a permission declaration.
-    pub fn rule(&self, id: &str) -> Option<Option<&Decision>> {
+    /// The decision of one rule by id.
+    pub fn rule(&self, id: &str) -> Option<&Decision> {
         self.rules
             .iter()
             .find(|(rule, _)| rule == id)
-            .map(|(_, decision)| decision.as_ref())
+            .map(|(_, decision)| decision)
     }
 }

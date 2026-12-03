@@ -67,10 +67,10 @@ fn a_scope_proof_part_and_a_rule_kind_have_their_own_code() {
         ("scope_proof", "scoped_requires")
     );
     let rule = stable(&Reason::Unsupported(Unsupported::Rule(
-        RuleKind::BoundaryTypes,
+        RuleKind::NoComponentCycles,
     )));
     assert_eq!(rule[0].kind, "rule_kind_not_ported");
-    assert_eq!(rule[0].reason, "BoundaryTypes");
+    assert_eq!(rule[0].reason, "NoComponentCycles");
     assert_eq!(rule[0].subject, None);
 }
 
@@ -106,7 +106,7 @@ fn the_shell_kinds_are_the_words_that_the_text_prefixes_gave() {
     );
     assert_eq!(
         kind(Reason::Unsupported(Unsupported::Rule(
-            RuleKind::BoundaryTypes
+            RuleKind::NoComponentCycles
         ))),
         "rule_kind_not_ported"
     );

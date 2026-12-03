@@ -58,8 +58,6 @@ pub struct AnalysisCapabilities {
     pub signatures_need_public_types: bool,
     /// Whether the reply can state symbol sites.
     pub symbol_sites: bool,
-    /// Whether the reply can state written signature shapes.
-    pub type_shapes: bool,
     /// Whether a linked scan can state exact calls.
     pub live_call_facts: bool,
     /// Whether door rules require a compiler written-site inventory.
@@ -96,7 +94,6 @@ impl Profile {
             public_symbols: self.public_symbols(),
             signatures_need_public_types: self.signatures_need_public_types(),
             symbol_sites: self.symbol_sites(),
-            type_shapes: self.type_shapes(),
             live_call_facts: matches!(self, Self::Python),
             written_sites_required: matches!(self, Self::Rust),
             construct_facts: matches!(self, Self::Python | Self::TypeScript),
@@ -194,16 +191,6 @@ impl Profile {
         match self {
             Profile::TypeScript | Profile::Python | Profile::Dart => true,
             Profile::Rust => false,
-        }
-    }
-
-    /// True when the collector of this profile writes the shape of each written type of a
-    /// signature (AD-550). For any other profile the syntax half of `boundary_types` is a named
-    /// gap: the core never reads a missing shape as a plain one.
-    pub fn type_shapes(self) -> bool {
-        match self {
-            Profile::Python => true,
-            Profile::TypeScript | Profile::Dart | Profile::Rust => false,
         }
     }
 

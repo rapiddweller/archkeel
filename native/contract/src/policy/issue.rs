@@ -121,6 +121,12 @@ pub enum TreeError {
 }
 
 impl TreeError {
+    /// A mounted contract names a retired field.
+    pub fn is_retired(&self) -> bool {
+        matches!(self, TreeError::Issues(issues) if issues.iter().any(|issue|
+            issue.kind == IssueKind::Contract(ErrorKind::Retired)))
+    }
+
     /// The repository paths that the shell must still send, when each issue is a missing path.
     /// The shell reads them and calls `assemble_tree` again; any other error gives `None`.
     pub fn missing_paths(&self) -> Option<Vec<String>> {

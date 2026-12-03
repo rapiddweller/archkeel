@@ -24,11 +24,6 @@ pub enum BuildError {
         /// The rule id.
         rule: String,
     },
-    /// A declaration does not belong to the model.
-    ForeignDeclaration {
-        /// The rule id.
-        rule: String,
-    },
     /// The status has no row that explains it.
     Unexplained(Vec<Unexplained>),
     /// Two outcomes have the same rule id.
@@ -48,10 +43,6 @@ impl fmt::Display for BuildError {
             Self::PassWithoutProof(gap) => write!(
                 formatter,
                 "the rows give PASS and the model gives no run proof: {gap:?}"
-            ),
-            Self::ForeignDeclaration { rule } => write!(
-                formatter,
-                "rule {rule} is no permission declaration of the model"
             ),
             Self::ForeignPass { rule } => write!(
                 formatter,

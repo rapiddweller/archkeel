@@ -53,7 +53,7 @@ impl ReadSet {
                 layout: true,
                 ..Self::default()
             },
-            K::LayerOrder | K::AllowedDependency | K::FileSize => Self::default(),
+            K::LayerOrder | K::FileSize => Self::default(),
             K::ExternalDependencyScope
             | K::CompleteExternalScope
             | K::SiblingIsolation
@@ -65,17 +65,7 @@ impl ReadSet {
             | K::CompleteRequires
             | K::InterfaceBoundary
             | K::ForbiddenConstruct
-            | K::BoundaryTypes
-            | K::ProtocolDeclarations
-            | K::UnusedPublic
-            | K::SymbolPlacement
-            | K::CallOwner
-            | K::ForbiddenCallArgument
-            | K::SourceOwnership
-            | K::BoundedNumericOperand
-            | K::CatalogArgument
-            | K::CatalogUse
-            | K::ForbiddenEffectUnderCondition => Self::BOTH,
+            | K::UnusedPublic => Self::BOTH,
         }
     }
 
@@ -332,16 +322,7 @@ fn reads(model: &Model, rule: &Rule, module: Option<&str>) -> ReadSet {
                 });
             read.in_scope(selected)
         }
-        Rule::LayerOrder(_)
-        | Rule::FileSize(_)
-        | Rule::AllowedDependency(_)
-        | Rule::BoundaryTypes(_)
-        | Rule::ProtocolDeclarations(_)
-        | Rule::UnusedPublic(_)
-        | Rule::SymbolPlacement(_)
-        | Rule::CallOwner(_)
-        | Rule::ForbiddenCallArgument(_) => read,
-        undecided_rule!() => read,
+        Rule::LayerOrder(_) | Rule::FileSize(_) | Rule::UnusedPublic(_) => read,
     }
 }
 

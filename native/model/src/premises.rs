@@ -110,8 +110,7 @@ pub fn rule_premises(model: &Model, rule: &Rule) -> Vec<UsedPremise> {
         .collect()
 }
 
-/// The declared premises that `rule` rests on: `standard_library_unchanged` for each position or
-/// entry of a `boundary_types` rule that it allows (AD-782).
+/// The declared premises that the rule uses.
 fn declared(model: &Model, rule: &Rule) -> Vec<UsedPremise> {
     // AD-1047: a rule that reads module pair gaps can rest on the compiler type reach, when the contract
     // declares it. The rule says so although no gap was dropped: the claim is only stronger.

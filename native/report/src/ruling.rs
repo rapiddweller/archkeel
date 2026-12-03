@@ -271,9 +271,7 @@ pub fn rule_with_edge_links(
         rows.rules
             .values()
             .filter_map(|(_, verdict)| status::rule_conformity(*verdict)),
-        rows.decisions
-            .iter()
-            .filter_map(|(_, decision)| decision.as_ref()),
+        rows.decisions.iter().map(|(_, decision)| decision),
         models.ok(),
         &scope,
         contract.is_some() || !reasons.is_empty(),
@@ -357,14 +355,8 @@ fn contract_reason(
     reasons: &BTreeMap<String, String>,
 ) -> Option<String> {
     reason.or_else(|| {
-        (observed
-            && !uml
-            && rows
-                .decisions
-                .iter()
-                .all(|(_, decision)| decision.is_none())
-            && reasons.is_empty())
-        .then(|| Reason::Unsupported(Unsupported::NoRules).to_string())
+        (observed && !uml && rows.decisions.is_empty() && reasons.is_empty())
+            .then(|| Reason::Unsupported(Unsupported::NoRules).to_string())
     })
 }
 

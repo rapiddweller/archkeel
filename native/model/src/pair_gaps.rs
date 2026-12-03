@@ -111,26 +111,13 @@ pub(crate) fn reads<'r>(rule: &'r Rule, components: &'r [Component], rules: &[Ru
 fn by_kind(kind: RuleKind) -> Reads<'static> {
     use RuleKind as K;
     match kind {
-        K::RootLayout | K::LayerOrder | K::SymbolPlacement | K::AllowedDependency | K::FileSize => {
-            Reads::NoEdge
-        }
+        K::RootLayout | K::LayerOrder | K::FileSize => Reads::NoEdge,
         K::CompleteAssignment => Reads::Modules,
         K::ExternalDependencyScope | K::CompleteExternalScope => Reads::ExternalImports(None),
         K::InterfaceBoundary => Reads::Interface,
         // `reads` narrows these kinds; otherwise they read every edge.
         K::ForbiddenDependency | K::SiblingIsolation | K::NoComponentCycles => Reads::Every,
-        K::CompleteRequires
-        | K::ForbiddenConstruct
-        | K::SourceOwnership
-        | K::BoundedNumericOperand
-        | K::CallOwner
-        | K::ForbiddenCallArgument
-        | K::CatalogArgument
-        | K::CatalogUse
-        | K::ForbiddenEffectUnderCondition
-        | K::ProtocolDeclarations
-        | K::BoundaryTypes
-        | K::UnusedPublic => Reads::Every,
+        K::CompleteRequires | K::ForbiddenConstruct | K::UnusedPublic => Reads::Every,
     }
 }
 
@@ -430,7 +417,6 @@ fn named(contract: &Contract, ends: [&String; 2]) -> bool {
                 .chain(rule.allowed_sources())
                 .map(|s| s.as_text())
                 .collect(),
-            Rule::AllowedDependency(_) => Vec::new(),
             Rule::SiblingIsolation(rule) => rule.members().iter().map(|s| s.as_text()).collect(),
             other => return !EDGE_FREE.contains(&archkeel_contract::kind_of(other)),
         };

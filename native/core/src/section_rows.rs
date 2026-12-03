@@ -73,11 +73,8 @@ enum Body {
     NoComponentCycles(ComponentCycle),
     ModuleCycle(ModuleCycle),
     FileSize(FileSize),
-    BoundaryTypes(BoundaryTypes),
     UnusedPublic(UnusedPublic),
     ForbiddenConstruct(ConstructData),
-    ForbiddenCallArgument(ForbiddenCallArgument),
-    ProtocolDeclarations(ProtocolDeclarations),
 }
 
 #[derive(Serialize, Deserialize, JsonSchema)]
@@ -228,15 +225,6 @@ struct ModuleCycle {
     edges: Vec<[String; 2]>,
 }
 
-#[derive(Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-struct BoundaryTypes {
-    qualified_name: String,
-    position: String,
-    annotation: String,
-    reasons: Vec<String>,
-}
-
 /// A public item that no other component uses (AD-670).
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -269,19 +257,4 @@ struct SelectedConstruct {
 struct PlainConstruct {
     source: String,
     construct: String,
-}
-
-#[derive(Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-struct ForbiddenCallArgument {
-    source_scope: String,
-    target: String,
-    parameter: String,
-}
-
-#[derive(Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-struct ProtocolDeclarations {
-    member: String,
-    annotation: String,
 }

@@ -22,12 +22,6 @@ pub(super) struct Violated {
 
 #[derive(Clone, Debug)]
 pub(super) enum Kind {
-    /// A class whose definition lies outside the modules of its placement rule.
-    MisplacedClass {
-        module: String,
-        name: String,
-        evidence: Vec<String>,
-    },
     /// An import, or a module with a finding of its own (`target` is `None`).
     Import {
         source: String,
@@ -108,7 +102,6 @@ impl Group {
 impl Places {
     pub(super) fn of(frame: &Frame) -> Places {
         let mut imports = Grouped::new();
-        let mut classes: BTreeMap<(String, String), Group> = BTreeMap::new();
         let mut cycles: Vec<(CyclePath, Violated)> = Vec::new();
         for (rule, rows) in &frame.details {
             let listed = frame.explain.cycles.get(rule);
@@ -117,17 +110,9 @@ impl Places {
                     rule: rule.clone(),
                     cause: row.cause.clone(),
                 };
-                match (
-                    &row.misplaced_class_fact,
-                    &row.target,
-                    cycle_at(row, listed, index),
-                ) {
-                    (Some(_), Some(module), _) => classes
-                        .entry((module.clone(), row.source.clone()))
-                        .or_default()
-                        .add(violated, &row.evidence),
-                    (_, _, Some(cycle)) => cycles.push((cycle, violated)),
-                    _ => imports
+                match cycle_at(row, listed, index) {
+                    Some(cycle) => cycles.push((cycle, violated)),
+                    None => imports
                         .entry((row.source.clone(), row.target.clone(), row.possible))
                         .or_default()
                         .add(violated, &row.evidence),
@@ -146,16 +131,6 @@ impl Places {
                 (kind, group.rules)
             })
             .collect();
-        all.extend(classes.into_iter().map(|((module, name), group)| {
-            (
-                Kind::MisplacedClass {
-                    module,
-                    name,
-                    evidence: group.evidence,
-                },
-                group.rules,
-            )
-        }));
         all.extend(
             cycles
                 .into_iter()

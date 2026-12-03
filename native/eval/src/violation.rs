@@ -121,10 +121,6 @@ pub enum Violation {
     Cycle(Box<Cyclic>),
     /// A forbidden construct, with the original observation's identity and evidence.
     Construct(Box<ConstructViolation>),
-    /// `boundary_types`: a written type of a public position that breaks the rule (AD-550).
-    BoundaryType(Box<BoundaryViolation>),
-    /// A selected member does not name the canonical protocol.
-    ProtocolDeclaration(Box<BoundaryViolation>),
     /// An import outside the target component's public interface.
     PrivateImport {
         /// The id of the violation record.
@@ -145,40 +141,6 @@ pub enum Violation {
     Publication(Box<Published>),
     /// `unused_public`: a public item that no other component uses (AD-670).
     UnusedPublic(Box<UnusedItem>),
-    /// A proven class declared outside the permitted modules.
-    SymbolPlacement(Box<crate::placement_row::PlacedClass>),
-    /// A proved function call outside its permitted scope.
-    CallOwner {
-        /// The identity of the violation.
-        id: String,
-        /// The rule that prohibits the call.
-        rule: String,
-        /// The identity of the call fact.
-        fact: String,
-        /// The lexical scope of the call.
-        source: String,
-        /// The exact target of the call.
-        target: String,
-        /// The source evidence of the call.
-        evidence: Vec<String>,
-    },
-    /// A written literal bound to a restricted formal.
-    ForbiddenArgument {
-        /// The identity of the violation.
-        id: String,
-        /// The rule that prohibits the call.
-        rule: String,
-        /// The identity of the call fact.
-        fact: String,
-        /// The lexical scope of the call.
-        source: String,
-        /// The exact target of the call.
-        target: String,
-        /// The selected formal parameter.
-        parameter: String,
-        /// The source evidence of the call.
-        evidence: Vec<String>,
-    },
 }
 
 /// A public item that no other component uses (AD-670).
@@ -211,27 +173,6 @@ pub struct Published {
     pub name: String,
     /// The component that publishes it.
     pub component: String,
-}
-
-/// The record of one position that breaks `boundary_types` (AD-550).
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct BoundaryViolation {
-    /// The id of the violation record.
-    pub id: String,
-    /// The id of the rule that the violation breaks.
-    pub rule: String,
-    /// `<facade name>:<position>`.
-    pub subject: String,
-    /// The qualified name of the symbol.
-    pub qualified_name: String,
-    /// The parameter name, or `return`.
-    pub position: String,
-    /// The written type.
-    pub text: String,
-    /// One reason for each leaf that breaks the rule.
-    pub reasons: Vec<String>,
-    /// The evidence rows that back the violation.
-    pub evidence: Vec<String>,
 }
 
 /// The row data of a forbidden construct, without a verdict or a scope claim.
@@ -482,19 +423,13 @@ impl Violation {
             | Violation::Forbidden { id, rule, .. }
             | Violation::Peer { id, rule, .. }
             | Violation::Unrequired { id, rule, .. }
-            | Violation::PrivateImport { id, rule, .. }
-            | Violation::CallOwner { id, rule, .. }
-            | Violation::ForbiddenArgument { id, rule, .. } => [id, rule],
+            | Violation::PrivateImport { id, rule, .. } => [id, rule],
             Violation::FileSize(row) => [&row.id, &row.rule],
             Violation::Publication(found) => [&found.id, &found.rule],
             Violation::OuterLayer(layered) => [&layered.id, &layered.rule],
             Violation::Cycle(cyclic) => [&cyclic.id, &cyclic.rule],
             Violation::Construct(row) => [&row.id, &row.rule],
-            Violation::BoundaryType(row) | Violation::ProtocolDeclaration(row) => {
-                [&row.id, &row.rule]
-            }
             Violation::UnusedPublic(row) => [&row.id, &row.rule],
-            Violation::SymbolPlacement(row) => [&row.id, &row.rule],
         }
     }
 }

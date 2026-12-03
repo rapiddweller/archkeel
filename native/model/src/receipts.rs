@@ -243,8 +243,7 @@ pub(crate) fn ownership(model: &Model) -> Result<(), Reason> {
 }
 
 /// The kinds of the edges whose rules add no receipt scope (`scope_receipts_complete`).
-const EDGE_KINDS: [RuleKind; 7] = [
-    RuleKind::AllowedDependency,
+const EDGE_KINDS: [RuleKind; 6] = [
     RuleKind::CompleteRequires,
     RuleKind::ForbiddenDependency,
     RuleKind::InterfaceBoundary,
@@ -264,15 +263,11 @@ fn selector_source(rule: &Rule) -> bool {
 }
 
 /// The kinds of the modules, symbols and imports whose rules add no receipt scope.
-const MODULE_KINDS: [RuleKind; 9] = [
-    RuleKind::BoundaryTypes,
-    RuleKind::BoundedNumericOperand,
-    RuleKind::CallOwner,
+const MODULE_KINDS: [RuleKind; 5] = [
     RuleKind::CompleteAssignment,
     RuleKind::CompleteExternalScope,
     RuleKind::ExternalDependencyScope,
     RuleKind::RootLayout,
-    RuleKind::SymbolPlacement,
     RuleKind::UnusedPublic,
 ];
 

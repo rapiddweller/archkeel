@@ -194,17 +194,6 @@ pub(crate) fn rule_fields(
     use crate::model::RuleKind as K;
     match kind {
         K::FileSize => (&["source", "max_lines"], &[]),
-        K::CallOwner => (&["source", "target"], SOURCES),
-        K::ForbiddenCallArgument => (&["source", "target", "parameter"], &[]),
-        K::CatalogArgument => (
-            &["source", "target", "parameter", "catalog"],
-            &["overlays", "source_match"],
-        ),
-        K::CatalogUse => (
-            &["source", "catalog"],
-            &["overlays", "member", "source_match", "target", "parameter"],
-        ),
-        K::ForbiddenEffectUnderCondition => (&["source", "target", "condition"], &[]),
         K::ForbiddenDependency => (
             &["source", "target", "include_type_checking"],
             &[
@@ -217,7 +206,6 @@ pub(crate) fn rule_fields(
                 "indirect",
             ],
         ),
-        K::AllowedDependency => (&["source", "target"], &[]),
         K::ForbiddenConstruct => (
             &["source", "constructs"],
             &[
@@ -227,10 +215,6 @@ pub(crate) fn rule_fields(
                 "selector",
             ],
         ),
-        K::SourceOwnership => (
-            &["source", "mode", "roles"],
-            &["symbols", "parameters", "owner", "value_owner"],
-        ),
         K::ExternalDependencyScope => (&["dependency"], SOURCES),
         K::CompleteAssignment | K::CompleteExternalScope => (&["source"], &[]),
         K::RootLayout => (&["root", "allowed_children"], &[]),
@@ -239,13 +223,6 @@ pub(crate) fn rule_fields(
         K::NoComponentCycles => (&[], &["level", "components"]),
         K::InterfaceBoundary => (&[], &["include_type_checking", "module_object_grants"]),
         K::SiblingIsolation => (&["members"], TYPE_CHECKING),
-        K::SymbolPlacement => (&["source", "class_kinds"], SOURCES),
-        K::BoundaryTypes => (
-            &["source"],
-            &["allowed_sources", "exact_sources", "allowed_positions"],
-        ),
-        K::BoundedNumericOperand => (&["source", "form", "terminal_suffix", "minimum_value"], &[]),
-        K::ProtocolDeclarations => (&["source", "protocol", "selectors"], &[]),
         K::UnusedPublic => (&["source"], &["item_kinds", "external_users"]),
     }
 }

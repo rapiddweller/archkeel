@@ -14,7 +14,6 @@ use archkeel_facts::{Record, SymbolFact};
 use ruff_python_ast::{Expr, Stmt};
 use ruff_text_size::Ranged;
 
-use super::found::AliasSource;
 use super::kind::{imported, Reading};
 use super::reader::{header, Reader};
 use crate::survey::bound::Bound;
@@ -96,45 +95,6 @@ fn admitted<'s>(
         }
         _ => None,
     }
-}
-
-/// A form that can only name a type: a subscript (`dict[str, object]`) or a union (`A | B`).
-fn type_form(value: &Expr) -> bool {
-    matches!(value, Expr::Subscript(_))
-        || matches!(value, Expr::BinOp(node) if node.op == ruff_python_ast::Operator::BitOr)
-}
-
-/// The alias bodies of one module-body statement: `NAME: TypeAlias = ...`, `type NAME = ...`
-/// without type parameters, and `NAME = <subscript or union>`. Only the one plain statement that
-/// binds `NAME` counts: a name with another binder, or bound in a branch, has no alias.
-pub(super) fn aliases<'m>(
-    module: &str,
-    statement: &'m Stmt,
-    bound: &Bound,
-    reading: &Reading<'_>,
-) -> Option<AliasSource<'m>> {
-    let (name, expr, plain) = match statement {
-        Stmt::AnnAssign(node) if type_alias(&node.annotation, reading) => {
-            (plain_name(&node.target)?, node.value.as_deref()?, false)
-        }
-        Stmt::TypeAlias(node) if node.type_params.is_none() => {
-            (plain_name(&node.name)?, &*node.value, false)
-        }
-        Stmt::Assign(node) if type_form(&node.value) => {
-            let [target] = node.targets.as_slice() else {
-                return None;
-            };
-            (plain_name(target)?, &*node.value, true)
-        }
-        _ => return None,
-    };
-    bound
-        .sole(name, statement.range().start())
-        .then(|| AliasSource {
-            qualname: format!("{module}.{name}"),
-            expr,
-            plain,
-        })
 }
 
 /// The records that no other reader states for a module-body statement: a re-export, and a

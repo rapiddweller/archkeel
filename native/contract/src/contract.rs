@@ -17,7 +17,7 @@ use crate::json::{field, read, Json};
 use crate::model::{Component, ComponentLabel, ContractDigest, ItemId};
 use crate::read::{fields, given, nonempty, present, repeats};
 use crate::rule::{head_of, Rule};
-use crate::rules::{check_boundary_features, check_rule_features, parse_rule, rule_kind};
+use crate::rules::{check_rule_features, parse_rule, rule_kind};
 use crate::version::{version_of, ContractVersion};
 
 /// Parse contract bytes. The bytes are the whole file; this crate reads no file. A contract whose
@@ -157,7 +157,7 @@ fn reject_retired(root: &crate::json::Object) -> Parsed<()> {
     Ok(())
 }
 
-/// The rule kinds, the feature gates, each rule and the gates of the boundary positions.
+/// Check the rule kinds and feature gates before parsing the rule bodies.
 fn parse_rules(version: ContractVersion, rules_raw: &[Json]) -> Parsed<Vec<Rule>> {
     let kinds = rules_raw
         .iter()
@@ -165,14 +165,12 @@ fn parse_rules(version: ContractVersion, rules_raw: &[Json]) -> Parsed<Vec<Rule>
         .map(|(index, value)| rule_kind(value, &format!("rules[{index}]")))
         .collect::<Parsed<Vec<_>>>()?;
     check_rule_features(version, rules_raw, &kinds)?;
-    let rules = rules_raw
+    rules_raw
         .iter()
         .zip(&kinds)
         .enumerate()
         .map(|(index, (value, kind))| parse_rule(value, &format!("rules[{index}]"), *kind))
-        .collect::<Parsed<Vec<_>>>()?;
-    check_boundary_features(version, &rules)?;
-    Ok(rules)
+        .collect()
 }
 
 /// Any failure to read the version is a version error, as in Python.

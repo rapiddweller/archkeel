@@ -180,7 +180,7 @@ pub(crate) fn site_records(
             if *dead {
                 dead_sites.extend(record.evidence_ids.iter().map(|id| id.as_str().to_owned()));
             } else if let Expr::Name(name) = call.func.as_ref() {
-                direct.extend(reading.direct_call(name.id.as_str(), &record.id, call));
+                direct.extend(reading.direct_call(name.id.as_str(), &record.id));
             }
             calls.push(record);
         }
@@ -203,22 +203,6 @@ pub(crate) fn site_records(
     }
 }
 
-fn written_actuals(call: &ExprCall) -> Option<Vec<archkeel_facts::envelope::WrittenActual>> {
-    let arguments = &call.arguments;
-    let positional = arguments.args.iter().map(|expr| {
-        (!matches!(expr, Expr::Starred(_)))
-            .then_some((None, matches!(expr, Expr::StringLiteral(_))))
-    });
-    let keywords = arguments.keywords.iter().map(|argument| {
-        let keyword = argument.arg.as_ref()?.as_str().to_owned();
-        Some((
-            Some(keyword),
-            matches!(argument.value, Expr::StringLiteral(_)),
-        ))
-    });
-    positional.chain(keywords).collect()
-}
-
 /// What the sites of one source read.
 struct Reading<'a> {
     context: &'a Context,
@@ -228,7 +212,7 @@ struct Reading<'a> {
 }
 
 impl Reading<'_> {
-    fn direct_call(&self, name: &str, site: &FactId, call: &ExprCall) -> Option<DirectCall> {
+    fn direct_call(&self, name: &str, site: &FactId) -> Option<DirectCall> {
         let (target, symbol) = self.lookup(name, self.hidden)?;
         let function = symbol.direct_function.as_ref()?;
         let import = if target == format!("{}.{name}", self.module) {
@@ -237,12 +221,7 @@ impl Reading<'_> {
             let (_, import) = self.context.imports.get(self.module)?.get(name)?;
             Some(import.as_ref()?.clone())
         };
-        Some((
-            site.clone(),
-            function.clone(),
-            import,
-            written_actuals(call),
-        ))
+        Some((site.clone(), function.clone(), import))
     }
 
     /// The symbol that `name` means here. In a method a name that starts with `__` and does not

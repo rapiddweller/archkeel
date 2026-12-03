@@ -147,7 +147,6 @@ fn part_code(part: &Part) -> String {
     let (code, value) = match part {
         Part::RuntimeRequirement => plain("runtime_requirement"),
         Part::ProfileLimit(subject) => ("profile_limit", Some(subject.as_str())),
-        Part::ConstructSubjects(rule) => ("construct_subjects", Some(rule.as_str())),
         Part::ForeignRule => plain("foreign_rule"),
         Part::MountedTree => plain("mounted_tree"),
         Part::ScanRoots => plain("scan_roots"),

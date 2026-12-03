@@ -23,7 +23,6 @@ pub use no_entries::NoEntries;
 
 pub use crate::nested::{
     ConstructedCall, ConstructedCalls, ConstructedMember, DirectCall, SourceCallCandidate,
-    WrittenActual,
 };
 
 /// A closed object of the envelope: an unknown key is a decode error.
@@ -69,9 +68,6 @@ object! {
         /// Written calls linked to declarations for Explorer, independent of runtime resolution.
         #[serde(skip)]
         pub source_call_candidates: Vec<SourceCallCandidate>,
-        /// Call counts for complete lexical bodies from the linked producer only.
-        #[serde(skip)]
-        pub function_call_counts: Option<Vec<(String, u64)>>,
         /// The premise of the linked proof, shown with the verdict (AD-540).
         #[serde(skip)]
         pub scope_premise: Option<String>,
@@ -289,11 +285,10 @@ pub struct FileFact {
     pub loader_calls: BTreeMap<String, String>,
     /// True when the file has no code.
     pub blank: bool,
-    /// A proof that the file has no class declarations; absence is not such a proof.
+    /// The class inventory flag from an older observation.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub class_inventory_empty: Option<bool>,
-    /// A call of the file that can create a class at run time, as `path:line (callee)`; the file
-    /// then has no class inventory receipt (#1713).
+    /// The class factory site from an older observation.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub class_inventory_site: Option<String>,
     /// The evidence record of the file.

@@ -26,12 +26,7 @@ pub(crate) fn add(links: &mut Links, outcome: &Outcome) {
             | Violation::NotAllowedChild { .. }
             | Violation::OuterLayer(_)
             | Violation::Construct(_)
-            | Violation::BoundaryType(_)
-            | Violation::ProtocolDeclaration(_)
-            | Violation::CallOwner { .. }
-            | Violation::ForbiddenArgument { .. }
-            | Violation::UnusedPublic(_)
-            | Violation::SymbolPlacement(_) => &[],
+            | Violation::UnusedPublic(_) => &[],
         };
         let hops: &[CycleStep] = match violation {
             Violation::Forbidden { chain, .. } => chain,

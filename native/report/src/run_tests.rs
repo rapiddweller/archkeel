@@ -126,9 +126,3 @@ pub(crate) fn undeclared_import(value: &mut Value) {
         }
     }
 }
-
-pub(crate) fn allow() -> Value {
-    json!({"id": "ALLOW", "kind": "allowed_dependency", "source": "shop.src.data",
-        "target": "shop.src.domain", "rationale": "data reads the domain values",
-        "provenance": ["docs/architecture/shop.md"], "decided_by": "architect"})
-}

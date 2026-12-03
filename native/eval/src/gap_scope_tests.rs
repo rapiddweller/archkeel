@@ -43,15 +43,15 @@ pub(crate) fn run(
     let model = Model::derive(&contract, &reply, settings).ok()?;
     let rules = evaluate(&model)
         .iter()
-        .filter_map(|outcome| {
-            let decision = outcome.decision()?;
+        .map(|outcome| {
+            let decision = outcome.decision();
             let word = match decision.verdict() {
                 Verdict::Pass(_) => "PASS",
                 Verdict::Fail => "FAIL",
                 Verdict::Unknown => "UNKNOWN",
             };
             let found = (word.to_owned(), decision.reason().cloned());
-            Some((outcome.rule().to_owned(), found))
+            (outcome.rule().to_owned(), found)
         })
         .collect();
     Some((rules, model.scope(|scope| scope.run())))

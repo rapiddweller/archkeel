@@ -11,8 +11,7 @@
 
 use std::collections::BTreeMap;
 
-use archkeel_contract::RuleKind;
-use archkeel_model::{Cause, Model, Part, Reason, RunGap, Unsupported, Verdict};
+use archkeel_model::{Cause, Model, Part, Reason, RunGap, Verdict};
 use serde_json::{json, Value};
 
 use crate::evaluate;
@@ -38,20 +37,20 @@ fn found(
     let outcomes = evaluate(&model);
     let rules = outcomes
         .iter()
-        .filter_map(|outcome| {
-            let decision = outcome.decision()?;
+        .map(|outcome| {
+            let decision = outcome.decision();
             let word = match decision.verdict() {
                 Verdict::Pass(_) => "PASS",
                 Verdict::Fail => "FAIL",
                 Verdict::Unknown => "UNKNOWN",
             };
             let row = (word.to_owned(), decision.reason().cloned());
-            Some((outcome.rule().to_owned(), row))
+            (outcome.rule().to_owned(), row)
         })
         .collect();
     let run = model.scope(|scope| scope.run());
     let passed = |d: &&archkeel_model::Decision| matches!(d.verdict(), Verdict::Pass(_));
-    let decisions = outcomes.iter().filter_map(|o| o.decision()).filter(passed);
+    let decisions = outcomes.iter().map(|o| o.decision()).filter(passed);
     let proof = model.scope(|scope| scope.run_complete(decisions).err());
     Some(Found { rules, run, proof })
 }
@@ -74,21 +73,6 @@ fn holds_only(found: Option<Found>, held: &str, reason: &Reason) {
         .get(held)
         .map(|(word, why)| (word.as_str(), why));
     assert_eq!(row, Some(("UNKNOWN", &Some(reason.clone()))), "{held}");
-}
-
-#[test]
-fn a_kind_that_no_profile_decides_holds_only_itself() {
-    let rule = with(
-        head("TYPES", "boundary_types"),
-        json!({"source": "shop.src.domain"}),
-    );
-    let change = |c: &mut Value| {
-        c["schema_version"] = json!("2.3.0");
-        add_rule(c, rule);
-    };
-    // The evaluator names the kind first; the limit holds no other rule.
-    let held = Reason::Unsupported(Unsupported::Rule(RuleKind::BoundaryTypes));
-    holds_only(found(change, unchanged), "TYPES", &held);
 }
 
 #[test]
