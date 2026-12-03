@@ -9,8 +9,13 @@ import sys
 from pathlib import Path
 
 import pytest
-from test_cli_boundary_types import use_standard_library_premise
-from test_cli_native_python_imports import component, project, rows, verdict
+from test_cli_native_python_imports import (
+    component,
+    project,
+    rows,
+    use_standard_library_premise,
+    verdict,
+)
 from test_cli_python_placeholder import PLACEHOLDER
 
 PATCH = """\

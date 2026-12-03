@@ -30,6 +30,23 @@ BASE = {
 }
 
 
+def use_standard_library_premise(root: Path) -> None:
+    path = root / "architecture-contract.json"
+    contract = json.loads(path.read_text())
+    contract["schema_version"] = "3.17.0"
+    contract["declarations"] = {
+        "premises": [
+            {
+                "id": "P-STD",
+                "name": "standard_library_unchanged",
+                "rationale": "The standard library is unchanged.",
+                "provenance": ["project policy"],
+            }
+        ]
+    }
+    path.write_text(json.dumps(contract))
+
+
 def component(
     name: str, packages: list[str], requires: list[str] = (), *, exact: bool = False
 ) -> dict[str, Any]:
