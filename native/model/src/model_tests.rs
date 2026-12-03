@@ -19,7 +19,7 @@ use crate::section::{Porting, Section, Slice};
 use crate::verdict::{Decision, Verdict};
 
 #[test]
-fn each_contract_reads_the_same_load_with_its_own_premise() {
+fn each_contract_reads_the_same_load_with_its_own_premise() -> Result<(), &'static str> {
     use std::sync::Arc;
 
     use archkeel_facts::identity::outside_script_id;
@@ -62,18 +62,18 @@ fn each_contract_reads_the_same_load_with_its_own_premise() {
     let read = |value: &serde_json::Value| {
         let text = serde_json::to_vec(value).unwrap();
         let ParsedContract::Complete(parsed) = archkeel_contract::parse(&text).unwrap() else {
-            panic!("expected a complete contract");
+            return Err("expected a complete contract");
         };
         let components = Model::components_of(&parsed).unwrap();
-        Model::made(
+        Ok(Model::made(
             parsed,
             components,
             Arc::clone(&graph),
             (State::Complete, State::Complete),
             None,
-        )
+        ))
     };
-    let without = read(&contract);
+    let without = read(&contract)?;
     assert!(without.window_findings().is_empty());
     assert_eq!(without.page_load_gaps().len(), 1);
     contract["declarations"] = serde_json::json!({
@@ -82,13 +82,14 @@ fn each_contract_reads_the_same_load_with_its_own_premise() {
             "rationale": "Serve the page from its directory.", "provenance": ["README.md"]
         }]
     });
-    let with = read(&contract);
+    let with = read(&contract)?;
     assert!(with.page_load_gaps().is_empty());
     assert_eq!(
         with.window(&outside_script_id("boot.js")).unwrap().line,
         Some(2)
     );
     assert!(graph.windows().is_empty());
+    Ok(())
 }
 
 impl crate::graph::Graph {
