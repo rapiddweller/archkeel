@@ -30,8 +30,10 @@ fn resolve_call_names(record: &mut Value, names: &[Value]) -> Option<()> {
     for key in ["module", "owner_file", "file", "kind"] {
         record[key] = lookup(record.get(key)?)?;
     }
-    if let Some(value) = record.get("expression").filter(|value| !value.is_null()) {
-        record["expression"] = lookup(value)?;
+    for key in ["expression", "receiver", "method", "signature"] {
+        if let Some(value) = record.get(key).filter(|value| !value.is_null()) {
+            record[key] = lookup(value)?;
+        }
     }
     Some(())
 }

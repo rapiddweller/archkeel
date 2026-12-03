@@ -221,6 +221,7 @@ fn verified(
                 let entry = sites.entry(site).or_default();
                 entry.kinds.extend(seen.kinds);
                 entry.expressions.extend(seen.expressions);
+                entry.operations.extend(seen.operations);
             }
             complete &= finished;
         }
@@ -258,7 +259,11 @@ fn call_row(
     facts: &Facts,
     digests: &BTreeMap<String, String>,
 ) -> IndirectCall {
-    let ObservedSite { kinds, expressions } = seen;
+    let ObservedSite {
+        kinds,
+        expressions,
+        operations,
+    } = seen;
     let mut owners = facts
         .files
         .iter()
@@ -268,9 +273,16 @@ fn call_row(
         _ => None,
     };
     let witness = (|| {
-        let material =
-            serde_json::to_vec(&(&site, &kinds, digests.get(&site.file)?, module.as_deref()?))
-                .ok()?;
+        if operations.contains(&None) {
+            return None;
+        }
+        let material = serde_json::to_vec(&(
+            &site,
+            &operations,
+            digests.get(&site.file)?,
+            module.as_deref()?,
+        ))
+        .ok()?;
         Some(sha256_hex(&material))
     })();
     let runtime_site = (|| {
@@ -300,6 +312,7 @@ fn call_row(
 struct ObservedSite {
     kinds: BTreeSet<IndirectKind>,
     expressions: BTreeSet<Option<String>>,
+    operations: BTreeSet<Option<(IndirectKind, Vec<String>)>>,
 }
 
 type UnitObservation = (
@@ -414,10 +427,19 @@ fn observe(rows: &[String], sites: &mut BTreeMap<IndirectSite, ObservedSite>) ->
             return None;
         }
         let kind = serde_json::from_value(row.get("kind")?.clone()).ok()?;
+        let operation = (|| {
+            let facts = match kind {
+                IndirectKind::Virtual => vec![name("receiver")?, name("method")?],
+                IndirectKind::FnPointer => vec![name("signature")?],
+                IndirectKind::CallbackHandover => Vec::new(),
+            };
+            Some((kind, facts))
+        })();
         let expression = name("expression");
         let site = sites.entry(site).or_default();
         site.kinds.insert(kind);
         site.expressions.insert(expression);
+        site.operations.insert(operation);
     }
     inventory.get("complete")?.as_bool()
 }

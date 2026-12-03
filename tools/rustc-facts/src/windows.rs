@@ -7,27 +7,34 @@
 use rustc_hir::def::DefKind;
 use rustc_hir::def_id::DefId;
 use rustc_middle::mir::TerminatorKind;
-use rustc_middle::ty::{self, Ty, TyCtxt};
+use rustc_middle::ty::{
+    self,
+    print::{with_no_trimmed_paths, with_no_visible_paths},
+    Ty, TyCtxt,
+};
 use rustc_span::{FileName, Span};
 use std::collections::BTreeSet;
 
 use crate::{body, items, names::Names, state::State, written::module_of};
 
-enum Call {
+enum Call<'tcx> {
     Direct,
-    Virtual,
-    Pointer,
+    Virtual { receiver: Ty<'tcx>, method: DefId },
+    Pointer(Ty<'tcx>),
     Unread,
 }
 
 /// Classify a call before monomorphization. A trait method whose `Self` is `dyn Trait` is a vtable call, and
 /// `dyn Fn*` is one of them. A generic `T: Trait` call is a door: the written bound names it.
-fn classify<'tcx>(tcx: TyCtxt<'tcx>, operand: Ty<'tcx>) -> Call {
+fn classify<'tcx>(tcx: TyCtxt<'tcx>, operand: Ty<'tcx>) -> Call<'tcx> {
     match *operand.kind() {
-        ty::FnPtr(..) => Call::Pointer,
+        ty::FnPtr(..) => Call::Pointer(operand),
         ty::FnDef(def, args) if tcx.trait_of_assoc(def).is_some() => {
             match args.first().and_then(|arg| arg.as_type()) {
-                Some(own) if matches!(own.kind(), ty::Dynamic(..)) => Call::Virtual,
+                Some(receiver) if matches!(receiver.kind(), ty::Dynamic(..)) => Call::Virtual {
+                    receiver,
+                    method: def,
+                },
                 _ => Call::Direct,
             }
         }
@@ -67,7 +74,14 @@ pub(crate) fn read(tcx: TyCtxt<'_>, st: &mut State, handovers: Vec<(DefId, Span)
         }
     }
     for (owner, span) in handovers {
-        complete &= add_site(tcx, st, owner, span, "callback_handover", &mut sites);
+        complete &= add_site(
+            tcx,
+            st,
+            owner,
+            span,
+            ("callback_handover", String::new()),
+            &mut sites,
+        );
     }
     let mut rows = vec![format!(
         "{{\"k\":\"indirect_inventory\",\"complete\":{complete}}}"
@@ -91,14 +105,32 @@ fn add_body(
             TerminatorKind::TailCall { func, .. } => (func, term.source_info.span),
             _ => continue,
         };
-        let kind = match classify(tcx, func.ty(mir, tcx)) {
+        let operation = match classify(tcx, func.ty(mir, tcx)) {
             Call::Direct => continue,
             Call::Unread => {
                 complete = false;
                 continue;
             }
-            Call::Virtual => "virtual",
-            Call::Pointer => "fn_pointer",
+            Call::Virtual { receiver, method } => {
+                let receiver = st
+                    .names
+                    .text(&with_no_trimmed_paths!(with_no_visible_paths!(
+                        receiver.to_string()
+                    )));
+                let method = st.names.text(&crate::names::path(tcx, method));
+                (
+                    "virtual",
+                    format!(",\"receiver\":{receiver},\"method\":{method}"),
+                )
+            }
+            Call::Pointer(pointer) => {
+                let signature = st
+                    .names
+                    .text(&with_no_trimmed_paths!(with_no_visible_paths!(
+                        pointer.to_string()
+                    )));
+                ("fn_pointer", format!(",\"signature\":{signature}"))
+            }
         };
         let origin = term
             .source_info
@@ -107,7 +139,7 @@ fn add_body(
             .map(|inlined| inlined.def_id())
             .filter(|&def| body::inside(st, tcx, def))
             .unwrap_or(body_def);
-        complete &= add_site(tcx, st, origin, span, kind, sites);
+        complete &= add_site(tcx, st, origin, span, operation, sites);
     }
     complete
 }
@@ -117,7 +149,7 @@ fn add_site(
     st: &mut State,
     origin: DefId,
     span: Span,
-    kind: &str,
+    (kind, operation): (&str, String),
     sites: &mut BTreeSet<String>,
 ) -> bool {
     let expression = tcx.sess.source_map().span_to_snippet(span).ok();
@@ -140,7 +172,7 @@ fn add_site(
     let expression =
         expression.map_or_else(|| "null".to_owned(), |text| st.names.text(text).to_string());
     sites.insert(format!(
-        "{{\"k\":\"indirect_call\",\"module\":{module},\"owner_file\":{owner_file},{span},\"kind\":{kind},\"expression\":{expression}}}"
+        "{{\"k\":\"indirect_call\",\"module\":{module},\"owner_file\":{owner_file},{span},\"kind\":{kind},\"expression\":{expression}{operation}}}"
     ));
     true
 }
