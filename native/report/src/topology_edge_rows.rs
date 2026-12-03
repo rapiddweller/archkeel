@@ -6,7 +6,11 @@
 
 use std::collections::BTreeMap;
 
-use archkeel_facts::identity::{stable_id, Part};
+use archkeel_facts::{
+    envelope::Target,
+    identity::{stable_id, Part},
+};
+use archkeel_model::{Import, Resolved};
 use serde::Serialize;
 
 use super::{Bucket, Edge, EdgeFact, MAX_EVIDENCE};
@@ -32,6 +36,30 @@ impl Resolution {
 }
 
 pub(super) type Key = (String, String, Resolution, Option<String>);
+
+pub(super) fn observed_target<'a>(
+    import: &'a Import,
+    target: Option<&'a Target>,
+    written_sites: bool,
+) -> Option<(&'a str, Resolution, Option<&'a str>)> {
+    if written_sites {
+        // The graph uses compiler sites instead of collector imports for this profile.
+        let resolution = match import.resolved() {
+            Resolved::Local => Resolution::Resolved,
+            Resolved::External(_) => Resolution::External,
+            Resolved::Builtin => Resolution::Builtin,
+        };
+        return Some((import.target_module(), resolution, None));
+    }
+    match target? {
+        Target::Local { file, module, .. } => {
+            Some((module.as_str(), Resolution::Resolved, Some(file)))
+        }
+        Target::External { .. } => Some((import.target_module(), Resolution::External, None)),
+        Target::Builtin { name, .. } => Some((name.as_str(), Resolution::Builtin, None)),
+        Target::Unresolved { .. } => None,
+    }
+}
 
 pub(super) fn finish(buckets: BTreeMap<Key, Bucket>, level: &str) -> Vec<Edge> {
     buckets

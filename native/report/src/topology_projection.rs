@@ -14,7 +14,7 @@ use archkeel_model::{claims, Graph, Model, ModelTree, Reason};
 use serde::Serialize;
 
 use crate::topology_declared::{self as declared, LayerOrder, Require};
-use edge_rows::{finish, Key, Resolution};
+use edge_rows::{finish, observed_target, Key, Resolution};
 
 #[path = "topology_edge_rows.rs"]
 mod edge_rows;
@@ -186,24 +186,11 @@ pub fn project_topology(
         requires: requires.len(),
         layers: layers.len(),
     };
-    let truncated = total.components > MAX_COMPONENTS
-        || total.modules > MAX_MODULES
-        || total.edges > MAX_EDGES
-        || total.component_edges > MAX_EDGES
-        || evidence_per_edge > MAX_EVIDENCE
-        || total.requires > MAX_REQUIRES
-        || total.layers > MAX_LAYER_ORDERS;
-    components.truncate(MAX_COMPONENTS);
-    modules.truncate(MAX_MODULES);
-    edges.truncate(MAX_EDGES);
-    component_edges.truncate(MAX_EDGES);
-    requires.truncate(MAX_REQUIRES);
-    layers.truncate(MAX_LAYER_ORDERS);
-    Topology {
+    let mut topology = Topology {
         version: 1,
-        complete: gaps.is_empty() && !truncated,
+        complete: gaps.is_empty(),
         gaps: gaps.into_iter().collect(),
-        truncated,
+        truncated: false,
         total,
         budgets: Counts {
             components: MAX_COMPONENTS,
@@ -220,7 +207,9 @@ pub fn project_topology(
         component_edges,
         requires,
         layers,
-    }
+    };
+    topology.apply_budgets();
+    topology
 }
 
 /// The declared pairs with the observed imports of each. It reads the whole list of the edges,
@@ -354,6 +343,7 @@ fn edge_rows(
         .collect();
     let mut buckets = BTreeMap::new();
     let listed: BTreeSet<&str> = modules.iter().map(|m| m.name.as_str()).collect();
+    let written_sites = facts.analysis_capabilities().written_sites_required;
     for import in models
         .root()
         .graph()
@@ -361,19 +351,12 @@ fn edge_rows(
         .iter()
         .filter(|import| !import.declared())
     {
-        let (target, resolution, target_file) = match targets.get(import.id()) {
-            Some(Target::Local { file, module, .. }) => {
-                let target = module.as_str();
-                (
-                    target,
-                    Resolution::Resolved,
-                    (!listed.contains(target)).then_some(file.as_str()),
-                )
-            }
-            Some(Target::External { .. }) => (import.target_module(), Resolution::External, None),
-            Some(Target::Builtin { name, .. }) => (name.as_str(), Resolution::Builtin, None),
-            Some(Target::Unresolved { .. }) | None => continue,
+        let Some((target, resolution, file)) =
+            observed_target(import, targets.get(import.id()).copied(), written_sites)
+        else {
+            continue;
         };
+        let target_file = file.filter(|_| !listed.contains(target));
         add(
             &mut buckets,
             (import.source_module(), target, resolution, target_file),

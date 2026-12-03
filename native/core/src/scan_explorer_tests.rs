@@ -7,6 +7,64 @@
 use super::*;
 
 #[test]
+#[ignore = "requires compiler facts; run with ARCHKEEL_ALLOW_BUILD=1"]
+fn compiler_written_site_keeps_its_topology_edge_and_evidence() {
+    let root = fixture_repository("compiler-topology", "P-rust-story");
+    let path = root.join("architecture-contract.json");
+    let mut contract: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    let components = contract["components"].as_array_mut().unwrap();
+    components[0]["packages"] = json!([]);
+    components[0]["exact_modules"] =
+        json!(["inventory.inventory", "inventory.inventory.reservation"]);
+    let mut stock = components[0].clone();
+    stock["id"] = json!("COMP-STOCK");
+    stock["label"] = json!("stock");
+    stock["exact_modules"] = json!(["inventory.inventory.stock"]);
+    stock["public"] = json!([]);
+    components.push(stock);
+    fs::write(path, contract.to_string()).unwrap();
+
+    let mut request = request(&root);
+    request["topology"] = json!(true);
+    let (frame, _) = frame(&request);
+    let rule = "RESERVATION-NO-STOCK";
+    assert_eq!(frame["rules"][rule][1], "FAIL", "{frame}");
+    let finding = &frame["details"][rule][0];
+    let site = &finding["fact_ids"][0];
+    let evidence = &finding["evidence"][0];
+    assert!(site.as_str().unwrap().starts_with("SITE-"));
+    let topology = &frame["topology"];
+    assert_eq!(topology["complete"], true);
+    assert_eq!(topology["truncated"], false);
+    for (level, source, target) in [
+        ("edges", &finding["source"], &finding["target"]),
+        (
+            "component_edges",
+            &finding["source_component"],
+            &finding["target_component"],
+        ),
+    ] {
+        let edge = topology[level]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|edge| edge["source"] == *source && edge["target"] == *target)
+            .unwrap_or_else(|| panic!("missing {level} for {site}: {topology}"));
+        assert_eq!(edge["resolution"], "resolved");
+        assert!(edge["facts"]
+            .as_array()
+            .unwrap()
+            .contains(&json!({"id": site})));
+        assert!(edge["evidence"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|row| row["evidence_id"] == *evidence));
+        assert!(edge["rules"].as_array().unwrap().contains(&json!(rule)));
+    }
+}
+
+#[test]
 fn published_windows_keep_the_model_assignment_and_eval_approval() {
     let root = fixture_repository("publication-window", "Q-approved-window");
     let request = request(&root);

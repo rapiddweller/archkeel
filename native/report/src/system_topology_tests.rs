@@ -33,16 +33,22 @@ fn topology(id: &str, edge: Edge) -> Topology {
         modules: 1,
         edges: 0,
         component_edges: 1,
-        evidence_per_edge: 5,
+        evidence_per_edge: edge.evidence_total,
         requires: 0,
         layers: 0,
     };
-    Topology {
+    let mut topology = Topology {
         version: 1,
         complete: true,
         gaps: Vec::new(),
         truncated: false,
-        budgets: counts(),
+        budgets: Counts {
+            components: 2,
+            modules: 2,
+            component_edges: 2,
+            evidence_per_edge: 5,
+            ..counts()
+        },
         total: counts(),
         components: vec![Component {
             id: id.to_owned(),
@@ -74,7 +80,9 @@ fn topology(id: &str, edge: Edge) -> Topology {
         component_edges: vec![edge],
         requires: Vec::new(),
         layers: Vec::new(),
-    }
+    };
+    topology.apply_budgets();
+    topology
 }
 
 #[test]
@@ -123,4 +131,34 @@ fn duplicate_modules_refuse() {
     .err()
     .unwrap();
     assert!(error.contains("module a"));
+}
+
+#[test]
+fn joined_budgets_keep_totals_before_truncation() {
+    let mut first = topology("a", edge("a", "a.py", 1, 1));
+    first.total.components = 2;
+    first.total.modules = 2;
+    first.budgets.components = 1;
+    first.budgets.modules = 1;
+    first.budgets.component_edges = 1;
+    first.truncated = true;
+    first.complete = false;
+    let mut second = topology("b", edge("b", "b.py", 1, 1));
+    second.budgets.components = 1;
+    second.budgets.modules = 1;
+    second.budgets.component_edges = 1;
+    let joined = Topology::join(
+        [
+            ("one".to_owned(), Some(first)),
+            ("two".to_owned(), Some(second)),
+        ],
+        None,
+    )
+    .unwrap()
+    .unwrap();
+    assert_eq!((joined.total.components, joined.total.modules), (3, 3));
+    assert_eq!((joined.components.len(), joined.modules.len()), (1, 1));
+    assert_eq!(joined.total.component_edges, 2);
+    assert_eq!(joined.component_edges.len(), 1);
+    assert!(joined.truncated && !joined.complete);
 }
