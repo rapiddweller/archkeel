@@ -243,6 +243,134 @@ part that is not ported answers with the slice that ports it, never with an empt
 
 **Shared verdicts.** Eval folds FAIL > UNKNOWN > CONDITIONAL PASS > PASS. A proved violation or an open window gives FAIL. Missing evidence can give UNKNOWN. A complete, conforming run needs a proof. An applicable approved window qualifies a passing result and carries its premise. An approval does not override a proved violation or unrelated missing evidence. The report writes the result in the frame and can embed HTML when requested. A launch or protocol refusal is separate from a rule verdict (`native/eval/src/builtin.rs:93–137`, `native/eval/src/run.rs:88–132`, `native/report/src/ruling.rs:249–307`, `native/core/src/dual_run.rs:367–372`, `native/core/src/main.rs:248–273`).
 
+#### Four scan paths at a glance
+
+**Static evidence.** Each lane shows one standalone scan. The lanes do not imply concurrent scans.
+Boxes with process names group in-process steps. The core before and after a worker is the same process.
+Solid arrows stay in process. Dashed arrows cross a process or file boundary. Arrows show the flow
+of data; report calls eval. The numbered tags mark review findings.
+
+```mermaid
+flowchart TB
+    subgraph rust["Rust"]
+        subgraph rshell["Python CLI"]
+            r1["Validate<br/>2nd decode at delivery [1]"]
+        end
+        subgraph rcore_in["archkeel-core"]
+            r2["Contract and capability<br/>Late refusal [2]"]
+            r3["Collection: prepare facts, start worker<br/>Cargo metadata ×2 [4]<br/>Receipt copy needed? [4]"]
+            r2 --> r3
+        end
+        subgraph rcomp["Compiler processes"]
+            r4["rustup / Cargo / driver with rustc<br/>Skipped release rows [6]"]
+        end
+        subgraph rworker["archkeel-rust-collector"]
+            r5["Rust syntax, facts and wire<br/>Worker boundary needed? [5]"]
+        end
+        subgraph rcore_out["archkeel-core, continued"]
+            r6["Model and store: merged facts<br/>2nd parse and capability check [3]"]
+            r7["Eval"]
+            r8["Report<br/>Drives eval [11]<br/>2nd verdict field [12]"]
+            r6 --> r7 --> r8
+        end
+        r1 -. stdin JSON .-> r2
+        r3 -. launch, before worker .-> r4
+        r3 -. stdin JSON .-> r5
+        r4 -. release JSONL via files .-> r6
+        r5 -. compressed reply .-> r6
+    end
+
+    subgraph python["Python"]
+        subgraph pshell["Python CLI"]
+            p1["Validate<br/>2nd decode at delivery [1]"]
+        end
+        subgraph pcore["archkeel-core"]
+            p2["Contract and capability<br/>Late refusal [2]"]
+            p3["Collection: in-process thread<br/>Request JSON round trip [7]"]
+            p4["Ruff parser and resolver<br/>Repeated binding [8]"]
+            p5["Facts: typed reply"]
+            p6["Model and store<br/>2nd parse and capability check [3]"]
+            p7["Eval"]
+            p8["Report<br/>Drives eval [11]"]
+            p2 --> p3 --> p4 --> p5 --> p6 --> p7 --> p8
+        end
+        p1 -. stdin JSON .-> p2
+    end
+
+    subgraph typescript["TypeScript"]
+        subgraph tshell["Python CLI"]
+            t1["Validate<br/>2nd decode at delivery [1]"]
+        end
+        subgraph tcore_in["archkeel-core"]
+            t2["Contract and capability<br/>Late refusal [2]"]
+        end
+        subgraph tworker["archkeel-typescript-collector"]
+            t3["Collection: worker process<br/>Worker boundary needed? [5]"]
+            t4["Tree-sitter and resolver<br/>Config and script parsed again [9]"]
+            t5["Facts and wire: page loads and imports"]
+            t3 --> t4 --> t5
+        end
+        subgraph tcore_out["archkeel-core, continued"]
+            t6["Model and store<br/>2nd parse and capability check [3]"]
+            t7["Eval"]
+            t8["Report<br/>Drives eval [11]"]
+            t6 --> t7 --> t8
+        end
+        t1 -. stdin JSON .-> t2
+        t2 -. stdin JSON .-> t3
+        t5 -. compressed reply .-> t6
+    end
+
+    subgraph dart["Dart"]
+        subgraph dshell["Python CLI"]
+            d1["Validate<br/>2nd decode at delivery [1]"]
+        end
+        subgraph dcore["archkeel-core"]
+            d2["Contract and capability<br/>Late refusal [2]"]
+            d3["Collection: in-process thread<br/>Request JSON round trip [7]"]
+            d4["Tree-sitter and Dart C grammar"]
+            d5["Facts: typed reply<br/>Test and dump gap index [10]"]
+            d6["Model and store<br/>2nd parse and capability check [3]"]
+            d7["Eval"]
+            d8["Report<br/>Drives eval [11]"]
+            d2 --> d3 --> d4 --> d5 --> d6 --> d7 --> d8
+        end
+        d1 -. stdin JSON .-> d2
+    end
+```
+
+In the table, **Same** means the same operation across all four lanes. Differences name the part
+that changes.
+
+| Step | Rust | Python | TypeScript | Dart |
+|---|---|---|---|---|
+| Validate | Same | Same | Same | Same |
+| Contract and capability | Door rules need compiler facts | No kind filter at this check | Rejects symbol-dependent contract items | Rejects symbol-dependent contract items |
+| Collection | Compiler receipts when enabled, then sibling worker | Bounded in-process thread | Sibling worker without compiler receipts | Bounded in-process thread |
+| Parser or compiler | Compiler driver and worker syntax scan | Ruff parser | TypeScript and JavaScript Tree-sitter grammars | Tree-sitter with linked Dart C grammar |
+| Facts and wire | JSONL receipts and compressed worker reply | Typed reply via thread join | Compressed worker reply with page facts | Typed reply via thread join |
+| Model | Reads merged written and indirect call evidence | Binds imports, constructs and runtime sites | Binds page loads under a contract premise | Binds directive, package and SDK evidence |
+| Eval | Same | Same | Same | Same |
+| Report | Also emits the Rust indirect-call comparison verdict | Same frame and optional HTML | Same frame and optional HTML | Same frame and optional HTML |
+
+**Static references for the tags**
+
+1. **Second decode.** The CLI decodes the frame again for delivery. Eval, report and CLI also represent status at separate stages; the delivery decode does not decide a new status (`native/eval/src/run.rs:88–132`, `native/report/src/ruling.rs:249–307`, `src/archkeel/cli/core_only.py:332–381`).
+2. **Late refusal.** A non-retired parse refusal can reach collection (`native/core/src/scan_contracts.rs:62–79`, `native/core/src/scan.rs:230–244`).
+3. **Second parse and capability check.** The engine reloads the contract and checks capability against the reply (`native/core/src/dual_run.rs:225–264`, `native/core/src/engine.rs:187–199`).
+4. **Cargo metadata twice; receipt copy needed?** The two member paths can query the same manifest. The need to copy receipts remains open; the copy separates the reader from the writable cache (`native/collect/src/rustc_facts.rs:424–446`, `native/collect/src/rustc_facts_members.rs:240–292`, `native/collect/src/rustc_facts_cache.rs:153–162`).
+5. **Worker boundary needed?** The separate workers isolate aborts. The current need for that separation, its environment and memory limits, and its private frame remains open. Installed worker digest checks depend on this split (`src/archkeel/cli/core_only.py:332–352`, `native/collect/src/worker.rs:46–81`, `native/wire/src/worker.rs:398–445`).
+6. **Skipped release rows.** The release reader skips door rows. The compiler still needs the handovers for the MIR walk (`tools/rustc-facts/src/main.rs:65–71`, `native/collect/src/rustc_facts_indirect.rs:345–359`).
+7. **Request JSON round trip.** Core serializes the request, then the linked adapter decodes it in the same process (`native/collect/src/lib.rs:319–324`, `native/collect/src/run.rs:154–175`).
+8. **Repeated Python binding.** The outside pass repeats binding for an extended set. It does not prove that the application reaches that code (`native/python/src/survey/outside.rs:183–199,295–337,404–437`).
+9. **TypeScript parses again.** The config loader reads `tsconfig` for options and again for references. The page scan caches script inspection per page, so another page can parse the same script again (`native/typescript/src/config.rs:66–112`, `native/typescript/src/page_loads.rs:58–180`).
+10. **Dart gap index.** The production survey builds a named-gap index for tests and dumps. The typed reply takes the gap records without that index (`native/dart/src/import_survey.rs:86–153`, `native/dart/src/import_survey/reply.rs:45–101`).
+11. **Report drives eval.** Report prepares the inputs and calls eval. Eval owns the verdict (`native/report/src/ruling.rs:232–307`).
+12. **Second verdict field.** The Rust indirect-call field records a comparison. It does not decide the run or apply approvals (`native/eval/src/builtin.rs:140–177`, `native/report/src/ruling.rs:304–320`).
+
+**Observed evidence.** See the [earlier Rust lock comparison](#rust) below. It does not measure
+the costs or scheduling in this overview.
+
 #### Rust
 
 `R` denotes `$ARCHKEEL_FACTS_CACHE`, or `~/.cache/archkeel/rustc-facts`. The work key includes the toolchain, driver source and scan identity. The driver invokes `rustc_driver` in its own process. It does not start another `rustc` to perform the wrapped compilation. It can start a separate `rustc --print sysroot` if no sysroot was supplied (`tools/rustc-facts/src/main.rs:87–106,121–142`, `tools/rustc-facts/src/out.rs:134–147`).
