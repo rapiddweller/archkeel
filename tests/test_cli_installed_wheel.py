@@ -225,11 +225,13 @@ def test_the_installed_wheel_gives_its_cores_verdict_and_report(
         }
         edits = [edit]
         if status == "UNKNOWN":
-            edits.append({
-                "path": "src/app/service/model.py",
-                "old": "secret.VALUE = value",
-                "new": "return value",
-            })
+            edits.append(
+                {
+                    "path": "src/app/service/model.py",
+                    "old": "secret.VALUE = value",
+                    "new": "return value",
+                }
+            )
         with fixture_tree(ROOT / "fixtures/Q-approved-window", edits) as root:
             _compare_wheel_and_core(installed, root, tmp_path, status, code)
 
