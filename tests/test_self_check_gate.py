@@ -9,10 +9,25 @@ Each case runs `tools/self_check_gate.py` as a process on a real result of the c
 from __future__ import annotations
 
 import json
+import os
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
-from self_check_support import FIXTURES, RULE, gate, real, save, violation, worse
+from self_check_support import FIXTURES, ROOT, RULE, gate, real, save, violation, worse
+
+
+def test_package_import_without_pythonpath() -> None:
+    env = os.environ.copy()
+    env.pop("PYTHONPATH", None)
+    subprocess.run(
+        [sys.executable, "-c", "from tools import self_check_gate"],
+        cwd=ROOT,
+        env=env,
+        check=True,
+        timeout=30,
+    )
 
 
 def red(done, *shown: str) -> None:  # type: ignore[no-untyped-def]
