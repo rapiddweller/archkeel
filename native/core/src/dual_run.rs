@@ -273,10 +273,6 @@ pub(crate) fn run(
     if !compared.is_empty() {
         engine.answer(Request::Settings(settings.with_compared_budgets(compared)));
     }
-    let rows = match engine.answer(Request::Sections(run.sections)) {
-        Answer::Sections(rows) => rows,
-        _ => Vec::new(),
-    };
     let report = report_check(&mut engine, run.report);
     // AD-466: a request without documents names the hygiene that it cannot check.
     let hygiene = frame_parts::hygiene_of(
@@ -304,12 +300,16 @@ pub(crate) fn run(
     };
     named.rules.extend(hygiene.rules);
     named.notes.extend(hygiene.notes);
-    let (ruling, links) = engine
-        .rule(named, holds, run.topology)
+    let crate::rules::Ruled {
+        ruling,
+        links,
+        sections,
+    } = engine
+        .rule(named, holds, run.topology, &run.sections)
         .map_err(|problem| format!("{}: an inconsistent frame: {problem}", run.case))?;
     let topology = run.topology.then(|| engine.topology(&ruling, &links));
     let explain = Some(engine.explain(&ruling));
-    let (rows, sections) = crate::sections::split(rows);
+    let (rows, sections) = crate::sections::split(sections);
     let refused = frame_parts::refusals(&reply, &contract, &sections, report.as_ref().err());
     let baseline = run.accept.map(|input| {
         let counts = (hygiene.budgets.as_slice(), measures.as_ref());

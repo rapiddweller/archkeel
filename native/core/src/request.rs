@@ -6,7 +6,9 @@
 //! system: it sends bytes, and the core reads no file. The scan request (AD-406) is the one
 //! exception: `archkeel-collect` reads the repository for it, and the core still reads no file.
 
-use archkeel_model::{Section, Settings};
+#[cfg(any(test, feature = "harness"))]
+use archkeel_model::Section;
+use archkeel_model::Settings;
 use archkeel_store::Ingested;
 
 #[cfg(test)]
@@ -26,8 +28,6 @@ pub(crate) enum Request {
     Collected(Collected),
     /// What the shell read from the configuration and its profile table (AD-372).
     Settings(Settings),
-    /// The rows of these sections (the dual run and the 2.9 writer).
-    Sections(Vec<Section>),
     /// The report v2 payload.
     Report,
 }

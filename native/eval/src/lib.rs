@@ -121,6 +121,17 @@ pub fn evaluate_tree(tree: &ModelTree) -> Vec<Outcome> {
         .collect()
 }
 
+#[cfg(feature = "test-rule-count")]
+thread_local! {
+    static RULE_EXECUTIONS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// Count the declared rules executed on the current thread.
+#[cfg(feature = "test-rule-count")]
+pub fn rule_execution_count() -> usize {
+    RULE_EXECUTIONS.get()
+}
+
 fn outcome(
     rule: &Rule,
     rules: &[Rule],
@@ -128,6 +139,8 @@ fn outcome(
     tree_hold: Option<&Reason>,
     test_scope: Option<&Reason>,
 ) -> Outcome {
+    #[cfg(feature = "test-rule-count")]
+    RULE_EXECUTIONS.set(RULE_EXECUTIONS.get() + 1);
     let id = head_of(rule).id().as_text();
     let test_scope = test_scope.filter(|_| !matches!(rule, Rule::FileSize(_)));
     let found = match rule {
