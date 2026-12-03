@@ -145,7 +145,12 @@ pub(crate) fn typed(
     let excluded_sources = std::mem::take(&mut survey.excluded_sources);
     let namespace_packages = std::mem::take(&mut survey.namespace_packages);
     let candidates = std::mem::take(&mut survey.source_call_candidates);
-    let direct_calls = std::mem::take(&mut survey.direct_calls);
+    // A written call stays visible even when missing scope prevents an exact target witness.
+    let direct_calls = if survey.coverage.full_scope {
+        std::mem::take(&mut survey.direct_calls)
+    } else {
+        Vec::new()
+    };
     let (head, records) = parts(prepared, survey, build)?;
     let mut reply = assemble(reply_version(request.protocol_version), head, |writer| {
         records.produce(writer)
