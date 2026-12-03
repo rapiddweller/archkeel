@@ -52,6 +52,8 @@ fn project() -> Tree {
 
 #[test]
 fn direct_calls_need_the_live_links_to_the_caller_and_provider() {
+    use archkeel_facts::envelope::Target;
+
     let tree = Tree::new(&[
         ("src/app/__init__.py", ""),
         ("src/app/service.py", "def sink():\n    return 1\n"),
@@ -72,6 +74,24 @@ fn direct_calls_need_the_live_links_to_the_caller_and_provider() {
         Some("invalid live direct-call witness")
     );
 
+    let mut unresolved = original.clone();
+    let import = witnesses[0].2.as_ref().unwrap();
+    let target = unresolved
+        .facts
+        .imports
+        .iter_mut()
+        .find(|target| matches!(target, Target::Local { import_id, .. } if import_id == import))
+        .unwrap();
+    *target = Target::Unresolved {
+        import_id: import.clone(),
+        specifier: "app.service".to_owned(),
+        reason: "missing provider resolution".to_owned(),
+    };
+    assert_eq!(
+        archkeel_store::ingest_typed(unresolved).err().as_deref(),
+        Some("invalid live direct-call witness")
+    );
+
     let archived = serde_json::to_vec(&original).unwrap();
     let decoded: Reply = serde_json::from_slice(&archived).unwrap();
     assert!(decoded.facts.direct_calls.is_none());
@@ -79,6 +99,7 @@ fn direct_calls_need_the_live_links_to_the_caller_and_provider() {
 
 #[test]
 fn a_shop_direct_call_needs_its_binding_and_not_whole_scan_coverage() {
+    use archkeel_facts::envelope::CollectionState;
     use archkeel_facts::{CallFact, Section};
 
     let root = crate::tests::repository("F-architecture");
@@ -109,6 +130,9 @@ fn a_shop_direct_call_needs_its_binding_and_not_whole_scan_coverage() {
     let partial = scan();
     let partial = &partial.reply.reply().facts;
     assert!(!partial.coverage.full_scope);
+    let states = partial.coverage.scope_states.unwrap();
+    assert_eq!(states.source, CollectionState::Partial);
+    assert_eq!(states.source_calls, CollectionState::Complete);
     assert!(partial.coverage.gaps.iter().any(|gap| {
         gap.data
             .data()
@@ -150,6 +174,21 @@ fn a_shop_direct_call_needs_its_binding_and_not_whole_scan_coverage() {
         .unwrap()
         .iter()
         .all(|(id, _, _)| id != &call.id));
+
+    fs::write(root.join("shop/model/broken.py"), "def broken(\n").unwrap();
+    let text = fs::read_to_string(&orders).unwrap();
+    fs::write(&orders, format!(
+        "{text}\n\nclass Worker:\n    def run(self):\n        return 1\n\n    def start(self):\n        return self.run()\n",
+    )).unwrap();
+    let unread = scan();
+    let unread = &unread.reply.reply().facts;
+    assert_eq!(
+        unread.coverage.scope_states.unwrap().source_calls,
+        CollectionState::Partial,
+    );
+    assert!(unread.source_call_candidates.iter().any(|call| {
+        call.expression == "self.run" && call.target == "shop.app.orders.Worker.run"
+    }));
 }
 
 #[test]
