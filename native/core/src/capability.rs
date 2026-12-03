@@ -7,10 +7,17 @@
 //! refusal: a rule whose evidence is missing is UNKNOWN. Each branch names its profile
 //! capability; a new profile limit is one more branch here, never a second refusal path.
 
+use std::collections::BTreeMap;
+
+use archkeel_contract::fixed_runtime_load::FixedRuntimeLoadRule;
 use archkeel_contract::{
-    head_of, kind_of, Contract, EntityKind, RelationshipKind, Rule, RuleKind, Target,
+    declaration_forms, head_of, kind_of, rule_field_versions, rule_forms, Contract,
+    ContractVersion, DeclarationForm, EntityKind, FieldVersion, RelationshipKind, Rule, RuleForm,
+    RuleKind, Target,
 };
+use archkeel_eval::{rule_window_kinds, WindowKind};
 use archkeel_facts::language::Language;
+use archkeel_model::WindowDiagnosis;
 use serde::Serialize;
 
 /// Capability registration of the linked producers.
@@ -232,4 +239,90 @@ fn uml_has_symbols<'a>(mut targets: impl Iterator<Item = &'a Target>) -> bool {
                     || scope.relationship_kinds().iter().any(symbol_relationship)
             })
     })
+}
+
+#[derive(Serialize)]
+pub(crate) struct RuleEntry {
+    #[serde(flatten)]
+    pub(crate) form: RuleForm,
+    pub(crate) status: BTreeMap<&'static str, RuleSupport>,
+    pub(crate) decides_doors: bool,
+    pub(crate) window_kinds: Vec<WindowKind>,
+}
+
+#[derive(Serialize)]
+pub(crate) struct BuiltIn {
+    pub(crate) id: String,
+    pub(crate) kind: &'static str,
+    pub(crate) need: &'static str,
+    pub(crate) status: BTreeMap<&'static str, RuleSupport>,
+    pub(crate) decides_doors: bool,
+    pub(crate) window_kinds: [WindowKind; 1],
+}
+
+#[derive(Serialize)]
+pub(crate) struct Catalog {
+    pub(crate) version: u8,
+    pub(crate) languages: Vec<&'static str>,
+    pub(crate) statuses: [RuleSupport; 4],
+    pub(crate) contract_limits: BTreeMap<&'static str, &'static [ContractLimit]>,
+    pub(crate) contract_versions: &'static [ContractVersion],
+    pub(crate) rule_field_versions: Vec<FieldVersion>,
+    pub(crate) rules: Vec<RuleEntry>,
+    pub(crate) built_in: [BuiltIn; 2],
+    pub(crate) declarations: Vec<DeclarationForm>,
+    pub(crate) window_diagnoses: &'static [WindowDiagnosis],
+}
+
+fn profiles<T>(support: impl Fn(Language) -> T) -> BTreeMap<&'static str, T> {
+    Language::ALL
+        .iter()
+        .copied()
+        .map(|profile| (profile.as_str(), support(profile)))
+        .collect()
+}
+
+impl Catalog {
+    pub(crate) fn new() -> Self {
+        let builtin = FixedRuntimeLoadRule::Standalone;
+        Self {
+            version: 2,
+            languages: Language::ALL
+                .iter()
+                .map(|profile| profile.as_str())
+                .collect(),
+            statuses: RuleSupport::ALL,
+            contract_limits: profiles(Capability::contract_limits),
+            contract_versions: ContractVersion::ALL,
+            rule_field_versions: rule_field_versions().collect(),
+            rules: rule_forms()
+                .map(|form| RuleEntry {
+                    status: profiles(|profile| Capability::rule_support(profile, form.kind)),
+                    decides_doors: true,
+                    window_kinds: rule_window_kinds(form.kind),
+                    form,
+                })
+                .collect(),
+            built_in: [
+                BuiltIn {
+                    id: builtin.id(),
+                    kind: FixedRuntimeLoadRule::KIND,
+                    need: "Reject a runtime loader with a proved fixed target.",
+                    status: profiles(|_| RuleSupport::Decided),
+                    decides_doors: true,
+                    window_kinds: [WindowKind::RuntimeLoad],
+                },
+                BuiltIn {
+                    id: builtin.windows_id(),
+                    kind: FixedRuntimeLoadRule::WINDOWS_KIND,
+                    need: "Require a complete inventory with no unapproved runtime window.",
+                    status: profiles(|_| RuleSupport::Decided),
+                    decides_doors: false,
+                    window_kinds: [WindowKind::All],
+                },
+            ],
+            declarations: declaration_forms(),
+            window_diagnoses: WindowDiagnosis::ALL,
+        }
+    }
 }

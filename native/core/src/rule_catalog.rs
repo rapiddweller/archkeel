@@ -4,105 +4,14 @@
 
 //! Static catalog of the rule grammar and the live profiles (AD-1830).
 
-use std::collections::BTreeMap;
 use std::io::{self, Write};
 
-use crate::capability::{Capability, ContractLimit, RuleSupport};
-use archkeel_contract::fixed_runtime_load::FixedRuntimeLoadRule;
-use archkeel_contract::{
-    declaration_forms, rule_field_versions, rule_forms, ContractVersion, DeclarationForm,
-    FieldVersion, RuleForm, RuleKind,
-};
-use archkeel_eval::{rule_window_kinds, WindowKind};
-use archkeel_facts::language::Language;
-use archkeel_model::WindowDiagnosis;
-use serde::Serialize;
-
-#[derive(Serialize)]
-struct RuleEntry {
-    #[serde(flatten)]
-    form: RuleForm,
-    status: BTreeMap<&'static str, RuleSupport>,
-    decides_doors: bool,
-    window_kinds: Vec<WindowKind>,
-}
-
-#[derive(Serialize)]
-struct BuiltIn {
-    id: String,
-    kind: &'static str,
-    need: &'static str,
-    status: BTreeMap<&'static str, RuleSupport>,
-    decides_doors: bool,
-    window_kinds: [WindowKind; 1],
-}
-
-#[derive(Serialize)]
-struct Catalog {
-    version: u8,
-    languages: Vec<&'static str>,
-    statuses: [RuleSupport; 4],
-    contract_limits: BTreeMap<&'static str, &'static [ContractLimit]>,
-    contract_versions: &'static [ContractVersion],
-    rule_field_versions: Vec<FieldVersion>,
-    rules: Vec<RuleEntry>,
-    built_in: [BuiltIn; 2],
-    declarations: Vec<DeclarationForm>,
-    window_diagnoses: &'static [WindowDiagnosis],
-}
-
-fn profiles<T>(support: impl Fn(Language) -> T) -> BTreeMap<&'static str, T> {
-    Language::ALL
-        .iter()
-        .copied()
-        .map(|profile| (profile.as_str(), support(profile)))
-        .collect()
-}
+use crate::capability::{Catalog, RuleSupport};
+#[cfg(test)]
+use archkeel_contract::rule_forms;
+use archkeel_contract::RuleKind;
 
 impl Catalog {
-    fn new() -> Self {
-        let builtin = FixedRuntimeLoadRule::Standalone;
-        Self {
-            version: 2,
-            languages: Language::ALL
-                .iter()
-                .map(|profile| profile.as_str())
-                .collect(),
-            statuses: RuleSupport::ALL,
-            contract_limits: profiles(Capability::contract_limits),
-            contract_versions: ContractVersion::ALL,
-            rule_field_versions: rule_field_versions().collect(),
-            rules: rule_forms()
-                .map(|form| RuleEntry {
-                    status: profiles(|profile| Capability::rule_support(profile, form.kind)),
-                    decides_doors: true,
-                    window_kinds: rule_window_kinds(form.kind),
-                    form,
-                })
-                .collect(),
-            built_in: [
-                BuiltIn {
-                    id: builtin.id(),
-                    kind: FixedRuntimeLoadRule::KIND,
-                    need: "Reject a runtime loader with a proved fixed target.",
-                    status: profiles(|_| RuleSupport::Decided),
-                    decides_doors: true,
-                    window_kinds: [WindowKind::RuntimeLoad],
-                },
-                BuiltIn {
-                    id: builtin.windows_id(),
-                    kind: FixedRuntimeLoadRule::WINDOWS_KIND,
-                    need: "Require a complete inventory with no unapproved runtime window.",
-                    status: profiles(|_| RuleSupport::Decided),
-                    decides_doors: false,
-                    window_kinds: [WindowKind::All],
-                },
-            ],
-            declarations: declaration_forms(),
-            window_diagnoses: WindowDiagnosis::ALL,
-        }
-    }
-
     fn text(&self, mut out: impl Write) -> io::Result<()> {
         writeln!(
             out,
@@ -169,7 +78,9 @@ pub(crate) fn write(text: bool, mut out: impl Write) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::capability::Capability;
     use crate::contract::ContractInput;
+    use archkeel_facts::language::Language;
     use serde_json::{json, Value};
 
     #[test]
