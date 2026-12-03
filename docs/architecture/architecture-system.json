@@ -10,9 +10,10 @@
       "responsibilities": [
         "The command line entry: read the options, find the repository and the configuration.",
         "Locate the core binary and launch it as a process with one typed request.",
-        "Check the frame that the core returns against its schema and show it as text, JSON or a report file.",
+        "Check the versioned frame or refusal and deliver it without deciding a verdict.",
+        "Report the technical run and delivery outcome separately from the architecture verdict.",
         "Read and write the baseline files that the user names.",
-        "Serve the Studio snapshot and its queries to the Studio page and MCP clients.",
+        "Serve pinned snapshot queries and story actions over the local Studio HTTP and MCP interfaces.",
         "Read source files for candidate boundary hints without deciding a rule or verdict."
       ],
       "forbidden_responsibilities": [
@@ -29,9 +30,10 @@
       "title": "Rust core",
       "config": "native/archkeel.toml",
       "responsibilities": [
-        "Collect the facts of the source files with the collector of each language.",
-        "Build the model of the facts, evaluate each rule of the contract and decide the status.",
-        "Write the one frame of the run and the report page that show the decision."
+        "Select the mode and orchestrate typed producer observations and coverage.",
+        "In Verification, validate the contract, assign facts in Model and ask Eval for verdicts.",
+        "In Discovery, collect without a contract, rule evaluation or architecture verdict.",
+        "Assemble one typed frame or refusal and join system parts without reconstructing decisions."
       ],
       "forbidden_responsibilities": [
         "Terminal output, option parsing and packaging: the shell owns them.",
@@ -53,7 +55,7 @@
         "Collect source facts or decide architecture rules and verdicts."
       ],
       "provides": [
-        "The local Studio browser interface."
+        "The local Studio browser interface for snapshot queries and checked stories."
       ]
     },
     {
@@ -67,7 +69,7 @@
         "Collect architecture facts or decide architecture rules and verdicts."
       ],
       "provides": [
-        "The interactive Explorer in the report page."
+        "The interactive Explorer in the generated report page; it is separate from the local Studio."
       ]
     }
   ],

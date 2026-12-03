@@ -74,7 +74,7 @@
         "archkeel.cli.core_exit"
       ],
       "responsibilities": [
-        "State the one exit table and the exit code of each outcome of a command.",
+        "State the exit table for technical run and delivery outcomes separately from architecture verdicts.",
         "Project the core rule status and premise IDs for each surface."
       ],
       "forbidden_responsibilities": [
@@ -275,7 +275,8 @@
         "archkeel.cli.core_delivery"
       ],
       "responsibilities": [
-        "Run one command line: send the scan identity, print the frame as text or JSON and map the status to the exit code."
+        "Run one command line: send the scan identity and deliver the frame or refusal as text or JSON.",
+        "Pass the technical run and delivery outcome to the exit policy without deciding a verdict."
       ],
       "forbidden_responsibilities": [
         "Interpret a rule row, read a contract or source, or decide a status.",
@@ -482,7 +483,7 @@
         "archkeel.cli.core_frame_gaps"
       ],
       "responsibilities": [
-        "Read one core frame into typed values and fail closed. The only part that interprets a verdict and a status. The one interface to the core is the JSON frame `archkeel-core-frame-1` (and the refusal `archkeel-core-refusal-1` on stderr): the core writes it, the shell reads it, and no other path from the core to the shell exists."
+        "Validate and read the versioned Core Frame 2 or refusal into typed values. Fail closed on missing or invalid evidence; do not turn it into UNKNOWN or decide a verdict."
       ],
       "forbidden_responsibilities": [
         "Start a process, print, or write a file.",

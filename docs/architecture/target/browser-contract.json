@@ -158,11 +158,10 @@
         "browser.native.report.assets.explorer.report_x2d_layout_x2e_js"
       ],
       "responsibilities": [
-        "Place and route scene inputs; reject incomplete or invalid layout output.",
-        "Place the boxes with the pinned ELK engine (report-placement.js); route the relationships between them (report-layout.js)."
+        "Place boxes with the pinned ELK engine and route scene relationships; reject incomplete or invalid layout output."
       ],
       "forbidden_responsibilities": [
-        "Read DOM state, navigate or derive architecture evidence."
+        "Read DOM state, navigate, derive architecture evidence, or change source facts, evidence or verdicts."
       ],
       "provenance": [
         "docs/architecture/decisions/ad-606-the-report-page-holds-the-4-0-1-explorer-with-the-5-0-design-tokens.md"
@@ -175,7 +174,7 @@
     {
       "id": "BROWSER-COMPLETE-REQUIRES",
       "kind": "complete_requires",
-      "rationale": "Every selected script has one owner; cross-owner source bindings use only the exact declared entry ports. Runtime effects do not constitute source bindings.",
+      "rationale": "Cross-owner written dependencies use the declared entry ports. Runtime effects do not constitute source bindings.",
       "provenance": [
         "docs/architecture/decisions/ad-606-the-report-page-holds-the-4-0-1-explorer-with-the-5-0-design-tokens.md",
         "docs/architecture/browser.md"
