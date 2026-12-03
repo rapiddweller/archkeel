@@ -18,16 +18,18 @@
 //! Each contract of the tree has a model with its own serial and source domain.
 //! The models share the observed graph. Eval decides which coverage holds the tree.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
 
 use archkeel_contract::policy::{clip_inside, ContractTree, InsideMount};
 use archkeel_contract::{head_of, Component, Contract, Package};
+use archkeel_facts::envelope::{Facts, Target};
 
 use crate::causes::Cause;
 use crate::domain::Domain;
 use crate::graph::Graph;
 use crate::ids::ModuleId;
+use crate::imports::{Import, Resolved};
 use crate::model::Model;
 use crate::ownership::in_scope;
 use crate::reason::Reason;
@@ -39,6 +41,16 @@ pub struct ModelTree {
     root: Model,
     mounts: Vec<Model>,
     missing_parent: Option<String>,
+}
+
+/// Observed local imports between two owned components, before publication limits.
+pub struct ComponentRelationship<'a> {
+    /// The source component ID.
+    pub source: &'a str,
+    /// The target component ID.
+    pub target: &'a str,
+    /// The original imports, including their IDs and evidence.
+    pub imports: Vec<&'a Import>,
 }
 
 /// One mount after its clip: the clipped contract, whether the clip cut a claim, and its domain.
@@ -177,6 +189,69 @@ impl ModelTree {
     pub fn models(&self) -> impl Iterator<Item = &Model> {
         std::iter::once(&self.root).chain(&self.mounts)
     }
+
+    /// Group observed local imports by the owners of their source and resolved target.
+    pub fn observed_component_relationships<'a>(
+        &'a self,
+        facts: &Facts,
+    ) -> Vec<ComponentRelationship<'a>> {
+        let mut modules: Vec<_> = self.root.graph().module_rows().collect();
+        modules.sort_by(|(_, a), (_, b)| (a.file(), a.name()).cmp(&(b.file(), b.name())));
+        let mut owners = BTreeMap::new();
+        for (id, module) in modules {
+            let model = self
+                .mounts
+                .iter()
+                .rev()
+                .find(|model| model.holds(id))
+                .unwrap_or(&self.root);
+            if let Some(component) = model
+                .owner(id)
+                .and_then(|owner| model.component_by_id(owner))
+            {
+                owners.insert(module.name(), component.id().as_text());
+            }
+        }
+        let targets: HashMap<_, _> = facts
+            .imports
+            .iter()
+            .map(|target| (target.import_id().as_str(), target))
+            .collect();
+        let written = facts.analysis_capabilities().written_sites_required;
+        let mut pairs: BTreeMap<(&str, &str), Vec<&Import>> = BTreeMap::new();
+        for import in self
+            .root
+            .graph()
+            .imports()
+            .iter()
+            .filter(|import| !import.declared())
+        {
+            let target = if written {
+                match import.resolved() {
+                    Resolved::Local => import.target_module(),
+                    Resolved::External(_) | Resolved::Builtin => continue,
+                }
+            } else {
+                match targets.get(import.id()) {
+                    Some(Target::Local { module, .. }) => module.as_str(),
+                    _ => continue,
+                }
+            };
+            if let (Some(&source), Some(&target)) =
+                (owners.get(import.source_module()), owners.get(target))
+            {
+                pairs.entry((source, target)).or_default().push(import);
+            }
+        }
+        pairs
+            .into_iter()
+            .map(|((source, target), imports)| ComponentRelationship {
+                source,
+                target,
+                imports,
+            })
+            .collect()
+    }
 }
 
 /// The clip of each mount in the order of the walk, and the parent key of the first mount whose
@@ -235,3 +310,7 @@ fn clips(root: &Contract, mounts: &[InsideMount], graph: &Graph) -> (Vec<Clip>, 
     }
     (clips, missing)
 }
+
+#[cfg(test)]
+#[path = "tree_tests.rs"]
+mod tests;

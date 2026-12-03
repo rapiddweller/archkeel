@@ -159,4 +159,4 @@ pub use sides::{shape, Direction, Shape};
 mod domain;
 mod tree;
 
-pub use tree::ModelTree;
+pub use tree::{ComponentRelationship, ModelTree};
