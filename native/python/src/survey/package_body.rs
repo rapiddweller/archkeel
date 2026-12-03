@@ -112,8 +112,11 @@ pub(super) struct Lookup<'a> {
 }
 
 impl<'a> Lookup<'a> {
-    pub(super) fn of(modules: &'a [Module], bounds: &[Bound]) -> Self {
-        let (names, directories) = super::module_uses::module_names(modules);
+    pub(super) fn of(
+        modules: &'a [Module],
+        bounds: &[Bound],
+        (names, directories): (HashSet<&'a str>, HashSet<&'a str>),
+    ) -> Self {
         let packages = modules
             .iter()
             .zip(bounds)
