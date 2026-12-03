@@ -194,14 +194,14 @@ fn with_scope_keeps_the_write_unresolved() {
     let mut parsers = crate::syntax::Parsers::new();
     let parsed = crate::parse::parse(&mut parsers, "src/a.js", source);
     assert!(parsed.first_error.is_none());
-    assert!(!parsed
-        .global_writes
-        .iter()
-        .any(|span| span.excerpt.contains("window.changed")));
-    assert!(parsed
+    assert_eq!(parsed.global_writes.len(), 1);
+    assert!(parsed.global_writes[0].excerpt.starts_with("function f("));
+    let assignment = parsed
         .global_accesses
         .iter()
-        .any(|span| span.excerpt.contains("window.changed")));
+        .find(|span| span.excerpt == "window.changed = 1")
+        .expect("the assignment stays unresolved");
+    assert!(parsed.runtime_site(assignment, "test").is_none());
 }
 
 #[test]
@@ -213,14 +213,14 @@ fn direct_eval_keeps_the_enclosing_scope_unresolved() {
         let mut parsers = crate::syntax::Parsers::new();
         let parsed = crate::parse::parse(&mut parsers, "src/a.js", source.as_bytes());
         assert!(parsed.first_error.is_none());
-        assert!(!parsed
-            .global_writes
-            .iter()
-            .any(|span| span.excerpt.contains("window.changed")));
-        assert!(parsed
+        assert_eq!(parsed.global_writes.len(), 1);
+        assert!(parsed.global_writes[0].excerpt.starts_with("function f("));
+        let assignment = parsed
             .global_accesses
             .iter()
-            .any(|span| span.excerpt.contains("window.changed")));
+            .find(|span| span.excerpt == "window.changed = 1")
+            .expect("the assignment stays unresolved");
+        assert!(parsed.runtime_site(assignment, "test").is_none());
     }
 }
 
