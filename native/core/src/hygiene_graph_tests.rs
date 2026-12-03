@@ -34,8 +34,9 @@ fn codes(
     let observed = pairs(observed);
     findings(
         &documents,
-        (&observed, &BTreeMap::new(), &BTreeSet::new()),
+        (&observed, &BTreeMap::new()),
         &pairs(permitted),
+        false,
     )
     .into_iter()
     .map(|(code, subject, _)| format!("{code} {subject}"))
@@ -210,8 +211,8 @@ fn held(page: String, observed: &[(&str, &str)], unconfirmed: &[(&str, &str)]) -
         .iter()
         .map(|(a, b)| (((*a).to_owned(), (*b).to_owned()), format!("ns.{a}")))
         .collect();
-    let edges = (&observed, &unconfirmed, &BTreeSet::new());
-    findings(&documents, edges, &BTreeSet::new())
+    let edges = (&observed, &unconfirmed);
+    findings(&documents, edges, &BTreeSet::new(), false)
         .into_iter()
         .map(|(_, _, claim)| claim)
         .collect()
@@ -261,8 +262,9 @@ fn the_target_graph_holds_no_edge() {
     let unconfirmed = BTreeMap::from([(("a".to_owned(), "b".to_owned()), "ns.a".to_owned())]);
     let found = findings(
         &documents,
-        (&BTreeSet::new(), &unconfirmed, &BTreeSet::new()),
+        (&BTreeSet::new(), &unconfirmed),
         &BTreeSet::new(),
+        true,
     );
     let drift: Vec<_> = found
         .iter()
@@ -272,36 +274,37 @@ fn the_target_graph_holds_no_edge() {
     assert!(drift[0].2.contains("drawn and not found: a->b"));
 }
 
-fn needs(page: String, observed: &[(&str, &str)], compiler_only: &[(&str, &str)]) -> Vec<String> {
+fn coverage(page: String, observed: &[(&str, &str)], incomplete: bool) -> Vec<String> {
     let documents = [("d.md".to_owned(), page)];
-    let (observed, compiler_only) = (pairs(observed), pairs(compiler_only));
-    let edges = (&observed, &BTreeMap::new(), &compiler_only);
-    findings(&documents, edges, &BTreeSet::new())
+    let observed = pairs(observed);
+    let edges = (&observed, &BTreeMap::new());
+    findings(&documents, edges, &BTreeSet::new(), incomplete)
         .into_iter()
         .map(|(code, subject, _)| format!("{code} {subject}"))
         .collect()
 }
 
 #[test]
-fn a_drawn_edge_that_only_compiler_facts_prove_is_named_and_no_drift() {
-    // AD-1212: the scan has no facts and an executed-impl gap joins the components.
+fn incomplete_written_coverage_holds_absence_and_keeps_proven_edges() {
     let page = block(COMPONENT, "    a --> b\n    a --> c\n");
     assert_eq!(
-        needs(page, &[("a", "c")], &[("a", "b")]),
+        coverage(page.clone(), &[("a", "c")], true),
         ["graph.needs_facts d.md a->b"]
+    );
+    assert_eq!(
+        coverage(page, &[("a", "c"), ("c", "a")], true),
+        [
+            "graph.needs_facts d.md a->b",
+            "graph.drift d.md (component graph)"
+        ]
     );
 }
 
 #[test]
 fn a_stale_drawn_edge_with_no_gap_is_still_a_drift() {
-    // The counter-example: no code, no gap, so the edge is not compiler-only.
     let page = block(COMPONENT, "    a --> b\n    a --> d\n");
-    let found = needs(page, &[], &[("a", "b")]);
     assert_eq!(
-        found,
-        [
-            "graph.needs_facts d.md a->b",
-            "graph.drift d.md (component graph)"
-        ]
+        coverage(page, &[], false),
+        ["graph.drift d.md (component graph)"]
     );
 }

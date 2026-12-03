@@ -87,9 +87,6 @@ object! {
         /// The linked producer's facts for `standard_library_unchanged` (AD-782).
         #[serde(skip)]
         pub standard: Option<StandardFacts>,
-        /// The provenance of the type-reach facts that the linked Rust worker used (AD-1116).
-        #[serde(skip)]
-        pub type_reach: Option<TypeReach>,
         /// Page loads from the live TypeScript collector (AD-2460).
         #[serde(skip)]
         pub page_loads: Option<Vec<PageLoad>>,
@@ -179,7 +176,7 @@ pub struct Runtime {
 mod target_source;
 pub use target_source::TargetSource;
 mod limits;
-pub use limits::{LimitSupport, ProfileLimits, TypeReach};
+pub use limits::{LimitSupport, ProfileLimits};
 pub mod validation;
 pub use validation::Validation;
 

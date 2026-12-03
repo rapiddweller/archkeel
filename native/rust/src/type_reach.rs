@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! The check that compiler type-reach facts belong to this scan (AD-1047).
+//! Verify the compiler receipts against the source snapshot.
 //!
 //! The rustc driver writes one JSON-lines file for each Cargo unit and configuration. The first line
 //! is a `build` record: the schema number, the text of `rustc -vV`, the SHA-256 of the driver source,
@@ -251,28 +251,11 @@ fn verify(
     })
 }
 
-/// The binding values of verified facts: the reply states them as `TypeReach` when the scan used the facts
-/// (AD-1116). A plain value, so that no module that holds it gains a trait impl to reach.
-pub struct Reached {
-    /// The text of `rustc -vV`.
-    pub rustc: String,
-    /// The target triple.
-    pub target_triple: String,
-    /// The SHA-256 of the driver source.
-    pub driver_sha256: String,
-    /// The SHA-256 of `Cargo.lock`.
-    pub cargo_lock_sha256: String,
-    /// The directory of each workspace member.
-    pub members: Vec<String>,
-    /// The name of each configuration.
-    pub configs: Vec<String>,
-}
-
-/// The facts of the producer and their provenance, or the cause why a scan that asked has none.
-pub type Announced = Option<Result<(Vec<Facts>, Reached), FactsRefusal>>;
+/// The verified written facts and their host target, or the cause that prevents their use.
+pub type Announced = Option<Result<(Vec<Facts>, String), FactsRefusal>>;
 
 /// The facts that the producer announced in the descriptor that `ARCHKEEL_TYPE_REACH` names, checked
-/// against the scan, with their provenance. `None` when the variable is unset: the scan asks for no facts.
+/// against the scan. `None` when the variable is unset: the scan asks for no facts.
 /// `scanned` is read only when the variable is set. An `Err` is the exact cause, and the scan keeps every gap.
 pub fn announced(
     excludes_tests: bool,
@@ -318,7 +301,7 @@ fn read_descriptor(
     path: &Path,
     scanned: &BTreeMap<String, String>,
     excludes_tests: bool,
-) -> Result<(Vec<Facts>, Reached), FactsRefusal> {
+) -> Result<(Vec<Facts>, String), FactsRefusal> {
     let descriptor = descriptor(path)?;
     let word = |key: &str| {
         descriptor
@@ -328,7 +311,7 @@ fn read_descriptor(
             .to_string()
     };
     let mut all = Vec::new();
-    let mut names = Vec::new();
+    let mut checked = BTreeSet::new();
     let members: Vec<String> = descriptor
         .get("members")
         .and_then(Value::as_array)
@@ -336,20 +319,20 @@ fn read_descriptor(
         .flatten()
         .filter_map(|m| m.as_str().map(str::to_string))
         .collect();
+    let (rustc, driver, triple, lock) = (
+        word("rustc"),
+        word("driver_sha256"),
+        word("target_triple"),
+        word("cargo_lock_sha256"),
+    );
     for entry in descriptor
         .get("configs")
         .and_then(Value::as_array)
         .into_iter()
         .flatten()
     {
-        let field = |key: &str| {
-            entry
-                .get(key)
-                .and_then(Value::as_str)
-                .unwrap_or_default()
-                .to_string()
-        };
-        let config = Config::named(&field("name")).ok_or_else(|| {
+        let field = |key| entry.get(key).and_then(Value::as_str).unwrap_or_default();
+        let config = Config::named(field("name")).ok_or_else(|| {
             FactsRefusal::new(
                 RefusalCause::UnknownConfiguration,
                 "the descriptor names an unknown configuration",
@@ -362,12 +345,6 @@ fn read_descriptor(
             .flatten()
             .filter_map(|u| u.as_str().map(str::to_string))
             .collect();
-        let (rustc, driver, triple, lock) = (
-            word("rustc"),
-            word("driver_sha256"),
-            word("target_triple"),
-            word("cargo_lock_sha256"),
-        );
         let want = Expected {
             rustc: &rustc,
             driver_sha256: &driver,
@@ -378,11 +355,10 @@ fn read_descriptor(
             members: &members,
             excludes_tests,
         };
-        let dir = field("dir");
-        names.push(config.cfg_name());
-        want.verify_dir(Path::new(&dir), scanned)
-            .map_err(|why| why.refusal())?;
-        let mut facts = Facts::load_dir(Path::new(&dir), &units).ok_or_else(|| FactsRefusal {
+        let dir = Path::new(field("dir"));
+        checked.insert(config.cfg_name());
+        want.verify_dir(dir, scanned).map_err(|why| why.refusal())?;
+        let mut facts = Facts::load_dir(dir, &units).ok_or_else(|| FactsRefusal {
             cause: RefusalCause::FactsUnreadable,
             site: Some(config.cfg_name()),
             message: "the facts cannot be read".to_owned(),
@@ -397,15 +373,31 @@ fn read_descriptor(
             "the descriptor names no configuration",
         ));
     }
-    let fact = Reached {
-        rustc: word("rustc"),
-        target_triple: word("target_triple"),
-        driver_sha256: word("driver_sha256"),
-        cargo_lock_sha256: word("cargo_lock_sha256"),
-        members,
-        configs: names,
-    };
-    Ok((all, fact))
+    let sha = |text: &str| text.len() == 64 && text.bytes().all(|b| b.is_ascii_hexdigit());
+    for (valid, field) in [
+        (rustc.starts_with("rustc "), Field::Rustc),
+        (!triple.is_empty(), Field::TargetTriple),
+        (sha(&driver), Field::DriverSha256),
+        (sha(&lock), Field::CargoLockSha256),
+        (
+            !members.is_empty()
+                && members
+                    .iter()
+                    .all(|dir| dir.is_empty() || dir.ends_with('/')),
+            Field::Build,
+        ),
+        (
+            archkeel_facts::type_reach::matrix()
+                .iter()
+                .all(|config| checked.contains(&config.cfg_name())),
+            Field::Cfg,
+        ),
+    ] {
+        if !valid {
+            return Err(mismatch(field).refusal());
+        }
+    }
+    Ok((all, triple))
 }
 
 /// The release and check builds can see different doors under `cfg(debug_assertions)`.

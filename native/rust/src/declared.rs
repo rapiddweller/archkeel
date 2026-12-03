@@ -2,9 +2,7 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! The edges that a fact other than the source syntax gives. The manifests declare dependencies: source
-//! can hide a use (a macro, a generated token), but it cannot use a crate that the manifest does not declare.
-//! The compiler selects impls: a call of `PartialEq::eq` runs the impl of another module (AD-1136).
+//! The manifest files and their declared dependencies for the Rust source survey.
 
 use std::collections::BTreeSet;
 
@@ -15,17 +13,11 @@ use archkeel_snapshot::Snapshot;
 use crate::builder::{Builder, Form, Origin};
 use crate::crates::{Crate, Workspace};
 use crate::manifest::Kind;
-use crate::modules::Index;
 use crate::resolve::Named;
 use crate::scan::{Reference, Site};
-use crate::tree::Module;
-use crate::type_reach_filter::Filter;
 
 impl Builder {
-    /// A dependency that a manifest declares is an edge of its crate, in the section that it is
-    /// declared in. Source can hide a use (a macro, a generated token), but it cannot use a crate
-    /// that the manifest does not declare. The edge starts in the main module of the crate; the
-    /// kind of the section is in the text of the specifier, until module scope exists (5b-2).
+    /// State what Cargo declares in each manifest. The model uses the compiler inventory for door rules.
     pub(crate) fn declare_dependencies(
         &mut self,
         workspace: &Workspace,
@@ -90,19 +82,5 @@ impl Builder {
             };
             self.import(workspace, None, from, &reference, &named);
         }
-    }
-
-    /// Count the scan modules named by the compiler facts.
-    pub(crate) fn compiler_edges(&mut self, index: &Index<'_>, modules: &[Module]) {
-        let facts = std::mem::take(&mut self.type_reach);
-        let ordinary = index.ordinary_modules(modules);
-        let binary_owner =
-            |root: &str, path: &str, file: Option<&str>| index.binary_owner(root, path, file);
-        let filter = (!facts.is_empty())
-            .then(|| Filter::new(&facts, &ordinary, self.exclude_tests, binary_owner));
-        if filter.as_ref().is_some_and(|f| Filter::matched(f) == 0) {
-            self.gap(Filter::no_module(), None, "");
-        }
-        self.reach_used = filter.as_ref().is_some_and(|f| Filter::matched(f) > 0);
     }
 }

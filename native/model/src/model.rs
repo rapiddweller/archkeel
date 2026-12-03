@@ -201,17 +201,15 @@ impl Model {
         self.pairs.kept.len()
     }
 
-    /// The module pairs `(source, target)` of the kept and the dropped pair gaps between two scanned modules.
-    /// A compiler fact can resolve such a gap into an edge: a selected impl (AD-1136) or a call (AD-1185).
-    pub fn resolvable_pair_gaps(&self) -> impl Iterator<Item = (&str, &str)> {
-        let gaps = self.pairs.kept.iter().chain(&self.pairs.dropped);
-        gaps.filter(|gap| gap.observed)
-            .map(|gap| (String::as_str(&gap.source), String::as_str(&gap.target)))
+    /// True when the profile needs a written inventory and the scan does not cover it.
+    pub fn needs_written_coverage(&self) -> bool {
+        self.graph.observed().analysis.written_sites_required && !self.has_written_coverage()
     }
 
-    /// True when the run used compiler facts (AD-1047): the reply proves it, not the config.
-    pub fn used_compiler_facts(&self) -> bool {
-        self.graph.observed().type_reach.is_some()
+    pub(crate) fn has_written_coverage(&self) -> bool {
+        self.graph
+            .written_doors()
+            .is_some_and(|doors| doors.complete() && doors.unavailable().is_none())
     }
 
     /// The number of gaps that state their effect (AD-564). The reference engine makes each rule

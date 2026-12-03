@@ -113,8 +113,7 @@ pub fn rule_premises(model: &Model, rule: &Rule) -> Vec<UsedPremise> {
 /// The declared premises that `rule` rests on: `standard_library_unchanged` for each position or
 /// entry of a `boundary_types` rule that it allows (AD-782).
 fn declared(model: &Model, rule: &Rule) -> Vec<UsedPremise> {
-    // AD-1047: a rule that reads module pair gaps can rest on the compiler type reach, when the contract
-    // declares it. The rule says so although no gap was dropped: the claim is only stronger.
+    // Keep the contract's premise identifier for rules that use the verified Rust inventory.
     let reads_pairs = matches!(
         rule,
         Rule::ForbiddenDependency(_)
@@ -129,11 +128,9 @@ fn declared(model: &Model, rule: &Rule) -> Vec<UsedPremise> {
             return vec![premise];
         }
     }
-    // The contract declares the premise and the reply proves that the facts were used (AD-1116): the
-    // declaration alone is a wish, not evidence.
     if reads_pairs
         && Model::declares_premise(model, PremiseName::RustTypeReach)
-        && model.graph().observed().type_reach.is_some()
+        && model.has_written_coverage()
     {
         return vec![UsedPremise {
             kind: PremiseKind::Declared(PremiseName::RustTypeReach),
