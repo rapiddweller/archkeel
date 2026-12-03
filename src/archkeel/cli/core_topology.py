@@ -81,6 +81,7 @@ class _Edge:
     evidence_total: int
     rules: tuple[str, ...]
     target_file: str | None = None
+    part: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -205,6 +206,7 @@ def _edge(value: object, rules: Mapping[str, object]) -> _Edge:
         total,
         linked,
         _optional(row.get("target_file")),
+        as_text(row["part"], "topology.edge.part") if "part" in row else None,
     )
 
 
@@ -253,7 +255,9 @@ def _check_references(topology: "Topology") -> None:
             raise CoreError("topology: a requirement names no listed component")
 
 
-def _read_topology(value: object, scope: str, rules: Mapping[str, object]) -> Topology:
+def _read_topology(
+    value: object, scope: str, rules: Mapping[str, object], parts: set[str] | None
+) -> Topology:
     """Read the topology part of a frame into typed values and fail closed."""
 
     row = as_object(value, "topology")
@@ -294,17 +298,26 @@ def _read_topology(value: object, scope: str, rules: Mapping[str, object]) -> To
         tuple(_layer_order(item) for item in lists["layers"]),
     )
     _check_references(topology)
+    all_edges = (*topology.edges, *topology.component_edges)
+    if any(edge.part is not None for edge in all_edges):
+        if parts is None or any(edge.part not in parts for edge in all_edges):
+            raise CoreError("topology: edge part is missing or not a system part")
     identities = (
         ("components", topology.components),
         ("modules", topology.modules),
-        ("edges", topology.edges),
-        ("component_edges", topology.component_edges),
     )
     for label, items in identities:
         keys = [item.name if isinstance(item, _Module) else item.id for item in items]
         repeated = sorted(key for key, seen in Counter(keys).items() if seen > 1)
         if repeated:
             raise CoreError(f"topology: repeated identity in {label}: {', '.join(repeated[:5])}")
+    for label, edges in (("edges", topology.edges), ("component_edges", topology.component_edges)):
+        counts = Counter((edge.part, edge.id) for edge in edges)
+        repeated = [edge_id for (_, edge_id), count in counts.items() if count > 1]
+        if repeated:
+            raise CoreError(
+                f"topology: repeated identity in {label}: {', '.join(sorted(set(repeated))[:5])}"
+            )
     pairs = [(item.source, item.target) for item in topology.requires]
     orders = [item.rule for item in topology.layers]
     if len(set(pairs)) != len(pairs) or len(set(orders)) != len(orders):
@@ -327,4 +340,9 @@ def frame_topology(frame: Mapping[str, object], rules: Mapping[str, object]) -> 
     """The decoded section of a frame, or `None` when the frame has none."""
     if "topology" not in frame:
         return None
-    return _read_topology(frame["topology"], as_text(frame["scope"], "scope"), rules)
+    parts = None
+    if frame.get("system") is not None:
+        system = as_object(frame["system"], "system")
+        rows = _list(system["parts"], 100_000)
+        parts = {as_text(as_object(row, "system.parts[]")["id"], "system.parts.id") for row in rows}
+    return _read_topology(frame["topology"], as_text(frame["scope"], "scope"), rules, parts)
