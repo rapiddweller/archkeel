@@ -92,6 +92,11 @@ fn judged<'m>(
         return Vec::new();
     };
     let users = Users::of(model);
+    let unresolved = model.graph().written_doors().is_some_and(|doors| {
+        doors
+            .unresolved()
+            .any(|(_, import)| model.selects(import.source_module()))
+    });
     let exempt: HashSet<&str> = rule
         .external_users()
         .iter()
@@ -105,7 +110,7 @@ fn judged<'m>(
         })
         .filter_map(|item| {
             users
-                .judge(item, model.graph().renamed(&item.name))
+                .judge(item, model.graph().renamed(&item.name), unresolved)
                 .map(|judged| (item, judged))
         })
         .collect()
@@ -446,7 +451,7 @@ impl<'a> Users<'a> {
         }
     }
 
-    fn judge(&self, item: &PublicItem, renamed: bool) -> Option<Unused<'a>> {
+    fn judge(&self, item: &PublicItem, renamed: bool, unresolved: bool) -> Option<Unused<'a>> {
         if !item.named {
             return Some(Unused::Undecided(
                 "a macro call gives its name, which the collector does not read",
@@ -480,6 +485,8 @@ impl<'a> Users<'a> {
                 Unused::Undecided(
                     "a signature of a used item may need it; the facts state no signature types",
                 )
+            } else if unresolved {
+                Unused::Undecided("an unresolved written site can hide a use")
             } else {
                 Unused::Fail
             },

@@ -1093,6 +1093,7 @@
         "native.archkeel_model.published:stated_users",
         "native.archkeel_model.published:unused",
         "native.archkeel_model.published:window_targets_without_door_users",
+        "native.archkeel_model.written_doors:unresolved_receipt",
         "native.archkeel_model.written_doors:written_receipt",
         "native.archkeel_model.direction_types:Crossing",
         "native.archkeel_model.direction_types:Publication"

@@ -26,6 +26,15 @@ pub(crate) enum Policy {
 }
 
 impl DoorInventory {
+    pub(crate) fn unresolved(&self) -> impl Iterator<Item = (UnresolvedCause, &Import)> {
+        self.sites()
+            .filter_map(|(used, imports)| match used {
+                Use::Unresolved(cause) => Some((*cause, imports)),
+                _ => None,
+            })
+            .flat_map(|(cause, imports)| imports.iter().map(move |import| (cause, import)))
+    }
+
     pub(crate) fn crossings<'m>(&'m self, model: &'m Model, policy: Policy) -> Vec<Crossing<'m>> {
         let components = model.components();
         let mut found = Vec::new();
@@ -124,6 +133,7 @@ pub(crate) fn written_receipt(model: &Model, rule: &Rule) -> Result<(), Reason> 
         | Rule::SiblingIsolation(_)
         | Rule::ExternalDependencyScope(_)
         | Rule::CompleteExternalScope(_)
+        | Rule::UnusedPublic(_)
         | Rule::NoComponentCycles(_) => None,
         _ => return Ok(()),
     };
@@ -181,39 +191,41 @@ pub(crate) fn written_receipt(model: &Model, rule: &Rule) -> Result<(), Reason> 
 }
 
 fn dependency_receipt(doors: &DoorInventory, model: &Model, rule: &Rule) -> Result<(), Reason> {
+    unresolved_receipt(doors, |source| {
+        model.selects(source)
+            && match rule {
+                Rule::ForbiddenDependency(rule) if !*rule.indirect() => {
+                    crate::selection::dependency_sides(rule, model.contract().components())[0]
+                        .matches(source)
+                }
+                Rule::SiblingIsolation(rule) => rule
+                    .members()
+                    .iter()
+                    .any(|member| in_scope(source, member.as_text())),
+                Rule::CompleteExternalScope(rule) => in_scope(source, rule.source().as_text()),
+                _ => true,
+            }
+    })
+}
+
+pub(crate) fn unresolved_receipt(
+    doors: &DoorInventory,
+    reads: impl Fn(&str) -> bool,
+) -> Result<(), Reason> {
     let mut seen = BTreeSet::new();
     let unresolved: Vec<_> = doors
-        .sites()
-        .filter_map(|(used, imports)| match used {
-            Use::Unresolved(cause) => Some((cause, imports)),
-            _ => None,
+        .unresolved()
+        .filter(|(cause, import)| {
+            reads(import.source_module()) && seen.insert((*cause, import.id()))
         })
-        .flat_map(|(cause, imports)| imports.iter().map(move |import| (cause, import)))
-        .filter(|(_, import)| {
-            let source = import.source_module();
-            model.selects(source)
-                && match rule {
-                    Rule::ForbiddenDependency(rule) if !*rule.indirect() => {
-                        crate::selection::dependency_sides(rule, model.contract().components())[0]
-                            .matches(source)
-                    }
-                    Rule::SiblingIsolation(rule) => rule
-                        .members()
-                        .iter()
-                        .any(|member| in_scope(source, member.as_text())),
-                    Rule::CompleteExternalScope(rule) => in_scope(source, rule.source().as_text()),
-                    _ => true,
-                }
-        })
-        .filter(|(cause, import)| seen.insert((*cause, import.id())))
         .map(|(cause, import)| HeldImport {
             gap: InterfaceGap::UnreadBinding,
             source: import.source_module().to_owned(),
             target: import.target_module().to_owned(),
             name: None,
             cause: None,
-            written_cause: Some(*cause),
-            site_id: (*cause == UnresolvedCause::UnlocatedSpan).then(|| import.id().to_owned()),
+            written_cause: Some(cause),
+            site_id: (cause == UnresolvedCause::UnlocatedSpan).then(|| import.id().to_owned()),
             evidence: import.evidence().to_vec(),
         })
         .collect();

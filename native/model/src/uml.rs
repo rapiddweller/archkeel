@@ -146,6 +146,9 @@ fn relationship(facts: &Facts<'_>, target: &Target, edge: &Relationship) -> Asse
     let ([from], [to]) = (modules.0.as_slice(), modules.1.as_slice()) else {
         return Assessed::Unknown("imports relationship endpoint".to_owned());
     };
+    if let Some(unknown) = facts.unresolved_imports(|source| source == from.name()) {
+        return unknown;
+    }
     if facts.has_edge(from.name(), to.name()) {
         return Assessed::Pass;
     }

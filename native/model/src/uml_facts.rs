@@ -76,6 +76,15 @@ impl<'m> Facts<'m> {
             .then(|| Assessed::Unknown("missing Rust written site coverage".to_owned()))
     }
 
+    pub(crate) fn unresolved_imports(&self, reads: impl Fn(&str) -> bool) -> Option<Assessed> {
+        let doors = self.model.graph().written_doors()?;
+        crate::written_doors::unresolved_receipt(doors, |source| {
+            self.model.selects(source) && reads(source)
+        })
+        .err()
+        .map(|reason| Assessed::Unknown(reason.to_string()))
+    }
+
     /// The symbol table of the run, or the cause that it decides nothing (AD-512).
     pub(crate) fn symbols(&self) -> Result<&'m crate::symbols::Symbols, String> {
         if !self.model.graph().observed().analysis.symbol_facts {
