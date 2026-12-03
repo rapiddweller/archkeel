@@ -14,3 +14,13 @@ that part. The system keeps the existing UNKNOWN frame for that part if no
 contract refusal stops the run.
 
 `scan_work_tests.rs` checks that an invalid later part starts no collector.
+
+The rule catalog uses the admission conditions of the capability check.
+Version 2 distinguishes a refused kind, a rule without a symbol target, and a
+rule that needs compiler facts. It also states the profile limits on ports and
+UML declarations. A second table in the catalog would let its conditions
+drift from the loader.
+
+The catalog describes admission. Runtime evidence and coverage still determine
+what the evaluator can decide. `rule_catalog.rs` compares the catalog conditions
+with admission of TypeScript, Dart and Rust rules.

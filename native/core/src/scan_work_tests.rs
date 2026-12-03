@@ -104,8 +104,11 @@ fn a_system_refuses_an_invalid_later_contract_before_any_collection() {
     let before = COLLECTION_STARTS.get();
     let parses = archkeel_contract::parse_count();
     let capabilities = crate::capability::CAPABILITY_DECISIONS.get();
-    let answered = crate::scan_answer(request.to_string().as_bytes()).unwrap();
-    let frame: Value = serde_json::from_slice(&answered.frame).unwrap();
+    let mut out = Vec::new();
+    let (_, reason) =
+        crate::write_response(crate::scan_answer, request.to_string().as_bytes(), &mut out);
+    assert!(reason.is_none(), "{reason:?}");
+    let frame: Value = serde_json::from_slice(&out).unwrap();
     assert_eq!(frame["system"]["parts"].as_array().unwrap().len(), 2);
     assert_eq!(COLLECTION_STARTS.get(), before + 2);
     assert_eq!(archkeel_contract::parse_count(), parses + 2);

@@ -11,6 +11,7 @@ use archkeel_contract::{head_of, kind_of, EntityKind, RelationshipKind, Rule, Ru
 use archkeel_facts::language::Language;
 #[cfg(any(test, feature = "harness"))]
 use archkeel_store::Ingested;
+use serde::Serialize;
 
 use crate::contract::Usable;
 
@@ -21,15 +22,63 @@ thread_local! {
 
 pub(crate) struct Capability;
 
+/// The admission condition for a rule kind in a profile.
+#[derive(Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum RuleSupport {
+    Decided,
+    Refused,
+    WithoutTargetSymbol,
+    CompilerFactsRequired,
+}
+
+impl RuleSupport {
+    pub(crate) const ALL: [Self; 4] = [
+        Self::Decided,
+        Self::Refused,
+        Self::WithoutTargetSymbol,
+        Self::CompilerFactsRequired,
+    ];
+}
+
+/// A profile limit on a declaration outside a rule.
+#[derive(Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum ContractLimit {
+    SymbolPortsRefused,
+    SymbolUmlRefused,
+    UmlImportsRequireCompilerFacts,
+}
+
 impl Capability {
-    /// Whether this profile can load a rule of this kind without symbol selectors.
-    pub(crate) fn supports_kind(profile: Language, kind: RuleKind) -> bool {
+    /// State what the profile needs to accept this kind.
+    pub(crate) fn rule_support(profile: Language, kind: RuleKind) -> RuleSupport {
+        use Language::{Dart, Rust, TypeScript};
+        use RuleKind as Kind;
+        match (profile, kind) {
+            (Rust | Dart | TypeScript, Kind::ForbiddenConstruct)
+            | (Dart | TypeScript, Kind::UnusedPublic) => RuleSupport::Refused,
+            (Dart | TypeScript, Kind::ForbiddenDependency) => RuleSupport::WithoutTargetSymbol,
+            (
+                Rust,
+                Kind::CompleteRequires
+                | Kind::InterfaceBoundary
+                | Kind::ForbiddenDependency
+                | Kind::SiblingIsolation
+                | Kind::NoComponentCycles
+                | Kind::ExternalDependencyScope
+                | Kind::CompleteExternalScope,
+            ) => RuleSupport::CompilerFactsRequired,
+            _ => RuleSupport::Decided,
+        }
+    }
+
+    pub(crate) fn contract_limits(profile: Language) -> &'static [ContractLimit] {
+        use ContractLimit::{SymbolPortsRefused, SymbolUmlRefused, UmlImportsRequireCompilerFacts};
         match profile {
-            Language::Python => true,
-            Language::Rust => kind != RuleKind::ForbiddenConstruct,
-            Language::Dart | Language::TypeScript => {
-                !matches!(kind, RuleKind::ForbiddenConstruct | RuleKind::UnusedPublic)
-            }
+            Language::Python => &[],
+            Language::Dart | Language::TypeScript => &[SymbolPortsRefused, SymbolUmlRefused],
+            Language::Rust => &[SymbolUmlRefused, UmlImportsRequireCompilerFacts],
         }
     }
 
@@ -50,6 +99,7 @@ impl Capability {
     ) -> Option<String> {
         #[cfg(test)]
         CAPABILITY_DECISIONS.with(|count| count.set(count.get() + 1));
+        let limits = Self::contract_limits(profile);
         if profile == Language::Rust {
             let unsupported: Vec<_> = std::iter::once(&contract.root)
                 .chain(
@@ -59,7 +109,7 @@ impl Capability {
                         .flat_map(|tree| tree.mounts().iter().map(|mount| mount.contract())),
                 )
                 .flat_map(|contract| contract.rules())
-                .filter(|rule| !Self::supports_kind(profile, kind_of(rule)))
+                .filter(|rule| Self::rule_support(profile, kind_of(rule)) == RuleSupport::Refused)
                 .map(|rule| format!("{} ({:?})", head_of(rule).id().as_text(), kind_of(rule)))
                 .collect();
             if !unsupported.is_empty() {
@@ -70,9 +120,11 @@ impl Capability {
                 ));
             }
         }
-        if matches!(profile, Language::Dart | Language::TypeScript) {
-            let mut symbols = symbol_rules(contract);
-            if uml_has_symbols(contract) {
+        let symbol_uml =
+            limits.contains(&ContractLimit::SymbolUmlRefused) && uml_has_symbols(contract);
+        if limits.contains(&ContractLimit::SymbolPortsRefused) {
+            let mut symbols = symbol_rules(profile, contract);
+            if symbol_uml {
                 symbols.push("symbol-level UML target".to_owned());
             }
             if !symbols.is_empty() {
@@ -82,15 +134,16 @@ impl Capability {
                 symbols.join(", ")
             ));
             }
-        }
-        if profile == Language::Rust && uml_has_symbols(contract) {
+        } else if symbol_uml {
             return Some("Rust does not support symbol-level UML targets".to_owned());
         }
         // A Rust door rule reads written sites, and only the compiler gives them (rule 5). Facts that
         // were not configured cannot check it; facts that failed leave the rule UNKNOWN instead.
         if profile == Language::Rust && not_configured {
-            let mut doors = door_rules(contract);
-            if uml_has_imports(contract) {
+            let mut doors = door_rules(profile, contract);
+            if limits.contains(&ContractLimit::UmlImportsRequireCompilerFacts)
+                && uml_has_imports(contract)
+            {
                 doors.push("UML import relationships".to_owned());
             }
             if !doors.is_empty() {
@@ -107,7 +160,7 @@ impl Capability {
 }
 
 /// The rules that need symbol facts. Dart and TypeScript are supported at import level only in 5.0.
-fn symbol_rules(contract: &Usable) -> Vec<String> {
+fn symbol_rules(profile: Language, contract: &Usable) -> Vec<String> {
     let contracts = || {
         std::iter::once(&contract.root).chain(
             contract
@@ -118,10 +171,15 @@ fn symbol_rules(contract: &Usable) -> Vec<String> {
     };
     let mut found: Vec<String> = contracts()
         .flat_map(|contract| contract.rules())
-        .filter(|rule| {
-            !Capability::supports_kind(Language::TypeScript, kind_of(rule))
-                || matches!(rule, Rule::ForbiddenDependency(r) if r.target_symbol().is_some())
-        })
+        .filter(
+            |rule| match Capability::rule_support(profile, kind_of(rule)) {
+                RuleSupport::Refused => true,
+                RuleSupport::WithoutTargetSymbol => {
+                    matches!(rule, Rule::ForbiddenDependency(r) if r.target_symbol().is_some())
+                }
+                RuleSupport::Decided | RuleSupport::CompilerFactsRequired => false,
+            },
+        )
         .map(|rule| format!("{} ({:?})", head_of(rule).id().as_text(), kind_of(rule)))
         .collect();
     for contract in contracts() {
@@ -219,7 +277,7 @@ fn uml_has_symbols(contract: &Usable) -> bool {
 }
 
 /// The rules of the tree that read the compiler door inventory.
-fn door_rules(contract: &Usable) -> Vec<String> {
+fn door_rules(profile: Language, contract: &Usable) -> Vec<String> {
     std::iter::once(&contract.root)
         .chain(
             contract
@@ -229,16 +287,7 @@ fn door_rules(contract: &Usable) -> Vec<String> {
         )
         .flat_map(|contract| contract.rules())
         .filter(|rule| {
-            matches!(
-                rule,
-                Rule::CompleteRequires(_)
-                    | Rule::InterfaceBoundary(_)
-                    | Rule::ForbiddenDependency(_)
-                    | Rule::SiblingIsolation(_)
-                    | Rule::NoComponentCycles(_)
-                    | Rule::ExternalDependencyScope(_)
-                    | Rule::CompleteExternalScope(_)
-            )
+            Capability::rule_support(profile, kind_of(rule)) == RuleSupport::CompilerFactsRequired
         })
         .map(|rule| format!("{} ({:?})", head_of(rule).id().as_text(), kind_of(rule)))
         .collect()
