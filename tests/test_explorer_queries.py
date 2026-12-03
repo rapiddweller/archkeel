@@ -12,6 +12,7 @@ import pytest
 
 from archkeel.explorer_queries import populate, query
 from archkeel.explorer_store import SnapshotIdentity, cache_path, publish_snapshot
+from archkeel.explorer_stories import _call_evidence
 
 
 def test_bounded_navigation_and_stale_evidence(tmp_path: Path) -> None:
@@ -145,6 +146,8 @@ def test_call_step_uses_the_collectors_evidence(tmp_path: Path) -> None:
     assert result["items"][0]["target"] is None
     assert result["items"][0]["candidates"] == ["definition:sym"]
     assert result["items"][0]["evidence"][0]["line"] == 1
+    with sqlite3.connect(path) as db:
+        assert _call_evidence(db, tmp_path, "definition:sym", "definition:sym") == []
 
 
 def test_overview_lists_only_proved_external_import_packages(tmp_path: Path) -> None:

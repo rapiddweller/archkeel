@@ -267,6 +267,9 @@ def test_stale_verdict_keeps_the_recorded_status_and_names_changed_inputs(
 
     explorer_mcp._verdict_tools(Server(), scan.snapshot, tmp_path, scan.fingerprint)
     assert registered["verdict"]() == answer
+    verified = registered["verify"]()
+    assert verified["exit_code"] != 0
+    assert verified["verdict"] == answer
 
 
 def test_legacy_verdict_keeps_its_recorded_status_without_inventing_a_label(tmp_path: Path) -> None:
