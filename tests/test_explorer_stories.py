@@ -258,7 +258,12 @@ def test_external_call_with_unresolved_binding_stays_unknown(tmp_path: Path) -> 
     import sqlite3
 
     db = tmp_path / "snapshot.sqlite3"
-    snapshot(tmp_path, db)
+    snapshot(
+        tmp_path,
+        db,
+        'def a(sqlite3):\n    with sqlite3.connect("x") as con: con.execute("SELECT 1")\n'
+        "def b():\n    pass\n",
+    )
     with sqlite3.connect(db) as connection:
         source = {"target": "sqlite3", "resolution": "external", "evidence": [{"reference": "a"}]}
         call = {
@@ -271,10 +276,16 @@ def test_external_call_with_unresolved_binding_stays_unknown(tmp_path: Path) -> 
             "resolution": "unresolved",
             "evidence": [{"reference": "call"}],
         }
+        execute = {
+            "expression": "con.execute",
+            "resolution": "unresolved",
+            "evidence": [{"reference": "call"}],
+        }
         for id, src, target, kind, body in (
             ("i", "app", "sqlite3", "import", source),
             ("c", "a", None, "call", call),
             ("e", "a", None, "call", other),
+            ("sql", "a", None, "call", execute),
         ):
             connection.execute(
                 "INSERT INTO relation VALUES (?,?,?,?,?)", (id, src, target, kind, json.dumps(body))
@@ -283,6 +294,7 @@ def test_external_call_with_unresolved_binding_stays_unknown(tmp_path: Path) -> 
     assert len(rows) == 1 and rows[0]["status"] == "observed_call"
     assert rows[0]["binding"] == "unknown"
     assert "binding is unresolved" in rows[0]["reason"]
+    assert "direction" not in rows[0]
 
 
 def test_external_hint_excludes_known_local_shadow(tmp_path: Path) -> None:

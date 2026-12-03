@@ -1740,9 +1740,6 @@
         "id": {
           "$ref": "#/$defs/FactId"
         },
-        "kind": {
-          "type": "string"
-        },
         "evidence_class": {
           "type": "string"
         },
@@ -1785,7 +1782,6 @@
       },
       "required": [
         "id",
-        "kind",
         "evidence_class",
         "source_module",
         "target_module",

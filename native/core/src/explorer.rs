@@ -138,7 +138,6 @@ struct Call {
 #[derive(Serialize, JsonSchema)]
 struct Import {
     id: FactId,
-    kind: String,
     evidence_class: &'static str,
     source_module: String,
     target_module: String,
@@ -190,7 +189,6 @@ fn import(row: &Record<ImportFact>, target: Option<&Target>) -> Import {
     };
     Import {
         id: row.id.clone(),
-        kind: FactData::wire_kind(&row.data).to_owned(),
         evidence_class: EvidenceClass::as_str(row.evidence_class),
         source_module: ModuleName::as_str(&d.source_module).to_owned(),
         target_module: target.to_owned(),

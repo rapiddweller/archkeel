@@ -128,7 +128,7 @@ impl Collection<'_> {
         let Some(Script {
             mut writes,
             imports,
-        }) = inspect(&mut self.parsers, code, module, &site.source, start)
+        }) = inspect(&mut self.parsers, code, module, (&site.source, Some(start)))
         else {
             return unresolved("cannot parse the inline script");
         };
@@ -164,7 +164,7 @@ impl Collection<'_> {
             let Some(data) = self.snapshot.read(&path) else {
                 return unresolved("cannot read the script at its static URL");
             };
-            let parsed = inspect(&mut self.parsers, &data, module, &path, 0);
+            let parsed = inspect(&mut self.parsers, &data, module, (&path, None));
             self.page_scripts.insert(key.clone(), parsed);
         }
         let Some(script) = self.page_scripts[&key].clone() else {
@@ -220,11 +220,16 @@ fn inspect(
     parsers: &mut Parsers,
     data: &[u8],
     module: bool,
-    path: &str,
-    start: usize,
+    (path, inline_start): (&str, Option<usize>),
 ) -> Option<Script> {
     let text = std::str::from_utf8(data).ok()?;
-    let (tree, grammar) = parsers.parse(false, data)?;
+    let (tree, grammar) = if inline_start.is_some() {
+        parsers.parse(false, data)?
+    } else {
+        let typescript = crate::source_input::classify_file(path)
+            .is_some_and(|suffix| suffix.parser_typescript());
+        parsers.parse_file(path, typescript, data)?
+    };
     let root = tree.root_node();
     if root.has_error() {
         return None;
@@ -248,6 +253,7 @@ fn inspect(
             node.start_byte() >= write.span.bytes.start && node.end_byte() <= write.span.bytes.end
         })
     });
+    let start = inline_start.unwrap_or_default();
     let observed = writes.into_iter().map(|write| {
         let expression = text.get(write.span.bytes.clone()).map(str::trim);
         measured_write(path, start, write.span, expression)
@@ -340,11 +346,11 @@ mod tests {
             ("src/app.ts", "export {};"),
             (
                 "src/a.html",
-                "<script type='module' src='../boot.js'></script>",
+                "<script type='module' src='../boot.js'></script><script src='../boot.js'></script>",
             ),
             (
                 "src/b.html",
-                "<script type='module' src='../boot.js'></script>",
+                "<script type='module' src='../boot.js'></script><script src='../boot.js'></script>",
             ),
             ("boot.js", "import './dep.js';"),
             ("dep.js", "window.value = 1;"),
@@ -357,12 +363,24 @@ mod tests {
         .unwrap();
         let loads = reply.facts.page_loads.unwrap();
         for page in ["src/a.html", "src/b.html"] {
-            assert_eq!(loads.iter().filter(|load| load.page == page).count(), 2);
+            assert_eq!(loads.iter().filter(|load| load.page == page).count(), 3);
             assert!(loads.iter().any(|load| load.page == page
                 && load.source == "boot.js"
                 && matches!(&load.target, PageLoadTarget::File { path, outside_writes }
                     if path == "dep.js" && outside_writes.len() == 1)));
         }
+        let mut parsers = Parsers::new();
+        let data = b"window.value = 1;";
+        crate::parse::parse(&mut parsers, "src/app.js", data);
+        let origin = ("src/app.js", None);
+        let classic = inspect(&mut parsers, data, false, origin).unwrap().writes;
+        assert_eq!(classic.len(), 1);
+        for module in [true, false, true] {
+            let writes = inspect(&mut parsers, data, module, origin).unwrap().writes;
+            assert_eq!(writes, classic);
+        }
+        assert_eq!(parsers.parse_calls, 1);
+        assert!(inspect(&mut parsers, b"changed", true, origin).is_none());
     }
 
     #[test]

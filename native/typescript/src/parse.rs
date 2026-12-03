@@ -64,7 +64,7 @@ pub(crate) fn parse_for(
     let suffix = classify_file(rel.strip_suffix('\n').unwrap_or(rel));
     // JSX and JavaScript need the TSX grammar; `<T>x` assertions exist only without it.
     let typescript = suffix.is_some_and(|suffix| suffix.parser_typescript());
-    let parsed = parsers.parse(typescript, data);
+    let parsed = parsers.parse_file(rel, typescript, data);
     let depth_limited = parsed.as_ref().is_some_and(|(tree, _)| {
         max_bracket_depth.is_some_and(|limit| brackets_too_deep(tree.root_node(), limit))
     });
