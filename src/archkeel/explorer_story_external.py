@@ -10,7 +10,7 @@ from typing import NotRequired
 
 from .explorer_story_evidence import _Location, _relation
 from .explorer_story_spec import _ExternalClaim
-from .explorer_story_sql import _DirectionEvidence, _sqlite_direction
+from .explorer_story_sql import _DirectionEvidence
 
 
 class _ExternalRow(_DirectionEvidence):
@@ -64,11 +64,11 @@ _ENTRIES = {
 
 def _external(
     db: sqlite3.Connection,
-    root: Path,
+    _root: Path,
     module: str | None,
     function: str | None,
     claimed: list[_ExternalClaim],
-    definition: _Location | None,
+    _definition: _Location | None,
     location: Callable[[object], _Location | None],
 ) -> list[_ExternalRow]:
     rows = [
@@ -109,11 +109,6 @@ def _external(
         if evidence and all(evidence):
             system, label = _SYSTEMS[package]
             resolved = call.get("resolution") == "external"
-            direction: _DirectionEvidence = (
-                _sqlite_direction(root, definition, calls, location)
-                if label == "SQLite" and definition is not None
-                else {}
-            )
             row: _ExternalRow = {
                 "system": system,
                 "label": label,
@@ -125,7 +120,6 @@ def _external(
                     else "The call and import are visible, but the binding is unresolved."
                 ),
                 "evidence": [site for site in evidence if site is not None],
-                **direction,
             }
             rows.append(row)
     return rows

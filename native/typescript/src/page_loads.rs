@@ -133,7 +133,7 @@ impl Collection<'_> {
             )
         };
         let offset = site.line - 1;
-        let Some((mut write, imports)) = inspect(&mut self.parsers, code, module, id) else {
+        let Some((mut write, imports)) = inspect(&mut self.parsers, None, code, module, id) else {
             return unresolved("cannot parse the inline script");
         };
         page.imports(&site.source, offset, imports);
@@ -168,7 +168,7 @@ impl Collection<'_> {
             let Some(data) = self.snapshot.read(&path) else {
                 return unresolved("cannot read the script at its static URL");
             };
-            let parsed = inspect(&mut self.parsers, &data, module, || {
+            let parsed = inspect(&mut self.parsers, Some(&path), &data, module, || {
                 outside_script_id(&path)
             })
             .map(|(write, imports)| Script { write, imports });
@@ -225,12 +225,20 @@ impl Page {
 
 fn inspect(
     parsers: &mut Parsers,
+    path: Option<&str>,
     data: &[u8],
     module: bool,
     id: impl FnOnce() -> String,
 ) -> Option<(Option<PageWrite>, Vec<Reference>)> {
     std::str::from_utf8(data).ok()?;
-    let (tree, grammar) = parsers.parse(false, data)?;
+    let (tree, grammar) = match path {
+        Some(path) => {
+            let typescript = crate::source_input::classify_file(path)
+                .is_some_and(|suffix| suffix.parser_typescript());
+            parsers.parse_file(path, typescript, data)?
+        }
+        None => parsers.parse(false, data)?,
+    };
     let root = tree.root_node();
     if root.has_error() {
         return None;
@@ -348,11 +356,11 @@ mod tests {
             ("src/app.ts", "export {};"),
             (
                 "src/a.html",
-                "<script type='module' src='../boot.js'></script>",
+                "<script type='module' src='../boot.js'></script><script src='../boot.js'></script>",
             ),
             (
                 "src/b.html",
-                "<script type='module' src='../boot.js'></script>",
+                "<script type='module' src='../boot.js'></script><script src='../boot.js'></script>",
             ),
             ("boot.js", "import './dep.js';"),
             ("dep.js", "window.value = 1;"),
@@ -365,11 +373,27 @@ mod tests {
         .unwrap();
         let loads = reply.facts.page_loads.unwrap();
         for page in ["src/a.html", "src/b.html"] {
-            assert_eq!(loads.iter().filter(|load| load.page == page).count(), 2);
+            assert_eq!(loads.iter().filter(|load| load.page == page).count(), 3);
             assert!(loads.iter().any(|load| load.page == page
                 && load.source == "boot.js"
                 && matches!(&load.target, PageLoadTarget::File { path, outside_write: Some(_) } if path == "dep.js")));
         }
+        let mut parsers = Parsers::new();
+        let data = b"window.value = 1;";
+        crate::parse::parse(&mut parsers, "src/app.js", data);
+        for module in [false, true, false, true] {
+            assert!(inspect(&mut parsers, Some("src/app.js"), data, module, || {
+                outside_script_id("src/app.js")
+            })
+            .is_some());
+        }
+        assert_eq!(parsers.parse_calls, 1);
+        assert!(
+            inspect(&mut parsers, Some("src/app.js"), b"changed", true, || {
+                outside_script_id("src/app.js")
+            })
+            .is_none()
+        );
     }
 
     #[test]

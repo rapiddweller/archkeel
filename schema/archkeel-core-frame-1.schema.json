@@ -943,7 +943,7 @@
         {
           "type": "string",
           "const": "callback_handover",
-          "description": "The project hands a callback to an outside or unresolved callee."
+          "description": "The project hands over a callback whose target is unknown."
         }
       ],
       "description": "What makes a compiler site a runtime window."
@@ -1784,9 +1784,6 @@
         "id": {
           "$ref": "#/$defs/FactId"
         },
-        "kind": {
-          "type": "string"
-        },
         "evidence_class": {
           "type": "string"
         },
@@ -1829,7 +1826,6 @@
       },
       "required": [
         "id",
-        "kind",
         "evidence_class",
         "source_module",
         "target_module",

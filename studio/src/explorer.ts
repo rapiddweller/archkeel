@@ -353,6 +353,7 @@ export function createExplorer({ showScope, stopStoryPlayback, reopenStory, show
 
 interface RulePage extends Page<{ rule: string; label: string; reason?: string }> {
   verdict: { label: string; reason?: string };
+  freshness: "fresh" | "stale" | "unknown";
 }
 
 export async function showRules(cursor = "") {
@@ -362,7 +363,7 @@ export async function showRules(cursor = "") {
   try {
     const result = await api<RulePage>("rules", { cursor });
     const summary = get("rule-summary");
-    summary.textContent = result.verdict.label;
+    summary.textContent = `Historical: ${result.verdict.label} · ${result.freshness}`;
     if (result.verdict.reason) summary.append(" · " + result.verdict.reason);
     const list = get("rule-rows");
     if (!cursor) list.replaceChildren();
