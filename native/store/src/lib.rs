@@ -111,7 +111,9 @@ impl StoreFacts for Facts {
         let names: Vec<&str> = self.sections.iter().map(Section::name).collect();
         validate::envelope(self, &names)?;
         validation::check(self)?;
-        records::records(self, &validate::index(self))?;
+        let index = validate::index(self);
+        records::records(self, &index)?;
+        records::written_sites(self, &index)?;
         records::direct_calls(self)
     }
 }

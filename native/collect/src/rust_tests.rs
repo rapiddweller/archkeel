@@ -155,6 +155,57 @@ fn rust_archive_reads_legacy_and_rejects_a_damaged_inventory() {
 }
 
 #[test]
+fn written_sites_must_cite_existing_evidence_in_both_store_doors() {
+    let root = repository();
+    let scanned = scan(&identity(root.to_str().unwrap()), 1 << 26).unwrap();
+    let mut reply = scanned.reply.reply().clone();
+    let evidence = reply.facts.evidence.first().unwrap().id.as_str().to_owned();
+    let site = archkeel_facts::door::Site {
+        source: "app.example".to_owned(),
+        target_kind: None,
+        other_crate: false,
+        evidence,
+        identity: None,
+        used: archkeel_facts::door::Use::Unresolved(
+            archkeel_facts::door::UnresolvedCause::GenericOrVirtual,
+        ),
+    };
+    reply.facts.written_sites = Some(archkeel_facts::door::WrittenSites {
+        complete: false,
+        configurations: vec![archkeel_facts::door::Configuration {
+            sites: vec![site],
+            ..Default::default()
+        }],
+        ..Default::default()
+    });
+    let valid = archkeel_store::ingest_typed(reply.clone()).unwrap();
+    let saved = archkeel_store::ingest_reply(&archkeel_store::save_reply(&valid).unwrap(), 1 << 26)
+        .unwrap();
+    assert!(!saved.linked());
+    assert!(!saved.reply().facts.written_sites.as_ref().unwrap().complete);
+    assert_eq!(
+        saved.reply().facts.written_sites,
+        valid.reply().facts.written_sites
+    );
+    reply.facts.written_sites.as_mut().unwrap().configurations[0].sites[0].evidence =
+        "EVD-not-present".to_owned();
+    let archived = serde_json::to_value(archkeel_facts::envelope::SavedReply::new(&reply)).unwrap();
+    let mut encoder = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::fast());
+    serde_json::to_writer(&mut encoder, &archived).unwrap();
+    let expected = "dangling source evidence reference: EVD-not-present";
+    assert_eq!(
+        archkeel_store::ingest_reply(&encoder.finish().unwrap(), 1 << 26)
+            .err()
+            .as_deref(),
+        Some(expected)
+    );
+    assert_eq!(
+        archkeel_store::ingest_typed(reply).err().as_deref(),
+        Some(expected)
+    );
+}
+
+#[test]
 fn the_native_workspace_collects_without_a_shell_reply() {
     let root = crate::repository::tests::scratch("native");
     let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");

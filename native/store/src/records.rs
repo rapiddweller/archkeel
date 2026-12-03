@@ -33,6 +33,23 @@ const SCRIPT_FEATURE: &str = "script-globals-v1";
 
 type Index<'a, D> = HashMap<&'a FactId, &'a D>;
 
+pub(crate) fn written_sites(facts: &Facts, envelope: &Envelope<'_>) -> Result<(), String> {
+    let sites = facts
+        .written_sites
+        .iter()
+        .flat_map(|written| &written.configurations)
+        .flat_map(|configuration| &configuration.sites);
+    for site in sites {
+        if !envelope.evidence_ids.contains(site.evidence.as_str()) {
+            return Err(format!(
+                "dangling source evidence reference: {}",
+                site.evidence
+            ));
+        }
+    }
+    Ok(())
+}
+
 pub(crate) fn direct_calls(facts: &Facts) -> Result<(), String> {
     let Some(witnesses) = &facts.direct_calls else {
         return Ok(());
