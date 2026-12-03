@@ -28,7 +28,7 @@ fn a_saved_rust_inventory_cannot_become_linked_coverage() {
         git_head: None,
         dirty: None,
     };
-    let scanned = archkeel_collect::Prepared::prepare(
+    let scanned = archkeel_collect::LanguagePrepared::prepare(
         &identity,
         None,
         None::<&fn() -> std::time::Duration>,
