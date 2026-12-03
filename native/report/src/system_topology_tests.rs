@@ -9,6 +9,7 @@ use serde_json::json;
 fn edge(component: &str, path: &str, count: usize, lines: usize) -> Edge {
     Edge {
         id: format!("EDGE-{component}"),
+        part: None,
         source: component.to_owned(),
         target: component.to_owned(),
         resolution: Resolution::Resolved,
@@ -28,6 +29,54 @@ fn edge(component: &str, path: &str, count: usize, lines: usize) -> Edge {
         origin_facts: None,
         origin_facts_complete: None,
     }
+}
+
+#[test]
+fn identical_edges_keep_their_ids_and_evidence_in_each_part() {
+    let make = |path: &str| {
+        let mut row = edge("same", path, 1, 1);
+        row.origin_facts = Some(vec![OriginFact {
+            id: "SITE-same".to_owned(),
+            part: None,
+            provenance: OriginProvenance::Compiler,
+            evidence_ids: vec![format!("EVD-{path}")],
+        }]);
+        row.origin_facts_complete = Some(true);
+        row
+    };
+    let part = |path: &str| {
+        let mut topology = topology("same", make(path));
+        topology.edges.push(make(path));
+        topology.total.edges = 1;
+        topology.budgets.edges = 2;
+        topology
+    };
+    assert!(json!(make("single.rs")).get("part").is_none());
+    let result = Topology::join(
+        [
+            ("one".to_owned(), Some(part("one.rs"))),
+            ("two".to_owned(), Some(part("two.rs"))),
+        ],
+        None,
+    )
+    .unwrap();
+    assert_eq!((result.total.edges, result.total.component_edges), (2, 2));
+    for edges in [&result.edges, &result.component_edges] {
+        assert_eq!(edges.len(), 2);
+        for (row, part, path) in [(0, "one", "one.rs"), (1, "two", "two.rs")] {
+            let edge = &edges[row];
+            assert_eq!(edge.id, "EDGE-same");
+            assert_eq!(edge.part.as_deref(), Some(part));
+            assert_eq!(edge.evidence[0].path, path);
+            let origin = &edge.origin_facts.as_ref().unwrap()[0];
+            assert_eq!(origin.id, "SITE-same");
+            assert_eq!(origin.part.as_deref(), Some(part));
+            assert_eq!(origin.evidence_ids, [format!("EVD-{path}")]);
+        }
+    }
+    let published = json!(result);
+    assert_eq!(published["edges"][0]["part"], "one");
+    assert_eq!(published["component_edges"][1]["part"], "two");
 }
 
 fn topology(id: &str, edge: Edge) -> Topology {

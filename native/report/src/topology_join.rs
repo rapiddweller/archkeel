@@ -96,22 +96,18 @@ impl Topology {
             for module in &mut topology.modules {
                 module.part = Some(part.clone());
             }
-            for fact in topology
+            for edge in topology
                 .edges
                 .iter_mut()
                 .chain(&mut topology.component_edges)
-                .flat_map(|edge| &mut edge.facts)
             {
-                fact.part = Some(part.clone());
-            }
-            for fact in topology
-                .edges
-                .iter_mut()
-                .chain(&mut topology.component_edges)
-                .filter_map(|edge| edge.origin_facts.as_mut())
-                .flatten()
-            {
-                fact.part = Some(part.clone());
+                edge.part = Some(part.clone());
+                for fact in &mut edge.facts {
+                    fact.part = Some(part.clone());
+                }
+                for fact in edge.origin_facts.iter_mut().flatten() {
+                    fact.part = Some(part.clone());
+                }
             }
             for layer in &mut topology.layers {
                 layer.part = Some(part.clone());

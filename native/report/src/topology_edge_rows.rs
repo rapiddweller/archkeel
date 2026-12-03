@@ -47,6 +47,8 @@ pub(super) struct OriginFact {
 #[derive(Serialize, schemars::JsonSchema)]
 pub(super) struct Edge {
     pub(super) id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) part: Option<String>,
     pub(super) source: String,
     pub(super) target: String,
     pub(super) resolution: Resolution,
@@ -139,6 +141,7 @@ pub(super) fn finish(buckets: BTreeMap<Key, Bucket>, level: &str) -> Vec<Edge> {
             };
             Edge {
                 id: stable_id("EDGE", fields),
+                part: None,
                 source,
                 target,
                 resolution,
