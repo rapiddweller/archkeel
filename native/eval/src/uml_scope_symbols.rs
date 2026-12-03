@@ -9,11 +9,11 @@
 //! and `_within` at release 4.0.1. An unlisted element is FAIL. Without one, the scope passes only
 //! from a complete member inventory (`uml_inventory.rs`, AD-747).
 
-use archkeel_contract::{Entity, EntityKind, RelationshipKind, ResolutionKind, Target};
+use archkeel_contract::{Entity, EntityKind, ItemId, RelationshipKind, ResolutionKind, Target};
 
 use archkeel_model::{SymbolEntity, Symbols, UmlFacts};
 
-use crate::uml::{entity, UmlDiff};
+use crate::uml_assessment::UmlDiff;
 
 /// The observed scope of a closed scope.
 pub(crate) enum Observed {
@@ -44,18 +44,18 @@ fn declared(target: &Target, scope: &Entity, item: &Entity) -> bool {
             .strip_prefix(scope.qualified_name())
             .is_some_and(|rest| rest.starts_with('.'));
     }
-    let mut next = Some(item.id().as_text().to_owned());
+    let mut next = Some(item.id());
     let mut seen = Vec::new();
     while let Some(id) = next {
-        if id == scope.id().as_text() {
+        if id == scope.id() {
             return true;
         }
         if seen.contains(&id) {
             return false;
         }
-        next = entity(target, &id)
-            .and_then(|found| found.parent_id().as_ref())
-            .map(|parent| parent.as_text().to_owned());
+        next = target
+            .entity(id)
+            .and_then(|found| found.parent_id().as_ref());
         seen.push(id);
     }
     false
@@ -103,8 +103,9 @@ pub(crate) fn extra_sites(
 ) -> Result<Vec<UmlDiff>, String> {
     let table = facts.symbols()?;
     facts.sites()?;
-    let ids = |id: &str| -> Vec<String> {
-        entity(target, id)
+    let ids = |id: &ItemId| -> Vec<String> {
+        target
+            .entity(id)
             .and_then(|item| facts.matching(item).ok())
             .map(|found| found.iter().map(|item| item.id.clone()).collect())
             .unwrap_or_default()
@@ -113,16 +114,13 @@ pub(crate) fn extra_sites(
         .relationships()
         .iter()
         .filter(|edge| {
-            entity(target, edge.source_id().as_text())
+            target
+                .entity(edge.source_id())
                 .is_some_and(|source| declared(target, scope, source))
         })
         .filter_map(|edge| {
             let end = edge.target_id().as_ref()?;
-            Some((
-                *edge.kind(),
-                ids(edge.source_id().as_text()),
-                ids(end.as_text()),
-            ))
+            Some((*edge.kind(), ids(edge.source_id()), ids(end)))
         })
         .collect();
     let mut result = Vec::new();

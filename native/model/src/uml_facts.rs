@@ -15,11 +15,11 @@ use crate::symbols::{Entity as SymbolEntity, Symbols};
 /// The facts that the comparison reads: the modules, the imports and the symbol table.
 pub struct UmlFacts<'m> {
     model: &'m Model,
-    pub(crate) language: &'static str,
+    language: &'static str,
     /// The qualified names of the module entities of the target: the modules that it reads.
     read: &'m [&'m str],
     /// The profile keeps a type namespace apart from a value namespace (AD-512).
-    pub(crate) namespaces: bool,
+    namespaces: bool,
 }
 
 impl<'m> UmlFacts<'m> {
@@ -78,7 +78,13 @@ impl<'m> UmlFacts<'m> {
 
     /// The observed definitions and references that a declared symbol can name.
     pub fn matching(&self, wanted: &Entity) -> Result<Vec<&'m SymbolEntity>, String> {
-        crate::uml_symbols::matches(self, wanted)
+        let table = self.symbols()?;
+        Ok(crate::uml_symbols::matches(
+            table,
+            self.language,
+            self.namespaces,
+            wanted,
+        ))
     }
 
     /// The cause the collector states for an absent symbol or its module (#2089).

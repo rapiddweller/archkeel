@@ -15,7 +15,7 @@ use archkeel_contract::{
 
 use archkeel_model::{SymbolEntity, SymbolSignature};
 
-use crate::uml::{Assessed, UmlDiff};
+use crate::uml_assessment::{Assessed, UmlDiff};
 
 /// The assessments of the details that the target entity states.
 pub(crate) fn details(wanted: &Entity, actual: &SymbolEntity) -> Vec<Assessed> {

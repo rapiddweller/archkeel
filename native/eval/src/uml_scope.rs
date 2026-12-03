@@ -13,11 +13,11 @@ use archkeel_model::{symbol_module_id, Resolved, UmlFacts};
 
 use crate::uml_scope_symbols::Observed;
 
-use crate::uml::{entity, Assessed, UmlDiff};
+use crate::uml_assessment::{Assessed, UmlDiff};
 
 /// The assessments of one scope.
 pub(crate) fn scope(facts: &UmlFacts<'_>, target: &Target, item: &TargetScope) -> Vec<Assessed> {
-    let Some(owner) = entity(target, item.scope_id().as_text()) else {
+    let Some(owner) = target.entity(item.scope_id()) else {
         return vec![Assessed::Unknown("scope entity".to_owned())];
     };
     let name = owner.qualified_name();
@@ -206,17 +206,18 @@ fn extra_edges(
     scope: &str,
     module_scope: bool,
 ) -> Vec<UmlDiff> {
-    let name_of = |id: &str| entity(target, id).map(|item| item.qualified_name().to_owned());
+    let name_of = |id| {
+        target
+            .entity(id)
+            .map(|item| item.qualified_name().to_owned())
+    };
     let listed: Vec<(String, String)> = target
         .relationships()
         .iter()
         .filter(|edge| *edge.kind() == RelationshipKind::Imports)
         .filter_map(|edge| {
             let end = edge.target_id().as_ref()?;
-            Some((
-                name_of(edge.source_id().as_text())?,
-                name_of(end.as_text())?,
-            ))
+            Some((name_of(edge.source_id())?, name_of(end)?))
         })
         .collect();
     facts

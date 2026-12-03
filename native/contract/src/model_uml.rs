@@ -414,3 +414,10 @@ record!(
         schema_version: GraphSchemaVersion,
     }
 );
+
+impl Target {
+    /// The declared entity with this ID.
+    pub fn entity(&self, id: &ItemId) -> Option<&Entity> {
+        self.entities().iter().find(|item| item.id() == id)
+    }
+}

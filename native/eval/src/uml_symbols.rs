@@ -4,11 +4,11 @@
 
 //! Decide the symbol entities and relationships of the UML target (AD-512).
 
-use archkeel_contract::{Entity, EntityKind, PresenceKind, Relationship, RelationshipKind};
+use archkeel_contract::{Entity, EntityKind, ItemId, PresenceKind, Relationship, RelationshipKind};
 use archkeel_contract::{ResolutionKind, Target};
 use archkeel_model::{SymbolEntity, UmlFacts};
 
-use crate::uml::{entity, Assessed, UmlDiff};
+use crate::uml_assessment::{Assessed, UmlDiff};
 
 const BASES: &[RelationshipKind] = &[
     RelationshipKind::Inherits,
@@ -62,10 +62,7 @@ fn containment(
     wanted: &Entity,
     actual: &SymbolEntity,
 ) -> Vec<Assessed> {
-    let parent = wanted
-        .parent_id()
-        .as_ref()
-        .and_then(|id| entity(target, id.as_text()));
+    let parent = wanted.parent_id().as_ref().and_then(|id| target.entity(id));
     let Some(parent) = parent else {
         return Vec::new();
     };
@@ -94,9 +91,9 @@ pub(super) fn relationship(facts: &UmlFacts<'_>, target: &Target, edge: &Relatio
     if let Err(cause) = facts.sites() {
         return Assessed::Unknown(cause);
     }
-    let end = |id: &str| entity(target, id).map(|item| facts.matching(item));
-    let source = end(edge.source_id().as_text());
-    let found = edge.target_id().as_ref().and_then(|id| end(id.as_text()));
+    let end = |id: &ItemId| target.entity(id).map(|item| facts.matching(item));
+    let source = end(edge.source_id());
+    let found = edge.target_id().as_ref().and_then(end);
     let (Some(Ok(sources)), Some(Ok(targets))) = (source, found) else {
         return Assessed::Unknown("relationship endpoint cannot be identified".to_owned());
     };
