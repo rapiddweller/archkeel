@@ -10,7 +10,7 @@
 //! is the list that the request schema, the reply encoder and the Python host share
 //! (`tests/test_native_versions.py`).
 
-use crate::envelope::ProtocolVersion;
+use crate::envelope_vocab::ProtocolVersion;
 
 closed! {
     /// A request version that the host sends to a native collector.

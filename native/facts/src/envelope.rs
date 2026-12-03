@@ -9,10 +9,8 @@ pub use crate::envelope_vocab::{
 use crate::identity::sha256_hex;
 use crate::ids::{EvidenceId, FactId, ModuleName, PackageName};
 use crate::indirect_calls::IndirectCalls;
-use crate::measures::FileMeasures;
 use crate::page_load::PageLoad;
-use crate::record::Record;
-use crate::sections::{GapFact, Section};
+use crate::sections::Section;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -90,8 +88,11 @@ impl<'a> SavedReply<'a> {
     }
 }
 
-mod source;
-pub use source::{EntityFact, EntityKind, EvidenceFacts, SourceFileFact};
+pub(crate) mod source;
+pub use source::{
+    Coverage, Dirty, EntityFact, EntityKind, Evidence, EvidenceFacts, Input, Source,
+    SourceFileFact, UnknownDirty,
+};
 
 fn present<'de, D, T>(deserializer: D) -> Result<Option<T>, D::Error>
 where
@@ -245,38 +246,6 @@ impl Runtime {
     }
 }
 
-/// `dirty` is a Boolean, or the text `unknown` when the host could not read the work tree.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
-#[serde(untagged)]
-pub enum Dirty {
-    /// Whether the tree has uncommitted changes.
-    Known(bool),
-    /// The tool could not tell.
-    Unknown(UnknownDirty),
-}
-
-closed! {
-    /// The value of `dirty` when the tool cannot tell.
-    pub enum UnknownDirty {
-        /// The tool could not tell whether the tree is dirty.
-        Unknown = "unknown",
-    }
-}
-
-/// The source that the reply covers: commit, dirty state, scope and digest.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct Source {
-    /// Whether the tree has uncommitted changes.
-    pub dirty: Dirty,
-    /// The commit that the tree is at.
-    pub git_head: String,
-    /// The scan roots that the reply covers.
-    pub scope: Vec<String>,
-    /// The digest of the inputs of the reply.
-    pub source_digest: String,
-}
-
 /// What the collector declares that it can read.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -297,19 +266,6 @@ object! {
         pub name: String,
         /// How completely the collector reads the construct.
         pub status: ConstructSupport,
-    }
-}
-
-object! {
-    /// One input that the scan digests.
-    #[derive(schemars::JsonSchema)]
-    pub struct Input {
-        /// The digest of the content.
-        pub digest: String,
-        /// The path of the input.
-        pub path: String,
-        /// The role of the input.
-        pub role: Role,
     }
 }
 
@@ -409,46 +365,6 @@ impl Target {
             | Target::Unresolved { import_id, .. } => import_id,
         }
     }
-}
-
-/// How much of the scope the collection read, and its gaps.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct Coverage {
-    /// Measured states of the collected streams. An older archive does not state these.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub scope_states: Option<ScopeStates>,
-    /// How many files the collector parsed.
-    pub files_parsed: u64,
-    /// How many files the collector read.
-    pub files_read: u64,
-    /// True when the collection covers the whole scope.
-    pub full_scope: bool,
-    /// The gaps that keep the scope from being complete.
-    pub gaps: Vec<Record<GapFact>>,
-    /// The per-file counts, when the request asks for them.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub measures: Option<Vec<FileMeasures>>,
-    /// The paths of the files that the scan selected.
-    pub selected_files: Vec<String>,
-}
-
-/// One place in a source file that a fact cites.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct Evidence {
-    /// The id of the evidence record.
-    pub id: EvidenceId,
-    /// The path of the file, relative to the root.
-    pub file: String,
-    /// The line of the place, counted from 1.
-    pub line: i64,
-    /// The last line of the place.
-    pub end_line: i64,
-    /// The column of the place.
-    pub column: i64,
-    /// The text at the place.
-    pub excerpt: String,
 }
 
 /// The state facts of the Python collector. Only an empty state is read yet.

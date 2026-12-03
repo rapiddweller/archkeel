@@ -58,6 +58,30 @@ fn a_reply_envelope_decodes_and_encodes_equal() -> Result<(), serde_json::Error>
 }
 
 #[test]
+fn shared_source_facts_keep_their_wire_bytes() {
+    let decoded: Reply = serde_json::from_value(reply()).unwrap();
+    assert_eq!(
+        serde_json::to_string(&decoded.facts.source).unwrap(),
+        r#"{"dirty":"unknown","git_head":"a","scope":[],"source_digest":"0"}"#
+    );
+    assert_eq!(
+        serde_json::to_string(&decoded.facts.inputs[0]).unwrap(),
+        r#"{"digest":"0","path":"src/a.ts","role":"selected"}"#
+    );
+    assert_eq!(
+        serde_json::to_string(&decoded.facts.coverage).unwrap(),
+        r#"{"files_parsed":0,"files_read":0,"full_scope":true,"gaps":[],"selected_files":[]}"#
+    );
+    let saved = super::SavedReply::new(&decoded);
+    let saved: Value = serde_json::from_str(&serde_json::to_string(&saved).unwrap()).unwrap();
+    assert_eq!(saved["protocol_version"], "12.0.0");
+    assert_eq!(saved["facts"]["source"], reply()["facts"]["source"]);
+    assert_eq!(saved["facts"]["coverage"], reply()["facts"]["coverage"]);
+    assert!(saved["facts"].get("written_sites").is_none());
+    assert!(saved["facts"].get("scope_premise").is_none());
+}
+
+#[test]
 fn an_unknown_key_is_a_decode_error() {
     let mut value = reply();
     value["facts"]["coverage"]["extra"] = json!(1);

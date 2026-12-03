@@ -12,7 +12,8 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Deserializer, Serialize};
 
-use crate::envelope::Dirty;
+use crate::envelope::source::Dirty;
+pub use crate::envelope::source::SourceKind;
 use crate::identity::{inside, is_identifier};
 use crate::protocol::Version;
 use crate::pyminor::PythonVersion;
@@ -75,14 +76,6 @@ pub struct Scope {
 pub struct SourceScope {
     /// Nonempty repository-relative paths that do not overlap.
     pub roots: Vec<String>,
-}
-
-/// A bounded source kind that does not imply a language module.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(tag = "source", rename_all = "snake_case", deny_unknown_fields)]
-pub enum SourceKind {
-    /// A manifest with named entities.
-    Manifest,
 }
 
 impl Request<SourceKind, SourceScope> {
