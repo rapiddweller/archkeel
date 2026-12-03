@@ -8,7 +8,7 @@ use archkeel_contract::{Entity, EntityKind, PresenceKind, Relationship, Relation
 use archkeel_contract::{ResolutionKind, Target};
 use archkeel_model::{SymbolEntity, UmlFacts};
 
-use crate::uml::{entity, word, Assessed, UmlDiff};
+use crate::uml::{entity, Assessed, UmlDiff};
 
 const BASES: &[RelationshipKind] = &[
     RelationshipKind::Inherits,
@@ -41,7 +41,7 @@ pub(super) fn assess(facts: &UmlFacts<'_>, target: &Target, wanted: &Entity) -> 
     if actual.kind != *wanted.kind() {
         return vec![Assessed::Fail(UmlDiff {
             subject: wanted.id().as_text().to_owned(),
-            fact: format!("{} is a {}", actual.name, word(&actual.kind)),
+            fact: format!("{} is a {}", actual.name, actual.kind.word()),
             cause: "recorded entity kind differs",
             evidence: actual.evidence.clone(),
         })];
@@ -126,7 +126,7 @@ pub(super) fn relationship(facts: &UmlFacts<'_>, target: &Target, edge: &Relatio
         site.resolution != ResolutionKind::Resolved
             && site.resolution != ResolutionKind::NotApplicable
     }) {
-        return Assessed::Unknown(format!("unresolved {} site", word(&kind)));
+        return Assessed::Unknown(format!("unresolved {} site", kind.word()));
     }
     let complete = facts.written_complete();
     if kind == RelationshipKind::Calls
@@ -155,5 +155,5 @@ pub(super) fn relationship(facts: &UmlFacts<'_>, target: &Target, edge: &Relatio
             evidence: from.evidence.clone(),
         });
     }
-    Assessed::Unknown(format!("{} inventory is not complete", word(&kind)))
+    Assessed::Unknown(format!("{} inventory is not complete", kind.word()))
 }

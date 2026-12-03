@@ -13,7 +13,7 @@ use archkeel_contract::{Entity, EntityKind, RelationshipKind, ResolutionKind, Ta
 
 use archkeel_model::{SymbolEntity, Symbols, UmlFacts};
 
-use crate::uml::{entity, word, UmlDiff};
+use crate::uml::{entity, UmlDiff};
 
 /// The observed scope of a closed scope.
 pub(crate) enum Observed {
@@ -144,7 +144,7 @@ pub(crate) fn extra_sites(
         if !listed {
             result.push(UmlDiff {
                 subject: scope.id().as_text().to_owned(),
-                fact: format!("{} {} -> {end}", word(&site.kind), site.source),
+                fact: format!("{} {} -> {end}", site.kind.word(), site.source),
                 cause: "closed scope holds an unlisted relationship",
                 evidence: site.evidence.clone(),
             });

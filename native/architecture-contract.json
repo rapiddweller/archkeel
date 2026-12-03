@@ -2157,6 +2157,7 @@
         "native.archkeel_core.request:Collected",
         "native.archkeel_core.request:Request",
         "native.archkeel_core.request:sections",
+        "native.archkeel_core.rules:ruling",
         "native.archkeel_core.sections:split",
         "native.archkeel_core.topology_projection:Topology"
       ],
@@ -5027,8 +5028,8 @@
         "native.archkeel_model",
         "native.archkeel_report"
       ],
-      "exact_sources": ["native.archkeel_eval.builtin", "native.archkeel_eval.run"],
-      "rationale": "The facts and the frame types state their schema. The evaluator states the schema of the run scope and indirect call results that the frame copies.",
+      "exact_sources": ["native.archkeel_eval.decide", "native.archkeel_eval.run"],
+      "rationale": "The facts and the frame types state their schema. Eval states the schema of the verdict and the run scope (AD-2610).",
       "provenance": [
         "docs/architecture/decisions/ad-382-the-self-contract-pins-the-crate-chain-and-the-external-homes.md",
         "docs/architecture/decisions/ad-2510-retain-compiler-bound-owners-and-build-users.md"
@@ -5083,8 +5084,8 @@
         "native.archkeel_store",
         "native.archkeel_wire"
       ],
-      "exact_sources": ["native.archkeel_eval.builtin", "native.archkeel_eval.run"],
-      "rationale": "These crates encode or decode typed values. The evaluator exposes serializable results for run scope and indirect calls.",
+      "exact_sources": ["native.archkeel_eval.decide", "native.archkeel_eval.run"],
+      "rationale": "These crates encode or decode typed values. Eval exposes the wire forms of its verdict and run scope (AD-2610).",
       "provenance": [
         "docs/architecture/decisions/ad-382-the-self-contract-pins-the-crate-chain-and-the-external-homes.md",
         "docs/architecture/decisions/ad-2510-retain-compiler-bound-owners-and-build-users.md"
