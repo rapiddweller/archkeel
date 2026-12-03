@@ -37,19 +37,6 @@ pub struct UnassignedModule<'a> {
 /// the owner of each module and the state of the scope (made one time, slice S4). The model of
 /// an inside contract has the source domain of its mount (AD-385); the models of one tree share
 /// the reply part and the scope state.
-///
-/// A caller can read the model serial, but cannot forge a model with a new serial (E0451).
-///
-/// ```
-/// fn serial(model: &archkeel_model::Model) -> u64 { model.serial() }
-/// ```
-///
-/// ```compile_fail,E0451
-/// use archkeel_model::Model;
-/// fn forge(previous: Model) -> Model {
-///     Model { serial: 1, ..previous }
-/// }
-/// ```
 #[derive(Debug)]
 pub struct Model {
     contract: Contract,
@@ -144,6 +131,20 @@ impl Model {
     }
 
     /// The serial of this model, distinct for each model of the process.
+    ///
+    /// A caller can read the model serial, but cannot change it (E0616).
+    ///
+    /// ```
+    /// fn serial(model: &archkeel_model::Model) -> u64 { model.serial() }
+    /// ```
+    ///
+    /// ```compile_fail,E0616
+    /// use archkeel_model::Model;
+    /// fn forge(mut previous: Model) -> Model {
+    ///     previous.serial = 1;
+    ///     previous
+    /// }
+    /// ```
     pub fn serial(&self) -> u64 {
         self.serial
     }

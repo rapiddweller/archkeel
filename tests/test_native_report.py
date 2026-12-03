@@ -18,11 +18,37 @@ from filelock import FileLock
 
 ROOT = Path(__file__).resolve().parents[1]
 NATIVE = ROOT / "native"
-MODEL_BARRIERS = [
-    NATIVE / "model/src" / f"{name}.rs" for name in ("ids", "scope", "run", "verdict")
-]
+MODEL_BARRIERS = [NATIVE / "model/src" / f"{name}.rs" for name in ("ids", "model")]
 BARRIER_FILES = [*MODEL_BARRIERS, NATIVE / "report/src/lib.rs", NATIVE / "eval/src/lib.rs"]
 CRATES = ("archkeel-model", "archkeel-report", "archkeel-eval")
+
+
+def test_public_field_control_exposes_a_struct_update_false_guard(tmp_path: Path) -> None:
+    """A private sibling rejects struct update even when the tested field is public."""
+    rustc = shutil.which("rustc")
+    if rustc is None:
+        if os.environ.get("CI"):
+            pytest.fail("CI must provide rustc for the model barriers.")
+        pytest.skip("rustc is required for the model barriers.")
+    source = tmp_path / "control.rs"
+    prefix = (
+        "mod owner {\n"
+        "    pub struct Frame { pub status: bool, other: bool }\n"
+        "    pub fn frame() -> Frame { Frame { status: false, other: false } }\n"
+        "}\n"
+    )
+    command = [rustc, "--edition=2021", str(source), "-o", str(tmp_path / "control")]
+    source.write_text(
+        prefix + "fn main() { let mut frame = owner::frame(); frame.status = true; }\n"
+    )
+    direct = subprocess.run(command, cwd=NATIVE, capture_output=True, text=True, check=False)
+    assert direct.returncode == 0, direct.stderr
+    source.write_text(
+        prefix + "fn main() { let frame = owner::frame(); "
+        "let _ = owner::Frame { status: true, ..frame }; }\n"
+    )
+    update = subprocess.run(command, cwd=NATIVE, capture_output=True, text=True, check=False)
+    assert "error[E0451]" in update.stderr, update.stderr
 
 
 def test_each_barrier_attempt_of_ad_381_fails_with_its_error_code() -> None:
@@ -31,7 +57,9 @@ def test_each_barrier_attempt_of_ad_381_fails_with_its_error_code() -> None:
     its own and fails when the named code is not the error. Each attempt of AD-381 names one."""
     for path in BARRIER_FILES:
         fences = re.findall(
-            r"^//[!/]\s*```(compile_fail\S*)$", path.read_text(encoding="utf-8"), re.M
+            r"^[ \t]*//[!/][ \t]*```(compile_fail\S*)$",
+            path.read_text(encoding="utf-8"),
+            re.M,
         )
         assert fences and all(re.fullmatch(r"compile_fail,E\d{4}", fence) for fence in fences), path
     cargo = shutil.which("cargo")
@@ -90,6 +118,7 @@ def test_barriers_have_no_missing_name_errors(tmp_path: Path) -> None:
                     "archkeel_contract",
                     "archkeel_eval",
                     "archkeel_report",
+                    "serde_json",
                 ) and filename.endswith(".rlib"):
                     artifacts[name] = filename
     assert set(artifacts) == {
@@ -97,17 +126,18 @@ def test_barriers_have_no_missing_name_errors(tmp_path: Path) -> None:
         "archkeel_contract",
         "archkeel_eval",
         "archkeel_report",
+        "serde_json",
     }
     for path in BARRIER_FILES:
         text = path.read_text(encoding="utf-8")
         blocks = re.findall(
-            r"(?m)^//[!/]\s*```compile_fail,(E\d{4})\n(.*?)^//[!/]\s*```$",
+            r"(?m)^[ \t]*//[!/][ \t]*```compile_fail,(E\d{4})\n(.*?)^[ \t]*//[!/][ \t]*```$",
             text,
             re.S,
         )
         assert blocks, path
         for index, (expected, block) in enumerate(blocks):
-            code = re.sub(r"(?m)^//[!/]\s?", "", block)
+            code = re.sub(r"(?m)^[ \t]*//[!/][ \t]?", "", block)
             source = tmp_path / "probe.rs"
             source.write_text("fn main() {\n" + code + "\n}\n", encoding="utf-8")
             command = [
