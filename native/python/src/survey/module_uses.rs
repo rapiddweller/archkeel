@@ -24,7 +24,7 @@ use ruff_python_ast::visitor::{self, Visitor};
 use ruff_python_ast::{Comprehension, Expr, ExprCall, ExprContext, Stmt};
 use ruff_text_size::{Ranged, TextRange};
 
-use super::binders::{first_part, Binders};
+use super::binders::Binders;
 use super::guard::Guard;
 use super::module_scopes::{definition, may_read_import, resolve, Kind, Resolved, Scope};
 use crate::module::Module;
@@ -76,14 +76,14 @@ pub(super) struct ModuleUses {
 }
 
 /// The uses of each whole-module binding that `imports` states.
-pub(super) fn find(
+pub(super) fn find<'a, Targets: IntoIterator<Item = &'a str>>(
     modules: &[Module],
     binders: &[Binders],
-    imports: &[Record<ImportFact>],
+    imports: &'a [Record<ImportFact>],
+    bound_modules: impl Fn(&'a Record<ImportFact>) -> Targets,
 ) -> ModuleUses {
     let (names, directories) = module_names(modules);
     let mut bindings: HashMap<&str, HashMap<&str, HashSet<String>>> = HashMap::new();
-    let mut unread = HashSet::new();
     for record in imports {
         let ImportFact::Import(data) = &record.data else {
             continue;
@@ -91,26 +91,13 @@ pub(super) fn find(
         let (Some(binding), None) = (data.binding.as_deref(), data.symbol.as_deref()) else {
             continue;
         };
-        let (source, target) = (data.source_module.as_str(), data.target_module.as_str());
-        // `import a.b` binds the package `a`; `import a.b as c` and `from a import b` bind `a.b`.
-        // `import a.a` and `from a import a` give the same record: which module the name binds is
-        // not read, so its uses are not either.
-        let top = binding == first_part(target);
-        if top && target != binding && target.rsplit('.').next() == Some(binding) {
-            unread.insert((source.to_owned(), binding.to_owned()));
-            continue;
-        }
-        let module = if top { binding } else { target };
-        // Only a module of the scan can be a component; another one crosses none.
-        if names.contains(module) || directories.contains(module) {
-            let source = bindings.entry(source).or_default();
+        let local = |module: &&str| names.contains(module) || directories.contains(module);
+        for module in bound_modules(record).into_iter().filter(local) {
+            let source = bindings.entry(data.source_module.as_str()).or_default();
             source.entry(binding).or_default().insert(module.to_owned());
         }
     }
-    let mut found = ModuleUses {
-        ambiguous: unread,
-        ..ModuleUses::default()
-    };
+    let mut found = ModuleUses::default();
     for (module, binders) in modules.iter().zip(binders) {
         let mut walk = Walk {
             names: &names,

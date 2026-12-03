@@ -18,7 +18,7 @@ pub(super) use super::hazards_names::{DYNAMIC, IMPORT_SYSTEM, LITERAL};
 use super::literal::Proof;
 use walk::Walk;
 
-pub(super) use bind::{bindings, exposed};
+pub(super) use bind::exposed;
 pub(super) use comprehension::trojans as comprehension_trojans;
 pub(super) use reexport::{table, Reexports};
 pub(super) use trojan_horse::Site;
@@ -59,18 +59,25 @@ mod walk;
 
 /// The sites of a module, in source order.
 #[cfg(test)]
-pub(super) fn sites(
-    tree: &ModModule,
-    proof: Proof,
-    _binders: &Binders,
-    reexports: &Reexports,
-) -> Vec<Site> {
-    sites_with_bindings(
-        tree,
-        proof,
-        reexports,
-        (&bindings(tree, ""), &Bound::of(&tree.body)),
-    )
+pub(super) fn sites(source: &str, minor: u32, use_loader_proof: bool) -> Vec<Site> {
+    let module = crate::test_module(source, minor);
+    let tree = &module.tree;
+    let body = Bound::of(&tree.body);
+    let binders = Binders::of(tree);
+    let mut imports = super::imports::collect_for_hazard_tests((
+        std::slice::from_ref(&module),
+        &[binders],
+        std::slice::from_ref(&body),
+    ))
+    .pop()
+    .expect("one module");
+    reflect::aliases(tree, &mut imports.origins);
+    let proof = if use_loader_proof {
+        imports.proof
+    } else {
+        Proof::default()
+    };
+    sites_with_bindings(tree, proof, &Reexports::new(), (&imports.origins, &body))
 }
 
 /// Reuse the import bindings that feed the re-export table.

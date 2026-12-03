@@ -74,7 +74,7 @@ def test_approving_writer_one_leaves_writer_two_failed(
     release_core: Path, tmp_path: Path, reexport: bool
 ) -> None:
     if reexport:
-        source = "from app.facade import pub\np = pub\np.VALUE = 2; p.VALUE = 2\n"
+        source = "from app.facade import app as pub\np = pub\np.VALUE = 2; p.VALUE = 2\n"
         keys = _writer_evidence(source, "p", 3)
     else:
         source = "from app import service\nservice.VALUE = 2; service.VALUE = 2\n"
@@ -82,7 +82,7 @@ def test_approving_writer_one_leaves_writer_two_failed(
     files = {
         **BASE,
         "src/app/client.py": source,
-        "src/app/facade.py": "import app.service as pub\n",
+        "src/app/facade.py": "import app.service as app\n",
     }
     root = project(tmp_path, files, contract_rules=[])
     subprocess.run([sys.executable, "-c", source], cwd=root / "src", check=True)

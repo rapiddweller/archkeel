@@ -149,24 +149,27 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
     let mut evidence = EvidenceMap::new();
     let replaced = module_uses::replaced_loaders(modules, &binders, |name| writes.shadows(name));
     let read = parsed.gaps.is_empty() && found.is_empty() && outside.unread.is_empty();
-    let (literals, hazards) = hazards_split::split(modules, (&binders, &bounds), (&[], &replaced));
     let mut collected = imports::collect_all(input, &lookup, namespace, &mut evidence);
-    let outside_imports = imports::collect_all(
+    let (literals, hazards) = hazards_split::split(input, &mut collected.written, &replaced);
+    let mut outside_imports = imports::collect_all(
         (&outside.modules, &outside.binders, &outside.bounds),
         &lookup,
         namespace,
         &mut EvidenceMap::new(),
     );
+    outside.add_hazards(modules, &mut outside_imports.written);
     let (escapes, outside_escapes) = uses::escaped(
-        (modules, &binders, &collected.records),
-        (&outside.modules, &outside.binders, &outside_imports.records),
+        (modules, &binders, &collected),
+        (&outside.modules, &outside.binders, &outside_imports),
         &bounds,
     );
     let outside_gaps =
         outside.escape_gaps(outside_escapes, &outside_imports.records, &mut evidence);
     let mut written = outside.written;
     written.extend(escapes.modules.iter().cloned());
-    let uses = module_uses::find(modules, &binders, &collected.records);
+    let uses = module_uses::find(modules, &binders, &collected.records, |record| {
+        collected.bound_modules(record)
+    });
     collected.add_uses(
         input,
         &lookup,
@@ -181,6 +184,7 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
         aliases,
         sole: sole_binders,
         ambiguous,
+        written: written_imports,
         ..
     } = collected;
     let calls = imports::literal_records(modules, &binders, namespace, &mut evidence, &literals);
@@ -219,9 +223,10 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
         .iter()
         .zip(&binders)
         .zip(&aliases)
-        .map(|((module, binders), aliases)| {
+        .zip(written_imports)
+        .map(|(((module, binders), aliases), imports)| {
             let stable = stable::bindings(module, binders, aliases, minor);
-            stable::file_fact(module, binders, stable, &mut evidence)
+            stable::file_fact(module, binders, &imports.proof, stable, &mut evidence)
         })
         .collect();
     let mut unknowns = parsed.gaps;

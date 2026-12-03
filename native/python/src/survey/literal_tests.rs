@@ -6,14 +6,14 @@
 // must keep a `dynamic_import` gap, so each one has a case. The cases run the hazard walk, so the
 // exemption of the callee is checked too.
 
-use super::super::hazards::{sites, Reexports, DYNAMIC, LITERAL};
+use super::super::bound::Bound;
+use super::super::hazards::{sites, DYNAMIC, LITERAL};
+use super::super::imports::collect_for_hazard_tests;
 use super::*;
 
 /// The kinds and texts of the sites of a module.
 fn found(source: &str) -> Vec<(&'static str, String)> {
-    let tree = crate::test_tree(source, 14).expect("valid probe");
-    let proof = Proof::of(&tree, &Binders::of(&tree));
-    sites(&tree, proof, &Binders::of(&tree), &Reexports::new())
+    sites(source, 14, true)
         .into_iter()
         .map(|site| (site.kind, site.detail))
         .collect()
@@ -145,19 +145,19 @@ fn a_constant_bound_uses_the_same_callee_identity_as_the_gap() {
     let tree = crate::test_tree(source, 14).expect("valid probe");
     let binders = Binders::of(&tree);
     let module = Module::new("src/app.py".into(), "app".into(), source.into(), tree);
-    let gaps = sites(
-        &module.tree,
-        Proof::of(&module.tree, &binders),
-        &binders,
-        &Reexports::new(),
-    );
+    let gaps = sites(source, 14, true);
     let gap = gaps
         .iter()
         .find(|gap| gap.trojan_horse.is_some())
         .expect("a loader gap");
     let at = module.location(&gap.range);
     let id = evidence_id(&module.rel, at.line, at.end_line, at.column);
-    let calls = loader_calls(&module, &binders);
+    let imports = collect_for_hazard_tests((
+        std::slice::from_ref(&module),
+        std::slice::from_ref(&binders),
+        &[Bound::of(&module.tree.body)],
+    ));
+    let calls = loader_calls(&module, &binders, &imports[0].proof);
     assert_eq!(
         calls.get(&id).map(String::as_str),
         Some("importlib.import_module(name)")

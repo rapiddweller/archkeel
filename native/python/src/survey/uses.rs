@@ -24,12 +24,12 @@ use std::collections::{HashMap, HashSet};
 
 use archkeel_facts::vocab::RouteWithheld;
 
-use archkeel_facts::data::ImportData;
 use archkeel_facts::{ImportFact, Record};
 use ruff_python_ast::visitor::Visitor;
 
 use super::binders::Binders;
 use super::bound::Bound;
+use super::imports::Collected;
 use super::uses_scan::{Origin, Scan, WrittenImport};
 pub(crate) use visit::Escapes;
 use visit::{Binding, Site, Uses, NAMESPACE};
@@ -54,17 +54,18 @@ pub(super) fn escaped(
         imports: origins(imports),
     };
     let mut found = Escapes::default();
-    let inside_imports = by_source(imports);
+    let inside_imports = by_source(&imports.records);
     for (module, binders) in modules.iter().zip(binders) {
         read(
             module,
             binders,
             &scan,
             inside_imports.get(module.name.as_str()),
+            imports,
             &mut found,
         );
     }
-    let outside_imports = by_source(outside_imports);
+    let sources = by_source(&outside_imports.records);
     let outside = outside
         .iter()
         .zip(outside_binders)
@@ -74,7 +75,8 @@ pub(super) fn escaped(
                 module,
                 binders,
                 &scan,
-                outside_imports.get(module.name.as_str()),
+                sources.get(module.name.as_str()),
+                outside_imports,
                 &mut found,
             );
             found
@@ -82,7 +84,7 @@ pub(super) fn escaped(
     (found, outside.collect())
 }
 
-type Sources<'a> = (&'a [Module], &'a [Binders], &'a [Record<ImportFact>]);
+type Sources<'a> = (&'a [Module], &'a [Binders], &'a Collected);
 
 pub(super) fn unproved_imports(imports: &[Record<ImportFact>]) -> HashSet<&str> {
     imports
@@ -92,24 +94,25 @@ pub(super) fn unproved_imports(imports: &[Record<ImportFact>]) -> HashSet<&str> 
         .collect()
 }
 
-fn origin<'a>(data: &'a ImportData, binding: &str) -> Origin<'a> {
-    let (target, symbol) = (data.target_module.as_str(), data.symbol.as_deref());
-    if symbol.is_none() && binding == super::binders::first_part(target) {
-        (super::binders::first_part(target), symbol)
-    } else {
-        (target, symbol)
-    }
+fn origins_of<'a>(
+    imports: &'a Collected,
+    record: &'a Record<ImportFact>,
+) -> impl Iterator<Item = Origin<'a>> {
+    let data = record.data.data();
+    imports
+        .bound_modules(record)
+        .map(|target| (target, data.symbol.as_deref()))
 }
 
-fn origins(imports: &[Record<ImportFact>]) -> HashMap<(&str, &str), Vec<WrittenImport<'_>>> {
+fn origins(imports: &Collected) -> HashMap<(&str, &str), Vec<WrittenImport<'_>>> {
     let mut origins: HashMap<_, Vec<_>> = HashMap::new();
-    for record in imports {
+    for record in &imports.records {
         let data = record.data.data();
         if let Some(binding) = data.binding.as_deref().filter(|name| *name != "*") {
             origins
                 .entry((data.source_module.as_str(), binding))
                 .or_default()
-                .push((origin(data, binding), written_site(record)));
+                .extend(origins_of(imports, record).map(|origin| (origin, written_site(record))));
         }
     }
     origins
@@ -130,16 +133,18 @@ fn read(
     module: &Module,
     binders: &Binders,
     scan: &Scan<'_>,
-    imports: Option<&Vec<&Record<ImportFact>>>,
+    source: Option<&Vec<&Record<ImportFact>>>,
+    imports: &Collected,
     found: &mut Escapes,
 ) {
     let mut bindings: HashMap<&str, Vec<Binding<'_>>> = HashMap::new();
-    for record in imports.into_iter().flatten() {
+    for record in source.into_iter().flatten() {
         let data = record.data.data();
         let Some(binding) = data.binding.as_deref().filter(|name| *name != "*") else {
             continue;
         };
-        let (target, symbol) = origin(data, binding);
+        let target = data.target_module.as_str();
+        let symbol = data.symbol.as_deref();
         if let Some(id) = record
             .evidence_ids
             .first()
@@ -157,11 +162,15 @@ fn read(
             );
         }
         let site = written_site(record);
-        let kind = match symbol {
-            None => Binding::Module(target, site),
-            Some(name) => Binding::Attribute(target, name, site),
-        };
-        bindings.entry(binding).or_default().push(kind);
+        bindings
+            .entry(binding)
+            .or_default()
+            .extend(
+                origins_of(imports, record).map(|(target, symbol)| match symbol {
+                    None => Binding::Module(target, site),
+                    Some(name) => Binding::Attribute(target, name, site),
+                }),
+            );
     }
     Uses {
         module,
