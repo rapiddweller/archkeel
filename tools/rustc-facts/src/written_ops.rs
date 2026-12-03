@@ -201,7 +201,7 @@ impl<'tcx> Written<'_, 'tcx> {
         true
     }
 
-    pub(super) fn instance(
+    fn instance(
         &mut self,
         source: DefId,
         span: rustc_span::Span,

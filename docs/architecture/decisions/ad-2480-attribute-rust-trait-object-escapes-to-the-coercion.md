@@ -4,10 +4,9 @@
 runtime windows. A generic callback with no resolved instance leaves a gap at
 the call. It does not prove a runtime window or a conforming door.
 
-For a linked instance, rustc can give the function item that a generic
-callback invokes. Record that door at the callback expression. Read it
-through the same written inventory as the check receipt. Keep the gap for
-instances that the build does not prove. A proven forbidden door still fails.
+For a linked instance, rustc can give the item that a generic callback invokes.
+[AD-2560](ad-2560-read-rust-callback-doors-at-the-naming-site.md) uses that fact
+for coverage. Read the door at the site that names the item.
 Metadata-only builds do not supply these instances. The link receipt does
 not cover macro expansions or callbacks defined in another compiler unit.
 The link and check builds each keep their own complete door list. A cycle
