@@ -22,8 +22,6 @@ use crate::vocab::Kind;
 
 /// The path of the committed schema, relative to the crate.
 pub(crate) const PATH: &str = "schema/archkeel-facts-11.schema.json";
-#[cfg(test)]
-pub(crate) const SAVED_REPLY_PATH: &str = "schema/archkeel-facts-12.schema.json";
 
 /// The schema bundle of protocol 11.
 pub(crate) fn schema() -> Value {

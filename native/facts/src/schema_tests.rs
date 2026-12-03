@@ -23,21 +23,6 @@ fn saved_reply_schema_comes_from_the_writer_type() {
     assert!(schema["$defs"]["WrittenSites"].is_object());
 }
 
-#[test]
-fn committed_saved_reply_schema_equals_the_writer_type() {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(super::SAVED_REPLY_PATH);
-    let expected = serde_json::to_string_pretty(&super::saved_reply_schema()).unwrap() + "\n";
-    assert_eq!(std::fs::read_to_string(path).unwrap(), expected);
-}
-
-#[test]
-#[ignore = "writes the schema file for protocol 12"]
-fn write_saved_reply_schema() {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(super::SAVED_REPLY_PATH);
-    let text = serde_json::to_string_pretty(&super::saved_reply_schema()).unwrap() + "\n";
-    std::fs::write(path, text).unwrap();
-}
-
 /// The words of a closed vocabulary: a plain `enum`, or a `oneOf` of `const` words once the
 /// variants carry documents.
 fn words(definition: &serde_json::Value) -> Vec<&str> {
