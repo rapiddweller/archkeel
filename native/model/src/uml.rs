@@ -60,10 +60,25 @@ pub(crate) fn read(model: &Model, target: &Target) -> UmlReading {
     }
     for edge in target.relationships() {
         if *edge.kind() != RelationshipKind::Requires {
-            found.push(relationship(&facts, target, edge));
+            found.push(if *edge.kind() == RelationshipKind::Imports {
+                facts
+                    .import_coverage()
+                    .unwrap_or_else(|| relationship(&facts, target, edge))
+            } else {
+                relationship(&facts, target, edge)
+            });
         }
     }
     for scope in target.scopes() {
+        if scope
+            .relationship_kinds()
+            .contains(&RelationshipKind::Imports)
+        {
+            if let Some(unknown) = facts.import_coverage() {
+                found.push(unknown);
+                continue;
+            }
+        }
         found.extend(crate::uml_scope::scope(&facts, target, scope));
     }
     UmlReading {

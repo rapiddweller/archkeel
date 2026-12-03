@@ -103,6 +103,9 @@ pub(crate) fn assess(facts: &Facts<'_>, target: &Target, wanted: &Entity) -> Vec
     if actual.conditional {
         return unknown("definition under control flow");
     }
+    if actual.kind == EntityKind::Binding && actual.kind != *wanted.kind() {
+        return unknown("binding does not establish the entity kind");
+    }
     if actual.kind != *wanted.kind() {
         return vec![Assessed::Fail(UmlDiff {
             subject: wanted.id().as_text().to_owned(),

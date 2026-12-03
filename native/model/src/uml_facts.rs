@@ -57,6 +57,25 @@ impl<'m> Facts<'m> {
         }
     }
 
+    pub(crate) fn import_coverage(&self) -> Option<Assessed> {
+        let graph = self.model.graph();
+        if !graph.observed().analysis.written_sites_required {
+            return None;
+        }
+        let Some(doors) = graph.written_doors() else {
+            return Some(Assessed::Unknown(
+                "missing Rust written site coverage".to_owned(),
+            ));
+        };
+        if let Some(archkeel_facts::door::Unavailability::Failed { cause }) = doors.unavailable() {
+            return Some(Assessed::Unknown(
+                crate::causes::Cause::FactsFailed(cause).to_string(),
+            ));
+        }
+        (!doors.complete())
+            .then(|| Assessed::Unknown("missing Rust written site coverage".to_owned()))
+    }
+
     /// The symbol table of the run, or the cause that it decides nothing (AD-512).
     pub(crate) fn symbols(&self) -> Result<&'m crate::symbols::Symbols, String> {
         if !self.model.graph().observed().analysis.symbol_facts {

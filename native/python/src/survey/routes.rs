@@ -64,7 +64,13 @@ pub(super) fn written(imports: &mut [Record<ImportFact>], modules: &[Module], bi
                     .is_none_or(|name| bound.kind(name).is_some()),
         );
         data.written_exposure = data.symbol.as_deref().and_then(|name| {
-            (!binders.all_unread).then(|| binders.all_literal && binders.all_exports.contains(name))
+            (!binders.all_unread).then(|| {
+                if binders.all_literal {
+                    binders.all_exports.contains(name)
+                } else {
+                    !name.starts_with('_')
+                }
+            })
         });
     }
 }

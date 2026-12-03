@@ -244,13 +244,13 @@ def test_a_written_import_from_unpublished_io_contracts_fails(
     ("facade", "public", "expected"),
     [
         ("def run(): pass\n__all__ = ['other']\n", ["app.facade"], "FAIL"),
-        ("def run(): pass\n", ["app.facade"], "FAIL"),
+        ("def run(): pass\n", ["app.facade"], "PASS"),
         ("def run(): pass\nothers = []\n__all__ = ['run'] + others\n", ["app.facade"], "UNKNOWN"),
         ("def other(): pass\n__all__ = ['run']\n", ["app.facade:run"], "UNKNOWN"),
         ("def run(): pass\nrun = 1\n", ["app.facade:run"], "UNKNOWN"),
     ],
 )
-def test_a_written_naming_gap_or_unlisted_name_does_not_pass(
+def test_a_written_name_follows_the_module_publication(
     release_core: Path, tmp_path: Path, facade: str, public: list[str], expected: str
 ) -> None:
     root = tree(tmp_path, facade_in_service=True, script=None, public=public, facade=facade)

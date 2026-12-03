@@ -154,10 +154,8 @@ pub struct Configuration {
 
 /// Why a Rust reply has no compiler facts for its written sites (AD-2260 rules 5 and 14).
 ///
-/// `NotConfigured` means that the configured collector cannot check a door rule: the operator
-/// did not allow builds, or the contract does not state the compiler premise. The core refuses
-/// such a rule at contract load. `Failed` means that facts were configured and did not come: the
-/// evidence is missing, so a rule that reads them is UNKNOWN with this cause.
+/// `NotConfigured` means that no facts were requested or the compiler premise is missing.
+/// `Failed` means that facts were requested and did not come, including when a build is denied.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Unavailability {
@@ -174,7 +172,7 @@ impl Unavailability {
     /// The state that one typed refusal of the facts producer means.
     pub fn of(refusal: &FactsRefusal) -> Self {
         match refusal.cause {
-            RefusalCause::OperatorNotAllowed | RefusalCause::MissingPremise => Self::NotConfigured,
+            RefusalCause::MissingPremise => Self::NotConfigured,
             cause => Self::Failed { cause },
         }
     }
