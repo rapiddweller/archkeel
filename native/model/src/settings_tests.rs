@@ -89,6 +89,20 @@ fn the_scan_roots_must_be_the_scope_labels_of_the_reply_in_their_order() {
     // Settings without roots bind nothing; a receipt that needs them names the part.
     assert_eq!(settings("shop", &[]).bind_roots(&scope), Ok(()));
     assert_eq!(settings("shop", &[]).roots(), None);
+    for (root, label) in [
+        (".", "./**"),
+        (".", "."),
+        ("src/", "src//**"),
+        ("src/", "src/"),
+    ] {
+        assert_eq!(rooted(&[root]).bind_roots(&labels(&[label])), Ok(()));
+    }
+    for root in ["", "src/*", "src\0"] {
+        assert_eq!(
+            rooted(&[root]).bind_roots(&labels(&[root])),
+            Err(Refusal::ScanRoots)
+        );
+    }
 }
 
 /// #1073 item 5, AD-388: a hostile request cannot widen the standard library by word. A name

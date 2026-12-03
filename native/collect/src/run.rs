@@ -40,11 +40,7 @@ impl CollectRequest<Scope> for Request {
     }
 
     fn scope_matches(requested: &Scope, scope: &[String]) -> bool {
-        scope.len() == requested.roots.len()
-            && requested.roots.iter().zip(scope).all(|(root, label)| {
-                !root.contains('*')
-                    && (label == root || label.strip_suffix("/**") == Some(root.as_str()))
-            })
+        Scope::matches_labels(&requested.roots, scope)
     }
 }
 

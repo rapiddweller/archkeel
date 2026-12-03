@@ -305,6 +305,16 @@ impl Snapshot {
 }
 
 impl Scope {
+    /// Whether ordered scan roots match the language collector's scope labels.
+    pub fn matches_labels(roots: &[String], labels: &[String]) -> bool {
+        roots.len() == labels.len()
+            && roots.iter().zip(labels).all(|(root, label)| {
+                !root.is_empty()
+                    && !root.contains(['\0', '*'])
+                    && (label == root || label.strip_suffix("/**") == Some(root.as_str()))
+            })
+    }
+
     fn check(&self, version: Version) -> Result<(), String> {
         if self.exclude_test_sources.is_some() != version.has_test_scope() {
             return Err("scope fields mismatch".to_owned());

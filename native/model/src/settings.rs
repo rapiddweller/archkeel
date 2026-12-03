@@ -148,14 +148,7 @@ impl Settings {
         let Some(roots) = &self.roots else {
             return Ok(());
         };
-        let fits = |(root, label): (&String, &String)| {
-            // A root with `*` could read as a label of another root, so it is refused.
-            !root.is_empty()
-                && !root.contains(['\0', '*'])
-                && (label == root || label.strip_suffix("/**") == Some(root.as_str()))
-        };
-        // One root for each label: the reply bounds the number of roots.
-        if roots.len() != scope.len() || !roots.iter().zip(scope).all(fits) {
+        if !archkeel_facts::request::Scope::matches_labels(roots, scope) {
             return Err(Refusal::ScanRoots);
         }
         Ok(())
