@@ -11,9 +11,8 @@ use std::collections::HashMap;
 use archkeel_facts::data::{OperationAnchor, RuntimeSite, RuntimeSiteKind};
 use archkeel_facts::identity::sha256_hex;
 use ruff_python_ast::Stmt;
-use ruff_text_size::Ranged;
+use ruff_text_size::{Ranged, TextRange};
 
-use super::hazards::Site;
 use crate::module::Module;
 
 #[derive(Default)]
@@ -86,12 +85,16 @@ pub(super) fn anchored(
 pub(super) struct Hashes(HashMap<(usize, usize, usize), String>);
 
 impl Hashes {
-    /// The hash of the statement of `site`, when the walk states it and its range holds the site.
+    /// The hash of the statement when its range holds the site.
     /// Any other range is no proof of the code of the site: no hash, so no match.
-    pub(super) fn of(&mut self, index: usize, module: &Module, site: &Site) -> Option<String> {
-        let range = site
-            .statement
-            .filter(|range| range.contains_range(site.range))?;
+    pub(super) fn of(
+        &mut self,
+        index: usize,
+        module: &Module,
+        statement: Option<TextRange>,
+        site: TextRange,
+    ) -> Option<String> {
+        let range = statement.filter(|range| range.contains_range(site))?;
         let text = module.source_of(&range)?;
         let key = (index, range.start().to_usize(), range.end().to_usize());
         Some(self.0.entry(key).or_insert_with(|| hash(text)).clone())
@@ -120,7 +123,8 @@ pub(super) fn normalize(text: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{hash, normalize};
+    use super::{hash, normalize, Hashes};
+    use ruff_text_size::{Ranged, TextRange, TextSize};
 
     #[test]
     fn whitespace_and_comments_do_not_change_it_and_code_does() {
@@ -132,6 +136,21 @@ mod tests {
         assert_eq!(
             normalize("eval('1+1')"),
             normalize("eval(  '1+1'  # formula\n)")
+        );
+    }
+
+    #[test]
+    fn statement_hash_requires_a_statement_that_contains_the_site() {
+        let module = crate::test_module("eval('x')\n", 13);
+        let statement = module.tree.body[0].range();
+        let site = TextRange::new(TextSize::from(0), TextSize::from(4));
+        let outside = TextRange::new(statement.end(), statement.end() + TextSize::from(1));
+        let mut hashes = Hashes::default();
+        assert_eq!(hashes.of(0, &module, None, site), None);
+        assert_eq!(hashes.of(0, &module, Some(statement), outside), None);
+        assert_eq!(
+            hashes.of(0, &module, Some(statement), site),
+            Some(hash("eval('x')"))
         );
     }
 }

@@ -244,7 +244,7 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
         );
         let id = module.evidence(&mut evidence, &site.range);
         let exposed = hazards::exposed(modules, &imports, (&module.name, &site.binding));
-        let stated = hashes.of(index, module, &site);
+        let stated = hashes.of(index, module, site.statement, site.range);
         let (key, gap) = targets::hazard_gap(site, module, (&id, exposed, stated));
         if matches!(&gap.data, archkeel_facts::GapFact::SourceResolutionGap(data)
             if matches!(data.effect, Some(archkeel_facts::data::GapEffect::EveryModule)))
