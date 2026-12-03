@@ -214,6 +214,34 @@ fn each_fixture_scans_in_the_core_and_keeps_the_typed_reply() {
 }
 
 #[test]
+fn discovery_collects_when_the_configured_contract_is_missing() {
+    use archkeel_facts::envelope::CollectionState;
+
+    let root = repository("H-typescript");
+    let config = root.join("archkeel.toml");
+    let text = fs::read_to_string(&config).unwrap();
+    fs::write(
+        &config,
+        text.replace("architecture-contract.json", "absent.json"),
+    )
+    .unwrap();
+    let input = identity(root.to_str().unwrap());
+    let clock = None::<&fn() -> Duration>;
+    assert!(Prepared::prepare(&input, Some(1 << 26), clock, true).is_err());
+    let scanned = Prepared::prepare(&input, None, clock, true)
+        .unwrap()
+        .collect(clock, true)
+        .unwrap();
+    assert!(scanned.contract.is_none());
+    let facts = &scanned.reply.reply().facts;
+    assert!(!facts.files.is_empty());
+    assert_eq!(
+        facts.coverage.scope_states.unwrap().source_calls,
+        CollectionState::Unsupported,
+    );
+}
+
+#[test]
 fn a_planted_environment_changes_no_byte_of_the_reply() {
     let root = repository("H-typescript");
     let text = root.to_str().unwrap();
