@@ -3126,6 +3126,12 @@
         "id": {
           "type": "string"
         },
+        "part": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "source": {
           "type": "string"
         },
@@ -3162,6 +3168,21 @@
         },
         "facts_truncated": {
           "type": "boolean"
+        },
+        "origin_facts": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "$ref": "#/$defs/OriginFact"
+          }
+        },
+        "origin_facts_complete": {
+          "type": [
+            "boolean",
+            "null"
+          ]
         },
         "rules": {
           "type": "array",
@@ -3232,6 +3253,41 @@
         "id"
       ],
       "additionalProperties": false
+    },
+    "OriginFact": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "part": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "provenance": {
+          "$ref": "#/$defs/OriginProvenance"
+        },
+        "evidence_ids": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "id",
+        "provenance",
+        "evidence_ids"
+      ],
+      "additionalProperties": false
+    },
+    "OriginProvenance": {
+      "type": "string",
+      "enum": [
+        "compiler"
+      ]
     },
     "Require": {
       "type": "object",
