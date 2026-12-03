@@ -51,7 +51,7 @@ fn paired_held_failure_system_parts_once() {
     );
     let mut asked = request(&root);
     asked["config"] = json!("system.json");
-    super::system_scan::take_part_rule_executions();
+    super::take_part_rule_executions();
     let before = archkeel_eval::rule_execution_count();
     let answered = crate::scan_answer(asked.to_string().as_bytes()).unwrap();
     let frame = Value::Object(answered.frame);
@@ -59,7 +59,7 @@ fn paired_held_failure_system_parts_once() {
     let declared = frame["self_test"]["contract"]["rules"].as_object().unwrap();
     let parts = frame["system"]["parts"].as_array().unwrap();
     assert_eq!(parts.len(), 2);
-    let observed = super::system_scan::take_part_rule_executions();
+    let observed = super::take_part_rule_executions();
     assert_eq!(observed.len(), parts.len());
     for (part, (id, counts)) in parts.iter().zip(&observed) {
         assert_eq!(part["id"].as_str(), Some(id.as_str()));

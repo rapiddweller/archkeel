@@ -12,7 +12,6 @@ use archkeel_store::Ingested;
 use serde::Serialize;
 use serde_json::{Map, Value};
 
-use super::collection_frame::ScopedCoverage;
 use crate::section_rows::SectionRow;
 
 /// The code digest of this build: the digest of each native collector of the same source. It is
@@ -280,55 +279,6 @@ pub(crate) struct Answered {
 }
 
 pub(crate) const COMPLETED: &str = "completed";
-
-/// Eval's verdict and scope, also used to decide the system.
-pub(crate) struct Verification {
-    pub(crate) status: archkeel_report::Status,
-    pub(crate) scope: Result<(), String>,
-    pub(crate) coverage: Vec<ScopedCoverage>,
-}
-
-#[derive(Serialize)]
-pub(super) struct VerificationBinding<'a> {
-    mode: RunMode,
-    outcome: &'static str,
-    coverage: &'a [ScopedCoverage],
-}
-
-impl Verification {
-    pub(super) fn binding(&self) -> VerificationBinding<'_> {
-        VerificationBinding {
-            mode: RunMode::Verification,
-            outcome: COMPLETED,
-            coverage: &self.coverage,
-        }
-    }
-
-    pub(super) fn of(
-        ruling: &archkeel_report::Ruling,
-        reply: Option<&Ingested>,
-        collect: &Option<Collect>,
-        part: Option<&str>,
-    ) -> Self {
-        let scope = match ruling.scope() {
-            archkeel_report::RunScope::Complete => Ok(()),
-            archkeel_report::RunScope::Open(reason) => Err(reason.to_string()),
-        };
-        let coverage = match (reply, collect) {
-            (Some(reply), Some(Collect::Derived { request, .. })) => {
-                let mut coverage = ScopedCoverage::of(reply, &request.snapshot, part);
-                coverage.observe_records(reply, ruling.cited_facts());
-                vec![coverage]
-            }
-            _ => Vec::new(),
-        };
-        Self {
-            status: ruling.decided().status(),
-            scope,
-            coverage,
-        }
-    }
-}
 
 #[derive(Clone, Copy, serde::Deserialize, Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]

@@ -19,7 +19,7 @@ use archkeel_store::Ingested;
 use serde::Serialize;
 use serde_json::Value;
 
-use super::frame_parts::{collection_gaps, CollectionGap, Location, ENGINE};
+use super::frame_parts::{collection_gaps, Collect, CollectionGap, Location, COMPLETED, ENGINE};
 use super::{Answered, Phases, RunMode};
 use archkeel_report::{explorer_parts, ExplorerPart, ObservedFile};
 
@@ -179,6 +179,55 @@ fn observed(section: &Section, ids: &BTreeSet<&str>) -> Option<Section> {
         Section::Unknowns(_) => return None,
     };
     (!section.is_empty()).then_some(section)
+}
+
+/// Eval's verdict and scope, also used to decide the system.
+pub(crate) struct Verification {
+    pub(crate) status: archkeel_report::Status,
+    pub(crate) scope: Result<(), String>,
+    pub(crate) coverage: Vec<ScopedCoverage>,
+}
+
+#[derive(Serialize)]
+pub(super) struct VerificationBinding<'a> {
+    mode: RunMode,
+    outcome: &'static str,
+    coverage: &'a [ScopedCoverage],
+}
+
+impl Verification {
+    pub(super) fn binding(&self) -> VerificationBinding<'_> {
+        VerificationBinding {
+            mode: RunMode::Verification,
+            outcome: COMPLETED,
+            coverage: &self.coverage,
+        }
+    }
+
+    pub(super) fn of(
+        ruling: &archkeel_report::Ruling,
+        reply: Option<&Ingested>,
+        collect: &Option<Collect>,
+        part: Option<&str>,
+    ) -> Self {
+        let scope = match ruling.scope() {
+            archkeel_report::RunScope::Complete => Ok(()),
+            archkeel_report::RunScope::Open(reason) => Err(reason.to_string()),
+        };
+        let coverage = match (reply, collect) {
+            (Some(reply), Some(Collect::Derived { request, .. })) => {
+                let mut coverage = ScopedCoverage::of(reply, &request.snapshot, part);
+                coverage.observe_records(reply, ruling.cited_facts());
+                vec![coverage]
+            }
+            _ => Vec::new(),
+        };
+        Self {
+            status: ruling.decided().status(),
+            scope,
+            coverage,
+        }
+    }
 }
 
 /// The frame of a completed Discovery. It has no contract or architecture verdict.

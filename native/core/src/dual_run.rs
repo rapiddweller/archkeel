@@ -379,7 +379,7 @@ pub(crate) fn evaluate(
         },
         locations,
     };
-    let verification = frame_parts::Verification::of(
+    let verification = collection_frame::Verification::of(
         &ruling,
         engine.reply(),
         &parts.self_test.collect,

@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use serde::Serialize;
 
-use super::frame_parts::{Verification, VerificationBinding};
+use super::collection_frame::{Verification, VerificationBinding};
 use super::{Answered, Parts, Phases};
 
 #[derive(Serialize)]

@@ -2,102 +2,106 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! Orchestrate the scans of the parts of a system.
+//! Read scan inputs and construct the trust and links for a collected reply.
 
-use super::{
-    collect_scan, dual_run, refused, scan_contracts, Answered, Duration, Identity, PartOfRequest,
-    Phases, ScanRequest, MAX_BYTES,
-};
+use archkeel_collect::{Identity, Over, Scanned};
+use archkeel_facts::data::file_sizes::FileSizeInventory;
+use archkeel_facts::envelope::validation::library_family;
+use archkeel_model::{Producer, Settings};
+use archkeel_store::Ingested;
+use serde::Deserialize;
 
-#[cfg(test)]
-thread_local! {
-    static PART_RULE_EXECUTIONS: std::cell::RefCell<Vec<(String, std::collections::BTreeMap<String, usize>)>> =
-        const { std::cell::RefCell::new(Vec::new()) };
+use crate::baseline_frame;
+use crate::dual_run::{self, Trust, CODE_DIGEST};
+pub(super) const PRODUCER_NOT_VERIFIED: &str = "producer not verified";
+
+#[derive(Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct PartOfRequest {
+    /// The repository path of the system document.
+    pub(super) document: String,
+    /// The link from the page of the part to the page of the system, as the publisher writes it.
+    #[serde(default)]
+    pub(super) href: Option<String>,
 }
-
-#[cfg(test)]
-pub(crate) fn take_part_rule_executions() -> Vec<(String, std::collections::BTreeMap<String, usize>)>
-{
-    PART_RULE_EXECUTIONS.with(|rows| std::mem::take(&mut *rows.borrow_mut()))
-}
-
-pub(super) fn system_run(
-    request: &ScanRequest,
-    identity: &Identity<'_>,
-    system: &archkeel_collect::System,
-    clock: Option<&impl Fn() -> Duration>,
-) -> Result<Answered, crate::refusal::Error> {
-    if request.baseline.is_some() || request.write_baseline {
-        let reason = "collect: unsupported: a system run has no baseline";
-        return refused(request, reason).map_err(Into::into);
-    }
-    let part_request = ScanRequest {
-        html: false,
-        part_of: None,
-        topology: request.topology || request.html,
-        ..request.clone()
-    };
-    let mut prepared = Vec::with_capacity(system.parts.len());
-    for part in &system.parts {
-        let part_identity = Identity {
-            config: &part.config,
-            ..*identity
+/// The baseline of the request: the file read through the safe reader of the inside contracts
+/// (a regular file inside the repository, not a link), checked by the contract crate. A file that
+/// is absent, too large or damaged is a reason, not a silent "nothing accepted" (AD-546).
+pub(super) fn baseline_input(
+    scanned: &Scanned,
+    path: Option<String>,
+    write: bool,
+) -> Option<baseline_frame::Input> {
+    let read = path.map(|path| {
+        let limit = u64::try_from(archkeel_contract::policy::MAX_BASELINE_BYTES).unwrap_or(0);
+        let file = match scanned.read_inside(&path, limit) {
+            Ok(Some((_, bytes))) => archkeel_contract::policy::parse_baseline(&bytes)
+                .map_err(|error| format!("{path}: {error}")),
+            Ok(None) => Err(format!(
+                "{path}: not a regular file inside the repository, or not readable"
+            )),
+            Err(Over(_)) => Err(format!("{path}: more than {limit} bytes")),
         };
-        let part_scan = scan_contracts::preflight(
-            &part_identity,
-            MAX_BYTES,
-            request.root_only,
-            request.explorer,
-            clock,
-        )?;
-        match part_scan {
-            Ok(ready) => prepared.push((&part.id, ready)),
-            Err(error) => return refused(request, &error.to_string()).map_err(Into::into),
-        }
+        (path, file)
+    });
+    match (read, write) {
+        (None, false) => None,
+        (None, true) => Some(baseline_frame::Input::Write),
+        (Some((path, file)), false) => Some(baseline_frame::Input::Compare { path, file }),
+        (Some((path, file)), true) => Some(baseline_frame::Input::CompareAndWrite { path, file }),
     }
-    for (_, part) in &prepared {
-        if let Err(error) = part.collector.check_inputs() {
-            return refused(request, &error.to_string()).map_err(Into::into);
-        }
-    }
-    let mut scans = Vec::with_capacity(prepared.len());
-    let (mut names_a_gap, mut timings) = (false, Phases::default());
-    for (id, part) in prepared {
-        #[cfg(test)]
-        let before = archkeel_eval::rule_execution_counts();
-        let scan = collect_scan(&part_request, Ok(part), None, Some(id), clock)?;
-        #[cfg(test)]
-        PART_RULE_EXECUTIONS.with(|rows| {
-            let counts = archkeel_eval::rule_execution_counts()
+}
+
+/// The trust of the scan request: the reply comes from the collector that this process ran.
+/// The reply must still name the collector of the profile that ran and the code digest of this
+/// build; anything else names the whole contract.
+pub(crate) fn in_process(
+    collector: &'static str,
+    file_sizes: FileSizeInventory,
+) -> impl FnOnce(String, Option<&Ingested>) -> Trust {
+    move |namespace, reply: Option<&Ingested>| {
+        let Some(reply) = reply else {
+            return Trust {
+                settings: Settings::new(namespace, String::new(), Vec::new()),
+                gap: None,
+            };
+        };
+        let facts = &reply.reply().facts;
+        let key = facts.validation.standard_library.clone();
+        let Some(standard_library) = archkeel_store::standard_library_at(&key) else {
+            let names = archkeel_store::standard_library_everywhere(&key)
                 .into_iter()
-                .filter_map(|(rule, count)| {
-                    let delta = count - before.get(&rule).copied().unwrap_or(0);
-                    (delta > 0).then_some((rule, delta))
-                })
+                .map(str::to_owned)
                 .collect();
-            rows.borrow_mut().push((id.to_owned(), counts));
-        });
-        names_a_gap |= scan.names_a_gap;
-        timings = Phases::plus(timings, scan.timings);
-        scans.push(scan);
+            return Trust {
+                settings: Settings::new(namespace, collector.to_owned(), names),
+                gap: Some("the target has no standard library table".to_owned()),
+            };
+        };
+        let standard_library = standard_library.into_iter().map(str::to_owned).collect();
+        let settings = Settings::new(namespace, collector.to_owned(), standard_library);
+        let adapter = &facts.adapter;
+        if facts.profile.as_str() == collector
+            && adapter.name == collector
+            && library_family(&key) == adapter.name
+            && adapter.code_digest == CODE_DIGEST
+        {
+            return Trust {
+                settings: settings
+                    .with_producer(Producer::Trusted)
+                    .with_file_sizes(file_sizes),
+                gap: None,
+            };
+        }
+        Trust {
+            settings,
+            gap: Some(format!(
+                "{PRODUCER_NOT_VERIFIED}: the core ran the collector for {} and its \
+                 reply names the adapter {} with the code digest {}",
+                collector, adapter.name, adapter.code_digest
+            )),
+        }
     }
-    let joining = clock.map(|now| now());
-    let frame = dual_run::join_system(system, scans, request.html || request.topology)?;
-    let html = request
-        .html
-        .then(|| crate::system_topology::page(system, &frame));
-    Ok(Answered {
-        frame,
-        html,
-        names_a_gap,
-        timings: Some(Phases {
-            join: clock
-                .zip(joining)
-                .map_or(Duration::ZERO, |(now, start)| now() - start),
-            ..timings
-        }),
-        timings_asked: false,
-    })
 }
 
 /// Read the report links for a part without adding them to the published frame.

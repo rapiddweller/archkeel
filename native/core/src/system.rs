@@ -12,10 +12,8 @@ use archkeel_report::{Explain, PartRuling, RulePublication, RuleReasons, Topolog
 use serde::Serialize;
 use serde_json::{Map, Value};
 
-use super::frame_parts::{
-    ContractCheck, ReplyCheck, SelfTest, UnsupportedParts, Verification, VerificationBinding,
-    ENGINE,
-};
+use super::collection_frame::{Verification, VerificationBinding};
+use super::frame_parts::{ContractCheck, ReplyCheck, SelfTest, UnsupportedParts, ENGINE};
 use super::{
     Collect, EvaluatedScan, InterfaceProvenance, InterfaceRow, PartRow, Parts, SystemFrame,
 };
