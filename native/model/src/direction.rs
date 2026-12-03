@@ -220,7 +220,8 @@ pub(crate) fn symbol_named(model: &Model, rule: &ForbiddenDependency) -> Result<
     }
 }
 
-pub(super) fn item_route_hold(import: &Import) -> Reason {
+/// The unresolved publication route cited by this import.
+pub fn item_route_hold(import: &Import) -> Reason {
     Cause::ItemRoute(Box::new(held_import(
         import,
         InterfaceGap::PublicationRoute,

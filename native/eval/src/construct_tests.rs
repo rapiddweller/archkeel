@@ -10,7 +10,7 @@ use crate::tests::{contract, reply_or_refusal, shop_settings};
 
 const OWNER: &str = "shop.src.data.local_x2e_ts";
 
-fn run(options: Value, records: bool, support: &str, gap: bool) -> Result<crate::Outcome, String> {
+fn run_fixture(options: Value, records: usize, gap: bool) -> Result<crate::Outcome, String> {
     let mut bytes = Vec::new();
     let parsed = contract(|c| {
         c["schema_version"] = json!("3.14.0");
@@ -34,7 +34,6 @@ fn run(options: Value, records: bool, support: &str, gap: bool) -> Result<crate:
         }
     };
     let reply = reply_or_refusal(|v| {
-        assert_eq!(support, "partial");
         let evidence = v["facts"]["files"][0]["evidence_id"].clone();
         let record = json!({"id": "CONSTRUCT-site", "evidence_class": "FACT", "area": "constructs",
             "kind": "string_literal_compare", "title": "original", "subjects": [OWNER],
@@ -42,14 +41,20 @@ fn run(options: Value, records: bool, support: &str, gap: bool) -> Result<crate:
             "data": {"owner": OWNER, "construct": "string_literal_compare"}});
         let mut duplicate = record.clone();
         duplicate["id"] = json!("CONSTRUCT-neighbor");
-        let records = if records {
-            json!([record, duplicate])
-        } else {
-            json!([])
-        };
+        let records: Vec<_> = (0..records)
+            .map(|index| match index {
+                0 => record.clone(),
+                1 => duplicate.clone(),
+                _ => {
+                    let mut record = record.clone();
+                    record["id"] = json!(format!("CONSTRUCT-extra-{index}"));
+                    record
+                }
+            })
+            .collect();
         for section in v["facts"]["sections"].as_array_mut().into_iter().flatten() {
             if section["name"] == "constructs" {
-                section["records"] = records.clone();
+                section["records"] = json!(records);
             }
         }
         if gap {
@@ -67,6 +72,25 @@ fn run(options: Value, records: bool, support: &str, gap: bool) -> Result<crate:
         .into_iter()
         .next()
         .ok_or("no outcome".to_owned())
+}
+
+fn run(options: Value, records: bool, support: &str, gap: bool) -> Result<crate::Outcome, String> {
+    assert_eq!(support, "partial");
+    run_fixture(options, if records { 2 } else { 0 }, gap)
+}
+
+#[test]
+fn a_construct_violation_survives_exhaustion_of_the_matching_budget() -> Result<(), String> {
+    let allowances: Vec<_> = (0..3_000)
+        .map(|index| format!("unrelated.m{index}"))
+        .collect();
+    let outcome = run_fixture(json!({"allowed_sources": allowances}), 1_400, false)?;
+    assert!(matches!(outcome.decision().verdict(), Verdict::Fail));
+    assert_eq!(outcome.violations().len(), 1);
+    assert!(outcome
+        .holds()
+        .contains(&archkeel_model::Reason::TooManyRows("construct work")));
+    Ok(())
 }
 
 #[test]

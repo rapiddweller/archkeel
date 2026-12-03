@@ -9,8 +9,7 @@
 //! module, or by a route hop of that name (AD-604). The binary or another target of the same
 //! package counts too (AD-622). The model counts only a use that the facts prove.
 //!
-//! An item with no proven user is a violation, except when a use may exist that the facts do not
-//! show; then it is undecided:
+//! These observations can prevent eval from establishing that an item has no user:
 //! - a glob, a whole-module import or a macro body of another component that can take the item
 //!   without its name (the module of the item is open, or an open module takes the item);
 //! - an import of another component with the name of the item whose route is not proven;
@@ -33,11 +32,11 @@ use crate::ownership::{in_scope, owner_of};
 use crate::published_items::PublicItem;
 use crate::reason::{Hygiene, Reason};
 
-/// How the rule judges one public item that no other component is proven to use.
+/// What the model observed about a public item with no proven user.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Unused<'a> {
-    /// No user, and the facts show every way a user could take it: a violation.
-    Fail,
+    /// No observed user or unresolved route to this item.
+    NoObservedUser,
     /// No proven user, but a use may exist that the facts do not show.
     Undecided(&'static str),
     /// A crossing may use this item under another name.
@@ -52,7 +51,7 @@ pub fn unused<'m>(model: &'m Model, rule: &UnusedPublic) -> Vec<(&'m PublicItem,
 /// The items of one rule that an `external_users` entry names and that no other component is
 /// proven to use (#1549). The entry states a user outside the scan: a premise of the contract,
 /// not a proof. A PASS of the rule rests on each of these items.
-pub(crate) fn stated_users<'m>(model: &'m Model, rule: &UnusedPublic) -> Vec<&'m PublicItem> {
+pub fn stated_users<'m>(model: &'m Model, rule: &UnusedPublic) -> Vec<&'m PublicItem> {
     judged(model, rule, true)
         .into_iter()
         .map(|(item, _)| item)
@@ -220,34 +219,12 @@ fn published_window_targets<'a>(
     }
 }
 
-/// The receipt of the rule: no item is undecided, and whether the rule selects a module. An
-/// undecided item holds back a PASS and decides nothing; a violation stays FAIL.
+/// The selected publication inventory and whether the source selects a module.
 pub(crate) fn receipt(model: &Model, rule: &UnusedPublic) -> Result<bool, Reason> {
-    let mut undecided = Vec::new();
-    for (item, judged) in unused(model, rule) {
-        match judged {
-            Unused::UnprovenRoute(import) => return Err(crate::direction::item_route_hold(import)),
-            Unused::Undecided(why) => undecided.push((item, why)),
-            Unused::Fail => {}
-        }
-    }
     if interface_by_contract(model) {
         check_listed_items(model, rule)?;
     }
-    let Some((first, why)) = undecided.first() else {
-        return Ok(!model.source_modules(rule.source().as_text()).is_empty());
-    };
-    let detail = format!(
-        "{} public items have no proven user, and a use may exist that the facts do not show; \
-         the first is {}:{} ({why})",
-        undecided.len(),
-        first.module,
-        first.name
-    );
-    Err(Reason::Hygiene(Hygiene::new(
-        archkeel_facts::reason::GapKind::UnusedPublicUndecided,
-        detail,
-    )))
+    Ok(!model.source_modules(rule.source().as_text()).is_empty())
 }
 
 fn check_listed_items(model: &Model, rule: &UnusedPublic) -> Result<(), Reason> {
@@ -488,7 +465,7 @@ impl<'a> Users<'a> {
             } else if unresolved {
                 Unused::Undecided("an unresolved written site can hide a use")
             } else {
-                Unused::Fail
+                Unused::NoObservedUser
             },
         )
     }

@@ -58,7 +58,7 @@ fn a_return_path_through_another_window_keeps_both_windows_open(
             .with_door_rules(true);
         let graph = Graph::recorded(&facts, settings).map_err(|reason| reason.to_string())?;
         assert!(graph.imports().is_empty());
-        let model = Model::of(&contract, graph).map_err(|refused| refused.1.to_string())?;
+        let model = Model::of(&contract, graph, None).map_err(|refused| refused.1.to_string())?;
         let effects = super::effects(&model);
         assert_eq!(effects.len(), facts.coverage.gaps.len());
         assert!(effects.values().all(|effect| effect.open() == (index > 0)));

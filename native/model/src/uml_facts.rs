@@ -129,11 +129,6 @@ impl<'m> UmlFacts<'m> {
         crate::scope::uml_coverage(self.model, self.read)
     }
 
-    /// Whether the written inventory has coverage for the target.
-    pub fn written_complete(&self) -> bool {
-        crate::scope::uml_run(self.model, self.read)
-    }
-
     /// True when the reply has the resolved local import edge `source -> target` that release
     /// 4.0.1 counts. A call that names its module with no specifier (`importlib.import_module`)
     /// is not counted there; a call with a specifier (`import("./m")`) is (AD-536).

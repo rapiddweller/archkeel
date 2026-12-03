@@ -122,17 +122,8 @@ fn read_all<'id>(model: &Model, subject: Subject<'_>) -> Result<Carry<'id>, Reas
     Ok(carry)
 }
 
-/// `Ok` when the model saw the whole scope of `rule`: no source holds and no part is unread.
-pub(crate) fn rule(model: &Model, rule: &Rule) -> Result<(), Reason> {
-    let mut carry = read_all(model, Subject::Rule(rule))?;
-    if let Some(gaps) = carry.gaps.take() {
-        gaps.spent();
-    }
-    carry.unread.map_or(Ok(()), |part| Err(part.into()))
-}
-
 /// Every source that holds `rule`, in the order of `RULE_ORDER`, then the part that the core cannot read. The
-/// first one is the reason of the rule (`rule`). The others are causes that the rule has as well: a baseline
+/// first one is the reason of the rule. The others are causes that the rule has as well: a baseline
 /// keys them all, so the key of a rule does not move when the first cause is resolved and the next one is
 /// shown (AD-1330). Empty when `rule` returns `Ok`.
 pub(crate) fn rule_causes(model: &Model, rule: &Rule) -> Vec<Reason> {
@@ -214,8 +205,9 @@ fn read<'id>(
         Source::ProfileLimit => profile_limit(model, subject, carry),
         Source::ScopedGaps => scoped_gaps(model, subject),
         Source::PageLoads => match subject {
-            Subject::Rule(rule) if crate::gap_effects::reads_layout_only(model, rule) => Ok(()),
-            _ => model.page_boundary.hold().map_or(Ok(()), Err),
+            Subject::Rule(rule) if !model.reads_page_loads(rule) => Ok(()),
+            Subject::Run(RunCoverage::Written) => Ok(()),
+            _ => model.page_load_hold().map_or(Ok(()), Err),
         },
         Source::PairGaps => pair_gaps(model, subject, carry),
         Source::DroppedGaps => dropped(model, subject),
@@ -288,9 +280,8 @@ fn profile_limit<'id>(
 fn scoped_gaps(model: &Model, subject: Subject<'_>) -> Result<(), Reason> {
     let found = match subject {
         Subject::Rule(rule) => crate::gap_effects::held(model, rule),
-        Subject::Run(coverage) => crate::gap_effects::every(model, |effect| {
-            coverage == RunCoverage::All || !crate::gap_effects::outgoing_edges(effect)
-        }),
+        Subject::Run(RunCoverage::All) => crate::gap_effects::every(model),
+        Subject::Run(RunCoverage::Written) => None,
     };
     found.map_or(Ok(()), |scoped| {
         Err(Reason::NotComplete(Cause::ScopedGaps(scoped)))

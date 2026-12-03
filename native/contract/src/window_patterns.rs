@@ -2,9 +2,7 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! The closed declaration of a reviewed set of runtime windows (AD-1820).
-
-use std::collections::BTreeSet;
+//! The declaration of one reviewed runtime operation.
 
 use serde::{Deserialize, Serialize};
 
@@ -39,48 +37,16 @@ pub enum WindowKind {
     TypescriptOutsideScript,
 }
 
-/// The owner boundary of a pattern. Each member must also match by identity.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case", deny_unknown_fields)]
-pub enum PatternBound {
-    /// Exact module names, with no prefix matching.
-    Modules(BTreeSet<String>),
-    /// The ID of the one component that must own each member.
-    Component(String),
-    /// Exact repository paths of outside scripts.
-    Paths(BTreeSet<String>),
-}
-
-/// The exact content anchors and current witness of one member.
+/// The written location and witness of one operation.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct PatternMember {
-    /// The source module.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub module: Option<String>,
+pub struct ReviewedSite {
     /// The repository path of the site.
     pub path: String,
-    /// The digest of the scope and syntax that identify the site.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub anchor: Option<String>,
-    /// The digest of the typed effect facts.
-    pub witness: PatternWitness,
+    /// The reviewed operation and effect.
+    pub witness: OperationWitness,
     /// The compiler or collector identity of the enclosing callable.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub caller: Option<String>,
-    /// The group approval accepts this many current sites with the same key.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub count: Option<u32>,
-}
-
-/// A reviewed typed operation or an existing compiler witness.
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
-#[serde(untagged)]
-pub enum PatternWitness {
-    /// A legacy compiler witness.
-    Rust(String),
-    /// A typed runtime operation.
-    Runtime(OperationWitness),
+    pub caller: String,
 }
 
 /// A runtime operation measured at a site.
@@ -103,32 +69,18 @@ pub enum OperationWitness {
         /// The sorted modules whose symbols the writer can change.
         modules: Vec<String>,
     },
-    /// The compiler-observed indirect operations.
-    RustDispatch {
-        /// The compiler-observed operations.
-        operations: Vec<RustOperation>,
-    },
 }
 
-/// One indirect operation reported by the compiler.
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
-#[serde(tag = "kind", rename_all = "snake_case")]
-pub enum RustOperation {
-    /// A trait method call through a dynamic receiver.
-    Virtual {
-        /// The method's compiler path.
-        method: String,
-        /// The receiver type.
-        receiver: String,
-    },
-    /// A call through a function pointer.
-    FnPointer {
-        /// The pointer type.
-        signature: String,
-    },
+impl OperationWitness {
+    /// The content key used to locate candidate observations.
+    pub fn anchor(&self) -> &str {
+        match self {
+            Self::ExactOperation { anchor, .. } | Self::PythonWriter { anchor, .. } => anchor,
+        }
+    }
 }
 
-/// One reviewed decision with a finite list of sites.
+/// One reviewed decision for an individual operation.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct WindowPattern {
@@ -136,12 +88,10 @@ pub struct WindowPattern {
     pub(crate) id: ItemId,
     /// The ID this entry declares for the premise that it states.
     pub(crate) premise_id: ItemId,
-    /// The kind of all members.
+    /// The kind of the operation.
     pub window_kind: WindowKind,
-    /// The exact owner boundary.
-    pub bound: PatternBound,
-    /// The approved members.
-    pub members: Vec<PatternMember>,
+    /// The one reviewed operation.
+    pub site: ReviewedSite,
     /// The role that made the decision.
     pub decided_by: DecidedBy,
     /// The reviewer who approved the decision.
@@ -165,8 +115,8 @@ impl WindowPattern {
         self.premise_id.as_text()
     }
 
-    /// An entry with edited content still parses, but cannot close a window.
-    pub fn is_approved(&self) -> bool {
+    /// Whether the entry and premise still match the recorded digest.
+    pub fn digest_matches(&self) -> bool {
         let Ok(mut value) = serde_json::to_value(self) else {
             return false;
         };
@@ -189,36 +139,16 @@ pub(crate) fn read(raw: &Json, label: &str, version: ContractVersion) -> Parsed<
     let value = value(raw).ok_or_else(|| invalid(format!("{label}: invalid window pattern")))?;
     let pattern: WindowPattern =
         serde_json::from_value(value).map_err(|why| invalid(format!("{label}: {why}")))?;
-    if pattern
-        .members
-        .iter()
-        .any(|member| matches!(&member.witness, PatternWitness::Rust(_)))
-    {
-        return Err(invalid(format!(
-            "{label}: legacy window pattern witnesses are retired; use a reviewed typed witness"
-        )));
-    }
     let item = crate::read::object(raw, label)?;
     let _: ItemId = crate::read::nonempty_field(item, "id", label)?;
     let _: ItemId = crate::read::nonempty_field(item, "premise_id", label)?;
-    let unique: BTreeSet<_> = pattern
-        .members
-        .iter()
-        .map(|m| (&m.module, &m.path, &m.anchor, &m.witness, &m.caller))
-        .collect();
     if pattern.approved_by.trim().is_empty()
         || pattern.rationale.trim().is_empty()
         || !sha(&pattern.entry_digest)
-        || unique.is_empty()
-        || unique.len() != pattern.members.len()
-        || !pattern
-            .members
-            .iter()
-            .all(|member| valid_member(member, pattern.window_kind))
-        || !valid_bound(&pattern.bound, &pattern.members)
+        || !valid_site(&pattern.site, pattern.window_kind)
     {
         return Err(invalid(format!(
-            "{label}: window pattern needs closed, unique facts and approval metadata"
+            "{label}: window approval needs one exact operation and approval metadata"
         )));
     }
     Ok(pattern)
@@ -244,18 +174,13 @@ fn value(raw: &Json) -> Option<serde_json::Value> {
     })
 }
 
-fn valid_member(member: &PatternMember, kind: WindowKind) -> bool {
-    if member.module.is_some()
-        || member.anchor.is_some()
-        || member.caller.is_none()
-        || member.count != Some(1)
-        || !exact_path(&member.path)
-    {
+fn valid_site(site: &ReviewedSite, kind: WindowKind) -> bool {
+    if !exact_path(&site.path) {
         return false;
     }
-    match (&member.witness, kind) {
+    match (&site.witness, kind) {
         (
-            PatternWitness::Runtime(OperationWitness::ExactOperation { anchor, digest }),
+            OperationWitness::ExactOperation { anchor, digest },
             WindowKind::DynamicImport
             | WindowKind::PythonRuntime
             | WindowKind::TypescriptRuntime
@@ -266,14 +191,14 @@ fn valid_member(member: &PatternMember, kind: WindowKind) -> bool {
             | WindowKind::TypescriptOutsideScript,
         ) => sha(anchor) && sha(digest),
         (
-            PatternWitness::Runtime(OperationWitness::PythonWriter {
+            OperationWitness::PythonWriter {
                 anchor,
                 statement,
                 modules,
-            }),
+            },
             WindowKind::PythonWriter,
         ) => {
-            member.caller.as_deref().is_some_and(exact_module)
+            exact_module(&site.caller)
                 && sha(anchor)
                 && !statement.is_empty()
                 && modules.iter().all(|module| exact_module(module))
@@ -281,12 +206,6 @@ fn valid_member(member: &PatternMember, kind: WindowKind) -> bool {
         }
         _ => false,
     }
-}
-
-fn valid_bound(bound: &PatternBound, members: &[PatternMember]) -> bool {
-    matches!(bound, PatternBound::Paths(paths)
-        if paths.iter().all(|path| exact_path(path))
-            && members.iter().all(|member| paths.contains(&member.path)))
 }
 
 fn exact_module(name: &str) -> bool {
@@ -352,11 +271,7 @@ mod refused_patterns {
         };
     }
 
-    case!(
-        legacy_rust,
-        "rust_dispatch",
-        "legacy window pattern witnesses are retired"
-    );
+    case!(legacy_rust, "rust_dispatch", "unknown field `bound`");
 
     #[test]
     fn rust_signature_without_an_operation_is_refused() {
@@ -364,12 +279,10 @@ mod refused_patterns {
             "schema_version": "3.25.0", "components": [], "rules": [],
             "declarations": {"window_patterns": [{
                 "id": "P1", "premise_id": "P1", "window_kind": "rust_dispatch",
-                "bound": {"modules": ["app.code"]},
-                "members": [{
-                    "module": "app.code", "path": "src/code.rs", "caller": "app::run",
-                    "witness": {"rust_dispatch": {"operations": [{"kind": "fn_pointer", "signature": "fn()"}]}},
-                    "count": 1
-                }],
+                "site": {
+                    "path": "src/code.rs", "caller": "app::run",
+                    "witness": {"rust_dispatch": {"operations": [{"kind": "fn_pointer", "signature": "fn()"}]}}
+                },
                 "decided_by": "agent", "authored_by": "agent", "approved_by": "reviewer",
                 "rationale": "Review this call.", "entry_digest": "0".repeat(64)
             }]}
@@ -377,7 +290,7 @@ mod refused_patterns {
         let error = crate::contract::parse_file(contract.to_string().as_bytes())
             .expect_err("a signature without an operation cannot be approved");
         assert!(
-            error.message.contains("closed, unique facts"),
+            error.message.contains("unknown variant `rust_dispatch`"),
             "{}",
             error.message
         );
@@ -391,12 +304,10 @@ fn two_patterns_cannot_approve_the_same_typed_site() {
 
     let pattern = json!({
         "id": "P1", "premise_id": "P", "window_kind": "python_import_system",
-        "bound": {"paths": ["tools/run.py"]},
-        "members": [{
+        "site": {
             "path": "tools/run.py", "caller": "run",
-            "witness": {"exact_operation": {"anchor": "1".repeat(64), "digest": "2".repeat(64)}},
-            "count": 1
-        }],
+            "witness": {"exact_operation": {"anchor": "1".repeat(64), "digest": "2".repeat(64)}}
+        },
         "decided_by": "agent", "authored_by": "agent", "approved_by": "reviewer",
         "rationale": "Review this operation.", "entry_digest": "0".repeat(64)
     });

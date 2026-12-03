@@ -60,8 +60,13 @@ fn rust_cycles_require_doors_from_one_configuration() -> Result<(), Box<dyn std:
             configurations,
             ..WrittenSites::default()
         });
-        let graph = Graph::from_facts(&facts, analysis, settings.clone(), &crate::Needs::default())
-            .map_err(|reason| reason.to_string())?;
+        let graph = Graph::from_facts(
+            &facts,
+            analysis,
+            settings.clone(),
+            crate::TrojanHorses::default(),
+        )
+        .map_err(|reason| reason.to_string())?;
         assert_eq!(graph.imports().len(), 2);
         assert_eq!(
             graph
@@ -71,7 +76,7 @@ fn rust_cycles_require_doors_from_one_configuration() -> Result<(), Box<dyn std:
                 .count(),
             expected,
         );
-        let model = Model::of(&contract, graph).map_err(|refused| refused.1.to_string())?;
+        let model = Model::of(&contract, graph, None).map_err(|refused| refused.1.to_string())?;
         assert_eq!(crate::cycles_of_components(&model).len(), expected);
     }
     Ok(())
@@ -126,7 +131,7 @@ fn a_rule_with_a_violation_still_lists_its_unresolved_written_site(
     let graph = Graph::recorded(&facts, settings)
         .map_err(|reason| reason.to_string())?
         .with_written(&written);
-    let model = Model::of(&contract, graph).map_err(|refused| refused.1.to_string())?;
+    let model = Model::of(&contract, graph, None).map_err(|refused| refused.1.to_string())?;
     let rule = contract
         .rules()
         .iter()
@@ -196,7 +201,7 @@ fn repeated_configurations_keep_one_gap_per_site_and_cause(
     let graph = Graph::recorded(&facts, settings)
         .map_err(|reason| reason.to_string())?
         .with_written(&written);
-    let model = Model::of(&contract, graph).map_err(|refused| refused.1.to_string())?;
+    let model = Model::of(&contract, graph, None).map_err(|refused| refused.1.to_string())?;
     for id in ["MODULE-CYCLES", "REQUIRES"] {
         let rule = contract
             .rules()

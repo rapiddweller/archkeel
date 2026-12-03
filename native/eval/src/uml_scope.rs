@@ -74,23 +74,29 @@ pub(crate) fn scope(facts: &UmlFacts<'_>, target: &Target, item: &TargetScope) -
         ));
     }
     let scoped = (owner, &observed);
+    let mut holds = Vec::new();
     if !symbol_kinds.is_empty() {
         match crate::uml_scope_symbols::extra_symbols(facts, target, scoped, &symbol_kinds) {
             Ok(found) => extras.extend(found),
-            Err(cause) => return vec![Assessed::Unknown(cause)],
+            Err(cause) => holds.push(Assessed::Unknown(cause)),
         }
     }
     if !site_kinds.is_empty() {
         match crate::uml_scope_symbols::extra_sites(facts, target, scoped, &site_kinds) {
             Ok(found) => extras.extend(found),
-            Err(cause) => return vec![Assessed::Unknown(cause)],
+            Err(cause) => holds.push(Assessed::Unknown(cause)),
         }
     }
-    if extras.is_empty() {
-        return vec![import_hold()
-            .unwrap_or_else(|| complete(facts, item, symbol_owner.then_some(&observed)))];
+    if let Some(hold) = import_hold() {
+        holds.push(hold);
+    } else if extras.is_empty() && holds.is_empty() {
+        holds.push(complete(facts, item, symbol_owner.then_some(&observed)));
     }
-    extras.into_iter().map(Assessed::Fail).collect()
+    extras
+        .into_iter()
+        .map(Assessed::Fail)
+        .chain(holds)
+        .collect()
 }
 
 /// A closed scope without an unlisted element: PASS when the facts show that no other element
@@ -160,13 +166,24 @@ fn found(facts: &UmlFacts<'_>, owner: &Entity, module: bool) -> usize {
 
 /// `_within`: a module scope holds its own module; a package or component scope holds the
 /// modules below its name.
-fn within(scope: &str, module_scope: bool, name: &str) -> bool {
+pub(crate) fn within(scope: &str, module_scope: bool, name: &str) -> bool {
     if module_scope {
         name == scope
     } else {
         name.strip_prefix(scope)
             .is_some_and(|rest| rest.starts_with('.'))
     }
+}
+
+/// The explicitly declared module of an entity, if its parent chain names one.
+pub(crate) fn definition_module<'a>(target: &'a Target, mut entity: &'a Entity) -> Option<&'a str> {
+    for _ in target.entities() {
+        if *entity.kind() == EntityKind::Module {
+            return Some(entity.qualified_name());
+        }
+        entity = target.entity(entity.parent_id().as_ref()?)?;
+    }
+    None
 }
 
 /// The modules in the scope that the target does not list as module entities.

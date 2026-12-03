@@ -34,8 +34,6 @@ impl Need {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Needs {
     reasons: BTreeSet<Need>,
-    trojan_horses: Vec<archkeel_contract::TrojanHorseReach>,
-    pub(crate) window_patterns: Vec<archkeel_contract::window_patterns::WindowPattern>,
 }
 
 impl Needs {
@@ -43,36 +41,7 @@ impl Needs {
     pub fn from_reasons(needs: impl IntoIterator<Item = Need>) -> Self {
         Needs {
             reasons: needs.into_iter().collect(),
-            ..Self::default()
         }
-    }
-
-    /// These needs and the declared reach of the trojan horse sites of the root contract (AD-664): the
-    /// graph matches them to the trojan horses of the reply and reads the declared imports as edges.
-    pub fn with_trojan_horses(
-        self,
-        trojan_horses: Vec<archkeel_contract::TrojanHorseReach>,
-    ) -> Self {
-        Self {
-            trojan_horses,
-            ..self
-        }
-    }
-
-    /// The root's runtime approval patterns.
-    pub fn with_window_patterns(
-        self,
-        window_patterns: Vec<archkeel_contract::window_patterns::WindowPattern>,
-    ) -> Self {
-        Self {
-            window_patterns,
-            ..self
-        }
-    }
-
-    /// The declared reach of the trojan horse sites.
-    pub(crate) fn trojan_horses(&self) -> &[archkeel_contract::TrojanHorseReach] {
-        &self.trojan_horses
     }
 
     /// True when a need of the run reads the symbol facts.

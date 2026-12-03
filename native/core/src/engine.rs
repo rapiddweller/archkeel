@@ -302,7 +302,12 @@ fn derive_model(
     needs: &Needs,
 ) -> Derived {
     let graph = match (reply, settings) {
-        (Some(reply), Some(settings)) => Graph::derive_for(reply, settings.clone(), needs),
+        (Some(reply), Some(settings)) => {
+            let reach = contract.map_or_else(Default::default, |contract| {
+                archkeel_eval::decide_reach(contract, &reply.reply().facts, settings)
+            });
+            Graph::derive_for(reply, settings.clone(), needs, reach)
+        }
         (None, _) => Err(Reason::MissingInput(Input::Reply)),
         (_, None) => Err(Reason::MissingInput(Input::Settings)),
     };
@@ -314,8 +319,8 @@ fn derive_model(
         };
     };
     let models = |graph| match tree {
-        Some(tree) => ModelTree::tree(tree, graph),
-        None => ModelTree::of(contract, graph),
+        Some(tree) => ModelTree::tree(tree, graph, archkeel_eval::static_serving),
+        None => ModelTree::of(contract, graph, archkeel_eval::static_serving(contract)),
     };
     match graph.map(models) {
         Ok(Ok(models)) => Derived::Model(Box::new(models)),

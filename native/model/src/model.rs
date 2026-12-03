@@ -7,7 +7,7 @@
 use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, OnceLock};
 
-use archkeel_contract::{Component, Contract, PremiseName};
+use archkeel_contract::{Component, Contract};
 use archkeel_facts::envelope::ExcludedSource;
 use archkeel_store::Ingested;
 
@@ -16,7 +16,7 @@ use crate::gaps::{CoverageGap, Window};
 use crate::graph::Graph;
 use crate::ids::{ComponentId, ModuleId, Table};
 use crate::ownership;
-use crate::page_boundary::{PageBoundary, STATIC_SERVING};
+use crate::page_boundary::PageBoundary;
 use crate::pair_gaps::{self, Pairs};
 use crate::proof::{self, State};
 use crate::reason::{Reason, Unsupported};
@@ -83,7 +83,7 @@ impl Model {
         settings: Settings,
     ) -> Result<Model, Reason> {
         let graph = Graph::derive(reply, settings)?;
-        Model::of(contract, graph).map_err(|refused| refused.1)
+        Model::of(contract, graph, None).map_err(|refused| refused.1)
     }
 
     /// The components of a contract, in contract order: the first input of `Model::of`.
@@ -93,7 +93,11 @@ impl Model {
 
     /// The model of a contract and the reply part of the run. The reply part moves into the
     /// model, so a run derives it one time; a contract with too many components gives it back.
-    pub fn of(contract: &Contract, graph: Graph) -> Result<Model, Box<(Graph, Reason)>> {
+    pub fn of(
+        contract: &Contract,
+        graph: Graph,
+        static_serving: Option<&str>,
+    ) -> Result<Model, Box<(Graph, Reason)>> {
         // AD-385: the model of an inside contract needs the domain of its mount and the scope
         // state of its tree; only `ModelTree::tree` makes it.
         if contract.mount().is_some() {
@@ -112,6 +116,7 @@ impl Model {
             Arc::new(graph),
             (scope, layout),
             None,
+            static_serving,
         ))
     }
 
@@ -122,6 +127,7 @@ impl Model {
         graph: Arc<Graph>,
         (scope, layout_scope): (State, State),
         domain: Option<Domain>,
+        static_serving: Option<&str>,
     ) -> Model {
         let modules = graph.modules();
         let owners = match &domain {
@@ -134,12 +140,7 @@ impl Model {
         };
         // Slice S7 (AD-384). In a tree each gap is already a cause of the shared state (AD-385).
         let pairs = pair_gaps::pairs(&contract, &components, &graph);
-        let static_serving = declares_premise(&contract, STATIC_SERVING);
-        let patterns = contract
-            .declarations()
-            .as_ref()
-            .map_or(&[][..], |declared| declared.window_patterns().as_slice());
-        let page_boundary = PageBoundary::read(&graph, static_serving, patterns);
+        let page_boundary = PageBoundary::read(&graph, static_serving);
         Model {
             contract,
             components,
@@ -163,21 +164,6 @@ impl Model {
     /// The contract of the model.
     pub fn contract(&self) -> &Contract {
         &self.contract
-    }
-
-    /// Whether this contract declares the named premise.
-    pub fn declares_premise(&self, name: PremiseName) -> bool {
-        declares_premise(self.contract(), name)
-    }
-
-    /// The ID and expected member count of each declared window pattern.
-    pub fn window_pattern_inventory(&self) -> Vec<(&str, usize)> {
-        self.contract
-            .declarations()
-            .iter()
-            .flat_map(|declarations| declarations.window_patterns())
-            .map(|pattern| (pattern.id(), pattern.members.len()))
-            .collect()
     }
 
     /// The state of the scope of the model (`Scope::complete` reads it).
@@ -298,6 +284,33 @@ impl Model {
         self.owners.get(&module).copied()
     }
 
+    /// Assign a window from its observed source and the model's unique ownership relation.
+    pub fn window_component(&self, window: &crate::Window) -> crate::WindowComponent<'_> {
+        use crate::WindowComponent;
+        let owner_file = match &window.origin {
+            crate::WindowOrigin::IndirectCall { site } => Some(site.owner_file.as_str()),
+            _ => window.file.as_deref(),
+        };
+        let mut candidates = self.graph().module_rows().filter(|(id, module)| {
+            self.holds(*id)
+                && match &window.source_module {
+                    Some(source) => module.name() == source,
+                    None => owner_file == Some(module.file()),
+                }
+        });
+        let (Some((id, module)), None) = (candidates.next(), candidates.next()) else {
+            return WindowComponent::Unresolved;
+        };
+        let Some(component) = self.owner(id).and_then(|owner| self.component_by_id(owner)) else {
+            return WindowComponent::Unresolved;
+        };
+        WindowComponent::Assigned {
+            component_id: component.id().as_text(),
+            module_fact_id: module.fact_id(),
+            evidence: module.evidence(),
+        }
+    }
+
     /// The nonblank modules below `source` that this model holds without a unique owner.
     pub fn unassigned_modules(&self, source: &str) -> Vec<UnassignedModule<'_>> {
         self.graph
@@ -360,8 +373,8 @@ impl Model {
         self.graph().observed().scope_premise.as_deref()
     }
 
-    /// The files intentionally excluded from the source scope.
-    pub(crate) fn excluded_sources(&self) -> &[ExcludedSource] {
+    /// The observed files excluded from the source scope.
+    pub fn excluded_sources(&self) -> &[ExcludedSource] {
         &self.graph().observed().excluded_sources
     }
 
@@ -375,10 +388,6 @@ impl Model {
     pub fn rows(&self, section: Section) -> Result<Rows, Reason> {
         Err(Reason::Unsupported(Unsupported::Section(section)))
     }
-}
-
-fn declares_premise(contract: &Contract, name: PremiseName) -> bool {
-    archkeel_contract::declared_premises(contract).contains(&name)
 }
 
 #[cfg(test)]

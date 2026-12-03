@@ -32,12 +32,13 @@ fn replay_frozen_construct_matching() -> Result<(), Box<dyn std::error::Error>> 
         )
         .with_producer(Producer::Trusted);
         let graph = Graph::recorded(&facts, settings).map_err(|r| r.to_string())?;
-        let model = Model::of(&contract, graph).map_err(|r| r.1.to_string())?;
+        let model = Model::of(&contract, graph, None).map_err(|r| r.1.to_string())?;
         let rule = contract.rules().first().ok_or("no replay rule")?;
         let Rule::ForbiddenConstruct(rule) = rule else {
             return Err("wrong rule".into());
         };
-        let matches = crate::construct_matches(&model, rule).map_err(|r| r.to_string())?;
+        let (matches, hold) = crate::construct_matches(&model, rule);
+        assert_eq!(hold, None);
         let actual: BTreeSet<&str> = matches
             .iter()
             .filter(|m| m.known)
@@ -104,7 +105,8 @@ fn corpus_case(
             let Some(expected) = expected_rules.get(id).and_then(Value::as_str) else {
                 continue;
             };
-            let matches = crate::construct_matches(model, construct).map_err(|r| r.to_string())?;
+            let (matches, hold) = crate::construct_matches(model, construct);
+            assert_eq!(hold, None);
             let actual: BTreeSet<&str> = matches
                 .iter()
                 .filter(|m| m.known)
@@ -151,13 +153,10 @@ fn corpus_case(
     Ok(())
 }
 
-fn absence(model: &Model, rule: &Rule, id: &str) -> (&'static str, Option<String>) {
-    match model.prove_scope(rule) {
-        Ok(receipt) => {
-            assert!(receipt.covers(model, id));
-            ("PASS", None)
-        }
-        Err(reason) => ("UNKNOWN", Some(reason.to_string())),
+fn absence(model: &Model, rule: &Rule, _id: &str) -> (&'static str, Option<String>) {
+    match model.rule_causes(rule).first() {
+        None => ("PASS", None),
+        Some(reason) => ("UNKNOWN", Some(reason.to_string())),
     }
 }
 
@@ -185,5 +184,5 @@ fn corpus_model(case: &Value) -> Result<ModelTree, String> {
     )
     .with_producer(Producer::Trusted);
     let graph = Graph::recorded(&facts, settings).map_err(|e| e.to_string())?;
-    ModelTree::tree(&tree, graph).map_err(|e| e.1.to_string())
+    ModelTree::tree(&tree, graph, |_| None).map_err(|e| e.1.to_string())
 }

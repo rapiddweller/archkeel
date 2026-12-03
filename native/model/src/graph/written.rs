@@ -470,7 +470,8 @@ mod tests {
                     ..archkeel_facts::door::Configuration::default()
                 }],
             }));
-            let model = Model::of(&contract, graph).map_err(|refused| refused.1.to_string())?;
+            let model =
+                Model::of(&contract, graph, None).map_err(|refused| refused.1.to_string())?;
             let rule = contract
                 .rules()
                 .iter()

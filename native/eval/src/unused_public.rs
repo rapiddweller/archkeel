@@ -4,24 +4,40 @@
 
 //! `unused_public`: each public item that no other component uses is one violation (AD-670).
 //!
-//! The model judges the items (`archkeel_model::unused_public`). A violation is a fact also in an
-//! incomplete scope, so FAIL needs no proof. An undecided item and a collector that does not state
-//! every public symbol hold back a PASS (the scope proof of the model).
+//! Evaluate observed users and unresolved routes. Keep a finding and an independent hold together.
 
 use archkeel_contract::UnusedPublic;
 use archkeel_facts::identity::{stable_id, Part};
-use archkeel_model::{unused_public, Model, PublicItem, Unused};
+use archkeel_facts::reason::GapKind;
+use archkeel_model::{item_route_hold, unused_public, Hygiene, Model, PublicItem, Reason, Unused};
 
-use crate::violation::{UnusedItem, Violation};
+use crate::violation::{Check, UnusedItem, Violation};
 
-pub(crate) fn check(id: &str, rule: &UnusedPublic, model: &Model) -> Vec<Violation> {
-    let mut rows: Vec<Violation> = unused_public(model, rule)
-        .into_iter()
-        .filter(|(_, judged)| *judged == Unused::Fail)
-        .map(|(item, _)| violation(id, item))
-        .collect();
-    rows.sort_by(|a, b| a.id().cmp(b.id()));
-    rows
+pub(crate) fn check(id: &str, rule: &UnusedPublic, model: &Model) -> Check {
+    let mut found = Check::default();
+    let mut undecided = Vec::new();
+    for (item, observed) in unused_public(model, rule) {
+        match observed {
+            Unused::NoObservedUser => found.violations.push(violation(id, item)),
+            Unused::UnprovenRoute(import) => found.holds.push(item_route_hold(import)),
+            Unused::Undecided(why) => undecided.push((item, why)),
+        }
+    }
+    if let Some((first, why)) = undecided.first() {
+        let detail = format!(
+            "{} public items have no proven user, and a use may exist that the facts do not show; \
+             the first is {}:{} ({why})",
+            undecided.len(),
+            first.module,
+            first.name,
+        );
+        found.holds.push(Reason::Hygiene(Hygiene::new(
+            GapKind::UnusedPublicUndecided,
+            detail,
+        )));
+    }
+    found.violations.sort_by(|a, b| a.id().cmp(b.id()));
+    found
 }
 
 fn violation(rule: &str, item: &PublicItem) -> Violation {

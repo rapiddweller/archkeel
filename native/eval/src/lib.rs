@@ -58,6 +58,7 @@ mod external;
 mod file_size;
 mod interface;
 mod layout;
+mod premises;
 mod run;
 mod run_proof;
 mod uml;
@@ -70,6 +71,7 @@ mod uml_symbols;
 mod unused_public;
 mod verdict;
 mod violation;
+mod window_approval;
 
 #[cfg(test)]
 mod construct_tests;
@@ -77,39 +79,87 @@ mod construct_tests;
 #[cfg(test)]
 mod layout_citation_tests;
 
-use archkeel_contract::{head_of, FileSize, Rule};
-use archkeel_facts::identity::{stable_id, Part as IdentityPart};
-use archkeel_model::{Model, ModelTree, Reason};
+use std::collections::BTreeMap;
 
-pub use builtin::{fixed_runtime_load, windows_accepted, Inventory, RuntimeLoad};
+use archkeel_contract::{fixed_runtime_load::FixedRuntimeLoadRule, head_of, FileSize, Rule};
+use archkeel_facts::identity::{stable_id, Part as IdentityPart};
+use archkeel_model::{Model, ModelTree, Reason, UmlTarget};
+
+pub use builtin::{Inventory, RuntimeLoad};
 pub use decide::{Conformity, Outcome, RulePremise, RuleResult};
 pub use file_size::OversizedFile;
+pub use premises::{decide_reach, static_serving};
 pub use run::{decide_run, decide_system, Evaluated, RunOutcome, RunRows, RunScope, SystemOutcome};
 pub use run_proof::{RunGap, RunPass};
-pub use uml::{decide_uml, UmlOutcome, UmlResult};
+pub use uml::{UmlOutcome, UmlResult};
 pub use uml_assessment::UmlDiff;
-pub use verdict::{Decision, Verdict};
+pub use verdict::{Decision, ScopeComplete, Verdict};
 pub use violation::{Cited, ConstructViolation, CycleStep, Cyclic, Layered, Published, Violation};
+pub use window_approval::{ApprovalRejection, RejectedApproval, WindowApprovals, WindowDecision};
 
 /// The outcome of each rule of the contract of the model, in contract order. The rules and the
 /// sibling rules come only from `model.contract()`: a caller cannot pass another contract, so a
 /// rule of another contract cannot change a verdict (AD-381). A tree hold replaces a passing row
 /// with a named gap.
 pub fn evaluate(model: &Model, hold: Option<&Reason>) -> Vec<Outcome> {
-    evaluate_scanned(model, hold, None)
+    evaluate_scanned(model, hold, None, &WindowApprovals::decide(model))
 }
 
 /// Evaluate after a scan. An implicit exclusion holds only the rules that read the missing facts.
-pub fn evaluate_scanned(
+fn evaluate_scanned(
     model: &Model,
     tree_hold: Option<&Reason>,
     test_scope: Option<&Reason>,
+    approvals: &WindowApprovals,
 ) -> Vec<Outcome> {
     let rules = model.contract().rules();
     rules
         .iter()
-        .map(|rule| outcome(rule, rules, model, tree_hold, test_scope))
+        .map(|rule| outcome(rule, rules, model, tree_hold, test_scope, approvals))
         .collect()
+}
+
+/// Evaluate the checks requested for verification and retain their findings and holds.
+pub fn evaluate_verification<'m>(
+    models: Result<&'m ModelTree, &Reason>,
+    tree_hold: Option<&Reason>,
+    test_scope: Option<&Reason>,
+    uml: Option<(String, &UmlTarget)>,
+    fixed: Option<&FixedRuntimeLoadRule>,
+) -> RunRows<'m> {
+    let mut approvals = BTreeMap::new();
+    let rules = models
+        .ok()
+        .into_iter()
+        .flat_map(ModelTree::models)
+        .map(|model| {
+            let decisions = WindowApprovals::decide(model);
+            let rows = evaluate_scanned(model, tree_hold, test_scope, &decisions);
+            approvals.insert(model.serial(), decisions);
+            (model, rows)
+        })
+        .collect();
+    let no_approvals = WindowApprovals::default();
+    let root = models
+        .ok()
+        .and_then(|tree| approvals.get(&tree.root().serial()))
+        .unwrap_or(&no_approvals);
+    let uml = uml.map(|(id, target)| {
+        let comparison = models.map(|tree| uml::decide_uml(tree, target, test_scope, root));
+        (id, comparison.map_err(Clone::clone))
+    });
+    let builtins = fixed.map(|rule| {
+        (
+            builtin::windows_accepted(models, rule, test_scope, root),
+            builtin::fixed_runtime_load(models, rule, test_scope, root),
+        )
+    });
+    RunRows {
+        rules,
+        uml,
+        builtins,
+        approvals,
+    }
 }
 
 /// The outcome of each rule of each contract of a tree: the root rules first, then the rules of
@@ -137,38 +187,37 @@ fn outcome(
     model: &Model,
     tree_hold: Option<&Reason>,
     test_scope: Option<&Reason>,
+    approvals: &WindowApprovals,
 ) -> Outcome {
     #[cfg(feature = "test-rule-count")]
     RULE_EXECUTIONS.set(RULE_EXECUTIONS.get() + 1);
     let id = head_of(rule).id().as_text();
     let test_scope = test_scope.filter(|_| model.reads_excluded_sources(rule));
     let found = match rule {
-        Rule::FileSize(rule) => Ok(file_size_violations(id, rule, model)),
+        Rule::FileSize(rule) => file_size_violations(id, rule, model).into(),
         Rule::CompleteAssignment(rule) => {
             let source = rule.source().as_text();
-            Ok(assignment::check(
-                id,
-                source,
-                model.unassigned_modules(source),
-            ))
+            assignment::check(id, source, model.unassigned_modules(source)).into()
         }
         Rule::RootLayout(rule) => layout::check(id, rule, model),
-        Rule::InterfaceBoundary(rule) => Ok(interface::check(id, rule, model)),
-        Rule::ExternalDependencyScope(rule) => Ok(external::dependency_scope(id, rule, model)),
-        Rule::CompleteExternalScope(rule) => Ok(external::complete_scope(id, rule, rules, model)),
-        Rule::ForbiddenDependency(rule) => Ok(direction::forbidden(id, rule, model)),
-        Rule::SiblingIsolation(rule) => Ok(direction::siblings(id, rule, model)),
-        Rule::CompleteRequires(rule) => Ok(direction::requires(id, rule, model)),
+        Rule::InterfaceBoundary(rule) => interface::check(id, rule, model).into(),
+        Rule::ExternalDependencyScope(rule) => external::dependency_scope(id, rule, model).into(),
+        Rule::CompleteExternalScope(rule) => {
+            external::complete_scope(id, rule, rules, model).into()
+        }
+        Rule::ForbiddenDependency(rule) => direction::forbidden(id, rule, model).into(),
+        Rule::SiblingIsolation(rule) => direction::siblings(id, rule, model).into(),
+        Rule::CompleteRequires(rule) => direction::requires(id, rule, model).into(),
         Rule::LayerOrder(rule) => direction::layers(id, rule, model),
-        Rule::NoComponentCycles(rule) => Ok(cycles::check(id, rule, model)),
+        Rule::NoComponentCycles(rule) => cycles::check(id, rule, model).into(),
         Rule::ForbiddenConstruct(rule) => constructs::check(id, rule, model),
         // A missing user invalidates the proof that a public item has no user.
         Rule::UnusedPublic(rule) => match test_scope {
-            Some(reason) => Err(reason.clone()),
-            None => Ok(unused_public::check(id, rule, model)),
+            Some(_) => violation::Check::default(),
+            None => unused_public::check(id, rule, model),
         },
     };
-    decide::decide(model, rule, found, tree_hold, test_scope)
+    decide::decide(model, rule, found, tree_hold, test_scope, approvals)
 }
 
 fn file_size_violations(id: &str, rule: &FileSize, model: &Model) -> Vec<Violation> {

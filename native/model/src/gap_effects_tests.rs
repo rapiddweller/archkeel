@@ -103,7 +103,7 @@ pub(crate) fn model_of(
     let settings = Settings::new("shop".to_owned(), facts.profile.as_str().to_owned(), vec![])
         .with_producer(Producer::Trusted);
     let graph = Graph::recorded(facts, settings).map_err(|reason| reason.to_string())?;
-    Model::of(contract, graph).map_err(|refused| refused.1.to_string().into())
+    Model::of(contract, graph, None).map_err(|refused| refused.1.to_string().into())
 }
 
 /// A module of the component `app`, a module of `store`, and a module that no component claims.
@@ -221,7 +221,10 @@ fn unresolved_imports_release_a_file_rule_and_no_other_cause_does(
                 .iter()
                 .find(|rule| head_of(rule).id().as_text() == id)
                 .ok_or(id)?;
-            Ok(crate::scope_order::rule(&model, rule).map_err(|reason| reason.to_string()))
+            Ok(model
+                .rule_causes(rule)
+                .first()
+                .map_or(Ok(()), |reason| Err(reason.to_string())))
         };
     // The golden contract has a rule that selects no module of the reply: another cause of the
     // state. A file rule is released from the unresolved import only, so that cause stays.

@@ -165,6 +165,10 @@ pub(crate) fn reads_layout_only(model: &Model, rule: &Rule) -> bool {
     read.layout && !read.any()
 }
 
+pub(crate) fn reads_page_loads(model: &Model, rule: &Rule) -> bool {
+    reads(model, rule, None).any()
+}
+
 impl Model {
     /// An excluded file can hold a rule only if it can change facts in its read set.
     pub fn reads_excluded_sources(&self, rule: &Rule) -> bool {
@@ -190,22 +194,8 @@ impl Model {
 }
 
 /// Each gap with an effect: with one, the scope of the whole run is not complete.
-pub(crate) fn every(model: &Model, includes_window: impl Fn(&GapEffect) -> bool) -> Option<Scoped> {
-    scoped(
-        model,
-        |gap| {
-            model
-                .graph()
-                .windows()
-                .get(&gap.id)
-                .is_none_or(|window| window.approval.is_none() && includes_window(&gap.effect))
-        },
-        |_| ReadSet::ALL,
-    )
-}
-
-pub(crate) fn outgoing_edges(effect: &GapEffect) -> bool {
-    matches!(effect, GapEffect::Edges { .. })
+pub(crate) fn every(model: &Model) -> Option<Scoped> {
+    scoped(model, |_| true, |_| ReadSet::ALL)
 }
 
 fn scoped(

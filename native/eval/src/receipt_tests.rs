@@ -46,10 +46,10 @@ fn a_rule_of_another_contract_gets_no_proof() {
         return assert_eq!("the model derives", "");
     };
     let rule = &other.rules()[1];
-    let reason = model.prove_scope(rule).err();
+    let reason = model.rule_causes(rule).into_iter().next();
     assert_eq!(reason, Some(unread(Part::ForeignRule)));
     let own_rule = &own.rules()[1];
-    assert!(model.prove_scope(own_rule).is_ok());
+    assert!(model.rule_causes(own_rule).is_empty());
 }
 
 #[test]
@@ -62,7 +62,7 @@ fn a_kind_whose_receipt_the_model_does_not_know_gets_no_proof() {
     };
     for rule in own.rules() {
         let kind = archkeel_contract::kind_of(rule);
-        let reason = model.prove_scope(rule).err();
+        let reason = model.rule_causes(rule).into_iter().next();
         use archkeel_contract::RuleKind as K;
         let expected = match kind {
             K::CompleteAssignment
@@ -111,8 +111,8 @@ fn a_pass_names_its_rule_and_its_model() {
     ) else {
         return assert_eq!("the models derive", "");
     };
-    let rule = &own.rules()[1];
-    let pass = Decision::from_scope(a.prove_scope(rule));
+    let outcomes = crate::evaluate(&a, None);
+    let pass = decision(&outcomes, "ASSIGNMENT").expect("assignment decision");
     assert!(pass.passes(&a, "ASSIGNMENT"));
     assert_eq!(pass.reason(), None);
     assert!(!pass.passes(&b, "ASSIGNMENT"));

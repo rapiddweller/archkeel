@@ -17,45 +17,35 @@ use crate::ownership::in_scope;
 use crate::reason::Reason;
 use crate::selection::{unused_by_module, UnusedAllowance};
 
-/// Matching forbidden sites; a literal conflict of a proven selector is not forbidden.
+/// Matching forbidden sites and any work limit. A limit keeps all matches already observed.
 pub fn matches<'a>(
     model: &'a Model,
     rule: &ForbiddenConstruct,
-) -> Result<Vec<ConstructMatch<'a>>, Reason> {
+) -> (Vec<ConstructMatch<'a>>, Option<Reason>) {
     let inventory = model.graph().constructs();
     let mut work = Work(4_000_000);
+    let cost = 1usize
+        .saturating_add(model.graph().modules().len())
+        .saturating_add(rule.allowed_sources().len())
+        .saturating_add(rule.exact_sources().len())
+        .saturating_add(rule.constructs().len())
+        .saturating_add(rule.allowed_type_ignores().len());
     let mut found = Vec::new();
     for site in &inventory.sites {
-        work.charge(1)?;
-        work.charge(model.graph().modules().len())?;
-        work.charge(rule.allowed_sources().len())?;
-        work.charge(rule.exact_sources().len())?;
-        work.charge(rule.constructs().len())?;
-        work.charge(rule.allowed_type_ignores().len())?;
-        if !selected(model, rule, site) {
-            continue;
+        if let Err(hold) = work.charge(cost) {
+            return (found, Some(hold));
         }
-        // Legacy receipts require stable `typing`; a decided written receipt does not.
-        if site.construct == "any_annotation"
-            && !model.graph().trojan_horses().change_nothing()
-            && !inventory.capabilities.iter().any(|(name, support)| {
-                name == &site.construct && *support == ConstructSupport::Decided
-            })
-        {
+        if !selected(model, rule, site) {
             continue;
         }
         if let Some(known) = matching(rule, site) {
             found.push(ConstructMatch { site, known });
         }
     }
-    Ok(found)
+    (found, None)
 }
 
-pub(crate) fn receipt<'a>(
-    model: &Model,
-    rule: &'a ForbiddenConstruct,
-) -> Result<Option<&'a str>, Reason> {
-    let mut needs_premise = false;
+pub(crate) fn receipt(model: &Model, rule: &ForbiddenConstruct) -> Result<(), Reason> {
     let inventory = model.graph().constructs();
     let mut work = Work(4_000_000);
     let modules = model.graph().modules().len();
@@ -103,19 +93,7 @@ pub(crate) fn receipt<'a>(
             support,
             Some((_, ConstructSupport::Supported | ConstructSupport::Decided))
         ) {
-            let conditional = match name.as_str() {
-                "placeholder_body" => inventory.placeholder_under_premise,
-                // AD-1640: the survey takes each trojan horse site as bounded; the contract must do it.
-                "any_annotation" => {
-                    inventory.any_annotation_under_premise
-                        && model.graph().trojan_horses().change_nothing()
-                }
-                _ => false,
-            };
-            if !conditional {
-                return Err(Cause::Receipt("construct absence is not completely observed").into());
-            }
-            needs_premise = true;
+            return Err(Cause::Receipt("construct absence is not completely observed").into());
         }
         // A form in a module that the rule judges can hide a site, though the survey is `supported`.
         let mut hidden = inventory
@@ -132,7 +110,7 @@ pub(crate) fn receipt<'a>(
     if rule.selector().is_some() {
         selector_receipt(inventory, model, rule, &mut work)?;
     }
-    Ok(needs_premise.then(|| rule.source().as_text()))
+    Ok(())
 }
 
 /// Whether the site is one that the rule names, before its type-ignore allowances apply.
@@ -185,7 +163,10 @@ fn selector_receipt(
     if !observed.construct_selectors || !observed.inventory_complete {
         return Err(Cause::Receipt("the selector inventory is not complete").into());
     }
-    let matches = matches(model, rule)?;
+    let (matches, hold) = matches(model, rule);
+    if let Some(hold) = hold {
+        return Err(hold);
+    }
     if matches.iter().any(|m| !m.known) {
         return Err(Cause::Receipt("unresolved selected identity").into());
     }

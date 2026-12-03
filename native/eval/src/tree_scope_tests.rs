@@ -34,11 +34,11 @@ fn the_proof_of_one_model_never_passes_a_rule_of_another_model() {
     let foreign: Reason = Part::ForeignRule.into();
     for (model, other) in [(first, second), (second, first), (models.root(), first)] {
         let rule = &other.contract().rules()[0];
-        let got = model.prove_scope(rule).err();
+        let got = model.rule_causes(rule).into_iter().next();
         assert_eq!(got, Some(foreign.clone()));
     }
     let own = &first.contract().rules()[0];
-    assert!(first.prove_scope(own).is_ok());
+    assert!(first.rule_causes(own).is_empty());
     let found = evaluate_tree(&models);
     assert_eq!(verdict(&found, "domain:SAME").0, "PASS");
     assert_eq!(verdict(&found, "data:SAME").0, "PASS");
@@ -271,7 +271,7 @@ fn a_layer_order_rule_of_a_mount_is_named_by_its_rows_and_by_its_receipt() {
     };
     let mount = &models.mounts()[0];
     let rule = &mount.contract().rules()[0];
-    assert_eq!(mount.prove_scope(rule).err(), Some(part));
+    assert_eq!(mount.rule_causes(rule).into_iter().next(), Some(part));
 }
 
 /// The domain mount with `order` and `rest` (which mounts `rest.json`) and the nested file.
@@ -421,12 +421,14 @@ fn an_inside_contract_has_a_model_only_through_its_tree() {
             assert_eq!("the reply does not load", "loaded");
             return;
         };
-        let found = Model::of(contract, graph).err().map(|refusal| refusal.1);
+        let found = Model::of(contract, graph, None)
+            .err()
+            .map(|refusal| refusal.1);
         assert_eq!(found, Some(refused.clone()));
         let graph = crate::tests::reply(|_| {})
             .and_then(|reply| Graph::derive(&reply, crate::tests::shop_settings()).ok());
         if let Some(graph) = graph {
-            let found = ModelTree::of(contract, graph)
+            let found = ModelTree::of(contract, graph, None)
                 .err()
                 .map(|refusal| refusal.1);
             assert_eq!(found, Some(refused.clone()));
@@ -435,5 +437,5 @@ fn an_inside_contract_has_a_model_only_through_its_tree() {
     // The root contract of the tree still has its model.
     let graph = crate::tests::reply(|_| {})
         .and_then(|reply| Graph::derive(&reply, crate::tests::shop_settings()).ok());
-    assert!(graph.is_some_and(|graph| Model::of(built.root(), graph).is_ok()));
+    assert!(graph.is_some_and(|graph| Model::of(built.root(), graph, None).is_ok()));
 }

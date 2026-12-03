@@ -6,10 +6,12 @@
 //! Eval decides from the model's coverage and findings (AD-2260, rule 13).
 
 use archkeel_contract::fixed_runtime_load::FixedRuntimeLoadRule;
-use archkeel_model::{FixedRuntimeLoad, ModelTree, Reason, Window};
+use archkeel_facts::envelope::CollectionState;
+use archkeel_model::{Cause, FixedRuntimeLoad, ModelTree, Reason, Window};
 
 use crate::decide::{hold_pass, Conformity, RuleResult};
 use crate::verdict::Decision;
+use crate::WindowApprovals;
 
 /// The fixed runtime load rule and its observed loads.
 pub struct RuntimeLoad<'m> {
@@ -22,35 +24,43 @@ pub struct RuntimeLoad<'m> {
 }
 
 /// Decide the fixed runtime load rule.
-pub fn fixed_runtime_load<'m>(
+pub(crate) fn fixed_runtime_load<'m>(
     models: Result<&'m ModelTree, &Reason>,
     rule: &FixedRuntimeLoadRule,
     test_scope: Option<&Reason>,
+    approvals: &WindowApprovals,
 ) -> RuntimeLoad<'m> {
     let tree = match models {
         Ok(tree) => tree,
         Err(reason) => {
+            let mut result = RuleResult::new(Conformity::Unknown);
+            result.add_holds([reason.clone()]);
             return RuntimeLoad {
                 decision: Decision::unknown(reason.clone()),
-                result: RuleResult::new(Conformity::Unknown),
+                result,
                 loads: &[],
-            }
+            };
         }
     };
     let model = tree.root();
     let loads = model.graph().fixed_runtime_loads();
+    let load_hold = model.runtime_load_hold();
+    let layout_hold = model.layout_hold();
     let decision = if !loads.is_empty() {
         Decision::fail()
-    } else if let Some(reason) = model.runtime_load_hold() {
-        Decision::unknown(reason)
+    } else if let Some(reason) = load_hold.as_ref().or(layout_hold.as_ref()).or(test_scope) {
+        Decision::unknown(reason.clone())
     } else {
-        hold_pass(
-            Decision::from_scope(model.prove_layout(rule.id())),
-            test_scope,
-        )
+        Decision::pass(model, &rule.id())
     };
-    let (result, window_hold) =
-        RuleResult::new(decision.verdict().into()).linked(model, model.runtime_load_windows());
+    let mut result = RuleResult::new(decision.verdict().into());
+    result.add_holds(
+        load_hold
+            .into_iter()
+            .chain(layout_hold)
+            .chain(test_scope.cloned()),
+    );
+    let (result, window_hold) = result.linked(approvals, model.runtime_load_windows());
     RuntimeLoad {
         decision: hold_pass(decision, window_hold.as_ref()),
         result,
@@ -68,6 +78,7 @@ pub struct Inventory {
     pub findings: Option<Vec<Window>>,
     /// The inventory is complete.
     pub complete: bool,
+    open_ids: std::collections::BTreeSet<String>,
 }
 
 impl Inventory {
@@ -75,53 +86,74 @@ impl Inventory {
     pub fn violations(&self) -> impl Iterator<Item = &Window> {
         self.findings
             .iter()
-            .flat_map(|findings| open_windows(findings))
+            .flatten()
+            .filter(|window| self.open_ids.contains(&window.id))
     }
 }
 
-fn open_windows(findings: &[Window]) -> impl Iterator<Item = &Window> {
-    findings.iter().filter(|window| window.approval.is_none())
-}
-
 /// Decide the window inventory of the root model.
-pub fn windows_accepted(
+pub(crate) fn windows_accepted(
     models: Result<&ModelTree, &Reason>,
     rule: &FixedRuntimeLoadRule,
     test_scope: Option<&Reason>,
+    approvals: &WindowApprovals,
 ) -> Inventory {
     let tree = match models {
         Ok(tree) => tree,
         Err(reason) => {
+            let mut result = RuleResult::new(Conformity::Unknown);
+            result.add_holds([reason.clone()]);
             return Inventory {
                 decision: Decision::unknown(reason.clone()),
-                result: RuleResult::new(Conformity::Unknown),
+                result,
                 findings: None,
                 complete: false,
-            }
+                open_ids: Default::default(),
+            };
         }
     };
     let model = tree.root();
     let findings = model.window_findings();
-    let proof = model.prove_window_inventory(rule);
-    let complete = proof.is_ok() && test_scope.is_none();
+    let open_ids: std::collections::BTreeSet<_> = findings
+        .iter()
+        .filter(|window| approvals.get(&window.id).is_none())
+        .map(|window| window.id.clone())
+        .collect();
+    let coverage_hold = model.window_inventory_hold().or_else(|| {
+        let detail = match model.window_collection() {
+            Some(CollectionState::Complete) if model.graph().linked() => return None,
+            Some(CollectionState::Complete) => {
+                "the saved inventory does not establish linked coverage"
+            }
+            Some(CollectionState::Partial) => "the producer reports partial window collection",
+            Some(CollectionState::Unsupported) => "the producer does not support window collection",
+            Some(CollectionState::NotRequested) => "window collection was not requested",
+            None => "the producer did not state window collection coverage",
+        };
+        Some(Cause::Receipt(detail).into())
+    });
+    let complete = coverage_hold.is_none() && test_scope.is_none();
     // An open window is a FAIL, whatever the inventory says.
-    let decision = if open_windows(&findings).next().is_some() {
+    let decision = if !open_ids.is_empty() {
         Decision::fail()
+    } else if let Some(reason) = coverage_hold.as_ref().or(test_scope) {
+        Decision::unknown(reason.clone())
     } else {
-        Decision::from_scope(proof)
+        Decision::pass(model, &rule.windows_id())
     };
-    let decision = hold_pass(decision, test_scope);
-    let result = RuleResult::new(decision.verdict().into())
+    let mut result = RuleResult::new(decision.verdict().into())
         .approved(
             findings
                 .iter()
-                .filter_map(|window| window.approval.as_ref()),
+                .filter_map(|window| approvals.get(&window.id)),
         )
-        .with_declared(|| model.page_load_premise().into_iter().collect());
+        .with_declared(|| crate::premises::page_load(model).into_iter().collect());
+    result.add_holds(coverage_hold.into_iter().chain(test_scope.cloned()));
     Inventory {
         decision,
         result,
         findings: Some(findings),
         complete,
+        open_ids,
     }
 }

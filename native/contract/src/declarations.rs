@@ -141,18 +141,9 @@ pub(crate) fn later_records(object: &Object, version: ContractVersion) -> Parsed
     })?;
     let mut site_keys = std::collections::BTreeSet::new();
     for pattern in &window_patterns {
-        for member in &pattern.members {
-            if matches!(
-                &member.witness,
-                crate::window_patterns::PatternWitness::Runtime(_)
-            ) && !site_keys.insert((
-                pattern.window_kind,
-                &member.path,
-                &member.caller,
-                &member.witness,
-            )) {
-                return Err(invalid("window_patterns repeat a runtime site key"));
-            }
+        let site = &pattern.site;
+        if !site_keys.insert((pattern.window_kind, &site.path, &site.caller, &site.witness)) {
+            return Err(invalid("window_patterns repeat a runtime site key"));
         }
     }
     let user_code = trojan_horse_reach.iter().any(|item| item.user_code);

@@ -16,10 +16,10 @@ mod tests {
 
     #[test]
     fn a_premise_never_softens_a_fail_or_an_unknown() {
-        assert_eq!(Fail.under_approval(), Fail);
-        assert_eq!(Unknown.under_approval(), Unknown);
-        assert_eq!(Pass.under_approval(), ConditionalPass);
-        assert_eq!(ConditionalPass.under_approval(), ConditionalPass);
+        assert_eq!(Fail.under_premise(), Fail);
+        assert_eq!(Unknown.under_premise(), Unknown);
+        assert_eq!(Pass.under_premise(), ConditionalPass);
+        assert_eq!(ConditionalPass.under_premise(), ConditionalPass);
     }
 
     #[test]

@@ -2,27 +2,12 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! The proof that a rule saw the whole domain of its model (AD-363, AD-378).
-//!
-//! `Model::prove_scope` makes a receipt for one rule of the contract of the model (slice S4). It
-//! reads the state of the scope that the model made one time (`proof.rs`), then what only the
-//! rule has: its receipt (the rule selects a module of the reply) and its undecided positions (a
-//! dynamic import that reaches it). A rule kind whose receipt the model does not know gives no
-//! receipt (`Unsupported::Rule`). The receipt binds the checked scope to its model and rule.
-//!
-//! A crate outside the model cannot make the proof:
-//!
-//! ```compile_fail,E0451
-//! fn forge() -> archkeel_model::ScopeComplete {
-//!     archkeel_model::ScopeComplete { serial: 0, rule: String::new() }
-//! }
-//! ```
+//! Assign coverage evidence and unresolved observations to the subject that reads them.
 
 use std::collections::BTreeSet;
 use std::marker::PhantomData;
 
-use archkeel_contract::fixed_runtime_load::FixedRuntimeLoadRule;
-use archkeel_contract::{head_of, Rule, RuleKind};
+use archkeel_contract::{Rule, RuleKind};
 
 use crate::causes::{Cause, Held};
 use crate::gap_effects::{effect_window_kinds, WindowKind};
@@ -46,20 +31,6 @@ pub fn rule_window_kinds(kind: RuleKind) -> Vec<WindowKind> {
         .collect()
 }
 
-/// The receipt that one model saw the whole scope of one rule.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ScopeComplete {
-    serial: u64,
-    rule: String,
-}
-
-impl ScopeComplete {
-    /// True when this receipt covers the given rule of the given model.
-    pub fn covers(&self, model: &Model, rule: &str) -> bool {
-        self.serial == model.serial() && self.rule == rule
-    }
-}
-
 /// The model of one `Model::scope` call, with its brand.
 #[derive(Debug)]
 pub struct Scope<'id, 'm> {
@@ -68,17 +39,24 @@ pub struct Scope<'id, 'm> {
 }
 
 impl Model {
-    /// The coverage receipt for the rule, or the first reason that holds its scope.
-    pub fn prove_scope(&self, rule: &Rule) -> Result<ScopeComplete, Reason> {
-        crate::scope_order::rule(self, rule)?;
-        Ok(self.scope_receipt(head_of(rule).id().as_text().to_owned()))
+    /// Matched reach declarations whose stated effect touches this rule.
+    pub fn reaches_read_by(&self, rule: &Rule) -> Vec<&crate::Applied> {
+        crate::gap_effects::assumed(self, rule)
     }
 
-    fn scope_receipt(&self, rule: String) -> ScopeComplete {
-        ScopeComplete {
-            serial: self.serial(),
-            rule,
-        }
+    /// Whether this rule reads code or edges that a page load can affect.
+    pub fn reads_page_loads(&self, rule: &Rule) -> bool {
+        crate::gap_effects::reads_page_loads(self, rule)
+    }
+
+    /// Whether the scan has a complete, available written-site receipt.
+    pub fn written_sites_observed(&self) -> bool {
+        self.has_written_coverage()
+    }
+
+    /// The applicable premise actually used to assign a page load.
+    pub fn static_serving_used(&self) -> Option<&str> {
+        self.page_boundary.used_static_serving.as_deref()
     }
 
     /// The ordered causes that hold a rule.
@@ -132,12 +110,12 @@ impl Model {
         .map(|held| Cause::ScopedGaps(held).into())
     }
 
-    /// The layout coverage receipt, or the reason that holds it.
-    pub fn prove_layout(&self, rule: String) -> Result<ScopeComplete, Reason> {
+    /// The missing layout evidence, if any.
+    pub fn layout_hold(&self) -> Option<Reason> {
         match self.layout_state() {
-            crate::proof::State::Complete => Ok(self.scope_receipt(rule)),
-            crate::proof::State::Incomplete(reason) => Err(reason.clone()),
-            crate::proof::State::Unread(part) => Err(part.clone().into()),
+            crate::proof::State::Complete => None,
+            crate::proof::State::Incomplete(reason) => Some(reason.clone()),
+            crate::proof::State::Unread(part) => Some(part.clone().into()),
         }
     }
 
@@ -152,23 +130,30 @@ impl Model {
             .collect()
     }
 
-    /// The coverage receipt for the window inventory, or the reason that holds it.
-    pub fn prove_window_inventory(
-        &self,
-        rule: &FixedRuntimeLoadRule,
-    ) -> Result<ScopeComplete, Reason> {
-        self.window_inventory()?;
-        Ok(self.scope_receipt(rule.windows_id()))
+    /// The missing window inventory evidence, if any.
+    pub fn window_inventory_hold(&self) -> Option<Reason> {
+        self.window_inventory().err()
+    }
+
+    /// What the producer reports about collection of the requested window inventory.
+    pub fn window_collection(&self) -> Option<archkeel_facts::envelope::CollectionState> {
+        self.graph()
+            .observed()
+            .scope_states
+            .map(|scope| scope.windows)
     }
 
     /// Every window of the run, approved or open.
     pub fn window_findings(&self) -> Vec<Window> {
+        self.windows().cloned().collect()
+    }
+
+    /// Each observed runtime window, with no approval decision.
+    pub fn windows(&self) -> impl Iterator<Item = &Window> {
         self.graph()
             .windows()
             .values()
             .chain(self.page_boundary.windows.values())
-            .cloned()
-            .collect()
     }
 
     fn window_inventory(&self) -> Result<(), Reason> {
@@ -225,17 +210,12 @@ impl Model {
             .chain(&pairs.dropped)
             .filter(|gap| window_effects::reads_window(self, gap, &reading, rule))
             .map(|gap| gap.id.as_str());
-        let approved = crate::gap_effects::assumed(self, rule)
+        let declared_window_ids = crate::gap_effects::assumed(self, rule)
             .into_iter()
-            .filter(|horse| {
-                self.graph()
-                    .windows()
-                    .get(&horse.gap)
-                    .is_some_and(|window| window.approval.is_some())
-            })
+            .filter(|horse| self.graph().windows().contains_key(&horse.gap))
             .map(|horse| horse.gap.as_str());
         crate::gap_effects::window_ids(self, rule)
-            .chain(approved)
+            .chain(declared_window_ids)
             .chain(
                 pair_ids
                     .chain(crate::scope_receipt::dynamic_imports(self, rule))
@@ -247,18 +227,18 @@ impl Model {
             .collect()
     }
 
-    /// Runtime edge windows that leave the UML written inventory unchanged.
-    pub fn uml_edge_windows(&self) -> Vec<String> {
+    /// The observed effects and their source IDs, including effects of runtime windows.
+    pub fn effects(&self) -> impl Iterator<Item = (&str, &archkeel_facts::data::GapEffect)> {
         self.graph()
             .observed()
             .effect_gaps
             .iter()
-            .filter(|gap| {
-                crate::gap_effects::outgoing_edges(&gap.effect)
-                    && self.graph().windows().contains_key(&gap.id)
-            })
-            .map(|gap| gap.id.clone())
-            .collect()
+            .map(|gap| (gap.id.as_str(), &gap.effect))
+    }
+
+    /// Unresolved page loads and their coverage references, if any.
+    pub fn page_load_hold(&self) -> Option<Reason> {
+        self.page_boundary.hold()
     }
 }
 
@@ -311,14 +291,7 @@ impl<'id, 'm> Scope<'id, 'm> {
     }
 }
 
-/// A UML target can name each component, so it needs coverage of the whole run (AD-494).
+/// The inventory holds without an effect-specific read set.
 pub(crate) fn uml_coverage(model: &Model, modules: &[&str]) -> Result<(), Reason> {
-    model.scope(|scope| scope.uml_run(modules, RunCoverage::All))
-}
-
-/// True when UML can decide an absence in its written inventory.
-pub(crate) fn uml_run(model: &Model, modules: &[&str]) -> bool {
-    model
-        .scope(|scope| scope.uml_run(modules, RunCoverage::Written))
-        .is_ok()
+    model.scope(|scope| scope.uml_run(modules, RunCoverage::Written))
 }

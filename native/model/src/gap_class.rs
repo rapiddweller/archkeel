@@ -240,7 +240,7 @@ impl Scoped {
 
 impl Scoped {
     /// The gaps `ids` and the facts `doubts` that they leave unknown, or `None` for no gap.
-    pub(crate) fn of(ids: Vec<String>, doubts: Vec<Doubt>) -> Option<Scoped> {
+    pub fn of(ids: Vec<String>, doubts: Vec<Doubt>) -> Option<Scoped> {
         (!ids.is_empty()).then_some(Scoped { ids, doubts })
     }
 

@@ -6,30 +6,25 @@
 
 use std::collections::BTreeMap;
 
-use archkeel_contract::window_patterns::WindowPattern;
-use archkeel_contract::PremiseName;
 use archkeel_facts::data::RuntimeSiteKind;
 use archkeel_facts::identity::sha256_hex;
 use archkeel_facts::page_load::{PageLoad, PageLoadTarget, PageWrite};
 
 use crate::causes::Cause;
 use crate::gap_class::{Doubt, Scoped};
-use crate::gaps::{CoverageGap, Window};
+use crate::gaps::{CoverageGap, Window, WindowOrigin};
 use crate::graph::Graph;
 use crate::reason::Reason;
-use crate::window_patterns::SiteMatches;
-
-pub(crate) const STATIC_SERVING: PremiseName = PremiseName::StaticPagesServedFromTheirDirectory;
 
 #[derive(Debug, Default)]
 pub(crate) struct PageBoundary {
     pub(crate) windows: BTreeMap<String, Window>,
     pub(crate) gaps: Vec<CoverageGap>,
-    pub(crate) uses_static_serving: bool,
+    pub(crate) used_static_serving: Option<String>,
 }
 
 impl PageBoundary {
-    pub(crate) fn read(graph: &Graph, static_serving: bool, patterns: &[WindowPattern]) -> Self {
+    pub(crate) fn read(graph: &Graph, static_serving: Option<&str>) -> Self {
         let mut boundary = Self::default();
         if !graph.settings().door_rules() {
             return boundary;
@@ -39,37 +34,20 @@ impl PageBoundary {
                 PageLoadTarget::File {
                     path,
                     outside_writes,
-                } if static_serving => {
-                    boundary.uses_static_serving = true;
-                    boundary.add_windows(load, path, outside_writes);
-                }
-                PageLoadTarget::File { .. } => boundary.gaps.push(load_gap(
-                    load,
-                    "the contract does not state static serving for the page",
-                )),
+                } => match static_serving {
+                    Some(premise) => {
+                        boundary.used_static_serving = Some(premise.to_owned());
+                        boundary.add_windows(load, path, outside_writes);
+                    }
+                    None => boundary.gaps.push(load_gap(
+                        load,
+                        "the contract does not state static serving for the page",
+                    )),
+                },
                 PageLoadTarget::Inline { writes } => {
                     boundary.add_windows(load, &load.page, writes);
                 }
                 PageLoadTarget::Unresolved(reason) => boundary.gaps.push(load_gap(load, reason)),
-            }
-        }
-        let kind = RuntimeSiteKind::TypescriptOutsideScript;
-        let sites = boundary
-            .windows
-            .values()
-            .map(|window| window.runtime_site.as_ref());
-        let matches = SiteMatches::new(sites.clone().flatten().map(|site| (kind, site)));
-        let bound: Vec<_> = sites
-            .map(|site| site.map(|site| matches.bind(site, kind, patterns)))
-            .collect();
-        for (window, observation) in boundary.windows.values_mut().zip(bound) {
-            let Some((site, approval)) = observation else {
-                continue;
-            };
-            window.runtime_site = Some(site);
-            window.approval = approval;
-            if window.approval.is_some() {
-                window.action = "Accepted under a contract decision.";
             }
         }
         boundary
@@ -102,7 +80,10 @@ impl PageBoundary {
                     line: Some(write.line),
                     window_kind: Some(RuntimeSiteKind::TypescriptOutsideScript),
                     runtime_site: Some(site.clone()),
-                    approval: None,
+                    origin: WindowOrigin::PageWrite {
+                        id: write.id.clone(),
+                    },
+                    source_module: None,
                     diagnosis: None,
                 });
         }

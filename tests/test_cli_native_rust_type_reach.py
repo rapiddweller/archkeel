@@ -341,7 +341,7 @@ def test_indirect_calls_use_the_caller_and_span_and_refuse_legacy_approval(
     _approve_indirect(root, windows)
     code, after = outcome(root)
     assert code == 2, after
-    assert "legacy window pattern witnesses are retired" in after["refusal"]["message"]
+    assert "unknown field `bound`" in after["refusal"]["message"]
     assert "frame" not in after
 
 

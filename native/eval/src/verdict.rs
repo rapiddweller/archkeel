@@ -4,7 +4,21 @@
 
 //! The verdict of one rule and the decision that carries it (AD-363).
 //!
-use archkeel_model::{Model, Reason, ScopeComplete};
+use archkeel_model::{Model, Reason};
+
+/// Evidence that eval found no hold for this rule in this model.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ScopeComplete {
+    serial: u64,
+    rule: String,
+}
+
+impl ScopeComplete {
+    /// True when this receipt belongs to the given model and rule.
+    pub fn covers(&self, model: &Model, rule: &str) -> bool {
+        self.serial == model.serial() && self.rule == rule
+    }
+}
 
 /// The verdict of one rule. A caller reads it from a `Decision` by reference; it holds no bare
 /// `Verdict`.
@@ -29,13 +43,12 @@ pub struct Decision {
 }
 
 impl Decision {
-    pub(crate) fn from_scope(scope: Result<ScopeComplete, Reason>) -> Decision {
-        let receipt = match scope {
-            Ok(receipt) => receipt,
-            Err(reason) => return Self::unknown(reason),
-        };
-        Decision {
-            verdict: Verdict::Pass(receipt),
+    pub(crate) fn pass(model: &Model, rule: &str) -> Self {
+        Self {
+            verdict: Verdict::Pass(ScopeComplete {
+                serial: model.serial(),
+                rule: rule.to_owned(),
+            }),
             reason: None,
         }
     }

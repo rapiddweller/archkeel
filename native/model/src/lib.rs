@@ -8,7 +8,6 @@
 //! slice, the modules, packages, edges, cycles and the scope proof of the reply. This skeleton has
 //! the ids, the tables, the components and the evidence for evaluation:
 //!
-//! - `ScopeComplete` binds a coverage receipt to a model and a rule (`Model::prove_scope`).
 //! - `Reason` and `Unsupported`: a part that no slice has ported answers with its name, never
 //!   with an empty result.
 //! - `Section`: the 20 compared sections of `architecture.json` and the slice that ports each.
@@ -23,7 +22,7 @@
 //! - Slice S4: the scope proof (`proof.rs`, AD-378): the causes that make the scope of a run
 //!   incomplete in the reference engine (pair gaps, the work tree, the runtime, the producer, the
 //!   profile limits, the subject check of every rule), made one time per model, and the receipt
-//!   and the undecided positions of each rule (`Model::prove_scope`).
+//!   and the undecided positions of each rule (`Model::rule_causes`).
 //!
 //! - Slice S5: the import matchers of the direction kinds (`direction.rs`, AD-380): one matcher
 //!   per kind serves the violations of the evaluator and the undecided positions of the scope
@@ -52,7 +51,7 @@ mod construct_replay_tests;
 
 mod published;
 mod published_items;
-pub use published::{unused as unused_public, Unused};
+pub use published::{stated_users, unused as unused_public, Unused};
 pub use published_items::PublicItem;
 
 mod closed_path;
@@ -61,21 +60,17 @@ mod coverage;
 mod cycles;
 mod door_match;
 mod door_reach;
-pub use door_reach::{Applied, TrojanHorseProblem, TrojanHorses};
+pub use direction::item_route_hold;
+pub use door_match::{near as nearby_reach_sites, sites_of as reach_sites, TrojanHorse};
+pub use door_reach::{Applied, ReachEvidence, TrojanHorseProblem, TrojanHorses};
 mod direction_types;
 mod edges;
 mod gap_class;
-mod window_approval;
-mod window_effects;
-mod window_patterns;
-mod written_doors;
-pub use window_approval::WindowDecision;
-pub use window_patterns::indirect_anchor;
 mod gap_effects;
 mod premises;
-pub use premises::{
-    kind_word, of_kind_word, premise_words, rule_premises, PremiseKind, UsedPremise,
-};
+mod window_effects;
+mod written_doors;
+pub use premises::{kind_word, of_kind_word, premise_words, PremiseKind, UsedPremise};
 mod gaps;
 mod graph;
 mod ids;
@@ -142,12 +137,12 @@ mod observed;
 mod page_boundary;
 mod proof;
 mod subjects;
-pub use scope::{rule_window_kinds, ScopeComplete};
+pub use scope::rule_window_kinds;
 
 pub use causes::{Cause, Held, Part};
 pub use causes_interface::{InterfaceGap, InterfaceHold};
 pub use coverage::PairOrigin;
-pub use gap_class::Scoped;
+pub use gap_class::{Doubt, Scoped};
 
 // Slice S5: the import matchers of the direction kinds and the sides they share (AD-380).
 mod direction;
@@ -167,7 +162,9 @@ mod roots;
 pub use closed_path::{cycle_path, Link};
 pub use component_cycles::{cycles_of_components, ComponentCycle};
 
-pub use gaps::{CoverageGap, Window, WindowDiagnosis};
+pub use gaps::{
+    indirect_anchor, CoverageGap, Window, WindowComponent, WindowDiagnosis, WindowOrigin,
+};
 pub use sides::{shape, Direction, Shape};
 
 // The models of an inside-contract tree (AD-385): one model for each contract of the tree.

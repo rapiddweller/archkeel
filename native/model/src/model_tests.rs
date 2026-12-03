@@ -21,13 +21,12 @@ use crate::section::{Porting, Section, Slice};
 fn each_contract_reads_the_same_load_with_its_own_premise() -> Result<(), &'static str> {
     use std::sync::Arc;
 
-    use archkeel_facts::data::{OperationAnchors, RuntimeSite};
+    use archkeel_facts::data::{OperationAnchor, RuntimeSite};
     use archkeel_facts::identity::outside_script_id;
     use archkeel_facts::page_load::{PageLoad, PageLoadTarget, PageWrite};
 
     use crate::graph::Graph;
     use crate::model::Model;
-    use crate::page_boundary::STATIC_SERVING;
     use crate::proof::State;
     use crate::settings::{Producer, Settings};
 
@@ -35,9 +34,7 @@ fn each_contract_reads_the_same_load_with_its_own_premise() -> Result<(), &'stat
     facts.adapter.name = facts.profile.as_str().to_owned();
     let id = outside_script_id("boot.js", "1:15");
     let write = "window.Math = f";
-    let anchor = OperationAnchors::default()
-        .next("boot.js", ("", 0), write)
-        .unwrap();
+    let anchor = OperationAnchor::of("", write).unwrap();
     facts.page_loads = Some(vec![PageLoad {
         page: "src/index.html".to_owned(),
         source: "src/index.html".to_owned(),
@@ -64,7 +61,7 @@ fn each_contract_reads_the_same_load_with_its_own_premise() -> Result<(), &'stat
     let mut contract = serde_json::json!({
         "schema_version": "3.26.0", "components": [], "rules": []
     });
-    let read = |value: &serde_json::Value| {
+    let read = |value: &serde_json::Value, static_serving| {
         let text = serde_json::to_vec(value).unwrap();
         let ParsedContract::Complete(parsed) = archkeel_contract::parse(&text).unwrap() else {
             return Err("expected a complete contract");
@@ -76,20 +73,27 @@ fn each_contract_reads_the_same_load_with_its_own_premise() -> Result<(), &'stat
             Arc::clone(&graph),
             (State::Complete, State::Complete),
             None,
+            static_serving,
         ))
     };
-    let without = read(&contract)?;
+    let without = read(&contract, None)?;
     assert!(without.window_findings().is_empty());
     assert_eq!(without.page_load_gaps().len(), 1);
     contract["declarations"] = serde_json::json!({
         "premises": [{
-            "id": "P-PAGES", "name": archkeel_contract::premise_word(STATIC_SERVING),
+            "id": "P-PAGES", "name": "static_pages_served_from_their_directory",
             "rationale": "Serve the page from its directory.", "provenance": ["README.md"]
         }]
     });
-    let with = read(&contract)?;
+    let with = read(&contract, Some("P-PAGES"))?;
     assert!(with.page_load_gaps().is_empty());
-    assert_eq!(with.window(&id).unwrap().line, Some(2));
+    let window = with.window(&id).unwrap();
+    assert_eq!(window.line, Some(2));
+    assert_eq!(window.origin, crate::WindowOrigin::PageWrite { id });
+    assert_eq!(
+        with.window_component(window),
+        crate::WindowComponent::Unresolved
+    );
     assert!(graph.windows().is_empty());
     Ok(())
 }
@@ -104,7 +108,7 @@ impl crate::graph::Graph {
             facts,
             facts.analysis_capabilities(),
             settings,
-            &crate::Needs::default(),
+            crate::TrojanHorses::default(),
         )
     }
 }
@@ -213,8 +217,6 @@ fn file(module: &str, package: &str, path: &str) -> FileFact {
         all_literal: false,
         compatibility_logic_free: false,
         stable_bindings: Vec::new(),
-        literal_tuples: Default::default(),
-        loader_calls: Default::default(),
         blank: false,
         class_inventory_empty: None,
         class_inventory_site: None,
@@ -353,6 +355,7 @@ fn a_package_of_two_components_selects_the_modules_of_the_last_one() {
 
 fn coverage(selected: &[&str], gaps: Vec<Record<GapFact>>) -> Coverage {
     Coverage {
+        scope_states: None,
         measures: None,
         files_parsed: 1,
         files_read: 1,

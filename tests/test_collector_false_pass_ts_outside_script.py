@@ -69,8 +69,7 @@ def _writer_pattern(site: dict) -> dict:
     pattern = {
         "id": "WINDOW-BOOT",
         "window_kind": "typescript_outside_script",
-        "bound": {"paths": [site["path"]]},
-        "members": [{**site, "count": 1}],
+        "site": {key: site[key] for key in ("path", "caller", "witness")},
         "premise_id": "P-BOOT",
         "rationale": "Review this writer.",
         "authored_by": "agent",
