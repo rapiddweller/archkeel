@@ -99,24 +99,13 @@ impl RuleResult {
         }
     }
 
-    pub(crate) fn linked(
-        mut self,
-        approvals: &WindowApprovals,
-        ids: Vec<String>,
-    ) -> (Self, Option<Reason>) {
+    pub(crate) fn linked(mut self, approvals: &WindowApprovals, ids: Vec<String>) -> Self {
         for id in ids {
-            match approvals.get(&id) {
-                Some(approval) => self.approve(approval),
-                None => self.windows.push(id),
+            if approvals.get(&id).is_none() {
+                self.windows.push(id);
             }
         }
-        let hold = (!self.windows.is_empty()).then(|| {
-            Reason::from(Cause::Receipt(
-                "an unapproved window can change what the rule reads",
-            ))
-        });
-        self.add_holds(hold.iter().cloned());
-        (self, hold)
+        self
     }
 
     pub(crate) fn approved<'a>(
@@ -297,7 +286,7 @@ pub(crate) fn decide(
     result.add_holds(tree_hold.cloned());
     result.add_holds(test_scope.cloned());
     result.add_holds(decision.reason().cloned());
-    let (result, _) = result
+    let result = result
         .with_declared(|| evidence.premises)
         .linked(approvals, evidence.windows);
     let declared_reach =
@@ -322,7 +311,7 @@ pub(crate) fn hold_pass(decision: Decision, hold: Option<&Reason>) -> Decision {
 
 #[cfg(test)]
 #[test]
-fn an_open_window_holds_a_premised_pass_and_does_not_erase_a_failure() {
+fn an_open_window_keeps_independent_verdicts_and_holds() {
     use archkeel_model::PremiseKind;
 
     let result = |conformity| {
@@ -338,17 +327,17 @@ fn an_open_window_holds_a_premised_pass_and_does_not_erase_a_failure() {
     assert!(passing.premises().is_empty());
     assert_eq!(passing.holds().len(), 1);
     for (before, expected) in [
+        (RuleResult::new(Conformity::Pass), Conformity::Pass),
         (passing, Conformity::Unknown),
         (result(Conformity::Fail), Conformity::Fail),
     ] {
         let ids = vec!["UNKNOWN-window".to_owned()];
-        let (after, hold) = before.linked(&WindowApprovals::default(), ids.clone());
+        let holds = before.holds().len();
+        let after = before.linked(&WindowApprovals::default(), ids.clone());
         assert_eq!(after.conformity(), expected);
         assert!(after.premises().is_empty());
         assert_eq!(after.windows(), ids);
-        assert!(hold
-            .as_ref()
-            .is_some_and(|reason| after.holds().contains(reason)));
+        assert_eq!(after.holds().len(), holds);
     }
 }
 

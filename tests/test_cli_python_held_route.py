@@ -12,6 +12,7 @@ from typing import Any
 
 import pytest
 from test_cli_native_python_imports import BASE, RULE, component, project, verdict
+from test_cli_python_writer_sites import _approve
 
 HOLD = 'import importlib.resources\nimportlib.resources.files("app")\n'
 SERVICE = "def run() -> None:\n    pass\n"
@@ -92,19 +93,56 @@ def test_an_outside_writer_keeps_the_window_and_the_written_facade_passes(
         script="import app.facade as facade\nfacade.run = print\n",
         public=["app.service:run", "app.facade:run"],
     )
-    path = root / "architecture-contract.json"
-    contract = json.loads(path.read_text())
-    contract["rules"].append(
-        {**RULE, "id": "TYPES", "kind": "boundary_types", "source": "app.facade"}
-    )
-    path.write_text(json.dumps(contract))
     frame = verdict(release_core, root)["frame"]
     assert frame["rules"]["INTERFACE"][1] == "PASS", frame["explained"]
-    assert frame["rules"]["TYPES"][1] == "PASS", frame["explained"]
     assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL"
     assert any(
         window["file"] == "scripts/tool.py" for window in frame["windows"]["WINDOWS-ACCEPTED"]
     )
+
+
+@pytest.mark.parametrize("forbidden", [False, True])
+def test_an_outside_window_does_not_decide_a_written_interface(
+    release_core: Path, tmp_path: Path, forbidden: bool
+) -> None:
+    root = tree(
+        tmp_path,
+        facade_in_service=True,
+        script="import app.facade as facade\nfacade.run = print\n",
+        public=["app.service:run"] + ([] if forbidden else ["app.facade:run"]),
+    )
+    expected = "FAIL" if forbidden else "PASS"
+    frame = verdict(release_core, root)["frame"]
+    assert frame["rules"]["INTERFACE"][1] == expected
+    assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL"
+    [window] = frame["windows"]["WINDOWS-ACCEPTED"]
+    assert frame["rule_windows"]["INTERFACE"]["ids"] == [window["id"]]
+    _approve(root, window)
+    frame = verdict(release_core, root)["frame"]
+    assert frame["rules"]["INTERFACE"][1] == expected
+    assert not frame.get("rule_windows", {}).get("INTERFACE")
+    assert not frame.get("premises", {}).get("INTERFACE")
+    assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "CONDITIONAL_PASS"
+    [approved] = frame["windows"]["WINDOWS-ACCEPTED"]
+    assert approved["id"] == window["id"]
+    assert approved["approval"]["premise_id"] == "P-ESCAPE"
+
+
+def test_missing_written_binding_stays_unknown_beside_an_outside_window(
+    release_core: Path, tmp_path: Path
+) -> None:
+    root = tree(
+        tmp_path,
+        facade_in_service=True,
+        script="import app.facade as facade\nfacade.run = print\n",
+        public=["app.facade"],
+        facade="def run(): pass\nothers = []\n__all__ = ['run'] + others\n",
+    )
+    frame = verdict(release_core, root)["frame"]
+    assert frame["rules"]["INTERFACE"][1] == "UNKNOWN", frame["explained"]
+    assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL"
+    assert frame["rule_windows"]["INTERFACE"]["ids"]
+    assert frame["rule_holds"]["INTERFACE"]
 
 
 def test_a_written_facade_import_passes_when_the_namespace_later_escapes(

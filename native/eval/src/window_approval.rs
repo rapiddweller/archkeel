@@ -213,6 +213,28 @@ mod tests {
     use serde_json::json;
 
     #[test]
+    fn observed_approvals_do_not_qualify_an_independent_verdict() {
+        let mut approvals = WindowApprovals::default();
+        approvals.applied.insert(
+            "approved".to_owned(),
+            WindowDecision {
+                premise_id: "P".to_owned(),
+                decided_by: DecidedBy::Architect,
+                authored_by: DecidedBy::Agent,
+                approved_by: "Reviewer".to_owned(),
+                pattern_id: "APPROVAL".to_owned(),
+            },
+        );
+        let result = crate::decide::RuleResult::new(crate::decide::Conformity::Pass)
+            .linked(&approvals, vec!["approved".to_owned(), "open".to_owned()]);
+        assert_eq!(result.conformity(), crate::decide::Conformity::Pass);
+        assert_eq!(result.windows(), ["open"]);
+        assert!(result.premises().is_empty());
+        assert!(result.holds().is_empty());
+        assert!(approvals.get("approved").is_some());
+    }
+
+    #[test]
     fn only_a_unique_operation_with_the_reviewed_effect_is_approved() -> Result<(), String> {
         let anchor = "a".repeat(64);
         let digest = "d".repeat(64);

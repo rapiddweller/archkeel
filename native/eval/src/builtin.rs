@@ -69,9 +69,9 @@ pub(crate) fn fixed_runtime_load<'m>(
             .chain(layout_hold)
             .chain(test_scope.cloned()),
     );
-    let (result, window_hold) = result.linked(approvals, windows);
+    let result = result.linked(approvals, windows);
     RuntimeLoad {
-        decision: hold_pass(decision, window_hold.as_ref()),
+        decision,
         result,
         loads,
     }
@@ -147,7 +147,7 @@ pub(crate) fn windows_accepted(
         .with_declared(|| crate::premises::page_load(model).into_iter().collect());
     result.add_holds(holds.into_iter().chain(test_scope.cloned()));
     Inventory {
-        decision: crate::decide::hold_pass(decision, result.holds().first()),
+        decision: hold_pass(decision, result.holds().first()),
         result,
         findings: Some(findings),
         complete,

@@ -113,11 +113,13 @@ def test_a_module_that_a_name_entry_lists_only_in_part_is_named_not_passed(
     assert rows(result)["BOUNDARY"] == "UNKNOWN", result["frame"]["explained"]
 
 
-def test_a_declared_module_that_the_scan_does_not_hold_is_a_named_gap_and_never_a_pass(
+def test_a_declared_module_that_the_scan_does_not_hold_is_a_named_gap(
     release_core: Path, tmp_path: Path
 ) -> None:
     result = scan(tmp_path, release_core, ["app.ghost"], ["app.tasks.a"])
     kinds = {gap["kind"] for gap in result["gaps"]}
     assert "trojan_horse_reach.invalid" in kinds, kinds
-    assert rows(result)["BOUNDARY"] == "UNKNOWN"
+    assert rows(result)["BOUNDARY"] == "PASS"
     assert rows(result)["WINDOWS-ACCEPTED"] == "FAIL"
+    assert result["frame"]["rule_windows"]["BOUNDARY"]["ids"]
+    assert result["status"] == "FAIL" and result["exit_code"] == 1

@@ -62,13 +62,7 @@ pub(crate) fn decide_uml(
     };
     let mut result = RuleResult::new(conformity);
     result.add_holds(holds);
-    let (result, window_hold) = result.linked(approvals, windows);
-    let comparison = match (comparison, window_hold) {
-        (UmlOutcome::Pass, Some(reason)) => {
-            UmlOutcome::Unknown(UmlGap::Incomplete(reason.to_string()))
-        }
-        (comparison, _) => comparison,
-    };
+    let result = result.linked(approvals, windows);
     UmlResult { comparison, result }
 }
 

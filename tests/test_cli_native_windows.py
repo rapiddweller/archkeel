@@ -42,7 +42,7 @@ def test_open_loader_and_written_import(release_core: Path, tmp_path: Path, viol
     root = _project(tmp_path, source)
     result = verdict(release_core, root)
     frame = result["frame"]
-    assert rows(result)["FORBID"] == ("FAIL" if violation else "UNKNOWN")
+    assert rows(result)["FORBID"] == ("FAIL" if violation else "PASS")
     assert rows(result)[WINDOWS] == "FAIL"
     assert result["exit_code"] == 1
     assert frame["status"] == "FAIL"
@@ -58,7 +58,7 @@ def test_open_loader_and_written_import(release_core: Path, tmp_path: Path, viol
     assert window["cause"] and window["action"]
     if not violation:
         text = command(release_core, root, "--text").stdout
-        assert "FORBID: UNKNOWN, windows: 1" in text
+        assert "FORBID: PASS (doors), windows: 1" in text
         assert "src/app/client.py:3" in text
         assert "Diagnosis: runtime_selection" in text
         line = next(line for line in text.splitlines() if window["cause"] in line)

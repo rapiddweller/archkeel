@@ -255,7 +255,7 @@ fn unresolved_imports_release_a_file_rule_and_no_other_cause_does(
 }
 
 #[test]
-fn only_a_window_that_can_change_the_selected_edges_holds_the_rule() -> Result<(), String> {
+fn only_a_window_that_can_change_the_selected_edges_links_the_rule() -> Result<(), String> {
     let source = "shop.src.data.local_x2e_ts";
     let unrelated = "shop.src.domain.order_x2e_ts";
     let contract = crate::tests::contract(|contract| {
@@ -272,13 +272,13 @@ fn only_a_window_that_can_change_the_selected_edges_holds_the_rule() -> Result<(
     })
     .ok_or("dependency contract")?;
     let linked = crate::tests::reply_or_refusal(|_| {})?;
-    for (effect, expected) in [
-        (GapEffect::EveryModule, crate::Conformity::Unknown),
+    for (effect, linked) in [
+        (GapEffect::EveryModule, true),
         (
             GapEffect::Edges {
                 sources: vec![ModuleName::new(unrelated)],
             },
-            crate::Conformity::Pass,
+            false,
         ),
     ] {
         let mut reply = linked.reply().clone();
@@ -321,14 +321,10 @@ fn only_a_window_that_can_change_the_selected_edges_holds_the_rule() -> Result<(
             .into_iter()
             .next()
             .ok_or("dependency outcome")?;
-        let expected_windows = if expected == crate::Conformity::Unknown {
-            &["WINDOW-effect"][..]
-        } else {
-            &[]
-        };
+        let expected_windows = if linked { &["WINDOW-effect"][..] } else { &[] };
         assert_eq!(
             outcome.result().conformity(),
-            expected,
+            crate::Conformity::Pass,
             "{:?}",
             outcome.result().holds()
         );
