@@ -158,6 +158,7 @@ impl Usable {
 }
 
 /// The state of the contract input, and the contract when the core can use it.
+#[cfg(test)]
 pub(crate) fn answer(input: ContractInput) -> (ContractState, Option<Usable>) {
     match load(&input) {
         Ok(usable) => (usable.state(), Some(usable)),

@@ -26,7 +26,9 @@ use archkeel_store::Ingested;
 
 use crate::baseline_frame;
 use crate::contract::{InsideFile, Usable};
-use crate::dual_run::{self, Answered, Phases, ReplyInput, Run, Shared, Trust, CODE_DIGEST};
+use crate::dual_run::{
+    self, Answered, Phases, ReplyInput, Run, RunTree, Shared, Trust, CODE_DIGEST,
+};
 use crate::scan_contracts;
 
 /// The first words of the reason of a reply that the core cannot verify. The shell counts it.
@@ -229,7 +231,7 @@ fn one(
         };
     let contracts = scan_contracts::prepared_tree(&prepared, MAX_BYTES, request.root_only)?;
     if let Some(reason) = crate::capability::Capability::refusal_for(
-        Some(prepared.language),
+        prepared.language,
         !prepared.rust_facts_configured,
         &contracts.1,
     ) {
@@ -280,7 +282,7 @@ fn decide(
     let reading = clock.map(|now| now());
     let (insides, tree) = contracts;
     // AD-466: the core reads and binds each provenance document of the tree.
-    let documents = crate::provenance::read(&scanned, &insides, MAX_BYTES)?;
+    let documents = crate::provenance::read(&scanned, &tree, &insides, MAX_BYTES)?;
     let read = clock
         .zip(reading)
         .map_or(Duration::ZERO, |(now, start)| now() - start);
@@ -315,7 +317,7 @@ fn decide(
             case: "scan".to_owned(),
             path,
             contract,
-            insides,
+            tree: RunTree::Prepared(Box::new(tree)),
             reply: ReplyInput::Collected(Box::new(Ok(reply))),
             sections: Vec::new(),
             namespace,

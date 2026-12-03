@@ -22,7 +22,7 @@ use archkeel_store::Ingested;
 use serde::Deserialize;
 
 use crate::baseline_frame;
-use crate::contract::{ContractInput, ContractState, InsideFile};
+use crate::contract::{ContractInput, ContractState, Usable};
 #[cfg(any(test, feature = "harness"))]
 use crate::decode::{decode, hex, insides, InsideJson, ReplyBytes, INFLATE_LIMIT};
 use crate::engine::{Answer, Engine};
@@ -108,7 +108,7 @@ pub(crate) fn answer(input: &[u8]) -> Result<Answered, String> {
             case: request.case,
             path,
             contract: contract.into_bytes(),
-            insides: insides(request.insides)?,
+            tree: RunTree::Supplied(insides(request.insides)?),
             reply: ReplyInput::bytes(request.reply.map(|bytes| hex(&bytes.hex)).transpose()?),
             sections: request::sections(&request.sections)?,
             namespace: request.namespace,
@@ -152,6 +152,13 @@ impl ReplyInput {
     }
 }
 
+/// The contract of a linked scan, or the inside files of a harness request.
+pub(crate) enum RunTree {
+    Prepared(Box<Usable>),
+    #[cfg(any(test, feature = "harness"))]
+    Supplied(Vec<crate::contract::InsideFile>),
+}
+
 /// What a request kind gives to the one engine path (`run`): the dual run of the harness
 /// (`answer`) or the check request of the shell (`check.rs`). The two kinds differ only here.
 pub(crate) struct Run<B, T> {
@@ -160,7 +167,7 @@ pub(crate) struct Run<B, T> {
     pub(crate) case: String,
     pub(crate) path: String,
     pub(crate) contract: Vec<u8>,
-    pub(crate) insides: Vec<InsideFile>,
+    pub(crate) tree: RunTree,
     pub(crate) reply: ReplyInput,
     pub(crate) sections: Vec<archkeel_model::Section>,
     pub(crate) namespace: String,
@@ -228,7 +235,15 @@ pub(crate) fn run(
     let input = ContractInput {
         path: run.path,
         bytes: run.contract,
-        insides: run.insides,
+        insides: Vec::new(),
+    };
+    let (contract, input) = match run.tree {
+        RunTree::Prepared(usable) => (engine.install_contract(*usable), input),
+        #[cfg(any(test, feature = "harness"))]
+        RunTree::Supplied(insides) => {
+            let input = ContractInput { insides, ..input };
+            (engine.take_contract(&input), input)
+        }
     };
     // The base shares the contract of the request: `check` reads both commits under the contract
     // at the baseline commit (AD-399).
@@ -255,10 +270,6 @@ pub(crate) fn run(
     let contract_digest = archkeel_facts::identity::sha256_hex(&input.bytes);
     engine.answer(Request::Settings(settings.clone()));
     let path = input.path.clone();
-    let contract = match engine.answer(Request::Contract(input)) {
-        Answer::Contract(state) => state,
-        other => ContractState::Refused(format!("unexpected answer {other:?}")),
-    };
     // A budget that the baseline compares within its ceiling is decided by the comparison, so the
     // profile does not hold the run for it. The values come from a first derivation (#2162).
     let _ = engine.inputs();

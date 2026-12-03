@@ -96,7 +96,7 @@ pub(crate) fn answer(input: &[u8]) -> Result<Answered, String> {
             case: "check".to_owned(),
             path: request.contract.path,
             contract: decode::hex(&request.contract.hex)?,
-            insides: decode::insides(request.insides)?,
+            tree: dual_run::RunTree::Supplied(decode::insides(request.insides)?),
             reply,
             sections: Vec::new(),
             namespace: request.namespace,
