@@ -101,6 +101,8 @@ pub(crate) enum Collect {
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub(super) struct CollectionGap {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) part: Option<String>,
     id: archkeel_facts::ids::FactId,
     kind: String,
     subjects: Vec<String>,
@@ -117,6 +119,7 @@ pub(super) fn collection_gaps(reply: Option<&Ingested>) -> Vec<CollectionGap> {
         .into_iter()
         .flat_map(|reply| &reply.reply().facts.coverage.gaps)
         .map(|gap| CollectionGap {
+            part: None,
             id: gap.id.clone(),
             kind: gap.kind().as_str().to_owned(),
             subjects: gap.subjects.clone(),
@@ -138,10 +141,14 @@ pub(super) fn collection_metadata(
     (collection_gaps(reply), measures)
 }
 
-#[derive(PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[derive(Default, PartialEq, Eq, Serialize, schemars::JsonSchema)]
 pub(super) struct Location {
     pub(super) path: String,
     pub(super) line: i64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) end_line: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) column: Option<i64>,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
@@ -149,6 +156,8 @@ pub(super) struct UnsupportedParts {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schemars(skip)]
     pub(super) rules: Option<archkeel_report::RuleReasons>,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub(super) parts: BTreeMap<String, String>,
     pub(super) sections: BTreeMap<&'static str, String>,
     pub(super) report: Option<String>,
 }
@@ -300,6 +309,7 @@ impl Verification {
     pub(super) fn of(
         ruling: &archkeel_report::Ruling,
         reply: Option<&Ingested>,
+        topology: Option<&crate::topology_projection::Topology>,
         collect: &Option<Collect>,
         part: Option<&str>,
     ) -> Self {
@@ -309,7 +319,12 @@ impl Verification {
         };
         let coverage = match (reply, collect) {
             (Some(reply), Some(Collect::Derived { request, .. })) => {
-                vec![ScopedCoverage::of(reply, &request.snapshot, part)]
+                let mut coverage = ScopedCoverage::of(reply, &request.snapshot, part);
+                let topology_facts = topology
+                    .into_iter()
+                    .flat_map(crate::topology_projection::Topology::cited_facts);
+                coverage.cite(reply, ruling.cited_facts().chain(topology_facts));
+                vec![coverage]
             }
             _ => Vec::new(),
         };
@@ -329,10 +344,33 @@ pub(crate) enum RunMode {
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
-#[serde(tag = "outcome", content = "reason", rename_all = "snake_case")]
+#[serde(tag = "outcome", rename_all = "snake_case")]
 pub(crate) enum RunStop {
-    Refused(String),
-    Failed(String),
+    Refused {
+        reason: String,
+        refusal_kind: StopKind,
+    },
+    Failed {
+        reason: String,
+    },
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+#[schemars(rename = "Kind")]
+pub(crate) enum StopKind {
+    ParseWorkLimit,
+    Unsupported,
+}
+
+impl From<archkeel_collect::RefusalKind> for StopKind {
+    fn from(kind: archkeel_collect::RefusalKind) -> Self {
+        use archkeel_collect::RefusalKind;
+        match kind {
+            RefusalKind::ParseWork => Self::ParseWorkLimit,
+            RefusalKind::Unsupported | RefusalKind::Contract => Self::Unsupported,
+        }
+    }
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
@@ -391,6 +429,7 @@ pub(super) fn locations(
                 Location {
                     path: path.to_owned(),
                     line,
+                    ..Location::default()
                 },
             );
         }

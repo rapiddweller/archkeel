@@ -70,7 +70,7 @@ pub(crate) fn join(
 struct Assembly {
     parts: Parts,
     rules: RulePublication,
-    unsupported: RuleReasons,
+    unsupported: BTreeMap<String, String>,
     rows: Vec<PartRow<Conformity>>,
     topologies: Vec<(String, Option<Topology>)>,
     explanations: Vec<Explain>,
@@ -93,6 +93,7 @@ impl Assembly {
                 sections: BTreeMap::new(),
                 unsupported: UnsupportedParts {
                     rules: None,
+                    parts: BTreeMap::new(),
                     sections: BTreeMap::new(),
                     report: None,
                 },
@@ -110,7 +111,7 @@ impl Assembly {
                 part_of: None,
             },
             rules: RulePublication::default(),
-            unsupported: RuleReasons::Each(BTreeMap::new()),
+            unsupported: BTreeMap::new(),
             rows: Vec::new(),
             topologies: Vec::new(),
             explanations: Vec::new(),
@@ -184,18 +185,28 @@ impl Assembly {
         if let Some(premise) = report.premise.filter(|text| !self.premises.contains(text)) {
             self.premises.push(premise);
         }
-        if let RuleReasons::Each(existing) = &mut self.unsupported {
-            match report.unsupported {
-                RuleReasons::Each(reasons) => {
-                    existing.extend(reasons);
-                    self.parts.gaps.append(&mut metadata.gaps);
-                }
-                RuleReasons::All(reason) => {
-                    self.unsupported = RuleReasons::All(reason);
-                    self.parts.gaps = std::mem::take(&mut metadata.gaps);
+        self.add_gaps(&part.id, report.unsupported, &mut metadata.gaps)?;
+        Ok(())
+    }
+
+    fn add_gaps(
+        &mut self,
+        part: &str,
+        unsupported: RuleReasons,
+        gaps: &mut Vec<crate::baseline_frame::GapRow>,
+    ) -> Result<(), String> {
+        match unsupported {
+            RuleReasons::Each(reasons) => {
+                disjoint(&mut self.unsupported, reasons, "unsupported.rules")?;
+            }
+            RuleReasons::All(reason) => {
+                self.parts.unsupported.parts.insert(part.to_owned(), reason);
+                for gap in &mut *gaps {
+                    gap.part = Some(part.to_owned());
                 }
             }
         }
+        self.parts.gaps.append(gaps);
         Ok(())
     }
 
@@ -228,7 +239,10 @@ impl Assembly {
         for (section, rows) in metadata.sections {
             joined.sections.entry(section).or_default().extend(rows);
         }
-        joined.collection_gaps.extend(metadata.collection_gaps);
+        for mut gap in metadata.collection_gaps {
+            gap.part = Some(part.id.clone());
+            joined.collection_gaps.push(gap);
+        }
         joined
             .unsupported
             .sections
@@ -253,7 +267,7 @@ impl Assembly {
         };
         contract_files.insert(system.document.0.clone(), digest.clone());
         self.parts.system = Some(describe(system, digest, scope.is_ok(), self.rows));
-        self.parts.unsupported.rules = Some(self.unsupported);
+        self.parts.unsupported.rules = Some(RuleReasons::Each(self.unsupported));
         let verification = Verification {
             status,
             scope,
@@ -262,8 +276,8 @@ impl Assembly {
         let open = verification.scope.as_ref().err().map(String::as_str);
         if topology {
             self.parts.topology = Topology::join(self.topologies, open)?;
-            self.parts.explain = Explain::join(self.explanations);
         }
+        self.parts.explain = Explain::join(self.explanations);
         let published = SystemPublication {
             protocol: "archkeel-core-frame-2",
             status,

@@ -19,9 +19,7 @@
 
 use std::collections::BTreeMap;
 
-use archkeel_contract::head_of;
 use archkeel_facts::{FactData, GapFact, Record};
-use archkeel_model::{ModelTree, Reason};
 use archkeel_report::{RuleReasons, Ruling};
 use archkeel_store::Ingested;
 
@@ -54,19 +52,14 @@ impl Gaps {
 }
 
 /// The keys of a ruling and of the gaps of the collector reply.
-pub(crate) fn of_run(
-    ruling: &Ruling,
-    reply: Option<&Ingested>,
-    models: Option<&ModelTree>,
-) -> Gaps {
+pub(crate) fn of_run(ruling: &Ruling, reply: Option<&Ingested>) -> Gaps {
     let mut gaps = Gaps::default();
     if let RuleReasons::All(text) = ruling.unsupported() {
         gaps.unacceptable
             .push(format!("the whole contract: {text}"));
     }
-    let also = other_causes(ruling, models);
     for (rule, reason) in ruling.causes() {
-        let more = also.get(rule.as_str()).into_iter().flatten();
+        let more = ruling.secondary_holds(rule).iter();
         let first = archkeel_model::stable(reason)
             .into_iter()
             .map(|entry| (entry, false));
@@ -98,30 +91,6 @@ pub(crate) fn of_run(
         gaps.add(collector(record), 1);
     }
     gaps
-}
-
-/// The causes of an UNKNOWN rule beyond the one that its row shows. A rule can have several causes; the row
-/// names the first, so the key of a rule would move when the first cause is resolved and the next one shows.
-/// The baseline keys every cause instead (AD-1330). A rule whose first cause is not the reason of its row
-/// (a named row, a mounted root) adds nothing.
-fn other_causes<'a>(
-    ruling: &'a Ruling,
-    models: Option<&'a ModelTree>,
-) -> BTreeMap<&'a str, Vec<Reason>> {
-    let mut found: BTreeMap<&str, Vec<Reason>> = BTreeMap::new();
-    for model in models.into_iter().flat_map(ModelTree::models) {
-        for rule in model.contract().rules() {
-            let id = head_of(rule).id().as_text();
-            let Some(shown) = ruling.causes().get(id) else {
-                continue;
-            };
-            let all = model.rule_causes(rule);
-            if all.first() == Some(shown) && all.len() > 1 {
-                found.insert(id, all.into_iter().skip(1).collect());
-            }
-        }
-    }
-    found
 }
 
 /// The key of one gap of the collector. The module names the subject, else the file, else the

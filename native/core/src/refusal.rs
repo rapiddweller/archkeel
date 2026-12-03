@@ -4,6 +4,8 @@
 
 //! A typed refusal on stderr is not a ruling, a frame, or partial facts (AD-420).
 
+use crate::dual_run::StopKind;
+
 #[derive(Debug)]
 pub(crate) enum Error {
     Request(String),
@@ -17,19 +19,12 @@ enum Protocol {
     V1,
 }
 
-#[derive(serde::Serialize, schemars::JsonSchema)]
-#[serde(rename_all = "snake_case")]
-enum Kind {
-    ParseWorkLimit,
-    Unsupported,
-}
-
 /// The one typed refusal that the core writes on stderr; the shell reads it against the schema
 /// generated from this type (`frame_schema::refusal_schema`).
 #[derive(serde::Serialize, schemars::JsonSchema)]
 pub(crate) struct Refusal<'a> {
     protocol: Protocol,
-    kind: Kind,
+    kind: StopKind,
     subject: &'a str,
     reason: &'a str,
 }
@@ -52,14 +47,9 @@ impl std::fmt::Display for Error {
         match self {
             Self::Request(reason) => write!(out, "archkeel-core: {reason}"),
             Self::Refused(refusal) => {
-                let kind = match refusal.kind {
-                    archkeel_collect::RefusalKind::ParseWork => Kind::ParseWorkLimit,
-                    archkeel_collect::RefusalKind::Unsupported
-                    | archkeel_collect::RefusalKind::Contract => Kind::Unsupported,
-                };
                 let line = serde_json::to_string(&Refusal {
                     protocol: Protocol::V1,
-                    kind,
+                    kind: refusal.kind.into(),
                     subject: refusal.part,
                     reason: &refusal.reason,
                 })

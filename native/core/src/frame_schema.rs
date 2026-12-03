@@ -42,7 +42,11 @@ fn merged_branch(
     object.insert("properties".to_owned(), Value::Object(properties));
     let mut names = required.to_vec();
     if let Some(Value::Array(found)) = object.get("required") {
-        names.extend(found.iter().cloned());
+        for name in found {
+            if !names.contains(name) {
+                names.push(name.clone());
+            }
+        }
     }
     object.insert("required".to_owned(), Value::Array(names));
     branch
@@ -69,6 +73,10 @@ fn merge_flattened(value: &mut Value) {
                     .collect();
                 map.remove("properties");
                 map.remove("required");
+                // The branches now list the fields. Closing the parent would refuse all of them.
+                if map.get("additionalProperties") == Some(&Value::Bool(false)) {
+                    map.remove("additionalProperties");
+                }
                 map.insert("oneOf".to_owned(), Value::Array(merged));
             }
         }

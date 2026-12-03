@@ -29,7 +29,9 @@ mod limits;
 use audit_rows::{audit_uml, gap_holds, route_blocker, written_rows, Audit, AuditRow};
 use cycles::Cycles;
 use holds::{HoldKind, Holds, Pair, RuleHolds};
-use interface::{distinct, interface_value, origin_counts, uml_value};
+use interface::{
+    distinct, interface_value, origin_counts, uml_value, InterfaceEvidence, UmlEvidence,
+};
 use limits::{budgets_schema, version_schema, Budgets, BUDGETS, MAX_GAPS, MAX_HELD, VERSION};
 
 use crate::why::WhyUnknown;
@@ -53,9 +55,9 @@ struct Held {
     ids: Vec<String>,
     unnamed_imports: usize,
     /// The held imports of an interface rule, as the frame writes them.
-    interface: Option<serde_json::Value>,
+    interface: Option<InterfaceEvidence>,
     /// The undecided assessments of a UML target, as the frame writes them.
-    uml: Option<serde_json::Value>,
+    uml: Option<UmlEvidence>,
     imports_total: usize,
 }
 
@@ -199,6 +201,13 @@ impl Collected {
                 self.secondary.insert(rule.to_owned(), reasons);
             }
         }
+    }
+
+    pub(crate) fn secondary_holds(&self, rule: &str) -> &[Reason] {
+        self.secondary
+            .get(rule)
+            .and_then(|reasons| reasons.get(1..))
+            .unwrap_or_default()
     }
 }
 

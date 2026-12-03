@@ -10,6 +10,7 @@ use std::collections::BTreeMap;
 use serde::Serialize;
 
 use super::audit_rows::GapHolds;
+use super::interface::{InterfaceEvidence, OriginCount, UmlEvidence};
 use crate::why::WhyUnknown;
 
 /// What kind of gap holds a rule.
@@ -59,13 +60,13 @@ pub(super) struct RuleHolds {
     pub(super) unnamed_imports: usize,
     /// The number of held pairs of each origin, for an interface rule.
     #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub(super) origins: Vec<serde_json::Value>,
+    pub(super) origins: Vec<OriginCount>,
     /// The held imports of an interface rule, each with its stated cause.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub(super) interface: Option<serde_json::Value>,
+    pub(super) interface: Option<InterfaceEvidence>,
     /// The undecided assessments of a UML target rule, with the absent symbols and their causes.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub(super) uml: Option<serde_json::Value>,
+    pub(super) uml: Option<UmlEvidence>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, schemars::JsonSchema)]

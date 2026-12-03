@@ -57,6 +57,7 @@ pub(crate) struct PublishedWindow {
 enum ComponentAssignment {
     Assigned {
         component_id: String,
+        contract_digest: String,
         module_fact_id: String,
         evidence: String,
     },
@@ -72,6 +73,7 @@ impl PublishedWindow {
                 evidence,
             } => ComponentAssignment::Assigned {
                 component_id: component_id.to_owned(),
+                contract_digest: model.contract().digest().as_text().to_owned(),
                 module_fact_id: module_fact_id.to_owned(),
                 evidence: evidence.to_owned(),
             },
@@ -165,6 +167,10 @@ impl Rows {
         }
         let count = outcome.violations().len();
         fits(verdict, count, &id)?;
+        let component_id = |label: &str| {
+            let component = model.component_by_id(model.component(label)?)?;
+            Some(component.id().as_text().to_owned())
+        };
         if verdict == RuleVerdict::Fail {
             self.violations.insert(id.clone(), count);
             self.details.insert(
@@ -172,7 +178,7 @@ impl Rows {
                 outcome
                     .violations()
                     .iter()
-                    .map(ViolationDetail::of)
+                    .map(|violation| ViolationDetail::of(violation, component_id))
                     .collect(),
             );
         }

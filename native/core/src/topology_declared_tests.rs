@@ -14,6 +14,7 @@ fn row(source: &str, target: &str, imports: usize) -> Require {
     Require {
         source: source.to_owned(),
         target: target.to_owned(),
+        contract_digest: String::new(),
         imports,
         rationale: String::new(),
         through: Vec::new(),

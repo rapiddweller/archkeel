@@ -6,6 +6,61 @@ use super::*;
 use crate::dual_run::frame_parts::Location;
 use serde_json::json;
 
+#[test]
+fn whole_part_gaps_keep_rule_gaps_before_and_after_them() {
+    use archkeel_facts::reason::GapKind;
+    let mut system = Assembly::new("system-digest".to_owned());
+    for (part, subject, whole) in [
+        ("one", "RULE-1", false),
+        ("two", "the whole contract", true),
+        ("three", "the whole contract", true),
+        ("four", "RULE-4", false),
+    ] {
+        let reason = format!("gap in {part}");
+        let kind = if whole {
+            GapKind::ContractRefused
+        } else {
+            GapKind::Other
+        };
+        let rules = if whole {
+            RuleReasons::All(reason.clone())
+        } else {
+            RuleReasons::Each(BTreeMap::from([(subject.to_owned(), reason.clone())]))
+        };
+        system
+            .add_gaps(
+                part,
+                rules,
+                &mut vec![crate::baseline_frame::GapRow {
+                    part: None,
+                    kind,
+                    subject: subject.to_owned(),
+                    reason,
+                    action: None,
+                }],
+            )
+            .unwrap();
+    }
+    let gaps = json!(system.parts.gaps);
+    assert_eq!(
+        gaps,
+        json!([
+            {"kind": "other", "subject": "RULE-1", "reason": "gap in one"},
+            {"kind": "contract_refused", "subject": "the whole contract", "reason": "gap in two", "part": "two"},
+            {"kind": "contract_refused", "subject": "the whole contract", "reason": "gap in three", "part": "three"},
+            {"kind": "other", "subject": "RULE-4", "reason": "gap in four"}
+        ])
+    );
+    assert_eq!(
+        json!(system.unsupported),
+        json!({"RULE-1": "gap in one", "RULE-4": "gap in four"})
+    );
+    assert_eq!(
+        json!(system.parts.unsupported.parts),
+        json!({"two": "gap in two", "three": "gap in three"})
+    );
+}
+
 fn receipt(root: &str, path: &str, count: usize) -> SelfTest {
     let request = serde_json::from_value(json!({
         "protocol_version": "8.0.0",
@@ -61,6 +116,7 @@ fn shared_evidence_coalesces_only_when_its_location_agrees() {
             Location {
                 path: path.to_owned(),
                 line,
+                ..Location::default()
             },
         );
         metadata

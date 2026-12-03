@@ -7,7 +7,9 @@ use super::{evidence_id, locations, Answered, RunMode, RunStop};
 #[test]
 fn a_failed_verification_has_no_current_verdict_in_its_frame_or_page() {
     let failed = Answered::stopped_scan(
-        RunStop::Failed("the system join rejected duplicate rules".to_owned()),
+        RunStop::Failed {
+            reason: "the system join rejected duplicate rules".to_owned(),
+        },
         RunMode::Verification,
         true,
     )

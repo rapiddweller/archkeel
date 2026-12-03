@@ -9,6 +9,14 @@ use std::collections::{BTreeSet, HashMap};
 use super::{Edge, Topology, MAX_EVIDENCE};
 
 impl Topology {
+    pub(crate) fn cited_facts(&self) -> impl Iterator<Item = &str> {
+        self.edges
+            .iter()
+            .chain(&self.component_edges)
+            .flat_map(|edge| &edge.facts)
+            .map(|fact| fact.id.as_str())
+    }
+
     /// Combine the reported topology of each part, keeping each part's evidence limits.
     pub(crate) fn join(
         parts: impl IntoIterator<Item = (String, Option<Self>)>,
@@ -23,6 +31,17 @@ impl Topology {
             };
             for component in &mut topology.components {
                 component.part = Some(part.clone());
+            }
+            for module in &mut topology.modules {
+                module.part = Some(part.clone());
+            }
+            for fact in topology
+                .edges
+                .iter_mut()
+                .chain(&mut topology.component_edges)
+                .flat_map(|edge| &mut edge.facts)
+            {
+                fact.part = Some(part.clone());
             }
             for layer in &mut topology.layers {
                 layer.part = Some(part.clone());
@@ -111,6 +130,11 @@ fn merge_edges(rows: Vec<Edge>) -> Vec<Edge> {
             }
         }
         held.rules.extend(edge.rules);
+        held.facts.extend(edge.facts);
+        held.facts.sort_unstable();
+        held.facts.dedup();
+        held.facts_truncated |= edge.facts_truncated || held.facts.len() > MAX_EVIDENCE;
+        held.facts.truncate(MAX_EVIDENCE);
     }
     merged
 }

@@ -4,7 +4,7 @@
 
 //! Publish observations and the measured scope of the producer that supplied them.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use archkeel_collect::Scanned;
 use archkeel_facts::envelope::{Adapter, Input, ScopeStates};
@@ -19,6 +19,7 @@ use serde_json::Value;
 
 use super::frame_parts::{collection_gaps, CollectionGap, Location, ENGINE};
 use super::{Answered, Phases, RunMode};
+use crate::explorer::ObservedFile;
 
 pub(super) fn recorded_locations(reply: Option<&Ingested>) -> BTreeMap<String, Location> {
     reply
@@ -30,6 +31,8 @@ pub(super) fn recorded_locations(reply: Option<&Ingested>) -> BTreeMap<String, L
                 Location {
                     path: evidence.file.clone(),
                     line: evidence.line.max(0),
+                    end_line: Some(evidence.end_line),
+                    column: Some(evidence.column),
                 },
             )
         })
@@ -50,10 +53,22 @@ pub(crate) struct ScopedCoverage {
     states: Option<ScopeStates>,
     gap_ids: Vec<FactId>,
     linked: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    source_observations: Option<SourceObservations>,
+}
+
+/// Outputs of the source collectors, scoped by the enclosing collection.
+#[derive(Clone, Serialize, schemars::JsonSchema)]
+struct SourceObservations {
+    files: Vec<ObservedFile>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    cited_records: Vec<Section>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     dynamic_imports: Vec<Record<GapFact>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     page_loads: Option<Vec<PageLoad>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    compiler_indirect_calls: Option<IndirectCalls>,
 }
 
 impl ScopedCoverage {
@@ -86,10 +101,53 @@ impl ScopedCoverage {
                 .map(|gap| gap.id.clone())
                 .collect(),
             linked: reply.linked(),
-            dynamic_imports,
-            page_loads: facts.page_loads.clone(),
+            source_observations: Some(SourceObservations {
+                files: facts.files.iter().map(ObservedFile::from).collect(),
+                cited_records: Vec::new(),
+                dynamic_imports,
+                page_loads: facts.page_loads.clone(),
+                compiler_indirect_calls: facts.indirect_calls.clone(),
+            }),
         }
     }
+
+    pub(super) fn cite<'a>(&mut self, reply: &Ingested, ids: impl Iterator<Item = &'a str>) {
+        let Some(observations) = &mut self.source_observations else {
+            return;
+        };
+        let ids: BTreeSet<_> = ids.collect();
+        if !ids.is_empty() {
+            observations.cited_records = reply
+                .reply()
+                .facts
+                .sections
+                .iter()
+                .filter_map(|section| cited(section, &ids))
+                .collect();
+        }
+    }
+}
+
+fn cited(section: &Section, ids: &BTreeSet<&str>) -> Option<Section> {
+    fn rows<T: Clone>(records: &[Record<T>], ids: &BTreeSet<&str>) -> Vec<Record<T>> {
+        records
+            .iter()
+            .filter(|row| ids.contains(row.id.as_str()))
+            .cloned()
+            .collect()
+    }
+    let section = match section {
+        Section::Imports(records) => Section::Imports(rows(records, ids)),
+        Section::Symbols(records) => Section::Symbols(rows(records, ids)),
+        Section::Calls(records) => Section::Calls(rows(records, ids)),
+        Section::References(records) => Section::References(rows(records, ids)),
+        Section::Bindings(records) => Section::Bindings(rows(records, ids)),
+        Section::Constructs(records) => Section::Constructs(rows(records, ids)),
+        Section::TypingSignals(records) => Section::TypingSignals(rows(records, ids)),
+        // The coverage inventory and the dynamic-import list already carry window origins.
+        Section::Unknowns(_) => return None,
+    };
+    (!section.is_empty()).then_some(section)
 }
 
 /// The frame of a completed Discovery. It has no contract or architecture verdict.
@@ -106,8 +164,6 @@ pub(crate) struct Discovered {
     explorer: Vec<crate::explorer::ExplorerPart>,
     collection_gaps: Vec<CollectionGap>,
     locations: BTreeMap<String, Location>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    rust_indirect_calls: Option<IndirectCalls>,
 }
 
 /// Publish validated collector records without creating a model or invoking eval.
@@ -122,7 +178,6 @@ pub(crate) fn discovered(scanned: &Scanned, html: bool) -> Result<Answered, Stri
         explorer: crate::explorer::parts(Some(reply), true, scanned.entry_points()),
         collection_gaps: collection_gaps(Some(reply)),
         locations: recorded_locations(Some(reply)),
-        rust_indirect_calls: reply.reply().facts.indirect_calls.clone(),
     })
     .map_err(|error| error.to_string())?;
     let Value::Object(frame) = frame else {

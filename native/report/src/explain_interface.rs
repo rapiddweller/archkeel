@@ -8,7 +8,76 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use archkeel_facts::vocab::RouteWithheld;
-use archkeel_model::{AbsentSymbol, InterfaceGap, InterfaceHold, PairOrigin};
+use archkeel_model::{AbsentSymbol, InterfaceHold, PairOrigin};
+use schemars::JsonSchema;
+use serde::Serialize;
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
+pub(super) struct OriginCount {
+    origin: &'static str,
+    count: usize,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
+struct ClassCount {
+    class: &'static str,
+    count: usize,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
+struct ImportClass {
+    gap: &'static str,
+    #[serde(flatten)]
+    count: ClassCount,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
+struct Cause {
+    kind: &'static str,
+    at: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
+struct ImportHold {
+    source: String,
+    target: String,
+    name: Option<String>,
+    gap: &'static str,
+    class: &'static str,
+    cause: Option<Cause>,
+    evidence: Vec<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
+struct Place {
+    #[serde(flatten)]
+    count: ClassCount,
+    at: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
+pub(super) struct InterfaceEvidence {
+    classes: Vec<ImportClass>,
+    imports: Vec<ImportHold>,
+    imports_truncated: bool,
+    places: Vec<Place>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
+struct MissingSymbol {
+    symbol: String,
+    module: Option<String>,
+    class: &'static str,
+    at: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
+pub(super) struct UmlEvidence {
+    count: usize,
+    kinds: Vec<String>,
+    classes: Vec<ClassCount>,
+    absent: Vec<MissingSymbol>,
+}
 
 /// The most places that one rule lists: the causes that hold the most imports.
 const MAX_PLACES: usize = 10_000;
@@ -27,56 +96,67 @@ pub(super) fn distinct(
 }
 
 /// The number of pairs of each origin.
-pub(super) fn origin_counts(
-    pairs: &[(String, String, Option<PairOrigin>)],
-) -> Vec<serde_json::Value> {
+pub(super) fn origin_counts(pairs: &[(String, String, Option<PairOrigin>)]) -> Vec<OriginCount> {
     let mut counts: BTreeMap<PairOrigin, usize> = BTreeMap::new();
     for origin in pairs.iter().filter_map(|(_, _, origin)| *origin) {
         *counts.entry(origin).or_default() += 1;
     }
-    let json = |(origin, count): (PairOrigin, usize)| serde_json::json!({"origin": PairOrigin::word(origin), "count": count});
-    counts.into_iter().map(json).collect()
+    counts
+        .into_iter()
+        .map(|(origin, count)| OriginCount {
+            origin: origin.word(),
+            count,
+        })
+        .collect()
 }
 
 /// The held imports of an interface rule: counts per cause and a bounded list (AD-1210).
-pub(super) fn interface_value(hold: &InterfaceHold) -> serde_json::Value {
+pub(super) fn interface_value(hold: &InterfaceHold) -> InterfaceEvidence {
     let class = |cause: Option<&(RouteWithheld, Option<String>)>| {
         cause.map_or("not_stated", |(cause, _)| cause.as_str())
     };
     let classes = hold.classes().map(|(gap, cause, count)| {
         let class = cause.map_or("not_stated", RouteWithheld::as_str);
-        serde_json::json!({"gap": InterfaceGap::word(gap), "class": class, "count": count})
+        ImportClass {
+            gap: gap.word(),
+            count: ClassCount { class, count },
+        }
     });
-    let imports = hold.imports().iter().map(|held| {
-        serde_json::json!({
-            "source": held.source, "target": held.target, "name": held.name,
-            "gap": InterfaceGap::word(held.gap), "class": class(held.cause.as_ref()),
-            "cause": held.cause.as_ref().map(|(kind, at)| {
-                serde_json::json!({"kind": kind.as_str(), "at": at})
-            }),
-            "evidence": held.evidence,
-        })
+    let imports = hold.imports().iter().map(|held| ImportHold {
+        source: held.source.clone(),
+        target: held.target.clone(),
+        name: held.name.clone(),
+        gap: held.gap.word(),
+        class: class(held.cause.as_ref()),
+        cause: held.cause.as_ref().map(|(kind, at)| Cause {
+            kind: kind.as_str(),
+            at: at.clone(),
+        }),
+        evidence: held.evidence.clone(),
     });
     let mut places: Vec<_> = hold.places().collect();
     places.sort_by_key(|(_, at, count)| (std::cmp::Reverse(*count), *at));
-    let places = places.into_iter().take(MAX_PLACES).map(
-        |(cause, at, count)| serde_json::json!({"class": cause.as_str(), "at": at, "count": count}),
-    );
-    serde_json::json!({
-        "classes": classes.collect::<Vec<_>>(),
-        "imports": imports.collect::<Vec<_>>(),
-        "imports_truncated": hold.imports().len() < hold.total(),
-        "places": places.collect::<Vec<_>>(),
-    })
+    let places = places
+        .into_iter()
+        .take(MAX_PLACES)
+        .map(|(cause, at, count)| Place {
+            at: at.to_owned(),
+            count: ClassCount {
+                class: cause.as_str(),
+                count,
+            },
+        });
+    InterfaceEvidence {
+        classes: classes.collect(),
+        imports: imports.collect(),
+        imports_truncated: hold.imports().len() < hold.total(),
+        places: places.collect(),
+    }
 }
 
 /// The assessments of a UML target that the core cannot decide: the kinds, and each symbol that
 /// the inventory lacks with its module and the cause that an import states for it (#2242).
-pub(super) fn uml_value(
-    count: usize,
-    kinds: &[String],
-    absent: &[AbsentSymbol],
-) -> serde_json::Value {
+pub(super) fn uml_value(count: usize, kinds: &[String], absent: &[AbsentSymbol]) -> UmlEvidence {
     let class = |held: &AbsentSymbol| match (&held.module, &held.cause) {
         (None, _) => "no_module",
         (Some(_), None) => "no_cause_stated",
@@ -88,16 +168,20 @@ pub(super) fn uml_value(
     }
     let absent_rows = absent.iter().map(|held| {
         let at = held.cause.as_ref().and_then(|(_, at)| at.as_ref());
-        serde_json::json!({
-            "symbol": held.symbol, "module": held.module, "class": class(held), "at": at,
-        })
+        MissingSymbol {
+            symbol: held.symbol.clone(),
+            module: held.module.clone(),
+            class: class(held),
+            at: at.cloned(),
+        }
     });
-    serde_json::json!({
-        "count": count,
-        "kinds": kinds,
-        "classes": classes.into_iter().map(|(class, count)| {
-            serde_json::json!({"class": class, "count": count})
-        }).collect::<Vec<_>>(),
-        "absent": absent_rows.collect::<Vec<_>>(),
-    })
+    UmlEvidence {
+        count,
+        kinds: kinds.to_vec(),
+        classes: classes
+            .into_iter()
+            .map(|(class, count)| ClassCount { class, count })
+            .collect(),
+        absent: absent_rows.collect(),
+    }
 }

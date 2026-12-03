@@ -7,9 +7,9 @@
 use std::collections::HashMap;
 
 use archkeel_facts::data::entry_points::EntryPoints;
-use archkeel_facts::envelope::{SourceCallCandidate, Target};
+use archkeel_facts::envelope::{FileFact, SourceCallCandidate, Target};
 use archkeel_facts::ids::{EvidenceId, FactId, ModuleName, PackageName};
-use archkeel_facts::nested::MemberInventory;
+use archkeel_facts::nested::{DirectCall, MemberInventory};
 use archkeel_facts::nullable::Nullable;
 use archkeel_facts::vocab::{EvidenceClass, InventoryStatus, MemberKind, MethodKind, Status};
 use archkeel_facts::{CallFact, FactData, ImportFact, Record, Section, SymbolFact};
@@ -20,7 +20,7 @@ use serde::Serialize;
 pub(crate) struct ExplorerPart {
     part: Option<String>,
     language: &'static str,
-    files: Vec<File>,
+    files: Vec<ObservedFile>,
     symbols: Option<Vec<Symbol>>,
     calls: Option<Vec<Call>>,
     imports: Option<Vec<Import>>,
@@ -36,10 +36,23 @@ impl ExplorerPart {
     }
 }
 
-#[derive(Serialize, JsonSchema)]
-struct File {
+#[derive(Clone, Serialize, JsonSchema)]
+pub(crate) struct ObservedFile {
+    id: FactId,
     module: String,
     path: String,
+    evidence_id: EvidenceId,
+}
+
+impl From<&FileFact> for ObservedFile {
+    fn from(file: &FileFact) -> Self {
+        Self {
+            id: file.id.clone(),
+            path: file.rel_path.clone(),
+            module: file.module.as_str().to_owned(),
+            evidence_id: file.evidence_id.clone(),
+        }
+    }
 }
 
 #[derive(Serialize, JsonSchema)]
@@ -48,6 +61,7 @@ struct Symbol {
     kind: String,
     evidence_ids: Vec<EvidenceId>,
     module: Option<String>,
+    module_file: Option<FileReference>,
     qualified_name: Option<String>,
     lexical_parent_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -86,7 +100,7 @@ fn inventory(data: &MemberInventory) -> Inventory {
     }
 }
 
-fn symbol(row: &Record<SymbolFact>) -> Symbol {
+fn symbol(row: &Record<SymbolFact>, files: &Files<'_>) -> Symbol {
     let fields = FactData::fields(&row.data);
     let method = match &row.data {
         SymbolFact::Method(method) | SymbolFact::Function(method) => Some(method),
@@ -100,6 +114,10 @@ fn symbol(row: &Record<SymbolFact>) -> Symbol {
         id: row.id.clone(),
         kind: FactData::wire_kind(&row.data).to_owned(),
         module: fields.module.flatten().map(str::to_owned),
+        module_file: fields
+            .module
+            .flatten()
+            .map(|name| file_reference(files, name, None)),
         qualified_name: fields.qualified_name.map(str::to_owned),
         lexical_parent_id: fields.lexical_parent_id.map(str::to_owned),
         method_kind: method.and_then(|m| m.method_kind),
@@ -137,8 +155,12 @@ struct Call {
     provenance: RelationProvenance,
     evidence_class: &'static str,
     source_module: String,
-    source_definition_id: Option<FactId>,
+    source_file: FileReference,
+    #[serde(skip_serializing_if = "Nullable::is_absent")]
+    source_definition_id: Nullable<FactId>,
     target_definition_id: Option<FactId>,
+    #[serde(skip_serializing_if = "Nullable::is_absent")]
+    binding_import_id: Nullable<FactId>,
     expression: String,
     targets: Vec<String>,
     status: &'static str,
@@ -154,7 +176,9 @@ struct Import {
     provenance: RelationProvenance,
     evidence_class: &'static str,
     source_module: String,
+    source_file: FileReference,
     target_module: String,
+    target_file: Option<FileReference>,
     symbol: Option<String>,
     specifier: Option<String>,
     inferred_receiver: bool,
@@ -163,7 +187,32 @@ struct Import {
     evidence_ids: Vec<EvidenceId>,
 }
 
-fn call(row: &Record<CallFact>, target: Option<&FactId>) -> Call {
+#[derive(Serialize, JsonSchema)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+enum FileReference {
+    Observed { id: FactId },
+    NotObserved,
+    Ambiguous,
+}
+
+type Files<'a> = HashMap<&'a str, Vec<&'a FileFact>>;
+
+fn file_reference(files: &Files<'_>, module: &str, path: Option<&str>) -> FileReference {
+    let mut matching = files
+        .get(module)
+        .into_iter()
+        .flatten()
+        .filter(|file| path.is_none_or(|path| file.rel_path == path));
+    match (matching.next(), matching.next()) {
+        (Some(file), None) => FileReference::Observed {
+            id: file.id.clone(),
+        },
+        (Some(_), Some(_)) => FileReference::Ambiguous,
+        (None, _) => FileReference::NotObserved,
+    }
+}
+
+fn call(row: &Record<CallFact>, witness: Option<&DirectCall>, files: &Files<'_>) -> Call {
     let (CallFact::Calls(d)
     | CallFact::Call(d)
     | CallFact::ResolvedCall(d)
@@ -174,11 +223,14 @@ fn call(row: &Record<CallFact>, target: Option<&FactId>) -> Call {
         provenance: RelationProvenance::Observed,
         evidence_class: EvidenceClass::as_str(row.evidence_class),
         source_module: ModuleName::as_str(&d.source_module).to_owned(),
-        source_definition_id: match &d.source_definition_id {
-            Nullable::Value(id) => Some(id.clone()),
-            _ => None,
+        source_file: file_reference(files, d.source_module.as_str(), None),
+        source_definition_id: d.source_definition_id.clone(),
+        target_definition_id: witness.map(|(_, declaration, _)| declaration.clone()),
+        binding_import_id: match witness {
+            Some((_, _, Some(binding))) => Nullable::Value(binding.clone()),
+            Some((_, _, None)) => Nullable::Null,
+            None => Nullable::Absent,
         },
-        target_definition_id: target.cloned(),
         expression: d.expression.clone(),
         targets: d.targets.clone(),
         status: Status::as_str(d.status),
@@ -189,8 +241,14 @@ fn call(row: &Record<CallFact>, target: Option<&FactId>) -> Call {
     }
 }
 
-fn import(row: &Record<ImportFact>, target: Option<&Target>) -> Import {
+fn import(row: &Record<ImportFact>, target: Option<&Target>, files: &Files<'_>) -> Import {
     let d = ImportFact::data(&row.data);
+    let target_file = match target {
+        Some(Target::Local { module, file, .. }) => {
+            Some(file_reference(files, module.as_str(), Some(file)))
+        }
+        _ => None,
+    };
     let (resolution, target, reason) = match target {
         Some(Target::Local { module, .. }) => ("local", ModuleName::as_str(module), None),
         Some(Target::External { package, .. }) => ("external", PackageName::as_str(package), None),
@@ -207,7 +265,9 @@ fn import(row: &Record<ImportFact>, target: Option<&Target>) -> Import {
         provenance: RelationProvenance::Observed,
         evidence_class: EvidenceClass::as_str(row.evidence_class),
         source_module: ModuleName::as_str(&d.source_module).to_owned(),
+        source_file: file_reference(files, d.source_module.as_str(), None),
         target_module: target.to_owned(),
+        target_file,
         symbol: d.symbol.clone(),
         specifier: d.specifier.clone(),
         inferred_receiver: d.inferred_receiver,
@@ -235,14 +295,7 @@ fn project(reply: &archkeel_store::Ingested, entry_points: Option<EntryPoints>) 
     let mut part = ExplorerPart {
         part: None,
         language,
-        files: facts
-            .files
-            .iter()
-            .map(|f| File {
-                module: ModuleName::as_str(&f.module).to_owned(),
-                path: f.rel_path.clone(),
-            })
-            .collect(),
+        files: facts.files.iter().map(ObservedFile::from).collect(),
         symbols: None,
         calls: None,
         source_call_candidates: facts.source_call_candidates.clone(),
@@ -254,24 +307,28 @@ fn project(reply: &archkeel_store::Ingested, entry_points: Option<EntryPoints>) 
         .direct_calls
         .iter()
         .flatten()
-        .map(|(site, declaration, _)| (site, declaration))
+        .map(|witness @ (site, _, _)| (site, witness))
         .collect();
+    let mut files = Files::new();
+    for file in &facts.files {
+        files.entry(file.module.as_str()).or_default().push(file);
+    }
     for section in &facts.sections {
         match section {
             Section::Symbols(rows) => {
-                part.symbols = Some(rows.iter().map(symbol).collect());
+                part.symbols = Some(rows.iter().map(|row| symbol(row, &files)).collect());
             }
             Section::Calls(rows) => {
                 part.calls = Some(
                     rows.iter()
-                        .map(|row| call(row, direct.get(&row.id).copied()))
+                        .map(|row| call(row, direct.get(&row.id).copied(), &files))
                         .collect(),
                 )
             }
             Section::Imports(rows) => {
                 part.imports = Some(
                     rows.iter()
-                        .map(|row| import(row, targets.get(&row.id).copied()))
+                        .map(|row| import(row, targets.get(&row.id).copied(), &files))
                         .collect(),
                 )
             }

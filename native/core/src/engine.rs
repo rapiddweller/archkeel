@@ -257,11 +257,6 @@ impl Engine {
         derived.models().ok().map(|models| models.root().graph())
     }
 
-    /// The model of each contract of the tree, when the run derived models (AD-1330: the baseline keys read them).
-    pub(crate) fn tree(&self) -> Option<&ModelTree> {
-        self.derived.as_ref()?.models().ok()
-    }
-
     /// Validate the collector facts at the harness byte boundary too (AD-688).
     #[cfg(any(test, feature = "harness"))]
     pub(crate) fn validate_reply(reply: &[u8], inflate_limit: u64) -> Result<Ingested, String> {

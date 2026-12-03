@@ -18,6 +18,7 @@ use serde::Serialize;
 pub(crate) struct Declared {
     pub(crate) rationale: String,
     pub(crate) through: Vec<String>,
+    pub(crate) contract_digest: String,
 }
 
 /// One `requires` entry: the two components by id, and the observed imports that use it.
@@ -25,6 +26,7 @@ pub(crate) struct Declared {
 pub(crate) struct Require {
     pub(crate) source: String,
     pub(crate) target: String,
+    pub(crate) contract_digest: String,
     /// Zero says that no observed import uses the permission.
     pub(crate) imports: usize,
     /// Why the contract allows the pair.
@@ -37,6 +39,7 @@ pub(crate) struct Require {
 #[derive(Serialize, JsonSchema)]
 pub(crate) struct LayerOrder {
     rule: String,
+    contract_digest: String,
     layers: Vec<String>,
     /// The component id of the owning system part, absent for a single project.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -56,6 +59,7 @@ pub(crate) fn pairs(models: &ModelTree) -> BTreeMap<(String, String), Declared> 
             pairs.extend(targets.map(|(target, entry)| {
                 let declared = Declared {
                     rationale: entry.rationale().clone(),
+                    contract_digest: model.contract().digest().as_text().to_owned(),
                     through: entry
                         .through()
                         .iter()
@@ -99,6 +103,7 @@ pub(crate) fn requires<'a>(
                 .unwrap_or(0),
             source,
             target,
+            contract_digest: declared.contract_digest,
             rationale: declared.rationale,
             through: declared.through,
         })
@@ -109,10 +114,17 @@ pub(crate) fn requires<'a>(
 pub(crate) fn layers(models: &ModelTree) -> Vec<LayerOrder> {
     models
         .models()
-        .flat_map(|model| model.contract().rules())
-        .filter_map(|rule| match rule {
+        .flat_map(|model| {
+            model
+                .contract()
+                .rules()
+                .iter()
+                .map(move |rule| (model, rule))
+        })
+        .filter_map(|(model, rule)| match rule {
             Rule::LayerOrder(order) => Some(LayerOrder {
                 rule: head_of(rule).id().as_text().to_owned(),
+                contract_digest: model.contract().digest().as_text().to_owned(),
                 layers: order.layers().clone(),
                 part: None,
             }),

@@ -101,10 +101,11 @@ pub(crate) fn answer(
         Ok(answered) => answered,
         Err(error) => {
             let stop = match error {
-                crate::refusal::Error::Refused(refusal) => {
-                    dual_run::RunStop::Refused(refusal.to_string())
-                }
-                crate::refusal::Error::Request(reason) => dual_run::RunStop::Failed(reason),
+                crate::refusal::Error::Refused(refusal) => dual_run::RunStop::Refused {
+                    reason: refusal.to_string(),
+                    refusal_kind: refusal.kind.into(),
+                },
+                crate::refusal::Error::Request(reason) => dual_run::RunStop::Failed { reason },
             };
             Answered::stopped_scan(stop, request.mode, request.html)?
         }
@@ -360,7 +361,10 @@ fn baseline_input(
 
 fn refused(request: &ScanRequest, reason: &str) -> Result<Answered, String> {
     Answered::stopped_scan(
-        dual_run::RunStop::Refused(reason.to_owned()),
+        dual_run::RunStop::Refused {
+            reason: reason.to_owned(),
+            refusal_kind: dual_run::StopKind::Unsupported,
+        },
         request.mode,
         request.html,
     )
