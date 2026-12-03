@@ -72,37 +72,23 @@ CONTROLS = (
 )
 
 
-def registration_units(cache: Path, excluded: bool) -> list[tuple[bool, str, bool]]:
-    units = []
-    for path in cache.glob("work-v2/*/*/raw/app-*.jsonl"):
-        header, names, *records = map(json.loads, path.read_text().splitlines())
-        if header.get("exclude_test_registrations", False) == excluded:
-            table = names["v"]
-            units.append((header["test"], header["cfg"], "test::types::TestFn" in table))
-            if header["test"] and excluded:
-                [registration] = [row for row in records if row["k"] == "test_registration"]
-                assert table[registration["unit"]] == header["unit"]
-                assert table[registration["file"]] == "crates/app/src/lib.rs"
-                assert table[registration["item"]].startswith("app::tests::registered")
-                assert table[registration["wrapper"]].endswith("::{closure#0}")
-    return sorted(units)
-
-
-def test_a_reexported_harness_keeps_the_unit_conservative(
-    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize("reexported", [False, True], ids=["standard", "reexported"])
+def test_only_a_standard_harness_emits_a_written_registration(
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch, reexported: bool
 ) -> None:
     cache = tmp_path / "facts"
     monkeypatch.setenv("ARCHKEEL_FACTS_CACHE", str(cache))
+    attributes = (
+        "#![cfg_attr(test, feature(custom_test_frameworks))]\n"
+        '#![cfg_attr(test, reexport_test_harness_main = "run_tests")]\n'
+        if reexported
+        else ""
+    )
     root = repository(
         tmp_path / "repo",
         release_core,
         files={
-            "crates/app/src/lib.rs": """
-#![cfg_attr(test, feature(custom_test_frameworks))]
-#![cfg_attr(test, reexport_test_harness_main = "run_tests")]
-#[test]
-fn registered() {}
-""",
+            "crates/app/src/lib.rs": attributes + "#[test]\nfn registered() {}\n",
         },
         type_reach=True,
     )
@@ -114,8 +100,18 @@ fn registered() {}
     )
     test_units = 0
     for path in cache.glob("work-v2/*/*/raw/app-*-test.jsonl"):
-        header, _, *records = map(json.loads, path.read_text().splitlines())
+        header, names, *records = map(json.loads, path.read_text().splitlines())
         assert header["test"] and header["exclude_test_registrations"]
         assert not any(record["k"] == "test_registry" for record in records)
+        registrations = [record for record in records if record["k"] == "test_registration"]
+        if reexported:
+            assert not registrations
+        else:
+            [registration] = registrations
+            table = names["v"]
+            assert table[registration["unit"]] == header["unit"]
+            assert table[registration["file"]] == "crates/app/src/lib.rs"
+            assert table[registration["item"]].partition("#")[0] == "app::registered"
+            assert table[registration["wrapper"]].endswith("::{closure#0}")
         test_units += 1
     assert test_units == 3

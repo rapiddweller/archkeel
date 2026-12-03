@@ -10,7 +10,6 @@ import sys
 from pathlib import Path
 
 import pytest
-from core_support import runtime_status
 from python_syspath_plants import Plant
 from test_cli_native_python_imports import RULE, component, project, rows, verdict
 from test_cli_python_syspath import tree
@@ -137,4 +136,5 @@ def test_class_code_dispatch_keeps_gap(
         for gap in result["frame"]["collection_gaps"]
     )
     assert result["status"] == "FAIL"
-    assert runtime_status(result["frame"], "CYCLES") == "FAIL"
+    assert rows(result)["CYCLES"] == "UNKNOWN"
+    assert rows(result)["WINDOWS-ACCEPTED"] == "FAIL"

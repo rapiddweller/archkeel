@@ -13,7 +13,7 @@
 //!   `artifact_sources` holds the root and `[[name, file]]` of its direct modules after expansion.
 //! - `str`: `v`, the string table. `end`: `lines`, the number of lines before it; always the last line.
 //! - `door_bindings`, `door_site`, `door_unlocated`, `cfg_gate`: the written inventory.
-//! - `test_registry`, `test_registration`: the bound registry and written tests excluded by AD-2010.
+//! - `test_registration`: a written test bound to the generated registry for AD-2010.
 //! - Linked units also record indirect call sites (AD-2260).
 
 use crate::state::State;
@@ -277,16 +277,12 @@ pub(crate) fn write(
     u: &Unit,
     tcx: TyCtxt<'_>,
     st: &mut State,
-    registry: Option<&crate::test_registration::Registry>,
+    registrations: &[crate::test_registration::Registration],
 ) {
     let mut lines: Vec<String> = Vec::new();
-    if let Some(registry) = registry {
+    if !registrations.is_empty() {
         let unit = st.names.text(&u.stem);
-        let main = st.names.def(tcx, registry.main.to_def_id());
-        lines.push(format!(
-            "{{\"k\":\"test_registry\",\"unit\":{unit},\"main\":{main}}}"
-        ));
-        for entry in &registry.tests {
+        for entry in registrations {
             let file = items::span_file(tcx, st, entry.attribute);
             let line = tcx
                 .sess

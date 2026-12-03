@@ -15,7 +15,6 @@ import json
 from pathlib import Path
 
 import pytest
-from core_support import runtime_status
 from test_cli_core_only_scan import command
 from test_cli_core_uml_review import (
     ONE,
@@ -154,8 +153,8 @@ def test_a_computed_runtime_loader_is_a_window_of_the_fixed_rule(
     result = json.loads(command(release_core, project(tmp_path, plant), "--json").stdout)
     frame = result["frame"]
     fixed = "FIXED-RUNTIME-LOAD"
-    assert frame["rules"][fixed] == ["fixed_runtime_load", "PASS"]
-    assert runtime_status(frame, fixed) == "FAIL"
+    assert frame["rules"][fixed] == ["fixed_runtime_load", "UNKNOWN"]
+    assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL"
     assert any("Computed" in window["cause"] for window in frame["windows"]["WINDOWS-ACCEPTED"])
 
 

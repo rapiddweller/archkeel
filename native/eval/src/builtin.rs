@@ -49,10 +49,10 @@ pub fn fixed_runtime_load<'m>(
             test_scope,
         )
     };
-    let result =
+    let (result, window_hold) =
         RuleResult::new(decision.verdict().into()).linked(model, model.runtime_load_windows());
     RuntimeLoad {
-        decision,
+        decision: hold_pass(decision, window_hold.as_ref()),
         result,
         loads,
     }

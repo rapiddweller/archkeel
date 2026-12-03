@@ -221,6 +221,10 @@ def test_one_callable_site_carries_coverage_to_every_door_reader(
             if row["file"] == "crates/app/src/lib.rs" and row["line"] == 2
         ]
         assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL", frame["rules"]
+        assert {key: frame["rules"][key][1] for key in readers} == dict.fromkeys(
+            readers, "UNKNOWN"
+        ), frame["explained"]
+        assert readers <= frame["explained"].keys(), frame["explained"]
         linked = frame.get("rule_windows", {})
         assert {
             key

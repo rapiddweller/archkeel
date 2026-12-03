@@ -19,11 +19,6 @@ pub(crate) struct Registration {
     pub(crate) attribute: Span,
 }
 
-pub(crate) struct Registry {
-    pub(crate) main: LocalDefId,
-    pub(crate) tests: Vec<Registration>,
-}
-
 fn path(expr: &Expr<'_>) -> Option<DefId> {
     let ExprKind::Path(QPath::Resolved(None, path)) = expr.kind else {
         return None;
@@ -113,7 +108,7 @@ fn descriptor<'hir>(tcx: TyCtxt<'hir>, id: LocalDefId, runner: DefId) -> Option<
 }
 
 /// A complete standard registry is one atomic match. A custom or unbound entry keeps the unit intact.
-pub(crate) fn match_unit(tcx: TyCtxt<'_>) -> Option<Registry> {
+pub(crate) fn match_unit(tcx: TyCtxt<'_>) -> Option<Vec<Registration>> {
     if find_attr!(
         tcx.hir_krate_attrs(),
         TestRunner(..) | ReexportTestHarnessMain(..)
@@ -165,8 +160,5 @@ pub(crate) fn match_unit(tcx: TyCtxt<'_>) -> Option<Registry> {
         }
         registrations.push(registration);
     }
-    Some(Registry {
-        main,
-        tests: registrations,
-    })
+    Some(registrations)
 }

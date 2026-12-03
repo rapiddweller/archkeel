@@ -19,8 +19,11 @@ proves a forbidden door that exists only in the release build.
 | `indirect_inventory`, `indirect_call` | No | Yes | Yes | The indirect reader checks inventory coverage and reads call sites. The written reader skips these rows. |
 | `door_bindings`, `door_site`, `door_unlocated` | Yes | Yes | No | The written reader reads bindings, sites and unlocated evidence. The indirect reader skips these rows. |
 | `cfg_gate` | Non-test units | No | No | The written reader uses these rows to find gates that no configuration built. |
-| `test_registry`, `test_registration` | Only in test units that report an excluded registry | No | No | The registration fixture reads these rows. The production written reader skips test units. |
+| `test_registration` | Only in test units with a bound registration and test sources excluded | No | No | The registration fixture checks each written test and wrapper. The production written reader skips test units. |
 
 The CLI checks every kind that its two release paths emit. The
 unlocated-row test in `native/rust/src/type_reach_written_tests.rs`
-and the registration fixture cover the optional records.
+and the registration fixture cover the optional records. No reader
+used `test_registry`, so the driver no longer emits it. The fixture
+checks its absence in a standard harness and tests that a reexported
+harness gives no registration.
