@@ -243,7 +243,8 @@ mod tests {
         raw["entry_digest"] = json!(sha256_hex(
             &serde_json::to_vec(&raw).map_err(|why| why.to_string())?
         ));
-        let entry: WindowPattern = serde_json::from_value(raw).map_err(|why| why.to_string())?;
+        let entry: WindowPattern =
+            serde_json::from_value(raw.clone()).map_err(|why| why.to_string())?;
         let entries = [&entry];
         let site = |ambiguous, digest| RuntimeSite {
             path: path.to_owned(),
@@ -306,6 +307,62 @@ mod tests {
         assert_eq!(
             found.rejected("changed-stale")[0].reason,
             ApprovalRejection::WitnessChanged
+        );
+        raw["id"] = json!("FORGED-HUMAN");
+        raw["approved_by"] = json!("Independent human architect");
+        raw["authored_by"] = json!("architect");
+        raw["decided_by"] = json!("architect");
+        raw.as_object_mut()
+            .ok_or("pattern object")?
+            .remove("entry_digest");
+        raw.sort_all_objects();
+        raw["entry_digest"] = json!(sha256_hex(
+            &serde_json::to_vec(&raw).map_err(|why| why.to_string())?
+        ));
+        let forged: WindowPattern =
+            serde_json::from_value(raw.clone()).map_err(|why| why.to_string())?;
+        found.match_window("forged", &site(false, digest.clone()), false, &[&forged]);
+        assert!(found.get("forged").is_none());
+        assert_eq!(
+            found.rejected("forged")[0].reason,
+            ApprovalRejection::HumanAuthorizationMissing
+        );
+        found.match_window(
+            "multiple",
+            &site(false, digest.clone()),
+            false,
+            &[&entry, &forged],
+        );
+        assert!(found.get("multiple").is_none());
+        assert_eq!(
+            found
+                .rejected("multiple")
+                .iter()
+                .map(|item| item.reason)
+                .collect::<Vec<_>>(),
+            vec![ApprovalRejection::HumanAuthorizationMissing; 2]
+        );
+        raw["site"]["witness"]["exact_operation"]["digest"] = json!("f".repeat(64));
+        raw.as_object_mut()
+            .ok_or("pattern object")?
+            .remove("entry_digest");
+        raw.sort_all_objects();
+        raw["entry_digest"] = json!(sha256_hex(
+            &serde_json::to_vec(&raw).map_err(|why| why.to_string())?
+        ));
+        let other: WindowPattern = serde_json::from_value(raw).map_err(|why| why.to_string())?;
+        found.match_window("same-key", &site(false, digest), false, &[&entry, &other]);
+        assert!(found.get("same-key").is_none());
+        assert_eq!(
+            found
+                .rejected("same-key")
+                .iter()
+                .map(|item| item.reason)
+                .collect::<Vec<_>>(),
+            vec![
+                ApprovalRejection::HumanAuthorizationMissing,
+                ApprovalRejection::WitnessChanged
+            ]
         );
         Ok(())
     }

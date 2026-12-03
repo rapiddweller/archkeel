@@ -208,7 +208,7 @@ def test_the_installed_core_has_the_digest_that_the_wheel_records(
         ("PASS", 0, None),
         ("FAIL", 1, "import app.service.model as model\nimport app.service.secret\n"),
         ("UNKNOWN", 2, "import app.service.model as model\nimport app.missing\n"),
-        ("CONDITIONAL_PASS", 0, "import app.service.model as model\n"),
+        ("FAIL", 1, "import app.service.model as model\n"),
     ],
 )
 def test_the_installed_wheel_gives_its_cores_verdict_and_report(
@@ -223,7 +223,14 @@ def test_the_installed_wheel_gives_its_cores_verdict_and_report(
             "old": "import app.service.model as model\n",
             "new": page,
         }
-        with fixture_tree(ROOT / "fixtures/Q-approved-window", [edit]) as root:
+        edits = [edit]
+        if status == "UNKNOWN":
+            edits.append({
+                "path": "src/app/service/model.py",
+                "old": "secret.VALUE = value",
+                "new": "return value",
+            })
+        with fixture_tree(ROOT / "fixtures/Q-approved-window", edits) as root:
             _compare_wheel_and_core(installed, root, tmp_path, status, code)
 
 
@@ -259,11 +266,11 @@ def _compare_wheel_and_core(
         code,
     ), (core.stderr, result, done.stderr)
     assert result["frame"] == frame
-    if status == "CONDITIONAL_PASS":
+    if status == "FAIL":
         rule = "WINDOWS-ACCEPTED"
-        assert frame["rules"][rule][1] == "CONDITIONAL_PASS"
-        [premise] = frame["premises"][rule]
-        assert premise["approval"]["premise_id"] == premise["subject"] == "P-USER"
+        assert frame["rules"][rule][1] == "FAIL"
+        [window] = frame["windows"][rule]
+        assert window["rejected_approvals"][0]["reason"] == "human_authorization_missing"
     target = tmp_path / "report.json"
     report = installed.run(
         "report", "--root", str(root), "--output", str(target), "--format", "json", "--json"
