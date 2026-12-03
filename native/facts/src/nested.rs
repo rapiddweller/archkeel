@@ -466,6 +466,7 @@ pub struct SourceCallCandidate {
     pub binding: NavigationBinding,
     /// An archive cannot carry the linked producer's authority.
     #[serde(default)]
+    #[schemars(!default)]
     pub trust: NavigationTrust,
 }
 

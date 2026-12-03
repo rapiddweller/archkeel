@@ -111,11 +111,6 @@ pub(crate) fn schema() -> Value {
     let discovered = generator.subschema_for::<Discovered>();
     let coverage = generator.subschema_for::<Vec<ScopedCoverage>>();
     let mut definitions = generator.take_definitions(true);
-    // Archive deserialization has a fallback, but serialized frames always carry trust.
-    definitions["SourceCallCandidate"]["properties"]["trust"]
-        .as_object_mut()
-        .expect("source call trust has a schema")
-        .remove("default");
     definitions.insert(
         "GapKind".to_owned(),
         json!({"type": "string", "enum": archkeel_facts::reason::GapKind::ALL}),

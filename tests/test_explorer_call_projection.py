@@ -9,11 +9,13 @@ from concurrent.futures import ThreadPoolExecutor
 from http.client import HTTPConnection
 from pathlib import Path
 
+import pytest
 from explorer_support import browser
 from test_explorer_verdict import _plants, _scan
 
 from archkeel import explorer_mcp
 from archkeel.cli.core_explorer_http import _ExplorerServer
+from archkeel.cli.core_json import CoreError
 from archkeel.cli.core_schema import check_frame
 from archkeel.explorer_queries import query
 from archkeel.explorer_stories import read_story, save_story
@@ -29,6 +31,9 @@ def test_real_explorer_frame_accepts_linked_source_call_trust(
         assert candidates
         assert all(row["trust"] == "linked" for row in candidates)
         check_frame(frame)
+        candidates[0].pop("trust")
+        with pytest.raises(CoreError, match="trust"):
+            check_frame(frame)
 
 
 def test_real_call_candidate_count_and_original_fields_match_all_queries(
