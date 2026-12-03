@@ -16,7 +16,11 @@ pytestmark = [needs_rustc_dev, pytest.mark.skipif(os.name != "posix", reason="Us
 
 
 def _observe_cargo(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, release_fault: str = ""
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    release_fault: str = "",
+    *,
+    fail_resolve: bool = False,
 ) -> Path:
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
@@ -26,6 +30,14 @@ def _observe_cargo(
         real = shutil.which(program)
         assert real
         shim = bin_dir / program
+        command = f'{shlex.quote(real)} "$@" || status=$?\n'
+        if fail_resolve:
+            command = (
+                'case " $* " in\n'
+                "  *' metadata '*' --all-features '*) status=101 ;;\n"
+                f"  *) {command.rstrip()} ;;\n"
+                "esac\n"
+            )
         shim.write_text(
             "#!/bin/sh\n"
             'case " $* " in\n'
@@ -33,7 +45,7 @@ def _observe_cargo(
             f"    printf 'metadata {program} %s\\n' \"$*\" >> {log} ;;\n"
             "esac\n"
             "status=0\n"
-            f'{shlex.quote(real)} "$@" || status=$?\n'
+            f"{command}"
             'case " $* " in\n'
             f"  *' metadata '*) printf 'metadata-status %s\\n' \"$status\" >> {log} ;;\n"
             "esac\n"
