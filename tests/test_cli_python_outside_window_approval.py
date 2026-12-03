@@ -45,14 +45,12 @@ def test_window_pattern_schema_rejects_retired_forms(
         "rationale": "Review this group.",
         "entry_digest": "0" * 64,
     }
+    assert not validator.is_valid(pattern)
+    pattern["members"][0]["witness"] = {"exact_operation": {"anchor": "1" * 64, "digest": "2" * 64}}
     assert validator.is_valid(pattern)
-    pattern["window_kind"] = (
-        "typescript_outside_script" if kind == "python_import_system" else "python_import_system"
-    )
+    pattern["members"][0]["count"] = 2
     assert not validator.is_valid(pattern)
-    pattern["window_kind"] = "rust_dispatch"
-    assert not validator.is_valid(pattern)
-    pattern["window_kind"] = kind
+    pattern["members"][0]["count"] = 1
     pattern["members"][0]["witness"] = "1" * 64
     assert not validator.is_valid(pattern)
 
@@ -216,7 +214,7 @@ def test_python_import_system_approval_is_exact(
     assert len(windows) == 1, windows
     site = windows[0]["runtime_site"]
     assert site["path"] == "src/app/start.py"
-    assert "python_operation" in site["witness"]
+    assert "exact_operation" in site["witness"]
 
     contract = json.loads(contract_path.read_text())
     contract["schema_version"] = "3.25.0"
@@ -242,13 +240,12 @@ def test_python_import_system_approval_is_exact(
     assert approved["status"] == "CONDITIONAL_PASS", approved
     assert approved["scope_holds"]["WINDOWS-ACCEPTED"]["count"] == 0, approved
 
-    script.write_text(
-        "import sys\n# This comment does not change the operation.\nsys.path.append('one')\n"
-    )
+    script.write_text("import sys\nsys.path.append( 'one' )\n")
     commit_tree(root)
     assert frame()["rules"]["WINDOWS-ACCEPTED"][1] == "CONDITIONAL_PASS"
 
     for changed in [
+        "import sys\n# Move the operation to another site.\nsys.path.append('one')\n",
         "import sys\nsys.path.append('one'); sys.path.append('two')\n",
         "import sys\nsys.path.append('one'); sys.path.append('one')\n",
         "import sys\nsys.path.append('two')\n",

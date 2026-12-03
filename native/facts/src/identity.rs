@@ -44,9 +44,12 @@ pub fn stable_id(prefix: &str, parts: &[Part<'_>]) -> String {
     format!("{prefix}-{}", &digest[..16])
 }
 
-/// The identity of the window of a script outside the scan roots.
-pub fn outside_script_id(path: &str) -> String {
-    stable_id("UNKNOWN_OUTSIDE_SCRIPT", &[Part::Text(path)])
+/// The identity of one operation in a loaded script.
+pub fn outside_script_id(path: &str, position: &str) -> String {
+    stable_id(
+        "UNKNOWN_OUTSIDE_SCRIPT",
+        &[Part::Text(path), Part::Text(position)],
+    )
 }
 
 /// `archkeel.ir.source_records.evidence_id`: the identity of one source location.

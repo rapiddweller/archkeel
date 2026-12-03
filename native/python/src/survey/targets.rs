@@ -73,28 +73,25 @@ pub(super) fn hazard_gap(
         } else {
             RuntimeSiteKind::PythonRuntime
         };
-        let witness = if data.import_system {
-            import_system_site(&site, module)
-        } else {
-            site.statement
-                .filter(|range| range.contains_range(site.range))
-                .and_then(|range| module.source_of(&range))
-                .and_then(|text| {
-                    let operation = super::statement::normalize(text);
-                    RuntimeSite::exact(
-                        &module.rel,
-                        site.scope.as_deref().unwrap_or(&module.name),
-                        &key,
-                        &operation,
-                    )
-                })
-        };
+        let witness = site
+            .statement
+            .filter(|range| range.contains_range(site.range))
+            .and_then(|range| module.source_of(&range))
+            .and_then(|text| {
+                let operation = super::statement::normalize(text);
+                RuntimeSite::exact(
+                    &module.rel,
+                    site.scope.as_deref().unwrap_or(&module.name),
+                    &key,
+                    &operation,
+                )
+            });
         if let Some(runtime_site) = witness {
             data.runtime_site = Some(runtime_site);
             data.runtime_site_kind = Some(kind);
             data.file = Some(module.rel.clone());
             data.line = Some(module.location(&site.range).line);
-        } else if !data.import_system {
+        } else {
             data.runtime_hazard = false;
             data.window_inventory_incomplete = true;
         }
@@ -111,26 +108,6 @@ pub(super) fn hazard_gap(
         });
     }
     (key, gap)
-}
-
-fn import_system_site(
-    site: &super::hazards::Site,
-    module: &crate::module::Module,
-) -> Option<archkeel_facts::data::RuntimeSite> {
-    use archkeel_facts::data::{RuntimeSite, RuntimeWitness};
-
-    let range = site
-        .statement
-        .filter(|range| range.contains_range(site.range))?;
-    let normalize = super::statement::normalize;
-    Some(RuntimeSite {
-        path: module.rel.clone(),
-        caller: site.scope.clone()?,
-        witness: RuntimeWitness::PythonOperation {
-            operation: normalize(module.source_of(&site.range)?),
-            statement: normalize(module.source_of(&range)?),
-        },
-    })
 }
 
 /// The trojan horse of a site that has a name and no line. It states no scope, and has no line to

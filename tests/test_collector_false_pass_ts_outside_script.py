@@ -65,14 +65,12 @@ def test_an_unrelated_global_writer_does_not_create_a_window(
     assert not frame.get("windows", {}).get("WINDOWS-ACCEPTED"), frame
 
 
-def _writer_pattern() -> dict:
+def _writer_pattern(site: dict) -> dict:
     pattern = {
         "id": "WINDOW-BOOT",
         "window_kind": "typescript_outside_script",
-        "bound": {"paths": ["boot.js"]},
-        "members": [
-            {"path": "boot.js", "caller": "", "witness": {"global_names": ["Math"]}, "count": 1}
-        ],
+        "bound": {"paths": [site["path"]]},
+        "members": [{**site, "count": 1}],
         "premise_id": "P-BOOT",
         "rationale": "Review this writer.",
         "authored_by": "agent",
@@ -84,38 +82,46 @@ def _writer_pattern() -> dict:
     return pattern
 
 
-@pytest.mark.parametrize("second_writer", [False, True])
-def test_an_exact_page_writer_approval_does_not_cover_another_writer(
-    tmp_path: Path, release_core: Path, second_writer: bool
+@pytest.mark.parametrize(
+    ("change", "verdict", "approved_count"),
+    [
+        ("none", "CONDITIONAL_PASS", 1),
+        ("value", "FAIL", 0),
+        ("same_global", "FAIL", 1),
+        ("other_script", "FAIL", 1),
+    ],
+)
+def test_a_page_writer_approval_covers_only_the_reviewed_operation(
+    tmp_path: Path, release_core: Path, change: str, verdict: str, approved_count: int
 ) -> None:
     contract = _page_contract(premise=True)
-    contract["declarations"]["window_patterns"] = [_writer_pattern()]
-    page = '<script src="../boot.js"></script>'
-    if second_writer:
-        page += '<script src="../other.js"></script>'
     files = {
         "architecture-contract.json": json.dumps(contract),
         "src/a/a.ts": "export const a = 1;\n",
-        "src/index.html": page,
+        "src/index.html": '<script src="../boot.js"></script>',
         "boot.js": OUTSIDE,
     }
-    if second_writer:
+    before = _validate(tmp_path / "before", release_core, files)["frame"]
+    [original] = before["windows"]["WINDOWS-ACCEPTED"]
+    contract["declarations"]["window_patterns"] = [_writer_pattern(original["runtime_site"])]
+    files["architecture-contract.json"] = json.dumps(contract)
+    if change == "value":
+        files["boot.js"] = OUTSIDE.replace("return 7", "return 8")
+    elif change == "same_global":
+        files["boot.js"] = OUTSIDE.rstrip() + " " + OUTSIDE
+    elif change == "other_script":
+        files["src/index.html"] += '<script src="../other.js"></script>'
         files["other.js"] = OUTSIDE
-    result = _validate(tmp_path, release_core, files)
+    result = _validate(tmp_path / "after", release_core, files)
     frame = result["frame"]
-    expected = "FAIL" if second_writer else "CONDITIONAL_PASS"
-    assert result["status"] == expected, result
-    assert frame["rules"]["WINDOWS-ACCEPTED"][1] == expected, frame
+    assert result["status"] == verdict, result
+    assert frame["rules"]["WINDOWS-ACCEPTED"][1] == verdict, frame
     windows = frame["windows"]["WINDOWS-ACCEPTED"]
-    assert (
-        next(window for window in windows if window["file"] == "boot.js")["approval"]["premise_id"]
-        == "P-BOOT"
-    ), windows
-    if second_writer:
-        assert not next(window for window in windows if window["file"] == "other.js").get(
-            "approval"
-        ), windows
-    else:
+    approved = [window for window in windows if "approval" in window]
+    assert len(approved) == approved_count, windows
+    assert len(windows) == (2 if change in {"same_global", "other_script"} else 1), windows
+    assert all(window["id"] == original["id"] for window in approved), windows
+    if change == "none":
         assert {(row["kind"], row["subject"]) for row in frame["premises"]["WINDOWS-ACCEPTED"]} == {
             (PAGE_PREMISE["name"], PAGE_PREMISE["id"]),
             ("approved_window", "P-BOOT"),
@@ -174,7 +180,7 @@ def test_a_forbidden_import_still_fails_beside_an_outside_script(
     assert frame["violations"]["NO-A-TO-B"] >= 1, frame
 
 
-def test_a_file_only_approval_is_refused_and_a_missing_witness_keeps_the_window_open(
+def test_the_operation_can_be_reviewed_without_a_global_name(
     tmp_path: Path, release_core: Path
 ) -> None:
     """AD-2260: only a measured witness can close the window."""
@@ -204,12 +210,34 @@ def test_a_file_only_approval_is_refused_and_a_missing_witness_keeps_the_window_
     assert refused["exit_code"] == 2, refused
     assert "window_approvals are retired" in json.dumps(refused), refused
 
-    contract["declarations"] = {"window_patterns": [_writer_pattern()], "premises": [PAGE_PREMISE]}
+    contract = _page_contract(premise=True)
     files["architecture-contract.json"] = json.dumps(contract)
-    files["boot.js"] += "globalThis[unknown] = 1;\n"
-    open_window = _validate(tmp_path / "typed", release_core, files)["frame"]
+    files["boot.js"] = "globalThis[location.hostname] = 1;\n"
+    open_window = _validate(tmp_path / "opaque", release_core, files)["frame"]
     assert open_window["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL", open_window
-    assert not open_window["windows"]["WINDOWS-ACCEPTED"][0].get("runtime_site"), open_window
+    [window] = open_window["windows"]["WINDOWS-ACCEPTED"]
+    assert window["window_kind"] == "typescript_outside_script"
+    legacy = _writer_pattern(
+        {"path": "boot.js", "caller": "", "witness": {"global_names": ["Math"]}}
+    )
+    contract["declarations"]["window_patterns"] = [legacy]
+    files["architecture-contract.json"] = json.dumps(contract)
+    refused = _validate(tmp_path / "name-only", release_core, files)
+    assert refused["exit_code"] == 2 and "refusal" in refused, refused
+    site = window["runtime_site"]
+    assert "exact_operation" in site["witness"], window
+    contract["declarations"]["window_patterns"] = [_writer_pattern(site)]
+    files["architecture-contract.json"] = json.dumps(contract)
+    approved = _validate(tmp_path / "typed", release_core, files)["frame"]
+    assert approved["rules"]["WINDOWS-ACCEPTED"][1] == "CONDITIONAL_PASS", approved
+    files["boot.js"] += "void globalThis;\n"
+    incomplete = _validate(tmp_path / "incomplete", release_core, files)["frame"]
+    assert incomplete["rules"]["WINDOWS-ACCEPTED"][1] == "UNKNOWN", incomplete
+    [measured] = incomplete["windows"]["WINDOWS-ACCEPTED"]
+    assert measured["approval"]["premise_id"] == "P-BOOT"
+    assert "cannot measure the global operation in boot.js:2" in json.dumps(
+        incomplete["scope_holds"]
+    )
     files["boot.js"] = "function broken(\n"
     result = _validate(tmp_path / "broken", release_core, files)
     assert "frame" in result, result

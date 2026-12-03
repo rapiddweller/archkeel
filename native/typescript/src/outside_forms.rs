@@ -13,27 +13,20 @@ use crate::outside_names::declares;
 use crate::source::{Source, Span};
 use crate::source_input::is_window_name;
 
-/// A write that replaces a global: its place and its name, when the syntax states it.
+/// A written operation and the span of its target.
 pub(crate) struct Found {
     pub span: Span,
-    pub name: Option<String>,
-    start: usize,
-    end: usize,
+    pub target: std::ops::Range<usize>,
 }
 
 impl Found {
-    fn global(name: Option<String>, span: Span, node: Node) -> Self {
+    fn global(span: Span, node: Node) -> Self {
         Found {
             span,
-            name,
-            start: node.start_byte(),
-            end: node.end_byte(),
+            target: node.byte_range(),
         }
     }
 }
-
-/// The member that a write patches: see `Found::patch`.
-type Patched = Option<Vec<String>>;
 
 /// The members of `Object` and `Reflect` that write members of their first argument (AD-766).
 const REFLECTIVE: [(&str, &str); 7] = [
@@ -90,18 +83,20 @@ pub(crate) fn writes_of(root: Node, bytes: &[u8], module: bool) -> Vec<Found> {
             }
             _ => None,
         };
-        if let Some(target) = target {
-            if let Some((name, _)) = reader.target(target) {
-                let span = reader.source.span(node, None);
-                Vec::push(&mut found, Found::global(name, span, target));
-            }
+        if let Some(target) = target.filter(|target| reader.target(*target)) {
+            let span = reader.source.span(node, None);
+            Vec::push(&mut found, Found::global(span, target));
         }
     }
     found
 }
 
-/// Global-object references whose effect the import-level collector does not resolve.
-pub(crate) fn global_accesses(root: Node, bytes: &[u8], writes: &[Found]) -> Vec<Span> {
+/// Global-object references whose effect the collector does not resolve.
+pub(crate) fn global_accesses(
+    root: Node,
+    bytes: &[u8],
+    covered: impl Fn(&Node) -> bool,
+) -> Vec<Span> {
     let source = Source::new(bytes);
     all_nodes(root)
         .into_iter()
@@ -111,9 +106,7 @@ pub(crate) fn global_accesses(root: Node, bytes: &[u8], writes: &[Found]) -> Vec
                     node.utf8_text(bytes),
                     Ok("globalThis" | "window" | "self" | "global")
                 )
-                && !writes
-                    .iter()
-                    .any(|write| node.start_byte() >= write.start && node.end_byte() <= write.end)
+                && !covered(node)
         })
         .map(|node| source.span(node, None))
         .collect()
@@ -172,12 +165,12 @@ impl Reader<'_> {
             .flatten()
     }
 
-    /// The global that a write target replaces: `Some(None)` for a name that cannot be read.
-    fn target(&self, target: Node) -> Option<(Option<String>, Patched)> {
+    /// A target that can replace a global, including a computed member name.
+    fn target(&self, target: Node) -> bool {
         let target = unwrapped(target);
         if Node::kind(&target) == "identifier" {
             let name = Reader::text(self, target);
-            return (!self.declared.contains(&name)).then_some((Some(name), None));
+            return !self.declared.contains(&name);
         }
         // The chain from the target down to its root object.
         let mut chain = vec![target];
@@ -188,44 +181,30 @@ impl Reader<'_> {
         {
             Vec::push(&mut chain, unwrapped(object));
         }
-        let root = *chain.last()?;
+        let Some(&root) = chain.last() else {
+            return false;
+        };
         let accessors = &chain[..Vec::len(&chain) - 1];
         if self.window(root) {
             // `window.self.open = f` writes `open`: skip the window names after the root.
-            let first = accessors
+            return accessors
                 .iter()
-                .rev()
-                .find(|at| self.member(**at).is_none_or(|name| !is_window_name(&name)))?;
-            return Some((self.member(*first), None));
+                .any(|at| self.member(*at).is_none_or(|name| !is_window_name(&name)));
         }
         // A member patch of another global (`Math.max = f`, #1674): a call of the member runs the
         // value. A literal value can be no function.
-        let name = Reader::text(self, root);
-        let global = Node::kind(&root) == "identifier" && !self.declared.contains(&name);
-        let path = accessors
-            .iter()
-            .rev()
-            .map(|at| self.member(*at))
-            .take_while(Option::is_some)
-            .flatten()
-            .collect();
-        global.then_some((Some(name), Some(path)))
+        self.free(root)
     }
 
-    /// `Some(Some(name))` for an undeclared name, `None` for any other node.
-    fn free(&self, node: Node) -> Option<Option<String>> {
-        let name = Reader::text(self, node);
-        let global = Node::kind(&node) == "identifier" && !self.declared.contains(&name);
-        global.then_some(Some(name))
+    fn free(&self, node: Node) -> bool {
+        Node::kind(&node) == "identifier" && !self.declared.contains(&Reader::text(self, node))
     }
 
     /// A reflective write on a window name: `Object.defineProperty(window, 'x', …)` and the other
     /// members of `REFLECTIVE`, and `window.__defineGetter__('x', …)`.
-    fn reflective(&self, call: Node) -> Vec<Found> {
+    fn reflective(&self, call: Node) -> Option<Found> {
         let span = || self.source.span(call, None);
-        let Some(callee) = call.child_by_field_name("function").map(unwrapped) else {
-            return Vec::new();
-        };
+        let callee = call.child_by_field_name("function").map(unwrapped)?;
         let arguments: Vec<Node> = call
             .child_by_field_name("arguments")
             .map(named_children)
@@ -233,31 +212,17 @@ impl Reader<'_> {
             .into_iter()
             .filter(|a| Node::kind(a) != "comment")
             .collect();
-        let Some(method) = self
+        let method = self
             .member(callee)
-            .filter(|_| Node::kind(&callee) != "identifier")
-        else {
-            return Vec::new();
-        };
-        let Some(object) = callee.child_by_field_name("object").map(unwrapped) else {
-            return Vec::new();
-        };
+            .filter(|_| Node::kind(&callee) != "identifier")?;
+        let object = callee.child_by_field_name("object").map(unwrapped)?;
         if matches!(
             String::as_str(&method),
             "__defineGetter__" | "__defineSetter__"
         ) {
             // `window.__defineGetter__('x', g)` writes `x`; `console.__defineGetter__('log', g)`
             // patches `console` (#1674).
-            let key = arguments.first().and_then(|key| self.literal(*key));
-            if self.window(object) {
-                return vec![Found::global(key, span(), object)];
-            }
-            return self
-                .free(object)
-                .flatten()
-                .map(|name| Found::global(Some(name), span(), object))
-                .into_iter()
-                .collect();
+            return self.free(object).then(|| Found::global(span(), object));
         }
         let owner = if self.window(object) {
             None
@@ -274,95 +239,49 @@ impl Reader<'_> {
         let reflective = owner
             .as_deref()
             .is_some_and(|owner| REFLECTIVE.contains(&(owner, String::as_str(&method))));
-        let on_window = arguments.first().is_some_and(|first| self.window(*first));
-        if reflective && !on_window {
-            // A reflective patch of another global: `Object.assign(Math, { max: f })` (#1674).
-            let patched = arguments
-                .first()
-                .map(|first| unwrapped(*first))
-                .filter(|first| {
-                    Node::kind(first) == "identifier"
-                        && !self.declared.contains(&Reader::text(self, *first))
-                });
-            let Some(global) = patched.map(|first| Reader::text(self, first)) else {
-                return Vec::new();
-            };
-            return self
-                .written_keys(&method, &arguments)
-                .into_iter()
-                .map(|_| Found::global(Some(global.clone()), span(), arguments[0]))
-                .collect();
-        }
-        if !reflective {
-            return Vec::new();
-        }
-        self.written_keys(&method, &arguments)
-            .into_iter()
-            .map(|name| Found::global(name, span(), arguments.first().copied().unwrap_or(object)))
-            .collect()
-    }
-
-    /// The members that a reflective write sets on its first argument; `None` for one it cannot
-    /// read.
-    fn written_keys(&self, method: &str, arguments: &[Node]) -> Vec<Option<String>> {
-        match method {
-            "defineProperty" | "set" => vec![arguments.get(1).and_then(|k| self.literal(*k))],
-            "assign" | "defineProperties" => arguments
+        let target = arguments
+            .first()
+            .copied()
+            .filter(|target| self.free(unwrapped(*target)))?;
+        let writes_members = !matches!(method.as_str(), "assign" | "defineProperties")
+            || arguments
                 .iter()
                 .skip(1)
-                .flat_map(|object| self.keys(*object))
-                .collect(),
-            _ => vec![None],
-        }
-    }
-
-    /// The keys of an object literal; one `None` for a computed key, a spread or another value.
-    fn keys(&self, object: Node) -> Vec<Option<String>> {
-        let object = unwrapped(object);
-        if Node::kind(&object) != "object" {
-            return vec![None];
-        }
-        named_children(object)
-            .into_iter()
-            .filter(|part| Node::kind(part) != "comment")
-            .map(|part| match Node::kind(&part) {
-                "shorthand_property_identifier" => Some(Reader::text(self, part)),
-                "pair" | "method_definition" => {
-                    let key = part
-                        .child_by_field_name("key")
-                        .or_else(|| part.child_by_field_name("name"))?;
-                    match Node::kind(&key) {
-                        "property_identifier" => plain(&Reader::text(self, key)),
-                        _ => self.literal(key),
-                    }
-                }
-                _ => None,
-            })
-            .collect()
+                .copied()
+                .map(unwrapped)
+                .any(|source| {
+                    source.kind() != "object"
+                        || named_children(source)
+                            .iter()
+                            .any(|part| part.kind() != "comment")
+                });
+        (reflective && writes_members).then(|| Found::global(span(), target))
     }
 
     /// The top-level bindings of a classic script: each one is a global of the page.
     fn script_bindings(&self, root: Node) -> Vec<Found> {
         let mut found = Vec::new();
         for top in named_children(root) {
-            let names: Vec<Node> = match Node::kind(&top) {
+            let operations: Vec<Node> = match Node::kind(&top) {
                 "lexical_declaration" | "variable_declaration" => named_children(top)
                     .into_iter()
                     .filter(|d| Node::kind(d) == "variable_declarator")
-                    .filter_map(|d| d.child_by_field_name("name"))
                     .collect(),
                 "function_declaration"
                 | "generator_function_declaration"
                 | "class_declaration"
                 | "enum_declaration"
-                | "internal_module" => top.child_by_field_name("name").into_iter().collect(),
+                | "internal_module"
+                    if top.child_by_field_name("name").is_some() =>
+                {
+                    vec![top]
+                }
                 _ => Vec::new(),
             };
-            for name in names {
-                let text = (Node::kind(&name) == "identifier").then(|| Reader::text(self, name));
+            for operation in operations {
                 Vec::push(
                     &mut found,
-                    Found::global(text, self.source.span(top, None), top),
+                    Found::global(self.source.span(operation, None), operation),
                 );
             }
         }

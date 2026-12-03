@@ -153,13 +153,6 @@ pub enum RuntimeWitness {
         /// The digest of the normalized operation.
         digest: String,
     },
-    /// The token-normalized source of a Python expression.
-    PythonOperation {
-        /// The written operation.
-        operation: String,
-        /// The token-normalized enclosing expression.
-        statement: String,
-    },
     /// One observed Python module writer and its measured effect.
     PythonWriter {
         /// The gap identity of the writer (AD-2471).
@@ -169,8 +162,6 @@ pub enum RuntimeWitness {
         /// The sorted unique modules whose symbols the writer can change.
         modules: Vec<String>,
     },
-    /// The sorted unique names written by an outside script.
-    GlobalNames(Vec<String>),
 }
 
 /// The runtime window kind stated by the collector.
@@ -205,5 +196,6 @@ pub enum RuntimeSiteKind {
     /// A written Python module namespace change.
     PythonWriter,
     /// A TypeScript outside-script global write.
-    TypeScriptOutsideScript,
+    #[serde(alias = "type_script_outside_script")]
+    TypescriptOutsideScript,
 }

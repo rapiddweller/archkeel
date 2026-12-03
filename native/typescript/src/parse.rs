@@ -86,7 +86,11 @@ pub(crate) fn parse_for(
     let source = Source::new(data);
     let root = tree.root_node();
     let writes = crate::outside_forms::writes_of(root, data, false);
-    let global_accesses = crate::outside_forms::global_accesses(root, data, &writes);
+    let global_accesses = crate::outside_forms::global_accesses(root, data, |node| {
+        writes.iter().any(|write| {
+            node.start_byte() >= write.target.start && node.end_byte() <= write.target.end
+        })
+    });
     let global_writes = writes.into_iter().map(|write| write.span).collect();
     let cx = Cx {
         kinds: &grammar.map,
