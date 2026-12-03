@@ -7,7 +7,6 @@
 //! exception: `archkeel-collect` reads the repository for it, and the core still reads no file.
 
 use archkeel_model::{Section, Settings};
-use archkeel_report::Named;
 use archkeel_store::Ingested;
 
 #[cfg(test)]
@@ -29,8 +28,6 @@ pub(crate) enum Request {
     Settings(Settings),
     /// The rows of these sections (the dual run and the 2.9 writer).
     Sections(Vec<Section>),
-    /// The ruling of the report over the model, with the gaps that the request names.
-    Rules(Named),
     /// The report v2 payload.
     Report,
 }

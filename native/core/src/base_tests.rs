@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 //! AD-399: the base reply of a check request. The core reads it through the trust function of the
-//! request kind and derives its model itself; a base that it cannot read names the whole contract.
+//! request kind and derives its model itself. An unread base holds the comparison.
 
 use serde_json::{json, Value};
 
@@ -40,20 +40,22 @@ fn request(base: Option<&[u8]>) -> Value {
     })
 }
 
-/// The frame, whether it names a gap, and the reason that names the whole contract.
+/// The frame, whether it names a gap, and the reason of the base gap.
 fn frame(value: &Value) -> (Value, bool, String) {
     match answer(value.to_string().as_bytes()) {
         Ok(answered) => {
             let frame: Value = serde_json::from_slice(&answered.frame).unwrap_or(Value::Null);
-            let whole = frame["unsupported"]["rules"].as_str().unwrap_or_default();
-            let whole = whole.to_owned();
-            (frame, answered.names_a_gap, whole)
+            let reason = frame["unsupported"]["rules"]["base"]
+                .as_str()
+                .unwrap_or_default()
+                .to_owned();
+            (frame, answered.names_a_gap, reason)
         }
         Err(message) => (json!({ "error": message }), true, String::new()),
     }
 }
 
-/// A base gap names the whole contract, so the run is never PASS and the frame names a part.
+/// A base gap names the comparison, so the run is never PASS and the frame names a part.
 fn assert_base_gap(value: &Value, words: &str) {
     let (got, names_a_gap, whole) = frame(value);
     assert!(whole.starts_with(&format!("{BASE}: {words}")), "{got}");
@@ -75,20 +77,30 @@ fn a_base_of_this_build_keeps_the_frame_of_the_candidate() {
 }
 
 #[test]
-fn a_base_with_another_code_digest_names_the_whole_contract() {
+fn a_base_with_another_code_digest_holds_the_comparison() {
     let stale = reply(|value| value["facts"]["adapter"]["code_digest"] = json!("1".repeat(64)));
     assert_base_gap(&request(Some(&stale)), PRODUCER_NOT_VERIFIED);
 }
 
 #[test]
-fn a_base_of_another_adapter_names_the_whole_contract() {
+fn a_base_of_another_adapter_holds_the_comparison() {
     let other = reply(|value| value["facts"]["adapter"]["name"] = json!("other"));
     assert_base_gap(&request(Some(&other)), PRODUCER_NOT_VERIFIED);
 }
 
 #[test]
-fn a_base_that_the_store_refuses_names_the_whole_contract() {
+fn a_base_that_the_store_refuses_holds_the_comparison_without_hiding_a_failure() {
     assert_base_gap(&request(Some(b"not a reply")), "the store refuses it");
+    let mut broken = request(Some(b"not a reply"));
+    broken["contract"]["hex"] = json!(hex(&crate::engine::tests::unowned_contract()));
+    let (got, _, _) = frame(&broken);
+    assert_eq!(got["status"], "FAIL", "{got}");
+    assert_eq!(got["rules"]["ASSIGNMENT"][1], "FAIL");
+    assert!(got["gaps"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|gap| gap["kind"] == "base"));
 }
 
 /// The store refuses a reply that only changes its profile, so the compare is tested alone.
@@ -105,7 +117,7 @@ fn a_base_of_another_profile_is_a_gap() {
 }
 
 #[test]
-fn a_base_without_a_model_names_the_whole_contract() {
+fn a_base_without_a_model_holds_the_comparison() {
     // The scan roots bind to the base: a root that the base does not hold gives it no model.
     let mut value = request(Some(&reply(|_| {})));
     value["roots"] = json!(["a-root-that-no-file-has"]);

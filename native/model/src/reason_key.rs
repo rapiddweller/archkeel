@@ -60,6 +60,7 @@ pub fn gap_kind(reason: &Reason) -> GapKind {
         Reason::MissingInput(_) => GapKind::ReplyRefused,
         Reason::MissingSource(_) => GapKind::MissingSource,
         Reason::Hygiene(found) => found.code(),
+        Reason::NotComplete(Cause::InputHold(kind, _)) => *kind,
         Reason::TooManyRows(_)
         | Reason::Interface(_)
         | Reason::Incomplete(_)
@@ -230,7 +231,7 @@ fn cause_entries(cause: &Cause) -> Vec<Stable> {
         Cause::OutsideNamespace(reference) => ("outside_namespace", Some(reference.as_str())),
         Cause::OwnedFileOwner(path) => ("owned_file_owner", Some(path.as_str())),
         Cause::ClassSite(site) => ("class_site", Some(site.as_str())),
-        Cause::ContractHold(_) => ("contract_hold", None),
+        Cause::InputHold(kind, _) => return vec![Stable::of(kind.as_str(), kind.as_str())],
         Cause::ItemRoute(held) => (
             "item_route",
             held.cause.as_ref().map(|(cause, _)| cause.as_str()),
@@ -249,7 +250,6 @@ fn coded(code: &str, value: Option<&str>) -> String {
 fn uml_code(gap: &UmlGap) -> String {
     match gap {
         UmlGap::Empty => "empty".to_owned(),
-        UmlGap::NotCompared { .. } => "not_compared".to_owned(),
         UmlGap::Nested(_) => "nested".to_owned(),
         UmlGap::NothingCompared => "nothing_compared".to_owned(),
         UmlGap::Undecided { kinds, .. } => format!("undecided: {}", kinds.join(", ")),

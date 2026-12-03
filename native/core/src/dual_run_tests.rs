@@ -196,7 +196,6 @@ fn a_request_with_a_baseline_is_refused_by_name() {
     with_baseline["baseline"] = json!("baseline.json");
     assert!(names_a_gap(&with_baseline));
     let got = frame(&with_baseline);
-    assert_eq!(got["rules"], json!({}));
     assert_eq!(
         got["unsupported"]["rules"],
         "unsupported: the baseline of the request: no slice reads it yet"

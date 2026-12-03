@@ -9,6 +9,8 @@
 use std::collections::HashSet;
 use std::fmt;
 
+use archkeel_facts::reason::GapKind;
+
 use crate::causes_interface::{write_preview, HeldImport, HELD_SHOWN};
 use crate::coverage::PairOrigin;
 /// A cause that holds a rule or makes the scope of a run incomplete.
@@ -63,8 +65,8 @@ pub enum Cause {
     ClassSite(String),
     /// The missing hop of an item route that the rule needs.
     ItemRoute(Box<HeldImport>),
-    /// An input or scope hold that applies to the whole contract.
-    ContractHold(String),
+    /// An input or scope hold named by the request.
+    InputHold(GapKind, String),
 }
 
 type PairRecord<'a> = (&'a str, &'a str, Option<&'a str>, Option<PairOrigin>);
@@ -231,7 +233,7 @@ impl fmt::Display for Cause {
                 "the compiler facts failed ({}): a Rust door rule needs them",
                 cause.as_str()
             ),
-            Cause::ContractHold(why) => formatter.write_str(why),
+            Cause::InputHold(_, why) => formatter.write_str(why),
             Cause::Receipt(why) => {
                 write!(formatter, "the receipt of the rule is not complete: {why}")
             }

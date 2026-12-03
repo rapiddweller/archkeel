@@ -2,12 +2,13 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! The hygiene of a run (AD-466): a refusal for an unread document, a named row for each defect
+//! The hygiene of a run (AD-466): a gap for an unread document, a named row for each defect
 //! and for each family that applies and is not ported, and nothing for a clean contract.
 
 use std::collections::BTreeSet;
 
 use archkeel_contract::{parse, Contract, ParsedContract};
+use archkeel_facts::reason::GapKind;
 use archkeel_model::{Input, Reason, Unsupported};
 use serde_json::{json, Value};
 
@@ -83,25 +84,22 @@ fn a_clean_contract_adds_nothing() {
     let documents = Documents::of(&[("d.md", Some(PAGE))]);
     let rules = vec![rule("R", "complete_requires", json!({}))];
     let found = hygiene(bytes(vec![component("a", &[])], rules, None), &documents);
-    assert!(
-        found.refusal.is_none() && found.rules.is_empty(),
-        "{found:?}"
-    );
+    assert!(found.rules.is_empty(), "{found:?}");
 }
 
 #[test]
-fn an_unread_document_refuses_the_whole_contract() {
+fn an_unread_document_holds_the_provenance_check() {
     let documents = Documents::of(&[("d.md", None)]);
     let found = hygiene(
         bytes(vec![component("a", &[])], Vec::new(), None),
         &documents,
     );
-    let (kind, refusal) = found.refusal.expect("the document is unreadable");
-    assert_eq!(kind.as_str(), "reference.provenance");
-    assert!(
-        refusal.contains("reference.provenance") && refusal.contains("d.md"),
-        "{refusal}"
+    let reason = &found.rules["hygiene:provenance:architecture-contract.json"];
+    assert_eq!(
+        archkeel_model::gap_kind(reason),
+        GapKind::ReferenceProvenance
     );
+    assert!(reason.to_string().contains("d.md"), "{reason}");
 }
 
 #[test]

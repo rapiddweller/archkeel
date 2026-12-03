@@ -45,8 +45,7 @@ pub struct Named {
     pub rules: BTreeMap<String, Reason>,
     /// Contract findings that do not decide an architecture rule.
     pub notes: BTreeMap<&'static str, String>,
-    /// One reason for the whole contract (a baseline, a missing or refused contract). Then the
-    /// frame has no rule row.
+    /// One reason for the whole contract, such as a missing or refused contract.
     pub contract: Option<String>,
     /// The `GapKind` word of `contract` (AD-546). Empty text is the word `other`.
     pub contract_kind: Option<archkeel_facts::reason::GapKind>,

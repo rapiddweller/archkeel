@@ -365,12 +365,31 @@ def test_a_snapshot_of_an_older_format_has_no_verdict(tmp_path: Path) -> None:
     assert query(path, tmp_path, "verdict", {})["status"] is None
 
 
-def test_a_test_source_is_left_out_of_the_explorer_view_and_the_verdict_says_so(
-    release_core: Path, tmp_path: Path
+@pytest.mark.parametrize("observed_break", [False, True])
+def test_implicit_test_exclusion_holds_coverage_but_keeps_proven_failures(
+    release_core: Path, tmp_path: Path, observed_break: bool
 ) -> None:
-    """AD-1119: the view skips a test file by default; `validate` keeps it and still fails."""
+    """The same dependency breaks the contract in a test and, optionally, in a scanned file."""
     test_file = "shop/model/test_entities.py"
-    files = {test_file: "from shop.store import repository\n"}
+    contract = json.loads(_text("architecture-contract.json"))
+    contract["schema_version"] = "3.26.0"
+    contract["rules"].append(
+        {
+            "id": "FILE-SIZE",
+            "kind": "file_size",
+            "source": {"include": [ENTITIES]},
+            "max_lines": 500,
+            "rationale": "Limit the physical length of the model file.",
+            "provenance": ["docs/architecture/shop.md"],
+            "decided_by": "architect",
+        }
+    )
+    files = {
+        test_file: "from shop.store import repository\n",
+        "architecture-contract.json": json.dumps(contract),
+    }
+    if observed_break:
+        files[ENTITIES] = _plants()[ENTITIES]
     with _scan(release_core, tmp_path / "cache", files) as scan:
         code, result = _validate(release_core, scan.root)
         assert result["frame"]["status"] == "FAIL", result["frame"]["violations"]
@@ -378,7 +397,11 @@ def test_a_test_source_is_left_out_of_the_explorer_view_and_the_verdict_says_so(
         verdict = scan.ask("verdict")
         assert verdict["excluded_sources"] >= 1
         assert test_file in verdict["excluded_paths"]
-        assert verdict["status"] == "UNKNOWN"
+        assert verdict["status"] == ("FAIL" if observed_break else "UNKNOWN")
+        assert bool(verdict["violations"]) is observed_break
+        rows = {row["rule"]: row["status"] for row in scan.ask("rules", limit=100)["items"]}
+        assert rows["DEP-MODEL-NO-STORE"] == ("FAIL" if observed_break else "UNKNOWN")
+        assert rows["FILE-SIZE"] == "PASS"
         assert "validate" in verdict["scope"]
         kinds = {item["kind"] for item in scan.ask("unknowns", limit=100)["items"]}
         assert "implicit_test_exclusion" in kinds

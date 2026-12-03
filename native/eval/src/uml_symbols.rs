@@ -86,7 +86,12 @@ fn containment(
     })]
 }
 
-pub(super) fn relationship(facts: &UmlFacts<'_>, target: &Target, edge: &Relationship) -> Assessed {
+pub(super) fn relationship(
+    facts: &UmlFacts<'_>,
+    target: &Target,
+    edge: &Relationship,
+    written_complete: bool,
+) -> Assessed {
     let kind = *edge.kind();
     if let Err(cause) = facts.sites() {
         return Assessed::Unknown(cause);
@@ -125,9 +130,8 @@ pub(super) fn relationship(facts: &UmlFacts<'_>, target: &Target, edge: &Relatio
     }) {
         return Assessed::Unknown(format!("unresolved {} site", kind.word()));
     }
-    let complete = facts.written_complete();
     if kind == RelationshipKind::Calls
-        && complete
+        && written_complete
         && sites
             .iter()
             .any(|site| site.resolution == ResolutionKind::NotApplicable)
@@ -144,7 +148,7 @@ pub(super) fn relationship(facts: &UmlFacts<'_>, target: &Target, edge: &Relatio
             evidence,
         });
     }
-    if BASES.contains(&kind) && complete && table.bases_complete(&from.id) {
+    if BASES.contains(&kind) && written_complete && table.bases_complete(&from.id) {
         return Assessed::Fail(UmlDiff {
             subject: edge.id().as_text().to_owned(),
             fact: format!("{} -> {}", from.name, to.name),

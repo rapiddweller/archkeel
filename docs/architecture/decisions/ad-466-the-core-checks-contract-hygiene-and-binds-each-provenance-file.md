@@ -12,8 +12,8 @@
    SHA-256. The shell rehashes it as it rehashes an inside contract, so a change after the run
    refuses the replay. The documents share the bounds of the inside contracts: 1,024 nested files
    and 64 MiB of nested bytes.
-3. A cited path that the core cannot read refuses the whole contract (`reference.provenance`,
-   exit 2). A root document that is not UTF-8 refuses the contract too.
+3. An unreadable cited path or a root document that is not UTF-8 holds the provenance
+   check (`reference.provenance`). See [AD-2641](ad-2641-holds-preserve-proven-verdicts.md).
 4. The core ports these checks of release 4.0.1. Each defect is a row with `Reason::Hygiene` and
    the code of the release: `graph.count`, `graph.drift` (both markers), `reference.namespace`,
    `reference.public_owner`, `reference.public_underscore`, `reference.package_unscanned`,

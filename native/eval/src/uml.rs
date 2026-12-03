@@ -9,7 +9,7 @@ use std::collections::BTreeSet;
 use archkeel_contract::{
     Entity, EntityKind, PresenceKind, Relationship, RelationshipKind, Target, VisibilityKind,
 };
-use archkeel_model::{read_uml_tree, Model, ModelTree, UmlFacts, UmlGap, UmlTarget};
+use archkeel_model::{read_uml_tree, Model, ModelTree, Reason, UmlFacts, UmlGap, UmlTarget};
 
 use crate::decide::{Conformity, RuleResult};
 use crate::uml_assessment::{Assessed, UmlDiff};
@@ -33,10 +33,10 @@ pub struct UmlResult {
 }
 
 /// Decide a UML target against the root model of its tree.
-pub fn decide_uml(tree: &ModelTree, target: &UmlTarget) -> UmlResult {
+pub fn decide_uml(tree: &ModelTree, target: &UmlTarget, test_scope: Option<&Reason>) -> UmlResult {
     let comparison = match target {
         UmlTarget::Compare(declared) => match read_uml_tree(tree, declared) {
-            Ok(target) => compare(tree.root(), &target),
+            Ok(target) => compare(tree.root(), &target, test_scope),
             Err(gap) => UmlOutcome::Unknown(gap),
         },
         UmlTarget::Gap(gap) => UmlOutcome::Unknown(gap.clone()),
@@ -59,7 +59,7 @@ pub fn decide_uml(tree: &ModelTree, target: &UmlTarget) -> UmlResult {
     UmlResult { comparison, result }
 }
 
-fn compare(model: &Model, target: &Target) -> UmlOutcome {
+fn compare(model: &Model, target: &Target, test_scope: Option<&Reason>) -> UmlOutcome {
     let modules: Vec<&str> = target
         .entities()
         .iter()
@@ -67,13 +67,14 @@ fn compare(model: &Model, target: &Target) -> UmlOutcome {
         .map(|item| item.qualified_name().as_str())
         .collect();
     let facts = UmlFacts::of(model, &modules);
+    let written_complete = test_scope.is_none() && facts.written_complete();
     let mut found = Vec::new();
     for entity in target.entities() {
         found.extend(entity_assessment(&facts, target, entity));
     }
     for edge in target.relationships() {
         if *edge.kind() != RelationshipKind::Requires {
-            found.push(relationship(&facts, target, edge));
+            found.push(relationship(&facts, target, edge, written_complete));
         }
     }
     for scope in target.scopes() {
@@ -88,10 +89,14 @@ fn compare(model: &Model, target: &Target) -> UmlOutcome {
         }
         found.extend(crate::uml_scope::scope(&facts, target, scope));
     }
-    decide(&facts, found)
+    decide(&facts, found, test_scope)
 }
 
-fn decide(facts: &UmlFacts<'_>, assessments: Vec<Assessed>) -> UmlOutcome {
+fn decide(
+    facts: &UmlFacts<'_>,
+    assessments: Vec<Assessed>,
+    test_scope: Option<&Reason>,
+) -> UmlOutcome {
     if assessments.is_empty() {
         return UmlOutcome::Unknown(UmlGap::NothingCompared);
     }
@@ -124,7 +129,8 @@ fn decide(facts: &UmlFacts<'_>, assessments: Vec<Assessed>) -> UmlOutcome {
             absent: absent.into_iter().collect(),
         });
     }
-    match facts.coverage() {
+    let coverage = test_scope.map_or_else(|| facts.coverage(), |reason| Err(reason.clone()));
+    match coverage {
         Ok(()) => UmlOutcome::Pass,
         Err(reason) => UmlOutcome::Unknown(UmlGap::Incomplete(reason.to_string())),
     }
@@ -160,9 +166,14 @@ fn entity_assessment(facts: &UmlFacts<'_>, target: &Target, item: &Entity) -> Ve
     result
 }
 
-fn relationship(facts: &UmlFacts<'_>, target: &Target, edge: &Relationship) -> Assessed {
+fn relationship(
+    facts: &UmlFacts<'_>,
+    target: &Target,
+    edge: &Relationship,
+    written_complete: bool,
+) -> Assessed {
     if *edge.kind() != RelationshipKind::Imports {
-        return crate::uml_symbols::relationship(facts, target, edge);
+        return crate::uml_symbols::relationship(facts, target, edge, written_complete);
     }
     if let Some(gap) = facts.import_gap() {
         return Assessed::Unknown(gap);
@@ -191,7 +202,7 @@ fn relationship(facts: &UmlFacts<'_>, target: &Target, edge: &Relationship) -> A
         return Assessed::Pass;
     }
     // A missing edge is a violation only in a complete written inventory.
-    if !facts.written_complete() {
+    if !written_complete {
         return Assessed::Unknown("imports relationship coverage".to_owned());
     }
     Assessed::Fail(UmlDiff {

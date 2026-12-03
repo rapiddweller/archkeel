@@ -213,7 +213,8 @@ pub(crate) fn decide(
     model: &Model,
     rule: &Rule,
     found: Result<Vec<Violation>, Reason>,
-    hold: Option<&Reason>,
+    tree_hold: Option<&Reason>,
+    test_scope: Option<&Reason>,
 ) -> Outcome {
     let id = head_of(rule).id().as_text();
     let (mut decision, violations) = match found {
@@ -225,10 +226,11 @@ pub(crate) fn decide(
         decision = Decision::unknown(Part::ForeignRule.into());
     }
     let mut gap = matches!(decision.reason(), Some(Reason::Unsupported(_)));
-    if let Some(reason) = hold.filter(|_| matches!(decision.verdict(), Verdict::Pass(_))) {
+    if let Some(reason) = tree_hold.filter(|_| matches!(decision.verdict(), Verdict::Pass(_))) {
         decision = Decision::unknown(reason.clone());
         gap = true;
     }
+    let decision = hold_pass(decision, test_scope);
     let result = RuleResult::new(decision.verdict().into())
         .with_declared(|| archkeel_model::rule_premises(model, rule))
         .linked(model, model.rule_windows(rule));
@@ -239,5 +241,12 @@ pub(crate) fn decide(
         result,
         gap,
         violations,
+    }
+}
+
+pub(crate) fn hold_pass(decision: Decision, hold: Option<&Reason>) -> Decision {
+    match (decision.verdict(), hold) {
+        (Verdict::Pass(_), Some(reason)) => Decision::unknown(reason.clone()),
+        _ => decision,
     }
 }
