@@ -165,14 +165,14 @@ impl Collection<'_> {
                 let Some(data) = self.snapshot.read(&path) else {
                     return unresolved("cannot read the script at its static URL");
                 };
-                let Some(parsed) = inspect(&mut self.parsers, &data, module, || {
+                let parsed = inspect(&mut self.parsers, &data, module, || {
                     outside_script_id(&path)
-                }) else {
-                    return unresolved("cannot parse the script at its static URL");
-                };
+                });
                 self.page_scripts.insert(key.clone(), parsed);
             }
-            let (write, imports) = self.page_scripts[&key].clone();
+            let Some((write, imports)) = self.page_scripts[&key].clone() else {
+                return unresolved("cannot parse the script at its static URL");
+            };
             page.imports(&path, 0, imports);
             let outside = !self.roots.iter().any(|root| within(root, &path));
             let write = write.filter(|_| outside);
