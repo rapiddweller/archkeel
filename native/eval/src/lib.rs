@@ -75,9 +75,7 @@ use archkeel_contract::{head_of, FileSize, Rule};
 use archkeel_facts::identity::{stable_id, Part as IdentityPart};
 use archkeel_model::{Model, ModelTree, Reason};
 
-pub use builtin::{
-    fixed_runtime_load, indirect_report, windows_accepted, IndirectReport, Inventory, RuntimeLoad,
-};
+pub use builtin::{fixed_runtime_load, windows_accepted, Inventory, RuntimeLoad};
 pub use decide::{Conformity, Outcome, RulePremise, RuleResult};
 pub use file_size::OversizedFile;
 pub use run::{decide_run, decide_system, run_scope, RunOutcome, RunScope, SystemOutcome};

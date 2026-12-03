@@ -9,7 +9,7 @@
       "const": "archkeel-core-frame-1"
     },
     "status": {
-      "$ref": "#/$defs/Status"
+      "$ref": "#/$defs/Conformity"
     },
     "rules": {
       "type": "object",
@@ -20,7 +20,7 @@
             "type": "string"
           },
           {
-            "$ref": "#/$defs/RuleVerdict"
+            "$ref": "#/$defs/Conformity"
           }
         ],
         "minItems": 2,
@@ -348,55 +348,30 @@
       ],
       "description": "The reasons of the rules without a decision: one for each rule, or one for the contract."
     },
-    "Status": {
+    "Conformity": {
       "oneOf": [
         {
           "type": "string",
           "const": "PASS",
-          "description": "Every rule passes."
+          "description": "Conformity is proven in the checked scope."
         },
         {
           "type": "string",
           "const": "CONDITIONAL_PASS",
-          "description": "Every rule passes, and at least one rests on a premise or an approved window (AD-2260 rule 9)."
-        },
-        {
-          "type": "string",
-          "const": "FAIL",
-          "description": "At least one rule fails."
+          "description": "Conformity holds under an approved window."
         },
         {
           "type": "string",
           "const": "UNKNOWN",
-          "description": "At least one rule is unknown and none fails."
-        }
-      ],
-      "description": "The status of a run or of its observation: the three verdicts of the Decision."
-    },
-    "RuleVerdict": {
-      "oneOf": [
-        {
-          "type": "string",
-          "const": "PASS",
-          "description": "The rule holds."
-        },
-        {
-          "type": "string",
-          "const": "CONDITIONAL_PASS",
-          "description": "The rule holds under a premise or an approved window."
+          "description": "The evidence is not enough for a verdict."
         },
         {
           "type": "string",
           "const": "FAIL",
-          "description": "The rule is broken."
-        },
-        {
-          "type": "string",
-          "const": "UNKNOWN",
-          "description": "The facts do not decide the rule."
+          "description": "A violation is proven."
         }
       ],
-      "description": "The encoded verdict of one rule row. It is the wire form only: a built report writes it from\na `Decision` of the model, and a decoded report holds it as read bytes (AD-363 point 4)."
+      "description": "The result of a rule, a part or a system, ordered by strength of finding."
     },
     "Window": {
       "type": "object",
@@ -735,9 +710,6 @@
     "IndirectReport": {
       "type": "object",
       "properties": {
-        "verdict": {
-          "$ref": "#/$defs/IndirectVerdict"
-        },
         "complete": {
           "type": "boolean"
         },
@@ -754,13 +726,6 @@
           "format": "uint64",
           "minimum": 0
         },
-        "premise_ids": {
-          "type": "array",
-          "uniqueItems": true,
-          "items": {
-            "type": "string"
-          }
-        },
         "windows": {
           "type": "array",
           "items": {
@@ -769,23 +734,13 @@
         }
       },
       "required": [
-        "verdict",
         "complete",
         "milliseconds",
         "external_sites",
         "windows"
       ],
-      "description": "The Rust windows observed by rustc, before this inventory replaces holder reach.",
+      "description": "The compiler inventory shown in a scan frame or a system part.",
       "additionalProperties": false
-    },
-    "IndirectVerdict": {
-      "type": "string",
-      "enum": [
-        "PASS",
-        "FAIL",
-        "UNKNOWN"
-      ],
-      "description": "The comparison verdict for the production Rust call inventory."
     },
     "IndirectWindow": {
       "type": "object",
@@ -6044,7 +5999,7 @@
           "description": "The profile of the collector that read the part, from its collection request."
         },
         "status": {
-          "$ref": "#/$defs/Status"
+          "$ref": "#/$defs/Conformity"
         },
         "rules": {
           "type": "array",

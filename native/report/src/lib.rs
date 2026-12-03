@@ -121,7 +121,7 @@ pub use engine_frame::{page, EngineFrame};
 #[cfg(test)]
 pub(crate) use head::RuleVerdict;
 pub use head::Status;
-pub use ruling::{rule, rule_with_edge_links, Explain, Named, RuleReasons, Ruling};
+pub use ruling::{rule, rule_with_edge_links, Explain, IndirectReport, Named, RuleReasons, Ruling};
 pub use run_scope::RunScope;
 #[cfg(test)]
 pub(crate) use status::Unexplained;

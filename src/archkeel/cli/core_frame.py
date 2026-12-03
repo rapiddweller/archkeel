@@ -52,7 +52,7 @@ from .core_trojan_horses import (
 class _SchemaStatus(StrEnum):
     @staticmethod
     def _generate_next_value_(name: str, _start: int, _count: int, _last_values: list[str]) -> str:
-        words = frame_variants("RuleVerdict")
+        words = frame_variants("Conformity")
         if name not in words:
             raise CoreError(f"the frame schema has no rule verdict {name}")
         return words[words.index(name)]

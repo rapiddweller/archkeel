@@ -16,14 +16,13 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use archkeel_contract::fixed_runtime_load::FixedRuntimeLoadRule;
 use archkeel_eval::{evaluate, Outcome, RuleResult};
+use archkeel_facts::indirect_calls::{IndirectCall, IndirectCalls};
 use archkeel_facts::reason::GapKind;
 use archkeel_model::{Model, ModelTree, Reason, UmlTarget, Unsupported};
 use serde::Serialize;
 
 #[path = "ruling_rows.rs"]
 mod rows;
-#[path = "ruling_status.rs"]
-mod status;
 pub use explain::Explain;
 use rows::{explain, InventoryCoverage, PatternCoverage, Rows, RuleWindows};
 
@@ -101,7 +100,7 @@ pub struct Ruling {
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     window_patterns: BTreeMap<String, BTreeMap<String, PatternCoverage>>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    rust_indirect_calls: Option<archkeel_eval::IndirectReport>,
+    rust_indirect_calls: Option<IndirectReport>,
     /// Items that only another platform builds: listed, holding no rule (AD-2406).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     platform_coverage: Vec<archkeel_facts::door::PlatformGap>,
@@ -142,6 +141,42 @@ pub struct Ruling {
     /// What the `explain` part copies; the core adds the coverage gaps of the reply (AD-484).
     #[serde(skip)]
     explain: explain::Collected,
+}
+
+/// The compiler inventory shown in a scan frame or a system part.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+pub struct IndirectReport {
+    complete: bool,
+    milliseconds: Option<u64>,
+    external_sites: u64,
+    windows: Vec<IndirectWindow>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+struct IndirectWindow {
+    #[serde(flatten)]
+    call: IndirectCall,
+    anchor: String,
+    approval: Option<archkeel_model::WindowDecision>,
+}
+
+impl IndirectReport {
+    fn of(inventory: &IndirectCalls) -> Self {
+        Self {
+            complete: inventory.complete,
+            milliseconds: inventory.milliseconds,
+            external_sites: inventory.external_sites,
+            windows: inventory
+                .sites
+                .iter()
+                .map(|call| IndirectWindow {
+                    anchor: archkeel_model::indirect_anchor(&call.site).unwrap_or_default(),
+                    call: call.clone(),
+                    approval: None,
+                })
+                .collect(),
+        }
+    }
 }
 
 impl Ruling {
@@ -313,7 +348,7 @@ pub fn rule_with_edge_links(
         window_patterns: rows.window_patterns,
         rust_indirect_calls: observed
             .and_then(|tree| tree.root().rust_indirect_calls())
-            .map(archkeel_eval::indirect_report),
+            .map(IndirectReport::of),
         platform_coverage: observed
             .map(|tree| tree.root().platform_coverage().to_vec())
             .unwrap_or_default(),

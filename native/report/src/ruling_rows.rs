@@ -93,7 +93,7 @@ impl Rows {
             gaps.insert(id, reason.clone());
             return Ok(());
         }
-        let verdict = RuleVerdict::from(result.conformity());
+        let verdict = result.conformity();
         if matches!(verdict, RuleVerdict::Pass | RuleVerdict::ConditionalPass) {
             if let Some(why) = crate::beyond::reason(model) {
                 self.beyond.insert(id.clone(), why);
@@ -133,7 +133,7 @@ impl Rows {
         }
         let loads = outcome.loads;
         self.explain.built_in(&id, FixedRuntimeLoadRule::KIND);
-        let verdict = outcome.result.conformity().into();
+        let verdict = outcome.result.conformity();
         if !loads.is_empty() {
             self.violations.insert(id.clone(), loads.len());
             self.details.insert(
@@ -188,7 +188,7 @@ impl Rows {
         }
         self.evidence(&id, &outcome.result);
         self.rules
-            .insert(id, (kind.to_owned(), outcome.result.conformity().into()));
+            .insert(id, (kind.to_owned(), outcome.result.conformity()));
         Ok(())
     }
 
@@ -271,10 +271,8 @@ impl Rows {
             }
         }
         self.evidence(&id, &outcome.result);
-        self.rules.insert(
-            id,
-            ("uml_target".to_owned(), outcome.result.conformity().into()),
-        );
+        self.rules
+            .insert(id, ("uml_target".to_owned(), outcome.result.conformity()));
         Ok(true)
     }
 }

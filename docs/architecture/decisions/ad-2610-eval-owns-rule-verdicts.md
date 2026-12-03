@@ -16,3 +16,9 @@ Eval also supplies one scope result for the system. The frame projects its
 can have complete scope. The rule keeps its reason in its own row. Putting that
 reason in `scope` too made the two scope fields disagree. The system tests
 check an UNKNOWN rule in complete scope and the first reason in open scope.
+
+The frame schema uses eval's `Conformity` for its run and rule verdicts. The
+shell reads the words from this definition. The separate Rust indirect-call
+inventory records sites and coverage. It has no verdict. The Rust callback
+and coverage tests read the inventory. The window rule still decides whether
+the compiled sites violate the contract.

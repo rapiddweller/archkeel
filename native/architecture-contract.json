@@ -1311,7 +1311,6 @@
         "native.archkeel_eval:CycleStep",
         "native.archkeel_eval:Cyclic",
         "native.archkeel_eval:Decision",
-        "native.archkeel_eval:IndirectReport",
         "native.archkeel_eval:Inventory",
         "native.archkeel_eval:Layered",
         "native.archkeel_eval:Outcome",
@@ -1335,7 +1334,6 @@
         "native.archkeel_eval:evaluate",
         "native.archkeel_eval:evaluate_tree",
         "native.archkeel_eval:fixed_runtime_load",
-        "native.archkeel_eval:indirect_report",
         "native.archkeel_eval:run_scope",
         "native.archkeel_eval:windows_accepted"
       ],
@@ -1528,11 +1526,9 @@
         }
       ],
       "public": [
-        "native.archkeel_eval.builtin:IndirectReport",
         "native.archkeel_eval.builtin:Inventory",
         "native.archkeel_eval.builtin:RuntimeLoad",
         "native.archkeel_eval.builtin:fixed_runtime_load",
-        "native.archkeel_eval.builtin:indirect_report",
         "native.archkeel_eval.builtin:windows_accepted",
         "native.archkeel_eval.decide:Conformity",
         "native.archkeel_eval.decide:Outcome",
@@ -1618,6 +1614,7 @@
       "public": [
         "native.archkeel_report:EngineFrame",
         "native.archkeel_report:Explain",
+        "native.archkeel_report:IndirectReport",
         "native.archkeel_report:Named",
         "native.archkeel_report:RuleReasons",
         "native.archkeel_report:Ruling",
@@ -1639,7 +1636,7 @@
         "native.archkeel_report.head"
       ],
       "responsibilities": [
-        "Define the status and rule verdict of the engine frame."
+        "Use the evaluator's verdict type in the engine frame."
       ],
       "forbidden_responsibilities": [
         "Checking a payload and reading the model."
@@ -1655,7 +1652,14 @@
         "native.archkeel_report.head:Status"
       ],
       "decided_by": "architect",
-      "requires": []
+      "requires": [
+        {
+          "component": "eval",
+          "through": ["native.archkeel_eval:Conformity"],
+          "rationale": "Project the evaluator's status words into the frame schema (AD-2610).",
+          "decided_by": "architect"
+        }
+      ]
     },
     {
       "id": "COMP-NATIVE-REPORT-CHECK",
@@ -1925,6 +1929,7 @@
         }
       ],
       "public": [
+        "native.archkeel_report.ruling:IndirectReport",
         "native.archkeel_report.assumed:words",
         "native.archkeel_report.ruling:Explain",
         "native.archkeel_report.ruling:Named",
@@ -2341,18 +2346,11 @@
           "rationale": "Derive the model of the run and ask it for each section (AD-363)."
         },
         {
-          "component": "eval",
-          "rationale": "Use the indirect-call inventory type in the frame schema.",
-          "through": [
-            "native.archkeel_eval:IndirectReport"
-          ],
-          "decided_by": "architect"
-        },
-        {
           "component": "report",
           "rationale": "Take the finished frame bytes for the one write of the core (AD-388). Check if the ruling has unsupported reasons when naming a gap in the frame. Ask the ruling to write the frame without changing its verdict (AD-388). Write the status of the run and each rule verdict only through the ruling of the report (AD-388).",
           "through": [
             "native.archkeel_report:EngineFrame",
+            "native.archkeel_report:IndirectReport",
             "native.archkeel_report:RuleReasons",
             "native.archkeel_report:Ruling",
             "native.archkeel_report:Explain",
