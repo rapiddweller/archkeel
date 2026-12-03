@@ -6,20 +6,20 @@
 import sqlite3
 from collections.abc import Callable
 from pathlib import Path
-from typing import NotRequired
+from typing import NotRequired, TypedDict
 
 from .explorer_story_evidence import _Location, _relation
 from .explorer_story_spec import _ExternalClaim
-from .explorer_story_sql import _DirectionEvidence
 
 
-class _ExternalRow(_DirectionEvidence):
+class _ExternalRow(TypedDict):
     system: str
     label: str
     status: str
     evidence: list[_Location]
     reason: str
     binding: NotRequired[str]
+    direction: NotRequired[str]
 
 
 def _imports(
